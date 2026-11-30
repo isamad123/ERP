@@ -350,6 +350,81 @@ public sealed class PayRunStageTests(TenancyFixture fx) : IAsyncLifetime
             (await StagesAsync(run)).Where(x => x.StartsWith("review", StringComparison.Ordinal) || x == "in_review").ToList());
     }
 
+    // ------------------------------------------------------------------ review findings (S1.38a review 1 to 3)
+
+    [Fact]
+    public async Task FR_HRM_PAY_13_FR_XM_32_a_change_of_the_pay_group_approval_threshold_waits_for_a_second_person()
+    {
+        var s = await StageAsync();
+        await s.Rig.SettingAsync("hrm.pay.change_approval", true); // the rig switches it off for its set-up; the product default is on
+        await _h.ExecAsync("update hrm.pay_groups set approval_threshold = 1000 where id = $1", Ct, s.Rig.Group);
+        var preparer = await _h.UserAsync(Ct, null, "payroll_manager");
+        var checker = await _h.UserAsync(Ct, null, "payroll_manager");
+        var version = await _h.ScalarAsync<long>("select row_version from hrm.pay_groups where id = $1", Ct, s.Rig.Group);
+        var asked = await _h.PutAsync(preparer, $"/api/hrm/pay-groups/{s.Rig.Group}", new { rowVersion = version, approvalThreshold = 50_000_000m }, Ct);
+        Assert.True(asked.Status == HttpStatusCode.Accepted, asked.Body);
+        var request = asked.Json.GetProperty("approvalThresholdChange").GetProperty("requestId").GetGuid();
+        Assert.Equal(1000m, await _h.ScalarAsync<decimal>("select approval_threshold from hrm.pay_groups where id = $1", Ct, s.Rig.Group)); // nothing changed yet
+
+        // The person who asked never approves it; a second payroll manager does, and only then does the threshold change.
+        Assert.NotEqual(HttpStatusCode.OK, (await _h.PostAsync(preparer, $"/api/iam/maker-checker-requests/{request}/approve", new { reason = "mine" }, Ct)).Status);
+        Assert.Equal(1000m, await _h.ScalarAsync<decimal>("select approval_threshold from hrm.pay_groups where id = $1", Ct, s.Rig.Group));
+        var approved = await _h.PostAsync(checker, $"/api/iam/maker-checker-requests/{request}/approve", new { reason = "Budget agreed" }, Ct);
+        Assert.True(approved.Status == HttpStatusCode.OK, approved.Body);
+        Assert.Equal(50_000_000m, await _h.ScalarAsync<decimal>("select approval_threshold from hrm.pay_groups where id = $1", Ct, s.Rig.Group));
+    }
+
+    [Fact]
+    public async Task FR_HRM_PAY_12_GHR_06_the_variance_report_shows_only_the_rows_whose_salary_class_the_caller_may_read()
+    {
+        var s = await StageAsync();
+        var own = await EmployeeAsync(s, 50_000m);
+        await EmployeeAsync(s, 60_000m);
+        await EmployeeAsync(s, 70_000m);
+        await BaselineAsync(s);
+        var run = await CalculatedAsync(s);
+
+        // An employee (own results with the salary class, baseline role) who also reads runs and results of the company without the salary class.
+        var viewer = await _h.UserAsync(Ct, null, "employee");
+        await _h.AssignAsync(viewer, await _h.RoleAsync(Ct, ["hrm.pay_runs.read", "hrm.pay.results.read", "hrm.pay_results.read"], [("*", "all")]), null, s.Rig.Today.AddDays(-1), null, Ct);
+        await _h.ExecAsync("update hrm.employments set user_ref = $2 where id = $1", Ct, own, viewer);
+        var report = await _h.GetAsync(viewer, $"{Runs}/{run}/variance", Ct);
+        Assert.True(report.Status == HttpStatusCode.OK, report.Body);
+        var rows = report.Json.GetProperty("employees").EnumerateArray().ToList();
+        Assert.Equal(own, Assert.Single(rows).GetProperty("employmentId").GetGuid());
+        Assert.Equal(rows[0].GetProperty("net").GetDecimal(), report.Json.GetProperty("totals").GetProperty("net").GetDecimal());
+        Assert.Equal(1, report.Json.GetProperty("total").GetInt32());
+    }
+
+    [Fact]
+    public async Task FR_XM_26_FR_XM_32_attendance_is_not_reopened_under_a_run_in_review_and_a_cancelled_run_lets_go_of_its_employees()
+    {
+        var s = await StageAsync();
+        await EmployeeAsync(s, 50_000m);
+        await EmployeeAsync(s, 55_000m);
+        var run = await ValidatedAsync(s);
+        var approver = await _h.UserAsync(Ct, null, "payroll_approver");
+        Assert.Equal(HttpStatusCode.Accepted, (await _h.PostAsync(s.Rig.Manager, $"{Runs}/{run}/review", new { }, Ct)).Status);
+
+        var hr = await _h.UserAsync(Ct, null, "payroll_manager");
+        var refused = await _h.PostAsync(hr, $"/api/hrm/attendance/periods/{s.Rig.Period.Id}/reopen-request", new { reason = "A week of attendance is missing" }, Ct);
+        Assert.Equal(HttpStatusCode.Conflict, refused.Status);
+        Assert.Equal("errors.hrm.attendance.lock.run_in_approval", refused.Json.GetProperty("title").GetString());
+
+        // Rejected (back to calculated), the reopen goes ahead: the run is cancelled and every employee's copy of its status says so.
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(approver, $"/api/wf/tasks/{await PendingTaskAsync(run, approver)}/reject", new { comment = "Attendance first" }, Ct)).Status);
+        var second = await _h.UserAsync(Ct, null, "payroll_manager");
+        var asked = await _h.PostAsync(hr, $"/api/hrm/attendance/periods/{s.Rig.Period.Id}/reopen-request", new { reason = "A week of attendance is missing" }, Ct);
+        Assert.True(asked.Status == HttpStatusCode.Accepted, asked.Body);
+        var task = await _h.ScalarAsync<Guid>("""
+            select id from wf.workflow_tasks where instance_id = $1 and status = 'pending' and (assignee_user_id = $2 or assignee_user_id is null) order by created_at desc limit 1
+            """, Ct, asked.Json.GetProperty("instanceId").GetGuid(), second);
+        var reopened = await _h.PostAsync(second, $"/api/wf/tasks/{task}/approve", new { comment = "agreed" }, Ct);
+        Assert.True(reopened.Status == HttpStatusCode.OK, reopened.Body);
+        Assert.Equal("cancelled", await RunStatusAsync(run));
+        Assert.Equal(0L, await _h.ScalarAsync<long>("select count(*) from hrm.pay_run_employees where pay_run_id = $1 and run_status <> 'cancelled'", Ct, run));
+    }
+
     // ------------------------------------------------------------------ helpers
 
     private sealed record Stage(PayRunRig Rig, (Guid Id, string Code) Basic, (Guid Id, string Code) Deduction, (Guid Id, string Code) Bonus, Guid Structure);
