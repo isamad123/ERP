@@ -118,10 +118,16 @@ public sealed class ApiClientTests(TenancyFixture fx) : IAsyncLifetime
     private Task<long> EventsAsync(string type, Guid? aggregate = null) =>
         _h.ScalarAsync<long>("select count(*) from iam.outbox_messages where event_type = $1 and ($2::uuid is null or aggregate_id = $2)", Ct, type, aggregate);
 
+    private static int _windows;
+
+    /// <summary>
+    /// Moves the harness clock to second <paramref name="second"/> of a minute of its own, a day or more ahead of the minutes other tests made calls in: the limits count
+    /// every client of the customer in one minute, so tests that count calls must not share a minute with each other.
+    /// </summary>
     private async Task AlignMinuteAsync(int second = 5)
     {
         var now = _h.Clock.UtcNow;
-        _h.Clock.Advance(TimeSpan.FromSeconds((60 - now.Second + second) % 60));
+        _h.Clock.Advance(TimeSpan.FromMinutes(1440.0 * Interlocked.Increment(ref _windows)) + TimeSpan.FromSeconds((60 - now.Second + second) % 60));
         await Task.CompletedTask;
     }
 
@@ -503,7 +509,7 @@ public sealed class ApiClientTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(HttpStatusCode.TooManyRequests, over.Status);
         Assert.Equal(55, over.RetryAfter);
         Assert.Equal(HttpStatusCode.TooManyRequests, (await CallAsync(a.ApiKey)).Status);
-        Assert.Equal(0L, await EventsAsync(ApiClientEvents.LimitReached)); // the clients stayed under their own limits
+        Assert.Equal(0L, await EventsAsync(ApiClientEvents.LimitReached, a.Id) + await EventsAsync(ApiClientEvents.LimitReached, b.Id)); // the clients stayed under their own limits
         _h.Clock.Advance(TimeSpan.FromMinutes(1));
         Assert.Equal(HttpStatusCode.NotFound, (await CallAsync(a.ApiKey)).Status);
     }
@@ -659,7 +665,7 @@ public sealed class ApiClientTests(TenancyFixture fx) : IAsyncLifetime
         var before = await _h.ScalarAsync<long>("select count(*) from aud.security_events where event_type = 'iam.api_key_refused'", Ct);
         await CallAsync(made.ClientId + ".WRONG-SECRET-VALUE");
         await CallAsync(made.ApiKey, ip: "198.51.100.9");
-        await CallAsync("ak_nobody000000000000000000.x");
+        await CallAsync("ak_nobody000000000000000000.x", ip: "10.2." + Random.Shared.Next(1, 250) + "." + Random.Shared.Next(1, 250)); // an address no other test used: refusals of one kind from one address are recorded once a minute
         await _h.PostAsync(manager, $"{Clients}/{made.Id}/revoke", null, Ct);
         await CallAsync(made.ApiKey);
         var rows = (await _h.ScalarAsync<long>("select count(*) from aud.security_events where event_type = 'iam.api_key_refused'", Ct)) - before;
@@ -724,7 +730,7 @@ public sealed class ApiClientTests(TenancyFixture fx) : IAsyncLifetime
         var never = await CreateAsync(manager);
 
         var first = await RunExpiryJobAsync();
-        Assert.Contains("1 expiry notice", first.Single(), StringComparison.Ordinal);
+        Assert.Contains("expiry notice", first.Single(), StringComparison.Ordinal); // other tests' clients may be due too: only this test's own clients are asserted below
         await RunExpiryJobAsync();
         Assert.Equal(1L, await EventsAsync(ApiClientEvents.Expiring, soon.Id)); // one notice per expiry date, however often the job runs
         Assert.Equal(0L, await EventsAsync(ApiClientEvents.Expiring, later.Id));
@@ -737,7 +743,7 @@ public sealed class ApiClientTests(TenancyFixture fx) : IAsyncLifetime
             Ct, Guid.CreateVersion7(), never.Id, _h.Clock.UtcNow.AddDays(-3), BaselineSeed.SystemUserId);
         _h.Clock.Advance(TimeSpan.FromDays(11));
         var second = await RunExpiryJobAsync();
-        Assert.Contains("1 client(s) marked expired", second.Single(), StringComparison.Ordinal);
+        Assert.Contains("client(s) marked expired", second.Single(), StringComparison.Ordinal);
         Assert.Equal("expired", await _h.ScalarAsync<string>("select status from iam.api_clients where id = $1", Ct, soon.Id));
         Assert.Equal("active", await _h.ScalarAsync<string>("select status from iam.api_clients where id = $1", Ct, later.Id));
         Assert.Equal(1L, await EventsAsync(ApiClientEvents.Expired, soon.Id));
