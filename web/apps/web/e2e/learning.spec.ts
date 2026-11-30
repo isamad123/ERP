@@ -95,6 +95,7 @@ test('FR-HRM-LND-02 FR-XM-32 a colleague nominates a report from the catalogue; 
   await approver.getByRole('grid', { name: 'Requests' }).getByRole('button', { name: /^Open Enrolment of .* in Workplace safety/ }).click();
   await approver.getByRole('button', { name: 'Approve' }).first().click();
   await approver.getByRole('dialog').getByRole('button', { name: 'Approve' }).click();
+  await expect(approver.getByRole('dialog')).toBeHidden(); // the decision is saved before the roster is opened
   await approver.goto(`/learning/sessions/${sessionId}`);
   const roster = approver.getByRole('table', { name: 'Roster' });
   await expect(roster.getByText('Enrolled')).toBeVisible();

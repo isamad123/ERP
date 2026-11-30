@@ -63,7 +63,7 @@ describe('FR-HRM-LND-02 the sessions list', () => {
       return u.startsWith('/api/hrm/learning/sessions') ? json({ canManage: true, items: [row()] }) : undefined;
     });
     const user = userEvent.setup();
-    await user.click(await screen.findByRole('button', { name: /^Cancel Workplace safety/ }));
+    await user.click(await screen.findByRole('button', { name: /^Cancel session Workplace safety/ }));
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByText(/will be told that it is cancelled/)).toBeTruthy();
     await user.click(within(dialog).getByRole('button', { name: 'Cancel the session' }));
@@ -285,7 +285,7 @@ describe('FR-HRM-LND-02 the manager team view', () => {
   it('nominates a person: picks an open session that has not begun, runs the check for that person and requests the seat for them', async () => {
     at();
     const user = userEvent.setup();
-    await user.click((await screen.findAllByRole('button', { name: 'Nominate E-2 Sana Colleague for a course' }))[0] as HTMLElement);
+    await user.click((await screen.findAllByRole('button', { name: 'Nominate for a course: E-2 Sana Colleague' }))[0] as HTMLElement);
     const pick = await screen.findByRole('dialog');
     await user.click(within(pick).getByRole('button', { name: /Session/ }));
     expect(screen.queryAllByRole('option')).toHaveLength(1);
