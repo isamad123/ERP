@@ -61,6 +61,7 @@
   "setup.items.other_administrator": "A second administrator exists",
   "setup.items.notification_rules": "Notification rules are reviewed",
   "setup.modules.kernel": "Core platform",
+  "setup.modules.hrm": "Human resources and payroll",
   "setup.messages.company_needed": "Choose a company first.",
   "setup.messages.company_fields_missing": "The legal name, country, currency or language is missing.",
   "setup.messages.registration_missing": "No current tax or registration number is recorded.",

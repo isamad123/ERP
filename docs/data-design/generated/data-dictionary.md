@@ -3431,6 +3431,7 @@ Indexes:
 
 Triggers:
 
+- `tg_loan_installments_closed_period` CREATE TRIGGER tg_loan_installments_closed_period BEFORE INSERT OR UPDATE ON hrm.loan_installments FOR EACH ROW EXECUTE FUNCTION hrm.tg_pay_periods_closed_period_guard()
 - `tg_loan_installments_freeze` CREATE TRIGGER tg_loan_installments_freeze BEFORE DELETE OR UPDATE ON hrm.loan_installments FOR EACH ROW EXECUTE FUNCTION hrm.tg_loan_installments_freeze()
 
 ### hrm.loan_transactions
@@ -3996,9 +3997,13 @@ Indexes:
 - `ix_pay_inputs_employment_id_pay_period_id` CREATE INDEX ix_pay_inputs_employment_id_pay_period_id ON hrm.pay_inputs USING btree (employment_id, pay_period_id)
 - `uq_pay_inputs_source_type_source_id_component_id` CREATE UNIQUE INDEX uq_pay_inputs_source_type_source_id_component_id ON hrm.pay_inputs USING btree (source_type, source_id, component_id) NULLS NOT DISTINCT WHERE ((status <> 'cancelled'::text) AND (source_id IS NOT NULL))
 
+Triggers:
+
+- `tg_pay_inputs_closed_period` CREATE TRIGGER tg_pay_inputs_closed_period BEFORE INSERT OR UPDATE ON hrm.pay_inputs FOR EACH ROW EXECUTE FUNCTION hrm.tg_pay_periods_closed_period_guard()
+
 ### hrm.pay_periods
 
-Payroll calendar per pay group. Requirements: PAY-01, PAY-38. Pending rule (S1.38, placeholder hrm.todo_pay_periods_closed_period_guard): Trigger refuses new pay_inputs, retro_adjustments or installments targeting a closed period. Source: hrm-pay.yaml.
+Payroll calendar per pay group. Requirements: PAY-01, PAY-38. Rule (implemented in S1.38b): Trigger refuses new pay_inputs, retro_adjustments or installments targeting a closed period. Source: hrm-pay.yaml.
 
 | Column | Type | Null | Default | Notes |
 | --- | --- | --- | --- | --- |
@@ -4388,6 +4393,10 @@ Indexes:
 - `ix_payment_lines_company_id_source_run_id` CREATE INDEX ix_payment_lines_company_id_source_run_id ON hrm.payment_lines USING btree (company_id, source_run_id)
 - `ix_payment_lines_result_id` CREATE INDEX ix_payment_lines_result_id ON hrm.payment_lines USING btree (result_id)
 - `uq_payment_lines_result_id_bank_account_id` CREATE UNIQUE INDEX uq_payment_lines_result_id_bank_account_id ON hrm.payment_lines USING btree (result_id, bank_account_id) NULLS NOT DISTINCT WHERE ((status <> ALL (ARRAY['failed'::text, 'reissued'::text])) AND (batch_status <> 'cancelled'::text))
+
+Triggers:
+
+- `tg_payment_lines_final_run` CREATE TRIGGER tg_payment_lines_final_run BEFORE INSERT OR UPDATE ON hrm.payment_lines FOR EACH ROW EXECUTE FUNCTION hrm.tg_payment_lines_final_run()
 
 ### hrm.person_addresses
 
@@ -5107,6 +5116,10 @@ Indexes:
 - `ix_retro_adjustments_company_id_original_pay_period_id` CREATE INDEX ix_retro_adjustments_company_id_original_pay_period_id ON hrm.retro_adjustments USING btree (company_id, original_pay_period_id)
 - `ix_retro_adjustments_company_id_original_run_id` CREATE INDEX ix_retro_adjustments_company_id_original_run_id ON hrm.retro_adjustments USING btree (company_id, original_run_id)
 - `ix_retro_adjustments_employment_id_status` CREATE INDEX ix_retro_adjustments_employment_id_status ON hrm.retro_adjustments USING btree (employment_id, status) WHERE (status = 'pending'::text)
+
+Triggers:
+
+- `tg_retro_adjustments_closed_period` CREATE TRIGGER tg_retro_adjustments_closed_period BEFORE INSERT OR UPDATE ON hrm.retro_adjustments FOR EACH ROW EXECUTE FUNCTION hrm.tg_pay_periods_closed_period_guard()
 
 ### hrm.review_assignments
 
@@ -8329,10 +8342,12 @@ Constraints:
 - `hrm.tg_overtime_entries_rules` 
 - `hrm.tg_pay_component_versions_bases` 
 - `hrm.tg_pay_groups_rules` 
+- `hrm.tg_pay_periods_closed_period_guard` 
 - `hrm.tg_pay_periods_fixed` 
 - `hrm.tg_pay_run_no_truncate` 
 - `hrm.tg_pay_run_results_lock` 
 - `hrm.tg_pay_runs_lock` 
+- `hrm.tg_payment_lines_final_run` 
 - `hrm.tg_policy_assignments_checks` 
 - `hrm.tg_policy_versions_fixed` 
 - `hrm.tg_positions_reporting_cycle` 
@@ -8343,7 +8358,6 @@ Constraints:
 - `hrm.todo_final_settlements_approval_needs_clearance` Pending rule for hrm.final_settlements, owned by S1.43: status may become approved only when clearance_status in (cleared, waived) (FR-XM-29)
 - `hrm.todo_final_settlements_lock` Pending rule for hrm.final_settlements, owned by S1.43: Header and lines locked by trigger from approved onward; correction by cancel and reissue (FR-XM-05).
 - `hrm.todo_nominations_shares_sum_to_one` Pending rule for hrm.nominations, owned by S1.20: deferred: shares per (person_id, scheme) on any date sum to 1
-- `hrm.todo_pay_periods_closed_period_guard` Pending rule for hrm.pay_periods, owned by S1.38: Trigger refuses new pay_inputs, retro_adjustments or installments targeting a closed period.
 - `hrm.todo_pay_result_reversals_before_payment` Pending rule for hrm.pay_result_reversals, owned by S1.39: allowed only while no non-failed payment line exists for the result
 - `hrm.todo_payment_lines_sum_equals_net` Pending rule for hrm.payment_lines, owned by S1.40: deferred: sum of active lines per result equals pay_results.net
 - `hrm.todo_provident_fund_accounts_transfer` Pending rule for hrm.provident_fund_accounts, owned by S1.44: On intra-group transfer the old account closes with a transfer entry and the new account opens with the balance (employment_events.carry_over).

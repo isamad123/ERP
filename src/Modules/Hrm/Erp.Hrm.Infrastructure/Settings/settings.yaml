@@ -250,6 +250,17 @@ settings:
     name: {en: "Identifiers that count as a tax identifier", ur: "شناختی دستاویزات جو ٹیکس شناخت شمار ہوں"}
     description: {en: "Validation warns about an employee whose person has none of these identifier kinds (for example the codes of the person catalogue); empty means not set", ur: "جانچ اس ملازم کے بارے میں تنبیہ دیتی ہے جس کے پاس ان میں سے کوئی شناختی قسم نہ ہو (مثلاً شخصی فہرست کے کوڈ)؛ خالی کا مطلب مقرر نہیں"}
     help: {en: "Which identifier kinds are a tax identifier is a statutory question for your payroll and tax adviser, so the product names none. List the identifier kind codes; leave it empty to switch the warning off (the readiness checklist then says it is not set).", ur: "کون سی شناختی قسم ٹیکس شناخت ہے یہ آپ کے پے رول اور ٹیکس مشیر کا قانونی سوال ہے، اس لیے پروڈکٹ کوئی نام نہیں دیتا۔ شناختی اقسام کے کوڈ درج کریں؛ تنبیہ بند رکھنے کے لیے خالی چھوڑیں (تیاری کی فہرست پھر بتاتی ہے کہ یہ مقرر نہیں)۔"}
+  # S1.38b (CR-111 S1.38b detail; slice S1.38 Build item 8, ruling Q5): a run closes when it is paid and, while this is on (the default the slice names), when its
+  # journal was exported (S1.45). Urdu texts to be reviewed by a native speaker (R-062).
+  - key: hrm.pay.journal_required
+    type: bool
+    default: true
+    layers: [tenant, company]
+    requires_approval: true
+    area: hr.payroll
+    name: {en: "Payroll journal before closing", ur: "بند کرنے سے پہلے پے رول جرنل"}
+    description: {en: "A payroll run closes only after its journal was exported for accounting", ur: "پے رول رن صرف اس وقت بند ہوتا ہے جب اس کا جرنل اکاؤنٹنگ کے لیے برآمد ہو چکا ہو"}
+    help: {en: "Closing the regular run of a period closes the period, which then takes no new inputs. Keep this on so a run is never closed before accounting has its journal; switch it off only where the journal is not exported from payroll. Changing this waits for a second person.", ur: "کسی دور کے باقاعدہ رن کو بند کرنا دور کو بند کرتا ہے، جس میں پھر کوئی نیا اندراج شامل نہیں ہوتا۔ اسے آن رکھیں تاکہ کوئی رن اکاؤنٹنگ کو جرنل ملنے سے پہلے بند نہ ہو؛ اسے صرف وہاں بند کریں جہاں جرنل پے رول سے برآمد نہیں ہوتا۔ اسے بدلنا دوسرے شخص کی منظوری کا منتظر رہتا ہے۔"}
   # S1.41 (CR-097; slice S1.41 Q4; R-181): the share of an employee's pay that loan installments may take in one period. 0 (the default) means not set:
   # no number is filled in for you (AS-4). It only warns on the loan form; it never changes what payroll recovers.
   - key: hrm.loan.max_recovery_percent

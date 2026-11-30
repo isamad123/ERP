@@ -32,6 +32,52 @@ tables:
     notes:
       - text: "Trigger refuses new pay_inputs, retro_adjustments or installments targeting a closed period."
         stub: { name: pay_periods_closed_period_guard, owner: S1.38 }
+        # S1.38b (CR-111 S1.38b detail; slice S1.38 Build item 9, FR-HRM-PAY-10, FR-XM-05): once a period is closed nothing new is paid in it. A one-time
+        # input or a loan installment is never added to a closed period nor moved into one; a retroactive adjustment is never applied in a run of a closed
+        # period (its original period is the arrears period and is closed by nature, so it is not what the adjustment targets). Rows already there may still
+        # change status (an input cancelled, an installment posted). The period is read with a share lock, so an insert and the period's close never pass
+        # each other. One function serves the three tables; refused with constraint ck_pay_period_closed.
+        implemented:
+          slice: S1.38b
+          triggers:
+            - [hrm.pay_inputs, tg_pay_inputs_closed_period]
+            - [hrm.loan_installments, tg_loan_installments_closed_period]
+            - [hrm.retro_adjustments, tg_retro_adjustments_closed_period]
+          sql: |
+            create or replace function hrm.tg_pay_periods_closed_period_guard() returns trigger
+            language plpgsql as $fn$
+            declare
+                v_period uuid;
+                v_status text;
+            begin
+                if tg_table_name = 'retro_adjustments' then
+                    if new.applied_in_run_id is null or (tg_op = 'UPDATE' and new.applied_in_run_id is not distinct from old.applied_in_run_id) then
+                        return new;
+                    end if;
+                    select r.pay_period_id into v_period from hrm.pay_runs r where r.id = new.applied_in_run_id;
+                else
+                    v_period := (to_jsonb(new) ->> 'pay_period_id')::uuid;
+                    if tg_op = 'UPDATE' and v_period is not distinct from (to_jsonb(old) ->> 'pay_period_id')::uuid then
+                        return new;
+                    end if;
+                end if;
+                select p.status into v_status from hrm.pay_periods p where p.id = v_period for share;
+                if v_status = 'closed' then
+                    raise exception '%: pay period % is closed and takes nothing new (FR-HRM-PAY-10)', tg_table_name, v_period
+                        using errcode = '23514', constraint = 'ck_pay_period_closed';
+                end if;
+                return new;
+            end
+            $fn$;
+            drop trigger if exists tg_pay_inputs_closed_period on hrm.pay_inputs;
+            create trigger tg_pay_inputs_closed_period before insert or update on hrm.pay_inputs
+                for each row execute function hrm.tg_pay_periods_closed_period_guard();
+            drop trigger if exists tg_loan_installments_closed_period on hrm.loan_installments;
+            create trigger tg_loan_installments_closed_period before insert or update on hrm.loan_installments
+                for each row execute function hrm.tg_pay_periods_closed_period_guard();
+            drop trigger if exists tg_retro_adjustments_closed_period on hrm.retro_adjustments;
+            create trigger tg_retro_adjustments_closed_period before insert or update on hrm.retro_adjustments
+                for each row execute function hrm.tg_pay_periods_closed_period_guard();
 
   hrm.statutory_tables:
     notes:
@@ -3229,3 +3275,114 @@ functions:
       drop trigger if exists tg_review_participants_cycle_closed on hrm.review_participants;
       create trigger tg_review_participants_cycle_closed before insert or update or delete on hrm.review_participants
           for each row execute function hrm.tg_review_cycle_closed();
+
+  # S1.38b (CR-111 S1.38b detail; slice S1.38 Build items 7 to 9, FR-HRM-PAY-14, PAY-33, FR-XM-05, FR-XM-27; ruling Q3): replaces S1.35a's lock of a run (expand only, a
+  # new file). A run that reached locked is never deleted or cancelled and only moves forward through paid, posted and closed, every column but its status, stage log
+  # and change columns staying as it was; a closed run never changes. The one move back is the recorded reopen (PAY-14): locked to calculated, once per request, with
+  # its reason in reopened_reason and as the newest stage-log entry {stage: reopened, reason}, the approval let go (workflow_instance_id cleared), and only while no
+  # payment line of the run is in a batch that is not cancelled (S1.40), nothing of the run is posted (S1.45) and no loan installment was recovered by its lock
+  # (S1.41: a recovered installment never changes, so the run is corrected by an adjustment or an off-cycle run, R-335). The stage log only grows. Refused with
+  # constraint ck_pay_run_locked.
+  - slice: S1.38b
+    name: hrm.tg_pay_runs_lock
+    purpose: "A locked run is never deleted, moves forward only through paid, posted and closed, never changes once closed, and moves back to calculated only by the recorded reopen before payment, posting or loan recovery, and once reopened is never cancelled (FR-HRM-PAY-14, PAY-33, FR-XM-05); the maker-checker of a reopen is the service's (its security event and the change log tell it from a hand-written one); refused with constraint ck_pay_run_locked."
+    sql: |
+      create or replace function hrm.tg_pay_runs_lock() returns trigger
+      language plpgsql as $fn$
+      declare
+          v_final constant text[] := array['locked', 'paid', 'posted', 'closed'];
+          v_free constant text[] := array['status', 'stage_log', 'updated_at', 'updated_by', 'row_version'];
+          v_reopen_free constant text[] := array['status', 'stage_log', 'updated_at', 'updated_by', 'row_version', 'reopened_reason', 'workflow_instance_id'];
+          v_last jsonb;
+      begin
+          -- A run that was locked and reopened was finalized once (its event went out): it is never cancelled or deleted, and its reason stays (review S1.38b
+          -- finding 2; CR-095); it is calculated and locked again, or corrected by an off-cycle run.
+          if old.reopened_reason is not null and not (old.status = any (v_final))
+             and (tg_op = 'DELETE' or new.status = 'cancelled' or new.reopened_reason is distinct from old.reopened_reason) then
+              raise exception 'pay run %: a reopened run is never cancelled or deleted and keeps its reason (FR-XM-05)', old.id
+                  using errcode = '23514', constraint = 'ck_pay_run_locked';
+          end if;
+          if not (old.status = any (v_final)) then
+              return case when tg_op = 'DELETE' then old else new end;
+          end if;
+          if tg_op = 'DELETE' then
+              raise exception 'pay run %: a locked run is never deleted (FR-XM-05)', old.id
+                  using errcode = '23514', constraint = 'ck_pay_run_locked';
+          end if;
+          -- The stage log only grows: who calculated, approved, locked and reopened the run stays as it was (review S1.35a finding 4c).
+          if jsonb_typeof(new.stage_log) <> 'array' or jsonb_array_length(new.stage_log) < jsonb_array_length(old.stage_log)
+             or exists (select 1 from jsonb_array_elements(old.stage_log) with ordinality o(e, i)
+                         where o.e is distinct from new.stage_log -> (o.i::int - 1)) then
+              raise exception 'pay run %: the stage log of a locked run only grows (FR-HRM-PAY-10)', old.id
+                  using errcode = '23514', constraint = 'ck_pay_run_locked';
+          end if;
+          if old.status = 'closed' then
+              raise exception 'pay run %: a closed run never changes (FR-XM-05)', old.id
+                  using errcode = '23514', constraint = 'ck_pay_run_locked';
+          end if;
+          -- The recorded reopen (FR-HRM-PAY-14, ruling Q3): locked to calculated with its reason, before any payment, posting or loan recovery.
+          if old.status = 'locked' and new.status = 'calculated' then
+              v_last := new.stage_log -> (jsonb_array_length(new.stage_log) - 1);
+              if coalesce(btrim(new.reopened_reason), '') = ''
+                 or jsonb_array_length(new.stage_log) <> jsonb_array_length(old.stage_log) + 1
+                 or v_last ->> 'stage' is distinct from 'reopened' or v_last ->> 'reason' is distinct from new.reopened_reason
+                 or new.workflow_instance_id is not null
+                 or (to_jsonb(new) - v_reopen_free) is distinct from (to_jsonb(old) - v_reopen_free) then
+                  raise exception 'pay run %: a locked run is reopened only to calculated, with its reason as the newest stage of its log (FR-HRM-PAY-14)', old.id
+                      using errcode = '23514', constraint = 'ck_pay_run_locked';
+              end if;
+              if exists (select 1 from hrm.payment_lines pl where pl.company_id = old.company_id and pl.source_run_id = old.id and pl.batch_status <> 'cancelled')
+                 or exists (select 1 from jsonb_array_elements(old.stage_log) e where e ->> 'stage' in ('paid', 'posted')) then
+                  raise exception 'pay run %: money of the run was paid or posted; correct it by an adjustment or an off-cycle run (FR-XM-27)', old.id
+                      using errcode = '23514', constraint = 'ck_pay_run_locked';
+              end if;
+              if exists (select 1 from hrm.pay_results x
+                           join hrm.pay_result_lines l on l.company_id = x.company_id and l.result_id = x.id
+                           join hrm.loan_installments li on li.company_id = l.company_id and li.pay_result_line_id = l.id
+                          where x.company_id = old.company_id and x.pay_run_id = old.id and li.status = 'deducted') then
+                  raise exception 'pay run %: its lock recovered loan installments, which never change; correct it by an adjustment or an off-cycle run (FR-XM-05)', old.id
+                      using errcode = '23514', constraint = 'ck_pay_run_locked';
+              end if;
+              return new;
+          end if;
+          if not (new.status = any (v_final)) or array_position(v_final, new.status) < array_position(v_final, old.status)
+             or (to_jsonb(new) - v_free) is distinct from (to_jsonb(old) - v_free)
+             -- closed only once paid (review S1.38b finding 7): the stage log of the run records the payment
+             or (new.status = 'closed' and not exists (select 1 from jsonb_array_elements(new.stage_log) e where e ->> 'stage' = 'paid')) then
+              raise exception 'pay run %: a locked run only moves forward through paid, posted and closed (FR-XM-05, PAY-33)', old.id
+                  using errcode = '23514', constraint = 'ck_pay_run_locked';
+          end if;
+          return new;
+      end
+      $fn$;
+
+  # S1.38b review finding 4 (CR-111 S1.38b detail; FR-XM-27, ruling Q3): a payment line is made only for a finalized run (locked, paid, posted or closed), and the run is
+  # read with a share lock, so a line and the run's reopen (which holds the run row and then looks for lines) never pass each other: the reopen waits for the line's
+  # transaction and sees the line, or the line waits for the reopen and finds the run calculated. Also when a cancelled line's batch is taken up again. Refused with
+  # constraint ck_pay_run_locked.
+  - slice: S1.38b
+    name: hrm.tg_payment_lines_final_run
+    purpose: "A payment line is added, moved to another run or taken out of a cancelled batch only for a finalized run (locked, paid, posted or closed), read with a share lock so it never passes the run's reopen (FR-XM-27); refused with constraint ck_pay_run_locked."
+    triggers:
+      - [hrm.payment_lines, tg_payment_lines_final_run]
+    sql: |
+      create or replace function hrm.tg_payment_lines_final_run() returns trigger
+      language plpgsql as $fn$
+      declare
+          v_status text;
+      begin
+          if tg_op = 'UPDATE' and new.source_run_id is not distinct from old.source_run_id
+             and not (old.batch_status = 'cancelled' and new.batch_status <> 'cancelled') then
+              return new;
+          end if;
+          select r.status into v_status from hrm.pay_runs r where r.id = new.source_run_id for share;
+          if v_status is null or v_status not in ('locked', 'paid', 'posted', 'closed') then
+              raise exception 'payment line %: pay run % is not finalized; payment lines are made only for a locked run (FR-XM-27)', new.id, new.source_run_id
+                  using errcode = '23514', constraint = 'ck_pay_run_locked';
+          end if;
+          return new;
+      end
+      $fn$;
+      drop trigger if exists tg_payment_lines_final_run on hrm.payment_lines;
+      create trigger tg_payment_lines_final_run before insert or update on hrm.payment_lines
+          for each row execute function hrm.tg_payment_lines_final_run();

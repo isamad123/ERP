@@ -62,7 +62,9 @@ test('FR-ADM-ONB-03 the checklist shows what is missing with a link, and go live
   const rules = table.getByRole('row').filter({ hasText: 'Notification rules are reviewed' });
   await expect(rules.getByText('To do')).toBeVisible();
   await expect(rules.getByRole('link', { name: 'Fix this: Notification rules are reviewed' })).toHaveAttribute('href', '/settings');
-  await expect(page.getByText('Set-up mode')).toBeVisible();
+  // Each module has its card (S1.38b added human resources and payroll, whose go-live payroll finalization needs): this one is the core platform's.
+  const core = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Core platform', level: 2 }) });
+  await expect(core.getByText('Set-up mode')).toBeVisible();
   await accessible(page, 'checklist');
   await shot(page, 'setup-checklist-en-light-1280');
 

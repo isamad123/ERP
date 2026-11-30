@@ -134,11 +134,13 @@ public sealed class RowFactory(NpgsqlConnection connection, NpgsqlTransaction tr
 
     /// <summary>
     /// Values of the row a reference creates, where the referring row's rule needs a parent of a kind (S1.31: an adjustment is asked for a locked
-    /// attendance period, tg_attendance_adjustments_rules).
+    /// attendance period, tg_attendance_adjustments_rules; S1.38b: a payment line names a finalized run).
     /// </summary>
     private static readonly Dictionary<string, IReadOnlyDictionary<string, object?>> ParentValues = new(StringComparer.Ordinal)
     {
         ["hrm.attendance_adjustments.period_id"] = new Dictionary<string, object?> { ["status"] = "locked" },
+        // S1.38b: a payment line is made only for a finalized run (tg_payment_lines_final_run).
+        ["hrm.payment_lines.source_run_id"] = new Dictionary<string, object?> { ["status"] = "locked" },
     };
 
     private int _formatted;
