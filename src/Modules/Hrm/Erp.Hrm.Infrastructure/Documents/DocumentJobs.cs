@@ -118,18 +118,20 @@ internal sealed class DocumentExpiryReminderJob(IClock clock) : IJobHandler
 
                 var page = await query.OrderBy(d => d.Id).Take(DocumentJobContext.Chunk).ToListAsync(ct).ConfigureAwait(false);
                 read = page.Count;
+                var employmentIds = page.Select(d => d.EmploymentId).Distinct().ToList();
+                var employments = await db.Set<Employment>().AsNoTracking().Where(e => employmentIds.Contains(e.Id)).ToDictionaryAsync(e => e.Id, ct).ConfigureAwait(false);
+                var sentFor = await SentAsync(db, "document", page.Select(d => d.Id).ToList(), ct).ConfigureAwait(false);
                 foreach (var d in page)
                 {
                     after = d.Id;
-                    var employment = await db.Set<Employment>().AsNoTracking().FirstOrDefaultAsync(e => e.Id == d.EmploymentId, ct).ConfigureAwait(false);
-                    if (employment is null || !CurrentStatuses.Contains(employment.Status))
+                    if (!employments.TryGetValue(d.EmploymentId, out var employment) || !CurrentStatuses.Contains(employment.Status))
                     {
                         continue;
                     }
 
                     var type = VaultAccess.TypeOrDefault(types, d.DocumentType);
                     var label = type.Label.TryGetValue("en", out var en) ? en : type.Code;
-                    if (await RemindAsync(context, db, applier, "document", d.Id, d.ExpiryDate!.Value, type.ReminderDays, label, employment, ct).ConfigureAwait(false))
+                    if (await RemindAsync(context, db, applier, "document", d.Id, d.ExpiryDate!.Value, type.ReminderDays, label, employment, sentFor, ct).ConfigureAwait(false))
                     {
                         raised++;
                     }
@@ -164,11 +166,14 @@ internal sealed class DocumentExpiryReminderJob(IClock clock) : IJobHandler
 
                 var page = await query.OrderBy(i => i.Id).Take(DocumentJobContext.Chunk).ToListAsync(ct).ConfigureAwait(false);
                 read = page.Count;
+                var personIds = page.Select(i => i.PersonId).Distinct().ToList();
+                var current = await db.Set<Employment>().AsNoTracking().Where(e => personIds.Contains(e.PersonId) && CurrentStatuses.Contains(e.Status)).OrderBy(e => e.EmployeeNo).ToListAsync(ct).ConfigureAwait(false);
+                var sentFor = await SentAsync(db, "identifier", page.Select(i => i.Id).ToList(), ct).ConfigureAwait(false);
                 foreach (var i in page)
                 {
                     after = i.Id;
-                    var employment = await db.Set<Employment>().AsNoTracking().Where(e => e.PersonId == i.PersonId && CurrentStatuses.Contains(e.Status)).OrderBy(e => e.EmployeeNo).FirstOrDefaultAsync(ct).ConfigureAwait(false);
-                    if (employment is not null && await RemindAsync(context, db, applier, "identifier", i.Id, i.ExpiryDate!.Value, null, i.Kind.ToUpperInvariant(), employment, ct).ConfigureAwait(false))
+                    var employment = current.Find(e => e.PersonId == i.PersonId);
+                    if (employment is not null && await RemindAsync(context, db, applier, "identifier", i.Id, i.ExpiryDate!.Value, null, i.Kind.ToUpperInvariant(), employment, sentFor, ct).ConfigureAwait(false))
                     {
                         raised++;
                     }
@@ -186,12 +191,18 @@ internal sealed class DocumentExpiryReminderJob(IClock clock) : IJobHandler
         await job.LogAsync("info", $"{papers} paper and {identifiers} identifier expiry reminders raised.", cancellationToken).ConfigureAwait(false);
     }
 
+    /// <summary>The reminders already sent for a page of papers or identifiers, by subject.</summary>
+    private static async Task<ILookup<Guid, (DateOnly Expiry, int Days)>> SentAsync(HrmDbContext db, string kind, List<Guid> subjects, CancellationToken ct) =>
+        (await db.Set<ExpiryReminder>().AsNoTracking().Where(r => r.SubjectKind == kind && subjects.Contains(r.SubjectId)).Select(r => new { r.SubjectId, r.ExpiryDate, r.DaysBefore }).ToListAsync(ct).ConfigureAwait(false))
+        .ToLookup(r => r.SubjectId, r => (r.ExpiryDate, r.DaysBefore));
+
     /// <summary>Records the intervals now due and raises the reminder of the nearest one; true when a reminder was raised.</summary>
-    private static async Task<bool> RemindAsync(DocumentJobContext context, HrmDbContext db, EmploymentApplier applier, string kind, Guid subject, DateOnly expiry, IReadOnlyList<int>? typeDays, string label, Employment employment, CancellationToken ct)
+    private static async Task<bool> RemindAsync(DocumentJobContext context, HrmDbContext db, EmploymentApplier applier, string kind, Guid subject, DateOnly expiry, IReadOnlyList<int>? typeDays, string label, Employment employment,
+        ILookup<Guid, (DateOnly Expiry, int Days)> sentFor, CancellationToken ct)
     {
         var today = await context.TodayAsync(applier, employment.CompanyId, ct).ConfigureAwait(false);
         var intervals = typeDays ?? VaultRules.DaysOfSetting(await context.ListSettingAsync("hrm.documents.reminder_days", employment.CompanyId, ct).ConfigureAwait(false), VaultRules.DefaultReminderDays);
-        var sent = (await db.Set<ExpiryReminder>().AsNoTracking().Where(r => r.SubjectKind == kind && r.SubjectId == subject && r.ExpiryDate == expiry).Select(r => r.DaysBefore).ToListAsync(ct).ConfigureAwait(false)).ToHashSet();
+        var sent = sentFor[subject].Where(r => r.Expiry == expiry).Select(r => r.Days).ToHashSet();
         var (announce, record) = VaultRules.ReminderDue(intervals, expiry, today, sent);
         if (announce is null)
         {
@@ -282,11 +293,12 @@ internal sealed class DocumentRequestsDueJob(IClock clock) : IJobHandler
 
                 var page = await query.OrderBy(d => d.Id).Take(DocumentJobContext.Chunk).ToListAsync(ct).ConfigureAwait(false);
                 read = page.Count;
+                var employmentIds = page.Select(d => d.EmploymentId).Distinct().ToList();
+                var employments = await db.Set<Employment>().AsNoTracking().Where(e => employmentIds.Contains(e.Id)).ToDictionaryAsync(e => e.Id, ct).ConfigureAwait(false);
                 foreach (var d in page)
                 {
                     after = d.Id;
-                    var employment = await db.Set<Employment>().AsNoTracking().FirstOrDefaultAsync(e => e.Id == d.EmploymentId, ct).ConfigureAwait(false);
-                    if (employment is null || !CurrentStatuses.Contains(employment.Status))
+                    if (!employments.TryGetValue(d.EmploymentId, out var employment) || !CurrentStatuses.Contains(employment.Status))
                     {
                         continue;
                     }

@@ -79,7 +79,22 @@ internal sealed class DocumentVaultService(
             q = q.Where(d => d.DocumentType == query.DocumentType);
         }
 
-        var order = q.OrderBy(d => d.RequestedDueDate == null).ThenBy(d => d.RequestedDueDate).ThenByDescending(d => d.CreatedAt).ThenBy(d => d.Id);
+        // The filters that need the company's own date are exact in memory below; here a window a day wider than any company's date keeps the rows that could match inside the read limit.
+        var utcToday = DateOnly.FromDateTime(clock.UtcNow.UtcDateTime);
+        if (query.Overdue == true)
+        {
+            q = q.Where(d => (d.Status == VaultStatuses.Requested || d.Status == VaultStatuses.Rejected) && d.RequestedDueDate != null && d.RequestedDueDate < utcToday.AddDays(2));
+        }
+
+        if (query.ExpiringSoon == true)
+        {
+            var horizon = utcToday.AddDays(VaultRules.MostReminderLead + 2);
+            q = q.Where(d => (d.Status == VaultStatuses.Submitted || d.Status == VaultStatuses.Verified) && d.ExpiryDate != null && d.ExpiryDate <= horizon);
+        }
+
+        var order = query.ExpiringSoon == true
+            ? q.OrderBy(d => d.ExpiryDate).ThenBy(d => d.Id)
+            : q.OrderBy(d => d.RequestedDueDate == null).ThenBy(d => d.RequestedDueDate).ThenByDescending(d => d.CreatedAt).ThenBy(d => d.Id);
         var pageSize = Math.Clamp(query.PageSize <= 0 ? 50 : query.PageSize, 1, PageLimit);
         var page = Math.Max(1, query.Page);
 
