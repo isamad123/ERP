@@ -706,6 +706,104 @@
       }
     },
     {
+      "key": "hrm.pay.variance_threshold_percent",
+      "module": "hrm",
+      "type": "decimal",
+      "default": 0,
+      "validation": {
+        "min": 0,
+        "max": 1000
+      },
+      "layers": [
+        "tenant",
+        "company"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "hr.payroll",
+      "unit": "percent",
+      "name": {
+        "en": "Payroll change warning (percent)",
+        "ur": "پے رول میں تبدیلی کی تنبیہ (فیصد)"
+      },
+      "description": {
+        "en": "Validation warns when an employee's net pay or any pay component changed by more than this percent against the comparison run; 0 means not set",
+        "ur": "جب کسی ملازم کی خالص تنخواہ یا کوئی جزو موازنہ رن کے مقابلے میں اس فیصد سے زیادہ بدلے تو جانچ تنبیہ دیتی ہے؛ 0 کا مطلب مقرر نہیں"
+      },
+      "help": {
+        "en": "Set by the customer, never by the product. The comparison run is the pay group's previous regular run that is locked or later. A component that was zero and is not now always warns. Leave it at 0 to switch the warning off; the readiness checklist then says it is not set.",
+        "ur": "یہ حد صارف طے کرتا ہے، پروڈکٹ نہیں۔ موازنہ رن پے گروپ کا پچھلا باقاعدہ رن ہے جو لاک یا اس کے بعد کے مرحلے میں ہو۔ جو جزو پہلے صفر تھا اور اب نہیں، وہ ہمیشہ تنبیہ دیتا ہے۔ تنبیہ بند رکھنے کے لیے 0 رہنے دیں؛ تیاری کی فہرست پھر بتاتی ہے کہ یہ مقرر نہیں۔"
+      }
+    },
+    {
+      "key": "hrm.pay.dual_approval_variance_percent",
+      "module": "hrm",
+      "type": "decimal",
+      "default": 0,
+      "validation": {
+        "min": 0,
+        "max": 1000
+      },
+      "layers": [
+        "tenant",
+        "company"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": true,
+      "area": "hr.payroll",
+      "unit": "percent",
+      "name": {
+        "en": "Second payroll approver above this change (percent)",
+        "ur": "اس تبدیلی سے زیادہ پر پے رول کا دوسرا منظور کنندہ (فیصد)"
+      },
+      "description": {
+        "en": "A payroll run whose total net pay changed by more than this percent against the comparison run needs two approvers; 0 means not set",
+        "ur": "جس پے رول رن کی کل خالص تنخواہ موازنہ رن کے مقابلے میں اس فیصد سے زیادہ بدلے اسے دو منظور کنندگان درکار ہیں؛ 0 کا مطلب مقرر نہیں"
+      },
+      "help": {
+        "en": "Set by the customer, never by the product. A run also needs two approvers when its total net pay is above its pay group's approval threshold. The two approvals must come from two different people, never from anyone who prepared the run. Changing this waits for a second person.",
+        "ur": "یہ حد صارف طے کرتا ہے، پروڈکٹ نہیں۔ رن کو اس وقت بھی دو منظور کنندگان درکار ہیں جب اس کی کل خالص تنخواہ پے گروپ کی منظوری کی حد سے زیادہ ہو۔ دونوں منظوریاں دو مختلف افراد کی ہوں، رن تیار کرنے والے کسی شخص کی کبھی نہیں۔ اسے بدلنا دوسرے شخص کی منظوری کا منتظر رہتا ہے۔"
+      }
+    },
+    {
+      "key": "hrm.pay.tax_id_kinds",
+      "module": "hrm",
+      "type": "list",
+      "default": [],
+      "validation": {
+        "max_items": 20
+      },
+      "layers": [
+        "tenant",
+        "company"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "hr.payroll",
+      "unit": null,
+      "name": {
+        "en": "Identifiers that count as a tax identifier",
+        "ur": "شناختی دستاویزات جو ٹیکس شناخت شمار ہوں"
+      },
+      "description": {
+        "en": "Validation warns about an employee whose person has none of these identifier kinds (for example the codes of the person catalogue); empty means not set",
+        "ur": "جانچ اس ملازم کے بارے میں تنبیہ دیتی ہے جس کے پاس ان میں سے کوئی شناختی قسم نہ ہو (مثلاً شخصی فہرست کے کوڈ)؛ خالی کا مطلب مقرر نہیں"
+      },
+      "help": {
+        "en": "Which identifier kinds are a tax identifier is a statutory question for your payroll and tax adviser, so the product names none. List the identifier kind codes; leave it empty to switch the warning off (the readiness checklist then says it is not set).",
+        "ur": "کون سی شناختی قسم ٹیکس شناخت ہے یہ آپ کے پے رول اور ٹیکس مشیر کا قانونی سوال ہے، اس لیے پروڈکٹ کوئی نام نہیں دیتا۔ شناختی اقسام کے کوڈ درج کریں؛ تنبیہ بند رکھنے کے لیے خالی چھوڑیں (تیاری کی فہرست پھر بتاتی ہے کہ یہ مقرر نہیں)۔"
+      }
+    },
+    {
       "key": "hrm.loan.max_recovery_percent",
       "module": "hrm",
       "type": "decimal",

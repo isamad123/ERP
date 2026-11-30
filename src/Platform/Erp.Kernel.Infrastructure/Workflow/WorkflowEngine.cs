@@ -844,12 +844,25 @@ public sealed partial class WorkflowEngine(
 
         var handler = handlers.FirstOrDefault(h => h.DocumentType == request.Type.Code)
             ?? throw new InvalidOperationException($"No workflow outcome handler is registered for document type {request.Type.Code}.");
-        await handler.OnOutcomeAsync(new WorkflowOutcome(request.Instance.Id, request.Type.Code, request.Instance.DocumentId, request.Instance.CompanyId, outcome, work.Actor, actingFor, comment, work.Now),
+        var approvals = outcome == WorkflowOutcomes.Approved ? await ApprovalsOfRoundAsync(work, request.Instance.Id, ct).ConfigureAwait(false) : [];
+        await handler.OnOutcomeAsync(new WorkflowOutcome(request.Instance.Id, request.Type.Code, request.Instance.DocumentId, request.Instance.CompanyId, outcome, work.Actor, actingFor, comment, work.Now, approvals),
             work.Transaction, ct).ConfigureAwait(false);
 
         var people = request.Instance.SubjectUserIds.Prepend(request.Instance.RequesterUserId).Distinct().ToList();
         await work.RaiseAsync(outcome == WorkflowOutcomes.Returned ? WorkflowEvents.InstanceReturned : WorkflowEvents.InstanceCompleted, "wf.workflow_instance", request.Instance.Id,
             Payload(request, null, people, outcome), ct).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// The step approvals of the request's current round (slice S1.38a): the approved tasks after the last task that returned the request (a return ends a
+    /// round; the resubmitted request starts again from the first step), in the order they were created.
+    /// </summary>
+    private static async Task<List<WorkflowApproval>> ApprovalsOfRoundAsync(WorkflowWork work, Guid instanceId, CancellationToken ct)
+    {
+        var tasks = await work.TasksOfAsync(instanceId, ct).ConfigureAwait(false);
+        var start = tasks.FindLastIndex(t => t.Status == "changes_requested") + 1;
+        return [.. tasks.Skip(start).Where(t => t.Status == "approved" && t.ActedBy is not null)
+            .Select(t => new WorkflowApproval(t.StepKey, t.ActedBy!.Value, t.ActingForUserId, t.ActedAt ?? work.Now))];
     }
 
     private static async Task<List<Guid>> OpenTasksAsync(WorkflowWork work, Guid instanceId, CancellationToken ct) =>

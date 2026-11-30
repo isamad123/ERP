@@ -6,12 +6,16 @@ using Erp.BuildingBlocks.Infrastructure.Persistence;
 using Erp.Hrm.Application.Generated;
 using Erp.Hrm.Application.Payroll;
 using Erp.Hrm.Application.People;
+using Erp.Hrm.Contracts.Generated;
 using Erp.Hrm.Contracts.Payroll;
 using Erp.Hrm.Domain.Generated;
 using Erp.Hrm.Infrastructure.Employments;
 using Erp.Hrm.Infrastructure.Generated;
 using Erp.Hrm.Infrastructure.People;
+using Erp.Kernel.Contracts.Access;
+using Erp.Kernel.Contracts.Settings;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Npgsql;
 
 namespace Erp.Hrm.Infrastructure.Payroll;
@@ -32,7 +36,10 @@ internal sealed partial class PayGroupService(
     IPermissionChecker permissions,
     IDataScopeFilter scope,
     IFieldAccess fields,
-    EmploymentApplier applier) : IPayGroupService
+    EmploymentApplier applier,
+    ISettings settings,
+    IHeldChanges held,
+    IFieldEncryptorProvider keys) : IPayGroupService
 {
     public const string CodeRequired = "errors.hrm.pay.code_required";
     public const string CodeTaken = "errors.hrm.pay.code_taken";
@@ -182,6 +189,34 @@ internal sealed partial class PayGroupService(
         {
             db.ChangeTracker.Clear();
             return NotEditable(denied);
+        }
+
+        // S1.38a (review finding 1, FR-HRM-PAY-13, FR-XM-32): the approval threshold decides whether a run needs a second approver, so while
+        // hrm.pay.change_approval is on a change of it waits for a second person (kind hrm.pay_group.threshold_change); the other fields apply now.
+        if (set.Contains("approval_threshold")
+            && (await settings.GetAsync(HrmSettingKeys.HrmPayChangeApproval, (Guid?)row.CompanyId, cancellationToken).ConfigureAwait(false)).Value.ValueKind != JsonValueKind.False)
+        {
+            var wanted = row.ApprovalThreshold;
+            row.ApprovalThreshold = before["approval_threshold"] is { } old ? decimal.Parse(old, System.Globalization.CultureInfo.InvariantCulture) : null;
+            await using var tx = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+            EmploymentApplier.Bump(row, clock.UtcNow, actor.UserId);
+            try
+            {
+                await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                db.ChangeTracker.Clear();
+                return PeopleResult.Conflict(PersonService.Concurrency);
+            }
+
+            var payload = PayHeldChanges.Seal(await keys.GetAsync(cancellationToken).ConfigureAwait(false), new PayGroupThresholdPlan(row.Id, row.CompanyId, row.ApprovalThreshold, wanted));
+            var requestId = await held.SubmitAsync(new HeldChangeRequest(PayHeldChanges.ThresholdKind, PayGroupAccess.Scope.Resource, row.Id, payload, null), tx.GetDbTransaction(), cancellationToken)
+                .ConfigureAwait(false);
+            await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
+            var view = await ViewAsync(row, cancellationToken).ConfigureAwait(false);
+            view["approvalThresholdChange"] = new Dictionary<string, object?> { ["status"] = "pending", ["requestId"] = requestId };
+            return new PeopleResult(PeopleOutcome.Pending, Body: view);
         }
 
         EmploymentApplier.Bump(row, clock.UtcNow, actor.UserId);

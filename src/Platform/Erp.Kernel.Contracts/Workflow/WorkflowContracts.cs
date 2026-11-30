@@ -53,7 +53,11 @@ public static class WorkflowOutcomes
     public const string Cancelled = "cancelled";
 }
 
-/// <summary>The end (or return) of a request: who decided, for whom, when and why.</summary>
+/// <summary>
+/// The end (or return) of a request: who decided, for whom, when and why. <see cref="Approvals"/> (slice S1.38a, CR-111 S1.38a detail) lists, for an
+/// approved request, every step approval of its current round (since it was started or last resubmitted), in order, so a module that needs two
+/// different people (maker-checker with dual approval, FR-HRM-PAY-13) can refuse a final decision when one person approved twice. Empty otherwise.
+/// </summary>
 public sealed record WorkflowOutcome(
     Guid InstanceId,
     string DocumentType,
@@ -63,7 +67,11 @@ public sealed record WorkflowOutcome(
     Guid DecidedBy,
     Guid? ActingFor,
     string? Comment,
-    DateTimeOffset DecidedAt);
+    DateTimeOffset DecidedAt,
+    IReadOnlyList<WorkflowApproval>? Approvals = null);
+
+/// <summary>One approved step of a request: the step, the person who decided and, for a delegate, the person they acted for (slice S1.38a).</summary>
+public sealed record WorkflowApproval(string StepKey, Guid ApprovedBy, Guid? ActingFor, DateTimeOffset ApprovedAt);
 
 /// <summary>
 /// A module's reaction to the end of its requests (ruling Q11). Called in the same transaction as the final decision, so

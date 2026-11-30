@@ -82,6 +82,13 @@ public sealed class HrmProbe(IsolationFixture fx, WebApplication app)
             path = $"/api/hrm/pay-results/{result}/trace";
         }
 
+        else if (StageStates.TryGetValue(endpoint.Method + " " + endpoint.Pattern, out var stage))
+        {
+            // S1.38a: A's run is put in the stage the action needs (the suite runs no worker, so nothing is calculated): validate a calculated run, review a
+            // validated one, read a review document, resolve the flags of an employee row of the run.
+            await PayRunStageAsync(a, stage, ct);
+        }
+
         pushSecrets[a.PushDevice] = PushSecret;
         var before = await fx.FingerprintAsync(fx.CodeA, ct);
 
@@ -143,6 +150,48 @@ public sealed class HrmProbe(IsolationFixture fx, WebApplication app)
         }
 
         return failures;
+    }
+
+    /// <summary>The stage each S1.38a action needs A's run in for its positive control.</summary>
+    private static readonly Dictionary<string, string> StageStates = new(StringComparer.Ordinal)
+    {
+        ["POST /api/hrm/pay-runs/{id:guid}/validate"] = "calculated",
+        ["POST /api/hrm/pay-runs/{id:guid}/review"] = "validated",
+        ["GET /api/hrm/pay-runs/{id:guid}/review"] = "reviewed",
+        ["POST /api/hrm/pay-runs/{id:guid}/flags/resolve"] = "employee",
+    };
+
+    /// <summary>
+    /// Puts A's run in a stage by SQL, as the engine and the stage service leave it (S1.38a): its status, a review entry in its stage log, or an employee row of
+    /// the run (a calculated row without a result, its status copy cancelled so the exclusion constraint ignores it).
+    /// </summary>
+    private async Task PayRunStageAsync(Material m, string stage, CancellationToken ct)
+    {
+        await using var c = await fx.OpenAdminAsync(fx.CodeA, ct);
+        var sql = stage switch
+        {
+            "calculated" or "validated" => "update hrm.pay_runs set status = $2, total_gross = 0, total_net = 0, total_employer = 0, employee_count = 0 where id = $1",
+            "reviewed" => """
+                update hrm.pay_runs set stage_log = stage_log || jsonb_build_array(jsonb_build_object('stage', 'in_review', 'at', now(), 'by', created_by, 'documentHash', 'probe',
+                    'dualApproval', false, 'document', jsonb_build_object('format', 'pay-review-v1', 'runId', id))) where id = $1 and $2 <> ''
+                """,
+            _ => """
+                insert into hrm.pay_run_employees (id, company_id, pay_run_id, employment_id, period_start, period_end, run_kind, run_status, snapshot, snapshot_hash, validation_flags,
+                    status, created_at, created_by, updated_at, updated_by, row_version)
+                select gen_random_uuid(), r.company_id, r.id, $3, p.start_date, p.end_date, r.kind, 'cancelled', '{}'::jsonb, '\x00'::bytea, array['missing_tax_id'], 'calculated',
+                    now(), r.created_by, now(), r.created_by, 1
+                from hrm.pay_runs r join hrm.pay_periods p on p.id = r.pay_period_id where r.id = $1 and $2 <> ''
+                """,
+        };
+        await using var command = new NpgsqlCommand(sql, c);
+        command.Parameters.Add(new NpgsqlParameter { Value = m.PayRun });
+        command.Parameters.Add(new NpgsqlParameter { Value = stage });
+        if (stage == "employee")
+        {
+            command.Parameters.Add(new NpgsqlParameter { Value = m.LockedEmployment });
+        }
+
+        Assert.Equal(1, await command.ExecuteNonQueryAsync(ct));
     }
 
     /// <summary>A pay result of A's run with a trace, inserted as the engine writes them (S1.35b's trace probe needs a result; the suite runs no worker).</summary>
@@ -388,6 +437,13 @@ public sealed class HrmProbe(IsolationFixture fx, WebApplication app)
             "POST /api/hrm/pay-runs/{id:guid}/recalculate" => ($"/api/hrm/pay-runs/{m.PayRun}/recalculate", Json(new { acceptOpenItems = true })),
             "POST /api/hrm/pay-runs/{id:guid}/cancel-calculation" => ($"/api/hrm/pay-runs/{m.PayRun}/cancel-calculation", null),
             "GET /api/hrm/pay-results/{id:guid}/trace" => ($"/api/hrm/pay-results/{m.PayRun}/trace", null),
+            // S1.38a: validation, the flags and their resolution, the variance report, review and the review document (the stage is set before, StageStates).
+            "POST /api/hrm/pay-runs/{id:guid}/validate" => ($"/api/hrm/pay-runs/{m.PayRun}/validate", null),
+            "GET /api/hrm/pay-runs/{id:guid}/flags" => ($"/api/hrm/pay-runs/{m.PayRun}/flags", null),
+            "POST /api/hrm/pay-runs/{id:guid}/flags/resolve" => ($"/api/hrm/pay-runs/{m.PayRun}/flags/resolve", Json(new { action = "exclude", employmentIds = new[] { m.LockedEmployment }, reason = "Probe exclusion" })),
+            "GET /api/hrm/pay-runs/{id:guid}/variance" => ($"/api/hrm/pay-runs/{m.PayRun}/variance", null),
+            "POST /api/hrm/pay-runs/{id:guid}/review" => ($"/api/hrm/pay-runs/{m.PayRun}/review", Json(new { comment = "Probe review" })),
+            "GET /api/hrm/pay-runs/{id:guid}/review" => ($"/api/hrm/pay-runs/{m.PayRun}/review", null),
             "POST /api/hrm/pay-inputs" => ("/api/hrm/pay-inputs", Json(new { items = new[] { new { employmentId = m.LockedEmployment, payPeriodId = m.PayRunPeriod, componentId = m.OneTime, amount = 250m } } })),
             "POST /api/hrm/pay-inputs/{id:guid}/cancel" => ($"/api/hrm/pay-inputs/{m.PayInput}/cancel", null),
             "POST /api/hrm/expense-claims" => ("/api/hrm/expense-claims", Json(new { employmentId = m.LockedEmployment, reimburseVia = "payment_batch", lines = new[] { ClaimLine(m) } })),

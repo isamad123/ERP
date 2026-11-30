@@ -1,5 +1,5 @@
 {
- "_comment": "Notifiable events of the HR module (slice S1.11b1 format). S1.20c (CR-076 S1.20c detail; slice S1.20 Build item 13, FR-HRM-EMP-09, FR-HRM-EMP-10): reminders before a contract or a probation ends, raised by the daily job hrm.employment_terms_due, for the line manager (through the manager's user link) and the company's HR administrators. S1.28a (CR-085; FR-HRM-ATT-07): hrm.roster.published, one per rostered employee when a roster is published or a day of it changes after publication, for the employee and the line manager (through their user links). S1.34a (CR-087; FR-HRM-PAY-38): the reminder before a pay period's cut-off, raised by the daily job hrm.pay_cutoff_reminders for the company's payroll officers. Seeded into ntf.templates by migrate and provisioning (NotificationSetup); registered in both hosts. Urdu texts to be reviewed by a native speaker (R-062). S1.24a (CR-122 detail; FR-HRM-DOC-02, DOC-03): the employee document vault: a request for a paper, a hand-in (for HR), verification and rejection with HR's reason (for the employee), overdue requests (for the employee and HR) and papers or identifiers about to expire (for the employee and line manager, and for HR) at the days of the paper's type; raised by the vault service and the daily jobs hrm.document_requests_due and hrm.document_expiry_reminders.",
+ "_comment": "Notifiable events of the HR module (slice S1.11b1 format). S1.20c (CR-076 S1.20c detail; slice S1.20 Build item 13, FR-HRM-EMP-09, FR-HRM-EMP-10): reminders before a contract or a probation ends, raised by the daily job hrm.employment_terms_due, for the line manager (through the manager's user link) and the company's HR administrators. S1.28a (CR-085; FR-HRM-ATT-07): hrm.roster.published, one per rostered employee when a roster is published or a day of it changes after publication, for the employee and the line manager (through their user links). S1.34a (CR-087; FR-HRM-PAY-38): the reminder before a pay period's cut-off, raised by the daily job hrm.pay_cutoff_reminders for the company's payroll officers. Seeded into ntf.templates by migrate and provisioning (NotificationSetup); registered in both hosts. Urdu texts to be reviewed by a native speaker (R-062). S1.24a (CR-122 detail; FR-HRM-DOC-02, DOC-03): the employee document vault: a request for a paper, a hand-in (for HR), verification and rejection with HR's reason (for the employee), overdue requests (for the employee and HR) and papers or identifiers about to expire (for the employee and line manager, and for HR) at the days of the paper's type; raised by the vault service and the daily jobs hrm.document_requests_due and hrm.document_expiry_reminders. S1.38a (CR-111 S1.38a detail; slice S1.38 ruling Q9): hrm.pay_run.validated (for payroll officers and approvers) and hrm.pay_run.approved (for payroll officers and managers), counts only, never an amount.",
  "module": "hrm",
  "events": [
   {
@@ -505,6 +505,49 @@
    "texts": {
     "en": {"title": "The session of {course_name} was cancelled", "body": "The session of {course_name} planned for {start_at} was cancelled. {reason}"},
     "ur": {"title": "{course_name} کا سیشن منسوخ ہو گیا", "body": "{start_at} کو طے شدہ {course_name} کا سیشن منسوخ کر دیا گیا۔ {reason}"}
+   }
+  },
+  {
+   "code": "hrm.pay_run.validated",
+   "source": "hrm.pay_run.validated",
+   "group": "system",
+   "mandatory": false,
+   "audited": true,
+   "link": "link",
+   "company": "company_id",
+   "fields": [
+    {"name": "run_no", "type": "text", "class": "general"},
+    {"name": "pay_group_code", "type": "text", "class": "general"},
+    {"name": "period_no", "type": "text", "class": "general"},
+    {"name": "employee_count", "type": "text", "class": "general"},
+    {"name": "warnings", "type": "text", "class": "general"},
+    {"name": "company_id", "type": "company", "class": "general"}
+   ],
+   "audience": {"roles": ["payroll_officer", "payroll_approver"]},
+   "texts": {
+    "en": {"title": "Payroll {run_no} passed validation", "body": "The run of pay group {pay_group_code}, period {period_no}, for {employee_count} employees passed validation with {warnings} warnings not accepted. It can be sent for review."},
+    "ur": {"title": "پے رول {run_no} جانچ میں کامیاب", "body": "پے گروپ {pay_group_code}، دور {period_no} کا رن {employee_count} ملازمین کے لیے جانچ میں کامیاب ہوا، {warnings} انتباہات منظور نہیں ہوئے۔ اسے جائزے کے لیے بھیجا جا سکتا ہے۔"}
+   }
+  },
+  {
+   "code": "hrm.pay_run.approved",
+   "source": "hrm.pay_run.approved",
+   "group": "system",
+   "mandatory": false,
+   "audited": true,
+   "link": "link",
+   "company": "company_id",
+   "fields": [
+    {"name": "run_no", "type": "text", "class": "general"},
+    {"name": "pay_group_code", "type": "text", "class": "general"},
+    {"name": "period_no", "type": "text", "class": "general"},
+    {"name": "employee_count", "type": "text", "class": "general"},
+    {"name": "company_id", "type": "company", "class": "general"}
+   ],
+   "audience": {"roles": ["payroll_officer", "payroll_manager"]},
+   "texts": {
+    "en": {"title": "Payroll {run_no} approved", "body": "The run of pay group {pay_group_code}, period {period_no}, for {employee_count} employees is approved. It can be locked and finalized."},
+    "ur": {"title": "پے رول {run_no} منظور", "body": "پے گروپ {pay_group_code}، دور {period_no} کا رن {employee_count} ملازمین کے لیے منظور ہو گیا ہے۔ اسے لاک اور حتمی کیا جا سکتا ہے۔"}
    }
   }
  ]

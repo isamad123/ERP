@@ -216,7 +216,22 @@ public static class PayRunEvents
     /// </summary>
     public const string Calculated = "hrm.pay_run.calculated";
 
+    /// <summary>
+    /// A run passed validation (slice S1.38a Build item 1, ruling Q9): {payRunId, runNo, companyId, payGroupId, payPeriodId, payGroupCode, periodNo,
+    /// employeeCount, warnings, accepted, validatedBy, link}; counts only, never an amount.
+    /// </summary>
+    public const string Validated = "hrm.pay_run.validated";
+
+    /// <summary>
+    /// A run was approved on its last approval step (slice S1.38a Build item 5, ruling Q9): {payRunId, runNo, companyId, payGroupId, payPeriodId, payGroupCode,
+    /// periodNo, employeeCount, approvers, dualApproval, instanceId, link}; never an amount.
+    /// </summary>
+    public const string Approved = "hrm.pay_run.approved";
+
     public const string AggregateType = "hrm.pay_run";
+
+    /// <summary>The approval document type of a payroll run (slice S1.38a Build item 5; FR-HRM-PAY-13, FR-XM-32).</summary>
+    public const string ApprovalDocumentType = "hrm.pay_run";
 }
 
 /// <summary>Permissions of the payroll engine (slice S1.35a, CR-093 ruling Q9; the trace permission is S1.35b's).</summary>
@@ -239,6 +254,15 @@ public static class PayRunPermissions
     /// <summary>Read the calculation trace of a result (FR-HRM-PAY-32; the amounts in it also need the salary field class, GHR-06).</summary>
     public const string TraceRead = "hrm.pay.trace.read";
 
+    /// <summary>
+    /// Accept a warning flag of a run's employee with a reason (slice S1.38a Build item 2): an override, recorded as a security event of kind <c>override</c> for
+    /// the FR-XM-32 exception report. Blocking flags can never be accepted.
+    /// </summary>
+    public const string FlagsAccept = "hrm.pay.flags.accept";
+
+    /// <summary>Decide the approval tasks of a payroll run (document type <c>hrm.pay_run</c>, its decide permission; slice S1.38a Build item 5).</summary>
+    public const string Approve = "hrm.pay.run.approve";
+
     /// <summary>Every code declared in permissions.json for the engine (kept in step by a unit test).</summary>
-    public static IReadOnlyList<string> HandWritten { get; } = [Run, ResultsRead, InputsCreate, InputsCancel, TraceRead];
+    public static IReadOnlyList<string> HandWritten { get; } = [Run, ResultsRead, InputsCreate, InputsCancel, TraceRead, FlagsAccept, Approve];
 }

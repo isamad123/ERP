@@ -13,6 +13,9 @@ internal static class PayHeldChanges
 {
     public const string StructureKind = "hrm.salary_structure.change";
     public const string CompensationKind = "hrm.compensation.change";
+
+    /// <summary>A change of a pay group's approval threshold, which decides dual approval of its runs (S1.38a review finding 1).</summary>
+    public const string ThresholdKind = "hrm.pay_group.threshold_change";
     public const string ApproverCannotSee = "errors.hrm.pay.approver_cannot_see_amounts";
 
     private const string SealPurpose = "hrm.pay.held_change";

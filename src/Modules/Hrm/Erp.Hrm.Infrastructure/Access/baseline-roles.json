@@ -1,5 +1,5 @@
 {
-  "_comment": "Baseline HR roles of spec 06a section 28.1 (slice S1.06 ruling Q2): read permissions only; each HR slice adds the business actions of section 28.2. S1.41 (CR-097): an employee holds the workflow task rights on their own tasks (data scope own) so a guarantor can give consent to a colleague's loan; they are tasks assigned to them and never their own requests (FR-XM-32); finance approvers are a role of their own. Seeded into every customer with the HR module by provisioning and the migrator's migrate command, then editable by the customer (FR-ADM-ROL-03). Urdu names to be reviewed by a native speaker. S1.31 (CR-091 S1.31 detail): payroll managers decide the request to cancel the locking payroll run and reopen its attendance period, so they hold the workflow task rights (their own tasks), like the HR administrators. S1.48 (CR-103): the employee and the line manager hold hrm.form_responses.respond (own and direct team by data scope; a person reads a manager's response only once it is signed off); HR Admin also holds hrm.form_definitions.design.",
+  "_comment": "Baseline HR roles of spec 06a section 28.1 (slice S1.06 ruling Q2): read permissions only; each HR slice adds the business actions of section 28.2. S1.41 (CR-097): an employee holds the workflow task rights on their own tasks (data scope own) so a guarantor can give consent to a colleague's loan; they are tasks assigned to them and never their own requests (FR-XM-32); finance approvers are a role of their own. Seeded into every customer with the HR module by provisioning and the migrator's migrate command, then editable by the customer (FR-ADM-ROL-03). Urdu names to be reviewed by a native speaker. S1.31 (CR-091 S1.31 detail): payroll managers decide the request to cancel the locking payroll run and reopen its attendance period, so they hold the workflow task rights (their own tasks), like the HR administrators. S1.48 (CR-103): the employee and the line manager hold hrm.form_responses.respond (own and direct team by data scope; a person reads a manager's response only once it is signed off); HR Admin also holds hrm.form_definitions.design. S1.38a (CR-111 S1.38a detail; slice S1.38 Build item 5, FR-HRM-PAY-13): payroll approvers are a role of their own (they read runs, results and traces with the salary class read-only and decide the approval of payroll runs, hrm.pay.run.approve); payroll managers also decide them and accept warning flags (hrm.pay.flags.accept, an override); payroll officers and managers read their own approval requests (wf.workflow_instances.read), so the person who sent a run for review can withdraw it.",
   "module": "hrm",
   "roles": [
     {
@@ -451,6 +451,7 @@
         "hrm.loans.disburse",
         "hrm.loans.receipt",
         "hrm.loan_reports.read",
+        "wf.workflow_instances.read",
         "hrm.exchange_rates.read"
       ],
       "scopes": {
@@ -555,6 +556,9 @@
         "hrm.loan_reports.read",
         "hrm.loan_types.create",
         "hrm.loan_types.update",
+        "hrm.pay.flags.accept",
+        "hrm.pay.run.approve",
+        "wf.workflow_instances.read",
         "hrm.expense_claims.decide",
         "hrm.exchange_rates.read",
         "hrm.exchange_rates.create",
@@ -569,6 +573,42 @@
           "resource": "*",
           "field": "class:salary",
           "access": "editable"
+        }
+      ]
+    },
+    {
+      "code": "payroll_approver",
+      "name": {
+        "en": "Payroll Approver",
+        "ur": "پے رول کا منظور کنندہ"
+      },
+      "permissions": [
+        "iam.self.manage",
+        "hrm.employments.read",
+        "hrm.persons.read",
+        "hrm.pay_groups.read",
+        "hrm.pay_periods.read",
+        "hrm.pay_components.read",
+        "hrm.pay_runs.read",
+        "hrm.pay_run_employees.read",
+        "hrm.pay_results.read",
+        "hrm.pay_result_lines.read",
+        "hrm.pay.results.read",
+        "hrm.pay.trace.read",
+        "hrm.pay.run.approve",
+        "wf.workflow_tasks.read",
+        "wf.workflow_tasks.update",
+        "wf.workflow_instances.read"
+      ],
+      "scopes": {
+        "*": "all",
+        "wf.workflow_tasks": "own"
+      },
+      "fields": [
+        {
+          "resource": "*",
+          "field": "class:salary",
+          "access": "read_only"
         }
       ]
     },

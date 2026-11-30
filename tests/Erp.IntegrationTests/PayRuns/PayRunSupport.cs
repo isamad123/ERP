@@ -158,9 +158,9 @@ internal sealed class PayRunRig
         Assert.True(done.Status == HttpStatusCode.Created, done.Body);
     }
 
-    public async Task<Guid> RunAsync()
+    public async Task<Guid> RunAsync(Guid? periodId = null)
     {
-        var created = await _h.PostAsync(Manager, Runs, new { payGroupId = Group, payPeriodId = Period.Id }, Ct);
+        var created = await _h.PostAsync(Manager, Runs, new { payGroupId = Group, payPeriodId = periodId ?? Period.Id }, Ct);
         Assert.True(created.Status == HttpStatusCode.Created, created.Body);
         return created.Json.GetProperty("id").GetGuid();
     }
