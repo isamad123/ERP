@@ -1,5 +1,6 @@
 using Erp.Hrm.Application.Employments;
 using Erp.Hrm.Infrastructure.Policies;
+using Erp.Hrm.Infrastructure.Forms;
 using Erp.Hrm.Infrastructure.Payroll;
 using Erp.Kernel.Contracts.Entitlements;
 using Erp.Kernel.Contracts.Jobs;
@@ -52,6 +53,7 @@ public static class EmploymentServices
         services.AddScoped<IStatutoryRegistrationService, StatutoryRegistrationService>();
         services.AddScoped<Erp.Kernel.Contracts.Access.IHeldChangeHandler, BankAccountChangeHandler>(); // approval of held account changes
         services.AddHrmPayrollApi(); // S1.34a pay groups, calendar and readiness
+        services.AddHrmForms(); // S1.48 form designer and responses
         Leave.LeaveServices.AddHrmLeaveApi(services); // S1.32a leave types, ledger, balances and recompute
         return services;
     }

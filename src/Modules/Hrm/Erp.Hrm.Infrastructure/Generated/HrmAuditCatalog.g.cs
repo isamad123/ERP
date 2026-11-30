@@ -48,7 +48,7 @@ public static class HrmAuditCatalog
         new(typeof(global::Erp.Hrm.Domain.Generated.FinalSettlementLine), "hrm.final_settlement_lines", true, null, "id", "company_id", null, null, new global::System.Collections.Generic.Dictionary<string, string>(global::System.StringComparer.Ordinal) { ["amount"] = "salary" }),
         new(typeof(global::Erp.Hrm.Domain.Generated.FinalSettlement), "hrm.final_settlements", true, null, "id", "company_id", null, "employment_id", new global::System.Collections.Generic.Dictionary<string, string>(global::System.StringComparer.Ordinal) { ["net_amount"] = "salary" }),
         new(typeof(global::Erp.Hrm.Domain.Generated.FormDefinition), "hrm.form_definitions", true, null, "id", "company_id", null, null, null),
-        new(typeof(global::Erp.Hrm.Domain.Generated.FormResponse), "hrm.form_responses", true, null, "id", "company_id", null, "subject_employment_id", null),
+        new(typeof(global::Erp.Hrm.Domain.Generated.FormResponse), "hrm.form_responses", true, null, "id", "company_id", null, "subject_employment_id", new global::System.Collections.Generic.Dictionary<string, string>(global::System.StringComparer.Ordinal) { ["answers"] = "personal", ["score"] = "personal" }),
         new(typeof(global::Erp.Hrm.Domain.Generated.FormVersion), "hrm.form_versions", true, null, "id", null, null, null, null),
         new(typeof(global::Erp.Hrm.Domain.Generated.GoalUpdate), "hrm.goal_updates", false, "append-only: the row itself is the record and is never changed (S1.07 Q4)", "id", "company_id", null, null, null),
         new(typeof(global::Erp.Hrm.Domain.Generated.Goal), "hrm.goals", true, null, "id", "company_id", null, "owner_employment_id", null),

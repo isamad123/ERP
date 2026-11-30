@@ -47,7 +47,8 @@ public sealed class HrmProbe(IsolationFixture fx, WebApplication app)
         Guid LeaveDraft, long LeaveDraftVersion, Guid LeaveApproved, Guid YearEndRun, Guid ToLeaveType, Guid Mover,
         Guid Overtime, Guid Penalty, Guid LockedPeriod, Guid LockRun, Guid Adjustment, Guid LockedEmployment, DateOnly LockedStart,
         Guid OneTime, Guid PayRun, Guid PayRunPeriod, Guid FreePeriod, Guid PayInput,
-        Guid LoanType, long LoanTypeVersion, Guid LoanPolicy, Guid LoanDeduction, Guid LoanEmployment, Guid LoanApproved, Guid LoanActive);
+        Guid LoanType, long LoanTypeVersion, Guid LoanPolicy, Guid LoanDeduction, Guid LoanEmployment, Guid LoanApproved, Guid LoanActive,
+        Guid FormDraftForm, long FormDraftFormVersion, Guid FormDraft, long FormDraftVersion, Guid FormActiveForm, long FormActiveFormVersion, Guid FormActive, Guid FormResponse, long FormResponseVersion);
 
     /// <summary>Where the probe hires (slice S1.20b): an org unit of a company and that company's branch.</summary>
     private sealed record Hire(Guid Company, Guid OrgUnit, Guid Branch);
@@ -60,7 +61,7 @@ public sealed class HrmProbe(IsolationFixture fx, WebApplication app)
         var tokenB = fx.Tenancy.Token(fx.CodeB);
         var a = await MaterialAsync(fx.HostA, tokenA, ct);
         await MaterialAsync(fx.HostB, tokenB, ct); // B's own records, so B's calls have real rows of their own to hit
-        var markers = new[] { a.Person, a.Into, a.Identifier, a.Contact, a.Address, a.Relation, a.Qualification, a.Case, a.Employment, a.Unlinked, a.Former, a.Contract, a.To.Company, a.BankAccount, a.Registration, a.Position, a.Policy, a.DraftPolicy, a.Draft, a.PayGroup, a.Period, a.Punching, a.Location, a.Shift, a.Roster, a.PushDevice, a.PullDevice, a.Map, a.RemovalMap, a.Unmapped, a.LeaveType, a.LeaveEntry, a.LeaveDraft, a.LeaveApproved, a.YearEndRun, a.ToLeaveType, a.Mover, a.Component, a.Structure, a.Overtime, a.Penalty, a.LockedPeriod, a.LockRun, a.Adjustment, a.LockedEmployment, a.OneTime, a.PayRun, a.PayInput, a.LoanType, a.LoanEmployment, a.LoanApproved, a.LoanActive }.Select(g => g.ToString()).ToList(); // person numbers repeat across customers, so ids only
+        var markers = new[] { a.Person, a.Into, a.Identifier, a.Contact, a.Address, a.Relation, a.Qualification, a.Case, a.Employment, a.Unlinked, a.Former, a.Contract, a.To.Company, a.BankAccount, a.Registration, a.Position, a.Policy, a.DraftPolicy, a.Draft, a.PayGroup, a.Period, a.Punching, a.Location, a.Shift, a.Roster, a.PushDevice, a.PullDevice, a.Map, a.RemovalMap, a.Unmapped, a.LeaveType, a.LeaveEntry, a.LeaveDraft, a.LeaveApproved, a.YearEndRun, a.ToLeaveType, a.Mover, a.Component, a.Structure, a.Overtime, a.Penalty, a.LockedPeriod, a.LockRun, a.Adjustment, a.LockedEmployment, a.OneTime, a.PayRun, a.PayInput, a.LoanType, a.LoanEmployment, a.LoanApproved, a.LoanActive, a.FormDraftForm, a.FormDraft, a.FormActiveForm, a.FormActive, a.FormResponse }.Select(g => g.ToString()).ToList(); // person numbers repeat across customers, so ids only
         var method = new HttpMethod(endpoint.Method);
         var (path, body) = Target(endpoint, a);
         pushSecrets[a.PushDevice] = PushSecret;
@@ -357,6 +358,20 @@ public sealed class HrmProbe(IsolationFixture fx, WebApplication app)
             "GET /api/hrm/loan-reports/outstanding" => ($"/api/hrm/loan-reports/outstanding?companyId={m.Org.Company}", null),
             "GET /api/hrm/loan-reports/reconciliation" => ($"/api/hrm/loan-reports/reconciliation?companyId={m.Org.Company}", null),
             "GET /api/hrm/pay-input-names" => ("/api/hrm/pay-input-names", null),
+            // S1.48: forms (create, change, detail, new version, retire), a draft version (schema, publish), a published version's preview and a response (start, mine, detail, answers, submit).
+            "POST /api/hrm/forms" => ("/api/hrm/forms", Json(new { companyId = m.Org.Company, code = "FP" + Guid.NewGuid().ToString("N")[..8], nameI18n = new { en = "Probe form" }, purpose = "custom" })),
+            "PUT /api/hrm/forms/{id:guid}" => ($"/api/hrm/forms/{m.FormDraftForm}", Json(new { rowVersion = m.FormDraftFormVersion, nameI18n = new { en = "Probe form renamed" } })),
+            "GET /api/hrm/forms/{id:guid}/detail" => ($"/api/hrm/forms/{m.FormActiveForm}/detail", null),
+            "POST /api/hrm/forms/{id:guid}/versions" => ($"/api/hrm/forms/{m.FormActiveForm}/versions", null),
+            "POST /api/hrm/forms/{id:guid}/retire" => ($"/api/hrm/forms/{m.FormActiveForm}/retire", null),
+            "PUT /api/hrm/form-versions/{id:guid}/schema" => ($"/api/hrm/form-versions/{m.FormDraft}/schema", Json(new { schema = FormSchema, rowVersion = m.FormDraftVersion })),
+            "POST /api/hrm/form-versions/{id:guid}/publish" => ($"/api/hrm/form-versions/{m.FormDraft}/publish", null),
+            "GET /api/hrm/form-versions/{id:guid}/preview" => ($"/api/hrm/form-versions/{m.FormActive}/preview", null),
+            "POST /api/hrm/form-responses" => ("/api/hrm/form-responses", Json(new { formVersionId = m.FormActive, subjectEmploymentId = m.LoanEmployment, respondentEmploymentId = m.LoanEmployment, contextType = "review", contextId = Guid.CreateVersion7() })),
+            "GET /api/hrm/form-responses/mine" => ($"/api/hrm/form-responses/mine?subjectEmploymentId={m.LoanEmployment}", null),
+            "GET /api/hrm/form-responses/{id:guid}/detail" => ($"/api/hrm/form-responses/{m.FormResponse}/detail", null),
+            "PUT /api/hrm/form-responses/{id:guid}/answers" => ($"/api/hrm/form-responses/{m.FormResponse}/answers", Json(new { answers = new { note = "Probe" }, rowVersion = m.FormResponseVersion })),
+            "POST /api/hrm/form-responses/{id:guid}/submit" => ($"/api/hrm/form-responses/{m.FormResponse}/submit", null),
             "GET /api/hrm/attendance/adjustments/{id:guid}" => ($"/api/hrm/attendance/adjustments/{m.Adjustment}", null),
             var key => throw new InvalidOperationException($"No probe target for HR endpoint {key}; extend HrmProbe."),
         };
@@ -949,6 +964,20 @@ public sealed class HrmProbe(IsolationFixture fx, WebApplication app)
             }
         }
 
+        // S1.48: a form with a draft version, a form with a published version (no mandatory block) and a draft response on it.
+        var draftForm = await PostAsync(host, token, "/api/hrm/forms", new { companyId = org.Company, code = "FD" + Guid.NewGuid().ToString("N")[..8], nameI18n = new { en = "Probe draft form" }, purpose = "custom" }, ct);
+        var draftFormId = draftForm.GetProperty("id").GetGuid();
+        var draftVersion = (await GetAsync(host, token, $"/api/hrm/forms/{draftFormId}/detail", ct)).GetProperty("versions")[0];
+        await PutAsync(host, token, $"/api/hrm/form-versions/{draftVersion.GetProperty("id").GetGuid()}/schema", new { schema = FormSchema, rowVersion = draftVersion.GetProperty("rowVersion").GetInt64() }, ct);
+        var draftVersionRow = (await GetAsync(host, token, $"/api/hrm/forms/{draftFormId}/detail", ct)).GetProperty("versions")[0].GetProperty("rowVersion").GetInt64();
+        var activeForm = await PostAsync(host, token, "/api/hrm/forms", new { companyId = org.Company, code = "FA" + Guid.NewGuid().ToString("N")[..8], nameI18n = new { en = "Probe active form" }, purpose = "custom" }, ct);
+        var activeFormId = activeForm.GetProperty("id").GetGuid();
+        var activeDraft = (await GetAsync(host, token, $"/api/hrm/forms/{activeFormId}/detail", ct)).GetProperty("versions")[0];
+        var activeVersionId = activeDraft.GetProperty("id").GetGuid();
+        await PutAsync(host, token, $"/api/hrm/form-versions/{activeVersionId}/schema", new { schema = FormSchema, rowVersion = activeDraft.GetProperty("rowVersion").GetInt64() }, ct);
+        await OkAsync(host, token, $"/api/hrm/form-versions/{activeVersionId}/publish", new { }, ct);
+        var formResponse = await PostAsync(host, token, "/api/hrm/form-responses", new { formVersionId = activeVersionId, subjectEmploymentId = loanEmployment, respondentEmploymentId = loanEmployment, contextType = "review", contextId = Guid.CreateVersion7() }, ct);
+
         return new Material(person, created.GetProperty("rowVersion").GetInt64(), into, identifier.Id, identifier.Version, contact.Id, contact.Version,
             address.Id, address.Version, relation.Id, relation.Version, qualification.Id, qualification.Version,
             match.GetProperty("id").GetGuid(), match.GetProperty("rowVersion").GetInt64(), created.GetProperty("personNo").GetString()!,
@@ -966,8 +995,12 @@ public sealed class HrmProbe(IsolationFixture fx, WebApplication app)
             leaveType.GetProperty("id").GetGuid(), leaveType.GetProperty("rowVersion").GetInt64(), leaveEntry.GetProperty("id").GetGuid(),
             leaveDraft.GetProperty("id").GetGuid(), leaveDraft.GetProperty("rowVersion").GetInt64(), leaveApproved, yearEndRun, toLeaveType, mover,
             overtime, penalty, lockedPeriod, lockRun, adjustment, lockedEmployment, lockedStart, oneTime, payRun, runPeriod, freePeriod, payInput,
-            loanType.GetProperty("id").GetGuid(), loanType.GetProperty("rowVersion").GetInt64(), loanPolicyId, loanDeduction, loanEmployment, loanApproved, loanActive);
+            loanType.GetProperty("id").GetGuid(), loanType.GetProperty("rowVersion").GetInt64(), loanPolicyId, loanDeduction, loanEmployment, loanApproved, loanActive,
+            draftFormId, draftForm.GetProperty("rowVersion").GetInt64(), draftVersion.GetProperty("id").GetGuid(), draftVersionRow, activeFormId, activeForm.GetProperty("rowVersion").GetInt64(), activeVersionId,
+            formResponse.GetProperty("id").GetGuid(), formResponse.GetProperty("rowVersion").GetInt64());
     }
+
+    private static readonly object FormSchema = new { scales = Array.Empty<object>(), blocks = new object[] { new { id = "note", kind = "text", label = new { en = "Note" } } } };
 
     private static string Iso(DateOnly d) => d.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
 
