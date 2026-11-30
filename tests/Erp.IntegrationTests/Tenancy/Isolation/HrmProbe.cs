@@ -85,7 +85,7 @@ public sealed class HrmProbe(IsolationFixture fx, WebApplication app)
         else if (StageStates.TryGetValue(endpoint.Method + " " + endpoint.Pattern, out var stage))
         {
             // S1.38a: A's run is put in the stage the action needs (the suite runs no worker, so nothing is calculated): validate a calculated run, review a
-            // validated one, read a review document, resolve the flags of an employee row of the run.
+            // validated one, read a review document, resolve the flags of an employee row of the run; S1.38b: lock an approved run, reopen a locked one, close a paid one.
             await PayRunStageAsync(a, stage, ct);
         }
 
@@ -159,6 +159,9 @@ public sealed class HrmProbe(IsolationFixture fx, WebApplication app)
         ["POST /api/hrm/pay-runs/{id:guid}/review"] = "validated",
         ["GET /api/hrm/pay-runs/{id:guid}/review"] = "reviewed",
         ["POST /api/hrm/pay-runs/{id:guid}/flags/resolve"] = "employee",
+        ["POST /api/hrm/pay-runs/{id:guid}/lock"] = "approved", // S1.38b
+        ["POST /api/hrm/pay-runs/{id:guid}/reopen"] = "locked",
+        ["POST /api/hrm/pay-runs/{id:guid}/close"] = "paid",
     };
 
     /// <summary>
@@ -171,6 +174,22 @@ public sealed class HrmProbe(IsolationFixture fx, WebApplication app)
         var sql = stage switch
         {
             "calculated" or "validated" => "update hrm.pay_runs set status = $2, total_gross = 0, total_net = 0, total_employer = 0, employee_count = 0 where id = $1",
+            // S1.38b: approved with the fingerprint of its (no) results and the company live for payroll; locked; paid and posted (S1.40 and S1.45 report these).
+            "approved" => """
+                with live as (
+                    insert into cfg.setup_tasks (id, module_id, task_key, company_id, is_required, completed_by, completed_at, status, created_at, created_by, updated_at, updated_by)
+                    select gen_random_uuid(), 'hrm', 'go_live', company_id, false, created_by, now(), 'done', now(), created_by, now(), created_by from hrm.pay_runs where id = $1
+                    on conflict do nothing returning 1)
+                update hrm.pay_runs set status = $2, total_gross = 0, total_net = 0, total_employer = 0, employee_count = 0,
+                    stage_log = stage_log || jsonb_build_array(jsonb_build_object('stage', 'approved', 'at', now(), 'by', created_by, 'resultsFingerprint', encode(sha256(''::bytea), 'hex')))
+                where id = $1
+                """,
+            "locked" => "update hrm.pay_runs set status = $2, total_gross = 0, total_net = 0, total_employer = 0, employee_count = 0 where id = $1",
+            "paid" => """
+                update hrm.pay_runs set status = $2, total_gross = 0, total_net = 0, total_employer = 0, employee_count = 0,
+                    stage_log = stage_log || '[{"stage":"locked"},{"stage":"paid"},{"stage":"posted"}]'::jsonb
+                where id = $1
+                """,
             "reviewed" => """
                 update hrm.pay_runs set stage_log = stage_log || jsonb_build_array(jsonb_build_object('stage', 'in_review', 'at', now(), 'by', created_by, 'documentHash', 'probe',
                     'dualApproval', false, 'document', jsonb_build_object('format', 'pay-review-v1', 'runId', id))) where id = $1 and $2 <> ''
@@ -444,6 +463,9 @@ public sealed class HrmProbe(IsolationFixture fx, WebApplication app)
             "GET /api/hrm/pay-runs/{id:guid}/variance" => ($"/api/hrm/pay-runs/{m.PayRun}/variance", null),
             "POST /api/hrm/pay-runs/{id:guid}/review" => ($"/api/hrm/pay-runs/{m.PayRun}/review", Json(new { comment = "Probe review" })),
             "GET /api/hrm/pay-runs/{id:guid}/review" => ($"/api/hrm/pay-runs/{m.PayRun}/review", null),
+            "POST /api/hrm/pay-runs/{id:guid}/lock" => ($"/api/hrm/pay-runs/{m.PayRun}/lock", null),
+            "POST /api/hrm/pay-runs/{id:guid}/reopen" => ($"/api/hrm/pay-runs/{m.PayRun}/reopen", Json(new { reason = "Probe reopen" })),
+            "POST /api/hrm/pay-runs/{id:guid}/close" => ($"/api/hrm/pay-runs/{m.PayRun}/close", null),
             "POST /api/hrm/pay-inputs" => ("/api/hrm/pay-inputs", Json(new { items = new[] { new { employmentId = m.LockedEmployment, payPeriodId = m.PayRunPeriod, componentId = m.OneTime, amount = 250m } } })),
             "POST /api/hrm/pay-inputs/{id:guid}/cancel" => ($"/api/hrm/pay-inputs/{m.PayInput}/cancel", null),
             "POST /api/hrm/expense-claims" => ("/api/hrm/expense-claims", Json(new { employmentId = m.LockedEmployment, reimburseVia = "payment_batch", lines = new[] { ClaimLine(m) } })),
