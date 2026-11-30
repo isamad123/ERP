@@ -14,6 +14,9 @@ public sealed record GoalFilter
     public global::System.Guid? OwnerEmploymentId { get; init; }
     public global::System.Guid? OrgUnitId { get; init; }
     public global::System.Guid? ParentGoalId { get; init; }
+    public global::System.Guid? PreviousGoalId { get; init; }
+    public global::System.Guid? WorkflowInstanceId { get; init; }
+    public global::System.Guid? LineManagerEmploymentId { get; init; }
     public string? Status { get; init; }
 }
 
@@ -59,6 +62,14 @@ public static class GoalAccess
         new("target", "Target", null),
         new("actual", "Actual", null),
         new("due_date", "DueDate", null),
+        new("perspective", "Perspective", null),
+        new("version_no", "VersionNo", null),
+        new("previous_goal_id", "PreviousGoalId", null),
+        new("superseded_at", "SupersededAt", null),
+        new("progress_pct", "ProgressPct", null),
+        new("approved_at", "ApprovedAt", null),
+        new("workflow_instance_id", "WorkflowInstanceId", null),
+        new("line_manager_employment_id", "LineManagerEmploymentId", null),
         new("status", "Status", null),
         new("created_at", "CreatedAt", null),
         new("created_by", "CreatedBy", null),

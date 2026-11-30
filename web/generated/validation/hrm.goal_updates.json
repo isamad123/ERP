@@ -29,6 +29,14 @@
     "comment": {
       "type": "string",
       "nullable": true
+    },
+    "fileIds": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "format": "uuid"
+      },
+      "nullable": true
     }
   }
 }

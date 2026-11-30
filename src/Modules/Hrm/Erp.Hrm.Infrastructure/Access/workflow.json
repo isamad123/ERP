@@ -459,6 +459,29 @@
           }
         ]
       }
+    },
+    {
+      "code": "hrm.goal",
+      "entitlement_key": "hrm.performance",
+      "name": {"en": "Goal approval", "ur": "ہدف کی منظوری"},
+      "fields": [
+        {"name": "company", "type": "company", "label": {"en": "Company", "ur": "کمپنی"}},
+        {"name": "employee", "type": "user", "label": {"en": "Owner of the goal", "ur": "ہدف کا مالک"}},
+        {"name": "employment", "type": "text", "label": {"en": "Employment of the owner", "ur": "مالک کی ملازمت"}},
+        {"name": "owner", "type": "text", "label": {"en": "Owner (employee number, unit or company)", "ur": "مالک (ملازم نمبر، یونٹ یا کمپنی)"}},
+        {"name": "goal", "type": "text", "label": {"en": "Goal", "ur": "ہدف"}},
+        {"name": "cycle", "type": "text", "label": {"en": "Review cycle", "ur": "جائزے کا دور"}},
+        {"name": "framework", "type": "text", "label": {"en": "Framework", "ur": "فریم ورک"}},
+        {"name": "version", "type": "text", "label": {"en": "Version", "ur": "نسخہ"}}
+      ],
+      "company_field": "company",
+      "subject_fields": ["employee"],
+      "subject_employment_field": "employment",
+      "title": {"en": "Goal \"{goal}\" of {owner} for {cycle} (version {version})", "ur": "{cycle} کے لیے {owner} کا ہدف \"{goal}\" (نسخہ {version})"},
+      "link": "/performance/goals/{document_id}",
+      "bulk_approval": false,
+      "requires_approval": true,
+      "default_route": {"steps": [{"key": "manager", "name": {"en": "Line manager", "ur": "لائن مینیجر"}, "approver": {"kind": "manager", "levels": 1}, "fallback": {"kind": "role", "role": "hr_admin"}}]}
     }
   ]
 }

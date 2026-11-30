@@ -700,6 +700,30 @@
       "sensitive": false
     },
     {
+      "code": "hrm.review_cycles.manage",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.review_cycles.manage",
+      "sensitive": false
+    },
+    {
+      "code": "hrm.review_participants.manage",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.review_participants.manage",
+      "sensitive": false
+    },
+    {
+      "code": "hrm.goals.manage",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.goals.manage",
+      "sensitive": false
+    },
+    {
+      "code": "hrm.goal_updates.record",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.goal_updates.record",
+      "sensitive": false
+    },
+    {
       "code": "hrm.form_definitions.design",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.form_definitions.design",

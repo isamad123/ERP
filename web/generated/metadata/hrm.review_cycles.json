@@ -12,14 +12,6 @@
     {
       "action": "read",
       "permission": "hrm.review_cycles.read"
-    },
-    {
-      "action": "create",
-      "permission": "hrm.review_cycles.create"
-    },
-    {
-      "action": "update",
-      "permission": "hrm.review_cycles.update"
     }
   ],
   "companyScoped": true,
@@ -36,7 +28,8 @@
     "periodStart",
     "periodEnd",
     "formId",
-    "status"
+    "openedAt",
+    "closedAt"
   ],
   "search": [
     "name"
@@ -168,6 +161,36 @@
       "system": false,
       "filter": false,
       "labelKey": "fields.hrm.review_cycles.review_types"
+    },
+    {
+      "column": "opened_at",
+      "field": "openedAt",
+      "kind": "Timestamp",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.review_cycles.opened_at"
+    },
+    {
+      "column": "closed_at",
+      "field": "closedAt",
+      "kind": "Timestamp",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.review_cycles.closed_at"
+    },
+    {
+      "column": "phase_reminders",
+      "field": "phaseReminders",
+      "kind": "Json",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.review_cycles.phase_reminders"
     },
     {
       "column": "status",

@@ -18,7 +18,7 @@ namespace Erp.IntegrationTests.Tenancy.Isolation;
 /// (made before the hires, so the first employment's probation comes from it) and a second policy with a draft; from S1.34a a pay group
 /// with the periods of a tax year; from S1.32a a leave type and an opening balance of the first employment; from S1.32b a leave policy, a draft and an approved request, a year-end preview and the former employment moved to the second company; from S1.29b an attendance policy, a processed day with a worked-out overtime entry and a penalty (S1.29a's engine routes need nothing more: the first employment's days are processed, read and explained by id, the exception queue lists B's own); from S1.31 an employment in the pay group, a pay period locked by a calculated run and a waiting adjustment. Then, as for
 /// From S1.35a a one-time component, a created run of the fourth pay period with a pending input of the S1.31 employment, and a fifth period with no run. From S1.42 an expense category,
-/// a draft claim and a submitted claim (made by someone else, so the probe may decide it) of the S1.31 employment. From S1.50a a course, an open and a planned session, a seat and a learning record of that employment. Then, as for
+/// a draft claim and a submitted claim (made by someone else, so the probe may decide it) of the S1.31 employment. From S1.50a a course, an open and a planned session, a seat and a learning record of that employment. From S1.49a a published appraisal form, an open and a draft cycle with their participants, and a draft and an approved goal of the S1.31 employment. Then, as for
 /// the other probes:
 /// <list type="number">
 /// <item>B's host and token aimed at A's ids, with and without headers naming A: actions on A's records are 404; creates and lists
@@ -53,7 +53,8 @@ public sealed class HrmProbe(IsolationFixture fx, WebApplication app)
         Guid Course, Guid Session, long SessionVersion, Guid Enrolment, Guid LearningRecord, Guid PlannedSession, Guid HeldSession, Guid HeldEnrolment,
         Guid DocRead, Guid DocSubmit, Guid DocVerify, Guid DocReject, Guid DocRemove, string DocType, long DocTypeVersion,
         Guid FormDraftForm, long FormDraftFormVersion, Guid FormDraft, long FormDraftVersion, Guid FormActiveForm, long FormActiveFormVersion, Guid FormActive, Guid FormResponse, long FormResponseVersion,
-        Guid LetterRead, Guid LetterSubmit, Guid LetterIssue, Guid LetterCancel, Guid LetterAck, string LetterType, long LetterTypeVersion, Guid LetterEvent);
+        Guid LetterRead, Guid LetterSubmit, Guid LetterIssue, Guid LetterCancel, Guid LetterAck, string LetterType, long LetterTypeVersion, Guid LetterEvent,
+Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Participant, long ParticipantVersion, Guid Goal, long GoalVersion, Guid AgreedGoal, long AgreedGoalVersion, Guid LateEmployment, Guid PerfEmployment, Guid ExcludedParticipant, Guid AppraisalForm);
 
     /// <summary>Where the probe hires (slice S1.20b): an org unit of a company and that company's branch.</summary>
     private sealed record Hire(Guid Company, Guid OrgUnit, Guid Branch);
@@ -66,7 +67,7 @@ public sealed class HrmProbe(IsolationFixture fx, WebApplication app)
         var tokenB = fx.Tenancy.Token(fx.CodeB);
         var a = await MaterialAsync(fx.HostA, tokenA, ct);
         await MaterialAsync(fx.HostB, tokenB, ct); // B's own records, so B's calls have real rows of their own to hit
-        var markers = new[] { a.Person, a.Into, a.Identifier, a.Contact, a.Address, a.Relation, a.Qualification, a.Case, a.Employment, a.Unlinked, a.Former, a.Contract, a.To.Company, a.BankAccount, a.Registration, a.Position, a.Policy, a.DraftPolicy, a.Draft, a.PayGroup, a.Period, a.Punching, a.Location, a.Shift, a.Roster, a.PushDevice, a.PullDevice, a.Map, a.RemovalMap, a.Unmapped, a.LeaveType, a.LeaveEntry, a.LeaveDraft, a.LeaveApproved, a.YearEndRun, a.ToLeaveType, a.Mover, a.Component, a.Structure, a.Overtime, a.Penalty, a.LockedPeriod, a.LockRun, a.Adjustment, a.LockedEmployment, a.OneTime, a.PayRun, a.PayInput, a.LoanType, a.LoanEmployment, a.LoanApproved, a.LoanActive, a.Category, a.Claim, a.WaitingClaim, a.WaitingLine, a.Course, a.Session, a.Enrolment, a.LearningRecord, a.PlannedSession, a.HeldSession, a.HeldEnrolment }.Select(g => g.ToString()).ToList(); // person numbers repeat across customers, so ids only
+        var markers = new[] { a.Person, a.Into, a.Identifier, a.Contact, a.Address, a.Relation, a.Qualification, a.Case, a.Employment, a.Unlinked, a.Former, a.Contract, a.To.Company, a.BankAccount, a.Registration, a.Position, a.Policy, a.DraftPolicy, a.Draft, a.PayGroup, a.Period, a.Punching, a.Location, a.Shift, a.Roster, a.PushDevice, a.PullDevice, a.Map, a.RemovalMap, a.Unmapped, a.LeaveType, a.LeaveEntry, a.LeaveDraft, a.LeaveApproved, a.YearEndRun, a.ToLeaveType, a.Mover, a.Component, a.Structure, a.Overtime, a.Penalty, a.LockedPeriod, a.LockRun, a.Adjustment, a.LockedEmployment, a.OneTime, a.PayRun, a.PayInput, a.LoanType, a.LoanEmployment, a.LoanApproved, a.LoanActive, a.Category, a.Claim, a.WaitingClaim, a.WaitingLine, a.Course, a.Session, a.Enrolment, a.LearningRecord, a.PlannedSession, a.HeldSession, a.HeldEnrolment, a.Cycle, a.DraftCycle, a.Participant, a.Goal, a.AgreedGoal, a.PerfEmployment, a.ExcludedParticipant, a.LateEmployment }.Select(g => g.ToString()).ToList(); // person numbers repeat across customers, so ids only
         var method = new HttpMethod(endpoint.Method);
         var (path, body) = Target(endpoint, a);
         if (endpoint.Pattern == "/api/hrm/pay-runs/{id:guid}/cancel-calculation")
@@ -480,6 +481,31 @@ public sealed class HrmProbe(IsolationFixture fx, WebApplication app)
             "POST /api/hrm/expense-claims/{id:guid}/line-decisions" => ($"/api/hrm/expense-claims/{m.WaitingClaim}/line-decisions", Json(new { decisions = new[] { new { lineId = m.WaitingLine, approvedAmount = 10m, reason = (string?)null } } })),
             "GET /api/hrm/employments/{id:guid}/open-expense-claims" => ($"/api/hrm/employments/{m.LockedEmployment}/open-expense-claims", null),
             "GET /api/hrm/expense-claims/new-context" => ("/api/hrm/expense-claims/new-context", null),
+            // S1.49a: cycles (list, one, make, change, open, advance, close), participants (list, generate, add, leave out, put back), a person's cycles, goals (list, one, tree, make, change, cascade, submit, version, cancel) and progress (record, history).
+            "GET /api/hrm/performance/cycles" => ("/api/hrm/performance/cycles", null),
+            "GET /api/hrm/performance/cycles/{id:guid}" => ($"/api/hrm/performance/cycles/{m.Cycle}", null),
+            "POST /api/hrm/performance/cycles" => ("/api/hrm/performance/cycles", Json(new { companyId = m.Org.Company, name = "Probe cycle", cycleType = "annual", periodStart = "2026-01-01", periodEnd = "2026-12-31", formId = m.AppraisalForm, eligibilityRule = new { conditions = Array.Empty<object>() }, phases = new { goal_setting = "2026-01-31", self_review = "2026-11-30", manager_review = "2026-12-10", calibration_input = "2026-12-15", sign_off = "2026-12-31" }, reviewTypes = SelfOnly })),
+            "PUT /api/hrm/performance/cycles/{id:guid}" => ($"/api/hrm/performance/cycles/{m.DraftCycle}", Json(new { name = "Probe cycle renamed", rowVersion = m.DraftCycleVersion })),
+            "POST /api/hrm/performance/cycles/{id:guid}/open" => ($"/api/hrm/performance/cycles/{m.DraftCycle}/open", null),
+            "POST /api/hrm/performance/cycles/{id:guid}/advance" => ($"/api/hrm/performance/cycles/{m.Cycle}/advance", null),
+            "POST /api/hrm/performance/cycles/{id:guid}/close" => ($"/api/hrm/performance/cycles/{m.Cycle}/close", null),
+            "GET /api/hrm/performance/cycles/{id:guid}/participants" => ($"/api/hrm/performance/cycles/{m.Cycle}/participants", null),
+            "POST /api/hrm/performance/cycles/{id:guid}/participants/generate" => ($"/api/hrm/performance/cycles/{m.Cycle}/participants/generate", Json(new { preview = true })),
+            "POST /api/hrm/performance/cycles/{id:guid}/participants" => ($"/api/hrm/performance/cycles/{m.Cycle}/participants", Json(new { employmentId = m.LateEmployment, reason = "Probe" })),
+            "POST /api/hrm/performance/participants/{id:guid}/exclude" => ($"/api/hrm/performance/participants/{m.Participant}/exclude", Json(new { reason = "Probe" })),
+            "POST /api/hrm/performance/participants/{id:guid}/include" => ($"/api/hrm/performance/participants/{m.ExcludedParticipant}/include", Json(new { reason = "Probe" })),
+            "GET /api/hrm/performance/my" => ("/api/hrm/performance/my", null),
+            "GET /api/hrm/performance/goals" => ($"/api/hrm/performance/goals?cycleId={m.Cycle}", null),
+            "GET /api/hrm/performance/goals/{id:guid}" => ($"/api/hrm/performance/goals/{m.Goal}", null),
+            "GET /api/hrm/performance/cycles/{id:guid}/goal-tree" => ($"/api/hrm/performance/cycles/{m.Cycle}/goal-tree", null),
+            "POST /api/hrm/performance/goals" => ("/api/hrm/performance/goals", Json(new { cycleId = m.Cycle, ownerEmploymentId = m.PerfEmployment, framework = "kpi", title = "Probe goal", weight = 0.2m, target = new { value = 10, unit = "u", direction = "higher" } })),
+            "PUT /api/hrm/performance/goals/{id:guid}" => ($"/api/hrm/performance/goals/{m.Goal}", Json(new { title = "Probe goal renamed", rowVersion = m.GoalVersion })),
+            "POST /api/hrm/performance/goals/{id:guid}/cascade" => ($"/api/hrm/performance/goals/{m.AgreedGoal}/cascade", Json(new { children = new[] { new { ownerEmploymentId = m.PerfEmployment, title = "Probe sub-goal", weight = 0.4m, target = new { value = 5, unit = "u", direction = "higher" } } } })),
+            "POST /api/hrm/performance/goals/{id:guid}/submit" => ($"/api/hrm/performance/goals/{m.Goal}/submit", null),
+            "POST /api/hrm/performance/goals/{id:guid}/versions" => ($"/api/hrm/performance/goals/{m.AgreedGoal}/versions", Json(new { title = "Probe version" })),
+            "POST /api/hrm/performance/goals/{id:guid}/cancel" => ($"/api/hrm/performance/goals/{m.Goal}/cancel", null),
+            "POST /api/hrm/performance/goals/{id:guid}/progress" => ($"/api/hrm/performance/goals/{m.AgreedGoal}/progress", Json(new { actual = 5 })),
+            "GET /api/hrm/performance/goals/{id:guid}/progress" => ($"/api/hrm/performance/goals/{m.AgreedGoal}/progress", null),
             // S1.50a: the catalogue and sessions (reads, schedule, open, change, cancel, results), the enrolment check, request and withdrawal, a person's and the team's learning, the records.
             "GET /api/hrm/learning/catalogue" => ("/api/hrm/learning/catalogue", null),
             "GET /api/hrm/learning/sessions" => ("/api/hrm/learning/sessions", null),
@@ -1302,6 +1328,49 @@ public sealed class HrmProbe(IsolationFixture fx, WebApplication app)
         await OkAsync(host, token, $"/api/hrm/form-versions/{activeVersionId}/publish", new { }, ct);
         var formResponse = await PostAsync(host, token, "/api/hrm/form-responses", new { formVersionId = activeVersionId, subjectEmploymentId = loanEmployment, respondentEmploymentId = loanEmployment, contextType = "review", contextId = Guid.CreateVersion7() }, ct);
 
+        // S1.49a: a cycle of everyone in the company, opened, with a draft goal and an approved one (approved directly: the route waits for approvals the probe does not wait for), and a second, draft cycle.
+        var appraisal = await PostAsync(host, token, "/api/hrm/forms", new { companyId = org.Company, code = "FP" + Guid.NewGuid().ToString("N")[..8], nameI18n = new { en = "Probe appraisal" }, purpose = "appraisal" }, ct);
+        var appraisalId = appraisal.GetProperty("id").GetGuid();
+        var appraisalDraft = (await GetAsync(host, token, $"/api/hrm/forms/{appraisalId}/detail", ct)).GetProperty("versions")[0];
+        await PutAsync(host, token, $"/api/hrm/form-versions/{appraisalDraft.GetProperty("id").GetGuid()}/schema", new { schema = FormSchema, rowVersion = appraisalDraft.GetProperty("rowVersion").GetInt64() }, ct);
+        await OkAsync(host, token, $"/api/hrm/form-versions/{appraisalDraft.GetProperty("id").GetGuid()}/publish", new { }, ct);
+        object cycleBody(string name) => new
+        {
+            companyId = org.Company, name, cycleType = "annual", periodStart = "2026-01-01", periodEnd = "2026-12-31", formId = appraisalId, eligibilityRule = new { conditions = new[] { new { attribute = "employee_type", @operator = "equals", values = new[] { "nobody_has_this_type" } } } },
+            phases = new { goal_setting = "2026-01-31", self_review = "2026-11-30", manager_review = "2026-12-10", calibration_input = "2026-12-15", sign_off = "2026-12-31" }, reviewTypes = new[] { "self", "manager" },
+        };
+        var perfEmployment = (await PostAsync(host, token, "/api/hrm/employments", HireBody(org, "Perf"), ct)).GetProperty("employment").GetProperty("id").GetGuid();
+        var perfOther = (await PostAsync(host, token, "/api/hrm/employments", HireBody(org, "PerfTwo"), ct)).GetProperty("employment").GetProperty("id").GetGuid();
+        var cycle = await PostAsync(host, token, "/api/hrm/performance/cycles", cycleBody("Probe open cycle"), ct);
+        var cycleId = cycle.GetProperty("id").GetGuid();
+        // The rule matches nobody (the shared customer holds hundreds of employments by now): the two people are added by name.
+        await PostAsync(host, token, $"/api/hrm/performance/cycles/{cycleId}/participants", new { employmentId = perfEmployment, reason = "Probe" }, ct);
+        await PostAsync(host, token, $"/api/hrm/performance/cycles/{cycleId}/participants", new { employmentId = perfOther, reason = "Probe" }, ct);
+        await OkAsync(host, token, $"/api/hrm/performance/cycles/{cycleId}/open", new { }, ct);
+        var draftCycle = await PostAsync(host, token, "/api/hrm/performance/cycles", cycleBody("Probe draft cycle"), ct);
+        var draftCycleId = draftCycle.GetProperty("id").GetGuid();
+        await PostAsync(host, token, $"/api/hrm/performance/cycles/{draftCycleId}/participants", new { employmentId = perfEmployment, reason = "Probe" }, ct);
+        var participants = (await GetAsync(host, token, $"/api/hrm/performance/cycles/{cycleId}/participants", ct)).GetProperty("items");
+        var participant = participants.EnumerateArray().First(p => p.GetProperty("employmentId").GetGuid() == perfEmployment);
+        var excludedParticipant = participants.EnumerateArray().First(p => p.GetProperty("employmentId").GetGuid() == perfOther).GetProperty("id").GetGuid();
+        await using (var c = await fx.OpenAdminAsync(code, ct))
+        {
+            await using var left = new NpgsqlCommand("update hrm.review_participants set status = 'excluded', reason = 'Probe' where id = $1", c);
+            left.Parameters.Add(new NpgsqlParameter { Value = excludedParticipant });
+            await left.ExecuteNonQueryAsync(ct);
+        }
+
+        var lateEmployment = (await PostAsync(host, token, "/api/hrm/employments", HireBody(org, "Late"), ct)).GetProperty("employment").GetProperty("id").GetGuid(); // hired after the cycle's participants were generated
+        object goalBody(string title, decimal weight) => new { cycleId, ownerEmploymentId = perfEmployment, framework = "kpi", title, weight, target = new { value = 10, unit = "u", direction = "higher" } };
+        var draftGoal = await PostAsync(host, token, "/api/hrm/performance/goals", goalBody("Probe draft goal", 0.3m), ct);
+        var agreedGoal = await PostAsync(host, token, "/api/hrm/performance/goals", goalBody("Probe agreed goal", 0.4m), ct);
+        await using (var c = await fx.OpenAdminAsync(code, ct))
+        {
+            await using var agree = new NpgsqlCommand("update hrm.goals set status = 'agreed', approved_at = now() where id = $1", c);
+            agree.Parameters.Add(new NpgsqlParameter { Value = agreedGoal.GetProperty("id").GetGuid() });
+            await agree.ExecuteNonQueryAsync(ct);
+        }
+
         return new Material(person, created.GetProperty("rowVersion").GetInt64(), into, identifier.Id, identifier.Version, contact.Id, contact.Version,
             address.Id, address.Version, relation.Id, relation.Version, qualification.Id, qualification.Version,
             match.GetProperty("id").GetGuid(), match.GetProperty("rowVersion").GetInt64(), created.GetProperty("personNo").GetString()!,
@@ -1325,11 +1394,15 @@ public sealed class HrmProbe(IsolationFixture fx, WebApplication app)
             docs[0], docs[1], docs[2], docs[3], docs[4], docTypeCode, docType.GetProperty("rowVersion").GetInt64(),
             draftFormId, draftForm.GetProperty("rowVersion").GetInt64(), draftVersion.GetProperty("id").GetGuid(), draftVersionRow, activeFormId, activeForm.GetProperty("rowVersion").GetInt64(), activeVersionId,
             formResponse.GetProperty("id").GetGuid(), formResponse.GetProperty("rowVersion").GetInt64(),
-            letters[0], letters[1], letters[2], letters[3], letters[4], letterTypeCode, letterType.GetProperty("rowVersion").GetInt64(), letterEvent);
+            letters[0], letters[1], letters[2], letters[3], letters[4], letterTypeCode, letterType.GetProperty("rowVersion").GetInt64(), letterEvent,
+cycleId, cycle.GetProperty("rowVersion").GetInt64(), draftCycleId, draftCycle.GetProperty("rowVersion").GetInt64(), participant.GetProperty("id").GetGuid(), participant.GetProperty("rowVersion").GetInt64(),
+            draftGoal.GetProperty("id").GetGuid(), draftGoal.GetProperty("rowVersion").GetInt64(), agreedGoal.GetProperty("id").GetGuid(), agreedGoal.GetProperty("rowVersion").GetInt64(), lateEmployment, perfEmployment, excludedParticipant, appraisalId);
     }
 
     private static object ClaimLine(Material m) =>
         new { categoryId = m.Category, expenseDate = Iso(DateOnly.FromDateTime(DateTime.UtcNow).AddDays(-2)), amount = 10m, currencyCode = m.ClaimCurrency, description = "Probe expense" };
+
+    private static readonly string[] SelfOnly = ["self"];
 
     private static readonly object FormSchema = new { scales = Array.Empty<object>(), blocks = new object[] { new { id = "note", kind = "text", label = new { en = "Note" } } } };
 
