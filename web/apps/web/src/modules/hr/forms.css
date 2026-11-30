@@ -1,0 +1,7 @@
+/* The form screens (slice S1.48b): logical properties and tokens only. */
+.erp-form-fill { display: grid; gap: var(--space-4); max-inline-size: 48rem; }
+.erp-form-section { margin-block-start: var(--space-4); font-size: var(--font-size-lg); }
+.erp-form-group { border: 0; padding: 0; display: grid; gap: var(--space-2); }
+.erp-form-competency { display: grid; gap: var(--space-2); }
+.erp-form-block { display: grid; gap: var(--space-3); padding: var(--space-4); border: var(--border-width) solid var(--color-border-subtle); border-radius: var(--radius-card); }
+.erp-form-edit { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: end; }
