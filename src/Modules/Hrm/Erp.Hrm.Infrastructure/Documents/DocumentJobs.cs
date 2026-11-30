@@ -36,6 +36,15 @@ internal sealed class DocumentJobContext(IJobExecution job, IClock clock)
         return (db, new EmploymentApplier(db, Settings, PolicyResolver.For(db, job.Services)));
     }
 
+    public (HrmDbContext Db, EmploymentApplier Applier) OpenReader()
+    {
+        var db = new HrmDbContext(job.Services.GetRequiredService<DbContextOptions<HrmDbContext>>());
+        return (db, new EmploymentApplier(db, Settings, PolicyResolver.For(db, job.Services)));
+    }
+
+    public async Task<IReadOnlyList<int>> IntListSettingAsync(string key, Guid company, CancellationToken ct) =>
+        [.. (await ListSettingAsync(key, company, ct).ConfigureAwait(false)).Select(v => int.TryParse(v, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var n) ? n : 0)];
+
     public async Task<DateOnly> TodayAsync(EmploymentApplier applier, Guid company, CancellationToken ct)
     {
         if (!_todays.TryGetValue(company, out var today))

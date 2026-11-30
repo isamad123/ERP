@@ -6,6 +6,7 @@ using Erp.Hrm.Infrastructure.Access;
 using Erp.Hrm.Infrastructure.Employments;
 using Erp.Hrm.Infrastructure.Attendance;
 using Erp.Hrm.Infrastructure.Documents;
+using Erp.Hrm.Infrastructure.Publications;
 using Erp.Hrm.Infrastructure.Checklists;
 using Erp.Hrm.Infrastructure.Performance;
 using Erp.Hrm.Api.Generated;
@@ -113,6 +114,7 @@ public static class WorkerHost
         services.AddScoped<Erp.Kernel.Contracts.Metadata.IOptionListReader, Erp.Kernel.Infrastructure.Metadata.OptionListReader>(); // CR-122
         services.AddHrmAttendanceWorker(); // S1.27a attendance purge
         services.AddHrmDocumentsWorker(); // S1.24a document expiry and overdue request reminders
+        services.AddHrmPublicationsWorker(); // S1.24c daily audience and reminders
         services.AddHrmChecklistsWorker(); // S1.25a onboarding checklist at hire and its reminders
         services.AddScoped<Erp.Kernel.Contracts.Identity.IRoleDirectory, Erp.Kernel.Infrastructure.Identity.RoleDirectory>(); // S1.25a owners by role
         services.AddHrmPerformanceWorker(); // S1.49a review phase reminders

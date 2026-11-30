@@ -24,6 +24,11 @@ internal sealed class PolicyPublicationConfiguration : IEntityTypeConfiguration<
         builder.Property(e => e.AudienceRule).HasColumnName("audience_rule").HasColumnType("jsonb").IsRequired();
         builder.Property(e => e.RequiresAck).HasColumnName("requires_ack").HasColumnType("boolean");
         builder.Property(e => e.PublishedAt).HasColumnName("published_at").HasColumnType("timestamptz");
+        builder.Property(e => e.PolicyCode).HasColumnName("policy_code").HasColumnType("text");
+        builder.Property(e => e.SupersedesId).HasColumnName("supersedes_id").HasColumnType("uuid");
+        builder.Property(e => e.WithdrawnAt).HasColumnName("withdrawn_at").HasColumnType("timestamptz");
+        builder.Property(e => e.WithdrawReason).HasColumnName("withdraw_reason").HasColumnType("text");
+        builder.Property(e => e.PublishedBy).HasColumnName("published_by").HasColumnType("uuid");
         builder.Property(e => e.Status).HasColumnName("status").HasColumnType("text").IsRequired();
         builder.Property(e => e.CreatedAt).HasColumnName("created_at").HasColumnType("timestamptz");
         builder.Property(e => e.CreatedBy).HasColumnName("created_by").HasColumnType("uuid");

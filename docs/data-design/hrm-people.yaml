@@ -610,7 +610,7 @@
 - table: hrm.policy_publications
   purpose: Policy documents published to populations for acknowledgement
   traits: [std, co]
-  status: [draft, published, withdrawn]
+  status: [draft, published, withdrawn, superseded]
   columns:
     - [title_i18n, i18n, req]
     - [version, int, req]
@@ -618,8 +618,37 @@
     - [audience_rule, json, req]
     - [requires_ack, bool, req]
     - [published_at, ts, opt]
+    - [policy_code, code, opt, "the policy this version belongs to: versions of one policy share it (S1.24c)"]
+    - [supersedes_id, uuid, opt, "hrm.policy_publications: the version this one replaces (S1.24c)"]
+    - [withdrawn_at, ts, opt, "(S1.24c)"]
+    - [withdraw_reason, text, opt, "(S1.24c)"]
+    - [published_by, uuid, opt, "iam.users (S1.24c)"]
+  # S1.24c (CR-080 detail, R-335 to R-338; slice S1.24 Build items 9 and 10, FR-HRM-DOC-06): publications are made, published, replaced by a new version and withdrawn by the
+  # publication service; generated reads and writes closed (an employee sees only the publications that reach them). The file is attached through the kernel file API
+  # (owner type hrm.policy_publications). A published publication never changes (rules.yaml S1.24c); a new version is a new row that supersedes the old one.
+  added_in: {S1.24c: [policy_code, supersedes_id, withdrawn_at, withdraw_reason, published_by]}
+  enum_added_in: {S1.24c: {status: [superseded]}}
+  api_actions: [read]
   # S1.06 access keys: scope locators and field classes (CR-018), generated writes closed (CR-020, CR-021).
   scope: {company: company_id}
+  reqs: [DOC-06]
+
+# S1.24c (CR-080 detail; slice S1.24 Q7): who a publication reaches. The audience is worked out with the attribute rules at publication and again every day for new joiners
+# until the publication is withdrawn; a row stays when the person leaves the audience (removed_at) so acknowledged papers are never lost from the report.
+- table: hrm.policy_audience
+  purpose: "The employments a policy publication reaches, with reminders sent"
+  traits: [std, co]
+  added_in: S1.24c
+  columns:
+    - [publication_id, uuid, req, fk hrm.policy_publications]
+    - [employment_id, uuid, req, fk hrm.employments]
+    - [added_on, date, req, "company date the person joined the audience"]
+    - [removed_at, ts, opt, "when the person left the audience (changed unit, separated)"]
+    - [reminders_sent, int, req, "how many reminders went to the person"]
+    - [last_reminded_on, date, opt]
+  unique: [[publication_id, employment_id]]
+  indexes: [[employment_id]]
+  scope: {company: company_id, employment: employment_id}
   reqs: [DOC-06]
 
 - table: hrm.policy_acknowledgements

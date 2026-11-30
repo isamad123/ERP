@@ -149,6 +149,9 @@ public static class HrmSettingKeys
     /// <summary>The language of a letter when its request names none.</summary>
     public const string HrmLettersDefaultLanguage = "hrm.letters.default_language";
 
+    /// <summary>How many days after a policy reaches a person they are reminded if they have not accepted it.</summary>
+    public const string HrmPoliciesReminderDays = "hrm.policies.reminder_days";
+
     /// <summary>Whether hiring someone makes their onboarding checklist from the first matching template.</summary>
     public const string HrmOnbAutoCreate = "hrm.onb.auto_create";
 

@@ -201,6 +201,14 @@ public sealed class RowFactory(NpgsqlConnection connection, NpgsqlTransaction tr
 
     private async Task InsertRowAsync(ExpectedTable table, Dictionary<string, object?> values, CancellationToken ct)
     {
+        if (table.FullName == "hrm.policy_acknowledgements" && values.TryGetValue("publication_id", out var publication))
+        {
+            // S1.24c: an acknowledgement needs a published publication that asks for one (tg_policy_acknowledgements_rules); the generated parent starts as a draft.
+            await using var publish = new NpgsqlCommand("update hrm.policy_publications set status = 'published', requires_ack = true, published_at = now() where id = @id and status = 'draft'", connection, transaction);
+            publish.Parameters.Add(new NpgsqlParameter("id", NpgsqlDbType.Uuid) { Value = publication });
+            await publish.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+        }
+
         var columns = values.Keys.ToList();
         var sql = $"insert into {table.FullName} ({string.Join(", ", columns)}) values ({string.Join(", ", columns.Select((_, i) => "@p" + i.ToString(CultureInfo.InvariantCulture)))})";
 #pragma warning disable CA2100 // Table and column names come from the generated catalogue; values are parameters.

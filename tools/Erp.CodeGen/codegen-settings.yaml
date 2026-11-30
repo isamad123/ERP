@@ -52,6 +52,10 @@ api_excluded:
   - hrm.expiry_reminders
   # S1.24b (CR-080 detail): letters are read only through /api/hrm/letters, which applies the salary rule (DOC-08), the employee's own-letter rule and the status.
   - hrm.employee_letters
+  # S1.24c (CR-080 detail): publications and their audience are read only through /api/hrm/policy-publications, which shows an employee only what reaches them; acknowledgements are read through the report.
+  - hrm.policy_publications
+  - hrm.policy_audience
+  - hrm.policy_acknowledgements
   # S1.25a (CR-081 S1.25a detail, Q3): checklist items are read only through /api/hrm/checklist-tasks and /api/hrm/checklists/{id}, which show an owner their own items and a role's holders its unclaimed ones; template items are read only with their template (/api/hrm/checklist-setup/templates), which applies the template's company.
   - hrm.checklist_items
   - hrm.checklist_template_items

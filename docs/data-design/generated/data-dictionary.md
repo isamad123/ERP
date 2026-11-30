@@ -2,14 +2,14 @@
      migrations ran (slice S1.02). Do not edit by hand. </auto-generated> -->
 # Data dictionary (generated from the live database)
 
-Release 1.0. Customer database: 233 tables. Control-plane database: 15 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
+Release 1.0. Customer database: 234 tables. Control-plane database: 15 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
 
 | Database | Schema | Tables |
 | --- | --- | --- |
 | customer | aud | 7 |
 | customer | cfg | 20 |
 | customer | doc | 7 |
-| customer | hrm | 120 |
+| customer | hrm | 121 |
 | customer | iam | 26 |
 | customer | itg | 12 |
 | customer | job | 5 |
@@ -4723,6 +4723,7 @@ Triggers:
 
 - `tg_policy_acknowledgements_append_only` CREATE TRIGGER tg_policy_acknowledgements_append_only BEFORE DELETE OR UPDATE ON hrm.policy_acknowledgements FOR EACH ROW EXECUTE FUNCTION hrm.tg_refuse_change()
 - `tg_policy_acknowledgements_no_truncate` CREATE TRIGGER tg_policy_acknowledgements_no_truncate BEFORE TRUNCATE ON hrm.policy_acknowledgements FOR EACH STATEMENT EXECUTE FUNCTION hrm.tg_refuse_change()
+- `tg_policy_acknowledgements_rules` CREATE TRIGGER tg_policy_acknowledgements_rules BEFORE INSERT ON hrm.policy_acknowledgements FOR EACH ROW EXECUTE FUNCTION hrm.tg_policy_acknowledgements_rules()
 
 ### hrm.policy_assignments
 
@@ -4763,6 +4764,41 @@ Triggers:
 
 - `tg_policy_assignments_checks` CREATE TRIGGER tg_policy_assignments_checks BEFORE INSERT OR UPDATE ON hrm.policy_assignments FOR EACH ROW EXECUTE FUNCTION hrm.tg_policy_assignments_checks()
 
+### hrm.policy_audience
+
+The employments a policy publication reaches, with reminders sent. Requirements: DOC-06. Source: hrm-people.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| publication_id | uuid | no |  | fk hrm.policy_publications |
+| employment_id | uuid | no |  | fk hrm.employments |
+| added_on | date | no |  | company date the person joined the audience |
+| removed_at | timestamp with time zone | yes |  | when the person left the audience (changed unit, separated) |
+| reminders_sent | integer | no |  | how many reminders went to the person |
+| last_reminded_on | date | yes |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `fk_policy_audience_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `fk_policy_audience_employment_id` FOREIGN KEY (company_id, employment_id) REFERENCES hrm.employments(company_id, id)
+- `fk_policy_audience_publication_id` FOREIGN KEY (company_id, publication_id) REFERENCES hrm.policy_publications(company_id, id)
+- `pk_policy_audience` PRIMARY KEY (id)
+- `uq_policy_audience_publication_id_employment_id` UNIQUE (publication_id, employment_id)
+
+Indexes:
+
+- `ix_policy_audience_company_id` CREATE INDEX ix_policy_audience_company_id ON hrm.policy_audience USING btree (company_id)
+- `ix_policy_audience_company_id_employment_id` CREATE INDEX ix_policy_audience_company_id_employment_id ON hrm.policy_audience USING btree (company_id, employment_id)
+- `ix_policy_audience_company_id_publication_id` CREATE INDEX ix_policy_audience_company_id_publication_id ON hrm.policy_audience USING btree (company_id, publication_id)
+- `ix_policy_audience_employment_id` CREATE INDEX ix_policy_audience_employment_id ON hrm.policy_audience USING btree (employment_id)
+
 ### hrm.policy_publications
 
 Policy documents published to populations for acknowledgement. Requirements: DOC-06. Source: hrm-people.yaml.
@@ -4783,10 +4819,16 @@ Policy documents published to populations for acknowledgement. Requirements: DOC
 | updated_at | timestamp with time zone | no |  |  |
 | updated_by | uuid | no |  |  |
 | row_version | bigint | no | 1 |  |
+| policy_code | text | yes |  | the policy this version belongs to: versions of one policy share it (S1.24c) |
+| supersedes_id | uuid | yes |  | hrm.policy_publications: the version this one replaces (S1.24c) |
+| withdrawn_at | timestamp with time zone | yes |  | (S1.24c) |
+| withdraw_reason | text | yes |  | (S1.24c) |
+| published_by | uuid | yes |  | iam.users (S1.24c) |
 
 Constraints:
 
-- `ck_policy_publications_status` CHECK ((status = ANY (ARRAY['draft'::text, 'published'::text, 'withdrawn'::text])))
+- `ck_policy_publications_policy_code_code` CHECK ((((length(policy_code) >= 1) AND (length(policy_code) <= 40)) AND (policy_code = btrim(policy_code))))
+- `ck_policy_publications_status` CHECK ((status = ANY (ARRAY['draft'::text, 'published'::text, 'withdrawn'::text, 'superseded'::text])))
 - `ck_policy_publications_title_i18n_object` CHECK ((jsonb_typeof(title_i18n) = 'object'::text))
 - `fk_policy_publications_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
 - `fk_policy_publications_file_id` FOREIGN KEY (company_id, file_id) REFERENCES doc.files(company_id, id)
@@ -4796,6 +4838,10 @@ Constraints:
 Indexes:
 
 - `ix_policy_publications_company_id_file_id` CREATE INDEX ix_policy_publications_company_id_file_id ON hrm.policy_publications USING btree (company_id, file_id)
+
+Triggers:
+
+- `tg_policy_publications_rules` CREATE TRIGGER tg_policy_publications_rules BEFORE INSERT OR DELETE OR UPDATE ON hrm.policy_publications FOR EACH ROW EXECUTE FUNCTION hrm.tg_policy_publications_rules()
 
 ### hrm.policy_versions
 
@@ -8348,7 +8394,9 @@ Constraints:
 - `hrm.tg_pay_run_results_lock` 
 - `hrm.tg_pay_runs_lock` 
 - `hrm.tg_payment_lines_final_run` 
+- `hrm.tg_policy_acknowledgements_rules` 
 - `hrm.tg_policy_assignments_checks` 
+- `hrm.tg_policy_publications_rules` 
 - `hrm.tg_policy_versions_fixed` 
 - `hrm.tg_positions_reporting_cycle` 
 - `hrm.tg_positions_value_checks` 

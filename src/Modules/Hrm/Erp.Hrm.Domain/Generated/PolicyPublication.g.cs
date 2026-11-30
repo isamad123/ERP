@@ -36,6 +36,21 @@ public sealed partial class PolicyPublication : global::Erp.BuildingBlocks.Domai
     /// <summary>published_at</summary>
     public global::System.DateTimeOffset? PublishedAt { get; set; }
 
+    /// <summary>policy_code: the policy this version belongs to: versions of one policy share it (S1.24c)</summary>
+    public string? PolicyCode { get; set; }
+
+    /// <summary>supersedes_id: hrm.policy_publications: the version this one replaces (S1.24c)</summary>
+    public global::System.Guid? SupersedesId { get; set; }
+
+    /// <summary>withdrawn_at: (S1.24c)</summary>
+    public global::System.DateTimeOffset? WithdrawnAt { get; set; }
+
+    /// <summary>withdraw_reason: (S1.24c)</summary>
+    public string? WithdrawReason { get; set; }
+
+    /// <summary>published_by: iam.users (S1.24c)</summary>
+    public global::System.Guid? PublishedBy { get; set; }
+
     /// <summary>status</summary>
     public string Status { get; set; } = null!;
 

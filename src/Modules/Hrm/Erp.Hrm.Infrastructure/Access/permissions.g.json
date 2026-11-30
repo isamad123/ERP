@@ -777,39 +777,9 @@
       "sensitive": false
     },
     {
-      "code": "hrm.policy_acknowledgements.read",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.policy_acknowledgements.read",
-      "sensitive": false
-    },
-    {
-      "code": "hrm.policy_acknowledgements.create",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.policy_acknowledgements.create",
-      "sensitive": false
-    },
-    {
       "code": "hrm.policy_assignments.read",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.policy_assignments.read",
-      "sensitive": false
-    },
-    {
-      "code": "hrm.policy_publications.read",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.policy_publications.read",
-      "sensitive": false
-    },
-    {
-      "code": "hrm.policy_publications.create",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.policy_publications.create",
-      "sensitive": false
-    },
-    {
-      "code": "hrm.policy_publications.update",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.policy_publications.update",
       "sensitive": false
     },
     {

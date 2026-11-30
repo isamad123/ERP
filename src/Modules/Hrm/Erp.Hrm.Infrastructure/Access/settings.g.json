@@ -1566,6 +1566,41 @@
       }
     },
     {
+      "key": "hrm.policies.reminder_days",
+      "module": "hrm",
+      "type": "list",
+      "default": [
+        "7",
+        "14"
+      ],
+      "validation": {
+        "max_items": 6
+      },
+      "layers": [
+        "tenant",
+        "company"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "hr.documents",
+      "unit": null,
+      "name": {
+        "en": "Policy acceptance reminders (days after)",
+        "ur": "پالیسی قبولیت کی یاد دہانیاں (دن بعد)"
+      },
+      "description": {
+        "en": "How many days after a policy reaches a person they are reminded if they have not accepted it",
+        "ur": "پالیسی کسی شخص تک پہنچنے کے کتنے دن بعد، اگر اس نے قبول نہ کی ہو، یاد دلایا جائے"
+      },
+      "help": {
+        "en": "For example 7 and 14: a reminder goes 7 days and again 14 days after the policy reached the person. Leave empty for no reminders.",
+        "ur": "مثلاً 7 اور 14: پالیسی پہنچنے کے 7 دن بعد اور پھر 14 دن بعد یاد دہانی جاتی ہے۔ یاد دہانی نہ چاہیں تو خالی چھوڑیں۔"
+      }
+    },
+    {
       "key": "hrm.onb.auto_create",
       "module": "hrm",
       "type": "bool",
