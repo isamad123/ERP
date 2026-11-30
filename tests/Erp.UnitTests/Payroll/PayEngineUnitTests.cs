@@ -585,7 +585,9 @@ public sealed class PayEngineUnitTests
             FormulaLanguage.DivisionByZero, FormulaLanguage.Overflow,
         ];
         Assert.All(keys, k => Assert.True(en.ContainsKey(k) && ur.ContainsKey(k), k));
-        var used = Directory.GetFiles(Path.Combine(RepositoryRoot.Find(AppContext.BaseDirectory), "src/Modules/Hrm/Erp.Hrm.Infrastructure/Payroll/Engine"), "*.cs")
+        var root = RepositoryRoot.Find(AppContext.BaseDirectory);
+        string[] folders = ["Engine", "Stages"];
+        var used = folders.SelectMany(folder => Directory.GetFiles(Path.Combine(root, "src/Modules/Hrm/Erp.Hrm.Infrastructure/Payroll", folder), "*.cs")) // S1.38a: the run stages
             .SelectMany(f => System.Text.RegularExpressions.Regex.Matches(File.ReadAllText(f), "\"(errors\\.hrm\\.pay\\.[a-z_.]+)\"").Select(m => m.Groups[1].Value)).ToHashSet(StringComparer.Ordinal);
         Assert.NotEmpty(used);
         Assert.All(used, k => Assert.True(en.ContainsKey(k) && ur.ContainsKey(k), k));
