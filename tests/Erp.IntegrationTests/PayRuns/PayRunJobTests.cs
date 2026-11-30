@@ -365,6 +365,30 @@ public sealed class PayRunJobTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal("failed", await jobs.StatusAsync(other, Ct));
         Assert.Equal("succeeded", await jobs.StatusAsync(lane, Ct));
         Assert.Equal("calculated", (await rig.SummaryAsync(run)).GetProperty("status").GetString());
+        var results = await rig.HashesAsync(run);
+
+        // Through the job centre's own API (an administrator who may start jobs and run payroll): "run now" with parameters of its own and a "rerun" of the
+        // real lane are both refused; the run and its results stay as they were.
+        var admin = await _h.UserAsync(Ct);
+        await _h.AssignAsync(admin, await _h.RoleAsync(Ct, ["job.runs.create", "job.runs.read", "job.definitions.read", "hrm.pay.run"], [("*", "all")]), null, rig.Today.AddDays(-1), null, Ct);
+        var definition = await _h.ScalarAsync<Guid>("select id from job.definitions where code = 'hrm.payroll_calculate'", Ct);
+        var runNow = await _h.PostAsync(admin, $"/api/jobs/definitions/{definition}/run", new
+        {
+            companyId = rig.Company,
+            parameters = new { pay_run_id = run.ToString(), request_id = asked.GetProperty("requestId").GetGuid().ToString(), lane = 0, lanes = 1, fresh = true, rounding_mode = "half_away_from_zero", currency_decimals = 2 },
+        }, Ct);
+        Assert.True(runNow.Status == HttpStatusCode.Created, runNow.Body);
+        var rerun = await _h.PostAsync(admin, $"/api/jobs/runs/{lane}/rerun", null, Ct);
+        Assert.True(rerun.Status == HttpStatusCode.Created, rerun.Body);
+        await RetriesOutAsync(jobs);
+        foreach (var refused in new[] { runNow.Json.GetProperty("id").GetGuid(), rerun.Json.GetProperty("id").GetGuid() })
+        {
+            Assert.Equal("failed", await jobs.StatusAsync(refused, Ct));
+            Assert.Contains(await jobs.LogsAsync(refused, Ct), l => l.Contains("errors.hrm.pay.job.not_requested", StringComparison.Ordinal));
+        }
+
+        var after = await rig.HashesAsync(run);
+        Assert.All(results, r => Assert.Equal(r.Value.RowVersion, after[r.Key].RowVersion));
     }
 
     [Fact]
@@ -394,6 +418,7 @@ public sealed class PayRunJobTests(TenancyFixture fx) : IAsyncLifetime
         var summary = await rig.SummaryAsync(run);
         Assert.Equal("calculated", summary.GetProperty("status").GetString());
         Assert.Equal(5, summary.GetProperty("employeeCount").GetInt32());
+        Assert.Equal(moved, Assert.Single(summary.GetProperty("notEligible").EnumerateArray()).GetProperty("employmentId").GetGuid()); // listed for S1.38's resolution
         Assert.Equal(0L, await _h.ScalarAsync<long>("select count(*) from hrm.pay_results where pay_run_id = $1 and employment_id = $2", Ct, run, moved));
         Assert.Equal("excluded", await _h.ScalarAsync<string>("select status from hrm.pay_run_employees where pay_run_id = $1 and employment_id = $2", Ct, run, moved));
         Assert.Equal("not_eligible", await _h.ScalarAsync<string>("select validation_flags[1] from hrm.pay_run_employees where pay_run_id = $1 and employment_id = $2", Ct, run, moved));

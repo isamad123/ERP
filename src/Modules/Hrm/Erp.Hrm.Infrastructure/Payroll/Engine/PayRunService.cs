@@ -425,6 +425,13 @@ internal sealed class PayRunService(
             }).ToList();
         }
 
+        // Review S1.35b finding 3: employees who left the run's eligibility after a calculation (their result was removed; S1.38 resolves them).
+        if (byStatus.GetValueOrDefault("excluded") > 0)
+        {
+            view["notEligible"] = await db.Set<PayRunEmployee>().AsNoTracking().Where(e => e.PayRunId == runId && e.Status == "excluded" && e.ValidationFlags.Contains("not_eligible"))
+                .OrderBy(e => e.EmploymentId).Take(IncompleteShown).Select(e => new { employmentId = e.EmploymentId }).ToListAsync(cancellationToken).ConfigureAwait(false);
+        }
+
         // FR-HRM-PAY-34: the progress of the last calculation: its lanes (job runs) with their state, and the employees done of those it had to do.
         if (LastRequest(run) is { } last)
         {
