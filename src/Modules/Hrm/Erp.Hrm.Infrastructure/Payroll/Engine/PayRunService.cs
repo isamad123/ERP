@@ -306,14 +306,16 @@ internal sealed class PayRunService(
         // The employees this request calculates are marked included: a recalculation's (all of the run's when none is listed) and every incomplete one.
         var rows = await db.Set<PayRunEmployee>().Where(e => e.PayRunId == run.Id).ToListAsync(ct).ConfigureAwait(false);
         var marked = 0;
-        foreach (var row in rows.Where(r => r.Status == "error" || (recalculate is not null && (recalculate.Count == 0 ? r.Status == "calculated" : recalculate.Contains(r.EmploymentId) && r.Status == "calculated"))))
+        var listed = recalculate?.ToHashSet();
+        foreach (var row in rows.Where(r => r.Status == "error" || (listed is not null && r.Status == "calculated" && (listed.Count == 0 || listed.Contains(r.EmploymentId)))))
         {
             row.Status = "included";
             EmploymentApplier.Bump(row, now, user);
             marked++;
         }
 
-        var todo = eligible.Count(id => rows.FirstOrDefault(r => r.EmploymentId == id) is not { Status: "calculated" or "excluded" or "held" });
+        var byEmployment = rows.ToDictionary(r => r.EmploymentId);
+        var todo = eligible.Count(id => !byEmployment.TryGetValue(id, out var r) || r.Status is not ("calculated" or "excluded" or "held"));
         var lanes = Math.Max(1, Math.Min(maxLanes, (todo + chunkSize - 1) / chunkSize));
         var requestId = Guid.CreateVersion7(now);
         var jobRunIds = new List<Guid>();
@@ -341,7 +343,7 @@ internal sealed class PayRunService(
             run.TotalNet = null;
             run.TotalEmployer = null;
             run.EmployeeCount = null;
-            foreach (var row in rows)
+            foreach (var row in rows.Where(r => r.Status != "excluded"))
             {
                 row.RunStatus = "created";
                 EmploymentApplier.Bump(row, now, user);
@@ -382,17 +384,7 @@ internal sealed class PayRunService(
     }
 
     /// <summary>The run's last calculation request in the stage log: its id and job runs.</summary>
-    private static (Guid RequestId, List<Guid> JobRunIds, JsonObject Entry)? LastRequest(PayRun run)
-    {
-        var entry = PayCalculator.Entries(run.StageLog).LastOrDefault(e => e["stage"]?.GetValue<string>() is "calculation_requested" or "recalculation_requested");
-        if (entry is null || !Guid.TryParse(entry["request"]?.GetValue<string>(), out var id))
-        {
-            return null;
-        }
-
-        var ids = (entry["jobRunIds"] as JsonArray ?? []).Select(n => Guid.TryParse(n?.GetValue<string>(), out var g) ? g : Guid.Empty).Where(g => g != Guid.Empty).ToList();
-        return (id, ids, entry);
-    }
+    private static (Guid RequestId, List<Guid> JobRunIds, JsonObject Entry)? LastRequest(PayRun run) => PayCalculator.LastRequest(run.StageLog);
 
     private async Task<int> IntSettingAsync(string key, Guid companyId, int fallback, CancellationToken ct)
     {

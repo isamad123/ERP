@@ -181,12 +181,13 @@ internal sealed class PayRunRig
     {
         await using var jobs = await JobsAsync();
         await jobs.RunUntilIdleAsync(jobs.Worker(extra: extra), Ct);
-        await AssertNoFailedLaneAsync(jobs);
+        await AssertNoFailedLaneAsync(jobs, Company);
     }
 
-    public static async Task AssertNoFailedLaneAsync(JobRig jobs)
+    /// <summary>No calculation lane of this company's runs is left failed or waiting (other tests' customers and companies are not looked at).</summary>
+    public static async Task AssertNoFailedLaneAsync(JobRig jobs, Guid company)
     {
-        var failed = await jobs.ScalarAsync<long>("select count(*) from job.runs r join job.definitions d on d.id = r.definition_id where d.code = 'hrm.payroll_calculate' and r.status not in ('succeeded', 'cancelled')", Ct);
+        var failed = await jobs.ScalarAsync<long>("select count(*) from job.runs r join job.definitions d on d.id = r.definition_id where d.code = 'hrm.payroll_calculate' and r.company_id = $1 and r.status not in ('succeeded', 'cancelled')", Ct, null, company);
         Assert.True(failed == 0, await jobs.DumpAsync(Ct));
     }
 

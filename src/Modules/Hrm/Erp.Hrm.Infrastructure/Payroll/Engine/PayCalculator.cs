@@ -127,7 +127,9 @@ internal sealed class PayCalculator(
         var ids = chunk.ToList();
         var rows = await db.Set<PayRunEmployee>().Where(e => e.PayRunId == run.Id && ids.Contains(e.EmploymentId)).ToDictionaryAsync(e => e.EmploymentId, ct).ConfigureAwait(false);
         ids = [.. ids.Where(id => !rows.TryGetValue(id, out var r) || r.Status == "included")];
-        var stored = request.Fresh ? [] : ids.Where(rows.ContainsKey).ToHashSet();
+        // The stored snapshot is reused on request, except for an employee left incomplete before: the cause may be fixed, so they always get a fresh one
+        // (review S1.35b finding 9).
+        var stored = request.Fresh ? [] : ids.Where(id => rows.TryGetValue(id, out var r) && !r.ValidationFlags.Contains("incomplete")).ToHashSet();
         var built = await builder.BuildAsync(ctx, [.. ids.Where(id => !stored.Contains(id))], ct).ConfigureAwait(false);
 
         // Earlier results of these employees in this run (a recalculation): the result row is kept and changed (a new row version); its lines and trace
@@ -309,7 +311,7 @@ internal sealed class PayCalculator(
     /// the employees' copy of the status and the event <c>hrm.pay_run.calculated</c>) or was tried and is incomplete (recorded once per request). Holds the
     /// run row, so lanes finishing together are taken one after the other.
     /// </summary>
-    public async Task<PayFinish> FinishAsync(PayRunContext ctx, PayCalculationRequest request, Guid user, CancellationToken ct)
+    public async Task<PayFinish> FinishAsync(PayRunContext ctx, PayCalculationRequest request, Guid jobRunId, Guid user, CancellationToken ct)
     {
         var runId = ctx.Run.Id;
         await db.Database.ExecuteSqlInterpolatedAsync($"select 1 from hrm.pay_runs where id = {runId} for update", ct).ConfigureAwait(false);
@@ -330,13 +332,29 @@ internal sealed class PayCalculator(
         }
 
         var eligible = await builder.EligibleAsync(ctx, ct).ConfigureAwait(false);
+        await ExcludeIneligibleAsync(runId, eligible, now, user, ct).ConfigureAwait(false);
         var statuses = await StatusesAsync(runId, ct).ConfigureAwait(false);
         var pending = eligible.Count(id => !statuses.TryGetValue(id, out var s) || s == "included");
         if (pending > 0)
         {
-            await db.SaveChangesAsync(ct).ConfigureAwait(false);
             var lanesDone = log.Where(e => Is(e, "lane_done", key)).Select(e => e["lane"]?.GetValue<int>()).Distinct().Count();
-            return lanesDone >= request.Lanes ? PayFinish.Sweep : PayFinish.Pending;
+            var sweep = log.FirstOrDefault(e => Is(e, "sweep", key));
+            var mine = jobRunId.ToString();
+            var result = PayFinish.Pending;
+            if (lanesDone >= request.Lanes && sweep is null)
+            {
+                // One lane sweeps (review S1.35b finding 7): the first that finds every lane done records itself under the run row's lock.
+                run.StageLog = Stage(run.StageLog, "sweep", now, user, new Dictionary<string, object?> { ["request"] = key, ["jobRunId"] = mine, ["employees"] = pending });
+                EmploymentApplier.Bump(run, now, user);
+                result = PayFinish.Sweep;
+            }
+            else if (sweep?["jobRunId"]?.GetValue<string>() == mine)
+            {
+                result = PayFinish.Sweep; // the sweeping lane resumed after a restart
+            }
+
+            await db.SaveChangesAsync(ct).ConfigureAwait(false);
+            return result;
         }
 
         var errors = eligible.Count(id => statuses[id] == "error");
@@ -362,7 +380,7 @@ internal sealed class PayCalculator(
         run.EmployeeCount = totals?.Count ?? 0;
         run.StageLog = Stage(run.StageLog, "calculated", now, user, new Dictionary<string, object?> { ["request"] = key, ["engineVersion"] = PayEngine.Version, ["employees"] = run.EmployeeCount });
         EmploymentApplier.Bump(run, now, user);
-        await db.Database.ExecuteSqlInterpolatedAsync($"update hrm.pay_run_employees set run_status = 'calculated', updated_at = {now}, updated_by = {user}, row_version = row_version + 1 where pay_run_id = {runId}", ct).ConfigureAwait(false);
+        await db.Database.ExecuteSqlInterpolatedAsync($"update hrm.pay_run_employees set run_status = 'calculated', updated_at = {now}, updated_by = {user}, row_version = row_version + 1 where pay_run_id = {runId} and status <> 'excluded'", ct).ConfigureAwait(false);
         db.Add(new OutboxMessage
         {
             Id = Guid.CreateVersion7(now),
@@ -389,6 +407,45 @@ internal sealed class PayCalculator(
         return PayFinish.Calculated;
     }
 
+    /// <summary>
+    /// Employees of the run who are no longer eligible (moved to another pay group, cancelled, separated before the period) after a first calculation (review
+    /// S1.35b finding 3): their result, lines and trace are removed (the change log keeps the result and the lines), the one-time inputs their result used are
+    /// given back (pending again), and their row is excluded with the status copy <c>cancelled</c>, so the totals and the count follow the eligible employees
+    /// and the employee's other pay group can calculate them (the exclusion constraint ignores a cancelled row).
+    /// </summary>
+    private async Task ExcludeIneligibleAsync(Guid runId, List<Guid> eligible, DateTimeOffset now, Guid user, CancellationToken ct)
+    {
+        var stale = await db.Set<PayRunEmployee>().Where(e => e.PayRunId == runId && e.Status != "excluded" && !eligible.Contains(e.EmploymentId)).ToListAsync(ct).ConfigureAwait(false);
+        if (stale.Count == 0)
+        {
+            return;
+        }
+
+        var ids = stale.Select(e => e.EmploymentId).ToList();
+        var results = await db.Set<PayResult>().Where(r => r.PayRunId == runId && ids.Contains(r.EmploymentId)).ToListAsync(ct).ConfigureAwait(false);
+        var resultIds = results.Select(r => r.Id).ToList();
+        db.RemoveRange(await db.Set<PayResultLine>().Where(l => resultIds.Contains(l.ResultId)).ToListAsync(ct).ConfigureAwait(false));
+        db.RemoveRange(await db.Set<PayTrace>().Where(t => resultIds.Contains(t.ResultId)).ToListAsync(ct).ConfigureAwait(false));
+        await db.SaveChangesAsync(ct).ConfigureAwait(false);
+        db.RemoveRange(results);
+        foreach (var input in await db.Set<PayInput>().Where(i => i.ConsumedByRunId == runId && ids.Contains(i.EmploymentId) && i.Status == "consumed").ToListAsync(ct).ConfigureAwait(false))
+        {
+            input.Status = "pending";
+            input.ConsumedByRunId = null;
+            EmploymentApplier.Bump(input, now, user);
+        }
+
+        foreach (var row in stale)
+        {
+            row.Status = "excluded";
+            row.RunStatus = "cancelled";
+            row.ValidationFlags = ["not_eligible"];
+            EmploymentApplier.Bump(row, now, user);
+        }
+
+        await db.SaveChangesAsync(ct).ConfigureAwait(false);
+    }
+
     /// <summary>Adds a stage entry once per request (the start, a cancel): nothing when the run already has one for the request.</summary>
     public async Task StageOnceAsync(Guid runId, string stage, Guid requestId, Guid user, Dictionary<string, object?>? facts, bool snapshotTaken, CancellationToken ct)
     {
@@ -410,6 +467,46 @@ internal sealed class PayCalculator(
 
         EmploymentApplier.Bump(run, now, user);
         await db.SaveChangesAsync(ct).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Why this job run may not work for the request it names (review S1.35b finding 1), or null: only a lane the run service queued for the run's last
+    /// calculation request works, with the parameters that request recorded, and only once the period's attendance is locked (FR-XM-26). A run started from
+    /// the job centre (run now, rerun of an older request) is refused.
+    /// </summary>
+    public async Task<string?> RequestProblemAsync(PayRunContext ctx, PayCalculationRequest request, Guid jobRunId, CancellationToken ct)
+    {
+        var last = LastRequest(ctx.Run.StageLog);
+        if (last is null || last.Value.RequestId != request.RequestId || !last.Value.JobRunIds.Contains(jobRunId))
+        {
+            return NotRequested;
+        }
+
+        var e = last.Value.Entry;
+        if (e["lanes"]?.GetValue<int>() != request.Lanes || e["fresh"]?.GetValue<bool>() != request.Fresh
+            || e["roundingMode"]?.GetValue<string>() != request.RoundingMode || e["currencyDecimals"]?.GetValue<int>() != request.CurrencyDecimals)
+        {
+            return NotRequested;
+        }
+
+        var locked = await db.Set<AttendancePeriod>().AsNoTracking().AnyAsync(p => p.PayPeriodId == ctx.Run.PayPeriodId && p.Status == "locked", ct).ConfigureAwait(false);
+        return locked ? null : NotLocked;
+    }
+
+    public const string NotRequested = "errors.hrm.pay.job.not_requested";
+    public const string NotLocked = "errors.hrm.pay.job.not_locked";
+
+    /// <summary>The run's last calculation request in the stage log: its id, its job runs and the entry.</summary>
+    public static (Guid RequestId, List<Guid> JobRunIds, JsonObject Entry)? LastRequest(JsonDocument log)
+    {
+        var entry = Entries(log).LastOrDefault(e => e["stage"]?.GetValue<string>() is "calculation_requested" or "recalculation_requested");
+        if (entry is null || !Guid.TryParse(entry["request"]?.GetValue<string>(), out var id))
+        {
+            return null;
+        }
+
+        var ids = (entry["jobRunIds"] as JsonArray ?? []).Select(n => Guid.TryParse(n?.GetValue<string>(), out var g) ? g : Guid.Empty).Where(g => g != Guid.Empty).ToList();
+        return (id, ids, entry);
     }
 
     /// <summary>The run's stage log with one more entry: the stage, when and who (FR-HRM-PAY-10), and the stage's facts (never an amount).</summary>

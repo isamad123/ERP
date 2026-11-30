@@ -66,6 +66,11 @@ internal sealed class PayrollCalculateJob : IJobHandler
                 await OnAsync(db, connection, tx, async () =>
                 {
                     var ctx = await calculator.ContextAsync(request, ct).ConfigureAwait(false) ?? throw new JobFailedException(RunMissing);
+                    if (await calculator.RequestProblemAsync(ctx, request, job.RunId, ct).ConfigureAwait(false) is { } problem)
+                    {
+                        throw new JobFailedException(problem);
+                    }
+
                     chunkSize = await ChunkSizeAsync(services, ctx.Run.CompanyId, ct).ConfigureAwait(false);
                     if (state.Total == 0)
                     {
@@ -95,7 +100,7 @@ internal sealed class PayrollCalculateJob : IJobHandler
                     await OnAsync(db, connection, tx, async () =>
                     {
                         var ctx = await calculator.ContextAsync(request, ct).ConfigureAwait(false) ?? throw new JobFailedException(RunMissing);
-                        finish = await calculator.FinishAsync(ctx, request, user, ct).ConfigureAwait(false);
+                        finish = await calculator.FinishAsync(ctx, request, job.RunId, user, ct).ConfigureAwait(false);
                     }, ct).ConfigureAwait(false);
                 }, state, 100m, cancellationToken).ConfigureAwait(false);
                 if (finish != PayFinish.Sweep)

@@ -183,7 +183,7 @@ public sealed class PayRunJobTests(TenancyFixture fx) : IAsyncLifetime
             _h.Clock.Advance(TimeSpan.FromSeconds(61));
             var b = jobs.Worker();
             await jobs.RunUntilIdleAsync(b, Ct);
-            await PayRunRig.AssertNoFailedLaneAsync(jobs);
+            await PayRunRig.AssertNoFailedLaneAsync(jobs, rig.Company);
             Assert.True(await jobs.ScalarAsync<int>("select max(r.attempt) from job.runs r join job.definitions d on d.id = r.definition_id where d.code = 'hrm.payroll_calculate' and r.parameters->>'pay_run_id' = $1", Ct, null, run.ToString()) >= 2);
         }
 
@@ -320,5 +320,95 @@ public sealed class PayRunJobTests(TenancyFixture fx) : IAsyncLifetime
         {
             Assert.Equal(h.RowVersion, all[employment].RowVersion);
         }
+    }
+
+    // ------------------------------------------------------------------ review S1.35b findings 1 and 3
+
+    /// <summary>Runs the worker until the refused runs have used their three attempts (back-off 30 and 120 seconds, moved on the harness clock).</summary>
+    private async Task RetriesOutAsync(Jobs.JobRig jobs)
+    {
+        var worker = jobs.Worker();
+        for (var i = 0; i < 3; i++)
+        {
+            await jobs.RunUntilIdleAsync(worker, Ct);
+            _h.Clock.Advance(TimeSpan.FromSeconds(121));
+        }
+    }
+
+    [Fact]
+    public async Task Review_S135b_1_FR_XM_26_a_calculation_job_started_from_the_job_centre_is_refused_and_writes_nothing()
+    {
+        var (rig, run, _, _, _) = await SixAsync(chunk: null, lanes: null);
+
+        // No calculation was asked: the period's attendance is not locked, and the stage log has no request. A "run now" from the job centre with
+        // parameters of its own (the payroll manager's rights, as the job centre would queue it) must not calculate.
+        await using var jobs = await rig.JobsAsync();
+        var forged = await jobs.QueueAsync("hrm.payroll_calculate", new
+        {
+            pay_run_id = run.ToString(), request_id = Guid.NewGuid().ToString(), lane = 0, lanes = 1, fresh = true, rounding_mode = "half_even", currency_decimals = 0,
+        }, requestedBy: rig.Manager, actor: rig.Manager, company: rig.Company, ct: Ct);
+        await RetriesOutAsync(jobs);
+        Assert.Equal("failed", await jobs.StatusAsync(forged, Ct));
+        Assert.Equal(3, await jobs.ScalarAsync<int>("select attempt from job.runs where id = $1", Ct, null, forged)); // refused at every attempt
+        Assert.Contains(await jobs.LogsAsync(forged, Ct), l => l.Contains("errors.hrm.pay.job.not_requested", StringComparison.Ordinal));
+        Assert.Equal(0L, await _h.ScalarAsync<long>("select count(*) from hrm.pay_run_employees where pay_run_id = $1", Ct, run));
+        Assert.Equal("created", await _h.ScalarAsync<string>("select status from hrm.pay_runs where id = $1", Ct, run));
+
+        // A real request, then a rerun of one of its lanes with other parameters (another rounding): refused too, the real lane calculates.
+        var asked = await rig.AskAsync(run);
+        var lane = asked.GetProperty("jobRunIds")[0].GetGuid();
+        var other = await jobs.QueueAsync("hrm.payroll_calculate", new
+        {
+            pay_run_id = run.ToString(), request_id = asked.GetProperty("requestId").GetGuid().ToString(), lane = 0, lanes = 1, fresh = true, rounding_mode = "half_even", currency_decimals = 0,
+        }, requestedBy: rig.Manager, actor: rig.Manager, company: rig.Company, ct: Ct);
+        await RetriesOutAsync(jobs);
+        Assert.Equal("failed", await jobs.StatusAsync(other, Ct));
+        Assert.Equal("succeeded", await jobs.StatusAsync(lane, Ct));
+        Assert.Equal("calculated", (await rig.SummaryAsync(run)).GetProperty("status").GetString());
+    }
+
+    [Fact]
+    public async Task Review_S135b_3_FR_HRM_PAY_34_an_employee_moved_to_another_pay_group_leaves_the_run_with_their_result_and_inputs_and_is_paid_by_the_other_group()
+    {
+        var (rig, run, employees, _, bonus) = await SixAsync(chunk: null, lanes: null);
+        var moved = employees[5];
+        var input = await _h.PostAsync(rig.Manager, "/api/hrm/pay-inputs", new { items = new[] { new { employmentId = moved, payPeriodId = rig.Period.Id, componentId = bonus.Id, amount = 1_500m, sourceType = "bonus" } } }, Ct);
+        Assert.True(input.Status == HttpStatusCode.Created, input.Body);
+        var inputId = input.Json.GetProperty("items")[0].GetProperty("id").GetGuid();
+        await rig.AskAsync(run);
+        await rig.RunJobsAsync();
+        Assert.Equal(6, (await rig.SummaryAsync(run)).GetProperty("employeeCount").GetInt32());
+        Assert.Equal("consumed", await _h.ScalarAsync<string>("select status from hrm.pay_inputs where id = $1", Ct, inputId));
+
+        // A second pay group with the same month; the employee's assignment moves to it from before the period (a backdated change, written here directly).
+        var group = await _h.PostAsync(rig.Manager, "/api/hrm/pay-groups", new { companyId = rig.Company, code = PayRunRig.Code("PG"), nameI18n = new { en = "Other group", ur = "دوسرا گروپ" }, frequency = "monthly", taxYearStartMonth = 7 }, Ct);
+        Assert.True(group.Status == HttpStatusCode.Created, group.Body);
+        var other = group.Json.GetProperty("id").GetGuid();
+        var taxYear = rig.Period.Start.Month >= 7 ? rig.Period.Start.Year : rig.Period.Start.Year - 1;
+        Assert.Equal(HttpStatusCode.Created, (await _h.PostAsync(rig.Manager, $"/api/hrm/pay-groups/{other}/periods/generate", new { taxYear }, Ct)).Status);
+        await _h.ExecAsync("update hrm.employment_assignments set pay_group_id = $1 where employment_id = $2", Ct, other, moved);
+
+        // Recalculating run A: the employee leaves it, with their result; the bonus their result used is pending again; the totals follow the five.
+        await rig.AskAsync(run, "recalculate", new { freshSnapshot = true });
+        await rig.RunJobsAsync();
+        var summary = await rig.SummaryAsync(run);
+        Assert.Equal("calculated", summary.GetProperty("status").GetString());
+        Assert.Equal(5, summary.GetProperty("employeeCount").GetInt32());
+        Assert.Equal(0L, await _h.ScalarAsync<long>("select count(*) from hrm.pay_results where pay_run_id = $1 and employment_id = $2", Ct, run, moved));
+        Assert.Equal("excluded", await _h.ScalarAsync<string>("select status from hrm.pay_run_employees where pay_run_id = $1 and employment_id = $2", Ct, run, moved));
+        Assert.Equal("not_eligible", await _h.ScalarAsync<string>("select validation_flags[1] from hrm.pay_run_employees where pay_run_id = $1 and employment_id = $2", Ct, run, moved));
+        Assert.Equal("pending", await _h.ScalarAsync<string>("select status from hrm.pay_inputs where id = $1", Ct, inputId));
+        Assert.Equal(await _h.ScalarAsync<decimal>("select sum(gross) from hrm.pay_results where pay_run_id = $1", Ct, run), summary.GetProperty("totalGross").GetDecimal());
+        Assert.True(await _h.ScalarAsync<long>("select count(*) from aud.change_log where entity_type = 'hrm.pay_results' and action = 'delete' and company_id = $1", Ct, rig.Company) >= 1);
+
+        // The other pay group's run calculates the employee (no clash with run A's excluded row).
+        var periodB = await _h.ScalarAsync<Guid>("select id from hrm.pay_periods where pay_group_id = $1 and start_date = $2", Ct, other, rig.Period.Start);
+        var runB = await _h.PostAsync(rig.Manager, Runs, new { payGroupId = other, payPeriodId = periodB }, Ct);
+        Assert.True(runB.Status == HttpStatusCode.Created, runB.Body);
+        var runBId = runB.Json.GetProperty("id").GetGuid();
+        await rig.AskAsync(runBId);
+        await rig.RunJobsAsync();
+        Assert.Equal("calculated", (await rig.SummaryAsync(runBId)).GetProperty("status").GetString());
+        Assert.Equal(1L, await _h.ScalarAsync<long>("select count(*) from hrm.pay_results where pay_run_id = $1 and employment_id = $2", Ct, runBId, moved));
     }
 }

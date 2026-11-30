@@ -1,5 +1,7 @@
 using System.Data.Common;
+using Erp.BuildingBlocks.Application.Security;
 using Erp.BuildingBlocks.Application.Tenancy;
+using Erp.Kernel.Application.ControlPlane.Tenancy;
 using Erp.BuildingBlocks.Domain.Time;
 using Erp.Kernel.Contracts.Jobs;
 using Erp.Kernel.Infrastructure.Identity;
@@ -12,12 +14,24 @@ namespace Erp.Kernel.Infrastructure.Jobs;
 /// (log line and <c>kernel.job.run_requested</c> event), a cancel as the job centre's cancel, and the states of runs. In the caller's transaction when
 /// one is given, else on a short connection of its own. The caller has checked its own permission.
 /// </summary>
-internal sealed class JobRequests(ITenantConnectionProvider tenant, IClock clock, JobCatalog catalog) : IJobRequests
+internal sealed class JobRequests(ITenantConnectionProvider tenant, IClock clock, JobCatalog catalog, ICurrentActor actor, ICurrentLicence licence) : IJobRequests
 {
     public async Task<Guid> QueueAsync(JobRequest request, DbTransaction? transaction, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
         var spec = catalog.Find(request.Code) ?? throw new InvalidOperationException("Unknown job " + request.Code);
+
+        // The run acts as the person who asked, so it is the caller (review S1.35b finding 8), and the job's feature must be licensed, as for "run now".
+        if (request.RequestedBy != actor.UserId)
+        {
+            throw new InvalidOperationException("A job is requested by the caller only.");
+        }
+
+        if (!licence.Licence.IsLicensed(spec.Entitlement))
+        {
+            throw new InvalidOperationException("The job " + request.Code + " is not licensed.");
+        }
+
         return await OnAsync(transaction, async (c, tx) =>
         {
             var now = clock.UtcNow;

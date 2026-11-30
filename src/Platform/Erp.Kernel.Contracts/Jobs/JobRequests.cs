@@ -21,7 +21,10 @@ public sealed record JobRunState(Guid Id, string Code, string Status, decimal? P
 /// </summary>
 public interface IJobRequests
 {
-    /// <summary>Queues one run and returns its id; throws <see cref="InvalidOperationException"/> when the job code is not seeded.</summary>
+    /// <summary>
+    /// Queues one run and returns its id. A module queues only its own job codes; the requester must be the caller and the job's feature licensed. Throws
+    /// <see cref="InvalidOperationException"/> otherwise, or when the job code is not seeded.
+    /// </summary>
     Task<Guid> QueueAsync(JobRequest request, DbTransaction? transaction, CancellationToken cancellationToken);
 
     /// <summary>Asks the runs to stop: a queued run is cancelled at once, a running one at its next chunk. Returns how many runs were asked.</summary>

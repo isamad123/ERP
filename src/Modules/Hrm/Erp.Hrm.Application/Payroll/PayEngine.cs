@@ -558,29 +558,45 @@ public static class PayEngine
             decimal total = 0m;
             decimal fullTotal = 0m;
             var parts = new List<string>();
-            if (divisorOf is { } fixedDivisor)
+            // A fixed divisor pays the days employed (ruled for fixed_30, R-175); a custom divisor larger than the period's own count of days falls back to that
+            // count (review S1.35b finding 2: else one missing day would cost the days the period does not have).
+            if (divisorOf is { } fixedDivisor && (version.ProRataRule == "fixed_30" || kp >= fixedDivisor))
             {
-                // A fixed divisor (fixed_30, custom) pays the days employed: amount / divisor x min(divisor, employed counted days), a whole period
-                // employed paying the full amount; each unpaid leave day costs amount / divisor (coordinator's ruling under CR-083, R-175, CR-093
-                // S1.35b detail a). Segments share the paid days by their employed days, so a whole period stays exact after a mid-month change.
+                // amount / divisor x min(divisor, employed counted days), a whole period employed paying the full amount; each unpaid leave day costs
+                // amount / divisor (coordinator's ruling under CR-083, R-175, CR-093 S1.35b detail a). Segments share the paid days by their employed
+                // days, so a whole period stays exact after a mid-month change. Edges (review S1.35b finding 4): nothing when no employed day is paid;
+                // when unpaid leave takes the whole basis but a day is paid, the days paid themselves.
                 var employedCounted = periodDays.Count(d => Counted(d) && employed.Contains(d));
                 var basis = employedCounted == kp ? fixedDivisor : Math.Min(fixedDivisor, employedCounted);
+                var unpaidAll = periodDays.Where(d => Counted(d) && employed.Contains(d)).Sum(d => unpaid.GetValueOrDefault(d));
+                var paidAll = employedCounted - unpaidAll;
+                var edge = paidAll <= 0m ? "none paid" : basis - unpaidAll <= 0m ? "paid days" : null;
                 foreach (var seg in segments)
                 {
                     var full = seg.Full.GetValueOrDefault(id);
                     var days = Days(seg.Start, seg.End).Where(d => Counted(d) && employed.Contains(d)).ToList();
                     var es = days.Count;
                     var unpaidDays = days.Sum(d => unpaid.GetValueOrDefault(d));
-                    var part = employedCounted == 0 ? 0m : PayRounding.Internal(full * ((es * (decimal)basis) - (unpaidDays * employedCounted)) / (fixedDivisor * (decimal)employedCounted));
+                    decimal part;
+                    if (edge is not null)
+                    {
+                        part = edge == "none paid" ? 0m : PayRounding.Internal(full * (es - unpaidDays) / fixedDivisor);
+                        parts.Add(Invariant($"{seg.Start:yyyy-MM-dd}..{seg.End:yyyy-MM-dd}: {edge}: {full} x ({es} - {unpaidDays}) / {fixedDivisor} = {part}"));
+                    }
+                    else
+                    {
+                        part = employedCounted == 0 ? 0m : PayRounding.Internal(full * ((es * (decimal)basis) - (unpaidDays * employedCounted)) / (fixedDivisor * (decimal)employedCounted));
+                        parts.Add(Invariant($"{seg.Start:yyyy-MM-dd}..{seg.End:yyyy-MM-dd}: {full} x ({es} x {basis} - {unpaidDays} x {employedCounted}) / ({fixedDivisor} x {employedCounted}) = {part}"));
+                    }
+
                     total += part;
                     fullTotal += full;
-                    parts.Add(Invariant($"{seg.Start:yyyy-MM-dd}..{seg.End:yyyy-MM-dd}: {full} x ({es} x {basis} - {unpaidDays} x {employedCounted}) / ({fixedDivisor} x {employedCounted}) = {part}"));
                 }
             }
             else
             {
-                // Calendar or working days: the days paid over the period's days of that kind (deducting missing days and paying the employed ones
-                // are the same here, as the divisor is the period's own count).
+                // Calendar or working days, and a custom divisor larger than the period's count: the days paid over the period's days of that kind
+                // (deducting missing days and paying the employed ones are the same here, as the divisor is the period's own count).
                 foreach (var seg in segments)
                 {
                     var full = seg.Full.GetValueOrDefault(id);

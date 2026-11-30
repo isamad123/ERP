@@ -11,9 +11,9 @@ namespace Erp.IntegrationTests.PayRuns;
 /// percentages, two formulas, two fixed deductions and a one-time component), copied by SQL to <see cref="Employees"/> employees (1,000 in the normal
 /// suite; <c>ERP_PAY_PERF_EMPLOYEES=10000</c>, and <c>ERP_PAY_PERF_LANES</c> for another number of lanes, for the measured runs of the evidence, <c>docs/performance/S1.35b-payroll-calculation.md</c>). The real
 /// job calculates them in its default lanes and chunks through the real worker. The budget is the 10,000-employee target scaled linearly (90 seconds for
-/// 1,000), checked on the run's own projection, and the scaling is compared with a baseline in the same run (a recalculation of a tenth of the employees):
-/// per employee the full run may cost at most twice the baseline, so a calculation that grows faster than the number of employees fails whatever the
-/// machine's speed. Memory: the managed heap after the run stays bounded (the calculation keeps one chunk at a time).
+/// 1,000), checked on the run's own projection, and the scaling is compared with baselines in the same run (first calculations of one employee and of a
+/// fifth of the employees in two other pay groups, review S1.35b finding 5): each further employee of the full run may cost at most twice what it costs in
+/// the fifth, the one-employee run's fixed cost taken off both, so a calculation that grows faster than the number of employees fails whatever the machine's speed. Memory: the managed heap after the run stays bounded (the calculation keeps one chunk at a time).
 /// </summary>
 [Collection(TenancyGroup.Name)]
 [Trait("Suite", "Performance")]
@@ -56,10 +56,32 @@ public sealed class PayRunPerformanceTests(TenancyFixture fx) : IAsyncLifetime
         var template = await rig.HireAsync(rig.Today.AddDays(-400));
         await rig.PayAsync(template, structure, rig.Period.Start.AddDays(-40), (basic.Id, 85_000m));
 
+        // Two more pay groups of the same month for the baselines (review S1.35b finding 5: like with like, first calculations only): one employee (the
+        // fixed cost of a request: the lock, the queue, the worker's start) and a fifth of the employees.
+        var small = Math.Max(2, Employees / 5);
+        var (groupB, periodB) = await GroupAsync(rig);
+        var (groupC, periodC) = await GroupAsync(rig);
         var load = Stopwatch.StartNew();
-        await CloneAsync(template, Employees - 1);
+        await CloneAsync(template, Employees - 1, null);
+        await CloneAsync(template, small, groupB);
+        await CloneAsync(template, 1, groupC);
         load.Stop();
         var run = await rig.RunAsync();
+        var runB = await RunOfAsync(rig, groupB, periodB);
+        var runC = await RunOfAsync(rig, groupC, periodC);
+
+        async Task<TimeSpan> CalculateAsync(Guid id)
+        {
+            var w = Stopwatch.StartNew();
+            await rig.AskAsync(id);
+            await rig.RunJobsAsync();
+            w.Stop();
+            Assert.Equal("calculated", (await rig.SummaryAsync(id)).GetProperty("status").GetString());
+            return w.Elapsed;
+        }
+
+        var fixedCost = await CalculateAsync(runC);
+        var baseline = await CalculateAsync(runB);
 
         // The full run: from the request (the lock first) to the last lane's end.
         GC.Collect();
@@ -78,37 +100,52 @@ public sealed class PayRunPerformanceTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal((long)Employees, await _h.ScalarAsync<long>("select count(*) from hrm.pay_traces t join hrm.pay_results r on r.id = t.result_id where r.pay_run_id = $1", Ct, run));
         Assert.Equal(Employees * 9L, await _h.ScalarAsync<long>("select count(*) from hrm.pay_result_lines l join hrm.pay_results r on r.id = l.result_id where r.pay_run_id = $1", Ct, run));
 
-        // The baseline in the same run: a tenth of the employees recalculated from fresh snapshots.
-        var tenth = await _h.ScalarAsync<Guid[]>("select array_agg(employment_id) from (select employment_id from hrm.pay_run_employees where pay_run_id = $1 order by employment_id limit $2) x", Ct, run, Employees / 10);
-        var baseline = Stopwatch.StartNew();
-        await rig.AskAsync(run, "recalculate", new { employmentIds = tenth, freshSnapshot = true, acceptOpenItems = true });
-        await rig.RunJobsAsync();
-        baseline.Stop();
-        Assert.Equal("calculated", (await rig.SummaryAsync(run)).GetProperty("status").GetString());
-
+        // The cost of each further employee in the full run and in the fifth, the one-employee run's fixed cost taken off both.
         var perEmployee = watch.Elapsed / Employees;
-        var basePerEmployee = baseline.Elapsed / tenth.Length;
+        var marginal = (watch.Elapsed - fixedCost) / (Employees - 1);
+        var baseMarginal = (baseline - fixedCost) / (small - 1);
         var projected = perEmployee * TargetEmployees;
         var traceBytes = await _h.ScalarAsync<long>("select sum(pg_column_size(t.trace)) from hrm.pay_traces t join hrm.pay_results r on r.id = t.result_id where r.pay_run_id = $1", Ct, run);
         var snapshotBytes = await _h.ScalarAsync<long>("select sum(pg_column_size(snapshot)) from hrm.pay_run_employees where pay_run_id = $1", Ct, run);
         var report = string.Join("\n",
-            $"S1.35b payroll calculation, {Employees} employees, ten components, lanes {asked.GetProperty("lanes").GetInt32()}, chunk 200",
+            $"S1.35b payroll calculation, {Employees} employees, ten components, lanes {asked.GetProperty("lanes").GetInt32()}, hrm.pay.chunk_size not changed by the test",
             $"machine: {Environment.ProcessorCount} logical processors, {Environment.OSVersion}, .NET {Environment.Version}",
             $"load (SQL copy) {load.Elapsed.TotalSeconds:0.0} s",
             $"calculation {watch.Elapsed.TotalSeconds:0.0} s = {perEmployee.TotalMilliseconds:0.00} ms per employee; projected for {TargetEmployees}: {projected.TotalMinutes:0.0} min (target {Target.TotalMinutes} min)",
-            $"baseline recalculation of {tenth.Length}: {baseline.Elapsed.TotalSeconds:0.0} s = {basePerEmployee.TotalMilliseconds:0.00} ms per employee",
+            $"baselines (first calculations): 1 employee {fixedCost.TotalSeconds:0.0} s; {small} employees {baseline.TotalSeconds:0.0} s; each further employee {baseMarginal.TotalMilliseconds:0.00} ms against {marginal.TotalMilliseconds:0.00} ms in the full run",
             $"managed heap of the test process before {heapBefore / 1048576.0:0.0} MiB, after {heapAfter / 1048576.0:0.0} MiB; peak working set {Process.GetCurrentProcess().PeakWorkingSet64 / 1048576.0:0} MiB",
             $"stored: snapshots {snapshotBytes / 1024.0 / Employees:0.0} KiB per employee, traces {traceBytes / 1024.0 / Employees:0.0} KiB per employee");
         TestContext.Current.SendDiagnosticMessage(report);
         await File.WriteAllTextAsync(Path.Combine(Path.GetTempPath(), $"s135b-perf-{Employees}.txt"), report, Ct);
 
         Assert.True(projected < Target, report);
-        Assert.True(perEmployee <= basePerEmployee * 2, "the calculation grows faster than the number of employees:\n" + report);
+        Assert.True(marginal <= baseMarginal * 2 + TimeSpan.FromMilliseconds(1), "the calculation grows faster than the number of employees:\n" + report);
         Assert.True(heapAfter - heapBefore < 512L * 1048576, "memory is not bounded:\n" + report);
     }
 
-    /// <summary>Copies of the template employee (person, employment, assignment, compensation row and lines) with new keys, as the services wrote them.</summary>
-    private async Task CloneAsync(Guid template, int copies)
+    /// <summary>A pay group of the rig's company with the periods of the rig's month, and that month's period.</summary>
+    private async Task<(Guid Group, Guid Period)> GroupAsync(PayRunRig rig)
+    {
+        var group = await _h.PostAsync(rig.Manager, "/api/hrm/pay-groups", new { companyId = rig.Company, code = PayRunRig.Code("PG"), nameI18n = new { en = "Baseline group", ur = "بنیادی گروپ" }, frequency = "monthly", taxYearStartMonth = 7 }, Ct);
+        Assert.True(group.Status == System.Net.HttpStatusCode.Created, group.Body);
+        var id = group.Json.GetProperty("id").GetGuid();
+        var taxYear = rig.Period.Start.Month >= 7 ? rig.Period.Start.Year : rig.Period.Start.Year - 1;
+        Assert.Equal(System.Net.HttpStatusCode.Created, (await _h.PostAsync(rig.Manager, $"/api/hrm/pay-groups/{id}/periods/generate", new { taxYear }, Ct)).Status);
+        return (id, await _h.ScalarAsync<Guid>("select id from hrm.pay_periods where pay_group_id = $1 and start_date = $2", Ct, id, rig.Period.Start));
+    }
+
+    private async Task<Guid> RunOfAsync(PayRunRig rig, Guid group, Guid period)
+    {
+        var created = await _h.PostAsync(rig.Manager, PayRunRig.Runs, new { payGroupId = group, payPeriodId = period }, Ct);
+        Assert.True(created.Status == System.Net.HttpStatusCode.Created, created.Body);
+        return created.Json.GetProperty("id").GetGuid();
+    }
+
+    /// <summary>
+    /// Copies of the template employee (person, employment, assignment, compensation row and lines) with new keys, as the services wrote them; in another pay
+    /// group when one is given.
+    /// </summary>
+    private async Task CloneAsync(Guid template, int copies, Guid? payGroup)
     {
         var tag = Guid.NewGuid().ToString("N")[..8];
         var statements = new[]
@@ -128,7 +165,7 @@ public sealed class PayRunPerformanceTests(TenancyFixture fx) : IAsyncLifetime
             $"""
             insert into hrm.employment_assignments
             select r.* from hrm.employment_assignments t, generate_series(1, {copies}) g,
-                 lateral jsonb_populate_record(null::hrm.employment_assignments, to_jsonb(t) || jsonb_build_object('id', md5('{tag}a' || g)::uuid, 'employment_id', md5('{tag}e' || g)::uuid)) r
+                 lateral jsonb_populate_record(null::hrm.employment_assignments, to_jsonb(t) || jsonb_build_object('id', md5('{tag}a' || g)::uuid, 'employment_id', md5('{tag}e' || g)::uuid){(payGroup is { } pg ? $" || jsonb_build_object('pay_group_id', '{pg}'::uuid)" : string.Empty)}) r
             where t.employment_id = '{template}'
             """,
             $"""
@@ -152,6 +189,6 @@ public sealed class PayRunPerformanceTests(TenancyFixture fx) : IAsyncLifetime
             await command.ExecuteNonQueryAsync(Ct);
         }
 
-        Assert.Equal((long)copies + 1, await _h.ScalarAsync<long>("select count(*) from hrm.compensation_assignments where structure_id = (select structure_id from hrm.compensation_assignments where employment_id = $1)", Ct, template));
+        Assert.True(await _h.ScalarAsync<long>("select count(*) from hrm.compensation_assignments where structure_id = (select structure_id from hrm.compensation_assignments where employment_id = $1)", Ct, template) >= copies + 1);
     }
 }

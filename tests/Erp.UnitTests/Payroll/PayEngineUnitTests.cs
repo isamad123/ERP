@@ -205,9 +205,10 @@ public sealed class PayEngineUnitTests
         var workingMissing = Enumerable.Range(1, 15).Select(d => new DateOnly(2027, 1, d)).Count(d => !weekends.Contains(d));
         Assert.Equal(Math.Round(50_000m * 16m / 31m, 2, MidpointRounding.AwayFromZero), Pay("calendar_days"));
         Assert.Equal(Math.Round(50_000m * (workingInPeriod - workingMissing) / workingInPeriod, 2, MidpointRounding.AwayFromZero), Pay("working_days"));
-        // The fixed divisors pay the days employed (R-175 ruling): 16 days at 50,000 / 30; the working days employed at 50,000 / 26, at most 26.
+        // The 30-day rule pays the days employed (R-175 ruling): 16 days at 50,000 / 30. A custom divisor of 26 over working days is larger than January's
+        // working days, so the period's own count is used (review S1.35b finding 2): the working days employed over the period's working days.
         Assert.Equal(Math.Round(50_000m * 16m / 30m, 2, MidpointRounding.AwayFromZero), Pay("fixed_30"));
-        Assert.Equal(Math.Round(50_000m * Math.Min(26, workingInPeriod - workingMissing) / 26m, 2, MidpointRounding.AwayFromZero), Pay("custom", 26, "working_days"));
+        Assert.Equal(Math.Round(50_000m * (workingInPeriod - workingMissing) / workingInPeriod, 2, MidpointRounding.AwayFromZero), Pay("custom", 26, "working_days"));
         Assert.Equal(50_000m, Pay("none"));
     }
 
@@ -243,6 +244,66 @@ public sealed class PayEngineUnitTests
         var whole = employed == end.Day;
         Assert.Equal(30_000m / 30m * ((whole ? 30 : Math.Min(30, employed)) - unpaidDays), Line(calc, "BASIC"));
         Assert.Equal((decimal)expected, Line(calc, "BASIC"));
+    }
+
+    /// <summary>
+    /// Review S1.35b finding 2: a custom divisor larger than the period's own count of days (26 over working days, a five-day week) uses the period's count, so
+    /// one missing day costs one of the period's days, as a day of unpaid leave does; a divisor the period reaches (20 over working days) pays the days employed
+    /// at amount / 20, at most 20. January 2027 has 21 working days; Friday 1 January is the one a joiner on Monday 4 January misses.
+    /// </summary>
+    [Fact]
+    public void FR_HRM_PAY_05_review_S135b_2_a_custom_divisor_above_the_periods_days_costs_one_period_day_per_missing_day()
+    {
+        decimal Pay(int divisor, DateOnly from, int unpaidDays = 0)
+        {
+            var b = new Snap().Employed(from, End);
+            b.Compensation(from, null);
+            b.Component("BASIC", "earning", 1, "fixed", amount: 50_000m, rule: "custom", divisor: divisor, count: "working_days");
+            b.NonWorking(Weekends());
+            for (var d = 0; d < unpaidDays; d++)
+            {
+                b.Unpaid(new DateOnly(2027, 1, 12 + d), 1m);
+            }
+
+            var calc = PayEngine.Calculate(b.Build(), []);
+            Assert.True(calc.Complete, string.Join(",", calc.Problems.Select(p => p.Key)));
+            return calc.Lines.Single(l => l.Code == "BASIC").Amount;
+        }
+
+        Assert.Equal(21, 31 - Weekends().Count);
+        Assert.Equal(50_000m, Pay(26, Start));
+        Assert.Equal(Math.Round(50_000m * 20m / 21m, 2, MidpointRounding.AwayFromZero), Pay(26, new DateOnly(2027, 1, 4))); // 47,619.05, not 38,461.54
+        Assert.Equal(Math.Round(50_000m * 20m / 21m, 2, MidpointRounding.AwayFromZero), Pay(26, Start, unpaidDays: 1)); // the same as a day of unpaid leave
+        Assert.Equal(50_000m, Pay(20, Start));
+        Assert.Equal(50_000m, Pay(20, new DateOnly(2027, 1, 4))); // 20 working days employed of a divisor of 20
+        Assert.Equal(Math.Round(50_000m * 19m / 20m, 2, MidpointRounding.AwayFromZero), Pay(20, new DateOnly(2027, 1, 5)));
+    }
+
+    /// <summary>
+    /// Review S1.35b finding 4: the edges of the 30-day rule. Nothing is paid when no employed day is paid (all of February on unpaid leave); when unpaid leave
+    /// takes the whole basis but a day is worked (30 unpaid days and one worked in January) the worked day is paid; otherwise each unpaid day costs amount / 30
+    /// (one worked day in February after 27 unpaid days: 30 - 27 = 3 days, the convention's known February edge, R-175).
+    /// </summary>
+    [Theory]
+    [InlineData(2027, 1, 30, 1_000)]
+    [InlineData(2027, 1, 31, 0)]
+    [InlineData(2027, 2, 28, 0)]
+    [InlineData(2027, 2, 27, 3_000)]
+    public void FR_HRM_PAY_05_review_S135b_4_the_30_day_rule_pays_nothing_without_a_paid_day_and_a_worked_day_when_leave_takes_the_basis(int year, int month, int unpaidDays, int expected)
+    {
+        var start = new DateOnly(year, month, 1);
+        var end = start.AddMonths(1).AddDays(-1);
+        var b = new Snap(start, end);
+        b.Component("BASIC", "earning", 1, "fixed", amount: 30_000m, rule: "fixed_30");
+        for (var d = 0; d < unpaidDays; d++)
+        {
+            b.Unpaid(start.AddDays(d), 1m);
+        }
+
+        var calc = PayEngine.Calculate(b.Build(), []);
+        Assert.True(calc.Complete, string.Join(",", calc.Problems.Select(p => p.Key)));
+        Assert.Equal((decimal)expected, calc.Lines.SingleOrDefault(l => l.Code == "BASIC")?.Amount ?? 0m);
+        Assert.Equal(end.Day - unpaidDays, calc.PaidDays);
     }
 
     /// <summary>
