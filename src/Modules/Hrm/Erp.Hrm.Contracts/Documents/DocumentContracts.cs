@@ -28,7 +28,7 @@ public static class VaultPermissions
     public const string ManageTypes = "hrm.document_types.manage";
 
     /// <summary>Every code declared in permissions.json for the vault (kept in step by a unit test).</summary>
-    public static IReadOnlyList<string> HandWritten { get; } = [Create, Update, Remove, Verify, Request, ManageTypes];
+    public static IReadOnlyList<string> HandWritten { get; } = [Read, Create, Update, Remove, Verify, Request, ManageTypes];
 }
 
 /// <summary>Events, owner type and job codes of the vault (slice S1.24a).</summary>

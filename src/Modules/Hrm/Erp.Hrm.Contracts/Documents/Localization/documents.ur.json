@@ -23,6 +23,7 @@
   "permissions.hrm.document_types.manage": "دستاویز کی اقسام شامل کرنا اور ان کی زمرہ، میعاد، یاد دہانی کے دن اور فیلڈ کلاس بدلنا",
   "permissions.hrm.employee_documents.create": "ملازم کے دستاویزی ذخیرے میں کاغذ درج کرنا",
   "permissions.hrm.employee_documents.delete": "دستاویزی ذخیرے سے کاغذ ہٹانا",
+  "permissions.hrm.employee_documents.read": "ملازمین کے دستاویزی ذخیروں کے کاغذات دیکھنا (ڈیٹا اسکوپ اور قسم کی فیلڈ کلاس کے مطابق)",
   "permissions.hrm.employee_documents.update": "ذخیرے کے کاغذ کی فائل جمع کرانا یا بدلنا اور اس کی تاریخیں تبدیل کرنا",
   "permissions.hrm.employee_documents.verify": "جمع شدہ کاغذ کی تصدیق یا مسترد کرنا (اپنا کاغذ کبھی نہیں)"
 }

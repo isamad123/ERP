@@ -14,7 +14,8 @@ namespace Erp.Hrm.Infrastructure.Documents;
 /// </summary>
 internal sealed class EmployeeDocumentAttachmentOwner(HrmDbContext db, VaultAccess access) : IAttachmentOwner
 {
-    private static readonly string[] Open = [VaultStatuses.Requested, VaultStatuses.Rejected, VaultStatuses.Submitted, VaultStatuses.Verified];
+    // Files are added only while the entry waits for one (S1.24a review M1): a handed-in or verified paper keeps the file that was checked.
+    private static readonly string[] Open = [VaultStatuses.Requested, VaultStatuses.Rejected];
 
     public string OwnerType => VaultEvents.OwnerType;
 

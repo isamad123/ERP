@@ -371,7 +371,7 @@ internal sealed class DocumentVaultService(
 
         // HR may remove any entry; an employee only a paper they filed themselves, and not one HR has verified.
         var hr = await permissions.HasPermissionAsync(VaultPermissions.Verify, cancellationToken).ConfigureAwait(false);
-        if (!hr && (row.RequestedBy is not null || row.Status == VaultStatuses.Verified))
+        if (!hr && (row.RequestedBy is not null || row.CreatedBy != actor.UserId || row.Status == VaultStatuses.Verified)) // only a paper the employee filed themselves (review M4)
         {
             db.ChangeTracker.Clear();
             return PeopleResult.Forbidden();
@@ -735,9 +735,9 @@ internal sealed class DocumentVaultService(
             ["employment_id"] = employment.Id,
             ["company_id"] = row.CompanyId,
             ["employee_no"] = employment.EmployeeNo,
-            ["employee_user_id"] = employment.UserRef,
+            ["employee_user_id"] = documentType.HrOnly && type != VaultEvents.Submitted ? null : employment.UserRef, // an "HR only" paper is not announced to the employee
             ["document_type"] = documentType.Label.TryGetValue("en", out var en) ? en : documentType.Code,
-            ["link"] = $"/hrm/documents/{row.Id}",
+            ["link"] = type is VaultEvents.Submitted ? $"/people/documents?paper={row.Id}" : $"/me/documents?paper={row.Id}",
         };
         if (extra is not null)
         {

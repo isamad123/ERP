@@ -639,6 +639,12 @@
       "sensitive": true
     },
     {
+      "code": "hrm.employee_documents.read",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.employee_documents.read",
+      "sensitive": false
+    },
+    {
       "code": "hrm.employee_documents.create",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.employee_documents.create",

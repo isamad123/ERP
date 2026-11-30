@@ -60,7 +60,7 @@ export default function MyDocumentsScreen() {
             {e.expiryDate && <span>{t('docs.col.expiry')}: <bdi>{date(e.expiryDate)}</bdi>{e.expiresInDays !== null && e.expiresInDays >= 0 && e.expiresInDays <= 60 ? <> · {t('docs.expiresIn', { days: e.expiresInDays })}</> : null}</span>}
             <div className="erp-row erp-wrap">
               {e.fileId && <Button variant="quiet" onPress={() => { void openFile(e.fileId as string).catch((x: unknown) => toast.error(refusal(x))); }}>{t('docs.act.files')}</Button>}
-              {e.status !== 'submitted' && <Button variant="secondary" isDisabled={!writable} onPress={() => setHanding(e)}>{e.fileId ? t('docs.my.replace') : t('docs.my.handIn')}</Button>}
+              {(e.status === 'requested' || e.status === 'rejected') && <Button variant="secondary" isDisabled={!writable} onPress={() => setHanding(e)}>{e.fileId ? t('docs.my.replace') : t('docs.my.handIn')}</Button>}
               {e.status !== 'verified' && !e.requestedDueDate && <Button variant="quiet" isDisabled={!writable || remove.isPending} onPress={() => remove.mutate(e)}>{t('docs.my.remove')}</Button>}
             </div>
           </section>))}

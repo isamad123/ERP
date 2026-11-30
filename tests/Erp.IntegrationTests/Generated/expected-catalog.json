@@ -14223,7 +14223,7 @@
       ],
       "triggers": [],
       "append_only_updatable": [],
-      "has_api": true,
+      "has_api": false,
       "full_name": "hrm.employee_documents"
     },
     {
@@ -16632,7 +16632,7 @@
         "tg_expiry_reminders_no_truncate"
       ],
       "append_only_updatable": [],
-      "has_api": true,
+      "has_api": false,
       "full_name": "hrm.expiry_reminders"
     },
     {

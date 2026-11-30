@@ -28,7 +28,7 @@ public static class VaultRules
     public const int MostReminderDays = 6;
     public const int MostReminderLead = 365;
 
-    /// <summary>A type from its option list item: category, whether it expires, its own reminder days (none: the company's), the field class and whether the employee may not see it.</summary>
+    /// <summary>A type from its option list item (an unknown field class is the guarded one, <c>restricted</c>: S1.24a review M3): category, whether it expires, its own reminder days (none: the company's), the field class and whether the employee may not see it.</summary>
     public static DocumentTypeInfo TypeOf(string code, IReadOnlyDictionary<string, string> label, JsonElement attributes, bool isActive, Guid itemId, long rowVersion)
     {
         string Text(string name, string fallback) => attributes.ValueKind == JsonValueKind.Object && attributes.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString()! : fallback;
@@ -41,7 +41,7 @@ public static class VaultRules
             days = [.. list.EnumerateArray().Where(e => e.ValueKind == JsonValueKind.Number && e.TryGetInt32(out _)).Select(e => e.GetInt32()).Where(d => d is >= 0 and <= MostReminderLead).Distinct().OrderByDescending(d => d)];
         }
 
-        return new DocumentTypeInfo(code, label, Categories.Contains(category) ? category : Other, Flag("expires"), days, fieldClass == Restricted ? Restricted : Personal, Flag("hrOnly"), isActive, Flag("system"), itemId, rowVersion);
+        return new DocumentTypeInfo(code, label, Categories.Contains(category) ? category : Other, Flag("expires"), days, fieldClass == Personal ? Personal : Restricted, Flag("hrOnly"), isActive, Flag("system"), itemId, rowVersion);
     }
 
     /// <summary>The attributes JSON a type is stored with (the inverse of <see cref="TypeOf"/>).</summary>

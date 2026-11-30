@@ -131,7 +131,7 @@ internal sealed class DocumentExpiryReminderJob(IClock clock) : IJobHandler
 
                     var type = VaultAccess.TypeOrDefault(types, d.DocumentType);
                     var label = type.Label.TryGetValue("en", out var en) ? en : type.Code;
-                    if (await RemindAsync(context, db, applier, "document", d.Id, d.ExpiryDate!.Value, type.ReminderDays, label, employment, sentFor, ct).ConfigureAwait(false))
+                    if (await RemindAsync(context, db, applier, "document", d.Id, d.ExpiryDate!.Value, type.ReminderDays, label, employment, type, sentFor, ct).ConfigureAwait(false))
                     {
                         raised++;
                     }
@@ -173,7 +173,7 @@ internal sealed class DocumentExpiryReminderJob(IClock clock) : IJobHandler
                 {
                     after = i.Id;
                     var employment = current.Find(e => e.PersonId == i.PersonId);
-                    if (employment is not null && await RemindAsync(context, db, applier, "identifier", i.Id, i.ExpiryDate!.Value, null, i.Kind.ToUpperInvariant(), employment, sentFor, ct).ConfigureAwait(false))
+                    if (employment is not null && await RemindAsync(context, db, applier, "identifier", i.Id, i.ExpiryDate!.Value, null, i.Kind.ToUpperInvariant(), employment, null, sentFor, ct).ConfigureAwait(false))
                     {
                         raised++;
                     }
@@ -197,7 +197,7 @@ internal sealed class DocumentExpiryReminderJob(IClock clock) : IJobHandler
         .ToLookup(r => r.SubjectId, r => (r.ExpiryDate, r.DaysBefore));
 
     /// <summary>Records the intervals now due and raises the reminder of the nearest one; true when a reminder was raised.</summary>
-    private static async Task<bool> RemindAsync(DocumentJobContext context, HrmDbContext db, EmploymentApplier applier, string kind, Guid subject, DateOnly expiry, IReadOnlyList<int>? typeDays, string label, Employment employment,
+    private static async Task<bool> RemindAsync(DocumentJobContext context, HrmDbContext db, EmploymentApplier applier, string kind, Guid subject, DateOnly expiry, IReadOnlyList<int>? typeDays, string label, Employment employment, DocumentTypeInfo? type,
         ILookup<Guid, (DateOnly Expiry, int Days)> sentFor, CancellationToken ct)
     {
         var today = await context.TodayAsync(applier, employment.CompanyId, ct).ConfigureAwait(false);
@@ -226,8 +226,9 @@ internal sealed class DocumentExpiryReminderJob(IClock clock) : IJobHandler
         }
 
         var audience = await context.ListSettingAsync("hrm.documents.expiry_audience", employment.CompanyId, ct).ConfigureAwait(false);
-        var manager = audience.Contains("line_manager") ? await DocumentJobContext.ManagerUserAsync(db, employment.Id, today, ct).ConfigureAwait(false) : null;
-        var employee = audience.Contains("employee") ? employment.UserRef : null;
+        // A restricted paper is not announced to the line manager and an "HR only" paper not to the employee either: only HR hears of it (S1.24a review M2).
+        var manager = audience.Contains("line_manager") && type is not { Restricted: true } and not { HrOnly: true } ? await DocumentJobContext.ManagerUserAsync(db, employment.Id, today, ct).ConfigureAwait(false) : null;
+        var employee = audience.Contains("employee") && type is not { HrOnly: true } ? employment.UserRef : null;
         var payload = new Dictionary<string, object?>(StringComparer.Ordinal)
         {
             ["subject_id"] = subject,
@@ -239,7 +240,7 @@ internal sealed class DocumentExpiryReminderJob(IClock clock) : IJobHandler
             ["days_left"] = expiry.DayNumber - today.DayNumber,
             ["employee_user_id"] = employee,
             ["manager_user_id"] = manager,
-            ["link"] = kind == "document" ? $"/hrm/documents/{subject}" : $"/hrm/employments/{employment.Id}",
+            ["link"] = kind == "document" ? $"/me/documents?paper={subject}" : $"/hrm/employments/{employment.Id}",
         };
         var aggregate = kind == "document" ? "hrm.employee_document" : "hrm.person_identifier";
         if (employee is not null || manager is not null)
@@ -331,7 +332,7 @@ internal sealed class DocumentRequestsDueJob(IClock clock) : IJobHandler
                         ["due_date"] = due.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
                         ["days_late"] = today.DayNumber - due.DayNumber,
                         ["reminder_on"] = todayText,
-                        ["link"] = $"/hrm/documents/{d.Id}",
+                        ["link"] = $"/me/documents?paper={d.Id}",
                     };
                     applier.RaiseFor(VaultEvents.Overdue, "hrm.employee_document", d.Id, context.Now, context.Actor, payload);
                     applier.RaiseFor(VaultEvents.OverdueHr, "hrm.employee_document", d.Id, context.Now, context.Actor, payload);

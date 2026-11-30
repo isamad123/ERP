@@ -327,12 +327,6 @@
       "sensitive": true
     },
     {
-      "code": "hrm.employee_documents.read",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.employee_documents.read",
-      "sensitive": false
-    },
-    {
       "code": "hrm.employee_letters.read",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.employee_letters.read",
@@ -445,12 +439,6 @@
       "module": "hrm",
       "descriptionKey": "permissions.hrm.expense_claims.update",
       "sensitive": true
-    },
-    {
-      "code": "hrm.expiry_reminders.read",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.expiry_reminders.read",
-      "sensitive": false
     },
     {
       "code": "hrm.final_settlement_lines.read",

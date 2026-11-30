@@ -23,6 +23,7 @@
   "permissions.hrm.document_types.manage": "Add document types and change their category, expiry, reminder days and field class",
   "permissions.hrm.employee_documents.create": "File a paper in an employee's document vault",
   "permissions.hrm.employee_documents.delete": "Remove a paper from the document vault",
+  "permissions.hrm.employee_documents.read": "See the papers in employees' document vaults (by data scope and the type's field class)",
   "permissions.hrm.employee_documents.update": "Hand in or replace the file of a vault paper and change its dates",
   "permissions.hrm.employee_documents.verify": "Verify or reject a handed-in paper (never one's own)"
 }

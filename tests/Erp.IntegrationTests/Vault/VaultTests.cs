@@ -495,13 +495,81 @@ public sealed class VaultTests(TenancyFixture fx) : IAsyncLifetime
     // ------------------------------------------------------------------ closed generated writes
 
     [Fact]
-    public async Task S124a_FR_HRM_DOC_01_the_generated_writes_of_the_vault_table_are_closed_and_its_generated_read_stays_in_scope()
+    public async Task S124a_FR_HRM_DOC_01_H1_the_generated_endpoints_of_the_vault_table_do_not_exist_so_nothing_bypasses_the_type_rules()
+    {
+        var r = await SetUpAsync();
+        var entry = await RequestAsync(r, "medical_certificate", 5);
+        foreach (var user in new[] { r.Org.Hr, r.User, r.ManagerUser })
+        {
+            Assert.Contains((await _h.GetAsync(user, "/api/hrm/employee-documents", Ct)).Status, new[] { HttpStatusCode.NotFound, HttpStatusCode.MethodNotAllowed });
+            Assert.Contains((await _h.GetAsync(user, $"/api/hrm/employee-documents/{entry}", Ct)).Status, new[] { HttpStatusCode.NotFound, HttpStatusCode.MethodNotAllowed });
+        }
+
+        Assert.Contains((await _h.PostAsync(r.Org.Hr, "/api/hrm/employee-documents", new { employmentId = r.Employment, documentType = "degree" }, Ct)).Status, new[] { HttpStatusCode.NotFound, HttpStatusCode.MethodNotAllowed });
+    }
+
+    [Fact]
+    public async Task S124a_FR_HRM_DOC_01_M1_a_handed_in_or_verified_paper_takes_no_more_files_through_the_file_api()
     {
         var r = await SetUpAsync();
         var entry = await RequestAsync(r, "degree", 5);
-        Assert.Contains((await _h.PostAsync(r.Org.Hr, "/api/hrm/employee-documents", new { employmentId = r.Employment, documentType = "degree" }, Ct)).Status, new[] { HttpStatusCode.NotFound, HttpStatusCode.MethodNotAllowed });
-        Assert.Contains((await _h.PutAsync(r.Org.Hr, $"/api/hrm/employee-documents/{entry}", new { status = "verified" }, Ct)).Status, new[] { HttpStatusCode.NotFound, HttpStatusCode.MethodNotAllowed });
-        Assert.Equal(HttpStatusCode.OK, (await _h.GetAsync(r.Org.Hr, "/api/hrm/employee-documents", Ct)).Status);
-        Assert.Equal(HttpStatusCode.Forbidden, (await _h.GetAsync(r.ManagerUser, "/api/hrm/employee-documents", Ct)).Status);
+        var done = await HandInAsync(r.User, entry, "first");
+        Assert.Equal(HttpStatusCode.Forbidden, (await UploadAsync(r.User, entry, "second")).Status); // waiting for a decision
+        var file = done.GetProperty("fileId").GetGuid();
+        Assert.Equal(HttpStatusCode.Forbidden, (await _h.DeleteAsync(r.User, $"{Attachments}/{file}", Ct)).Status);
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(r.Org.Hr, $"{Documents}/{entry}/verify", new { rowVersion = done.GetProperty("rowVersion").GetInt64() }, Ct)).Status);
+        Assert.Equal(HttpStatusCode.Forbidden, (await UploadAsync(r.User, entry, "third", replaces: file)).Status);
+        Assert.Equal(HttpStatusCode.Forbidden, (await _h.DeleteAsync(r.User, $"{Attachments}/{file}", Ct)).Status);
+        Assert.Equal(HttpStatusCode.OK, (await _h.GetAsync(r.User, $"{Attachments}/{file}/content", Ct)).Status);
+    }
+
+    [Fact]
+    public async Task S124a_FR_HRM_DOC_03_M2_a_restricted_paper_is_not_announced_to_the_line_manager_and_an_HR_only_paper_only_to_HR()
+    {
+        var r = await SetUpAsync();
+        var restricted = await RequestAsync(r, "police_certificate", 5);
+        var hrOnly = await RequestAsync(r, "medical_certificate", 5);
+        foreach (var entry in new[] { restricted, hrOnly })
+        {
+            var version = (await EntryAsync(r.Org.Hr, entry)).GetProperty("rowVersion").GetInt64();
+            var up = await UploadAsync(r.Org.Hr, entry, "hr-" + entry);
+            Assert.Equal(HttpStatusCode.Created, up.Status);
+            await _h.ExecAsync("update hrm.employee_documents set expiry_date = $1 where id = $2", Ct, r.Org.Today.AddDays(20), entry);
+            Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(r.Org.Hr, $"{Documents}/{entry}/submit", new { rowVersion = version, expiryDate = ReportOrg.Iso(r.Org.Today.AddDays(20)) }, Ct)).Status);
+        }
+
+        await using var rig = await JobRig.ForExistingAsync(fx, _h.Code, _h.Clock, Ct);
+        await RunJobAsync(rig, rig.Worker(), "hrm.document_expiry_reminders");
+        Assert.Equal(1, await OutboxAsync("hrm.document.expiring_hr", restricted));
+        Assert.Equal(1, await OutboxAsync("hrm.document.expiring_hr", hrOnly));
+        Assert.Equal(r.User.ToString(), await _h.ScalarAsync<string>("select payload->>'employee_user_id' from hrm.outbox_messages where event_type = 'hrm.document.expiring' and aggregate_id = $1", Ct, restricted));
+        Assert.Equal("none", await _h.ScalarAsync<string>("select coalesce(payload->>'manager_user_id', 'none') from hrm.outbox_messages where event_type = 'hrm.document.expiring' and aggregate_id = $1", Ct, restricted));
+        Assert.Equal(0, await OutboxAsync("hrm.document.expiring", hrOnly)); // nobody but HR is told
+    }
+
+    [Fact]
+    public async Task S124a_FR_HRM_DOC_01_M3_the_general_option_list_api_cannot_change_the_access_attributes_of_a_document_type()
+    {
+        var r = await SetUpAsync();
+        var admin = await _h.UserAsync(Ct, null, "tenant_admin");
+        var lists = await _h.GetAsync(admin, "/api/cfg/option-lists", Ct);
+        var list = lists.Json.GetProperty("items").EnumerateArray().Single(l => l.GetProperty("code").GetString() == "hrm.document_types").GetProperty("id").GetGuid();
+        var detail = await _h.GetAsync(admin, $"/api/cfg/option-lists/{list}", Ct);
+        var item = detail.Json.GetProperty("items").EnumerateArray().Single(i => i.GetProperty("code").GetString() == "police_certificate");
+        var edit = await _h.PutAsync(admin, $"/api/cfg/option-lists/{list}/items/{item.GetProperty("id").GetGuid()}", new { label = new { en = "Police character certificate" }, isActive = true, rowVersion = item.GetProperty("rowVersion").GetInt64(), attributes = new { fieldClass = "public", hrOnly = false } }, Ct);
+        Assert.True(edit.Status == HttpStatusCode.OK, edit.Body);
+        var seen = (await _h.GetAsync(r.Org.Hr, "/api/hrm/document-types", Ct)).Json.GetProperty("items").EnumerateArray().Single(t => t.GetProperty("code").GetString() == "police_certificate");
+        Assert.Equal("restricted", seen.GetProperty("fieldClass").GetString());
+    }
+
+    [Fact]
+    public async Task S124a_FR_HRM_DOC_01_M4_an_employee_cannot_remove_a_paper_HR_filed_for_them()
+    {
+        var r = await SetUpAsync();
+        var filed = await _h.PostAsync(r.Org.Hr, Documents, new { employmentId = r.Employment, documentType = "contract_copy" }, Ct);
+        Assert.Equal(HttpStatusCode.Created, filed.Status);
+        var entry = filed.Json.GetProperty("id").GetGuid();
+        Assert.Equal(HttpStatusCode.Forbidden, (await _h.DeleteAsync(r.User, $"{Documents}/{entry}", Ct)).Status);
+        Assert.Equal(HttpStatusCode.OK, (await _h.GetAsync(r.Org.Hr, $"{Documents}/{entry}", Ct)).Status);
     }
 }

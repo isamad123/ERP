@@ -42,7 +42,7 @@ public sealed class VaultUnitTests
         Assert.Null(empty.ReminderDays);
         Assert.Equal("personal", empty.FieldClass); // an unknown class is the guarded one, never "open"
         Assert.False(empty.HrOnly);
-        Assert.Equal("personal", VaultRules.TypeOf("x", label, Json("""{"fieldClass":"public","category":"nonsense"}"""), true, Guid.Empty, 1).FieldClass);
+        Assert.Equal("restricted", VaultRules.TypeOf("x", label, Json("""{"fieldClass":"public","category":"nonsense"}"""), true, Guid.Empty, 1).FieldClass); // fails closed
         Assert.Equal("other", VaultRules.TypeOf("x", label, Json("""{"category":"nonsense"}"""), true, Guid.Empty, 1).Category);
         Assert.Equal("personal", VaultRules.TypeOf("x", label, default, true, Guid.Empty, 1).FieldClass);
     }
