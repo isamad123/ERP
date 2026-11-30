@@ -279,7 +279,7 @@
     {
       "code": "hrm.expense_claim",
       "entitlement_key": "hrm.payroll",
-      "name": {"en": "Expense claim", "ur": "اخراجات کا دعویٰ"},
+      "name": {"en": "Employee expense claim", "ur": "ملازم کے اخراجات کا دعویٰ"},
       "fields": [
         {"name": "company", "type": "company", "label": {"en": "Company", "ur": "کمپنی"}},
         {"name": "employee", "type": "user", "label": {"en": "Employee", "ur": "ملازم"}},
