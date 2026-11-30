@@ -142,6 +142,26 @@ public sealed class PayRunStageTests(TenancyFixture fx) : IAsyncLifetime
             stages.Where(x => x is "created" or "validated" or "validation_failed" or "flags_resolved").ToList());
     }
 
+    [Fact]
+    public async Task FR_HRM_PAY_11_FR_HRM_PAY_13_the_readiness_checklist_says_so_until_the_payroll_checks_thresholds_and_tax_identifier_kinds_are_set()
+    {
+        var s = await StageAsync();
+        var officer = await _h.UserAsync(Ct, null, "payroll_officer");
+        async Task<string?> StatusAsync()
+        {
+            var answer = await _h.GetAsync(officer, $"/api/hrm/pay-periods/{s.Rig.Period.Id}/readiness", Ct);
+            Assert.True(answer.Status == HttpStatusCode.OK, answer.Body);
+            return answer.Json.GetProperty("items").EnumerateArray().Single(i => i.GetProperty("code").GetString() == "pay_checks_configured").GetProperty("status").GetString();
+        }
+
+        Assert.Equal("failed", await StatusAsync()); // nothing set: the checks are off (ruling Q2, R-243)
+        await s.Rig.SettingAsync("hrm.pay.variance_threshold_percent", 15m);
+        await s.Rig.SettingAsync("hrm.pay.tax_id_kinds", TaxKinds);
+        Assert.Equal("failed", await StatusAsync());
+        await s.Rig.SettingAsync("hrm.pay.dual_approval_variance_percent", 25m); // waits for a second person, as the rig's settings do
+        Assert.Equal("passed", await StatusAsync());
+    }
+
     // ------------------------------------------------------------------ variance report (PAY-12)
 
     [Fact]
