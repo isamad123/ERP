@@ -12,18 +12,6 @@
     {
       "action": "read",
       "permission": "hrm.form_definitions.read"
-    },
-    {
-      "action": "create",
-      "permission": "hrm.form_definitions.create"
-    },
-    {
-      "action": "update",
-      "permission": "hrm.form_definitions.update"
-    },
-    {
-      "action": "delete",
-      "permission": "hrm.form_definitions.delete"
     }
   ],
   "companyScoped": true,
