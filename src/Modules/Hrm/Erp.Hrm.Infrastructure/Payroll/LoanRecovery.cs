@@ -16,7 +16,7 @@ namespace Erp.Hrm.Infrastructure.Payroll;
 /// run that is recalculated or cancelled leaves the loan as it was. How much of pay may go to loans is the customer's setting <c>hrm.loan.max_recovery_percent</c>: it warns on the loan form
 /// and never changes what payroll recovers (R-181).
 /// </summary>
-internal sealed class LoanInputProvider(HrmDbContext db, IClock clock, ICurrentActor actor) : IPayInputProvider
+internal sealed class LoanInputProvider(HrmDbContext db, IClock clock, ICurrentActor actor) : IPayInputProvider, IPayResultLineRelease
 {
     public const string ProviderCode = "loans";
     public const string Source = "hrm.loan_installments";
@@ -41,6 +41,28 @@ internal sealed class LoanInputProvider(HrmDbContext db, IClock clock, ICurrentA
                          orderby i.Id
                          select new { i.Id, l.EmploymentId, t.DeductionComponentId, i.PrincipalAmount, i.InterestAmount }).ToListAsync(cancellationToken).ConfigureAwait(false);
         return [.. due.Select(d => new PayInputItem(d.EmploymentId, ProviderCode, Source, d.Id, ComponentId: d.DeductionComponentId, Amount: d.PrincipalAmount + d.InterestAmount))];
+    }
+
+    /// <summary>
+    /// S1.35b (R-182): the engine is about to remove these result lines of an unlocked run (a recalculation, an incomplete or excluded employee); the installments
+    /// that named them are scheduled again with no line, and a recalculation names the new line through <see cref="ConsumedAsync"/>.
+    /// </summary>
+    public async Task ReleaseAsync(IReadOnlyCollection<Guid> resultLineIds, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(resultLineIds);
+        if (resultLineIds.Count == 0)
+        {
+            return;
+        }
+
+        var ids = resultLineIds.ToList();
+        var now = clock.UtcNow;
+        foreach (var row in await db.Set<LoanInstallment>().Where(i => i.PayResultLineId != null && ids.Contains(i.PayResultLineId.Value) && (i.Status == "scheduled" || i.Status == "skipped"))
+            .ToListAsync(cancellationToken).ConfigureAwait(false))
+        {
+            row.PayResultLineId = null;
+            EmploymentApplier.Bump(row, now, actor.UserId);
+        }
     }
 
     public async Task ConsumedAsync(PayInputsConsumed consumed, CancellationToken cancellationToken)

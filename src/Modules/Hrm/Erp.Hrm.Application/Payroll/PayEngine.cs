@@ -55,7 +55,7 @@ public sealed record PayCalculation(
 public static class PayEngine
 {
     /// <summary>The engine and grammar version stored in every snapshot (ruling Q1); a change of the calculation rules is a new version.</summary>
-    public const string Version = "S1.35a.1";
+    public const string Version = "S1.35b.3";
 
     private const string P = "errors.hrm.pay.calc.";
     public const string EngineVersionDiffers = P + "engine_version";
@@ -558,17 +558,51 @@ public static class PayEngine
             decimal total = 0m;
             decimal fullTotal = 0m;
             var parts = new List<string>();
-            foreach (var seg in segments)
+            // The days-employed form serves the 30-day rule always and a custom divisor below the period's count of days (review 2 of S1.35b, finding 2): there
+            // a deduction of one divisor-day per missing day would cost more than the period has to give and pay a short employment nothing for days worked.
+            // A custom divisor at or above the period's count keeps S1.35a's deduction form (review S1.35b finding 2, option B). Both are recommendations
+            // pre-approved under CR-083 (CR-093 S1.35b detail g); a payroll practitioner confirms them before go-live (R-175).
+            if (version.ProRataRule == "fixed_30" || (divisorOf is not null && divisor < kp))
             {
-                var full = seg.Full.GetValueOrDefault(id);
-                var days = Days(seg.Start, seg.End).Where(Counted).ToList();
-                var ks = days.Count;
-                var missing = days.Sum(d => employed.Contains(d) ? unpaid.GetValueOrDefault(d) : 1m);
-                var numerator = (ks * (decimal)divisor) - (missing * kp);
-                var part = PayRounding.Internal(full * numerator / (kp * (decimal)divisor));
-                total += part;
-                fullTotal += full;
-                parts.Add(Invariant($"{seg.Start:yyyy-MM-dd}..{seg.End:yyyy-MM-dd}: {full} x ({ks} x {divisor} - {missing} x {kp}) / ({kp} x {divisor}) = {part}"));
+                // amount / divisor x min(divisor, employed days), a whole period employed paying the full amount; each unpaid leave day costs amount / divisor
+                // (R-175, CR-093 S1.35b detail a). Segments share the paid days by their employed days, so a whole period stays exact after a mid-month change.
+                // When no employed day is paid the amount is 0; otherwise the formula, floored at 0 below (review S1.35b finding 4).
+                var employedCounted = periodDays.Count(d => Counted(d) && employed.Contains(d));
+                var basis = employedCounted == kp ? divisor : Math.Min(divisor, employedCounted);
+                var paidAll = employedCounted - periodDays.Where(d => Counted(d) && employed.Contains(d)).Sum(d => unpaid.GetValueOrDefault(d));
+                foreach (var seg in segments)
+                {
+                    var full = seg.Full.GetValueOrDefault(id);
+                    var days = Days(seg.Start, seg.End).Where(d => Counted(d) && employed.Contains(d)).ToList();
+                    var es = days.Count;
+                    var unpaidDays = days.Sum(d => unpaid.GetValueOrDefault(d));
+                    var part = employedCounted == 0 || paidAll <= 0m ? 0m : PayRounding.Internal(full * ((es * (decimal)basis) - (unpaidDays * employedCounted)) / (divisor * (decimal)employedCounted));
+                    total += part;
+                    fullTotal += full;
+                    parts.Add(paidAll <= 0m
+                        ? Invariant($"{seg.Start:yyyy-MM-dd}..{seg.End:yyyy-MM-dd}: no day paid = 0")
+                        : Invariant($"{seg.Start:yyyy-MM-dd}..{seg.End:yyyy-MM-dd}: {full} x ({es} x {basis} - {unpaidDays} x {employedCounted}) / ({divisor} x {employedCounted}) = {part}"));
+                }
+            }
+            else
+            {
+                // Calendar days, working days and a custom divisor at or above the period's count deduct the missing days (not employed, or unpaid leave): each
+                // costs one divisor-day, and a whole period pays in full (S1.35a's computation). For calendar and working days the divisor is the period's own
+                // count, so the trace shows the shorter amount x (days - missing) / days (review 2 of S1.35b, finding 9); the amount is computed the same way.
+                foreach (var seg in segments)
+                {
+                    var full = seg.Full.GetValueOrDefault(id);
+                    var days = Days(seg.Start, seg.End).Where(Counted).ToList();
+                    var ks = days.Count;
+                    var missing = days.Sum(d => employed.Contains(d) ? unpaid.GetValueOrDefault(d) : 1m);
+                    var numerator = (ks * (decimal)divisor) - (missing * kp);
+                    var part = PayRounding.Internal(full * numerator / (kp * (decimal)divisor));
+                    total += part;
+                    fullTotal += full;
+                    parts.Add(divisorOf is null
+                        ? Invariant($"{seg.Start:yyyy-MM-dd}..{seg.End:yyyy-MM-dd}: {full} x ({ks} - {missing}) / {kp} = {part}")
+                        : Invariant($"{seg.Start:yyyy-MM-dd}..{seg.End:yyyy-MM-dd}: {full} x ({ks} x {divisor} - {missing} x {kp}) / ({kp} x {divisor}) = {part}"));
+                }
             }
 
             if (total < 0m && fullTotal >= 0m)

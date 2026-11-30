@@ -36,6 +36,7 @@ public static class EmploymentServices
         services.AddScoped<EmploymentChangeCheck>();
         services.AddScoped<IWorkflowOutcomeHandler, EmploymentEventHandler>();
         services.AddScoped<IApproverDirectory, HrmApproverDirectory>();
+        Expenses.ExpenseServices.AddHrmExpenses(services); // S1.42 expense claims: approval end, receipt files, payroll input, payment return
         services.AddSingleton<ILimitCounter, ActiveEmployeeLimitCounter>();
         services.AddSingleton<IActiveEmployeeCounter, ActiveEmployeeCounter>();
         services.AddSingleton(new JobManifestSource(JobManifest));
@@ -55,6 +56,7 @@ public static class EmploymentServices
         services.AddHrmPayrollApi(); // S1.34a pay groups, calendar and readiness
         services.AddHrmForms(); // S1.48 form designer and responses
         Leave.LeaveServices.AddHrmLeaveApi(services); // S1.32a leave types, ledger, balances and recompute
+        Expenses.ExpenseServices.AddHrmExpensesApi(services); // S1.42 expense claim service
         return services;
     }
 

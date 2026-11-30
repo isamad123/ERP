@@ -244,9 +244,23 @@ public sealed class LoanTests(TenancyFixture fx) : IAsyncLifetime
     private async Task<JsonElement> CalculateAsync(Rig rig, Guid run, Period period)
     {
         await _h.ExecAsync("update hrm.pay_periods set cut_off_date = least(cut_off_date, $1) where id = $2", Ct, Today.AddDays(-1), period.Id);
+        // S1.35b: the calculation is the job hrm.payroll_calculate (202), run here through a worker; the answer keeps the shape the assertions read.
         var answer = await _h.PostAsync(rig.Payroll, $"{Runs}/{run}/calculate", new { acceptOpenItems = true }, Ct);
-        Assert.True(answer.Status == HttpStatusCode.OK, answer.Body);
-        return answer.Json;
+        Assert.True(answer.Status == HttpStatusCode.Accepted, answer.Body);
+        await using (var jobs = await Jobs.JobRig.ForExistingAsync(fx, _h.Code, _h.Clock, Ct))
+        {
+            await jobs.RunUntilIdleAsync(jobs.Worker(), Ct);
+        }
+
+        var summary = await _h.GetAsync(rig.Payroll, $"{Runs}/{run}/summary", Ct);
+        Assert.True(summary.Status == HttpStatusCode.OK, summary.Body);
+        var view = new System.Text.Json.Nodes.JsonObject
+        {
+            ["status"] = summary.Json.GetProperty("status").GetString(),
+            ["calculated"] = summary.Json.GetProperty("calculation").GetProperty("calculated").GetInt32(),
+            ["incomplete"] = summary.Json.TryGetProperty("incomplete", out var incomplete) ? System.Text.Json.Nodes.JsonNode.Parse(incomplete.GetRawText()) : new System.Text.Json.Nodes.JsonArray(),
+        };
+        return JsonDocument.Parse(view.ToJsonString()).RootElement.Clone();
     }
 
     private async Task<LoanPostingResult> LockAndPostAsync(Guid run)
@@ -455,6 +469,28 @@ public sealed class LoanTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(line.GetProperty("id").GetGuid(), first);
         Assert.Equal(1L, await _h.ScalarAsync<long>("select count(*) from hrm.loan_transactions where loan_id = $1", Ct, loan));
         Assert.Equal("scheduled", await _h.ScalarAsync<string>("select status from hrm.loan_installments where loan_id = $1 and seq = 1", Ct, loan));
+
+        // S1.35b (R-182): a recalculation from fresh snapshots replaces the result lines; the installment lets go of the old line and names the new one, stays
+        // scheduled, and the ledger is still untouched. A second recalculation from the stored snapshots does the same.
+        foreach (var fresh in new[] { true, false })
+        {
+            var again = await _h.PostAsync(rig.Payroll, $"{Runs}/{run}/recalculate", new { freshSnapshot = fresh, acceptOpenItems = true }, Ct);
+            Assert.True(again.Status == HttpStatusCode.Accepted, again.Body);
+            await using (var jobs = await Jobs.JobRig.ForExistingAsync(fx, _h.Code, _h.Clock, Ct))
+            {
+                await jobs.RunUntilIdleAsync(jobs.Worker(), Ct);
+            }
+
+            Assert.Equal("calculated", await _h.ScalarAsync<string>("select status from hrm.pay_runs where id = $1", Ct, run));
+            var current = await _h.ScalarAsync<Guid>("select l.id from hrm.pay_result_lines l join hrm.pay_results r on r.id = l.result_id where r.pay_run_id = $1 and l.component_id = $2", Ct, run, rig.Deduction);
+            Assert.NotEqual(first, current);
+            Assert.Equal(current, await _h.ScalarAsync<Guid>("select pay_result_line_id from hrm.loan_installments where loan_id = $1 and seq = 1", Ct, loan));
+            Assert.Equal(0L, await _h.ScalarAsync<long>("select count(*) from hrm.pay_result_lines where id = $1", Ct, first)); // the old line is gone, nothing points at it
+            Assert.Equal(1L, await _h.ScalarAsync<long>("select count(*) from hrm.loan_installments where loan_id = $1 and pay_result_line_id is not null", Ct, loan));
+            Assert.Equal("scheduled", await _h.ScalarAsync<string>("select status from hrm.loan_installments where loan_id = $1 and seq = 1", Ct, loan));
+            Assert.Equal(1L, await _h.ScalarAsync<long>("select count(*) from hrm.loan_transactions where loan_id = $1", Ct, loan));
+            first = current;
+        }
 
         // Posting needs a locked run, then writes the recovery once and publishes the event (FR-HRM-LON-07).
         await Assert.ThrowsAsync<InvalidOperationException>(() => InCustomerScopeAsync(sp => sp.GetRequiredService<ILoanRecoveryPosting>().PostRunAsync(run, Ct)));

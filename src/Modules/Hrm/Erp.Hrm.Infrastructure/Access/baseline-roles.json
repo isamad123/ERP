@@ -68,6 +68,8 @@
         "hrm.optional_holidays.choose",
         "hrm.optional_holiday_choices.read",
         "hrm.shift_effective.read",
+        "hrm.expense_claims.create",
+        "hrm.expense_categories.read",
         "hrm.form_responses.respond"
       ],
       "scopes": {
@@ -122,6 +124,10 @@
         "hrm.attendance_reports.read",
         "hrm.leave_reports.read",
         "hrm.attendance_events.read",
+        "hrm.expense_claims.create",
+        "hrm.expense_claims.read",
+        "hrm.expense_claims.decide",
+        "hrm.expense_categories.read",
         "hrm.form_responses.respond"
       ],
       "scopes": {
@@ -303,6 +309,16 @@
         "hrm.loan_installments.read",
         "hrm.loans.create",
         "hrm.loans.cancel",
+        "hrm.expense_claims.create",
+        "hrm.expense_claims.read",
+        "hrm.expense_claims.decide",
+        "hrm.expense_categories.read",
+        "hrm.expense_categories.create",
+        "hrm.expense_categories.update",
+        "hrm.expense_categories.delete",
+        "hrm.exchange_rates.read",
+        "hrm.exchange_rates.create",
+        "hrm.exchange_rates.update",
         "hrm.form_responses.respond",
         "hrm.form_definitions.design"
       ],
@@ -389,11 +405,13 @@
         "hrm.attendance_adjustments.read",
         "hrm.pay.run",
         "hrm.pay.results.read",
+        "hrm.pay.trace.read",
         "hrm.pay_inputs.create",
         "hrm.pay_inputs.cancel",
         "hrm.loans.disburse",
         "hrm.loans.receipt",
-        "hrm.loan_reports.read"
+        "hrm.loan_reports.read",
+        "hrm.exchange_rates.read"
       ],
       "scopes": {
         "*": "all"
@@ -487,6 +505,7 @@
         "wf.workflow_tasks.update",
         "hrm.pay.run",
         "hrm.pay.results.read",
+        "hrm.pay.trace.read",
         "hrm.pay_inputs.create",
         "hrm.pay_inputs.cancel",
         "hrm.loans.disburse",
@@ -495,7 +514,11 @@
         "hrm.loans.cancel",
         "hrm.loan_reports.read",
         "hrm.loan_types.create",
-        "hrm.loan_types.update"
+        "hrm.loan_types.update",
+        "hrm.expense_claims.decide",
+        "hrm.exchange_rates.read",
+        "hrm.exchange_rates.create",
+        "hrm.exchange_rates.update"
       ],
       "scopes": {
         "*": "all",
