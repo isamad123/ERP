@@ -22,6 +22,11 @@ internal sealed class EmployeeLetterConfiguration : IEntityTypeConfiguration<glo
         builder.Property(e => e.EmploymentId).HasColumnName("employment_id").HasColumnType("uuid");
         builder.Property(e => e.TemplateId).HasColumnName("template_id").HasColumnType("uuid");
         builder.Property(e => e.LetterType).HasColumnName("letter_type").HasColumnType("text").IsRequired();
+        builder.Property(e => e.Language).HasColumnName("language").HasColumnType("text");
+        builder.Property(e => e.ReplacesLetterId).HasColumnName("replaces_letter_id").HasColumnType("uuid");
+        builder.Property(e => e.CancelledAt).HasColumnName("cancelled_at").HasColumnType("timestamptz");
+        builder.Property(e => e.CancelReason).HasColumnName("cancel_reason").HasColumnType("text");
+        builder.Property(e => e.ProposedByEventId).HasColumnName("proposed_by_event_id").HasColumnType("uuid");
         builder.Property(e => e.Data).HasColumnName("data").HasColumnType("jsonb").IsRequired();
         builder.Property(e => e.ContainsSalary).HasColumnName("contains_salary").HasColumnType("boolean");
         builder.Property(e => e.GeneratedDocumentId).HasColumnName("generated_document_id").HasColumnType("uuid");
