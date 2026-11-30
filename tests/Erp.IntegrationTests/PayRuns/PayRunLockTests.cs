@@ -178,6 +178,12 @@ public sealed class PayRunLockTests(TenancyFixture fx) : IAsyncLifetime
 
         Assert.Equal(HttpStatusCode.BadRequest, (await _h.PostAsync(maker, $"{Runs}/{run}/reopen", new { reason = " " }, Ct)).Status);
         Assert.Equal(HttpStatusCode.Forbidden, (await _h.PostAsync(s.Rig.Manager, $"{Runs}/{run}/reopen", new { reason = "Wrong rate" }, Ct)).Status); // no elevated permission
+        // A rejected request leaves the run locked and a new one may be asked.
+        var first = await _h.PostAsync(maker, $"{Runs}/{run}/reopen", new { reason = "Not sure yet" }, Ct);
+        Assert.True(first.Status == HttpStatusCode.Accepted, first.Body);
+        var rejected = await _h.PostAsync(checker, $"/api/iam/maker-checker-requests/{first.Json.GetProperty("requestId").GetGuid()}/reject", new { reason = "Say what is wrong" }, Ct);
+        Assert.True(rejected.Status == HttpStatusCode.OK, rejected.Body);
+        Assert.Equal("locked", await RunStatusAsync(run));
         var asked = await _h.PostAsync(maker, $"{Runs}/{run}/reopen", new { reason = "The overtime rate was wrong" }, Ct);
         Assert.True(asked.Status == HttpStatusCode.Accepted, asked.Body);
         var request = asked.Json.GetProperty("requestId").GetGuid();
@@ -195,7 +201,7 @@ public sealed class PayRunLockTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal("The overtime rate was wrong", await _h.ScalarAsync<string>("select reopened_reason from hrm.pay_runs where id = $1", Ct, run));
         Assert.True(await _h.ScalarAsync<bool>("select workflow_instance_id is null from hrm.pay_runs where id = $1", Ct, run));
         var stages = await StagesAsync(run);
-        Assert.Equal(["locked", "reopen_requested", "reopened"], stages.TakeLast(3).ToList());
+        Assert.Equal(["locked", "reopen_requested", "reopen_requested", "reopened"], stages.TakeLast(4).ToList());
         Assert.Equal(checker.ToString(), await _h.ScalarAsync<string>("select stage_log -> -1 ->> 'by' from hrm.pay_runs where id = $1", Ct, run));
         Assert.Equal(0L, await _h.ScalarAsync<long>("select count(*) from hrm.pay_run_employees where pay_run_id = $1 and run_status <> 'calculated'", Ct, run));
         Assert.Equal(1L, await _h.ScalarAsync<long>("select count(*) from hrm.outbox_messages where event_type = 'hrm.pay_run.reopened' and aggregate_id = $1 and payload ->> 'reason' = 'The overtime rate was wrong'", Ct, run));
@@ -204,8 +210,14 @@ public sealed class PayRunLockTests(TenancyFixture fx) : IAsyncLifetime
                and details -> 'payload' ->> 'pay_run_id' = $1 and details -> 'payload' ->> 'reason' = 'The overtime rate was wrong'
             """, Ct, run.ToString()));
 
-        // FR-XM-26: the attendance period stays locked for the run; recalculation finds it locked and the run is validated, approved and locked again.
+        // FR-XM-26: the attendance period stays locked for the run, and HR's attendance reopen (S1.31) cannot cancel a run that was finalized once (review S1.38b
+        // finding 2); nor can anybody by hand. Recalculation finds the period locked and the run is validated, approved and locked again.
         Assert.Equal("locked", await _h.ScalarAsync<string>("select status from hrm.attendance_periods where pay_period_id = $1", Ct, s.Rig.Period.Id));
+        var attendance = await _h.PostAsync(maker, $"/api/hrm/attendance/periods/{s.Rig.Period.Id}/reopen-request", new { reason = "A punch is missing" }, Ct);
+        Assert.Equal(HttpStatusCode.Conflict, attendance.Status);
+        Assert.Equal("errors.hrm.attendance.lock.run_final", attendance.Json.GetProperty("title").GetString());
+        await RefusedAsync(TenantLogins.ReadWrite, "ck_pay_run_locked", "update hrm.pay_runs set status = 'cancelled' where id = $1", run);
+        await RefusedAsync(TenantLogins.ReadWrite, "ck_pay_run_locked", "update hrm.pay_runs set reopened_reason = null where id = $1", run);
         await s.Rig.AskAsync(run, "recalculate", new { acceptOpenItems = true });
         await s.Rig.RunJobsAsync();
         Assert.Equal("calculated", await RunStatusAsync(run));
@@ -332,6 +344,86 @@ public sealed class PayRunLockTests(TenancyFixture fx) : IAsyncLifetime
         var closed = await _h.PostAsync(await _h.UserAsync(Ct, null, "payroll_officer"), $"{Runs}/{run}/close", null, Ct);
         Assert.True(closed.Status == HttpStatusCode.OK, closed.Body);
         Assert.Equal("closed", await RunStatusAsync(run));
+    }
+
+    [Fact]
+    public async Task FR_HRM_PAY_07_FR_HRM_PAY_10_an_input_added_after_the_calculation_sends_the_lock_back_and_a_period_closes_with_nothing_left_waiting()
+    {
+        var s = await StageAsync();
+        await GoLiveAsync(s);
+        var late = await EmployeeAsync(s, 50_000m);
+        await EmployeeAsync(s, 55_000m);
+        var run = await CalculatedAsync(s);
+        await ApprovedAsync(s, run);
+
+        // FR-XM-27 (review S1.38b finding 4): no payment line is made for a run that is not finalized.
+        var e = await Assert.ThrowsAsync<PostgresException>(() => PaymentLineAsync(run, late));
+        Assert.Equal("ck_pay_run_locked", e.ConstraintName);
+
+        // An input reaches the period while the run waits for its lock (review S1.38b finding 1): the lock sends the run back so a recalculation pays it.
+        await InputsAsync(s, (late, 2_500m));
+        var refused = await _h.PostAsync(s.Rig.Manager, $"{Runs}/{run}/lock", null, Ct);
+        Assert.Equal(HttpStatusCode.Conflict, refused.Status);
+        Assert.Equal("errors.hrm.pay.run.inputs_since_calculation", refused.Json.GetProperty("title").GetString());
+        Assert.Equal(1, refused.Json.GetProperty("pendingInputs").GetInt32());
+        Assert.Equal("calculated", await RunStatusAsync(run));
+        await s.Rig.AskAsync(run, "recalculate", new { acceptOpenItems = true, freshSnapshot = true }); // a fresh snapshot reads the new input
+        await s.Rig.RunJobsAsync();
+        await ApprovedAsync(s, run);
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(s.Rig.Manager, $"{Runs}/{run}/lock", null, Ct)).Status);
+        Assert.Equal(run, await _h.ScalarAsync<Guid>("select consumed_by_run_id from hrm.pay_inputs where employment_id = $1 and pay_period_id = $2", Ct, late, s.Rig.Period.Id));
+
+        // Paid and posted, close still waits for anything left in the period: another run of the period not finished, then an input still pending.
+        Assert.False((await InCustomerScopeAsync(sp => sp.GetRequiredService<IPayRunStages>().MarkPaidAsync(run, s.Rig.Admin, null, Ct))).Refused);
+        Assert.False((await InCustomerScopeAsync(sp => sp.GetRequiredService<IPayRunStages>().MarkPostedAsync(run, Guid.CreateVersion7(), s.Rig.Admin, null, Ct))).Refused);
+        var officer = await _h.UserAsync(Ct, null, "payroll_officer");
+        var other = Guid.CreateVersion7();
+        await _h.ExecAsync("""
+            insert into hrm.pay_runs (id, company_id, run_no, pay_group_id, pay_period_id, kind, currency_code, stage_log, status, created_at, created_by, updated_at, updated_by)
+            select $1, company_id, run_no || '-B', pay_group_id, pay_period_id, 'bonus', currency_code, '[]'::jsonb, 'calculated', now(), created_by, now(), created_by from hrm.pay_runs where id = $2
+            """, Ct, other, run);
+        var busy = await _h.PostAsync(officer, $"{Runs}/{run}/close", null, Ct);
+        Assert.Equal("errors.hrm.pay.run.other_runs_open", busy.Json.GetProperty("title").GetString());
+        await _h.ExecAsync("update hrm.pay_runs set status = 'cancelled' where id = $1", Ct, other);
+        var stray = Guid.CreateVersion7();
+        await _h.ExecAsync("""
+            insert into hrm.pay_inputs (id, company_id, employment_id, pay_period_id, component_id, amount, currency_code, source_type, status, created_at, created_by, updated_at, updated_by, row_version)
+            select $1, e.company_id, $2, $3, $4, 100, g.currency_code, 'manual', 'pending', now(), e.created_by, now(), e.created_by, 1
+            from hrm.employments e cross join hrm.pay_groups g where e.id = $2 and g.id = $5
+            """, Ct, stray, late, s.Rig.Period.Id, s.Bonus.Id, s.Rig.Group);
+        var waiting = await _h.PostAsync(officer, $"{Runs}/{run}/close", null, Ct);
+        Assert.Equal("errors.hrm.pay.run.pending_inputs", waiting.Json.GetProperty("title").GetString());
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(s.Rig.Manager, $"/api/hrm/pay-inputs/{stray}/cancel", null, Ct)).Status);
+        var closed = await _h.PostAsync(officer, $"{Runs}/{run}/close", null, Ct);
+        Assert.True(closed.Status == HttpStatusCode.OK, closed.Body);
+
+        // The closed period takes no retroactive adjustment applied in its run (rules.yaml S1.38b).
+        await RefusedAsync(TenantLogins.ReadWrite, "ck_pay_period_closed", """
+            insert into hrm.retro_adjustments (id, company_id, employment_id, original_run_id, original_pay_period_id, cause_type, component_id, amount, currency_code, applied_in_run_id,
+                                               status, created_at, created_by, updated_at, updated_by, row_version)
+            select gen_random_uuid(), r.company_id, $2, r.id, r.pay_period_id, 'test', $3, 10, r.currency_code, r.id, 'applied', now(), r.created_by, now(), r.created_by, 1
+            from hrm.pay_runs r where r.id = $1
+            """, run, late, s.Bonus.Id);
+    }
+
+    [Fact]
+    public async Task FR_HRM_PAY_10_a_stage_reported_in_the_callers_transaction_is_undone_with_it()
+    {
+        var s = await StageAsync();
+        await GoLiveAsync(s);
+        await EmployeeAsync(s, 50_000m);
+        var run = await LockedAsync(s);
+        await InCustomerScopeAsync(async sp =>
+        {
+            var db = sp.GetRequiredService<Erp.Hrm.Infrastructure.Generated.HrmDbContext>();
+            await using var tx = await db.Database.BeginTransactionAsync(Ct);
+            var marked = await sp.GetRequiredService<IPayRunStages>().MarkPaidAsync(run, s.Rig.Admin, Microsoft.EntityFrameworkCore.Storage.DbContextTransactionExtensions.GetDbTransaction(tx), Ct);
+            Assert.Equal(new PayRunStageAnswer(true, null, "paid"), marked);
+            await tx.RollbackAsync(Ct);
+            return true;
+        });
+        Assert.Equal("locked", await RunStatusAsync(run));
+        Assert.DoesNotContain("paid", await StagesAsync(run));
     }
 
     // ------------------------------------------------------------------ helpers

@@ -27318,7 +27318,9 @@
         "ix_payment_lines_bank_id",
         "ix_payment_lines_company_id_reissued_in_line_id"
       ],
-      "triggers": [],
+      "triggers": [
+        "tg_payment_lines_final_run"
+      ],
       "append_only_updatable": [],
       "has_api": true,
       "full_name": "hrm.payment_lines"
