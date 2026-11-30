@@ -103,6 +103,21 @@ public static class HrmSettingKeys
 
     /// <summary>How often the live attendance dashboard asks the server for new counts while it is open.</summary>
     public const string HrmAttDashboardRefreshSeconds = "hrm.att.dashboard_refresh_seconds";
+
+    /// <summary>Most megabytes one file of an employee's document may have.</summary>
+    public const string HrmDocumentsMaxMb = "hrm.documents.max_mb";
+
+    /// <summary>The kinds of file an employee's document may be.</summary>
+    public const string HrmDocumentsAllowedTypes = "hrm.documents.allowed_types";
+
+    /// <summary>How many days before a paper or an identity document expires reminders go out, unless its document type names its own days.</summary>
+    public const string HrmDocumentsReminderDays = "hrm.documents.reminder_days";
+
+    /// <summary>The people who get a reminder before a paper or an identity document expires.</summary>
+    public const string HrmDocumentsExpiryAudience = "hrm.documents.expiry_audience";
+
+    /// <summary>How often the employee and HR are reminded about a document request past its due date.</summary>
+    public const string HrmDocumentsOverdueRepeatDays = "hrm.documents.overdue_repeat_days";
 }
 
 /// <summary>Keys of the feature flags declared in the hrm settings manifest (FR-KRN-SET-05).</summary>

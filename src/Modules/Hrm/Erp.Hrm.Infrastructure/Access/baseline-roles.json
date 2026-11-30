@@ -23,6 +23,9 @@
         "hrm.person_qualifications.read",
         "hrm.nominations.read",
         "hrm.employee_documents.read",
+        "hrm.employee_documents.create",
+        "hrm.employee_documents.update",
+        "hrm.employee_documents.delete",
         "hrm.employee_letters.read",
         "hrm.contracts.read",
         "hrm.leave_requests.read",
@@ -125,7 +128,18 @@
       "scopes": {
         "*": "direct_team"
       },
-      "fields": []
+      "fields": [
+        {
+          "resource": "hrm.employee_documents",
+          "field": "class:personal",
+          "access": "hidden"
+        },
+        {
+          "resource": "hrm.employee_documents",
+          "field": "class:restricted",
+          "access": "hidden"
+        }
+      ]
     },
     {
       "code": "hr_admin",
@@ -173,6 +187,12 @@
         "hrm.leave_ledger.recompute",
         "hrm.attendance_days.process",
         "hrm.employee_documents.read",
+        "hrm.employee_documents.create",
+        "hrm.employee_documents.update",
+        "hrm.employee_documents.delete",
+        "hrm.employee_documents.verify",
+        "hrm.document_requests.create",
+        "hrm.document_types.manage",
         "hrm.policy_publications.read",
         "hrm.policy_acknowledgements.read",
         "hrm.checklist_templates.read",

@@ -8,6 +8,7 @@ using Erp.Hrm.Api.Generated;
 using Erp.Hrm.Api.Employments;
 using Erp.Hrm.Api.Attendance;
 using Erp.Hrm.Infrastructure.Attendance;
+using Erp.Hrm.Infrastructure.Documents;
 using Erp.Hrm.Api.Payroll;
 using Erp.Hrm.Api.People;
 using Erp.Hrm.Api.Positions;
@@ -130,6 +131,7 @@ public static class ApiHost
         services.AddScoped<Erp.Kernel.Contracts.Metadata.ICustomFieldCatalog, Erp.Kernel.Infrastructure.Metadata.CustomFieldCatalog>();
         services.AddScoped<Erp.Kernel.Contracts.Metadata.IOptionListReader, Erp.Kernel.Infrastructure.Metadata.OptionListReader>(); // CR-122
         services.AddHrmAttendance().AddHrmAttendanceApi().AddHrmRostering(); // S1.27a attendance capture, S1.28a shifts and rosters
+        services.AddHrmDocuments(); // S1.24a employee document vault
         services.AddSingleton<Erp.Kernel.Contracts.Workflow.IWorkflowDocumentTypeSource>(new WorkflowManifestSource(EmploymentServices.WorkflowManifest));
         services.AddSingleton(new NotificationManifestSource(EmploymentServices.NotificationManifest)); // S1.20c reminders
         services.AddScoped<Erp.Kernel.Contracts.Identity.IUserDirectory, Erp.Kernel.Infrastructure.Identity.UserDirectory>();
@@ -300,6 +302,7 @@ public static class ApiHost
         Erp.Hrm.Api.Attendance.AttendanceDayEndpoints.MapHrmAttendanceDayEndpoints(api); // S1.29a attendance engine: process, days, explanation, exception queue
         Erp.Hrm.Api.Attendance.AttendanceReportEndpoints.MapHrmAttendanceReportEndpoints(api); // S1.30b live dashboard and standard attendance reports
         Erp.Hrm.Api.Attendance.AttendanceRequestEndpoints.MapHrmAttendanceRequestEndpoints(api); // S1.30a regularization and duty requests
+        Erp.Hrm.Api.Documents.DocumentEndpoints.MapHrmDocumentEndpoints(api); // S1.24a employee document vault
         Erp.Hrm.Api.Attendance.AttendanceConsequenceEndpoints.MapHrmAttendanceConsequenceEndpoints(api); // S1.29b overtime claims and requests, penalty waivers
         Erp.Hrm.Api.Attendance.AttendanceLockEndpoints.MapHrmAttendanceLockEndpoints(api); // S1.31 period lock console, lock and reopen requests, retroactive adjustments
         return app;

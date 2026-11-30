@@ -126,4 +126,14 @@ public interface IAttachmentOwner
 public interface IRecordFiles
 {
     Task<IReadOnlyList<Guid>> CurrentAsync(string ownerType, Guid ownerId, System.Data.Common.DbTransaction? transaction, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The same files with what a module checks before it relies on one (CR-122, first used by the HR document vault): name, kind, size, whether it is marked
+    /// sensitive (its downloads are in the access log) and its scan status. Newest first, infected and quarantined files included so a module can say why a file
+    /// is unusable. No access check: the caller has its own.
+    /// </summary>
+    Task<IReadOnlyList<RecordFileInfo>> CurrentDetailsAsync(string ownerType, Guid ownerId, System.Data.Common.DbTransaction? transaction, CancellationToken cancellationToken);
 }
+
+/// <summary>One current file of a record as <see cref="IRecordFiles.CurrentDetailsAsync"/> answers (status as in <see cref="FileStatuses"/>).</summary>
+public sealed record RecordFileInfo(Guid Id, string FileName, string ContentType, long SizeBytes, bool IsSensitive, string Status, DateTimeOffset UploadedAt);
