@@ -545,7 +545,8 @@ internal sealed class DocumentVaultService(
                 : PeopleResult.Invalid(ex.ErrorKey);
         }
 
-        return await TypesAsync(cancellationToken).ConfigureAwait(false);
+        var types = await TypesAsync(cancellationToken).ConfigureAwait(false);
+        return code is null ? new PeopleResult(PeopleOutcome.Created, Body: types.Body) : types;
     }
 
     // ------------------------------------------------------------------ helpers

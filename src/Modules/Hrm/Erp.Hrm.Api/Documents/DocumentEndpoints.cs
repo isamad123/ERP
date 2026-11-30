@@ -46,7 +46,7 @@ public static class DocumentEndpoints
         Tag(app.MapPost("/api/hrm/document-types", async (DocumentTypeWrite body, IDocumentVaultService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.SaveTypeAsync(null, body, ct).ConfigureAwait(false))), "create", VaultPermissions.ManageTypes);
         Tag(app.MapPut("/api/hrm/document-types/{code}", async (string code, DocumentTypeWrite body, IDocumentVaultService s, CancellationToken ct) =>
-            PersonEndpoints.Answer(await s.SaveTypeAsync(code, body, ct).ConfigureAwait(false))), "catalog", VaultPermissions.ManageTypes);
+            PersonEndpoints.Answer(await s.SaveTypeAsync(code, body, ct).ConfigureAwait(false))), "record_action", VaultPermissions.ManageTypes);
         return app;
     }
 

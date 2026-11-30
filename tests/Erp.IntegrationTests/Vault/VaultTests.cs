@@ -369,7 +369,7 @@ public sealed class VaultTests(TenancyFixture fx) : IAsyncLifetime
         var r = await SetUpAsync();
         var code = "t" + Guid.NewGuid().ToString("N")[..8];
         var added = await _h.PostAsync(r.Org.Hr, "/api/hrm/document-types", new { code, labelEn = "Visa", labelUr = "ویزا", category = "identity", expires = true, reminderDays = new[] { 14, 3 }, fieldClass = "restricted", hrOnly = false }, Ct);
-        Assert.True(added.Status == HttpStatusCode.OK, added.Body);
+        Assert.True(added.Status == HttpStatusCode.Created, added.Body);
         var item = added.Json.GetProperty("items").EnumerateArray().Single(t => t.GetProperty("code").GetString() == code);
         Assert.Equal("restricted", item.GetProperty("fieldClass").GetString());
         Assert.Equal(new[] { 14, 3 }, item.GetProperty("reminderDays").EnumerateArray().Select(d => d.GetInt32()).ToArray());
