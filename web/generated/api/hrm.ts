@@ -1179,59 +1179,6 @@ export const employeeBankAccounts =
     get: (id: string) => request<EmployeeBankAccount>('GET', `/api/hrm/employee-bank-accounts/${id}`),
 };
 
-/** hrm.employee_documents: Employee document vault entries (file in doc.files). Field rules (S1.06) may leave a field out or mask it as text. */
-export interface EmployeeDocument
-{
-    id: string;
-    companyId: string;
-    employmentId: string;
-    documentType: string;
-    fileId: string | null;
-    issueDate: string | null;
-    expiryDate: string | null;
-    requestedDueDate: string | null;
-    verifiedBy: string | null;
-    status: 'requested' | 'submitted' | 'verified' | 'rejected' | 'expired';
-    createdAt: string;
-    createdBy: string;
-    updatedAt: string;
-    updatedBy: string;
-    rowVersion: number;
-}
-
-export interface EmployeeDocumentWrite
-{
-    companyId: string;
-    employmentId: string;
-    documentType: string;
-    fileId?: string | null;
-    issueDate?: string | null;
-    expiryDate?: string | null;
-    requestedDueDate?: string | null;
-    verifiedBy?: string | null;
-    status: 'requested' | 'submitted' | 'verified' | 'rejected' | 'expired';
-}
-
-export interface EmployeeDocumentListQuery
-{
-    after?: string;
-    limit?: number;
-    companyId?: string;
-    employmentId?: string;
-    fileId?: string;
-    status?: 'requested' | 'submitted' | 'verified' | 'rejected' | 'expired';
-    /** documentType; a leading minus sorts descending. */
-    sort?: 'documentType' | '-documentType';
-}
-
-export const employeeDocuments =
-{
-    list: (query: EmployeeDocumentListQuery = {}) => request<PagedResult<EmployeeDocument>>('GET', '/api/hrm/employee-documents', { query }),
-    get: (id: string) => request<EmployeeDocument>('GET', `/api/hrm/employee-documents/${id}`),
-    create: (body: EmployeeDocumentWrite) => request<EmployeeDocument>('POST', '/api/hrm/employee-documents', { body }),
-    update: (id: string, body: EmployeeDocumentWrite & { rowVersion: number }) => request<EmployeeDocument>('PUT', `/api/hrm/employee-documents/${id}`, { body }),
-};
-
 /** hrm.employee_letters: Letters issued to an employee (offer, appointment, confirmation, increment, promotion, transfer, warning, experience, salary certificate). Field rules (S1.06) may leave a field out or mask it as text. */
 export interface EmployeeLetter
 {

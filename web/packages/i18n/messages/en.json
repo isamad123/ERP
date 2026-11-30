@@ -1385,6 +1385,8 @@
   "nav.packs": "Packs",
   "nav.payGroups": "Pay groups",
   "nav.payCalendar": "Payroll calendar",
+  "nav.documents": "Documents",
+  "nav.myDocuments": "My documents",
   "nav.expenses": "Expense claims",
   "nav.expenseFinance": "Expense payments",
   "nav.expenseCategories": "Expense categories",

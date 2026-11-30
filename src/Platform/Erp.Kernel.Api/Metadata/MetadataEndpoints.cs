@@ -60,12 +60,12 @@ public static class MetadataEndpoints
         Tag(g.MapPost("/{id:guid}/items", (Guid id, OptionItemCreate body, IOptionListAdministration s, IPermissionChecker p, CancellationToken ct) =>
             RunAsync(p, MetadataPermissions.OptionItemsCreate, async () =>
             {
-                var detail = await s.AddItemAsync(id, body, ct).ConfigureAwait(false);
+                var detail = await s.AddItemAsync(id, body with { Attributes = null }, ct).ConfigureAwait(false);
                 return Results.Created("/api/cfg/option-lists/" + id, detail);
             }, ct)),
             "record_action", lists, MetadataPermissions.OptionItemsCreate);
         Tag(g.MapPut("/{id:guid}/items/{itemId:guid}", (Guid id, Guid itemId, OptionItemEdit body, IOptionListAdministration s, IPermissionChecker p, CancellationToken ct) =>
-            RunAsync(p, MetadataPermissions.OptionItemsUpdate, async () => Results.Ok(await s.EditItemAsync(id, itemId, body, ct).ConfigureAwait(false)), ct)),
+            RunAsync(p, MetadataPermissions.OptionItemsUpdate, async () => Results.Ok(await s.EditItemAsync(id, itemId, body with { Attributes = null }, ct).ConfigureAwait(false)), ct)),
             "record_action", lists, MetadataPermissions.OptionItemsUpdate);
         Tag(g.MapPost("/{id:guid}/items/order", (Guid id, OptionOrder body, IOptionListAdministration s, IPermissionChecker p, CancellationToken ct) =>
             RunAsync(p, MetadataPermissions.OptionItemsUpdate, async () => Results.Ok(await s.OrderAsync(id, body, ct).ConfigureAwait(false)), ct)),

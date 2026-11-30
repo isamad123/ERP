@@ -1,5 +1,5 @@
 {
- "_comment": "Notifiable events of the HR module (slice S1.11b1 format). S1.20c (CR-076 S1.20c detail; slice S1.20 Build item 13, FR-HRM-EMP-09, FR-HRM-EMP-10): reminders before a contract or a probation ends, raised by the daily job hrm.employment_terms_due, for the line manager (through the manager's user link) and the company's HR administrators. S1.28a (CR-085; FR-HRM-ATT-07): hrm.roster.published, one per rostered employee when a roster is published or a day of it changes after publication, for the employee and the line manager (through their user links). S1.34a (CR-087; FR-HRM-PAY-38): the reminder before a pay period's cut-off, raised by the daily job hrm.pay_cutoff_reminders for the company's payroll officers. Seeded into ntf.templates by migrate and provisioning (NotificationSetup); registered in both hosts. S1.50a (CR-105; FR-HRM-LND-02): hrm.training.enrolment_confirmed, hrm.training.waitlist_promoted and hrm.training.session_cancelled, written by the learning service and the enrolment approval end, for the person's user. Urdu texts to be reviewed by a native speaker (R-062).",
+ "_comment": "Notifiable events of the HR module (slice S1.11b1 format). S1.20c (CR-076 S1.20c detail; slice S1.20 Build item 13, FR-HRM-EMP-09, FR-HRM-EMP-10): reminders before a contract or a probation ends, raised by the daily job hrm.employment_terms_due, for the line manager (through the manager's user link) and the company's HR administrators. S1.28a (CR-085; FR-HRM-ATT-07): hrm.roster.published, one per rostered employee when a roster is published or a day of it changes after publication, for the employee and the line manager (through their user links). S1.34a (CR-087; FR-HRM-PAY-38): the reminder before a pay period's cut-off, raised by the daily job hrm.pay_cutoff_reminders for the company's payroll officers. Seeded into ntf.templates by migrate and provisioning (NotificationSetup); registered in both hosts. Urdu texts to be reviewed by a native speaker (R-062). S1.24a (CR-122 detail; FR-HRM-DOC-02, DOC-03): the employee document vault: a request for a paper, a hand-in (for HR), verification and rejection with HR's reason (for the employee), overdue requests (for the employee and HR) and papers or identifiers about to expire (for the employee and line manager, and for HR) at the days of the paper's type; raised by the vault service and the daily jobs hrm.document_requests_due and hrm.document_expiry_reminders.",
  "module": "hrm",
  "events": [
   {
@@ -102,6 +102,345 @@
     "ur": {"title": "آلہ {device_serial} سے صارف ہٹائیں", "body": "ملازم {employee_no} (آلے کا صارف {device_user_no}) رخصت ہو گیا ہے یا جوڑ ختم کیا گیا ہے۔ صارف کو آلہ {device_serial} سے ہٹائیں، پھر آلات کی فہرست میں اس کی تصدیق کریں۔"}
    }
   },
+ {
+  "code": "hrm.document.requested",
+  "source": "hrm.document.requested",
+  "group": "system",
+  "mandatory": false,
+  "audited": true,
+  "link": "link",
+  "company": "company_id",
+  "fields": [
+   {
+    "name": "document_type",
+    "type": "text",
+    "class": "general"
+   },
+   {
+    "name": "due_date",
+    "type": "date",
+    "class": "general"
+   },
+   {
+    "name": "company_id",
+    "type": "company",
+    "class": "general"
+   }
+  ],
+  "audience": {
+   "users": [
+    "employee_user_id"
+   ]
+  },
+  "texts": {
+   "en": {
+    "title": "HR asks for your {document_type}",
+    "body": "HR has asked you for your {document_type}, due by {due_date}. Open My documents, attach the file and hand it in."
+   },
+   "ur": {
+    "title": "ایچ آر نے آپ سے {document_type} مانگا ہے",
+    "body": "ایچ آر نے آپ سے {document_type} {due_date} تک مانگا ہے۔ میری دستاویزات کھولیں، فائل منسلک کریں اور جمع کرائیں۔"
+   }
+  }
+ },
+ {
+  "code": "hrm.document.submitted",
+  "source": "hrm.document.submitted",
+  "group": "system",
+  "mandatory": false,
+  "audited": true,
+  "link": "link",
+  "company": "company_id",
+  "fields": [
+   {
+    "name": "employee_no",
+    "type": "text",
+    "class": "general"
+   },
+   {
+    "name": "document_type",
+    "type": "text",
+    "class": "general"
+   },
+   {
+    "name": "company_id",
+    "type": "company",
+    "class": "general"
+   }
+  ],
+  "audience": {
+   "roles": [
+    "hr_admin"
+   ]
+  },
+  "texts": {
+   "en": {
+    "title": "A paper waits for verification",
+    "body": "Employee {employee_no} handed in {document_type}. Open it, check the file and verify or reject it."
+   },
+   "ur": {
+    "title": "ایک کاغذ تصدیق کا منتظر ہے",
+    "body": "ملازم {employee_no} نے {document_type} جمع کرایا ہے۔ اسے کھولیں، فائل جانچیں اور تصدیق یا مسترد کریں۔"
+   }
+  }
+ },
+ {
+  "code": "hrm.document.verified",
+  "source": "hrm.document.verified",
+  "group": "system",
+  "mandatory": false,
+  "audited": true,
+  "link": "link",
+  "company": "company_id",
+  "fields": [
+   {
+    "name": "document_type",
+    "type": "text",
+    "class": "general"
+   },
+   {
+    "name": "company_id",
+    "type": "company",
+    "class": "general"
+   }
+  ],
+  "audience": {
+   "users": [
+    "employee_user_id"
+   ]
+  },
+  "texts": {
+   "en": {
+    "title": "Your {document_type} was verified",
+    "body": "HR has verified your {document_type}. Nothing more is needed."
+   },
+   "ur": {
+    "title": "آپ کے {document_type} کی تصدیق ہو گئی",
+    "body": "ایچ آر نے آپ کے {document_type} کی تصدیق کر دی ہے۔ مزید کچھ درکار نہیں۔"
+   }
+  }
+ },
+ {
+  "code": "hrm.document.rejected",
+  "source": "hrm.document.rejected",
+  "group": "system",
+  "mandatory": false,
+  "audited": true,
+  "link": "link",
+  "company": "company_id",
+  "fields": [
+   {
+    "name": "document_type",
+    "type": "text",
+    "class": "general"
+   },
+   {
+    "name": "reason",
+    "type": "text",
+    "class": "general"
+   },
+   {
+    "name": "company_id",
+    "type": "company",
+    "class": "general"
+   }
+  ],
+  "audience": {
+   "users": [
+    "employee_user_id"
+   ]
+  },
+  "texts": {
+   "en": {
+    "title": "Your {document_type} was not accepted",
+    "body": "HR did not accept your {document_type}. Reason: {reason} Attach a new file and hand it in again."
+   },
+   "ur": {
+    "title": "آپ کا {document_type} قبول نہیں ہوا",
+    "body": "ایچ آر نے آپ کا {document_type} قبول نہیں کیا۔ وجہ: {reason} نئی فائل منسلک کریں اور دوبارہ جمع کرائیں۔"
+   }
+  }
+ },
+ {
+  "code": "hrm.document.overdue",
+  "source": "hrm.document.overdue",
+  "group": "system",
+  "mandatory": false,
+  "audited": true,
+  "link": "link",
+  "company": "company_id",
+  "fields": [
+   {
+    "name": "document_type",
+    "type": "text",
+    "class": "general"
+   },
+   {
+    "name": "due_date",
+    "type": "date",
+    "class": "general"
+   },
+   {
+    "name": "company_id",
+    "type": "company",
+    "class": "general"
+   }
+  ],
+  "audience": {
+   "users": [
+    "employee_user_id"
+   ]
+  },
+  "texts": {
+   "en": {
+    "title": "Your {document_type} is overdue",
+    "body": "HR asked for your {document_type} by {due_date} and it has not been handed in. Open My documents and hand it in."
+   },
+   "ur": {
+    "title": "آپ کا {document_type} تاخیر کا شکار ہے",
+    "body": "ایچ آر نے آپ کا {document_type} {due_date} تک مانگا تھا اور وہ جمع نہیں ہوا۔ میری دستاویزات کھولیں اور جمع کرائیں۔"
+   }
+  }
+ },
+ {
+  "code": "hrm.document.overdue_hr",
+  "source": "hrm.document.overdue_hr",
+  "group": "system",
+  "mandatory": false,
+  "audited": true,
+  "link": "link",
+  "company": "company_id",
+  "fields": [
+   {
+    "name": "employee_no",
+    "type": "text",
+    "class": "general"
+   },
+   {
+    "name": "document_type",
+    "type": "text",
+    "class": "general"
+   },
+   {
+    "name": "due_date",
+    "type": "date",
+    "class": "general"
+   },
+   {
+    "name": "company_id",
+    "type": "company",
+    "class": "general"
+   }
+  ],
+  "audience": {
+   "roles": [
+    "hr_admin"
+   ]
+  },
+  "texts": {
+   "en": {
+    "title": "A requested paper is overdue",
+    "body": "Employee {employee_no} has not handed in {document_type}, due {due_date}. Follow it up."
+   },
+   "ur": {
+    "title": "طلب کردہ کاغذ تاخیر کا شکار ہے",
+    "body": "ملازم {employee_no} نے {document_type} جمع نہیں کرایا، مقررہ تاریخ {due_date}۔ پیروی کریں۔"
+   }
+  }
+ },
+ {
+  "code": "hrm.document.expiring",
+  "source": "hrm.document.expiring",
+  "group": "system",
+  "mandatory": false,
+  "audited": true,
+  "link": "link",
+  "company": "company_id",
+  "fields": [
+   {
+    "name": "employee_no",
+    "type": "text",
+    "class": "general"
+   },
+   {
+    "name": "document_type",
+    "type": "text",
+    "class": "general"
+   },
+   {
+    "name": "expiry_date",
+    "type": "date",
+    "class": "general"
+   },
+   {
+    "name": "company_id",
+    "type": "company",
+    "class": "general"
+   }
+  ],
+  "audience": {
+   "users": [
+    "employee_user_id",
+    "manager_user_id"
+   ]
+  },
+  "texts": {
+   "en": {
+    "title": "{document_type} expires on {expiry_date}",
+    "body": "The {document_type} of employee {employee_no} expires on {expiry_date}. Renew it and hand in the new paper."
+   },
+   "ur": {
+    "title": "{document_type} کی میعاد {expiry_date} کو ختم ہو رہی ہے",
+    "body": "ملازم {employee_no} کے {document_type} کی میعاد {expiry_date} کو ختم ہو رہی ہے۔ اس کی تجدید کریں اور نیا کاغذ جمع کرائیں۔"
+   }
+  }
+ },
+ {
+  "code": "hrm.document.expiring_hr",
+  "source": "hrm.document.expiring_hr",
+  "group": "system",
+  "mandatory": false,
+  "audited": true,
+  "link": "link",
+  "company": "company_id",
+  "fields": [
+   {
+    "name": "employee_no",
+    "type": "text",
+    "class": "general"
+   },
+   {
+    "name": "document_type",
+    "type": "text",
+    "class": "general"
+   },
+   {
+    "name": "expiry_date",
+    "type": "date",
+    "class": "general"
+   },
+   {
+    "name": "company_id",
+    "type": "company",
+    "class": "general"
+   }
+  ],
+  "audience": {
+   "roles": [
+    "hr_admin"
+   ]
+  },
+  "texts": {
+   "en": {
+    "title": "A paper expires on {expiry_date}",
+    "body": "The {document_type} of employee {employee_no} expires on {expiry_date}. Make sure it is renewed."
+   },
+   "ur": {
+    "title": "ایک کاغذ کی میعاد {expiry_date} کو ختم ہو رہی ہے",
+    "body": "ملازم {employee_no} کے {document_type} کی میعاد {expiry_date} کو ختم ہو رہی ہے۔ یقینی بنائیں کہ اس کی تجدید ہو۔"
+   }
+  }
+ },
   {
    "code": "hrm.training.enrolment_confirmed",
    "source": "hrm.training.enrolment_confirmed",

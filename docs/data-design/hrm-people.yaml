@@ -553,7 +553,7 @@
 - table: hrm.employee_documents
   purpose: Employee document vault entries (file in doc.files)
   traits: [std, co]
-  status: [requested, submitted, verified, rejected, expired]
+  status: [requested, submitted, verified, rejected, expired, removed]
   columns:
     - [employment_id, uuid, req, fk hrm.employments]
     - [document_type, code, req]
@@ -562,10 +562,41 @@
     - [expiry_date, date, opt]
     - [requested_due_date, date, opt]
     - [verified_by, uuid, opt]
+    - [title, text, opt, "free label the uploader gives the paper (S1.24a)"]
+    - [request_note, text, opt, "what HR asks for, shown to the employee (S1.24a)"]
+    - [requested_by, uuid, opt, "iam.users: the HR user who asked; empty for a paper filed directly (S1.24a)"]
+    - [submitted_at, ts, opt, "when the current file was handed in (S1.24a)"]
+    - [verified_at, ts, opt, "when HR verified it (S1.24a)"]
+    - [rejected_reason, text, opt, "HR's reason; kept until the next submission (S1.24a)"]
   indexes: [[employment_id, document_type], [expiry_date]]
+  # S1.24a (CR-122 detail, CR-080; slice S1.24 Build items 2 to 4, rulings Q2, Q3): the vault entry of one employment. Requests and uploads are
+  # handled by the vault service; generated writes closed. The document type is an item code of the option list hrm.document_types; the
+  # type's field class (personal or restricted) is applied through field security by the service. `removed` hides an entry; files stay under retention.
+  added_in: {S1.24a: [title, request_note, requested_by, submitted_at, verified_at, rejected_reason]}
+  enum_added_in: {S1.24a: {status: [removed]}}
   # S1.06 access keys: scope locators and field classes (CR-018), generated writes closed (CR-020, CR-021).
   scope: {company: company_id, employment: employment_id}
+  api_actions: [read]
   reqs: [DOC-01, DOC-02, DOC-03]
+
+# S1.24a (CR-122 detail; slice S1.24 Build item 4, FR-HRM-DOC-03): which expiry reminder was sent for which expiry date and how many days before,
+# so each reminder goes once and a renewed paper (a new expiry date) reminds again. Written by the job hrm.document_expiry_reminders only.
+- table: hrm.expiry_reminders
+  purpose: "Expiry reminders already sent for a vault document or an identifier"
+  traits: [app, co]
+  added_in: S1.24a
+  columns:
+    - [subject_kind, "enum(document,identifier)", req]
+    - [subject_id, uuid, req, "the vault entry or the person identifier"]
+    - [expiry_date, date, req]
+    - [days_before, int, req, "the interval of the type that fired (for example 60, 30 or 7)"]
+    - [sent_on, date, req, "company date"]
+  unique: [[subject_kind, subject_id, expiry_date, days_before]]
+  scope: {company: company_id}
+  api_actions: [read]
+  audit: false
+  audit_reason: "append-only: the row itself is the record and is never changed (S1.07 Q4)"
+  reqs: [DOC-03]
 
 - table: hrm.policy_publications
   purpose: Policy documents published to populations for acknowledgement

@@ -114,7 +114,8 @@ public interface ILabelAdministration
 
 public sealed record OptionListSummary(Guid Id, string Code, Names Name, bool IsSystem, int ItemCount, long RowVersion);
 
-public sealed record OptionItemView(Guid Id, string Code, Names Label, int Seq, bool IsActive, long RowVersion);
+/// <summary>An option item; <paramref name="Attributes"/> are the item's own data (CR-122: the HR document types keep category, expiry and field class there).</summary>
+public sealed record OptionItemView(Guid Id, string Code, Names Label, int Seq, bool IsActive, long RowVersion, System.Text.Json.JsonElement? Attributes = null);
 
 public sealed record OptionListDetail(Guid Id, string Code, Names Name, bool IsSystem, long RowVersion, IReadOnlyList<OptionItemView> Items);
 
@@ -122,11 +123,24 @@ public sealed record OptionListCreate(string? Code, Names? Name);
 
 public sealed record OptionListEdit(Names? Name, long? RowVersion);
 
-public sealed record OptionItemCreate(string? Code, Names? Label, bool? IsActive);
+public sealed record OptionItemCreate(string? Code, Names? Label, bool? IsActive, System.Text.Json.JsonElement? Attributes = null);
 
-public sealed record OptionItemEdit(Names? Label, bool? IsActive, long? RowVersion);
+/// <summary>An edit of an item; <paramref name="Attributes"/> replace the item's attributes when given (the product's own <c>system</c> flag is kept).</summary>
+public sealed record OptionItemEdit(Names? Label, bool? IsActive, long? RowVersion, System.Text.Json.JsonElement? Attributes = null);
 
 public sealed record OptionOrder(IReadOnlyList<Guid>? ItemIds);
+
+/// <summary>One item of an option list as another module reads it (CR-122).</summary>
+public sealed record OptionItemRecord(string Code, Names Label, int Seq, bool IsActive, System.Text.Json.JsonElement Attributes);
+
+/// <summary>
+/// Reads the items of an option list by its code, for a module that keeps its own catalogue in one (CR-122, first used by the HR document types).
+/// No permission check: the caller has its own. An unknown list is an empty answer.
+/// </summary>
+public interface IOptionListReader
+{
+    Task<IReadOnlyList<OptionItemRecord>> ItemsAsync(string listCode, bool activeOnly, CancellationToken cancellationToken);
+}
 
 /// <summary>
 /// Option lists and their items (contract "Option list API", S1.15 Q7): codes are fixed once created, items are deactivated and
