@@ -68,6 +68,9 @@ public static class HrmSettingKeys
     /// <summary>How many employees a payroll calculation saves together.</summary>
     public const string HrmPayChunkSize = "hrm.pay.chunk_size";
 
+    /// <summary>How many batches of a payroll calculation may run at the same time.</summary>
+    public const string HrmPayMaxParallelChunks = "hrm.pay.max_parallel_chunks";
+
     /// <summary>The most, in percent of an employee's pay for a period, that loan installments may take; 0 means not set.</summary>
     public const string HrmLoanMaxRecoveryPercent = "hrm.loan.max_recovery_percent";
 

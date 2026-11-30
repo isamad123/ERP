@@ -8,6 +8,7 @@ using Erp.IntegrationTests.Tenancy;
 using Erp.Kernel.Infrastructure.ControlPlane;
 using Erp.Kernel.Infrastructure.ControlPlane.Provisioning;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Npgsql;
@@ -67,6 +68,8 @@ public sealed class AccessHarness
         {
             services.RemoveAll<IClock>();
             services.AddSingleton<IClock>(clock);
+            // S1.27c: the test server has no client address; a request names one in X-Test-Remote-Address (the key's allow list reads it).
+            services.AddTransient<IStartupFilter, TestRemoteAddressFilter>();
             // S1.30b (R-161): the proof files of requests are uploaded through the real attachment API: a folder of its own for the files and a scanner that says clean.
             services.RemoveAll<Erp.Kernel.Infrastructure.Documents.IFileStore>();
             services.AddSingleton<Erp.Kernel.Infrastructure.Documents.IFileStore>(new Erp.Kernel.Infrastructure.Documents.LocalFolderFileStore(filesRoot));
@@ -285,4 +288,22 @@ public sealed class AccessHarness
         var row = await RowAsync("org.companies", Guid.Empty, new Dictionary<string, object?> { ["status"] = "active" }, ct);
         return (Guid)row["id"]!;
     }
+}
+
+/// <summary>Gives a test request the caller address named in <c>X-Test-Remote-Address</c> (the in-process test server has none), before anything reads it.</summary>
+public sealed class TestRemoteAddressFilter : IStartupFilter
+{
+    public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next) => app =>
+    {
+        app.Use((context, nextMiddleware) =>
+        {
+            if (context.Request.Headers.TryGetValue("X-Test-Remote-Address", out var value) && System.Net.IPAddress.TryParse(value.ToString(), out var address))
+            {
+                context.Connection.RemoteIpAddress = address;
+            }
+
+            return nextMiddleware(context);
+        });
+        next(app);
+    };
 }

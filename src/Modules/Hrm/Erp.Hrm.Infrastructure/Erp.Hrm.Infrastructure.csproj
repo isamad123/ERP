@@ -16,4 +16,8 @@
     <EmbeddedResource Include="Access/policy-types.json" LogicalName="Erp.Hrm.Infrastructure.Access.policy-types.json" />
     <EmbeddedResource Include="Access/pay-readiness.json" LogicalName="Erp.Hrm.Infrastructure.Access.pay-readiness.json" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- S1.35b review 2 (finding 3): the sweep test calls the calculation's finish (PayCalculator) directly, as a restarted lane would. -->
+    <InternalsVisibleTo Include="Erp.IntegrationTests" />
+  </ItemGroup>
 </Project>

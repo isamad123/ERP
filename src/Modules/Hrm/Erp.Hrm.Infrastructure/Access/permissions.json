@@ -366,7 +366,8 @@
       "code": "hrm.attendance_devices.push",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.attendance_devices.push",
-      "sensitive": false
+      "sensitive": false,
+      "apiClient": true
     },
     {
       "code": "hrm.device_user_maps.create",
@@ -576,6 +577,12 @@
       "code": "hrm.pay.results.read",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.pay.results.read",
+      "sensitive": true
+    },
+    {
+      "code": "hrm.pay.trace.read",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.pay.trace.read",
       "sensitive": true
     },
     {
