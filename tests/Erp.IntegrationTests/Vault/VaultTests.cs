@@ -429,8 +429,10 @@ public sealed class VaultTests(TenancyFixture fx) : IAsyncLifetime
         // A renewed paper with a new expiry date reminds again; the audience setting leaves HR out.
         await SetAsync("hrm.documents.expiry_audience", "company", r.Org.Company, new[] { "employee" });
         var hrBefore = await OutboxAsync("hrm.document.expiring_hr", entry);
+        // A handed-in paper is not handed in again (review M1); a renewal arrives with a new expiry date, here put on the entry directly.
         var version = (await EntryAsync(r.User, entry)).GetProperty("rowVersion").GetInt64();
-        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(r.User, $"{Documents}/{entry}/submit", new { rowVersion = version, expiryDate = ReportOrg.Iso(r.Org.Today.AddDays(5)) }, Ct)).Status);
+        Assert.Equal(HttpStatusCode.Conflict, (await _h.PostAsync(r.User, $"{Documents}/{entry}/submit", new { rowVersion = version, expiryDate = ReportOrg.Iso(r.Org.Today.AddDays(5)) }, Ct)).Status);
+        await _h.ExecAsync("update hrm.employee_documents set expiry_date = $1 where id = $2", Ct, r.Org.Today.AddDays(5), entry);
         await RunJobAsync(rig, worker, "hrm.document_expiry_reminders");
         Assert.Equal(3, await OutboxAsync("hrm.document.expiring", entry));
         Assert.True(hrBefore >= 1);

@@ -42,7 +42,7 @@ internal sealed class DocumentVaultService(
     private const int MostRows = 5000;
     private const int PageLimit = 200;
     private static readonly string[] CurrentStatuses = ["pre_joining", "active", "on_notice"];
-    private static readonly string[] HandInFrom = [VaultStatuses.Requested, VaultStatuses.Rejected, VaultStatuses.Submitted, VaultStatuses.Verified];
+    private static readonly string[] HandInFrom = [VaultStatuses.Requested, VaultStatuses.Rejected]; // a handed-in or verified paper is not handed in again (review M1)
 
     private DbContextScopeSource Source => access.Source;
 
