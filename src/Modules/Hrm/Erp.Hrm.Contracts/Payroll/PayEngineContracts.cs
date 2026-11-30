@@ -57,6 +57,19 @@ public interface IPayInputProvider
     Task ConsumedAsync(PayInputsConsumed consumed, CancellationToken cancellationToken);
 }
 
+/// <summary>
+/// The optional second part of an input provider that stores a result line id on its own rows in <see cref="IPayInputProvider.ConsumedAsync"/> (S1.41's loan
+/// installments; slice S1.35b, coordinator's requirement from R-182): before the engine removes result lines of an unlocked run (a recalculation replaces them, an
+/// employee becomes incomplete or leaves the run) it calls <see cref="ReleaseAsync"/> in the same transaction, so the provider clears the line ids that point at them
+/// and its rows are as before the calculation (the new lines are handed over again through <see cref="IPayInputProvider.ConsumedAsync"/>). The provider class
+/// implements both interfaces; the engine finds it among the registered providers.
+/// </summary>
+public interface IPayResultLineRelease
+{
+    /// <summary>The result lines about to be removed; clear every reference to them.</summary>
+    Task ReleaseAsync(IReadOnlyCollection<Guid> resultLineIds, CancellationToken cancellationToken);
+}
+
 /// <summary>The named quantities a provider gives (without the dollar sign), registered as a singleton next to the provider.</summary>
 public sealed record PayInputNameSet(string Provider, IReadOnlyList<string> Names);
 

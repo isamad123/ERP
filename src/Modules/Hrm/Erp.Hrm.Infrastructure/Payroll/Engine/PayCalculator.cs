@@ -138,6 +138,7 @@ internal sealed class PayCalculator(
         var resultIds = results.Values.Select(r => r.Id).ToList();
         if (resultIds.Count > 0)
         {
+            await ReleaseLinesAsync(resultIds, ct).ConfigureAwait(false);
             db.RemoveRange(await db.Set<PayResultLine>().Where(l => resultIds.Contains(l.ResultId)).ToListAsync(ct).ConfigureAwait(false));
             db.RemoveRange(await db.Set<PayTrace>().Where(t => resultIds.Contains(t.ResultId)).ToListAsync(ct).ConfigureAwait(false));
             await db.SaveChangesAsync(ct).ConfigureAwait(false);
@@ -424,6 +425,7 @@ internal sealed class PayCalculator(
         var ids = stale.Select(e => e.EmploymentId).ToList();
         var results = await db.Set<PayResult>().Where(r => r.PayRunId == runId && ids.Contains(r.EmploymentId)).ToListAsync(ct).ConfigureAwait(false);
         var resultIds = results.Select(r => r.Id).ToList();
+        await ReleaseLinesAsync(resultIds, ct).ConfigureAwait(false);
         db.RemoveRange(await db.Set<PayResultLine>().Where(l => resultIds.Contains(l.ResultId)).ToListAsync(ct).ConfigureAwait(false));
         db.RemoveRange(await db.Set<PayTrace>().Where(t => resultIds.Contains(t.ResultId)).ToListAsync(ct).ConfigureAwait(false));
         await db.SaveChangesAsync(ct).ConfigureAwait(false);
@@ -441,6 +443,27 @@ internal sealed class PayCalculator(
             row.RunStatus = "cancelled";
             row.ValidationFlags = ["not_eligible"];
             EmploymentApplier.Bump(row, now, user);
+        }
+
+        await db.SaveChangesAsync(ct).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Before result lines are removed, every provider that stores line ids on its own rows clears them (<see cref="IPayResultLineRelease"/>, S1.41's loan
+    /// installments, R-182), saved first, so the foreign keys never refuse the removal and no row keeps a line that is gone.
+    /// </summary>
+    private async Task ReleaseLinesAsync(List<Guid> resultIds, CancellationToken ct)
+    {
+        var releases = providers.OfType<IPayResultLineRelease>().ToList();
+        if (releases.Count == 0 || resultIds.Count == 0)
+        {
+            return;
+        }
+
+        var lineIds = await db.Set<PayResultLine>().AsNoTracking().Where(l => resultIds.Contains(l.ResultId)).Select(l => l.Id).ToListAsync(ct).ConfigureAwait(false);
+        foreach (var release in releases)
+        {
+            await release.ReleaseAsync(lineIds, ct).ConfigureAwait(false);
         }
 
         await db.SaveChangesAsync(ct).ConfigureAwait(false);

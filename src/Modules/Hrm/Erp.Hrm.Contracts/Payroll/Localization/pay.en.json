@@ -184,5 +184,7 @@
   "errors.hrm.pay.run.employment_not_in_run": "An employment is not in this run.",
   "errors.hrm.pay.trace.salary_class": "The calculation trace shows salary amounts: it needs access to salary data.",
   "errors.hrm.pay.job.parameters": "The payroll calculation was started without its run. Start it from the payroll run.",
-  "errors.hrm.pay.job.run_missing": "The payroll run of this calculation no longer exists."
+  "errors.hrm.pay.job.run_missing": "The payroll run of this calculation no longer exists.",
+  "errors.hrm.pay.job.not_requested": "This payroll calculation was not asked for from the payroll run, or another calculation was asked since. Start the calculation from the payroll run.",
+  "errors.hrm.pay.job.not_locked": "The period's attendance and leave are not locked, so the run is not calculated. Start the calculation from the payroll run."
 }
