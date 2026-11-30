@@ -39,6 +39,27 @@ public sealed partial class ChecklistItem : global::Erp.BuildingBlocks.Domain.En
     /// <summary>notes</summary>
     public string? Notes { get; set; }
 
+    /// <summary>seq: (S1.25a)</summary>
+    public int? Seq { get; set; }
+
+    /// <summary>title_i18n: the template item's title, copied when the checklist was made so a later template change does not touch it (S1.25a)</summary>
+    public global::System.Text.Json.JsonDocument? TitleI18n { get; set; }
+
+    /// <summary>owner_kind: (S1.25a)</summary>
+    public string? OwnerKind { get; set; }
+
+    /// <summary>owner_role_id: iam.roles: the role whose holders may claim the item while owner_user_id is empty (S1.25a, Q3)</summary>
+    public global::System.Guid? OwnerRoleId { get; set; }
+
+    /// <summary>claimed_at: (S1.25a)</summary>
+    public global::System.DateTimeOffset? ClaimedAt { get; set; }
+
+    /// <summary>reminder_stage: the last reminder sent: before:&lt;days&gt;, due or overdue (S1.25a)</summary>
+    public string? ReminderStage { get; set; }
+
+    /// <summary>reminded_on: (S1.25a)</summary>
+    public global::System.DateOnly? RemindedOn { get; set; }
+
     /// <summary>status</summary>
     public string Status { get; set; } = null!;
 

@@ -1,0 +1,22 @@
+using System.Data.Common;
+
+namespace Erp.Kernel.Contracts.Identity;
+
+/// <summary>
+/// What a module may ask about the customer's roles (slice S1.25a, ruling Q3; CR-081 S1.25a detail): the kernel owns <c>iam.roles</c> and <c>iam.user_roles</c> and modules may not
+/// read them (D-10), so the HR module asks here who holds a role. Ids and codes only; every answer is for a company and a moment. A role assignment for all companies counts for each company.
+/// </summary>
+public interface IRoleDirectory
+{
+    /// <summary>The code of an active role, or null when there is no such role (or it is switched off or deleted).</summary>
+    Task<string?> CodeOfActiveAsync(Guid roleId, DbTransaction? transaction, CancellationToken cancellationToken);
+
+    /// <summary>The ids of the active users holding the role in the company at the moment.</summary>
+    Task<IReadOnlyList<Guid>> HoldersAsync(Guid roleId, Guid companyId, DateTimeOffset at, DbTransaction? transaction, CancellationToken cancellationToken);
+
+    /// <summary>The active roles the user holds at the moment, each with the company it is for (null: every company).</summary>
+    Task<IReadOnlyList<RoleAssignment>> AssignmentsOfAsync(Guid userId, DateTimeOffset at, DbTransaction? transaction, CancellationToken cancellationToken);
+}
+
+/// <summary>One role a user holds, for one company or (<paramref name="CompanyId"/> null) for all of them.</summary>
+public sealed record RoleAssignment(Guid RoleId, Guid? CompanyId);

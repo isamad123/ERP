@@ -35,6 +35,16 @@
       "format": "uuid",
       "nullable": true
     },
+    "anchorDate": {
+      "type": "string",
+      "format": "date",
+      "nullable": true
+    },
+    "completedAt": {
+      "type": "string",
+      "format": "date-time",
+      "nullable": true
+    },
     "status": {
       "type": "string",
       "enum": [

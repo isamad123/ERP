@@ -543,104 +543,6 @@ export const changeRequests =
     update: (id: string, body: ChangeRequestWrite & { rowVersion: number }) => request<ChangeRequest>('PUT', `/api/hrm/change-requests/${id}`, { body }),
 };
 
-/** hrm.checklist_items: ChecklistItem. Field rules (S1.06) may leave a field out or mask it as text. */
-export interface ChecklistItem
-{
-    id: string;
-    checklistId: string;
-    templateItemId: string;
-    ownerUserId: string | null;
-    dueDate: string;
-    isClearance: boolean;
-    completedBy: string | null;
-    completedAt: string | null;
-    notes: string | null;
-    status: 'pending' | 'done' | 'not_applicable' | 'waived';
-    createdAt: string;
-    createdBy: string;
-    updatedAt: string;
-    updatedBy: string;
-    rowVersion: number;
-}
-
-export interface ChecklistItemWrite
-{
-    checklistId: string;
-    templateItemId: string;
-    ownerUserId?: string | null;
-    dueDate: string;
-    isClearance?: boolean;
-    completedBy?: string | null;
-    completedAt?: string | null;
-    notes?: string | null;
-    status: 'pending' | 'done' | 'not_applicable' | 'waived';
-}
-
-export interface ChecklistItemListQuery
-{
-    after?: string;
-    limit?: number;
-    checklistId?: string;
-    templateItemId?: string;
-    ownerUserId?: string;
-    status?: 'pending' | 'done' | 'not_applicable' | 'waived';
-    /** status; a leading minus sorts descending. */
-    sort?: 'status' | '-status';
-}
-
-export const checklistItems =
-{
-    list: (query: ChecklistItemListQuery = {}) => request<PagedResult<ChecklistItem>>('GET', '/api/hrm/checklist-items', { query }),
-    get: (id: string) => request<ChecklistItem>('GET', `/api/hrm/checklist-items/${id}`),
-    create: (body: ChecklistItemWrite) => request<ChecklistItem>('POST', '/api/hrm/checklist-items', { body }),
-    update: (id: string, body: ChecklistItemWrite & { rowVersion: number }) => request<ChecklistItem>('PUT', `/api/hrm/checklist-items/${id}`, { body }),
-};
-
-/** hrm.checklist_template_items: ChecklistTemplateItem. Field rules (S1.06) may leave a field out or mask it as text. */
-export interface ChecklistTemplateItem
-{
-    id: string;
-    templateId: string;
-    seq: number;
-    titleI18n: Record<string, string>;
-    ownerKind: 'hr' | 'it' | 'admin' | 'manager' | 'employee' | 'finance' | 'department';
-    ownerRoleId: string | null;
-    dueOffsetDays: number;
-    isClearance: boolean;
-    createdAt: string;
-    createdBy: string;
-    updatedAt: string;
-    updatedBy: string;
-    rowVersion: number;
-}
-
-export interface ChecklistTemplateItemWrite
-{
-    templateId: string;
-    seq: number;
-    titleI18n: Record<string, string>;
-    ownerKind: 'hr' | 'it' | 'admin' | 'manager' | 'employee' | 'finance' | 'department';
-    ownerRoleId?: string | null;
-    dueOffsetDays: number;
-    isClearance?: boolean;
-}
-
-export interface ChecklistTemplateItemListQuery
-{
-    after?: string;
-    limit?: number;
-    templateId?: string;
-    ownerRoleId?: string;
-}
-
-export const checklistTemplateItems =
-{
-    list: (query: ChecklistTemplateItemListQuery = {}) => request<PagedResult<ChecklistTemplateItem>>('GET', '/api/hrm/checklist-template-items', { query }),
-    get: (id: string) => request<ChecklistTemplateItem>('GET', `/api/hrm/checklist-template-items/${id}`),
-    create: (body: ChecklistTemplateItemWrite) => request<ChecklistTemplateItem>('POST', '/api/hrm/checklist-template-items', { body }),
-    update: (id: string, body: ChecklistTemplateItemWrite & { rowVersion: number }) => request<ChecklistTemplateItem>('PUT', `/api/hrm/checklist-template-items/${id}`, { body }),
-};
-
 /** hrm.checklist_templates: ChecklistTemplate. Field rules (S1.06) may leave a field out or mask it as text. */
 export interface ChecklistTemplate
 {
@@ -650,6 +552,7 @@ export interface ChecklistTemplate
     nameI18n: Record<string, string>;
     kind: 'onboarding' | 'offboarding';
     appliesRule: unknown;
+    seq: number | null;
     isActive: boolean;
     isDeleted: boolean;
     deletedAt: string | null;
@@ -659,16 +562,6 @@ export interface ChecklistTemplate
     updatedAt: string;
     updatedBy: string;
     rowVersion: number;
-}
-
-export interface ChecklistTemplateWrite
-{
-    companyId: string;
-    code: string;
-    nameI18n: Record<string, string>;
-    kind: 'onboarding' | 'offboarding';
-    appliesRule: unknown;
-    isActive?: boolean;
 }
 
 export interface ChecklistTemplateListQuery
@@ -686,9 +579,6 @@ export const checklistTemplates =
 {
     list: (query: ChecklistTemplateListQuery = {}) => request<PagedResult<ChecklistTemplate>>('GET', '/api/hrm/checklist-templates', { query }),
     get: (id: string) => request<ChecklistTemplate>('GET', `/api/hrm/checklist-templates/${id}`),
-    create: (body: ChecklistTemplateWrite) => request<ChecklistTemplate>('POST', '/api/hrm/checklist-templates', { body }),
-    update: (id: string, body: ChecklistTemplateWrite & { rowVersion: number }) => request<ChecklistTemplate>('PUT', `/api/hrm/checklist-templates/${id}`, { body }),
-    remove: (id: string, rowVersion: number) => request<void>('DELETE', `/api/hrm/checklist-templates/${id}`, { query: { rowVersion } }),
 };
 
 /** hrm.checklists: Checklist. Field rules (S1.06) may leave a field out or mask it as text. */
@@ -700,22 +590,14 @@ export interface Checklist
     templateId: string;
     kind: 'onboarding' | 'offboarding';
     separationId: string | null;
+    anchorDate: string | null;
+    completedAt: string | null;
     status: 'open' | 'completed' | 'cancelled';
     createdAt: string;
     createdBy: string;
     updatedAt: string;
     updatedBy: string;
     rowVersion: number;
-}
-
-export interface ChecklistWrite
-{
-    companyId: string;
-    employmentId: string;
-    templateId: string;
-    kind: 'onboarding' | 'offboarding';
-    separationId?: string | null;
-    status: 'open' | 'completed' | 'cancelled';
 }
 
 export interface ChecklistListQuery
@@ -733,8 +615,6 @@ export const checklists =
 {
     list: (query: ChecklistListQuery = {}) => request<PagedResult<Checklist>>('GET', '/api/hrm/checklists', { query }),
     get: (id: string) => request<Checklist>('GET', `/api/hrm/checklists/${id}`),
-    create: (body: ChecklistWrite) => request<Checklist>('POST', '/api/hrm/checklists', { body }),
-    update: (id: string, body: ChecklistWrite & { rowVersion: number }) => request<Checklist>('PUT', `/api/hrm/checklists/${id}`, { body }),
 };
 
 /** hrm.compensation_assignments: An employee's salary structure, effective-dated; a revision closes one row and opens another (PAY-06). Field rules (S1.06) may leave a field out or mask it as text. */

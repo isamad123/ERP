@@ -54,7 +54,8 @@ public sealed class HrmProbe(IsolationFixture fx, WebApplication app)
         Guid DocRead, Guid DocSubmit, Guid DocVerify, Guid DocReject, Guid DocRemove, string DocType, long DocTypeVersion,
         Guid FormDraftForm, long FormDraftFormVersion, Guid FormDraft, long FormDraftVersion, Guid FormActiveForm, long FormActiveFormVersion, Guid FormActive, Guid FormResponse, long FormResponseVersion,
         Guid LetterRead, Guid LetterSubmit, Guid LetterIssue, Guid LetterCancel, Guid LetterAck, string LetterType, long LetterTypeVersion, Guid LetterEvent,
-Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Participant, long ParticipantVersion, Guid Goal, long GoalVersion, Guid AgreedGoal, long AgreedGoalVersion, Guid LateEmployment, Guid PerfEmployment, Guid ExcludedParticipant, Guid AppraisalForm);
+Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Participant, long ParticipantVersion, Guid Goal, long GoalVersion, Guid AgreedGoal, long AgreedGoalVersion, Guid LateEmployment, Guid PerfEmployment, Guid ExcludedParticipant, Guid AppraisalForm,
+        Guid CkTemplate, long CkTemplateVersion, Guid CkRetire, Guid CkChecklist, Guid CkCancel, Guid CkClaim, Guid CkDone, Guid CkNa, Guid CkWaive, Guid CkEmployment);
 
     /// <summary>Where the probe hires (slice S1.20b): an org unit of a company and that company's branch.</summary>
     private sealed record Hire(Guid Company, Guid OrgUnit, Guid Branch);
@@ -67,7 +68,7 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
         var tokenB = fx.Tenancy.Token(fx.CodeB);
         var a = await MaterialAsync(fx.HostA, tokenA, ct);
         await MaterialAsync(fx.HostB, tokenB, ct); // B's own records, so B's calls have real rows of their own to hit
-        var markers = new[] { a.Person, a.Into, a.Identifier, a.Contact, a.Address, a.Relation, a.Qualification, a.Case, a.Employment, a.Unlinked, a.Former, a.Contract, a.To.Company, a.BankAccount, a.Registration, a.Position, a.Policy, a.DraftPolicy, a.Draft, a.PayGroup, a.Period, a.Punching, a.Location, a.Shift, a.Roster, a.PushDevice, a.PullDevice, a.Map, a.RemovalMap, a.Unmapped, a.LeaveType, a.LeaveEntry, a.LeaveDraft, a.LeaveApproved, a.YearEndRun, a.ToLeaveType, a.Mover, a.Component, a.Structure, a.Overtime, a.Penalty, a.LockedPeriod, a.LockRun, a.Adjustment, a.LockedEmployment, a.OneTime, a.PayRun, a.PayInput, a.LoanType, a.LoanEmployment, a.LoanApproved, a.LoanActive, a.Category, a.Claim, a.WaitingClaim, a.WaitingLine, a.Course, a.Session, a.Enrolment, a.LearningRecord, a.PlannedSession, a.HeldSession, a.HeldEnrolment, a.Cycle, a.DraftCycle, a.Participant, a.Goal, a.AgreedGoal, a.PerfEmployment, a.ExcludedParticipant, a.LateEmployment }.Select(g => g.ToString()).ToList(); // person numbers repeat across customers, so ids only
+        var markers = new[] { a.Person, a.Into, a.Identifier, a.Contact, a.Address, a.Relation, a.Qualification, a.Case, a.Employment, a.Unlinked, a.Former, a.Contract, a.To.Company, a.BankAccount, a.Registration, a.Position, a.Policy, a.DraftPolicy, a.Draft, a.PayGroup, a.Period, a.Punching, a.Location, a.Shift, a.Roster, a.PushDevice, a.PullDevice, a.Map, a.RemovalMap, a.Unmapped, a.LeaveType, a.LeaveEntry, a.LeaveDraft, a.LeaveApproved, a.YearEndRun, a.ToLeaveType, a.Mover, a.Component, a.Structure, a.Overtime, a.Penalty, a.LockedPeriod, a.LockRun, a.Adjustment, a.LockedEmployment, a.OneTime, a.PayRun, a.PayInput, a.LoanType, a.LoanEmployment, a.LoanApproved, a.LoanActive, a.Category, a.Claim, a.WaitingClaim, a.WaitingLine, a.Course, a.Session, a.Enrolment, a.LearningRecord, a.PlannedSession, a.HeldSession, a.HeldEnrolment, a.CkTemplate, a.CkChecklist, a.CkEmployment, a.Cycle, a.DraftCycle, a.Participant, a.Goal, a.AgreedGoal, a.PerfEmployment, a.ExcludedParticipant, a.LateEmployment }.Select(g => g.ToString()).ToList(); // person numbers repeat across customers, so ids only
         var method = new HttpMethod(endpoint.Method);
         var (path, body) = Target(endpoint, a);
         if (endpoint.Pattern == "/api/hrm/pay-runs/{id:guid}/cancel-calculation")
@@ -556,6 +557,21 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             "GET /api/hrm/letter-types" => ("/api/hrm/letter-types", null),
             "POST /api/hrm/letter-types" => ("/api/hrm/letter-types", Json(new { code = "probe" + Guid.NewGuid().ToString("N")[..10], label = new { en = "Probe type" } })),
             "PUT /api/hrm/letter-types/{code}" => ($"/api/hrm/letter-types/{m.LetterType}", Json(new { needsApproval = false, rowVersion = m.LetterTypeVersion })),
+            // S1.25a: checklist templates, the HR overview, an employment's checklists, starting and cancelling one, the task list and its four actions.
+            "GET /api/hrm/checklist-setup/templates" => ("/api/hrm/checklist-setup/templates", null),
+            "GET /api/hrm/checklist-setup/templates/{id:guid}" => ($"/api/hrm/checklist-setup/templates/{m.CkTemplate}", null),
+            "POST /api/hrm/checklist-setup/templates" => ("/api/hrm/checklist-setup/templates", Json(CkTemplateBody(m, "CK" + Guid.NewGuid().ToString("N")[..8], null))),
+            "PUT /api/hrm/checklist-setup/templates/{id:guid}" => ($"/api/hrm/checklist-setup/templates/{m.CkTemplate}", Json(CkTemplateBody(m, null, m.CkTemplateVersion))),
+            "DELETE /api/hrm/checklist-setup/templates/{id:guid}" => ($"/api/hrm/checklist-setup/templates/{m.CkRetire}", null),
+            "GET /api/hrm/onboarding/checklists" => ("/api/hrm/onboarding/checklists", null),
+            "GET /api/hrm/employments/{id:guid}/checklists" => ($"/api/hrm/employments/{m.CkEmployment}/checklists", null),
+            "POST /api/hrm/employments/{id:guid}/checklists" => ($"/api/hrm/employments/{m.Employment}/checklists", Json(new { templateId = m.CkTemplate })),
+            "POST /api/hrm/checklists/{id:guid}/cancel" => ($"/api/hrm/checklists/{m.CkCancel}/cancel", Json(new { })),
+            "GET /api/hrm/checklist-tasks" => ("/api/hrm/checklist-tasks", null),
+            "POST /api/hrm/checklist-tasks/{id:guid}/claim" => ($"/api/hrm/checklist-tasks/{m.CkClaim}/claim", Json(new { })),
+            "POST /api/hrm/checklist-tasks/{id:guid}/done" => ($"/api/hrm/checklist-tasks/{m.CkDone}/done", Json(new { })),
+            "POST /api/hrm/checklist-tasks/{id:guid}/not-applicable" => ($"/api/hrm/checklist-tasks/{m.CkNa}/not-applicable", Json(new { note = "Probe: does not apply" })),
+            "POST /api/hrm/checklist-tasks/{id:guid}/waive" => ($"/api/hrm/checklist-tasks/{m.CkWaive}/waive", Json(new { note = "Probe: waived by HR" })),
             "POST /api/hrm/loans/{id:guid}/receipts" => ($"/api/hrm/loans/{m.LoanActive}/receipts", Json(new { amount = 100m, date = "2025-01-03", reference = "PROBE-RCPT" })),
             "GET /api/hrm/loan-reports/outstanding" => ($"/api/hrm/loan-reports/outstanding?companyId={m.Org.Company}", null),
             "GET /api/hrm/loan-reports/reconciliation" => ($"/api/hrm/loan-reports/reconciliation?companyId={m.Org.Company}", null),
@@ -1311,6 +1327,50 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
         var letterTypeCode = "probe" + Guid.NewGuid().ToString("N")[..10];
         var letterType = (await PostAsync(host, token, "/api/hrm/letter-types", new { code = letterTypeCode, label = new { en = "Probe own letter type" }, needsApproval = false }, ct))
             .GetProperty("items").EnumerateArray().Single(t => t.GetProperty("code").GetString() == letterTypeCode);
+        // S1.25a: two templates (one to change, one to retire), the probe's own employment with a checklist and its tasks to claim, finish and mark not applicable,
+        // a task of another person's checklist for HR to waive and a checklist to cancel (offboarding ones are written directly: a separation makes them in S1.25b).
+        string TemplateBody(string name) => Json(new
+        {
+            companyId = org.Company, code = "CK" + Guid.NewGuid().ToString("N")[..8], kind = "onboarding", name = new { en = name }, appliesRule = new { conditions = Array.Empty<object>() },
+            items = new[] { new { title = new { en = "Sign the joining form" }, ownerKind = "employee", dueOffsetDays = 0, isClearance = false } },
+        });
+        var ckTemplate = await PostAsync(host, token, "/api/hrm/checklist-setup/templates", JsonSerializer.Deserialize<object>(TemplateBody("Probe checklist"))!, ct);
+        var ckRetire = await PostAsync(host, token, "/api/hrm/checklist-setup/templates", JsonSerializer.Deserialize<object>(TemplateBody("Probe checklist to retire"))!, ct);
+        var ckEmployment = punching.GetProperty("id").GetGuid(); // the employment linked to the probe's own user: its employee-owned tasks are the probe's
+        Guid ckChecklist = Guid.CreateVersion7(), ckCancel = Guid.CreateVersion7(), ckOther = Guid.CreateVersion7(), ckClaim = Guid.CreateVersion7(), ckDone = Guid.CreateVersion7(), ckNa = Guid.CreateVersion7(), ckWaive = Guid.CreateVersion7(), ckCancelItem = Guid.CreateVersion7();
+        await using (var c = await fx.OpenAdminAsync(code, ct))
+        {
+            async Task Exec(string sql, params object[] values)
+            {
+                await using var command = new NpgsqlCommand(sql, c);
+                foreach (var value in values)
+                {
+                    command.Parameters.Add(new NpgsqlParameter { Value = value });
+                }
+
+                await command.ExecuteNonQueryAsync(ct);
+            }
+
+            var by = BaselineSeed.SystemUserId;
+            var templateId = ckTemplate.GetProperty("id").GetGuid();
+            foreach (var (id, ckOwner, kind) in new[] { (ckChecklist, ckEmployment, "onboarding"), (ckOther, loanEmployment, "offboarding"), (ckCancel, loanEmployment, "offboarding") })
+            {
+                await Exec("""
+                    insert into hrm.checklists (id, company_id, employment_id, template_id, kind, status, anchor_date, created_at, created_by, updated_at, updated_by, row_version)
+                    values ($1, $2, $3, $4, $5, 'open', current_date, now(), $6, now(), $6, 1)
+                    """, id, org.Company, ckOwner, templateId, kind, by);
+            }
+
+            var templateItem = ckTemplate.GetProperty("items")[0].GetProperty("id").GetGuid();
+            foreach (var (id, checklist, owner, kind) in new (Guid, Guid, Guid?, string)[] { (ckClaim, ckChecklist, null, "employee"), (ckDone, ckChecklist, by, "employee"), (ckNa, ckChecklist, by, "employee"), (ckWaive, ckOther, null, "hr"), (ckCancelItem, ckCancel, null, "hr") })
+            {
+                await Exec("""
+                    insert into hrm.checklist_items (id, checklist_id, template_item_id, owner_user_id, owner_kind, title_i18n, seq, due_date, is_clearance, status, created_at, created_by, updated_at, updated_by, row_version)
+                    values ($1, $2, $3, $4, $5, '{"en":"Probe task"}'::jsonb, 10, current_date, false, 'pending', now(), $6, now(), $6, 1)
+                    """, id, checklist, templateItem, owner is { } o ? o : DBNull.Value, kind, by);
+            }
+        }
+
         var docTypeCode = "probe" + Guid.NewGuid().ToString("N")[..10];
         var docType = (await PostAsync(host, token, "/api/hrm/document-types", new { code = docTypeCode, labelEn = "Probe own type", category = "other", expires = false, fieldClass = "personal", hrOnly = false }, ct))
             .GetProperty("items").EnumerateArray().Single(t => t.GetProperty("code").GetString() == docTypeCode);
@@ -1396,7 +1456,8 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             formResponse.GetProperty("id").GetGuid(), formResponse.GetProperty("rowVersion").GetInt64(),
             letters[0], letters[1], letters[2], letters[3], letters[4], letterTypeCode, letterType.GetProperty("rowVersion").GetInt64(), letterEvent,
 cycleId, cycle.GetProperty("rowVersion").GetInt64(), draftCycleId, draftCycle.GetProperty("rowVersion").GetInt64(), participant.GetProperty("id").GetGuid(), participant.GetProperty("rowVersion").GetInt64(),
-            draftGoal.GetProperty("id").GetGuid(), draftGoal.GetProperty("rowVersion").GetInt64(), agreedGoal.GetProperty("id").GetGuid(), agreedGoal.GetProperty("rowVersion").GetInt64(), lateEmployment, perfEmployment, excludedParticipant, appraisalId);
+            draftGoal.GetProperty("id").GetGuid(), draftGoal.GetProperty("rowVersion").GetInt64(), agreedGoal.GetProperty("id").GetGuid(), agreedGoal.GetProperty("rowVersion").GetInt64(), lateEmployment, perfEmployment, excludedParticipant, appraisalId,
+ckTemplate.GetProperty("id").GetGuid(), ckTemplate.GetProperty("rowVersion").GetInt64(), ckRetire.GetProperty("id").GetGuid(), ckChecklist, ckCancel, ckClaim, ckDone, ckNa, ckWaive, ckEmployment);
     }
 
     private static object ClaimLine(Material m) =>
@@ -1502,6 +1563,13 @@ cycleId, cycle.GetProperty("rowVersion").GetInt64(), draftCycleId, draftCycle.Ge
         using var response = await client.SendAsync(request, ct);
         return new Reply(response.StatusCode, await response.Content.ReadAsStringAsync(ct));
     }
+
+    /// <summary>A valid template body (S1.25a): one item the employee does, due on the joining date. A code makes a new template; a row version changes the existing one.</summary>
+    private static object CkTemplateBody(Material m, string? code, long? rowVersion) => new
+    {
+        companyId = m.Org.Company, code, kind = "onboarding", name = new { en = "Probe checklist" }, appliesRule = new { conditions = Array.Empty<object>() }, rowVersion,
+        items = new[] { new { title = new { en = "Sign the joining form" }, ownerKind = "employee", dueOffsetDays = 0, isClearance = false } },
+    };
 
     private static string Json(object value) => JsonSerializer.Serialize(value, JsonSerializerOptions.Web);
 

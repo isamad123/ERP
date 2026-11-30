@@ -22,6 +22,12 @@ public interface IChecklistRepository : global::Erp.BuildingBlocks.Application.D
     global::System.Threading.Tasks.Task<global::System.Collections.Generic.IReadOnlyList<global::Erp.Hrm.Domain.Generated.Checklist>> ListAsync(ChecklistFilter filter, global::Erp.BuildingBlocks.Application.Data.PageRequest page, global::System.Threading.CancellationToken cancellationToken);
 
     global::System.Threading.Tasks.Task<global::System.Collections.Generic.IReadOnlyList<global::Erp.Hrm.Domain.Generated.Checklist>> ListByCompanyAsync(global::System.Guid companyId, global::Erp.BuildingBlocks.Application.Data.PageRequest page, global::System.Threading.CancellationToken cancellationToken);
+
+    /// <summary>Rows matching (employment_id); at most PageRequest.MaxLimit rows.</summary>
+    global::System.Threading.Tasks.Task<global::System.Collections.Generic.IReadOnlyList<global::Erp.Hrm.Domain.Generated.Checklist>> FindByEmploymentIdAsync(global::System.Guid employmentId, global::System.Threading.CancellationToken cancellationToken);
+
+    /// <summary>Rows matching (separation_id); at most PageRequest.MaxLimit rows.</summary>
+    global::System.Threading.Tasks.Task<global::System.Collections.Generic.IReadOnlyList<global::Erp.Hrm.Domain.Generated.Checklist>> FindBySeparationIdAsync(global::System.Guid? separationId, global::System.Threading.CancellationToken cancellationToken);
 }
 
 /// <summary>How data scopes locate rows of hrm.checklists and which fields its API shows (slice S1.06, CR-018).</summary>
@@ -44,6 +50,8 @@ public static class ChecklistAccess
         new("template_id", "TemplateId", null),
         new("kind", "Kind", null),
         new("separation_id", "SeparationId", null),
+        new("anchor_date", "AnchorDate", null),
+        new("completed_at", "CompletedAt", null),
         new("status", "Status", null),
         new("created_at", "CreatedAt", null),
         new("created_by", "CreatedBy", null),
