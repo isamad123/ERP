@@ -25,6 +25,9 @@ internal sealed class CourseSessionConfiguration : IEntityTypeConfiguration<glob
         builder.Property(e => e.LocationId).HasColumnName("location_id").HasColumnType("uuid");
         builder.Property(e => e.Trainer).HasColumnName("trainer").HasColumnType("text");
         builder.Property(e => e.Capacity).HasColumnName("capacity").HasColumnType("integer");
+        builder.Property(e => e.CancelReason).HasColumnName("cancel_reason").HasColumnType("text");
+        builder.Property(e => e.CancelledAt).HasColumnName("cancelled_at").HasColumnType("timestamptz");
+        builder.Property(e => e.CompletedAt).HasColumnName("completed_at").HasColumnType("timestamptz");
         builder.Property(e => e.Status).HasColumnName("status").HasColumnType("text").IsRequired();
         builder.Property(e => e.CreatedAt).HasColumnName("created_at").HasColumnType("timestamptz");
         builder.Property(e => e.CreatedBy).HasColumnName("created_by").HasColumnType("uuid");

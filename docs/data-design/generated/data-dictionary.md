@@ -1872,6 +1872,9 @@ Requirements: LND-02. Source: hrm-talent.yaml.
 | updated_at | timestamp with time zone | no |  |  |
 | updated_by | uuid | no |  |  |
 | row_version | bigint | no | 1 |  |
+| cancel_reason | text | yes |  | why a session was cancelled (S1.50a) |
+| cancelled_at | timestamp with time zone | yes |  |  |
+| completed_at | timestamp with time zone | yes |  | when the roster results were recorded (S1.50a) |
 
 Constraints:
 
@@ -1915,6 +1918,9 @@ Requirements: LND-01, LND-05. Source: hrm-talent.yaml.
 | updated_at | timestamp with time zone | no |  |  |
 | updated_by | uuid | no |  |  |
 | row_version | bigint | no | 1 |  |
+| url | text | yes |  | external or online link; completion is entered or uploaded, never hosted (S1.50a, Q1) |
+| prerequisite_codes | text[] | yes |  | codes of courses that must be completed (passed) first (S1.50a, LND-01) |
+| competencies | text[] | yes |  | codes of the option list hrm.competencies the course develops (S1.50a, Q2) |
 
 Constraints:
 
@@ -3029,11 +3035,20 @@ Completed learning per employee, including external training and certificates. R
 | updated_at | timestamp with time zone | no |  |  |
 | updated_by | uuid | no |  |  |
 | row_version | bigint | no | 1 |  |
+| source | text | yes |  | session roster, external entry by HR, or a correction (S1.50a) |
+| outcome | text | yes |  | S1.50a |
+| score | numeric(19,6) | yes |  | assessment score as entered; no assessment engine (S1.50a) |
+| attendance_pct | numeric(9,6) | yes |  |  |
+| feedback | jsonb | yes |  | the participant's feedback as entered (rating, comment) |
+| corrects_record_id | uuid | yes |  | fk hrm.learning_records; a correction is a new row that names the row it replaces (S1.50a, LND-03) |
 
 Constraints:
 
+- `ck_learning_records_outcome` CHECK ((outcome = ANY (ARRAY['attended'::text, 'passed'::text, 'failed'::text, 'completed'::text, 'no_show'::text])))
+- `ck_learning_records_source` CHECK ((source = ANY (ARRAY['session'::text, 'external'::text, 'correction'::text])))
 - `fk_learning_records_certificate_file_id` FOREIGN KEY (company_id, certificate_file_id) REFERENCES doc.files(company_id, id)
 - `fk_learning_records_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `fk_learning_records_corrects_record_id` FOREIGN KEY (company_id, corrects_record_id) REFERENCES hrm.learning_records(company_id, id)
 - `fk_learning_records_course_id` FOREIGN KEY (company_id, course_id) REFERENCES hrm.courses(company_id, id)
 - `fk_learning_records_employment_id` FOREIGN KEY (company_id, employment_id) REFERENCES hrm.employments(company_id, id)
 - `fk_learning_records_enrollment_id` FOREIGN KEY (company_id, enrollment_id) REFERENCES hrm.session_enrollments(company_id, id)
@@ -3043,11 +3058,16 @@ Constraints:
 Indexes:
 
 - `ix_learning_records_company_id_certificate_file_id` CREATE INDEX ix_learning_records_company_id_certificate_file_id ON hrm.learning_records USING btree (company_id, certificate_file_id)
+- `ix_learning_records_company_id_corrects_record_id` CREATE INDEX ix_learning_records_company_id_corrects_record_id ON hrm.learning_records USING btree (company_id, corrects_record_id)
 - `ix_learning_records_company_id_course_id` CREATE INDEX ix_learning_records_company_id_course_id ON hrm.learning_records USING btree (company_id, course_id)
 - `ix_learning_records_company_id_employment_id` CREATE INDEX ix_learning_records_company_id_employment_id ON hrm.learning_records USING btree (company_id, employment_id)
 - `ix_learning_records_company_id_enrollment_id` CREATE INDEX ix_learning_records_company_id_enrollment_id ON hrm.learning_records USING btree (company_id, enrollment_id)
 - `ix_learning_records_employment_id_completed_on` CREATE INDEX ix_learning_records_employment_id_completed_on ON hrm.learning_records USING btree (employment_id, completed_on)
 - `ix_learning_records_expires_on` CREATE INDEX ix_learning_records_expires_on ON hrm.learning_records USING btree (expires_on)
+
+Triggers:
+
+- `tg_learning_records_append_only` CREATE TRIGGER tg_learning_records_append_only BEFORE INSERT OR DELETE OR UPDATE ON hrm.learning_records FOR EACH ROW EXECUTE FUNCTION hrm.tg_learning_records_append_only()
 
 ### hrm.leave_ledger
 
@@ -5483,6 +5503,12 @@ Requirements: LND-02, LND-03. Source: hrm-talent.yaml.
 | updated_at | timestamp with time zone | no |  |  |
 | updated_by | uuid | no |  |  |
 | row_version | bigint | no | 1 |  |
+| cost_amount | numeric(19,4) | yes |  | the course's cost per participant when the request was made (S1.50a, Q3) |
+| currency_code | character(3) | yes |  |  |
+| over_budget | boolean | no | false | true when the cost went over the unit's training budget: the route adds the HR step (override approval, S1.50a, Q3) |
+| queued_at | timestamp with time zone | yes |  | when the approved request joined the waitlist: seats go to the earliest (S1.50a, LND-02) |
+| decided_at | timestamp with time zone | yes |  |  |
+| end_reason | text | yes |  | rejected, returned, withdrawn, session_cancelled or cancelled (S1.50a) |
 
 Constraints:
 
@@ -8227,6 +8253,7 @@ Constraints:
 - `hrm.tg_form_versions_rules` 
 - `hrm.tg_grades_value_checks` 
 - `hrm.tg_headcount_budgets_value_checks` 
+- `hrm.tg_learning_records_append_only` 
 - `hrm.tg_leave_ledger_lock` 
 - `hrm.tg_leave_ledger_reversal` 
 - `hrm.tg_leave_ledger_transfer` 

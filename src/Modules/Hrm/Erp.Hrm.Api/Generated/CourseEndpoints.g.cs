@@ -25,6 +25,9 @@ public sealed class CourseResponse
     public string? CurrencyCode { get; init; }
     public string? AwardsCertification { get; init; }
     public int? CertificationValidMonths { get; init; }
+    public string? Url { get; init; }
+    public string[]? PrerequisiteCodes { get; init; }
+    public string[]? Competencies { get; init; }
     public bool IsActive { get; init; }
     public bool IsDeleted { get; init; }
     public global::System.DateTimeOffset? DeletedAt { get; init; }
@@ -50,6 +53,9 @@ public sealed class CourseWriteRequest
     public string? CurrencyCode { get; init; }
     public string? AwardsCertification { get; init; }
     public int? CertificationValidMonths { get; init; }
+    public string? Url { get; init; }
+    public string[]? PrerequisiteCodes { get; init; }
+    public string[]? Competencies { get; init; }
     public bool? IsActive { get; init; }
 
     /// <summary>Required on update: the row_version the client read (optimistic concurrency).</summary>
@@ -178,6 +184,9 @@ internal static class CourseEndpoints
         CurrencyCode = row.CurrencyCode,
         AwardsCertification = row.AwardsCertification,
         CertificationValidMonths = row.CertificationValidMonths,
+        Url = row.Url,
+        PrerequisiteCodes = row.PrerequisiteCodes,
+        Competencies = row.Competencies,
         IsActive = row.IsActive,
         IsDeleted = row.IsDeleted,
         DeletedAt = row.DeletedAt,
@@ -310,6 +319,30 @@ internal static class CourseEndpoints
         else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.CertificationValidMonths, row.CertificationValidMonths, update))
         {
             denied.Add("certificationValidMonths");
+        }
+        if (access.CanEdit("url"))
+        {
+            row.Url = request.Url;
+        }
+        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.Url, row.Url, update))
+        {
+            denied.Add("url");
+        }
+        if (access.CanEdit("prerequisite_codes"))
+        {
+            row.PrerequisiteCodes = request.PrerequisiteCodes;
+        }
+        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.PrerequisiteCodes, row.PrerequisiteCodes, update))
+        {
+            denied.Add("prerequisiteCodes");
+        }
+        if (access.CanEdit("competencies"))
+        {
+            row.Competencies = request.Competencies;
+        }
+        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.Competencies, row.Competencies, update))
+        {
+            denied.Add("competencies");
         }
         if (access.CanEdit("is_active"))
         {

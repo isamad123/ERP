@@ -442,6 +442,72 @@
   }
  },
   {
+   "code": "hrm.training.enrolment_confirmed",
+   "source": "hrm.training.enrolment_confirmed",
+   "group": "system",
+   "mandatory": false,
+   "audited": true,
+   "link": "link",
+   "company": "company_id",
+   "fields": [
+    {"name": "course_name", "type": "text", "class": "general"},
+    {"name": "start_at", "type": "text", "class": "general"},
+    {"name": "venue", "type": "text", "class": "general"},
+    {"name": "reason", "type": "text", "class": "general"},
+    {"name": "employee_no", "type": "text", "class": "general"},
+    {"name": "company_id", "type": "company", "class": "general"}
+   ],
+   "audience": {"users": ["employee_user_id"]},
+   "texts": {
+    "en": {"title": "Your seat in {course_name} is confirmed", "body": "Your enrolment in {course_name} on {start_at} {venue} was approved and a seat is yours."},
+    "ur": {"title": "{course_name} میں آپ کی نشست کی تصدیق ہو گئی", "body": "{start_at} {venue} پر {course_name} میں آپ کا اندراج منظور ہو گیا اور نشست آپ کی ہے۔"}
+   }
+  },
+  {
+   "code": "hrm.training.waitlist_promoted",
+   "source": "hrm.training.waitlist_promoted",
+   "group": "system",
+   "mandatory": false,
+   "audited": true,
+   "link": "link",
+   "company": "company_id",
+   "fields": [
+    {"name": "course_name", "type": "text", "class": "general"},
+    {"name": "start_at", "type": "text", "class": "general"},
+    {"name": "venue", "type": "text", "class": "general"},
+    {"name": "reason", "type": "text", "class": "general"},
+    {"name": "employee_no", "type": "text", "class": "general"},
+    {"name": "company_id", "type": "company", "class": "general"}
+   ],
+   "audience": {"users": ["employee_user_id"]},
+   "texts": {
+    "en": {"title": "A seat came free in {course_name}", "body": "A seat came free in {course_name} on {start_at} {venue} and it is now yours."},
+    "ur": {"title": "{course_name} میں نشست خالی ہو گئی", "body": "{start_at} {venue} پر {course_name} میں نشست خالی ہو گئی اور اب آپ کی ہے۔"}
+   }
+  },
+  {
+   "code": "hrm.training.session_cancelled",
+   "source": "hrm.training.session_cancelled",
+   "group": "system",
+   "mandatory": false,
+   "audited": true,
+   "link": "link",
+   "company": "company_id",
+   "fields": [
+    {"name": "course_name", "type": "text", "class": "general"},
+    {"name": "start_at", "type": "text", "class": "general"},
+    {"name": "venue", "type": "text", "class": "general"},
+    {"name": "reason", "type": "text", "class": "general"},
+    {"name": "employee_no", "type": "text", "class": "general"},
+    {"name": "company_id", "type": "company", "class": "general"}
+   ],
+   "audience": {"users": ["employee_user_id"]},
+   "texts": {
+    "en": {"title": "The session of {course_name} was cancelled", "body": "The session of {course_name} planned for {start_at} was cancelled. {reason}"},
+    "ur": {"title": "{course_name} کا سیشن منسوخ ہو گیا", "body": "{start_at} کو طے شدہ {course_name} کا سیشن منسوخ کر دیا گیا۔ {reason}"}
+   }
+  },
+  {
    "code": "hrm.pay_run.validated",
    "source": "hrm.pay_run.validated",
    "group": "system",

@@ -261,18 +261,6 @@
       "sensitive": false
     },
     {
-      "code": "hrm.course_sessions.create",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.course_sessions.create",
-      "sensitive": false
-    },
-    {
-      "code": "hrm.course_sessions.update",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.course_sessions.update",
-      "sensitive": false
-    },
-    {
       "code": "hrm.courses.read",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.courses.read",
@@ -600,18 +588,6 @@
       "code": "hrm.learning_records.read",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.learning_records.read",
-      "sensitive": false
-    },
-    {
-      "code": "hrm.learning_records.create",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.learning_records.create",
-      "sensitive": false
-    },
-    {
-      "code": "hrm.learning_records.update",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.learning_records.update",
       "sensitive": false
     },
     {
@@ -1182,19 +1158,7 @@
       "code": "hrm.session_enrollments.read",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.session_enrollments.read",
-      "sensitive": false
-    },
-    {
-      "code": "hrm.session_enrollments.create",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.session_enrollments.create",
-      "sensitive": false
-    },
-    {
-      "code": "hrm.session_enrollments.update",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.session_enrollments.update",
-      "sensitive": false
+      "sensitive": true
     },
     {
       "code": "hrm.shifts.read",
