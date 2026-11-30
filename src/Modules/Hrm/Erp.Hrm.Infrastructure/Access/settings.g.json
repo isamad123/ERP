@@ -1094,6 +1094,186 @@
       }
     },
     {
+      "key": "hrm.documents.max_mb",
+      "module": "hrm",
+      "type": "int",
+      "default": 10,
+      "validation": {
+        "min": 1,
+        "max": 50
+      },
+      "layers": [
+        "tenant"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "hr.documents",
+      "unit": "MB",
+      "name": {
+        "en": "Largest vault file",
+        "ur": "ذخیرے کی سب سے بڑی فائل"
+      },
+      "description": {
+        "en": "Most megabytes one file of an employee's document may have",
+        "ur": "ملازم کی دستاویز کی ایک فائل کے زیادہ سے زیادہ میگا بائٹس"
+      },
+      "help": {
+        "en": "A larger file is refused when it is handed in. The file store's own limit (Documents) still applies.",
+        "ur": "اس سے بڑی فائل جمع کراتے وقت مسترد ہو جاتی ہے۔ فائل اسٹور کی اپنی حد (دستاویزات) بھی لاگو رہتی ہے۔"
+      }
+    },
+    {
+      "key": "hrm.documents.allowed_types",
+      "module": "hrm",
+      "type": "list",
+      "default": [
+        "pdf",
+        "jpeg",
+        "png"
+      ],
+      "validation": {
+        "choices": [
+          "pdf",
+          "jpeg",
+          "png"
+        ],
+        "max_items": 3
+      },
+      "layers": [
+        "tenant"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "hr.documents",
+      "unit": null,
+      "name": {
+        "en": "Allowed vault file types",
+        "ur": "ذخیرے کی اجازت یافتہ فائل اقسام"
+      },
+      "description": {
+        "en": "The kinds of file an employee's document may be",
+        "ur": "ملازم کی دستاویز کی فائل کی وہ اقسام جو جائز ہیں"
+      },
+      "help": {
+        "en": "The kind is checked from the content of the file, not from its name.",
+        "ur": "قسم فائل کے مواد سے جانچی جاتی ہے، اس کے نام سے نہیں۔"
+      }
+    },
+    {
+      "key": "hrm.documents.reminder_days",
+      "module": "hrm",
+      "type": "list",
+      "default": [
+        "60",
+        "30",
+        "7"
+      ],
+      "validation": {
+        "max_items": 6
+      },
+      "layers": [
+        "tenant"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "hr.documents",
+      "unit": null,
+      "name": {
+        "en": "Document expiry reminders (days before)",
+        "ur": "دستاویز کی میعاد کی یاد دہانیاں (دن پہلے)"
+      },
+      "description": {
+        "en": "How many days before a paper or an identity document expires reminders go out, unless its document type names its own days",
+        "ur": "کاغذ یا شناختی دستاویز کی میعاد ختم ہونے سے کتنے دن پہلے یاد دہانی جائے، جب تک اس کی قسم اپنے دن نہ بتائے"
+      },
+      "help": {
+        "en": "For example 60, 30 and 7. Each reminder goes once for an expiry date; a renewed paper with a new date reminds again.",
+        "ur": "مثلاً 60، 30 اور 7۔ ہر یاد دہانی ایک میعاد کی تاریخ پر ایک بار جاتی ہے؛ نئی تاریخ والا تجدید شدہ کاغذ دوبارہ یاد دلاتا ہے۔"
+      }
+    },
+    {
+      "key": "hrm.documents.expiry_audience",
+      "module": "hrm",
+      "type": "list",
+      "default": [
+        "employee",
+        "line_manager",
+        "hr"
+      ],
+      "validation": {
+        "choices": [
+          "employee",
+          "line_manager",
+          "hr"
+        ],
+        "max_items": 3
+      },
+      "layers": [
+        "tenant",
+        "company"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "hr.documents",
+      "unit": null,
+      "name": {
+        "en": "Who is told about expiring papers",
+        "ur": "میعاد ختم ہونے والے کاغذات کی اطلاع کسے"
+      },
+      "description": {
+        "en": "The people who get a reminder before a paper or an identity document expires",
+        "ur": "کاغذ یا شناختی دستاویز کی میعاد ختم ہونے سے پہلے یاد دہانی پانے والے افراد"
+      },
+      "help": {
+        "en": "The employee, the line manager and HR; leave out those who should not be reminded.",
+        "ur": "ملازم، لائن مینیجر اور ایچ آر؛ جنہیں یاد دہانی نہیں دینی ہو انہیں نکال دیں۔"
+      }
+    },
+    {
+      "key": "hrm.documents.overdue_repeat_days",
+      "module": "hrm",
+      "type": "int",
+      "default": 7,
+      "validation": {
+        "min": 1,
+        "max": 60
+      },
+      "layers": [
+        "tenant"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "hr.documents",
+      "unit": "days",
+      "name": {
+        "en": "Overdue request reminder interval (days)",
+        "ur": "تاخیر زدہ درخواست کی یاد دہانی کا وقفہ (دن)"
+      },
+      "description": {
+        "en": "How often the employee and HR are reminded about a document request past its due date",
+        "ur": "مقررہ تاریخ گزرنے والی دستاویزی درخواست پر ملازم اور ایچ آر کو کتنی بار یاد دلایا جائے"
+      },
+      "help": {
+        "en": "The first reminder goes the day after the due date, then every this many days until the paper is handed in or the request is removed.",
+        "ur": "پہلی یاد دہانی مقررہ تاریخ کے اگلے دن جاتی ہے، پھر ہر اتنے دن بعد جب تک کاغذ جمع نہ ہو یا درخواست ہٹا نہ دی جائے۔"
+      }
+    },
+    {
       "key": "hrm.exp.claim_window_days",
       "module": "hrm",
       "type": "int",
