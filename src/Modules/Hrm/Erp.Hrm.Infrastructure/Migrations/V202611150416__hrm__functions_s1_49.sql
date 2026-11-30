@@ -35,14 +35,10 @@ drop trigger if exists tg_goals_weight_sum on hrm.goals;
 create constraint trigger tg_goals_weight_sum after insert or update of weight, parent_goal_id, superseded_at, status, previous_goal_id on hrm.goals
     deferrable initially deferred for each row execute function hrm.tg_goals_weight_sum();
 
--- hrm.tg_goal_updates_append_only: A goal update is never changed or deleted, and none is added to a goal of a closed cycle.
-create or replace function hrm.tg_goal_updates_append_only() returns trigger
+-- hrm.tg_goal_updates_cycle_closed: No progress update is added to a goal of a closed cycle.
+create or replace function hrm.tg_goal_updates_cycle_closed() returns trigger
 language plpgsql as $fn$
 begin
-    if tg_op in ('UPDATE', 'DELETE') then
-        raise exception 'goal update %: a progress update is never changed or deleted', old.id
-            using errcode = '23514', constraint = 'ck_goal_updates_append_only';
-    end if;
     if exists (select 1 from hrm.goals g join hrm.review_cycles c on c.id = g.cycle_id where g.id = new.goal_id and c.status = 'closed') then
         raise exception 'goal update %: the cycle of the goal is closed', new.id
             using errcode = '23514', constraint = 'ck_review_cycle_closed';
@@ -50,9 +46,9 @@ begin
     return new;
 end
 $fn$;
-drop trigger if exists tg_goal_updates_append_only on hrm.goal_updates;
-create trigger tg_goal_updates_append_only before insert or update or delete on hrm.goal_updates
-    for each row execute function hrm.tg_goal_updates_append_only();
+drop trigger if exists tg_goal_updates_cycle_closed on hrm.goal_updates;
+create trigger tg_goal_updates_cycle_closed before insert on hrm.goal_updates
+    for each row execute function hrm.tg_goal_updates_cycle_closed();
 
 -- hrm.tg_review_cycle_closed: A closed cycle, its goals and its participants take no change; refused with constraint ck_review_cycle_closed.
 create or replace function hrm.tg_review_cycle_closed() returns trigger

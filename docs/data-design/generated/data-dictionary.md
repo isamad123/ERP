@@ -2807,7 +2807,8 @@ Indexes:
 
 Triggers:
 
-- `tg_goal_updates_append_only` CREATE TRIGGER tg_goal_updates_append_only BEFORE INSERT OR DELETE OR UPDATE ON hrm.goal_updates FOR EACH ROW EXECUTE FUNCTION hrm.tg_goal_updates_append_only()
+- `tg_goal_updates_append_only` CREATE TRIGGER tg_goal_updates_append_only BEFORE DELETE OR UPDATE ON hrm.goal_updates FOR EACH ROW EXECUTE FUNCTION hrm.tg_refuse_change()
+- `tg_goal_updates_cycle_closed` CREATE TRIGGER tg_goal_updates_cycle_closed BEFORE INSERT ON hrm.goal_updates FOR EACH ROW EXECUTE FUNCTION hrm.tg_goal_updates_cycle_closed()
 - `tg_goal_updates_no_truncate` CREATE TRIGGER tg_goal_updates_no_truncate BEFORE TRUNCATE ON hrm.goal_updates FOR EACH STATEMENT EXECUTE FUNCTION hrm.tg_refuse_change()
 
 ### hrm.goals
@@ -8295,7 +8296,7 @@ Constraints:
 - `hrm.tg_employment_events_fixed` 
 - `hrm.tg_form_responses_rules` 
 - `hrm.tg_form_versions_rules` 
-- `hrm.tg_goal_updates_append_only` 
+- `hrm.tg_goal_updates_cycle_closed` 
 - `hrm.tg_goals_parent_cycle` 
 - `hrm.tg_goals_weight_sum` 
 - `hrm.tg_grades_value_checks` 

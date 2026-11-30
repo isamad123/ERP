@@ -1311,18 +1311,20 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
         await OkAsync(host, token, $"/api/hrm/form-versions/{appraisalDraft.GetProperty("id").GetGuid()}/publish", new { }, ct);
         object cycleBody(string name) => new
         {
-            companyId = org.Company, name, cycleType = "annual", periodStart = "2026-01-01", periodEnd = "2026-12-31", formId = appraisalId, eligibilityRule = new { conditions = Array.Empty<object>() },
+            companyId = org.Company, name, cycleType = "annual", periodStart = "2026-01-01", periodEnd = "2026-12-31", formId = appraisalId, eligibilityRule = new { conditions = new[] { new { attribute = "employee_type", @operator = "equals", values = new[] { "nobody_has_this_type" } } } },
             phases = new { goal_setting = "2026-01-31", self_review = "2026-11-30", manager_review = "2026-12-10", calibration_input = "2026-12-15", sign_off = "2026-12-31" }, reviewTypes = new[] { "self", "manager" },
         };
         var perfEmployment = (await PostAsync(host, token, "/api/hrm/employments", HireBody(org, "Perf"), ct)).GetProperty("employment").GetProperty("id").GetGuid();
         var perfOther = (await PostAsync(host, token, "/api/hrm/employments", HireBody(org, "PerfTwo"), ct)).GetProperty("employment").GetProperty("id").GetGuid();
         var cycle = await PostAsync(host, token, "/api/hrm/performance/cycles", cycleBody("Probe open cycle"), ct);
         var cycleId = cycle.GetProperty("id").GetGuid();
-        await PostAsync(host, token, $"/api/hrm/performance/cycles/{cycleId}/participants/generate", new { }, ct);
+        // The rule matches nobody (the shared customer holds hundreds of employments by now): the two people are added by name.
+        await PostAsync(host, token, $"/api/hrm/performance/cycles/{cycleId}/participants", new { employmentId = perfEmployment, reason = "Probe" }, ct);
+        await PostAsync(host, token, $"/api/hrm/performance/cycles/{cycleId}/participants", new { employmentId = perfOther, reason = "Probe" }, ct);
         await OkAsync(host, token, $"/api/hrm/performance/cycles/{cycleId}/open", new { }, ct);
         var draftCycle = await PostAsync(host, token, "/api/hrm/performance/cycles", cycleBody("Probe draft cycle"), ct);
         var draftCycleId = draftCycle.GetProperty("id").GetGuid();
-        await PostAsync(host, token, $"/api/hrm/performance/cycles/{draftCycleId}/participants/generate", new { }, ct);
+        await PostAsync(host, token, $"/api/hrm/performance/cycles/{draftCycleId}/participants", new { employmentId = perfEmployment, reason = "Probe" }, ct);
         var participants = (await GetAsync(host, token, $"/api/hrm/performance/cycles/{cycleId}/participants", ct)).GetProperty("items");
         var participant = participants.EnumerateArray().First(p => p.GetProperty("employmentId").GetGuid() == perfEmployment);
         var excludedParticipant = participants.EnumerateArray().First(p => p.GetProperty("employmentId").GetGuid() == perfOther).GetProperty("id").GetGuid();

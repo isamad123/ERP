@@ -96,11 +96,8 @@ internal sealed partial class PerformanceService(
         "ck_goals_weight_sum" => PeopleResult.Conflict(PerformanceRules.WeightsMismatch),
         "ck_goals_parent_cycle" => PeopleResult.Conflict(PerformanceRules.ParentNotUsable),
         "ck_review_cycle_closed" => PeopleResult.Conflict(PerformanceRules.CycleClosed),
-        "ck_goal_updates_append_only" => PeopleResult.Conflict(GoalUpdateAppendOnly),
         _ => PersonService.Refusal(pg),
     };
-
-    internal const string GoalUpdateAppendOnly = "errors.hrm.performance.update_append_only";
 
     private static string? Trimmed(string? text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();
 

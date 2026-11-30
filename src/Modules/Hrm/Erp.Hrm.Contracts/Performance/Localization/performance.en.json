@@ -48,6 +48,5 @@
   "errors.hrm.performance.progress_needed": "Give the actual figure, or the progress in percent for a goal without a number.",
   "errors.hrm.performance.file_unknown": "The evidence file was not found for this goal.",
   "errors.hrm.performance.goal_closed_cycle": "The cycle is closed: its goals take no change.",
-  "errors.hrm.performance.company_goal_needs_hr": "Only HR makes goals for the whole company.",
-  "errors.hrm.performance.update_append_only": "A progress update is never changed or deleted. Add a new update."
+  "errors.hrm.performance.company_goal_needs_hr": "Only HR makes goals for the whole company."
 }

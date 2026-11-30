@@ -48,6 +48,5 @@
   "errors.hrm.performance.progress_needed": "حقیقی عدد دیں، یا بغیر عدد والے ہدف کے لیے فیصد میں پیش رفت دیں۔",
   "errors.hrm.performance.file_unknown": "ثبوت کی فائل اس ہدف کے لیے نہیں ملی۔",
   "errors.hrm.performance.goal_closed_cycle": "دور بند ہے: اس کے اہداف میں تبدیلی نہیں ہو سکتی۔",
-  "errors.hrm.performance.company_goal_needs_hr": "پوری کمپنی کے اہداف صرف ایچ آر بناتا ہے۔",
-  "errors.hrm.performance.update_append_only": "پیش رفت کا اندراج کبھی تبدیل یا حذف نہیں ہوتا۔ نیا اندراج کریں۔"
+  "errors.hrm.performance.company_goal_needs_hr": "پوری کمپنی کے اہداف صرف ایچ آر بناتا ہے۔"
 }

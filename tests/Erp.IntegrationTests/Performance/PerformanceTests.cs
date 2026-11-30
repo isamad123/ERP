@@ -661,9 +661,9 @@ public sealed class PerformanceTests(TenancyFixture fx) : IAsyncLifetime
         // The history is append-only in the database: no change, no delete, for any login.
         var id = await _h.ScalarAsync<Guid>("select id from hrm.goal_updates where goal_id = $1 order by created_at, id limit 1", Ct, goal);
         var changed = await Assert.ThrowsAsync<PostgresException>(() => _h.ExecAsync("update hrm.goal_updates set progress_pct = 0.9 where id = $1", Ct, id));
-        Assert.Equal("ck_goal_updates_append_only", changed.ConstraintName);
+        Assert.Contains("append-only", changed.MessageText, StringComparison.OrdinalIgnoreCase);
         var deleted = await Assert.ThrowsAsync<PostgresException>(() => _h.ExecAsync("delete from hrm.goal_updates where id = $1", Ct, id));
-        Assert.Equal("ck_goal_updates_append_only", deleted.ConstraintName);
+        Assert.Contains("append-only", deleted.MessageText, StringComparison.OrdinalIgnoreCase);
         Assert.Equal(3, await _h.ScalarAsync<long>("select count(*) from hrm.goal_updates where goal_id = $1", Ct, goal));
 
         // Lower is better, from a starting figure.

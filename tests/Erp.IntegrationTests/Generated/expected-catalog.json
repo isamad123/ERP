@@ -18420,7 +18420,7 @@
       "triggers": [
         "tg_goal_updates_append_only",
         "tg_goal_updates_no_truncate",
-        "tg_goal_updates_append_only"
+        "tg_goal_updates_cycle_closed"
       ],
       "append_only_updatable": [],
       "has_api": true,
