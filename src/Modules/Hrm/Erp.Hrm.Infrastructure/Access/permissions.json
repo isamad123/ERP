@@ -591,15 +591,6 @@
       "sensitive": true
     },
     {
-      "code": "hrm.expense_claims.create",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.expense_claims.create",
-      "sensitive": false
-    },
-    {
-      "code": "hrm.expense_claims.decide",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.expense_claims.decide",
       "code": "hrm.loan_types.create",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.loan_types.create",
@@ -645,6 +636,18 @@
       "code": "hrm.loan_reports.read",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.loan_reports.read",
+      "sensitive": true
+    },
+    {
+      "code": "hrm.expense_claims.create",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.expense_claims.create",
+      "sensitive": false
+    },
+    {
+      "code": "hrm.expense_claims.decide",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.expense_claims.decide",
       "sensitive": true
     }
   ]
