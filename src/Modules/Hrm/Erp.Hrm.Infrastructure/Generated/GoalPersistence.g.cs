@@ -29,6 +29,14 @@ internal sealed class GoalConfiguration : IEntityTypeConfiguration<global::Erp.H
         builder.Property(e => e.Target).HasColumnName("target").HasColumnType("jsonb").IsRequired();
         builder.Property(e => e.Actual).HasColumnName("actual").HasColumnType("jsonb");
         builder.Property(e => e.DueDate).HasColumnName("due_date").HasColumnType("date");
+        builder.Property(e => e.Perspective).HasColumnName("perspective").HasColumnType("text");
+        builder.Property(e => e.VersionNo).HasColumnName("version_no").HasColumnType("integer");
+        builder.Property(e => e.PreviousGoalId).HasColumnName("previous_goal_id").HasColumnType("uuid");
+        builder.Property(e => e.SupersededAt).HasColumnName("superseded_at").HasColumnType("timestamptz");
+        builder.Property(e => e.ProgressPct).HasColumnName("progress_pct").HasColumnType("numeric(9,6)");
+        builder.Property(e => e.ApprovedAt).HasColumnName("approved_at").HasColumnType("timestamptz");
+        builder.Property(e => e.WorkflowInstanceId).HasColumnName("workflow_instance_id").HasColumnType("uuid");
+        builder.Property(e => e.LineManagerEmploymentId).HasColumnName("line_manager_employment_id").HasColumnType("uuid");
         builder.Property(e => e.Status).HasColumnName("status").HasColumnType("text").IsRequired();
         builder.Property(e => e.CreatedAt).HasColumnName("created_at").HasColumnType("timestamptz");
         builder.Property(e => e.CreatedBy).HasColumnName("created_by").HasColumnType("uuid");
@@ -70,6 +78,18 @@ internal sealed class GoalRepository(
         if (filter.ParentGoalId is { } parentGoalIdFilter)
         {
             query = query.Where(e => e.ParentGoalId == parentGoalIdFilter);
+        }
+        if (filter.PreviousGoalId is { } previousGoalIdFilter)
+        {
+            query = query.Where(e => e.PreviousGoalId == previousGoalIdFilter);
+        }
+        if (filter.WorkflowInstanceId is { } workflowInstanceIdFilter)
+        {
+            query = query.Where(e => e.WorkflowInstanceId == workflowInstanceIdFilter);
+        }
+        if (filter.LineManagerEmploymentId is { } lineManagerEmploymentIdFilter)
+        {
+            query = query.Where(e => e.LineManagerEmploymentId == lineManagerEmploymentIdFilter);
         }
         if (filter.Status is { } statusFilter)
         {

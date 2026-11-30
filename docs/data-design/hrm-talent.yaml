@@ -63,8 +63,15 @@
     - [eligibility_rule, json, req]
     - [phases, json, req, "dates for goal setting, self review, manager review, sign-off"]
     - [review_types, "text[]", req, "self, manager, skip_level, peer, 360"]
+    - [opened_at, ts, opt, "when HR opened the cycle (S1.49a)"]
+    - [closed_at, ts, opt, "when HR closed the cycle: a closed cycle takes no change to its goals, progress or participants (S1.49a, PRF-01)"]
+    - [phase_reminders, json, opt, "phase codes already reminded, with the time: each deadline raises hrm.review.phase_due once (S1.49a)"]
   # S1.06 access keys: scope locators and field classes (CR-018), generated writes closed (CR-020, CR-021).
   scope: {company: company_id}
+  # S1.49a (CR-104 S1.49a detail a): the cycle service writes (draft, open, advance, close); generated writes closed. The phases are keyed goal_setting, self_review,
+  # manager_review, calibration_input and sign_off, each with a deadline date.
+  api_actions: [read]
+  added_in: {S1.49: [opened_at, closed_at, phase_reminders]}
   reqs: [PRF-01, PRF-04]
 
 - table: hrm.review_participants
@@ -78,9 +85,15 @@
     - [final_score, qty, opt]
     - [signed_off_at, ts, opt]
     - [acknowledged_at, ts, opt]
+    - [source, text, opt, "rule (found by the cycle's eligibility rule) or manual (added by HR), S1.49a"]
+    - [reason, text, opt, "why HR added or excluded the person (S1.49a, PRF-01)"]
   unique: [[cycle_id, employment_id]]
   # S1.06 access keys: scope locators and field classes (CR-018), generated writes closed (CR-020, CR-021).
   scope: {company: company_id, employment: employment_id}
+  # S1.49a (CR-104 S1.49a detail b): the cycle service writes; the final rating and score (S1.49b) are sensitive personal data (GHR-02): visible to the person after sign-off, the manager and HR.
+  field_class: {final_rating: personal, final_score: personal}
+  api_actions: [read]
+  added_in: {S1.49: [source, reason]}
   reqs: [PRF-01, PRF-09]
 
 - table: hrm.review_assignments
@@ -114,9 +127,21 @@
     - [target, json, req, "value, unit, direction"]
     - [actual, json, opt]
     - [due_date, date, opt]
+    - [perspective, text, opt, "balanced scorecard perspective as the customer names it, for framework scorecard (S1.49a)"]
+    - [version_no, int, opt, "1 for the first version of a goal; an edit after approval is the next version, which needs the manager's approval (S1.49a, Q6)"]
+    - [previous_goal_id, uuid, opt, "fk hrm.goals; the version this one replaces, set while the new version waits and kept after (S1.49a)"]
+    - [superseded_at, ts, opt, "when a newer approved version replaced this row; readers take superseded_at is null (S1.49a)"]
+    - [progress_pct, pct, opt, "the latest progress, computed in decimal by the service (S1.49a)"]
+    - [approved_at, ts, opt]
+    - [workflow_instance_id, uuid, opt, fk wf.workflow_instances]
+    - [line_manager_employment_id, uuid, opt, "fk hrm.employments; the owner's manager when the goal was submitted, who approves it (S1.49a)"]
   indexes: [[owner_employment_id, cycle_id], [parent_goal_id]]
   # S1.06 access keys: scope locators and field classes (CR-018), generated writes closed (CR-020, CR-021).
   scope: {company: company_id, org_unit: org_unit_id, employment: owner_employment_id}
+  # S1.49a (CR-104 S1.49a detail c): the goal service writes (create, cascade, submit, new version, cancel); generated writes closed. A goal tree has no cycle
+  # (rules.yaml hrm.tg_goals_parent_cycle); the weights of the live children of a parent add up to the parent's weight at commit (hrm.tg_goals_weight_sum).
+  api_actions: [read]
+  added_in: {S1.49: [perspective, version_no, previous_goal_id, superseded_at, progress_pct, approved_at, workflow_instance_id, line_manager_employment_id]}
   reqs: [PRF-02]
   notes: Cycle check trigger on parent_goal_id.
 
@@ -127,12 +152,16 @@
     - [progress_pct, pct, opt]
     - [actual, json, opt]
     - [comment, text, opt]
+    - [file_ids, "uuid[]", opt, "evidence files, owned through IAttachmentOwner type hrm.goals with the goal as owner id (S1.49a)"]
   indexes: [[goal_id, created_at]]
   # S1.06 access keys: scope locators and field classes (CR-018), generated writes closed (CR-020, CR-021).
   scope: {company: company_id}
   # S1.07 audit key (CR-026): the change log skips this table, for the reason given.
   audit: false
   audit_reason: "append-only: the row itself is the record and is never changed (S1.07 Q4)"
+  # S1.49a (CR-104 S1.49a detail d): an update is written by the goal service and never changed or deleted (rules.yaml hrm.tg_goal_updates_append_only).
+  api_actions: [read]
+  added_in: {S1.49: [file_ids]}
   reqs: [PRF-02]
 
 - table: hrm.courses

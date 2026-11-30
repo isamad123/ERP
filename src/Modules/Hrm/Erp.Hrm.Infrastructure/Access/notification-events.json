@@ -554,6 +554,27 @@
   {"code": "hrm.letter.approved", "source": "hrm.letter.approved", "group": "system", "mandatory": false, "audited": true, "link": "link", "company": "company_id", "fields": [{"name": "employee_no", "type": "text", "class": "general"}, {"name": "letter_type", "type": "text", "class": "general"}, {"name": "letter_no", "type": "text", "class": "general"}, {"name": "company_id", "type": "company", "class": "general"}], "audience": {"users": ["requested_by_user_id"]}, "texts": {"en": {"title": "A letter was approved", "body": "The {letter_type} for employee {employee_no} was approved. Open Letters and issue it."}, "ur": {"title": "خط منظور ہو گیا", "body": "ملازم {employee_no} کا {letter_type} منظور ہو گیا ہے۔ خطوط کھولیں اور جاری کریں۔"}}},
   {"code": "hrm.letter.issued", "source": "hrm.letter.issued", "group": "system", "mandatory": false, "audited": true, "link": "link", "company": "company_id", "fields": [{"name": "employee_no", "type": "text", "class": "general"}, {"name": "letter_type", "type": "text", "class": "general"}, {"name": "letter_no", "type": "text", "class": "general"}, {"name": "company_id", "type": "company", "class": "general"}], "audience": {"users": ["employee_user_id"]}, "texts": {"en": {"title": "A letter was issued to you", "body": "Your {letter_type} ({letter_no}) is ready. Sign in, open Letters to acknowledge and read it, and accept it."}, "ur": {"title": "آپ کے لیے خط جاری ہوا", "body": "آپ کا {letter_type} ({letter_no}) تیار ہے۔ سائن اِن کریں، خطوط کھول کر اسے پڑھیں اور قبول کریں۔"}}},
   {"code": "hrm.letter.cancelled", "source": "hrm.letter.cancelled", "group": "system", "mandatory": false, "audited": true, "link": "link", "company": "company_id", "fields": [{"name": "employee_no", "type": "text", "class": "general"}, {"name": "letter_type", "type": "text", "class": "general"}, {"name": "letter_no", "type": "text", "class": "general"}, {"name": "company_id", "type": "company", "class": "general"}], "audience": {"users": ["employee_user_id"]}, "texts": {"en": {"title": "A letter was cancelled", "body": "Your {letter_type} ({letter_no}) was cancelled and no longer stands. HR may issue a corrected letter."}, "ur": {"title": "خط منسوخ ہو گیا", "body": "آپ کا {letter_type} ({letter_no}) منسوخ کر دیا گیا ہے اور اب لاگو نہیں۔ ایچ آر درست شدہ خط جاری کر سکتا ہے۔"}}},
-  {"code": "hrm.letter.acknowledged", "source": "hrm.letter.acknowledged", "group": "system", "mandatory": false, "audited": true, "link": "link", "company": "company_id", "fields": [{"name": "employee_no", "type": "text", "class": "general"}, {"name": "letter_type", "type": "text", "class": "general"}, {"name": "letter_no", "type": "text", "class": "general"}, {"name": "company_id", "type": "company", "class": "general"}], "audience": {"users": ["requested_by_user_id"]}, "texts": {"en": {"title": "A letter was accepted", "body": "Employee {employee_no} accepted the {letter_type} ({letter_no})."}, "ur": {"title": "خط قبول کر لیا گیا", "body": "ملازم {employee_no} نے {letter_type} ({letter_no}) قبول کر لیا۔"}}}
+  {"code": "hrm.letter.acknowledged", "source": "hrm.letter.acknowledged", "group": "system", "mandatory": false, "audited": true, "link": "link", "company": "company_id", "fields": [{"name": "employee_no", "type": "text", "class": "general"}, {"name": "letter_type", "type": "text", "class": "general"}, {"name": "letter_no", "type": "text", "class": "general"}, {"name": "company_id", "type": "company", "class": "general"}], "audience": {"users": ["requested_by_user_id"]}, "texts": {"en": {"title": "A letter was accepted", "body": "Employee {employee_no} accepted the {letter_type} ({letter_no})."}, "ur": {"title": "خط قبول کر لیا گیا", "body": "ملازم {employee_no} نے {letter_type} ({letter_no}) قبول کر لیا۔"}}},
+  {
+   "code": "hrm.review.phase_due",
+   "source": "hrm.review.phase_due",
+   "group": "system",
+   "mandatory": false,
+   "audited": true,
+   "link": "link",
+   "company": "company_id",
+   "fields": [
+    {"name": "cycle_name", "type": "text", "class": "general"},
+    {"name": "phase", "type": "text", "class": "general"},
+    {"name": "deadline", "type": "text", "class": "general"},
+    {"name": "employee_no", "type": "text", "class": "general"},
+    {"name": "company_id", "type": "company", "class": "general"}
+   ],
+   "audience": {"users": ["recipient_user_id"]},
+   "texts": {
+    "en": {"title": "{cycle_name}: the deadline for {phase} has come", "body": "The deadline for {phase} in {cycle_name} was {deadline}. It concerns {employee_no}. Please complete it."},
+    "ur": {"title": "{cycle_name}: {phase} کی آخری تاریخ آ گئی", "body": "{cycle_name} میں {phase} کی آخری تاریخ {deadline} تھی۔ یہ {employee_no} سے متعلق ہے۔ براہِ کرم اسے مکمل کریں۔"}
+   }
+  }
  ]
 }

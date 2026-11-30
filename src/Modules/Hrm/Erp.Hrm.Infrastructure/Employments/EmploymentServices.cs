@@ -39,6 +39,7 @@ public static class EmploymentServices
         Letters.LetterServices.AddHrmLettersOutcome(services); // S1.24b letter approval end
         Expenses.ExpenseServices.AddHrmExpenses(services); // S1.42 expense claims: approval end, receipt files, payroll input, payment return
         Learning.LearningServices.AddHrmLearning(services); // S1.50a enrolment approval end and learning files
+        Performance.PerformanceServices.AddHrmPerformance(services); // S1.49a goal approval end and goal evidence files
         services.AddSingleton<ILimitCounter, ActiveEmployeeLimitCounter>();
         services.AddSingleton<IActiveEmployeeCounter, ActiveEmployeeCounter>();
         services.AddSingleton(new JobManifestSource(JobManifest));
@@ -60,6 +61,7 @@ public static class EmploymentServices
         Leave.LeaveServices.AddHrmLeaveApi(services); // S1.32a leave types, ledger, balances and recompute
         Expenses.ExpenseServices.AddHrmExpensesApi(services); // S1.42 expense claim service
         Learning.LearningServices.AddHrmLearningApi(services); // S1.50a learning service
+        Performance.PerformanceServices.AddHrmPerformanceApi(services); // S1.49a performance service
         return services;
     }
 

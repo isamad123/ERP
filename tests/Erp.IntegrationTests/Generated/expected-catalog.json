@@ -18373,6 +18373,16 @@
           "generated": false,
           "sensitive": false,
           "enum_values": []
+        },
+        {
+          "name": "file_ids",
+          "kind": "UuidArray",
+          "type": "uuid[]",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
         }
       ],
       "uniques": [],
@@ -18409,7 +18419,8 @@
       ],
       "triggers": [
         "tg_goal_updates_append_only",
-        "tg_goal_updates_no_truncate"
+        "tg_goal_updates_no_truncate",
+        "tg_goal_updates_append_only"
       ],
       "append_only_updatable": [],
       "has_api": true,
@@ -18633,6 +18644,86 @@
           "generated": false,
           "sensitive": false,
           "enum_values": []
+        },
+        {
+          "name": "perspective",
+          "kind": "Text",
+          "type": "text",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "version_no",
+          "kind": "Int4",
+          "type": "integer",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "previous_goal_id",
+          "kind": "Uuid",
+          "type": "uuid",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "superseded_at",
+          "kind": "Timestamp",
+          "type": "timestamp with time zone",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "progress_pct",
+          "kind": "Pct",
+          "type": "numeric(9,6)",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "approved_at",
+          "kind": "Timestamp",
+          "type": "timestamp with time zone",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "workflow_instance_id",
+          "kind": "Uuid",
+          "type": "uuid",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "line_manager_employment_id",
+          "kind": "Uuid",
+          "type": "uuid",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
         }
       ],
       "uniques": [
@@ -18701,6 +18792,42 @@
             "company_id",
             "id"
           ]
+        },
+        {
+          "name": "fk_goals_previous_goal_id",
+          "columns": [
+            "company_id",
+            "previous_goal_id"
+          ],
+          "target": "hrm.goals",
+          "target_columns": [
+            "company_id",
+            "id"
+          ]
+        },
+        {
+          "name": "fk_goals_workflow_instance_id",
+          "columns": [
+            "company_id",
+            "workflow_instance_id"
+          ],
+          "target": "wf.workflow_instances",
+          "target_columns": [
+            "company_id",
+            "id"
+          ]
+        },
+        {
+          "name": "fk_goals_line_manager_employment_id",
+          "columns": [
+            "company_id",
+            "line_manager_employment_id"
+          ],
+          "target": "hrm.employments",
+          "target_columns": [
+            "company_id",
+            "id"
+          ]
         }
       ],
       "indexes": [
@@ -18709,9 +18836,16 @@
         "ix_goals_company_id_cycle_id",
         "ix_goals_company_id_owner_employment_id",
         "ix_goals_company_id_org_unit_id",
-        "ix_goals_company_id_parent_goal_id"
+        "ix_goals_company_id_parent_goal_id",
+        "ix_goals_company_id_previous_goal_id",
+        "ix_goals_company_id_workflow_instance_id",
+        "ix_goals_company_id_line_manager_employment_id"
       ],
-      "triggers": [],
+      "triggers": [
+        "tg_goals_parent_cycle",
+        "tg_goals_weight_sum",
+        "tg_goals_cycle_closed"
+      ],
       "append_only_updatable": [],
       "has_api": true,
       "full_name": "hrm.goals"
@@ -31840,6 +31974,36 @@
           "generated": false,
           "sensitive": false,
           "enum_values": []
+        },
+        {
+          "name": "opened_at",
+          "kind": "Timestamp",
+          "type": "timestamp with time zone",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "closed_at",
+          "kind": "Timestamp",
+          "type": "timestamp with time zone",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "phase_reminders",
+          "kind": "Json",
+          "type": "jsonb",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
         }
       ],
       "uniques": [
@@ -31877,7 +32041,9 @@
       "indexes": [
         "ix_review_cycles_company_id_form_id"
       ],
-      "triggers": [],
+      "triggers": [
+        "tg_review_cycles_closed"
+      ],
       "append_only_updatable": [],
       "has_api": true,
       "full_name": "hrm.review_cycles"
@@ -32056,6 +32222,26 @@
           "generated": false,
           "sensitive": false,
           "enum_values": []
+        },
+        {
+          "name": "source",
+          "kind": "Text",
+          "type": "text",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "reason",
+          "kind": "Text",
+          "type": "text",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
         }
       ],
       "uniques": [
@@ -32119,7 +32305,9 @@
         "ix_review_participants_company_id_employment_id",
         "ix_review_participants_company_id_manager_employment_id"
       ],
-      "triggers": [],
+      "triggers": [
+        "tg_review_participants_cycle_closed"
+      ],
       "append_only_updatable": [],
       "has_api": true,
       "full_name": "hrm.review_participants"
@@ -48985,13 +49173,6 @@
       "table": "hrm.final_settlements",
       "owner": "S1.43",
       "rule": "Header and lines locked by trigger from approved onward; correction by cancel and reissue (FR-XM-05)."
-    },
-    {
-      "schema": "hrm",
-      "function": "todo_goals_parent_cycle",
-      "table": "hrm.goals",
-      "owner": "S1.49",
-      "rule": "Cycle check trigger on parent_goal_id."
     },
     {
       "schema": "hrm",
