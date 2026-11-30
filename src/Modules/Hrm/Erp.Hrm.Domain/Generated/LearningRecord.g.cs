@@ -45,6 +45,24 @@ public sealed partial class LearningRecord : global::Erp.BuildingBlocks.Domain.E
     /// <summary>expires_on</summary>
     public global::System.DateOnly? ExpiresOn { get; set; }
 
+    /// <summary>source: session roster, external entry by HR, or a correction (S1.50a)</summary>
+    public string? Source { get; set; }
+
+    /// <summary>outcome: S1.50a</summary>
+    public string? Outcome { get; set; }
+
+    /// <summary>score: assessment score as entered; no assessment engine (S1.50a)</summary>
+    public decimal? Score { get; set; }
+
+    /// <summary>attendance_pct</summary>
+    public decimal? AttendancePct { get; set; }
+
+    /// <summary>feedback: the participant's feedback as entered (rating, comment)</summary>
+    public global::System.Text.Json.JsonDocument? Feedback { get; set; }
+
+    /// <summary>corrects_record_id: fk hrm.learning_records; a correction is a new row that names the row it replaces (S1.50a, LND-03)</summary>
+    public global::System.Guid? CorrectsRecordId { get; set; }
+
     /// <summary>created_at</summary>
     public global::System.DateTimeOffset CreatedAt { get; set; }
 

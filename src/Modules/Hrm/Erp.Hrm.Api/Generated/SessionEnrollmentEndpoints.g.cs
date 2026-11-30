@@ -22,29 +22,18 @@ public sealed class SessionEnrollmentResponse
     public decimal? AssessmentScore { get; init; }
     public global::System.Text.Json.JsonElement? Feedback { get; init; }
     public global::System.Guid? WorkflowInstanceId { get; init; }
+    public decimal? CostAmount { get; init; }
+    public string? CurrencyCode { get; init; }
+    public bool OverBudget { get; init; }
+    public global::System.DateTimeOffset? QueuedAt { get; init; }
+    public global::System.DateTimeOffset? DecidedAt { get; init; }
+    public string? EndReason { get; init; }
     public string Status { get; init; } = null!;
     public global::System.DateTimeOffset CreatedAt { get; init; }
     public global::System.Guid CreatedBy { get; init; }
     public global::System.DateTimeOffset UpdatedAt { get; init; }
     public global::System.Guid UpdatedBy { get; init; }
     public long RowVersion { get; init; }
-}
-
-/// <summary>Body of create and update calls for hrm.session_enrollments. Server-owned columns (id, audit, row version, generated) are not accepted.</summary>
-public sealed class SessionEnrollmentWriteRequest
-{
-    public global::System.Guid? CompanyId { get; init; }
-    public global::System.Guid? SessionId { get; init; }
-    public global::System.Guid? EmploymentId { get; init; }
-    public global::System.Guid? NominatedBy { get; init; }
-    public decimal? AttendancePct { get; init; }
-    public decimal? AssessmentScore { get; init; }
-    public global::System.Text.Json.JsonElement? Feedback { get; init; }
-    public global::System.Guid? WorkflowInstanceId { get; init; }
-    public string? Status { get; init; }
-
-    /// <summary>Required on update: the row_version the client read (optimistic concurrency).</summary>
-    public long? RowVersion { get; init; }
 }
 
 /// <summary>Query string of the list endpoint for hrm.session_enrollments.</summary>
@@ -65,7 +54,7 @@ public sealed class SessionEnrollmentListQuery
     public string? Status { get; init; }
 }
 
-/// <summary>Generated endpoints of hrm.session_enrollments: read, create, update. Answers pass through field security (S1.06).</summary>
+/// <summary>Generated endpoints of hrm.session_enrollments: read. Answers pass through field security (S1.06).</summary>
 internal static class SessionEnrollmentEndpoints
 {
     private const string Resource = "hrm.session_enrollments";
@@ -75,8 +64,6 @@ internal static class SessionEnrollmentEndpoints
         var group = app.MapGroup("/api/hrm/session-enrollments").WithTags(Resource);
         group.MapGet("/", ListAsync).WithName("hrm.session_enrollments.list").WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.GeneratedEndpointMetadata(Resource, "read", "hrm.session_enrollments.read"), new global::Erp.BuildingBlocks.Contracts.Api.EntitlementMetadata("hrm.learning", "hrm"));
         group.MapGet("/{id:guid}", GetAsync).WithName("hrm.session_enrollments.get").WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.GeneratedEndpointMetadata(Resource, "read", "hrm.session_enrollments.read"), new global::Erp.BuildingBlocks.Contracts.Api.EntitlementMetadata("hrm.learning", "hrm"));
-        group.MapPost("/", CreateAsync).WithName("hrm.session_enrollments.create").WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.GeneratedEndpointMetadata(Resource, "create", "hrm.session_enrollments.create"), new global::Erp.BuildingBlocks.Contracts.Api.EntitlementMetadata("hrm.learning", "hrm"));
-        group.MapPut("/{id:guid}", UpdateAsync).WithName("hrm.session_enrollments.update").WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.GeneratedEndpointMetadata(Resource, "update", "hrm.session_enrollments.update"), new global::Erp.BuildingBlocks.Contracts.Api.EntitlementMetadata("hrm.learning", "hrm"));
     }
 
     private static global::System.Threading.Tasks.Task<IResult> ListAsync([global::Microsoft.AspNetCore.Http.AsParameters] SessionEnrollmentListQuery query, global::Erp.Hrm.Application.Generated.ISessionEnrollmentRepository repository, global::Erp.BuildingBlocks.Application.Security.IPermissionChecker permissions, global::Erp.BuildingBlocks.Application.Security.IFieldAccess fields, global::Erp.BuildingBlocks.Application.Security.ISensitiveAccessLog accessLog, global::System.Threading.CancellationToken cancellationToken) =>
@@ -95,53 +82,6 @@ internal static class SessionEnrollmentEndpoints
             return row is null ? GeneratedEndpointSupport.NotFound() : TypedResults.Ok(await GeneratedEndpointSupport.ShapeOneAsync(repository, fields, accessLog, global::Erp.Hrm.Application.Generated.SessionEnrollmentAccess.Fields, row, ToResponse, cancellationToken).ConfigureAwait(false));
         }, cancellationToken);
 
-    private static global::System.Threading.Tasks.Task<IResult> CreateAsync(SessionEnrollmentWriteRequest request, global::Erp.Hrm.Application.Generated.ISessionEnrollmentRepository repository, global::Erp.BuildingBlocks.Application.Security.IPermissionChecker permissions, global::Erp.BuildingBlocks.Application.Security.IFieldAccess fields, global::Erp.BuildingBlocks.Application.Security.ISensitiveAccessLog accessLog, global::System.Threading.CancellationToken cancellationToken) =>
-        GeneratedEndpointSupport.RunAsync(permissions, "hrm.session_enrollments.create", async () =>
-        {
-            var access = await fields.ForAsync(global::Erp.Hrm.Application.Generated.SessionEnrollmentAccess.Fields, "create", request.CompanyId, cancellationToken).ConfigureAwait(false);
-            var errors = Validate(request, update: false, access);
-            if (errors.Count > 0)
-            {
-                return GeneratedEndpointSupport.Invalid(errors);
-            }
-
-            var row = new global::Erp.Hrm.Domain.Generated.SessionEnrollment();
-            var denied = Apply(request, row, update: false, access);
-            if (denied.Count > 0)
-            {
-                return GeneratedEndpointSupport.NotEditable(denied);
-            }
-
-            await repository.AddAsync(row, cancellationToken).ConfigureAwait(false);
-            return TypedResults.Created("/api/hrm/session-enrollments/" + row.Id.ToString(), await GeneratedEndpointSupport.ShapeOneAsync(repository, fields, accessLog, global::Erp.Hrm.Application.Generated.SessionEnrollmentAccess.Fields, row, ToResponse, cancellationToken).ConfigureAwait(false));
-        }, cancellationToken);
-
-    private static global::System.Threading.Tasks.Task<IResult> UpdateAsync(global::System.Guid id, SessionEnrollmentWriteRequest request, global::Erp.Hrm.Application.Generated.ISessionEnrollmentRepository repository, global::Erp.BuildingBlocks.Application.Security.IPermissionChecker permissions, global::Erp.BuildingBlocks.Application.Security.IFieldAccess fields, global::Erp.BuildingBlocks.Application.Security.ISensitiveAccessLog accessLog, global::System.Threading.CancellationToken cancellationToken) =>
-        GeneratedEndpointSupport.RunAsync(permissions, "hrm.session_enrollments.update", async () =>
-        {
-            var row = await repository.GetForUpdateAsync(id, cancellationToken).ConfigureAwait(false);
-            if (row is null)
-            {
-                return GeneratedEndpointSupport.NotFound();
-            }
-
-            var access = (await repository.FieldAccessAsync([row], global::Erp.Hrm.Application.Generated.SessionEnrollmentAccess.Fields, fields, "update", cancellationToken).ConfigureAwait(false))[0];
-            var errors = Validate(request, update: true, access);
-            if (errors.Count > 0)
-            {
-                return GeneratedEndpointSupport.Invalid(errors);
-            }
-
-            var denied = Apply(request, row, update: true, access);
-            if (denied.Count > 0)
-            {
-                return GeneratedEndpointSupport.NotEditable(denied);
-            }
-
-            await repository.UpdateAsync(row, request.RowVersion!.Value, cancellationToken).ConfigureAwait(false);
-            return TypedResults.Ok(await GeneratedEndpointSupport.ShapeOneAsync(repository, fields, accessLog, global::Erp.Hrm.Application.Generated.SessionEnrollmentAccess.Fields, row, ToResponse, cancellationToken).ConfigureAwait(false));
-        }, cancellationToken);
-
     private static SessionEnrollmentResponse ToResponse(global::Erp.Hrm.Domain.Generated.SessionEnrollment row) => new()
     {
         Id = row.Id,
@@ -153,6 +93,12 @@ internal static class SessionEnrollmentEndpoints
         AssessmentScore = row.AssessmentScore,
         Feedback = row.Feedback?.RootElement.Clone(),
         WorkflowInstanceId = row.WorkflowInstanceId,
+        CostAmount = row.CostAmount,
+        CurrencyCode = row.CurrencyCode,
+        OverBudget = row.OverBudget,
+        QueuedAt = row.QueuedAt,
+        DecidedAt = row.DecidedAt,
+        EndReason = row.EndReason,
         Status = row.Status,
         CreatedAt = row.CreatedAt,
         CreatedBy = row.CreatedBy,
@@ -160,115 +106,6 @@ internal static class SessionEnrollmentEndpoints
         UpdatedBy = row.UpdatedBy,
         RowVersion = row.RowVersion,
     };
-
-    /// <summary>Missing required values. A field the caller may not edit is not required on update: its stored value stays.</summary>
-    private static global::System.Collections.Generic.List<string> Validate(SessionEnrollmentWriteRequest request, bool update, global::Erp.BuildingBlocks.Application.Security.FieldAccessMap access)
-    {
-        var errors = new global::System.Collections.Generic.List<string>();
-        if (!update && request.CompanyId is null)
-        {
-            errors.Add("companyId");
-        }
-        if (request.SessionId is null && (!update || access.CanEdit("session_id")))
-        {
-            errors.Add("sessionId");
-        }
-        if (request.EmploymentId is null && (!update || access.CanEdit("employment_id")))
-        {
-            errors.Add("employmentId");
-        }
-        if (request.Status is null && (!update || access.CanEdit("status")))
-        {
-            errors.Add("status");
-        }
-        if (update && request.RowVersion is null)
-        {
-            errors.Add("rowVersion");
-        }
-        return errors;
-    }
-
-    /// <summary>Copies the request onto the row. Returns the fields the caller tried to change without the right to edit them (FR-KRN-IAM-13).</summary>
-    private static global::System.Collections.Generic.List<string> Apply(SessionEnrollmentWriteRequest request, global::Erp.Hrm.Domain.Generated.SessionEnrollment row, bool update, global::Erp.BuildingBlocks.Application.Security.FieldAccessMap access)
-    {
-        var denied = new global::System.Collections.Generic.List<string>();
-        if (!update)
-        {
-            if (access.CanEdit("company_id"))
-            {
-                row.CompanyId = request.CompanyId!.Value;
-            }
-            else if (request.CompanyId is not null)
-            {
-                denied.Add("companyId");
-            }
-        }
-        if (access.CanEdit("session_id"))
-        {
-            row.SessionId = request.SessionId!.Value;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.SessionId, row.SessionId, update))
-        {
-            denied.Add("sessionId");
-        }
-        if (access.CanEdit("employment_id"))
-        {
-            row.EmploymentId = request.EmploymentId!.Value;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.EmploymentId, row.EmploymentId, update))
-        {
-            denied.Add("employmentId");
-        }
-        if (access.CanEdit("nominated_by"))
-        {
-            row.NominatedBy = request.NominatedBy;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.NominatedBy, row.NominatedBy, update))
-        {
-            denied.Add("nominatedBy");
-        }
-        if (access.CanEdit("attendance_pct"))
-        {
-            row.AttendancePct = request.AttendancePct;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.AttendancePct, row.AttendancePct, update))
-        {
-            denied.Add("attendancePct");
-        }
-        if (access.CanEdit("assessment_score"))
-        {
-            row.AssessmentScore = request.AssessmentScore;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.AssessmentScore, row.AssessmentScore, update))
-        {
-            denied.Add("assessmentScore");
-        }
-        if (access.CanEdit("feedback"))
-        {
-            row.Feedback = GeneratedEndpointSupport.ToDocument(request.Feedback);
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.Feedback, row.Feedback, update))
-        {
-            denied.Add("feedback");
-        }
-        if (access.CanEdit("workflow_instance_id"))
-        {
-            row.WorkflowInstanceId = request.WorkflowInstanceId;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.WorkflowInstanceId, row.WorkflowInstanceId, update))
-        {
-            denied.Add("workflowInstanceId");
-        }
-        if (access.CanEdit("status"))
-        {
-            row.Status = request.Status!;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.Status, row.Status, update))
-        {
-            denied.Add("status");
-        }
-        return denied;
-    }
 
     /// <summary>Reads pages of hrm.session_enrollments for an export through the list's own rules (S1.16b).</summary>
     internal sealed class ExportReader(global::System.IServiceProvider services) : global::Erp.Kernel.Contracts.Itg.IExportRowReader

@@ -27,6 +27,12 @@ internal sealed class LearningRecordConfiguration : IEntityTypeConfiguration<glo
         builder.Property(e => e.Result).HasColumnName("result").HasColumnType("text");
         builder.Property(e => e.CertificateFileId).HasColumnName("certificate_file_id").HasColumnType("uuid");
         builder.Property(e => e.ExpiresOn).HasColumnName("expires_on").HasColumnType("date");
+        builder.Property(e => e.Source).HasColumnName("source").HasColumnType("text");
+        builder.Property(e => e.Outcome).HasColumnName("outcome").HasColumnType("text");
+        builder.Property(e => e.Score).HasColumnName("score").HasColumnType("numeric(19,6)");
+        builder.Property(e => e.AttendancePct).HasColumnName("attendance_pct").HasColumnType("numeric(9,6)");
+        builder.Property(e => e.Feedback).HasColumnName("feedback").HasColumnType("jsonb");
+        builder.Property(e => e.CorrectsRecordId).HasColumnName("corrects_record_id").HasColumnType("uuid");
         builder.Property(e => e.CreatedAt).HasColumnName("created_at").HasColumnType("timestamptz");
         builder.Property(e => e.CreatedBy).HasColumnName("created_by").HasColumnType("uuid");
         builder.Property(e => e.UpdatedAt).HasColumnName("updated_at").HasColumnType("timestamptz");
@@ -67,6 +73,10 @@ internal sealed class LearningRecordRepository(
         if (filter.CertificateFileId is { } certificateFileIdFilter)
         {
             query = query.Where(e => e.CertificateFileId == certificateFileIdFilter);
+        }
+        if (filter.CorrectsRecordId is { } correctsRecordIdFilter)
+        {
+            query = query.Where(e => e.CorrectsRecordId == correctsRecordIdFilter);
         }
         return await Sorts.PageAsync(Context.Set<global::Erp.Hrm.Domain.Generated.LearningRecord>().AsNoTracking(), query, filter.Sort, page, cancellationToken).ConfigureAwait(false);
     }

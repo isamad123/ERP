@@ -25,6 +25,12 @@ internal sealed class SessionEnrollmentConfiguration : IEntityTypeConfiguration<
         builder.Property(e => e.AssessmentScore).HasColumnName("assessment_score").HasColumnType("numeric(19,6)");
         builder.Property(e => e.Feedback).HasColumnName("feedback").HasColumnType("jsonb");
         builder.Property(e => e.WorkflowInstanceId).HasColumnName("workflow_instance_id").HasColumnType("uuid");
+        builder.Property(e => e.CostAmount).HasColumnName("cost_amount").HasColumnType("numeric(19,4)");
+        builder.Property(e => e.CurrencyCode).HasColumnName("currency_code").HasColumnType("char(3)");
+        builder.Property(e => e.OverBudget).HasColumnName("over_budget").HasColumnType("boolean");
+        builder.Property(e => e.QueuedAt).HasColumnName("queued_at").HasColumnType("timestamptz");
+        builder.Property(e => e.DecidedAt).HasColumnName("decided_at").HasColumnType("timestamptz");
+        builder.Property(e => e.EndReason).HasColumnName("end_reason").HasColumnType("text");
         builder.Property(e => e.Status).HasColumnName("status").HasColumnType("text").IsRequired();
         builder.Property(e => e.CreatedAt).HasColumnName("created_at").HasColumnType("timestamptz");
         builder.Property(e => e.CreatedBy).HasColumnName("created_by").HasColumnType("uuid");

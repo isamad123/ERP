@@ -356,3 +356,13 @@ settings:
     name: {en: "Expense claim total that needs finance approval", ur: "وہ دعوے کی کل رقم جس پر مالیات کی منظوری درکار ہے"}
     description: {en: "A claim whose total reaches this amount, in the claim currency, goes to the finance step after the manager; 0 means no finance step", ur: "جس دعوے کی کل رقم دعوے کی کرنسی میں اس تک پہنچے وہ مینیجر کے بعد مالیات کے مرحلے میں جاتا ہے؛ 0 کا مطلب مالیات کا مرحلہ نہیں"}
     help: {en: "The decision is taken when the claim is submitted: a claim below the amount is approved by the manager alone. The amount is compared with the claimed total, not the approved one. Who the finance step goes to is set in the approval route of expense claims.", ur: "فیصلہ دعویٰ جمع کرتے وقت ہوتا ہے: اس رقم سے کم دعویٰ صرف مینیجر منظور کرتا ہے۔ رقم کا موازنہ دعوے کی کل رقم سے ہوتا ہے، منظور شدہ سے نہیں۔ مالیات کا مرحلہ کس کے پاس جائے یہ اخراجات کے دعووں کے منظوری راستے میں طے ہوتا ہے۔"}
+  # S1.50a (CR-105 S1.50a detail b; FR-HRM-LND-02, Q3). No number is filled in for you. Urdu texts to be reviewed by a native speaker (R-062).
+  - key: hrm.lnd.budget_per_unit
+    type: decimal
+    default: 0
+    validation: {min: 0, max: 1000000000}
+    layers: [tenant, company]
+    area: hr.learning
+    name: {en: "Training budget per unit and year", ur: "فی یونٹ سالانہ تربیتی بجٹ"}
+    description: {en: "The training cost one unit may commit in a calendar year before an enrolment needs the extra HR approval; 0 means no budget check", ur: "ایک یونٹ ایک کیلنڈر سال میں تربیت پر کتنی لاگت طے کر سکتا ہے، اس کے بعد اندراج کو اضافی ایچ آر منظوری درکار ہوتی ہے؛ 0 کا مطلب بجٹ کی جانچ نہیں"}
+    help: {en: "The amount applies to each unit separately, in the course currency, for the year the session starts in. The cost of every live enrolment of the unit's people counts (waiting, enrolled, attended). An enrolment that would go over it is not refused: it is marked over budget and the approval route adds the HR step. Per-unit amounts and cost centres are not part of this release.", ur: "یہ رقم ہر یونٹ پر الگ لاگو ہوتی ہے، کورس کی کرنسی میں، اس سال کے لیے جس میں سیشن شروع ہوتا ہے۔ یونٹ کے لوگوں کے ہر فعال اندراج کی لاگت شمار ہوتی ہے۔ حد سے بڑھنے والا اندراج مسترد نہیں ہوتا: اسے بجٹ سے زائد نشان زد کیا جاتا ہے اور منظوری کے راستے میں ایچ آر کا مرحلہ شامل ہو جاتا ہے۔"}

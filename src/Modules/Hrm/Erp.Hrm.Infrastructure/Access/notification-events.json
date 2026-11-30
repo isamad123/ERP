@@ -1,5 +1,5 @@
 {
- "_comment": "Notifiable events of the HR module (slice S1.11b1 format). S1.20c (CR-076 S1.20c detail; slice S1.20 Build item 13, FR-HRM-EMP-09, FR-HRM-EMP-10): reminders before a contract or a probation ends, raised by the daily job hrm.employment_terms_due, for the line manager (through the manager's user link) and the company's HR administrators. S1.28a (CR-085; FR-HRM-ATT-07): hrm.roster.published, one per rostered employee when a roster is published or a day of it changes after publication, for the employee and the line manager (through their user links). S1.34a (CR-087; FR-HRM-PAY-38): the reminder before a pay period's cut-off, raised by the daily job hrm.pay_cutoff_reminders for the company's payroll officers. Seeded into ntf.templates by migrate and provisioning (NotificationSetup); registered in both hosts. Urdu texts to be reviewed by a native speaker (R-062).",
+ "_comment": "Notifiable events of the HR module (slice S1.11b1 format). S1.20c (CR-076 S1.20c detail; slice S1.20 Build item 13, FR-HRM-EMP-09, FR-HRM-EMP-10): reminders before a contract or a probation ends, raised by the daily job hrm.employment_terms_due, for the line manager (through the manager's user link) and the company's HR administrators. S1.28a (CR-085; FR-HRM-ATT-07): hrm.roster.published, one per rostered employee when a roster is published or a day of it changes after publication, for the employee and the line manager (through their user links). S1.34a (CR-087; FR-HRM-PAY-38): the reminder before a pay period's cut-off, raised by the daily job hrm.pay_cutoff_reminders for the company's payroll officers. Seeded into ntf.templates by migrate and provisioning (NotificationSetup); registered in both hosts. S1.50a (CR-105; FR-HRM-LND-02): hrm.training.enrolment_confirmed, hrm.training.waitlist_promoted and hrm.training.session_cancelled, written by the learning service and the enrolment approval end, for the person's user. Urdu texts to be reviewed by a native speaker (R-062).",
  "module": "hrm",
  "events": [
   {
@@ -100,6 +100,72 @@
    "texts": {
     "en": {"title": "Remove a user from device {device_serial}", "body": "Employee {employee_no} (device user {device_user_no}) has left or the mapping was ended. Remove the user from device {device_serial}, then confirm it in the device list."},
     "ur": {"title": "آلہ {device_serial} سے صارف ہٹائیں", "body": "ملازم {employee_no} (آلے کا صارف {device_user_no}) رخصت ہو گیا ہے یا جوڑ ختم کیا گیا ہے۔ صارف کو آلہ {device_serial} سے ہٹائیں، پھر آلات کی فہرست میں اس کی تصدیق کریں۔"}
+   }
+  },
+  {
+   "code": "hrm.training.enrolment_confirmed",
+   "source": "hrm.training.enrolment_confirmed",
+   "group": "system",
+   "mandatory": false,
+   "audited": true,
+   "link": "link",
+   "company": "company_id",
+   "fields": [
+    {"name": "course_name", "type": "text", "class": "general"},
+    {"name": "start_at", "type": "text", "class": "general"},
+    {"name": "venue", "type": "text", "class": "general"},
+    {"name": "reason", "type": "text", "class": "general"},
+    {"name": "employee_no", "type": "text", "class": "general"},
+    {"name": "company_id", "type": "company", "class": "general"}
+   ],
+   "audience": {"users": ["employee_user_id"]},
+   "texts": {
+    "en": {"title": "Your seat in {course_name} is confirmed", "body": "Your enrolment in {course_name} on {start_at} {venue} was approved and a seat is yours."},
+    "ur": {"title": "{course_name} میں آپ کی نشست کی تصدیق ہو گئی", "body": "{start_at} {venue} پر {course_name} میں آپ کا اندراج منظور ہو گیا اور نشست آپ کی ہے۔"}
+   }
+  },
+  {
+   "code": "hrm.training.waitlist_promoted",
+   "source": "hrm.training.waitlist_promoted",
+   "group": "system",
+   "mandatory": false,
+   "audited": true,
+   "link": "link",
+   "company": "company_id",
+   "fields": [
+    {"name": "course_name", "type": "text", "class": "general"},
+    {"name": "start_at", "type": "text", "class": "general"},
+    {"name": "venue", "type": "text", "class": "general"},
+    {"name": "reason", "type": "text", "class": "general"},
+    {"name": "employee_no", "type": "text", "class": "general"},
+    {"name": "company_id", "type": "company", "class": "general"}
+   ],
+   "audience": {"users": ["employee_user_id"]},
+   "texts": {
+    "en": {"title": "A seat came free in {course_name}", "body": "A seat came free in {course_name} on {start_at} {venue} and it is now yours."},
+    "ur": {"title": "{course_name} میں نشست خالی ہو گئی", "body": "{start_at} {venue} پر {course_name} میں نشست خالی ہو گئی اور اب آپ کی ہے۔"}
+   }
+  },
+  {
+   "code": "hrm.training.session_cancelled",
+   "source": "hrm.training.session_cancelled",
+   "group": "system",
+   "mandatory": false,
+   "audited": true,
+   "link": "link",
+   "company": "company_id",
+   "fields": [
+    {"name": "course_name", "type": "text", "class": "general"},
+    {"name": "start_at", "type": "text", "class": "general"},
+    {"name": "venue", "type": "text", "class": "general"},
+    {"name": "reason", "type": "text", "class": "general"},
+    {"name": "employee_no", "type": "text", "class": "general"},
+    {"name": "company_id", "type": "company", "class": "general"}
+   ],
+   "audience": {"users": ["employee_user_id"]},
+   "texts": {
+    "en": {"title": "The session of {course_name} was cancelled", "body": "The session of {course_name} planned for {start_at} was cancelled. {reason}"},
+    "ur": {"title": "{course_name} کا سیشن منسوخ ہو گیا", "body": "{start_at} کو طے شدہ {course_name} کا سیشن منسوخ کر دیا گیا۔ {reason}"}
    }
   }
  ]
