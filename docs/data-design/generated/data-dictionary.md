@@ -1531,10 +1531,19 @@ Requirements: ONB-01, ONB-04, ONB-17. Source: hrm-people.yaml.
 | updated_at | timestamp with time zone | no |  |  |
 | updated_by | uuid | no |  |  |
 | row_version | bigint | no | 1 |  |
+| seq | integer | yes |  | (S1.25a) |
+| title_i18n | jsonb | yes |  | the template item's title, copied when the checklist was made so a later template change does not touch it (S1.25a) |
+| owner_kind | text | yes |  | (S1.25a) |
+| owner_role_id | uuid | yes |  | iam.roles: the role whose holders may claim the item while owner_user_id is empty (S1.25a, Q3) |
+| claimed_at | timestamp with time zone | yes |  | (S1.25a) |
+| reminder_stage | text | yes |  | the last reminder sent: before:<days>, due or overdue (S1.25a) |
+| reminded_on | date | yes |  | (S1.25a) |
 
 Constraints:
 
+- `ck_checklist_items_owner_kind` CHECK ((owner_kind = ANY (ARRAY['hr'::text, 'it'::text, 'admin'::text, 'manager'::text, 'employee'::text, 'finance'::text, 'department'::text])))
 - `ck_checklist_items_status` CHECK ((status = ANY (ARRAY['pending'::text, 'done'::text, 'not_applicable'::text, 'waived'::text])))
+- `ck_checklist_items_title_i18n_object` CHECK ((jsonb_typeof(title_i18n) = 'object'::text))
 - `fk_checklist_items_checklist_id` FOREIGN KEY (checklist_id) REFERENCES hrm.checklists(id)
 - `fk_checklist_items_owner_user_id` FOREIGN KEY (owner_user_id) REFERENCES iam.users(id)
 - `fk_checklist_items_template_item_id` FOREIGN KEY (template_item_id) REFERENCES hrm.checklist_template_items(id)
@@ -1543,6 +1552,7 @@ Constraints:
 Indexes:
 
 - `ix_checklist_items_checklist_id` CREATE INDEX ix_checklist_items_checklist_id ON hrm.checklist_items USING btree (checklist_id)
+- `ix_checklist_items_owner_role_id_status` CREATE INDEX ix_checklist_items_owner_role_id_status ON hrm.checklist_items USING btree (owner_role_id, status)
 - `ix_checklist_items_owner_user_id_status` CREATE INDEX ix_checklist_items_owner_user_id_status ON hrm.checklist_items USING btree (owner_user_id, status)
 - `ix_checklist_items_template_item_id` CREATE INDEX ix_checklist_items_template_item_id ON hrm.checklist_items USING btree (template_item_id)
 
@@ -1565,6 +1575,7 @@ Requirements: ONB-01, ONB-04. Source: hrm-people.yaml.
 | updated_at | timestamp with time zone | no |  |  |
 | updated_by | uuid | no |  |  |
 | row_version | bigint | no | 1 |  |
+| retired_at | timestamp with time zone | yes |  | set when a template change drops an item that checklists already made refer to; the item is then left out of new checklists (S1.25a) |
 
 Constraints:
 
@@ -1600,6 +1611,7 @@ Requirements: ONB-01, ONB-04. Source: hrm-people.yaml.
 | updated_at | timestamp with time zone | no |  |  |
 | updated_by | uuid | no |  |  |
 | row_version | bigint | no | 1 |  |
+| seq | integer | yes |  | order of choice: the first template whose applies rule matches wins, an empty rule matches everyone (S1.25a, Q2) |
 
 Constraints:
 
@@ -1632,6 +1644,8 @@ Requirements: ONB-01, ONB-04. Source: hrm-people.yaml.
 | updated_at | timestamp with time zone | no |  |  |
 | updated_by | uuid | no |  |  |
 | row_version | bigint | no | 1 |  |
+| anchor_date | date | yes |  | joining date (onboarding) or last working day (offboarding) the due dates were counted from (S1.25a) |
+| completed_at | timestamp with time zone | yes |  | (S1.25a) |
 
 Constraints:
 
@@ -1649,6 +1663,8 @@ Indexes:
 - `ix_checklists_company_id_employment_id` CREATE INDEX ix_checklists_company_id_employment_id ON hrm.checklists USING btree (company_id, employment_id)
 - `ix_checklists_company_id_separation_id` CREATE INDEX ix_checklists_company_id_separation_id ON hrm.checklists USING btree (company_id, separation_id)
 - `ix_checklists_company_id_template_id` CREATE INDEX ix_checklists_company_id_template_id ON hrm.checklists USING btree (company_id, template_id)
+- `uq_checklists_employment_id` CREATE UNIQUE INDEX uq_checklists_employment_id ON hrm.checklists USING btree (employment_id) WHERE ((kind = 'onboarding'::text) AND (status <> 'cancelled'::text))
+- `uq_checklists_separation_id` CREATE UNIQUE INDEX uq_checklists_separation_id ON hrm.checklists USING btree (separation_id) NULLS NOT DISTINCT WHERE ((separation_id IS NOT NULL) AND (status <> 'cancelled'::text))
 
 ### hrm.compensation_assignments
 

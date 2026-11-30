@@ -1417,5 +1417,8 @@
   "nav.policies": "پالیسیاں",
   "nav.policyResolution": "کون سی پالیسی لاگو ہے؟",
   "approvals.changes.kind.hrm.policy.version_activation": "پالیسی {subject} کا نیا ورژن نافذ کریں",
-  "approvals.changes.kind.hrm.policy.assignment_activation": "{subject} پالیسیوں کی نئی تفویضات نافذ کریں"
+  "approvals.changes.kind.hrm.policy.assignment_activation": "{subject} پالیسیوں کی نئی تفویضات نافذ کریں",
+  "nav.onboarding": "آن بورڈنگ",
+  "nav.myTasks": "میرے چیک لسٹ کام",
+  "nav.checklistTemplates": "چیک لسٹ کے سانچے"
 }

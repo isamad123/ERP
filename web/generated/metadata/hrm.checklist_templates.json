@@ -12,18 +12,6 @@
     {
       "action": "read",
       "permission": "hrm.checklist_templates.read"
-    },
-    {
-      "action": "create",
-      "permission": "hrm.checklist_templates.create"
-    },
-    {
-      "action": "update",
-      "permission": "hrm.checklist_templates.update"
-    },
-    {
-      "action": "delete",
-      "permission": "hrm.checklist_templates.delete"
     }
   ],
   "companyScoped": true,
@@ -38,6 +26,7 @@
     "code",
     "nameI18n",
     "kind",
+    "seq",
     "isActive"
   ],
   "search": [
@@ -125,6 +114,16 @@
       "system": false,
       "filter": false,
       "labelKey": "fields.hrm.checklist_templates.applies_rule"
+    },
+    {
+      "column": "seq",
+      "field": "seq",
+      "kind": "Int4",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.checklist_templates.seq"
     },
     {
       "column": "is_active",

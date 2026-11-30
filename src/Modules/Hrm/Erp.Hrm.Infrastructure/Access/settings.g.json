@@ -1534,6 +1534,71 @@
         "en": "Each letter type needs a template in the language; HR can pick the other language when drafting.",
         "ur": "ہر خط کی قسم کے لیے اس زبان میں ٹیمپلیٹ درکار ہے؛ ایچ آر مسودہ بناتے وقت دوسری زبان چن سکتا ہے۔"
       }
+    },
+    {
+      "key": "hrm.onb.auto_create",
+      "module": "hrm",
+      "type": "bool",
+      "default": true,
+      "validation": {},
+      "layers": [
+        "tenant",
+        "company"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "hr.onboarding",
+      "unit": null,
+      "name": {
+        "en": "Start the onboarding checklist at hire",
+        "ur": "بھرتی پر آن بورڈنگ چیک لسٹ شروع کریں"
+      },
+      "description": {
+        "en": "Whether hiring someone makes their onboarding checklist from the first matching template",
+        "ur": "کیا کسی کی بھرتی پہلے موزوں سانچے سے ان کی آن بورڈنگ چیک لسٹ بناتی ہے"
+      },
+      "help": {
+        "en": "When off, HR starts each checklist by hand from the employee's page.",
+        "ur": "بند ہو تو ایچ آر ہر چیک لسٹ ملازم کے صفحے سے خود شروع کرتا ہے۔"
+      }
+    },
+    {
+      "key": "hrm.onb.reminder_days",
+      "module": "hrm",
+      "type": "list",
+      "default": [
+        "3",
+        "1"
+      ],
+      "validation": {
+        "max_items": 6
+      },
+      "layers": [
+        "tenant",
+        "company"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "hr.onboarding",
+      "unit": null,
+      "name": {
+        "en": "Checklist task reminders (days before due)",
+        "ur": "چیک لسٹ کام کی یاد دہانیاں (واجب الادا سے دن پہلے)"
+      },
+      "description": {
+        "en": "How many days before an item is due its owner is reminded; the owner is also reminded on the day, and HR is told when it is overdue",
+        "ur": "کام کی مقررہ تاریخ سے کتنے دن پہلے مالک کو یاد دلایا جائے؛ اسی دن بھی یاد دہانی جاتی ہے اور تاخیر پر ایچ آر کو بتایا جاتا ہے"
+      },
+      "help": {
+        "en": "For example 3 and 1. Each reminder goes once for an item.",
+        "ur": "مثلاً 3 اور 1۔ ہر یاد دہانی ہر کام کے لیے ایک بار جاتی ہے۔"
+      }
     }
   ],
   "flags": []

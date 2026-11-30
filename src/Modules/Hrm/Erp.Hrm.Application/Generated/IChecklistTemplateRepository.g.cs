@@ -47,6 +47,7 @@ public static class ChecklistTemplateAccess
         new("name_i18n", "NameI18n", null),
         new("kind", "Kind", null),
         new("applies_rule", "AppliesRule", null),
+        new("seq", "Seq", null),
         new("is_active", "IsActive", null),
         new("is_deleted", "IsDeleted", null),
         new("deleted_at", "DeletedAt", null),

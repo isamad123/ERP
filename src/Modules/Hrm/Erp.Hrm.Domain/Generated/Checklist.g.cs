@@ -30,6 +30,12 @@ public sealed partial class Checklist : global::Erp.BuildingBlocks.Domain.Entiti
     /// <summary>separation_id: fk hrm.separations</summary>
     public global::System.Guid? SeparationId { get; set; }
 
+    /// <summary>anchor_date: joining date (onboarding) or last working day (offboarding) the due dates were counted from (S1.25a)</summary>
+    public global::System.DateOnly? AnchorDate { get; set; }
+
+    /// <summary>completed_at: (S1.25a)</summary>
+    public global::System.DateTimeOffset? CompletedAt { get; set; }
+
     /// <summary>status</summary>
     public string Status { get; set; } = null!;
 

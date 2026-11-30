@@ -22,6 +22,7 @@ internal sealed class ChecklistTemplateConfiguration : IEntityTypeConfiguration<
         builder.Property(e => e.NameI18n).HasColumnName("name_i18n").HasColumnType("jsonb").IsRequired();
         builder.Property(e => e.Kind).HasColumnName("kind").HasColumnType("text").IsRequired();
         builder.Property(e => e.AppliesRule).HasColumnName("applies_rule").HasColumnType("jsonb").IsRequired();
+        builder.Property(e => e.Seq).HasColumnName("seq").HasColumnType("integer");
         builder.Property(e => e.IsActive).HasColumnName("is_active").HasColumnType("boolean");
         builder.Property(e => e.IsDeleted).HasColumnName("is_deleted").HasColumnType("boolean");
         builder.Property(e => e.DeletedAt).HasColumnName("deleted_at").HasColumnType("timestamptz");

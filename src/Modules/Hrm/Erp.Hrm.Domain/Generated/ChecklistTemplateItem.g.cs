@@ -36,6 +36,9 @@ public sealed partial class ChecklistTemplateItem : global::Erp.BuildingBlocks.D
     /// <summary>is_clearance: blocks final settlement until done (FR-XM-29)</summary>
     public bool IsClearance { get; set; }
 
+    /// <summary>retired_at: set when a template change drops an item that checklists already made refer to; the item is then left out of new checklists (S1.25a)</summary>
+    public global::System.DateTimeOffset? RetiredAt { get; set; }
+
     /// <summary>created_at</summary>
     public global::System.DateTimeOffset CreatedAt { get; set; }
 
