@@ -145,6 +145,9 @@ public static class HrmSettingKeys
 
     /// <summary>The language of a letter when its request names none.</summary>
     public const string HrmLettersDefaultLanguage = "hrm.letters.default_language";
+
+    /// <summary>How many days after a policy reaches a person they are reminded if they have not accepted it.</summary>
+    public const string HrmPoliciesReminderDays = "hrm.policies.reminder_days";
 }
 
 /// <summary>Keys of the feature flags declared in the hrm settings manifest (FR-KRN-SET-05).</summary>

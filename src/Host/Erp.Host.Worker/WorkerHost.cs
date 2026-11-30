@@ -6,6 +6,7 @@ using Erp.Hrm.Infrastructure.Access;
 using Erp.Hrm.Infrastructure.Employments;
 using Erp.Hrm.Infrastructure.Attendance;
 using Erp.Hrm.Infrastructure.Documents;
+using Erp.Hrm.Infrastructure.Publications;
 using Erp.Hrm.Api.Generated;
 using Erp.Hrm.Infrastructure.Generated;
 using Erp.Kernel.Api.Generated;
@@ -111,6 +112,7 @@ public static class WorkerHost
         services.AddScoped<Erp.Kernel.Contracts.Metadata.IOptionListReader, Erp.Kernel.Infrastructure.Metadata.OptionListReader>(); // CR-122
         services.AddHrmAttendanceWorker(); // S1.27a attendance purge
         services.AddHrmDocumentsWorker(); // S1.24a document expiry and overdue request reminders
+        services.AddHrmPublicationsWorker(); // S1.24c daily audience and reminders
         services.AddSingleton<Erp.Kernel.Contracts.Workflow.IWorkflowDocumentTypeSource>(new WorkflowManifestSource(EmploymentServices.WorkflowManifest));
         services.AddSingleton(new NotificationManifestSource(EmploymentServices.NotificationManifest)); // S1.20c reminders
         services.AddKernelWorkflow();

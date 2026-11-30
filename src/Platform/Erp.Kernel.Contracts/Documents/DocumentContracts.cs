@@ -144,3 +144,20 @@ public interface IRecordFiles
 
 /// <summary>One current file of a record as <see cref="IRecordFiles.CurrentDetailsAsync"/> answers (status as in <see cref="FileStatuses"/>).</summary>
 public sealed record RecordFileInfo(Guid Id, string FileName, string ContentType, long SizeBytes, bool IsSensitive, string Status, DateTimeOffset UploadedAt);
+
+/// <summary>
+/// What a module may ask of the file mechanism to store a file it already holds (slice S1.24c, CR-080 detail; used by the HR policy publications, whose file is part of the
+/// record from the start): the same checks as the attachment API (kind, size, scan, encryption, versions, retention) and the owner's own access rules. Additive; implemented by the attachment service.
+/// </summary>
+public interface IAttachmentUploader
+{
+    Task<AttachmentInfo> UploadAsync(AttachmentUpload upload, CancellationToken cancellationToken);
+}
+
+/// <summary>A refusal of <see cref="IAttachmentUploader"/>: a localization key and the HTTP status the attachment API answers it with.</summary>
+public sealed class AttachmentUploadException(string errorKey, int status = 400) : Exception(errorKey)
+{
+    public string ErrorKey { get; } = errorKey;
+
+    public int Status { get; } = status;
+}
