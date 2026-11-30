@@ -68,6 +68,9 @@ public static class HrmSettingKeys
     /// <summary>How many employees a payroll calculation saves together.</summary>
     public const string HrmPayChunkSize = "hrm.pay.chunk_size";
 
+    /// <summary>How many batches of a payroll calculation may run at the same time.</summary>
+    public const string HrmPayMaxParallelChunks = "hrm.pay.max_parallel_chunks";
+
     /// <summary>The most, in percent of an employee's pay for a period, that loan installments may take; 0 means not set.</summary>
     public const string HrmLoanMaxRecoveryPercent = "hrm.loan.max_recovery_percent";
 
@@ -118,6 +121,12 @@ public static class HrmSettingKeys
 
     /// <summary>How often the employee and HR are reminded about a document request past its due date.</summary>
     public const string HrmDocumentsOverdueRepeatDays = "hrm.documents.overdue_repeat_days";
+
+    /// <summary>How many days after the expense date a line can still be claimed without a warning; 0 means no window.</summary>
+    public const string HrmExpClaimWindowDays = "hrm.exp.claim_window_days";
+
+    /// <summary>A claim whose total reaches this amount, in the claim currency, goes to the finance step after the manager; 0 means no finance step.</summary>
+    public const string HrmExpFinanceThreshold = "hrm.exp.finance_threshold";
 }
 
 /// <summary>Keys of the feature flags declared in the hrm settings manifest (FR-KRN-SET-05).</summary>
