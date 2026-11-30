@@ -68,9 +68,9 @@ export default function ApiClientsScreen() {
                 </td>
                 <td>
                   <span className="erp-row erp-wrap">
-                    <Button variant="quiet" aria-label={`${t('api.usage')}: ${c.name}`} onPress={() => setUsageOf(c)}>{t('api.usage')}</Button>
-                    {canManage && c.status === 'active' && <Button variant="quiet" aria-label={`${t('api.rotate')}: ${c.name}`} onPress={() => setRotating(c)}>{t('api.rotate')}</Button>}
-                    {canManage && c.status === 'active' && <Button variant="quiet" aria-label={`${t('api.revoke')}: ${c.name}`} onPress={() => setRevoking(c)}>{t('api.revoke')}</Button>}
+                    <Button variant="quiet" aria-label={t('api.usage.for', { name: c.name })} onPress={() => setUsageOf(c)}>{t('api.usage')}</Button>
+                    {canManage && c.status === 'active' && <Button variant="quiet" aria-label={t('api.rotate.for', { name: c.name })} onPress={() => setRotating(c)}>{t('api.rotate')}</Button>}
+                    {canManage && c.status === 'active' && <Button variant="quiet" aria-label={t('api.revoke.for', { name: c.name })} onPress={() => setRevoking(c)}>{t('api.revoke')}</Button>}
                     {can('aud.changes.view') && <Link href={`/admin/audit?entityType=iam.api_clients&entityId=${c.id}`}>{t('api.history')}</Link>}
                   </span>
                 </td>

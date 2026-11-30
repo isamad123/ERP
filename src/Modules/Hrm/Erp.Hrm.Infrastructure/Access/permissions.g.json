@@ -3,6 +3,12 @@
   "module": "hrm",
   "permissions": [
     {
+      "code": "hrm.attendance_adjustments.read",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.attendance_adjustments.read",
+      "sensitive": false
+    },
+    {
       "code": "hrm.attendance_days.read",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.attendance_days.read",
@@ -27,21 +33,15 @@
       "sensitive": false
     },
     {
+      "code": "hrm.attendance_penalties.read",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.attendance_penalties.read",
+      "sensitive": false
+    },
+    {
       "code": "hrm.attendance_periods.read",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.attendance_periods.read",
-      "sensitive": false
-    },
-    {
-      "code": "hrm.attendance_periods.create",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.attendance_periods.create",
-      "sensitive": false
-    },
-    {
-      "code": "hrm.attendance_periods.update",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.attendance_periods.update",
       "sensitive": false
     },
     {
@@ -729,27 +729,9 @@
       "sensitive": true
     },
     {
-      "code": "hrm.loan_installments.create",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.loan_installments.create",
-      "sensitive": true
-    },
-    {
-      "code": "hrm.loan_installments.update",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.loan_installments.update",
-      "sensitive": true
-    },
-    {
       "code": "hrm.loan_transactions.read",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.loan_transactions.read",
-      "sensitive": true
-    },
-    {
-      "code": "hrm.loan_transactions.create",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.loan_transactions.create",
       "sensitive": true
     },
     {
@@ -759,39 +741,9 @@
       "sensitive": false
     },
     {
-      "code": "hrm.loan_types.create",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.loan_types.create",
-      "sensitive": false
-    },
-    {
-      "code": "hrm.loan_types.update",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.loan_types.update",
-      "sensitive": false
-    },
-    {
-      "code": "hrm.loan_types.delete",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.loan_types.delete",
-      "sensitive": false
-    },
-    {
       "code": "hrm.loans.read",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.loans.read",
-      "sensitive": true
-    },
-    {
-      "code": "hrm.loans.create",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.loans.create",
-      "sensitive": true
-    },
-    {
-      "code": "hrm.loans.update",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.loans.update",
       "sensitive": true
     },
     {
@@ -891,18 +843,6 @@
       "sensitive": true
     },
     {
-      "code": "hrm.pay_inputs.create",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.pay_inputs.create",
-      "sensitive": true
-    },
-    {
-      "code": "hrm.pay_inputs.update",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.pay_inputs.update",
-      "sensitive": true
-    },
-    {
       "code": "hrm.pay_periods.read",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.pay_periods.read",
@@ -912,18 +852,6 @@
       "code": "hrm.pay_result_lines.read",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.pay_result_lines.read",
-      "sensitive": true
-    },
-    {
-      "code": "hrm.pay_result_lines.create",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.pay_result_lines.create",
-      "sensitive": true
-    },
-    {
-      "code": "hrm.pay_result_lines.update",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.pay_result_lines.update",
       "sensitive": true
     },
     {
@@ -945,51 +873,15 @@
       "sensitive": true
     },
     {
-      "code": "hrm.pay_results.create",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.pay_results.create",
-      "sensitive": true
-    },
-    {
-      "code": "hrm.pay_results.update",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.pay_results.update",
-      "sensitive": true
-    },
-    {
       "code": "hrm.pay_run_employees.read",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.pay_run_employees.read",
-      "sensitive": false
-    },
-    {
-      "code": "hrm.pay_run_employees.create",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.pay_run_employees.create",
-      "sensitive": false
-    },
-    {
-      "code": "hrm.pay_run_employees.update",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.pay_run_employees.update",
-      "sensitive": false
+      "sensitive": true
     },
     {
       "code": "hrm.pay_runs.read",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.pay_runs.read",
-      "sensitive": true
-    },
-    {
-      "code": "hrm.pay_runs.create",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.pay_runs.create",
-      "sensitive": true
-    },
-    {
-      "code": "hrm.pay_runs.update",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.pay_runs.update",
       "sensitive": true
     },
     {

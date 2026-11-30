@@ -9,8 +9,8 @@ Release 1.0. Customer database: 229 tables. Control-plane database: 15 tables. E
 | customer | aud | 7 |
 | customer | cfg | 20 |
 | customer | doc | 7 |
-| customer | hrm | 116 |
-| customer | iam | 26 |
+| customer | hrm | 118 |
+| customer | iam | 24 |
 | customer | itg | 12 |
 | customer | job | 5 |
 | customer | meta | 4 |
@@ -979,9 +979,69 @@ Indexes:
 - `ix_templates_id_active_version_id` CREATE INDEX ix_templates_id_active_version_id ON doc.templates USING btree (id, active_version_id)
 - `uq_templates_code_company_id_language` CREATE UNIQUE INDEX uq_templates_code_company_id_language ON doc.templates USING btree (lower(code), company_id, language) NULLS NOT DISTINCT
 
+### hrm.attendance_adjustments
+
+A change to attendance or leave of a locked period, carried into the next open payroll period; the locked days stay as they were (S1.31, CR-091, FR-XM-26). Requirements: ATT-17, FR-XM-26. Source: hrm-time.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| employment_id | uuid | no |  | fk hrm.employments |
+| period_id | uuid | no |  | fk hrm.attendance_periods; the locked period of the dates |
+| from_date | date | no |  |  |
+| to_date | date | no |  |  |
+| kind | text | no |  | a day's result, approved leave cancelled, or overtime of a locked day |
+| leave_request_id | uuid | yes |  | fk hrm.leave_requests; the approved leave cancelled (kind leave_cancellation) |
+| old_summary | jsonb | no |  | the locked result of each day (result, minutes, leave, overtime) as payroll read it |
+| new_summary | jsonb | no |  | the corrected result of each day |
+| reason | text | no |  |  |
+| target_pay_period_id | uuid | no |  | fk hrm.pay_periods; the next open payroll period of the employment's pay group, set again on approval |
+| leave_reversal_id | uuid | yes |  | fk hrm.leave_ledger; the usage reversal dated in the target period (kind leave_cancellation) |
+| workflow_instance_id | uuid | yes |  | fk wf.workflow_instances |
+| applied_in_run_id | uuid | yes |  | fk hrm.pay_runs; the run that paid or recovered it (S1.39) |
+| status_history | jsonb | no |  | every status the adjustment took with who and when; only added to |
+| status | text | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_attendance_adjustments_kind` CHECK ((kind = ANY (ARRAY['attendance'::text, 'leave_cancellation'::text, 'overtime'::text])))
+- `ck_attendance_adjustments_status` CHECK ((status = ANY (ARRAY['submitted'::text, 'approved'::text, 'rejected'::text, 'withdrawn'::text, 'applied'::text])))
+- `fk_attendance_adjustments_applied_in_run_id` FOREIGN KEY (company_id, applied_in_run_id) REFERENCES hrm.pay_runs(company_id, id)
+- `fk_attendance_adjustments_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `fk_attendance_adjustments_employment_id` FOREIGN KEY (company_id, employment_id) REFERENCES hrm.employments(company_id, id)
+- `fk_attendance_adjustments_leave_request_id` FOREIGN KEY (company_id, leave_request_id) REFERENCES hrm.leave_requests(company_id, id)
+- `fk_attendance_adjustments_leave_reversal_id` FOREIGN KEY (company_id, leave_reversal_id) REFERENCES hrm.leave_ledger(company_id, id)
+- `fk_attendance_adjustments_period_id` FOREIGN KEY (company_id, period_id) REFERENCES hrm.attendance_periods(company_id, id)
+- `fk_attendance_adjustments_target_pay_period_id` FOREIGN KEY (company_id, target_pay_period_id) REFERENCES hrm.pay_periods(company_id, id)
+- `fk_attendance_adjustments_workflow_instance_id` FOREIGN KEY (company_id, workflow_instance_id) REFERENCES wf.workflow_instances(company_id, id)
+- `pk_attendance_adjustments` PRIMARY KEY (id)
+
+Indexes:
+
+- `ix_attendance_adjustments_company_id_applied_in_run_id` CREATE INDEX ix_attendance_adjustments_company_id_applied_in_run_id ON hrm.attendance_adjustments USING btree (company_id, applied_in_run_id)
+- `ix_attendance_adjustments_company_id_employment_id` CREATE INDEX ix_attendance_adjustments_company_id_employment_id ON hrm.attendance_adjustments USING btree (company_id, employment_id)
+- `ix_attendance_adjustments_company_id_leave_request_id` CREATE INDEX ix_attendance_adjustments_company_id_leave_request_id ON hrm.attendance_adjustments USING btree (company_id, leave_request_id)
+- `ix_attendance_adjustments_company_id_leave_reversal_id` CREATE INDEX ix_attendance_adjustments_company_id_leave_reversal_id ON hrm.attendance_adjustments USING btree (company_id, leave_reversal_id)
+- `ix_attendance_adjustments_company_id_period_id` CREATE INDEX ix_attendance_adjustments_company_id_period_id ON hrm.attendance_adjustments USING btree (company_id, period_id)
+- `ix_attendance_adjustments_company_id_status` CREATE INDEX ix_attendance_adjustments_company_id_status ON hrm.attendance_adjustments USING btree (company_id, status)
+- `ix_attendance_adjustments_company_id_target_pay_period_id` CREATE INDEX ix_attendance_adjustments_company_id_target_pay_period_id ON hrm.attendance_adjustments USING btree (company_id, target_pay_period_id)
+- `ix_attendance_adjustments_company_id_workflow_instance_id` CREATE INDEX ix_attendance_adjustments_company_id_workflow_instance_id ON hrm.attendance_adjustments USING btree (company_id, workflow_instance_id)
+- `ix_attendance_adjustments_employment_id_from_date` CREATE INDEX ix_attendance_adjustments_employment_id_from_date ON hrm.attendance_adjustments USING btree (employment_id, from_date)
+- `ix_attendance_adjustments_target_pay_period_id_status` CREATE INDEX ix_attendance_adjustments_target_pay_period_id_status ON hrm.attendance_adjustments USING btree (target_pay_period_id, status)
+
+Triggers:
+
+- `tg_attendance_adjustments_rules` CREATE TRIGGER tg_attendance_adjustments_rules BEFORE INSERT OR DELETE OR UPDATE ON hrm.attendance_adjustments FOR EACH ROW EXECUTE FUNCTION hrm.tg_attendance_adjustments_rules()
+
 ### hrm.attendance_days
 
-Processed daily result per employee with explanation. Requirements: ATT-10, ATT-13, ATT-18, ATT-19, FR-XM-26. Pending rule (S1.31, placeholder hrm.todo_attendance_days_lock): Trigger refuses updates when the period is locked; later changes create hrm.retro_adjustments (FR-XM-26). Source: hrm-time.yaml.
+Processed daily result per employee with explanation. Requirements: ATT-10, ATT-13, ATT-18, ATT-19, FR-XM-26. Rule (implemented in S1.31): Trigger refuses updates when the period is locked; later changes create hrm.retro_adjustments (FR-XM-26). Source: hrm-time.yaml.
 
 Partitioned by range; 37 partitions.
 
@@ -1040,6 +1100,7 @@ Indexes:
 
 Triggers:
 
+- `tg_attendance_days_lock` CREATE TRIGGER tg_attendance_days_lock BEFORE INSERT OR DELETE OR UPDATE ON hrm.attendance_days FOR EACH ROW EXECUTE FUNCTION hrm.tg_attendance_days_lock()
 - `tg_attendance_days_versions` CREATE TRIGGER tg_attendance_days_versions BEFORE DELETE OR UPDATE ON hrm.attendance_days FOR EACH ROW EXECUTE FUNCTION hrm.tg_attendance_days_versions()
 
 ### hrm.attendance_devices
@@ -1124,6 +1185,7 @@ Indexes:
 
 - `ix_attendance_events_company_id_device_id` CREATE INDEX ix_attendance_events_company_id_device_id ON ONLY hrm.attendance_events USING btree (company_id, device_id)
 - `ix_attendance_events_company_id_employment_id` CREATE INDEX ix_attendance_events_company_id_employment_id ON ONLY hrm.attendance_events USING btree (company_id, employment_id)
+- `ix_attendance_events_company_id_event_date_employment_id` CREATE INDEX ix_attendance_events_company_id_event_date_employment_id ON ONLY hrm.attendance_events USING btree (company_id, event_date, employment_id)
 - `ix_attendance_events_employment_id_event_date` CREATE INDEX ix_attendance_events_employment_id_event_date ON ONLY hrm.attendance_events USING btree (employment_id, event_date)
 
 Triggers:
@@ -1167,9 +1229,76 @@ Indexes:
 - `ix_attendance_exceptions_company_id_status` CREATE INDEX ix_attendance_exceptions_company_id_status ON hrm.attendance_exceptions USING btree (company_id, status)
 - `ix_attendance_exceptions_employment_id_work_date` CREATE INDEX ix_attendance_exceptions_employment_id_work_date ON hrm.attendance_exceptions USING btree (employment_id, work_date)
 
+### hrm.attendance_penalties
+
+A late-coming or early-leaving penalty of a day beyond the monthly allowance of the attendance policy, and its waiver (S1.29b, CR-089, FR-HRM-ATT-13). Requirements: ATT-13. Source: hrm-time.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| employment_id | uuid | no |  | fk hrm.employments |
+| work_date | date | no |  |  |
+| kind | text | no |  |  |
+| minutes | integer | no |  | the late or early minutes of the day's result |
+| occurrence | integer | no |  | which late (or early) day of the calendar month this is; the policy allows a number of them before the action |
+| action | text | no |  | what the policy does beyond the allowance: deduct leave, a pay deduction input for payroll, or a warning only |
+| leave_type_id | uuid | yes |  | fk hrm.leave_types |
+| leave_quantity | numeric(19,6) | yes |  | the leave units the policy deducts (action leave) |
+| leave_entry_id | uuid | yes |  | fk hrm.leave_ledger; the usage entry posted (action leave) |
+| leave_reversal_id | uuid | yes |  | fk hrm.leave_ledger; the usage reversal posted when the penalty was waived or cancelled |
+| attendance_day_id | uuid | no |  | fk hrm.attendance_days |
+| period_id | uuid | no |  | fk hrm.attendance_periods; the day's attendance period (FR-XM-26) |
+| policy_version_id | uuid | no |  | fk hrm.policy_versions |
+| explanation | jsonb | no |  | why: keys and values translated at display (ATT-10 style) |
+| waiver_reason | text | yes |  | the reason of the last waiver asked for (the workflow history keeps every request and decision) |
+| waived_at | timestamp with time zone | yes |  |  |
+| workflow_instance_id | uuid | yes |  | fk wf.workflow_instances |
+| status | text | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_attendance_penalties_action` CHECK ((action = ANY (ARRAY['leave'::text, 'pay_deduction'::text, 'warning'::text])))
+- `ck_attendance_penalties_kind` CHECK ((kind = ANY (ARRAY['late'::text, 'early'::text])))
+- `ck_attendance_penalties_status` CHECK ((status = ANY (ARRAY['applied'::text, 'waived'::text, 'cancelled'::text])))
+- `fk_attendance_penalties_attendance_day_id` FOREIGN KEY (company_id, attendance_day_id, work_date) REFERENCES hrm.attendance_days(company_id, id, work_date)
+- `fk_attendance_penalties_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `fk_attendance_penalties_employment_id` FOREIGN KEY (company_id, employment_id) REFERENCES hrm.employments(company_id, id)
+- `fk_attendance_penalties_leave_entry_id` FOREIGN KEY (company_id, leave_entry_id) REFERENCES hrm.leave_ledger(company_id, id)
+- `fk_attendance_penalties_leave_reversal_id` FOREIGN KEY (company_id, leave_reversal_id) REFERENCES hrm.leave_ledger(company_id, id)
+- `fk_attendance_penalties_leave_type_id` FOREIGN KEY (company_id, leave_type_id) REFERENCES hrm.leave_types(company_id, id)
+- `fk_attendance_penalties_period_id` FOREIGN KEY (company_id, period_id) REFERENCES hrm.attendance_periods(company_id, id)
+- `fk_attendance_penalties_policy_version_id` FOREIGN KEY (policy_version_id) REFERENCES hrm.policy_versions(id)
+- `fk_attendance_penalties_workflow_instance_id` FOREIGN KEY (company_id, workflow_instance_id) REFERENCES wf.workflow_instances(company_id, id)
+- `pk_attendance_penalties` PRIMARY KEY (id)
+
+Indexes:
+
+- `ix_attendance_penalties_company_id` CREATE INDEX ix_attendance_penalties_company_id ON hrm.attendance_penalties USING btree (company_id)
+- `ix_attendance_penalties_company_id_attendance_day_id_work_date` CREATE INDEX ix_attendance_penalties_company_id_attendance_day_id_work_date ON hrm.attendance_penalties USING btree (company_id, attendance_day_id, work_date)
+- `ix_attendance_penalties_company_id_employment_id` CREATE INDEX ix_attendance_penalties_company_id_employment_id ON hrm.attendance_penalties USING btree (company_id, employment_id)
+- `ix_attendance_penalties_company_id_leave_entry_id` CREATE INDEX ix_attendance_penalties_company_id_leave_entry_id ON hrm.attendance_penalties USING btree (company_id, leave_entry_id)
+- `ix_attendance_penalties_company_id_leave_reversal_id` CREATE INDEX ix_attendance_penalties_company_id_leave_reversal_id ON hrm.attendance_penalties USING btree (company_id, leave_reversal_id)
+- `ix_attendance_penalties_company_id_leave_type_id` CREATE INDEX ix_attendance_penalties_company_id_leave_type_id ON hrm.attendance_penalties USING btree (company_id, leave_type_id)
+- `ix_attendance_penalties_company_id_period_id` CREATE INDEX ix_attendance_penalties_company_id_period_id ON hrm.attendance_penalties USING btree (company_id, period_id)
+- `ix_attendance_penalties_company_id_workflow_instance_id` CREATE INDEX ix_attendance_penalties_company_id_workflow_instance_id ON hrm.attendance_penalties USING btree (company_id, workflow_instance_id)
+- `ix_attendance_penalties_employment_id_work_date` CREATE INDEX ix_attendance_penalties_employment_id_work_date ON hrm.attendance_penalties USING btree (employment_id, work_date)
+- `ix_attendance_penalties_policy_version_id` CREATE INDEX ix_attendance_penalties_policy_version_id ON hrm.attendance_penalties USING btree (policy_version_id)
+- `uq_attendance_penalties_employment_id_work_date_kind` CREATE UNIQUE INDEX uq_attendance_penalties_employment_id_work_date_kind ON hrm.attendance_penalties USING btree (employment_id, work_date, kind) WHERE (status <> 'cancelled'::text)
+
+Triggers:
+
+- `tg_attendance_penalties_lock` CREATE TRIGGER tg_attendance_penalties_lock BEFORE INSERT OR DELETE OR UPDATE ON hrm.attendance_penalties FOR EACH ROW EXECUTE FUNCTION hrm.tg_attendance_penalties_lock()
+- `tg_attendance_penalties_rules` CREATE TRIGGER tg_attendance_penalties_rules BEFORE INSERT OR DELETE OR UPDATE ON hrm.attendance_penalties FOR EACH ROW EXECUTE FUNCTION hrm.tg_attendance_penalties_rules()
+
 ### hrm.attendance_periods
 
-Lock unit for attendance per company and pay group (FR-XM-26). Requirements: ATT-17, ATT-21, FR-XM-26. Pending rule (S1.31, placeholder hrm.todo_attendance_periods_lock): A locked period never reopens (FR-XM-26). Unlocking is allowed only if the locking run is cancelled before it is locked itself. Lock trigger covers attendance_days, leave_request_days, overtime_entries and approved regularization_requests dated in the period; changes after lock become hrm.retro_adjustments. Source: hrm-time.yaml.
+Lock unit for attendance per company and pay group (FR-XM-26). Requirements: ATT-17, ATT-21, FR-XM-26. Rule (implemented in S1.31): A locked period never reopens (FR-XM-26). Unlocking is allowed only if the locking run is cancelled before it is locked itself. Lock trigger covers attendance_days, leave_request_days, overtime_entries and approved regularization_requests dated in the period; changes after lock become hrm.retro_adjustments. Source: hrm-time.yaml.
 
 | Column | Type | Null | Default | Notes |
 | --- | --- | --- | --- | --- |
@@ -1187,24 +1316,45 @@ Lock unit for attendance per company and pay group (FR-XM-26). Requirements: ATT
 | updated_at | timestamp with time zone | no |  |  |
 | updated_by | uuid | no |  |  |
 | row_version | bigint | no | 1 |  |
+| lock_kind | text | yes |  | who locked: payroll's calculation (locked_by_run_id) or HR after the cut-off date with approval (S1.31) |
+| locked_by | uuid | yes |  | the user who locked: the payroll run's calculator or the HR requester (S1.31) |
+| lock_reason | text | yes |  | why HR asks to lock, or locked, before payroll (S1.31) |
+| lock_requested_by | uuid | yes |  | who asked HR's lock, waiting or decided (S1.31) |
+| lock_accept_open | boolean | yes |  | HR's lock request accepts days not processed and open exceptions (S1.31) |
+| unprocessed_accepted | integer | yes |  | employee days not processed that the lock accepted (S1.31); null when every day was processed |
+| exceptions_accepted | integer | yes |  | open exceptions the lock accepted (S1.31); null when none was open |
+| lock_workflow_instance_id | uuid | yes |  | fk wf.workflow_instances; HR's lock request, waiting or decided (S1.31) |
+| reopen_workflow_instance_id | uuid | yes |  | fk wf.workflow_instances; the request to cancel the locking run and reopen (S1.31) |
+| reopen_requested_by | uuid | yes |  | who asked to cancel the locking run and reopen (S1.31) |
+| reopened_at | timestamp with time zone | yes |  | when the period last reopened (S1.31) |
+| reopen_reason | text | yes |  | why it is asked to reopen, or last reopened (S1.31) |
 
 Constraints:
 
+- `ck_attendance_periods_lock_kind` CHECK ((lock_kind = ANY (ARRAY['payroll'::text, 'manual'::text])))
 - `ck_attendance_periods_status` CHECK ((status = ANY (ARRAY['open'::text, 'locked'::text])))
 - `ex_attendance_periods_pay_group_id_period` EXCLUDE USING gist (pay_group_id WITH =, daterange(period_start, period_end, '[]'::text) WITH &&)
 - `fk_attendance_periods_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `fk_attendance_periods_lock_workflow_instance_id` FOREIGN KEY (company_id, lock_workflow_instance_id) REFERENCES wf.workflow_instances(company_id, id)
 - `fk_attendance_periods_locked_by_run_id` FOREIGN KEY (company_id, locked_by_run_id) REFERENCES hrm.pay_runs(company_id, id)
 - `fk_attendance_periods_pay_group_id` FOREIGN KEY (company_id, pay_group_id) REFERENCES hrm.pay_groups(company_id, id)
 - `fk_attendance_periods_pay_period_id` FOREIGN KEY (company_id, pay_period_id) REFERENCES hrm.pay_periods(company_id, id)
+- `fk_attendance_periods_reopen_workflow_instance_id` FOREIGN KEY (company_id, reopen_workflow_instance_id) REFERENCES wf.workflow_instances(company_id, id)
 - `pk_attendance_periods` PRIMARY KEY (id)
 - `uq_attendance_periods_company_id_id` UNIQUE (company_id, id)
 - `uq_attendance_periods_pay_period_id` UNIQUE (pay_period_id)
 
 Indexes:
 
+- `ix_attendance_periods_company_id_lock_workflow_instance_id` CREATE INDEX ix_attendance_periods_company_id_lock_workflow_instance_id ON hrm.attendance_periods USING btree (company_id, lock_workflow_instance_id)
 - `ix_attendance_periods_company_id_locked_by_run_id` CREATE INDEX ix_attendance_periods_company_id_locked_by_run_id ON hrm.attendance_periods USING btree (company_id, locked_by_run_id)
 - `ix_attendance_periods_company_id_pay_group_id` CREATE INDEX ix_attendance_periods_company_id_pay_group_id ON hrm.attendance_periods USING btree (company_id, pay_group_id)
 - `ix_attendance_periods_company_id_pay_period_id` CREATE INDEX ix_attendance_periods_company_id_pay_period_id ON hrm.attendance_periods USING btree (company_id, pay_period_id)
+- `ix_attendance_periods_company_id_reopen_workflow_instance_id` CREATE INDEX ix_attendance_periods_company_id_reopen_workflow_instance_id ON hrm.attendance_periods USING btree (company_id, reopen_workflow_instance_id)
+
+Triggers:
+
+- `tg_attendance_periods_lock` CREATE TRIGGER tg_attendance_periods_lock BEFORE DELETE OR UPDATE ON hrm.attendance_periods FOR EACH ROW EXECUTE FUNCTION hrm.tg_attendance_periods_lock()
 
 ### hrm.benefit_claims
 
@@ -1838,6 +1988,7 @@ On-duty, official visit and work-from-home requests (ATT-14). Requirements: ATT-
 | updated_at | timestamp with time zone | no |  |  |
 | updated_by | uuid | no |  |  |
 | row_version | bigint | no | 1 |  |
+| file_ids | uuid[] | yes |  | proof files of the request, kept when it is decided (S1.30b, R-161; the files are owned through IAttachmentOwner, type hrm.duty_requests) |
 
 Constraints:
 
@@ -1853,6 +2004,7 @@ Indexes:
 
 - `ix_duty_requests_company_id_employment_id` CREATE INDEX ix_duty_requests_company_id_employment_id ON hrm.duty_requests USING btree (company_id, employment_id)
 - `ix_duty_requests_company_id_workflow_instance_id` CREATE INDEX ix_duty_requests_company_id_workflow_instance_id ON hrm.duty_requests USING btree (company_id, workflow_instance_id)
+- `ix_duty_requests_status_start_at_end_at` CREATE INDEX ix_duty_requests_status_start_at_end_at ON hrm.duty_requests USING btree (status, start_at, end_at)
 
 ### hrm.employee_bank_accounts
 
@@ -2840,6 +2992,7 @@ Indexes:
 Triggers:
 
 - `tg_leave_ledger_append_only` CREATE TRIGGER tg_leave_ledger_append_only BEFORE DELETE OR UPDATE ON hrm.leave_ledger FOR EACH ROW EXECUTE FUNCTION hrm.tg_refuse_change()
+- `tg_leave_ledger_lock` CREATE TRIGGER tg_leave_ledger_lock BEFORE INSERT ON hrm.leave_ledger FOR EACH ROW EXECUTE FUNCTION hrm.tg_leave_ledger_lock()
 - `tg_leave_ledger_no_truncate` CREATE TRIGGER tg_leave_ledger_no_truncate BEFORE TRUNCATE ON hrm.leave_ledger FOR EACH STATEMENT EXECUTE FUNCTION hrm.tg_refuse_change()
 - `tg_leave_ledger_reversal` CREATE TRIGGER tg_leave_ledger_reversal BEFORE INSERT ON hrm.leave_ledger FOR EACH ROW EXECUTE FUNCTION hrm.tg_leave_ledger_reversal()
 - `tg_leave_ledger_transfer` CREATE TRIGGER tg_leave_ledger_transfer BEFORE INSERT ON hrm.leave_ledger FOR EACH ROW EXECUTE FUNCTION hrm.tg_leave_ledger_transfer()
@@ -2880,10 +3033,12 @@ Indexes:
 - `ix_leave_request_days_company_id_employment_id` CREATE INDEX ix_leave_request_days_company_id_employment_id ON hrm.leave_request_days USING btree (company_id, employment_id)
 - `ix_leave_request_days_company_id_leave_request_id` CREATE INDEX ix_leave_request_days_company_id_leave_request_id ON hrm.leave_request_days USING btree (company_id, leave_request_id)
 - `ix_leave_request_days_employment_id_leave_date` CREATE INDEX ix_leave_request_days_employment_id_leave_date ON hrm.leave_request_days USING btree (employment_id, leave_date)
+- `ix_leave_request_days_leave_date_company_id_request_status` CREATE INDEX ix_leave_request_days_leave_date_company_id_request_status ON hrm.leave_request_days USING btree (leave_date, company_id, request_status)
 
 Triggers:
 
 - `tg_leave_request_days_daily_total` CREATE TRIGGER tg_leave_request_days_daily_total BEFORE INSERT OR UPDATE ON hrm.leave_request_days FOR EACH ROW EXECUTE FUNCTION hrm.tg_leave_request_days_daily_total()
+- `tg_leave_request_days_lock` CREATE TRIGGER tg_leave_request_days_lock BEFORE INSERT OR DELETE OR UPDATE ON hrm.leave_request_days FOR EACH ROW EXECUTE FUNCTION hrm.tg_attendance_lock_guard()
 
 ### hrm.leave_requests
 
@@ -2967,10 +3122,12 @@ Requirements: LVE-01, LVE-12. Entitlement, accrual, carry-forward, encashment, e
 | updated_at | timestamp with time zone | no |  |  |
 | updated_by | uuid | no |  |  |
 | row_version | bigint | no | 1 |  |
+| color_token | text | yes |  |  |
 
 Constraints:
 
 - `ck_leave_types_code_code` CHECK ((((length(code) >= 1) AND (length(code) <= 40)) AND (code = btrim(code))))
+- `ck_leave_types_color_token` CHECK ((color_token = ANY (ARRAY['primary'::text, 'success'::text, 'warning'::text, 'danger'::text, 'info'::text, 'neutral'::text])))
 - `ck_leave_types_counting` CHECK ((counting = ANY (ARRAY['calendar_days'::text, 'working_days'::text, 'hours'::text])))
 - `ck_leave_types_name_i18n_object` CHECK ((jsonb_typeof(name_i18n) = 'object'::text))
 - `ck_leave_types_source` CHECK ((source = ANY (ARRAY['pack'::text, 'tenant'::text])))
@@ -3065,7 +3222,7 @@ Triggers:
 
 ### hrm.loan_installments
 
-Requirements: LON-03. Pending rule (S1.41, placeholder hrm.todo_loan_installments_freeze): Frozen by trigger once status = deducted. Source: hrm-pay.yaml.
+Requirements: LON-03. Rule (implemented in S1.41): Frozen by trigger once status = deducted. Source: hrm-pay.yaml.
 
 | Column | Type | Null | Default | Notes |
 | --- | --- | --- | --- | --- |
@@ -3101,9 +3258,13 @@ Indexes:
 - `ix_loan_installments_company_id_pay_period_id` CREATE INDEX ix_loan_installments_company_id_pay_period_id ON hrm.loan_installments USING btree (company_id, pay_period_id)
 - `ix_loan_installments_company_id_pay_result_line_id` CREATE INDEX ix_loan_installments_company_id_pay_result_line_id ON hrm.loan_installments USING btree (company_id, pay_result_line_id)
 
+Triggers:
+
+- `tg_loan_installments_freeze` CREATE TRIGGER tg_loan_installments_freeze BEFORE DELETE OR UPDATE ON hrm.loan_installments FOR EACH ROW EXECUTE FUNCTION hrm.tg_loan_installments_freeze()
+
 ### hrm.loan_transactions
 
-Loan ledger (disbursement, recovery, adjustment, write-off); balance is the sum. Requirements: LON-03, LON-05, LON-07. Pending rule (S1.41, placeholder hrm.todo_loan_transactions_recovery_within_balance): trigger: a recovery cannot exceed the outstanding balance Recovery entries are written only when the pay run locks. Source: hrm-pay.yaml.
+Loan ledger (disbursement, recovery, adjustment, write-off); balance is the sum. Requirements: LON-03, LON-05, LON-07. Rule (implemented in S1.41): trigger: a recovery cannot exceed the outstanding balance Recovery entries are written only when the pay run locks. Source: hrm-pay.yaml.
 
 | Column | Type | Null | Default | Notes |
 | --- | --- | --- | --- | --- |
@@ -3117,6 +3278,7 @@ Loan ledger (disbursement, recovery, adjustment, write-off); balance is the sum.
 | source_id | uuid | yes |  |  |
 | created_at | timestamp with time zone | no |  |  |
 | created_by | uuid | no |  |  |
+| reference | text | yes |  | payment or receipt reference of a disbursement or a receipt (S1.41) |
 
 Constraints:
 
@@ -3136,6 +3298,7 @@ Triggers:
 
 - `tg_loan_transactions_append_only` CREATE TRIGGER tg_loan_transactions_append_only BEFORE DELETE OR UPDATE ON hrm.loan_transactions FOR EACH ROW EXECUTE FUNCTION hrm.tg_refuse_change()
 - `tg_loan_transactions_no_truncate` CREATE TRIGGER tg_loan_transactions_no_truncate BEFORE TRUNCATE ON hrm.loan_transactions FOR EACH STATEMENT EXECUTE FUNCTION hrm.tg_refuse_change()
+- `tg_loan_transactions_recovery_within_balance` CREATE TRIGGER tg_loan_transactions_recovery_within_balance BEFORE INSERT ON hrm.loan_transactions FOR EACH ROW EXECUTE FUNCTION hrm.tg_loan_transactions_recovery_within_balance()
 
 ### hrm.loan_types
 
@@ -3202,9 +3365,12 @@ Requirements: LON-01, LON-02, LON-03, LON-05. Source: hrm-pay.yaml.
 | updated_at | timestamp with time zone | no |  |  |
 | updated_by | uuid | no |  |  |
 | row_version | bigint | no | 1 |  |
+| reason | text | yes |  | the applicant's reason (S1.41) |
+| interest_method | text | yes |  | frozen from the loan policy when the loan is applied for (S1.41) |
 
 Constraints:
 
+- `ck_loans_interest_method` CHECK ((interest_method = ANY (ARRAY['none'::text, 'flat'::text, 'reducing'::text])))
 - `ck_loans_status` CHECK ((status = ANY (ARRAY['applied'::text, 'approved'::text, 'rejected'::text, 'disbursed'::text, 'active'::text, 'settled'::text, 'written_off'::text, 'cancelled'::text])))
 - `fk_loans_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
 - `fk_loans_employment_id` FOREIGN KEY (company_id, employment_id) REFERENCES hrm.employments(company_id, id)
@@ -3223,6 +3389,10 @@ Indexes:
 - `ix_loans_company_id_loan_type_id` CREATE INDEX ix_loans_company_id_loan_type_id ON hrm.loans USING btree (company_id, loan_type_id)
 - `ix_loans_company_id_start_period_id` CREATE INDEX ix_loans_company_id_start_period_id ON hrm.loans USING btree (company_id, start_period_id)
 - `ix_loans_company_id_workflow_instance_id` CREATE INDEX ix_loans_company_id_workflow_instance_id ON hrm.loans USING btree (company_id, workflow_instance_id)
+
+Triggers:
+
+- `tg_loans_rules` CREATE TRIGGER tg_loans_rules BEFORE INSERT OR DELETE OR UPDATE ON hrm.loans FOR EACH ROW EXECUTE FUNCTION hrm.tg_loans_rules()
 
 ### hrm.mandatory_training_rules
 
@@ -3371,6 +3541,10 @@ Requirements: ATT-12, LVE-08. Source: hrm-time.yaml.
 | updated_at | timestamp with time zone | no |  |  |
 | updated_by | uuid | no |  |  |
 | row_version | bigint | no | 1 |  |
+| requested_minutes | integer | yes |  | minutes asked for before the day (pre-approval, S1.29b); null for overtime claimed after it was worked |
+| reason | text | yes |  | why the overtime is asked for or claimed (S1.29b) |
+| policy_version_id | uuid | yes |  | fk hrm.policy_versions; the attendance policy version whose overtime rule gave the multiplier (S1.29b) |
+| comp_off_minutes | integer | yes |  | minutes converted to compensatory off: what the comp-off leave type can earn in its unit; the rest of the approved minutes is paid (S1.29b review) |
 
 Constraints:
 
@@ -3381,6 +3555,7 @@ Constraints:
 - `fk_overtime_entries_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
 - `fk_overtime_entries_employment_id` FOREIGN KEY (company_id, employment_id) REFERENCES hrm.employments(company_id, id)
 - `fk_overtime_entries_pay_input_id` FOREIGN KEY (company_id, pay_input_id) REFERENCES hrm.pay_inputs(company_id, id)
+- `fk_overtime_entries_policy_version_id` FOREIGN KEY (policy_version_id) REFERENCES hrm.policy_versions(id)
 - `fk_overtime_entries_workflow_instance_id` FOREIGN KEY (company_id, workflow_instance_id) REFERENCES wf.workflow_instances(company_id, id)
 - `pk_overtime_entries` PRIMARY KEY (id)
 
@@ -3393,7 +3568,13 @@ Indexes:
 - `ix_overtime_entries_company_id_pay_input_id` CREATE INDEX ix_overtime_entries_company_id_pay_input_id ON hrm.overtime_entries USING btree (company_id, pay_input_id)
 - `ix_overtime_entries_company_id_workflow_instance_id` CREATE INDEX ix_overtime_entries_company_id_workflow_instance_id ON hrm.overtime_entries USING btree (company_id, workflow_instance_id)
 - `ix_overtime_entries_employment_id_work_date` CREATE INDEX ix_overtime_entries_employment_id_work_date ON hrm.overtime_entries USING btree (employment_id, work_date)
+- `ix_overtime_entries_policy_version_id` CREATE INDEX ix_overtime_entries_policy_version_id ON hrm.overtime_entries USING btree (policy_version_id)
 - `uq_overtime_entries_employment_id_work_date` CREATE UNIQUE INDEX uq_overtime_entries_employment_id_work_date ON hrm.overtime_entries USING btree (employment_id, work_date) WHERE (status <> 'rejected'::text)
+
+Triggers:
+
+- `tg_overtime_entries_lock` CREATE TRIGGER tg_overtime_entries_lock BEFORE INSERT OR DELETE OR UPDATE ON hrm.overtime_entries FOR EACH ROW EXECUTE FUNCTION hrm.tg_attendance_lock_guard()
+- `tg_overtime_entries_rules` CREATE TRIGGER tg_overtime_entries_rules BEFORE INSERT OR DELETE OR UPDATE ON hrm.overtime_entries FOR EACH ROW EXECUTE FUNCTION hrm.tg_overtime_entries_rules()
 
 ### hrm.parallel_run_lines
 
@@ -3688,7 +3869,7 @@ Triggers:
 
 ### hrm.pay_result_lines
 
-Requirements: PAY-06, PAY-29, PAY-30. Partitioning (design): range on pay_period start (yearly) once volume requires; key includes partition column. Not partitioned in this release (rules.yaml). Pending rule (S1.38, placeholder hrm.todo_pay_result_lines_lock): Lock: trigger refuses UPDATE and DELETE once the parent pay run status is locked or later (FR-XM-05, PAY-33). Source: hrm-pay.yaml.
+Requirements: PAY-06, PAY-29, PAY-30. Partitioning (design): range on pay_period start (yearly) once volume requires; key includes partition column. Not partitioned in this release (rules.yaml). Rule (implemented in S1.35a): Lock: trigger refuses UPDATE and DELETE once the parent pay run status is locked or later (FR-XM-05, PAY-33). Source: hrm-pay.yaml.
 
 | Column | Type | Null | Default | Notes |
 | --- | --- | --- | --- | --- |
@@ -3722,6 +3903,11 @@ Indexes:
 - `ix_pay_result_lines_company_id_component_id_pay_period_id` CREATE INDEX ix_pay_result_lines_company_id_component_id_pay_period_id ON hrm.pay_result_lines USING btree (company_id, component_id, pay_period_id)
 - `ix_pay_result_lines_company_id_result_id` CREATE INDEX ix_pay_result_lines_company_id_result_id ON hrm.pay_result_lines USING btree (company_id, result_id)
 - `ix_pay_result_lines_result_id` CREATE INDEX ix_pay_result_lines_result_id ON hrm.pay_result_lines USING btree (result_id)
+
+Triggers:
+
+- `tg_pay_result_lines_lock` CREATE TRIGGER tg_pay_result_lines_lock BEFORE INSERT OR DELETE OR UPDATE ON hrm.pay_result_lines FOR EACH ROW EXECUTE FUNCTION hrm.tg_pay_run_results_lock()
+- `tg_pay_result_lines_lock_truncate` CREATE TRIGGER tg_pay_result_lines_lock_truncate BEFORE TRUNCATE ON hrm.pay_result_lines FOR EACH STATEMENT EXECUTE FUNCTION hrm.tg_pay_run_no_truncate()
 
 ### hrm.pay_result_reversals
 
@@ -3759,7 +3945,7 @@ Triggers:
 
 ### hrm.pay_results
 
-Net result per employee per run; append-only once the run is locked (PAY-33). Requirements: PAY-12, PAY-28, PAY-33, FR-XM-27. Pending rule (S1.38, placeholder hrm.todo_pay_results_lock): Trigger refuses update and delete when the run status is locked or later. Lock: trigger refuses UPDATE and DELETE once the parent pay run status is locked or later (FR-XM-05, PAY-33). Source: hrm-pay.yaml.
+Net result per employee per run; append-only once the run is locked (PAY-33). Requirements: PAY-12, PAY-28, PAY-33, FR-XM-27. Rule (implemented in S1.35a): Trigger refuses update and delete when the run status is locked or later. Lock: trigger refuses UPDATE and DELETE once the parent pay run status is locked or later (FR-XM-05, PAY-33). Source: hrm-pay.yaml.
 
 | Column | Type | Null | Default | Notes |
 | --- | --- | --- | --- | --- |
@@ -3803,9 +3989,14 @@ Indexes:
 - `ix_pay_results_company_id_pay_run_id` CREATE INDEX ix_pay_results_company_id_pay_run_id ON hrm.pay_results USING btree (company_id, pay_run_id)
 - `ix_pay_results_employment_id_tax_year` CREATE INDEX ix_pay_results_employment_id_tax_year ON hrm.pay_results USING btree (employment_id, tax_year)
 
+Triggers:
+
+- `tg_pay_results_lock` CREATE TRIGGER tg_pay_results_lock BEFORE INSERT OR DELETE OR UPDATE ON hrm.pay_results FOR EACH ROW EXECUTE FUNCTION hrm.tg_pay_run_results_lock()
+- `tg_pay_results_lock_truncate` CREATE TRIGGER tg_pay_results_lock_truncate BEFORE TRUNCATE ON hrm.pay_results FOR EACH STATEMENT EXECUTE FUNCTION hrm.tg_pay_run_no_truncate()
+
 ### hrm.pay_run_employees
 
-Who is in a run, the frozen input snapshot, status and validation flags. Requirements: PAY-09, PAY-11, PAY-31. Pending rule (S1.38, placeholder hrm.todo_pay_run_employees_lock): Lock: trigger refuses UPDATE and DELETE once the parent pay run status is locked or later (FR-XM-05, PAY-33). Source: hrm-pay.yaml.
+Who is in a run, the frozen input snapshot, status and validation flags. Requirements: PAY-09, PAY-11, PAY-31. Rule (implemented in S1.35a): Lock: trigger refuses UPDATE and DELETE once the parent pay run status is locked or later (FR-XM-05, PAY-33). Source: hrm-pay.yaml.
 
 | Column | Type | Null | Default | Notes |
 | --- | --- | --- | --- | --- |
@@ -3846,9 +4037,14 @@ Indexes:
 - `ix_pay_run_employees_company_id_hold_id` CREATE INDEX ix_pay_run_employees_company_id_hold_id ON hrm.pay_run_employees USING btree (company_id, hold_id)
 - `ix_pay_run_employees_company_id_pay_run_id` CREATE INDEX ix_pay_run_employees_company_id_pay_run_id ON hrm.pay_run_employees USING btree (company_id, pay_run_id)
 
+Triggers:
+
+- `tg_pay_run_employees_lock` CREATE TRIGGER tg_pay_run_employees_lock BEFORE INSERT OR DELETE OR UPDATE ON hrm.pay_run_employees FOR EACH ROW EXECUTE FUNCTION hrm.tg_pay_run_results_lock()
+- `tg_pay_run_employees_lock_truncate` CREATE TRIGGER tg_pay_run_employees_lock_truncate BEFORE TRUNCATE ON hrm.pay_run_employees FOR EACH STATEMENT EXECUTE FUNCTION hrm.tg_pay_run_no_truncate()
+
 ### hrm.pay_runs
 
-Requirements: PAY-10, PAY-14, PAY-15, PAY-34. Pending rule (S1.38, placeholder hrm.todo_pay_runs_lock): Lock: trigger refuses UPDATE and DELETE once the parent pay run status is locked or later (FR-XM-05, PAY-33); status column may still advance (paid, posted, closed) through the run service only. Source: hrm-pay.yaml.
+Requirements: PAY-10, PAY-14, PAY-15, PAY-34. Rule (implemented in S1.35a): Lock: trigger refuses UPDATE and DELETE once the parent pay run status is locked or later (FR-XM-05, PAY-33); status column may still advance (paid, posted, closed) through the run service only. Source: hrm-pay.yaml.
 
 | Column | Type | Null | Default | Notes |
 | --- | --- | --- | --- | --- |
@@ -3897,9 +4093,14 @@ Indexes:
 - `ix_pay_runs_pay_group_id_pay_period_id` CREATE INDEX ix_pay_runs_pay_group_id_pay_period_id ON hrm.pay_runs USING btree (pay_group_id, pay_period_id)
 - `uq_pay_runs_pay_group_id_pay_period_id` CREATE UNIQUE INDEX uq_pay_runs_pay_group_id_pay_period_id ON hrm.pay_runs USING btree (pay_group_id, pay_period_id) WHERE ((kind = 'regular'::text) AND (status <> 'cancelled'::text))
 
+Triggers:
+
+- `tg_pay_runs_lock` CREATE TRIGGER tg_pay_runs_lock BEFORE DELETE OR UPDATE ON hrm.pay_runs FOR EACH ROW EXECUTE FUNCTION hrm.tg_pay_runs_lock()
+- `tg_pay_runs_lock_truncate` CREATE TRIGGER tg_pay_runs_lock_truncate BEFORE TRUNCATE ON hrm.pay_runs FOR EACH STATEMENT EXECUTE FUNCTION hrm.tg_pay_run_no_truncate()
+
 ### hrm.pay_traces
 
-Calculation trace per result (PAY-32). Requirements: PAY-32. Pending rule (S1.38, placeholder hrm.todo_pay_traces_lock): Lock: trigger refuses UPDATE and DELETE once the parent pay run status is locked or later (FR-XM-05, PAY-33). Source: hrm-pay.yaml.
+Calculation trace per result (PAY-32). Requirements: PAY-32. Rule (implemented in S1.35a): Lock: trigger refuses UPDATE and DELETE once the parent pay run status is locked or later (FR-XM-05, PAY-33). Source: hrm-pay.yaml.
 
 | Column | Type | Null | Default | Notes |
 | --- | --- | --- | --- | --- |
@@ -3911,6 +4112,11 @@ Constraints:
 
 - `fk_pay_traces_result_id` FOREIGN KEY (result_id) REFERENCES hrm.pay_results(id)
 - `pk_pay_traces` PRIMARY KEY (result_id)
+
+Triggers:
+
+- `tg_pay_traces_lock` CREATE TRIGGER tg_pay_traces_lock BEFORE INSERT OR DELETE OR UPDATE ON hrm.pay_traces FOR EACH ROW EXECUTE FUNCTION hrm.tg_pay_run_results_lock()
+- `tg_pay_traces_lock_truncate` CREATE TRIGGER tg_pay_traces_lock_truncate BEFORE TRUNCATE ON hrm.pay_traces FOR EACH STATEMENT EXECUTE FUNCTION hrm.tg_pay_run_no_truncate()
 
 ### hrm.payment_batches
 
@@ -4682,6 +4888,10 @@ Indexes:
 - `ix_regularization_requests_company_id_exception_id` CREATE INDEX ix_regularization_requests_company_id_exception_id ON hrm.regularization_requests USING btree (company_id, exception_id)
 - `ix_regularization_requests_company_id_workflow_instance_id` CREATE INDEX ix_regularization_requests_company_id_workflow_instance_id ON hrm.regularization_requests USING btree (company_id, workflow_instance_id)
 
+Triggers:
+
+- `tg_regularization_requests_lock` CREATE TRIGGER tg_regularization_requests_lock BEFORE INSERT OR UPDATE ON hrm.regularization_requests FOR EACH ROW EXECUTE FUNCTION hrm.tg_attendance_lock_guard()
+
 ### hrm.retro_adjustments
 
 Changes discovered after lock (attendance, salary, leave) carried to the next open run (PAY-16, FR-XM-26). Requirements: PAY-06, PAY-16, FR-XM-26. Pending rule (S1.39, placeholder hrm.todo_retro_adjustments_apply_once): applied_in_run_id may be set once (trigger); status pending -> applied is one-way. Source: hrm-pay.yaml.
@@ -4880,6 +5090,7 @@ Indexes:
 - `ix_roster_lines_company_id_roster_id` CREATE INDEX ix_roster_lines_company_id_roster_id ON hrm.roster_lines USING btree (company_id, roster_id)
 - `ix_roster_lines_company_id_shift_id` CREATE INDEX ix_roster_lines_company_id_shift_id ON hrm.roster_lines USING btree (company_id, shift_id)
 - `ix_roster_lines_employment_id_work_date` CREATE INDEX ix_roster_lines_employment_id_work_date ON hrm.roster_lines USING btree (employment_id, work_date)
+- `ix_roster_lines_work_date_company_id` CREATE INDEX ix_roster_lines_work_date_company_id ON hrm.roster_lines USING btree (work_date, company_id)
 - `uq_roster_lines_employment_id_work_date` CREATE UNIQUE INDEX uq_roster_lines_employment_id_work_date ON hrm.roster_lines USING btree (employment_id, work_date) WHERE (roster_status = 'published'::text)
 
 Triggers:
@@ -5560,59 +5771,6 @@ Indexes:
 - `ix_unmapped_punches_company_id_employment_id` CREATE INDEX ix_unmapped_punches_company_id_employment_id ON hrm.unmapped_punches USING btree (company_id, employment_id)
 - `ix_unmapped_punches_resolved_by` CREATE INDEX ix_unmapped_punches_resolved_by ON hrm.unmapped_punches USING btree (resolved_by)
 
-### iam.api_client_usage
-
-Calls, errors and response times of each API client per day (S1.27c, ADM-SEC-02, KRN-INT-07); the hosts add their counts every minute. Requirements: ADM-SEC-02, KRN-INT-07. Source: kernel.yaml.
-
-| Column | Type | Null | Default | Notes |
-| --- | --- | --- | --- | --- |
-| id | uuid | no |  |  |
-| client_id | uuid | no |  | fk iam.api_clients |
-| usage_date | date | no |  | UTC day |
-| calls | integer | no | 0 | default 0 |
-| errors_4xx | integer | no | 0 | default 0 |
-| errors_5xx | integer | no | 0 | default 0 |
-| rate_limited | integer | no | 0 | default 0 |
-| max_ms | integer | no | 0 | default 0 |
-| latency_histogram | jsonb | no |  | answer times: upper bound of the bucket in milliseconds to the number of calls; the 95th percentile is read from it |
-| created_at | timestamp with time zone | no |  |  |
-| created_by | uuid | no |  |  |
-| updated_at | timestamp with time zone | no |  |  |
-| updated_by | uuid | no |  |  |
-| row_version | bigint | no | 1 |  |
-
-Constraints:
-
-- `fk_api_client_usage_client_id` FOREIGN KEY (client_id) REFERENCES iam.api_clients(id)
-- `pk_api_client_usage` PRIMARY KEY (id)
-- `uq_api_client_usage_client_id_usage_date` UNIQUE (client_id, usage_date)
-
-### iam.api_client_windows
-
-Calls of each API client in each minute, added by the API hosts and read back so a limit holds across hosts (S1.27c, KRN-INT-07, R-208). Requirements: KRN-INT-07. Source: kernel.yaml.
-
-| Column | Type | Null | Default | Notes |
-| --- | --- | --- | --- | --- |
-| id | uuid | no |  |  |
-| client_id | uuid | no |  | fk iam.api_clients |
-| window_start | timestamp with time zone | no |  | the minute |
-| calls | integer | no | 0 | default 0 |
-| created_at | timestamp with time zone | no |  |  |
-| created_by | uuid | no |  |  |
-| updated_at | timestamp with time zone | no |  |  |
-| updated_by | uuid | no |  |  |
-| row_version | bigint | no | 1 |  |
-
-Constraints:
-
-- `fk_api_client_windows_client_id` FOREIGN KEY (client_id) REFERENCES iam.api_clients(id)
-- `pk_api_client_windows` PRIMARY KEY (id)
-- `uq_api_client_windows_client_id_window_start` UNIQUE (client_id, window_start)
-
-Indexes:
-
-- `ix_api_client_windows_window_start` CREATE INDEX ix_api_client_windows_window_start ON iam.api_client_windows USING btree (window_start)
-
 ### iam.api_clients
 
 API keys for integrations such as biometric middleware and HR data feeds (ADM-SEC-02); OAuth client credentials are Release 1.1. Requirements: ADM-SEC-02, KRN-INT-07. Source: kernel.yaml.
@@ -5637,11 +5795,6 @@ API keys for integrations such as biometric middleware and HR data feeds (ADM-SE
 | updated_at | timestamp with time zone | no |  |  |
 | updated_by | uuid | no |  |  |
 | row_version | bigint | no | 1 |  |
-| previous_secret_hash | text | yes |  | S1.27c: the secret before the last rotation; works until previous_valid_until (iam.api_client.rotation_grace_minutes) |
-| previous_valid_until | timestamp with time zone | yes |  |  |
-| revoked_at | timestamp with time zone | yes |  |  |
-| expiring_notified_at | timestamp with time zone | yes |  | S1.27c: set when the iam.api_client.expiring notice was raised; one notice per expiry date |
-| limit_notified_on | date | yes |  | S1.27c: the day the iam.api_client.limit_reached notice was raised; one notice per client and day |
 
 Constraints:
 
@@ -5973,7 +6126,6 @@ Registered from module manifests at start-up. Requirements: KRN-IAM-10, ADM-ROL-
 | updated_by | uuid | no |  |  |
 | row_version | bigint | no | 1 |  |
 | retired_at | timestamp with time zone | yes |  | set when no module declares the code any more; never deleted, grants nothing (CR-021) |
-| is_api_client | boolean | no | false | S1.27c: the manifest flag api_client: an API client may be given this permission as a scope |
 
 Constraints:
 
@@ -7893,7 +8045,14 @@ Constraints:
 - `cfg.tg_refuse_change` 
 - `doc.tg_refuse_change` 
 - `hrm.drop_expired_attendance_partitions` 
+- `hrm.locked_attendance_period` 
+- `hrm.tg_attendance_adjustments_rules` 
+- `hrm.tg_attendance_days_lock` 
 - `hrm.tg_attendance_days_versions` 
+- `hrm.tg_attendance_lock_guard` 
+- `hrm.tg_attendance_penalties_lock` 
+- `hrm.tg_attendance_penalties_rules` 
+- `hrm.tg_attendance_periods_lock` 
 - `hrm.tg_compensation_fixed` 
 - `hrm.tg_compensation_lines_insert` 
 - `hrm.tg_employee_bank_accounts_bank_fields_required` 
@@ -7903,34 +8062,33 @@ Constraints:
 - `hrm.tg_employment_events_fixed` 
 - `hrm.tg_grades_value_checks` 
 - `hrm.tg_headcount_budgets_value_checks` 
+- `hrm.tg_leave_ledger_lock` 
 - `hrm.tg_leave_ledger_reversal` 
 - `hrm.tg_leave_ledger_transfer` 
 - `hrm.tg_leave_request_days_daily_total` 
 - `hrm.tg_leave_types_rules` 
+- `hrm.tg_loan_installments_freeze` 
+- `hrm.tg_loan_transactions_recovery_within_balance` 
+- `hrm.tg_loans_rules` 
+- `hrm.tg_overtime_entries_rules` 
 - `hrm.tg_pay_component_versions_bases` 
 - `hrm.tg_pay_groups_rules` 
 - `hrm.tg_pay_periods_fixed` 
+- `hrm.tg_pay_run_no_truncate` 
+- `hrm.tg_pay_run_results_lock` 
+- `hrm.tg_pay_runs_lock` 
 - `hrm.tg_policy_assignments_checks` 
 - `hrm.tg_policy_versions_fixed` 
 - `hrm.tg_positions_reporting_cycle` 
 - `hrm.tg_positions_value_checks` 
 - `hrm.tg_refuse_change` 
 - `hrm.tg_roster_lines_published` 
-- `hrm.todo_attendance_days_lock` Pending rule for hrm.attendance_days, owned by S1.31: Trigger refuses updates when the period is locked; later changes create hrm.retro_adjustments (FR-XM-26).
-- `hrm.todo_attendance_periods_lock` Pending rule for hrm.attendance_periods, owned by S1.31: A locked period never reopens (FR-XM-26). Unlocking is allowed only if the locking run is cancelled before it is locked itself. Lock trigger covers attendance_days, leave_request_days, overtime_entries and approved regularization_requests dated in the period; changes after lock become hrm.retro_adjustments.
 - `hrm.todo_final_settlements_approval_needs_clearance` Pending rule for hrm.final_settlements, owned by S1.43: status may become approved only when clearance_status in (cleared, waived) (FR-XM-29)
 - `hrm.todo_final_settlements_lock` Pending rule for hrm.final_settlements, owned by S1.43: Header and lines locked by trigger from approved onward; correction by cancel and reissue (FR-XM-05).
 - `hrm.todo_goals_parent_cycle` Pending rule for hrm.goals, owned by S1.49: Cycle check trigger on parent_goal_id.
-- `hrm.todo_loan_installments_freeze` Pending rule for hrm.loan_installments, owned by S1.41: Frozen by trigger once status = deducted.
-- `hrm.todo_loan_transactions_recovery_within_balance` Pending rule for hrm.loan_transactions, owned by S1.41: trigger: a recovery cannot exceed the outstanding balance
 - `hrm.todo_nominations_shares_sum_to_one` Pending rule for hrm.nominations, owned by S1.20: deferred: shares per (person_id, scheme) on any date sum to 1
 - `hrm.todo_pay_periods_closed_period_guard` Pending rule for hrm.pay_periods, owned by S1.38: Trigger refuses new pay_inputs, retro_adjustments or installments targeting a closed period.
-- `hrm.todo_pay_result_lines_lock` Pending rule for hrm.pay_result_lines, owned by S1.38: Lock: trigger refuses UPDATE and DELETE once the parent pay run status is locked or later (FR-XM-05, PAY-33).
 - `hrm.todo_pay_result_reversals_before_payment` Pending rule for hrm.pay_result_reversals, owned by S1.39: allowed only while no non-failed payment line exists for the result
-- `hrm.todo_pay_results_lock` Pending rule for hrm.pay_results, owned by S1.38: Trigger refuses update and delete when the run status is locked or later. Lock: trigger refuses UPDATE and DELETE once the parent pay run status is locked or later (FR-XM-05, PAY-33).
-- `hrm.todo_pay_run_employees_lock` Pending rule for hrm.pay_run_employees, owned by S1.38: Lock: trigger refuses UPDATE and DELETE once the parent pay run status is locked or later (FR-XM-05, PAY-33).
-- `hrm.todo_pay_runs_lock` Pending rule for hrm.pay_runs, owned by S1.38: Lock: trigger refuses UPDATE and DELETE once the parent pay run status is locked or later (FR-XM-05, PAY-33); status column may still advance (paid, posted, closed) through the run service only.
-- `hrm.todo_pay_traces_lock` Pending rule for hrm.pay_traces, owned by S1.38: Lock: trigger refuses UPDATE and DELETE once the parent pay run status is locked or later (FR-XM-05, PAY-33).
 - `hrm.todo_payment_lines_sum_equals_net` Pending rule for hrm.payment_lines, owned by S1.40: deferred: sum of active lines per result equals pay_results.net
 - `hrm.todo_provident_fund_accounts_transfer` Pending rule for hrm.provident_fund_accounts, owned by S1.44: On intra-group transfer the old account closes with a transfer entry and the new account opens with the balance (employment_events.carry_over).
 - `hrm.todo_retro_adjustments_apply_once` Pending rule for hrm.retro_adjustments, owned by S1.39: applied_in_run_id may be set once (trigger); status pending -> applied is one-way.

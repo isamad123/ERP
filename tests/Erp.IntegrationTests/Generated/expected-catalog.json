@@ -7458,6 +7458,376 @@
     {
       "database": "tenant",
       "schema": "hrm",
+      "name": "attendance_adjustments",
+      "module": "hrm",
+      "traits": [
+        "std",
+        "co"
+      ],
+      "requirements": [
+        "ATT-17",
+        "FR-XM-26"
+      ],
+      "partition_column": null,
+      "primary_key": [
+        "id"
+      ],
+      "columns": [
+        {
+          "name": "id",
+          "kind": "Uuid",
+          "type": "uuid",
+          "not_null": true,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "company_id",
+          "kind": "Uuid",
+          "type": "uuid",
+          "not_null": true,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "employment_id",
+          "kind": "Uuid",
+          "type": "uuid",
+          "not_null": true,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "period_id",
+          "kind": "Uuid",
+          "type": "uuid",
+          "not_null": true,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "from_date",
+          "kind": "Date",
+          "type": "date",
+          "not_null": true,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "to_date",
+          "kind": "Date",
+          "type": "date",
+          "not_null": true,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "kind",
+          "kind": "Enum",
+          "type": "text",
+          "not_null": true,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": [
+            "attendance",
+            "leave_cancellation",
+            "overtime"
+          ]
+        },
+        {
+          "name": "leave_request_id",
+          "kind": "Uuid",
+          "type": "uuid",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "old_summary",
+          "kind": "Json",
+          "type": "jsonb",
+          "not_null": true,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "new_summary",
+          "kind": "Json",
+          "type": "jsonb",
+          "not_null": true,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "reason",
+          "kind": "Text",
+          "type": "text",
+          "not_null": true,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "target_pay_period_id",
+          "kind": "Uuid",
+          "type": "uuid",
+          "not_null": true,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "leave_reversal_id",
+          "kind": "Uuid",
+          "type": "uuid",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "workflow_instance_id",
+          "kind": "Uuid",
+          "type": "uuid",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "applied_in_run_id",
+          "kind": "Uuid",
+          "type": "uuid",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "status_history",
+          "kind": "Json",
+          "type": "jsonb",
+          "not_null": true,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "status",
+          "kind": "Enum",
+          "type": "text",
+          "not_null": true,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": [
+            "submitted",
+            "approved",
+            "rejected",
+            "withdrawn",
+            "applied"
+          ]
+        },
+        {
+          "name": "created_at",
+          "kind": "Timestamp",
+          "type": "timestamp with time zone",
+          "not_null": true,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "created_by",
+          "kind": "Uuid",
+          "type": "uuid",
+          "not_null": true,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "updated_at",
+          "kind": "Timestamp",
+          "type": "timestamp with time zone",
+          "not_null": true,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "updated_by",
+          "kind": "Uuid",
+          "type": "uuid",
+          "not_null": true,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "row_version",
+          "kind": "BigInteger",
+          "type": "bigint",
+          "not_null": true,
+          "has_default": true,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        }
+      ],
+      "uniques": [],
+      "checks": [
+        "ck_attendance_adjustments_kind",
+        "ck_attendance_adjustments_status"
+      ],
+      "exclusions": [],
+      "foreign_keys": [
+        {
+          "name": "fk_attendance_adjustments_company_id",
+          "columns": [
+            "company_id"
+          ],
+          "target": "org.companies",
+          "target_columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "fk_attendance_adjustments_employment_id",
+          "columns": [
+            "company_id",
+            "employment_id"
+          ],
+          "target": "hrm.employments",
+          "target_columns": [
+            "company_id",
+            "id"
+          ]
+        },
+        {
+          "name": "fk_attendance_adjustments_period_id",
+          "columns": [
+            "company_id",
+            "period_id"
+          ],
+          "target": "hrm.attendance_periods",
+          "target_columns": [
+            "company_id",
+            "id"
+          ]
+        },
+        {
+          "name": "fk_attendance_adjustments_leave_request_id",
+          "columns": [
+            "company_id",
+            "leave_request_id"
+          ],
+          "target": "hrm.leave_requests",
+          "target_columns": [
+            "company_id",
+            "id"
+          ]
+        },
+        {
+          "name": "fk_attendance_adjustments_target_pay_period_id",
+          "columns": [
+            "company_id",
+            "target_pay_period_id"
+          ],
+          "target": "hrm.pay_periods",
+          "target_columns": [
+            "company_id",
+            "id"
+          ]
+        },
+        {
+          "name": "fk_attendance_adjustments_leave_reversal_id",
+          "columns": [
+            "company_id",
+            "leave_reversal_id"
+          ],
+          "target": "hrm.leave_ledger",
+          "target_columns": [
+            "company_id",
+            "id"
+          ]
+        },
+        {
+          "name": "fk_attendance_adjustments_workflow_instance_id",
+          "columns": [
+            "company_id",
+            "workflow_instance_id"
+          ],
+          "target": "wf.workflow_instances",
+          "target_columns": [
+            "company_id",
+            "id"
+          ]
+        },
+        {
+          "name": "fk_attendance_adjustments_applied_in_run_id",
+          "columns": [
+            "company_id",
+            "applied_in_run_id"
+          ],
+          "target": "hrm.pay_runs",
+          "target_columns": [
+            "company_id",
+            "id"
+          ]
+        }
+      ],
+      "indexes": [
+        "ix_attendance_adjustments_employment_id_from_date",
+        "ix_attendance_adjustments_company_id_status",
+        "ix_attendance_adjustments_target_pay_period_id_status",
+        "ix_attendance_adjustments_company_id_employment_id",
+        "ix_attendance_adjustments_company_id_period_id",
+        "ix_attendance_adjustments_company_id_leave_request_id",
+        "ix_attendance_adjustments_company_id_target_pay_period_id",
+        "ix_attendance_adjustments_company_id_leave_reversal_id",
+        "ix_attendance_adjustments_company_id_workflow_instance_id",
+        "ix_attendance_adjustments_company_id_applied_in_run_id"
+      ],
+      "triggers": [
+        "tg_attendance_adjustments_rules"
+      ],
+      "append_only_updatable": [],
+      "has_api": true,
+      "full_name": "hrm.attendance_adjustments"
+    },
+    {
+      "database": "tenant",
+      "schema": "hrm",
       "name": "attendance_days",
       "module": "hrm",
       "traits": [
@@ -7843,6 +8213,7 @@
         "ix_attendance_days_company_id_period_id"
       ],
       "triggers": [
+        "tg_attendance_days_lock",
         "tg_attendance_days_versions"
       ],
       "append_only_updatable": [],
@@ -8377,6 +8748,7 @@
       ],
       "indexes": [
         "ix_attendance_events_employment_id_event_date",
+        "ix_attendance_events_company_id_event_date_employment_id",
         "ix_attendance_events_company_id_employment_id",
         "ix_attendance_events_company_id_device_id"
       ],
@@ -8601,6 +8973,422 @@
     {
       "database": "tenant",
       "schema": "hrm",
+      "name": "attendance_penalties",
+      "module": "hrm",
+      "traits": [
+        "std",
+        "co"
+      ],
+      "requirements": [
+        "ATT-13"
+      ],
+      "partition_column": null,
+      "primary_key": [
+        "id"
+      ],
+      "columns": [
+        {
+          "name": "id",
+          "kind": "Uuid",
+          "type": "uuid",
+          "not_null": true,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "company_id",
+          "kind": "Uuid",
+          "type": "uuid",
+          "not_null": true,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "employment_id",
+          "kind": "Uuid",
+          "type": "uuid",
+          "not_null": true,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "work_date",
+          "kind": "Date",
+          "type": "date",
+          "not_null": true,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "kind",
+          "kind": "Enum",
+          "type": "text",
+          "not_null": true,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": [
+            "late",
+            "early"
+          ]
+        },
+        {
+          "name": "minutes",
+          "kind": "Int4",
+          "type": "integer",
+          "not_null": true,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "occurrence",
+          "kind": "Int4",
+          "type": "integer",
+          "not_null": true,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "action",
+          "kind": "Enum",
+          "type": "text",
+          "not_null": true,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": [
+            "leave",
+            "pay_deduction",
+            "warning"
+          ]
+        },
+        {
+          "name": "leave_type_id",
+          "kind": "Uuid",
+          "type": "uuid",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "leave_quantity",
+          "kind": "Qty",
+          "type": "numeric(19,6)",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "leave_entry_id",
+          "kind": "Uuid",
+          "type": "uuid",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "leave_reversal_id",
+          "kind": "Uuid",
+          "type": "uuid",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "attendance_day_id",
+          "kind": "Uuid",
+          "type": "uuid",
+          "not_null": true,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "period_id",
+          "kind": "Uuid",
+          "type": "uuid",
+          "not_null": true,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "policy_version_id",
+          "kind": "Uuid",
+          "type": "uuid",
+          "not_null": true,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "explanation",
+          "kind": "Json",
+          "type": "jsonb",
+          "not_null": true,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "waiver_reason",
+          "kind": "Text",
+          "type": "text",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "waived_at",
+          "kind": "Timestamp",
+          "type": "timestamp with time zone",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "workflow_instance_id",
+          "kind": "Uuid",
+          "type": "uuid",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "status",
+          "kind": "Enum",
+          "type": "text",
+          "not_null": true,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": [
+            "applied",
+            "waived",
+            "cancelled"
+          ]
+        },
+        {
+          "name": "created_at",
+          "kind": "Timestamp",
+          "type": "timestamp with time zone",
+          "not_null": true,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "created_by",
+          "kind": "Uuid",
+          "type": "uuid",
+          "not_null": true,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "updated_at",
+          "kind": "Timestamp",
+          "type": "timestamp with time zone",
+          "not_null": true,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "updated_by",
+          "kind": "Uuid",
+          "type": "uuid",
+          "not_null": true,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "row_version",
+          "kind": "BigInteger",
+          "type": "bigint",
+          "not_null": true,
+          "has_default": true,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        }
+      ],
+      "uniques": [
+        "uq_attendance_penalties_employment_id_work_date_kind"
+      ],
+      "checks": [
+        "ck_attendance_penalties_kind",
+        "ck_attendance_penalties_action",
+        "ck_attendance_penalties_status"
+      ],
+      "exclusions": [],
+      "foreign_keys": [
+        {
+          "name": "fk_attendance_penalties_company_id",
+          "columns": [
+            "company_id"
+          ],
+          "target": "org.companies",
+          "target_columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "fk_attendance_penalties_employment_id",
+          "columns": [
+            "company_id",
+            "employment_id"
+          ],
+          "target": "hrm.employments",
+          "target_columns": [
+            "company_id",
+            "id"
+          ]
+        },
+        {
+          "name": "fk_attendance_penalties_leave_type_id",
+          "columns": [
+            "company_id",
+            "leave_type_id"
+          ],
+          "target": "hrm.leave_types",
+          "target_columns": [
+            "company_id",
+            "id"
+          ]
+        },
+        {
+          "name": "fk_attendance_penalties_leave_entry_id",
+          "columns": [
+            "company_id",
+            "leave_entry_id"
+          ],
+          "target": "hrm.leave_ledger",
+          "target_columns": [
+            "company_id",
+            "id"
+          ]
+        },
+        {
+          "name": "fk_attendance_penalties_leave_reversal_id",
+          "columns": [
+            "company_id",
+            "leave_reversal_id"
+          ],
+          "target": "hrm.leave_ledger",
+          "target_columns": [
+            "company_id",
+            "id"
+          ]
+        },
+        {
+          "name": "fk_attendance_penalties_attendance_day_id",
+          "columns": [
+            "company_id",
+            "attendance_day_id",
+            "work_date"
+          ],
+          "target": "hrm.attendance_days",
+          "target_columns": [
+            "company_id",
+            "id",
+            "work_date"
+          ]
+        },
+        {
+          "name": "fk_attendance_penalties_period_id",
+          "columns": [
+            "company_id",
+            "period_id"
+          ],
+          "target": "hrm.attendance_periods",
+          "target_columns": [
+            "company_id",
+            "id"
+          ]
+        },
+        {
+          "name": "fk_attendance_penalties_policy_version_id",
+          "columns": [
+            "policy_version_id"
+          ],
+          "target": "hrm.policy_versions",
+          "target_columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "fk_attendance_penalties_workflow_instance_id",
+          "columns": [
+            "company_id",
+            "workflow_instance_id"
+          ],
+          "target": "wf.workflow_instances",
+          "target_columns": [
+            "company_id",
+            "id"
+          ]
+        }
+      ],
+      "indexes": [
+        "ix_attendance_penalties_employment_id_work_date",
+        "ix_attendance_penalties_company_id",
+        "ix_attendance_penalties_company_id_employment_id",
+        "ix_attendance_penalties_company_id_leave_type_id",
+        "ix_attendance_penalties_company_id_leave_entry_id",
+        "ix_attendance_penalties_company_id_leave_reversal_id",
+        "ix_attendance_penalties_company_id_attendance_day_id_work_date",
+        "ix_attendance_penalties_company_id_period_id",
+        "ix_attendance_penalties_policy_version_id",
+        "ix_attendance_penalties_company_id_workflow_instance_id"
+      ],
+      "triggers": [
+        "tg_attendance_penalties_rules",
+        "tg_attendance_penalties_lock"
+      ],
+      "append_only_updatable": [],
+      "has_api": true,
+      "full_name": "hrm.attendance_penalties"
+    },
+    {
+      "database": "tenant",
+      "schema": "hrm",
       "name": "attendance_periods",
       "module": "hrm",
       "traits": [
@@ -8759,6 +9547,129 @@
           "generated": false,
           "sensitive": false,
           "enum_values": []
+        },
+        {
+          "name": "lock_kind",
+          "kind": "Enum",
+          "type": "text",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": [
+            "payroll",
+            "manual"
+          ]
+        },
+        {
+          "name": "locked_by",
+          "kind": "Uuid",
+          "type": "uuid",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "lock_reason",
+          "kind": "Text",
+          "type": "text",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "lock_requested_by",
+          "kind": "Uuid",
+          "type": "uuid",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "lock_accept_open",
+          "kind": "Bool",
+          "type": "boolean",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "unprocessed_accepted",
+          "kind": "Int4",
+          "type": "integer",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "exceptions_accepted",
+          "kind": "Int4",
+          "type": "integer",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "lock_workflow_instance_id",
+          "kind": "Uuid",
+          "type": "uuid",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "reopen_workflow_instance_id",
+          "kind": "Uuid",
+          "type": "uuid",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "reopen_requested_by",
+          "kind": "Uuid",
+          "type": "uuid",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "reopened_at",
+          "kind": "Timestamp",
+          "type": "timestamp with time zone",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "reopen_reason",
+          "kind": "Text",
+          "type": "text",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
         }
       ],
       "uniques": [
@@ -8766,6 +9677,7 @@
         "uq_attendance_periods_company_id_id"
       ],
       "checks": [
+        "ck_attendance_periods_lock_kind",
         "ck_attendance_periods_status"
       ],
       "exclusions": [
@@ -8817,14 +9729,42 @@
             "company_id",
             "id"
           ]
+        },
+        {
+          "name": "fk_attendance_periods_lock_workflow_instance_id",
+          "columns": [
+            "company_id",
+            "lock_workflow_instance_id"
+          ],
+          "target": "wf.workflow_instances",
+          "target_columns": [
+            "company_id",
+            "id"
+          ]
+        },
+        {
+          "name": "fk_attendance_periods_reopen_workflow_instance_id",
+          "columns": [
+            "company_id",
+            "reopen_workflow_instance_id"
+          ],
+          "target": "wf.workflow_instances",
+          "target_columns": [
+            "company_id",
+            "id"
+          ]
         }
       ],
       "indexes": [
         "ix_attendance_periods_company_id_pay_group_id",
         "ix_attendance_periods_company_id_pay_period_id",
-        "ix_attendance_periods_company_id_locked_by_run_id"
+        "ix_attendance_periods_company_id_locked_by_run_id",
+        "ix_attendance_periods_company_id_lock_workflow_instance_id",
+        "ix_attendance_periods_company_id_reopen_workflow_instance_id"
       ],
-      "triggers": [],
+      "triggers": [
+        "tg_attendance_periods_lock"
+      ],
       "append_only_updatable": [],
       "has_api": true,
       "full_name": "hrm.attendance_periods"
@@ -12637,6 +13577,16 @@
           "generated": false,
           "sensitive": false,
           "enum_values": []
+        },
+        {
+          "name": "file_ids",
+          "kind": "UuidArray",
+          "type": "uuid[]",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
         }
       ],
       "uniques": [
@@ -12684,6 +13634,7 @@
         }
       ],
       "indexes": [
+        "ix_duty_requests_status_start_at_end_at",
         "ix_duty_requests_company_id_employment_id",
         "ix_duty_requests_company_id_workflow_instance_id"
       ],
@@ -18511,7 +19462,8 @@
         "tg_leave_ledger_append_only",
         "tg_leave_ledger_no_truncate",
         "tg_leave_ledger_transfer",
-        "tg_leave_ledger_reversal"
+        "tg_leave_ledger_reversal",
+        "tg_leave_ledger_lock"
       ],
       "append_only_updatable": [],
       "has_api": true,
@@ -18724,11 +19676,13 @@
       ],
       "indexes": [
         "ix_leave_request_days_employment_id_leave_date",
+        "ix_leave_request_days_leave_date_company_id_request_status",
         "ix_leave_request_days_company_id",
         "ix_leave_request_days_company_id_leave_request_id",
         "ix_leave_request_days_company_id_employment_id"
       ],
       "triggers": [
+        "tg_leave_request_days_lock",
         "tg_leave_request_days_daily_total"
       ],
       "append_only_updatable": [],
@@ -19331,6 +20285,23 @@
           "generated": false,
           "sensitive": false,
           "enum_values": []
+        },
+        {
+          "name": "color_token",
+          "kind": "Enum",
+          "type": "text",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": [
+            "primary",
+            "success",
+            "warning",
+            "danger",
+            "info",
+            "neutral"
+          ]
         }
       ],
       "uniques": [
@@ -19342,7 +20313,8 @@
         "ck_leave_types_name_i18n_object",
         "ck_leave_types_counting",
         "ck_leave_types_unit",
-        "ck_leave_types_source"
+        "ck_leave_types_source",
+        "ck_leave_types_color_token"
       ],
       "exclusions": [],
       "foreign_keys": [
@@ -20004,7 +20976,9 @@
         "ix_loan_installments_company_id_pay_period_id",
         "ix_loan_installments_company_id_pay_result_line_id"
       ],
-      "triggers": [],
+      "triggers": [
+        "tg_loan_installments_freeze"
+      ],
       "append_only_updatable": [],
       "has_api": true,
       "full_name": "hrm.loan_installments"
@@ -20134,6 +21108,16 @@
           "generated": false,
           "sensitive": false,
           "enum_values": []
+        },
+        {
+          "name": "reference",
+          "kind": "Text",
+          "type": "text",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
         }
       ],
       "uniques": [
@@ -20174,7 +21158,8 @@
       ],
       "triggers": [
         "tg_loan_transactions_append_only",
-        "tg_loan_transactions_no_truncate"
+        "tg_loan_transactions_no_truncate",
+        "tg_loan_transactions_recovery_within_balance"
       ],
       "append_only_updatable": [],
       "has_api": true,
@@ -20637,6 +21622,30 @@
           "generated": false,
           "sensitive": false,
           "enum_values": []
+        },
+        {
+          "name": "reason",
+          "kind": "Text",
+          "type": "text",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "interest_method",
+          "kind": "Enum",
+          "type": "text",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": [
+            "none",
+            "flat",
+            "reducing"
+          ]
         }
       ],
       "uniques": [
@@ -20644,6 +21653,7 @@
         "uq_loans_company_id_id"
       ],
       "checks": [
+        "ck_loans_interest_method",
         "ck_loans_status"
       ],
       "exclusions": [],
@@ -20726,7 +21736,9 @@
         "ix_loans_company_id_guarantor_employment_id",
         "ix_loans_company_id_workflow_instance_id"
       ],
-      "triggers": [],
+      "triggers": [
+        "tg_loans_rules"
+      ],
       "append_only_updatable": [],
       "has_api": true,
       "full_name": "hrm.loans"
@@ -21611,6 +22623,46 @@
           "generated": false,
           "sensitive": false,
           "enum_values": []
+        },
+        {
+          "name": "requested_minutes",
+          "kind": "Int4",
+          "type": "integer",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "reason",
+          "kind": "Text",
+          "type": "text",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "policy_version_id",
+          "kind": "Uuid",
+          "type": "uuid",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "comp_off_minutes",
+          "kind": "Int4",
+          "type": "integer",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
         }
       ],
       "uniques": [
@@ -21693,6 +22745,16 @@
             "company_id",
             "id"
           ]
+        },
+        {
+          "name": "fk_overtime_entries_policy_version_id",
+          "columns": [
+            "policy_version_id"
+          ],
+          "target": "hrm.policy_versions",
+          "target_columns": [
+            "id"
+          ]
         }
       ],
       "indexes": [
@@ -21702,9 +22764,13 @@
         "ix_overtime_entries_company_id_pay_input_id",
         "ix_overtime_entries_company_id_attendance_day_id_work_date",
         "ix_overtime_entries_company_id_comp_off_entry_id",
-        "ix_overtime_entries_company_id_workflow_instance_id"
+        "ix_overtime_entries_company_id_workflow_instance_id",
+        "ix_overtime_entries_policy_version_id"
       ],
-      "triggers": [],
+      "triggers": [
+        "tg_overtime_entries_lock",
+        "tg_overtime_entries_rules"
+      ],
       "append_only_updatable": [],
       "has_api": true,
       "full_name": "hrm.overtime_entries"
@@ -23649,7 +24715,10 @@
         "ix_pay_result_lines_company_id_component_id_pay_period_id",
         "ix_pay_result_lines_company_id_result_id"
       ],
-      "triggers": [],
+      "triggers": [
+        "tg_pay_result_lines_lock",
+        "tg_pay_result_lines_lock_truncate"
+      ],
       "append_only_updatable": [],
       "has_api": true,
       "full_name": "hrm.pay_result_lines"
@@ -24099,7 +25168,10 @@
         "ix_pay_results_company_id_pay_period_id",
         "ix_pay_results_company_id_corrects_result_id"
       ],
-      "triggers": [],
+      "triggers": [
+        "tg_pay_results_lock",
+        "tg_pay_results_lock_truncate"
+      ],
       "append_only_updatable": [],
       "has_api": true,
       "full_name": "hrm.pay_results"
@@ -24373,7 +25445,10 @@
         "ix_pay_run_employees_company_id_employment_id",
         "ix_pay_run_employees_company_id_hold_id"
       ],
-      "triggers": [],
+      "triggers": [
+        "tg_pay_run_employees_lock",
+        "tg_pay_run_employees_lock_truncate"
+      ],
       "append_only_updatable": [],
       "has_api": true,
       "full_name": "hrm.pay_run_employees"
@@ -24712,7 +25787,10 @@
         "ix_pay_runs_calc_job_run_id",
         "ix_pay_runs_company_id_workflow_instance_id"
       ],
-      "triggers": [],
+      "triggers": [
+        "tg_pay_runs_lock",
+        "tg_pay_runs_lock_truncate"
+      ],
       "append_only_updatable": [],
       "has_api": true,
       "full_name": "hrm.pay_runs"
@@ -24778,7 +25856,10 @@
         }
       ],
       "indexes": [],
-      "triggers": [],
+      "triggers": [
+        "tg_pay_traces_lock",
+        "tg_pay_traces_lock_truncate"
+      ],
       "append_only_updatable": [],
       "has_api": false,
       "full_name": "hrm.pay_traces"
@@ -29236,7 +30317,9 @@
         "ix_regularization_requests_company_id_exception_id",
         "ix_regularization_requests_company_id_workflow_instance_id"
       ],
-      "triggers": [],
+      "triggers": [
+        "tg_regularization_requests_lock"
+      ],
       "append_only_updatable": [],
       "has_api": true,
       "full_name": "hrm.regularization_requests"
@@ -30454,6 +31537,7 @@
       ],
       "indexes": [
         "ix_roster_lines_employment_id_work_date",
+        "ix_roster_lines_work_date_company_id",
         "ix_roster_lines_company_id",
         "ix_roster_lines_company_id_roster_id",
         "ix_roster_lines_company_id_employment_id",
@@ -47022,20 +48106,6 @@
   "stubs": [
     {
       "schema": "hrm",
-      "function": "todo_attendance_days_lock",
-      "table": "hrm.attendance_days",
-      "owner": "S1.31",
-      "rule": "Trigger refuses updates when the period is locked; later changes create hrm.retro_adjustments (FR-XM-26)."
-    },
-    {
-      "schema": "hrm",
-      "function": "todo_attendance_periods_lock",
-      "table": "hrm.attendance_periods",
-      "owner": "S1.31",
-      "rule": "A locked period never reopens (FR-XM-26). Unlocking is allowed only if the locking run is cancelled before it is locked itself. Lock trigger covers attendance_days, leave_request_days, overtime_entries and approved regularization_requests dated in the period; changes after lock become hrm.retro_adjustments."
-    },
-    {
-      "schema": "hrm",
       "function": "todo_final_settlements_approval_needs_clearance",
       "table": "hrm.final_settlements",
       "owner": "S1.43",
@@ -47057,20 +48127,6 @@
     },
     {
       "schema": "hrm",
-      "function": "todo_loan_installments_freeze",
-      "table": "hrm.loan_installments",
-      "owner": "S1.41",
-      "rule": "Frozen by trigger once status = deducted."
-    },
-    {
-      "schema": "hrm",
-      "function": "todo_loan_transactions_recovery_within_balance",
-      "table": "hrm.loan_transactions",
-      "owner": "S1.41",
-      "rule": "trigger: a recovery cannot exceed the outstanding balance"
-    },
-    {
-      "schema": "hrm",
       "function": "todo_nominations_shares_sum_to_one",
       "table": "hrm.nominations",
       "owner": "S1.20",
@@ -47085,45 +48141,10 @@
     },
     {
       "schema": "hrm",
-      "function": "todo_pay_result_lines_lock",
-      "table": "hrm.pay_result_lines",
-      "owner": "S1.38",
-      "rule": "Lock: trigger refuses UPDATE and DELETE once the parent pay run status is locked or later (FR-XM-05, PAY-33)."
-    },
-    {
-      "schema": "hrm",
       "function": "todo_pay_result_reversals_before_payment",
       "table": "hrm.pay_result_reversals",
       "owner": "S1.39",
       "rule": "allowed only while no non-failed payment line exists for the result"
-    },
-    {
-      "schema": "hrm",
-      "function": "todo_pay_results_lock",
-      "table": "hrm.pay_results",
-      "owner": "S1.38",
-      "rule": "Trigger refuses update and delete when the run status is locked or later. Lock: trigger refuses UPDATE and DELETE once the parent pay run status is locked or later (FR-XM-05, PAY-33)."
-    },
-    {
-      "schema": "hrm",
-      "function": "todo_pay_run_employees_lock",
-      "table": "hrm.pay_run_employees",
-      "owner": "S1.38",
-      "rule": "Lock: trigger refuses UPDATE and DELETE once the parent pay run status is locked or later (FR-XM-05, PAY-33)."
-    },
-    {
-      "schema": "hrm",
-      "function": "todo_pay_runs_lock",
-      "table": "hrm.pay_runs",
-      "owner": "S1.38",
-      "rule": "Lock: trigger refuses UPDATE and DELETE once the parent pay run status is locked or later (FR-XM-05, PAY-33); status column may still advance (paid, posted, closed) through the run service only."
-    },
-    {
-      "schema": "hrm",
-      "function": "todo_pay_traces_lock",
-      "table": "hrm.pay_traces",
-      "owner": "S1.38",
-      "rule": "Lock: trigger refuses UPDATE and DELETE once the parent pay run status is locked or later (FR-XM-05, PAY-33)."
     },
     {
       "schema": "hrm",

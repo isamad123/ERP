@@ -16,7 +16,8 @@ namespace Erp.IntegrationTests.Tenancy.Isolation;
 /// employments, the first linked to a user; from S1.20c a second company, a former employment, a contract and a probation; from S1.20d a
 /// payment account and a statutory registration of the first employment; from S1.23a a probation policy assigned to permanent employees
 /// (made before the hires, so the first employment's probation comes from it) and a second policy with a draft; from S1.34a a pay group
-/// with the periods of a tax year; from S1.32a a leave type and an opening balance of the first employment; from S1.32b a leave policy, a draft and an approved request, a year-end preview and the former employment moved to the second company (S1.29a's engine routes need nothing more: the first employment's days are processed, read and explained by id, the exception queue lists B's own). Then, as for
+/// with the periods of a tax year; from S1.32a a leave type and an opening balance of the first employment; from S1.32b a leave policy, a draft and an approved request, a year-end preview and the former employment moved to the second company; from S1.29b an attendance policy, a processed day with a worked-out overtime entry and a penalty (S1.29a's engine routes need nothing more: the first employment's days are processed, read and explained by id, the exception queue lists B's own); from S1.31 an employment in the pay group, a pay period locked by a calculated run and a waiting adjustment. Then, as for
+/// From S1.35a a one-time component, a created run of the fourth pay period with a pending input of the S1.31 employment, and a fifth period with no run. Then, as for
 /// the other probes:
 /// <list type="number">
 /// <item>B's host and token aimed at A's ids, with and without headers naming A: actions on A's records are 404; creates and lists
@@ -43,7 +44,10 @@ public sealed class HrmProbe(IsolationFixture fx, WebApplication app)
         Guid Component, long ComponentVersion, Guid Structure, long StructureVersion,
         Guid PushDevice, long PushDeviceVersion, Guid PullDevice, Guid Map, long MapVersion, Guid RemovalMap, long RemovalMapVersion, Guid Unmapped, long UnmappedVersion, string MapNo,
         Guid LeaveType, long LeaveTypeVersion, Guid LeaveEntry,
-        Guid LeaveDraft, long LeaveDraftVersion, Guid LeaveApproved, Guid YearEndRun, Guid ToLeaveType, Guid Mover);
+        Guid LeaveDraft, long LeaveDraftVersion, Guid LeaveApproved, Guid YearEndRun, Guid ToLeaveType, Guid Mover,
+        Guid Overtime, Guid Penalty, Guid LockedPeriod, Guid LockRun, Guid Adjustment, Guid LockedEmployment, DateOnly LockedStart,
+        Guid OneTime, Guid PayRun, Guid PayRunPeriod, Guid FreePeriod, Guid PayInput,
+        Guid LoanType, long LoanTypeVersion, Guid LoanPolicy, Guid LoanDeduction, Guid LoanEmployment, Guid LoanApproved, Guid LoanActive);
 
     /// <summary>Where the probe hires (slice S1.20b): an org unit of a company and that company's branch.</summary>
     private sealed record Hire(Guid Company, Guid OrgUnit, Guid Branch);
@@ -56,7 +60,7 @@ public sealed class HrmProbe(IsolationFixture fx, WebApplication app)
         var tokenB = fx.Tenancy.Token(fx.CodeB);
         var a = await MaterialAsync(fx.HostA, tokenA, ct);
         await MaterialAsync(fx.HostB, tokenB, ct); // B's own records, so B's calls have real rows of their own to hit
-        var markers = new[] { a.Person, a.Into, a.Identifier, a.Contact, a.Address, a.Relation, a.Qualification, a.Case, a.Employment, a.Unlinked, a.Former, a.Contract, a.To.Company, a.BankAccount, a.Registration, a.Position, a.Policy, a.DraftPolicy, a.Draft, a.PayGroup, a.Period, a.Punching, a.Location, a.Shift, a.Roster, a.PushDevice, a.PullDevice, a.Map, a.RemovalMap, a.Unmapped, a.LeaveType, a.LeaveEntry, a.LeaveDraft, a.LeaveApproved, a.YearEndRun, a.ToLeaveType, a.Mover, a.Component, a.Structure }.Select(g => g.ToString()).ToList(); // person numbers repeat across customers, so ids only
+        var markers = new[] { a.Person, a.Into, a.Identifier, a.Contact, a.Address, a.Relation, a.Qualification, a.Case, a.Employment, a.Unlinked, a.Former, a.Contract, a.To.Company, a.BankAccount, a.Registration, a.Position, a.Policy, a.DraftPolicy, a.Draft, a.PayGroup, a.Period, a.Punching, a.Location, a.Shift, a.Roster, a.PushDevice, a.PullDevice, a.Map, a.RemovalMap, a.Unmapped, a.LeaveType, a.LeaveEntry, a.LeaveDraft, a.LeaveApproved, a.YearEndRun, a.ToLeaveType, a.Mover, a.Component, a.Structure, a.Overtime, a.Penalty, a.LockedPeriod, a.LockRun, a.Adjustment, a.LockedEmployment, a.OneTime, a.PayRun, a.PayInput, a.LoanType, a.LoanEmployment, a.LoanApproved, a.LoanActive }.Select(g => g.ToString()).ToList(); // person numbers repeat across customers, so ids only
         var method = new HttpMethod(endpoint.Method);
         var (path, body) = Target(endpoint, a);
         pushSecrets[a.PushDevice] = PushSecret;
@@ -300,6 +304,10 @@ public sealed class HrmProbe(IsolationFixture fx, WebApplication app)
             "POST /api/hrm/leave-requests/{id:guid}/cancel" => ($"/api/hrm/leave-requests/{m.LeaveApproved}/cancel", Json(new { reason = "Probe cancel" })),
             "POST /api/hrm/leave-requests/{id:guid}/change" => ($"/api/hrm/leave-requests/{m.LeaveApproved}/change", Json(new { startDate = "2025-07-07" })),
             "GET /api/hrm/leave-requests/{id:guid}/details" => ($"/api/hrm/leave-requests/{m.LeaveDraft}/details", null),
+            "GET /api/hrm/leave-requests/{id:guid}/coverage" => ($"/api/hrm/leave-requests/{m.LeaveDraft}/coverage", null),
+            "GET /api/hrm/leave-calendar" => ("/api/hrm/leave-calendar?from=2025-06-01&to=2025-06-30", null),
+            "GET /api/hrm/leave/reports" => ("/api/hrm/leave/reports", null),
+            "GET /api/hrm/leave/reports/{code}" => ($"/api/hrm/leave/reports/balance_summary?companyId={m.Org.Company}&leaveYear=2025", null),
             "POST /api/hrm/leave-year-end-runs/{id:guid}/confirm" => ($"/api/hrm/leave-year-end-runs/{m.YearEndRun}/confirm", Json(new { reason = "Probe confirm" })),
             "POST /api/hrm/leave-year-end-runs/{id:guid}/rollback" => ($"/api/hrm/leave-year-end-runs/{m.YearEndRun}/rollback", Json(new { reason = "Probe roll back" })),
             "GET /api/hrm/employments/{id:guid}/leave-transfer" => ($"/api/hrm/employments/{m.Mover}/leave-transfer", null),
@@ -308,9 +316,48 @@ public sealed class HrmProbe(IsolationFixture fx, WebApplication app)
             "GET /api/hrm/employments/{id:guid}/attendance-days" => ($"/api/hrm/employments/{m.Employment}/attendance-days?from=2024-06-01&to=2024-06-30", null),
             "GET /api/hrm/employments/{id:guid}/attendance-days/{date}/explain" => ($"/api/hrm/employments/{m.Employment}/attendance-days/2024-06-03/explain", null),
             "GET /api/hrm/attendance/exceptions" => ($"/api/hrm/attendance/exceptions?companyId={m.Org.Company}", null),
+            "GET /api/hrm/attendance/dashboard" => ($"/api/hrm/attendance/dashboard?companyId={m.Org.Company}", null),
+            "GET /api/hrm/attendance/dashboard/people" => ($"/api/hrm/attendance/dashboard/people?companyId={m.Org.Company}&status=present", null),
+            "GET /api/hrm/attendance/reports" => ("/api/hrm/attendance/reports", null),
+            "GET /api/hrm/attendance/reports/{code}" => ($"/api/hrm/attendance/reports/muster_daily?companyId={m.Org.Company}&from=2024-06-01&to=2024-06-30", null),
             // S1.30a: requests for a date long past; the probe's company has no policy or lock, so a request that got through would be created.
             "POST /api/hrm/attendance/regularization-requests" => ("/api/hrm/attendance/regularization-requests", Json(new { employmentId = m.Employment, workDate = "2024-06-03", requestedIn = "2024-06-03T09:00:00+05:00", reason = "Probe correction" })),
             "POST /api/hrm/attendance/duty-requests" => ("/api/hrm/attendance/duty-requests", Json(new { employmentId = m.Employment, kind = "field_duty", startDate = "2024-06-03", endDate = "2024-06-04", purpose = "Probe duty" })),
+            // S1.29b: A's worked-out overtime entry and applied warning penalty (written directly: the engine makes them), and overtime asked for a day in 2030
+            // under the attendance policy of the material (pre-approval on working days).
+            "POST /api/hrm/attendance/overtime-entries/{id:guid}/claim" => ($"/api/hrm/attendance/overtime-entries/{m.Overtime}/claim", Json(new { reason = "Probe claim" })),
+            "POST /api/hrm/attendance/overtime-requests" => ("/api/hrm/attendance/overtime-requests", Json(new { employmentId = m.Employment, workDate = "2030-03-05", minutes = 60, reason = "Probe overtime" })),
+            "POST /api/hrm/attendance/penalties/{id:guid}/waiver" => ($"/api/hrm/attendance/penalties/{m.Penalty}/waiver", Json(new { reason = "Probe waiver" })),
+            // S1.31: the lock console on A's July pay period (open, past its cut-off) and August period (locked by a calculated run), an adjustment of an
+            // August day and A's waiting adjustment (both written directly in the material, standing in for payroll's calculation).
+            "GET /api/hrm/attendance/periods" => ($"/api/hrm/attendance/periods?companyId={m.Org.Company}", null),
+            "GET /api/hrm/attendance/periods/{id:guid}" => ($"/api/hrm/attendance/periods/{m.Period}", null),
+            "POST /api/hrm/attendance/periods/{id:guid}/lock-request" => ($"/api/hrm/attendance/periods/{m.Period}/lock-request", Json(new { reason = "Probe lock", acceptOpenItems = true })),
+            "POST /api/hrm/attendance/periods/{id:guid}/reopen-request" => ($"/api/hrm/attendance/periods/{m.LockedPeriod}/reopen-request", Json(new { reason = "Probe reopen" })),
+            "GET /api/hrm/attendance/periods/{id:guid}/late-events" => ($"/api/hrm/attendance/periods/{m.LockedPeriod}/late-events", null),
+            "POST /api/hrm/attendance/adjustments/impact" => ("/api/hrm/attendance/adjustments/impact", Json(new { employmentId = m.LockedEmployment, kind = "attendance", days = new[] { new { date = Iso(m.LockedStart.AddDays(5)), result = "present" } } })),
+            "POST /api/hrm/attendance/adjustments" => ("/api/hrm/attendance/adjustments", Json(new { employmentId = m.LockedEmployment, kind = "attendance", reason = "Probe adjustment", days = new[] { new { date = Iso(m.LockedStart.AddDays(11)), result = "present" } } })),
+            "GET /api/hrm/attendance/adjustments" => ($"/api/hrm/attendance/adjustments?companyId={m.Org.Company}", null),
+            // S1.35a: payroll runs (create, calculate with the lock first, summary, results), one-time inputs and the catalogue of formula inputs.
+            "POST /api/hrm/pay-runs" => ("/api/hrm/pay-runs", Json(new { payGroupId = m.PayGroup, payPeriodId = m.FreePeriod })),
+            "POST /api/hrm/pay-runs/{id:guid}/calculate" => ($"/api/hrm/pay-runs/{m.PayRun}/calculate", Json(new { acceptOpenItems = true })),
+            "GET /api/hrm/pay-runs/{id:guid}/summary" => ($"/api/hrm/pay-runs/{m.PayRun}/summary", null),
+            "GET /api/hrm/pay-runs/{id:guid}/results" => ($"/api/hrm/pay-runs/{m.PayRun}/results", null),
+            "POST /api/hrm/pay-inputs" => ("/api/hrm/pay-inputs", Json(new { items = new[] { new { employmentId = m.LockedEmployment, payPeriodId = m.PayRunPeriod, componentId = m.OneTime, amount = 250m } } })),
+            "POST /api/hrm/pay-inputs/{id:guid}/cancel" => ($"/api/hrm/pay-inputs/{m.PayInput}/cancel", null),
+            // S1.41: loan types, the application and its preview, the detail, cancel, payout, repayment and the two reports.
+            "POST /api/hrm/loan-types" => ("/api/hrm/loan-types", Json(new { companyId = m.Org.Company, code = "LT" + Guid.NewGuid().ToString("N")[..8], nameI18n = new { en = "Probe type" }, kind = "advance", policyId = m.LoanPolicy, deductionComponentId = m.LoanDeduction })),
+            "PUT /api/hrm/loan-types/{id:guid}" => ($"/api/hrm/loan-types/{m.LoanType}", Json(new { rowVersion = m.LoanTypeVersion, isActive = true })),
+            "POST /api/hrm/loans/preview" => ("/api/hrm/loans/preview", Json(new { employmentId = m.LoanEmployment, loanTypeId = m.LoanType, principal = 1000m, installments = 2 })),
+            "POST /api/hrm/loans" => ("/api/hrm/loans", Json(new { employmentId = m.LoanEmployment, loanTypeId = m.LoanType, principal = 1000m, installments = 2, reason = "Probe" })),
+            "GET /api/hrm/loans/{id:guid}/detail" => ($"/api/hrm/loans/{m.LoanApproved}/detail", null),
+            "POST /api/hrm/loans/{id:guid}/cancel" => ($"/api/hrm/loans/{m.LoanApproved}/cancel", null),
+            "POST /api/hrm/loans/{id:guid}/disburse" => ($"/api/hrm/loans/{m.LoanApproved}/disburse", Json(new { date = "2025-01-02", reference = "PROBE-REF" })),
+            "POST /api/hrm/loans/{id:guid}/receipts" => ($"/api/hrm/loans/{m.LoanActive}/receipts", Json(new { amount = 100m, date = "2025-01-03", reference = "PROBE-RCPT" })),
+            "GET /api/hrm/loan-reports/outstanding" => ($"/api/hrm/loan-reports/outstanding?companyId={m.Org.Company}", null),
+            "GET /api/hrm/loan-reports/reconciliation" => ($"/api/hrm/loan-reports/reconciliation?companyId={m.Org.Company}", null),
+            "GET /api/hrm/pay-input-names" => ("/api/hrm/pay-input-names", null),
+            "GET /api/hrm/attendance/adjustments/{id:guid}" => ($"/api/hrm/attendance/adjustments/{m.Adjustment}", null),
             var key => throw new InvalidOperationException($"No probe target for HR endpoint {key}; extend HrmProbe."),
         };
     }
@@ -709,6 +756,199 @@ public sealed class HrmProbe(IsolationFixture fx, WebApplication app)
                 """, yearEndRun, org.Company, leaveTypeId, by);
         }
 
+        // S1.29b: an attendance policy for every employee (overtime on working days asked before the day), a processed day of the first employment in the
+        // pay period of the material with a worked-out overtime entry and an applied warning penalty (written directly: the engine makes them).
+        var attendance = await PostAsync(host, token, "/api/hrm/policies", new
+        {
+            companyId = org.Company, policyType = "attendance", code = "AT" + Guid.NewGuid().ToString("N")[..8], name = new { en = "Probe attendance" },
+            parameters = new
+            {
+                lateGraceMinutes = 10, earlyGraceMinutes = 10, absentBelowMinutes = 120, breakMode = "none", roundingMode = "none", shiftWindowMinutes = 120,
+                weeklyOffWork = "record", holidayWork = "record", overtime = new { working = new { multiplier = 1.5, approval = "pre", compensation = "pay", countBeforeShift = false } },
+            },
+        }, ct);
+        var av1 = attendance.GetProperty("versions")[0];
+        await OkAsync(host, token, $"/api/hrm/policy-versions/{av1.GetProperty("id").GetGuid()}/activate", new { effectiveFrom = "2020-01-01", rowVersion = av1.GetProperty("rowVersion").GetInt64() }, ct);
+        var attendanceSets = await GetAsync(host, token, $"/api/hrm/policy-assignment-sets?companyId={org.Company}&policyType=attendance", ct);
+        DateOnly? attendanceLatest = attendanceSets.GetProperty("latestFrom").ValueKind == JsonValueKind.String ? DateOnly.Parse(attendanceSets.GetProperty("latestFrom").GetString()!, System.Globalization.CultureInfo.InvariantCulture) : null;
+        await OkAsync(host, token, "/api/hrm/policy-assignment-sets/activate", new
+        {
+            companyId = org.Company, policyType = "attendance", effectiveFrom = (attendanceLatest ?? new DateOnly(2019, 12, 31)).AddDays(1), basedOn = attendanceLatest,
+            assignments = new[] { new { policyId = attendance.GetProperty("id").GetGuid(), precedence = 1, rule = new { conditions = Array.Empty<object>() } } },
+        }, ct);
+        var overtime = Guid.CreateVersion7();
+        var penalty = Guid.CreateVersion7();
+        // S1.31: an employment of its own in the pay group (moving the others in or out of a group with an unfinished run would be refused).
+        var lockedEmployment = (await PostAsync(host, token, "/api/hrm/employments", HireBody(org, "Locked"), ct)).GetProperty("employment").GetProperty("id").GetGuid();
+        var lockRun = Guid.CreateVersion7();
+        var lockedAttendance = Guid.CreateVersion7();
+        var adjustment = Guid.CreateVersion7();
+        var adjustAttendance = Guid.CreateVersion7();
+        Guid lockedPeriod;
+        DateOnly lockedStart;
+        await using (var c = await fx.OpenAdminAsync(code, ct))
+        {
+            var by = BaselineSeed.SystemUserId;
+            var periodId = Guid.CreateVersion7();
+            var dayId = Guid.CreateVersion7();
+            async Task Exec(string sql, params object[] values)
+            {
+                await using var command = new NpgsqlCommand(sql, c);
+                foreach (var value in values)
+                {
+                    command.Parameters.Add(new NpgsqlParameter { Value = value });
+                }
+
+                await command.ExecuteNonQueryAsync(ct);
+            }
+
+            await Exec("""
+                insert into hrm.attendance_periods (id, company_id, pay_group_id, pay_period_id, period_start, period_end, status, created_at, created_by, updated_at, updated_by)
+                select $1, company_id, pay_group_id, id, start_date, end_date, 'open', now(), $3, now(), $3 from hrm.pay_periods where id = $2
+                """, periodId, period.GetProperty("id").GetGuid(), by);
+            await Exec("""
+                insert into hrm.attendance_days (id, company_id, employment_id, work_date, day_type, result, worked_minutes, late_minutes, early_minutes, overtime_minutes,
+                                                 explanation, policy_version_id, period_id, processed_at, created_at, created_by, updated_at, updated_by)
+                select $1, $2, $3, p.period_start, 'working', 'late', 480, 30, 0, 60, '{"rule":"late"}'::jsonb, $4, p.id, now(), now(), $5, now(), $5
+                from hrm.attendance_periods p where p.id = $6
+                """, dayId, org.Company, employment, av1.GetProperty("id").GetGuid(), by, periodId);
+            await Exec("""
+                insert into hrm.overtime_entries (id, company_id, employment_id, work_date, day_type, minutes, rate_multiplier, attendance_day_id, status, created_at, created_by, updated_at, updated_by)
+                select $1, company_id, employment_id, work_date, 'working', 60, 1.5, id, 'calculated', now(), $3, now(), $3 from hrm.attendance_days where id = $2
+                """, overtime, dayId, by);
+            await Exec("""
+                insert into hrm.attendance_penalties (id, company_id, employment_id, work_date, kind, minutes, occurrence, action, attendance_day_id, period_id, policy_version_id,
+                                                      explanation, status, created_at, created_by, updated_at, updated_by)
+                select $1, company_id, employment_id, work_date, 'late', 30, 4, 'warning', id, period_id, policy_version_id, '{"key":"hrm.att.penalty.warning"}'::jsonb, 'applied',
+                       now(), $3, now(), $3 from hrm.attendance_days where id = $2
+                """, penalty, dayId, by);
+
+            // S1.31: the material's own employment in the pay group; the first pay period other than the one above locked by a calculated run (S1.35 makes
+            // runs), which the reopen request probes; the pay period after it locked by HR, with a waiting adjustment of its fifth day carried into the next
+            // period (an adjustment keeps its period from reopening, review S1.31 finding 2, so the two are apart).
+            await Exec("update hrm.employment_assignments set pay_group_id = $1 where employment_id = $2", groupId, lockedEmployment);
+            await Exec("""
+                insert into hrm.pay_runs (id, company_id, run_no, pay_group_id, pay_period_id, kind, currency_code, stage_log, status, created_at, created_by, updated_at, updated_by)
+                select $1, company_id, $2, pay_group_id, id, 'regular', 'PKR', '[]'::jsonb, 'calculated', now(), $3, now(), $3
+                from hrm.pay_periods where pay_group_id = $4 and id <> $5 order by start_date limit 1
+                """, lockRun, "PR-PROBE-" + Guid.NewGuid().ToString("N")[..8], by, groupId, period.GetProperty("id").GetGuid());
+            await Exec("""
+                insert into hrm.attendance_periods (id, company_id, pay_group_id, pay_period_id, period_start, period_end, status, locked_at, lock_kind, locked_by, locked_by_run_id,
+                                                    created_at, created_by, updated_at, updated_by)
+                select $1, r.company_id, r.pay_group_id, r.pay_period_id, p.start_date, p.end_date, 'locked', now(), 'payroll', $2, $3, now(), $2, now(), $2
+                from hrm.pay_runs r join hrm.pay_periods p on p.id = r.pay_period_id where r.id = $3
+                """, lockedAttendance, by, lockRun);
+            await Exec("""
+                insert into hrm.attendance_periods (id, company_id, pay_group_id, pay_period_id, period_start, period_end, status, locked_at, lock_kind, locked_by,
+                                                    created_at, created_by, updated_at, updated_by)
+                select $1, n.company_id, n.pay_group_id, n.id, n.start_date, n.end_date, 'locked', now(), 'manual', $2, now(), $2, now(), $2
+                from hrm.attendance_periods l join hrm.pay_periods n on n.pay_group_id = l.pay_group_id and n.start_date > l.period_end
+                where l.id = $3 and not exists (select 1 from hrm.attendance_periods x where x.pay_period_id = n.id) order by n.start_date limit 1
+                """, adjustAttendance, by, lockedAttendance);
+            await Exec("""
+                insert into hrm.attendance_adjustments (id, company_id, employment_id, period_id, from_date, to_date, kind, old_summary, new_summary, reason, target_pay_period_id,
+                                                        status_history, status, created_at, created_by, updated_at, updated_by)
+                select $1, p.company_id, $2, $3, p.period_start + 4, p.period_start + 4, 'attendance', '{"days":[]}'::jsonb, '{"days":[]}'::jsonb, 'Probe material',
+                       (select n.id from hrm.pay_periods n where n.pay_group_id = p.pay_group_id and n.start_date > p.period_end order by n.start_date limit 1),
+                       '[{"status":"submitted","at":"2024-09-01T00:00:00.000000Z"}]'::jsonb, 'submitted', now(), $4, now(), $4
+                from hrm.attendance_periods p where p.id = $3
+                """, adjustment, lockedEmployment, adjustAttendance, by);
+            await using var read = new NpgsqlCommand("select (select pay_period_id from hrm.attendance_periods where id = $1), (select period_start from hrm.attendance_periods where id = $2)", c);
+            read.Parameters.Add(new NpgsqlParameter { Value = lockedAttendance });
+            read.Parameters.Add(new NpgsqlParameter { Value = adjustAttendance });
+            await using var reader = await read.ExecuteReaderAsync(ct);
+            await reader.ReadAsync(ct);
+            lockedPeriod = reader.GetGuid(0);
+            lockedStart = DateOnly.FromDateTime(reader.GetDateTime(1)); // the HR-locked period: the days of the adjustment probes
+        }
+
+        // S1.35a: a one-time component, a run of the fourth pay period (after the periods S1.31 locks) with a pending input of the S1.31 employment, and the
+        // fifth period with no run (for the create probe).
+        var oneTime = (await PostAsync(host, token, "/api/hrm/pay-components", new
+        {
+            companyId = org.Company, code = "OT" + Guid.NewGuid().ToString("N")[..8], nameI18n = new { en = "Probe one-time" }, kind = "earning", payslipOrder = 2, isRecurring = false, isOneTimeAllowed = true,
+            version = new { validFrom = "2020-01-01", method = "manual", proRataRule = "none", statutoryFlags = new { } },
+        }, ct)).GetProperty("id").GetGuid();
+        var periods = (await GetAsync(host, token, $"/api/hrm/pay-periods?payGroupId={groupId}&limit=50", ct)).GetProperty("items").EnumerateArray()
+            .OrderBy(x => x.GetProperty("startDate").GetString(), StringComparer.Ordinal).ToList();
+        var runPeriod = periods[3].GetProperty("id").GetGuid();
+        var freePeriod = periods[4].GetProperty("id").GetGuid();
+        var payRun = (await PostAsync(host, token, "/api/hrm/pay-runs", new { payGroupId = groupId, payPeriodId = runPeriod }, ct)).GetProperty("id").GetGuid();
+        var payInput = (await PostAsync(host, token, "/api/hrm/pay-inputs", new { items = new[] { new { employmentId = lockedEmployment, payPeriodId = runPeriod, componentId = oneTime, amount = 100m } } }, ct))
+            .GetProperty("items")[0].GetProperty("id").GetGuid();
+
+        // S1.41: a deduction component, a loan policy and type, an employee of a pay group of their own, an approved loan (detail, cancel, payout) and an active one with its ledger and
+        // schedule (repayment). The loans are written directly: applying needs approvals the probe does not wait for.
+        var loanDeduction = (await PostAsync(host, token, "/api/hrm/pay-components", new
+        {
+            companyId = org.Company, code = "LD" + Guid.NewGuid().ToString("N")[..8], nameI18n = new { en = "Probe loan deduction" }, kind = "deduction", payslipOrder = 9, isRecurring = false, isOneTimeAllowed = true,
+            version = new { validFrom = "2020-01-01", method = "manual", proRataRule = "none", statutoryFlags = new { } },
+        }, ct)).GetProperty("id").GetGuid();
+        var loanPolicy = await PostAsync(host, token, "/api/hrm/policies", new
+        {
+            companyId = org.Company, policyType = "loan", code = "LP" + Guid.NewGuid().ToString("N")[..8], name = new { en = "Probe loan policy" },
+            parameters = new { maxAmountBasis = "fixed_amount", maxAmount = 1000000, interestMethod = "none", maxInstallments = 12 },
+        }, ct);
+        var loanPolicyId = loanPolicy.GetProperty("id").GetGuid();
+        var loanVersion = loanPolicy.GetProperty("versions")[0];
+        await OkAsync(host, token, $"/api/hrm/policy-versions/{loanVersion.GetProperty("id").GetGuid()}/activate", new { effectiveFrom = "2020-01-01", rowVersion = loanVersion.GetProperty("rowVersion").GetInt64() }, ct);
+        var loanType = await PostAsync(host, token, "/api/hrm/loan-types", new
+        {
+            companyId = org.Company, code = "LT" + Guid.NewGuid().ToString("N")[..8], nameI18n = new { en = "Probe loan type" }, kind = "loan", policyId = loanPolicyId, deductionComponentId = loanDeduction,
+        }, ct);
+        var loanTypeId = loanType.GetProperty("id").GetGuid();
+        var loanGroup = (await PostAsync(host, token, "/api/hrm/pay-groups", new { companyId = org.Company, code = "LG" + Guid.NewGuid().ToString("N")[..8], nameI18n = new { en = "Probe loan group" }, frequency = "monthly", taxYearStartMonth = 7 }, ct)).GetProperty("id").GetGuid();
+        await PostAsync(host, token, $"/api/hrm/pay-groups/{loanGroup}/periods/generate", new { taxYear = 2024 }, ct);
+        var loanPeriods = (await GetAsync(host, token, $"/api/hrm/pay-periods?payGroupId={loanGroup}&limit=50", ct)).GetProperty("items").EnumerateArray()
+            .OrderBy(x => x.GetProperty("startDate").GetString(), StringComparer.Ordinal).Select(x => x.GetProperty("id").GetGuid()).ToList();
+        var loanEmployment = (await PostAsync(host, token, "/api/hrm/employments", new
+        {
+            person = new { firstName = "Loaner" + Guid.NewGuid().ToString("N")[..8], gender = "unspecified" }, companyId = org.Company, employeeType = "permanent", joiningDate = "2024-01-01",
+            assignment = new { orgUnitId = org.OrgUnit, branchId = org.Branch, title = "Probe officer", payGroupId = loanGroup },
+        }, ct)).GetProperty("employment").GetProperty("id").GetGuid();
+        var loanApproved = Guid.CreateVersion7();
+        var loanActive = Guid.CreateVersion7();
+        await using (var c = await fx.OpenAdminAsync(code, ct))
+        {
+            async Task Exec(string sql, params object[] values)
+            {
+                await using var command = new NpgsqlCommand(sql, c);
+                foreach (var value in values)
+                {
+                    command.Parameters.Add(new NpgsqlParameter { Value = value });
+                }
+
+                await command.ExecuteNonQueryAsync(ct);
+            }
+
+            var by = BaselineSeed.SystemUserId;
+            foreach (var (id, active) in new[] { (loanApproved, false), (loanActive, true) })
+            {
+                await Exec("""
+                    insert into hrm.loans (id, company_id, loan_no, employment_id, loan_type_id, principal, currency_code, interest_rate, installments, interest_method, status, created_at, created_by, updated_at, updated_by, row_version)
+                    values ($1, $2, $3, $4, $5, 5000, 'PKR', 0, 2, 'none', 'applied', now(), $6, now(), $6, 1)
+                    """, id, org.Company, "PL-" + id.ToString("N")[^10..], loanEmployment, loanTypeId, by);
+                await Exec("update hrm.loans set status = 'approved' where id = $1", id);
+                if (!active)
+                {
+                    continue;
+                }
+
+                await Exec("update hrm.loans set status = 'active', disbursed_on = '2025-01-01' where id = $1", id);
+                await Exec("""
+                    insert into hrm.loan_transactions (id, company_id, loan_id, kind, amount, txn_date, source_type, source_id, reference, created_at, created_by)
+                    values ($1, $2, $3, 'disbursement', 5000, '2025-01-01', 'hrm.loans', $3, 'PROBE', now(), $4)
+                    """, Guid.CreateVersion7(), org.Company, id, by);
+                for (var seq = 1; seq <= 2; seq++)
+                {
+                    await Exec("""
+                        insert into hrm.loan_installments (id, company_id, loan_id, seq, pay_period_id, principal_amount, interest_amount, status, created_at, created_by, updated_at, updated_by, row_version)
+                        values ($1, $2, $3, $4, $5, 2500, 0, 'scheduled', now(), $6, now(), $6, 1)
+                        """, Guid.CreateVersion7(), org.Company, id, seq, loanPeriods[seq], by);
+                }
+            }
+        }
+
         return new Material(person, created.GetProperty("rowVersion").GetInt64(), into, identifier.Id, identifier.Version, contact.Id, contact.Version,
             address.Id, address.Version, relation.Id, relation.Version, qualification.Id, qualification.Version,
             match.GetProperty("id").GetGuid(), match.GetProperty("rowVersion").GetInt64(), created.GetProperty("personNo").GetString()!,
@@ -724,8 +964,12 @@ public sealed class HrmProbe(IsolationFixture fx, WebApplication app)
             pushDevice.GetProperty("id").GetGuid(), pushDevice.GetProperty("rowVersion").GetInt64(), pullDevice.GetProperty("id").GetGuid(), mapRow.GetProperty("id").GetGuid(), mapRow.GetProperty("rowVersion").GetInt64(),
             removalMap, 1, unmapped, 1, mapNo,
             leaveType.GetProperty("id").GetGuid(), leaveType.GetProperty("rowVersion").GetInt64(), leaveEntry.GetProperty("id").GetGuid(),
-            leaveDraft.GetProperty("id").GetGuid(), leaveDraft.GetProperty("rowVersion").GetInt64(), leaveApproved, yearEndRun, toLeaveType, mover);
+            leaveDraft.GetProperty("id").GetGuid(), leaveDraft.GetProperty("rowVersion").GetInt64(), leaveApproved, yearEndRun, toLeaveType, mover,
+            overtime, penalty, lockedPeriod, lockRun, adjustment, lockedEmployment, lockedStart, oneTime, payRun, runPeriod, freePeriod, payInput,
+            loanType.GetProperty("id").GetGuid(), loanType.GetProperty("rowVersion").GetInt64(), loanPolicyId, loanDeduction, loanEmployment, loanApproved, loanActive);
     }
+
+    private static string Iso(DateOnly d) => d.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
 
     private async Task OkAsync(string host, string token, string path, object body, CancellationToken ct)
     {

@@ -22,17 +22,47 @@ public static class AttendanceServices
         services.AddScoped<DeviceIngestion>();
 
         // S1.29a attendance engine: approved leave and duty by day (S1.32b and S1.30 write the requests), re-queueing, the processor.
-        services.TryAddScoped<IAttendancePeriodLock, Leave.LockedPeriodReader>();
+        services.AddAttendancePeriodLock(); // S1.31: the real lock replaces the reading implementation of S1.32a
         services.TryAddScoped<IApprovedLeaveDays, ApprovedLeaveDaysReader>();
         services.TryAddScoped<IApprovedDutyDays, ApprovedDutyDaysReader>();
         services.TryAddScoped<IAttendanceReprocessing, AttendanceReprocessing>();
         services.AddScoped<EffectiveShiftReader>(); // S1.28b's effective shift is the engine's day plan (R-158); needs IHolidayCalendars from the host
         services.AddScoped<IEffectiveShiftReader>(sp => sp.GetRequiredService<EffectiveShiftReader>());
+        services.AddScoped<AttendanceConsequences>(); // S1.29b: overtime entries and lateness penalties follow the results
         services.AddScoped<AttendanceDayProcessor>();
+        services.TryAddScoped<IOvertimeInputs, OvertimeInputReader>(); // S1.29b payroll hand-off (S1.35 reads both)
+        services.TryAddScoped<ILatenessDeductions, LatenessDeductionReader>();
+
+        // S1.30b: the standard attendance reports, and each of them as an exportable list for the export engine (both hosts: the worker makes the file).
+        services.AddScoped<IAttendanceReportService, Reports.AttendanceReportService>();
+        foreach (var code in AttendanceReportCodes.All)
+        {
+            services.AddScoped<Kernel.Contracts.Itg.IExportRowReader>(sp => new Reports.AttendanceReportExportReader(sp, code));
+        }
 
         // S1.30a: the end of an approval of a regularization or duty request (an approval can be decided through either host).
         services.AddScoped<Kernel.Contracts.Workflow.IWorkflowOutcomeHandler, RegularizationHandler>();
         services.AddScoped<Kernel.Contracts.Workflow.IWorkflowOutcomeHandler, DutyRequestHandler>();
+        services.AddScoped<Kernel.Contracts.Workflow.IWorkflowOutcomeHandler, OvertimeHandler>(); // S1.29b overtime and waivers
+        services.AddScoped<Kernel.Contracts.Workflow.IWorkflowOutcomeHandler, PenaltyWaiverHandler>();
+        services.AddScoped<Kernel.Contracts.Documents.IAttachmentOwner, RegularizationAttachmentOwner>(); // S1.30b proof files (R-161, CR-114)
+        services.AddScoped<Kernel.Contracts.Documents.IAttachmentOwner, DutyRequestAttachmentOwner>();
+        services.AddScoped<Kernel.Contracts.Workflow.IWorkflowOutcomeHandler, PeriodLockHandler>(); // S1.31 lock, reopen and adjustment approvals
+        services.AddScoped<Kernel.Contracts.Workflow.IWorkflowOutcomeHandler, PeriodReopenHandler>();
+        services.AddScoped<Kernel.Contracts.Workflow.IWorkflowOutcomeHandler, AttendanceAdjustmentHandler>();
+        services.TryAddScoped<IAttendanceAdjustments, AttendanceAdjustmentReader>(); // S1.31 payroll hand-off (S1.35, S1.39 read it)
+        return services;
+    }
+
+    /// <summary>
+    /// The attendance period lock of slice S1.31 (FR-XM-26): <see cref="IAttendancePeriodLock"/> and the payroll runs it asks (<see cref="IPayRunStates"/>, replaced by the
+    /// run service of S1.35/S1.38). Called by every registration that needs the lock (attendance and leave), added once.
+    /// </summary>
+    public static IServiceCollection AddAttendancePeriodLock(this IServiceCollection services)
+    {
+        services.TryAddScoped<AttendancePeriodLocks>();
+        services.TryAddScoped<IAttendancePeriodLock>(sp => sp.GetRequiredService<AttendancePeriodLocks>());
+        services.TryAddScoped<IPayRunStates, PayRunTableStates>();
         return services;
     }
 
@@ -45,6 +75,10 @@ public static class AttendanceServices
         services.AddScoped<IDevicePushService, DevicePushService>();
         services.AddScoped<IAttendanceDayService, AttendanceDayService>(); // S1.29a
         services.AddScoped<IAttendanceRequestService, AttendanceRequestService>(); // S1.30a
+        services.AddScoped<IAttendanceConsequenceService, AttendanceConsequenceService>(); // S1.29b
+        services.AddScoped<IAttendanceDashboardService, Reports.AttendanceDashboardService>(); // S1.30b live dashboard (the reports are registered for both hosts above)
+        services.AddScoped<IAttendanceLockService, AttendanceLockService>(); // S1.31 lock console and adjustments
+        services.AddScoped<IAttendanceAdjustmentService, AttendanceAdjustmentService>();
         return services;
     }
 

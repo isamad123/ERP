@@ -11,10 +11,12 @@ public static class HrmAuditCatalog
 {
     public static global::System.Collections.Generic.IReadOnlyList<global::Erp.BuildingBlocks.Application.Audit.AuditedTable> All { get; } =
     [
+        new(typeof(global::Erp.Hrm.Domain.Generated.AttendanceAdjustment), "hrm.attendance_adjustments", false, "append-only status history: the facts never change, each status move is added to status_history with who and when, and the row is never removed (S1.31)", "id", "company_id", null, "employment_id", null),
         new(typeof(global::Erp.Hrm.Domain.Generated.AttendanceDay), "hrm.attendance_days", false, "row versions: each result is a new row that is never changed or deleted; superseded_at records when a newer one replaced it (S1.29a)", "id", "company_id", null, "employment_id", null),
         new(typeof(global::Erp.Hrm.Domain.Generated.AttendanceDevice), "hrm.attendance_devices", true, null, "id", "company_id", null, null, null),
         new(typeof(global::Erp.Hrm.Domain.Generated.AttendanceEvent), "hrm.attendance_events", false, "append-only: the row itself is the record and is never changed (S1.07 Q4)", "id", "company_id", null, "employment_id", null),
         new(typeof(global::Erp.Hrm.Domain.Generated.AttendanceException), "hrm.attendance_exceptions", true, null, "id", "company_id", null, "employment_id", null),
+        new(typeof(global::Erp.Hrm.Domain.Generated.AttendancePenalty), "hrm.attendance_penalties", true, null, "id", "company_id", null, "employment_id", null),
         new(typeof(global::Erp.Hrm.Domain.Generated.AttendancePeriod), "hrm.attendance_periods", true, null, "id", "company_id", null, null, null),
         new(typeof(global::Erp.Hrm.Domain.Generated.BenefitClaim), "hrm.benefit_claims", true, null, "id", "company_id", null, null, null),
         new(typeof(global::Erp.Hrm.Domain.Generated.BenefitEnrollment), "hrm.benefit_enrollments", true, null, "id", "company_id", null, "employment_id", null),
@@ -78,10 +80,10 @@ public static class HrmAuditCatalog
         new(typeof(global::Erp.Hrm.Domain.Generated.PayGroup), "hrm.pay_groups", true, null, "id", "company_id", null, null, new global::System.Collections.Generic.Dictionary<string, string>(global::System.StringComparer.Ordinal) { ["approval_threshold"] = "salary" }),
         new(typeof(global::Erp.Hrm.Domain.Generated.PayInput), "hrm.pay_inputs", true, null, "id", "company_id", null, "employment_id", new global::System.Collections.Generic.Dictionary<string, string>(global::System.StringComparer.Ordinal) { ["amount"] = "salary" }),
         new(typeof(global::Erp.Hrm.Domain.Generated.PayPeriod), "hrm.pay_periods", true, null, "id", "company_id", null, null, null),
-        new(typeof(global::Erp.Hrm.Domain.Generated.PayResultLine), "hrm.pay_result_lines", true, null, "id", "company_id", null, "employment_id", new global::System.Collections.Generic.Dictionary<string, string>(global::System.StringComparer.Ordinal) { ["amount"] = "salary" }),
+        new(typeof(global::Erp.Hrm.Domain.Generated.PayResultLine), "hrm.pay_result_lines", true, null, "id", "company_id", null, "employment_id", new global::System.Collections.Generic.Dictionary<string, string>(global::System.StringComparer.Ordinal) { ["amount"] = "salary", ["rate"] = "salary" }),
         new(typeof(global::Erp.Hrm.Domain.Generated.PayResultReversal), "hrm.pay_result_reversals", false, "append-only: the row itself is the record and is never changed (S1.07 Q4)", "id", "company_id", null, null, null),
         new(typeof(global::Erp.Hrm.Domain.Generated.PayResult), "hrm.pay_results", true, null, "id", "company_id", null, "employment_id", new global::System.Collections.Generic.Dictionary<string, string>(global::System.StringComparer.Ordinal) { ["gross"] = "salary", ["deductions"] = "salary", ["net"] = "salary", ["employer_cost"] = "salary", ["taxable_income_ytd"] = "salary", ["tax_ytd"] = "salary" }),
-        new(typeof(global::Erp.Hrm.Domain.Generated.PayRunEmployee), "hrm.pay_run_employees", true, null, "id", "company_id", null, "employment_id", null),
+        new(typeof(global::Erp.Hrm.Domain.Generated.PayRunEmployee), "hrm.pay_run_employees", true, null, "id", "company_id", null, "employment_id", new global::System.Collections.Generic.Dictionary<string, string>(global::System.StringComparer.Ordinal) { ["snapshot"] = "salary" }),
         new(typeof(global::Erp.Hrm.Domain.Generated.PayRun), "hrm.pay_runs", true, null, "id", "company_id", null, null, null),
         new(typeof(global::Erp.Hrm.Domain.Generated.PayTrace), "hrm.pay_traces", false, "calculation trace with salary inputs, rewritten per calculation; the pay result's own entries record the change (CR-034)", "result_id", null, null, null, null),
         new(typeof(global::Erp.Hrm.Domain.Generated.PaymentBatch), "hrm.payment_batches", true, null, "id", "company_id", null, null, null),

@@ -21,13 +21,16 @@ namespace Erp.Kernel.Infrastructure.Access;
 /// <c>iam.api_client_usage</c> at the same reconcile. The 95th percentile is read from the histogram (the upper bound of its bucket).
 /// </para>
 /// </summary>
-public sealed class ApiUsageRecorder(IClock clock)
+public sealed class ApiUsageRecorder(IClock clock) : IDisposable
 {
     /// <summary>Upper bounds in milliseconds of the answer-time buckets; the last one is open.</summary>
     public static readonly int[] Bounds = [5, 10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000, int.MaxValue];
 
     private readonly object _gate = new();
+    private readonly SemaphoreSlim _flushGate = new(1, 1); // one flush at a time: a second one would take the same unflushed counts and write them twice (review S1.27c finding 1)
     private readonly Dictionary<string, TenantState> _tenants = new(StringComparer.Ordinal);
+
+    public void Dispose() => _flushGate.Dispose();
 
     /// <summary>Counts one call against the client's and the customer's limits for the current minute; a refused call is not counted in the windows.</summary>
     public ApiRateDecision TryAcquire(string tenantCode, DbDataSource source, Guid clientId, int clientLimit, int tenantLimit)
@@ -89,8 +92,12 @@ public sealed class ApiUsageRecorder(IClock clock)
             delta.Errors4xx += status is >= 400 and < 500 ? 1 : 0;
             delta.Errors5xx += status >= 500 ? 1 : 0;
             delta.RateLimited += refusedByLimit ? 1 : 0;
-            delta.MaxMs = Math.Max(delta.MaxMs, ms);
-            delta.Histogram[Array.FindIndex(Bounds, b => ms <= b)]++;
+            if (!refusedByLimit)
+            {
+                // a call refused by a limit took no time worth measuring: it is counted in rate_limited, not in the answer times (review S1.27c finding 7)
+                delta.MaxMs = Math.Max(delta.MaxMs, ms);
+                delta.Histogram[Array.FindIndex(Bounds, b => ms <= b)]++;
+            }
         }
     }
 
@@ -98,24 +105,35 @@ public sealed class ApiUsageRecorder(IClock clock)
     /// Adds this host's counts to the database and reads back the other hosts' counts of the current minute. A customer whose database cannot be
     /// reached keeps its counts for the next try.
     /// </summary>
-    public async Task FlushAsync(CancellationToken cancellationToken)
-    {
-        List<TenantState> tenants;
-        lock (_gate)
-        {
-            tenants = [.. _tenants.Values];
-        }
+    public async Task FlushAsync(CancellationToken cancellationToken) => await FlushAsync(null, cancellationToken).ConfigureAwait(false);
 
-        foreach (var tenant in tenants)
+    /// <summary>As <see cref="FlushAsync(CancellationToken)"/>, for one customer only (a usage page flushes its own customer, never the others').</summary>
+    public async Task FlushAsync(string? tenantCode, CancellationToken cancellationToken)
+    {
+        await _flushGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
         {
-            try
+            List<TenantState> tenants;
+            lock (_gate)
             {
-                await FlushTenantAsync(tenant, cancellationToken).ConfigureAwait(false);
+                tenants = [.. _tenants.Values.Where(t => tenantCode is null || t.Code == tenantCode)];
             }
-            catch (Exception e) when (e is NpgsqlException or DbException or InvalidOperationException)
+
+            foreach (var tenant in tenants)
             {
-                // kept for the next flush; a counter must never take the API down
+                try
+                {
+                    await FlushTenantAsync(tenant, cancellationToken).ConfigureAwait(false);
+                }
+                catch (Exception e) when (e is NpgsqlException or DbException or InvalidOperationException)
+                {
+                    // kept for the next flush; a counter must never take the API down
+                }
             }
+        }
+        finally
+        {
+            _flushGate.Release();
         }
     }
 
@@ -219,11 +237,19 @@ public sealed class ApiUsageRecorder(IClock clock)
         var histogram = LatencyHistogram.Merge(existing.Json, delta.Histogram);
         if (existing.Json is null)
         {
-            await IdentityDb.ExecuteAsync(c, tx, """
+            // Another host may have written the day's first row a moment ago: insert only if there is none, else merge into it below.
+            var inserted = await IdentityDb.ExecuteAsync(c, tx, """
                 insert into iam.api_client_usage (id, client_id, usage_date, calls, errors_4xx, errors_5xx, rate_limited, max_ms, latency_histogram, created_at, created_by, updated_at, updated_by, row_version)
                 values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $10, $11, 1)
+                on conflict (client_id, usage_date) do nothing
                 """, ct, Guid.CreateVersion7(now), client, date, delta.Calls, delta.Errors4xx, delta.Errors5xx, delta.RateLimited, delta.MaxMs, new JsonPayload(histogram), now, by).ConfigureAwait(false);
-            return;
+            if (inserted == 1)
+            {
+                return;
+            }
+
+            existing = (await ApiClientService.ReadAsync(c, tx, "select id, latency_histogram::text from iam.api_client_usage where client_id = $1 and usage_date = $2 for update", r => (Id: r.GetGuid(0), Json: r.GetString(1)), ct, client, date).ConfigureAwait(false)).Single();
+            histogram = LatencyHistogram.Merge(existing.Json, delta.Histogram);
         }
 
         await IdentityDb.ExecuteAsync(c, tx, """

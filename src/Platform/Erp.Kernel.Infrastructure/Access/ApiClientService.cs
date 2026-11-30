@@ -33,7 +33,9 @@ public sealed class ApiClientService(
     IPermissionChecker permissions,
     IPasswordHasher hasher,
     IHeldChanges held,
-    ApiUsageRecorder usage) : IApiClientService
+    ApiUsageRecorder usage,
+    ITenantContext tenantContext,
+    IFieldEncryptorProvider encryption) : IApiClientService
 {
     public const int MaxNameLength = 100;
     public const int MaxRate = 1_000_000;
@@ -66,7 +68,7 @@ public sealed class ApiClientService(
             {
                 ["id"] = id.ToString(),
                 ["clientId"] = clientId,
-                ["secretHash"] = hash,
+                ["secretHash"] = await HeldHash.SealAsync(encryption, hash, cancellationToken).ConfigureAwait(false),
                 ["name"] = plan.Name,
                 ["scopes"] = new JsonArray(plan.Scopes.Select(s => (JsonNode?)JsonValue.Create(s)).ToArray()),
                 ["ipAllow"] = new JsonArray(plan.IpAllow.Select(s => (JsonNode?)JsonValue.Create(s)).ToArray()),
@@ -116,7 +118,7 @@ public sealed class ApiClientService(
         DateTimeOffset? validUntil = null;
         if (await AccessDb.SettingOnAsync(c, tx, KernelSettingKeys.IamMakerCheckerSensitiveRoles, cancellationToken).ConfigureAwait(false))
         {
-            var payload = new JsonObject { ["id"] = id.ToString(), ["secretHash"] = hash };
+            var payload = new JsonObject { ["id"] = id.ToString(), ["secretHash"] = await HeldHash.SealAsync(encryption, hash, cancellationToken).ConfigureAwait(false) };
             heldId = await held.SubmitAsync(new HeldChangeRequest(ApiClientCodes.HeldRotate, ApiClientCodes.Table, id, payload.ToJsonString(), null), tx, cancellationToken).ConfigureAwait(false);
         }
         else
@@ -157,7 +159,7 @@ public sealed class ApiClientService(
         await RequireAsync(ApiClientPermissions.Read, cancellationToken).ConfigureAwait(false);
         await using var c = await IdentityDb.OpenAsync(tenant.DataSource, cancellationToken).ConfigureAwait(false);
         var view = await FindAsync(c, id, cancellationToken).ConfigureAwait(false);
-        await usage.FlushAsync(cancellationToken).ConfigureAwait(false); // this host's counts of the last minute count too
+        await usage.FlushAsync(tenantContext.TenantCode, cancellationToken).ConfigureAwait(false); // this host's counts of the last minute for this customer count too
         var from = DateOnly.FromDateTime(clock.UtcNow.UtcDateTime).AddDays(-(Math.Clamp(days <= 0 ? 30 : days, 1, 366) - 1));
         var rows = await ReadAsync(c, null, """
             select usage_date, calls, errors_4xx, errors_5xx, rate_limited, max_ms, latency_histogram::text
@@ -428,4 +430,16 @@ internal static class ApiClientStore
                            where gm.user_id = u.id and gr.role_id in (select role_id from role_ids) and gr.valid_from <= $2 and (gr.valid_to is null or gr.valid_to > $2)))
             order by u.id
             """, r => r.GetGuid(0), ct, ApiClientPermissions.Manage, today.ToDateTime(TimeOnly.MinValue)).ConfigureAwait(false)).ToArray();
+}
+
+/// <summary>The hash of a held key is sealed with the customer's data key, so the kernel's request table (readable by approvers) holds nothing of the key (review S1.27c finding 3).</summary>
+internal static class HeldHash
+{
+    private const string Purpose = "iam.api_clients.held_hash";
+
+    public static async Task<string> SealAsync(IFieldEncryptorProvider provider, string hash, CancellationToken ct) =>
+        Convert.ToBase64String((await provider.GetAsync(ct).ConfigureAwait(false)).Encrypt(System.Text.Encoding.UTF8.GetBytes(hash), Purpose));
+
+    public static async Task<string> OpenAsync(IFieldEncryptorProvider provider, string sealedHash, CancellationToken ct) =>
+        System.Text.Encoding.UTF8.GetString((await provider.GetAsync(ct).ConfigureAwait(false)).Decrypt(Convert.FromBase64String(sealedHash), Purpose));
 }

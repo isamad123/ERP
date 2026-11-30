@@ -15,10 +15,12 @@ public sealed partial class HrmDbContext(DbContextOptions<HrmDbContext> options)
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         global::System.ArgumentNullException.ThrowIfNull(modelBuilder);
+        modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.AttendanceAdjustmentConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.AttendanceDayConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.AttendanceDeviceConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.AttendanceEventConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.AttendanceExceptionConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.AttendancePenaltyConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.AttendancePeriodConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.BenefitClaimConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.BenefitEnrollmentConfiguration());
@@ -139,10 +141,12 @@ public static class HrmGeneratedServices
 {
     public static IServiceCollection AddHrmGeneratedRepositories(this IServiceCollection services)
     {
+        services.AddScoped<global::Erp.Hrm.Application.Generated.IAttendanceAdjustmentRepository, global::Erp.Hrm.Infrastructure.Generated.AttendanceAdjustmentRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IAttendanceDayRepository, global::Erp.Hrm.Infrastructure.Generated.AttendanceDayRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IAttendanceDeviceRepository, global::Erp.Hrm.Infrastructure.Generated.AttendanceDeviceRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IAttendanceEventRepository, global::Erp.Hrm.Infrastructure.Generated.AttendanceEventRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IAttendanceExceptionRepository, global::Erp.Hrm.Infrastructure.Generated.AttendanceExceptionRepository>();
+        services.AddScoped<global::Erp.Hrm.Application.Generated.IAttendancePenaltyRepository, global::Erp.Hrm.Infrastructure.Generated.AttendancePenaltyRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IAttendancePeriodRepository, global::Erp.Hrm.Infrastructure.Generated.AttendancePeriodRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IBenefitClaimRepository, global::Erp.Hrm.Infrastructure.Generated.BenefitClaimRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IBenefitEnrollmentRepository, global::Erp.Hrm.Infrastructure.Generated.BenefitEnrollmentRepository>();

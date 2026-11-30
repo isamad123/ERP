@@ -3,14 +3,14 @@ using Erp.Kernel.Infrastructure.Access;
 namespace Erp.Host.Api;
 
 /// <summary>
-/// Adds this host's API client counts to the database and reads back the other hosts' counts, every minute (slice S1.27c Build items 12 and 13, risk R-208).
+/// Adds this host's API client counts to the database and reads back the other hosts' counts, every 10 seconds (slice S1.27c Build items 12 and 13, risk R-208).
 /// <c>Api:UsageFlushMilliseconds</c> changes the interval; 0 switches the loop off (tests flush on demand through the meter).
 /// </summary>
 public sealed class ApiUsageFlushService(ApiUsageRecorder recorder, IConfiguration configuration) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        var milliseconds = configuration.GetValue("Api:UsageFlushMilliseconds", 60_000);
+        var milliseconds = configuration.GetValue("Api:UsageFlushMilliseconds", 10_000);
         if (milliseconds <= 0)
         {
             return;

@@ -9,24 +9,15 @@ Tests fail if the database and this register disagree, or if an owning slice has
 | Owner | Table | Placeholder | Rule (design text) |
 | --- | --- | --- | --- |
 | S1.20 | hrm.nominations | `hrm.todo_nominations_shares_sum_to_one()` | deferred: shares per (person_id, scheme) on any date sum to 1 |
-| S1.31 | hrm.attendance_days | `hrm.todo_attendance_days_lock()` | Trigger refuses updates when the period is locked; later changes create hrm.retro_adjustments (FR-XM-26). |
-| S1.31 | hrm.attendance_periods | `hrm.todo_attendance_periods_lock()` | A locked period never reopens (FR-XM-26). Unlocking is allowed only if the locking run is cancelled before it is locked itself. Lock trigger covers attendance_days, leave_request_days, overtime_entries and approved regularization_requests dated in the period; changes after lock become hrm.retro_adjustments. |
 | S1.36 | hrm.statutory_table_rows | `hrm.todo_statutory_table_rows_lock()` | Immutable by trigger once the parent version is effective or referenced by any run; change by a new table version. |
 | S1.38 | hrm.pay_periods | `hrm.todo_pay_periods_closed_period_guard()` | Trigger refuses new pay_inputs, retro_adjustments or installments targeting a closed period. |
-| S1.38 | hrm.pay_result_lines | `hrm.todo_pay_result_lines_lock()` | Lock: trigger refuses UPDATE and DELETE once the parent pay run status is locked or later (FR-XM-05, PAY-33). |
-| S1.38 | hrm.pay_results | `hrm.todo_pay_results_lock()` | Trigger refuses update and delete when the run status is locked or later. Lock: trigger refuses UPDATE and DELETE once the parent pay run status is locked or later (FR-XM-05, PAY-33). |
-| S1.38 | hrm.pay_run_employees | `hrm.todo_pay_run_employees_lock()` | Lock: trigger refuses UPDATE and DELETE once the parent pay run status is locked or later (FR-XM-05, PAY-33). |
-| S1.38 | hrm.pay_runs | `hrm.todo_pay_runs_lock()` | Lock: trigger refuses UPDATE and DELETE once the parent pay run status is locked or later (FR-XM-05, PAY-33); status column may still advance (paid, posted, closed) through the run service only. |
-| S1.38 | hrm.pay_traces | `hrm.todo_pay_traces_lock()` | Lock: trigger refuses UPDATE and DELETE once the parent pay run status is locked or later (FR-XM-05, PAY-33). |
 | S1.39 | hrm.pay_result_reversals | `hrm.todo_pay_result_reversals_before_payment()` | allowed only while no non-failed payment line exists for the result |
 | S1.39 | hrm.retro_adjustments | `hrm.todo_retro_adjustments_apply_once()` | applied_in_run_id may be set once (trigger); status pending -> applied is one-way. |
 | S1.40 | hrm.payment_lines | `hrm.todo_payment_lines_sum_equals_net()` | deferred: sum of active lines per result equals pay_results.net |
-| S1.41 | hrm.loan_installments | `hrm.todo_loan_installments_freeze()` | Frozen by trigger once status = deducted. |
-| S1.41 | hrm.loan_transactions | `hrm.todo_loan_transactions_recovery_within_balance()` | trigger: a recovery cannot exceed the outstanding balance |
 | S1.43 | hrm.final_settlements | `hrm.todo_final_settlements_approval_needs_clearance()` | status may become approved only when clearance_status in (cleared, waived) (FR-XM-29) |
 | S1.43 | hrm.final_settlements | `hrm.todo_final_settlements_lock()` | Header and lines locked by trigger from approved onward; correction by cancel and reissue (FR-XM-05). |
 | S1.43 | hrm.training_bonds | `hrm.todo_training_bonds_final_settlement_recovery()` | Active bonds appear in final settlement as bond_recovery (LND-06). |
 | S1.44 | hrm.provident_fund_accounts | `hrm.todo_provident_fund_accounts_transfer()` | On intra-group transfer the old account closes with a transfer entry and the new account opens with the balance (employment_events.carry_over). |
 | S1.49 | hrm.goals | `hrm.todo_goals_parent_cycle()` | Cycle check trigger on parent_goal_id. |
 
-20 placeholders.
+11 placeholders.

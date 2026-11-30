@@ -73,8 +73,8 @@ describe('the API clients screen', () => {
     expect(table.getByText('Revoked')).toBeTruthy();
     expect(table.getAllByText('Active').length).toBe(1);
     expect(table.getByText('ak_0123456789abcdef01234567')).toBeTruthy();
-    expect(table.getAllByRole('button', { name: /^New secret:/ }).length).toBe(1); // only the active client
-    expect(table.getAllByRole('button', { name: /^Revoke:/ }).length).toBe(1);
+    expect(table.getAllByRole('button', { name: /^New secret for/ }).length).toBe(1); // only the active client
+    expect(table.getAllByRole('button', { name: /^Revoke Lahore|^Revoke / }).length).toBe(1);
     expect(screen.getByRole('button', { name: 'New API client' })).toBeTruthy();
     expect(document.body.textContent).not.toMatch(/argon2|secret_hash/i);
   });
@@ -83,9 +83,9 @@ describe('the API clients screen', () => {
     serve([client()]);
     show(['iam.api_clients.read']);
     const table = within(await screen.findByRole('table'));
-    expect(table.getByRole('button', { name: /^Use:/ })).toBeTruthy();
-    expect(table.queryByRole('button', { name: /^New secret:/ })).toBeNull();
-    expect(table.queryByRole('button', { name: /^Revoke:/ })).toBeNull();
+    expect(table.getByRole('button', { name: /^Use of/ })).toBeTruthy();
+    expect(table.queryByRole('button', { name: /^New secret for/ })).toBeNull();
+    expect(table.queryByRole('button', { name: /^Revoke Lahore|^Revoke / })).toBeNull();
     expect(screen.queryByRole('button', { name: 'New API client' })).toBeNull();
   });
 
@@ -120,7 +120,7 @@ describe('the API clients screen', () => {
     serve([client()], (path, method) => (path === '/api/iam/api-clients/c1/rotate' && method === 'POST' ? json(made) : undefined));
     const user = userEvent.setup();
     show(['iam.api_clients.read', 'iam.api_clients.manage']);
-    await user.click(await screen.findByRole('button', { name: /^New secret:/ }));
+    await user.click(await screen.findByRole('button', { name: /^New secret for/ }));
     const ask = within(await screen.findByRole('alertdialog'));
     expect(ask.getByText(/old one keeps working for a while/)).toBeTruthy();
     await user.click(ask.getByRole('button', { name: 'New secret' }));
@@ -134,14 +134,14 @@ describe('the API clients screen', () => {
     serve([client()], (path, method) => (path === '/api/iam/api-clients/c1/revoke' && method === 'POST' ? json(client({ status: 'revoked' })) : undefined));
     const user = userEvent.setup();
     show(['iam.api_clients.read', 'iam.api_clients.manage']);
-    await user.click(await screen.findByRole('button', { name: /^Revoke:/ }));
+    await user.click(await screen.findByRole('button', { name: /^Revoke Lahore|^Revoke / }));
     const ask = within(await screen.findByRole('alertdialog'));
     expect(ask.getByText(/stops working at once/)).toBeTruthy();
     await user.click(ask.getByRole('button', { name: 'Cancel' }));
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
     expect(sent.some((s) => s.path.endsWith('/revoke'))).toBe(false);
 
-    await user.click(await screen.findByRole('button', { name: /^Revoke:/ }));
+    await user.click(await screen.findByRole('button', { name: /^Revoke Lahore|^Revoke / }));
     const again = within(await screen.findByRole('alertdialog'));
     await user.click(again.getByRole('button', { name: 'Revoke' }));
     await waitFor(() => expect(sent.some((s) => s.method === 'POST' && s.path === '/api/iam/api-clients/c1/revoke')).toBe(true));
@@ -152,7 +152,7 @@ describe('the API clients screen', () => {
       ? json({ clientId: 'c1', lastUsedAt: null, days: [{ date: '2026-11-25', calls: 1234, errors4xx: 12, errors5xx: 1, rateLimited: 3, p95Ms: 250, maxMs: 900 }] }) : undefined));
     const user = userEvent.setup();
     show(['iam.api_clients.read']);
-    await user.click(await screen.findByRole('button', { name: /^Use:/ }));
+    await user.click(await screen.findByRole('button', { name: /^Use of/ }));
     const dialog = within(await screen.findByRole('dialog'));
     const table = within(await dialog.findByRole('table'));
     expect(table.getByText('2026-11-25')).toBeTruthy();

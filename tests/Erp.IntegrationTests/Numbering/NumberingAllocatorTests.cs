@@ -75,15 +75,28 @@ public sealed class NumberingAllocatorTests(TenancyFixture fx, ITestOutputHelper
     {
         var company = await _h.CompanyAsync(Ct);
         await _rig.SchemeAsync(company, "hrm.contract_no", "CON-{yyyy}-{seq:5}", "yearly", ct: Ct);
-        var hold = TimeSpan.FromMilliseconds(200);
-        var watch = Stopwatch.StartNew();
-        var numbers = await Task.WhenAll(Enumerable.Range(0, 100).Select(i => Task.Run(() =>
-            _rig.PostAsync(new NumberRequest("hrm.contract_no", company, null, new DateOnly(2026, 5, 1)), commit: i % 10 != 0, Ct, hold), Ct)));
-        watch.Stop();
-        output.WriteLine($"gap-allowed: 100 concurrent transactions each holding {hold.TotalMilliseconds} ms finished in {watch.ElapsedMilliseconds} ms (serial would be {100 * hold.TotalMilliseconds} ms)");
+        // Deterministic instead of a wall-clock limit (R-318): every transaction takes its number and then stays open until all 100 are
+        // open together. If a gap-allowed allocation made transactions wait on each other, the later ones would never get their
+        // number, the rendezvous would never complete and the test would fail by its deadlock guard, however fast the machine is.
+        const int Transactions = 100;
+        var allOpen = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var open = 0;
+        async Task Rendezvous(CancellationToken token)
+        {
+            if (Interlocked.Increment(ref open) == Transactions)
+            {
+                allOpen.SetResult();
+            }
 
-        Assert.Equal(100, numbers.Distinct(StringComparer.Ordinal).Count());
-        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(10), $"transactions waited on each other: {watch.ElapsedMilliseconds} ms");
+            await allOpen.Task.WaitAsync(TimeSpan.FromSeconds(120), token); // deadlock guard only; a healthy run needs a fraction of a second
+        }
+
+        var numbers = await Task.WhenAll(Enumerable.Range(0, Transactions).Select(i => Task.Run(() =>
+            _rig.PostAsync(new NumberRequest("hrm.contract_no", company, null, new DateOnly(2026, 5, 1)), commit: i % 10 != 0, Ct, Rendezvous), Ct)));
+        output.WriteLine($"gap-allowed: {open} transactions were open at the same time, each holding its number");
+
+        Assert.Equal(Transactions, open);
+        Assert.Equal(Transactions, numbers.Distinct(StringComparer.Ordinal).Count());
 
         // Ten of them rolled back: their numbers are gaps that are never filled; the next number comes after all of them.
         Assert.Equal("CON-2026-00101", await _rig.Allocator.AssignOnCreateAsync(new NumberRequest("hrm.contract_no", company, null, new DateOnly(2026, 5, 2)), Ct));
@@ -114,31 +127,72 @@ public sealed class NumberingAllocatorTests(TenancyFixture fx, ITestOutputHelper
     }
 
     [Fact]
-    public async Task FR_KRN_NUM_06_time_per_allocation_is_measured_for_both_kinds()
+    public async Task FR_KRN_NUM_06_cost_per_allocation_is_measured_for_both_kinds_in_database_commands_and_time()
     {
         var company = await _h.CompanyAsync(Ct);
         await _rig.SchemeAsync(company, "hrm.letter_no", "LTR-{yyyy}-{seq:5}", "yearly", gapFree: true, ct: Ct);
         await _rig.SchemeAsync(company, "hrm.contract_no", "CON-{yyyy}-{seq:5}", "yearly", ct: Ct);
-        const int Rounds = 200;
-        await _rig.PostAsync(Letter(company), true, Ct); // warm-up (pool, plans)
-        var gapFree = Stopwatch.StartNew();
-        for (var i = 0; i < Rounds; i++)
-        {
-            await _rig.PostAsync(Letter(company), true, Ct);
-        }
-
-        gapFree.Stop();
+        // R-318: the limit is on what an allocation does, not on how long a loaded machine takes: the number of commands it sends to the
+        // database (counted from the driver's own trace events, so other tests running at the same time do not count). A tenth of a second per
+        // allocation was the old limit; on a busy build machine one allocation took 20 ms alone and 230 ms next to 2000 other tests.
+        // Time is still measured and written to the test output.
+        const int Rounds = 50;
+        const int MostCommands = 12; // measured: see the output line; the allocator needs a handful (scheme, period, sequence, audit) plus begin and commit
         var request = new NumberRequest("hrm.contract_no", company, null, new DateOnly(2026, 3, 1));
+        await _rig.PostAsync(Letter(company), true, Ct); // warm-up (pool, plans)
         await _rig.Allocator.AssignOnCreateAsync(request, Ct);
-        var gapAllowed = Stopwatch.StartNew();
-        for (var i = 0; i < Rounds; i++)
+
+        using var counter = new CommandCounter(new NpgsqlConnectionStringBuilder(_rig.App.ConnectionString).Database!);
+        var gapFree = await MeasureAsync(counter, () => _rig.PostAsync(Letter(company), true, Ct));
+        var gapAllowed = await MeasureAsync(counter, () => _rig.Allocator.AssignOnCreateAsync(request, Ct));
+        output.WriteLine($"per number: gap-free {gapFree.Commands} commands, {gapFree.Milliseconds:0.00} ms (begin, allocate, commit); gap-allowed {gapAllowed.Commands} commands, {gapAllowed.Milliseconds:0.00} ms (median of {Rounds} rounds)");
+        Assert.InRange(gapFree.Commands, 1, MostCommands);
+        Assert.InRange(gapAllowed.Commands, 1, MostCommands);
+
+        async Task<(int Commands, double Milliseconds)> MeasureAsync(CommandCounter commands, Func<Task> work)
         {
-            await _rig.Allocator.AssignOnCreateAsync(request, Ct);
+            var times = new List<double>();
+            var perRound = new List<int>();
+            for (var i = 0; i < Rounds; i++)
+            {
+                var before = commands.Count;
+                var watch = Stopwatch.StartNew();
+                await work();
+                times.Add(watch.Elapsed.TotalMilliseconds);
+                perRound.Add(commands.Count - before);
+            }
+
+            return (perRound.Min(), times.Order().ToList()[times.Count / 2]);
+        }
+    }
+
+    /// <summary>Counts the commands the Npgsql driver sends to one database, from its trace events (other tests use other databases).</summary>
+    private sealed class CommandCounter : IDisposable
+    {
+        private readonly ActivityListener _listener;
+        private int _count;
+
+        public CommandCounter(string database)
+        {
+            _listener = new ActivityListener
+            {
+                ShouldListenTo = source => source.Name == "Npgsql",
+                Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllData,
+                ActivityStopped = activity =>
+                {
+                    var name = activity.GetTagItem("db.namespace") ?? activity.GetTagItem("db.name");
+                    if (string.Equals(name as string, database, StringComparison.Ordinal))
+                    {
+                        Interlocked.Increment(ref _count);
+                    }
+                },
+            };
+            ActivitySource.AddActivityListener(_listener);
         }
 
-        gapAllowed.Stop();
-        output.WriteLine($"one at a time: gap-free {gapFree.Elapsed.TotalMilliseconds / Rounds:0.00} ms per post (begin, allocate, commit); gap-allowed {gapAllowed.Elapsed.TotalMilliseconds / Rounds:0.00} ms per number");
-        Assert.True(gapFree.Elapsed.TotalMilliseconds / Rounds < 100 && gapAllowed.Elapsed.TotalMilliseconds / Rounds < 100);
+        public int Count => Volatile.Read(ref _count);
+
+        public void Dispose() => _listener.Dispose();
     }
 
     // ------------------------------------------------------------------ periods (Q5)

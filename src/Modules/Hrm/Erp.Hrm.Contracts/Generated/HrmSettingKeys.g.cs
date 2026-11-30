@@ -62,6 +62,15 @@ public static class HrmSettingKeys
     /// <summary>A change of a salary structure's components or of an employee's salary needs a second person's approval.</summary>
     public const string HrmPayChangeApproval = "hrm.pay.change_approval";
 
+    /// <summary>How payroll rounds each payslip amount to the currency's smallest unit and in round() of a formula.</summary>
+    public const string HrmPayRoundingMode = "hrm.pay.rounding_mode";
+
+    /// <summary>How many employees a payroll calculation saves together.</summary>
+    public const string HrmPayChunkSize = "hrm.pay.chunk_size";
+
+    /// <summary>The most, in percent of an employee's pay for a period, that loan installments may take; 0 means not set.</summary>
+    public const string HrmLoanMaxRecoveryPercent = "hrm.loan.max_recovery_percent";
+
     /// <summary>Allow this company to use biometric attendance devices; mapping a device user then needs the person's consent.</summary>
     public const string HrmAttBiometricEnabled = "hrm.att.biometric_enabled";
 
@@ -77,6 +86,9 @@ public static class HrmSettingKeys
     /// <summary>How many hours of work a day has for hourly leave on a day no shift plans; 0 means not set.</summary>
     public const string HrmLeaveHoursPerDay = "hrm.leave.hours_per_day";
 
+    /// <summary>Warn the approver and the team calendar when this share of a team is away on one day; 0 turns the warning off.</summary>
+    public const string HrmLeaveCoverageWarningPercent = "hrm.leave.coverage_warning_percent";
+
     /// <summary>Confirming the leave year-end needs a second person's approval.</summary>
     public const string HrmLeaveYearEndRequiresApproval = "hrm.leave.year_end_requires_approval";
 
@@ -88,6 +100,9 @@ public static class HrmSettingKeys
 
     /// <summary>A choice can be made or changed until this many days before the holiday.</summary>
     public const string HrmAttOptionalHolidayCutoffDays = "hrm.att.optional_holiday_cutoff_days";
+
+    /// <summary>How often the live attendance dashboard asks the server for new counts while it is open.</summary>
+    public const string HrmAttDashboardRefreshSeconds = "hrm.att.dashboard_refresh_seconds";
 }
 
 /// <summary>Keys of the feature flags declared in the hrm settings manifest (FR-KRN-SET-05).</summary>

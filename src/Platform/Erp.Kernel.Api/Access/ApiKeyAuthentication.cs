@@ -74,6 +74,11 @@ public sealed class ApiKeyAuthenticationHandler(IOptionsMonitor<AuthenticationSc
             _ => (StatusCodes.Status401Unauthorized, "errors.iam.api_key.invalid"),
         };
         Response.Headers.WWWAuthenticate = ApiClientCodes.Scheme;
+        if (status == StatusCodes.Status503ServiceUnavailable)
+        {
+            Response.Headers.RetryAfter = "5";
+        }
+
         return Results.Problem(statusCode: status, title: title).ExecuteAsync(Context);
     }
 }

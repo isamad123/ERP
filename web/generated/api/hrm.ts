@@ -3,6 +3,56 @@
 // </auto-generated>
 import { request, type PagedResult } from './http';
 
+/** hrm.attendance_adjustments: A change to attendance or leave of a locked period, carried into the next open payroll period; the locked days stay as they were (S1.31, CR-091, FR-XM-26). Field rules (S1.06) may leave a field out or mask it as text. */
+export interface AttendanceAdjustment
+{
+    id: string;
+    companyId: string;
+    employmentId: string;
+    periodId: string;
+    fromDate: string;
+    toDate: string;
+    kind: 'attendance' | 'leave_cancellation' | 'overtime';
+    leaveRequestId: string | null;
+    oldSummary: unknown;
+    newSummary: unknown;
+    reason: string;
+    targetPayPeriodId: string;
+    leaveReversalId: string | null;
+    workflowInstanceId: string | null;
+    appliedInRunId: string | null;
+    statusHistory: unknown;
+    status: 'submitted' | 'approved' | 'rejected' | 'withdrawn' | 'applied';
+    createdAt: string;
+    createdBy: string;
+    updatedAt: string;
+    updatedBy: string;
+    rowVersion: number;
+}
+
+export interface AttendanceAdjustmentListQuery
+{
+    after?: string;
+    limit?: number;
+    companyId?: string;
+    employmentId?: string;
+    periodId?: string;
+    leaveRequestId?: string;
+    targetPayPeriodId?: string;
+    leaveReversalId?: string;
+    workflowInstanceId?: string;
+    appliedInRunId?: string;
+    status?: 'submitted' | 'approved' | 'rejected' | 'withdrawn' | 'applied';
+    /** fromDate, status; a leading minus sorts descending. */
+    sort?: 'fromDate' | '-fromDate' | 'status' | '-status';
+}
+
+export const attendanceAdjustments =
+{
+    list: (query: AttendanceAdjustmentListQuery = {}) => request<PagedResult<AttendanceAdjustment>>('GET', '/api/hrm/attendance-adjustments', { query }),
+    get: (id: string) => request<AttendanceAdjustment>('GET', `/api/hrm/attendance-adjustments/${id}`),
+};
+
 /** hrm.attendance_days: Processed daily result per employee with explanation. Field rules (S1.06) may leave a field out or mask it as text. */
 export interface AttendanceDay
 {
@@ -172,6 +222,61 @@ export const attendanceExceptions =
     get: (id: string) => request<AttendanceException>('GET', `/api/hrm/attendance-exceptions/${id}`),
 };
 
+/** hrm.attendance_penalties: A late-coming or early-leaving penalty of a day beyond the monthly allowance of the attendance policy, and its waiver (S1.29b, CR-089, FR-HRM-ATT-13). Field rules (S1.06) may leave a field out or mask it as text. */
+export interface AttendancePenalty
+{
+    id: string;
+    companyId: string;
+    employmentId: string;
+    workDate: string;
+    kind: 'late' | 'early';
+    minutes: number;
+    occurrence: number;
+    action: 'leave' | 'pay_deduction' | 'warning';
+    leaveTypeId: string | null;
+    leaveQuantity: number | null;
+    leaveEntryId: string | null;
+    leaveReversalId: string | null;
+    attendanceDayId: string;
+    periodId: string;
+    policyVersionId: string;
+    explanation: unknown;
+    waiverReason: string | null;
+    waivedAt: string | null;
+    workflowInstanceId: string | null;
+    status: 'applied' | 'waived' | 'cancelled';
+    createdAt: string;
+    createdBy: string;
+    updatedAt: string;
+    updatedBy: string;
+    rowVersion: number;
+}
+
+export interface AttendancePenaltyListQuery
+{
+    after?: string;
+    limit?: number;
+    companyId?: string;
+    employmentId?: string;
+    workDate?: string;
+    leaveTypeId?: string;
+    leaveEntryId?: string;
+    leaveReversalId?: string;
+    attendanceDayId?: string;
+    periodId?: string;
+    policyVersionId?: string;
+    workflowInstanceId?: string;
+    status?: 'applied' | 'waived' | 'cancelled';
+    /** workDate, kind; a leading minus sorts descending. */
+    sort?: 'workDate' | '-workDate' | 'kind' | '-kind';
+}
+
+export const attendancePenalties =
+{
+    list: (query: AttendancePenaltyListQuery = {}) => request<PagedResult<AttendancePenalty>>('GET', '/api/hrm/attendance-penalties', { query }),
+    get: (id: string) => request<AttendancePenalty>('GET', `/api/hrm/attendance-penalties/${id}`),
+};
+
 /** hrm.attendance_periods: Lock unit for attendance per company and pay group (FR-XM-26). Field rules (S1.06) may leave a field out or mask it as text. */
 export interface AttendancePeriod
 {
@@ -183,24 +288,24 @@ export interface AttendancePeriod
     periodEnd: string;
     lockedAt: string | null;
     lockedByRunId: string | null;
+    lockKind: 'payroll' | 'manual' | null;
+    lockedBy: string | null;
+    lockReason: string | null;
+    lockRequestedBy: string | null;
+    lockAcceptOpen: boolean | null;
+    unprocessedAccepted: number | null;
+    exceptionsAccepted: number | null;
+    lockWorkflowInstanceId: string | null;
+    reopenWorkflowInstanceId: string | null;
+    reopenRequestedBy: string | null;
+    reopenedAt: string | null;
+    reopenReason: string | null;
     status: 'open' | 'locked';
     createdAt: string;
     createdBy: string;
     updatedAt: string;
     updatedBy: string;
     rowVersion: number;
-}
-
-export interface AttendancePeriodWrite
-{
-    companyId: string;
-    payGroupId: string;
-    payPeriodId: string;
-    periodStart: string;
-    periodEnd: string;
-    lockedAt?: string | null;
-    lockedByRunId?: string | null;
-    status: 'open' | 'locked';
 }
 
 export interface AttendancePeriodListQuery
@@ -211,6 +316,8 @@ export interface AttendancePeriodListQuery
     payGroupId?: string;
     payPeriodId?: string;
     lockedByRunId?: string;
+    lockWorkflowInstanceId?: string;
+    reopenWorkflowInstanceId?: string;
     status?: 'open' | 'locked';
 }
 
@@ -218,8 +325,6 @@ export const attendancePeriods =
 {
     list: (query: AttendancePeriodListQuery = {}) => request<PagedResult<AttendancePeriod>>('GET', '/api/hrm/attendance-periods', { query }),
     get: (id: string) => request<AttendancePeriod>('GET', `/api/hrm/attendance-periods/${id}`),
-    create: (body: AttendancePeriodWrite) => request<AttendancePeriod>('POST', '/api/hrm/attendance-periods', { body }),
-    update: (id: string, body: AttendancePeriodWrite & { rowVersion: number }) => request<AttendancePeriod>('PUT', `/api/hrm/attendance-periods/${id}`, { body }),
 };
 
 /** hrm.benefit_claims: BenefitClaim. Field rules (S1.06) may leave a field out or mask it as text. */
@@ -1013,6 +1118,7 @@ export interface DutyRequest
     endAt: string;
     purpose: string;
     workflowInstanceId: string | null;
+    fileIds: string[] | null;
     status: 'submitted' | 'approved' | 'rejected' | 'cancelled';
     createdAt: string;
     createdBy: string;
@@ -1029,6 +1135,8 @@ export interface DutyRequestListQuery
     employmentId?: string;
     workflowInstanceId?: string;
     status?: 'submitted' | 'approved' | 'rejected' | 'cancelled';
+    /** startAt, endAt, status; a leading minus sorts descending. */
+    sort?: 'startAt' | '-startAt' | 'endAt' | '-endAt' | 'status' | '-status';
 }
 
 export const dutyRequests =
@@ -2213,8 +2321,8 @@ export interface LeaveRequestDayListQuery
     companyId?: string;
     leaveRequestId?: string;
     employmentId?: string;
-    /** leaveDate; a leading minus sorts descending. */
-    sort?: 'leaveDate' | '-leaveDate';
+    /** leaveDate, requestStatus; a leading minus sorts descending. */
+    sort?: 'leaveDate' | '-leaveDate' | 'requestStatus' | '-requestStatus';
 }
 
 export const leaveRequestDays =
@@ -2286,6 +2394,7 @@ export interface LeaveType
     isCompOff: boolean;
     isUnpaidDeduction: boolean;
     source: 'pack' | 'tenant';
+    colorToken: 'primary' | 'success' | 'warning' | 'danger' | 'info' | 'neutral' | null;
     isActive: boolean;
     isDeleted: boolean;
     deletedAt: string | null;
@@ -2420,18 +2529,6 @@ export interface LoanInstallment
     rowVersion: number;
 }
 
-export interface LoanInstallmentWrite
-{
-    companyId: string;
-    loanId: string;
-    seq: number;
-    payPeriodId: string;
-    principalAmount: number;
-    interestAmount: number;
-    payResultLineId?: string | null;
-    status: 'scheduled' | 'deducted' | 'skipped' | 'settled_early';
-}
-
 export interface LoanInstallmentListQuery
 {
     after?: string;
@@ -2449,8 +2546,6 @@ export const loanInstallments =
 {
     list: (query: LoanInstallmentListQuery = {}) => request<PagedResult<LoanInstallment>>('GET', '/api/hrm/loan-installments', { query }),
     get: (id: string) => request<LoanInstallment>('GET', `/api/hrm/loan-installments/${id}`),
-    create: (body: LoanInstallmentWrite) => request<LoanInstallment>('POST', '/api/hrm/loan-installments', { body }),
-    update: (id: string, body: LoanInstallmentWrite & { rowVersion: number }) => request<LoanInstallment>('PUT', `/api/hrm/loan-installments/${id}`, { body }),
 };
 
 /** hrm.loan_transactions: Loan ledger (disbursement, recovery, adjustment, write-off); balance is the sum. Field rules (S1.06) may leave a field out or mask it as text. */
@@ -2464,19 +2559,9 @@ export interface LoanTransaction
     txnDate: string;
     sourceType: string | null;
     sourceId: string | null;
+    reference: string | null;
     createdAt: string;
     createdBy: string;
-}
-
-export interface LoanTransactionWrite
-{
-    companyId: string;
-    loanId: string;
-    kind: 'disbursement' | 'recovery' | 'early_settlement' | 'adjustment' | 'write_off' | 'settlement_recovery';
-    amount: number;
-    txnDate: string;
-    sourceType?: string | null;
-    sourceId?: string | null;
 }
 
 export interface LoanTransactionListQuery
@@ -2493,7 +2578,6 @@ export const loanTransactions =
 {
     list: (query: LoanTransactionListQuery = {}) => request<PagedResult<LoanTransaction>>('GET', '/api/hrm/loan-transactions', { query }),
     get: (id: string) => request<LoanTransaction>('GET', `/api/hrm/loan-transactions/${id}`),
-    create: (body: LoanTransactionWrite) => request<LoanTransaction>('POST', '/api/hrm/loan-transactions', { body }),
 };
 
 /** hrm.loan_types: LoanType. Field rules (S1.06) may leave a field out or mask it as text. */
@@ -2517,17 +2601,6 @@ export interface LoanType
     rowVersion: number;
 }
 
-export interface LoanTypeWrite
-{
-    companyId: string;
-    code: string;
-    nameI18n: Record<string, string>;
-    kind: 'loan' | 'advance' | 'pf_loan';
-    policyId?: string | null;
-    deductionComponentId: string;
-    isActive?: boolean;
-}
-
 export interface LoanTypeListQuery
 {
     after?: string;
@@ -2545,9 +2618,6 @@ export const loanTypes =
 {
     list: (query: LoanTypeListQuery = {}) => request<PagedResult<LoanType>>('GET', '/api/hrm/loan-types', { query }),
     get: (id: string) => request<LoanType>('GET', `/api/hrm/loan-types/${id}`),
-    create: (body: LoanTypeWrite) => request<LoanType>('POST', '/api/hrm/loan-types', { body }),
-    update: (id: string, body: LoanTypeWrite & { rowVersion: number }) => request<LoanType>('PUT', `/api/hrm/loan-types/${id}`, { body }),
-    remove: (id: string, rowVersion: number) => request<void>('DELETE', `/api/hrm/loan-types/${id}`, { query: { rowVersion } }),
 };
 
 /** hrm.loans: Loan. Field rules (S1.06) may leave a field out or mask it as text. */
@@ -2566,28 +2636,14 @@ export interface Loan
     guarantorEmploymentId: string | null;
     disbursedOn: string | null;
     workflowInstanceId: string | null;
+    reason: string | null;
+    interestMethod: 'none' | 'flat' | 'reducing' | null;
     status: 'applied' | 'approved' | 'rejected' | 'disbursed' | 'active' | 'settled' | 'written_off' | 'cancelled';
     createdAt: string;
     createdBy: string;
     updatedAt: string;
     updatedBy: string;
     rowVersion: number;
-}
-
-export interface LoanWrite
-{
-    companyId: string;
-    employmentId: string;
-    loanTypeId: string;
-    principal: number;
-    currencyCode: string;
-    interestRate?: number;
-    installments: number;
-    startPeriodId?: string | null;
-    guarantorEmploymentId?: string | null;
-    disbursedOn?: string | null;
-    workflowInstanceId?: string | null;
-    status: 'applied' | 'approved' | 'rejected' | 'disbursed' | 'active' | 'settled' | 'written_off' | 'cancelled';
 }
 
 export interface LoanListQuery
@@ -2609,8 +2665,6 @@ export const loans =
 {
     list: (query: LoanListQuery = {}) => request<PagedResult<Loan>>('GET', '/api/hrm/loans', { query }),
     get: (id: string) => request<Loan>('GET', `/api/hrm/loans/${id}`),
-    create: (body: LoanWrite) => request<Loan>('POST', '/api/hrm/loans', { body }),
-    update: (id: string, body: LoanWrite & { rowVersion: number }) => request<Loan>('PUT', `/api/hrm/loans/${id}`, { body }),
 };
 
 /** hrm.mandatory_training_rules: MandatoryTrainingRule. Field rules (S1.06) may leave a field out or mask it as text. */
@@ -2738,6 +2792,10 @@ export interface OvertimeEntry
     attendanceDayId: string | null;
     compOffEntryId: string | null;
     workflowInstanceId: string | null;
+    requestedMinutes: number | null;
+    reason: string | null;
+    policyVersionId: string | null;
+    compOffMinutes: number | null;
     status: 'calculated' | 'submitted' | 'approved' | 'rejected' | 'paid' | 'converted_to_comp_off';
     createdAt: string;
     createdBy: string;
@@ -2757,6 +2815,7 @@ export interface OvertimeEntryListQuery
     attendanceDayId?: string;
     compOffEntryId?: string;
     workflowInstanceId?: string;
+    policyVersionId?: string;
     status?: 'calculated' | 'submitted' | 'approved' | 'rejected' | 'paid' | 'converted_to_comp_off';
     /** workDate; a leading minus sorts descending. */
     sort?: 'workDate' | '-workDate';
@@ -3011,22 +3070,6 @@ export interface PayInput
     rowVersion: number;
 }
 
-export interface PayInputWrite
-{
-    companyId: string;
-    employmentId: string;
-    payPeriodId: string;
-    componentId: string;
-    amount?: number | null;
-    currencyCode: string;
-    units?: number | null;
-    sourceType: string;
-    sourceId?: string | null;
-    consumedByRunId?: string | null;
-    importBatchId?: string | null;
-    status: 'pending' | 'consumed' | 'cancelled';
-}
-
 export interface PayInputListQuery
 {
     after?: string;
@@ -3046,8 +3089,6 @@ export const payInputs =
 {
     list: (query: PayInputListQuery = {}) => request<PagedResult<PayInput>>('GET', '/api/hrm/pay-inputs', { query }),
     get: (id: string) => request<PayInput>('GET', `/api/hrm/pay-inputs/${id}`),
-    create: (body: PayInputWrite) => request<PayInput>('POST', '/api/hrm/pay-inputs', { body }),
-    update: (id: string, body: PayInputWrite & { rowVersion: number }) => request<PayInput>('PUT', `/api/hrm/pay-inputs/${id}`, { body }),
 };
 
 /** hrm.pay_periods: Payroll calendar per pay group. Field rules (S1.06) may leave a field out or mask it as text. */
@@ -3098,7 +3139,7 @@ export interface PayResultLine
     componentId: string;
     amount?: number | string;
     units: number | null;
-    rate: number | null;
+    rate?: number | string | null;
     periodStart: string | null;
     costAllocation: unknown;
     createdAt: string;
@@ -3106,20 +3147,6 @@ export interface PayResultLine
     updatedAt: string;
     updatedBy: string;
     rowVersion: number;
-}
-
-export interface PayResultLineWrite
-{
-    companyId: string;
-    resultId: string;
-    payPeriodId: string;
-    employmentId: string;
-    componentId: string;
-    amount: number;
-    units?: number | null;
-    rate?: number | null;
-    periodStart?: string | null;
-    costAllocation: unknown;
 }
 
 export interface PayResultLineListQuery
@@ -3135,8 +3162,6 @@ export const payResultLines =
 {
     list: (query: PayResultLineListQuery = {}) => request<PagedResult<PayResultLine>>('GET', '/api/hrm/pay-result-lines', { query }),
     get: (id: string) => request<PayResultLine>('GET', `/api/hrm/pay-result-lines/${id}`),
-    create: (body: PayResultLineWrite) => request<PayResultLine>('POST', '/api/hrm/pay-result-lines', { body }),
-    update: (id: string, body: PayResultLineWrite & { rowVersion: number }) => request<PayResultLine>('PUT', `/api/hrm/pay-result-lines/${id}`, { body }),
 };
 
 /** hrm.pay_result_reversals: Reversal of a single payslip after approval and before payment (FR-XM-27); after payment correct by adjustment or off-cycle run. Field rules (S1.06) may leave a field out or mask it as text. */
@@ -3202,24 +3227,6 @@ export interface PayResult
     rowVersion: number;
 }
 
-export interface PayResultWrite
-{
-    companyId: string;
-    payRunId: string;
-    employmentId: string;
-    taxYear: number;
-    payPeriodId: string;
-    gross: number;
-    deductions: number;
-    net: number;
-    employerCost: number;
-    taxableIncomeYtd: number;
-    taxYtd: number;
-    workedDays: number;
-    paidDays: number;
-    correctsResultId?: string | null;
-}
-
 export interface PayResultListQuery
 {
     after?: string;
@@ -3237,8 +3244,6 @@ export const payResults =
 {
     list: (query: PayResultListQuery = {}) => request<PagedResult<PayResult>>('GET', '/api/hrm/pay-results', { query }),
     get: (id: string) => request<PayResult>('GET', `/api/hrm/pay-results/${id}`),
-    create: (body: PayResultWrite) => request<PayResult>('POST', '/api/hrm/pay-results', { body }),
-    update: (id: string, body: PayResultWrite & { rowVersion: number }) => request<PayResult>('PUT', `/api/hrm/pay-results/${id}`, { body }),
 };
 
 /** hrm.pay_run_employees: Who is in a run, the frozen input snapshot, status and validation flags. Field rules (S1.06) may leave a field out or mask it as text. */
@@ -3252,7 +3257,7 @@ export interface PayRunEmployee
     periodEnd: string;
     runKind: string;
     runStatus: string;
-    snapshot: unknown;
+    snapshot?: unknown | string;
     snapshotHash: string;
     validationFlags: string[];
     holdId: string | null;
@@ -3262,22 +3267,6 @@ export interface PayRunEmployee
     updatedAt: string;
     updatedBy: string;
     rowVersion: number;
-}
-
-export interface PayRunEmployeeWrite
-{
-    companyId: string;
-    payRunId: string;
-    employmentId: string;
-    periodStart: string;
-    periodEnd: string;
-    runKind: string;
-    runStatus: string;
-    snapshot: unknown;
-    snapshotHash: string;
-    validationFlags?: string[];
-    holdId?: string | null;
-    status: 'included' | 'excluded' | 'held' | 'calculated' | 'error';
 }
 
 export interface PayRunEmployeeListQuery
@@ -3295,8 +3284,6 @@ export const payRunEmployees =
 {
     list: (query: PayRunEmployeeListQuery = {}) => request<PagedResult<PayRunEmployee>>('GET', '/api/hrm/pay-run-employees', { query }),
     get: (id: string) => request<PayRunEmployee>('GET', `/api/hrm/pay-run-employees/${id}`),
-    create: (body: PayRunEmployeeWrite) => request<PayRunEmployee>('POST', '/api/hrm/pay-run-employees', { body }),
-    update: (id: string, body: PayRunEmployeeWrite & { rowVersion: number }) => request<PayRunEmployee>('PUT', `/api/hrm/pay-run-employees/${id}`, { body }),
 };
 
 /** hrm.pay_runs: PayRun. Field rules (S1.06) may leave a field out or mask it as text. */
@@ -3326,25 +3313,6 @@ export interface PayRun
     rowVersion: number;
 }
 
-export interface PayRunWrite
-{
-    companyId: string;
-    payGroupId: string;
-    payPeriodId: string;
-    kind: 'regular' | 'bonus' | 'correction' | 'final_settlement' | 'advance';
-    currencyCode: string;
-    snapshotTakenAt?: string | null;
-    calcJobRunId?: string | null;
-    totalGross?: number | null;
-    totalNet?: number | null;
-    totalEmployer?: number | null;
-    employeeCount?: number | null;
-    stageLog: unknown;
-    reopenedReason?: string | null;
-    workflowInstanceId?: string | null;
-    status: 'created' | 'inputs_imported' | 'calculated' | 'validated' | 'in_review' | 'approved' | 'locked' | 'paid' | 'posted' | 'closed' | 'cancelled';
-}
-
 export interface PayRunListQuery
 {
     after?: string;
@@ -3363,8 +3331,6 @@ export const payRuns =
 {
     list: (query: PayRunListQuery = {}) => request<PagedResult<PayRun>>('GET', '/api/hrm/pay-runs', { query }),
     get: (id: string) => request<PayRun>('GET', `/api/hrm/pay-runs/${id}`),
-    create: (body: PayRunWrite) => request<PayRun>('POST', '/api/hrm/pay-runs', { body }),
-    update: (id: string, body: PayRunWrite & { rowVersion: number }) => request<PayRun>('PUT', `/api/hrm/pay-runs/${id}`, { body }),
 };
 
 /** hrm.payment_batches: PaymentBatch. Field rules (S1.06) may leave a field out or mask it as text. */

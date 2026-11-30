@@ -59,5 +59,8 @@
   "api.history": "History",
   "api.cancel": "Cancel",
   "api.error.ip": "One of the addresses is not valid.",
-  "api.error.rate": "Enter a whole number above zero."
+  "api.error.rate": "Enter a whole number above zero.",
+  "api.usage.for": "Use of {name}",
+  "api.rotate.for": "New secret for {name}",
+  "api.revoke.for": "Revoke {name}"
 }

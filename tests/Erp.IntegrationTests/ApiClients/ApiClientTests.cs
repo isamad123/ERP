@@ -9,6 +9,7 @@ using Erp.Kernel.Application.ControlPlane.Tenancy;
 using Erp.IntegrationTests.Access;
 using Erp.IntegrationTests.Tenancy;
 using Erp.Kernel.Contracts.Access;
+using Erp.Kernel.Infrastructure.Identity;
 using Erp.Kernel.Infrastructure.Access;
 using Erp.Kernel.Infrastructure.ControlPlane.Provisioning;
 using Microsoft.AspNetCore.Routing;
@@ -411,7 +412,9 @@ public sealed class ApiClientTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(JsonValueKind.Null, created.Json.GetProperty("id").ValueKind);
         Assert.Equal(0L, await _h.ScalarAsync<long>("select count(*) from iam.api_clients where client_id = $1", Ct, created.Text("clientId")));
         Assert.Equal(HttpStatusCode.Unauthorized, (await CallAsync(key)).Status); // the requester holds the secret, which opens nothing yet
-        Assert.DoesNotContain(created.Text("secret")!, await _h.ScalarAsync<string>("select payload::text from iam.maker_checker_requests where id = $1", Ct, held), StringComparison.Ordinal);
+        var heldPayload = await _h.ScalarAsync<string>("select payload::text from iam.maker_checker_requests where id = $1", Ct, held);
+        Assert.DoesNotContain(created.Text("secret")!, heldPayload, StringComparison.Ordinal);
+        Assert.DoesNotContain("argon2", heldPayload, StringComparison.OrdinalIgnoreCase); // not even the hash is readable by people who read approval requests (review finding 3)
 
         Assert.Equal(HttpStatusCode.Forbidden, (await _h.PostAsync(maker, $"/api/iam/maker-checker-requests/{held}/approve", new { reason = "mine" }, Ct)).Status);
         var approved = await _h.PostAsync(checker, $"/api/iam/maker-checker-requests/{held}/approve", new { reason = "agreed" }, Ct);
@@ -526,6 +529,85 @@ public sealed class ApiClientTests(TenancyFixture fx) : IAsyncLifetime
         await FlushAsync();
         Assert.Equal(HttpStatusCode.TooManyRequests, (await CallAsync(made.ApiKey)).Status); // 5 of its own + 6 of the other = over 10
         Assert.Equal(11L, await _h.ScalarAsync<long>("select calls::bigint from iam.api_client_windows where client_id = $1 and window_start = $2", Ct, made.Id, minute));
+    }
+
+    [Fact]
+    public async Task S127c_FR_KRN_INT_07_two_flushes_at_the_same_time_write_each_count_once()
+    {
+        var manager = await ManagerAsync();
+        var made = await CreateAsync(manager, Body(rate: 100));
+        await AlignMinuteAsync(5);
+        for (var i = 0; i < 5; i++)
+        {
+            await CallAsync(made.ApiKey);
+        }
+
+        await FlushAsync();
+        for (var i = 0; i < 5; i++)
+        {
+            await CallAsync(made.ApiKey);
+        }
+
+        var recorder = _h.App.Services.GetRequiredService<ApiUsageRecorder>();
+        await Task.WhenAll(recorder.FlushAsync(Ct), recorder.FlushAsync(Ct), recorder.FlushAsync(Ct));
+        await FlushAsync();
+        Assert.Equal(10L, await _h.ScalarAsync<long>("select calls::bigint from iam.api_client_usage where client_id = $1", Ct, made.Id));
+        Assert.Equal(10L, await _h.ScalarAsync<long>("select sum(calls)::bigint from iam.api_client_windows where client_id = $1", Ct, made.Id));
+        Assert.Equal(10L, await _h.ScalarAsync<long>("select (select sum(value::int) from jsonb_each_text(latency_histogram))::bigint from iam.api_client_usage where client_id = $1", Ct, made.Id));
+    }
+
+    private sealed class CountingHasher(Erp.Kernel.Application.Identity.IPasswordHasher inner) : Erp.Kernel.Application.Identity.IPasswordHasher
+    {
+        public int Verifies;
+
+        public string Algorithm => inner.Algorithm;
+
+        public string Hash(string password) => inner.Hash(password);
+
+        public bool Verify(string password, string storedHash, string algorithm, out bool needsRehash)
+        {
+            Interlocked.Increment(ref Verifies);
+            return inner.Verify(password, storedHash, algorithm, out needsRehash);
+        }
+    }
+
+    [Fact]
+    public async Task S127c_FR_ADM_SEC_02_the_old_secret_of_a_rotation_runs_the_slow_check_once_not_on_every_call_of_the_grace_period()
+    {
+        var manager = await ManagerAsync();
+        var made = await CreateAsync(manager);
+        var rotated = await _h.PostAsync(manager, $"{Clients}/{made.Id}/rotate", null, Ct);
+        Assert.Equal(HttpStatusCode.OK, rotated.Status);
+        var counter = new CountingHasher(new Argon2idPasswordHasher());
+        await using var app = await fx.StartAppAsync(null, Ct, services =>
+        {
+            services.RemoveAll<IClock>();
+            services.AddSingleton<IClock>(_h.Clock);
+            services.AddTransient<IStartupFilter, TestRemoteAddressFilter>();
+            services.RemoveAll<Erp.Kernel.Application.Identity.IPasswordHasher>();
+            services.AddSingleton<Erp.Kernel.Application.Identity.IPasswordHasher>(counter);
+        }, realAccess: true);
+
+        async Task<HttpStatusCode> CallAsync2(string key)
+        {
+            using var client = TenancyFixture.Client(app, TenancyFixture.HostOf(_h.Code));
+            using var request = new HttpRequestMessage(HttpMethod.Post, $"/api/hrm/attendance/devices/{Guid.NewGuid()}/push") { Content = new StringContent("""{"records":[]}""", Encoding.UTF8, "application/json") };
+            request.Headers.TryAddWithoutValidation("Authorization", "ApiKey " + key);
+            request.Headers.Add("X-Test-Remote-Address", Inside);
+            using var response = await client.SendAsync(request, Ct);
+            return response.StatusCode;
+        }
+
+        Assert.Equal(HttpStatusCode.NotFound, await CallAsync2(made.ApiKey)); // the old key, first time: both hashes may be tried
+        Assert.Equal(HttpStatusCode.NotFound, await CallAsync2(rotated.Text("apiKey")!));
+        var after = counter.Verifies;
+        for (var i = 0; i < 5; i++)
+        {
+            Assert.Equal(HttpStatusCode.NotFound, await CallAsync2(made.ApiKey));
+            Assert.Equal(HttpStatusCode.NotFound, await CallAsync2(rotated.Text("apiKey")!));
+        }
+
+        Assert.Equal(after, counter.Verifies); // ten more calls, no Argon2id check
     }
 
     // ------------------------------------------------------------------ usage (SEC-02, INT-07)

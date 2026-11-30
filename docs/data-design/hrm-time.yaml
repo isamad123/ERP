@@ -136,6 +136,8 @@
     - [reason, text, opt, "why a day is worked on a rest day, or why a published day was changed (S1.28a)"]
   unique: [[employment_id, work_date, "where roster_status = 'published'"]]
   indexes: [[employment_id, work_date]]
+  # S1.30b (CR-090 S1.30b detail b): the live dashboard reads one company's published lines of a day.
+  indexes_added_in: {S1.30b: [[work_date, company_id]]}
   # S1.06 access keys: scope locators and field classes (CR-018), generated writes closed (CR-020, CR-021).
   scope: {company: company_id, employment: employment_id}
   # S1.28a (CR-085 S1.28a detail; slice S1.28 Build items 4 and 5, FR-HRM-ATT-07): a person has one line per roster and day; a working
@@ -184,6 +186,8 @@
     - [supersedes_event_id, uuid, opt, correction of an earlier event]
   unique: [[company_id, idempotency_key, event_date]]
   indexes: [[employment_id, event_date]]
+  # S1.30b (CR-090 S1.30b detail b): the dashboard's first punch of a day and the punch log report read by day.
+  indexes_added_in: {S1.30b: [[company_id, event_date, employment_id]]}
   # S1.06 access keys: scope locators and field classes (CR-018), generated writes closed (CR-020, CR-021).
   scope: {company: company_id, employment: employment_id}
   # S1.07 audit key (CR-026): the change log skips this table, for the reason given.
@@ -206,9 +210,28 @@
     - [period_end, date, req]
     - [locked_at, ts, opt]
     - [locked_by_run_id, uuid, opt, fk hrm.pay_runs]
+    - [lock_kind, "enum(payroll,manual)", opt, "who locked: payroll's calculation (locked_by_run_id) or HR after the cut-off date with approval (S1.31)"]
+    - [locked_by, uuid, opt, "the user who locked: the payroll run's calculator or the HR requester (S1.31)"]
+    - [lock_reason, text, opt, "why HR asks to lock, or locked, before payroll (S1.31)"]
+    - [lock_requested_by, uuid, opt, "who asked HR's lock, waiting or decided (S1.31)"]
+    - [lock_accept_open, bool, opt, "HR's lock request accepts days not processed and open exceptions (S1.31)"]
+    - [unprocessed_accepted, int, opt, "employee days not processed that the lock accepted (S1.31); null when every day was processed"]
+    - [exceptions_accepted, int, opt, "open exceptions the lock accepted (S1.31); null when none was open"]
+    - [lock_workflow_instance_id, uuid, opt, "fk wf.workflow_instances; HR's lock request, waiting or decided (S1.31)"]
+    - [reopen_workflow_instance_id, uuid, opt, "fk wf.workflow_instances; the request to cancel the locking run and reopen (S1.31)"]
+    - [reopen_requested_by, uuid, opt, "who asked to cancel the locking run and reopen (S1.31)"]
+    - [reopened_at, ts, opt, "when the period last reopened (S1.31)"]
+    - [reopen_reason, text, opt, "why it is asked to reopen, or last reopened (S1.31)"]
   unique: [[pay_period_id]]
   # S1.06 access keys: scope locators and field classes (CR-018), generated writes closed (CR-020, CR-021).
   scope: {company: company_id}
+  # S1.31 (CR-091 S1.31 detail; slice S1.31 Build items 1 to 4, FR-XM-26, FR-HRM-ATT-17, ATT-21): the period is locked by payroll's calculation
+  # (locked_by_run_id) or by HR after the cut-off date with approval (lock_kind manual), and reopens only when the run that locked it is cancelled
+  # before it is locked itself (CR-095). The lock records who, why and what it accepted. Generated writes closed (rules.yaml stub
+  # attendance_periods_lock implemented); the changes are made by the HR attendance lock service only. "hrm.retro_adjustments" in the note is the
+  # pay adjustment of S1.39; the attendance side of a change after lock is hrm.attendance_adjustments (CR-091), which S1.39 turns into it.
+  added_in: {S1.31: [lock_kind, locked_by, lock_reason, lock_requested_by, lock_accept_open, unprocessed_accepted, exceptions_accepted, lock_workflow_instance_id, reopen_workflow_instance_id, reopen_requested_by, reopened_at, reopen_reason]}
+  api_actions: [read]
   reqs: [ATT-17, ATT-21, FR-XM-26]
   checks: ["exclusion: (pay_group_id with =, daterange(period_start, period_end, '[]') with &&)"]
   notes: "A locked period never reopens (FR-XM-26). Unlocking is allowed only if the locking run is cancelled before it is locked itself. Lock trigger covers attendance_days, leave_request_days, overtime_entries and approved regularization_requests dated in the period; changes after lock become hrm.retro_adjustments."
@@ -300,11 +323,15 @@
     - [end_at, ts, req]
     - [purpose, text, req]
     - [workflow_instance_id, uuid, opt, fk wf.workflow_instances]
+    - [file_ids, "uuid[]", opt, "proof files of the request, kept when it is decided (S1.30b, R-161; the files are owned through IAttachmentOwner, type hrm.duty_requests)"]
   # S1.06 access keys: scope locators and field classes (CR-018), generated writes closed (CR-020, CR-021).
   scope: {company: company_id, employment: employment_id}
   # S1.30a (CR-090; slice S1.30 Build items 2 and 3, FR-HRM-ATT-14, GHR-09): field duty is a fourth kind; requests are made, approved and
   # cancelled by the HR attendance request service (the acting user is created_by); generated writes closed.
   enum_added_in: {S1.30a: {kind: [field_duty]}}
+  # S1.30b (CR-090 S1.30b detail a, R-161): proof files like the regularization request has; an index for the dashboard's "on duty today".
+  added_in: {S1.30b: [file_ids]}
+  indexes_added_in: {S1.30b: [[status, start_at, end_at]]}
   api_actions: [read]
   reqs: [ATT-14]
 
@@ -322,13 +349,88 @@
     - [attendance_day_id, uuid, opt, fk hrm.attendance_days]
     - [comp_off_entry_id, uuid, opt, fk hrm.leave_ledger]
     - [workflow_instance_id, uuid, opt, fk wf.workflow_instances]
+    - [requested_minutes, int, opt, "minutes asked for before the day (pre-approval, S1.29b); null for overtime claimed after it was worked"]
+    - [reason, text, opt, "why the overtime is asked for or claimed (S1.29b)"]
+    - [policy_version_id, uuid, opt, "fk hrm.policy_versions; the attendance policy version whose overtime rule gave the multiplier (S1.29b)"]
+    - [comp_off_minutes, int, opt, "minutes converted to compensatory off: what the comp-off leave type can earn in its unit; the rest of the approved minutes is paid (S1.29b review)"]
   indexes: [[employment_id, work_date]]
   # S1.06 access keys: scope locators and field classes (CR-018), generated writes closed (CR-020, CR-021).
   scope: {company: company_id, employment: employment_id}
   reqs: [ATT-12, LVE-08]
   unique: [[employment_id, work_date, "where status <> 'rejected'"]]
   # S1.29a (CR-089 S1.29a detail): entries are made by the attendance engine and approved through the workflow (S1.29b); generated writes closed.
+  # S1.29b (CR-089 S1.29b detail; slice S1.29 Build items 9 to 11, FR-HRM-ATT-12, LVE-08): minutes are the overtime the engine worked out from the
+  # day's result (beyond the shift on a working day, all recorded work on a weekly off or holiday); approved_minutes is set on approval, within the
+  # policy's daily and monthly caps of the day type; a pre-approval is asked before the day (requested_minutes) and pays the smaller of the minutes
+  # worked and approved. Approved overtime the policy converts becomes converted_to_comp_off and earns comp-off through hrm.attendance.comp_off_earned
+  # for the minutes the comp-off leave type can earn in its unit (comp_off_minutes); the rest is paid (review S1.29b finding 2).
+  added_in: {S1.29b: [requested_minutes, reason, policy_version_id, comp_off_minutes]}
   api_actions: [read]
+
+- table: hrm.attendance_penalties
+  purpose: "A late-coming or early-leaving penalty of a day beyond the monthly allowance of the attendance policy, and its waiver (S1.29b, CR-089, FR-HRM-ATT-13)"
+  traits: [std, co]
+  status: [applied, waived, cancelled]
+  columns:
+    - [employment_id, uuid, req, fk hrm.employments]
+    - [work_date, date, req]
+    - [kind, "enum(late,early)", req]
+    - [minutes, int, req, "the late or early minutes of the day's result"]
+    - [occurrence, int, req, "which late (or early) day of the calendar month this is; the policy allows a number of them before the action"]
+    - [action, "enum(leave,pay_deduction,warning)", req, "what the policy does beyond the allowance: deduct leave, a pay deduction input for payroll, or a warning only"]
+    - [leave_type_id, uuid, opt, fk hrm.leave_types]
+    - [leave_quantity, qty, opt, "the leave units the policy deducts (action leave)"]
+    - [leave_entry_id, uuid, opt, "fk hrm.leave_ledger; the usage entry posted (action leave)"]
+    - [leave_reversal_id, uuid, opt, "fk hrm.leave_ledger; the usage reversal posted when the penalty was waived or cancelled"]
+    - [attendance_day_id, uuid, req, fk hrm.attendance_days]
+    - [period_id, uuid, req, "fk hrm.attendance_periods; the day's attendance period (FR-XM-26)"]
+    - [policy_version_id, uuid, req, fk hrm.policy_versions]
+    - [explanation, json, req, "why: keys and values translated at display (ATT-10 style)"]
+    - [waiver_reason, text, opt, "the reason of the last waiver asked for (the workflow history keeps every request and decision)"]
+    - [waived_at, ts, opt]
+    - [workflow_instance_id, uuid, opt, fk wf.workflow_instances]
+  unique: [[employment_id, work_date, kind, "where status <> 'cancelled'"]]
+  indexes: [[employment_id, work_date]]
+  # S1.29b (CR-089 S1.29b detail; slice S1.29 Build items 7 and 8, FR-HRM-ATT-13, FR-XM-32): the attendance engine applies and cancels penalties as
+  # day results change (never in a locked period, FR-XM-26); a waiver is asked through the workflow and approved by someone other than the
+  # employee; a waived penalty stays as the record (status waived). Generated writes closed (rules.yaml function hrm.tg_attendance_penalties_rules).
+  scope: {company: company_id, employment: employment_id}
+  added_in: S1.29b
+  api_actions: [read]
+  reqs: [ATT-13]
+
+- table: hrm.attendance_adjustments
+  purpose: "A change to attendance or leave of a locked period, carried into the next open payroll period; the locked days stay as they were (S1.31, CR-091, FR-XM-26)"
+  traits: [std, co]
+  status: [submitted, approved, rejected, withdrawn, applied]
+  columns:
+    - [employment_id, uuid, req, fk hrm.employments]
+    - [period_id, uuid, req, "fk hrm.attendance_periods; the locked period of the dates"]
+    - [from_date, date, req]
+    - [to_date, date, req]
+    - [kind, "enum(attendance,leave_cancellation,overtime)", req, "a day's result, approved leave cancelled, or overtime of a locked day"]
+    - [leave_request_id, uuid, opt, "fk hrm.leave_requests; the approved leave cancelled (kind leave_cancellation)"]
+    - [old_summary, json, req, "the locked result of each day (result, minutes, leave, overtime) as payroll read it"]
+    - [new_summary, json, req, "the corrected result of each day"]
+    - [reason, text, req]
+    - [target_pay_period_id, uuid, req, "fk hrm.pay_periods; the next open payroll period of the employment's pay group, set again on approval"]
+    - [leave_reversal_id, uuid, opt, "fk hrm.leave_ledger; the usage reversal dated in the target period (kind leave_cancellation)"]
+    - [workflow_instance_id, uuid, opt, fk wf.workflow_instances]
+    - [applied_in_run_id, uuid, opt, "fk hrm.pay_runs; the run that paid or recovered it (S1.39)"]
+    - [status_history, json, req, "every status the adjustment took with who and when; only added to"]
+  indexes: [[employment_id, from_date], [company_id, status], [target_pay_period_id, status]]
+  # S1.31 (CR-091 S1.31 detail; slice S1.31 Build item 5, FR-XM-26, FR-XM-05, FR-XM-06, FR-XM-32): asked for by HR or the employee's manager in scope,
+  # approved through the workflow (document type hrm.attendance_adjustment, never by the requester or the employee); its facts never change and its
+  # status only moves forward, each move added to status_history (rules.yaml function hrm.tg_attendance_adjustments_rules). Read by payroll through
+  # IAttendanceAdjustments. Generated writes closed.
+  scope: {company: company_id, employment: employment_id}
+  added_in: S1.31
+  api_actions: [read]
+  # S1.07 audit key (CR-026), set by S1.31 (CR-091 S1.31 detail): the facts never change and the row is never removed; each status move is added to
+  # status_history with who and when, so the change log skips the table like the other append-only ones.
+  audit: false
+  audit_reason: "append-only status history: the facts never change, each status move is added to status_history with who and when, and the row is never removed (S1.31)"
+  reqs: [ATT-17, FR-XM-26]
 
 - table: hrm.leave_types
   traits: [std, co, soft, name]
@@ -340,12 +442,15 @@
     - [is_comp_off, bool, req]
     - [is_unpaid_deduction, bool, req, flows to payroll as leave without pay (LVE-07)]
     - [source, "enum(pack,tenant)", req]
+    # S1.33a (CR-092, slice S1.33 ruling Q3): the design token the calendar paints the type with (a token name, never a raw colour); null shows the neutral token.
+    - [color_token, "enum(primary,success,warning,danger,info,neutral)", opt]
   unique: [[company_id, lower(code)]]
   # S1.06 access keys: scope locators and field classes (CR-018), generated writes closed (CR-020, CR-021).
   scope: {company: company_id}
   # S1.32a (CR-086 S1.32a detail; slice S1.32 Build item 1): generated writes closed; the HR leave type service writes (code, counting and unit fixed once
   # the type has ledger entries; retire, never delete; rules.yaml function hrm.tg_leave_types_rules).
   api_actions: [read]
+  added_in: {S1.33a: [color_token]}
   reqs: [LVE-01, LVE-12]
   notes: "Entitlement, accrual, carry-forward, encashment, eligibility and sandwich rules are a leave policy (hrm.policies type leave) assigned per leave type."
 
@@ -421,6 +526,8 @@
     - [day_kind, "enum(leave,sandwich)", req, "default leave; sandwich: a holiday or weekly off between two leave days of the request counted as leave (S1.32b, Build item 8)"]
   unique: [[leave_request_id, leave_date]]
   indexes: [[employment_id, leave_date]]
+  # S1.30b (CR-090 S1.30b detail b): the dashboard's "on leave today" reads one day of a company.
+  indexes_added_in: {S1.30b: [[leave_date, company_id, request_status]]}
   # S1.06 access keys: scope locators and field classes (CR-018), generated writes closed (CR-020, CR-021).
   scope: {company: company_id, employment: employment_id}
   # S1.32b (CR-086 S1.32b detail; slice S1.32 Build items 7 and 8): the days are written with their request by the HR leave request service only

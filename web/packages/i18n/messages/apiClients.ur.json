@@ -59,5 +59,8 @@
   "api.history": "تاریخچہ",
   "api.cancel": "منسوخ",
   "api.error.ip": "ایک پتہ درست نہیں ہے۔",
-  "api.error.rate": "صفر سے زیادہ پوری تعداد درج کریں۔"
+  "api.error.rate": "صفر سے زیادہ پوری تعداد درج کریں۔",
+  "api.usage.for": "{name} کا استعمال",
+  "api.rotate.for": "{name} کے لیے نیا خفیہ نمبر",
+  "api.revoke.for": "{name} کو منسوخ کریں"
 }

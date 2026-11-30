@@ -2,8 +2,9 @@
 // ruling 2026-11-21: People, Time and Payroll show now and open "not available yet" until their slices build them).
 // Features are D-24 keys of the licence; permissions are the read permission of each area's main table.
 import { lazy } from 'react';
-import { AlertTriangle, Briefcase, ClipboardEdit, CalendarDays, CalendarRange, Clock, FileSearch, GitFork, Grid3x3, LayoutGrid, MonitorSmartphone, QrCode, Router, ScrollText, Sigma, SunMoon, Timer, Users, UsersRound, Wallet } from 'lucide-react';
+import { Activity, AlertTriangle, BookOpen, Briefcase, BarChart3, CalendarCheck, ListChecks, ClipboardEdit, CalendarDays, CalendarRange, Clock, FilePen, FileSearch, GitFork, Grid3x3, HandCoins, LayoutGrid, Lock, MonitorSmartphone, QrCode, Router, ScrollText, Sigma, SunMoon, Timer, Users, UsersRound, Wallet } from 'lucide-react';
 import type { ScreenDeclaration } from '../navigation/screens';
+import { registerApprovalCard } from './kernel/approval-cards';
 
 // S1.23a: the policy framework's screens (policies with versions and assignments; "Which policy applies?"), loaded with their routes.
 const PoliciesScreen = lazy(() => import('./hr/policies'));
@@ -22,9 +23,35 @@ const OptionalHolidaysScreen = lazy(() => import('./hrm/optional-holidays'));
 // S1.30a: attendance requests (corrections and duty) and the exception queue, loaded with their routes.
 const RequestsScreen = lazy(() => import('./hrm/requests'));
 const ExceptionsScreen = lazy(() => import('./hrm/exceptions'));
+// S1.30b: the live attendance dashboard, the attendance reports and the manager's team view, loaded with their routes.
+const DashboardScreen = lazy(() => import('./hrm/dashboard'));
+const ReportsScreen = lazy(() => import('./hrm/reports'));
+const TeamScreen = lazy(() => import('./hrm/team'));
+// S1.33a: leave (my leave, apply, request page) and the team leave calendar, loaded with their routes.
+const LeaveScreen = lazy(() => import('./hrm/leave'));
+const LeaveTeamScreen = lazy(() => import('./hrm/leave-team'));
+// S1.33b: HR's leave screens (types, rules, ledger with recompute, year-end, reports), loaded with their routes.
+const LeaveTypesScreen = lazy(() => import('./hrm/leave-types'));
+const LeaveRulesScreen = lazy(() => import('./hrm/leave-rules'));
+const LeaveLedgerScreen = lazy(() => import('./hrm/leave-ledger'));
+const LeaveYearEndScreen = lazy(() => import('./hrm/leave-year-end'));
+const LeaveReportsScreen = lazy(() => import('./hrm/leave-reports'));
+// S1.33a: the approvals inbox shows this card under the fields of a leave request or a leave cancellation (lazy, so the shell does not grow).
+const LeaveApprovalCard = lazy(() => import('./hrm/leave-approval-card'));
+registerApprovalCard('hrm.leave_request', LeaveApprovalCard);
+registerApprovalCard('hrm.leave_cancellation', LeaveApprovalCard);
 // S1.34a: the pay groups (made by the engine) and the payroll calendar with its readiness list, loaded with their routes.
 const PayGroupsScreen = lazy(() => import('./payroll/pay-groups'));
 const PayCalendarScreen = lazy(() => import('./payroll/calendar'));
+// S1.41: loans and advances (types, applications and the loan page, the outstanding and reconciliation reports) and the loan card of the approvals inbox, loaded with their routes.
+const LoansScreen = lazy(() => import('./payroll/loans'));
+const LoanTypesScreen = lazy(() => import('./payroll/loan-types'));
+const LoanReportsScreen = lazy(() => import('./payroll/loan-reports'));
+const LoanApprovalCard = lazy(() => import('./payroll/loan-approval-card'));
+registerApprovalCard('hrm.loan_application', LoanApprovalCard);
+// S1.31: the attendance lock console (periods with lock and reopen requests, late punches) and the retroactive adjustments, loaded with their routes.
+const PeriodsScreen = lazy(() => import('./hrm/periods'));
+const AdjustmentsScreen = lazy(() => import('./hrm/periods').then((m) => ({ default: m.AdjustmentsScreen })));
 
 // S1.22b: grades, positions, headcount budgets, the strength report and the chart by position, loaded with their routes.
 const GradesScreen = lazy(() => import('./hr/positions').then((m) => ({ default: m.GradesScreen })));
@@ -44,6 +71,13 @@ export const hrmScreens: ScreenDeclaration[] = [
   { id: 'attendance', path: '/time/attendance/*', labelKey: 'nav.attendance', icon: Clock, group: 'time', feature: 'hrm.core', permission: 'hrm.attendance_days.read', comesWith: 'S1.29' },
   // S1.30a (FR-HRM-ATT-11, ATT-14; slice S1.30 Build item 4): the more specific routes win over the attendance placeholder above, which S1.30b replaces.
   { id: 'attendance-exceptions', path: '/time/exceptions', labelKey: 'nav.exceptions', icon: AlertTriangle, group: 'time', feature: 'hrm.core', permission: 'hrm.attendance_exceptions.read', component: ExceptionsScreen },
+  // S1.30b (FR-HRM-ATT-18, ATT-19, SSP-02, RPT-05): live attendance, reports and the team view.
+  { id: 'attendance-dashboard', path: '/time/dashboard', labelKey: 'nav.liveAttendance', icon: Activity, group: 'time', feature: 'hrm.core', permission: 'hrm.attendance_dashboard.read', component: DashboardScreen },
+  { id: 'attendance-team', path: '/time/team', labelKey: 'nav.teamAttendance', icon: UsersRound, group: 'time', feature: 'hrm.core', permission: 'hrm.attendance_dashboard.read', component: TeamScreen },
+  { id: 'attendance-reports', path: '/time/reports', labelKey: 'nav.attendanceReports', icon: BarChart3, group: 'time', feature: 'hrm.core', permission: 'hrm.attendance_reports.read', component: ReportsScreen },
+  // S1.31 (FR-XM-26, FR-HRM-ATT-17, ATT-21, GHR-04): the lock console and the adjustments of locked days.
+  { id: 'attendance-periods', path: '/time/periods/*', labelKey: 'nav.attendancePeriods', icon: Lock, group: 'time', feature: 'hrm.core', permission: 'hrm.attendance_periods.read', component: PeriodsScreen },
+  { id: 'attendance-adjustments', path: '/time/adjustments/*', labelKey: 'nav.attendanceAdjustments', icon: FilePen, group: 'time', feature: 'hrm.core', permission: 'hrm.attendance_adjustments.read', component: AdjustmentsScreen },
   { id: 'attendance-requests', path: '/time/requests/*', labelKey: 'nav.attendanceRequests', icon: ClipboardEdit, group: 'time', feature: 'hrm.core', permission: 'hrm.regularization_requests.read', component: RequestsScreen },
   { id: 'punch', path: '/time/punch', labelKey: 'nav.punch', icon: Clock, group: 'time', feature: 'hrm.core', permission: 'hrm.attendance.punch', component: PunchScreen },
   { id: 'kiosk', path: '/time/kiosk', labelKey: 'nav.kiosk', icon: MonitorSmartphone, group: 'time', feature: 'hrm.core', permission: 'hrm.attendance.kiosk', component: KioskScreen },
@@ -52,12 +86,23 @@ export const hrmScreens: ScreenDeclaration[] = [
   { id: 'shifts', path: '/time/shifts/*', labelKey: 'nav.shifts', icon: Timer, group: 'time', feature: 'hrm.core', permission: 'hrm.shifts.read', component: ShiftsScreen, tables: ['hrm.shifts'] },
   { id: 'rosters', path: '/time/rosters/*', labelKey: 'nav.rosters', icon: LayoutGrid, group: 'time', feature: 'hrm.core', permission: 'hrm.rosters.read', component: RostersScreen, tables: ['hrm.rosters'] },
   { id: 'optional-holidays', path: '/time/optional-holidays', labelKey: 'nav.optionalHolidays', icon: SunMoon, group: 'time', feature: 'hrm.core', permission: 'hrm.holidays.read', component: OptionalHolidaysScreen },
-  { id: 'leave', path: '/time/leave/*', labelKey: 'nav.leave', icon: CalendarDays, group: 'time', feature: 'hrm.core', permission: 'hrm.leave_requests.read', comesWith: 'S1.33' },
+  { id: 'leave', path: '/time/leave/*', labelKey: 'nav.leave', icon: CalendarDays, group: 'time', feature: 'hrm.core', permission: 'hrm.leave_requests.read', component: LeaveScreen },
+  { id: 'leave-team', path: '/time/leave-team', labelKey: 'nav.leaveTeam', icon: UsersRound, group: 'time', feature: 'hrm.core', permission: 'hrm.leave_requests.read', component: LeaveTeamScreen },
+  // S1.33b (FR-HRM-LVE-01, -03, -10, -11, -14): HR's leave screens; each needs the permission to read what it shows.
+  { id: 'leave-types', path: '/time/leave-admin/types', labelKey: 'nav.leaveTypes', icon: ListChecks, group: 'time', feature: 'hrm.core', permission: 'hrm.leave_types.update', component: LeaveTypesScreen },
+  { id: 'leave-rules', path: '/time/leave-admin/rules', labelKey: 'nav.leaveRules', icon: BookOpen, group: 'time', feature: 'hrm.core', permission: 'hrm.leave_types.update', component: LeaveRulesScreen },
+  { id: 'leave-ledger', path: '/time/leave-admin/ledger', labelKey: 'nav.leaveLedger', icon: ScrollText, group: 'time', feature: 'hrm.core', permission: 'hrm.leave_ledger.post', component: LeaveLedgerScreen },
+  { id: 'leave-year-end', path: '/time/leave-admin/year-end', labelKey: 'nav.leaveYearEnd', icon: CalendarCheck, group: 'time', feature: 'hrm.core', permission: 'hrm.leave_year_end_runs.read', component: LeaveYearEndScreen },
+  { id: 'leave-reports', path: '/time/leave-admin/reports', labelKey: 'nav.leaveReports', icon: BarChart3, group: 'time', feature: 'hrm.core', permission: 'hrm.leave_reports.read', component: LeaveReportsScreen },
   // S1.23a (FR-HRM-POL-02, -03; ruling Q1): HR administrators manage policies; both entries need the permission to read policies.
   { id: 'policies', path: '/hr/policies/*', labelKey: 'nav.policies', icon: ScrollText, group: 'people', feature: 'hrm.core', permission: 'hrm.policies.read', component: PoliciesScreen },
   { id: 'policy-resolution', path: '/hr/policy-resolution', labelKey: 'nav.policyResolution', icon: FileSearch, group: 'people', feature: 'hrm.core', permission: 'hrm.policies.read', component: ResolutionScreen },
   // S1.34a (FR-HRM-PAY-01, FR-HRM-PAY-38): the more specific routes win over the placeholder below, which S1.35 replaces.
   { id: 'pay-groups', path: '/payroll/pay-groups/*', labelKey: 'nav.payGroups', icon: UsersRound, group: 'payroll', feature: 'hrm.payroll', permission: 'hrm.pay_groups.read', component: PayGroupsScreen, tables: ['hrm.pay_groups'] },
   { id: 'pay-calendar', path: '/payroll/calendar', labelKey: 'nav.payCalendar', icon: CalendarRange, group: 'payroll', feature: 'hrm.payroll', permission: 'hrm.pay_periods.read', component: PayCalendarScreen },
+  // S1.41 (FR-HRM-LON-01 to -03, -05, -07): the more specific routes win over the placeholder below.
+  { id: 'loans', path: '/payroll/loans/*', labelKey: 'nav.loans', icon: HandCoins, group: 'payroll', feature: 'hrm.payroll', permission: 'hrm.loans.read', component: LoansScreen, tables: ['hrm.loans'] },
+  { id: 'loan-types', path: '/payroll/loan-types/*', labelKey: 'nav.loanTypes', icon: ListChecks, group: 'payroll', feature: 'hrm.payroll', permission: 'hrm.loan_types.update', component: LoanTypesScreen, tables: ['hrm.loan_types'] },
+  { id: 'loan-reports', path: '/payroll/loan-reports', labelKey: 'nav.loanReports', icon: BarChart3, group: 'payroll', feature: 'hrm.payroll', permission: 'hrm.loan_reports.read', component: LoanReportsScreen },
   { id: 'payroll', path: '/payroll/*', labelKey: 'nav.payroll', icon: Wallet, group: 'payroll', feature: 'hrm.payroll', permission: 'hrm.pay_runs.read', comesWith: 'S1.35' },
 ];

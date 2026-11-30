@@ -59,7 +59,15 @@ public sealed class ApiKeyRefusalThrottle(IClock clock)
         var minute = clock.UtcNow.ToUnixTimeSeconds() / 60;
         if (_last.Count >= MaxEntries)
         {
-            _last.Clear();
+            foreach (var old in _last.Where(e => e.Value < minute).Select(e => e.Key).ToList())
+            {
+                _last.TryRemove(old, out _);
+            }
+
+            if (_last.Count >= MaxEntries)
+            {
+                return false; // a flood of kinds in one minute: the events of that minute are not all written, the refusals still stand
+            }
         }
 
         var previous = _last.GetOrAdd(kind, -1);
@@ -80,7 +88,7 @@ public sealed class ApiKeyRefusalThrottle(IClock clock)
 /// current hash or, during the grace period after a rotation, the previous one (Argon2id compares in constant time). Every refusal is a security event
 /// (throttled per kind and address). <c>last_used_at</c> is written at most once a minute.
 /// </summary>
-public sealed class ApiKeyAuthenticator(ITenantConnectionProvider tenant, IClock clock, IPasswordHasher hasher, ApiKeyVerificationCache cache, ApiKeyRefusalThrottle throttle) : IApiKeyAuthenticator
+public sealed class ApiKeyAuthenticator(ITenantConnectionProvider tenant, ITenantContext tenantContext, IClock clock, IPasswordHasher hasher, ApiKeyVerificationCache cache, ApiKeyRefusalThrottle throttle) : IApiKeyAuthenticator
 {
     public async Task<ApiKeyResult> AuthenticateAsync(string key, string? callerAddress, CancellationToken cancellationToken)
     {
@@ -90,34 +98,40 @@ public sealed class ApiKeyAuthenticator(ITenantConnectionProvider tenant, IClock
         }
 
         var now = clock.UtcNow;
-        await using var c = await IdentityDb.OpenAsync(tenant.DataSource, cancellationToken).ConfigureAwait(false);
-        var row = (await ApiClientService.ReadAsync(c, null, """
-            select id, name, secret_hash, previous_secret_hash, previous_valid_until, scopes, ip_allow, rate_limit_per_minute, expires_at, status, last_used_at
-            from iam.api_clients where client_id = $1 and not is_deleted
-            """, r => new Row(r.GetGuid(0), r.GetString(1), r.GetString(2), r.IsDBNull(3) ? null : r.GetString(3), r.IsDBNull(4) ? null : r.GetFieldValue<DateTimeOffset>(4),
-                r.GetFieldValue<string[]>(5), r.GetFieldValue<string[]>(6), r.GetInt32(7), r.IsDBNull(8) ? null : r.GetFieldValue<DateTimeOffset>(8), r.GetString(9),
-                r.IsDBNull(10) ? null : r.GetFieldValue<DateTimeOffset>(10)), cancellationToken, clientId).ConfigureAwait(false)).SingleOrDefault();
+        Row? row;
+        await using (var read = await IdentityDb.OpenAsync(tenant.DataSource, cancellationToken).ConfigureAwait(false))
+        {
+            row = (await ApiClientService.ReadAsync(read, null, """
+                select id, name, secret_hash, previous_secret_hash, previous_valid_until, scopes, ip_allow, rate_limit_per_minute, expires_at, status, last_used_at
+                from iam.api_clients where client_id = $1 and not is_deleted
+                """, r => new Row(r.GetGuid(0), r.GetString(1), r.GetString(2), r.IsDBNull(3) ? null : r.GetString(3), r.IsDBNull(4) ? null : r.GetFieldValue<DateTimeOffset>(4),
+                    r.GetFieldValue<string[]>(5), r.GetFieldValue<string[]>(6), r.GetInt32(7), r.IsDBNull(8) ? null : r.GetFieldValue<DateTimeOffset>(8), r.GetString(9),
+                    r.IsDBNull(10) ? null : r.GetFieldValue<DateTimeOffset>(10)), cancellationToken, clientId).ConfigureAwait(false)).SingleOrDefault();
+        } // the connection goes back to the pool before any slow hashing: a busy hasher must not hold connections
+
         if (row is null)
         {
-            await RefuseAsync(c, ApiKeyFailure.Unknown, clientId, null, callerAddress, now, cancellationToken).ConfigureAwait(false);
+            await RefuseAsync(ApiKeyFailure.Unknown, clientId, null, callerAddress, now, cancellationToken).ConfigureAwait(false);
             return new ApiKeyResult(null, ApiKeyFailure.Unknown, null);
         }
 
-        if (row.Status == "revoked")
+        // Fail closed: only an active client signs in (a later status never does until this line says so).
+        if (row.Status != "active")
         {
-            await RefuseAsync(c, ApiKeyFailure.Revoked, clientId, row.Id, callerAddress, now, cancellationToken).ConfigureAwait(false);
-            return new ApiKeyResult(null, ApiKeyFailure.Revoked, row.Id);
+            var failure = row.Status == "expired" ? ApiKeyFailure.Expired : ApiKeyFailure.Revoked;
+            await RefuseAsync(failure, clientId, row.Id, callerAddress, now, cancellationToken).ConfigureAwait(false);
+            return new ApiKeyResult(null, failure, row.Id);
         }
 
-        if (row.Status == "expired" || (row.ExpiresAt is { } expires && expires <= now))
+        if (row.ExpiresAt is { } expires && expires <= now)
         {
-            await RefuseAsync(c, ApiKeyFailure.Expired, clientId, row.Id, callerAddress, now, cancellationToken).ConfigureAwait(false);
+            await RefuseAsync(ApiKeyFailure.Expired, clientId, row.Id, callerAddress, now, cancellationToken).ConfigureAwait(false);
             return new ApiKeyResult(null, ApiKeyFailure.Expired, row.Id);
         }
 
         if (!System.Net.IPAddress.TryParse(callerAddress, out var caller) || !IpRanges.Allows(row.IpAllow, caller))
         {
-            await RefuseAsync(c, ApiKeyFailure.IpNotAllowed, clientId, row.Id, callerAddress, now, cancellationToken).ConfigureAwait(false);
+            await RefuseAsync(ApiKeyFailure.IpNotAllowed, clientId, row.Id, callerAddress, now, cancellationToken).ConfigureAwait(false);
             return new ApiKeyResult(null, ApiKeyFailure.IpNotAllowed, row.Id);
         }
 
@@ -127,36 +141,35 @@ public sealed class ApiKeyAuthenticator(ITenantConnectionProvider tenant, IClock
             candidates.Add(row.PreviousHash);
         }
 
-        var matched = false;
-        try
+        // Every candidate is looked up in the memory of matches first, so a key in its grace period (the old secret) never costs an Argon2id check (review S1.27c finding 2).
+        var matched = candidates.Any(h => cache.Matches(key, h));
+        if (!matched)
         {
-            foreach (var hash in candidates)
+            try
             {
-                if (cache.Matches(key, hash))
+                foreach (var hash in candidates)
                 {
-                    matched = true;
-                    break;
-                }
-
-                if (hasher.Verify(secret, hash, hasher.Algorithm, out _))
-                {
-                    cache.Remember(key, hash);
-                    matched = true;
-                    break;
+                    if (hasher.Verify(secret, hash, hasher.Algorithm, out _))
+                    {
+                        cache.Remember(key, hash);
+                        matched = true;
+                        break;
+                    }
                 }
             }
-        }
-        catch (PasswordHasherBusyException)
-        {
-            return new ApiKeyResult(null, ApiKeyFailure.Busy, row.Id);
+            catch (PasswordHasherBusyException)
+            {
+                return new ApiKeyResult(null, ApiKeyFailure.Busy, row.Id);
+            }
         }
 
         if (!matched)
         {
-            await RefuseAsync(c, ApiKeyFailure.SecretInvalid, clientId, row.Id, callerAddress, now, cancellationToken).ConfigureAwait(false);
+            await RefuseAsync(ApiKeyFailure.SecretInvalid, clientId, row.Id, callerAddress, now, cancellationToken).ConfigureAwait(false);
             return new ApiKeyResult(null, ApiKeyFailure.SecretInvalid, row.Id);
         }
 
+        await using var c = await IdentityDb.OpenAsync(tenant.DataSource, cancellationToken).ConfigureAwait(false);
         var scopes = await ApiClientService.ReadAsync(c, null, "select code from iam.permissions where is_api_client and retired_at is null and code = any($1) order by code", r => r.GetString(0), cancellationToken, (object)row.Scopes).ConfigureAwait(false);
         if (row.LastUsedAt is null || row.LastUsedAt <= now.AddMinutes(-1))
         {
@@ -166,9 +179,9 @@ public sealed class ApiKeyAuthenticator(ITenantConnectionProvider tenant, IClock
         return new ApiKeyResult(new ApiKeyPrincipal(row.Id, clientId, row.Name, scopes, row.Rate), ApiKeyFailure.None, row.Id);
     }
 
-    private async Task RefuseAsync(NpgsqlConnection c, ApiKeyFailure failure, string clientId, Guid? rowId, string? address, DateTimeOffset now, CancellationToken ct)
+    private async Task RefuseAsync(ApiKeyFailure failure, string clientId, Guid? rowId, string? address, DateTimeOffset now, CancellationToken ct)
     {
-        var kind = failure.ToString() + "|" + (rowId?.ToString() ?? "-") + "|" + (address ?? "-");
+        var kind = tenantContext.TenantCode + "|" + failure + "|" + (rowId?.ToString() ?? "-") + "|" + (address ?? "-");
         if (!throttle.ShouldRecord(kind))
         {
             return;
@@ -182,6 +195,7 @@ public sealed class ApiKeyAuthenticator(ITenantConnectionProvider tenant, IClock
         };
         try
         {
+            await using var c = await IdentityDb.OpenAsync(tenant.DataSource, ct).ConfigureAwait(false);
             await AuditDb.AppendSecurityEventAsync(c, null, new SecurityEventRecord(now, "iam.api_key_refused", null, rowId?.ToString(), failure is ApiKeyFailure.SecretInvalid or ApiKeyFailure.IpNotAllowed ? Severities.Warning : Severities.Info,
                 details, BaselineSeed.SystemUserId), ct).ConfigureAwait(false);
         }
@@ -293,11 +307,11 @@ public abstract class ApiClientHeldHandler(IServiceProvider services, string kin
         if (kind == ApiClientCodes.HeldCreate)
         {
             var plan = await ApiClientService.ValidateAsync(c, ReadCreate(change), now, cancellationToken).ConfigureAwait(false);
-            await ApiClientStore.InsertAsync(c, tx, Guid.Parse((string)node["id"]!), (string)node["clientId"]!, (string)node["secretHash"]!, plan, change.RequestedBy, by, now, audit, cancellationToken).ConfigureAwait(false);
+            await ApiClientStore.InsertAsync(c, tx, Guid.Parse((string)node["id"]!), (string)node["clientId"]!, await HeldHash.OpenAsync(services.GetRequiredService<IFieldEncryptorProvider>(), (string)node["secretHash"]!, cancellationToken).ConfigureAwait(false), plan, change.RequestedBy, by, now, audit, cancellationToken).ConfigureAwait(false);
         }
         else
         {
-            await ApiClientStore.RotateAsync(c, tx, RotateId(change), (string)node["secretHash"]!, by, now, audit, cancellationToken).ConfigureAwait(false);
+            await ApiClientStore.RotateAsync(c, tx, RotateId(change), await HeldHash.OpenAsync(services.GetRequiredService<IFieldEncryptorProvider>(), (string)node["secretHash"]!, cancellationToken).ConfigureAwait(false), by, now, audit, cancellationToken).ConfigureAwait(false);
         }
 
         return null;
