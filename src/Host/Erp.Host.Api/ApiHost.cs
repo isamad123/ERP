@@ -8,6 +8,7 @@ using Erp.Hrm.Api.Generated;
 using Erp.Hrm.Api.Employments;
 using Erp.Hrm.Api.Attendance;
 using Erp.Hrm.Infrastructure.Attendance;
+using Erp.Hrm.Api.Forms;
 using Erp.Hrm.Api.Payroll;
 using Erp.Hrm.Api.People;
 using Erp.Hrm.Api.Positions;
@@ -307,6 +308,7 @@ public static class ApiHost
         api.MapHrmHolidayEndpoints(); // S1.28b
         api.MapHrmPayEndpoints(); // S1.34a pay groups, calendar and readiness
         api.MapHrmLoanEndpoints(); // S1.41 loans and advances
+        api.MapHrmFormEndpoints(); // S1.48 form designer and responses
         Erp.Hrm.Api.Leave.LeaveEndpoints.MapHrmLeaveEndpoints(api); // S1.32a leave types, ledger, balances and recompute
         Erp.Hrm.Api.Attendance.AttendanceDayEndpoints.MapHrmAttendanceDayEndpoints(api); // S1.29a attendance engine: process, days, explanation, exception queue
         Erp.Hrm.Api.Attendance.AttendanceReportEndpoints.MapHrmAttendanceReportEndpoints(api); // S1.30b live dashboard and standard attendance reports
