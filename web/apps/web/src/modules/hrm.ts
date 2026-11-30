@@ -2,7 +2,7 @@
 // ruling 2026-11-21: People, Time and Payroll show now and open "not available yet" until their slices build them).
 // Features are D-24 keys of the licence; permissions are the read permission of each area's main table.
 import { lazy } from 'react';
-import { Activity, AlertTriangle, ArrowLeftRight, Banknote, BarChart3, BookOpen, Briefcase, CalendarCheck, CalendarDays, CalendarRange, ClipboardEdit, Clock, FilePen, FileSearch, GitFork, Grid3x3, GraduationCap, HandCoins, LayoutGrid, ListChecks, Lock, MonitorSmartphone, QrCode, Receipt, Router, ScrollText, Sigma, SunMoon, Tags, Timer, Users, UsersRound, Wallet } from 'lucide-react';
+import { Activity, AlertTriangle, ArrowLeftRight, Banknote, BarChart3, BookOpen, Briefcase, CalendarCheck, CalendarDays, CalendarRange, ClipboardEdit, Clock, FilePen, FileSearch, GitFork, Grid3x3, GraduationCap, HandCoins, LayoutGrid, ListChecks, Lock, Mail, MailCheck, MonitorSmartphone, QrCode, Receipt, Router, ScrollText, Sigma, SunMoon, Tags, Timer, Users, UsersRound, Wallet } from 'lucide-react';
 import type { ScreenDeclaration } from '../navigation/screens';
 import { registerApprovalCard } from './kernel/approval-cards';
 
@@ -68,6 +68,9 @@ registerApprovalCard('hrm.loan_application', LoanApprovalCard);
 // S1.24a: HR's document vault (papers, requests, document types) and the employee's own page, loaded with their routes.
 const DocumentsScreen = lazy(() => import('./hrm/documents'));
 const MyDocumentsScreen = lazy(() => import('./hrm/my-documents'));
+// S1.24b: HR's letters and the employee's own page "Letters and policies to acknowledge", loaded with their routes.
+const LettersScreen = lazy(() => import('./hrm/letters'));
+const MyLettersScreen = lazy(() => import('./hrm/my-letters'));
 // S1.31: the attendance lock console (periods with lock and reopen requests, late punches) and the retroactive adjustments, loaded with their routes.
 const PeriodsScreen = lazy(() => import('./hrm/periods'));
 const AdjustmentsScreen = lazy(() => import('./hrm/periods').then((m) => ({ default: m.AdjustmentsScreen })));
@@ -85,6 +88,9 @@ export const hrmScreens: ScreenDeclaration[] = [
   // S1.24a (FR-HRM-DOC-01 to DOC-03; slice S1.24 Build items 2 to 4, ruling Q1, Q5): HR's vault and the employee's own page.
   { id: 'documents', path: '/people/documents/*', labelKey: 'nav.documents', icon: FileSearch, group: 'people', feature: 'hrm.core', permission: 'hrm.employee_documents.verify', component: DocumentsScreen },
   { id: 'my-documents', path: '/me/documents', labelKey: 'nav.myDocuments', icon: FilePen, group: 'people', feature: 'hrm.core', permission: 'hrm.employee_documents.create', component: MyDocumentsScreen },
+  // S1.24b (FR-HRM-DOC-04, DOC-05, DOC-07; slice S1.24 Build items 5 to 8): HR's letters and the employee's page of letters to acknowledge.
+  { id: 'letters', path: '/people/letters/*', labelKey: 'nav.letters', icon: Mail, group: 'people', feature: 'hrm.core', permission: 'hrm.employee_letters.create', component: LettersScreen },
+  { id: 'my-letters', path: '/me/letters', labelKey: 'nav.myLetters', icon: MailCheck, group: 'people', feature: 'hrm.core', permission: 'hrm.employee_letters.acknowledge', component: MyLettersScreen },
   { id: 'positions', path: '/hr/positions/*', labelKey: 'nav.positions', icon: Briefcase, group: 'people', feature: 'hrm.core', permission: 'hrm.positions.read', component: PositionsScreen, tables: ['hrm.positions'] },
   { id: 'headcount', path: '/hr/headcount/*', labelKey: 'nav.headcount', icon: Grid3x3, group: 'people', feature: 'hrm.core', permission: 'hrm.headcount_budgets.read', component: BudgetsScreen, tables: ['hrm.headcount_budgets'] },
   { id: 'grades', path: '/hr/grades/*', labelKey: 'nav.grades', icon: Sigma, group: 'people', feature: 'hrm.core', permission: 'hrm.grades.read', component: GradesScreen, tables: ['hrm.grades'] },
