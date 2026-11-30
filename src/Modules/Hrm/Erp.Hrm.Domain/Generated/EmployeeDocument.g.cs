@@ -39,6 +39,24 @@ public sealed partial class EmployeeDocument : global::Erp.BuildingBlocks.Domain
     /// <summary>verified_by</summary>
     public global::System.Guid? VerifiedBy { get; set; }
 
+    /// <summary>title: free label the uploader gives the paper (S1.24a)</summary>
+    public string? Title { get; set; }
+
+    /// <summary>request_note: what HR asks for, shown to the employee (S1.24a)</summary>
+    public string? RequestNote { get; set; }
+
+    /// <summary>requested_by: iam.users: the HR user who asked; empty for a paper filed directly (S1.24a)</summary>
+    public global::System.Guid? RequestedBy { get; set; }
+
+    /// <summary>submitted_at: when the current file was handed in (S1.24a)</summary>
+    public global::System.DateTimeOffset? SubmittedAt { get; set; }
+
+    /// <summary>verified_at: when HR verified it (S1.24a)</summary>
+    public global::System.DateTimeOffset? VerifiedAt { get; set; }
+
+    /// <summary>rejected_reason: HR's reason; kept until the next submission (S1.24a)</summary>
+    public string? RejectedReason { get; set; }
+
     /// <summary>status</summary>
     public string Status { get; set; } = null!;
 

@@ -49,6 +49,7 @@ public sealed partial class HrmDbContext(DbContextOptions<HrmDbContext> options)
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.ExpenseCategoryConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.ExpenseClaimLineConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.ExpenseClaimConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.ExpiryReminderConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.FinalSettlementLineConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.FinalSettlementConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.FormDefinitionConfiguration());
@@ -175,6 +176,7 @@ public static class HrmGeneratedServices
         services.AddScoped<global::Erp.Hrm.Application.Generated.IExpenseCategoryRepository, global::Erp.Hrm.Infrastructure.Generated.ExpenseCategoryRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IExpenseClaimLineRepository, global::Erp.Hrm.Infrastructure.Generated.ExpenseClaimLineRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IExpenseClaimRepository, global::Erp.Hrm.Infrastructure.Generated.ExpenseClaimRepository>();
+        services.AddScoped<global::Erp.Hrm.Application.Generated.IExpiryReminderRepository, global::Erp.Hrm.Infrastructure.Generated.ExpiryReminderRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IFinalSettlementLineRepository, global::Erp.Hrm.Infrastructure.Generated.FinalSettlementLineRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IFinalSettlementRepository, global::Erp.Hrm.Infrastructure.Generated.FinalSettlementRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IFormDefinitionRepository, global::Erp.Hrm.Infrastructure.Generated.FormDefinitionRepository>();

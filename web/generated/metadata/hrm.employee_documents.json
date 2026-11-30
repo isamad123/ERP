@@ -13,14 +13,6 @@
     {
       "action": "read",
       "permission": "hrm.employee_documents.read"
-    },
-    {
-      "action": "create",
-      "permission": "hrm.employee_documents.create"
-    },
-    {
-      "action": "update",
-      "permission": "hrm.employee_documents.update"
     }
   ],
   "companyScoped": true,
@@ -146,6 +138,66 @@
       "labelKey": "fields.hrm.employee_documents.verified_by"
     },
     {
+      "column": "title",
+      "field": "title",
+      "kind": "Text",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.employee_documents.title"
+    },
+    {
+      "column": "request_note",
+      "field": "requestNote",
+      "kind": "Text",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.employee_documents.request_note"
+    },
+    {
+      "column": "requested_by",
+      "field": "requestedBy",
+      "kind": "Uuid",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.employee_documents.requested_by"
+    },
+    {
+      "column": "submitted_at",
+      "field": "submittedAt",
+      "kind": "Timestamp",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.employee_documents.submitted_at"
+    },
+    {
+      "column": "verified_at",
+      "field": "verifiedAt",
+      "kind": "Timestamp",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.employee_documents.verified_at"
+    },
+    {
+      "column": "rejected_reason",
+      "field": "rejectedReason",
+      "kind": "Text",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.employee_documents.rejected_reason"
+    },
+    {
       "column": "status",
       "field": "status",
       "kind": "Enum",
@@ -174,6 +226,10 @@
         {
           "value": "expired",
           "labelKey": "options.hrm.employee_documents.status.expired"
+        },
+        {
+          "value": "removed",
+          "labelKey": "options.hrm.employee_documents.status.removed"
         }
       ]
     },

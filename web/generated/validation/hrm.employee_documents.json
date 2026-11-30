@@ -49,6 +49,33 @@
       "format": "uuid",
       "nullable": true
     },
+    "title": {
+      "type": "string",
+      "nullable": true
+    },
+    "requestNote": {
+      "type": "string",
+      "nullable": true
+    },
+    "requestedBy": {
+      "type": "string",
+      "format": "uuid",
+      "nullable": true
+    },
+    "submittedAt": {
+      "type": "string",
+      "format": "date-time",
+      "nullable": true
+    },
+    "verifiedAt": {
+      "type": "string",
+      "format": "date-time",
+      "nullable": true
+    },
+    "rejectedReason": {
+      "type": "string",
+      "nullable": true
+    },
     "status": {
       "type": "string",
       "enum": [
@@ -56,7 +83,8 @@
         "submitted",
         "verified",
         "rejected",
-        "expired"
+        "expired",
+        "removed"
       ]
     }
   }

@@ -25,6 +25,12 @@ internal sealed class EmployeeDocumentConfiguration : IEntityTypeConfiguration<g
         builder.Property(e => e.ExpiryDate).HasColumnName("expiry_date").HasColumnType("date");
         builder.Property(e => e.RequestedDueDate).HasColumnName("requested_due_date").HasColumnType("date");
         builder.Property(e => e.VerifiedBy).HasColumnName("verified_by").HasColumnType("uuid");
+        builder.Property(e => e.Title).HasColumnName("title").HasColumnType("text");
+        builder.Property(e => e.RequestNote).HasColumnName("request_note").HasColumnType("text");
+        builder.Property(e => e.RequestedBy).HasColumnName("requested_by").HasColumnType("uuid");
+        builder.Property(e => e.SubmittedAt).HasColumnName("submitted_at").HasColumnType("timestamptz");
+        builder.Property(e => e.VerifiedAt).HasColumnName("verified_at").HasColumnType("timestamptz");
+        builder.Property(e => e.RejectedReason).HasColumnName("rejected_reason").HasColumnType("text");
         builder.Property(e => e.Status).HasColumnName("status").HasColumnType("text").IsRequired();
         builder.Property(e => e.CreatedAt).HasColumnName("created_at").HasColumnType("timestamptz");
         builder.Property(e => e.CreatedBy).HasColumnName("created_by").HasColumnType("uuid");

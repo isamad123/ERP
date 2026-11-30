@@ -1197,25 +1197,18 @@ export interface EmployeeDocument
     expiryDate: string | null;
     requestedDueDate: string | null;
     verifiedBy: string | null;
-    status: 'requested' | 'submitted' | 'verified' | 'rejected' | 'expired';
+    title: string | null;
+    requestNote: string | null;
+    requestedBy: string | null;
+    submittedAt: string | null;
+    verifiedAt: string | null;
+    rejectedReason: string | null;
+    status: 'requested' | 'submitted' | 'verified' | 'rejected' | 'expired' | 'removed';
     createdAt: string;
     createdBy: string;
     updatedAt: string;
     updatedBy: string;
     rowVersion: number;
-}
-
-export interface EmployeeDocumentWrite
-{
-    companyId: string;
-    employmentId: string;
-    documentType: string;
-    fileId?: string | null;
-    issueDate?: string | null;
-    expiryDate?: string | null;
-    requestedDueDate?: string | null;
-    verifiedBy?: string | null;
-    status: 'requested' | 'submitted' | 'verified' | 'rejected' | 'expired';
 }
 
 export interface EmployeeDocumentListQuery
@@ -1225,7 +1218,7 @@ export interface EmployeeDocumentListQuery
     companyId?: string;
     employmentId?: string;
     fileId?: string;
-    status?: 'requested' | 'submitted' | 'verified' | 'rejected' | 'expired';
+    status?: 'requested' | 'submitted' | 'verified' | 'rejected' | 'expired' | 'removed';
     /** documentType; a leading minus sorts descending. */
     sort?: 'documentType' | '-documentType';
 }
@@ -1234,8 +1227,6 @@ export const employeeDocuments =
 {
     list: (query: EmployeeDocumentListQuery = {}) => request<PagedResult<EmployeeDocument>>('GET', '/api/hrm/employee-documents', { query }),
     get: (id: string) => request<EmployeeDocument>('GET', `/api/hrm/employee-documents/${id}`),
-    create: (body: EmployeeDocumentWrite) => request<EmployeeDocument>('POST', '/api/hrm/employee-documents', { body }),
-    update: (id: string, body: EmployeeDocumentWrite & { rowVersion: number }) => request<EmployeeDocument>('PUT', `/api/hrm/employee-documents/${id}`, { body }),
 };
 
 /** hrm.employee_letters: Letters issued to an employee (offer, appointment, confirmation, increment, promotion, transfer, warning, experience, salary certificate). Field rules (S1.06) may leave a field out or mask it as text. */
@@ -1639,6 +1630,35 @@ export const expenseClaims =
     get: (id: string) => request<ExpenseClaim>('GET', `/api/hrm/expense-claims/${id}`),
     create: (body: ExpenseClaimWrite) => request<ExpenseClaim>('POST', '/api/hrm/expense-claims', { body }),
     update: (id: string, body: ExpenseClaimWrite & { rowVersion: number }) => request<ExpenseClaim>('PUT', `/api/hrm/expense-claims/${id}`, { body }),
+};
+
+/** hrm.expiry_reminders: Expiry reminders already sent for a vault document or an identifier. Field rules (S1.06) may leave a field out or mask it as text. */
+export interface ExpiryReminder
+{
+    id: string;
+    companyId: string;
+    subjectKind: 'document' | 'identifier';
+    subjectId: string;
+    expiryDate: string;
+    daysBefore: number;
+    sentOn: string;
+    createdAt: string;
+    createdBy: string;
+}
+
+export interface ExpiryReminderListQuery
+{
+    after?: string;
+    limit?: number;
+    companyId?: string;
+    /** subjectKind, expiryDate, daysBefore; a leading minus sorts descending. */
+    sort?: 'subjectKind' | '-subjectKind' | 'expiryDate' | '-expiryDate' | 'daysBefore' | '-daysBefore';
+}
+
+export const expiryReminders =
+{
+    list: (query: ExpiryReminderListQuery = {}) => request<PagedResult<ExpiryReminder>>('GET', '/api/hrm/expiry-reminders', { query }),
+    get: (id: string) => request<ExpiryReminder>('GET', `/api/hrm/expiry-reminders/${id}`),
 };
 
 /** hrm.final_settlement_lines: FinalSettlementLine. Field rules (S1.06) may leave a field out or mask it as text. */

@@ -23,6 +23,7 @@
   "errors.metadata.section_length": "A section name has at most 60 characters.",
   "errors.option_lists.invalid_code": "The code uses lower-case letters, digits, underscore or hyphen, up to 40 characters.",
   "errors.option_lists.code_taken": "This code is already in use in the list.",
+  "errors.option_lists.attributes_invalid": "The attributes of an item must be a JSON object of at most 2,000 characters.",
   "errors.option_lists.system_item": "This item comes with the product and cannot be switched off.",
   "errors.option_lists.order_invalid": "The order must name every item of the list once.",
   "errors.custom.def.entity_unknown": "This table has no custom fields.",
