@@ -58,7 +58,7 @@ public static class HrmAuditCatalog
         new(typeof(global::Erp.Hrm.Domain.Generated.InboxMessage), "hrm.inbox_messages", false, "machinery: transactional outbox and inbox (S1.07 Q4)", "message_id", null, null, null, null),
         new(typeof(global::Erp.Hrm.Domain.Generated.IncrementCycle), "hrm.increment_cycles", true, null, "id", "company_id", null, null, null),
         new(typeof(global::Erp.Hrm.Domain.Generated.IncrementProposal), "hrm.increment_proposals", true, null, "id", "company_id", null, "employment_id", new global::System.Collections.Generic.Dictionary<string, string>(global::System.StringComparer.Ordinal) { ["current_amount"] = "salary", ["proposed_amount"] = "salary" }),
-        new(typeof(global::Erp.Hrm.Domain.Generated.LearningRecord), "hrm.learning_records", true, null, "id", "company_id", null, "employment_id", null),
+        new(typeof(global::Erp.Hrm.Domain.Generated.LearningRecord), "hrm.learning_records", false, "append-only by a database rule (S1.50a): the row itself is the record and is never changed or deleted; a correction is a new row", "id", "company_id", null, "employment_id", null),
         new(typeof(global::Erp.Hrm.Domain.Generated.LeaveLedger), "hrm.leave_ledger", false, "append-only: the row itself is the record and is never changed (S1.07 Q4)", "id", "company_id", null, "employment_id", null),
         new(typeof(global::Erp.Hrm.Domain.Generated.LeaveRequestDay), "hrm.leave_request_days", true, null, "id", "company_id", null, "employment_id", null),
         new(typeof(global::Erp.Hrm.Domain.Generated.LeaveRequest), "hrm.leave_requests", true, null, "id", "company_id", null, "employment_id", null),
