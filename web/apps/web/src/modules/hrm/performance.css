@@ -1,0 +1,139 @@
+/* The performance screens (slice S1.49a). Tokens and logical properties only. */
+.erp-perf-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  gap: var(--space-3);
+  align-items: start;
+}
+
+.erp-perf-wide {
+  grid-column: 1 / -1;
+}
+
+.erp-perf-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+  max-inline-size: 52rem;
+}
+
+.erp-perf-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+  padding-block: var(--space-3);
+  padding-inline: var(--space-4);
+  border: var(--border-width) solid var(--color-border-subtle);
+  border-radius: var(--radius-card);
+  background: var(--color-surface-raised);
+  color: var(--color-text);
+  min-inline-size: 0;
+}
+
+.erp-perf-panel h2,
+.erp-perf-panel h3 {
+  margin: 0;
+}
+
+.erp-perf-table {
+  inline-size: 100%;
+  border-collapse: collapse;
+}
+
+.erp-perf-table th,
+.erp-perf-table td {
+  padding-block: var(--space-2);
+  padding-inline: var(--space-3);
+  text-align: start;
+  vertical-align: top;
+  border-block-end: var(--border-width) solid var(--color-border-subtle);
+}
+
+.erp-perf-left-out td,
+.erp-perf-left-out th {
+  color: var(--color-text-muted);
+}
+
+.erp-perf-progress {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.erp-perf-bar {
+  inline-size: 8rem;
+  block-size: var(--space-3);
+  accent-color: var(--color-primary);
+}
+
+.erp-perf-files {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.erp-perf-upload {
+  min-inline-size: 0;
+}
+
+.erp-perf-condition {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.erp-perf-tree,
+.erp-perf-tree ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-2);
+}
+
+.erp-perf-tree ul {
+  padding-inline-start: var(--space-5);
+}
+
+.erp-perf-node {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+  padding-block: var(--space-2);
+  padding-inline: var(--space-3);
+  border: var(--border-width) solid var(--color-border-subtle);
+  border-radius: var(--radius-card);
+  background: var(--color-surface-raised);
+  min-inline-size: 0;
+}
+
+.erp-perf-node-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.erp-perf-cascade-row {
+  display: grid;
+  gap: var(--space-2);
+  padding-block: var(--space-3);
+  padding-inline: var(--space-3);
+  border: var(--border-width) solid var(--color-border-subtle);
+  border-radius: var(--radius-card);
+}
+
+.erp-perf-sum {
+  font-weight: var(--font-weight-strong);
+}
+
+.erp-perf-sum[data-exact='false'] {
+  color: var(--color-danger);
+}
+
+/* The visually hidden table caption is positioned absolutely: the scrolling region must be its containing block, or the caption lands outside the clip and widens the page. */
+.erp-scroll-region:has(.erp-perf-table) {
+  position: relative;
+}

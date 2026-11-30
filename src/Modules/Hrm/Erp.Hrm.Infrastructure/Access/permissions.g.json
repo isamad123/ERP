@@ -399,27 +399,9 @@
       "sensitive": false
     },
     {
-      "code": "hrm.goal_updates.create",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.goal_updates.create",
-      "sensitive": false
-    },
-    {
       "code": "hrm.goals.read",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.goals.read",
-      "sensitive": false
-    },
-    {
-      "code": "hrm.goals.create",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.goals.create",
-      "sensitive": false
-    },
-    {
-      "code": "hrm.goals.update",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.goals.update",
       "sensitive": false
     },
     {
@@ -945,33 +927,9 @@
       "sensitive": false
     },
     {
-      "code": "hrm.review_cycles.create",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.review_cycles.create",
-      "sensitive": false
-    },
-    {
-      "code": "hrm.review_cycles.update",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.review_cycles.update",
-      "sensitive": false
-    },
-    {
       "code": "hrm.review_participants.read",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.review_participants.read",
-      "sensitive": false
-    },
-    {
-      "code": "hrm.review_participants.create",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.review_participants.create",
-      "sensitive": false
-    },
-    {
-      "code": "hrm.review_participants.update",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.review_participants.update",
       "sensitive": false
     },
     {

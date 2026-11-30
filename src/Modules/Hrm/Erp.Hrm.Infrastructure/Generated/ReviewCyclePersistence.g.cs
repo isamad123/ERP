@@ -26,6 +26,9 @@ internal sealed class ReviewCycleConfiguration : IEntityTypeConfiguration<global
         builder.Property(e => e.EligibilityRule).HasColumnName("eligibility_rule").HasColumnType("jsonb").IsRequired();
         builder.Property(e => e.Phases).HasColumnName("phases").HasColumnType("jsonb").IsRequired();
         builder.Property(e => e.ReviewTypes).HasColumnName("review_types").HasColumnType("text[]").IsRequired();
+        builder.Property(e => e.OpenedAt).HasColumnName("opened_at").HasColumnType("timestamptz");
+        builder.Property(e => e.ClosedAt).HasColumnName("closed_at").HasColumnType("timestamptz");
+        builder.Property(e => e.PhaseReminders).HasColumnName("phase_reminders").HasColumnType("jsonb");
         builder.Property(e => e.Status).HasColumnName("status").HasColumnType("text").IsRequired();
         builder.Property(e => e.CreatedAt).HasColumnName("created_at").HasColumnType("timestamptz");
         builder.Property(e => e.CreatedBy).HasColumnName("created_by").HasColumnType("uuid");

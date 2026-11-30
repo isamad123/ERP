@@ -39,6 +39,12 @@ public sealed partial class ReviewParticipant : global::Erp.BuildingBlocks.Domai
     /// <summary>acknowledged_at</summary>
     public global::System.DateTimeOffset? AcknowledgedAt { get; set; }
 
+    /// <summary>source: rule (found by the cycle's eligibility rule) or manual (added by HR), S1.49a</summary>
+    public string? Source { get; set; }
+
+    /// <summary>reason: why HR added or excluded the person (S1.49a, PRF-01)</summary>
+    public string? Reason { get; set; }
+
     /// <summary>status</summary>
     public string Status { get; set; } = null!;
 

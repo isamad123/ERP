@@ -26,33 +26,20 @@ public sealed class GoalResponse
     public global::System.Text.Json.JsonElement Target { get; init; }
     public global::System.Text.Json.JsonElement? Actual { get; init; }
     public global::System.DateOnly? DueDate { get; init; }
+    public string? Perspective { get; init; }
+    public int? VersionNo { get; init; }
+    public global::System.Guid? PreviousGoalId { get; init; }
+    public global::System.DateTimeOffset? SupersededAt { get; init; }
+    public decimal? ProgressPct { get; init; }
+    public global::System.DateTimeOffset? ApprovedAt { get; init; }
+    public global::System.Guid? WorkflowInstanceId { get; init; }
+    public global::System.Guid? LineManagerEmploymentId { get; init; }
     public string Status { get; init; } = null!;
     public global::System.DateTimeOffset CreatedAt { get; init; }
     public global::System.Guid CreatedBy { get; init; }
     public global::System.DateTimeOffset UpdatedAt { get; init; }
     public global::System.Guid UpdatedBy { get; init; }
     public long RowVersion { get; init; }
-}
-
-/// <summary>Body of create and update calls for hrm.goals. Server-owned columns (id, audit, row version, generated) are not accepted.</summary>
-public sealed class GoalWriteRequest
-{
-    public global::System.Guid? CompanyId { get; init; }
-    public global::System.Guid? CycleId { get; init; }
-    public global::System.Guid? OwnerEmploymentId { get; init; }
-    public global::System.Guid? OrgUnitId { get; init; }
-    public global::System.Guid? ParentGoalId { get; init; }
-    public string? Framework { get; init; }
-    public string? Title { get; init; }
-    public string? Description { get; init; }
-    public decimal? Weight { get; init; }
-    public global::System.Text.Json.JsonElement? Target { get; init; }
-    public global::System.Text.Json.JsonElement? Actual { get; init; }
-    public global::System.DateOnly? DueDate { get; init; }
-    public string? Status { get; init; }
-
-    /// <summary>Required on update: the row_version the client read (optimistic concurrency).</summary>
-    public long? RowVersion { get; init; }
 }
 
 /// <summary>Query string of the list endpoint for hrm.goals.</summary>
@@ -72,10 +59,16 @@ public sealed class GoalListQuery
 
     public global::System.Guid? ParentGoalId { get; init; }
 
+    public global::System.Guid? PreviousGoalId { get; init; }
+
+    public global::System.Guid? WorkflowInstanceId { get; init; }
+
+    public global::System.Guid? LineManagerEmploymentId { get; init; }
+
     public string? Status { get; init; }
 }
 
-/// <summary>Generated endpoints of hrm.goals: read, create, update. Answers pass through field security (S1.06).</summary>
+/// <summary>Generated endpoints of hrm.goals: read. Answers pass through field security (S1.06).</summary>
 internal static class GoalEndpoints
 {
     private const string Resource = "hrm.goals";
@@ -85,15 +78,13 @@ internal static class GoalEndpoints
         var group = app.MapGroup("/api/hrm/goals").WithTags(Resource);
         group.MapGet("/", ListAsync).WithName("hrm.goals.list").WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.GeneratedEndpointMetadata(Resource, "read", "hrm.goals.read"), new global::Erp.BuildingBlocks.Contracts.Api.EntitlementMetadata("hrm.performance", "hrm"));
         group.MapGet("/{id:guid}", GetAsync).WithName("hrm.goals.get").WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.GeneratedEndpointMetadata(Resource, "read", "hrm.goals.read"), new global::Erp.BuildingBlocks.Contracts.Api.EntitlementMetadata("hrm.performance", "hrm"));
-        group.MapPost("/", CreateAsync).WithName("hrm.goals.create").WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.GeneratedEndpointMetadata(Resource, "create", "hrm.goals.create"), new global::Erp.BuildingBlocks.Contracts.Api.EntitlementMetadata("hrm.performance", "hrm"));
-        group.MapPut("/{id:guid}", UpdateAsync).WithName("hrm.goals.update").WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.GeneratedEndpointMetadata(Resource, "update", "hrm.goals.update"), new global::Erp.BuildingBlocks.Contracts.Api.EntitlementMetadata("hrm.performance", "hrm"));
     }
 
     private static global::System.Threading.Tasks.Task<IResult> ListAsync([global::Microsoft.AspNetCore.Http.AsParameters] GoalListQuery query, global::Erp.Hrm.Application.Generated.IGoalRepository repository, global::Erp.BuildingBlocks.Application.Security.IPermissionChecker permissions, global::Erp.BuildingBlocks.Application.Security.IFieldAccess fields, global::Erp.BuildingBlocks.Application.Security.ISensitiveAccessLog accessLog, global::System.Threading.CancellationToken cancellationToken) =>
         GeneratedEndpointSupport.RunAsync(permissions, "hrm.goals.read", async () =>
         {
             var page = global::Erp.BuildingBlocks.Application.Data.PageRequest.Create(query.After, query.Limit);
-            var rows = await repository.ListAsync(new global::Erp.Hrm.Application.Generated.GoalFilter { CompanyId = query.CompanyId, CycleId = query.CycleId, OwnerEmploymentId = query.OwnerEmploymentId, OrgUnitId = query.OrgUnitId, ParentGoalId = query.ParentGoalId, Status = query.Status }, page, cancellationToken).ConfigureAwait(false);
+            var rows = await repository.ListAsync(new global::Erp.Hrm.Application.Generated.GoalFilter { CompanyId = query.CompanyId, CycleId = query.CycleId, OwnerEmploymentId = query.OwnerEmploymentId, OrgUnitId = query.OrgUnitId, ParentGoalId = query.ParentGoalId, PreviousGoalId = query.PreviousGoalId, WorkflowInstanceId = query.WorkflowInstanceId, LineManagerEmploymentId = query.LineManagerEmploymentId, Status = query.Status }, page, cancellationToken).ConfigureAwait(false);
             var items = await GeneratedEndpointSupport.ShapeAsync(repository, fields, accessLog, global::Erp.Hrm.Application.Generated.GoalAccess.Fields, rows, ToResponse, cancellationToken).ConfigureAwait(false);
             return TypedResults.Ok(new global::Erp.BuildingBlocks.Contracts.Api.PagedResult<global::System.Text.Json.Nodes.JsonObject>(items, rows.Count == page.Limit ? rows[^1].Id : null));
         }, cancellationToken);
@@ -103,53 +94,6 @@ internal static class GoalEndpoints
         {
             var row = await repository.GetByIdAsync(id, cancellationToken).ConfigureAwait(false);
             return row is null ? GeneratedEndpointSupport.NotFound() : TypedResults.Ok(await GeneratedEndpointSupport.ShapeOneAsync(repository, fields, accessLog, global::Erp.Hrm.Application.Generated.GoalAccess.Fields, row, ToResponse, cancellationToken).ConfigureAwait(false));
-        }, cancellationToken);
-
-    private static global::System.Threading.Tasks.Task<IResult> CreateAsync(GoalWriteRequest request, global::Erp.Hrm.Application.Generated.IGoalRepository repository, global::Erp.BuildingBlocks.Application.Security.IPermissionChecker permissions, global::Erp.BuildingBlocks.Application.Security.IFieldAccess fields, global::Erp.BuildingBlocks.Application.Security.ISensitiveAccessLog accessLog, global::System.Threading.CancellationToken cancellationToken) =>
-        GeneratedEndpointSupport.RunAsync(permissions, "hrm.goals.create", async () =>
-        {
-            var access = await fields.ForAsync(global::Erp.Hrm.Application.Generated.GoalAccess.Fields, "create", request.CompanyId, cancellationToken).ConfigureAwait(false);
-            var errors = Validate(request, update: false, access);
-            if (errors.Count > 0)
-            {
-                return GeneratedEndpointSupport.Invalid(errors);
-            }
-
-            var row = new global::Erp.Hrm.Domain.Generated.Goal();
-            var denied = Apply(request, row, update: false, access);
-            if (denied.Count > 0)
-            {
-                return GeneratedEndpointSupport.NotEditable(denied);
-            }
-
-            await repository.AddAsync(row, cancellationToken).ConfigureAwait(false);
-            return TypedResults.Created("/api/hrm/goals/" + row.Id.ToString(), await GeneratedEndpointSupport.ShapeOneAsync(repository, fields, accessLog, global::Erp.Hrm.Application.Generated.GoalAccess.Fields, row, ToResponse, cancellationToken).ConfigureAwait(false));
-        }, cancellationToken);
-
-    private static global::System.Threading.Tasks.Task<IResult> UpdateAsync(global::System.Guid id, GoalWriteRequest request, global::Erp.Hrm.Application.Generated.IGoalRepository repository, global::Erp.BuildingBlocks.Application.Security.IPermissionChecker permissions, global::Erp.BuildingBlocks.Application.Security.IFieldAccess fields, global::Erp.BuildingBlocks.Application.Security.ISensitiveAccessLog accessLog, global::System.Threading.CancellationToken cancellationToken) =>
-        GeneratedEndpointSupport.RunAsync(permissions, "hrm.goals.update", async () =>
-        {
-            var row = await repository.GetForUpdateAsync(id, cancellationToken).ConfigureAwait(false);
-            if (row is null)
-            {
-                return GeneratedEndpointSupport.NotFound();
-            }
-
-            var access = (await repository.FieldAccessAsync([row], global::Erp.Hrm.Application.Generated.GoalAccess.Fields, fields, "update", cancellationToken).ConfigureAwait(false))[0];
-            var errors = Validate(request, update: true, access);
-            if (errors.Count > 0)
-            {
-                return GeneratedEndpointSupport.Invalid(errors);
-            }
-
-            var denied = Apply(request, row, update: true, access);
-            if (denied.Count > 0)
-            {
-                return GeneratedEndpointSupport.NotEditable(denied);
-            }
-
-            await repository.UpdateAsync(row, request.RowVersion!.Value, cancellationToken).ConfigureAwait(false);
-            return TypedResults.Ok(await GeneratedEndpointSupport.ShapeOneAsync(repository, fields, accessLog, global::Erp.Hrm.Application.Generated.GoalAccess.Fields, row, ToResponse, cancellationToken).ConfigureAwait(false));
         }, cancellationToken);
 
     private static GoalResponse ToResponse(global::Erp.Hrm.Domain.Generated.Goal row) => new()
@@ -167,6 +111,14 @@ internal static class GoalEndpoints
         Target = row.Target.RootElement.Clone(),
         Actual = row.Actual?.RootElement.Clone(),
         DueDate = row.DueDate,
+        Perspective = row.Perspective,
+        VersionNo = row.VersionNo,
+        PreviousGoalId = row.PreviousGoalId,
+        SupersededAt = row.SupersededAt,
+        ProgressPct = row.ProgressPct,
+        ApprovedAt = row.ApprovedAt,
+        WorkflowInstanceId = row.WorkflowInstanceId,
+        LineManagerEmploymentId = row.LineManagerEmploymentId,
         Status = row.Status,
         CreatedAt = row.CreatedAt,
         CreatedBy = row.CreatedBy,
@@ -174,151 +126,6 @@ internal static class GoalEndpoints
         UpdatedBy = row.UpdatedBy,
         RowVersion = row.RowVersion,
     };
-
-    /// <summary>Missing required values. A field the caller may not edit is not required on update: its stored value stays.</summary>
-    private static global::System.Collections.Generic.List<string> Validate(GoalWriteRequest request, bool update, global::Erp.BuildingBlocks.Application.Security.FieldAccessMap access)
-    {
-        var errors = new global::System.Collections.Generic.List<string>();
-        if (!update && request.CompanyId is null)
-        {
-            errors.Add("companyId");
-        }
-        if (request.Framework is null && (!update || access.CanEdit("framework")))
-        {
-            errors.Add("framework");
-        }
-        if (request.Title is null && (!update || access.CanEdit("title")))
-        {
-            errors.Add("title");
-        }
-        if (request.Target is null && (!update || access.CanEdit("target")))
-        {
-            errors.Add("target");
-        }
-        if (request.Status is null && (!update || access.CanEdit("status")))
-        {
-            errors.Add("status");
-        }
-        if (update && request.RowVersion is null)
-        {
-            errors.Add("rowVersion");
-        }
-        return errors;
-    }
-
-    /// <summary>Copies the request onto the row. Returns the fields the caller tried to change without the right to edit them (FR-KRN-IAM-13).</summary>
-    private static global::System.Collections.Generic.List<string> Apply(GoalWriteRequest request, global::Erp.Hrm.Domain.Generated.Goal row, bool update, global::Erp.BuildingBlocks.Application.Security.FieldAccessMap access)
-    {
-        var denied = new global::System.Collections.Generic.List<string>();
-        if (!update)
-        {
-            if (access.CanEdit("company_id"))
-            {
-                row.CompanyId = request.CompanyId!.Value;
-            }
-            else if (request.CompanyId is not null)
-            {
-                denied.Add("companyId");
-            }
-        }
-        if (access.CanEdit("cycle_id"))
-        {
-            row.CycleId = request.CycleId;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.CycleId, row.CycleId, update))
-        {
-            denied.Add("cycleId");
-        }
-        if (access.CanEdit("owner_employment_id"))
-        {
-            row.OwnerEmploymentId = request.OwnerEmploymentId;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.OwnerEmploymentId, row.OwnerEmploymentId, update))
-        {
-            denied.Add("ownerEmploymentId");
-        }
-        if (access.CanEdit("org_unit_id"))
-        {
-            row.OrgUnitId = request.OrgUnitId;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.OrgUnitId, row.OrgUnitId, update))
-        {
-            denied.Add("orgUnitId");
-        }
-        if (access.CanEdit("parent_goal_id"))
-        {
-            row.ParentGoalId = request.ParentGoalId;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.ParentGoalId, row.ParentGoalId, update))
-        {
-            denied.Add("parentGoalId");
-        }
-        if (access.CanEdit("framework"))
-        {
-            row.Framework = request.Framework!;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.Framework, row.Framework, update))
-        {
-            denied.Add("framework");
-        }
-        if (access.CanEdit("title"))
-        {
-            row.Title = request.Title!;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.Title, row.Title, update))
-        {
-            denied.Add("title");
-        }
-        if (access.CanEdit("description"))
-        {
-            row.Description = request.Description;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.Description, row.Description, update))
-        {
-            denied.Add("description");
-        }
-        if (access.CanEdit("weight"))
-        {
-            row.Weight = request.Weight;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.Weight, row.Weight, update))
-        {
-            denied.Add("weight");
-        }
-        if (access.CanEdit("target"))
-        {
-            row.Target = GeneratedEndpointSupport.ToDocument(request.Target)!;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.Target, row.Target, update))
-        {
-            denied.Add("target");
-        }
-        if (access.CanEdit("actual"))
-        {
-            row.Actual = GeneratedEndpointSupport.ToDocument(request.Actual);
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.Actual, row.Actual, update))
-        {
-            denied.Add("actual");
-        }
-        if (access.CanEdit("due_date"))
-        {
-            row.DueDate = request.DueDate;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.DueDate, row.DueDate, update))
-        {
-            denied.Add("dueDate");
-        }
-        if (access.CanEdit("status"))
-        {
-            row.Status = request.Status!;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.Status, row.Status, update))
-        {
-            denied.Add("status");
-        }
-        return denied;
-    }
 
     /// <summary>Reads pages of hrm.goals for an export through the list's own rules (S1.16b).</summary>
     internal sealed class ExportReader(global::System.IServiceProvider services) : global::Erp.Kernel.Contracts.Itg.IExportRowReader
@@ -340,7 +147,7 @@ internal static class GoalEndpoints
             var fields = global::Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<global::Erp.BuildingBlocks.Application.Security.IFieldAccess>(services);
             var query = export.Filter.ValueKind == global::System.Text.Json.JsonValueKind.Object ? global::System.Text.Json.JsonSerializer.Deserialize<GoalListQuery>(export.Filter.GetRawText(), global::System.Text.Json.JsonSerializerOptions.Web) ?? new GoalListQuery() : new GoalListQuery();
             var page = global::Erp.BuildingBlocks.Application.Data.PageRequest.Create(after is null ? null : global::System.Guid.Parse(after), limit);
-            var rows = await repository.ListAsync(new global::Erp.Hrm.Application.Generated.GoalFilter { CompanyId = query.CompanyId, CycleId = query.CycleId, OwnerEmploymentId = query.OwnerEmploymentId, OrgUnitId = query.OrgUnitId, ParentGoalId = query.ParentGoalId, Status = query.Status }, page, cancellationToken).ConfigureAwait(false);
+            var rows = await repository.ListAsync(new global::Erp.Hrm.Application.Generated.GoalFilter { CompanyId = query.CompanyId, CycleId = query.CycleId, OwnerEmploymentId = query.OwnerEmploymentId, OrgUnitId = query.OrgUnitId, ParentGoalId = query.ParentGoalId, PreviousGoalId = query.PreviousGoalId, WorkflowInstanceId = query.WorkflowInstanceId, LineManagerEmploymentId = query.LineManagerEmploymentId, Status = query.Status }, page, cancellationToken).ConfigureAwait(false);
             var maps = await repository.FieldAccessAsync(rows, global::Erp.Hrm.Application.Generated.GoalAccess.Fields, fields, "read", cancellationToken).ConfigureAwait(false);
             var shaped = new global::System.Collections.Generic.List<global::System.Text.Json.Nodes.JsonObject>(rows.Count);
             for (var i = 0; i < rows.Count; i++)

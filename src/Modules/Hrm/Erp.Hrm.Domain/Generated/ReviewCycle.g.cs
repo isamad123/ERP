@@ -42,6 +42,15 @@ public sealed partial class ReviewCycle : global::Erp.BuildingBlocks.Domain.Enti
     /// <summary>review_types: self, manager, skip_level, peer, 360</summary>
     public string[] ReviewTypes { get; set; } = [];
 
+    /// <summary>opened_at: when HR opened the cycle (S1.49a)</summary>
+    public global::System.DateTimeOffset? OpenedAt { get; set; }
+
+    /// <summary>closed_at: when HR closed the cycle: a closed cycle takes no change to its goals, progress or participants (S1.49a, PRF-01)</summary>
+    public global::System.DateTimeOffset? ClosedAt { get; set; }
+
+    /// <summary>phase_reminders: phase codes already reminded, with the time: each deadline raises hrm.review.phase_due once (S1.49a)</summary>
+    public global::System.Text.Json.JsonDocument? PhaseReminders { get; set; }
+
     /// <summary>status</summary>
     public string Status { get; set; } = null!;
 

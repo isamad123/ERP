@@ -2807,6 +2807,7 @@ Requirements: PRF-02. Source: hrm-talent.yaml.
 | comment | text | yes |  |  |
 | created_at | timestamp with time zone | no |  |  |
 | created_by | uuid | no |  |  |
+| file_ids | uuid[] | yes |  | evidence files, owned through IAttachmentOwner type hrm.goals with the goal as owner id (S1.49a) |
 
 Constraints:
 
@@ -2823,11 +2824,12 @@ Indexes:
 Triggers:
 
 - `tg_goal_updates_append_only` CREATE TRIGGER tg_goal_updates_append_only BEFORE DELETE OR UPDATE ON hrm.goal_updates FOR EACH ROW EXECUTE FUNCTION hrm.tg_refuse_change()
+- `tg_goal_updates_cycle_closed` CREATE TRIGGER tg_goal_updates_cycle_closed BEFORE INSERT ON hrm.goal_updates FOR EACH ROW EXECUTE FUNCTION hrm.tg_goal_updates_cycle_closed()
 - `tg_goal_updates_no_truncate` CREATE TRIGGER tg_goal_updates_no_truncate BEFORE TRUNCATE ON hrm.goal_updates FOR EACH STATEMENT EXECUTE FUNCTION hrm.tg_refuse_change()
 
 ### hrm.goals
 
-Requirements: PRF-02. Pending rule (S1.49, placeholder hrm.todo_goals_parent_cycle): Cycle check trigger on parent_goal_id. Source: hrm-talent.yaml.
+Requirements: PRF-02. Rule (implemented in S1.49): Cycle check trigger on parent_goal_id. Source: hrm-talent.yaml.
 
 | Column | Type | Null | Default | Notes |
 | --- | --- | --- | --- | --- |
@@ -2850,6 +2852,14 @@ Requirements: PRF-02. Pending rule (S1.49, placeholder hrm.todo_goals_parent_cyc
 | updated_at | timestamp with time zone | no |  |  |
 | updated_by | uuid | no |  |  |
 | row_version | bigint | no | 1 |  |
+| perspective | text | yes |  | balanced scorecard perspective as the customer names it, for framework scorecard (S1.49a) |
+| version_no | integer | yes |  | 1 for the first version of a goal; an edit after approval is the next version, which needs the manager's approval (S1.49a, Q6) |
+| previous_goal_id | uuid | yes |  | fk hrm.goals; the version this one replaces, set while the new version waits and kept after (S1.49a) |
+| superseded_at | timestamp with time zone | yes |  | when a newer approved version replaced this row; readers take superseded_at is null (S1.49a) |
+| progress_pct | numeric(9,6) | yes |  | the latest progress, computed in decimal by the service (S1.49a) |
+| approved_at | timestamp with time zone | yes |  |  |
+| workflow_instance_id | uuid | yes |  | fk wf.workflow_instances |
+| line_manager_employment_id | uuid | yes |  | fk hrm.employments; the owner's manager when the goal was submitted, who approves it (S1.49a) |
 
 Constraints:
 
@@ -2857,20 +2867,32 @@ Constraints:
 - `ck_goals_status` CHECK ((status = ANY (ARRAY['draft'::text, 'agreed'::text, 'in_progress'::text, 'achieved'::text, 'partially_achieved'::text, 'missed'::text, 'cancelled'::text])))
 - `fk_goals_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
 - `fk_goals_cycle_id` FOREIGN KEY (company_id, cycle_id) REFERENCES hrm.review_cycles(company_id, id)
+- `fk_goals_line_manager_employment_id` FOREIGN KEY (company_id, line_manager_employment_id) REFERENCES hrm.employments(company_id, id)
 - `fk_goals_org_unit_id` FOREIGN KEY (company_id, org_unit_id) REFERENCES org.org_units(company_id, id)
 - `fk_goals_owner_employment_id` FOREIGN KEY (company_id, owner_employment_id) REFERENCES hrm.employments(company_id, id)
 - `fk_goals_parent_goal_id` FOREIGN KEY (company_id, parent_goal_id) REFERENCES hrm.goals(company_id, id)
+- `fk_goals_previous_goal_id` FOREIGN KEY (company_id, previous_goal_id) REFERENCES hrm.goals(company_id, id)
+- `fk_goals_workflow_instance_id` FOREIGN KEY (company_id, workflow_instance_id) REFERENCES wf.workflow_instances(company_id, id)
 - `pk_goals` PRIMARY KEY (id)
 - `uq_goals_company_id_id` UNIQUE (company_id, id)
 
 Indexes:
 
 - `ix_goals_company_id_cycle_id` CREATE INDEX ix_goals_company_id_cycle_id ON hrm.goals USING btree (company_id, cycle_id)
+- `ix_goals_company_id_line_manager_employment_id` CREATE INDEX ix_goals_company_id_line_manager_employment_id ON hrm.goals USING btree (company_id, line_manager_employment_id)
 - `ix_goals_company_id_org_unit_id` CREATE INDEX ix_goals_company_id_org_unit_id ON hrm.goals USING btree (company_id, org_unit_id)
 - `ix_goals_company_id_owner_employment_id` CREATE INDEX ix_goals_company_id_owner_employment_id ON hrm.goals USING btree (company_id, owner_employment_id)
 - `ix_goals_company_id_parent_goal_id` CREATE INDEX ix_goals_company_id_parent_goal_id ON hrm.goals USING btree (company_id, parent_goal_id)
+- `ix_goals_company_id_previous_goal_id` CREATE INDEX ix_goals_company_id_previous_goal_id ON hrm.goals USING btree (company_id, previous_goal_id)
+- `ix_goals_company_id_workflow_instance_id` CREATE INDEX ix_goals_company_id_workflow_instance_id ON hrm.goals USING btree (company_id, workflow_instance_id)
 - `ix_goals_owner_employment_id_cycle_id` CREATE INDEX ix_goals_owner_employment_id_cycle_id ON hrm.goals USING btree (owner_employment_id, cycle_id)
 - `ix_goals_parent_goal_id` CREATE INDEX ix_goals_parent_goal_id ON hrm.goals USING btree (parent_goal_id)
+
+Triggers:
+
+- `tg_goals_cycle_closed` CREATE TRIGGER tg_goals_cycle_closed BEFORE INSERT OR DELETE OR UPDATE ON hrm.goals FOR EACH ROW EXECUTE FUNCTION hrm.tg_review_cycle_closed()
+- `tg_goals_parent_cycle` CREATE TRIGGER tg_goals_parent_cycle BEFORE INSERT OR UPDATE OF parent_goal_id ON hrm.goals FOR EACH ROW EXECUTE FUNCTION hrm.tg_goals_parent_cycle()
+- `tg_goals_weight_sum` CREATE CONSTRAINT TRIGGER tg_goals_weight_sum AFTER INSERT OR UPDATE OF weight, parent_goal_id, superseded_at, status, previous_goal_id ON hrm.goals DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION hrm.tg_goals_weight_sum()
 
 ### hrm.grades
 
@@ -5147,6 +5169,9 @@ Requirements: PRF-01, PRF-04. Source: hrm-talent.yaml.
 | updated_at | timestamp with time zone | no |  |  |
 | updated_by | uuid | no |  |  |
 | row_version | bigint | no | 1 |  |
+| opened_at | timestamp with time zone | yes |  | when HR opened the cycle (S1.49a) |
+| closed_at | timestamp with time zone | yes |  | when HR closed the cycle: a closed cycle takes no change to its goals, progress or participants (S1.49a, PRF-01) |
+| phase_reminders | jsonb | yes |  | phase codes already reminded, with the time: each deadline raises hrm.review.phase_due once (S1.49a) |
 
 Constraints:
 
@@ -5160,6 +5185,10 @@ Constraints:
 Indexes:
 
 - `ix_review_cycles_company_id_form_id` CREATE INDEX ix_review_cycles_company_id_form_id ON hrm.review_cycles USING btree (company_id, form_id)
+
+Triggers:
+
+- `tg_review_cycles_closed` CREATE TRIGGER tg_review_cycles_closed BEFORE UPDATE ON hrm.review_cycles FOR EACH ROW EXECUTE FUNCTION hrm.tg_review_cycle_closed()
 
 ### hrm.review_participants
 
@@ -5182,6 +5211,8 @@ Requirements: PRF-01, PRF-09. Source: hrm-talent.yaml.
 | updated_at | timestamp with time zone | no |  |  |
 | updated_by | uuid | no |  |  |
 | row_version | bigint | no | 1 |  |
+| source | text | yes |  | rule (found by the cycle's eligibility rule) or manual (added by HR), S1.49a |
+| reason | text | yes |  | why HR added or excluded the person (S1.49a, PRF-01) |
 
 Constraints:
 
@@ -5199,6 +5230,10 @@ Indexes:
 - `ix_review_participants_company_id_cycle_id` CREATE INDEX ix_review_participants_company_id_cycle_id ON hrm.review_participants USING btree (company_id, cycle_id)
 - `ix_review_participants_company_id_employment_id` CREATE INDEX ix_review_participants_company_id_employment_id ON hrm.review_participants USING btree (company_id, employment_id)
 - `ix_review_participants_company_id_manager_employment_id` CREATE INDEX ix_review_participants_company_id_manager_employment_id ON hrm.review_participants USING btree (company_id, manager_employment_id)
+
+Triggers:
+
+- `tg_review_participants_cycle_closed` CREATE TRIGGER tg_review_participants_cycle_closed BEFORE INSERT OR DELETE OR UPDATE ON hrm.review_participants FOR EACH ROW EXECUTE FUNCTION hrm.tg_review_cycle_closed()
 
 ### hrm.roster_lines
 
@@ -8277,6 +8312,9 @@ Constraints:
 - `hrm.tg_employment_events_fixed` 
 - `hrm.tg_form_responses_rules` 
 - `hrm.tg_form_versions_rules` 
+- `hrm.tg_goal_updates_cycle_closed` 
+- `hrm.tg_goals_parent_cycle` 
+- `hrm.tg_goals_weight_sum` 
 - `hrm.tg_grades_value_checks` 
 - `hrm.tg_headcount_budgets_value_checks` 
 - `hrm.tg_learning_records_append_only` 
@@ -8300,10 +8338,10 @@ Constraints:
 - `hrm.tg_positions_reporting_cycle` 
 - `hrm.tg_positions_value_checks` 
 - `hrm.tg_refuse_change` 
+- `hrm.tg_review_cycle_closed` 
 - `hrm.tg_roster_lines_published` 
 - `hrm.todo_final_settlements_approval_needs_clearance` Pending rule for hrm.final_settlements, owned by S1.43: status may become approved only when clearance_status in (cleared, waived) (FR-XM-29)
 - `hrm.todo_final_settlements_lock` Pending rule for hrm.final_settlements, owned by S1.43: Header and lines locked by trigger from approved onward; correction by cancel and reissue (FR-XM-05).
-- `hrm.todo_goals_parent_cycle` Pending rule for hrm.goals, owned by S1.49: Cycle check trigger on parent_goal_id.
 - `hrm.todo_nominations_shares_sum_to_one` Pending rule for hrm.nominations, owned by S1.20: deferred: shares per (person_id, scheme) on any date sum to 1
 - `hrm.todo_pay_periods_closed_period_guard` Pending rule for hrm.pay_periods, owned by S1.38: Trigger refuses new pay_inputs, retro_adjustments or installments targeting a closed period.
 - `hrm.todo_pay_result_reversals_before_payment` Pending rule for hrm.pay_result_reversals, owned by S1.39: allowed only while no non-failed payment line exists for the result

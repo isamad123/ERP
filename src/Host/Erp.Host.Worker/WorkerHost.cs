@@ -7,6 +7,7 @@ using Erp.Hrm.Infrastructure.Employments;
 using Erp.Hrm.Infrastructure.Attendance;
 using Erp.Hrm.Infrastructure.Documents;
 using Erp.Hrm.Infrastructure.Checklists;
+using Erp.Hrm.Infrastructure.Performance;
 using Erp.Hrm.Api.Generated;
 using Erp.Hrm.Infrastructure.Generated;
 using Erp.Kernel.Api.Generated;
@@ -114,6 +115,7 @@ public static class WorkerHost
         services.AddHrmDocumentsWorker(); // S1.24a document expiry and overdue request reminders
         services.AddHrmChecklistsWorker(); // S1.25a onboarding checklist at hire and its reminders
         services.AddScoped<Erp.Kernel.Contracts.Identity.IRoleDirectory, Erp.Kernel.Infrastructure.Identity.RoleDirectory>(); // S1.25a owners by role
+        services.AddHrmPerformanceWorker(); // S1.49a review phase reminders
         services.AddSingleton<Erp.Kernel.Contracts.Workflow.IWorkflowDocumentTypeSource>(new WorkflowManifestSource(EmploymentServices.WorkflowManifest));
         services.AddSingleton(new NotificationManifestSource(EmploymentServices.NotificationManifest)); // S1.20c reminders
         services.AddKernelWorkflow();

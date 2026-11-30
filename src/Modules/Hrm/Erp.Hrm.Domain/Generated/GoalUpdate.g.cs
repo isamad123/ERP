@@ -30,6 +30,9 @@ public sealed partial class GoalUpdate : global::Erp.BuildingBlocks.Domain.Entit
     /// <summary>comment</summary>
     public string? Comment { get; set; }
 
+    /// <summary>file_ids: evidence files, owned through IAttachmentOwner type hrm.goals with the goal as owner id (S1.49a)</summary>
+    public global::System.Guid[]? FileIds { get; set; }
+
     /// <summary>created_at</summary>
     public global::System.DateTimeOffset CreatedAt { get; set; }
 

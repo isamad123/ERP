@@ -51,6 +51,30 @@ public sealed partial class Goal : global::Erp.BuildingBlocks.Domain.Entities.IE
     /// <summary>due_date</summary>
     public global::System.DateOnly? DueDate { get; set; }
 
+    /// <summary>perspective: balanced scorecard perspective as the customer names it, for framework scorecard (S1.49a)</summary>
+    public string? Perspective { get; set; }
+
+    /// <summary>version_no: 1 for the first version of a goal; an edit after approval is the next version, which needs the manager's approval (S1.49a, Q6)</summary>
+    public int? VersionNo { get; set; }
+
+    /// <summary>previous_goal_id: fk hrm.goals; the version this one replaces, set while the new version waits and kept after (S1.49a)</summary>
+    public global::System.Guid? PreviousGoalId { get; set; }
+
+    /// <summary>superseded_at: when a newer approved version replaced this row; readers take superseded_at is null (S1.49a)</summary>
+    public global::System.DateTimeOffset? SupersededAt { get; set; }
+
+    /// <summary>progress_pct: the latest progress, computed in decimal by the service (S1.49a)</summary>
+    public decimal? ProgressPct { get; set; }
+
+    /// <summary>approved_at</summary>
+    public global::System.DateTimeOffset? ApprovedAt { get; set; }
+
+    /// <summary>workflow_instance_id: fk wf.workflow_instances</summary>
+    public global::System.Guid? WorkflowInstanceId { get; set; }
+
+    /// <summary>line_manager_employment_id: fk hrm.employments; the owner's manager when the goal was submitted, who approves it (S1.49a)</summary>
+    public global::System.Guid? LineManagerEmploymentId { get; set; }
+
     /// <summary>status</summary>
     public string Status { get; set; } = null!;
 

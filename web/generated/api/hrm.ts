@@ -1657,17 +1657,9 @@ export interface GoalUpdate
     progressPct: number | null;
     actual: unknown | null;
     comment: string | null;
+    fileIds: string[] | null;
     createdAt: string;
     createdBy: string;
-}
-
-export interface GoalUpdateWrite
-{
-    companyId: string;
-    goalId: string;
-    progressPct?: number | null;
-    actual?: unknown | null;
-    comment?: string | null;
 }
 
 export interface GoalUpdateListQuery
@@ -1684,7 +1676,6 @@ export const goalUpdates =
 {
     list: (query: GoalUpdateListQuery = {}) => request<PagedResult<GoalUpdate>>('GET', '/api/hrm/goal-updates', { query }),
     get: (id: string) => request<GoalUpdate>('GET', `/api/hrm/goal-updates/${id}`),
-    create: (body: GoalUpdateWrite) => request<GoalUpdate>('POST', '/api/hrm/goal-updates', { body }),
 };
 
 /** hrm.goals: Goal. Field rules (S1.06) may leave a field out or mask it as text. */
@@ -1703,29 +1694,20 @@ export interface Goal
     target: unknown;
     actual: unknown | null;
     dueDate: string | null;
+    perspective: string | null;
+    versionNo: number | null;
+    previousGoalId: string | null;
+    supersededAt: string | null;
+    progressPct: number | null;
+    approvedAt: string | null;
+    workflowInstanceId: string | null;
+    lineManagerEmploymentId: string | null;
     status: 'draft' | 'agreed' | 'in_progress' | 'achieved' | 'partially_achieved' | 'missed' | 'cancelled';
     createdAt: string;
     createdBy: string;
     updatedAt: string;
     updatedBy: string;
     rowVersion: number;
-}
-
-export interface GoalWrite
-{
-    companyId: string;
-    cycleId?: string | null;
-    ownerEmploymentId?: string | null;
-    orgUnitId?: string | null;
-    parentGoalId?: string | null;
-    framework: 'kpi' | 'okr' | 'scorecard';
-    title: string;
-    description?: string | null;
-    weight?: number | null;
-    target: unknown;
-    actual?: unknown | null;
-    dueDate?: string | null;
-    status: 'draft' | 'agreed' | 'in_progress' | 'achieved' | 'partially_achieved' | 'missed' | 'cancelled';
 }
 
 export interface GoalListQuery
@@ -1737,6 +1719,9 @@ export interface GoalListQuery
     ownerEmploymentId?: string;
     orgUnitId?: string;
     parentGoalId?: string;
+    previousGoalId?: string;
+    workflowInstanceId?: string;
+    lineManagerEmploymentId?: string;
     status?: 'draft' | 'agreed' | 'in_progress' | 'achieved' | 'partially_achieved' | 'missed' | 'cancelled';
 }
 
@@ -1744,8 +1729,6 @@ export const goals =
 {
     list: (query: GoalListQuery = {}) => request<PagedResult<Goal>>('GET', '/api/hrm/goals', { query }),
     get: (id: string) => request<Goal>('GET', `/api/hrm/goals/${id}`),
-    create: (body: GoalWrite) => request<Goal>('POST', '/api/hrm/goals', { body }),
-    update: (id: string, body: GoalWrite & { rowVersion: number }) => request<Goal>('PUT', `/api/hrm/goals/${id}`, { body }),
 };
 
 /** hrm.grades: Grade. Field rules (S1.06) may leave a field out or mask it as text. */
@@ -4031,26 +4014,15 @@ export interface ReviewCycle
     eligibilityRule: unknown;
     phases: unknown;
     reviewTypes: string[];
+    openedAt: string | null;
+    closedAt: string | null;
+    phaseReminders: unknown | null;
     status: 'draft' | 'goal_setting' | 'in_progress' | 'reviewing' | 'closed';
     createdAt: string;
     createdBy: string;
     updatedAt: string;
     updatedBy: string;
     rowVersion: number;
-}
-
-export interface ReviewCycleWrite
-{
-    companyId: string;
-    name: string;
-    cycleType: 'annual' | 'half_yearly' | 'quarterly' | 'continuous';
-    periodStart: string;
-    periodEnd: string;
-    formId: string;
-    eligibilityRule: unknown;
-    phases: unknown;
-    reviewTypes?: string[];
-    status: 'draft' | 'goal_setting' | 'in_progress' | 'reviewing' | 'closed';
 }
 
 export interface ReviewCycleListQuery
@@ -4067,8 +4039,6 @@ export const reviewCycles =
 {
     list: (query: ReviewCycleListQuery = {}) => request<PagedResult<ReviewCycle>>('GET', '/api/hrm/review-cycles', { query }),
     get: (id: string) => request<ReviewCycle>('GET', `/api/hrm/review-cycles/${id}`),
-    create: (body: ReviewCycleWrite) => request<ReviewCycle>('POST', '/api/hrm/review-cycles', { body }),
-    update: (id: string, body: ReviewCycleWrite & { rowVersion: number }) => request<ReviewCycle>('PUT', `/api/hrm/review-cycles/${id}`, { body }),
 };
 
 /** hrm.review_participants: ReviewParticipant. Field rules (S1.06) may leave a field out or mask it as text. */
@@ -4083,25 +4053,14 @@ export interface ReviewParticipant
     finalScore: number | null;
     signedOffAt: string | null;
     acknowledgedAt: string | null;
+    source: string | null;
+    reason: string | null;
     status: 'not_started' | 'goals_set' | 'self_review' | 'manager_review' | 'signed_off' | 'excluded';
     createdAt: string;
     createdBy: string;
     updatedAt: string;
     updatedBy: string;
     rowVersion: number;
-}
-
-export interface ReviewParticipantWrite
-{
-    companyId: string;
-    cycleId: string;
-    employmentId: string;
-    managerEmploymentId?: string | null;
-    finalRating?: string | null;
-    finalScore?: number | null;
-    signedOffAt?: string | null;
-    acknowledgedAt?: string | null;
-    status: 'not_started' | 'goals_set' | 'self_review' | 'manager_review' | 'signed_off' | 'excluded';
 }
 
 export interface ReviewParticipantListQuery
@@ -4119,8 +4078,6 @@ export const reviewParticipants =
 {
     list: (query: ReviewParticipantListQuery = {}) => request<PagedResult<ReviewParticipant>>('GET', '/api/hrm/review-participants', { query }),
     get: (id: string) => request<ReviewParticipant>('GET', `/api/hrm/review-participants/${id}`),
-    create: (body: ReviewParticipantWrite) => request<ReviewParticipant>('POST', '/api/hrm/review-participants', { body }),
-    update: (id: string, body: ReviewParticipantWrite & { rowVersion: number }) => request<ReviewParticipant>('PUT', `/api/hrm/review-participants/${id}`, { body }),
 };
 
 /** hrm.roster_lines: Shift or weekly off per employee per day. Field rules (S1.06) may leave a field out or mask it as text. */
