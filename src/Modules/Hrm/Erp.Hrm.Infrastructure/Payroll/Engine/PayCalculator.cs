@@ -138,7 +138,7 @@ internal sealed class PayCalculator(
         var resultIds = results.Values.Select(r => r.Id).ToList();
         if (resultIds.Count > 0)
         {
-            await ReleaseLinesAsync(resultIds, ct).ConfigureAwait(false);
+            await ReleaseLinesAsync(db, providers, resultIds, ct).ConfigureAwait(false);
             db.RemoveRange(await db.Set<PayResultLine>().Where(l => resultIds.Contains(l.ResultId)).ToListAsync(ct).ConfigureAwait(false));
             db.RemoveRange(await db.Set<PayTrace>().Where(t => resultIds.Contains(t.ResultId)).ToListAsync(ct).ConfigureAwait(false));
             await db.SaveChangesAsync(ct).ConfigureAwait(false);
@@ -417,15 +417,28 @@ internal sealed class PayCalculator(
     private async Task ExcludeIneligibleAsync(Guid runId, List<Guid> eligible, DateTimeOffset now, Guid user, CancellationToken ct)
     {
         var stale = await db.Set<PayRunEmployee>().Where(e => e.PayRunId == runId && e.Status != "excluded" && !eligible.Contains(e.EmploymentId)).ToListAsync(ct).ConfigureAwait(false);
-        if (stale.Count == 0)
+        await RemoveResultsAsync(db, providers, runId, stale, PayFlags.NotEligible, now, user, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Takes employees out of a run (S1.35b's employees no longer eligible; S1.38a's exclusion with a reason): their result, lines and trace are removed (the
+    /// change log keeps the result and the lines), every provider that stores line ids lets go of them first (<see cref="IPayResultLineRelease"/>), the one-time
+    /// inputs their result used are given back (pending again), and their row is excluded with the status copy <c>cancelled</c> (the exclusion constraint then
+    /// ignores it) and <paramref name="marker"/> as its only flag. Saved on the context's transaction.
+    /// </summary>
+    public static async Task RemoveResultsAsync(HrmDbContext db, IEnumerable<IPayInputProvider> providers, Guid runId, IReadOnlyList<PayRunEmployee> rows, string marker, DateTimeOffset now, Guid user, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        ArgumentNullException.ThrowIfNull(rows);
+        if (rows.Count == 0)
         {
             return;
         }
 
-        var ids = stale.Select(e => e.EmploymentId).ToList();
+        var ids = rows.Select(e => e.EmploymentId).ToList();
         var results = await db.Set<PayResult>().Where(r => r.PayRunId == runId && ids.Contains(r.EmploymentId)).ToListAsync(ct).ConfigureAwait(false);
         var resultIds = results.Select(r => r.Id).ToList();
-        await ReleaseLinesAsync(resultIds, ct).ConfigureAwait(false);
+        await ReleaseLinesAsync(db, providers, resultIds, ct).ConfigureAwait(false);
         db.RemoveRange(await db.Set<PayResultLine>().Where(l => resultIds.Contains(l.ResultId)).ToListAsync(ct).ConfigureAwait(false));
         db.RemoveRange(await db.Set<PayTrace>().Where(t => resultIds.Contains(t.ResultId)).ToListAsync(ct).ConfigureAwait(false));
         await db.SaveChangesAsync(ct).ConfigureAwait(false);
@@ -437,11 +450,11 @@ internal sealed class PayCalculator(
             EmploymentApplier.Bump(input, now, user);
         }
 
-        foreach (var row in stale)
+        foreach (var row in rows)
         {
             row.Status = "excluded";
             row.RunStatus = "cancelled";
-            row.ValidationFlags = ["not_eligible"];
+            row.ValidationFlags = [marker];
             EmploymentApplier.Bump(row, now, user);
         }
 
@@ -452,7 +465,7 @@ internal sealed class PayCalculator(
     /// Before result lines are removed, every provider that stores line ids on its own rows clears them (<see cref="IPayResultLineRelease"/>, S1.41's loan
     /// installments, R-182), saved first, so the foreign keys never refuse the removal and no row keeps a line that is gone.
     /// </summary>
-    private async Task ReleaseLinesAsync(List<Guid> resultIds, CancellationToken ct)
+    private static async Task ReleaseLinesAsync(HrmDbContext db, IEnumerable<IPayInputProvider> providers, List<Guid> resultIds, CancellationToken ct)
     {
         var releases = providers.OfType<IPayResultLineRelease>().ToList();
         if (releases.Count == 0 || resultIds.Count == 0)

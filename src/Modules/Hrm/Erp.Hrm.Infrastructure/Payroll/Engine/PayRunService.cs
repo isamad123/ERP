@@ -67,8 +67,11 @@ internal sealed class PayRunService(
 
     private static readonly string[] Calculable = PayCalculator.Calculable;
 
-    /// <summary>A recalculation may also follow a finished calculation, until the run moves on (validation and later are S1.38's; locked is never).</summary>
-    private static readonly string[] Recalculable = ["created", "inputs_imported", "calculated"];
+    /// <summary>
+    /// A recalculation may also follow a finished calculation or a validation (S1.38a: it clears the run's flags, so the run must pass validation again); never
+    /// once the run is in review (it is returned or withdrawn first), approved or locked.
+    /// </summary>
+    private static readonly string[] Recalculable = ["created", "inputs_imported", "calculated", "validated"];
 
     private DbContextScopeSource Source => new(db);
 
@@ -335,7 +338,19 @@ internal sealed class PayRunService(
         }
 
         var stage = recalculate is null ? "calculation_requested" : "recalculation_requested";
-        if (run.Status == "calculated")
+        var flagsCleared = 0;
+        if (run.Status is "calculated" or "validated")
+        {
+            // S1.38a Build item 1: a recalculation clears the run's validation; the flags are worked out again when the run is validated again.
+            foreach (var row in rows.Where(r => r.Status != "excluded" && r.ValidationFlags.Length > 0))
+            {
+                row.ValidationFlags = [];
+                EmploymentApplier.Bump(row, now, user);
+                flagsCleared++;
+            }
+        }
+
+        if (run.Status is "calculated" or "validated")
         {
             // A recalculated run is not calculated until every employee has a result again; its totals wait for that.
             run.Status = "created";
@@ -364,6 +379,7 @@ internal sealed class PayRunService(
             ["roundingMode"] = ctx.RoundingMode,
             ["currencyDecimals"] = ctx.CurrencyDecimals,
             ["engineVersion"] = PayEngine.Version,
+            ["flagsCleared"] = flagsCleared,
         });
         EmploymentApplier.Bump(run, now, user);
         await db.SaveChangesAsync(ct).ConfigureAwait(false);

@@ -29,6 +29,11 @@ public static class PayEngineServices
         services.AddSingleton(AdjustmentInputProvider.Names);
         services.TryAddScoped<IPayRunService, PayRunService>();
         services.TryAddScoped<IPayInputService, PayInputService>();
+
+        // S1.38a: validation and flags, variance, review and the approval of a run (the outcome handler wherever a decision is made).
+        services.TryAddScoped<Stages.PayVarianceReader>();
+        services.TryAddScoped<IPayRunStageService, Stages.PayRunStageService>();
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<Erp.Kernel.Contracts.Workflow.IWorkflowOutcomeHandler, Stages.PayRunApprovalHandler>());
         return services;
     }
 

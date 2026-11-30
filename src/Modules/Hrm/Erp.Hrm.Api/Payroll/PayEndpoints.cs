@@ -89,6 +89,20 @@ public static class PayEndpoints
             PersonEndpoints.Answer(await s.CancelAsync(id, ct).ConfigureAwait(false))), "record_action", Inputs, PayRunPermissions.InputsCancel);
         Tag(app.MapGet("/api/hrm/pay-input-names", async (IPayInputService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.InputNamesAsync(ct).ConfigureAwait(false))), "catalog", Components, PayPermissions.ComponentsRead);
+
+        // S1.38a: validation and flags (Build items 1 and 2), the variance report (item 3), review and the approval request (items 4 and 5).
+        Tag(app.MapPost("/api/hrm/pay-runs/{id:guid}/validate", async (Guid id, IPayRunStageService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.ValidateAsync(id, ct).ConfigureAwait(false))), "record_action", Runs, PayRunPermissions.Run);
+        Tag(app.MapGet("/api/hrm/pay-runs/{id:guid}/flags", async (Guid id, [FromQuery] string? flag, IPayRunStageService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.FlagsAsync(id, flag, ct).ConfigureAwait(false))), "record_action", Runs, PayRunPermissions.RunsRead);
+        Tag(app.MapPost("/api/hrm/pay-runs/{id:guid}/flags/resolve", async (Guid id, PayFlagResolveRequest body, IPayRunStageService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.ResolveAsync(id, body, ct).ConfigureAwait(false))), "record_action", Runs, PayRunPermissions.Run);
+        Tag(app.MapGet("/api/hrm/pay-runs/{id:guid}/variance", async (Guid id, [FromQuery] Guid? compareTo, [FromQuery] Guid? employmentId, [FromQuery] int? limit, IPayRunStageService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.VarianceAsync(id, compareTo, employmentId, limit, ct).ConfigureAwait(false))), "record_action", Runs, PayRunPermissions.ResultsRead);
+        Tag(app.MapPost("/api/hrm/pay-runs/{id:guid}/review", async (Guid id, PayRunReviewRequest? body, IPayRunStageService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.ReviewAsync(id, body ?? new PayRunReviewRequest(), ct).ConfigureAwait(false))), "record_action", Runs, PayRunPermissions.Run);
+        Tag(app.MapGet("/api/hrm/pay-runs/{id:guid}/review", async (Guid id, IPayRunStageService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.ReviewDocumentAsync(id, ct).ConfigureAwait(false))), "record_action", Runs, PayRunPermissions.RunsRead);
         return app;
     }
 

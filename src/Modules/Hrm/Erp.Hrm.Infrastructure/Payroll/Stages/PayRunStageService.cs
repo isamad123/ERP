@@ -1,0 +1,1027 @@
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Erp.BuildingBlocks.Application.Security;
+using Erp.BuildingBlocks.Domain.Time;
+using Erp.BuildingBlocks.Infrastructure.Persistence;
+using Erp.Hrm.Application.Generated;
+using Erp.Hrm.Application.Payroll;
+using Erp.Hrm.Application.People;
+using Erp.Hrm.Contracts.Generated;
+using Erp.Hrm.Contracts.Payroll;
+using Erp.Hrm.Domain.Generated;
+using Erp.Hrm.Infrastructure.Employments;
+using Erp.Hrm.Infrastructure.Generated;
+using Erp.Hrm.Infrastructure.Payroll.Engine;
+using Erp.Hrm.Infrastructure.People;
+using Erp.Kernel.Contracts.Audit;
+using Erp.Kernel.Contracts.Jobs;
+using Erp.Kernel.Contracts.Settings;
+using Erp.Kernel.Contracts.Workflow;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
+using Npgsql;
+
+namespace Erp.Hrm.Infrastructure.Payroll.Stages;
+
+/// <summary>
+/// The stages of a calculated payroll run before its lock (slice S1.38a Build items 1 to 5; FR-HRM-PAY-10 to -13, BR-10, FR-XM-32, GHR-06). Every stage move
+/// holds the run row (<c>for update</c>), checks the run's status again under it, appends {stage, by, at, facts} to the stage log (never an amount) and keeps
+/// the employees' copy of the run status in step. Flags are worked out from the saved results and the data the run was calculated from; nothing here
+/// changes a result except an exclusion, which removes the employee's result as S1.35b's exclusion of an employee no longer eligible does.
+/// </summary>
+internal sealed class PayRunStageService(
+    HrmDbContext db,
+    IClock clock,
+    ICurrentActor actor,
+    IPermissionChecker permissions,
+    IDataScopeFilter scope,
+    IFieldAccess fields,
+    ISettings settings,
+    IJobRequests jobs,
+    IAuditEvents audit,
+    ISensitiveAccessLog accessLog,
+    IWorkflowService workflow,
+    PaySnapshotBuilder builder,
+    PayVarianceReader variance,
+    IEnumerable<IPayInputProvider> providers) : IPayRunStageService
+{
+    public const string NotValidatable = "errors.hrm.pay.run.not_validatable";
+    public const string NotResolvable = "errors.hrm.pay.run.not_resolvable";
+    public const string NotReviewable = "errors.hrm.pay.run.not_reviewable";
+    public const string NotReviewed = "errors.hrm.pay.run.not_reviewed";
+    public const string BlockingNotAccepted = "errors.hrm.pay.flags.blocking_not_accepted";
+    public const string FlagNotRaised = "errors.hrm.pay.flags.not_raised";
+    public const string FlagUnknown = "errors.hrm.pay.flags.unknown";
+    public const string ActionUnknown = "errors.hrm.pay.flags.action_unknown";
+    public const string TooMany = "errors.hrm.pay.flags.too_many";
+    public const string ReasonLong = "errors.hrm.pay.flags.reason_long";
+    public const string AlreadyExcluded = "errors.hrm.pay.flags.already_excluded";
+    public const string NotExcluded = "errors.hrm.pay.flags.not_excluded";
+    public const string NotEligible = "errors.hrm.pay.flags.not_eligible";
+    public const string VarianceSalaryClass = "errors.hrm.pay.variance.salary_class";
+    public const string CompareToInvalid = "errors.hrm.pay.variance.compare_to";
+    public const string WithdrawReturnedFirst = "errors.hrm.pay.run.withdraw_returned_first";
+    public const string CommentLong = "errors.hrm.pay.run.comment_long";
+
+    /// <summary>The stage-log stages whose user prepared the run: they never approve it (FR-XM-32).</summary>
+    public static readonly string[] PreparingStages = ["created", "calculation_requested", "recalculation_requested", "validated", "validation_failed", "flags_resolved"];
+
+    /// <summary>How many of the largest changes the review document lists.</summary>
+    private const int ReviewTop = 10;
+
+    /// <summary>How many flagged employees the flags list shows (the counts cover all).</summary>
+    private const int FlagsShown = 2000;
+
+    private static readonly string[] Validatable = ["calculated", "validated"];
+    private static readonly string[] Excludable = ["created", "inputs_imported", "calculated", "validated"];
+
+    private DbContextScopeSource Source => new(db);
+
+    // ================================================================== validation (Build item 1)
+
+    public async Task<PeopleResult> ValidateAsync(Guid runId, CancellationToken cancellationToken)
+    {
+        var (probe, refusal) = await RunAsync(runId, PayRunPermissions.Run, cancellationToken).ConfigureAwait(false);
+        if (refusal is not null)
+        {
+            return refusal;
+        }
+
+        if (!Validatable.Contains(probe!.Status))
+        {
+            return PeopleResult.Conflict(NotValidatable, new Dictionary<string, object?> { ["status"] = probe.Status });
+        }
+
+        var user = actor.UserId;
+        var now = clock.UtcNow;
+        await using var tx = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        var run = await LockAsync(runId, cancellationToken).ConfigureAwait(false);
+        if (!Validatable.Contains(run.Status))
+        {
+            return PeopleResult.Conflict(NotValidatable, new Dictionary<string, object?> { ["status"] = run.Status });
+        }
+
+        var rows = await db.Set<PayRunEmployee>().Where(e => e.PayRunId == runId && e.Status != "excluded" && e.Status != "held").ToListAsync(cancellationToken).ConfigureAwait(false);
+        var computed = await FlagsOfAsync(run, rows, cancellationToken).ConfigureAwait(false);
+        var changed = 0;
+        foreach (var row in rows)
+        {
+            var merged = PayFlags.Merge(computed.GetValueOrDefault(row.EmploymentId) ?? [], row.ValidationFlags);
+            if (!merged.SequenceEqual(row.ValidationFlags, StringComparer.Ordinal))
+            {
+                row.ValidationFlags = merged;
+                EmploymentApplier.Bump(row, now, user);
+                changed++;
+            }
+        }
+
+        var counts = Counts(rows.Select(r => r.ValidationFlags));
+        var blocking = rows.Count(r => PayFlags.Open(r.ValidationFlags).Any(PayFlags.IsBlocking));
+        var passed = blocking == 0;
+        var stage = passed ? "validated" : "validation_failed";
+        var facts = new Dictionary<string, object?>
+        {
+            ["employees"] = rows.Count,
+            ["blocking"] = blocking,
+            ["warningsOpen"] = rows.Count(r => PayFlags.Open(r.ValidationFlags).Any(PayFlags.IsWarning)),
+            ["accepted"] = rows.Sum(r => PayFlags.AcceptedOf(r.ValidationFlags).Count),
+            ["flags"] = counts,
+        };
+        run.Status = passed ? "validated" : "calculated";
+        run.StageLog = PayCalculator.Stage(run.StageLog, stage, now, user, facts);
+        EmploymentApplier.Bump(run, now, user);
+        await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        await MirrorAsync(run, now, user, cancellationToken).ConfigureAwait(false);
+        if (passed)
+        {
+            await PublishAsync(run, PayRunEvents.Validated, now, user, new Dictionary<string, object?>
+            {
+                ["warnings"] = facts["warningsOpen"],
+                ["accepted"] = facts["accepted"],
+                ["validated_by"] = user,
+            }, cancellationToken).ConfigureAwait(false);
+        }
+
+        await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
+        return new PeopleResult(PeopleOutcome.Done, Body: new Dictionary<string, object?>
+        {
+            ["id"] = run.Id,
+            ["runNo"] = run.RunNo,
+            ["status"] = run.Status,
+            ["passed"] = passed,
+            ["employees"] = rows.Count,
+            ["changed"] = changed,
+            ["blocking"] = blocking,
+            ["warningsOpen"] = facts["warningsOpen"],
+            ["accepted"] = facts["accepted"],
+            ["flags"] = counts,
+            ["rowVersion"] = run.RowVersion,
+        });
+    }
+
+    /// <summary>
+    /// The validation flags of each employee (FR-HRM-PAY-11): from the saved results (negative net, BR-10), the employee's row (incomplete), the payout accounts
+    /// and person identifiers and statutory registrations in force on the employee's last day of the run, the run's one-time inputs and the other runs of the
+    /// period, the comparison run (variance, only with the company's threshold set) and the attendance results in the stored snapshot.
+    /// </summary>
+    private async Task<Dictionary<Guid, List<string>>> FlagsOfAsync(PayRun run, List<PayRunEmployee> rows, CancellationToken ct)
+    {
+        var flags = rows.ToDictionary(r => r.EmploymentId, _ => new List<string>());
+        var ids = rows.Select(r => r.EmploymentId).ToList();
+        var lastDay = rows.ToDictionary(r => r.EmploymentId, r => r.PeriodEnd);
+        var latest = rows.Count == 0 ? DateOnly.MinValue : rows.Max(r => r.PeriodEnd);
+        var earliest = rows.Count == 0 ? DateOnly.MinValue : rows.Min(r => r.PeriodEnd);
+
+        foreach (var row in rows.Where(r => r.Status == "error"))
+        {
+            flags[row.EmploymentId].Add(PayFlags.Incomplete);
+        }
+
+        var nets = await db.Set<PayResult>().AsNoTracking().Where(r => r.PayRunId == run.Id).Select(r => new { r.EmploymentId, r.Net }).ToListAsync(ct).ConfigureAwait(false);
+        foreach (var r in nets.Where(r => r.Net < 0m && flags.ContainsKey(r.EmploymentId)))
+        {
+            flags[r.EmploymentId].Add(PayFlags.NegativeNet);
+        }
+
+        // Payout accounts in force on the employee's last day in the run (S1.20d); a bank or wallet account shared by two employees is a duplicate (ruling Q4).
+        var accounts = await db.Set<EmployeeBankAccount>().AsNoTracking()
+            .Where(b => ids.Contains(b.EmploymentId) && b.ValidFrom <= latest && (b.ValidTo == null || b.ValidTo > earliest))
+            .Select(b => new { b.EmploymentId, b.PaymentMode, b.ValidFrom, b.ValidTo, b.AccountNumberHmac, b.IbanHmac }).ToListAsync(ct).ConfigureAwait(false);
+        var inForce = accounts.Where(b => b.ValidFrom <= lastDay[b.EmploymentId] && (b.ValidTo is null || b.ValidTo > lastDay[b.EmploymentId])).ToList();
+        foreach (var id in ids.Where(id => !inForce.Any(b => b.EmploymentId == id)))
+        {
+            flags[id].Add(PayFlags.MissingBank);
+        }
+
+        var duplicates = new HashSet<Guid>();
+        foreach (var shared in inForce.Where(b => b.PaymentMode is "bank_transfer" or "mobile_wallet")
+                     .SelectMany(b => new[] { b.AccountNumberHmac, b.IbanHmac }.Where(h => h is not null).Select(h => (Key: Convert.ToHexString(h!), b.EmploymentId)))
+                     .GroupBy(x => x.Key).Where(g => g.Select(x => x.EmploymentId).Distinct().Count() > 1))
+        {
+            duplicates.UnionWith(shared.Select(x => x.EmploymentId));
+        }
+
+        // The same employee and one-time component paid by another run of the period that is not cancelled (ruling Q4; one-time inputs only).
+        var oneTime = await db.Set<PayInput>().AsNoTracking().Where(i => i.ConsumedByRunId == run.Id && i.Status == "consumed")
+            .Select(i => new { i.EmploymentId, i.ComponentId }).Distinct().ToListAsync(ct).ConfigureAwait(false);
+        if (oneTime.Count > 0)
+        {
+            var employments = oneTime.Select(o => o.EmploymentId).Distinct().ToList();
+            var componentIds = oneTime.Select(o => o.ComponentId).Distinct().ToList();
+            var elsewhere = await (from l in db.Set<PayResultLine>().AsNoTracking()
+                                   join r in db.Set<PayResult>().AsNoTracking() on l.ResultId equals r.Id
+                                   join other in db.Set<PayRun>().AsNoTracking() on r.PayRunId equals other.Id
+                                   where other.Id != run.Id && other.PayPeriodId == run.PayPeriodId && other.Status != "cancelled"
+                                         && employments.Contains(r.EmploymentId) && componentIds.Contains(l.ComponentId) && l.Amount != 0m
+                                   select new { r.EmploymentId, l.ComponentId }).Distinct().ToListAsync(ct).ConfigureAwait(false);
+            duplicates.UnionWith(elsewhere.Where(e => oneTime.Any(o => o.EmploymentId == e.EmploymentId && o.ComponentId == e.ComponentId)).Select(e => e.EmploymentId));
+        }
+
+        foreach (var id in duplicates.Where(flags.ContainsKey))
+        {
+            flags[id].Add(PayFlags.Duplicate);
+        }
+
+        // A tax identifier: an identifier of a kind the company lists (no product list: a statutory question, R-245); not set means no check.
+        var kinds = await ListSettingAsync(HrmSettingKeys.HrmPayTaxIdKinds, run.CompanyId, ct).ConfigureAwait(false);
+        if (kinds.Count > 0)
+        {
+            var persons = await db.Set<Employment>().AsNoTracking().Where(e => ids.Contains(e.Id)).Select(e => new { e.Id, e.PersonId }).ToListAsync(ct).ConfigureAwait(false);
+            var personIds = persons.Select(p => p.PersonId).Distinct().ToList();
+            var holding = (await db.Set<PersonIdentifier>().AsNoTracking().Where(i => personIds.Contains(i.PersonId) && kinds.Contains(i.Kind)).Select(i => i.PersonId).Distinct()
+                .ToListAsync(ct).ConfigureAwait(false)).ToHashSet();
+            foreach (var p in persons.Where(p => !holding.Contains(p.PersonId)))
+            {
+                flags[p.Id].Add(PayFlags.MissingTaxId);
+            }
+        }
+
+        // A statutory registration in force that applies to the employee but has no number (S1.20d registrations; which schemes apply is the pack's, S1.37).
+        var registrations = await db.Set<EmploymentStatutoryRegistration>().AsNoTracking()
+            .Where(s => ids.Contains(s.EmploymentId) && s.IsApplicable && s.RegistrationNoHmac == null && s.ValidFrom <= latest && (s.ValidTo == null || s.ValidTo > earliest))
+            .Select(s => new { s.EmploymentId, s.ValidFrom, s.ValidTo }).ToListAsync(ct).ConfigureAwait(false);
+        foreach (var id in registrations.Where(s => s.ValidFrom <= lastDay[s.EmploymentId] && (s.ValidTo is null || s.ValidTo > lastDay[s.EmploymentId])).Select(s => s.EmploymentId).Distinct())
+        {
+            flags[id].Add(PayFlags.MissingStatutoryId);
+        }
+
+        // Net or any component changed against the comparison run by more than the company's threshold (ruling Q2: not set means no check).
+        var threshold = await DecimalSettingAsync(HrmSettingKeys.HrmPayVarianceThresholdPercent, run.CompanyId, ct).ConfigureAwait(false);
+        if (threshold > 0m && await variance.BaselineAsync(run, ct).ConfigureAwait(false) is { } baseline)
+        {
+            foreach (var e in await variance.CompareAsync(run.Id, baseline.Id, ids, ct).ConfigureAwait(false))
+            {
+                if (e.InCurrent && e.InPrevious && flags.TryGetValue(e.EmploymentId, out var raised)
+                    && (PayVarianceRules.Above(e.Net, e.PreviousNet, threshold) || e.Components.Any(c => PayVarianceRules.Above(c.Current, c.Previous, threshold))))
+                {
+                    raised.Add(PayFlags.VarianceAboveThreshold);
+                }
+            }
+        }
+
+        // No processed attendance day in the frozen attendance results of the employee's snapshot.
+        foreach (var row in rows.Where(r => r.Status == "calculated"))
+        {
+            if (PayVarianceRules.NoAttendance(PaySnapshotCodec.Read(PaySnapshotCodec.Unpack(row.Snapshot))))
+            {
+                flags[row.EmploymentId].Add(PayFlags.NoAttendance);
+            }
+        }
+
+        return flags;
+    }
+
+    // ================================================================== flags list and resolution (Build item 2)
+
+    public async Task<PeopleResult> FlagsAsync(Guid runId, string? flag, CancellationToken cancellationToken)
+    {
+        var (run, refusal) = await RunAsync(runId, PayRunPermissions.RunsRead, cancellationToken).ConfigureAwait(false);
+        if (refusal is not null)
+        {
+            return refusal;
+        }
+
+        if (flag is not null && !PayFlags.All.Contains(flag, StringComparer.Ordinal))
+        {
+            return PeopleResult.Fields(new Dictionary<string, string[]> { ["flag"] = [FlagUnknown] });
+        }
+
+        var query = await scope.ApplyAsync(db.Set<PayRunEmployee>().AsNoTracking().Where(e => e.PayRunId == runId && (e.ValidationFlags.Length > 0 || e.Status == "excluded")),
+            PayRunEmployeeAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false);
+        var rows = await query.Select(e => new { e.EmploymentId, e.Status, e.ValidationFlags }).ToListAsync(cancellationToken).ConfigureAwait(false);
+        var listed = rows.Where(r => flag is null || r.ValidationFlags.Contains(flag)).OrderBy(r => r.EmploymentId).ToList();
+        var shownIds = listed.Take(FlagsShown).Select(r => r.EmploymentId).ToList();
+        var numbers = await db.Set<Employment>().AsNoTracking().Where(e => shownIds.Contains(e.Id)).ToDictionaryAsync(e => e.Id, e => e.EmployeeNo, cancellationToken).ConfigureAwait(false);
+        return new PeopleResult(PeopleOutcome.Done, Body: new Dictionary<string, object?>
+        {
+            ["runId"] = run!.Id,
+            ["runNo"] = run.RunNo,
+            ["status"] = run.Status,
+            ["counts"] = Counts(rows.Where(r => r.Status != "excluded").Select(r => r.ValidationFlags)),
+            ["blocking"] = rows.Count(r => r.Status != "excluded" && PayFlags.Open(r.ValidationFlags).Any(PayFlags.IsBlocking)),
+            ["excluded"] = rows.Count(r => r.Status == "excluded"),
+            ["total"] = listed.Count,
+            ["items"] = listed.Take(FlagsShown).Select(r => new Dictionary<string, object?>
+            {
+                ["employmentId"] = r.EmploymentId,
+                ["employeeNo"] = numbers.GetValueOrDefault(r.EmploymentId),
+                ["status"] = r.Status,
+                ["flags"] = PayFlags.Raised(r.ValidationFlags),
+                ["open"] = PayFlags.Open(r.ValidationFlags),
+                ["accepted"] = PayFlags.AcceptedOf(r.ValidationFlags),
+                ["blocking"] = PayFlags.Open(r.ValidationFlags).Any(PayFlags.IsBlocking),
+                ["excludedAs"] = r.Status == "excluded" ? r.ValidationFlags.FirstOrDefault(f => f is PayFlags.Excluded or PayFlags.NotEligible) : null,
+            }).ToList(),
+        });
+    }
+
+    public async Task<PeopleResult> ResolveAsync(Guid runId, PayFlagResolveRequest request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var action = request.Action?.Trim();
+        if (action is null || !PayFlagActions.All.Contains(action, StringComparer.Ordinal))
+        {
+            return PeopleResult.Fields(new Dictionary<string, string[]> { ["action"] = [action is null ? PersonService.Required : ActionUnknown] });
+        }
+
+        var (probe, refusal) = await RunAsync(runId, action == PayFlagActions.Accept ? PayRunPermissions.FlagsAccept : PayRunPermissions.Run, cancellationToken).ConfigureAwait(false);
+        if (refusal is not null)
+        {
+            return refusal;
+        }
+
+        var listed = (request.EmploymentIds ?? []).Distinct().ToList();
+        var reason = request.Reason?.Trim();
+        var errors = new Dictionary<string, string[]>(StringComparer.Ordinal);
+        if (listed.Count == 0)
+        {
+            errors["employmentIds"] = [PersonService.Required];
+        }
+        else if (listed.Count > PayFlagResolveRequest.MaxEmployees)
+        {
+            errors["employmentIds"] = [TooMany];
+        }
+
+        if (action != PayFlagActions.Include && string.IsNullOrEmpty(reason))
+        {
+            errors["reason"] = [PersonService.Required];
+        }
+        else if (reason is { Length: > PayFlagResolveRequest.MaxReason })
+        {
+            errors["reason"] = [ReasonLong];
+        }
+
+        var flag = request.Flag?.Trim();
+        if (action == PayFlagActions.Accept)
+        {
+            if (flag is null)
+            {
+                errors["flag"] = [PersonService.Required];
+            }
+            else if (!PayFlags.All.Contains(flag, StringComparer.Ordinal))
+            {
+                errors["flag"] = [FlagUnknown];
+            }
+        }
+
+        if (errors.Count > 0)
+        {
+            return PeopleResult.Fields(errors);
+        }
+
+        if (action == PayFlagActions.Accept && PayFlags.IsBlocking(flag!))
+        {
+            return PeopleResult.Conflict(BlockingNotAccepted, new Dictionary<string, object?> { ["flag"] = flag });
+        }
+
+        var allowed = action == PayFlagActions.Accept ? Validatable : Excludable;
+        if (!allowed.Contains(probe!.Status))
+        {
+            return PeopleResult.Conflict(NotResolvable, new Dictionary<string, object?> { ["status"] = probe.Status });
+        }
+
+        if (await RunningAsync(probe, cancellationToken).ConfigureAwait(false))
+        {
+            return PeopleResult.Conflict(PayRunService.Calculating);
+        }
+
+        var user = actor.UserId;
+        var now = clock.UtcNow;
+        try
+        {
+            await using var tx = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+            var run = await LockAsync(runId, cancellationToken).ConfigureAwait(false);
+            if (!allowed.Contains(run.Status) || run.RowVersion != probe.RowVersion)
+            {
+                return PeopleResult.Conflict(run.RowVersion != probe.RowVersion ? PayRunService.Calculating : NotResolvable, new Dictionary<string, object?> { ["status"] = run.Status });
+            }
+
+            var query = await scope.ApplyAsync(db.Set<PayRunEmployee>().Where(e => e.PayRunId == runId && listed.Contains(e.EmploymentId)), PayRunEmployeeAccess.Scope, "read", Source, cancellationToken)
+                .ConfigureAwait(false);
+            var rows = await query.ToListAsync(cancellationToken).ConfigureAwait(false);
+            if (rows.Count != listed.Count)
+            {
+                return PeopleResult.Fields(new Dictionary<string, string[]> { ["employmentIds"] = [PayRunService.NotInRun] });
+            }
+
+            var outcome = action switch
+            {
+                PayFlagActions.Exclude => await ExcludeAsync(run, rows, reason!, now, user, cancellationToken).ConfigureAwait(false),
+                PayFlagActions.Include => await IncludeAsync(run, rows, now, user, cancellationToken).ConfigureAwait(false),
+                _ => await AcceptAsync(run, rows, flag!, reason!, now, user, tx.GetDbTransaction(), cancellationToken).ConfigureAwait(false),
+            };
+            if (outcome is not null)
+            {
+                return outcome;
+            }
+
+            run.StageLog = PayCalculator.Stage(run.StageLog, "flags_resolved", now, user, new Dictionary<string, object?>
+            {
+                ["action"] = action,
+                ["flag"] = flag,
+                ["employees"] = rows.Count,
+                ["reason"] = reason,
+            });
+            EmploymentApplier.Bump(run, now, user);
+            await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+            await MirrorAsync(run, now, user, cancellationToken).ConfigureAwait(false);
+            await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
+            return new PeopleResult(PeopleOutcome.Done, Body: new Dictionary<string, object?>
+            {
+                ["id"] = run.Id,
+                ["status"] = run.Status,
+                ["action"] = action,
+                ["flag"] = flag,
+                ["employees"] = rows.Count,
+                ["employeeCount"] = run.EmployeeCount,
+                ["rowVersion"] = run.RowVersion,
+            });
+        }
+        catch (DbUpdateException e) when (e.InnerException is PostgresException { SqlState: PostgresErrorCodes.ExclusionViolation })
+        {
+            db.ChangeTracker.Clear();
+            return PeopleResult.Conflict(PayRunService.EmployeeConflict);
+        }
+    }
+
+    /// <summary>
+    /// Takes the employees out of the run with the reason: their results are removed as for an employee no longer eligible (S1.35b) and the run's totals follow
+    /// the employees left; a validated run is calculated again (it must pass validation again). The reason is in the audit log.
+    /// </summary>
+    private async Task<PeopleResult?> ExcludeAsync(PayRun run, List<PayRunEmployee> rows, string reason, DateTimeOffset now, Guid user, CancellationToken ct)
+    {
+        if (rows.FirstOrDefault(r => r.Status is "excluded" or "held") is { } done)
+        {
+            return PeopleResult.Conflict(AlreadyExcluded, new Dictionary<string, object?> { ["employmentId"] = done.EmploymentId, ["status"] = done.Status });
+        }
+
+        await PayCalculator.RemoveResultsAsync(db, providers, run.Id, rows, PayFlags.Excluded, now, user, ct).ConfigureAwait(false);
+        await audit.RecordAsync("hrm.pay_run.employees_excluded", PayRunEvents.AggregateType, run.Id,
+            new { pay_run_id = run.Id, run_no = run.RunNo, employment_ids = rows.Select(r => r.EmploymentId).ToList(), reason }, db.Database.CurrentTransaction!.GetDbTransaction(), ct).ConfigureAwait(false);
+        if (run.Status is "calculated" or "validated")
+        {
+            await TotalsAsync(run, ct).ConfigureAwait(false);
+            run.Status = "calculated";
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Puts excluded employees back (review S1.35b finding 5: an employee excluded as not eligible who is eligible again): they must be eligible for the run now;
+    /// their row waits to be calculated, so a calculated or validated run returns to <c>created</c> (its totals and every employee's flags are cleared) and is
+    /// calculated again with them.
+    /// </summary>
+    private async Task<PeopleResult?> IncludeAsync(PayRun run, List<PayRunEmployee> rows, DateTimeOffset now, Guid user, CancellationToken ct)
+    {
+        if (rows.FirstOrDefault(r => r.Status != "excluded") is { } notOut)
+        {
+            return PeopleResult.Conflict(NotExcluded, new Dictionary<string, object?> { ["employmentId"] = notOut.EmploymentId, ["status"] = notOut.Status });
+        }
+
+        var eligible = (await builder.EligibleAsync(await builder.ContextAsync(run, ct).ConfigureAwait(false), ct).ConfigureAwait(false)).ToHashSet();
+        var outside = rows.Where(r => !eligible.Contains(r.EmploymentId)).Select(r => r.EmploymentId).ToList();
+        if (outside.Count > 0)
+        {
+            return PeopleResult.Conflict(NotEligible, new Dictionary<string, object?> { ["employmentIds"] = outside });
+        }
+
+        foreach (var row in rows)
+        {
+            row.Status = "included";
+            row.RunStatus = "created";
+            row.ValidationFlags = [];
+            EmploymentApplier.Bump(row, now, user);
+        }
+
+        if (run.Status is "calculated" or "validated")
+        {
+            run.Status = "created";
+            run.TotalGross = null;
+            run.TotalNet = null;
+            run.TotalEmployer = null;
+            run.EmployeeCount = null;
+            foreach (var other in await db.Set<PayRunEmployee>().Where(e => e.PayRunId == run.Id && e.Status != "excluded" && e.ValidationFlags.Length > 0).ToListAsync(ct).ConfigureAwait(false))
+            {
+                other.ValidationFlags = [];
+                EmploymentApplier.Bump(other, now, user);
+            }
+        }
+
+        await db.SaveChangesAsync(ct).ConfigureAwait(false);
+        return null;
+    }
+
+    /// <summary>
+    /// Accepts a warning of each listed employee with the reason (an override): each acceptance is a security event of kind <c>override</c> for the FR-XM-32
+    /// exception report, with the permission, the run, the employment, the flag and the reason.
+    /// </summary>
+    private async Task<PeopleResult?> AcceptAsync(PayRun run, List<PayRunEmployee> rows, string flag, string reason, DateTimeOffset now, Guid user, System.Data.Common.DbTransaction tx, CancellationToken ct)
+    {
+        if (rows.FirstOrDefault(r => !PayFlags.Open(r.ValidationFlags).Contains(flag, StringComparer.Ordinal)) is { } notRaised)
+        {
+            return PeopleResult.Conflict(FlagNotRaised, new Dictionary<string, object?> { ["employmentId"] = notRaised.EmploymentId, ["flag"] = flag });
+        }
+
+        foreach (var row in rows)
+        {
+            row.ValidationFlags = [.. row.ValidationFlags, PayFlags.AcceptedPrefix + flag];
+            EmploymentApplier.Bump(row, now, user);
+            await audit.RecordAsync("hrm.pay_run.flag_accepted", "hrm.pay_run_employee", row.Id, new
+            {
+                kind = "override",
+                permission = PayRunPermissions.FlagsAccept,
+                pay_run_id = run.Id,
+                run_no = run.RunNo,
+                employment_id = row.EmploymentId,
+                flag,
+                reason,
+            }, tx, ct).ConfigureAwait(false);
+        }
+
+        await db.SaveChangesAsync(ct).ConfigureAwait(false);
+        return null;
+    }
+
+    // ================================================================== variance report (Build item 3)
+
+    public async Task<PeopleResult> VarianceAsync(Guid runId, Guid? compareTo, Guid? employmentId, int? limit, CancellationToken cancellationToken)
+    {
+        var (found, refusal) = await RunAsync(runId, PayRunPermissions.ResultsRead, cancellationToken).ConfigureAwait(false);
+        if (refusal is not null)
+        {
+            return refusal;
+        }
+
+        var run = found!;
+
+        // Every amount of the report is salary-class data of the results (GHR-06): the report needs the class, as the trace does.
+        var plan = await fields.PlanAsync(PayResultAccess.Fields, PayResultAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false);
+        var probe = await db.Set<PayResult>().AsNoTracking().Where(r => r.PayRunId == run.Id).OrderBy(r => r.Id).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false)
+            ?? new PayResult { CompanyId = run.CompanyId, PayRunId = run.Id, EmploymentId = Guid.Empty };
+        if ((await plan.ResolveAsync([probe], Source, cancellationToken).ConfigureAwait(false))[0].Of("net") < FieldAccessLevel.ReadOnly)
+        {
+            return PeopleResult.Forbidden(VarianceSalaryClass);
+        }
+
+        PayRun? baseline;
+        if (compareTo is { } other)
+        {
+            baseline = await db.Set<PayRun>().AsNoTracking().FirstOrDefaultAsync(r => r.Id == other, cancellationToken).ConfigureAwait(false);
+            if (baseline is null || baseline.Id == run.Id || baseline.CompanyId != run.CompanyId || !PayVarianceReader.Final.Contains(baseline.Status)
+                || !await scope.AllowsAsync(baseline, PayRunAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
+            {
+                return PeopleResult.Fields(new Dictionary<string, string[]> { ["compareTo"] = [CompareToInvalid] });
+            }
+        }
+        else
+        {
+            baseline = await variance.BaselineAsync(run, cancellationToken).ConfigureAwait(false);
+        }
+
+        var take = Math.Clamp(limit ?? 200, 1, 1000);
+        var view = new Dictionary<string, object?>(StringComparer.Ordinal)
+        {
+            ["runId"] = run.Id,
+            ["runNo"] = run.RunNo,
+            ["status"] = run.Status,
+            ["currencyCode"] = run.CurrencyCode,
+            ["compareTo"] = baseline is null ? null : new Dictionary<string, object?> { ["id"] = baseline.Id, ["runNo"] = baseline.RunNo, ["payPeriodId"] = baseline.PayPeriodId, ["status"] = baseline.Status },
+        };
+        if (baseline is null)
+        {
+            view["employees"] = Array.Empty<object>();
+            view["total"] = 0;
+            return new PeopleResult(PeopleOutcome.Done, Body: view);
+        }
+
+        // The rows the caller may read (data scope of the results), then the largest changes of net pay first.
+        var visible = await scope.ApplyAsync(db.Set<PayResult>().AsNoTracking().Where(r => r.PayRunId == run.Id || r.PayRunId == baseline.Id), PayResultAccess.Scope, "read", Source, cancellationToken)
+            .ConfigureAwait(false);
+        var readable = await visible.Select(r => r.EmploymentId).Distinct().ToListAsync(cancellationToken).ConfigureAwait(false);
+        var all = (await variance.CompareAsync(run.Id, baseline.Id, readable, cancellationToken).ConfigureAwait(false))
+            .Where(e => employmentId is null || e.EmploymentId == employmentId).ToList();
+        var page = all.OrderByDescending(e => Math.Abs(e.NetDifference)).ThenBy(e => e.EmploymentId).Take(take).ToList();
+        var causes = await variance.CausesAsync(run.Id, baseline.Id, page, cancellationToken).ConfigureAwait(false);
+        var pageIds = page.Select(e => e.EmploymentId).ToList();
+        var numbers = await db.Set<Employment>().AsNoTracking().Where(e => pageIds.Contains(e.Id)).ToDictionaryAsync(e => e.Id, e => e.EmployeeNo, cancellationToken).ConfigureAwait(false);
+        var current = all.Sum(e => e.Net);
+        var previous = all.Sum(e => e.PreviousNet);
+        view["totals"] = new Dictionary<string, object?>
+        {
+            ["net"] = current,
+            ["previousNet"] = previous,
+            ["difference"] = current - previous,
+            ["percent"] = PayVarianceRules.Percent(current, previous),
+            ["gross"] = all.Sum(e => e.Gross),
+            ["previousGross"] = all.Sum(e => e.PreviousGross),
+        };
+        view["total"] = all.Count;
+        view["changed"] = all.Count(e => e.NetDifference != 0m || e.Components.Any(c => c.Current != c.Previous));
+        view["employees"] = page.Select(e => new Dictionary<string, object?>
+        {
+            ["employmentId"] = e.EmploymentId,
+            ["employeeNo"] = numbers.GetValueOrDefault(e.EmploymentId),
+            ["resultId"] = e.ResultId,
+            ["previousResultId"] = e.PreviousResultId,
+            ["trace"] = e.ResultId is { } id ? $"/api/hrm/pay-results/{id}/trace" : null,
+            ["previousTrace"] = e.PreviousResultId is { } before ? $"/api/hrm/pay-results/{before}/trace" : null,
+            ["gross"] = e.Gross,
+            ["previousGross"] = e.PreviousGross,
+            ["net"] = e.Net,
+            ["previousNet"] = e.PreviousNet,
+            ["difference"] = e.NetDifference,
+            ["percent"] = PayVarianceRules.Percent(e.Net, e.PreviousNet),
+            ["causes"] = causes[e.EmploymentId].Causes,
+            ["components"] = e.Components.Select(c => new Dictionary<string, object?>
+            {
+                ["componentId"] = c.ComponentId,
+                ["code"] = c.Code,
+                ["kind"] = c.Kind,
+                ["current"] = c.Current,
+                ["previous"] = c.Previous,
+                ["difference"] = c.Current - c.Previous,
+                ["percent"] = PayVarianceRules.Percent(c.Current, c.Previous),
+                ["cause"] = causes[e.EmploymentId].Components.GetValueOrDefault(c.ComponentId),
+            }).ToList(),
+        }).ToList();
+        if (page.Count > 0)
+        {
+            await accessLog.RecordAsync("hrm.pay_results", employmentId is null ? null : page[0].ResultId ?? page[0].PreviousResultId, ["gross", "net", "lines.amount"], "view", page.Count, cancellationToken)
+                .ConfigureAwait(false); // before the answer (FR-KRN-AUD-02)
+        }
+
+        return new PeopleResult(PeopleOutcome.Done, Body: view);
+    }
+
+    // ================================================================== review and the approval request (Build items 4 and 5)
+
+    public async Task<PeopleResult> ReviewAsync(Guid runId, PayRunReviewRequest request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var comment = request.Comment?.Trim();
+        if (comment is { Length: > PayFlagResolveRequest.MaxReason })
+        {
+            return PeopleResult.Fields(new Dictionary<string, string[]> { ["comment"] = [CommentLong] });
+        }
+
+        var (probe, refusal) = await RunAsync(runId, PayRunPermissions.Run, cancellationToken).ConfigureAwait(false);
+        if (refusal is not null)
+        {
+            return refusal;
+        }
+
+        if (probe!.Status != "validated")
+        {
+            return PeopleResult.Conflict(NotReviewable, new Dictionary<string, object?> { ["status"] = probe.Status });
+        }
+
+        var user = actor.UserId;
+        var now = clock.UtcNow;
+        try
+        {
+            await using var tx = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+            var run = await LockAsync(runId, cancellationToken).ConfigureAwait(false);
+            if (run.Status != "validated" || run.RowVersion != probe.RowVersion)
+            {
+                return PeopleResult.Conflict(NotReviewable, new Dictionary<string, object?> { ["status"] = run.Status });
+            }
+
+            var (document, dual, values) = await ReviewDocumentOfAsync(run, user, now, comment, cancellationToken).ConfigureAwait(false);
+            var preparers = Preparers(run.StageLog);
+            var hash = Convert.ToHexStringLower(SHA256.HashData(PaySnapshotCodec.Canonical(JsonSerializer.SerializeToElement(document, JsonSerializerOptions.Web))));
+            WorkflowStarted started;
+            var resubmitted = false;
+            if (run.WorkflowInstanceId is { } returned)
+            {
+                // A returned request goes back on its own route; it keeps its excluded people, so somebody who prepared the run since cannot be added (FR-XM-32).
+                var earlier = LastEntry(run.StageLog, "in_review")?["subjects"] as JsonArray;
+                var known = (earlier ?? []).Select(n => Guid.TryParse(n?.GetValue<string>(), out var g) ? g : Guid.Empty).ToHashSet();
+                if (preparers.Any(p => !known.Contains(p)))
+                {
+                    return PeopleResult.Conflict(WithdrawReturnedFirst, new Dictionary<string, object?> { ["instanceId"] = returned });
+                }
+
+                started = await workflow.ResubmitAsync(PayRunEvents.ApprovalDocumentType, run.Id, values, tx.GetDbTransaction(), cancellationToken).ConfigureAwait(false);
+                resubmitted = true;
+            }
+            else
+            {
+                started = await workflow.StartAsync(new WorkflowStartRequest(PayRunEvents.ApprovalDocumentType, run.Id, run.CompanyId, preparers, values), tx.GetDbTransaction(), cancellationToken)
+                    .ConfigureAwait(false);
+            }
+
+            run.Status = "in_review";
+            run.WorkflowInstanceId = started.InstanceId;
+            run.StageLog = PayCalculator.Stage(run.StageLog, "in_review", now, user, new Dictionary<string, object?>
+            {
+                ["instanceId"] = started.InstanceId,
+                ["resubmitted"] = resubmitted,
+                ["dualApproval"] = dual,
+                ["subjects"] = preparers,
+                ["documentHash"] = hash,
+                ["document"] = document,
+            });
+            EmploymentApplier.Bump(run, now, user);
+            await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+            await MirrorAsync(run, now, user, cancellationToken).ConfigureAwait(false);
+            await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
+            return new PeopleResult(PeopleOutcome.Pending, Body: new Dictionary<string, object?>
+            {
+                ["id"] = run.Id,
+                ["status"] = run.Status,
+                ["instanceId"] = started.InstanceId,
+                ["openTaskIds"] = started.OpenTaskIds,
+                ["dualApproval"] = dual,
+                ["documentHash"] = hash,
+                ["rowVersion"] = run.RowVersion,
+            });
+        }
+        catch (WorkflowException ex)
+        {
+            db.ChangeTracker.Clear();
+            return PeopleResult.Conflict(ex.ErrorKey, ex.Details.Count == 0 ? null : new Dictionary<string, object?> { ["details"] = ex.Details });
+        }
+    }
+
+    /// <summary>
+    /// The review document (Build item 4): totals, counts, flags, the comparison and its largest changes (employee numbers, percent and causes, never an
+    /// employee's amount: those stay salary-class data of the variance report), whether two approvers are needed, the fingerprint of the results and who
+    /// prepared the run; and the values the approval route may test.
+    /// </summary>
+    private async Task<(Dictionary<string, object?> Document, bool Dual, Dictionary<string, JsonElement> Values)> ReviewDocumentOfAsync(PayRun run, Guid user, DateTimeOffset now, string? comment, CancellationToken ct)
+    {
+        var group = await db.Set<PayGroup>().AsNoTracking().FirstAsync(g => g.Id == run.PayGroupId, ct).ConfigureAwait(false);
+        var period = await db.Set<PayPeriod>().AsNoTracking().FirstAsync(p => p.Id == run.PayPeriodId, ct).ConfigureAwait(false);
+        var rows = await db.Set<PayRunEmployee>().AsNoTracking().Where(e => e.PayRunId == run.Id).Select(e => new { e.Status, e.ValidationFlags }).ToListAsync(ct).ConfigureAwait(false);
+        var active = rows.Where(r => r.Status is not ("excluded" or "held")).ToList();
+        var baseline = await variance.BaselineAsync(run, ct).ConfigureAwait(false);
+        var totalNet = run.TotalNet ?? 0m;
+        decimal? previousNet = null;
+        decimal? percent = null;
+        var top = new List<Dictionary<string, object?>>();
+        if (baseline is not null)
+        {
+            var all = await variance.CompareAsync(run.Id, baseline.Id, null, ct).ConfigureAwait(false);
+            previousNet = all.Sum(e => e.PreviousNet);
+            percent = PayVarianceRules.Percent(totalNet, previousNet.Value);
+            var largest = all.Where(e => e.NetDifference != 0m).OrderByDescending(e => Math.Abs(e.NetDifference)).ThenBy(e => e.EmploymentId).Take(ReviewTop).ToList();
+            var causes = await variance.CausesAsync(run.Id, baseline.Id, largest, ct).ConfigureAwait(false);
+            var ids = largest.Select(e => e.EmploymentId).ToList();
+            var numbers = await db.Set<Employment>().AsNoTracking().Where(e => ids.Contains(e.Id)).ToDictionaryAsync(e => e.Id, e => e.EmployeeNo, ct).ConfigureAwait(false);
+            top.AddRange(largest.Select(e => new Dictionary<string, object?>
+            {
+                ["employmentId"] = e.EmploymentId,
+                ["employeeNo"] = numbers.GetValueOrDefault(e.EmploymentId),
+                ["netPercent"] = PayVarianceRules.Percent(e.Net, e.PreviousNet),
+                ["causes"] = causes[e.EmploymentId].Causes,
+            }));
+        }
+
+        var dualPercent = await DecimalSettingAsync(HrmSettingKeys.HrmPayDualApprovalVariancePercent, run.CompanyId, ct).ConfigureAwait(false);
+        var aboveThreshold = group.ApprovalThreshold is { } threshold && totalNet > threshold;
+        var dual = PayVarianceRules.DualRequired(totalNet, group.ApprovalThreshold, previousNet, dualPercent);
+        var warningsOpen = active.Count(r => PayFlags.Open(r.ValidationFlags).Any(PayFlags.IsWarning));
+        var accepted = active.Sum(r => PayFlags.AcceptedOf(r.ValidationFlags).Count);
+        var fingerprint = await FingerprintAsync(run.Id, ct).ConfigureAwait(false);
+        var document = new Dictionary<string, object?>
+        {
+            ["format"] = "pay-review-v1",
+            ["runId"] = run.Id,
+            ["runNo"] = run.RunNo,
+            ["companyId"] = run.CompanyId,
+            ["payGroupId"] = group.Id,
+            ["payGroupCode"] = group.Code,
+            ["payPeriodId"] = period.Id,
+            ["periodNo"] = period.PeriodNo,
+            ["periodStart"] = period.StartDate,
+            ["periodEnd"] = period.EndDate,
+            ["currencyCode"] = run.CurrencyCode,
+            ["totals"] = new Dictionary<string, object?> { ["gross"] = run.TotalGross, ["net"] = run.TotalNet, ["employer"] = run.TotalEmployer },
+            ["employees"] = new Dictionary<string, object?>
+            {
+                ["paid"] = run.EmployeeCount,
+                ["excluded"] = rows.Count(r => r.Status == "excluded"),
+                ["held"] = rows.Count(r => r.Status == "held"),
+            },
+            ["flags"] = Counts(active.Select(r => r.ValidationFlags)),
+            ["warningsOpen"] = warningsOpen,
+            ["accepted"] = accepted,
+            ["comparison"] = baseline is null ? null : new Dictionary<string, object?>
+            {
+                ["runId"] = baseline.Id,
+                ["runNo"] = baseline.RunNo,
+                ["totalNet"] = previousNet,
+                ["percent"] = percent,
+                ["largest"] = top,
+            },
+            ["aboveApprovalThreshold"] = aboveThreshold,
+            ["dualApproval"] = dual,
+            ["resultsFingerprint"] = fingerprint,
+            ["preparedBy"] = Preparers(run.StageLog),
+            ["reviewedBy"] = user,
+            ["reviewedAt"] = now.UtcDateTime.ToString("O", CultureInfo.InvariantCulture),
+            ["comment"] = comment,
+        };
+
+        var values = new Dictionary<string, JsonElement>(StringComparer.Ordinal)
+        {
+            ["company"] = Json(run.CompanyId.ToString()),
+            ["run_no"] = Json(run.RunNo),
+            ["pay_group"] = Json(group.Code),
+            ["period_no"] = Json(period.PeriodNo),
+            ["period_start"] = Json(period.StartDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)),
+            ["period_end"] = Json(period.EndDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)),
+            ["currency"] = Json(run.CurrencyCode),
+            ["employee_count"] = Json(run.EmployeeCount ?? 0),
+            ["total_net"] = Json(totalNet),
+            ["dual_approval"] = Json(dual),
+            ["warnings_open"] = Json(warningsOpen),
+            ["flags_accepted"] = Json(accepted),
+            ["excluded"] = Json(rows.Count(r => r.Status == "excluded")),
+            ["results_fingerprint"] = Json(fingerprint),
+        };
+        if (previousNet is { } before)
+        {
+            values["previous_total_net"] = Json(before);
+        }
+
+        if (percent is { } change)
+        {
+            values["variance_percent"] = Json(change);
+        }
+
+        return (document, dual, values);
+    }
+
+    public async Task<PeopleResult> ReviewDocumentAsync(Guid runId, CancellationToken cancellationToken)
+    {
+        var (run, refusal) = await RunAsync(runId, PayRunPermissions.RunsRead, cancellationToken).ConfigureAwait(false);
+        if (refusal is not null)
+        {
+            return refusal;
+        }
+
+        if (LastEntry(run!.StageLog, "in_review") is not { } entry)
+        {
+            return PeopleResult.Conflict(NotReviewed, new Dictionary<string, object?> { ["status"] = run.Status });
+        }
+
+        return new PeopleResult(PeopleOutcome.Done, Body: new Dictionary<string, object?>
+        {
+            ["runId"] = run.Id,
+            ["status"] = run.Status,
+            ["instanceId"] = run.WorkflowInstanceId,
+            ["reviewedAt"] = entry["at"]?.GetValue<string>(),
+            ["reviewedBy"] = entry["by"]?.GetValue<string>(),
+            ["dualApproval"] = entry["dualApproval"]?.GetValue<bool>(),
+            ["documentHash"] = entry["documentHash"]?.GetValue<string>(),
+            ["document"] = JsonSerializer.Deserialize<JsonElement>(entry["document"]?.ToJsonString() ?? "null"),
+        });
+    }
+
+    // ================================================================== shared
+
+    /// <summary>The run (permission, then the caller's data scope); a refusal otherwise.</summary>
+    private async Task<(PayRun? Run, PeopleResult? Refusal)> RunAsync(Guid runId, string permission, CancellationToken ct)
+    {
+        if (!await permissions.HasPermissionAsync(permission, ct).ConfigureAwait(false))
+        {
+            return (null, PeopleResult.Forbidden());
+        }
+
+        var run = await db.Set<PayRun>().AsNoTracking().FirstOrDefaultAsync(r => r.Id == runId, ct).ConfigureAwait(false);
+        if (run is null || !await scope.AllowsAsync(run, PayRunAccess.Scope, "read", Source, ct).ConfigureAwait(false))
+        {
+            return (null, PeopleResult.NotFound);
+        }
+
+        return run.Kind != "regular" ? (null, PeopleResult.Conflict(NotResolvable, new Dictionary<string, object?> { ["kind"] = run.Kind })) : (run, null);
+    }
+
+    /// <summary>The run row held for this transaction (every stage move holds it, as the calculation does).</summary>
+    private async Task<PayRun> LockAsync(Guid runId, CancellationToken ct)
+    {
+        await db.Database.ExecuteSqlInterpolatedAsync($"select 1 from hrm.pay_runs where id = {runId} for update", ct).ConfigureAwait(false);
+        return await db.Set<PayRun>().FirstAsync(r => r.Id == runId, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>Whether a lane of the run's last calculation request is still queued or running.</summary>
+    private async Task<bool> RunningAsync(PayRun run, CancellationToken ct) =>
+        PayCalculator.LastRequest(run.StageLog) is { } last
+        && (await jobs.StatesAsync(last.JobRunIds, ct).ConfigureAwait(false)).Any(j => j.Status is "queued" or "running");
+
+    /// <summary>The run's totals from its saved results (after an exclusion).</summary>
+    private async Task TotalsAsync(PayRun run, CancellationToken ct)
+    {
+        var totals = await db.Set<PayResult>().AsNoTracking().Where(r => r.PayRunId == run.Id)
+            .GroupBy(_ => 1).Select(g => new { Gross = g.Sum(r => r.Gross), Net = g.Sum(r => r.Net), Employer = g.Sum(r => r.EmployerCost), Count = g.Count() })
+            .FirstOrDefaultAsync(ct).ConfigureAwait(false);
+        run.TotalGross = totals?.Gross ?? 0m;
+        run.TotalNet = totals?.Net ?? 0m;
+        run.TotalEmployer = totals?.Employer ?? 0m;
+        run.EmployeeCount = totals?.Count ?? 0;
+    }
+
+    /// <summary>Keeps the employees' copy of the run's status in step (excluded rows keep <c>cancelled</c>, so the exclusion constraint ignores them).</summary>
+    public static Task MirrorAsync(HrmDbContext db, PayRun run, DateTimeOffset now, Guid user, CancellationToken ct) =>
+        db.Database.ExecuteSqlInterpolatedAsync(
+            $"update hrm.pay_run_employees set run_status = {run.Status}, updated_at = {now}, updated_by = {user}, row_version = row_version + 1 where pay_run_id = {run.Id} and status <> 'excluded' and run_status <> {run.Status}",
+            ct);
+
+    private Task MirrorAsync(PayRun run, DateTimeOffset now, Guid user, CancellationToken ct) => MirrorAsync(db, run, now, user, ct);
+
+    /// <summary>
+    /// A fingerprint of the run's results (SHA-256 of every result id with its row version, in id order): the review document and the approval check that no
+    /// result changed between review and approval (and S1.38b's lock, that none changed after approval).
+    /// </summary>
+    public static async Task<string> FingerprintAsync(HrmDbContext db, Guid runId, CancellationToken ct)
+    {
+        var rows = await db.Set<PayResult>().AsNoTracking().Where(r => r.PayRunId == runId).OrderBy(r => r.Id).Select(r => new { r.Id, r.RowVersion }).ToListAsync(ct).ConfigureAwait(false);
+        var text = string.Join('\n', rows.Select(r => r.Id.ToString("D") + ":" + r.RowVersion.ToString(CultureInfo.InvariantCulture)));
+        return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
+    }
+
+    private Task<string> FingerprintAsync(Guid runId, CancellationToken ct) => FingerprintAsync(db, runId, ct);
+
+    /// <summary>Everybody who created, calculated, validated or resolved flags of the run (they never approve it, FR-XM-32).</summary>
+    public static List<Guid> Preparers(JsonDocument log) =>
+        [.. PayCalculator.Entries(log).Where(e => PreparingStages.Contains(e["stage"]?.GetValue<string>()))
+            .Select(e => Guid.TryParse(e["by"]?.GetValue<string>(), out var g) ? g : Guid.Empty).Where(g => g != Guid.Empty).Distinct().Order()];
+
+    /// <summary>The last stage-log entry of a stage.</summary>
+    public static JsonObject? LastEntry(JsonDocument log, string stage) => PayCalculator.Entries(log).LastOrDefault(e => e["stage"]?.GetValue<string>() == stage);
+
+    /// <summary>Counts by flag: raised and accepted.</summary>
+    private static Dictionary<string, object?> Counts(IEnumerable<string[]> flagSets)
+    {
+        var sets = flagSets.ToList();
+        return PayFlags.All.ToDictionary(f => f, f => (object?)new Dictionary<string, int>
+        {
+            ["raised"] = sets.Count(s => s.Contains(f)),
+            ["accepted"] = sets.Count(s => s.Contains(PayFlags.AcceptedPrefix + f)),
+        });
+    }
+
+    /// <summary>Writes an event of the run to the outbox (snake_case fields, so the notification catalogue can name them; never an amount).</summary>
+    private async Task PublishAsync(PayRun run, string eventType, DateTimeOffset now, Guid user, Dictionary<string, object?> extra, CancellationToken ct)
+    {
+        await PublishAsync(db, run, eventType, now, user, extra, ct).ConfigureAwait(false);
+        await db.SaveChangesAsync(ct).ConfigureAwait(false);
+    }
+
+    /// <summary>Adds an event of the run to the outbox of the context (saved with the caller's next save).</summary>
+    public static async Task PublishAsync(HrmDbContext db, PayRun run, string eventType, DateTimeOffset now, Guid user, Dictionary<string, object?> extra, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        ArgumentNullException.ThrowIfNull(run);
+        var group = await db.Set<PayGroup>().AsNoTracking().Where(g => g.Id == run.PayGroupId).Select(g => g.Code).FirstAsync(ct).ConfigureAwait(false);
+        var periodNo = await db.Set<PayPeriod>().AsNoTracking().Where(p => p.Id == run.PayPeriodId).Select(p => p.PeriodNo).FirstAsync(ct).ConfigureAwait(false);
+        var payload = new Dictionary<string, object?>(StringComparer.Ordinal)
+        {
+            ["pay_run_id"] = run.Id,
+            ["run_no"] = run.RunNo,
+            ["company_id"] = run.CompanyId,
+            ["pay_group_id"] = run.PayGroupId,
+            ["pay_group_code"] = group,
+            ["pay_period_id"] = run.PayPeriodId,
+            ["period_no"] = periodNo,
+            ["employee_count"] = run.EmployeeCount,
+            ["link"] = "/pay/runs/" + run.Id.ToString("D"),
+        };
+        foreach (var (key, value) in extra)
+        {
+            payload[key] = value;
+        }
+
+        db.Add(new OutboxMessage
+        {
+            Id = Guid.CreateVersion7(now),
+            OccurredAt = now,
+            EventType = eventType,
+            AggregateType = PayRunEvents.AggregateType,
+            AggregateId = run.Id,
+            Payload = JsonSerializer.SerializeToDocument(payload),
+            Headers = JsonSerializer.SerializeToDocument(new { actor = user }, JsonSerializerOptions.Web),
+        });
+    }
+
+    private async Task<decimal> DecimalSettingAsync(string key, Guid companyId, CancellationToken ct)
+    {
+        var value = (await settings.GetAsync(key, new SettingContext(companyId, null), ct).ConfigureAwait(false)).Value;
+        return value.ValueKind == JsonValueKind.Number && value.TryGetDecimal(out var d) && d > 0m ? d : 0m;
+    }
+
+    private async Task<List<string>> ListSettingAsync(string key, Guid companyId, CancellationToken ct)
+    {
+        var value = (await settings.GetAsync(key, new SettingContext(companyId, null), ct).ConfigureAwait(false)).Value;
+        return value.ValueKind == JsonValueKind.Array
+            ? [.. value.EnumerateArray().Where(v => v.ValueKind == JsonValueKind.String).Select(v => v.GetString()!.Trim()).Where(v => v.Length > 0).Distinct(StringComparer.Ordinal)]
+            : [];
+    }
+
+    private static JsonElement Json<T>(T value) => JsonSerializer.SerializeToElement(value);
+}

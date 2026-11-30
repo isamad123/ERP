@@ -1,0 +1,274 @@
+using Erp.Hrm.Contracts.Payroll;
+
+namespace Erp.Hrm.Application.Payroll;
+
+/// <summary>
+/// The validation flags of a run's employees (slice S1.38a Build items 1 and 2; FR-HRM-PAY-11, BR-10), kept in <c>hrm.pay_run_employees.validation_flags</c>.
+/// A blocking flag stops validation until the data is fixed and the employee recalculated, or the employee is excluded (or held, S1.39); a warning never
+/// stops it and may be accepted with a reason (an override, <see cref="PayRunPermissions.FlagsAccept"/>), which is stored next to it as
+/// <c>accepted:&lt;flag&gt;</c>. <see cref="NotEligible"/> (S1.35b) and <see cref="Excluded"/> mark an excluded employee and are not validation flags.
+/// </summary>
+public static class PayFlags
+{
+    public const string NegativeNet = "negative_net";
+    public const string MissingBank = "missing_bank";
+    public const string MissingTaxId = "missing_tax_id";
+    public const string MissingStatutoryId = "missing_statutory_id";
+    public const string VarianceAboveThreshold = "variance_above_threshold";
+    public const string Duplicate = "duplicate";
+    public const string NoAttendance = "no_attendance";
+    public const string Incomplete = "incomplete";
+
+    /// <summary>An employee the run excluded because they left its eligibility after a calculation (S1.35b).</summary>
+    public const string NotEligible = "not_eligible";
+
+    /// <summary>An employee a person excluded from the run with a reason (S1.38a Build item 2).</summary>
+    public const string Excluded = "excluded";
+
+    /// <summary>The prefix of an accepted warning: <c>accepted:variance_above_threshold</c>.</summary>
+    public const string AcceptedPrefix = "accepted:";
+
+    /// <summary>Blocking flags, in display order: never accepted (BR-10 for a negative net).</summary>
+    public static IReadOnlyList<string> Blocking { get; } = [NegativeNet, Incomplete, MissingBank, Duplicate];
+
+    /// <summary>Warnings, in display order: each may be accepted with a reason.</summary>
+    public static IReadOnlyList<string> Warnings { get; } = [VarianceAboveThreshold, NoAttendance, MissingTaxId, MissingStatutoryId];
+
+    /// <summary>Every validation flag, blocking first.</summary>
+    public static IReadOnlyList<string> All { get; } = [.. Blocking, .. Warnings];
+
+    public static bool IsBlocking(string flag) => Blocking.Contains(flag, StringComparer.Ordinal);
+
+    public static bool IsWarning(string flag) => Warnings.Contains(flag, StringComparer.Ordinal);
+
+    /// <summary>The validation flags an employee carries (accepted or not), in display order.</summary>
+    public static IReadOnlyList<string> Raised(IEnumerable<string> stored) =>
+        [.. All.Where(f => (stored ?? []).Contains(f, StringComparer.Ordinal))];
+
+    /// <summary>The flags not accepted: blocking ones always, warnings without their <c>accepted:</c> marker.</summary>
+    public static IReadOnlyList<string> Open(IEnumerable<string> stored)
+    {
+        var list = (stored ?? []).ToList();
+        return [.. Raised(list).Where(f => IsBlocking(f) || !list.Contains(AcceptedPrefix + f, StringComparer.Ordinal))];
+    }
+
+    /// <summary>The warnings accepted.</summary>
+    public static IReadOnlyList<string> AcceptedOf(IEnumerable<string> stored)
+    {
+        var list = (stored ?? []).ToList();
+        return [.. Warnings.Where(f => list.Contains(f, StringComparer.Ordinal) && list.Contains(AcceptedPrefix + f, StringComparer.Ordinal))];
+    }
+
+    /// <summary>
+    /// The stored value after a validation found <paramref name="computed"/>: the flags found, in display order, and the acceptance of each warning that is still
+    /// raised (an acceptance of a flag that is no longer raised falls away, so a warning raised again later must be accepted again).
+    /// </summary>
+    public static string[] Merge(IEnumerable<string> computed, IEnumerable<string> stored)
+    {
+        var found = Raised(computed);
+        var before = (stored ?? []).ToList();
+        var kept = found.Where(f => IsWarning(f) && before.Contains(AcceptedPrefix + f, StringComparer.Ordinal)).Select(f => AcceptedPrefix + f);
+        return [.. found, .. kept];
+    }
+}
+
+/// <summary>Why an employee's pay differs from the comparison run (slice S1.38a Build item 3, FR-HRM-PAY-12): codes the screens translate.</summary>
+public static class VarianceCauses
+{
+    public const string Joiner = "joiner";
+    public const string Leaver = "leaver";
+    public const string NotInRun = "not_in_run";
+    public const string Revision = "revision";
+    public const string Inputs = "inputs";
+    public const string Attendance = "attendance";
+    public const string Tax = "tax";
+
+    public static IReadOnlyList<string> All { get; } = [Joiner, Leaver, NotInRun, Revision, Inputs, Attendance, Tax];
+}
+
+/// <summary>
+/// The pure rules of comparing a run with an earlier one and of its approval (slice S1.38a Build items 1, 3 and 5; FR-HRM-PAY-11, -12, -13). Thresholds are
+/// the customer's settings (no product default: zero or empty means not set, ruling Q2); nothing here holds a business number.
+/// </summary>
+public static class PayVarianceRules
+{
+    /// <summary>The change in percent of the earlier amount (two decimals); zero for no change; null when the earlier amount is zero and the current is not.</summary>
+    public static decimal? Percent(decimal current, decimal previous)
+    {
+        var difference = current - previous;
+        if (difference == 0m)
+        {
+            return 0m;
+        }
+
+        return previous == 0m ? null : Math.Round(difference * 100m / Math.Abs(previous), 2, MidpointRounding.AwayFromZero);
+    }
+
+    /// <summary>
+    /// Whether a change is above the threshold: never when the threshold is not set (zero or below) or nothing changed; always when the earlier amount was
+    /// zero and the current is not; else when the change, in percent of the earlier amount, is more than the threshold (exact, not rounded).
+    /// </summary>
+    public static bool Above(decimal current, decimal previous, decimal threshold)
+    {
+        var difference = current - previous;
+        if (threshold <= 0m || difference == 0m)
+        {
+            return false;
+        }
+
+        return previous == 0m || Math.Abs(difference) * 100m > threshold * Math.Abs(previous);
+    }
+
+    /// <summary>
+    /// Whether a run needs a second approver (FR-HRM-PAY-13, ruling Q2): its total net is above the pay group's approval threshold, or (when the run has a
+    /// comparison run and the variance setting is set) its total net changed by more than the setting's percent.
+    /// </summary>
+    public static bool DualRequired(decimal totalNet, decimal? approvalThreshold, decimal? previousTotalNet, decimal dualVariancePercent) =>
+        (approvalThreshold is { } threshold && totalNet > threshold)
+        || (previousTotalNet is { } previous && Above(totalNet, previous, dualVariancePercent));
+
+    /// <summary>
+    /// The causes of an employee's change, from the snapshots of both runs (null when the employee is not in that run): joiner (not in the earlier run, or joined
+    /// in this period), leaver (separates by the end of this period), not in this run, a compensation revision, other inputs (one-time inputs, adjustments,
+    /// overtime, lateness, loans), attendance and leave, and tax (a statutory component changed; given by the caller from the lines).
+    /// </summary>
+    public static IReadOnlyList<string> Causes(PaySnapshot? previous, PaySnapshot? current, bool statutoryChanged)
+    {
+        var causes = new List<string>();
+        if (current is null)
+        {
+            return previous is null ? [] : [VarianceCauses.NotInRun];
+        }
+
+        if (previous is null || current.Employment.JoiningDate >= current.Run.PeriodStart)
+        {
+            causes.Add(VarianceCauses.Joiner);
+        }
+
+        if (current.Employment.SeparationDate is { } left && left <= current.Run.PeriodEnd)
+        {
+            causes.Add(VarianceCauses.Leaver);
+        }
+
+        if (previous is not null)
+        {
+            if (!Compensation(previous).SequenceEqual(Compensation(current)))
+            {
+                causes.Add(VarianceCauses.Revision);
+            }
+
+            if (!SameTotals(Inputs(previous, attendance: false), Inputs(current, attendance: false)))
+            {
+                causes.Add(VarianceCauses.Inputs);
+            }
+
+            if (!SameTotals(Inputs(previous, attendance: true), Inputs(current, attendance: true)))
+            {
+                causes.Add(VarianceCauses.Attendance);
+            }
+        }
+
+        if (statutoryChanged)
+        {
+            causes.Add(VarianceCauses.Tax);
+        }
+
+        return causes;
+    }
+
+    /// <summary>
+    /// The cause of one component's change: tax for a statutory component; inputs when an input names the component and its totals changed; a revision when the
+    /// component's compensation lines changed; else the employee's joiner or leaver cause, else attendance when attendance changed; null when nothing explains it.
+    /// </summary>
+    public static string? ComponentCause(Guid componentId, bool statutory, PaySnapshot? previous, PaySnapshot? current, IReadOnlyList<string> employeeCauses)
+    {
+        ArgumentNullException.ThrowIfNull(employeeCauses);
+        if (statutory)
+        {
+            return VarianceCauses.Tax;
+        }
+
+        if (previous is not null && current is not null)
+        {
+            var before = Inputs(previous, attendance: false).Where(k => k.Key.Component == componentId).ToDictionary(k => k.Key, k => k.Value);
+            var after = Inputs(current, attendance: false).Where(k => k.Key.Component == componentId).ToDictionary(k => k.Key, k => k.Value);
+            if ((before.Count > 0 || after.Count > 0) && !SameTotals(before, after))
+            {
+                return VarianceCauses.Inputs;
+            }
+
+            if (!Compensation(previous).Where(l => l.Component == componentId).SequenceEqual(Compensation(current).Where(l => l.Component == componentId)))
+            {
+                return VarianceCauses.Revision;
+            }
+        }
+
+        foreach (var cause in new[] { VarianceCauses.Joiner, VarianceCauses.Leaver, VarianceCauses.NotInRun, VarianceCauses.Attendance })
+        {
+            if (employeeCauses.Contains(cause, StringComparer.Ordinal))
+            {
+                return cause;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>Whether the snapshot's attendance totals show no processed day (FR-HRM-PAY-11 "employees without attendance data").</summary>
+    public static bool NoAttendance(PaySnapshot snapshot)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+        return !snapshot.Inputs.Any(i => i.Provider == AttendanceProvider && i.Source == AttendanceDays);
+    }
+
+    /// <summary>The provider and source of the attendance results in a snapshot (S1.35a's attendance and leave provider).</summary>
+    public const string AttendanceProvider = "attendance";
+
+    public const string AttendanceDays = "hrm.attendance_days";
+
+    /// <summary>The compensation lines of every row in force, in a fixed order (component, row start, amount, percent, units).</summary>
+    private static List<(Guid Component, DateOnly From, decimal? Amount, decimal? Percent, decimal? Units)> Compensation(PaySnapshot s) =>
+        [.. s.Compensation.SelectMany(c => c.Lines.Select(l => (l.ComponentId, c.ValidFrom, l.Amount, l.Percent, l.Units)))
+            .OrderBy(l => l.ComponentId).ThenBy(l => l.ValidFrom).ThenBy(l => l.Amount).ThenBy(l => l.Percent).ThenBy(l => l.Units)];
+
+    /// <summary>The input totals by provider, name and component: the attendance provider's alone, or every other provider's.</summary>
+    private static Dictionary<(string Provider, string? Name, Guid? Component), (decimal Amount, decimal Units, decimal Value)> Inputs(PaySnapshot s, bool attendance) =>
+        s.Inputs.Where(i => (i.Provider == AttendanceProvider) == attendance)
+            .GroupBy(i => (i.Provider, i.Name, i.ComponentId))
+            .ToDictionary(g => g.Key, g => (g.Sum(i => i.Amount ?? 0m), g.Sum(i => i.Units ?? 0m), g.Sum(i => i.Value ?? 0m)));
+
+    private static bool SameTotals<TKey>(Dictionary<TKey, (decimal Amount, decimal Units, decimal Value)> a, Dictionary<TKey, (decimal Amount, decimal Units, decimal Value)> b)
+        where TKey : notnull =>
+        a.Count == b.Count && a.All(kv => b.TryGetValue(kv.Key, out var other) && other == kv.Value);
+}
+
+/// <summary>The pure rule of who may complete a payroll run's approval (slice S1.38a Build item 5; FR-HRM-PAY-13, FR-XM-32).</summary>
+public static class PayApprovalRules
+{
+    /// <summary>
+    /// Whether the approvals were given by at least two different people: two approvals whose deciders and the people they acted for (a delegate's delegator)
+    /// share nobody. One person approving two steps, or a delegate approving for someone who already approved, is one person.
+    /// </summary>
+    public static bool TwoDistinct(IReadOnlyList<(Guid By, Guid? For)> approvals)
+    {
+        ArgumentNullException.ThrowIfNull(approvals);
+        for (var i = 0; i < approvals.Count; i++)
+        {
+            for (var j = i + 1; j < approvals.Count; j++)
+            {
+                var first = new HashSet<Guid> { approvals[i].By };
+                if (approvals[i].For is { } a)
+                {
+                    first.Add(a);
+                }
+
+                if (!first.Contains(approvals[j].By) && (approvals[j].For is not { } b || !first.Contains(b)))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+}
