@@ -50,7 +50,7 @@ public sealed class HrmProbe(IsolationFixture fx, WebApplication app)
         Guid OneTime, Guid PayRun, Guid PayRunPeriod, Guid FreePeriod, Guid PayInput,
         Guid Category, string ClaimCurrency, Guid Claim, long ClaimVersion, Guid WaitingClaim, Guid WaitingLine,
         Guid LoanType, long LoanTypeVersion, Guid LoanPolicy, Guid LoanDeduction, Guid LoanEmployment, Guid LoanApproved, Guid LoanActive,
-        Guid Course, Guid Session, long SessionVersion, Guid Enrolment, Guid LearningRecord, Guid PlannedSession);
+        Guid Course, Guid Session, long SessionVersion, Guid Enrolment, Guid LearningRecord, Guid PlannedSession, Guid HeldSession, Guid HeldEnrolment);
 
     /// <summary>Where the probe hires (slice S1.20b): an org unit of a company and that company's branch.</summary>
     private sealed record Hire(Guid Company, Guid OrgUnit, Guid Branch);
@@ -63,7 +63,7 @@ public sealed class HrmProbe(IsolationFixture fx, WebApplication app)
         var tokenB = fx.Tenancy.Token(fx.CodeB);
         var a = await MaterialAsync(fx.HostA, tokenA, ct);
         await MaterialAsync(fx.HostB, tokenB, ct); // B's own records, so B's calls have real rows of their own to hit
-        var markers = new[] { a.Person, a.Into, a.Identifier, a.Contact, a.Address, a.Relation, a.Qualification, a.Case, a.Employment, a.Unlinked, a.Former, a.Contract, a.To.Company, a.BankAccount, a.Registration, a.Position, a.Policy, a.DraftPolicy, a.Draft, a.PayGroup, a.Period, a.Punching, a.Location, a.Shift, a.Roster, a.PushDevice, a.PullDevice, a.Map, a.RemovalMap, a.Unmapped, a.LeaveType, a.LeaveEntry, a.LeaveDraft, a.LeaveApproved, a.YearEndRun, a.ToLeaveType, a.Mover, a.Component, a.Structure, a.Overtime, a.Penalty, a.LockedPeriod, a.LockRun, a.Adjustment, a.LockedEmployment, a.OneTime, a.PayRun, a.PayInput, a.LoanType, a.LoanEmployment, a.LoanApproved, a.LoanActive, a.Category, a.Claim, a.WaitingClaim, a.WaitingLine, a.Course, a.Session, a.Enrolment, a.LearningRecord, a.PlannedSession }.Select(g => g.ToString()).ToList(); // person numbers repeat across customers, so ids only
+        var markers = new[] { a.Person, a.Into, a.Identifier, a.Contact, a.Address, a.Relation, a.Qualification, a.Case, a.Employment, a.Unlinked, a.Former, a.Contract, a.To.Company, a.BankAccount, a.Registration, a.Position, a.Policy, a.DraftPolicy, a.Draft, a.PayGroup, a.Period, a.Punching, a.Location, a.Shift, a.Roster, a.PushDevice, a.PullDevice, a.Map, a.RemovalMap, a.Unmapped, a.LeaveType, a.LeaveEntry, a.LeaveDraft, a.LeaveApproved, a.YearEndRun, a.ToLeaveType, a.Mover, a.Component, a.Structure, a.Overtime, a.Penalty, a.LockedPeriod, a.LockRun, a.Adjustment, a.LockedEmployment, a.OneTime, a.PayRun, a.PayInput, a.LoanType, a.LoanEmployment, a.LoanApproved, a.LoanActive, a.Category, a.Claim, a.WaitingClaim, a.WaitingLine, a.Course, a.Session, a.Enrolment, a.LearningRecord, a.PlannedSession, a.HeldSession, a.HeldEnrolment }.Select(g => g.ToString()).ToList(); // person numbers repeat across customers, so ids only
         var method = new HttpMethod(endpoint.Method);
         var (path, body) = Target(endpoint, a);
         if (endpoint.Pattern == "/api/hrm/pay-runs/{id:guid}/cancel-calculation")
@@ -401,12 +401,12 @@ public sealed class HrmProbe(IsolationFixture fx, WebApplication app)
             "GET /api/hrm/learning/sessions" => ("/api/hrm/learning/sessions", null),
             "GET /api/hrm/learning/sessions/{id:guid}" => ($"/api/hrm/learning/sessions/{m.Session}", null),
             "POST /api/hrm/learning/sessions" => ("/api/hrm/learning/sessions", Json(new { courseId = m.Course, startAt = DateTimeOffset.UtcNow.AddDays(20), endAt = DateTimeOffset.UtcNow.AddDays(20).AddHours(4), capacity = 5 })),
-            "PUT /api/hrm/learning/sessions/{id:guid}" => ($"/api/hrm/learning/sessions/{m.Session}", Json(new { startAt = DateTimeOffset.UtcNow.AddDays(21), endAt = DateTimeOffset.UtcNow.AddDays(21).AddHours(4), capacity = 6, rowVersion = m.SessionVersion })),
+            "PUT /api/hrm/learning/sessions/{id:guid}" => ($"/api/hrm/learning/sessions/{m.Session}", Json(new { startAt = DateTimeOffset.UtcNow.AddDays(21), endAt = DateTimeOffset.UtcNow.AddDays(21).AddHours(4), capacity = 6 })),
             "POST /api/hrm/learning/sessions/{id:guid}/open" => ($"/api/hrm/learning/sessions/{m.PlannedSession}/open", null),
             "POST /api/hrm/learning/sessions/{id:guid}/cancel" => ($"/api/hrm/learning/sessions/{m.PlannedSession}/cancel", Json(new { reason = "probe" })),
-            "POST /api/hrm/learning/sessions/{id:guid}/results" => ($"/api/hrm/learning/sessions/{m.Session}/results", Json(new { results = new[] { new { enrolmentId = m.Enrolment, outcome = "passed" } } })),
+            "POST /api/hrm/learning/sessions/{id:guid}/results" => ($"/api/hrm/learning/sessions/{m.HeldSession}/results", Json(new { results = new[] { new { enrolmentId = m.HeldEnrolment, outcome = "passed" } } })),
             "GET /api/hrm/learning/sessions/{id:guid}/enrolment-check" => ($"/api/hrm/learning/sessions/{m.Session}/enrolment-check?employmentId={m.LockedEmployment}", null),
-            "POST /api/hrm/learning/enrolments" => ("/api/hrm/learning/enrolments", Json(new { sessionId = m.Session, employmentId = m.LockedEmployment })),
+            "POST /api/hrm/learning/enrolments" => ("/api/hrm/learning/enrolments", Json(new { sessionId = m.Session, employmentId = m.Employment })),
             "POST /api/hrm/learning/enrolments/{id:guid}/withdraw" => ($"/api/hrm/learning/enrolments/{m.Enrolment}/withdraw", null),
             "GET /api/hrm/learning/my" => ($"/api/hrm/learning/my?employmentId={m.LockedEmployment}", null),
             "GET /api/hrm/learning/team" => ("/api/hrm/learning/team", null),
@@ -994,6 +994,25 @@ public sealed class HrmProbe(IsolationFixture fx, WebApplication app)
             await seat.ExecuteNonQueryAsync(ct);
         }
 
+        var heldSession = Guid.CreateVersion7();
+        var heldEnrolment = Guid.CreateVersion7();
+        await using (var c = await fx.OpenAdminAsync(code, ct))
+        {
+            await using var held = new NpgsqlCommand("insert into hrm.course_sessions (id, company_id, course_id, start_at, end_at, status, created_at, created_by, updated_at, updated_by, row_version) values ($1, $2, $3, now() - interval '3 hours', now() - interval '1 hour', 'open', now(), $4, now(), $4, 1)", c);
+            held.Parameters.Add(new NpgsqlParameter { Value = heldSession });
+            held.Parameters.Add(new NpgsqlParameter { Value = org.Company });
+            held.Parameters.Add(new NpgsqlParameter { Value = course });
+            held.Parameters.Add(new NpgsqlParameter { Value = freeUser });
+            await held.ExecuteNonQueryAsync(ct);
+            await using var seat = new NpgsqlCommand("insert into hrm.session_enrollments (id, company_id, session_id, employment_id, status, over_budget, created_at, created_by, updated_at, updated_by, row_version) values ($1, $2, $3, $4, 'enrolled', false, now(), $5, now(), $5, 1)", c);
+            seat.Parameters.Add(new NpgsqlParameter { Value = heldEnrolment });
+            seat.Parameters.Add(new NpgsqlParameter { Value = org.Company });
+            seat.Parameters.Add(new NpgsqlParameter { Value = heldSession });
+            seat.Parameters.Add(new NpgsqlParameter { Value = lockedEmployment });
+            seat.Parameters.Add(new NpgsqlParameter { Value = freeUser });
+            await seat.ExecuteNonQueryAsync(ct);
+        }
+
         var learningRecord = (await PostAsync(host, token, "/api/hrm/learning/records", new { employmentId = lockedEmployment, title = "Probe record", completedOn = Iso(DateOnly.FromDateTime(DateTime.UtcNow).AddDays(-3)) }, ct)).GetProperty("id").GetGuid();
         // S1.41: a deduction component, a loan policy and type, an employee of a pay group of their own, an approved loan (detail, cancel, payout) and an active one with its ledger and
         // schedule (repayment). The loans are written directly: applying needs approvals the probe does not wait for.
@@ -1086,7 +1105,7 @@ public sealed class HrmProbe(IsolationFixture fx, WebApplication app)
             overtime, penalty, lockedPeriod, lockRun, adjustment, lockedEmployment, lockedStart, oneTime, payRun, runPeriod, freePeriod, payInput,
             category, claimCurrency, draftClaim.GetProperty("id").GetGuid(), draftClaim.GetProperty("rowVersion").GetInt64(), waitingId, waitingLine,
             loanType.GetProperty("id").GetGuid(), loanType.GetProperty("rowVersion").GetInt64(), loanPolicyId, loanDeduction, loanEmployment, loanApproved, loanActive,
-            course, sessionId, session.GetProperty("rowVersion").GetInt64(), enrolmentId, learningRecord, plannedSession);
+            course, sessionId, session.GetProperty("rowVersion").GetInt64(), enrolmentId, learningRecord, plannedSession, heldSession, heldEnrolment);
     }
 
     private static object ClaimLine(Material m) =>

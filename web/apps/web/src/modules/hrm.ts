@@ -2,7 +2,7 @@
 // ruling 2026-11-21: People, Time and Payroll show now and open "not available yet" until their slices build them).
 // Features are D-24 keys of the licence; permissions are the read permission of each area's main table.
 import { lazy } from 'react';
-import { Activity, AlertTriangle, ArrowLeftRight, Banknote, BarChart3, BookOpen, Briefcase, CalendarCheck, CalendarDays, CalendarRange, ClipboardEdit, Clock, FilePen, FileSearch, GitFork, Grid3x3, HandCoins, LayoutGrid, ListChecks, Lock, MonitorSmartphone, QrCode, Receipt, Router, ScrollText, Sigma, SunMoon, Tags, Timer, Users, UsersRound, Wallet } from 'lucide-react';
+import { Activity, AlertTriangle, ArrowLeftRight, Banknote, BarChart3, BookOpen, Briefcase, CalendarCheck, CalendarDays, CalendarRange, ClipboardEdit, Clock, FilePen, FileSearch, GitFork, Grid3x3, GraduationCap, HandCoins, LayoutGrid, ListChecks, Lock, MonitorSmartphone, QrCode, Receipt, Router, ScrollText, Sigma, SunMoon, Tags, Timer, Users, UsersRound, Wallet } from 'lucide-react';
 import type { ScreenDeclaration } from '../navigation/screens';
 import { registerApprovalCard } from './kernel/approval-cards';
 
@@ -51,6 +51,12 @@ const ExchangeRatesScreen = lazy(() => import('./hrm/expense-admin').then((m) =>
 // S1.42: the approvals inbox shows this card (lines, flags, receipts and the approver's line decisions) under the fields of an expense claim (lazy, so the shell does not grow).
 const ExpenseApprovalCard = lazy(() => import('./hrm/expense-approval-card'));
 registerApprovalCard('hrm.expense_claim', ExpenseApprovalCard);
+// S1.50a: learning (catalogue, my learning, sessions with the roster, the manager's team view and the courses), loaded with their routes.
+const LearningCatalogueScreen = lazy(() => import('./hrm/learning-catalogue'));
+const MyLearningScreen = lazy(() => import('./hrm/learning-my'));
+const LearningSessionsScreen = lazy(() => import('./hrm/learning-sessions'));
+const LearningTeamScreen = lazy(() => import('./hrm/learning-team'));
+const LearningCoursesScreen = lazy(() => import('./hrm/learning-courses'));
 // S1.41: loans and advances (types, applications and the loan page, the outstanding and reconciliation reports) and the loan card of the approvals inbox, loaded with their routes.
 const LoansScreen = lazy(() => import('./payroll/loans'));
 const LoanTypesScreen = lazy(() => import('./payroll/loan-types'));
@@ -113,6 +119,14 @@ export const hrmScreens: ScreenDeclaration[] = [
   { id: 'expense-payments', path: '/expenses/finance', labelKey: 'nav.expenseFinance', icon: Banknote, group: 'payroll', feature: 'hrm.payroll', permission: 'hrm.expense_claims.read', component: ExpenseFinanceScreen },
   { id: 'expense-categories', path: '/payroll/expense-categories/*', labelKey: 'nav.expenseCategories', icon: Tags, group: 'payroll', feature: 'hrm.payroll', permission: 'hrm.expense_categories.update', component: ExpenseCategoriesScreen, tables: ['hrm.expense_categories'] },
   { id: 'exchange-rates', path: '/payroll/exchange-rates/*', labelKey: 'nav.exchangeRates', icon: ArrowLeftRight, group: 'payroll', feature: 'hrm.payroll', permission: 'hrm.exchange_rates.update', component: ExchangeRatesScreen, tables: ['hrm.exchange_rates'] },
+  // S1.50a (FR-HRM-LND-01 to LND-03, GHR-09): learning; each entry needs the read permission of what it shows.
+  { id: 'learning-catalogue', path: '/learning/catalogue', labelKey: 'nav.learningCatalogue', icon: GraduationCap, group: 'people', feature: 'hrm.learning', permission: 'hrm.courses.read', component: LearningCatalogueScreen },
+  { id: 'learning-my', path: '/learning/my', labelKey: 'nav.myLearning', icon: BookOpen, group: 'people', feature: 'hrm.learning', permission: 'hrm.learning_records.read', component: MyLearningScreen },
+  { id: 'learning-team', path: '/learning/team', labelKey: 'nav.learningTeam', icon: UsersRound, group: 'people', feature: 'hrm.learning', permission: 'hrm.session_enrollments.read', component: LearningTeamScreen },
+  { id: 'learning-sessions', path: '/learning/sessions/*', labelKey: 'nav.learningSessions', icon: CalendarRange, group: 'people', feature: 'hrm.learning', permission: 'hrm.course_sessions.read', component: LearningSessionsScreen },
+  // The approvals inbox links an enrolment to /learning/enrolments/<id>: it opens the person's learning (a link target only, not in the menu).
+  { id: 'learning-enrolment', path: '/learning/enrolments/*', labelKey: 'nav.myLearning', icon: GraduationCap, feature: 'hrm.learning', permission: 'hrm.learning_records.read', component: MyLearningScreen },
+  { id: 'learning-courses', path: '/learning/courses/*', labelKey: 'nav.courses', icon: ListChecks, group: 'people', feature: 'hrm.learning', permission: 'hrm.courses.create', component: LearningCoursesScreen },
   // S1.41 (FR-HRM-LON-01 to -03, -05, -07): the more specific routes win over the placeholder below.
   { id: 'loans', path: '/payroll/loans/*', labelKey: 'nav.loans', icon: HandCoins, group: 'payroll', feature: 'hrm.payroll', permission: 'hrm.loans.read', component: LoansScreen, tables: ['hrm.loans'] },
   { id: 'loan-types', path: '/payroll/loan-types/*', labelKey: 'nav.loanTypes', icon: ListChecks, group: 'payroll', feature: 'hrm.payroll', permission: 'hrm.loan_types.update', component: LoanTypesScreen, tables: ['hrm.loan_types'] },

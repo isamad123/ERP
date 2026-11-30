@@ -49,7 +49,7 @@ public static class LearningEndpoints
         Tag(app.MapPost("/api/hrm/learning/enrolments/{id:guid}/withdraw", async (Guid id, ILearningService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.WithdrawEnrolmentAsync(id, ct).ConfigureAwait(false))), "record_action", "hrm.session_enrollments", LearningPermissions.Request);
         Tag(app.MapGet("/api/hrm/learning/my", async (Guid? employmentId, ILearningService s, CancellationToken ct) =>
-            PersonEndpoints.Answer(await s.MyLearningAsync(employmentId, ct).ConfigureAwait(false))), "catalog", "hrm.learning_records", LearningPermissions.ReadRecords);
+            PersonEndpoints.Answer(await s.MyLearningAsync(employmentId, ct).ConfigureAwait(false))), "record_action", "hrm.learning_records", LearningPermissions.ReadRecords);
         Tag(app.MapGet("/api/hrm/learning/team", async (int? limit, ILearningService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.TeamAsync(limit, ct).ConfigureAwait(false))), "catalog", "hrm.session_enrollments", LearningPermissions.ReadEnrolments);
         Tag(app.MapPost("/api/hrm/learning/records", async (ExternalRecordInput body, ILearningService s, CancellationToken ct) =>
