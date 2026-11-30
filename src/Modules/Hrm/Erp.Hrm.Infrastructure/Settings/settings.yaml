@@ -256,10 +256,11 @@ settings:
     type: bool
     default: true
     layers: [tenant, company]
+    requires_approval: true
     area: hr.payroll
     name: {en: "Payroll journal before closing", ur: "بند کرنے سے پہلے پے رول جرنل"}
     description: {en: "A payroll run closes only after its journal was exported for accounting", ur: "پے رول رن صرف اس وقت بند ہوتا ہے جب اس کا جرنل اکاؤنٹنگ کے لیے برآمد ہو چکا ہو"}
-    help: {en: "Closing the regular run of a period closes the period, which then takes no new inputs. Keep this on so a run is never closed before accounting has its journal; switch it off only where the journal is not exported from payroll.", ur: "کسی دور کے باقاعدہ رن کو بند کرنا دور کو بند کرتا ہے، جس میں پھر کوئی نیا اندراج شامل نہیں ہوتا۔ اسے آن رکھیں تاکہ کوئی رن اکاؤنٹنگ کو جرنل ملنے سے پہلے بند نہ ہو؛ اسے صرف وہاں بند کریں جہاں جرنل پے رول سے برآمد نہیں ہوتا۔"}
+    help: {en: "Closing the regular run of a period closes the period, which then takes no new inputs. Keep this on so a run is never closed before accounting has its journal; switch it off only where the journal is not exported from payroll. Changing this waits for a second person.", ur: "کسی دور کے باقاعدہ رن کو بند کرنا دور کو بند کرتا ہے، جس میں پھر کوئی نیا اندراج شامل نہیں ہوتا۔ اسے آن رکھیں تاکہ کوئی رن اکاؤنٹنگ کو جرنل ملنے سے پہلے بند نہ ہو؛ اسے صرف وہاں بند کریں جہاں جرنل پے رول سے برآمد نہیں ہوتا۔ اسے بدلنا دوسرے شخص کی منظوری کا منتظر رہتا ہے۔"}
   # S1.41 (CR-097; slice S1.41 Q4; R-181): the share of an employee's pay that loan installments may take in one period. 0 (the default) means not set:
   # no number is filled in for you (AS-4). It only warns on the loan form; it never changes what payroll recovers.
   - key: hrm.loan.max_recovery_percent

@@ -231,5 +231,7 @@
   "errors.hrm.pay.run.other_runs_open": "Another run of this pay period is not finished. Close or cancel it first: a closed period takes nothing new.",
   "errors.hrm.pay.run.not_finalized": "The payroll run is not locked, or it is closed.",
   "hrm.pay.run.detail.status": "Status of the run now",
-  "hrm.pay.run.detail.reopen_to": "Status after the reopen"
+  "hrm.pay.run.detail.reopen_to": "Status after the reopen",
+  "errors.hrm.pay.run.inputs_since_calculation": "One-time inputs (for example a bonus or an expense claim paid through payroll) were added to this period after the run was calculated. The run is back at calculated: recalculate it with fresh data (a fresh snapshot) so they are paid, validate it and send it for approval again.",
+  "errors.hrm.pay.run.pending_inputs": "One-time inputs of this period are still waiting. Cancel them, move them to a later period or pay them in an off-cycle run first: a closed period takes nothing new."
 }

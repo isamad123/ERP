@@ -49,6 +49,8 @@ internal sealed class PayRunFinalizeService(
     public const string NotLive = "errors.hrm.pay.run.not_live";
     public const string ChangedSinceApproval = "errors.hrm.pay.run.changed_since_approval";
     public const string BlockingAtLock = "errors.hrm.pay.run.blocking_at_lock";
+    public const string InputsSinceCalculation = "errors.hrm.pay.run.inputs_since_calculation";
+    public const string PendingInputs = "errors.hrm.pay.run.pending_inputs";
     public const string NotReopenable = "errors.hrm.pay.run.not_reopenable";
     public const string ReopenAfterPayment = "errors.hrm.pay.run.reopen_after_payment";
     public const string ReopenLoansRecovered = "errors.hrm.pay.run.reopen_loans_recovered";
@@ -108,11 +110,17 @@ internal sealed class PayRunFinalizeService(
             }
         }
 
-        if (approved is null || approved != fingerprint || blocked.Count > 0)
+        // A one-time input (a bonus, an expense claim paid through payroll) that reached the period after the calculation is not in the results; once the run is
+        // locked no run could pay it (review S1.38b finding 1), so the run is calculated again to take it.
+        var pending = await db.Set<PayInput>().AsNoTracking()
+            .CountAsync(i => i.PayPeriodId == run.PayPeriodId && i.Status == "pending"
+                             && db.Set<PayRunEmployee>().Any(e => e.PayRunId == run.Id && e.EmploymentId == i.EmploymentId && e.Status != "excluded" && e.Status != "held"), cancellationToken)
+            .ConfigureAwait(false);
+        if (approved is null || approved != fingerprint || pending > 0 || blocked.Count > 0)
         {
-            // The run cannot be finalized as approved: it goes back to calculated with the new flags and its approval let go, so it is fixed, validated and
-            // approved again (nothing is approved by itself, FR-XM-32). The refusal is recorded in the stage log.
-            var cause = approved is null || approved != fingerprint ? ChangedSinceApproval : BlockingAtLock;
+            // The run cannot be finalized as approved: it goes back to calculated with the new flags and its approval let go, so it is fixed (or recalculated),
+            // validated and approved again (nothing is approved by itself, FR-XM-32). The refusal is recorded in the stage log.
+            var cause = approved is null || approved != fingerprint ? ChangedSinceApproval : pending > 0 ? InputsSinceCalculation : BlockingAtLock;
             foreach (var (row, merged) in blocked)
             {
                 row.ValidationFlags = merged;
@@ -125,6 +133,7 @@ internal sealed class PayRunFinalizeService(
             run.StageLog = PayCalculator.Stage(run.StageLog, "lock_refused", now, user, new Dictionary<string, object?>
             {
                 ["cause"] = cause,
+                ["pendingInputs"] = pending,
                 ["blocking"] = blocked.Count,
                 ["flags"] = counts,
                 ["resultsFingerprint"] = fingerprint,
@@ -136,6 +145,7 @@ internal sealed class PayRunFinalizeService(
             return PeopleResult.Conflict(cause, new Dictionary<string, object?>
             {
                 ["status"] = run.Status,
+                ["pendingInputs"] = pending,
                 ["blocking"] = blocked.Count,
                 ["flags"] = counts,
                 ["employmentIds"] = blocked.Take(100).Select(b => b.Row.EmploymentId).ToList(),
@@ -345,6 +355,14 @@ internal sealed class PayRunFinalizeService(
         if (others.Count > 0)
         {
             return PeopleResult.Conflict(OtherRunsOpen, new Dictionary<string, object?> { ["runs"] = others });
+        }
+
+        // Nothing may be left waiting in the period it closes (review S1.38b finding 1): an input still pending (an excluded employee's, or one that came in after
+        // the lock) is cancelled, moved to a later period or paid by an off-cycle run first; after the close the period takes and moves nothing.
+        var waiting = await db.Set<PayInput>().AsNoTracking().CountAsync(i => i.PayPeriodId == run.PayPeriodId && i.Status == "pending", cancellationToken).ConfigureAwait(false);
+        if (waiting > 0)
+        {
+            return PeopleResult.Conflict(PendingInputs, new Dictionary<string, object?> { ["pendingInputs"] = waiting });
         }
 
         run.Status = "closed";

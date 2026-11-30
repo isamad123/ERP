@@ -945,15 +945,31 @@ internal sealed class PayRunStageService(
     private Task MirrorAsync(PayRun run, DateTimeOffset now, Guid user, CancellationToken ct) => MirrorAsync(db, run, now, user, ct);
 
     /// <summary>
-    /// A fingerprint of the run's results (SHA-256 of every result id with its row version, in id order): the review document and the approval check that no
-    /// result changed between review and approval (and S1.38b's lock, that none changed after approval).
+    /// A fingerprint of the run's results (SHA-256 of every result id with its row version, its gross, deductions, net and employer cost, and the count and sum of
+    /// its lines, in id order; review S1.38b finding 5): the review document and the approval check that no result changed between review and approval, and
+    /// S1.38b's lock, that none changed after approval, also when a change did not touch the row version.
     /// </summary>
     public static async Task<string> FingerprintAsync(HrmDbContext db, Guid runId, CancellationToken ct)
     {
-        var rows = await db.Set<PayResult>().AsNoTracking().Where(r => r.PayRunId == runId).OrderBy(r => r.Id).Select(r => new { r.Id, r.RowVersion }).ToListAsync(ct).ConfigureAwait(false);
-        var text = string.Join('\n', rows.Select(r => r.Id.ToString("D") + ":" + r.RowVersion.ToString(CultureInfo.InvariantCulture)));
+        ArgumentNullException.ThrowIfNull(db);
+        var rows = await db.Database.SqlQuery<FingerprintRow>($"""
+            select r.id as "Id", r.row_version as "RowVersion", r.gross as "Gross", r.deductions as "Deductions", r.net as "Net", r.employer_cost as "Employer",
+                   l.lines as "Lines", l.total as "Total"
+            from hrm.pay_results r
+            cross join lateral (select count(*)::bigint as lines, coalesce(sum(x.amount), 0) as total from hrm.pay_result_lines x
+                                where x.company_id = r.company_id and x.result_id = r.id) l
+            where r.pay_run_id = {runId}
+            order by r.id
+            """).ToListAsync(ct).ConfigureAwait(false);
+        var text = string.Join('\n', rows.Select(r => string.Join(':', r.Id.ToString("D"), r.RowVersion.ToString(CultureInfo.InvariantCulture), Money(r.Gross), Money(r.Deductions),
+            Money(r.Net), Money(r.Employer), r.Lines.ToString(CultureInfo.InvariantCulture), Money(r.Total))));
         return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
+
+        static string Money(decimal d) => d.ToString("0.0000", CultureInfo.InvariantCulture);
     }
+
+    /// <summary>A result as the fingerprint reads it.</summary>
+    private sealed record FingerprintRow(Guid Id, long RowVersion, decimal Gross, decimal Deductions, decimal Net, decimal Employer, long Lines, decimal Total);
 
     private Task<string> FingerprintAsync(Guid runId, CancellationToken ct) => FingerprintAsync(db, runId, ct);
 

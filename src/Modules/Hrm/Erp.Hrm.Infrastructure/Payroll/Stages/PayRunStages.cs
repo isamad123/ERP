@@ -106,6 +106,12 @@ internal sealed class PayRunStages(HrmDbContext db, IClock clock, IExpensePaymen
 
         if (db.Database.CurrentTransaction is not null)
         {
+            // The move runs in the caller's transaction or not at all (review S1.38b finding 6): a context already in another transaction is refused.
+            if (transaction is not null && db.Database.CurrentTransaction.GetDbTransaction() != transaction)
+            {
+                throw new InvalidOperationException("The pay run stage must run in the caller's transaction, but this scope's HR context is in another one.");
+            }
+
             return await move(ct).ConfigureAwait(false);
         }
 
