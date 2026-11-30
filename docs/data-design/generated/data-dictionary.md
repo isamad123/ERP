@@ -4356,6 +4356,10 @@ Indexes:
 - `ix_payment_lines_result_id` CREATE INDEX ix_payment_lines_result_id ON hrm.payment_lines USING btree (result_id)
 - `uq_payment_lines_result_id_bank_account_id` CREATE UNIQUE INDEX uq_payment_lines_result_id_bank_account_id ON hrm.payment_lines USING btree (result_id, bank_account_id) NULLS NOT DISTINCT WHERE ((status <> ALL (ARRAY['failed'::text, 'reissued'::text])) AND (batch_status <> 'cancelled'::text))
 
+Triggers:
+
+- `tg_payment_lines_final_run` CREATE TRIGGER tg_payment_lines_final_run BEFORE INSERT OR UPDATE ON hrm.payment_lines FOR EACH ROW EXECUTE FUNCTION hrm.tg_payment_lines_final_run()
+
 ### hrm.person_addresses
 
 Requirements: EMP-01. Source: hrm-people.yaml.
@@ -8289,6 +8293,7 @@ Constraints:
 - `hrm.tg_pay_run_no_truncate` 
 - `hrm.tg_pay_run_results_lock` 
 - `hrm.tg_pay_runs_lock` 
+- `hrm.tg_payment_lines_final_run` 
 - `hrm.tg_policy_assignments_checks` 
 - `hrm.tg_policy_versions_fixed` 
 - `hrm.tg_positions_reporting_cycle` 
