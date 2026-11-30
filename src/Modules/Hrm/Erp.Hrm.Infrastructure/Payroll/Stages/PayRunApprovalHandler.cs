@@ -95,7 +95,13 @@ internal sealed class PayRunApprovalHandler(IServiceProvider services, IClock cl
 
         // FR-XM-32: nobody who prepared the run approves it (the engine already excludes them; this holds for a route a customer changed too).
         var approvals = (outcome.Approvals ?? []).Select(a => (a.ApprovedBy, a.ActingFor)).ToList();
-        var preparers = PayRunStageService.Preparers(run.StageLog).ToHashSet();
+        // The requester (who sent it for review) and the people the request is about: preparers and whoever keyed a one-time input it pays (review S1.38a finding 6).
+        var preparers = (await PayRunStageService.SubjectsAsync(db, run, cancellationToken).ConfigureAwait(false)).ToHashSet();
+        if (Guid.TryParse(review["by"]?.GetValue<string>(), out var requester))
+        {
+            preparers.Add(requester);
+        }
+
         if (approvals.Count == 0 || approvals.Any(a => preparers.Contains(a.ApprovedBy) || (a.ActingFor is { } f && preparers.Contains(f))))
         {
             throw new WorkflowException(PreparerApproved);

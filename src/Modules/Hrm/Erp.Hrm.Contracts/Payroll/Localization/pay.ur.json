@@ -212,5 +212,8 @@
   "errors.hrm.pay.flags.not_excluded": "ایک ملازم رن سے خارج نہیں ہے۔",
   "errors.hrm.pay.flags.not_eligible": "ایک ملازم اب اس رن کا اہل نہیں (دوسرا پے گروپ، منسوخ، یا دور میں ملازم نہیں)۔",
   "errors.hrm.pay.variance.salary_class": "فرق کی رپورٹ تنخواہ کی رقوم دکھاتی ہے: اس کے لیے تنخواہی معلومات تک رسائی درکار ہے۔",
-  "errors.hrm.pay.variance.compare_to": "موازنہ رن اسی کمپنی کا کوئی دوسرا لاک شدہ پے رول رن ہو جو آپ دیکھ سکتے ہیں۔"
+  "errors.hrm.pay.variance.compare_to": "موازنہ رن اسی کمپنی کا کوئی دوسرا لاک شدہ پے رول رن ہو جو آپ دیکھ سکتے ہیں۔",
+  "errors.hrm.pay.threshold_changed": "یہ درخواست دینے کے بعد پے گروپ کی منظوری کی حد بدل دی گئی۔ تبدیلی دوبارہ مانگیں۔",
+  "hrm.pay.change.detail.threshold_before": "موجودہ منظوری کی حد",
+  "hrm.pay.change.detail.threshold_after": "مانگی گئی منظوری کی حد"
 }

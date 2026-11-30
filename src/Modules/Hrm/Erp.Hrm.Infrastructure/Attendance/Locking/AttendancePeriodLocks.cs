@@ -25,6 +25,12 @@ public enum LockingRunState
     /// <summary>The run was cancelled before it was locked.</summary>
     Cancelled,
 
+    /// <summary>
+    /// The run is in review or approved (S1.38a review finding 3): its approval request runs or its approval is given, so it is not cancelled from here; the
+    /// payroll side returns, rejects or withdraws the request first (an approved run is locked and corrected later, S1.38b).
+    /// </summary>
+    InApproval,
+
     /// <summary>The run reached locked (or paid, posted, closed): it is final and is never cancelled (FR-XM-05).</summary>
     Finalized,
 }
@@ -49,6 +55,7 @@ public interface IPayRunStates
 internal sealed class PayRunTableStates : IPayRunStates
 {
     private static readonly string[] Final = ["locked", "paid", "posted", "closed"];
+    private static readonly string[] InApproval = ["in_review", "approved"];
 
     public async Task<LockingRunState> StateAsync(HrmDbContext db, Guid runId, CancellationToken cancellationToken)
     {
@@ -59,6 +66,7 @@ internal sealed class PayRunTableStates : IPayRunStates
             null => LockingRunState.Missing,
             "cancelled" => LockingRunState.Cancelled,
             _ when Final.Contains(status) => LockingRunState.Finalized,
+            _ when InApproval.Contains(status) => LockingRunState.InApproval,
             _ => LockingRunState.Open,
         };
     }
@@ -74,7 +82,7 @@ internal sealed class PayRunTableStates : IPayRunStates
         ArgumentNullException.ThrowIfNull(db);
         await db.Database.ExecuteSqlInterpolatedAsync($"select 1 from hrm.pay_runs where id = {runId} for update", cancellationToken).ConfigureAwait(false);
         var run = await db.Set<PayRun>().FirstOrDefaultAsync(r => r.Id == runId, cancellationToken).ConfigureAwait(false);
-        if (run is null || run.Status == "cancelled" || Final.Contains(run.Status))
+        if (run is null || run.Status == "cancelled" || Final.Contains(run.Status) || InApproval.Contains(run.Status))
         {
             return false;
         }
@@ -91,6 +99,9 @@ internal sealed class PayRunTableStates : IPayRunStates
         run.Status = "cancelled";
         EmploymentApplier.Bump(run, now, actor);
         await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+
+        // The employees' copy of the status follows (S1.38a review finding 3), so the exclusion constraint lets the period's next run take them.
+        await Payroll.Stages.PayRunStageService.MirrorAsync(db, run, now, actor, cancellationToken).ConfigureAwait(false);
         return true;
     }
 }
@@ -112,6 +123,7 @@ internal sealed class AttendancePeriodLocks(HrmDbContext db, IServiceProvider se
     public const string UseAdjustment = "errors.hrm.attendance.lock.use_adjustment";
     public const string RunStillOpen = "errors.hrm.attendance.lock.run_open";
     public const string RunFinal = "errors.hrm.attendance.lock.run_final";
+    public const string RunInApproval = "errors.hrm.attendance.lock.run_in_approval";
     public const string OwnApproval = "errors.hrm.attendance.lock.own_approval";
     public const string ReasonRequired = "errors.hrm.attendance.lock.reason_required";
     public const string AdjustmentsOpen = "errors.hrm.attendance.lock.adjustments_open";
@@ -285,7 +297,13 @@ internal sealed class AttendancePeriodLocks(HrmDbContext db, IServiceProvider se
         }
 
         var runs = services.GetRequiredService<IPayRunStates>();
-        return await runs.StateAsync(on, run, ct).ConfigureAwait(false) == LockingRunState.Finalized || await runs.FinalizedRunUsesAsync(on, period.PayPeriodId, ct).ConfigureAwait(false)
+        var state = await runs.StateAsync(on, run, ct).ConfigureAwait(false);
+        if (state == LockingRunState.InApproval)
+        {
+            return RunInApproval;
+        }
+
+        return state == LockingRunState.Finalized || await runs.FinalizedRunUsesAsync(on, period.PayPeriodId, ct).ConfigureAwait(false)
             ? RunFinal
             : null;
     }

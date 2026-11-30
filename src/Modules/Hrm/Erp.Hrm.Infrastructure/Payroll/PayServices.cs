@@ -27,6 +27,7 @@ public static class PayServices
         services.AddScoped<ICompensationService, CompensationService>();
         services.AddScoped<IHeldChangeHandler, StructureChangeHandler>();
         services.AddScoped<IHeldChangeHandler, CompensationChangeHandler>();
+        services.AddScoped<IHeldChangeHandler, PayGroupThresholdHandler>(); // S1.38a review finding 1: the approval threshold waits for a second person
         services.AddScoped<IPayReadinessCheck, BankDataCompleteCheck>();
         services.AddScoped<IPayReadinessCheck, StructuresAssignedCheck>();
         services.AddScoped<IPayReadinessCheck, Attendance.AttendanceLockedCheck>(); // S1.31 (FR-XM-26)

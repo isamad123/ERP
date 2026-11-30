@@ -212,5 +212,8 @@
   "errors.hrm.pay.flags.not_excluded": "An employee is not excluded from the run.",
   "errors.hrm.pay.flags.not_eligible": "An employee is not eligible for this run now (another pay group, cancelled or not employed in the period).",
   "errors.hrm.pay.variance.salary_class": "The variance report shows salary amounts: it needs access to salary information.",
-  "errors.hrm.pay.variance.compare_to": "The comparison run must be another locked payroll run of the same company that you can see."
+  "errors.hrm.pay.variance.compare_to": "The comparison run must be another locked payroll run of the same company that you can see.",
+  "errors.hrm.pay.threshold_changed": "The pay group's approval threshold was changed after this request was made. Ask for the change again.",
+  "hrm.pay.change.detail.threshold_before": "Approval threshold now",
+  "hrm.pay.change.detail.threshold_after": "Approval threshold asked for"
 }

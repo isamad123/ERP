@@ -65,6 +65,7 @@ internal sealed class PayRunStageService(
     public const string CompareToInvalid = "errors.hrm.pay.variance.compare_to";
     public const string WithdrawReturnedFirst = "errors.hrm.pay.run.withdraw_returned_first";
     public const string CommentLong = "errors.hrm.pay.run.comment_long";
+    public const string WorkflowBusy = "errors.workflow.busy";
 
     /// <summary>The stage-log stages whose user prepared the run: they never approve it (FR-XM-32).</summary>
     public static readonly string[] PreparingStages = ["created", "calculation_requested", "recalculation_requested", "validated", "validation_failed", "flags_resolved"];
@@ -191,7 +192,8 @@ internal sealed class PayRunStageService(
             .Where(b => ids.Contains(b.EmploymentId) && b.ValidFrom <= latest && (b.ValidTo == null || b.ValidTo > earliest))
             .Select(b => new { b.EmploymentId, b.PaymentMode, b.ValidFrom, b.ValidTo, b.AccountNumberHmac, b.IbanHmac }).ToListAsync(ct).ConfigureAwait(false);
         var inForce = accounts.Where(b => b.ValidFrom <= lastDay[b.EmploymentId] && (b.ValidTo is null || b.ValidTo > lastDay[b.EmploymentId])).ToList();
-        foreach (var id in ids.Where(id => !inForce.Any(b => b.EmploymentId == id)))
+        var paid = inForce.Select(b => b.EmploymentId).ToHashSet();
+        foreach (var id in ids.Where(id => !paid.Contains(id)))
         {
             flags[id].Add(PayFlags.MissingBank);
         }
@@ -217,7 +219,8 @@ internal sealed class PayRunStageService(
                                    where other.Id != run.Id && other.PayPeriodId == run.PayPeriodId && other.Status != "cancelled"
                                          && employments.Contains(r.EmploymentId) && componentIds.Contains(l.ComponentId) && l.Amount != 0m
                                    select new { r.EmploymentId, l.ComponentId }).Distinct().ToListAsync(ct).ConfigureAwait(false);
-            duplicates.UnionWith(elsewhere.Where(e => oneTime.Any(o => o.EmploymentId == e.EmploymentId && o.ComponentId == e.ComponentId)).Select(e => e.EmploymentId));
+            var pairs = oneTime.Select(o => (o.EmploymentId, o.ComponentId)).ToHashSet();
+            duplicates.UnionWith(elsewhere.Where(e => pairs.Contains((e.EmploymentId, e.ComponentId))).Select(e => e.EmploymentId));
         }
 
         foreach (var id in duplicates.Where(flags.ContainsKey))
@@ -558,15 +561,6 @@ internal sealed class PayRunStageService(
 
         var run = found!;
 
-        // Every amount of the report is salary-class data of the results (GHR-06): the report needs the class, as the trace does.
-        var plan = await fields.PlanAsync(PayResultAccess.Fields, PayResultAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false);
-        var probe = await db.Set<PayResult>().AsNoTracking().Where(r => r.PayRunId == run.Id).OrderBy(r => r.Id).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false)
-            ?? new PayResult { CompanyId = run.CompanyId, PayRunId = run.Id, EmploymentId = Guid.Empty };
-        if ((await plan.ResolveAsync([probe], Source, cancellationToken).ConfigureAwait(false))[0].Of("net") < FieldAccessLevel.ReadOnly)
-        {
-            return PeopleResult.Forbidden(VarianceSalaryClass);
-        }
-
         PayRun? baseline;
         if (compareTo is { } other)
         {
@@ -598,10 +592,21 @@ internal sealed class PayRunStageService(
             return new PeopleResult(PeopleOutcome.Done, Body: view);
         }
 
-        // The rows the caller may read (data scope of the results), then the largest changes of net pay first.
-        var visible = await scope.ApplyAsync(db.Set<PayResult>().AsNoTracking().Where(r => r.PayRunId == run.Id || r.PayRunId == baseline.Id), PayResultAccess.Scope, "read", Source, cancellationToken)
-            .ConfigureAwait(false);
-        var readable = await visible.Select(r => r.EmploymentId).Distinct().ToListAsync(cancellationToken).ConfigureAwait(false);
+        // Every amount of the report is salary-class data of the results (GHR-06), decided per row (review S1.38a finding 2): an employee is in the report only
+        // when the caller's data scope covers their results in both runs and the salary class is readable on each; none readable is a refusal, as for the trace.
+        var visible = await (await scope.ApplyAsync(db.Set<PayResult>().AsNoTracking().Where(r => r.PayRunId == run.Id || r.PayRunId == baseline.Id), PayResultAccess.Scope, "read", Source, cancellationToken)
+            .ConfigureAwait(false)).ToListAsync(cancellationToken).ConfigureAwait(false);
+        var plan = await fields.PlanAsync(PayResultAccess.Fields, PayResultAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false);
+        var access = await plan.ResolveAsync(visible, Source, cancellationToken).ConfigureAwait(false);
+        var hidden = visible.Where((r, i) => access[i].Of("net") < FieldAccessLevel.ReadOnly).Select(r => r.EmploymentId).ToHashSet();
+        var scoped = visible.Select(r => r.EmploymentId).ToHashSet();
+        var everyResult = await db.Set<PayResult>().AsNoTracking().Where(r => r.PayRunId == run.Id || r.PayRunId == baseline.Id).Select(r => r.EmploymentId).ToListAsync(cancellationToken).ConfigureAwait(false);
+        var outside = everyResult.Where(id => !scoped.Contains(id)).ToHashSet(); // an employee with one result outside the scope is left out whole
+        var readable = scoped.Where(id => !hidden.Contains(id) && !outside.Contains(id)).ToList();
+        if (everyResult.Count > 0 && readable.Count == 0)
+        {
+            return PeopleResult.Forbidden(VarianceSalaryClass);
+        }
         var all = (await variance.CompareAsync(run.Id, baseline.Id, readable, cancellationToken).ConfigureAwait(false))
             .Where(e => employmentId is null || e.EmploymentId == employmentId).ToList();
         var page = all.OrderByDescending(e => Math.Abs(e.NetDifference)).ThenBy(e => e.EmploymentId).Take(take).ToList();
@@ -690,8 +695,8 @@ internal sealed class PayRunStageService(
                 return PeopleResult.Conflict(NotReviewable, new Dictionary<string, object?> { ["status"] = run.Status });
             }
 
-            var (document, dual, values) = await ReviewDocumentOfAsync(run, user, now, comment, cancellationToken).ConfigureAwait(false);
-            var preparers = Preparers(run.StageLog);
+            var preparers = await SubjectsAsync(db, run, cancellationToken).ConfigureAwait(false);
+            var (document, dual, values) = await ReviewDocumentOfAsync(run, preparers, user, now, comment, cancellationToken).ConfigureAwait(false);
             var hash = Convert.ToHexStringLower(SHA256.HashData(PaySnapshotCodec.Canonical(JsonSerializer.SerializeToElement(document, JsonSerializerOptions.Web))));
             WorkflowStarted started;
             var resubmitted = false;
@@ -745,6 +750,12 @@ internal sealed class PayRunStageService(
             db.ChangeTracker.Clear();
             return PeopleResult.Conflict(ex.ErrorKey, ex.Details.Count == 0 ? null : new Dictionary<string, object?> { ["details"] = ex.Details });
         }
+        catch (Exception ex) when ((ex as PostgresException ?? ex.InnerException as PostgresException) is { SqlState: PostgresErrorCodes.DeadlockDetected })
+        {
+            // A withdraw of the same returned request took the locks the other way round (review S1.38a finding 9; R-050): the caller tries again.
+            db.ChangeTracker.Clear();
+            return PeopleResult.Conflict(WorkflowBusy);
+        }
     }
 
     /// <summary>
@@ -752,7 +763,7 @@ internal sealed class PayRunStageService(
     /// employee's amount: those stay salary-class data of the variance report), whether two approvers are needed, the fingerprint of the results and who
     /// prepared the run; and the values the approval route may test.
     /// </summary>
-    private async Task<(Dictionary<string, object?> Document, bool Dual, Dictionary<string, JsonElement> Values)> ReviewDocumentOfAsync(PayRun run, Guid user, DateTimeOffset now, string? comment, CancellationToken ct)
+    private async Task<(Dictionary<string, object?> Document, bool Dual, Dictionary<string, JsonElement> Values)> ReviewDocumentOfAsync(PayRun run, List<Guid> preparers, Guid user, DateTimeOffset now, string? comment, CancellationToken ct)
     {
         var group = await db.Set<PayGroup>().AsNoTracking().FirstAsync(g => g.Id == run.PayGroupId, ct).ConfigureAwait(false);
         var period = await db.Set<PayPeriod>().AsNoTracking().FirstAsync(p => p.Id == run.PayPeriodId, ct).ConfigureAwait(false);
@@ -776,8 +787,7 @@ internal sealed class PayRunStageService(
             {
                 ["employmentId"] = e.EmploymentId,
                 ["employeeNo"] = numbers.GetValueOrDefault(e.EmploymentId),
-                ["netPercent"] = PayVarianceRules.Percent(e.Net, e.PreviousNet),
-                ["causes"] = causes[e.EmploymentId].Causes,
+                ["causes"] = causes[e.EmploymentId].Causes, // no amount or percent of one person here (review S1.38a finding 5): those are in the variance report
             }));
         }
 
@@ -821,7 +831,7 @@ internal sealed class PayRunStageService(
             ["aboveApprovalThreshold"] = aboveThreshold,
             ["dualApproval"] = dual,
             ["resultsFingerprint"] = fingerprint,
-            ["preparedBy"] = Preparers(run.StageLog),
+            ["preparedBy"] = preparers,
             ["reviewedBy"] = user,
             ["reviewedAt"] = now.UtcDateTime.ToString("O", CultureInfo.InvariantCulture),
             ["comment"] = comment,
@@ -951,6 +961,18 @@ internal sealed class PayRunStageService(
     public static List<Guid> Preparers(JsonDocument log) =>
         [.. PayCalculator.Entries(log).Where(e => PreparingStages.Contains(e["stage"]?.GetValue<string>()))
             .Select(e => Guid.TryParse(e["by"]?.GetValue<string>(), out var g) ? g : Guid.Empty).Where(g => g != Guid.Empty).Distinct().Order()];
+
+    /// <summary>
+    /// The people the run's approval request is about (FR-XM-32; review S1.38a finding 6): its preparers and whoever entered a one-time input the run pays
+    /// (a bonus keyed for a colleague is never approved by the person who keyed it).
+    /// </summary>
+    public static async Task<List<Guid>> SubjectsAsync(HrmDbContext db, PayRun run, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        ArgumentNullException.ThrowIfNull(run);
+        var keyedBy = await db.Set<PayInput>().AsNoTracking().Where(i => i.ConsumedByRunId == run.Id && i.Status == "consumed").Select(i => i.CreatedBy).Distinct().ToListAsync(ct).ConfigureAwait(false);
+        return [.. Preparers(run.StageLog).Concat(keyedBy).Distinct().Order()];
+    }
 
     /// <summary>The last stage-log entry of a stage.</summary>
     public static JsonObject? LastEntry(JsonDocument log, string stage) => PayCalculator.Entries(log).LastOrDefault(e => e["stage"]?.GetValue<string>() == stage);
