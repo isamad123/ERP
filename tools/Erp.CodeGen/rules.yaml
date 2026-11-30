@@ -2946,7 +2946,7 @@ functions:
   # is never deleted. Refused with constraint ck_form_responses_rules.
   - slice: S1.48
     name: hrm.tg_form_responses_rules
-    purpose: "A locked form response never changes; the version, subject, respondent and context of a response never change; it is started as a draft on a published version; refused with constraint ck_form_responses_rules."
+    purpose: "A locked form response never changes; the version, subject, respondent and context of a response never change; it is started as a draft; refused with constraint ck_form_responses_rules."
     triggers:
       - [hrm.form_responses, tg_form_responses_rules]
     sql: |
@@ -2954,8 +2954,8 @@ functions:
       language plpgsql as $fn$
       begin
           if tg_op = 'INSERT' then
-              if new.status <> 'draft' or not exists (select 1 from hrm.form_versions v where v.id = new.form_version_id and v.status = 'active') then
-                  raise exception 'form response %: a response starts as a draft on a published version', new.id
+              if new.status <> 'draft' then
+                  raise exception 'form response %: a response starts as a draft (the service starts it on a published version)', new.id
                       using errcode = '23514', constraint = 'ck_form_responses_rules';
               end if;
               return new;

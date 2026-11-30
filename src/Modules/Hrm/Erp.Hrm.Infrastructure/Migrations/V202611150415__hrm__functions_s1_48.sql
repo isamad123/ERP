@@ -47,13 +47,13 @@ drop trigger if exists tg_form_versions_rules on hrm.form_versions;
 create trigger tg_form_versions_rules before insert or update or delete on hrm.form_versions
     for each row execute function hrm.tg_form_versions_rules();
 
--- hrm.tg_form_responses_rules: A locked form response never changes; the version, subject, respondent and context of a response never change; it is started as a draft on a published version; refused with constraint ck_form_responses_rules.
+-- hrm.tg_form_responses_rules: A locked form response never changes; the version, subject, respondent and context of a response never change; it is started as a draft; refused with constraint ck_form_responses_rules.
 create or replace function hrm.tg_form_responses_rules() returns trigger
 language plpgsql as $fn$
 begin
     if tg_op = 'INSERT' then
-        if new.status <> 'draft' or not exists (select 1 from hrm.form_versions v where v.id = new.form_version_id and v.status = 'active') then
-            raise exception 'form response %: a response starts as a draft on a published version', new.id
+        if new.status <> 'draft' then
+            raise exception 'form response %: a response starts as a draft (the service starts it on a published version)', new.id
                 using errcode = '23514', constraint = 'ck_form_responses_rules';
         end if;
         return new;
