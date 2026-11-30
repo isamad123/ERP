@@ -61,6 +61,7 @@
   "setup.items.other_administrator": "دوسرا منتظم موجود ہے",
   "setup.items.notification_rules": "اطلاعات کے قواعد کا جائزہ لیا جا چکا ہے",
   "setup.modules.kernel": "بنیادی پلیٹ فارم",
+  "setup.modules.hrm": "انسانی وسائل اور پے رول",
   "setup.messages.company_needed": "پہلے کمپنی منتخب کریں۔",
   "setup.messages.company_fields_missing": "قانونی نام، ملک، کرنسی یا زبان درج نہیں۔",
   "setup.messages.registration_missing": "کوئی موجودہ ٹیکس یا رجسٹریشن نمبر درج نہیں۔",

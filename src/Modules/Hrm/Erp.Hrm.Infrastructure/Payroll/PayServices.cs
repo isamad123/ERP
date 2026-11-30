@@ -13,6 +13,9 @@ public static class PayServices
     /// <summary>The readiness registry (embedded <c>Access/pay-readiness.json</c>).</summary>
     public static string ReadinessManifest { get; } = Embedded("Erp.Hrm.Infrastructure.Access.pay-readiness.json");
 
+    /// <summary>The HR set-up manifest (embedded <c>Access/setup-tasks.json</c>, S1.38b): the go-live milestone that payroll finalization needs.</summary>
+    public static string SetupManifest { get; } = Embedded("Erp.Hrm.Infrastructure.Access.setup-tasks.json");
+
     /// <summary>Pay groups, the calendar and the readiness checklist for the API host.</summary>
     public static IServiceCollection AddHrmPayrollApi(this IServiceCollection services)
     {
@@ -33,6 +36,12 @@ public static class PayServices
         services.AddScoped<IPayReadinessCheck, Attendance.AttendanceLockedCheck>(); // S1.31 (FR-XM-26)
         services.AddScoped<IPayReadinessCheck, Stages.PayChecksConfiguredCheck>(); // S1.38a the payroll checks' settings (ruling Q2, R-243)
         services.AddHrmLoans(); // S1.41 loan types, applications, recovery and reports
+
+        // S1.38b: lock and finalize, the reopen request and its second person, close; the HR go-live milestone that the lock needs (S1.18 ruling Q4).
+        services.AddSingleton(new Erp.Kernel.Contracts.Setup.SetupManifestSource(SetupManifest));
+        services.AddScoped<Stages.PayRunFinalizeService>();
+        services.AddScoped<IPayRunFinalizeService>(sp => sp.GetRequiredService<Stages.PayRunFinalizeService>());
+        services.AddScoped<IHeldChangeHandler, Stages.PayRunReopenHandler>();
         return services;
     }
 

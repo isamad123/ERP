@@ -168,7 +168,7 @@ internal sealed class PayRunStageService(
     /// and person identifiers and statutory registrations in force on the employee's last day of the run, the run's one-time inputs and the other runs of the
     /// period, the comparison run (variance, only with the company's threshold set) and the attendance results in the stored snapshot.
     /// </summary>
-    private async Task<Dictionary<Guid, List<string>>> FlagsOfAsync(PayRun run, List<PayRunEmployee> rows, CancellationToken ct)
+    internal async Task<Dictionary<Guid, List<string>>> FlagsOfAsync(PayRun run, List<PayRunEmployee> rows, CancellationToken ct)
     {
         var flags = rows.ToDictionary(r => r.EmploymentId, _ => new List<string>());
         var ids = rows.Select(r => r.EmploymentId).ToList();

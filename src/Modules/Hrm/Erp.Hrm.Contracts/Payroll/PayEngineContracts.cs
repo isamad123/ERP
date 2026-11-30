@@ -228,6 +228,20 @@ public static class PayRunEvents
     /// </summary>
     public const string Approved = "hrm.pay_run.approved";
 
+    /// <summary>
+    /// A run was locked and finalized (slice S1.38b Build item 6, FR-HRM-PAY-30; consumed by S1.40, S1.44b and S1.45): {pay_run_id, run_no, company_id, pay_group_id,
+    /// pay_group_code, pay_period_id, period_no, period_start, period_end, payment_date, kind, currency_code, employee_count, locked_by, totals {gross, deductions, net,
+    /// employer_cost}, by_component [{component_id, code, kind, amount}], by_allocation [{component_id, department_id, cost_center_ref, project, amount}], loans
+    /// {recovered, skipped, settled}, link}. Totals by component and cost allocation only: never an employee's amount or identity.
+    /// </summary>
+    public const string Finalized = "hrm.pay_run.finalized";
+
+    /// <summary>
+    /// A locked run was reopened (slice S1.38b Build item 7, FR-HRM-PAY-14): back to calculated with the reason; S1.40 and S1.45 discard their drafts of it:
+    /// {pay_run_id, run_no, company_id, pay_group_id, pay_group_code, pay_period_id, period_no, employee_count, reason, requested_by, approved_by, link}; never an amount.
+    /// </summary>
+    public const string Reopened = "hrm.pay_run.reopened";
+
     public const string AggregateType = "hrm.pay_run";
 
     /// <summary>The approval document type of a payroll run (slice S1.38a Build item 5; FR-HRM-PAY-13, FR-XM-32).</summary>
@@ -263,6 +277,15 @@ public static class PayRunPermissions
     /// <summary>Decide the approval tasks of a payroll run (document type <c>hrm.pay_run</c>, its decide permission; slice S1.38a Build item 5).</summary>
     public const string Approve = "hrm.pay.run.approve";
 
+    /// <summary>
+    /// Ask to reopen a locked run with a reason, and approve somebody else's request (slice S1.38b Build item 7, FR-HRM-PAY-14: elevated permission and maker-checker;
+    /// nobody approves their own request, FR-XM-32).
+    /// </summary>
+    public const string Reopen = "hrm.pay.run.reopen";
+
+    /// <summary>Close a paid (and, when the company requires it, posted) run; closing the regular run closes its pay period (slice S1.38b Build item 8).</summary>
+    public const string Close = "hrm.pay.run.close";
+
     /// <summary>Every code declared in permissions.json for the engine (kept in step by a unit test).</summary>
-    public static IReadOnlyList<string> HandWritten { get; } = [Run, ResultsRead, InputsCreate, InputsCancel, TraceRead, FlagsAccept, Approve];
+    public static IReadOnlyList<string> HandWritten { get; } = [Run, ResultsRead, InputsCreate, InputsCancel, TraceRead, FlagsAccept, Approve, Reopen, Close];
 }

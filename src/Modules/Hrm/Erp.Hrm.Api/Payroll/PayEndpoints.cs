@@ -103,6 +103,15 @@ public static class PayEndpoints
             PersonEndpoints.Answer(await s.ReviewAsync(id, body ?? new PayRunReviewRequest(), ct).ConfigureAwait(false))), "record_action", Runs, PayRunPermissions.Run);
         Tag(app.MapGet("/api/hrm/pay-runs/{id:guid}/review", async (Guid id, IPayRunStageService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.ReviewDocumentAsync(id, ct).ConfigureAwait(false))), "record_action", Runs, PayRunPermissions.RunsRead);
+
+        // S1.38b: lock and finalize (Build item 6), the reopen request held for a second person (item 7) and close (item 8); paid and posted are the IPayRunStages
+        // contract of S1.40 and S1.45, with no endpoint.
+        Tag(app.MapPost("/api/hrm/pay-runs/{id:guid}/lock", async (Guid id, IPayRunFinalizeService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.LockAsync(id, ct).ConfigureAwait(false))), "record_action", Runs, PayRunPermissions.Run);
+        Tag(app.MapPost("/api/hrm/pay-runs/{id:guid}/reopen", async (Guid id, PayRunReopenRequest body, IPayRunFinalizeService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.ReopenAsync(id, body, ct).ConfigureAwait(false))), "record_action", Runs, PayRunPermissions.Reopen);
+        Tag(app.MapPost("/api/hrm/pay-runs/{id:guid}/close", async (Guid id, IPayRunFinalizeService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.CloseAsync(id, ct).ConfigureAwait(false))), "record_action", Runs, PayRunPermissions.Close);
         return app;
     }
 

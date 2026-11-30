@@ -30,6 +30,35 @@ public sealed record PayFlagResolveRequest(string? Action, IReadOnlyList<Guid>? 
 /// <summary>Body of <c>POST /api/hrm/pay-runs/{id}/review</c>: an optional note for the approvers (at most 500 characters).</summary>
 public sealed record PayRunReviewRequest(string? Comment = null);
 
+/// <summary>Body of <c>POST /api/hrm/pay-runs/{id}/reopen</c>: why the locked run is reopened (1 to 500 characters; recorded on the run and the exception report).</summary>
+public sealed record PayRunReopenRequest(string? Reason)
+{
+    public const int MaxReason = 500;
+}
+
+/// <summary>
+/// The stages of a run after its approval (slice S1.38b Build items 6 to 8; FR-HRM-PAY-10, -14, -30, -33, FR-XM-05, -26, -27, -32): lock and finalize, the reopen
+/// request (held for a second person) and close. Every action needs its permission and the run in the caller's data scope.
+/// </summary>
+public interface IPayRunFinalizeService
+{
+    /// <summary>
+    /// <c>approved</c> to <c>locked</c>: refused without the company's payroll go-live; when a result changed since the approval or a blocking flag is found
+    /// again (a payout account ended, a payment elsewhere) the run goes back to <c>calculated</c> with its flags and the answer is a refusal. Locking posts the
+    /// loan recoveries and publishes <c>hrm.pay_run.finalized</c> with the totals, in one transaction.
+    /// </summary>
+    Task<PeopleResult> LockAsync(Guid runId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Asks to reopen a locked run with a reason (FR-HRM-PAY-14): held for a second person who holds the reopen permission; refused once a payment line exists,
+    /// the run was posted or its lock recovered loan installments (then the correction is an adjustment or an off-cycle run, FR-XM-27).
+    /// </summary>
+    Task<PeopleResult> ReopenAsync(Guid runId, PayRunReopenRequest request, CancellationToken cancellationToken);
+
+    /// <summary>Closes a paid (and, with <c>hrm.pay.journal_required</c>, posted) run; the regular run closes its pay period and opens the next one.</summary>
+    Task<PeopleResult> CloseAsync(Guid runId, CancellationToken cancellationToken);
+}
+
 /// <summary>
 /// The stages of a calculated payroll run before its lock (slice S1.38a Build items 1 to 5; FR-HRM-PAY-10 to -13, BR-10, FR-XM-32, GHR-06): validation and its
 /// flags, their resolution, the variance report against an earlier run, review and the approval request. Every action needs its permission and the run in

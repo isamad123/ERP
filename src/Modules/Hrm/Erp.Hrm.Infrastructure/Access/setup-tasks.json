@@ -1,0 +1,7 @@
+{
+ "_comment": "Set-up manifest of the HR module (slice S1.18a format). S1.38b (CR-111 S1.38b detail; FR-ADM-ONB-03, S1.18 ruling Q4, S1.38 ruling Q6): the go-live milestone of human resources and payroll per company; locking (finalizing) a payroll run needs it, nothing else does, so parallel test runs are calculated, validated and approved before go-live. HR adds its checklist items in later slices; the payroll readiness of a pay period stays the pay calendar's (S1.34a).",
+ "module": "hrm",
+ "name_key": "setup.modules.hrm",
+ "go_live_actions": ["payroll_finalization"],
+ "tasks": []
+}

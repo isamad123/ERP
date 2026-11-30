@@ -804,6 +804,36 @@
       }
     },
     {
+      "key": "hrm.pay.journal_required",
+      "module": "hrm",
+      "type": "bool",
+      "default": true,
+      "validation": {},
+      "layers": [
+        "tenant",
+        "company"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "hr.payroll",
+      "unit": null,
+      "name": {
+        "en": "Payroll journal before closing",
+        "ur": "بند کرنے سے پہلے پے رول جرنل"
+      },
+      "description": {
+        "en": "A payroll run closes only after its journal was exported for accounting",
+        "ur": "پے رول رن صرف اس وقت بند ہوتا ہے جب اس کا جرنل اکاؤنٹنگ کے لیے برآمد ہو چکا ہو"
+      },
+      "help": {
+        "en": "Closing the regular run of a period closes the period, which then takes no new inputs. Keep this on so a run is never closed before accounting has its journal; switch it off only where the journal is not exported from payroll.",
+        "ur": "کسی دور کے باقاعدہ رن کو بند کرنا دور کو بند کرتا ہے، جس میں پھر کوئی نیا اندراج شامل نہیں ہوتا۔ اسے آن رکھیں تاکہ کوئی رن اکاؤنٹنگ کو جرنل ملنے سے پہلے بند نہ ہو؛ اسے صرف وہاں بند کریں جہاں جرنل پے رول سے برآمد نہیں ہوتا۔"
+      }
+    },
+    {
       "key": "hrm.loan.max_recovery_percent",
       "module": "hrm",
       "type": "decimal",

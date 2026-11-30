@@ -1,0 +1,434 @@
+using System.Globalization;
+using System.Text.Json;
+using Erp.BuildingBlocks.Application.Security;
+using Erp.BuildingBlocks.Domain.Time;
+using Erp.BuildingBlocks.Infrastructure.Persistence;
+using Erp.Hrm.Application.Generated;
+using Erp.Hrm.Application.Payroll;
+using Erp.Hrm.Application.People;
+using Erp.Hrm.Contracts.Generated;
+using Erp.Hrm.Contracts.Payroll;
+using Erp.Hrm.Domain.Generated;
+using Erp.Hrm.Infrastructure.Employments;
+using Erp.Hrm.Infrastructure.Generated;
+using Erp.Hrm.Infrastructure.Payroll.Engine;
+using Erp.Hrm.Infrastructure.People;
+using Erp.Kernel.Contracts.Access;
+using Erp.Kernel.Contracts.Settings;
+using Erp.Kernel.Contracts.Setup;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
+
+namespace Erp.Hrm.Infrastructure.Payroll.Stages;
+
+/// <summary>
+/// The stages of a run after its approval (slice S1.38b Build items 6 to 8 and 10; FR-HRM-PAY-10, -14, -30, -33, BR-10, FR-XM-05, -26, -27, -32, FR-ADM-ONB-03). Every
+/// move holds the run row (<c>for update</c>), checks the status again under it, appends {stage, by, at, facts} to the stage log (never an amount) and keeps the
+/// employees' copy of the status in step (excluded rows keep <c>cancelled</c>). The database is the second barrier: a locked run's results never change, a locked
+/// run only moves forward or back by the recorded reopen, and a closed period takes nothing new (rules.yaml S1.38b).
+/// </summary>
+internal sealed class PayRunFinalizeService(
+    HrmDbContext db,
+    IClock clock,
+    ICurrentActor actor,
+    IPermissionChecker permissions,
+    IDataScopeFilter scope,
+    ISettings settings,
+    IGoLiveGate goLive,
+    IHeldChanges held,
+    ILoanRecoveryPosting loans,
+    PayRunStageService stages) : IPayRunFinalizeService
+{
+    /// <summary>The module whose go-live milestone allows payroll finalization (S1.18 ruling Q4; the HR set-up manifest names the action).</summary>
+    public const string GoLiveModule = "hrm";
+
+    /// <summary>The go-live action of the HR set-up manifest that this lock is.</summary>
+    public const string GoLiveAction = "payroll_finalization";
+
+    public const string NotLockable = "errors.hrm.pay.run.not_lockable";
+    public const string NotLive = "errors.hrm.pay.run.not_live";
+    public const string ChangedSinceApproval = "errors.hrm.pay.run.changed_since_approval";
+    public const string BlockingAtLock = "errors.hrm.pay.run.blocking_at_lock";
+    public const string NotReopenable = "errors.hrm.pay.run.not_reopenable";
+    public const string ReopenAfterPayment = "errors.hrm.pay.run.reopen_after_payment";
+    public const string ReopenLoansRecovered = "errors.hrm.pay.run.reopen_loans_recovered";
+    public const string ReopenWaiting = "errors.hrm.pay.run.reopen_waiting";
+    public const string ReasonLong = "errors.hrm.pay.run.reason_long";
+    public const string NotClosable = "errors.hrm.pay.run.not_closable";
+    public const string OtherRunsOpen = "errors.hrm.pay.run.other_runs_open";
+
+    /// <summary>The held-change kind of a reopen (FR-HRM-PAY-14: maker-checker).</summary>
+    public const string ReopenKind = "hrm.pay_run.reopen";
+
+    private DbContextScopeSource Source => new(db);
+
+    // ================================================================== lock and finalize (Build item 6)
+
+    public async Task<PeopleResult> LockAsync(Guid runId, CancellationToken cancellationToken)
+    {
+        var (probe, refusal) = await RunAsync(runId, PayRunPermissions.Run, cancellationToken).ConfigureAwait(false);
+        if (refusal is not null)
+        {
+            return refusal;
+        }
+
+        if (probe!.Status != "approved")
+        {
+            return PeopleResult.Conflict(NotLockable, new Dictionary<string, object?> { ["status"] = probe.Status });
+        }
+
+        // FR-ADM-ONB-03, S1.18 ruling Q4 and S1.38 ruling Q6: finalization needs the company's payroll go-live; calculation and validation do not (rehearsals).
+        if (!await goLive.IsLiveAsync(GoLiveModule, probe.CompanyId, cancellationToken).ConfigureAwait(false))
+        {
+            return PeopleResult.Conflict(NotLive, new Dictionary<string, object?> { ["module"] = GoLiveModule, ["action"] = GoLiveAction });
+        }
+
+        var user = actor.UserId;
+        var now = clock.UtcNow;
+        await using var tx = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        var run = await HoldAsync(runId, cancellationToken).ConfigureAwait(false);
+        if (run.Status != "approved" || run.RowVersion != probe.RowVersion)
+        {
+            return PeopleResult.Conflict(NotLockable, new Dictionary<string, object?> { ["status"] = run.Status });
+        }
+
+        // The results must be those the approvers saw (fingerprint of every result id and row version in the approved stage), and no blocking flag may have
+        // appeared since validation (review S1.38a finding 4: an account ended, a payment by another run, a negative net; BR-10).
+        var approved = PayRunStageService.LastEntry(run.StageLog, "approved")?["resultsFingerprint"]?.GetValue<string>();
+        var fingerprint = await PayRunStageService.FingerprintAsync(db, run.Id, cancellationToken).ConfigureAwait(false);
+        var rows = await db.Set<PayRunEmployee>().Where(e => e.PayRunId == runId && e.Status != "excluded" && e.Status != "held").ToListAsync(cancellationToken).ConfigureAwait(false);
+        var computed = await stages.FlagsOfAsync(run, rows, cancellationToken).ConfigureAwait(false);
+        var blocked = new List<(PayRunEmployee Row, string[] Merged)>();
+        foreach (var row in rows)
+        {
+            var merged = PayFlags.Merge(computed.GetValueOrDefault(row.EmploymentId) ?? [], row.ValidationFlags);
+            if (PayFlags.Open(merged).Any(PayFlags.IsBlocking))
+            {
+                blocked.Add((row, merged));
+            }
+        }
+
+        if (approved is null || approved != fingerprint || blocked.Count > 0)
+        {
+            // The run cannot be finalized as approved: it goes back to calculated with the new flags and its approval let go, so it is fixed, validated and
+            // approved again (nothing is approved by itself, FR-XM-32). The refusal is recorded in the stage log.
+            var cause = approved is null || approved != fingerprint ? ChangedSinceApproval : BlockingAtLock;
+            foreach (var (row, merged) in blocked)
+            {
+                row.ValidationFlags = merged;
+                EmploymentApplier.Bump(row, now, user);
+            }
+
+            var counts = PayFlags.All.Where(PayFlags.IsBlocking).ToDictionary(f => f, f => blocked.Count(b => PayFlags.Open(b.Merged).Contains(f, StringComparer.Ordinal)));
+            run.Status = "calculated";
+            run.WorkflowInstanceId = null;
+            run.StageLog = PayCalculator.Stage(run.StageLog, "lock_refused", now, user, new Dictionary<string, object?>
+            {
+                ["cause"] = cause,
+                ["blocking"] = blocked.Count,
+                ["flags"] = counts,
+                ["resultsFingerprint"] = fingerprint,
+            });
+            EmploymentApplier.Bump(run, now, user);
+            await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+            await PayRunStageService.MirrorAsync(db, run, now, user, cancellationToken).ConfigureAwait(false);
+            await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
+            return PeopleResult.Conflict(cause, new Dictionary<string, object?>
+            {
+                ["status"] = run.Status,
+                ["blocking"] = blocked.Count,
+                ["flags"] = counts,
+                ["employmentIds"] = blocked.Take(100).Select(b => b.Row.EmploymentId).ToList(),
+            });
+        }
+
+        run.Status = "locked";
+        run.StageLog = PayCalculator.Stage(run.StageLog, "locked", now, user, new Dictionary<string, object?>
+        {
+            ["resultsFingerprint"] = fingerprint,
+            ["employees"] = run.EmployeeCount,
+        });
+        EmploymentApplier.Bump(run, now, user);
+        await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        await PayRunStageService.MirrorAsync(db, run, now, user, cancellationToken).ConfigureAwait(false);
+
+        // S1.41: the loan ledger gets the recoveries of the installments the run took, in this transaction (they never change afterwards).
+        var posted = await loans.PostRunAsync(run.Id, cancellationToken).ConfigureAwait(false);
+        var totals = await FinalizedTotalsAsync(run, cancellationToken).ConfigureAwait(false);
+        var period = await db.Set<PayPeriod>().AsNoTracking().FirstAsync(p => p.Id == run.PayPeriodId, cancellationToken).ConfigureAwait(false);
+        var extra = new Dictionary<string, object?>(totals)
+        {
+            ["kind"] = run.Kind,
+            ["currency_code"] = run.CurrencyCode,
+            ["period_start"] = Iso(period.StartDate),
+            ["period_end"] = Iso(period.EndDate),
+            ["payment_date"] = Iso(period.PaymentDate),
+            ["locked_by"] = user,
+            ["loans"] = new Dictionary<string, object?> { ["recovered"] = posted.Recovered, ["skipped"] = posted.Skipped, ["settled"] = posted.Settled },
+        };
+        await PayRunStageService.PublishAsync(db, run, PayRunEvents.Finalized, now, user, extra, cancellationToken).ConfigureAwait(false);
+        await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
+        return new PeopleResult(PeopleOutcome.Done, Body: new Dictionary<string, object?>
+        {
+            ["id"] = run.Id,
+            ["runNo"] = run.RunNo,
+            ["status"] = run.Status,
+            ["employeeCount"] = run.EmployeeCount,
+            ["loans"] = new Dictionary<string, object?> { ["recovered"] = posted.Recovered, ["skipped"] = posted.Skipped, ["settled"] = posted.Settled },
+            ["rowVersion"] = run.RowVersion,
+        });
+    }
+
+    /// <summary>
+    /// The totals of the finalized event (FR-HRM-PAY-30): the run's totals, each component's total and each component's total by department, cost centre and project
+    /// of the lines' cost allocation. The database sums the lines by component and allocation; the split by shares is <see cref="PayAllocationRules"/>.
+    /// </summary>
+    private async Task<Dictionary<string, object?>> FinalizedTotalsAsync(PayRun run, CancellationToken ct)
+    {
+        var sums = await db.Database.SqlQuery<AllocatedSumRow>($"""
+            select l.component_id as "ComponentId", l.cost_allocation::text as "Allocation", sum(l.amount) as "Amount"
+            from hrm.pay_result_lines l
+            join hrm.pay_results r on r.company_id = l.company_id and r.id = l.result_id
+            where r.company_id = {run.CompanyId} and r.pay_run_id = {run.Id}
+            group by l.component_id, l.cost_allocation::text
+            """).ToListAsync(ct).ConfigureAwait(false);
+        var results = await db.Set<PayResult>().AsNoTracking().Where(r => r.PayRunId == run.Id).GroupBy(_ => 1)
+            .Select(g => new { Gross = g.Sum(r => r.Gross), Deductions = g.Sum(r => r.Deductions), Net = g.Sum(r => r.Net), Employer = g.Sum(r => r.EmployerCost), Count = g.Count() })
+            .FirstOrDefaultAsync(ct).ConfigureAwait(false);
+        var componentIds = sums.Select(s => s.ComponentId).Distinct().ToList();
+        var components = await db.Set<PayComponent>().AsNoTracking().Where(c => componentIds.Contains(c.Id)).ToDictionaryAsync(c => c.Id, c => new { c.Code, c.Kind }, ct).ConfigureAwait(false);
+        var byAllocation = PayAllocationRules.Totals(sums.Select(s => new PayAllocatedSum(s.ComponentId, s.Allocation, s.Amount)));
+        return new Dictionary<string, object?>
+        {
+            ["totals"] = new Dictionary<string, object?>
+            {
+                ["gross"] = results?.Gross ?? 0m,
+                ["deductions"] = results?.Deductions ?? 0m,
+                ["net"] = results?.Net ?? 0m,
+                ["employer_cost"] = results?.Employer ?? 0m,
+                ["results"] = results?.Count ?? 0,
+            },
+            ["by_component"] = sums.GroupBy(s => s.ComponentId).OrderBy(g => components.GetValueOrDefault(g.Key)?.Code, StringComparer.Ordinal).Select(g => new Dictionary<string, object?>
+            {
+                ["component_id"] = g.Key,
+                ["code"] = components.GetValueOrDefault(g.Key)?.Code,
+                ["kind"] = components.GetValueOrDefault(g.Key)?.Kind,
+                ["amount"] = g.Sum(s => s.Amount),
+            }).ToList(),
+            ["by_allocation"] = byAllocation.Select(t => new Dictionary<string, object?>
+            {
+                ["component_id"] = t.ComponentId,
+                ["department_id"] = t.DepartmentId,
+                ["cost_center_ref"] = t.CostCenterRef,
+                ["project"] = t.Project,
+                ["amount"] = t.Amount,
+            }).ToList(),
+        };
+    }
+
+    // ================================================================== reopen (Build item 7)
+
+    public async Task<PeopleResult> ReopenAsync(Guid runId, PayRunReopenRequest request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var reason = request.Reason?.Trim();
+        if (string.IsNullOrEmpty(reason))
+        {
+            return PeopleResult.Fields(new Dictionary<string, string[]> { ["reason"] = [PersonService.Required] });
+        }
+
+        if (reason.Length > PayRunReopenRequest.MaxReason)
+        {
+            return PeopleResult.Fields(new Dictionary<string, string[]> { ["reason"] = [ReasonLong] });
+        }
+
+        var (probe, refusal) = await RunAsync(runId, PayRunPermissions.Reopen, cancellationToken).ConfigureAwait(false);
+        if (refusal is not null)
+        {
+            return refusal;
+        }
+
+        if (await ReopenRefusalAsync(db, probe!, cancellationToken).ConfigureAwait(false) is { } refused)
+        {
+            return refused;
+        }
+
+        if ((await held.PendingAsync(ReopenKind, runId, cancellationToken).ConfigureAwait(false)).Count > 0)
+        {
+            return PeopleResult.Conflict(ReopenWaiting);
+        }
+
+        var user = actor.UserId;
+        var now = clock.UtcNow;
+        await using var tx = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        var run = await HoldAsync(runId, cancellationToken).ConfigureAwait(false);
+        if (run.RowVersion != probe!.RowVersion)
+        {
+            return PeopleResult.Conflict(NotReopenable, new Dictionary<string, object?> { ["status"] = run.Status });
+        }
+
+        var payload = JsonSerializer.Serialize(new PayRunReopenPlan(run.Id, run.CompanyId), JsonSerializerOptions.Web);
+        var requestId = await held.SubmitAsync(new HeldChangeRequest(ReopenKind, "hrm.pay_runs", run.Id, payload, reason), tx.GetDbTransaction(), cancellationToken).ConfigureAwait(false);
+
+        // The request is in the run's log (the log of a locked run only grows; the run itself waits unchanged for the second person).
+        run.StageLog = PayCalculator.Stage(run.StageLog, "reopen_requested", now, user, new Dictionary<string, object?> { ["requestId"] = requestId, ["reason"] = reason });
+        EmploymentApplier.Bump(run, now, user);
+        await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
+        return new PeopleResult(PeopleOutcome.Pending, Body: new Dictionary<string, object?>
+        {
+            ["id"] = run.Id,
+            ["status"] = run.Status,
+            ["requestId"] = requestId,
+            ["rowVersion"] = run.RowVersion,
+        });
+    }
+
+    /// <summary>
+    /// Why a run cannot be reopened now (ruling Q3), or null: only a locked run, before any payment line of it is in a batch that is not cancelled (S1.40) and before
+    /// it was paid or posted (S1.45); and not when its lock recovered loan installments (S1.41: a recovered installment never changes, R-335). After that the
+    /// correction is an adjustment or an off-cycle run (FR-XM-27).
+    /// </summary>
+    public static async Task<PeopleResult?> ReopenRefusalAsync(HrmDbContext db, PayRun run, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        ArgumentNullException.ThrowIfNull(run);
+        var paidOrPosted = PayCalculator.Entries(run.StageLog).Any(e => e["stage"]?.GetValue<string>() is PayCloseRules.Paid or PayCloseRules.Posted);
+        if (run.Status is "paid" or "posted" or "closed" || paidOrPosted
+            || await db.Set<PaymentLine>().AsNoTracking().AnyAsync(l => l.CompanyId == run.CompanyId && l.SourceRunId == run.Id && l.BatchStatus != "cancelled", ct).ConfigureAwait(false))
+        {
+            return PeopleResult.Conflict(ReopenAfterPayment, new Dictionary<string, object?> { ["status"] = run.Status });
+        }
+
+        if (run.Status != "locked")
+        {
+            return PeopleResult.Conflict(NotReopenable, new Dictionary<string, object?> { ["status"] = run.Status });
+        }
+
+        var recovered = await (from x in db.Set<PayResult>().AsNoTracking()
+                               join l in db.Set<PayResultLine>().AsNoTracking() on new { x.CompanyId, ResultId = x.Id } equals new { l.CompanyId, l.ResultId }
+                               join i in db.Set<LoanInstallment>().AsNoTracking() on new { l.CompanyId, Line = (Guid?)l.Id } equals new { i.CompanyId, Line = i.PayResultLineId }
+                               where x.CompanyId == run.CompanyId && x.PayRunId == run.Id && i.Status == "deducted"
+                               select i.Id).CountAsync(ct).ConfigureAwait(false);
+        return recovered > 0 ? PeopleResult.Conflict(ReopenLoansRecovered, new Dictionary<string, object?> { ["installments"] = recovered }) : null;
+    }
+
+    // ================================================================== close (Build item 8)
+
+    public async Task<PeopleResult> CloseAsync(Guid runId, CancellationToken cancellationToken)
+    {
+        var (probe, refusal) = await RunAsync(runId, PayRunPermissions.Close, cancellationToken).ConfigureAwait(false);
+        if (refusal is not null)
+        {
+            return refusal;
+        }
+
+        var journalRequired = await JournalRequiredAsync(probe!.CompanyId, cancellationToken).ConfigureAwait(false);
+        var user = actor.UserId;
+        var now = clock.UtcNow;
+        await using var tx = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        var run = await HoldAsync(runId, cancellationToken).ConfigureAwait(false);
+        var (paid, posted) = PayRunStages.Facts(run);
+        if (run.Status is not ("paid" or "posted") || !PayCloseRules.Closable(paid, posted, journalRequired))
+        {
+            return PeopleResult.Conflict(NotClosable, new Dictionary<string, object?>
+            {
+                ["status"] = run.Status, ["paid"] = paid, ["posted"] = posted, ["journalRequired"] = journalRequired,
+            });
+        }
+
+        // The regular run closes its pay period, which then takes nothing new (the database guard): every other run of the period must be finished first.
+        var others = await db.Set<PayRun>().AsNoTracking()
+            .Where(r => r.PayPeriodId == run.PayPeriodId && r.PayGroupId == run.PayGroupId && r.Id != run.Id && r.Status != "closed" && r.Status != "cancelled")
+            .Select(r => r.RunNo).ToListAsync(cancellationToken).ConfigureAwait(false);
+        if (others.Count > 0)
+        {
+            return PeopleResult.Conflict(OtherRunsOpen, new Dictionary<string, object?> { ["runs"] = others });
+        }
+
+        run.Status = "closed";
+        run.StageLog = PayCalculator.Stage(run.StageLog, "closed", now, user, new Dictionary<string, object?> { ["journalRequired"] = journalRequired });
+        EmploymentApplier.Bump(run, now, user);
+        await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        await PayRunStageService.MirrorAsync(db, run, now, user, cancellationToken).ConfigureAwait(false);
+
+        await db.Database.ExecuteSqlInterpolatedAsync($"select 1 from hrm.pay_periods where id = {run.PayPeriodId} for update", cancellationToken).ConfigureAwait(false);
+        var period = await db.Set<PayPeriod>().FirstAsync(p => p.Id == run.PayPeriodId, cancellationToken).ConfigureAwait(false);
+        Guid? opened = null;
+        if (period.Status != "closed")
+        {
+            period.Status = "closed";
+            EmploymentApplier.Bump(period, now, user);
+            var next = await db.Set<PayPeriod>().Where(p => p.PayGroupId == period.PayGroupId && p.StartDate > period.EndDate).OrderBy(p => p.StartDate)
+                .FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
+            if (next is { Status: "future" })
+            {
+                next.Status = "open";
+                EmploymentApplier.Bump(next, now, user);
+                opened = next.Id;
+            }
+
+            await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
+        return new PeopleResult(PeopleOutcome.Done, Body: new Dictionary<string, object?>
+        {
+            ["id"] = run.Id,
+            ["status"] = run.Status,
+            ["payPeriodId"] = period.Id,
+            ["periodStatus"] = period.Status,
+            ["openedPeriodId"] = opened,
+            ["rowVersion"] = run.RowVersion,
+        });
+    }
+
+    // ================================================================== shared
+
+    private async Task<bool> JournalRequiredAsync(Guid companyId, CancellationToken ct)
+    {
+        var value = (await settings.GetAsync(HrmSettingKeys.HrmPayJournalRequired, new SettingContext(companyId, null), ct).ConfigureAwait(false)).Value;
+        return value.ValueKind != JsonValueKind.False; // on unless the company switched it off
+    }
+
+    /// <summary>The run (permission, then the caller's data scope; regular runs only until S1.39); a refusal otherwise.</summary>
+    private async Task<(PayRun? Run, PeopleResult? Refusal)> RunAsync(Guid runId, string permission, CancellationToken ct)
+    {
+        if (!await permissions.HasPermissionAsync(permission, ct).ConfigureAwait(false))
+        {
+            return (null, PeopleResult.Forbidden());
+        }
+
+        var run = await db.Set<PayRun>().AsNoTracking().FirstOrDefaultAsync(r => r.Id == runId, ct).ConfigureAwait(false);
+        if (run is null || !await scope.AllowsAsync(run, PayRunAccess.Scope, "read", Source, ct).ConfigureAwait(false))
+        {
+            return (null, PeopleResult.NotFound);
+        }
+
+        return run.Kind != "regular" ? (null, PeopleResult.Conflict(PayRunStageService.NotResolvable, new Dictionary<string, object?> { ["kind"] = run.Kind })) : (run, null);
+    }
+
+    /// <summary>The run row held for this transaction.</summary>
+    private async Task<PayRun> HoldAsync(Guid runId, CancellationToken ct)
+    {
+        await db.Database.ExecuteSqlInterpolatedAsync($"select 1 from hrm.pay_runs where id = {runId} for update", ct).ConfigureAwait(false);
+        var tracked = db.ChangeTracker.Entries<PayRun>().FirstOrDefault(e => e.Entity.Id == runId);
+        if (tracked is not null)
+        {
+            await tracked.ReloadAsync(ct).ConfigureAwait(false);
+            return tracked.Entity;
+        }
+
+        return await db.Set<PayRun>().FirstOrDefaultAsync(r => r.Id == runId, ct).ConfigureAwait(false)
+            ?? throw new InvalidOperationException("errors.data.not_found");
+    }
+
+    private static string Iso(DateOnly d) => d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+    /// <summary>A row of the lines' sums by component and allocation.</summary>
+    private sealed record AllocatedSumRow(Guid ComponentId, string Allocation, decimal Amount);
+}
+
+/// <summary>A held reopen of a locked run: the run and its company (no amount; the reason is the request's).</summary>
+internal sealed record PayRunReopenPlan(Guid RunId, Guid CompanyId);
