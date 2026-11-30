@@ -12,14 +12,6 @@
     {
       "action": "read",
       "permission": "hrm.checklists.read"
-    },
-    {
-      "action": "create",
-      "permission": "hrm.checklists.create"
-    },
-    {
-      "action": "update",
-      "permission": "hrm.checklists.update"
     }
   ],
   "companyScoped": true,
@@ -36,6 +28,8 @@
     "templateId",
     "kind",
     "separationId",
+    "anchorDate",
+    "completedAt",
     "status"
   ],
   "search": [],
@@ -45,7 +39,9 @@
     "fk_checklists_company_id": "companyId",
     "fk_checklists_employment_id": "employmentId",
     "fk_checklists_separation_id": "separationId",
-    "fk_checklists_template_id": "templateId"
+    "fk_checklists_template_id": "templateId",
+    "uq_checklists_employment_id": "employmentId",
+    "uq_checklists_separation_id": "separationId"
   },
   "fields": [
     {
@@ -121,6 +117,26 @@
       "filter": true,
       "labelKey": "fields.hrm.checklists.separation_id",
       "references": "hrm.separations"
+    },
+    {
+      "column": "anchor_date",
+      "field": "anchorDate",
+      "kind": "Date",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.checklists.anchor_date"
+    },
+    {
+      "column": "completed_at",
+      "field": "completedAt",
+      "kind": "Timestamp",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.checklists.completed_at"
     },
     {
       "column": "status",

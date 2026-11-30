@@ -10893,10 +10893,90 @@
           "generated": false,
           "sensitive": false,
           "enum_values": []
+        },
+        {
+          "name": "seq",
+          "kind": "Int4",
+          "type": "integer",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "title_i18n",
+          "kind": "I18n",
+          "type": "jsonb",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "owner_kind",
+          "kind": "Enum",
+          "type": "text",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": [
+            "hr",
+            "it",
+            "admin",
+            "manager",
+            "employee",
+            "finance",
+            "department"
+          ]
+        },
+        {
+          "name": "owner_role_id",
+          "kind": "Uuid",
+          "type": "uuid",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "claimed_at",
+          "kind": "Timestamp",
+          "type": "timestamp with time zone",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "reminder_stage",
+          "kind": "Text",
+          "type": "text",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "reminded_on",
+          "kind": "Date",
+          "type": "date",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
         }
       ],
       "uniques": [],
       "checks": [
+        "ck_checklist_items_title_i18n_object",
+        "ck_checklist_items_owner_kind",
         "ck_checklist_items_status"
       ],
       "exclusions": [],
@@ -10935,11 +11015,12 @@
       "indexes": [
         "ix_checklist_items_checklist_id",
         "ix_checklist_items_owner_user_id_status",
+        "ix_checklist_items_owner_role_id_status",
         "ix_checklist_items_template_item_id"
       ],
       "triggers": [],
       "append_only_updatable": [],
-      "has_api": true,
+      "has_api": false,
       "full_name": "hrm.checklist_items"
     },
     {
@@ -11096,6 +11177,16 @@
           "generated": false,
           "sensitive": false,
           "enum_values": []
+        },
+        {
+          "name": "retired_at",
+          "kind": "Timestamp",
+          "type": "timestamp with time zone",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
         }
       ],
       "uniques": [],
@@ -11132,7 +11223,7 @@
       ],
       "triggers": [],
       "append_only_updatable": [],
-      "has_api": true,
+      "has_api": false,
       "full_name": "hrm.checklist_template_items"
     },
     {
@@ -11304,6 +11395,16 @@
           "type": "bigint",
           "not_null": true,
           "has_default": true,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "seq",
+          "kind": "Int4",
+          "type": "integer",
+          "not_null": false,
+          "has_default": false,
           "generated": false,
           "sensitive": false,
           "enum_values": []
@@ -11481,9 +11582,32 @@
           "generated": false,
           "sensitive": false,
           "enum_values": []
+        },
+        {
+          "name": "anchor_date",
+          "kind": "Date",
+          "type": "date",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "completed_at",
+          "kind": "Timestamp",
+          "type": "timestamp with time zone",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
         }
       ],
-      "uniques": [],
+      "uniques": [
+        "uq_checklists_employment_id",
+        "uq_checklists_separation_id"
+      ],
       "checks": [
         "ck_checklists_kind",
         "ck_checklists_status"

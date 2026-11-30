@@ -30,6 +30,9 @@ public sealed partial class ChecklistTemplate : global::Erp.BuildingBlocks.Domai
     /// <summary>applies_rule: employee type, company, location, role</summary>
     public global::System.Text.Json.JsonDocument AppliesRule { get; set; } = null!;
 
+    /// <summary>seq: order of choice: the first template whose applies rule matches wins, an empty rule matches everyone (S1.25a, Q2)</summary>
+    public int? Seq { get; set; }
+
     /// <summary>is_active</summary>
     public bool IsActive { get; set; } = true;
 

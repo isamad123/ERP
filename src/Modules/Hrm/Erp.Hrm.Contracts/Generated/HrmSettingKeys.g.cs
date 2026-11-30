@@ -148,6 +148,12 @@ public static class HrmSettingKeys
 
     /// <summary>How many days after a policy reaches a person they are reminded if they have not accepted it.</summary>
     public const string HrmPoliciesReminderDays = "hrm.policies.reminder_days";
+
+    /// <summary>Whether hiring someone makes their onboarding checklist from the first matching template.</summary>
+    public const string HrmOnbAutoCreate = "hrm.onb.auto_create";
+
+    /// <summary>How many days before an item is due its owner is reminded; the owner is also reminded on the day, and HR is told when it is overdue.</summary>
+    public const string HrmOnbReminderDays = "hrm.onb.reminder_days";
 }
 
 /// <summary>Keys of the feature flags declared in the hrm settings manifest (FR-KRN-SET-05).</summary>

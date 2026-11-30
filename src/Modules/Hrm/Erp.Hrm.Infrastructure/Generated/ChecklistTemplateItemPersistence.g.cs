@@ -24,6 +24,7 @@ internal sealed class ChecklistTemplateItemConfiguration : IEntityTypeConfigurat
         builder.Property(e => e.OwnerRoleId).HasColumnName("owner_role_id").HasColumnType("uuid");
         builder.Property(e => e.DueOffsetDays).HasColumnName("due_offset_days").HasColumnType("integer");
         builder.Property(e => e.IsClearance).HasColumnName("is_clearance").HasColumnType("boolean");
+        builder.Property(e => e.RetiredAt).HasColumnName("retired_at").HasColumnType("timestamptz");
         builder.Property(e => e.CreatedAt).HasColumnName("created_at").HasColumnType("timestamptz");
         builder.Property(e => e.CreatedBy).HasColumnName("created_by").HasColumnType("uuid");
         builder.Property(e => e.UpdatedAt).HasColumnName("updated_at").HasColumnType("timestamptz");

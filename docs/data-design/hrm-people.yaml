@@ -670,7 +670,12 @@
   columns:
     - [kind, "enum(onboarding,offboarding)", req]
     - [applies_rule, json, req, "employee type, company, location, role"]
+    - [seq, int, opt, "order of choice: the first template whose applies rule matches wins, an empty rule matches everyone (S1.25a, Q2)"]
   unique: [[company_id, kind, lower(code)]]
+  # S1.25a (CR-081 S1.25a detail, R-131 to R-134; slice S1.25 Build items 1 to 3, FR-HRM-ONB-01, ONB-04): templates, their items, checklists and their items are written by
+  # the checklist services (generated writes closed). The applies rule is a policy assignment rule (S1.23a: location, branch, grade, employee type, unit).
+  added_in: {S1.25a: [seq]}
+  api_actions: [read]
   # S1.06 access keys: scope locators and field classes (CR-018), generated writes closed (CR-020, CR-021).
   scope: {company: company_id}
   reqs: [ONB-01, ONB-04]
@@ -685,6 +690,10 @@
     - [owner_role_id, uuid, opt, fk iam.roles]
     - [due_offset_days, int, req, relative to joining or separation date]
     - [is_clearance, bool, req, blocks final settlement until done (FR-XM-29)]
+    - [retired_at, ts, opt, "set when a template change drops an item that checklists already made refer to; the item is then left out of new checklists (S1.25a)"]
+  # S1.25a (CR-081 S1.25a detail): written by the checklist template service; reads follow the template's company (a template item has no company column of its own).
+  added_in: {S1.25a: [retired_at]}
+  api_actions: [read]
   reqs: [ONB-01, ONB-04]
 
 - table: hrm.checklists
@@ -695,6 +704,12 @@
     - [template_id, uuid, req, fk hrm.checklist_templates]
     - [kind, "enum(onboarding,offboarding)", req]
     - [separation_id, uuid, opt, fk hrm.separations]
+    - [anchor_date, date, opt, "joining date (onboarding) or last working day (offboarding) the due dates were counted from (S1.25a)"]
+    - [completed_at, ts, opt, "(S1.25a)"]
+  # S1.25a (CR-081 S1.25a detail): created from a template once per employment and kind (onboarding) or per separation (offboarding), never re-created; written by the checklist service.
+  added_in: {S1.25a: [anchor_date, completed_at]}
+  uniques_added_in: {S1.25a: [[employment_id, "where kind = 'onboarding' and status <> 'cancelled'"], [separation_id, "where separation_id is not null and status <> 'cancelled'"]]}
+  api_actions: [read]
   # S1.06 access keys: scope locators and field classes (CR-018), generated writes closed (CR-020, CR-021).
   scope: {company: company_id, employment: employment_id}
   reqs: [ONB-01, ONB-04]
@@ -711,7 +726,18 @@
     - [completed_by, uuid, opt]
     - [completed_at, ts, opt]
     - [notes, text, opt]
+    - [seq, int, opt, "(S1.25a)"]
+    - [title_i18n, i18n, opt, "the template item's title, copied when the checklist was made so a later template change does not touch it (S1.25a)"]
+    - [owner_kind, "enum(hr,it,admin,manager,employee,finance,department)", opt, "(S1.25a)"]
+    - [owner_role_id, uuid, opt, "iam.roles: the role whose holders may claim the item while owner_user_id is empty (S1.25a, Q3)"]
+    - [claimed_at, ts, opt, "(S1.25a)"]
+    - [reminder_stage, text, opt, "the last reminder sent: before:<days>, due or overdue (S1.25a)"]
+    - [reminded_on, date, opt, "(S1.25a)"]
+  # S1.25a (CR-081 S1.25a detail; Q3): an item of a role-owned kind has no owner user until one holder claims it (first to claim takes it); the checklist service decides who sees it
+  # (the generated list would hide unclaimed items), so the generated reads are closed.
+  added_in: {S1.25a: [seq, title_i18n, owner_kind, owner_role_id, claimed_at, reminder_stage, reminded_on]}
   indexes: [[checklist_id], [owner_user_id, status]]
+  indexes_added_in: {S1.25a: [[owner_role_id, status]]}
   # S1.06 access keys: scope locators and field classes (CR-018), generated writes closed (CR-020, CR-021).
   scope: {user: owner_user_id}
   reqs: [ONB-01, ONB-04, ONB-17]
