@@ -1,0 +1,49 @@
+// Shared small pieces of the payroll run screens (slice S1.38c): the stage order, status chips, the text of a refusal and the money formatter. No amount is ever worked out
+// here: every figure is the server's, shown through the exact-decimal formatter (GHR-06; the server leaves out what the person's field class does not allow).
+import { formatMoney, useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
+import type { Status } from '@erp/ui';
+import { ApiProblem } from '../../api/client';
+
+export const RUNS_PATH = '/payroll/runs';
+/** The forward path of a regular run; before `calculated` a run is created or being calculated. */
+export const STAGES = ['calculated', 'validated', 'in_review', 'approved', 'locked', 'paid', 'posted', 'closed'] as const;
+export const RUN_CHIP: Record<string, Status> = {
+  created: 'draft', inputs_imported: 'draft', calculated: 'info', validated: 'info', in_review: 'pending', approved: 'approved', locked: 'active', paid: 'active', posted: 'active', closed: 'inactive', cancelled: 'inactive',
+};
+const KNOWN_STAGES = new Set(['created', 'inputs_imported', 'calculated', 'validated', 'in_review', 'approved', 'locked', 'paid', 'posted', 'closed', 'cancelled', 'created', 'flags_resolved', 'lock_refused',
+  'reopen_requested', 'reopened', 'calculation_cancel_requested', 'calculation_incomplete', 'lane_done', 'sweep']);
+const BLOCKING = new Set(['negative_net', 'missing_bank', 'duplicate', 'incomplete']);
+const KNOWN_FLAGS = new Set(['negative_net', 'missing_bank', 'duplicate', 'incomplete', 'variance_above_threshold', 'no_attendance', 'missing_tax_id', 'missing_statutory_id', 'excluded', 'not_eligible']);
+const KNOWN_CAUSES = new Set(['joiner', 'leaver', 'not_in_run', 'revision', 'inputs', 'attendance', 'tax']);
+
+export const isBlockingFlag = (flag: string) => BLOCKING.has(flag);
+
+/** Text of a stage, a flag or a cause; a code this screen does not know is shown as it is (never hidden). */
+export function useCodeText() {
+  const { t } = useText();
+  return {
+    stage: (code: string) => (KNOWN_STAGES.has(code) ? t(`run.stage.${code}` as MessageKey) : code),
+    flag: (code: string) => (KNOWN_FLAGS.has(code) ? t(`run.flags.flag.${code}` as MessageKey) : code),
+    cause: (code: string) => (KNOWN_CAUSES.has(code) ? t(`run.variance.cause.${code}` as MessageKey) : t('run.variance.cause.other')),
+  };
+}
+
+export function useMoney(currency: string) {
+  const { locale, numbers } = useLocaleSettings();
+  const lang = locale === 'ur' ? 'ur' : 'en';
+  return (value: number | null | undefined): string => (value === null || value === undefined ? '' : formatMoney(String(value), currency, lang, numbers));
+}
+
+/** The plain-words text of a refused request (the server's text for its key, never the raw key). */
+export function useRefusal() {
+  const { t, server } = useText();
+  return (error: unknown): string => {
+    if (error instanceof ApiProblem) {
+      if (error.status === 0) return t('run.error.network');
+      if (error.status === 403) return t('run.error.denied');
+      if (error.status === 409 && error.key === 'errors.data.concurrency_conflict') return t('run.error.stale');
+      return server(error.errors[0] ?? error.key) ?? t('run.error.generic');
+    }
+    return t('run.error.generic');
+  };
+}

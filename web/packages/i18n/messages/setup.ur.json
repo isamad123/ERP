@@ -105,5 +105,6 @@
   "setup.goLive.done": "{name} اب اس کمپنی کے لیے چالو ہے۔",
   "setup.error.generic": "یہ کام نہیں ہو سکا۔ دوبارہ کوشش کریں۔",
   "setup.error.denied": "آپ یہ نہیں کر سکتے۔",
-  "setup.error.network": "سرور تک رسائی نہیں ہو سکی۔ دوبارہ کوشش کریں۔"
+  "setup.error.network": "سرور تک رسائی نہیں ہو سکی۔ دوبارہ کوشش کریں۔",
+  "setup.goLiveAction.payroll_finalization": "پے رول رن لاک کرنا"
 }

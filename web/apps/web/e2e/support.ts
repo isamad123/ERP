@@ -64,6 +64,8 @@ export const server = {
   attendanceSeed: (username: string) => call<{ company: string; unit: string; me: string; exception: string; correction: string; duty: string }>('POST', '/attendance/seed', { username }),
   /** S1.33a: the named person as line manager of four reports with leave types, policies, grants, two approved and one waiting request next week (a holiday on Thursday). */
   leaveSeed: (username: string) => call<{ company: string; unit: string; me: string; reports: string[]; annual: string; sick: string; waiting: string; monday: string }>('POST', '/leave/seed', { username }),
+  /** S1.38c: a pay group, an open pay period and a regular run of it already calculated, with no employees (the stages are on show, not the arithmetic). */
+  payrollSeed: () => call<{ company: string; group: string; period: string; run: string }>('POST', '/payroll/seed', {}),
   facts: (username: string) => call<{ liveSessions: number; reusedSessions: number; trustedDevices: number }>('GET', `/facts?username=${encodeURIComponent(username)}`),
 };
 

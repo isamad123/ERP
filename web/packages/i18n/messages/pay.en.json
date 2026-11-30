@@ -78,5 +78,6 @@
   "pay.readiness.status.failed": "Missing",
   "pay.readiness.status.not_available": "Not available",
   "pay.readiness.notAvailable": "Cannot be checked yet. It comes with slice {slice}; until then it is never counted as ready.",
-  "pay.readiness.missing": "{count} employees are missing this:"
+  "pay.readiness.missing": "{count} employees are missing this:",
+  "pay.groups.thresholdPending": "{group} saved. The change of the approval threshold waits for a second person before it applies."
 }

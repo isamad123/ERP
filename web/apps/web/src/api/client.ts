@@ -24,6 +24,8 @@ export class ApiProblem extends Error {
     readonly detail: string | null = null,
     /** `details`: the route problems of a refused approval route, each `path: key` (S1.15c). */
     readonly details: readonly string[] = [],
+    /** The other facts a refusal carries (S1.38c: `paid`, `posted`, `runs`, `pendingInputs` of a refused payroll close), never a secret. */
+    readonly extensions: Readonly<Record<string, unknown>> = {},
   ) {
     super(key);
     this.name = 'ApiProblem';
@@ -48,9 +50,11 @@ export function setTokenSource(source: TokenSource): void {
 const sleep = (ms: number) => new Promise((resolve) => window.setTimeout(resolve, ms));
 
 /** Reads a problem answer into an ApiProblem (never throws while reading). */
+const PROBLEM_KEYS = new Set(['title', 'status', 'type', 'errors', 'detail', 'details', 'traceId', 'instance']);
+
 export async function problemOf(response: Response): Promise<ApiProblem> {
   const reference = response.headers.get('X-Correlation-Id');
-  let body: { title?: unknown; errors?: unknown; detail?: unknown; details?: unknown } = {};
+  let body: { title?: unknown; errors?: unknown; detail?: unknown; details?: unknown; [key: string]: unknown } = {};
   try {
     body = (await response.json()) as typeof body;
   } catch {
@@ -62,7 +66,8 @@ export async function problemOf(response: Response): Promise<ApiProblem> {
     ? Object.fromEntries(Object.entries(body.errors as Record<string, unknown>).map(([k, v]) => [k, Array.isArray(v) ? v.map(String) : [String(v)]]))
     : {};
   return new ApiProblem(response.status, title, errors, fieldErrors, reference, typeof body.detail === 'string' ? body.detail : null,
-    Array.isArray(body.details) ? body.details.filter((d): d is string => typeof d === 'string') : []);
+    Array.isArray(body.details) ? body.details.filter((d): d is string => typeof d === 'string') : [],
+    Object.fromEntries(Object.entries(body).filter(([k]) => !PROBLEM_KEYS.has(k))));
 }
 
 export interface SendOptions {
