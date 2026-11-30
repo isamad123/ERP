@@ -1,5 +1,5 @@
 {
-  "_comment": "Baseline HR roles of spec 06a section 28.1 (slice S1.06 ruling Q2): read permissions only; each HR slice adds the business actions of section 28.2. S1.41 (CR-097): an employee holds the workflow task rights on their own tasks (data scope own) so a guarantor can give consent to a colleague's loan; they are tasks assigned to them and never their own requests (FR-XM-32); finance approvers are a role of their own. Seeded into every customer with the HR module by provisioning and the migrator's migrate command, then editable by the customer (FR-ADM-ROL-03). Urdu names to be reviewed by a native speaker. S1.31 (CR-091 S1.31 detail): payroll managers decide the request to cancel the locking payroll run and reopen its attendance period, so they hold the workflow task rights (their own tasks), like the HR administrators.",
+  "_comment": "Baseline HR roles of spec 06a section 28.1 (slice S1.06 ruling Q2): read permissions only; each HR slice adds the business actions of section 28.2. S1.41 (CR-097): an employee holds the workflow task rights on their own tasks (data scope own) so a guarantor can give consent to a colleague's loan; they are tasks assigned to them and never their own requests (FR-XM-32); finance approvers are a role of their own. Seeded into every customer with the HR module by provisioning and the migrator's migrate command, then editable by the customer (FR-ADM-ROL-03). Urdu names to be reviewed by a native speaker. S1.31 (CR-091 S1.31 detail): payroll managers decide the request to cancel the locking payroll run and reopen its attendance period, so they hold the workflow task rights (their own tasks), like the HR administrators. S1.48 (CR-103): the employee and the line manager hold hrm.form_responses.respond (own and direct team by data scope; a person reads a manager's response only once it is signed off); HR Admin also holds hrm.form_definitions.design.",
   "module": "hrm",
   "roles": [
     {
@@ -73,7 +73,8 @@
         "hrm.courses.read",
         "hrm.course_sessions.read",
         "hrm.session_enrollments.read",
-        "hrm.session_enrollments.request"
+        "hrm.session_enrollments.request",
+        "hrm.form_responses.respond"
       ],
       "scopes": {
         "*": "own",
@@ -138,7 +139,8 @@
         "hrm.session_enrollments.read",
         "hrm.learning_records.read",
         "hrm.session_enrollments.request",
-        "hrm.learning_records.record"
+        "hrm.learning_records.record",
+        "hrm.form_responses.respond"
       ],
       "scopes": {
         "*": "direct_team",
@@ -336,7 +338,9 @@
         "hrm.courses.delete",
         "hrm.course_sessions.manage",
         "hrm.session_enrollments.request",
-        "hrm.learning_records.record"
+        "hrm.learning_records.record",
+        "hrm.form_responses.respond",
+        "hrm.form_definitions.design"
       ],
       "scopes": {
         "*": "all",

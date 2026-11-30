@@ -1797,16 +1797,6 @@ export interface FormDefinition
     rowVersion: number;
 }
 
-export interface FormDefinitionWrite
-{
-    companyId: string;
-    code: string;
-    nameI18n: Record<string, string>;
-    purpose: 'appraisal' | 'probation_review' | 'goal_review' | 'custom';
-    activeVersionId?: string | null;
-    isActive?: boolean;
-}
-
 export interface FormDefinitionListQuery
 {
     after?: string;
@@ -1824,9 +1814,6 @@ export const formDefinitions =
 {
     list: (query: FormDefinitionListQuery = {}) => request<PagedResult<FormDefinition>>('GET', '/api/hrm/form-definitions', { query }),
     get: (id: string) => request<FormDefinition>('GET', `/api/hrm/form-definitions/${id}`),
-    create: (body: FormDefinitionWrite) => request<FormDefinition>('POST', '/api/hrm/form-definitions', { body }),
-    update: (id: string, body: FormDefinitionWrite & { rowVersion: number }) => request<FormDefinition>('PUT', `/api/hrm/form-definitions/${id}`, { body }),
-    remove: (id: string, rowVersion: number) => request<void>('DELETE', `/api/hrm/form-definitions/${id}`, { query: { rowVersion } }),
 };
 
 /** hrm.form_responses: FormResponse. Field rules (S1.06) may leave a field out or mask it as text. */
@@ -1850,20 +1837,6 @@ export interface FormResponse
     rowVersion: number;
 }
 
-export interface FormResponseWrite
-{
-    companyId: string;
-    formVersionId: string;
-    subjectEmploymentId: string;
-    respondentEmploymentId?: string | null;
-    contextType: string;
-    contextId: string;
-    answers: unknown;
-    score?: number | null;
-    submittedAt?: string | null;
-    status: 'draft' | 'submitted' | 'locked';
-}
-
 export interface FormResponseListQuery
 {
     after?: string;
@@ -1881,8 +1854,6 @@ export const formResponses =
 {
     list: (query: FormResponseListQuery = {}) => request<PagedResult<FormResponse>>('GET', '/api/hrm/form-responses', { query }),
     get: (id: string) => request<FormResponse>('GET', `/api/hrm/form-responses/${id}`),
-    create: (body: FormResponseWrite) => request<FormResponse>('POST', '/api/hrm/form-responses', { body }),
-    update: (id: string, body: FormResponseWrite & { rowVersion: number }) => request<FormResponse>('PUT', `/api/hrm/form-responses/${id}`, { body }),
 };
 
 /** hrm.form_versions: FormVersion. Field rules (S1.06) may leave a field out or mask it as text. */
@@ -1900,14 +1871,6 @@ export interface FormVersion
     rowVersion: number;
 }
 
-export interface FormVersionWrite
-{
-    formId: string;
-    version: number;
-    schema: unknown;
-    status: 'draft' | 'active' | 'retired';
-}
-
 export interface FormVersionListQuery
 {
     after?: string;
@@ -1922,8 +1885,6 @@ export const formVersions =
 {
     list: (query: FormVersionListQuery = {}) => request<PagedResult<FormVersion>>('GET', '/api/hrm/form-versions', { query }),
     get: (id: string) => request<FormVersion>('GET', `/api/hrm/form-versions/${id}`),
-    create: (body: FormVersionWrite) => request<FormVersion>('POST', '/api/hrm/form-versions', { body }),
-    update: (id: string, body: FormVersionWrite & { rowVersion: number }) => request<FormVersion>('PUT', `/api/hrm/form-versions/${id}`, { body }),
 };
 
 /** hrm.goal_updates: GoalUpdate. Field rules (S1.06) may leave a field out or mask it as text. */

@@ -31,24 +31,6 @@ public sealed class FormResponseResponse
     public long RowVersion { get; init; }
 }
 
-/// <summary>Body of create and update calls for hrm.form_responses. Server-owned columns (id, audit, row version, generated) are not accepted.</summary>
-public sealed class FormResponseWriteRequest
-{
-    public global::System.Guid? CompanyId { get; init; }
-    public global::System.Guid? FormVersionId { get; init; }
-    public global::System.Guid? SubjectEmploymentId { get; init; }
-    public global::System.Guid? RespondentEmploymentId { get; init; }
-    public string? ContextType { get; init; }
-    public global::System.Guid? ContextId { get; init; }
-    public global::System.Text.Json.JsonElement? Answers { get; init; }
-    public decimal? Score { get; init; }
-    public global::System.DateTimeOffset? SubmittedAt { get; init; }
-    public string? Status { get; init; }
-
-    /// <summary>Required on update: the row_version the client read (optimistic concurrency).</summary>
-    public long? RowVersion { get; init; }
-}
-
 /// <summary>Query string of the list endpoint for hrm.form_responses.</summary>
 public sealed class FormResponseListQuery
 {
@@ -70,7 +52,7 @@ public sealed class FormResponseListQuery
     public string? Sort { get; init; }
 }
 
-/// <summary>Generated endpoints of hrm.form_responses: read, create, update. Answers pass through field security (S1.06).</summary>
+/// <summary>Generated endpoints of hrm.form_responses: read. Answers pass through field security (S1.06).</summary>
 internal static class FormResponseEndpoints
 {
     private const string Resource = "hrm.form_responses";
@@ -80,8 +62,6 @@ internal static class FormResponseEndpoints
         var group = app.MapGroup("/api/hrm/form-responses").WithTags(Resource);
         group.MapGet("/", ListAsync).WithName("hrm.form_responses.list").WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.GeneratedEndpointMetadata(Resource, "read", "hrm.form_responses.read"), new global::Erp.BuildingBlocks.Contracts.Api.EntitlementMetadata("hrm.performance", "hrm"));
         group.MapGet("/{id:guid}", GetAsync).WithName("hrm.form_responses.get").WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.GeneratedEndpointMetadata(Resource, "read", "hrm.form_responses.read"), new global::Erp.BuildingBlocks.Contracts.Api.EntitlementMetadata("hrm.performance", "hrm"));
-        group.MapPost("/", CreateAsync).WithName("hrm.form_responses.create").WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.GeneratedEndpointMetadata(Resource, "create", "hrm.form_responses.create"), new global::Erp.BuildingBlocks.Contracts.Api.EntitlementMetadata("hrm.performance", "hrm"));
-        group.MapPut("/{id:guid}", UpdateAsync).WithName("hrm.form_responses.update").WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.GeneratedEndpointMetadata(Resource, "update", "hrm.form_responses.update"), new global::Erp.BuildingBlocks.Contracts.Api.EntitlementMetadata("hrm.performance", "hrm"));
     }
 
     private static global::System.Threading.Tasks.Task<IResult> ListAsync([global::Microsoft.AspNetCore.Http.AsParameters] FormResponseListQuery query, global::Erp.Hrm.Application.Generated.IFormResponseRepository repository, global::Erp.BuildingBlocks.Application.Security.IPermissionChecker permissions, global::Erp.BuildingBlocks.Application.Security.IFieldAccess fields, global::Erp.BuildingBlocks.Application.Security.ISensitiveAccessLog accessLog, global::System.Threading.CancellationToken cancellationToken) =>
@@ -98,53 +78,6 @@ internal static class FormResponseEndpoints
         {
             var row = await repository.GetByIdAsync(id, cancellationToken).ConfigureAwait(false);
             return row is null ? GeneratedEndpointSupport.NotFound() : TypedResults.Ok(await GeneratedEndpointSupport.ShapeOneAsync(repository, fields, accessLog, global::Erp.Hrm.Application.Generated.FormResponseAccess.Fields, row, ToResponse, cancellationToken).ConfigureAwait(false));
-        }, cancellationToken);
-
-    private static global::System.Threading.Tasks.Task<IResult> CreateAsync(FormResponseWriteRequest request, global::Erp.Hrm.Application.Generated.IFormResponseRepository repository, global::Erp.BuildingBlocks.Application.Security.IPermissionChecker permissions, global::Erp.BuildingBlocks.Application.Security.IFieldAccess fields, global::Erp.BuildingBlocks.Application.Security.ISensitiveAccessLog accessLog, global::System.Threading.CancellationToken cancellationToken) =>
-        GeneratedEndpointSupport.RunAsync(permissions, "hrm.form_responses.create", async () =>
-        {
-            var access = await fields.ForAsync(global::Erp.Hrm.Application.Generated.FormResponseAccess.Fields, "create", request.CompanyId, cancellationToken).ConfigureAwait(false);
-            var errors = Validate(request, update: false, access);
-            if (errors.Count > 0)
-            {
-                return GeneratedEndpointSupport.Invalid(errors);
-            }
-
-            var row = new global::Erp.Hrm.Domain.Generated.FormResponse();
-            var denied = Apply(request, row, update: false, access);
-            if (denied.Count > 0)
-            {
-                return GeneratedEndpointSupport.NotEditable(denied);
-            }
-
-            await repository.AddAsync(row, cancellationToken).ConfigureAwait(false);
-            return TypedResults.Created("/api/hrm/form-responses/" + row.Id.ToString(), await GeneratedEndpointSupport.ShapeOneAsync(repository, fields, accessLog, global::Erp.Hrm.Application.Generated.FormResponseAccess.Fields, row, ToResponse, cancellationToken).ConfigureAwait(false));
-        }, cancellationToken);
-
-    private static global::System.Threading.Tasks.Task<IResult> UpdateAsync(global::System.Guid id, FormResponseWriteRequest request, global::Erp.Hrm.Application.Generated.IFormResponseRepository repository, global::Erp.BuildingBlocks.Application.Security.IPermissionChecker permissions, global::Erp.BuildingBlocks.Application.Security.IFieldAccess fields, global::Erp.BuildingBlocks.Application.Security.ISensitiveAccessLog accessLog, global::System.Threading.CancellationToken cancellationToken) =>
-        GeneratedEndpointSupport.RunAsync(permissions, "hrm.form_responses.update", async () =>
-        {
-            var row = await repository.GetForUpdateAsync(id, cancellationToken).ConfigureAwait(false);
-            if (row is null)
-            {
-                return GeneratedEndpointSupport.NotFound();
-            }
-
-            var access = (await repository.FieldAccessAsync([row], global::Erp.Hrm.Application.Generated.FormResponseAccess.Fields, fields, "update", cancellationToken).ConfigureAwait(false))[0];
-            var errors = Validate(request, update: true, access);
-            if (errors.Count > 0)
-            {
-                return GeneratedEndpointSupport.Invalid(errors);
-            }
-
-            var denied = Apply(request, row, update: true, access);
-            if (denied.Count > 0)
-            {
-                return GeneratedEndpointSupport.NotEditable(denied);
-            }
-
-            await repository.UpdateAsync(row, request.RowVersion!.Value, cancellationToken).ConfigureAwait(false);
-            return TypedResults.Ok(await GeneratedEndpointSupport.ShapeOneAsync(repository, fields, accessLog, global::Erp.Hrm.Application.Generated.FormResponseAccess.Fields, row, ToResponse, cancellationToken).ConfigureAwait(false));
         }, cancellationToken);
 
     private static FormResponseResponse ToResponse(global::Erp.Hrm.Domain.Generated.FormResponse row) => new()
@@ -166,135 +99,6 @@ internal static class FormResponseEndpoints
         UpdatedBy = row.UpdatedBy,
         RowVersion = row.RowVersion,
     };
-
-    /// <summary>Missing required values. A field the caller may not edit is not required on update: its stored value stays.</summary>
-    private static global::System.Collections.Generic.List<string> Validate(FormResponseWriteRequest request, bool update, global::Erp.BuildingBlocks.Application.Security.FieldAccessMap access)
-    {
-        var errors = new global::System.Collections.Generic.List<string>();
-        if (!update && request.CompanyId is null)
-        {
-            errors.Add("companyId");
-        }
-        if (request.FormVersionId is null && (!update || access.CanEdit("form_version_id")))
-        {
-            errors.Add("formVersionId");
-        }
-        if (request.SubjectEmploymentId is null && (!update || access.CanEdit("subject_employment_id")))
-        {
-            errors.Add("subjectEmploymentId");
-        }
-        if (request.ContextType is null && (!update || access.CanEdit("context_type")))
-        {
-            errors.Add("contextType");
-        }
-        if (request.ContextId is null && (!update || access.CanEdit("context_id")))
-        {
-            errors.Add("contextId");
-        }
-        if (request.Answers is null && (!update || access.CanEdit("answers")))
-        {
-            errors.Add("answers");
-        }
-        if (request.Status is null && (!update || access.CanEdit("status")))
-        {
-            errors.Add("status");
-        }
-        if (update && request.RowVersion is null)
-        {
-            errors.Add("rowVersion");
-        }
-        return errors;
-    }
-
-    /// <summary>Copies the request onto the row. Returns the fields the caller tried to change without the right to edit them (FR-KRN-IAM-13).</summary>
-    private static global::System.Collections.Generic.List<string> Apply(FormResponseWriteRequest request, global::Erp.Hrm.Domain.Generated.FormResponse row, bool update, global::Erp.BuildingBlocks.Application.Security.FieldAccessMap access)
-    {
-        var denied = new global::System.Collections.Generic.List<string>();
-        if (!update)
-        {
-            if (access.CanEdit("company_id"))
-            {
-                row.CompanyId = request.CompanyId!.Value;
-            }
-            else if (request.CompanyId is not null)
-            {
-                denied.Add("companyId");
-            }
-        }
-        if (access.CanEdit("form_version_id"))
-        {
-            row.FormVersionId = request.FormVersionId!.Value;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.FormVersionId, row.FormVersionId, update))
-        {
-            denied.Add("formVersionId");
-        }
-        if (access.CanEdit("subject_employment_id"))
-        {
-            row.SubjectEmploymentId = request.SubjectEmploymentId!.Value;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.SubjectEmploymentId, row.SubjectEmploymentId, update))
-        {
-            denied.Add("subjectEmploymentId");
-        }
-        if (access.CanEdit("respondent_employment_id"))
-        {
-            row.RespondentEmploymentId = request.RespondentEmploymentId;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.RespondentEmploymentId, row.RespondentEmploymentId, update))
-        {
-            denied.Add("respondentEmploymentId");
-        }
-        if (access.CanEdit("context_type"))
-        {
-            row.ContextType = request.ContextType!;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.ContextType, row.ContextType, update))
-        {
-            denied.Add("contextType");
-        }
-        if (access.CanEdit("context_id"))
-        {
-            row.ContextId = request.ContextId!.Value;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.ContextId, row.ContextId, update))
-        {
-            denied.Add("contextId");
-        }
-        if (access.CanEdit("answers"))
-        {
-            row.Answers = GeneratedEndpointSupport.ToDocument(request.Answers)!;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.Answers, row.Answers, update))
-        {
-            denied.Add("answers");
-        }
-        if (access.CanEdit("score"))
-        {
-            row.Score = request.Score;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.Score, row.Score, update))
-        {
-            denied.Add("score");
-        }
-        if (access.CanEdit("submitted_at"))
-        {
-            row.SubmittedAt = request.SubmittedAt;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.SubmittedAt, row.SubmittedAt, update))
-        {
-            denied.Add("submittedAt");
-        }
-        if (access.CanEdit("status"))
-        {
-            row.Status = request.Status!;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.Status, row.Status, update))
-        {
-            denied.Add("status");
-        }
-        return denied;
-    }
 
     /// <summary>Reads pages of hrm.form_responses for an export through the list's own rules (S1.16b).</summary>
     internal sealed class ExportReader(global::System.IServiceProvider services) : global::Erp.Kernel.Contracts.Itg.IExportRowReader

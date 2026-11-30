@@ -1,0 +1,575 @@
+using System.Data.Common;
+using System.Text.Json;
+using Erp.BuildingBlocks.Application.Security;
+using Erp.BuildingBlocks.Domain.Time;
+using Erp.BuildingBlocks.Infrastructure.Persistence;
+using Erp.Hrm.Application.Forms;
+using Erp.Hrm.Application.Generated;
+using Erp.Hrm.Application.People;
+using Erp.Hrm.Contracts.Forms;
+using Erp.Hrm.Domain.Generated;
+using Erp.Hrm.Infrastructure.Employments;
+using Erp.Hrm.Infrastructure.Generated;
+using Erp.Hrm.Infrastructure.Leave;
+using Erp.Hrm.Infrastructure.People;
+using Erp.Kernel.Contracts.Workflow;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
+using Npgsql;
+
+namespace Erp.Hrm.Infrastructure.Forms;
+
+/// <summary>
+/// Responses to a form version (slice S1.48 Build items 3 and 4; FR-HRM-PRF-03, FR-HRM-ONB-12, GHR-02, GHR-06, FR-XM-32). One response is one respondent's answers about one employee in one
+/// context. A caller sees and answers only the sections their role holds (<see cref="FormRoles"/>): the employee being reviewed, the manager, HR (everyone who may design forms). A response is a
+/// draft until submitted (mandatory, type and range checks), then waits for sign-off by the subject's line manager (the field <c>line_manager</c>, so a subject without a sign-in still reaches their
+/// own manager, R-305) and is locked on approval; a database trigger refuses any change after that. The same service is the public contract <see cref="IFormResponseService"/>.
+/// </summary>
+internal sealed class FormResponseService(
+    HrmDbContext db,
+    IClock clock,
+    ICurrentActor actor,
+    IPermissionChecker permissions,
+    IDataScopeFilter scope,
+    IFieldAccess fields,
+    IWorkflowService workflow,
+    EmploymentApplier applier) : IFormResponses, IFormResponseService
+{
+    public const string FormRequired = "errors.hrm.form.response.form_required";
+    public const string FormUnknown = "errors.hrm.form.response.form_unknown";
+    public const string NotPublished = "errors.hrm.form.response.not_published";
+    public const string ContextInvalid = "errors.hrm.form.response.context_invalid";
+    public const string RespondentRequired = "errors.hrm.form.response.respondent_required";
+    public const string SubjectUnknown = "errors.hrm.form.response.subject_unknown";
+    public const string AlreadyStarted = "errors.hrm.form.response.already_started";
+    public const string NotDraft = "errors.hrm.form.response.not_draft";
+    public const string NotSubmitted = "errors.hrm.form.response.not_submitted";
+    public const string NotYours = "errors.hrm.form.response.not_yours";
+    public const string SchemaBroken = "errors.hrm.form.response.schema_broken";
+
+    private static readonly string[] Contexts = [FormValues.ContextReview, FormValues.ContextProbation];
+
+    private DbContextScopeSource Source => new(db);
+
+    // ------------------------------------------------------------------ contract (IFormResponseService)
+
+    async Task<FormResponseResult> IFormResponseService.StartAsync(FormResponseStartRequest request, CancellationToken cancellationToken)
+    {
+        var (result, id) = await StartCoreAsync(request, cancellationToken).ConfigureAwait(false);
+        return Wrap(result, id);
+    }
+
+    async Task<FormResponseResult> IFormResponseService.SubmitAsync(Guid responseId, bool startSignOff, CancellationToken cancellationToken) =>
+        Wrap(await SubmitAsync(responseId, startSignOff, cancellationToken).ConfigureAwait(false), responseId);
+
+    async Task<FormResponseResult> IFormResponseService.LockAsync(Guid responseId, CancellationToken cancellationToken)
+    {
+        if (!await permissions.HasPermissionAsync(FormPermissions.Design, cancellationToken).ConfigureAwait(false))
+        {
+            return FormResponseResult.Refused("errors.access.forbidden");
+        }
+
+        var row = await db.Set<FormResponse>().FirstOrDefaultAsync(r => r.Id == responseId, cancellationToken).ConfigureAwait(false);
+        if (row is null || !await scope.AllowsAsync(row, FormResponseAccess.Scope, "respond", Source, cancellationToken).ConfigureAwait(false))
+        {
+            db.ChangeTracker.Clear();
+            return FormResponseResult.Refused("errors.data.not_found");
+        }
+
+        if (row.Status != "submitted")
+        {
+            db.ChangeTracker.Clear();
+            return FormResponseResult.Refused(NotSubmitted);
+        }
+
+        row.Status = "locked";
+        EmploymentApplier.Bump(row, clock.UtcNow, actor.UserId);
+        var saved = await SaveAsync(row, cancellationToken).ConfigureAwait(false);
+        return Wrap(saved, row.Id);
+    }
+
+    async Task<FormResponseSummary?> IFormResponseService.ReadSummaryAsync(Guid responseId, CancellationToken cancellationToken)
+    {
+        var (row, _, roles, _) = await ReadableAsync(responseId, cancellationToken).ConfigureAwait(false);
+        if (row is null)
+        {
+            return null;
+        }
+
+        var (schema, _) = await SchemaOfAsync(row.FormVersionId, cancellationToken).ConfigureAwait(false);
+        var answers = schema is null ? JsonSerializer.SerializeToElement(new Dictionary<string, object?>()) : FormRules.ReduceAnswers(schema, roles, row.Answers.RootElement);
+        var canSeeScore = await CanSeeScoreAsync(row.CompanyId, cancellationToken).ConfigureAwait(false);
+        return new FormResponseSummary(row.Id, row.FormVersionId, row.SubjectEmploymentId, row.RespondentEmploymentId, row.ContextType, row.ContextId, row.Status,
+            canSeeScore ? row.Score : null, row.SubmittedAt, answers);
+    }
+
+    private static FormResponseResult Wrap(PeopleResult result, Guid? id) => result.Outcome is PeopleOutcome.Done or PeopleOutcome.Created or PeopleOutcome.Pending
+        ? FormResponseResult.Ok(id ?? Guid.Empty)
+        : FormResponseResult.Refused(result.Error ?? "errors.data.invalid_request", result.FieldErrors?.Keys.ToList());
+
+    // ------------------------------------------------------------------ start
+
+    public async Task<PeopleResult> StartAsync(FormResponseStartRequest request, CancellationToken cancellationToken) =>
+        (await StartCoreAsync(request, cancellationToken).ConfigureAwait(false)).Result;
+
+    private async Task<(PeopleResult Result, Guid? Id)> StartCoreAsync(FormResponseStartRequest request, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        if (!await permissions.HasPermissionAsync(FormPermissions.Respond, ct).ConfigureAwait(false))
+        {
+            return (PeopleResult.Forbidden(), null);
+        }
+
+        if (!Contexts.Contains(request.ContextType))
+        {
+            return (PeopleResult.Fields(new Dictionary<string, string[]> { ["contextType"] = [ContextInvalid] }), null);
+        }
+
+        var subject = await db.Set<Employment>().AsNoTracking().FirstOrDefaultAsync(e => e.Id == request.SubjectEmploymentId, ct).ConfigureAwait(false);
+        if (subject is null || !await scope.AllowsAsync(new FormResponse { CompanyId = subject.CompanyId, SubjectEmploymentId = subject.Id }, FormResponseAccess.Scope, "respond", Source, ct).ConfigureAwait(false))
+        {
+            return (PeopleResult.NotFound, null);
+        }
+
+        if (request.FormVersionId is null && request.FormId is null)
+        {
+            return (PeopleResult.Fields(new Dictionary<string, string[]> { ["formId"] = [FormRequired] }), null);
+        }
+
+        FormVersion? version;
+        if (request.FormVersionId is { } versionId)
+        {
+            version = await db.Set<FormVersion>().AsNoTracking().FirstOrDefaultAsync(v => v.Id == versionId, ct).ConfigureAwait(false);
+        }
+        else
+        {
+            var activeId = await db.Set<FormDefinition>().AsNoTracking().Where(f => f.Id == request.FormId && f.CompanyId == subject.CompanyId && !f.IsDeleted && f.IsActive)
+                .Select(f => f.ActiveVersionId).FirstOrDefaultAsync(ct).ConfigureAwait(false);
+            version = activeId is { } id ? await db.Set<FormVersion>().AsNoTracking().FirstOrDefaultAsync(v => v.Id == id, ct).ConfigureAwait(false) : null;
+        }
+
+        var form = version is null ? null : await db.Set<FormDefinition>().AsNoTracking().FirstOrDefaultAsync(f => f.Id == version.FormId && f.CompanyId == subject.CompanyId && !f.IsDeleted, ct).ConfigureAwait(false);
+        if (version is null || form is null)
+        {
+            return (PeopleResult.Fields(new Dictionary<string, string[]> { ["formId"] = [FormUnknown] }), null);
+        }
+
+        if (version.Status != "active" || !form.IsActive)
+        {
+            return (PeopleResult.Conflict(NotPublished), null);
+        }
+
+        Guid respondent;
+        if (request.RespondentEmploymentId is { } given)
+        {
+            if (!await db.Set<Employment>().AsNoTracking().AnyAsync(e => e.Id == given && e.CompanyId == subject.CompanyId, ct).ConfigureAwait(false))
+            {
+                return (PeopleResult.Fields(new Dictionary<string, string[]> { ["respondentEmploymentId"] = [SubjectUnknown] }), null);
+            }
+
+            respondent = given;
+        }
+        else
+        {
+            var own = await db.Set<Employment>().AsNoTracking().Where(e => e.UserRef == actor.UserId && e.CompanyId == subject.CompanyId).Select(e => e.Id).Take(2).ToListAsync(ct).ConfigureAwait(false);
+            if (own.Count != 1)
+            {
+                return (PeopleResult.Fields(new Dictionary<string, string[]> { ["respondentEmploymentId"] = [RespondentRequired] }), null);
+            }
+
+            respondent = own[0];
+        }
+
+        // Only the respondent starts their own response; HR (who designs forms) may start one for someone else.
+        if (!await IsRespondentOrHrAsync(respondent, ct).ConfigureAwait(false))
+        {
+            return (PeopleResult.Forbidden(), null);
+        }
+
+        await using var tx = await db.Database.BeginTransactionAsync(ct).ConfigureAwait(false);
+        await db.Database.ExecuteSqlInterpolatedAsync($"select pg_advisory_xact_lock(hashtextextended({"hrm.form_start:" + request.ContextType + ":" + request.ContextId.ToString("D") + ":" + respondent.ToString("D")}, 0))", ct).ConfigureAwait(false);
+        var existing = await db.Set<FormResponse>().AsNoTracking()
+            .Where(r => r.ContextType == request.ContextType && r.ContextId == request.ContextId && r.RespondentEmploymentId == respondent && r.SubjectEmploymentId == subject.Id)
+            .Select(r => (Guid?)r.Id).FirstOrDefaultAsync(ct).ConfigureAwait(false);
+        if (existing is { } already)
+        {
+            return (PeopleResult.Conflict(AlreadyStarted, new Dictionary<string, object?> { ["responseId"] = already }), already);
+        }
+
+        var now = clock.UtcNow;
+        var row = new FormResponse
+        {
+            Id = Guid.CreateVersion7(now), CompanyId = subject.CompanyId, FormVersionId = version.Id, SubjectEmploymentId = subject.Id, RespondentEmploymentId = respondent,
+            ContextType = request.ContextType, ContextId = request.ContextId, Answers = JsonDocument.Parse("{}"), Status = "draft",
+            CreatedAt = now, CreatedBy = actor.UserId, UpdatedAt = now, UpdatedBy = actor.UserId, RowVersion = 1,
+        };
+        db.Add(row);
+        var saved = await SaveAsync(row, ct, created: true).ConfigureAwait(false);
+        if (saved.Outcome == PeopleOutcome.Created)
+        {
+            await tx.CommitAsync(ct).ConfigureAwait(false);
+        }
+
+        return (saved, row.Id);
+    }
+
+    // ------------------------------------------------------------------ save and submit
+
+    public async Task<PeopleResult> SaveAsync(Guid responseId, FormAnswersRequest request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var (row, failure, schema) = await WritableAsync(responseId, cancellationToken).ConfigureAwait(false);
+        if (row is null)
+        {
+            return failure!;
+        }
+
+        if (request.RowVersion is not { } expected)
+        {
+            db.ChangeTracker.Clear();
+            return PeopleResult.Invalid(PersonService.RowVersionRequired);
+        }
+
+        if (row.RowVersion != expected)
+        {
+            db.ChangeTracker.Clear();
+            return PeopleResult.Conflict(PersonService.Concurrency);
+        }
+
+        var writeRoles = await WriteRolesAsync(row, cancellationToken).ConfigureAwait(false);
+        var issues = FormRules.CheckAnswers(schema!, writeRoles, request.Answers, submit: false);
+        if (issues.Count > 0)
+        {
+            db.ChangeTracker.Clear();
+            return PeopleResult.Fields(ToFields(issues));
+        }
+
+        row.Answers = JsonSerializer.SerializeToDocument(Merge(schema!, writeRoles, row.Answers.RootElement, request.Answers));
+        row.Score = FormRules.Score(schema!, writeRoles, row.Answers.RootElement);
+        EmploymentApplier.Bump(row, clock.UtcNow, actor.UserId);
+        return await SaveAsync(row, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<PeopleResult> SubmitAsync(Guid responseId, bool startSignOff, CancellationToken cancellationToken)
+    {
+        var (row, failure, schema) = await WritableAsync(responseId, cancellationToken).ConfigureAwait(false);
+        if (row is null)
+        {
+            return failure!;
+        }
+
+        var writeRoles = await WriteRolesAsync(row, cancellationToken).ConfigureAwait(false);
+        var issues = FormRules.CheckAnswers(schema!, writeRoles, row.Answers.RootElement, submit: true);
+        if (issues.Count > 0)
+        {
+            db.ChangeTracker.Clear();
+            return PeopleResult.Fields(ToFields(issues));
+        }
+
+        var now = clock.UtcNow;
+        row.Status = "submitted";
+        row.SubmittedAt = now;
+        row.Score = FormRules.Score(schema!, writeRoles, row.Answers.RootElement);
+        EmploymentApplier.Bump(row, now, actor.UserId);
+        if (!startSignOff)
+        {
+            return await SaveAsync(row, cancellationToken).ConfigureAwait(false);
+        }
+
+        try
+        {
+            PeopleResult? result = null;
+            await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+            {
+                await using var tx = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+                await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+                var subject = await db.Set<Employment>().AsNoTracking().FirstAsync(e => e.Id == row.SubjectEmploymentId, cancellationToken).ConfigureAwait(false);
+                var today = await applier.TodayAsync(row.CompanyId, now, cancellationToken).ConfigureAwait(false);
+                var values = new Dictionary<string, JsonElement>(StringComparer.Ordinal)
+                {
+                    ["company"] = JsonSerializer.SerializeToElement(row.CompanyId.ToString()),
+                    ["employee_no"] = JsonSerializer.SerializeToElement(subject.EmployeeNo),
+                    ["context"] = JsonSerializer.SerializeToElement(row.ContextType),
+                };
+                if (subject.UserRef is { } user)
+                {
+                    values["employee"] = JsonSerializer.SerializeToElement(user.ToString());
+                }
+
+                if (await LeaveWorkflowValues.LineManagerAsync(db, subject.Id, today, cancellationToken).ConfigureAwait(false) is { } manager)
+                {
+                    values["line_manager"] = JsonSerializer.SerializeToElement(manager.ToString());
+                }
+
+                WorkflowStarted started;
+                try
+                {
+                    started = await workflow.StartAsync(new WorkflowStartRequest(FormValues.ResponseDocumentType, row.Id, row.CompanyId, subject.UserRef is { } u ? [u] : [], values),
+                        tx.GetDbTransaction(), cancellationToken).ConfigureAwait(false);
+                }
+                catch (WorkflowException ex) when (ex.ErrorKey == "errors.workflow.request_open")
+                {
+                    // A response returned for correction still has its request: sending it again resumes that request from the first step.
+                    started = await workflow.ResubmitAsync(FormValues.ResponseDocumentType, row.Id, values, tx.GetDbTransaction(), cancellationToken).ConfigureAwait(false);
+                }
+
+                await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
+                result = new PeopleResult(PeopleOutcome.Pending, Body: new { id = row.Id, status = row.Status, instanceId = started.InstanceId, rowVersion = row.RowVersion });
+            }).ConfigureAwait(false);
+            return result!;
+        }
+        catch (WorkflowException ex)
+        {
+            db.ChangeTracker.Clear();
+            return PeopleResult.Conflict(ex.ErrorKey);
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is PostgresException pg)
+        {
+            db.ChangeTracker.Clear();
+            return PersonService.Refusal(pg);
+        }
+    }
+
+    // ------------------------------------------------------------------ reads
+
+    public async Task<PeopleResult> DetailAsync(Guid responseId, CancellationToken cancellationToken)
+    {
+        var (row, failure, roles, _) = await ReadableAsync(responseId, cancellationToken).ConfigureAwait(false);
+        if (row is null)
+        {
+            return failure ?? PeopleResult.NotFound;
+        }
+
+        var version = await db.Set<FormVersion>().AsNoTracking().FirstAsync(v => v.Id == row.FormVersionId, cancellationToken).ConfigureAwait(false);
+        var form = await db.Set<FormDefinition>().AsNoTracking().FirstAsync(f => f.Id == version.FormId, cancellationToken).ConfigureAwait(false);
+        var (schema, _) = FormRules.ParseSchema(version.Schema.RootElement);
+        if (schema is null)
+        {
+            return PeopleResult.Conflict(SchemaBroken);
+        }
+
+        var canSeeScore = await CanSeeScoreAsync(row.CompanyId, cancellationToken).ConfigureAwait(false);
+        var writeRoles = await WriteRolesAsync(row, cancellationToken).ConfigureAwait(false);
+        return new PeopleResult(PeopleOutcome.Done, Body: new
+        {
+            id = row.Id, status = row.Status, formVersionId = row.FormVersionId, subjectEmploymentId = row.SubjectEmploymentId, respondentEmploymentId = row.RespondentEmploymentId,
+            contextType = row.ContextType, contextId = row.ContextId, submittedAt = row.SubmittedAt, score = canSeeScore ? row.Score : null, rowVersion = row.RowVersion,
+            canEdit = row.Status == "draft" && await CanWriteAsync(row, cancellationToken).ConfigureAwait(false),
+            answers = FormRules.ReduceAnswers(schema, roles, row.Answers.RootElement),
+            form = FormService.View(form, version, schema, row.Status == "draft" ? writeRoles : roles),
+        });
+    }
+
+    public async Task<PeopleResult> ListAsync(Guid? subjectEmploymentId, string? contextType, Guid? contextId, CancellationToken cancellationToken)
+    {
+        if (!await permissions.HasPermissionAsync(FormPermissions.Respond, cancellationToken).ConfigureAwait(false))
+        {
+            return PeopleResult.Forbidden();
+        }
+
+        var query = db.Set<FormResponse>().AsNoTracking().AsQueryable();
+        if (subjectEmploymentId is { } subject)
+        {
+            query = query.Where(r => r.SubjectEmploymentId == subject);
+        }
+
+        if (!string.IsNullOrEmpty(contextType))
+        {
+            query = query.Where(r => r.ContextType == contextType);
+        }
+
+        if (contextId is { } context)
+        {
+            query = query.Where(r => r.ContextId == context);
+        }
+
+        query = await scope.ApplyAsync(query, FormResponseAccess.Scope, "respond", Source, cancellationToken).ConfigureAwait(false);
+        var rows = await query.OrderByDescending(r => r.CreatedAt).Take(200).ToListAsync(cancellationToken).ConfigureAwait(false);
+        var hr = await permissions.HasPermissionAsync(FormPermissions.Design, cancellationToken).ConfigureAwait(false);
+        var mine = await db.Set<Employment>().AsNoTracking().Where(e => e.UserRef == actor.UserId).Select(e => e.Id).ToListAsync(cancellationToken).ConfigureAwait(false);
+        var respondentUsers = await UsersAsync(rows.Select(r => r.RespondentEmploymentId).OfType<Guid>().Distinct().ToList(), cancellationToken).ConfigureAwait(false);
+        // A person reviewed by someone else sees that response only once it is signed off (locked); the respondent and HR always see theirs.
+        var visible = rows.Where(r => hr || (r.RespondentEmploymentId is { } rid && respondentUsers.GetValueOrDefault(rid) == actor.UserId) || !mine.Contains(r.SubjectEmploymentId) || r.Status == "locked").ToList();
+        var canSeeScore = visible.Count > 0 && await CanSeeScoreAsync(visible[0].CompanyId, cancellationToken).ConfigureAwait(false);
+        return new PeopleResult(PeopleOutcome.Done, Body: new
+        {
+            items = visible.Select(r => new
+            {
+                id = r.Id, status = r.Status, formVersionId = r.FormVersionId, subjectEmploymentId = r.SubjectEmploymentId, respondentEmploymentId = r.RespondentEmploymentId,
+                contextType = r.ContextType, contextId = r.ContextId, submittedAt = r.SubmittedAt, score = canSeeScore ? r.Score : null,
+            }).ToList(),
+        });
+    }
+
+    // ------------------------------------------------------------------ sign-off (called by the workflow handler on its transaction)
+
+    // ------------------------------------------------------------------ helpers
+
+    private async Task<(FormResponse? Row, PeopleResult? Failure, FormSchemaDocument? Schema)> WritableAsync(Guid responseId, CancellationToken ct)
+    {
+        if (!await permissions.HasPermissionAsync(FormPermissions.Respond, ct).ConfigureAwait(false))
+        {
+            return (null, PeopleResult.Forbidden(), null);
+        }
+
+        var row = await db.Set<FormResponse>().FirstOrDefaultAsync(r => r.Id == responseId, ct).ConfigureAwait(false);
+        if (row is null || !await scope.AllowsAsync(row, FormResponseAccess.Scope, "respond", Source, ct).ConfigureAwait(false))
+        {
+            db.ChangeTracker.Clear();
+            return (null, PeopleResult.NotFound, null);
+        }
+
+        if (!await CanWriteAsync(row, ct).ConfigureAwait(false))
+        {
+            db.ChangeTracker.Clear();
+            return (null, PeopleResult.Forbidden(NotYours), null);
+        }
+
+        if (row.Status != "draft")
+        {
+            db.ChangeTracker.Clear();
+            return (null, PeopleResult.Conflict(NotDraft), null);
+        }
+
+        var (schema, _) = await SchemaOfAsync(row.FormVersionId, ct).ConfigureAwait(false);
+        if (schema is null)
+        {
+            db.ChangeTracker.Clear();
+            return (null, PeopleResult.Conflict(SchemaBroken), null);
+        }
+
+        return (row, null, schema);
+    }
+
+    private async Task<(FormResponse? Row, PeopleResult? Failure, List<string> Roles, bool Hr)> ReadableAsync(Guid responseId, CancellationToken ct)
+    {
+        if (!await permissions.HasPermissionAsync(FormPermissions.Respond, ct).ConfigureAwait(false))
+        {
+            return (null, PeopleResult.Forbidden(), [], false);
+        }
+
+        var row = await db.Set<FormResponse>().AsNoTracking().FirstOrDefaultAsync(r => r.Id == responseId, ct).ConfigureAwait(false);
+        if (row is null || !await scope.AllowsAsync(row, FormResponseAccess.Scope, "respond", Source, ct).ConfigureAwait(false))
+        {
+            return (null, PeopleResult.NotFound, [], false);
+        }
+
+        var hr = await permissions.HasPermissionAsync(FormPermissions.Design, ct).ConfigureAwait(false);
+        var subjectIsMe = await db.Set<Employment>().AsNoTracking().AnyAsync(e => e.Id == row.SubjectEmploymentId && e.UserRef == actor.UserId, ct).ConfigureAwait(false);
+        var respondentIsMe = row.RespondentEmploymentId is { } rid && await db.Set<Employment>().AsNoTracking().AnyAsync(e => e.Id == rid && e.UserRef == actor.UserId, ct).ConfigureAwait(false);
+        if (!hr && subjectIsMe && !respondentIsMe && row.Status != "locked")
+        {
+            // What a manager wrote about the employee stays with the manager and HR until it is signed off.
+            return (null, PeopleResult.NotFound, [], false);
+        }
+
+        List<string> roles = hr ? [.. FormRoles.All] : subjectIsMe ? [FormRoles.Employee] : [FormRoles.Manager];
+        return (row, null, roles, hr);
+    }
+
+    private async Task<List<string>> WriteRolesAsync(FormResponse row, CancellationToken ct)
+    {
+        if (row.RespondentEmploymentId == row.SubjectEmploymentId)
+        {
+            return [FormRoles.Employee];
+        }
+
+        return await permissions.HasPermissionAsync(FormPermissions.Design, ct).ConfigureAwait(false) ? [FormRoles.Manager, FormRoles.Hr] : [FormRoles.Manager];
+    }
+
+    private async Task<bool> CanWriteAsync(FormResponse row, CancellationToken ct) =>
+        await permissions.HasPermissionAsync(FormPermissions.Design, ct).ConfigureAwait(false)
+        || (row.RespondentEmploymentId is { } rid && await db.Set<Employment>().AsNoTracking().AnyAsync(e => e.Id == rid && e.UserRef == actor.UserId, ct).ConfigureAwait(false));
+
+    private async Task<bool> IsRespondentOrHrAsync(Guid respondent, CancellationToken ct) =>
+        await permissions.HasPermissionAsync(FormPermissions.Design, ct).ConfigureAwait(false)
+        || await db.Set<Employment>().AsNoTracking().AnyAsync(e => e.Id == respondent && e.UserRef == actor.UserId, ct).ConfigureAwait(false);
+
+    private async Task<Dictionary<Guid, Guid?>> UsersAsync(List<Guid> employmentIds, CancellationToken ct) =>
+        await db.Set<Employment>().AsNoTracking().Where(e => employmentIds.Contains(e.Id)).ToDictionaryAsync(e => e.Id, e => e.UserRef, ct).ConfigureAwait(false);
+
+    private async Task<(FormSchemaDocument? Schema, FormVersion? Version)> SchemaOfAsync(Guid versionId, CancellationToken ct)
+    {
+        var version = await db.Set<FormVersion>().AsNoTracking().FirstOrDefaultAsync(v => v.Id == versionId, ct).ConfigureAwait(false);
+        return version is null ? (null, null) : (FormRules.ParseSchema(version.Schema.RootElement).Schema, version);
+    }
+
+    /// <summary>The score is a rating, so it is sensitive personal data: shown only to a caller whose role opens it (GHR-02, GHR-06).</summary>
+    private async Task<bool> CanSeeScoreAsync(Guid companyId, CancellationToken ct) =>
+        (await fields.ForAsync(FormResponseAccess.Fields, "respond", companyId, ct).ConfigureAwait(false)).Of("score") >= FieldAccessLevel.ReadOnly;
+
+    /// <summary>The stored answers with the blocks <paramref name="roles"/> may answer replaced by the new ones; answers of other roles' sections are kept as they were.</summary>
+    private static Dictionary<string, JsonElement> Merge(FormSchemaDocument schema, IReadOnlyCollection<string> roles, JsonElement stored, JsonElement given)
+    {
+        var mine = FormRules.Visible(schema, roles).Select(b => b.Id).ToHashSet(StringComparer.Ordinal);
+        var merged = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
+        if (stored.ValueKind == JsonValueKind.Object)
+        {
+            foreach (var p in stored.EnumerateObject().Where(p => !mine.Contains(p.Name)))
+            {
+                merged[p.Name] = p.Value.Clone();
+            }
+        }
+
+        foreach (var p in given.EnumerateObject().Where(p => p.Value.ValueKind != JsonValueKind.Null))
+        {
+            merged[p.Name] = p.Value.Clone();
+        }
+
+        return merged;
+    }
+
+    private static Dictionary<string, string[]> ToFields(IEnumerable<FormIssue> issues) =>
+        issues.GroupBy(i => i.Path, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.Select(i => i.Key).Distinct(StringComparer.Ordinal).ToArray(), StringComparer.Ordinal);
+
+    private async Task<PeopleResult> SaveAsync(FormResponse row, CancellationToken ct, bool created = false)
+    {
+        try
+        {
+            await db.SaveChangesAsync(ct).ConfigureAwait(false);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            db.ChangeTracker.Clear();
+            return PeopleResult.Conflict(PersonService.Concurrency);
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is PostgresException pg)
+        {
+            db.ChangeTracker.Clear();
+            return PersonService.Refusal(pg);
+        }
+
+        return new PeopleResult(created ? PeopleOutcome.Created : PeopleOutcome.Done, Body: new { id = row.Id, status = row.Status, rowVersion = row.RowVersion });
+    }
+}
+
+/// <summary>
+/// The end of a sign-off of a response (document type <c>hrm.form_response</c>, slice S1.48 Build item 3; FR-XM-32), on the deciding transaction: approved locks the response for good;
+/// returned, rejected or cancelled sends it back to its respondent as a draft ("return for correction").
+/// </summary>
+internal sealed class FormResponseHandler(IServiceProvider services, IClock clock, ICurrentActor actor) : IWorkflowOutcomeHandler
+{
+    public string DocumentType => FormValues.ResponseDocumentType;
+
+    public async Task OnOutcomeAsync(WorkflowOutcome outcome, DbTransaction transaction, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(outcome);
+        ArgumentNullException.ThrowIfNull(transaction);
+        await using var db = await Payroll.PayHeldChanges.OnAsync(services, transaction, cancellationToken).ConfigureAwait(false);
+        var row = await db.Set<FormResponse>().FirstOrDefaultAsync(r => r.Id == outcome.DocumentId && r.CompanyId == outcome.CompanyId, cancellationToken).ConfigureAwait(false)
+            ?? throw new WorkflowException("errors.data.not_found");
+        if (row.Status != "submitted")
+        {
+            throw new WorkflowException(FormResponseService.NotSubmitted);
+        }
+
+        row.Status = outcome.Outcome == WorkflowOutcomes.Approved ? "locked" : "draft";
+        if (row.Status == "draft")
+        {
+            row.SubmittedAt = null;
+        }
+
+        EmploymentApplier.Bump(row, clock.UtcNow, actor.UserId);
+        await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+    }
+}

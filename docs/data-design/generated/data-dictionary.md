@@ -2697,6 +2697,10 @@ Indexes:
 - `ix_form_responses_form_version_id` CREATE INDEX ix_form_responses_form_version_id ON hrm.form_responses USING btree (form_version_id)
 - `ix_form_responses_subject_employment_id` CREATE INDEX ix_form_responses_subject_employment_id ON hrm.form_responses USING btree (subject_employment_id)
 
+Triggers:
+
+- `tg_form_responses_rules` CREATE TRIGGER tg_form_responses_rules BEFORE INSERT OR DELETE OR UPDATE ON hrm.form_responses FOR EACH ROW EXECUTE FUNCTION hrm.tg_form_responses_rules()
+
 ### hrm.form_versions
 
 Requirements: PRF-03. Source: hrm-talent.yaml.
@@ -2721,6 +2725,10 @@ Constraints:
 - `pk_form_versions` PRIMARY KEY (id)
 - `uq_form_versions_form_id_id` UNIQUE (form_id, id)
 - `uq_form_versions_form_id_version` UNIQUE (form_id, version)
+
+Triggers:
+
+- `tg_form_versions_rules` CREATE TRIGGER tg_form_versions_rules BEFORE INSERT OR DELETE OR UPDATE ON hrm.form_versions FOR EACH ROW EXECUTE FUNCTION hrm.tg_form_versions_rules()
 
 ### hrm.goal_updates
 
@@ -8203,6 +8211,8 @@ Constraints:
 - `hrm.tg_employment_assignments_cost_allocation_sum` 
 - `hrm.tg_employment_assignments_manager_cycle` 
 - `hrm.tg_employment_events_fixed` 
+- `hrm.tg_form_responses_rules` 
+- `hrm.tg_form_versions_rules` 
 - `hrm.tg_grades_value_checks` 
 - `hrm.tg_headcount_budgets_value_checks` 
 - `hrm.tg_learning_records_append_only` 

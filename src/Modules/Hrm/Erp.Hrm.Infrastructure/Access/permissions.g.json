@@ -483,57 +483,15 @@
       "sensitive": false
     },
     {
-      "code": "hrm.form_definitions.create",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.form_definitions.create",
-      "sensitive": false
-    },
-    {
-      "code": "hrm.form_definitions.update",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.form_definitions.update",
-      "sensitive": false
-    },
-    {
-      "code": "hrm.form_definitions.delete",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.form_definitions.delete",
-      "sensitive": false
-    },
-    {
       "code": "hrm.form_responses.read",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.form_responses.read",
       "sensitive": false
     },
     {
-      "code": "hrm.form_responses.create",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.form_responses.create",
-      "sensitive": false
-    },
-    {
-      "code": "hrm.form_responses.update",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.form_responses.update",
-      "sensitive": false
-    },
-    {
       "code": "hrm.form_versions.read",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.form_versions.read",
-      "sensitive": false
-    },
-    {
-      "code": "hrm.form_versions.create",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.form_versions.create",
-      "sensitive": false
-    },
-    {
-      "code": "hrm.form_versions.update",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.form_versions.update",
       "sensitive": false
     },
     {

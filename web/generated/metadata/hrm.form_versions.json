@@ -11,14 +11,6 @@
     {
       "action": "read",
       "permission": "hrm.form_versions.read"
-    },
-    {
-      "action": "create",
-      "permission": "hrm.form_versions.create"
-    },
-    {
-      "action": "update",
-      "permission": "hrm.form_versions.update"
     }
   ],
   "companyScoped": false,
