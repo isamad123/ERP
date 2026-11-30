@@ -299,6 +299,28 @@
       "default_route": {"steps": [{"key": "manager", "name": {"en": "Line manager", "ur": "لائن مینیجر"}, "approver": {"kind": "manager", "levels": 1}, "fallback": {"kind": "role", "role": "hr_admin"}}, {"key": "finance", "name": {"en": "Finance approval", "ur": "مالیات کی منظوری"}, "condition": {"field": "needs_finance", "op": "eq", "value": true}, "approver": {"kind": "role", "role": "payroll_manager"}}]}
     },
     {
+      "code": "hrm.enrolment",
+      "entitlement_key": "hrm.learning",
+      "name": {"en": "Training enrolment", "ur": "تربیت میں اندراج"},
+      "fields": [
+        {"name": "company", "type": "company", "label": {"en": "Company", "ur": "کمپنی"}},
+        {"name": "employee", "type": "user", "label": {"en": "Employee", "ur": "ملازم"}},
+        {"name": "employment", "type": "text", "label": {"en": "Employment of the employee", "ur": "ملازم کی ملازمت"}},
+        {"name": "employee_no", "type": "text", "label": {"en": "Employee number", "ur": "ملازم نمبر"}},
+        {"name": "course", "type": "text", "label": {"en": "Course", "ur": "کورس"}},
+        {"name": "session_start", "type": "text", "label": {"en": "Session start", "ur": "سیشن کا آغاز"}},
+        {"name": "over_budget", "type": "bool", "label": {"en": "Over the unit's training budget", "ur": "یونٹ کے تربیتی بجٹ سے زائد"}}
+      ],
+      "company_field": "company",
+      "subject_fields": ["employee"],
+      "subject_employment_field": "employment",
+      "title": {"en": "Enrolment of {employee_no} in {course}", "ur": "{employee_no} کا {course} میں اندراج"},
+      "link": "/learning/enrolments/{document_id}",
+      "bulk_approval": false,
+      "requires_approval": true,
+      "default_route": {"steps": [{"key": "manager", "name": {"en": "Line manager", "ur": "لائن مینیجر"}, "approver": {"kind": "manager", "levels": 1}, "fallback": {"kind": "role", "role": "hr_admin"}}, {"key": "hr_budget", "name": {"en": "HR budget override", "ur": "ایچ آر بجٹ کی استثنائی منظوری"}, "condition": {"field": "over_budget", "op": "eq", "value": true}, "approver": {"kind": "role", "role": "hr_admin"}}]}
+    },
+    {
       "code": "hrm.form_response",
       "entitlement_key": "hrm.performance",
       "name": {"en": "Form response sign-off", "ur": "فارم کے جواب کی منظوری"},

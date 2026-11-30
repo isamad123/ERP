@@ -54,6 +54,47 @@
       "type": "string",
       "format": "date",
       "nullable": true
+    },
+    "source": {
+      "type": "string",
+      "enum": [
+        "session",
+        "external",
+        "correction"
+      ],
+      "nullable": true
+    },
+    "outcome": {
+      "type": "string",
+      "enum": [
+        "attended",
+        "passed",
+        "failed",
+        "completed",
+        "no_show"
+      ],
+      "nullable": true
+    },
+    "score": {
+      "type": "string",
+      "format": "decimal",
+      "pattern": "^-?\\d{1,13}(\\.\\d{1,6})?$",
+      "nullable": true
+    },
+    "attendancePct": {
+      "type": "string",
+      "format": "decimal",
+      "pattern": "^-?\\d{1,3}(\\.\\d{1,6})?$",
+      "nullable": true
+    },
+    "feedback": {
+      "readOnly": true,
+      "nullable": true
+    },
+    "correctsRecordId": {
+      "type": "string",
+      "format": "uuid",
+      "nullable": true
     }
   }
 }

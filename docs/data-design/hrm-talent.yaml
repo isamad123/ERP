@@ -147,9 +147,15 @@
     - [currency_code, char(3), opt]
     - [awards_certification, text, opt]
     - [certification_valid_months, int, opt]
+    - [url, text, opt, "external or online link; completion is entered or uploaded, never hosted (S1.50a, Q1)"]
+    - [prerequisite_codes, "text[]", opt, "codes of courses that must be completed (passed) first (S1.50a, LND-01)"]
+    - [competencies, "text[]", opt, "codes of the option list hrm.competencies the course develops (S1.50a, Q2)"]
   unique: [[company_id, lower(code)]]
   # S1.06 access keys: scope locators and field classes (CR-018), generated writes closed (CR-020, CR-021).
   scope: {company: company_id}
+  # S1.50a (CR-105 S1.50a detail a, Q1, Q2): a link for online courses (no content is hosted), prerequisites as course codes and competencies as option codes
+  # of the customer's list hrm.competencies; courses stay generated master data (a prerequisite code that names no course is never met).
+  added_in: {S1.50: [url, prerequisite_codes, competencies]}
   reqs: [LND-01, LND-05]
 
 - table: hrm.course_sessions
@@ -164,9 +170,15 @@
     - [location_id, uuid, opt, fk org.locations]
     - [trainer, text, opt]
     - [capacity, int, opt]
+    - [cancel_reason, text, opt, "why a session was cancelled (S1.50a)"]
+    - [cancelled_at, ts, opt]
+    - [completed_at, ts, opt, "when the roster results were recorded (S1.50a)"]
   indexes: [[course_id, start_at]]
   # S1.06 access keys: scope locators and field classes (CR-018), generated writes closed (CR-020, CR-021).
   scope: {company: company_id}
+  # S1.50a (CR-105 S1.50a detail a): the session service writes (schedule, open, cancel, results); generated writes closed.
+  api_actions: [read]
+  added_in: {S1.50: [cancel_reason, cancelled_at, completed_at]}
   reqs: [LND-02]
 
 - table: hrm.session_enrollments
@@ -181,9 +193,19 @@
     - [assessment_score, qty, opt]
     - [feedback, json, opt]
     - [workflow_instance_id, uuid, opt, fk wf.workflow_instances]
+    - [cost_amount, money, opt, "the course's cost per participant when the request was made (S1.50a, Q3)"]
+    - [currency_code, char(3), opt]
+    - [over_budget, bool, req, "true when the cost went over the unit's training budget: the route adds the HR step (override approval, S1.50a, Q3)"]
+    - [queued_at, ts, opt, "when the approved request joined the waitlist: seats go to the earliest (S1.50a, LND-02)"]
+    - [decided_at, ts, opt]
+    - [end_reason, text, opt, "rejected, returned, withdrawn, session_cancelled or cancelled (S1.50a)"]
   unique: [[session_id, employment_id]]
   # S1.06 access keys: scope locators and field classes (CR-018), generated writes closed (CR-020, CR-021).
   scope: {company: company_id, employment: employment_id}
+  # S1.50a (CR-105 S1.50a detail a): the enrolment service writes; status nominated means asked for and waiting for the approval route, a withdrawn row
+  # is revived by a new request (one row per session and person).
+  api_actions: [read]
+  added_in: {S1.50: [cost_amount, currency_code, over_budget, queued_at, decided_at, end_reason]}
   reqs: [LND-02, LND-03]
 
 - table: hrm.learning_records
@@ -200,9 +222,21 @@
     - [result, text, opt]
     - [certificate_file_id, uuid, opt, fk doc.files]
     - [expires_on, date, opt]
+    - [source, "enum(session,external,correction)", opt, "session roster, external entry by HR, or a correction (S1.50a)"]
+    - [outcome, "enum(attended,passed,failed,completed,no_show)", opt, "S1.50a"]
+    - [score, qty, opt, "assessment score as entered; no assessment engine (S1.50a)"]
+    - [attendance_pct, pct, opt]
+    - [feedback, json, opt, "the participant's feedback as entered (rating, comment)"]
+    - [corrects_record_id, uuid, opt, "fk hrm.learning_records; a correction is a new row that names the row it replaces (S1.50a, LND-03)"]
   indexes: [[employment_id, completed_on], [expires_on]]
   # S1.06 access keys: scope locators and field classes (CR-018), generated writes closed (CR-020, CR-021).
   scope: {company: company_id, employment: employment_id}
+  # S1.50a (CR-105 S1.50a detail a): append-only by a database rule (rules.yaml S1.50): a record is never changed or deleted, a correction is a new row.
+  api_actions: [read]
+  # S1.07 audit key (CR-026): the change log skips this table, for the reason given.
+  audit: false
+  audit_reason: "append-only by a database rule (S1.50a): the row itself is the record and is never changed or deleted; a correction is a new row"
+  added_in: {S1.50: [source, outcome, score, attendance_pct, feedback, corrects_record_id]}
   reqs: [LND-03, LND-05]
 
 - table: hrm.mandatory_training_rules

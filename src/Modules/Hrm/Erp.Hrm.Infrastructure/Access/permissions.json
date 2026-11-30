@@ -658,6 +658,24 @@
       "sensitive": true
     },
     {
+      "code": "hrm.course_sessions.manage",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.course_sessions.manage",
+      "sensitive": false
+    },
+    {
+      "code": "hrm.session_enrollments.request",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.session_enrollments.request",
+      "sensitive": false
+    },
+    {
+      "code": "hrm.learning_records.record",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.learning_records.record",
+      "sensitive": false
+    },
+    {
       "code": "hrm.form_definitions.design",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.form_definitions.design",

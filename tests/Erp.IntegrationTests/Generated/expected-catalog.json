@@ -12857,6 +12857,36 @@
           "generated": false,
           "sensitive": false,
           "enum_values": []
+        },
+        {
+          "name": "cancel_reason",
+          "kind": "Text",
+          "type": "text",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "cancelled_at",
+          "kind": "Timestamp",
+          "type": "timestamp with time zone",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "completed_at",
+          "kind": "Timestamp",
+          "type": "timestamp with time zone",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
         }
       ],
       "uniques": [
@@ -13144,6 +13174,36 @@
           "type": "bigint",
           "not_null": true,
           "has_default": true,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "url",
+          "kind": "Text",
+          "type": "text",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "prerequisite_codes",
+          "kind": "TextArray",
+          "type": "text[]",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "competencies",
+          "kind": "TextArray",
+          "type": "text[]",
+          "not_null": false,
+          "has_default": false,
           "generated": false,
           "sensitive": false,
           "enum_values": []
@@ -19725,12 +19785,85 @@
           "generated": false,
           "sensitive": false,
           "enum_values": []
+        },
+        {
+          "name": "source",
+          "kind": "Enum",
+          "type": "text",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": [
+            "session",
+            "external",
+            "correction"
+          ]
+        },
+        {
+          "name": "outcome",
+          "kind": "Enum",
+          "type": "text",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": [
+            "attended",
+            "passed",
+            "failed",
+            "completed",
+            "no_show"
+          ]
+        },
+        {
+          "name": "score",
+          "kind": "Qty",
+          "type": "numeric(19,6)",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "attendance_pct",
+          "kind": "Pct",
+          "type": "numeric(9,6)",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "feedback",
+          "kind": "Json",
+          "type": "jsonb",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "corrects_record_id",
+          "kind": "Uuid",
+          "type": "uuid",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
         }
       ],
       "uniques": [
         "uq_learning_records_company_id_id"
       ],
-      "checks": [],
+      "checks": [
+        "ck_learning_records_source",
+        "ck_learning_records_outcome"
+      ],
       "exclusions": [],
       "foreign_keys": [
         {
@@ -19790,6 +19923,18 @@
             "company_id",
             "id"
           ]
+        },
+        {
+          "name": "fk_learning_records_corrects_record_id",
+          "columns": [
+            "company_id",
+            "corrects_record_id"
+          ],
+          "target": "hrm.learning_records",
+          "target_columns": [
+            "company_id",
+            "id"
+          ]
         }
       ],
       "indexes": [
@@ -19798,9 +19943,12 @@
         "ix_learning_records_company_id_employment_id",
         "ix_learning_records_company_id_course_id",
         "ix_learning_records_company_id_enrollment_id",
-        "ix_learning_records_company_id_certificate_file_id"
+        "ix_learning_records_company_id_certificate_file_id",
+        "ix_learning_records_company_id_corrects_record_id"
       ],
-      "triggers": [],
+      "triggers": [
+        "tg_learning_records_append_only"
+      ],
       "append_only_updatable": [],
       "has_api": true,
       "full_name": "hrm.learning_records"
@@ -33909,6 +34057,66 @@
           "type": "bigint",
           "not_null": true,
           "has_default": true,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "cost_amount",
+          "kind": "Money",
+          "type": "numeric(19,4)",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "currency_code",
+          "kind": "FixedText",
+          "type": "character(3)",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "over_budget",
+          "kind": "Bool",
+          "type": "boolean",
+          "not_null": true,
+          "has_default": true,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "queued_at",
+          "kind": "Timestamp",
+          "type": "timestamp with time zone",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "decided_at",
+          "kind": "Timestamp",
+          "type": "timestamp with time zone",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "end_reason",
+          "kind": "Text",
+          "type": "text",
+          "not_null": false,
+          "has_default": false,
           "generated": false,
           "sensitive": false,
           "enum_values": []

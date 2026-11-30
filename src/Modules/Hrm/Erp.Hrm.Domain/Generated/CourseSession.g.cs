@@ -39,6 +39,15 @@ public sealed partial class CourseSession : global::Erp.BuildingBlocks.Domain.En
     /// <summary>capacity</summary>
     public int? Capacity { get; set; }
 
+    /// <summary>cancel_reason: why a session was cancelled (S1.50a)</summary>
+    public string? CancelReason { get; set; }
+
+    /// <summary>cancelled_at</summary>
+    public global::System.DateTimeOffset? CancelledAt { get; set; }
+
+    /// <summary>completed_at: when the roster results were recorded (S1.50a)</summary>
+    public global::System.DateTimeOffset? CompletedAt { get; set; }
+
     /// <summary>status</summary>
     public string Status { get; set; } = null!;
 

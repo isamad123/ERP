@@ -24,29 +24,17 @@ public sealed class LearningRecordResponse
     public string? Result { get; init; }
     public global::System.Guid? CertificateFileId { get; init; }
     public global::System.DateOnly? ExpiresOn { get; init; }
+    public string? Source { get; init; }
+    public string? Outcome { get; init; }
+    public decimal? Score { get; init; }
+    public decimal? AttendancePct { get; init; }
+    public global::System.Text.Json.JsonElement? Feedback { get; init; }
+    public global::System.Guid? CorrectsRecordId { get; init; }
     public global::System.DateTimeOffset CreatedAt { get; init; }
     public global::System.Guid CreatedBy { get; init; }
     public global::System.DateTimeOffset UpdatedAt { get; init; }
     public global::System.Guid UpdatedBy { get; init; }
     public long RowVersion { get; init; }
-}
-
-/// <summary>Body of create and update calls for hrm.learning_records. Server-owned columns (id, audit, row version, generated) are not accepted.</summary>
-public sealed class LearningRecordWriteRequest
-{
-    public global::System.Guid? CompanyId { get; init; }
-    public global::System.Guid? EmploymentId { get; init; }
-    public global::System.Guid? CourseId { get; init; }
-    public global::System.Guid? EnrollmentId { get; init; }
-    public string? Title { get; init; }
-    public global::System.DateOnly? CompletedOn { get; init; }
-    public decimal? Hours { get; init; }
-    public string? Result { get; init; }
-    public global::System.Guid? CertificateFileId { get; init; }
-    public global::System.DateOnly? ExpiresOn { get; init; }
-
-    /// <summary>Required on update: the row_version the client read (optimistic concurrency).</summary>
-    public long? RowVersion { get; init; }
 }
 
 /// <summary>Query string of the list endpoint for hrm.learning_records.</summary>
@@ -66,11 +54,13 @@ public sealed class LearningRecordListQuery
 
     public global::System.Guid? CertificateFileId { get; init; }
 
+    public global::System.Guid? CorrectsRecordId { get; init; }
+
     /// <summary>Sort key: completedOn; a leading minus sorts descending. Empty: by id (creation order).</summary>
     public string? Sort { get; init; }
 }
 
-/// <summary>Generated endpoints of hrm.learning_records: read, create, update. Answers pass through field security (S1.06).</summary>
+/// <summary>Generated endpoints of hrm.learning_records: read. Answers pass through field security (S1.06).</summary>
 internal static class LearningRecordEndpoints
 {
     private const string Resource = "hrm.learning_records";
@@ -80,15 +70,13 @@ internal static class LearningRecordEndpoints
         var group = app.MapGroup("/api/hrm/learning-records").WithTags(Resource);
         group.MapGet("/", ListAsync).WithName("hrm.learning_records.list").WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.GeneratedEndpointMetadata(Resource, "read", "hrm.learning_records.read"), new global::Erp.BuildingBlocks.Contracts.Api.EntitlementMetadata("hrm.learning", "hrm"));
         group.MapGet("/{id:guid}", GetAsync).WithName("hrm.learning_records.get").WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.GeneratedEndpointMetadata(Resource, "read", "hrm.learning_records.read"), new global::Erp.BuildingBlocks.Contracts.Api.EntitlementMetadata("hrm.learning", "hrm"));
-        group.MapPost("/", CreateAsync).WithName("hrm.learning_records.create").WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.GeneratedEndpointMetadata(Resource, "create", "hrm.learning_records.create"), new global::Erp.BuildingBlocks.Contracts.Api.EntitlementMetadata("hrm.learning", "hrm"));
-        group.MapPut("/{id:guid}", UpdateAsync).WithName("hrm.learning_records.update").WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.GeneratedEndpointMetadata(Resource, "update", "hrm.learning_records.update"), new global::Erp.BuildingBlocks.Contracts.Api.EntitlementMetadata("hrm.learning", "hrm"));
     }
 
     private static global::System.Threading.Tasks.Task<IResult> ListAsync([global::Microsoft.AspNetCore.Http.AsParameters] LearningRecordListQuery query, global::Erp.Hrm.Application.Generated.ILearningRecordRepository repository, global::Erp.BuildingBlocks.Application.Security.IPermissionChecker permissions, global::Erp.BuildingBlocks.Application.Security.IFieldAccess fields, global::Erp.BuildingBlocks.Application.Security.ISensitiveAccessLog accessLog, global::System.Threading.CancellationToken cancellationToken) =>
         GeneratedEndpointSupport.RunAsync(permissions, "hrm.learning_records.read", async () =>
         {
             var page = global::Erp.BuildingBlocks.Application.Data.PageRequest.Create(query.After, query.Limit);
-            var rows = await repository.ListAsync(new global::Erp.Hrm.Application.Generated.LearningRecordFilter { CompanyId = query.CompanyId, EmploymentId = query.EmploymentId, CourseId = query.CourseId, EnrollmentId = query.EnrollmentId, CertificateFileId = query.CertificateFileId, Sort = query.Sort }, page, cancellationToken).ConfigureAwait(false);
+            var rows = await repository.ListAsync(new global::Erp.Hrm.Application.Generated.LearningRecordFilter { CompanyId = query.CompanyId, EmploymentId = query.EmploymentId, CourseId = query.CourseId, EnrollmentId = query.EnrollmentId, CertificateFileId = query.CertificateFileId, CorrectsRecordId = query.CorrectsRecordId, Sort = query.Sort }, page, cancellationToken).ConfigureAwait(false);
             var items = await GeneratedEndpointSupport.ShapeAsync(repository, fields, accessLog, global::Erp.Hrm.Application.Generated.LearningRecordAccess.Fields, rows, ToResponse, cancellationToken).ConfigureAwait(false);
             return TypedResults.Ok(new global::Erp.BuildingBlocks.Contracts.Api.PagedResult<global::System.Text.Json.Nodes.JsonObject>(items, rows.Count == page.Limit ? rows[^1].Id : null));
         }, cancellationToken);
@@ -98,53 +86,6 @@ internal static class LearningRecordEndpoints
         {
             var row = await repository.GetByIdAsync(id, cancellationToken).ConfigureAwait(false);
             return row is null ? GeneratedEndpointSupport.NotFound() : TypedResults.Ok(await GeneratedEndpointSupport.ShapeOneAsync(repository, fields, accessLog, global::Erp.Hrm.Application.Generated.LearningRecordAccess.Fields, row, ToResponse, cancellationToken).ConfigureAwait(false));
-        }, cancellationToken);
-
-    private static global::System.Threading.Tasks.Task<IResult> CreateAsync(LearningRecordWriteRequest request, global::Erp.Hrm.Application.Generated.ILearningRecordRepository repository, global::Erp.BuildingBlocks.Application.Security.IPermissionChecker permissions, global::Erp.BuildingBlocks.Application.Security.IFieldAccess fields, global::Erp.BuildingBlocks.Application.Security.ISensitiveAccessLog accessLog, global::System.Threading.CancellationToken cancellationToken) =>
-        GeneratedEndpointSupport.RunAsync(permissions, "hrm.learning_records.create", async () =>
-        {
-            var access = await fields.ForAsync(global::Erp.Hrm.Application.Generated.LearningRecordAccess.Fields, "create", request.CompanyId, cancellationToken).ConfigureAwait(false);
-            var errors = Validate(request, update: false, access);
-            if (errors.Count > 0)
-            {
-                return GeneratedEndpointSupport.Invalid(errors);
-            }
-
-            var row = new global::Erp.Hrm.Domain.Generated.LearningRecord();
-            var denied = Apply(request, row, update: false, access);
-            if (denied.Count > 0)
-            {
-                return GeneratedEndpointSupport.NotEditable(denied);
-            }
-
-            await repository.AddAsync(row, cancellationToken).ConfigureAwait(false);
-            return TypedResults.Created("/api/hrm/learning-records/" + row.Id.ToString(), await GeneratedEndpointSupport.ShapeOneAsync(repository, fields, accessLog, global::Erp.Hrm.Application.Generated.LearningRecordAccess.Fields, row, ToResponse, cancellationToken).ConfigureAwait(false));
-        }, cancellationToken);
-
-    private static global::System.Threading.Tasks.Task<IResult> UpdateAsync(global::System.Guid id, LearningRecordWriteRequest request, global::Erp.Hrm.Application.Generated.ILearningRecordRepository repository, global::Erp.BuildingBlocks.Application.Security.IPermissionChecker permissions, global::Erp.BuildingBlocks.Application.Security.IFieldAccess fields, global::Erp.BuildingBlocks.Application.Security.ISensitiveAccessLog accessLog, global::System.Threading.CancellationToken cancellationToken) =>
-        GeneratedEndpointSupport.RunAsync(permissions, "hrm.learning_records.update", async () =>
-        {
-            var row = await repository.GetForUpdateAsync(id, cancellationToken).ConfigureAwait(false);
-            if (row is null)
-            {
-                return GeneratedEndpointSupport.NotFound();
-            }
-
-            var access = (await repository.FieldAccessAsync([row], global::Erp.Hrm.Application.Generated.LearningRecordAccess.Fields, fields, "update", cancellationToken).ConfigureAwait(false))[0];
-            var errors = Validate(request, update: true, access);
-            if (errors.Count > 0)
-            {
-                return GeneratedEndpointSupport.Invalid(errors);
-            }
-
-            var denied = Apply(request, row, update: true, access);
-            if (denied.Count > 0)
-            {
-                return GeneratedEndpointSupport.NotEditable(denied);
-            }
-
-            await repository.UpdateAsync(row, request.RowVersion!.Value, cancellationToken).ConfigureAwait(false);
-            return TypedResults.Ok(await GeneratedEndpointSupport.ShapeOneAsync(repository, fields, accessLog, global::Erp.Hrm.Application.Generated.LearningRecordAccess.Fields, row, ToResponse, cancellationToken).ConfigureAwait(false));
         }, cancellationToken);
 
     private static LearningRecordResponse ToResponse(global::Erp.Hrm.Domain.Generated.LearningRecord row) => new()
@@ -160,129 +101,18 @@ internal static class LearningRecordEndpoints
         Result = row.Result,
         CertificateFileId = row.CertificateFileId,
         ExpiresOn = row.ExpiresOn,
+        Source = row.Source,
+        Outcome = row.Outcome,
+        Score = row.Score,
+        AttendancePct = row.AttendancePct,
+        Feedback = row.Feedback?.RootElement.Clone(),
+        CorrectsRecordId = row.CorrectsRecordId,
         CreatedAt = row.CreatedAt,
         CreatedBy = row.CreatedBy,
         UpdatedAt = row.UpdatedAt,
         UpdatedBy = row.UpdatedBy,
         RowVersion = row.RowVersion,
     };
-
-    /// <summary>Missing required values. A field the caller may not edit is not required on update: its stored value stays.</summary>
-    private static global::System.Collections.Generic.List<string> Validate(LearningRecordWriteRequest request, bool update, global::Erp.BuildingBlocks.Application.Security.FieldAccessMap access)
-    {
-        var errors = new global::System.Collections.Generic.List<string>();
-        if (!update && request.CompanyId is null)
-        {
-            errors.Add("companyId");
-        }
-        if (request.EmploymentId is null && (!update || access.CanEdit("employment_id")))
-        {
-            errors.Add("employmentId");
-        }
-        if (request.Title is null && (!update || access.CanEdit("title")))
-        {
-            errors.Add("title");
-        }
-        if (request.CompletedOn is null && (!update || access.CanEdit("completed_on")))
-        {
-            errors.Add("completedOn");
-        }
-        if (update && request.RowVersion is null)
-        {
-            errors.Add("rowVersion");
-        }
-        return errors;
-    }
-
-    /// <summary>Copies the request onto the row. Returns the fields the caller tried to change without the right to edit them (FR-KRN-IAM-13).</summary>
-    private static global::System.Collections.Generic.List<string> Apply(LearningRecordWriteRequest request, global::Erp.Hrm.Domain.Generated.LearningRecord row, bool update, global::Erp.BuildingBlocks.Application.Security.FieldAccessMap access)
-    {
-        var denied = new global::System.Collections.Generic.List<string>();
-        if (!update)
-        {
-            if (access.CanEdit("company_id"))
-            {
-                row.CompanyId = request.CompanyId!.Value;
-            }
-            else if (request.CompanyId is not null)
-            {
-                denied.Add("companyId");
-            }
-        }
-        if (access.CanEdit("employment_id"))
-        {
-            row.EmploymentId = request.EmploymentId!.Value;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.EmploymentId, row.EmploymentId, update))
-        {
-            denied.Add("employmentId");
-        }
-        if (access.CanEdit("course_id"))
-        {
-            row.CourseId = request.CourseId;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.CourseId, row.CourseId, update))
-        {
-            denied.Add("courseId");
-        }
-        if (access.CanEdit("enrollment_id"))
-        {
-            row.EnrollmentId = request.EnrollmentId;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.EnrollmentId, row.EnrollmentId, update))
-        {
-            denied.Add("enrollmentId");
-        }
-        if (access.CanEdit("title"))
-        {
-            row.Title = request.Title!;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.Title, row.Title, update))
-        {
-            denied.Add("title");
-        }
-        if (access.CanEdit("completed_on"))
-        {
-            row.CompletedOn = request.CompletedOn!.Value;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.CompletedOn, row.CompletedOn, update))
-        {
-            denied.Add("completedOn");
-        }
-        if (access.CanEdit("hours"))
-        {
-            row.Hours = request.Hours;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.Hours, row.Hours, update))
-        {
-            denied.Add("hours");
-        }
-        if (access.CanEdit("result"))
-        {
-            row.Result = request.Result;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.Result, row.Result, update))
-        {
-            denied.Add("result");
-        }
-        if (access.CanEdit("certificate_file_id"))
-        {
-            row.CertificateFileId = request.CertificateFileId;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.CertificateFileId, row.CertificateFileId, update))
-        {
-            denied.Add("certificateFileId");
-        }
-        if (access.CanEdit("expires_on"))
-        {
-            row.ExpiresOn = request.ExpiresOn;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.ExpiresOn, row.ExpiresOn, update))
-        {
-            denied.Add("expiresOn");
-        }
-        return denied;
-    }
 
     /// <summary>Reads pages of hrm.learning_records for an export through the list's own rules (S1.16b).</summary>
     internal sealed class ExportReader(global::System.IServiceProvider services) : global::Erp.Kernel.Contracts.Itg.IExportRowReader
@@ -304,7 +134,7 @@ internal static class LearningRecordEndpoints
             var fields = global::Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<global::Erp.BuildingBlocks.Application.Security.IFieldAccess>(services);
             var query = export.Filter.ValueKind == global::System.Text.Json.JsonValueKind.Object ? global::System.Text.Json.JsonSerializer.Deserialize<LearningRecordListQuery>(export.Filter.GetRawText(), global::System.Text.Json.JsonSerializerOptions.Web) ?? new LearningRecordListQuery() : new LearningRecordListQuery();
             var page = global::Erp.BuildingBlocks.Application.Data.PageRequest.Create(after is null ? null : global::System.Guid.Parse(after), limit);
-            var rows = await repository.ListAsync(new global::Erp.Hrm.Application.Generated.LearningRecordFilter { CompanyId = query.CompanyId, EmploymentId = query.EmploymentId, CourseId = query.CourseId, EnrollmentId = query.EnrollmentId, CertificateFileId = query.CertificateFileId, Sort = export.Sort ?? query.Sort }, page, cancellationToken).ConfigureAwait(false);
+            var rows = await repository.ListAsync(new global::Erp.Hrm.Application.Generated.LearningRecordFilter { CompanyId = query.CompanyId, EmploymentId = query.EmploymentId, CourseId = query.CourseId, EnrollmentId = query.EnrollmentId, CertificateFileId = query.CertificateFileId, CorrectsRecordId = query.CorrectsRecordId, Sort = export.Sort ?? query.Sort }, page, cancellationToken).ConfigureAwait(false);
             var maps = await repository.FieldAccessAsync(rows, global::Erp.Hrm.Application.Generated.LearningRecordAccess.Fields, fields, "read", cancellationToken).ConfigureAwait(false);
             var shaped = new global::System.Collections.Generic.List<global::System.Text.Json.Nodes.JsonObject>(rows.Count);
             for (var i = 0; i < rows.Count; i++)

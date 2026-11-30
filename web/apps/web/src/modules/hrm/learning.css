@@ -1,0 +1,119 @@
+/* The learning screens (slice S1.50a). Tokens and logical properties only. */
+.erp-lrn-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  gap: var(--space-3);
+  align-items: start;
+}
+
+.erp-lrn-wide {
+  grid-column: 1 / -1;
+}
+
+.erp-lrn-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+  max-inline-size: 44rem;
+}
+
+.erp-lrn-courses {
+  min-inline-size: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.erp-lrn-course {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+  padding-block: var(--space-3);
+  padding-inline: var(--space-4);
+  border: var(--border-width) solid var(--color-border-subtle);
+  border-radius: var(--radius-card);
+  background: var(--color-surface-raised);
+  color: var(--color-text);
+  min-inline-size: 0;
+}
+
+.erp-lrn-course h2 {
+  margin: 0;
+}
+
+.erp-lrn-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.erp-lrn-table {
+  inline-size: 100%;
+  border-collapse: collapse;
+}
+
+.erp-lrn-table th,
+.erp-lrn-table td {
+  padding-block: var(--space-2);
+  padding-inline: var(--space-3);
+  text-align: start;
+  vertical-align: top;
+  border-block-end: var(--border-width) solid var(--color-border-subtle);
+}
+
+.erp-lrn-replaced td,
+.erp-lrn-replaced th {
+  color: var(--color-text-muted);
+  text-decoration: line-through;
+}
+
+.erp-lrn-replaced .erp-lrn-note {
+  text-decoration: none;
+}
+
+.erp-lrn-result {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+  padding-block: var(--space-3);
+  padding-inline: var(--space-4);
+  border: var(--border-width) solid var(--color-border-subtle);
+  border-radius: var(--radius-card);
+  background: var(--color-surface-raised);
+  min-inline-size: 0;
+}
+
+.erp-lrn-results {
+  min-inline-size: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.erp-lrn-check {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.erp-lrn-warn {
+  color: var(--color-danger-text, var(--color-text));
+  font-weight: var(--font-weight-strong);
+}
+
+.erp-lrn-upload {
+  min-inline-size: 0;
+}
+
+/* The visually hidden table caption is positioned absolutely: the scrolling region must be its containing block, or the caption lands outside the clip and widens the page. */
+.erp-scroll-region:has(.erp-lrn-table) {
+  position: relative;
+}

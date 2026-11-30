@@ -14,6 +14,7 @@ public sealed record LearningRecordFilter
     public global::System.Guid? CourseId { get; init; }
     public global::System.Guid? EnrollmentId { get; init; }
     public global::System.Guid? CertificateFileId { get; init; }
+    public global::System.Guid? CorrectsRecordId { get; init; }
     /// <summary>Sort key: completedOn; a leading minus sorts descending. Empty: by id (creation order).</summary>
     public string? Sort { get; init; }
 }
@@ -57,6 +58,12 @@ public static class LearningRecordAccess
         new("result", "Result", null),
         new("certificate_file_id", "CertificateFileId", null),
         new("expires_on", "ExpiresOn", null),
+        new("source", "Source", null),
+        new("outcome", "Outcome", null),
+        new("score", "Score", null),
+        new("attendance_pct", "AttendancePct", null),
+        new("feedback", "Feedback", null),
+        new("corrects_record_id", "CorrectsRecordId", null),
         new("created_at", "CreatedAt", null),
         new("created_by", "CreatedBy", null),
         new("updated_at", "UpdatedAt", null),

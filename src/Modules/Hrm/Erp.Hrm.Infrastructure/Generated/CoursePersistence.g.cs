@@ -28,6 +28,9 @@ internal sealed class CourseConfiguration : IEntityTypeConfiguration<global::Erp
         builder.Property(e => e.CurrencyCode).HasColumnName("currency_code").HasColumnType("char(3)");
         builder.Property(e => e.AwardsCertification).HasColumnName("awards_certification").HasColumnType("text");
         builder.Property(e => e.CertificationValidMonths).HasColumnName("certification_valid_months").HasColumnType("integer");
+        builder.Property(e => e.Url).HasColumnName("url").HasColumnType("text");
+        builder.Property(e => e.PrerequisiteCodes).HasColumnName("prerequisite_codes").HasColumnType("text[]");
+        builder.Property(e => e.Competencies).HasColumnName("competencies").HasColumnType("text[]");
         builder.Property(e => e.IsActive).HasColumnName("is_active").HasColumnType("boolean");
         builder.Property(e => e.IsDeleted).HasColumnName("is_deleted").HasColumnType("boolean");
         builder.Property(e => e.DeletedAt).HasColumnName("deleted_at").HasColumnType("timestamptz");

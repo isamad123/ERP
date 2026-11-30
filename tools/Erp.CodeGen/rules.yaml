@@ -2996,3 +2996,37 @@ functions:
       create trigger tg_form_responses_rules before insert or update or delete on hrm.form_responses
           for each row execute function hrm.tg_form_responses_rules();
 
+  # S1.50a (CR-105 S1.50a detail a; slice S1.50 Build item 4, FR-HRM-LND-03, FR-XM-05): the learning record is append-only; a record is never changed or deleted by any login,
+  # a correction is a new row that names the row it replaces (corrects_record_id), and a row can be corrected only once. A correction must name a record of the same person.
+  - slice: S1.50
+    name: hrm.tg_learning_records_append_only
+    purpose: "A learning record is never changed or deleted; a correction is a new row naming the same person's earlier row, once; refused with constraint ck_learning_records_append_only."
+    triggers:
+      - [hrm.learning_records, tg_learning_records_append_only]
+    sql: |
+      create or replace function hrm.tg_learning_records_append_only() returns trigger
+      language plpgsql as $fn$
+      declare
+          v_other record;
+      begin
+          if tg_op in ('UPDATE', 'DELETE') then
+              raise exception 'learning record %: a record is never changed or deleted; add a correction', old.id
+                  using errcode = '23514', constraint = 'ck_learning_records_append_only';
+          end if;
+          if new.corrects_record_id is not null then
+              select employment_id, company_id into v_other from hrm.learning_records where id = new.corrects_record_id;
+              if not found or v_other.employment_id <> new.employment_id or v_other.company_id <> new.company_id then
+                  raise exception 'learning record %: a correction names an earlier record of the same person', new.id
+                      using errcode = '23514', constraint = 'ck_learning_records_append_only';
+              end if;
+              if exists (select 1 from hrm.learning_records x where x.corrects_record_id = new.corrects_record_id) then
+                  raise exception 'learning record %: the record was corrected already; correct the latest one', new.id
+                      using errcode = '23514', constraint = 'ck_learning_records_append_only';
+              end if;
+          end if;
+          return new;
+      end
+      $fn$;
+      drop trigger if exists tg_learning_records_append_only on hrm.learning_records;
+      create trigger tg_learning_records_append_only before insert or update or delete on hrm.learning_records
+          for each row execute function hrm.tg_learning_records_append_only();

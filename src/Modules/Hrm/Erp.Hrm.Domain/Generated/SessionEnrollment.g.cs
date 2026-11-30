@@ -39,6 +39,24 @@ public sealed partial class SessionEnrollment : global::Erp.BuildingBlocks.Domai
     /// <summary>workflow_instance_id: fk wf.workflow_instances</summary>
     public global::System.Guid? WorkflowInstanceId { get; set; }
 
+    /// <summary>cost_amount: the course's cost per participant when the request was made (S1.50a, Q3)</summary>
+    public decimal? CostAmount { get; set; }
+
+    /// <summary>currency_code</summary>
+    public string? CurrencyCode { get; set; }
+
+    /// <summary>over_budget: true when the cost went over the unit's training budget: the route adds the HR step (override approval, S1.50a, Q3)</summary>
+    public bool OverBudget { get; set; }
+
+    /// <summary>queued_at: when the approved request joined the waitlist: seats go to the earliest (S1.50a, LND-02)</summary>
+    public global::System.DateTimeOffset? QueuedAt { get; set; }
+
+    /// <summary>decided_at</summary>
+    public global::System.DateTimeOffset? DecidedAt { get; set; }
+
+    /// <summary>end_reason: rejected, returned, withdrawn, session_cancelled or cancelled (S1.50a)</summary>
+    public string? EndReason { get; set; }
+
     /// <summary>status</summary>
     public string Status { get; set; } = null!;
 

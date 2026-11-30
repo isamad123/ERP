@@ -48,6 +48,15 @@ public sealed partial class Course : global::Erp.BuildingBlocks.Domain.Entities.
     /// <summary>certification_valid_months</summary>
     public int? CertificationValidMonths { get; set; }
 
+    /// <summary>url: external or online link; completion is entered or uploaded, never hosted (S1.50a, Q1)</summary>
+    public string? Url { get; set; }
+
+    /// <summary>prerequisite_codes: codes of courses that must be completed (passed) first (S1.50a, LND-01)</summary>
+    public string[]? PrerequisiteCodes { get; set; }
+
+    /// <summary>competencies: codes of the option list hrm.competencies the course develops (S1.50a, Q2)</summary>
+    public string[]? Competencies { get; set; }
+
     /// <summary>is_active</summary>
     public bool IsActive { get; set; } = true;
 

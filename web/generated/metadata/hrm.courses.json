@@ -203,6 +203,36 @@
       "labelKey": "fields.hrm.courses.certification_valid_months"
     },
     {
+      "column": "url",
+      "field": "url",
+      "kind": "Text",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.courses.url"
+    },
+    {
+      "column": "prerequisite_codes",
+      "field": "prerequisiteCodes",
+      "kind": "TextArray",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.courses.prerequisite_codes"
+    },
+    {
+      "column": "competencies",
+      "field": "competencies",
+      "kind": "TextArray",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.courses.competencies"
+    },
+    {
       "column": "is_active",
       "field": "isActive",
       "kind": "Bool",
