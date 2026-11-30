@@ -224,7 +224,7 @@ function CheckResult({ check }: { check: SetCheck }) {
   );
 }
 
-function RuleEditor({ type, companyId, names, conditions, error, onChange }: {
+export function RuleEditor({ type, companyId, names, conditions, error, onChange }: {
   type: PolicyType; companyId: string; names: RuleNames; conditions: DraftCondition[]; error: string | null; onChange: (c: DraftCondition[]) => void;
 }) {
   const { t } = useText();

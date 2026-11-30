@@ -37,6 +37,7 @@ import type leaveReportsEn from '../messages/leave-reports.en.json';
 import type loansEn from '../messages/loans.en.json';
 import type documentsEn from '../messages/documents.en.json';
 import type lettersEn from '../messages/letters.en.json';
+import type publicationsEn from '../messages/publications.en.json';
 import serverEn from './generated/server.en.json';
 import { pseudoCatalogue, pseudoText } from './pseudo';
 import { DEFAULT_NUMBERS, directionOf, type Locale, type NumberPreferences } from './format';
@@ -60,7 +61,7 @@ function strip(catalogue: Record<string, string>): Catalogue {
   return Object.fromEntries(Object.entries(catalogue).filter(([key]) => !key.startsWith('_')));
 }
 
-export type MessageKey = keyof typeof en | keyof typeof configEn | keyof typeof numberingEn | keyof typeof routesEn | keyof typeof notifyEn | keyof typeof doctemplatesEn | keyof typeof payEn | keyof typeof setupEn | keyof typeof attendanceEn | keyof typeof devicesEn | keyof typeof rostersEn | keyof typeof policiesEn | keyof typeof positionsEn | keyof typeof packsEn | keyof typeof importsEn | keyof typeof exportsEn | keyof typeof apiClientsEn | keyof typeof reportsEn | keyof typeof requestsEn | keyof typeof attendanceReportsEn | keyof typeof opsEn | keyof typeof leaveEn | keyof typeof leaveCalendarEn | keyof typeof periodsEn | keyof typeof leaveTypesEn | keyof typeof leaveReportsEn | keyof typeof loansEn | keyof typeof expensesEn | keyof typeof documentsEn | keyof typeof formsEn | keyof typeof learningEn | keyof typeof lettersEn;
+export type MessageKey = keyof typeof en | keyof typeof configEn | keyof typeof numberingEn | keyof typeof routesEn | keyof typeof notifyEn | keyof typeof doctemplatesEn | keyof typeof payEn | keyof typeof setupEn | keyof typeof attendanceEn | keyof typeof devicesEn | keyof typeof rostersEn | keyof typeof policiesEn | keyof typeof positionsEn | keyof typeof packsEn | keyof typeof importsEn | keyof typeof exportsEn | keyof typeof apiClientsEn | keyof typeof reportsEn | keyof typeof requestsEn | keyof typeof attendanceReportsEn | keyof typeof opsEn | keyof typeof leaveEn | keyof typeof leaveCalendarEn | keyof typeof periodsEn | keyof typeof leaveTypesEn | keyof typeof leaveReportsEn | keyof typeof loansEn | keyof typeof expensesEn | keyof typeof documentsEn | keyof typeof formsEn | keyof typeof learningEn | keyof typeof lettersEn | keyof typeof publicationsEn;
 
 let registryVersion = 0;
 const listeners = new Set<() => void>();
