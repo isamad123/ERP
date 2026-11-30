@@ -18018,7 +18018,9 @@
         "ix_form_responses_company_id_subject_employment_id",
         "ix_form_responses_company_id_respondent_employment_id"
       ],
-      "triggers": [],
+      "triggers": [
+        "tg_form_responses_rules"
+      ],
       "append_only_updatable": [],
       "has_api": true,
       "full_name": "hrm.form_responses"
@@ -18165,7 +18167,9 @@
         }
       ],
       "indexes": [],
-      "triggers": [],
+      "triggers": [
+        "tg_form_versions_rules"
+      ],
       "append_only_updatable": [],
       "has_api": true,
       "full_name": "hrm.form_versions"

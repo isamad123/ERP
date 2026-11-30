@@ -13,14 +13,6 @@
     {
       "action": "read",
       "permission": "hrm.form_responses.read"
-    },
-    {
-      "action": "create",
-      "permission": "hrm.form_responses.create"
-    },
-    {
-      "action": "update",
-      "permission": "hrm.form_responses.update"
     }
   ],
   "companyScoped": true,
@@ -134,7 +126,8 @@
       "readOnly": false,
       "system": false,
       "filter": false,
-      "labelKey": "fields.hrm.form_responses.answers"
+      "labelKey": "fields.hrm.form_responses.answers",
+      "fieldClass": "personal"
     },
     {
       "column": "score",
@@ -144,7 +137,8 @@
       "readOnly": false,
       "system": false,
       "filter": false,
-      "labelKey": "fields.hrm.form_responses.score"
+      "labelKey": "fields.hrm.form_responses.score",
+      "fieldClass": "personal"
     },
     {
       "column": "submitted_at",
