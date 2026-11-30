@@ -2139,9 +2139,14 @@ Letters issued to an employee (offer, appointment, confirmation, increment, prom
 | updated_at | timestamp with time zone | no |  |  |
 | updated_by | uuid | no |  |  |
 | row_version | bigint | no | 1 |  |
+| language | text | yes |  | en or ur: the language of the letter and its template (S1.24b) |
+| replaces_letter_id | uuid | yes |  | hrm.employee_letters: the cancelled letter this one reissues (S1.24b) |
+| cancelled_at | timestamp with time zone | yes |  | (S1.24b) |
+| cancel_reason | text | yes |  | (S1.24b) |
 
 Constraints:
 
+- `ck_employee_letters_language_code` CHECK ((((length(language) >= 1) AND (length(language) <= 40)) AND (language = btrim(language))))
 - `ck_employee_letters_letter_type_code` CHECK ((((length(letter_type) >= 1) AND (length(letter_type) <= 40)) AND (letter_type = btrim(letter_type))))
 - `ck_employee_letters_status` CHECK ((status = ANY (ARRAY['draft'::text, 'pending_approval'::text, 'approved'::text, 'issued'::text, 'acknowledged'::text, 'cancelled'::text])))
 - `fk_employee_letters_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
@@ -2159,6 +2164,10 @@ Indexes:
 - `ix_employee_letters_company_id_workflow_instance_id` CREATE INDEX ix_employee_letters_company_id_workflow_instance_id ON hrm.employee_letters USING btree (company_id, workflow_instance_id)
 - `ix_employee_letters_employment_id` CREATE INDEX ix_employee_letters_employment_id ON hrm.employee_letters USING btree (employment_id)
 - `ix_employee_letters_template_id` CREATE INDEX ix_employee_letters_template_id ON hrm.employee_letters USING btree (template_id)
+
+Triggers:
+
+- `tg_employee_letters_rules` CREATE TRIGGER tg_employee_letters_rules BEFORE INSERT OR DELETE OR UPDATE ON hrm.employee_letters FOR EACH ROW EXECUTE FUNCTION hrm.tg_employee_letters_rules()
 
 ### hrm.employment_assignments
 
@@ -8255,6 +8264,7 @@ Constraints:
 - `hrm.tg_compensation_lines_insert` 
 - `hrm.tg_employee_bank_accounts_bank_fields_required` 
 - `hrm.tg_employee_bank_accounts_split` 
+- `hrm.tg_employee_letters_rules` 
 - `hrm.tg_employment_assignments_cost_allocation_sum` 
 - `hrm.tg_employment_assignments_manager_cycle` 
 - `hrm.tg_employment_events_fixed` 

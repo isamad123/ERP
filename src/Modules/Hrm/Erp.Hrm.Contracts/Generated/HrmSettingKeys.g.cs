@@ -142,6 +142,12 @@ public static class HrmSettingKeys
 
     /// <summary>The training cost one unit may commit in a calendar year before an enrolment needs the extra HR approval; 0 means no budget check.</summary>
     public const string HrmLndBudgetPerUnit = "hrm.lnd.budget_per_unit";
+
+    /// <summary>Tell the employee by e-mail when a letter is issued.</summary>
+    public const string HrmLettersEmailOnIssue = "hrm.letters.email_on_issue";
+
+    /// <summary>The language of a letter when its request names none.</summary>
+    public const string HrmLettersDefaultLanguage = "hrm.letters.default_language";
 }
 
 /// <summary>Keys of the feature flags declared in the hrm settings manifest (FR-KRN-SET-05).</summary>

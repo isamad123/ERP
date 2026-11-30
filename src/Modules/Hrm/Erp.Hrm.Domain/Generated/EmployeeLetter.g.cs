@@ -30,6 +30,18 @@ public sealed partial class EmployeeLetter : global::Erp.BuildingBlocks.Domain.E
     /// <summary>letter_type</summary>
     public string LetterType { get; set; } = null!;
 
+    /// <summary>language: en or ur: the language of the letter and its template (S1.24b)</summary>
+    public string? Language { get; set; }
+
+    /// <summary>replaces_letter_id: hrm.employee_letters: the cancelled letter this one reissues (S1.24b)</summary>
+    public global::System.Guid? ReplacesLetterId { get; set; }
+
+    /// <summary>cancelled_at: (S1.24b)</summary>
+    public global::System.DateTimeOffset? CancelledAt { get; set; }
+
+    /// <summary>cancel_reason: (S1.24b)</summary>
+    public string? CancelReason { get; set; }
+
     /// <summary>data: merged values, frozen at issue</summary>
     public global::System.Text.Json.JsonDocument Data { get; set; } = null!;
 

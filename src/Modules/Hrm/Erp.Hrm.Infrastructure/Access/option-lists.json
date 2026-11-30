@@ -1,20 +1,297 @@
 {
-  "_comment": "System option lists of the HR module (CR-122, kernel OptionListSetup; slice S1.24 ruling Q2). hrm.document_types: the kinds of paper in the employee document vault. Each item's attributes: category (identity, education, employment, medical, other), expires (the paper has an expiry date), reminderDays (days before expiry at which reminders go; absent: the setting hrm.documents.reminder_days), fieldClass (personal or restricted: field security decides who sees papers of the type, ruling Q3) and hrOnly (the employee does not see it). The customer adds types through the option list service; country packs (S1.23c) add country papers (CNIC and others). Urdu texts to be reviewed by a native speaker (R-062).",
+  "_comment": "System option lists of the HR module (CR-122, kernel OptionListSetup; slice S1.24 ruling Q2). hrm.document_types: the kinds of paper in the employee document vault. Each item's attributes: category (identity, education, employment, medical, other), expires (the paper has an expiry date), reminderDays (days before expiry at which reminders go; absent: the setting hrm.documents.reminder_days), fieldClass (personal or restricted: field security decides who sees papers of the type, ruling Q3) and hrOnly (the employee does not see it). The customer adds types through the option list service; country packs (S1.23c) add country papers (CNIC and others). Urdu texts to be reviewed by a native speaker (R-062). S1.24b (CR-080 detail): hrm.letter_types, the kinds of letter. Attributes: needsApproval (approved through the workflow before it is issued), selfService (an employee may ask for it and it is made at once; never together with needsApproval), fields (merge fields the letter freezes; absent: every general and personal field; a salary-class field makes it a salary letter, FR-HRM-DOC-08), eventKinds (employment event kinds that propose it). The template of a type is the template coded letter_<type> for the company and language (product samples, to be adapted and reviewed by the customer, R-062).",
   "module": "hrm",
   "lists": [
     {
       "code": "hrm.document_types",
-      "name": {"en": "Employee document types", "ur": "ملازم کی دستاویزات کی اقسام"},
+      "name": {
+        "en": "Employee document types",
+        "ur": "ملازم کی دستاویزات کی اقسام"
+      },
       "items": [
-        {"code": "national_id", "label": {"en": "National identity card", "ur": "قومی شناختی کارڈ"}, "attributes": {"category": "identity", "expires": true, "fieldClass": "personal"}},
-        {"code": "passport", "label": {"en": "Passport", "ur": "پاسپورٹ"}, "attributes": {"category": "identity", "expires": true, "fieldClass": "personal"}},
-        {"code": "driving_licence", "label": {"en": "Driving licence", "ur": "ڈرائیونگ لائسنس"}, "attributes": {"category": "identity", "expires": true, "fieldClass": "personal"}},
-        {"code": "police_certificate", "label": {"en": "Police character certificate", "ur": "پولیس کریکٹر سرٹیفکیٹ"}, "attributes": {"category": "identity", "expires": false, "fieldClass": "restricted"}},
-        {"code": "degree", "label": {"en": "Degree or certificate", "ur": "ڈگری یا سند"}, "attributes": {"category": "education", "expires": false, "fieldClass": "personal"}},
-        {"code": "experience_certificate", "label": {"en": "Experience certificate", "ur": "تجربے کا سرٹیفکیٹ"}, "attributes": {"category": "employment", "expires": false, "fieldClass": "personal"}},
-        {"code": "contract_copy", "label": {"en": "Signed contract or offer", "ur": "دستخط شدہ معاہدہ یا پیشکش"}, "attributes": {"category": "employment", "expires": false, "fieldClass": "personal"}},
-        {"code": "medical_certificate", "label": {"en": "Medical certificate", "ur": "طبی سرٹیفکیٹ"}, "attributes": {"category": "medical", "expires": true, "fieldClass": "restricted", "hrOnly": true}},
-        {"code": "other", "label": {"en": "Other paper", "ur": "دیگر کاغذ"}, "attributes": {"category": "other", "expires": false, "fieldClass": "personal"}}
+        {
+          "code": "national_id",
+          "label": {
+            "en": "National identity card",
+            "ur": "قومی شناختی کارڈ"
+          },
+          "attributes": {
+            "category": "identity",
+            "expires": true,
+            "fieldClass": "personal"
+          }
+        },
+        {
+          "code": "passport",
+          "label": {
+            "en": "Passport",
+            "ur": "پاسپورٹ"
+          },
+          "attributes": {
+            "category": "identity",
+            "expires": true,
+            "fieldClass": "personal"
+          }
+        },
+        {
+          "code": "driving_licence",
+          "label": {
+            "en": "Driving licence",
+            "ur": "ڈرائیونگ لائسنس"
+          },
+          "attributes": {
+            "category": "identity",
+            "expires": true,
+            "fieldClass": "personal"
+          }
+        },
+        {
+          "code": "police_certificate",
+          "label": {
+            "en": "Police character certificate",
+            "ur": "پولیس کریکٹر سرٹیفکیٹ"
+          },
+          "attributes": {
+            "category": "identity",
+            "expires": false,
+            "fieldClass": "restricted"
+          }
+        },
+        {
+          "code": "degree",
+          "label": {
+            "en": "Degree or certificate",
+            "ur": "ڈگری یا سند"
+          },
+          "attributes": {
+            "category": "education",
+            "expires": false,
+            "fieldClass": "personal"
+          }
+        },
+        {
+          "code": "experience_certificate",
+          "label": {
+            "en": "Experience certificate",
+            "ur": "تجربے کا سرٹیفکیٹ"
+          },
+          "attributes": {
+            "category": "employment",
+            "expires": false,
+            "fieldClass": "personal"
+          }
+        },
+        {
+          "code": "contract_copy",
+          "label": {
+            "en": "Signed contract or offer",
+            "ur": "دستخط شدہ معاہدہ یا پیشکش"
+          },
+          "attributes": {
+            "category": "employment",
+            "expires": false,
+            "fieldClass": "personal"
+          }
+        },
+        {
+          "code": "medical_certificate",
+          "label": {
+            "en": "Medical certificate",
+            "ur": "طبی سرٹیفکیٹ"
+          },
+          "attributes": {
+            "category": "medical",
+            "expires": true,
+            "fieldClass": "restricted",
+            "hrOnly": true
+          }
+        },
+        {
+          "code": "other",
+          "label": {
+            "en": "Other paper",
+            "ur": "دیگر کاغذ"
+          },
+          "attributes": {
+            "category": "other",
+            "expires": false,
+            "fieldClass": "personal"
+          }
+        }
+      ]
+    },
+    {
+      "code": "hrm.letter_types",
+      "name": {
+        "en": "Letter types",
+        "ur": "خطوط کی اقسام"
+      },
+      "items": [
+        {
+          "code": "offer",
+          "label": {
+            "en": "Offer letter",
+            "ur": "پیشکش کا خط"
+          },
+          "attributes": {
+            "needsApproval": true,
+            "selfService": false,
+            "system": true
+          }
+        },
+        {
+          "code": "appointment",
+          "label": {
+            "en": "Appointment letter",
+            "ur": "تقرری کا خط"
+          },
+          "attributes": {
+            "needsApproval": true,
+            "selfService": false,
+            "system": true
+          }
+        },
+        {
+          "code": "confirmation",
+          "label": {
+            "en": "Confirmation letter",
+            "ur": "تصدیق کا خط"
+          },
+          "attributes": {
+            "needsApproval": true,
+            "selfService": false,
+            "system": true,
+            "eventKinds": [
+              "confirmation"
+            ]
+          }
+        },
+        {
+          "code": "increment",
+          "label": {
+            "en": "Increment letter",
+            "ur": "اضافے کا خط"
+          },
+          "attributes": {
+            "needsApproval": true,
+            "selfService": false,
+            "system": true
+          }
+        },
+        {
+          "code": "promotion",
+          "label": {
+            "en": "Promotion letter",
+            "ur": "ترقی کا خط"
+          },
+          "attributes": {
+            "needsApproval": true,
+            "selfService": false,
+            "system": true,
+            "eventKinds": [
+              "promotion"
+            ]
+          }
+        },
+        {
+          "code": "transfer",
+          "label": {
+            "en": "Transfer letter",
+            "ur": "تبادلے کا خط"
+          },
+          "attributes": {
+            "needsApproval": true,
+            "selfService": false,
+            "system": true,
+            "eventKinds": [
+              "transfer"
+            ]
+          }
+        },
+        {
+          "code": "warning",
+          "label": {
+            "en": "Warning letter",
+            "ur": "تنبیہی خط"
+          },
+          "attributes": {
+            "needsApproval": true,
+            "selfService": false,
+            "system": true
+          }
+        },
+        {
+          "code": "show_cause",
+          "label": {
+            "en": "Show-cause notice",
+            "ur": "وجہ بتاؤ نوٹس"
+          },
+          "attributes": {
+            "needsApproval": true,
+            "selfService": false,
+            "system": true
+          }
+        },
+        {
+          "code": "experience",
+          "label": {
+            "en": "Experience letter",
+            "ur": "تجربے کا خط"
+          },
+          "attributes": {
+            "needsApproval": false,
+            "selfService": true,
+            "system": true
+          }
+        },
+        {
+          "code": "salary_certificate",
+          "label": {
+            "en": "Salary certificate",
+            "ur": "تنخواہ کا سرٹیفکیٹ"
+          },
+          "attributes": {
+            "needsApproval": false,
+            "selfService": false,
+            "system": true
+          }
+        },
+        {
+          "code": "noc",
+          "label": {
+            "en": "No-objection certificate",
+            "ur": "اجازت نامہ (این او سی)"
+          },
+          "attributes": {
+            "needsApproval": true,
+            "selfService": false,
+            "system": true
+          }
+        },
+        {
+          "code": "resignation_acceptance",
+          "label": {
+            "en": "Resignation acceptance",
+            "ur": "استعفے کی منظوری"
+          },
+          "attributes": {
+            "needsApproval": true,
+            "selfService": false,
+            "system": true
+          }
+        },
+        {
+          "code": "relieving",
+          "label": {
+            "en": "Relieving letter",
+            "ur": "فارغ کرنے کا خط"
+          },
+          "attributes": {
+            "needsApproval": true,
+            "selfService": false,
+            "system": true
+          }
+        }
       ]
     }
   ]

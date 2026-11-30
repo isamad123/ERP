@@ -50,6 +50,7 @@ public static class DocumentRegistration
         services.AddSingleton(pdf);
         services.AddSingleton<IDocumentRenderer, ChromiumPdfRenderer>();
         services.AddScoped<ITemplateService, TemplateService>();
+        services.AddScoped<Erp.Kernel.Contracts.Documents.ITemplateDocuments>(sp => (TemplateService)sp.GetRequiredService<ITemplateService>());
         services.AddSingleton<Erp.Kernel.Contracts.Documents.IPrintedPages, PrintedPages>();
         return services;
     }

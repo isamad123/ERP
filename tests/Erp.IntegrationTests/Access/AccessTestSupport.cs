@@ -77,6 +77,8 @@ public sealed class AccessHarness
             services.AddSingleton<Erp.Kernel.Infrastructure.Documents.IVirusScanner>(new Documents.FakeScanner());
             // S1.23a (Build item 1): the policy framework's test types, registered as a module would (tests only).
             services.AddSingleton(new Erp.Hrm.Contracts.Policies.PolicyTypeSource(Policies.PolicyTestSupport.TestTypes));
+            // S1.24b (Build item 8): a test merge field of the salary class, registered as payroll will register its own.
+            services.AddScoped<Erp.Hrm.Application.Letters.ILetterFieldSource, Letters.TestLetterSalarySource>();
             // S1.22b: the chart's PDF export prints with Chromium, which needs --no-sandbox when the runner is root (as the template tests do).
             services.RemoveAll<Erp.Kernel.Infrastructure.Documents.Templates.PdfRendererOptions>();
             services.AddSingleton(new Erp.Kernel.Infrastructure.Documents.Templates.PdfRendererOptions(null, NoSandbox: true, TimeoutSeconds: 90, Parallel: 2));

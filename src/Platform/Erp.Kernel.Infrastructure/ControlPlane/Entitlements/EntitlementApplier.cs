@@ -88,6 +88,7 @@ public sealed class EntitlementApplier(ControlPlaneOptions options, ISecretStore
                 await Notifications.NotificationSetup.EnsureAsync(owner, null, migrations.AccessFolders(modules), now, cancellationToken).ConfigureAwait(false);
                 await Itg.ImportSetup.EnsureAsync(owner, null, migrations.AccessFolders(modules), now, cancellationToken).ConfigureAwait(false);
                 await Metadata.OptionListSetup.EnsureAsync(owner, null, migrations.AccessFolders(modules), now, cancellationToken).ConfigureAwait(false);
+                await Documents.Templates.TemplateSeedSetup.EnsureAsync(owner, null, migrations.AccessFolders(modules), now, cancellationToken).ConfigureAwait(false);
                 await Setup.SetupTaskSetup.EnsureAsync(owner, null, migrations.AccessFolders(modules), now, cancellationToken).ConfigureAwait(false);
             }
 

@@ -77,7 +77,10 @@
         "hrm.course_sessions.read",
         "hrm.session_enrollments.read",
         "hrm.session_enrollments.request",
-        "hrm.form_responses.respond"
+        "hrm.form_responses.respond",
+        "hrm.employee_letters.acknowledge",
+        "hrm.letter_requests.create",
+        "doc.generated_documents.create"
       ],
       "scopes": {
         "*": "own",
@@ -360,7 +363,13 @@
         "hrm.session_enrollments.request",
         "hrm.learning_records.record",
         "hrm.form_responses.respond",
-        "hrm.form_definitions.design"
+        "hrm.form_definitions.design",
+        "hrm.employee_letters.create",
+        "hrm.employee_letters.update",
+        "hrm.employee_letters.issue",
+        "hrm.employee_letters.cancel",
+        "hrm.letter_types.manage",
+        "doc.generated_documents.create"
       ],
       "scopes": {
         "*": "all",
@@ -453,6 +462,11 @@
         "hrm.loan_reports.read",
         "wf.workflow_instances.read",
         "hrm.exchange_rates.read",
+        "hrm.employee_letters.read",
+        "hrm.employee_letters.create",
+        "hrm.employee_letters.update",
+        "hrm.employee_letters.issue",
+        "doc.generated_documents.create",
         "hrm.pay.run.close"
       ],
       "scopes": {
@@ -564,6 +578,11 @@
         "hrm.exchange_rates.read",
         "hrm.exchange_rates.create",
         "hrm.exchange_rates.update",
+        "hrm.employee_letters.read",
+        "hrm.employee_letters.create",
+        "hrm.employee_letters.update",
+        "hrm.employee_letters.issue",
+        "doc.generated_documents.create",
         "hrm.pay.run.reopen",
         "hrm.pay.run.close"
       ],

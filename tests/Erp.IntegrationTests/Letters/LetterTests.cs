@@ -1,0 +1,212 @@
+using System.Net;
+using System.Text.Json;
+using Erp.IntegrationTests.Access;
+using Erp.IntegrationTests.Attendance;
+using Erp.IntegrationTests.Tenancy;
+
+namespace Erp.IntegrationTests.Letters;
+
+/// <summary>
+/// Letters (slice S1.24b; FR-HRM-DOC-04, -05, -07, -08, FR-XM-05, -06, -32) through the real API, the real template service and Chromium, the real attachment API,
+/// the real approval engine and a real PostgreSQL. The letter templates are the product samples seeded at provisioning.
+/// </summary>
+[Collection(TenancyGroup.Name)]
+public sealed class LetterTests(TenancyFixture fx) : IAsyncLifetime
+{
+    private const string Letters = "/api/hrm/letters";
+    private AccessHarness _h = null!;
+
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    public async ValueTask InitializeAsync()
+    {
+        _h = await AccessHarness.ForAsync(fx);
+        _h.Clock.Reset();
+        ReportOrg.AvoidMidnight(_h);
+    }
+
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+
+    private sealed record Rig(ReportOrg Org, Guid Hr, Guid Approver, Guid Employment, Guid User);
+
+    private async Task<Rig> SetUpAsync()
+    {
+        var o = await ReportOrg.CreateAsync(_h, withPolicy: false);
+        var hr = await _h.UserAsync(Ct, null, "hr_admin");
+        var approver = await _h.UserAsync(Ct, null, "hr_admin");
+        var (employment, user) = await o.HireAsync("employee");
+        return new Rig(o, hr, approver, employment, user);
+    }
+
+    private async Task<JsonElement> DraftAsync(Rig r, string type, string? language = null, Guid? source = null, Guid? as_ = null)
+    {
+        var made = await _h.PostAsync(as_ ?? r.Hr, Letters, new { employmentId = r.Employment, letterType = type, language, sourceEventId = source }, Ct);
+        Assert.True(made.Status == HttpStatusCode.Created, made.Body);
+        return made.Json;
+    }
+
+    private async Task<JsonElement> GetAsync(Guid user, Guid id)
+    {
+        var got = await _h.GetAsync(user, $"{Letters}/{id}", Ct);
+        Assert.True(got.Status == HttpStatusCode.OK, got.Body);
+        return got.Json.GetProperty("letter");
+    }
+
+    private async Task<JsonElement> IssueAsync(Guid user, JsonElement letter)
+    {
+        var issued = await _h.PostAsync(user, $"{Letters}/{letter.GetProperty("id").GetGuid()}/issue", new { rowVersion = letter.GetProperty("rowVersion").GetInt64() }, Ct);
+        Assert.True(issued.Status == HttpStatusCode.OK, issued.Body);
+        return issued.Json;
+    }
+
+    [Fact]
+    public async Task S124b_FR_HRM_DOC_05_an_Urdu_confirmation_letter_is_approved_by_another_HR_user_issued_with_a_gap_free_number_stored_as_PDF_told_to_the_employee_and_acknowledged()
+    {
+        var r = await SetUpAsync();
+        var draft = await DraftAsync(r, "confirmation", "ur");
+        Assert.Equal("draft", draft.GetProperty("status").GetString());
+        Assert.Equal("ur", draft.GetProperty("language").GetString());
+        Assert.Equal(JsonValueKind.Null, draft.GetProperty("letterNo").ValueKind);
+        var id = draft.GetProperty("id").GetGuid();
+
+        // A letter that needs approval is not issued straight from the draft; the employee does not see a draft.
+        Assert.Equal(HttpStatusCode.Conflict, (await _h.PostAsync(r.Hr, $"{Letters}/{id}/issue", new { rowVersion = draft.GetProperty("rowVersion").GetInt64() }, Ct)).Status);
+        Assert.Equal(HttpStatusCode.NotFound, (await _h.GetAsync(r.User, $"{Letters}/{id}", Ct)).Status);
+
+        var submitted = await _h.PostAsync(r.Hr, $"{Letters}/{id}/submit", new { rowVersion = draft.GetProperty("rowVersion").GetInt64() }, Ct);
+        Assert.Equal(HttpStatusCode.Accepted, submitted.Status);
+        var task = await _h.ScalarAsync<Guid>("select id from wf.workflow_tasks where instance_id = $1 and status = 'pending' order by created_at limit 1", Ct, submitted.Json.GetProperty("workflowInstanceId").GetGuid());
+
+        // The requester cannot approve (FR-XM-32); another HR administrator can.
+        Assert.NotEqual(HttpStatusCode.OK, (await _h.PostAsync(r.Hr, $"/api/wf/tasks/{task}/approve", new { comment = "mine" }, Ct)).Status);
+        var approved = await _h.PostAsync(r.Approver, $"/api/wf/tasks/{task}/approve", new { comment = "agreed" }, Ct);
+        Assert.True(approved.Status == HttpStatusCode.OK, approved.Body);
+        var letter = await GetAsync(r.Hr, id);
+        Assert.Equal("approved", letter.GetProperty("status").GetString());
+
+        // The PDF can be previewed before issue; issuing gives the next number and stores the PDF against the letter.
+        var issued = await IssueAsync(r.Hr, letter);
+        Assert.Equal("issued", issued.GetProperty("status").GetString());
+        var number = issued.GetProperty("letterNo").GetString()!;
+        Assert.Matches(@"^LTR-\d{4}-\d{5}$", number);
+        Assert.Equal(1, await _h.ScalarAsync<long>("select count(*) from doc.generated_documents where owner_type = 'hrm.employee_letters' and owner_id = $1", Ct, id));
+        Assert.Equal(1, await _h.ScalarAsync<long>("select count(*) from hrm.outbox_messages where event_type = 'hrm.letter.issued' and aggregate_id = $1", Ct, id));
+        Assert.NotEqual(JsonValueKind.Null, issued.GetProperty("emailedAt").ValueKind);
+
+        // The employee now sees it, accepts it with the time recorded, and nobody else may accept it.
+        var mine = await _h.GetAsync(r.User, $"{Letters}?toAcknowledge=true", Ct);
+        Assert.Contains(id.ToString(), mine.Body, StringComparison.Ordinal);
+        Assert.Equal(HttpStatusCode.Forbidden, (await _h.PostAsync(r.Hr, $"{Letters}/{id}/acknowledge", new { rowVersion = issued.GetProperty("rowVersion").GetInt64() }, Ct)).Status);
+        var accepted = await _h.PostAsync(r.User, $"{Letters}/{id}/acknowledge", new { rowVersion = issued.GetProperty("rowVersion").GetInt64() }, Ct);
+        Assert.True(accepted.Status == HttpStatusCode.OK, accepted.Body);
+        Assert.Equal("acknowledged", accepted.Json.GetProperty("status").GetString());
+        Assert.NotEqual(JsonValueKind.Null, accepted.Json.GetProperty("acknowledgedAt").ValueKind);
+
+        // An issued letter is never changed (FR-XM-05): the database refuses it.
+        await Assert.ThrowsAnyAsync<Exception>(() => _h.ExecAsync("update hrm.employee_letters set data = '{}'::jsonb where id = $1", Ct, id));
+
+        // Cancelling keeps the number as void and the reissue is a new draft pointing back.
+        var cancelled = await _h.PostAsync(r.Hr, $"{Letters}/{id}/cancel", new { reason = "wrong date", reissue = true, rowVersion = accepted.Json.GetProperty("rowVersion").GetInt64() }, Ct);
+        Assert.True(cancelled.Status == HttpStatusCode.OK, cancelled.Body);
+        Assert.Equal("cancelled", cancelled.Json.GetProperty("cancelled").GetProperty("status").GetString());
+        Assert.Equal(number, cancelled.Json.GetProperty("cancelled").GetProperty("letterNo").GetString());
+        Assert.Equal(1, await _h.ScalarAsync<long>("select count(*) from cfg.numbering_voids where number = $1", Ct, number));
+        var again = cancelled.Json.GetProperty("reissued");
+        Assert.Equal("draft", again.GetProperty("status").GetString());
+        Assert.Equal(id, again.GetProperty("replacesLetterId").GetGuid());
+
+        // The next letter gets the next number: numbers are never reused (FR-XM-06).
+        var next = await IssueAsync(r.Hr, await DraftAsync(r, "salary_certificate"));
+        Assert.NotEqual(number, next.GetProperty("letterNo").GetString());
+    }
+
+    [Fact]
+    public async Task S124b_FR_HRM_DOC_07_an_experience_letter_marked_self_service_is_generated_at_once_and_another_type_is_routed_to_HR()
+    {
+        var r = await SetUpAsync();
+        var made = await _h.PostAsync(r.User, $"{Letters}/requests", new { letterType = "experience", language = "en" }, Ct);
+        Assert.True(made.Status == HttpStatusCode.OK, made.Body);
+        Assert.Equal("issued", made.Json.GetProperty("status").GetString());
+        var id = made.Json.GetProperty("id").GetGuid();
+        Assert.Matches(@"^LTR-", made.Json.GetProperty("letterNo").GetString());
+        Assert.Equal(1, await _h.ScalarAsync<long>("select count(*) from doc.generated_documents where owner_type = 'hrm.employee_letters' and owner_id = $1", Ct, id));
+        Assert.Equal(HttpStatusCode.OK, (await _h.GetAsync(r.User, $"{Letters}/{id}/preview", Ct)).Status);
+
+        // A type that is not self-service is drafted for HR, who are told; the employee sees nothing yet.
+        var routed = await _h.PostAsync(r.User, $"{Letters}/requests", new { letterType = "warning" }, Ct);
+        Assert.Equal(HttpStatusCode.Created, routed.Status);
+        Assert.Equal("draft", routed.Json.GetProperty("status").GetString());
+        Assert.Equal(1, await _h.ScalarAsync<long>("select count(*) from hrm.outbox_messages where event_type = 'hrm.letter.requested' and aggregate_id = $1", Ct, routed.Json.GetProperty("id").GetGuid()));
+        Assert.DoesNotContain(routed.Json.GetProperty("id").GetString()!, (await _h.GetAsync(r.User, Letters, Ct)).Body, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task S124b_FR_HRM_DOC_08_a_letter_with_a_salary_field_is_made_and_opened_only_by_the_salary_right_and_the_view_is_in_the_access_log()
+    {
+        var r = await SetUpAsync();
+        var payroll = await _h.UserAsync(Ct, null, "payroll_manager");
+        var admin = r.Hr;
+        var set = await _h.PutAsync(admin, "/api/hrm/letter-types/salary_certificate", new { fields = new[] { "company.name", "employee.full_name", "employee.employee_no", "employee.designation", TestLetterSalarySource.Path }, rowVersion = await TypeVersionAsync(admin, "salary_certificate") }, Ct);
+        Assert.True(set.Status == HttpStatusCode.OK, set.Body);
+
+        // HR without the salary right is refused; the type is not offered to an employee, and payroll sees it.
+        Assert.Equal(HttpStatusCode.Forbidden, (await _h.PostAsync(r.Hr, Letters, new { employmentId = r.Employment, letterType = "salary_certificate" }, Ct)).Status);
+        Assert.DoesNotContain("salary_certificate", (await _h.GetAsync(r.User, "/api/hrm/letter-types", Ct)).Body, StringComparison.Ordinal);
+        Assert.Contains("salary_certificate", (await _h.GetAsync(payroll, "/api/hrm/letter-types", Ct)).Body, StringComparison.Ordinal);
+
+        var draft = (await _h.PostAsync(payroll, Letters, new { employmentId = r.Employment, letterType = "salary_certificate" }, Ct)).Json;
+        Assert.True(draft.GetProperty("containsSalary").GetBoolean());
+        var id = draft.GetProperty("id").GetGuid();
+        var issued = await IssueAsync(payroll, draft);
+        Assert.Equal("issued", issued.GetProperty("status").GetString());
+
+        // Not listed and not opened for HR without the right; opened by payroll with the view in the access log.
+        Assert.DoesNotContain(id.ToString(), (await _h.GetAsync(r.Hr, Letters, Ct)).Body, StringComparison.Ordinal);
+        Assert.Equal(HttpStatusCode.NotFound, (await _h.GetAsync(r.Hr, $"{Letters}/{id}", Ct)).Status);
+        Assert.Equal(HttpStatusCode.NotFound, (await _h.GetAsync(r.Hr, $"{Letters}/{id}/preview", Ct)).Status);
+        Assert.Equal(HttpStatusCode.OK, (await _h.GetAsync(payroll, $"{Letters}/{id}", Ct)).Status);
+        Assert.True(await _h.ScalarAsync<long>("select count(*) from aud.access_log where entity_type = 'hrm.employee_letters' and entity_id = $1 and action = 'view'", Ct, id) >= 1);
+    }
+
+    private async Task<long> TypeVersionAsync(Guid user, string code)
+    {
+        var types = await _h.GetAsync(user, "/api/hrm/letter-types", Ct);
+        return types.Json.GetProperty("items").EnumerateArray().Single(i => i.GetProperty("code").GetString() == code).GetProperty("rowVersion").GetInt64();
+    }
+
+    [Fact]
+    public async Task S124b_FR_HRM_DOC_04_the_merge_values_are_frozen_in_the_draft_an_employment_event_proposes_its_letter_and_another_company_sees_nothing()
+    {
+        var r = await SetUpAsync();
+        var hireEvent = await _h.ScalarAsync<Guid>("select id from hrm.employment_events where employment_id = $1 order by created_at limit 1", Ct, r.Employment);
+        var kind = await _h.ScalarAsync<string>("select kind from hrm.employment_events where id = $1", Ct, hireEvent);
+        var set = await _h.PutAsync(r.Hr, "/api/hrm/letter-types/offer", new { eventKinds = new[] { kind }, rowVersion = await TypeVersionAsync(r.Hr, "offer") }, Ct);
+        Assert.True(set.Status == HttpStatusCode.OK, set.Body);
+        var proposed = await _h.PostAsync(r.Hr, $"{Letters}/from-event/{hireEvent}", new { language = "en" }, Ct);
+        Assert.True(proposed.Status == HttpStatusCode.Created, proposed.Body);
+        var id = proposed.Json.GetProperty("id").GetGuid();
+        Assert.Equal("employment_event", proposed.Json.GetProperty("sourceType").GetString());
+        var detail = (await _h.GetAsync(r.Hr, $"{Letters}/{id}", Ct)).Json.GetProperty("data");
+        Assert.Equal("Officer", detail.GetProperty("employee").GetProperty("designation").GetString());
+        Assert.Equal(kind, detail.GetProperty("event").GetProperty("kind").GetString());
+
+        // Another company's HR administrator sees nothing of it.
+        var other = await _h.UserAsync(Ct);
+        var elsewhere = await _h.CompanyAsync(Ct);
+        await _h.AssignAsync(other, await _h.ScalarAsync<Guid>("select id from iam.roles where code = 'hr_admin'", Ct), elsewhere, _h.Today.AddDays(-1), null, Ct);
+        Assert.Equal(HttpStatusCode.NotFound, (await _h.GetAsync(other, $"{Letters}/{id}", Ct)).Status);
+        Assert.DoesNotContain(id.ToString(), (await _h.GetAsync(other, Letters, Ct)).Body, StringComparison.Ordinal);
+        Assert.NotEqual(HttpStatusCode.Created, (await _h.PostAsync(other, Letters, new { employmentId = r.Employment, letterType = "experience" }, Ct)).Status);
+    }
+
+    [Fact]
+    public async Task S124b_a_user_without_the_letter_permissions_is_refused_everywhere()
+    {
+        var r = await SetUpAsync();
+        var nobody = await _h.UserAsync(Ct);
+        Assert.Equal(HttpStatusCode.Forbidden, (await _h.GetAsync(nobody, Letters, Ct)).Status);
+        Assert.Equal(HttpStatusCode.Forbidden, (await _h.PostAsync(nobody, Letters, new { employmentId = r.Employment, letterType = "experience" }, Ct)).Status);
+        Assert.Equal(HttpStatusCode.Forbidden, (await _h.PostAsync(nobody, $"{Letters}/requests", new { letterType = "experience" }, Ct)).Status);
+        Assert.Equal(HttpStatusCode.Forbidden, (await _h.PostAsync(r.User, Letters, new { employmentId = r.Employment, letterType = "experience" }, Ct)).Status); // an employee does not draft
+    }
+}

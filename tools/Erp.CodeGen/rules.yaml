@@ -3077,6 +3077,64 @@ functions:
       create trigger tg_learning_records_append_only before insert or update or delete on hrm.learning_records
           for each row execute function hrm.tg_learning_records_append_only();
 
+  # S1.24b (CR-080 detail; slice S1.24 Build item 6, FR-HRM-DOC-05, FR-XM-05, FR-XM-06): an issued letter is never changed or deleted. Its number, type, language, template, merged values
+  # (`data`), salary flag, employment and issue time stay as issued; only e-mail and acknowledgement times, the cancellation and the status may follow (issued to acknowledged or
+  # cancelled, acknowledged to cancelled); a cancelled letter is final and keeps its number. Before issue the status moves draft, pending_approval, approved (or back to draft),
+  # and only a draft is deleted. Refused with constraint ck_employee_letters_rules.
+  - slice: S1.24b
+    name: hrm.tg_employee_letters_rules
+    purpose: "An issued letter never changes except its e-mail, acknowledgement and cancellation; a cancelled letter is final; only a draft is deleted; refused with constraint ck_employee_letters_rules."
+    triggers:
+      - [hrm.employee_letters, tg_employee_letters_rules]
+    sql: |
+      create or replace function hrm.tg_employee_letters_rules() returns trigger
+      language plpgsql as $fn$
+      begin
+          if tg_op = 'INSERT' then
+              if new.status <> 'draft' then
+                  raise exception 'letter %: a letter starts as a draft', new.id
+                      using errcode = '23514', constraint = 'ck_employee_letters_rules';
+              end if;
+              return new;
+          end if;
+          if tg_op = 'DELETE' then
+              if old.status <> 'draft' then
+                  raise exception 'letter %: a letter that left draft is never deleted (cancel it)', old.id
+                      using errcode = '23514', constraint = 'ck_employee_letters_rules';
+              end if;
+              return old;
+          end if;
+          if old.status = 'cancelled' then
+              raise exception 'letter %: a cancelled letter is final and keeps its number (FR-XM-05)', old.id
+                  using errcode = '23514', constraint = 'ck_employee_letters_rules';
+          end if;
+          if new.employment_id <> old.employment_id or new.company_id <> old.company_id or new.letter_type <> old.letter_type then
+              raise exception 'letter %: the person, company and type of a letter never change', old.id
+                  using errcode = '23514', constraint = 'ck_employee_letters_rules';
+          end if;
+          if old.status in ('issued', 'acknowledged') and (
+                 new.letter_no <> old.letter_no or new.template_id <> old.template_id or new.data::text <> old.data::text
+              or new.language is distinct from old.language or new.contains_salary <> old.contains_salary
+              or new.issued_at is distinct from old.issued_at or new.generated_document_id is distinct from old.generated_document_id) then
+              raise exception 'letter %: an issued letter is never changed, cancel and reissue it (FR-XM-05)', old.id
+                  using errcode = '23514', constraint = 'ck_employee_letters_rules';
+          end if;
+          if new.status <> old.status and not (
+                 (old.status = 'draft' and new.status in ('pending_approval', 'approved', 'issued', 'cancelled'))
+              or (old.status = 'pending_approval' and new.status in ('approved', 'draft', 'cancelled'))
+              or (old.status = 'approved' and new.status in ('issued', 'cancelled', 'draft'))
+              or (old.status = 'issued' and new.status in ('acknowledged', 'cancelled'))
+              or (old.status = 'acknowledged' and new.status = 'cancelled')) then
+              raise exception 'letter %: a letter cannot move from % to %', old.id, old.status, new.status
+                  using errcode = '23514', constraint = 'ck_employee_letters_rules';
+          end if;
+          return new;
+      end
+      $fn$;
+      drop trigger if exists tg_employee_letters_rules on hrm.employee_letters;
+      create trigger tg_employee_letters_rules before insert or update or delete on hrm.employee_letters
+          for each row execute function hrm.tg_employee_letters_rules();
+
   # S1.38b (CR-111 S1.38b detail; slice S1.38 Build items 7 to 9, FR-HRM-PAY-14, PAY-33, FR-XM-05, FR-XM-27; ruling Q3): replaces S1.35a's lock of a run (expand only, a
   # new file). A run that reached locked is never deleted or cancelled and only moves forward through paid, posted and closed, every column but its status, stage log
   # and change columns staying as it was; a closed run never changes. The one move back is the recorded reopen (PAY-14): locked to calculated, once per request, with
