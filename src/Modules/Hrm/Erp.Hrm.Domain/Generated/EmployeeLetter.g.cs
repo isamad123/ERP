@@ -42,9 +42,6 @@ public sealed partial class EmployeeLetter : global::Erp.BuildingBlocks.Domain.E
     /// <summary>cancel_reason: (S1.24b)</summary>
     public string? CancelReason { get; set; }
 
-    /// <summary>proposed_by_event_id: employment event that proposed this letter (S1.24b)</summary>
-    public global::System.Guid? ProposedByEventId { get; set; }
-
     /// <summary>data: merged values, frozen at issue</summary>
     public global::System.Text.Json.JsonDocument Data { get; set; } = null!;
 

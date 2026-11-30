@@ -8,7 +8,6 @@ alter table hrm.employee_letters add column if not exists language text;
 alter table hrm.employee_letters add column if not exists replaces_letter_id uuid;
 alter table hrm.employee_letters add column if not exists cancelled_at timestamptz;
 alter table hrm.employee_letters add column if not exists cancel_reason text;
-alter table hrm.employee_letters add column if not exists proposed_by_event_id uuid;
 do $do$ begin
     if not exists (select 1 from pg_constraint where conname = 'ck_employee_letters_language_code' and conrelid = 'hrm.employee_letters'::regclass) then
         alter table hrm.employee_letters add constraint ck_employee_letters_language_code check (length(language) between 1 and 40 and language = btrim(language));
@@ -22,7 +21,6 @@ comment on column hrm.employee_letters.language is 'en or ur: the language of th
 comment on column hrm.employee_letters.replaces_letter_id is 'hrm.employee_letters: the cancelled letter this one reissues (S1.24b)';
 comment on column hrm.employee_letters.cancelled_at is '(S1.24b)';
 comment on column hrm.employee_letters.cancel_reason is '(S1.24b)';
-comment on column hrm.employee_letters.proposed_by_event_id is 'employment event that proposed this letter (S1.24b)';
 comment on column hrm.employee_letters.data is 'merged values, frozen at issue';
 comment on column hrm.employee_letters.contains_salary is 'only roles with salary permission may generate or view (DOC-08)';
 comment on column hrm.employee_letters.generated_document_id is 'fk doc.generated_documents';

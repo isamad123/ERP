@@ -132,3 +132,28 @@ public sealed record GenerateRequest(Guid TemplateId, Guid OwnerId);
 
 /// <summary>A generated document: its row and, for PDF, the stored file.</summary>
 public sealed record GeneratedDocumentInfo(Guid Id, Guid TemplateVersionId, string OwnerType, Guid OwnerId, Guid? FileId, string OutputFormat, string? Content, DateTimeOffset CreatedAt);
+
+/// <summary>
+/// What a module may ask of the template service without reading kernel tables (slice S1.24b, CR-080 detail; used by the HR letter service): the active template
+/// of a code for a language and company, a rendering of a record without storing it, and the stored document. Every call applies the caller's permissions and the
+/// owning module's data provider exactly as the template endpoints do. Additive; implemented by the template service.
+/// </summary>
+public interface ITemplateDocuments
+{
+    /// <summary>The active, non-part template with this code and language for the entity type: the company's own, else the one for all companies; null when there is none.</summary>
+    Task<TemplateView?> FindActiveAsync(string code, string language, string entityType, Guid companyId, CancellationToken cancellationToken);
+
+    /// <summary>The rendered HTML and PDF of a template for a record (the module's provider supplies the data); nothing is stored. A template with salary-class fields needs the salary right and is logged.</summary>
+    Task<TemplatePreview> RenderAsync(Guid templateId, Guid ownerId, CancellationToken cancellationToken);
+
+    /// <summary>Produces and stores the document (the PDF is attached to the record).</summary>
+    Task<GeneratedDocumentInfo> GenerateAsync(GenerateRequest request, CancellationToken cancellationToken);
+}
+
+/// <summary>A refusal of <see cref="ITemplateDocuments"/>: a localization key and the HTTP status the template endpoints answer it with.</summary>
+public sealed class TemplateDocumentException(string errorKey, int status = 400) : Exception(errorKey)
+{
+    public string ErrorKey { get; } = errorKey;
+
+    public int Status { get; } = status;
+}

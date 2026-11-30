@@ -411,7 +411,6 @@
     - [replaces_letter_id, uuid, opt, "hrm.employee_letters: the cancelled letter this one reissues (S1.24b)"]
     - [cancelled_at, ts, opt, "(S1.24b)"]
     - [cancel_reason, text, opt, "(S1.24b)"]
-    - [proposed_by_event_id, uuid, opt, "employment event that proposed this letter (S1.24b)"]
     - [data, json, req, "merged values, frozen at issue"]
     - [contains_salary, bool, req, only roles with salary permission may generate or view (DOC-08)]
     - [generated_document_id, uuid, opt, fk doc.generated_documents]
@@ -426,7 +425,7 @@
   # S1.24b (CR-080 detail, R-127 to R-130; slice S1.24 Build items 5 to 8, FR-HRM-DOC-04, -05, -07, -08): letters are made, approved, issued, cancelled and
   # acknowledged by the letter service; generated writes and reads closed (reads follow the salary rule and the employee's own-letter rule, LetterAccess).
   # The letter type is an item code of the option list hrm.letter_types; its template is the one with the code letter_<type> for the company and language.
-  added_in: {S1.24b: [language, replaces_letter_id, cancelled_at, cancel_reason, proposed_by_event_id]}
+  added_in: {S1.24b: [language, replaces_letter_id, cancelled_at, cancel_reason]}
   api_actions: [read]
   # S1.06 access keys: scope locators and field classes (CR-018), generated writes closed (CR-020, CR-021).
   scope: {company: company_id, employment: employment_id}

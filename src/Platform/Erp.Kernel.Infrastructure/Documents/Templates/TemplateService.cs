@@ -35,7 +35,7 @@ public sealed partial class TemplateService(
     ICallerAccess access,
     IEnumerable<ITemplateDataProvider> providers,
     IAttachmentService attachments,
-    IDocumentRenderer renderer) : ITemplateService
+    IDocumentRenderer renderer) : ITemplateService, ITemplateDocuments
 {
     private const string TemplateColumns = "id, code, name_i18n::text, kind, entity_type, company_id, language, source, active_version_id, is_active, row_version";
     private const string VersionColumns = "id, template_id, version, status, output_format, body, row_version";
@@ -303,6 +303,77 @@ public sealed partial class TemplateService(
             values ($1, $2, $3, $4, $5, $6, false, $7, $8)
             """, cancellationToken, id, data.CompanyId, version.Id, template.EntityType, request.OwnerId, file.Id, now, actor.UserId).ConfigureAwait(false);
         return new GeneratedDocumentInfo(id, version.Id, template.EntityType, request.OwnerId, file.Id, TemplateFormats.Pdf, null, now);
+    }
+
+    public async Task<TemplateView?> FindActiveTemplateAsync(string code, string language, string entityType, Guid companyId, CancellationToken cancellationToken)
+    {
+        await RequireAsync(TemplatePermissions.GeneratedCreate, cancellationToken).ConfigureAwait(false);
+        await using var c = await OpenAsync(cancellationToken).ConfigureAwait(false);
+        return (await NotificationConsumer.ReadAsync(c, null, $"""
+            select {TemplateColumns} from doc.templates
+            where lower(code) = lower($1) and language = $2 and entity_type = $3 and kind <> 'part' and is_active and active_version_id is not null and (company_id = $4 or company_id is null)
+            order by (company_id is not null) desc limit 1
+            """, ReadTemplate, cancellationToken, code, language, entityType, companyId).ConfigureAwait(false)).FirstOrDefault();
+    }
+
+    public async Task<TemplatePreview> RenderRecordAsync(Guid templateId, Guid ownerId, CancellationToken cancellationToken)
+    {
+        await RequireAsync(TemplatePermissions.GeneratedCreate, cancellationToken).ConfigureAwait(false);
+        await using var c = await OpenAsync(cancellationToken).ConfigureAwait(false);
+        var template = await FindTemplateAsync(c, templateId, cancellationToken).ConfigureAwait(false) ?? throw new DocumentException(TemplateErrors.NotFound, 404);
+        if (!template.IsActive || template.ActiveVersionId is not { } versionId || template.Kind == TemplateKinds.Part)
+        {
+            throw new DocumentException(TemplateErrors.NoActiveVersion, 409);
+        }
+
+        var version = (await FindVersionAsync(c, null, versionId, cancellationToken).ConfigureAwait(false))!;
+        var provider = FindProvider(template.EntityType) ?? throw new DocumentException(TemplateErrors.UnknownEntity, 400);
+        var data = await provider.LoadAsync(ownerId, cancellationToken).ConfigureAwait(false) ?? throw new DocumentException(TemplateErrors.NotFound, 404);
+        if (template.CompanyId is { } own && own != data.CompanyId)
+        {
+            throw new DocumentException(TemplateErrors.NotFound, 404);
+        }
+
+        var used = TemplateSandbox.UsedFields(version.Body, provider.Fields);
+        if (used.Any(f => f.FieldClass == TemplateFieldClasses.Salary) && !await permissions.HasPermissionAsync(TemplatePermissions.GenerateSalary, cancellationToken).ConfigureAwait(false))
+        {
+            throw new DocumentException(DocumentErrors.Forbidden, 403);
+        }
+
+        var now = clock.UtcNow;
+        var limits = await LimitsAsync(c, data.CompanyId, now, cancellationToken).ConfigureAwait(false);
+        var rendered = await ComposeAsync(c, version.Body, version.OutputFormat, template.Language, data.CompanyId, data.Values, now, cancellationToken).ConfigureAwait(false);
+        var sensitive = used.Where(f => f.FieldClass != TemplateFieldClasses.General).ToList();
+        if (sensitive.Count > 0)
+        {
+            await AuditDb.AppendAccessAsync(c, actor.UserId, "doc.generated_documents", ownerId, [.. sensitive.Select(f => f.Path)], "view", 1, audit.CorrelationId, now, cancellationToken).ConfigureAwait(false);
+        }
+
+        var pdf = version.OutputFormat == TemplateFormats.Pdf ? await PdfAsync(rendered, limits.MaxPages, cancellationToken).ConfigureAwait(false) : null;
+        return new TemplatePreview(rendered, pdf, [.. used.Select(f => f.Path)]);
+    }
+
+    // ---- ITemplateDocuments (a module's view of the service: refusals are TemplateDocumentException, not the file mechanism's) ----
+
+    Task<TemplateView?> ITemplateDocuments.FindActiveAsync(string code, string language, string entityType, Guid companyId, CancellationToken cancellationToken) =>
+        Wrapped(() => FindActiveTemplateAsync(code, language, entityType, companyId, cancellationToken));
+
+    Task<TemplatePreview> ITemplateDocuments.RenderAsync(Guid templateId, Guid ownerId, CancellationToken cancellationToken) =>
+        Wrapped(() => RenderRecordAsync(templateId, ownerId, cancellationToken));
+
+    Task<GeneratedDocumentInfo> ITemplateDocuments.GenerateAsync(GenerateRequest request, CancellationToken cancellationToken) =>
+        Wrapped(() => GenerateAsync(request, cancellationToken));
+
+    private static async Task<T> Wrapped<T>(Func<Task<T>> call)
+    {
+        try
+        {
+            return await call().ConfigureAwait(false);
+        }
+        catch (DocumentException ex)
+        {
+            throw new TemplateDocumentException(ex.Message, ex.Status);
+        }
     }
 
     public async Task<IReadOnlyList<GeneratedDocumentInfo>> GeneratedAsync(string ownerType, Guid ownerId, CancellationToken cancellationToken)

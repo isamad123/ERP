@@ -14563,16 +14563,6 @@
           "generated": false,
           "sensitive": false,
           "enum_values": []
-        },
-        {
-          "name": "proposed_by_event_id",
-          "kind": "Uuid",
-          "type": "uuid",
-          "not_null": false,
-          "has_default": false,
-          "generated": false,
-          "sensitive": false,
-          "enum_values": []
         }
       ],
       "uniques": [
