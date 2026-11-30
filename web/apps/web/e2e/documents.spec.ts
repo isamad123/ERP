@@ -71,13 +71,21 @@ test('FR-HRM-DOC-02 HR can open the request dialog and the document types, and t
   await user.context.close();
 });
 
-test('FR-HRM-DOC-01 a person without the rights sees the denied states and the employee page offers no way to add without the permission', async ({ browser }) => {
+test('FR-HRM-DOC-01 a person without the rights sees the denied states and the employee page opens empty with a way to add a paper', async ({ browser }) => {
   const nobody = await person(browser, { permissions: ['hrm.employee_documents.read'], displayName: 'Nobody Documents' });
   await nobody.page.goto('/people/documents');
-  await expect(nobody.page.getByText('You may not see this page.').or(nobody.page.getByText("You may not see employees' documents."))).toBeVisible();
+  await expect(nobody.page.getByRole('heading', { name: 'You cannot open this page' })).toBeVisible();
+  await expect(nobody.page.getByText('Permission needed: Verify or reject a handed-in paper')).toBeVisible();
   await nobody.page.goto('/me/documents');
-  await expect(nobody.page.getByText('You have no papers yet')).toBeVisible();
-  await expect(nobody.page.getByRole('button', { name: 'Add a paper' })).toHaveCount(0);
+  await expect(nobody.page.getByRole('heading', { name: 'You cannot open this page' })).toBeVisible();
   noProblems(nobody.page);
   await nobody.context.close();
+
+  const employee = await person(browser, { permissions: ['hrm.employee_documents.read', 'hrm.employee_documents.create'], displayName: 'Employee Documents' });
+  await employee.page.goto('/me/documents');
+  await expect(employee.page.getByText('You have no papers yet')).toBeVisible();
+  await expect(employee.page.getByRole('button', { name: 'Add a paper' })).toBeVisible();
+  await accessible(employee.page, 'documents mine empty');
+  noProblems(employee.page);
+  await employee.context.close();
 });
