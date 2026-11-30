@@ -2,14 +2,14 @@
      migrations ran (slice S1.02). Do not edit by hand. </auto-generated> -->
 # Data dictionary (generated from the live database)
 
-Release 1.0. Customer database: 232 tables. Control-plane database: 15 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
+Release 1.0. Customer database: 233 tables. Control-plane database: 15 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
 
 | Database | Schema | Tables |
 | --- | --- | --- |
 | customer | aud | 7 |
 | customer | cfg | 20 |
 | customer | doc | 7 |
-| customer | hrm | 119 |
+| customer | hrm | 120 |
 | customer | iam | 26 |
 | customer | itg | 12 |
 | customer | job | 5 |
@@ -2082,11 +2082,17 @@ Employee document vault entries (file in doc.files). Requirements: DOC-01, DOC-0
 | updated_at | timestamp with time zone | no |  |  |
 | updated_by | uuid | no |  |  |
 | row_version | bigint | no | 1 |  |
+| title | text | yes |  | free label the uploader gives the paper (S1.24a) |
+| request_note | text | yes |  | what HR asks for, shown to the employee (S1.24a) |
+| requested_by | uuid | yes |  | iam.users: the HR user who asked; empty for a paper filed directly (S1.24a) |
+| submitted_at | timestamp with time zone | yes |  | when the current file was handed in (S1.24a) |
+| verified_at | timestamp with time zone | yes |  | when HR verified it (S1.24a) |
+| rejected_reason | text | yes |  | HR's reason; kept until the next submission (S1.24a) |
 
 Constraints:
 
 - `ck_employee_documents_document_type_code` CHECK ((((length(document_type) >= 1) AND (length(document_type) <= 40)) AND (document_type = btrim(document_type))))
-- `ck_employee_documents_status` CHECK ((status = ANY (ARRAY['requested'::text, 'submitted'::text, 'verified'::text, 'rejected'::text, 'expired'::text])))
+- `ck_employee_documents_status` CHECK ((status = ANY (ARRAY['requested'::text, 'submitted'::text, 'verified'::text, 'rejected'::text, 'expired'::text, 'removed'::text])))
 - `fk_employee_documents_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
 - `fk_employee_documents_employment_id` FOREIGN KEY (company_id, employment_id) REFERENCES hrm.employments(company_id, id)
 - `fk_employee_documents_file_id` FOREIGN KEY (company_id, file_id) REFERENCES doc.files(company_id, id)
@@ -2531,6 +2537,38 @@ Indexes:
 - `ix_expense_claims_company_id_pay_input_id` CREATE INDEX ix_expense_claims_company_id_pay_input_id ON hrm.expense_claims USING btree (company_id, pay_input_id)
 - `ix_expense_claims_company_id_pay_period_id` CREATE INDEX ix_expense_claims_company_id_pay_period_id ON hrm.expense_claims USING btree (company_id, pay_period_id)
 - `ix_expense_claims_company_id_workflow_instance_id` CREATE INDEX ix_expense_claims_company_id_workflow_instance_id ON hrm.expense_claims USING btree (company_id, workflow_instance_id)
+
+### hrm.expiry_reminders
+
+Expiry reminders already sent for a vault document or an identifier. Requirements: DOC-03. Source: hrm-people.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| subject_kind | text | no |  |  |
+| subject_id | uuid | no |  | the vault entry or the person identifier |
+| expiry_date | date | no |  |  |
+| days_before | integer | no |  | the interval of the type that fired (for example 60, 30 or 7) |
+| sent_on | date | no |  | company date |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+
+Constraints:
+
+- `ck_expiry_reminders_subject_kind` CHECK ((subject_kind = ANY (ARRAY['document'::text, 'identifier'::text])))
+- `fk_expiry_reminders_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `pk_expiry_reminders` PRIMARY KEY (id)
+- `uq_expiry_reminders_subject_kind_subject_id_expiry_dat_5bff3cea` UNIQUE (subject_kind, subject_id, expiry_date, days_before)
+
+Indexes:
+
+- `ix_expiry_reminders_company_id` CREATE INDEX ix_expiry_reminders_company_id ON hrm.expiry_reminders USING btree (company_id)
+
+Triggers:
+
+- `tg_expiry_reminders_append_only` CREATE TRIGGER tg_expiry_reminders_append_only BEFORE DELETE OR UPDATE ON hrm.expiry_reminders FOR EACH ROW EXECUTE FUNCTION hrm.tg_refuse_change()
+- `tg_expiry_reminders_no_truncate` CREATE TRIGGER tg_expiry_reminders_no_truncate BEFORE TRUNCATE ON hrm.expiry_reminders FOR EACH STATEMENT EXECUTE FUNCTION hrm.tg_refuse_change()
 
 ### hrm.final_settlement_lines
 

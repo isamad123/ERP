@@ -23,6 +23,7 @@
   "errors.metadata.section_length": "حصے کا نام زیادہ سے زیادہ 60 حروف کا ہو سکتا ہے۔",
   "errors.option_lists.invalid_code": "کوڈ میں چھوٹے انگریزی حروف، ہندسے، انڈر سکور یا ہائفن، زیادہ سے زیادہ 40 حروف۔",
   "errors.option_lists.code_taken": "یہ کوڈ فہرست میں پہلے سے استعمال ہو چکا ہے۔",
+  "errors.option_lists.attributes_invalid": "مد کی خصوصیات زیادہ سے زیادہ 2,000 حروف کا JSON آبجیکٹ ہونی چاہئیں۔",
   "errors.option_lists.system_item": "یہ مد مصنوعات کے ساتھ آتی ہے اور بند نہیں کی جا سکتی۔",
   "errors.option_lists.order_invalid": "ترتیب میں فہرست کی ہر مد ایک بار آنی چاہیے۔",
   "errors.custom.def.entity_unknown": "اس جدول میں اپنی مرضی کے خانے نہیں ہو سکتے۔",

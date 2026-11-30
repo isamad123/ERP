@@ -93,7 +93,7 @@ public sealed partial class OptionListAdministration(KernelDbContext db, ICurren
             LabelI18n = label!,
             Seq = last + 10,
             IsActive = write.IsActive ?? true,
-            Attributes = JsonDocument.Parse("{}"),
+            Attributes = AttributesOf(write.Attributes, null),
             CreatedAt = now,
             CreatedBy = actor.UserId,
             UpdatedAt = now,
@@ -121,6 +121,11 @@ public sealed partial class OptionListAdministration(KernelDbContext db, ICurren
         Touch(row, version);
         row.LabelI18n = label!;
         row.IsActive = active;
+        if (write.Attributes is not null)
+        {
+            row.Attributes = AttributesOf(write.Attributes, row.Attributes);
+        }
+
         await SaveAsync(null, null, cancellationToken).ConfigureAwait(false);
         return await DetailAsync(list, cancellationToken).ConfigureAwait(false);
     }
@@ -185,7 +190,7 @@ public sealed partial class OptionListAdministration(KernelDbContext db, ICurren
         var items = await db.Set<OptionListItem>().AsNoTracking().Where(i => i.ListId == list.Id).OrderBy(i => i.Seq).ThenBy(i => i.Code).ToListAsync(cancellationToken).ConfigureAwait(false);
         var fresh = await db.Set<OptionList>().AsNoTracking().FirstAsync(l => l.Id == list.Id, cancellationToken).ConfigureAwait(false);
         return new OptionListDetail(fresh.Id, fresh.Code, NamesOf(fresh.NameI18n), fresh.IsSystem, fresh.RowVersion,
-            [.. items.Select(i => new OptionItemView(i.Id, i.Code, NamesOf(i.LabelI18n), i.Seq, i.IsActive, i.RowVersion))]);
+            [.. items.Select(i => new OptionItemView(i.Id, i.Code, NamesOf(i.LabelI18n), i.Seq, i.IsActive, i.RowVersion, i.Attributes.RootElement.Clone()))]);
     }
 
     internal static Names NamesOf(JsonDocument document)
@@ -224,6 +229,35 @@ public sealed partial class OptionListAdministration(KernelDbContext db, ICurren
         if (!string.IsNullOrEmpty(ur))
         {
             node["ur"] = ur;
+        }
+
+        return JsonDocument.Parse(node.ToJsonString());
+    }
+
+    /// <summary>
+    /// The attributes of an item (CR-122): a JSON object of at most 2,000 characters; the product's own <c>system</c> flag follows the item it was set on
+    /// and is never taken from, or removed by, a caller.
+    /// </summary>
+    internal static JsonDocument AttributesOf(JsonElement? given, JsonDocument? current)
+    {
+        var node = new JsonObject();
+        if (given is { } value)
+        {
+            if (value.ValueKind != JsonValueKind.Object || value.GetRawText().Length > 2000)
+            {
+                throw new MetadataRefusedException(400, "errors.option_lists.attributes_invalid", "attributes");
+            }
+
+            foreach (var property in value.EnumerateObject().Where(p => p.Name != "system"))
+            {
+                node[property.Name] = JsonNode.Parse(property.Value.GetRawText());
+            }
+        }
+
+        if (current is not null && current.RootElement.ValueKind == JsonValueKind.Object
+            && current.RootElement.TryGetProperty("system", out var system) && system.ValueKind == JsonValueKind.True)
+        {
+            node["system"] = true;
         }
 
         return JsonDocument.Parse(node.ToJsonString());

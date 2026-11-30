@@ -50,6 +50,7 @@ public sealed class HrmProbe(IsolationFixture fx, WebApplication app)
         Guid OneTime, Guid PayRun, Guid PayRunPeriod, Guid FreePeriod, Guid PayInput,
         Guid Category, string ClaimCurrency, Guid Claim, long ClaimVersion, Guid WaitingClaim, Guid WaitingLine,
         Guid LoanType, long LoanTypeVersion, Guid LoanPolicy, Guid LoanDeduction, Guid LoanEmployment, Guid LoanApproved, Guid LoanActive,
+        Guid DocRead, Guid DocSubmit, Guid DocVerify, Guid DocReject, Guid DocRemove, string DocType, long DocTypeVersion,
         Guid FormDraftForm, long FormDraftFormVersion, Guid FormDraft, long FormDraftVersion, Guid FormActiveForm, long FormActiveFormVersion, Guid FormActive, Guid FormResponse, long FormResponseVersion);
 
     /// <summary>Where the probe hires (slice S1.20b): an org unit of a company and that company's branch.</summary>
@@ -460,6 +461,18 @@ public sealed class HrmProbe(IsolationFixture fx, WebApplication app)
             "GET /api/hrm/loans/{id:guid}/detail" => ($"/api/hrm/loans/{m.LoanApproved}/detail", null),
             "POST /api/hrm/loans/{id:guid}/cancel" => ($"/api/hrm/loans/{m.LoanApproved}/cancel", null),
             "POST /api/hrm/loans/{id:guid}/disburse" => ($"/api/hrm/loans/{m.LoanApproved}/disburse", Json(new { date = "2025-01-02", reference = "PROBE-REF" })),
+            // S1.24a: the document vault. The entries are written directly (handing in needs a file); each mutating action has an entry of its own.
+            "GET /api/hrm/documents" => ($"/api/hrm/documents?employmentId={m.Employment}", null),
+            "GET /api/hrm/documents/{id:guid}" => ($"/api/hrm/documents/{m.DocRead}", null),
+            "POST /api/hrm/documents" => ("/api/hrm/documents", Json(new { employmentId = m.Employment, documentType = "degree" })),
+            "POST /api/hrm/documents/{id:guid}/submit" => ($"/api/hrm/documents/{m.DocSubmit}/submit", Json(new { rowVersion = 1, expiryDate = "2030-01-01" })),
+            "POST /api/hrm/documents/{id:guid}/verify" => ($"/api/hrm/documents/{m.DocVerify}/verify", Json(new { rowVersion = 1 })),
+            "POST /api/hrm/documents/{id:guid}/reject" => ($"/api/hrm/documents/{m.DocReject}/reject", Json(new { reason = "Probe reason", rowVersion = 1 })),
+            "DELETE /api/hrm/documents/{id:guid}" => ($"/api/hrm/documents/{m.DocRemove}", null),
+            "POST /api/hrm/document-requests" => ("/api/hrm/document-requests", Json(new { employmentIds = new[] { m.Employment }, documentType = "degree", dueDate = "2035-01-01", note = "Probe" })),
+            "GET /api/hrm/document-types" => ("/api/hrm/document-types", null),
+            "POST /api/hrm/document-types" => ("/api/hrm/document-types", Json(new { code = "probe" + Guid.NewGuid().ToString("N")[..10], labelEn = "Probe type" })),
+            "PUT /api/hrm/document-types/{code}" => ($"/api/hrm/document-types/{m.DocType}", Json(new { hrOnly = false, rowVersion = m.DocTypeVersion })),
             "POST /api/hrm/loans/{id:guid}/receipts" => ($"/api/hrm/loans/{m.LoanActive}/receipts", Json(new { amount = 100m, date = "2025-01-03", reference = "PROBE-RCPT" })),
             "GET /api/hrm/loan-reports/outstanding" => ($"/api/hrm/loan-reports/outstanding?companyId={m.Org.Company}", null),
             "GET /api/hrm/loan-reports/reconciliation" => ($"/api/hrm/loan-reports/reconciliation?companyId={m.Org.Company}", null),
@@ -1098,6 +1111,51 @@ public sealed class HrmProbe(IsolationFixture fx, WebApplication app)
             }
         }
 
+        // S1.24a: five vault entries (read, submit, verify, reject, remove; the first has no file, the others a clean sensitive PDF where the action needs one) and a type of the customer's own.
+        var docs = Enumerable.Range(0, 5).Select(_ => Guid.CreateVersion7()).ToArray();
+        await using (var c = await fx.OpenAdminAsync(code, ct))
+        {
+            async Task Exec(string sql, params object[] values)
+            {
+                await using var command = new NpgsqlCommand(sql, c);
+                foreach (var value in values)
+                {
+                    command.Parameters.Add(new NpgsqlParameter { Value = value });
+                }
+
+                await command.ExecuteNonQueryAsync(ct);
+            }
+
+            var by = BaselineSeed.SystemUserId;
+            for (var i = 0; i < docs.Length; i++)
+            {
+                var needsFile = i is 2 or 3;
+                var file = Guid.CreateVersion7();
+                if (needsFile)
+                {
+                    await Exec("""
+                        insert into doc.files (id, company_id, owner_type, owner_id, file_name, content_type, size_bytes, checksum, storage_key, version_no, is_sensitive, status, created_at, created_by, updated_at, updated_by, row_version)
+                        values ($1, $2, 'hrm.employee_documents', $3, 'probe.pdf', 'application/pdf', 100, 'probe', 'probe/' || $1::text, 1, true, 'clean', now(), $4, now(), $4, 1)
+                        """, file, org.Company, docs[i], by);
+                }
+                else if (i == 1)
+                {
+                    await Exec("""
+                        insert into doc.files (id, company_id, owner_type, owner_id, file_name, content_type, size_bytes, checksum, storage_key, version_no, is_sensitive, status, created_at, created_by, updated_at, updated_by, row_version)
+                        values ($1, $2, 'hrm.employee_documents', $3, 'probe.pdf', 'application/pdf', 100, 'probe', 'probe/' || $1::text, 1, true, 'clean', now(), $4, now(), $4, 1)
+                        """, file, org.Company, docs[i], by);
+                }
+
+                await Exec("""
+                    insert into hrm.employee_documents (id, company_id, employment_id, document_type, file_id, status, created_at, created_by, updated_at, updated_by, row_version)
+                    values ($1, $2, $3, 'degree', $4, $5, now(), $6, now(), $6, 1)
+                    """, docs[i], org.Company, employment, needsFile ? file : DBNull.Value, needsFile ? "submitted" : "requested", by);
+            }
+        }
+
+        var docTypeCode = "probe" + Guid.NewGuid().ToString("N")[..10];
+        var docType = (await PostAsync(host, token, "/api/hrm/document-types", new { code = docTypeCode, labelEn = "Probe own type", category = "other", expires = false, fieldClass = "personal", hrOnly = false }, ct))
+            .GetProperty("items").EnumerateArray().Single(t => t.GetProperty("code").GetString() == docTypeCode);
         // S1.48: a form with a draft version, a form with a published version (no mandatory block) and a draft response on it.
         var draftForm = await PostAsync(host, token, "/api/hrm/forms", new { companyId = org.Company, code = "FD" + Guid.NewGuid().ToString("N")[..8], nameI18n = new { en = "Probe draft form" }, purpose = "custom" }, ct);
         var draftFormId = draftForm.GetProperty("id").GetGuid();
@@ -1131,6 +1189,7 @@ public sealed class HrmProbe(IsolationFixture fx, WebApplication app)
             overtime, penalty, lockedPeriod, lockRun, adjustment, lockedEmployment, lockedStart, oneTime, payRun, runPeriod, freePeriod, payInput,
             category, claimCurrency, draftClaim.GetProperty("id").GetGuid(), draftClaim.GetProperty("rowVersion").GetInt64(), waitingId, waitingLine,
             loanType.GetProperty("id").GetGuid(), loanType.GetProperty("rowVersion").GetInt64(), loanPolicyId, loanDeduction, loanEmployment, loanApproved, loanActive,
+            docs[0], docs[1], docs[2], docs[3], docs[4], docTypeCode, docType.GetProperty("rowVersion").GetInt64(),
             draftFormId, draftForm.GetProperty("rowVersion").GetInt64(), draftVersion.GetProperty("id").GetGuid(), draftVersionRow, activeFormId, activeForm.GetProperty("rowVersion").GetInt64(), activeVersionId,
             formResponse.GetProperty("id").GetGuid(), formResponse.GetProperty("rowVersion").GetInt64());
     }

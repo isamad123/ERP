@@ -1,0 +1,21 @@
+{
+  "_comment": "System option lists of the HR module (CR-122, kernel OptionListSetup; slice S1.24 ruling Q2). hrm.document_types: the kinds of paper in the employee document vault. Each item's attributes: category (identity, education, employment, medical, other), expires (the paper has an expiry date), reminderDays (days before expiry at which reminders go; absent: the setting hrm.documents.reminder_days), fieldClass (personal or restricted: field security decides who sees papers of the type, ruling Q3) and hrOnly (the employee does not see it). The customer adds types through the option list service; country packs (S1.23c) add country papers (CNIC and others). Urdu texts to be reviewed by a native speaker (R-062).",
+  "module": "hrm",
+  "lists": [
+    {
+      "code": "hrm.document_types",
+      "name": {"en": "Employee document types", "ur": "ملازم کی دستاویزات کی اقسام"},
+      "items": [
+        {"code": "national_id", "label": {"en": "National identity card", "ur": "قومی شناختی کارڈ"}, "attributes": {"category": "identity", "expires": true, "fieldClass": "personal"}},
+        {"code": "passport", "label": {"en": "Passport", "ur": "پاسپورٹ"}, "attributes": {"category": "identity", "expires": true, "fieldClass": "personal"}},
+        {"code": "driving_licence", "label": {"en": "Driving licence", "ur": "ڈرائیونگ لائسنس"}, "attributes": {"category": "identity", "expires": true, "fieldClass": "personal"}},
+        {"code": "police_certificate", "label": {"en": "Police character certificate", "ur": "پولیس کریکٹر سرٹیفکیٹ"}, "attributes": {"category": "identity", "expires": false, "fieldClass": "restricted"}},
+        {"code": "degree", "label": {"en": "Degree or certificate", "ur": "ڈگری یا سند"}, "attributes": {"category": "education", "expires": false, "fieldClass": "personal"}},
+        {"code": "experience_certificate", "label": {"en": "Experience certificate", "ur": "تجربے کا سرٹیفکیٹ"}, "attributes": {"category": "employment", "expires": false, "fieldClass": "personal"}},
+        {"code": "contract_copy", "label": {"en": "Signed contract or offer", "ur": "دستخط شدہ معاہدہ یا پیشکش"}, "attributes": {"category": "employment", "expires": false, "fieldClass": "personal"}},
+        {"code": "medical_certificate", "label": {"en": "Medical certificate", "ur": "طبی سرٹیفکیٹ"}, "attributes": {"category": "medical", "expires": true, "fieldClass": "restricted", "hrOnly": true}},
+        {"code": "other", "label": {"en": "Other paper", "ur": "دیگر کاغذ"}, "attributes": {"category": "other", "expires": false, "fieldClass": "personal"}}
+      ]
+    }
+  ]
+}
