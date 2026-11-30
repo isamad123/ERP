@@ -1,0 +1,318 @@
+{
+ "_comment": "Product sample letter templates (S1.24b, CR-080 detail, ruling Q10): one per letter type and language, seeded as pack templates for all companies by TemplateSeedSetup. Sample, to be adapted by the customer and reviewed; the Urdu texts need a native speaker's review (R-062). A customer's own template of the same code for a company, or a new version, takes precedence.",
+ "module": "hrm",
+ "templates": [
+  {
+   "code": "letter_offer",
+   "kind": "letter",
+   "entityType": "hrm.employee_letters",
+   "language": "en",
+   "name": {
+    "en": "(sample) Offer letter",
+    "ur": "(نمونہ) پیشکش کا خط"
+   },
+   "outputFormat": "pdf",
+   "body": "<div><p>{{ letter.number }}<br>{{ letter.date | date.to_string '%d %B %Y' }}</p><p>{{ employee.full_name }}<br>Employee no. {{ employee.employee_no }}</p><p><strong>Offer of employment</strong></p><p>We are pleased to offer you the position of {{ employee.designation }} in {{ employee.unit }}, with joining on {{ employee.joining_date | date.to_string '%d %B %Y' }}.</p><p>Sincerely,<br>{{ company.name }}</p></div>"
+  },
+  {
+   "code": "letter_offer",
+   "kind": "letter",
+   "entityType": "hrm.employee_letters",
+   "language": "ur",
+   "name": {
+    "en": "(sample) Offer letter",
+    "ur": "(نمونہ) پیشکش کا خط"
+   },
+   "outputFormat": "pdf",
+   "body": "<div><p>{{ letter.number }}<br>{{ letter.date | date.to_string '%d %B %Y' }}</p><p>{{ employee.full_name }}<br>ملازم نمبر {{ employee.employee_no }}</p><p><strong>روزگار کی پیشکش</strong></p><p>ہمیں خوشی ہے کہ ہم آپ کو {{ employee.unit }} میں {{ employee.designation }} کے عہدے کی پیشکش کرتے ہیں۔ شمولیت کی تاریخ {{ employee.joining_date | date.to_string '%d %B %Y' }} ہے۔</p><p>مخلص،<br>{{ company.name }}</p></div>"
+  },
+  {
+   "code": "letter_appointment",
+   "kind": "letter",
+   "entityType": "hrm.employee_letters",
+   "language": "en",
+   "name": {
+    "en": "(sample) Appointment letter",
+    "ur": "(نمونہ) تقرری کا خط"
+   },
+   "outputFormat": "pdf",
+   "body": "<div><p>{{ letter.number }}<br>{{ letter.date | date.to_string '%d %B %Y' }}</p><p>{{ employee.full_name }}<br>Employee no. {{ employee.employee_no }}</p><p><strong>Letter of appointment</strong></p><p>You are appointed as {{ employee.designation }} in {{ employee.unit }} with effect from {{ employee.joining_date | date.to_string '%d %B %Y' }}.</p><p>Sincerely,<br>{{ company.name }}</p></div>"
+  },
+  {
+   "code": "letter_appointment",
+   "kind": "letter",
+   "entityType": "hrm.employee_letters",
+   "language": "ur",
+   "name": {
+    "en": "(sample) Appointment letter",
+    "ur": "(نمونہ) تقرری کا خط"
+   },
+   "outputFormat": "pdf",
+   "body": "<div><p>{{ letter.number }}<br>{{ letter.date | date.to_string '%d %B %Y' }}</p><p>{{ employee.full_name }}<br>ملازم نمبر {{ employee.employee_no }}</p><p><strong>تقرری کا خط</strong></p><p>آپ کو {{ employee.unit }} میں {{ employee.designation }} مقرر کیا جاتا ہے، {{ employee.joining_date | date.to_string '%d %B %Y' }} سے۔</p><p>مخلص،<br>{{ company.name }}</p></div>"
+  },
+  {
+   "code": "letter_confirmation",
+   "kind": "letter",
+   "entityType": "hrm.employee_letters",
+   "language": "en",
+   "name": {
+    "en": "(sample) Confirmation letter",
+    "ur": "(نمونہ) تصدیق کا خط"
+   },
+   "outputFormat": "pdf",
+   "body": "<div><p>{{ letter.number }}<br>{{ letter.date | date.to_string '%d %B %Y' }}</p><p>{{ employee.full_name }}<br>Employee no. {{ employee.employee_no }}</p><p><strong>Confirmation of employment</strong></p><p>We are pleased to confirm you in your position of {{ employee.designation }}.{{ if event.effective_date }} The change takes effect on {{ event.effective_date | date.to_string '%d %B %Y' }}.{{ end }}</p><p>Sincerely,<br>{{ company.name }}</p></div>"
+  },
+  {
+   "code": "letter_confirmation",
+   "kind": "letter",
+   "entityType": "hrm.employee_letters",
+   "language": "ur",
+   "name": {
+    "en": "(sample) Confirmation letter",
+    "ur": "(نمونہ) تصدیق کا خط"
+   },
+   "outputFormat": "pdf",
+   "body": "<div><p>{{ letter.number }}<br>{{ letter.date | date.to_string '%d %B %Y' }}</p><p>{{ employee.full_name }}<br>ملازم نمبر {{ employee.employee_no }}</p><p><strong>ملازمت کی تصدیق</strong></p><p>ہم آپ کو {{ employee.designation }} کے عہدے پر مستقل کرتے ہیں۔{{ if event.effective_date }} یہ تبدیلی {{ event.effective_date | date.to_string '%d %B %Y' }} سے نافذ ہوگی۔{{ end }}</p><p>مخلص،<br>{{ company.name }}</p></div>"
+  },
+  {
+   "code": "letter_increment",
+   "kind": "letter",
+   "entityType": "hrm.employee_letters",
+   "language": "en",
+   "name": {
+    "en": "(sample) Increment letter",
+    "ur": "(نمونہ) اضافے کا خط"
+   },
+   "outputFormat": "pdf",
+   "body": "<div><p>{{ letter.number }}<br>{{ letter.date | date.to_string '%d %B %Y' }}</p><p>{{ employee.full_name }}<br>Employee no. {{ employee.employee_no }}</p><p><strong>Salary increment</strong></p><p>Your remuneration is revised in recognition of your performance.{{ if event.effective_date }} The change takes effect on {{ event.effective_date | date.to_string '%d %B %Y' }}.{{ end }}</p><p>Sincerely,<br>{{ company.name }}</p></div>"
+  },
+  {
+   "code": "letter_increment",
+   "kind": "letter",
+   "entityType": "hrm.employee_letters",
+   "language": "ur",
+   "name": {
+    "en": "(sample) Increment letter",
+    "ur": "(نمونہ) اضافے کا خط"
+   },
+   "outputFormat": "pdf",
+   "body": "<div><p>{{ letter.number }}<br>{{ letter.date | date.to_string '%d %B %Y' }}</p><p>{{ employee.full_name }}<br>ملازم نمبر {{ employee.employee_no }}</p><p><strong>تنخواہ میں اضافہ</strong></p><p>آپ کی کارکردگی کے اعتراف میں آپ کی تنخواہ پر نظرِ ثانی کی گئی ہے۔{{ if event.effective_date }} یہ تبدیلی {{ event.effective_date | date.to_string '%d %B %Y' }} سے نافذ ہوگی۔{{ end }}</p><p>مخلص،<br>{{ company.name }}</p></div>"
+  },
+  {
+   "code": "letter_promotion",
+   "kind": "letter",
+   "entityType": "hrm.employee_letters",
+   "language": "en",
+   "name": {
+    "en": "(sample) Promotion letter",
+    "ur": "(نمونہ) ترقی کا خط"
+   },
+   "outputFormat": "pdf",
+   "body": "<div><p>{{ letter.number }}<br>{{ letter.date | date.to_string '%d %B %Y' }}</p><p>{{ employee.full_name }}<br>Employee no. {{ employee.employee_no }}</p><p><strong>Promotion</strong></p><p>You are promoted to {{ employee.designation }}.{{ if event.effective_date }} The change takes effect on {{ event.effective_date | date.to_string '%d %B %Y' }}.{{ end }}</p><p>Sincerely,<br>{{ company.name }}</p></div>"
+  },
+  {
+   "code": "letter_promotion",
+   "kind": "letter",
+   "entityType": "hrm.employee_letters",
+   "language": "ur",
+   "name": {
+    "en": "(sample) Promotion letter",
+    "ur": "(نمونہ) ترقی کا خط"
+   },
+   "outputFormat": "pdf",
+   "body": "<div><p>{{ letter.number }}<br>{{ letter.date | date.to_string '%d %B %Y' }}</p><p>{{ employee.full_name }}<br>ملازم نمبر {{ employee.employee_no }}</p><p><strong>ترقی</strong></p><p>آپ کو {{ employee.designation }} کے عہدے پر ترقی دی جاتی ہے۔{{ if event.effective_date }} یہ تبدیلی {{ event.effective_date | date.to_string '%d %B %Y' }} سے نافذ ہوگی۔{{ end }}</p><p>مخلص،<br>{{ company.name }}</p></div>"
+  },
+  {
+   "code": "letter_transfer",
+   "kind": "letter",
+   "entityType": "hrm.employee_letters",
+   "language": "en",
+   "name": {
+    "en": "(sample) Transfer letter",
+    "ur": "(نمونہ) تبادلے کا خط"
+   },
+   "outputFormat": "pdf",
+   "body": "<div><p>{{ letter.number }}<br>{{ letter.date | date.to_string '%d %B %Y' }}</p><p>{{ employee.full_name }}<br>Employee no. {{ employee.employee_no }}</p><p><strong>Transfer</strong></p><p>You are transferred to {{ employee.unit }}.{{ if event.effective_date }} The change takes effect on {{ event.effective_date | date.to_string '%d %B %Y' }}.{{ end }}</p><p>Sincerely,<br>{{ company.name }}</p></div>"
+  },
+  {
+   "code": "letter_transfer",
+   "kind": "letter",
+   "entityType": "hrm.employee_letters",
+   "language": "ur",
+   "name": {
+    "en": "(sample) Transfer letter",
+    "ur": "(نمونہ) تبادلے کا خط"
+   },
+   "outputFormat": "pdf",
+   "body": "<div><p>{{ letter.number }}<br>{{ letter.date | date.to_string '%d %B %Y' }}</p><p>{{ employee.full_name }}<br>ملازم نمبر {{ employee.employee_no }}</p><p><strong>تبادلہ</strong></p><p>آپ کا تبادلہ {{ employee.unit }} میں کیا جاتا ہے۔{{ if event.effective_date }} یہ تبدیلی {{ event.effective_date | date.to_string '%d %B %Y' }} سے نافذ ہوگی۔{{ end }}</p><p>مخلص،<br>{{ company.name }}</p></div>"
+  },
+  {
+   "code": "letter_warning",
+   "kind": "letter",
+   "entityType": "hrm.employee_letters",
+   "language": "en",
+   "name": {
+    "en": "(sample) Warning letter",
+    "ur": "(نمونہ) تنبیہی خط"
+   },
+   "outputFormat": "pdf",
+   "body": "<div><p>{{ letter.number }}<br>{{ letter.date | date.to_string '%d %B %Y' }}</p><p>{{ employee.full_name }}<br>Employee no. {{ employee.employee_no }}</p><p><strong>Warning</strong></p><p>This letter records a formal warning. {{ event.notes }}</p><p>Sincerely,<br>{{ company.name }}</p></div>"
+  },
+  {
+   "code": "letter_warning",
+   "kind": "letter",
+   "entityType": "hrm.employee_letters",
+   "language": "ur",
+   "name": {
+    "en": "(sample) Warning letter",
+    "ur": "(نمونہ) تنبیہی خط"
+   },
+   "outputFormat": "pdf",
+   "body": "<div><p>{{ letter.number }}<br>{{ letter.date | date.to_string '%d %B %Y' }}</p><p>{{ employee.full_name }}<br>ملازم نمبر {{ employee.employee_no }}</p><p><strong>تنبیہ</strong></p><p>یہ خط ایک باضابطہ تنبیہ کا ریکارڈ ہے۔ {{ event.notes }}</p><p>مخلص،<br>{{ company.name }}</p></div>"
+  },
+  {
+   "code": "letter_show_cause",
+   "kind": "letter",
+   "entityType": "hrm.employee_letters",
+   "language": "en",
+   "name": {
+    "en": "(sample) Show-cause notice",
+    "ur": "(نمونہ) وجہ بتاؤ نوٹس"
+   },
+   "outputFormat": "pdf",
+   "body": "<div><p>{{ letter.number }}<br>{{ letter.date | date.to_string '%d %B %Y' }}</p><p>{{ employee.full_name }}<br>Employee no. {{ employee.employee_no }}</p><p><strong>Show-cause notice</strong></p><p>You are asked to explain in writing why action should not be taken. {{ event.notes }}</p><p>Sincerely,<br>{{ company.name }}</p></div>"
+  },
+  {
+   "code": "letter_show_cause",
+   "kind": "letter",
+   "entityType": "hrm.employee_letters",
+   "language": "ur",
+   "name": {
+    "en": "(sample) Show-cause notice",
+    "ur": "(نمونہ) وجہ بتاؤ نوٹس"
+   },
+   "outputFormat": "pdf",
+   "body": "<div><p>{{ letter.number }}<br>{{ letter.date | date.to_string '%d %B %Y' }}</p><p>{{ employee.full_name }}<br>ملازم نمبر {{ employee.employee_no }}</p><p><strong>وجہ بتاؤ نوٹس</strong></p><p>آپ سے تحریری وضاحت طلب کی جاتی ہے کہ آپ کے خلاف کارروائی کیوں نہ کی جائے۔ {{ event.notes }}</p><p>مخلص،<br>{{ company.name }}</p></div>"
+  },
+  {
+   "code": "letter_experience",
+   "kind": "letter",
+   "entityType": "hrm.employee_letters",
+   "language": "en",
+   "name": {
+    "en": "(sample) Experience letter",
+    "ur": "(نمونہ) تجربے کا خط"
+   },
+   "outputFormat": "pdf",
+   "body": "<div><p>{{ letter.number }}<br>{{ letter.date | date.to_string '%d %B %Y' }}</p><p>{{ employee.full_name }}<br>Employee no. {{ employee.employee_no }}</p><p><strong>Experience letter</strong></p><p>This is to certify that {{ employee.full_name }} has worked with us as {{ employee.designation }} since {{ employee.joining_date | date.to_string '%d %B %Y' }}.</p><p>Sincerely,<br>{{ company.name }}</p></div>"
+  },
+  {
+   "code": "letter_experience",
+   "kind": "letter",
+   "entityType": "hrm.employee_letters",
+   "language": "ur",
+   "name": {
+    "en": "(sample) Experience letter",
+    "ur": "(نمونہ) تجربے کا خط"
+   },
+   "outputFormat": "pdf",
+   "body": "<div><p>{{ letter.number }}<br>{{ letter.date | date.to_string '%d %B %Y' }}</p><p>{{ employee.full_name }}<br>ملازم نمبر {{ employee.employee_no }}</p><p><strong>تجربے کا خط</strong></p><p>تصدیق کی جاتی ہے کہ {{ employee.full_name }} {{ employee.joining_date | date.to_string '%d %B %Y' }} سے بطور {{ employee.designation }} ہمارے ساتھ کام کر رہے ہیں۔</p><p>مخلص،<br>{{ company.name }}</p></div>"
+  },
+  {
+   "code": "letter_salary_certificate",
+   "kind": "letter",
+   "entityType": "hrm.employee_letters",
+   "language": "en",
+   "name": {
+    "en": "(sample) Salary certificate",
+    "ur": "(نمونہ) تنخواہ کا سرٹیفکیٹ"
+   },
+   "outputFormat": "pdf",
+   "body": "<div><p>{{ letter.number }}<br>{{ letter.date | date.to_string '%d %B %Y' }}</p><p>{{ employee.full_name }}<br>Employee no. {{ employee.employee_no }}</p><p><strong>Salary certificate</strong></p><p>This is to certify that {{ employee.full_name }} is employed with us as {{ employee.designation }}. The salary details are shown on the attached statement.</p><p>Sincerely,<br>{{ company.name }}</p></div>"
+  },
+  {
+   "code": "letter_salary_certificate",
+   "kind": "letter",
+   "entityType": "hrm.employee_letters",
+   "language": "ur",
+   "name": {
+    "en": "(sample) Salary certificate",
+    "ur": "(نمونہ) تنخواہ کا سرٹیفکیٹ"
+   },
+   "outputFormat": "pdf",
+   "body": "<div><p>{{ letter.number }}<br>{{ letter.date | date.to_string '%d %B %Y' }}</p><p>{{ employee.full_name }}<br>ملازم نمبر {{ employee.employee_no }}</p><p><strong>تنخواہ کا سرٹیفکیٹ</strong></p><p>تصدیق کی جاتی ہے کہ {{ employee.full_name }} بطور {{ employee.designation }} ہمارے ہاں ملازم ہیں۔ تنخواہ کی تفصیل منسلک بیان میں ہے۔</p><p>مخلص،<br>{{ company.name }}</p></div>"
+  },
+  {
+   "code": "letter_noc",
+   "kind": "letter",
+   "entityType": "hrm.employee_letters",
+   "language": "en",
+   "name": {
+    "en": "(sample) No-objection certificate",
+    "ur": "(نمونہ) اجازت نامہ (این او سی)"
+   },
+   "outputFormat": "pdf",
+   "body": "<div><p>{{ letter.number }}<br>{{ letter.date | date.to_string '%d %B %Y' }}</p><p>{{ employee.full_name }}<br>Employee no. {{ employee.employee_no }}</p><p><strong>No-objection certificate</strong></p><p>We have no objection to {{ employee.full_name }} as requested.</p><p>Sincerely,<br>{{ company.name }}</p></div>"
+  },
+  {
+   "code": "letter_noc",
+   "kind": "letter",
+   "entityType": "hrm.employee_letters",
+   "language": "ur",
+   "name": {
+    "en": "(sample) No-objection certificate",
+    "ur": "(نمونہ) اجازت نامہ (این او سی)"
+   },
+   "outputFormat": "pdf",
+   "body": "<div><p>{{ letter.number }}<br>{{ letter.date | date.to_string '%d %B %Y' }}</p><p>{{ employee.full_name }}<br>ملازم نمبر {{ employee.employee_no }}</p><p><strong>اجازت نامہ</strong></p><p>{{ employee.full_name }} کی درخواست پر ہمیں کوئی اعتراض نہیں۔</p><p>مخلص،<br>{{ company.name }}</p></div>"
+  },
+  {
+   "code": "letter_resignation_acceptance",
+   "kind": "letter",
+   "entityType": "hrm.employee_letters",
+   "language": "en",
+   "name": {
+    "en": "(sample) Resignation acceptance",
+    "ur": "(نمونہ) استعفے کی منظوری"
+   },
+   "outputFormat": "pdf",
+   "body": "<div><p>{{ letter.number }}<br>{{ letter.date | date.to_string '%d %B %Y' }}</p><p>{{ employee.full_name }}<br>Employee no. {{ employee.employee_no }}</p><p><strong>Acceptance of resignation</strong></p><p>Your resignation is accepted.{{ if event.effective_date }} The change takes effect on {{ event.effective_date | date.to_string '%d %B %Y' }}.{{ end }}</p><p>Sincerely,<br>{{ company.name }}</p></div>"
+  },
+  {
+   "code": "letter_resignation_acceptance",
+   "kind": "letter",
+   "entityType": "hrm.employee_letters",
+   "language": "ur",
+   "name": {
+    "en": "(sample) Resignation acceptance",
+    "ur": "(نمونہ) استعفے کی منظوری"
+   },
+   "outputFormat": "pdf",
+   "body": "<div><p>{{ letter.number }}<br>{{ letter.date | date.to_string '%d %B %Y' }}</p><p>{{ employee.full_name }}<br>ملازم نمبر {{ employee.employee_no }}</p><p><strong>استعفے کی منظوری</strong></p><p>آپ کا استعفیٰ منظور کیا جاتا ہے۔{{ if event.effective_date }} یہ تبدیلی {{ event.effective_date | date.to_string '%d %B %Y' }} سے نافذ ہوگی۔{{ end }}</p><p>مخلص،<br>{{ company.name }}</p></div>"
+  },
+  {
+   "code": "letter_relieving",
+   "kind": "letter",
+   "entityType": "hrm.employee_letters",
+   "language": "en",
+   "name": {
+    "en": "(sample) Relieving letter",
+    "ur": "(نمونہ) فارغ کرنے کا خط"
+   },
+   "outputFormat": "pdf",
+   "body": "<div><p>{{ letter.number }}<br>{{ letter.date | date.to_string '%d %B %Y' }}</p><p>{{ employee.full_name }}<br>Employee no. {{ employee.employee_no }}</p><p><strong>Relieving letter</strong></p><p>You are relieved from your duties as {{ employee.designation }} on {{ employee.separation_date | date.to_string '%d %B %Y' }}.</p><p>Sincerely,<br>{{ company.name }}</p></div>"
+  },
+  {
+   "code": "letter_relieving",
+   "kind": "letter",
+   "entityType": "hrm.employee_letters",
+   "language": "ur",
+   "name": {
+    "en": "(sample) Relieving letter",
+    "ur": "(نمونہ) فارغ کرنے کا خط"
+   },
+   "outputFormat": "pdf",
+   "body": "<div><p>{{ letter.number }}<br>{{ letter.date | date.to_string '%d %B %Y' }}</p><p>{{ employee.full_name }}<br>ملازم نمبر {{ employee.employee_no }}</p><p><strong>فارغ کرنے کا خط</strong></p><p>آپ کو {{ employee.separation_date | date.to_string '%d %B %Y' }} سے {{ employee.designation }} کی ذمہ داریوں سے فارغ کیا جاتا ہے۔</p><p>مخلص،<br>{{ company.name }}</p></div>"
+  }
+ ]
+}

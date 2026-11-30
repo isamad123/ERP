@@ -1469,6 +1469,71 @@
         "en": "The amount applies to each unit separately, in the course currency, for the year the session starts in. The cost of every live enrolment of the unit's people counts (waiting, enrolled, attended). An enrolment that would go over it is not refused: it is marked over budget and the approval route adds the HR step. Per-unit amounts and cost centres are not part of this release.",
         "ur": "یہ رقم ہر یونٹ پر الگ لاگو ہوتی ہے، کورس کی کرنسی میں، اس سال کے لیے جس میں سیشن شروع ہوتا ہے۔ یونٹ کے لوگوں کے ہر فعال اندراج کی لاگت شمار ہوتی ہے۔ حد سے بڑھنے والا اندراج مسترد نہیں ہوتا: اسے بجٹ سے زائد نشان زد کیا جاتا ہے اور منظوری کے راستے میں ایچ آر کا مرحلہ شامل ہو جاتا ہے۔"
       }
+    },
+    {
+      "key": "hrm.letters.email_on_issue",
+      "module": "hrm",
+      "type": "bool",
+      "default": true,
+      "validation": {},
+      "layers": [
+        "tenant",
+        "company"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "hr.documents",
+      "unit": null,
+      "name": {
+        "en": "E-mail issued letters",
+        "ur": "جاری کیے گئے خطوط ای میل کریں"
+      },
+      "description": {
+        "en": "Tell the employee by e-mail when a letter is issued",
+        "ur": "خط جاری ہونے پر ملازم کو ای میل سے اطلاع دیں"
+      },
+      "help": {
+        "en": "The e-mail carries a link to sign in and download the letter, never the letter itself. Switch it off to tell the employee in the application only.",
+        "ur": "ای میل میں خط کے بجائے سائن اِن کر کے ڈاؤن لوڈ کرنے کا لنک ہوتا ہے۔ صرف ایپلیکیشن میں اطلاع دینے کے لیے اسے بند کریں۔"
+      }
+    },
+    {
+      "key": "hrm.letters.default_language",
+      "module": "hrm",
+      "type": "choice",
+      "default": "en",
+      "validation": {
+        "choices": [
+          "en",
+          "ur"
+        ]
+      },
+      "layers": [
+        "tenant",
+        "company"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "hr.documents",
+      "unit": null,
+      "name": {
+        "en": "Default letter language",
+        "ur": "خط کی طے شدہ زبان"
+      },
+      "description": {
+        "en": "The language of a letter when its request names none",
+        "ur": "جب درخواست میں زبان نہ ہو تو خط کی زبان"
+      },
+      "help": {
+        "en": "Each letter type needs a template in the language; HR can pick the other language when drafting.",
+        "ur": "ہر خط کی قسم کے لیے اس زبان میں ٹیمپلیٹ درکار ہے؛ ایچ آر مسودہ بناتے وقت دوسری زبان چن سکتا ہے۔"
+      }
     }
   ],
   "flags": []

@@ -36,6 +36,7 @@ public static class EmploymentServices
         services.AddScoped<EmploymentChangeCheck>();
         services.AddScoped<IWorkflowOutcomeHandler, EmploymentEventHandler>();
         services.AddScoped<IApproverDirectory, HrmApproverDirectory>();
+        Letters.LetterServices.AddHrmLettersOutcome(services); // S1.24b letter approval end
         Expenses.ExpenseServices.AddHrmExpenses(services); // S1.42 expense claims: approval end, receipt files, payroll input, payment return
         Learning.LearningServices.AddHrmLearning(services); // S1.50a enrolment approval end and learning files
         services.AddSingleton<ILimitCounter, ActiveEmployeeLimitCounter>();

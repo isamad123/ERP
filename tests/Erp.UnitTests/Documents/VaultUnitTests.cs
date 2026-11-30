@@ -170,8 +170,7 @@ public sealed class VaultUnitTests
     public void FR_HRM_DOC_01_the_option_list_manifest_ships_the_document_types_as_system_items_with_valid_attributes()
     {
         var lists = OptionListSetup.Parse(File.ReadAllText(Path.Combine(Root(), "src/Modules/Hrm/Erp.Hrm.Infrastructure/Access", OptionListSetup.FileName)));
-        var list = Assert.Single(lists);
-        Assert.Equal(VaultEvents.TypeList, list.Code);
+        var list = Assert.Single(lists, l => l.Code == VaultEvents.TypeList); // S1.24b adds hrm.letter_types beside it
         Assert.Equal(list.Items.Count, list.Items.Select(i => i.Code).Distinct(StringComparer.OrdinalIgnoreCase).Count());
         Assert.All(list.Items, i =>
         {

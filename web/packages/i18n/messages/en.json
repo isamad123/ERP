@@ -1387,6 +1387,8 @@
   "nav.payCalendar": "Payroll calendar",
   "nav.documents": "Documents",
   "nav.myDocuments": "My documents",
+  "nav.letters": "Letters",
+  "nav.myLetters": "Letters to accept",
   "nav.expenses": "Expense claims",
   "nav.expenseFinance": "Expense payments",
   "nav.expenseCategories": "Expense categories",

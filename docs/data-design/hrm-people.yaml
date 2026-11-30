@@ -407,6 +407,10 @@
     - [employment_id, uuid, req, fk hrm.employments]
     - [template_id, uuid, req, fk doc.templates]
     - [letter_type, code, req]
+    - [language, code, opt, "en or ur: the language of the letter and its template (S1.24b)"]
+    - [replaces_letter_id, uuid, opt, "hrm.employee_letters: the cancelled letter this one reissues (S1.24b)"]
+    - [cancelled_at, ts, opt, "(S1.24b)"]
+    - [cancel_reason, text, opt, "(S1.24b)"]
     - [data, json, req, "merged values, frozen at issue"]
     - [contains_salary, bool, req, only roles with salary permission may generate or view (DOC-08)]
     - [generated_document_id, uuid, opt, fk doc.generated_documents]
@@ -418,6 +422,11 @@
     - [workflow_instance_id, uuid, opt, fk wf.workflow_instances]
   unique: [[company_id, letter_no]]
   indexes: [[employment_id]]
+  # S1.24b (CR-080 detail, R-127 to R-130; slice S1.24 Build items 5 to 8, FR-HRM-DOC-04, -05, -07, -08): letters are made, approved, issued, cancelled and
+  # acknowledged by the letter service; generated writes and reads closed (reads follow the salary rule and the employee's own-letter rule, LetterAccess).
+  # The letter type is an item code of the option list hrm.letter_types; its template is the one with the code letter_<type> for the company and language.
+  added_in: {S1.24b: [language, replaces_letter_id, cancelled_at, cancel_reason]}
+  api_actions: [read]
   # S1.06 access keys: scope locators and field classes (CR-018), generated writes closed (CR-020, CR-021).
   scope: {company: company_id, employment: employment_id}
   # S1.08 numbering key (CR-033, Q1, Q7): the number comes from the kernel numbering service.

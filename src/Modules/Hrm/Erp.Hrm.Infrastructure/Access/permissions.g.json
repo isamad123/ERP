@@ -315,24 +315,6 @@
       "sensitive": true
     },
     {
-      "code": "hrm.employee_letters.read",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.employee_letters.read",
-      "sensitive": false
-    },
-    {
-      "code": "hrm.employee_letters.create",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.employee_letters.create",
-      "sensitive": false
-    },
-    {
-      "code": "hrm.employee_letters.update",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.employee_letters.update",
-      "sensitive": false
-    },
-    {
       "code": "hrm.employment_assignments.read",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.employment_assignments.read",

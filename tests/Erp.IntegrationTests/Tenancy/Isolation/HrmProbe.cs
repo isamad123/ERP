@@ -52,7 +52,8 @@ public sealed class HrmProbe(IsolationFixture fx, WebApplication app)
         Guid LoanType, long LoanTypeVersion, Guid LoanPolicy, Guid LoanDeduction, Guid LoanEmployment, Guid LoanApproved, Guid LoanActive,
         Guid Course, Guid Session, long SessionVersion, Guid Enrolment, Guid LearningRecord, Guid PlannedSession, Guid HeldSession, Guid HeldEnrolment,
         Guid DocRead, Guid DocSubmit, Guid DocVerify, Guid DocReject, Guid DocRemove, string DocType, long DocTypeVersion,
-        Guid FormDraftForm, long FormDraftFormVersion, Guid FormDraft, long FormDraftVersion, Guid FormActiveForm, long FormActiveFormVersion, Guid FormActive, Guid FormResponse, long FormResponseVersion);
+        Guid FormDraftForm, long FormDraftFormVersion, Guid FormDraft, long FormDraftVersion, Guid FormActiveForm, long FormActiveFormVersion, Guid FormActive, Guid FormResponse, long FormResponseVersion,
+        Guid LetterRead, Guid LetterSubmit, Guid LetterIssue, Guid LetterCancel, Guid LetterAck, string LetterType, long LetterTypeVersion, Guid LetterEvent);
 
     /// <summary>Where the probe hires (slice S1.20b): an org unit of a company and that company's branch.</summary>
     private sealed record Hire(Guid Company, Guid OrgUnit, Guid Branch);
@@ -490,6 +491,20 @@ public sealed class HrmProbe(IsolationFixture fx, WebApplication app)
             "GET /api/hrm/document-types" => ("/api/hrm/document-types", null),
             "POST /api/hrm/document-types" => ("/api/hrm/document-types", Json(new { code = "probe" + Guid.NewGuid().ToString("N")[..10], labelEn = "Probe type" })),
             "PUT /api/hrm/document-types/{code}" => ($"/api/hrm/document-types/{m.DocType}", Json(new { hrOnly = false, rowVersion = m.DocTypeVersion })),
+            // S1.24b: letters (reads, a draft, a proposal for an event, a self-service request, submit, issue, cancel, acknowledge) and letter types.
+            "GET /api/hrm/letters" => ($"/api/hrm/letters?employmentId={m.Employment}", null),
+            "GET /api/hrm/letters/{id:guid}" => ($"/api/hrm/letters/{m.LetterRead}", null),
+            "GET /api/hrm/letters/{id:guid}/preview" => ($"/api/hrm/letters/{m.LetterRead}/preview", null),
+            "POST /api/hrm/letters" => ("/api/hrm/letters", Json(new { employmentId = m.Employment, letterType = "experience" })),
+            "POST /api/hrm/letters/from-event/{eventId:guid}" => ($"/api/hrm/letters/from-event/{m.LetterEvent}", Json(new { language = "en" })),
+            "POST /api/hrm/letters/requests" => ("/api/hrm/letters/requests", Json(new { letterType = "experience" })),
+            "POST /api/hrm/letters/{id:guid}/submit" => ($"/api/hrm/letters/{m.LetterSubmit}/submit", Json(new { rowVersion = 1 })),
+            "POST /api/hrm/letters/{id:guid}/issue" => ($"/api/hrm/letters/{m.LetterIssue}/issue", Json(new { rowVersion = 1 })),
+            "POST /api/hrm/letters/{id:guid}/cancel" => ($"/api/hrm/letters/{m.LetterCancel}/cancel", Json(new { reason = "Probe", reissue = false, rowVersion = 1 })),
+            "POST /api/hrm/letters/{id:guid}/acknowledge" => ($"/api/hrm/letters/{m.LetterAck}/acknowledge", Json(new { rowVersion = 1 })),
+            "GET /api/hrm/letter-types" => ("/api/hrm/letter-types", null),
+            "POST /api/hrm/letter-types" => ("/api/hrm/letter-types", Json(new { code = "probe" + Guid.NewGuid().ToString("N")[..10], label = new { en = "Probe type" } })),
+            "PUT /api/hrm/letter-types/{code}" => ($"/api/hrm/letter-types/{m.LetterType}", Json(new { needsApproval = false, rowVersion = m.LetterTypeVersion })),
             "POST /api/hrm/loans/{id:guid}/receipts" => ($"/api/hrm/loans/{m.LoanActive}/receipts", Json(new { amount = 100m, date = "2025-01-03", reference = "PROBE-RCPT" })),
             "GET /api/hrm/loan-reports/outstanding" => ($"/api/hrm/loan-reports/outstanding?companyId={m.Org.Company}", null),
             "GET /api/hrm/loan-reports/reconciliation" => ($"/api/hrm/loan-reports/reconciliation?companyId={m.Org.Company}", null),
@@ -1172,6 +1187,8 @@ public sealed class HrmProbe(IsolationFixture fx, WebApplication app)
 
         // S1.24a: five vault entries (read, submit, verify, reject, remove; the first has no file, the others a clean sensitive PDF where the action needs one) and a type of the customer's own.
         var docs = Enumerable.Range(0, 5).Select(_ => Guid.CreateVersion7()).ToArray();
+        // S1.24b: letters written directly (making one needs the template service), one for each action that changes a letter.
+        var letters = Enumerable.Range(0, 5).Select(_ => Guid.CreateVersion7()).ToArray();
         await using (var c = await fx.OpenAdminAsync(code, ct))
         {
             async Task Exec(string sql, params object[] values)
@@ -1210,8 +1227,39 @@ public sealed class HrmProbe(IsolationFixture fx, WebApplication app)
                     values ($1, $2, $3, 'degree', $4, $5, now(), $6, now(), $6, 1)
                     """, docs[i], org.Company, employment, needsFile ? file : DBNull.Value, needsFile ? "submitted" : "requested", by);
             }
+
+            for (var i = 0; i < letters.Length; i++)
+            {
+                await Exec("""
+                    insert into hrm.employee_letters (id, company_id, letter_no, employment_id, template_id, letter_type, language, data, contains_salary, status, created_at, created_by, updated_at, updated_by, row_version)
+                    select $1, $2, case when $5 then 'PROBE-' || $1::text else 'DRAFT-' || $1::text end, $3, (select id from doc.templates where code = 'letter_experience' and language = 'en'), 'experience', 'en', '{"company":{"name":"Probe Co"},"employee":{"full_name":"Probe Person","employee_no":"P-1","designation":"Officer","unit":"Unit","joining_date":"2025-01-01"}}'::jsonb, false,
+                           'draft', now(), $4, now(), $4, 1
+                    """, letters[i], org.Company, punching.GetProperty("id").GetGuid(), by, i == 4);
+                if (i == 4)
+                {
+                    await Exec("update hrm.employee_letters set status = 'issued', issued_at = now() where id = $1", letters[i]);
+                }
+            }
         }
 
+        // A letter type that proposes a letter for the first employment's first event, so the "from an event" endpoint has a positive control.
+        Guid letterEvent;
+        await using (var c = await fx.OpenAdminAsync(code, ct))
+        {
+            await using var find = new NpgsqlCommand("select id, kind from hrm.employment_events where employment_id = $1 order by created_at limit 1", c);
+            find.Parameters.Add(new NpgsqlParameter { Value = employment });
+            await using var reader = await find.ExecuteReaderAsync(ct);
+            await reader.ReadAsync(ct);
+            letterEvent = reader.GetGuid(0);
+            var eventKind = reader.GetString(1);
+            await reader.CloseAsync();
+            var offer = (await GetAsync(host, token, "/api/hrm/letter-types", ct)).GetProperty("items").EnumerateArray().Single(t => t.GetProperty("code").GetString() == "offer");
+            await PutAsync(host, token, "/api/hrm/letter-types/offer", new { eventKinds = new[] { eventKind }, rowVersion = offer.GetProperty("rowVersion").GetInt64() }, ct);
+        }
+
+        var letterTypeCode = "probe" + Guid.NewGuid().ToString("N")[..10];
+        var letterType = (await PostAsync(host, token, "/api/hrm/letter-types", new { code = letterTypeCode, label = new { en = "Probe own letter type" }, needsApproval = false }, ct))
+            .GetProperty("items").EnumerateArray().Single(t => t.GetProperty("code").GetString() == letterTypeCode);
         var docTypeCode = "probe" + Guid.NewGuid().ToString("N")[..10];
         var docType = (await PostAsync(host, token, "/api/hrm/document-types", new { code = docTypeCode, labelEn = "Probe own type", category = "other", expires = false, fieldClass = "personal", hrOnly = false }, ct))
             .GetProperty("items").EnumerateArray().Single(t => t.GetProperty("code").GetString() == docTypeCode);
@@ -1251,7 +1299,8 @@ public sealed class HrmProbe(IsolationFixture fx, WebApplication app)
             course, sessionId, session.GetProperty("rowVersion").GetInt64(), enrolmentId, learningRecord, plannedSession, heldSession, heldEnrolment,
             docs[0], docs[1], docs[2], docs[3], docs[4], docTypeCode, docType.GetProperty("rowVersion").GetInt64(),
             draftFormId, draftForm.GetProperty("rowVersion").GetInt64(), draftVersion.GetProperty("id").GetGuid(), draftVersionRow, activeFormId, activeForm.GetProperty("rowVersion").GetInt64(), activeVersionId,
-            formResponse.GetProperty("id").GetGuid(), formResponse.GetProperty("rowVersion").GetInt64());
+            formResponse.GetProperty("id").GetGuid(), formResponse.GetProperty("rowVersion").GetInt64(),
+            letters[0], letters[1], letters[2], letters[3], letters[4], letterTypeCode, letterType.GetProperty("rowVersion").GetInt64(), letterEvent);
     }
 
     private static object ClaimLine(Material m) =>

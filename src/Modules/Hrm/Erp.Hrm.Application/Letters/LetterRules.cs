@@ -1,0 +1,151 @@
+using System.Text.Json;
+using Erp.Hrm.Contracts.Letters;
+using Erp.Kernel.Contracts.Documents;
+
+namespace Erp.Hrm.Application.Letters;
+
+/// <summary>
+/// Pure rules of letters (slice S1.24b; FR-HRM-DOC-04, -05, -07, -08): the standard merge fields, the reading of a letter type from its option list item, the template
+/// code of a type, the status moves and the salary rule. No clock, no database.
+/// </summary>
+public static class LetterRules
+{
+    public const string English = "en";
+    public const string Urdu = "ur";
+
+    public static readonly string[] Languages = [English, Urdu];
+
+    /// <summary>The standard merge fields of letters (the employment, person, assignment, company and source event; FR-HRM-DOC-04). Salary fields come from <see cref="ILetterFieldSource"/>s.</summary>
+    public static IReadOnlyList<TemplateFieldDefinition> StandardFields { get; } =
+    [
+        new("company.name", "text", TemplateFieldClasses.General),
+        new("letter.number", "text", TemplateFieldClasses.General),
+        new("letter.date", "date", TemplateFieldClasses.General),
+        new("employee.full_name", "text", TemplateFieldClasses.General),
+        new("employee.employee_no", "text", TemplateFieldClasses.General),
+        new("employee.father_or_spouse_name", "text", TemplateFieldClasses.Personal),
+        new("employee.designation", "text", TemplateFieldClasses.General),
+        new("employee.unit", "text", TemplateFieldClasses.General),
+        new("employee.employee_type", "text", TemplateFieldClasses.General),
+        new("employee.joining_date", "date", TemplateFieldClasses.General),
+        new("employee.confirmation_date", "date", TemplateFieldClasses.General),
+        new("employee.separation_date", "date", TemplateFieldClasses.General),
+        new("event.kind", "text", TemplateFieldClasses.General),
+        new("event.effective_date", "date", TemplateFieldClasses.General),
+        new("event.notes", "text", TemplateFieldClasses.General),
+    ];
+
+    /// <summary>The paths the letter service itself fills at issue, not from a source when the draft is made.</summary>
+    public static readonly string[] IssueFields = ["letter.number", "letter.date"];
+
+    /// <summary>The template code of a letter type.</summary>
+    public static string TemplateCode(string letterType) => LetterEvents.TemplatePrefix + letterType;
+
+    public static bool IsLanguage(string? language) => language is English or Urdu;
+
+    /// <summary>A letter type from its option list item.</summary>
+    public static LetterTypeView TypeOf(string code, IReadOnlyDictionary<string, string> label, JsonElement attributes, bool isActive, Guid itemId, long rowVersion, IReadOnlyCollection<TemplateFieldDefinition> catalogue)
+    {
+        ArgumentNullException.ThrowIfNull(catalogue);
+        bool Flag(string name) => attributes.ValueKind == JsonValueKind.Object && attributes.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.True;
+        List<string> Strings(string name) => attributes.ValueKind == JsonValueKind.Object && attributes.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Array
+            ? [.. v.EnumerateArray().Where(e => e.ValueKind == JsonValueKind.String).Select(e => e.GetString()!).Distinct(StringComparer.Ordinal)]
+            : [];
+        var needsApproval = Flag(LetterTypeAttributes.NeedsApproval);
+        var selfService = Flag(LetterTypeAttributes.SelfService) && !needsApproval; // a self-service type needs no approval (Build item 7)
+        var declared = Strings(LetterTypeAttributes.Fields);
+        var fields = declared.Count > 0 ? declared : [.. catalogue.Where(f => f.FieldClass != TemplateFieldClasses.Salary).Select(f => f.Path)];
+        var salary = ContainsSalary(fields, catalogue);
+        return new LetterTypeView(code, label, needsApproval, selfService, fields, Strings(LetterTypeAttributes.EventKinds), salary, isActive, Flag("system"), itemId, rowVersion);
+    }
+
+    /// <summary>True when any declared merge field is of the salary class (FR-HRM-DOC-08): the type is a salary letter.</summary>
+    public static bool ContainsSalary(IEnumerable<string> fields, IReadOnlyCollection<TemplateFieldDefinition> catalogue)
+    {
+        ArgumentNullException.ThrowIfNull(fields);
+        ArgumentNullException.ThrowIfNull(catalogue);
+        return fields.Any(path => catalogue.Any(f => f.Path == path && f.FieldClass == TemplateFieldClasses.Salary));
+    }
+
+    /// <summary>The attributes document a type is stored with (the inverse of <see cref="TypeOf"/>).</summary>
+    public static Dictionary<string, object?> AttributesOf(bool needsApproval, bool selfService, IReadOnlyList<string>? fields, IReadOnlyList<string>? eventKinds)
+    {
+        var attributes = new Dictionary<string, object?>(StringComparer.Ordinal)
+        {
+            [LetterTypeAttributes.NeedsApproval] = needsApproval,
+            [LetterTypeAttributes.SelfService] = selfService && !needsApproval,
+        };
+        if (fields is { Count: > 0 })
+        {
+            attributes[LetterTypeAttributes.Fields] = fields.Distinct(StringComparer.Ordinal).ToArray();
+        }
+
+        if (eventKinds is { Count: > 0 })
+        {
+            attributes[LetterTypeAttributes.EventKinds] = eventKinds.Distinct(StringComparer.Ordinal).ToArray();
+        }
+
+        return attributes;
+    }
+
+    /// <summary>Checks a type write: the merge fields must be in the catalogue; a self-service type cannot need approval; a code is lower-case letters, digits and underscores.</summary>
+    public static Dictionary<string, string[]> CheckType(LetterTypeWrite write, IReadOnlyCollection<TemplateFieldDefinition> catalogue, bool adding)
+    {
+        ArgumentNullException.ThrowIfNull(write);
+        ArgumentNullException.ThrowIfNull(catalogue);
+        var errors = new Dictionary<string, string[]>(StringComparer.Ordinal);
+        if (adding && (string.IsNullOrWhiteSpace(write.Code) || write.Code.Length > 40 || !write.Code.All(c => c is (>= 'a' and <= 'z') or (>= '0' and <= '9') or '_')))
+        {
+            errors["code"] = [LetterErrors.TypeRequired];
+        }
+
+        if (write.Fields is { } fields && fields.Any(path => catalogue.All(f => f.Path != path)))
+        {
+            errors["fields"] = [LetterErrors.TypeUnknown];
+        }
+
+        if (write is { NeedsApproval: true, SelfService: true })
+        {
+            errors["selfService"] = [LetterErrors.NeedsApproval];
+        }
+
+        return errors;
+    }
+
+    /// <summary>The statuses from which a letter may be cancelled.</summary>
+    public static bool CanCancel(string status) => status is LetterStatuses.Draft or LetterStatuses.Approved or LetterStatuses.Issued or LetterStatuses.Acknowledged;
+
+    /// <summary>True for a status after which the letter has its gap-free number (a cancelled letter may or may not have one).</summary>
+    public static bool HasNumber(string status, string letterNo) => status is LetterStatuses.Issued or LetterStatuses.Acknowledged || !IsPlaceholder(letterNo);
+
+    /// <summary>A draft's number until issue: <c>DRAFT-</c> and the letter's id. No numbering scheme can produce it (the service refuses a scheme that starts so).</summary>
+    public static string Placeholder(Guid id) => "DRAFT-" + id.ToString("N");
+
+    public static bool IsPlaceholder(string letterNo) => letterNo.StartsWith("DRAFT-", StringComparison.Ordinal);
+
+    /// <summary>Nests flat dotted paths (<c>employee.full_name</c>) into the document the template reads.</summary>
+    public static Dictionary<string, object?> Nest(IEnumerable<KeyValuePair<string, object?>> flat)
+    {
+        ArgumentNullException.ThrowIfNull(flat);
+        var root = new Dictionary<string, object?>(StringComparer.Ordinal);
+        foreach (var (path, value) in flat)
+        {
+            var segments = path.Split('.');
+            var node = root;
+            for (var i = 0; i < segments.Length - 1; i++)
+            {
+                if (!node.TryGetValue(segments[i], out var child) || child is not Dictionary<string, object?> next)
+                {
+                    next = new Dictionary<string, object?>(StringComparer.Ordinal);
+                    node[segments[i]] = next;
+                }
+
+                node = next;
+            }
+
+            node[segments[^1]] = value;
+        }
+
+        return root;
+    }
+}

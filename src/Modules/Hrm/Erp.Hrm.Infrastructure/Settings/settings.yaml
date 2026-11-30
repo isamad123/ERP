@@ -449,3 +449,22 @@ settings:
     name: {en: "Training budget per unit and year", ur: "فی یونٹ سالانہ تربیتی بجٹ"}
     description: {en: "The training cost one unit may commit in a calendar year before an enrolment needs the extra HR approval; 0 means no budget check", ur: "ایک یونٹ ایک کیلنڈر سال میں تربیت پر کتنی لاگت طے کر سکتا ہے، اس کے بعد اندراج کو اضافی ایچ آر منظوری درکار ہوتی ہے؛ 0 کا مطلب بجٹ کی جانچ نہیں"}
     help: {en: "The amount applies to each unit separately, in the course currency, for the year the session starts in. The cost of every live enrolment of the unit's people counts (waiting, enrolled, attended). An enrolment that would go over it is not refused: it is marked over budget and the approval route adds the HR step. Per-unit amounts and cost centres are not part of this release.", ur: "یہ رقم ہر یونٹ پر الگ لاگو ہوتی ہے، کورس کی کرنسی میں، اس سال کے لیے جس میں سیشن شروع ہوتا ہے۔ یونٹ کے لوگوں کے ہر فعال اندراج کی لاگت شمار ہوتی ہے۔ حد سے بڑھنے والا اندراج مسترد نہیں ہوتا: اسے بجٹ سے زائد نشان زد کیا جاتا ہے اور منظوری کے راستے میں ایچ آر کا مرحلہ شامل ہو جاتا ہے۔"}
+  # S1.24b (CR-080 detail; slice S1.24 Build item 6, Q8). Issued letters are e-mailed as a link to sign in and download, never as an attachment: the kernel e-mail channel
+  # sends to the employee's sign-in address and has no attachments (R-128), so the ruling's attachment setting is not offered. Urdu texts to be reviewed by a native speaker (R-062).
+  - key: hrm.letters.email_on_issue
+    type: bool
+    default: true
+    layers: [tenant, company]
+    area: hr.documents
+    name: {en: "E-mail issued letters", ur: "جاری کیے گئے خطوط ای میل کریں"}
+    description: {en: "Tell the employee by e-mail when a letter is issued", ur: "خط جاری ہونے پر ملازم کو ای میل سے اطلاع دیں"}
+    help: {en: "The e-mail carries a link to sign in and download the letter, never the letter itself. Switch it off to tell the employee in the application only.", ur: "ای میل میں خط کے بجائے سائن اِن کر کے ڈاؤن لوڈ کرنے کا لنک ہوتا ہے۔ صرف ایپلیکیشن میں اطلاع دینے کے لیے اسے بند کریں۔"}
+  - key: hrm.letters.default_language
+    type: choice
+    default: "en"
+    validation: {choices: [en, ur]}
+    layers: [tenant, company]
+    area: hr.documents
+    name: {en: "Default letter language", ur: "خط کی طے شدہ زبان"}
+    description: {en: "The language of a letter when its request names none", ur: "جب درخواست میں زبان نہ ہو تو خط کی زبان"}
+    help: {en: "Each letter type needs a template in the language; HR can pick the other language when drafting.", ur: "ہر خط کی قسم کے لیے اس زبان میں ٹیمپلیٹ درکار ہے؛ ایچ آر مسودہ بناتے وقت دوسری زبان چن سکتا ہے۔"}

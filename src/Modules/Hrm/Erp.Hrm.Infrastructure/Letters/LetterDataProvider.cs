@@ -1,0 +1,64 @@
+using System.Globalization;
+using System.Text.Json;
+using Erp.BuildingBlocks.Domain.Time;
+using Erp.Hrm.Application.Letters;
+using Erp.Hrm.Contracts.Letters;
+using Erp.Hrm.Domain.Generated;
+using Erp.Hrm.Infrastructure.Employments;
+using Erp.Hrm.Infrastructure.Generated;
+using Erp.Kernel.Contracts.Documents;
+using Microsoft.EntityFrameworkCore;
+
+namespace Erp.Hrm.Infrastructure.Letters;
+
+/// <summary>
+/// The template data of a letter (slice S1.24b; the entity type is the table <c>hrm.employee_letters</c>): the merge values frozen into the letter's <c>data</c> when it
+/// was drafted, plus the letter's number and date (the number of an issued letter, today's date until then). Only a letter the caller may see (or the letter the service is
+/// issuing for them) is loaded, so the template service never prints a letter the letter rules hide (salary letters, drafts of other people).
+/// </summary>
+internal sealed class LetterDataProvider(HrmDbContext db, LetterAccess access, LetterIssuing issuing, LetterMergeFields merge, EmploymentApplier applier, IClock clock) : ITemplateDataProvider
+{
+    public string EntityType => LetterEvents.OwnerType;
+
+    public IReadOnlyList<TemplateFieldDefinition> Fields => merge.Fields;
+
+    public async Task<TemplateData?> LoadAsync(Guid ownerId, CancellationToken cancellationToken)
+    {
+        var row = await db.Set<EmployeeLetter>().AsNoTracking().FirstOrDefaultAsync(r => r.Id == ownerId, cancellationToken).ConfigureAwait(false);
+        if (row is null)
+        {
+            return null;
+        }
+
+        var allowed = issuing.Allows(row.Id)
+            || (await access.InScopeAsync(row, "read", cancellationToken).ConfigureAwait(false) && await access.VisibleAsync(row, cancellationToken).ConfigureAwait(false));
+        if (!allowed)
+        {
+            return null;
+        }
+
+        var values = (Dictionary<string, object?>)Convert(row.Data.RootElement)!;
+        var date = row.IssuedAt is { } at
+            ? DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(at, await applier.ZoneAsync(row.CompanyId, cancellationToken).ConfigureAwait(false)).DateTime)
+            : await applier.TodayAsync(row.CompanyId, clock.UtcNow, cancellationToken).ConfigureAwait(false);
+        var letter = new Dictionary<string, object?>(StringComparer.Ordinal)
+        {
+            ["number"] = LetterRules.IsPlaceholder(row.LetterNo) ? string.Empty : row.LetterNo,
+            ["date"] = date.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc),
+        };
+        values["letter"] = letter;
+        return new TemplateData(row.CompanyId, values);
+    }
+
+    /// <summary>The JSON of a letter's frozen values as the objects the template sandbox reads (ISO dates become dates).</summary>
+    internal static object? Convert(JsonElement e) => e.ValueKind switch
+    {
+        JsonValueKind.Object => e.EnumerateObject().ToDictionary(p => p.Name, p => Convert(p.Value), StringComparer.Ordinal),
+        JsonValueKind.Array => e.EnumerateArray().Select(Convert).ToList(),
+        JsonValueKind.String => DateOnly.TryParseExact(e.GetString(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc) : e.GetString(),
+        JsonValueKind.Number => e.TryGetDecimal(out var n) ? n : e.GetDouble(),
+        JsonValueKind.True => true,
+        JsonValueKind.False => false,
+        _ => null,
+    };
+}
