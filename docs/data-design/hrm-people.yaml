@@ -623,7 +623,7 @@
     - [withdrawn_at, ts, opt, "(S1.24c)"]
     - [withdraw_reason, text, opt, "(S1.24c)"]
     - [published_by, uuid, opt, "iam.users (S1.24c)"]
-  # S1.24c (CR-080 detail, R-335 to R-338; slice S1.24 Build items 9 and 10, FR-HRM-DOC-06): publications are made, published, replaced by a new version and withdrawn by the
+  # S1.24c (CR-080 detail, R-340 to R-343; slice S1.24 Build items 9 and 10, FR-HRM-DOC-06): publications are made, published, replaced by a new version and withdrawn by the
   # publication service; generated reads and writes closed (an employee sees only the publications that reach them). The file is attached through the kernel file API
   # (owner type hrm.policy_publications). A published publication never changes (rules.yaml S1.24c); a new version is a new row that supersedes the old one.
   added_in: {S1.24c: [policy_code, supersedes_id, withdrawn_at, withdraw_reason, published_by]}
