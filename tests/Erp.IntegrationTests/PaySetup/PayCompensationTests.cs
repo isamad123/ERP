@@ -445,8 +445,10 @@ public sealed class PayCompensationTests(TenancyFixture fx) : IAsyncLifetime
 
         // The periods of this year that ended or started before today are already open or closed: a revision dated in them is backdated.
         await _h.ExecAsync("update hrm.pay_periods set status = 'open' where pay_group_id = $1 and start_date <= $2", Ct, group, Today);
-        var opened = await _h.ScalarAsync<long>("select count(*) from hrm.pay_periods where pay_group_id = $1 and status = 'open'", Ct, group);
         var backdatedFrom = new DateOnly(year, 1, 1) > from ? new DateOnly(year, 1, 1) : from.AddDays(1);
+        // The open periods the revision reaches (those ending on or after its date): from late November "300 days ago" falls after 1 January, and January's
+        // open period is then before the revision (the test counted every open period and failed from 28 November on, found by S1.35b's CI).
+        var opened = await _h.ScalarAsync<long>("select count(*) from hrm.pay_periods where pay_group_id = $1 and status = 'open' and end_date >= $2", Ct, group, backdatedFrom);
         var revision = await _h.PostAsync(rig.Admin, $"{Employments}/{employment}/compensation", new { structureId = s.Structure, validFrom = Iso(backdatedFrom), reasonCode = "market_adjustment", lines = new object[] { new { componentId = s.Basic, amount = 20m } } }, Ct);
         Assert.True(revision.Status == HttpStatusCode.Created, revision.Body);
         Assert.True(revision.Json.GetProperty("backdated").GetBoolean());
