@@ -217,6 +217,18 @@ settings:
     name: {en: "Payroll calculation lanes", ur: "پے رول حساب کی متوازی قطاریں"}
     description: {en: "How many batches of a payroll calculation may run at the same time", ur: "پے رول حساب کی کتنی کھیپیں ایک ہی وقت میں چل سکتی ہیں"}
     help: {en: "A calculation is split into this many lanes, each a background run that saves its own batches; each employee is calculated on their own, so the lanes never wait for each other. More lanes finish sooner when the background workers have free places; one lane is the slowest and the lightest on the database.", ur: "حساب اتنی قطاروں میں بانٹا جاتا ہے، ہر قطار ایک پس منظر کا رن ہے جو اپنی کھیپیں خود محفوظ کرتا ہے؛ ہر ملازم کا حساب الگ ہوتا ہے، اس لیے قطاریں ایک دوسرے کا انتظار نہیں کرتیں۔ جب پس منظر کے ورکرز میں جگہ ہو تو زیادہ قطاریں جلد ختم کرتی ہیں؛ ایک قطار سب سے سست اور ڈیٹا بیس پر سب سے ہلکی ہے۔"}
+  # S1.41 (CR-097; slice S1.41 Q4; R-181): the share of an employee's pay that loan installments may take in one period. 0 (the default) means not set:
+  # no number is filled in for you (AS-4). It only warns on the loan form; it never changes what payroll recovers.
+  - key: hrm.loan.max_recovery_percent
+    type: decimal
+    default: 0
+    validation: {min: 0, max: 100}
+    layers: [tenant, company]
+    area: hr.payroll
+    unit: percent
+    name: {en: "Largest share of pay loans may take", ur: "تنخواہ کا وہ سب سے بڑا حصہ جو قرض کی قسطیں لے سکتی ہیں"}
+    description: {en: "The most, in percent of an employee's pay for a period, that loan installments may take; 0 means not set", ur: "کسی مدت کی تنخواہ کا زیادہ سے زیادہ فیصد جو قرض کی قسطیں لے سکتی ہیں؛ 0 کا مطلب مقرر نہیں"}
+    help: {en: "Set by the customer, never by the product. When the installments of a loan (with any installment carried forward) are more than this share of the employee's pay, the loan form shows a warning. Payroll still recovers what is due. Leave it at 0 until your policy names a share.", ur: "یہ حد صارف طے کرتا ہے، پروڈکٹ نہیں۔ جب کسی قرض کی قسطیں (آگے لائی گئی قسط سمیت) ملازم کی تنخواہ کے اس حصے سے زیادہ ہوں تو قرض کا فارم تنبیہ دکھاتا ہے۔ پے رول پھر بھی واجب رقم وصول کرتا ہے۔ جب تک آپ کی پالیسی کوئی حصہ مقرر نہ کرے اسے 0 رہنے دیں۔"}
   # S1.27b (CR-088 S1.27b detail; FR-HRM-ATT-02, ATT-03, ATT-20). Urdu texts to be reviewed by a native speaker (R-062).
   - key: hrm.att.biometric_enabled
     type: bool

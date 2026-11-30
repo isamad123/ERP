@@ -71,6 +71,9 @@ public static class HrmSettingKeys
     /// <summary>How many batches of a payroll calculation may run at the same time.</summary>
     public const string HrmPayMaxParallelChunks = "hrm.pay.max_parallel_chunks";
 
+    /// <summary>The most, in percent of an employee's pay for a period, that loan installments may take; 0 means not set.</summary>
+    public const string HrmLoanMaxRecoveryPercent = "hrm.loan.max_recovery_percent";
+
     /// <summary>Allow this company to use biometric attendance devices; mapping a device user then needs the person's consent.</summary>
     public const string HrmAttBiometricEnabled = "hrm.att.biometric_enabled";
 
