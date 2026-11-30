@@ -104,6 +104,7 @@ public sealed partial class HrmDbContext(DbContextOptions<HrmDbContext> options)
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.PolicyConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.PolicyAcknowledgementConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.PolicyAssignmentConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.PolicyAudienceConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.PolicyPublicationConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.PolicyVersionConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.PositionConfiguration());
@@ -229,6 +230,7 @@ public static class HrmGeneratedServices
         services.AddScoped<global::Erp.Hrm.Application.Generated.IPolicyRepository, global::Erp.Hrm.Infrastructure.Generated.PolicyRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IPolicyAcknowledgementRepository, global::Erp.Hrm.Infrastructure.Generated.PolicyAcknowledgementRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IPolicyAssignmentRepository, global::Erp.Hrm.Infrastructure.Generated.PolicyAssignmentRepository>();
+        services.AddScoped<global::Erp.Hrm.Application.Generated.IPolicyAudienceRepository, global::Erp.Hrm.Infrastructure.Generated.PolicyAudienceRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IPolicyPublicationRepository, global::Erp.Hrm.Infrastructure.Generated.PolicyPublicationRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IPolicyVersionRepository, global::Erp.Hrm.Infrastructure.Generated.PolicyVersionRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IPositionRepository, global::Erp.Hrm.Infrastructure.Generated.PositionRepository>();

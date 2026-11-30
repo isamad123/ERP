@@ -52,5 +52,9 @@ api_excluded:
   - hrm.expiry_reminders
   # S1.24b (CR-080 detail): letters are read only through /api/hrm/letters, which applies the salary rule (DOC-08), the employee's own-letter rule and the status.
   - hrm.employee_letters
+  # S1.24c (CR-080 detail): publications and their audience are read only through /api/hrm/policy-publications, which shows an employee only what reaches them; acknowledgements are read through the report.
+  - hrm.policy_publications
+  - hrm.policy_audience
+  - hrm.policy_acknowledgements
   # S1.09a review finding 2 (CR-061): setting values are read only through /api/cfg/settings, which applies company scope.
   - cfg.setting_values

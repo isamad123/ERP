@@ -3614,42 +3614,6 @@ export const policies =
     get: (id: string) => request<Policy>('GET', `/api/hrm/policies/${id}`),
 };
 
-/** hrm.policy_acknowledgements: PolicyAcknowledgement. Field rules (S1.06) may leave a field out or mask it as text. */
-export interface PolicyAcknowledgement
-{
-    id: string;
-    companyId: string;
-    publicationId: string;
-    employmentId: string;
-    acknowledgedAt: string;
-    createdAt: string;
-    createdBy: string;
-}
-
-export interface PolicyAcknowledgementWrite
-{
-    companyId: string;
-    publicationId: string;
-    employmentId: string;
-    acknowledgedAt: string;
-}
-
-export interface PolicyAcknowledgementListQuery
-{
-    after?: string;
-    limit?: number;
-    companyId?: string;
-    publicationId?: string;
-    employmentId?: string;
-}
-
-export const policyAcknowledgements =
-{
-    list: (query: PolicyAcknowledgementListQuery = {}) => request<PagedResult<PolicyAcknowledgement>>('GET', '/api/hrm/policy-acknowledgements', { query }),
-    get: (id: string) => request<PolicyAcknowledgement>('GET', `/api/hrm/policy-acknowledgements/${id}`),
-    create: (body: PolicyAcknowledgementWrite) => request<PolicyAcknowledgement>('POST', '/api/hrm/policy-acknowledgements', { body }),
-};
-
 /** hrm.policy_assignments: Assigns a policy by attribute rule with precedence. Field rules (S1.06) may leave a field out or mask it as text. */
 export interface PolicyAssignment
 {
@@ -3683,54 +3647,6 @@ export const policyAssignments =
 {
     list: (query: PolicyAssignmentListQuery = {}) => request<PagedResult<PolicyAssignment>>('GET', '/api/hrm/policy-assignments', { query }),
     get: (id: string) => request<PolicyAssignment>('GET', `/api/hrm/policy-assignments/${id}`),
-};
-
-/** hrm.policy_publications: Policy documents published to populations for acknowledgement. Field rules (S1.06) may leave a field out or mask it as text. */
-export interface PolicyPublication
-{
-    id: string;
-    companyId: string;
-    titleI18n: Record<string, string>;
-    version: number;
-    fileId: string;
-    audienceRule: unknown;
-    requiresAck: boolean;
-    publishedAt: string | null;
-    status: 'draft' | 'published' | 'withdrawn';
-    createdAt: string;
-    createdBy: string;
-    updatedAt: string;
-    updatedBy: string;
-    rowVersion: number;
-}
-
-export interface PolicyPublicationWrite
-{
-    companyId: string;
-    titleI18n: Record<string, string>;
-    version: number;
-    fileId: string;
-    audienceRule: unknown;
-    requiresAck?: boolean;
-    publishedAt?: string | null;
-    status: 'draft' | 'published' | 'withdrawn';
-}
-
-export interface PolicyPublicationListQuery
-{
-    after?: string;
-    limit?: number;
-    companyId?: string;
-    fileId?: string;
-    status?: 'draft' | 'published' | 'withdrawn';
-}
-
-export const policyPublications =
-{
-    list: (query: PolicyPublicationListQuery = {}) => request<PagedResult<PolicyPublication>>('GET', '/api/hrm/policy-publications', { query }),
-    get: (id: string) => request<PolicyPublication>('GET', `/api/hrm/policy-publications/${id}`),
-    create: (body: PolicyPublicationWrite) => request<PolicyPublication>('POST', '/api/hrm/policy-publications', { body }),
-    update: (id: string, body: PolicyPublicationWrite & { rowVersion: number }) => request<PolicyPublication>('PUT', `/api/hrm/policy-publications/${id}`, { body }),
 };
 
 /** hrm.policy_versions: PolicyVersion. Field rules (S1.06) may leave a field out or mask it as text. */
