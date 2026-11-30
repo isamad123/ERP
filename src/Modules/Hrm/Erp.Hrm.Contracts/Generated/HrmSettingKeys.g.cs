@@ -80,6 +80,9 @@ public static class HrmSettingKeys
     /// <summary>Validation warns about an employee whose person has none of these identifier kinds (for example the codes of the person catalogue); empty means not set.</summary>
     public const string HrmPayTaxIdKinds = "hrm.pay.tax_id_kinds";
 
+    /// <summary>A payroll run closes only after its journal was exported for accounting.</summary>
+    public const string HrmPayJournalRequired = "hrm.pay.journal_required";
+
     /// <summary>The most, in percent of an employee's pay for a period, that loan installments may take; 0 means not set.</summary>
     public const string HrmLoanMaxRecoveryPercent = "hrm.loan.max_recovery_percent";
 

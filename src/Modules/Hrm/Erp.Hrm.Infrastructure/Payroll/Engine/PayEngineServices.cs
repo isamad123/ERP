@@ -32,8 +32,12 @@ public static class PayEngineServices
 
         // S1.38a: validation and flags, variance, review and the approval of a run (the outcome handler wherever a decision is made).
         services.TryAddScoped<Stages.PayVarianceReader>();
-        services.TryAddScoped<IPayRunStageService, Stages.PayRunStageService>();
+        services.TryAddScoped<Stages.PayRunStageService>();
+        services.TryAddScoped<IPayRunStageService>(sp => sp.GetRequiredService<Stages.PayRunStageService>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<Erp.Kernel.Contracts.Workflow.IWorkflowOutcomeHandler, Stages.PayRunApprovalHandler>());
+
+        // S1.38b: paid and posted, reported by S1.40 and S1.45 in either host (the lock, reopen and close are the API host's, PayServices.AddHrmPayrollApi).
+        services.TryAddScoped<IPayRunStages, Stages.PayRunStages>();
         return services;
     }
 

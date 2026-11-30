@@ -51,7 +51,11 @@ public interface IPayRunStates
     Task<bool> CancelBeforeLockAsync(HrmDbContext db, Guid runId, string reason, Guid actor, DateTimeOffset now, CancellationToken cancellationToken);
 }
 
-/// <summary>The default <see cref="IPayRunStates"/> over <c>hrm.pay_runs</c> (statuses of the approved data design): final from <c>locked</c> on.</summary>
+/// <summary>
+/// The default <see cref="IPayRunStates"/> over <c>hrm.pay_runs</c> (statuses of the approved data design): final from <c>locked</c> on, and a run that was
+/// locked and reopened (S1.38b, it carries <c>reopened_reason</c>) stays final for the attendance lock: its attendance never reopens and it is never cancelled
+/// (FR-XM-26, CR-095; review S1.38b finding 2).
+/// </summary>
 internal sealed class PayRunTableStates : IPayRunStates
 {
     private static readonly string[] Final = ["locked", "paid", "posted", "closed"];
@@ -60,12 +64,13 @@ internal sealed class PayRunTableStates : IPayRunStates
     public async Task<LockingRunState> StateAsync(HrmDbContext db, Guid runId, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(db);
-        var status = await db.Set<PayRun>().AsNoTracking().Where(r => r.Id == runId).Select(r => r.Status).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
+        var run = await db.Set<PayRun>().AsNoTracking().Where(r => r.Id == runId).Select(r => new { r.Status, Reopened = r.ReopenedReason != null }).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
+        var status = run?.Status;
         return status switch
         {
             null => LockingRunState.Missing,
             "cancelled" => LockingRunState.Cancelled,
-            _ when Final.Contains(status) => LockingRunState.Finalized,
+            _ when Final.Contains(status) || run!.Reopened => LockingRunState.Finalized,
             _ when InApproval.Contains(status) => LockingRunState.InApproval,
             _ => LockingRunState.Open,
         };
@@ -74,7 +79,7 @@ internal sealed class PayRunTableStates : IPayRunStates
     public Task<bool> FinalizedRunUsesAsync(HrmDbContext db, Guid payPeriodId, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(db);
-        return db.Set<PayRun>().AsNoTracking().AnyAsync(r => r.PayPeriodId == payPeriodId && Final.Contains(r.Status), cancellationToken);
+        return db.Set<PayRun>().AsNoTracking().AnyAsync(r => r.PayPeriodId == payPeriodId && (Final.Contains(r.Status) || (r.ReopenedReason != null && r.Status != "cancelled")), cancellationToken);
     }
 
     public async Task<bool> CancelBeforeLockAsync(HrmDbContext db, Guid runId, string reason, Guid actor, DateTimeOffset now, CancellationToken cancellationToken)
@@ -82,7 +87,7 @@ internal sealed class PayRunTableStates : IPayRunStates
         ArgumentNullException.ThrowIfNull(db);
         await db.Database.ExecuteSqlInterpolatedAsync($"select 1 from hrm.pay_runs where id = {runId} for update", cancellationToken).ConfigureAwait(false);
         var run = await db.Set<PayRun>().FirstOrDefaultAsync(r => r.Id == runId, cancellationToken).ConfigureAwait(false);
-        if (run is null || run.Status == "cancelled" || Final.Contains(run.Status) || InApproval.Contains(run.Status))
+        if (run is null || run.Status == "cancelled" || Final.Contains(run.Status) || InApproval.Contains(run.Status) || run.ReopenedReason is not null)
         {
             return false;
         }

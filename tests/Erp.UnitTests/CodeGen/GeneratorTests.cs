@@ -132,9 +132,11 @@ public sealed class GeneratorTests
         // of hrm.employee_bank_accounts, S1.22a the position reporting cycle (hrm.positions), S1.34b the component base cycle
         // (hrm.pay_component_versions), S1.32b the leave transfer pair (hrm.leave_ledger) and the daily leave total (hrm.leave_request_days), S1.31 the
         // attendance period lock and the lock of its day results (FR-XM-26), S1.35a the five locks of a locked pay run and its results (FR-XM-05, PAY-33), S1.41 the freeze of a recovered
-        // loan installment and the loan ledger's balance rule (FR-HRM-LON-03), S1.49 the goal tree's parent cycle check (FR-HRM-PRF-02).
-        Assert.Equal(10, stubs.Count);
+        // loan installment and the loan ledger's balance rule (FR-HRM-LON-03), S1.49 the goal tree's parent cycle check (FR-HRM-PRF-02), S1.38b the closed pay period
+        // guard (FR-HRM-PAY-10).
+        Assert.Equal(9, stubs.Count);
         Assert.Equal(30, Model.Value.AllStubs.Count());
+        Assert.Equal(["pay_periods_closed_period_guard"], Model.Value.ImplementedStubs.Where(s => s.Implementation!.Slice == "S1.38b").Select(s => s.Name));
         Assert.Equal(["employment_assignments_cost_allocation_sum", "employment_assignments_manager_cycle"],
             Model.Value.ImplementedStubs.Where(s => s.Implementation!.Slice == "S1.20b").Select(s => s.Name).Order(StringComparer.Ordinal));
         Assert.Equal(["employee_bank_accounts_bank_fields_required"],

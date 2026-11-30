@@ -10,7 +10,6 @@ Tests fail if the database and this register disagree, or if an owning slice has
 | --- | --- | --- | --- |
 | S1.20 | hrm.nominations | `hrm.todo_nominations_shares_sum_to_one()` | deferred: shares per (person_id, scheme) on any date sum to 1 |
 | S1.36 | hrm.statutory_table_rows | `hrm.todo_statutory_table_rows_lock()` | Immutable by trigger once the parent version is effective or referenced by any run; change by a new table version. |
-| S1.38 | hrm.pay_periods | `hrm.todo_pay_periods_closed_period_guard()` | Trigger refuses new pay_inputs, retro_adjustments or installments targeting a closed period. |
 | S1.39 | hrm.pay_result_reversals | `hrm.todo_pay_result_reversals_before_payment()` | allowed only while no non-failed payment line exists for the result |
 | S1.39 | hrm.retro_adjustments | `hrm.todo_retro_adjustments_apply_once()` | applied_in_run_id may be set once (trigger); status pending -> applied is one-way. |
 | S1.40 | hrm.payment_lines | `hrm.todo_payment_lines_sum_equals_net()` | deferred: sum of active lines per result equals pay_results.net |
@@ -19,4 +18,4 @@ Tests fail if the database and this register disagree, or if an owning slice has
 | S1.43 | hrm.training_bonds | `hrm.todo_training_bonds_final_settlement_recovery()` | Active bonds appear in final settlement as bond_recovery (LND-06). |
 | S1.44 | hrm.provident_fund_accounts | `hrm.todo_provident_fund_accounts_transfer()` | On intra-group transfer the old account closes with a transfer entry and the new account opens with the balance (employment_events.carry_over). |
 
-10 placeholders.
+9 placeholders.

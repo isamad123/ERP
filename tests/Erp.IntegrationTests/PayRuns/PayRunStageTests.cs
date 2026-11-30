@@ -340,11 +340,12 @@ public sealed class PayRunStageTests(TenancyFixture fx) : IAsyncLifetime
         Assert.NotEqual(returned, fresh.Json.GetProperty("instanceId").GetGuid());
         Assert.NotEqual(HttpStatusCode.OK, (await _h.PostAsync(late, $"/api/wf/tasks/{await PendingTaskAsync(run, late)}/approve", new { comment = "mine" }, Ct)).Status);
 
-        // BR-10: a result that turned negative is never approved (the decision is refused and the run stays in review).
+        // BR-10: a result that turned negative is never approved (the decision is refused and the run stays in review). Since S1.38b the fingerprint of the
+        // review covers each result's amounts (review S1.38b finding 5), so a net changed after the review is refused as a change before the negative-net check.
         await _h.ExecAsync("update hrm.pay_results set net = -1 where pay_run_id = $1 and employment_id = $2", Ct, run, employee);
         var negative = await _h.PostAsync(approver, $"/api/wf/tasks/{await PendingTaskAsync(run, approver)}/approve", new { comment = "agreed" }, Ct);
         Assert.Equal(HttpStatusCode.BadRequest, negative.Status);
-        Assert.Equal("errors.hrm.pay.run.negative_net", negative.Json.GetProperty("title").GetString());
+        Assert.Equal("errors.hrm.pay.run.changed_since_review", negative.Json.GetProperty("title").GetString());
         Assert.Equal("in_review", await RunStatusAsync(run));
         Assert.Equal(["in_review", "review_returned", "in_review", "review_rejected", "in_review", "review_returned", "review_withdrawn", "in_review"],
             (await StagesAsync(run)).Where(x => x.StartsWith("review", StringComparison.Ordinal) || x == "in_review").ToList());

@@ -22043,7 +22043,8 @@
         "ix_loan_installments_company_id_pay_result_line_id"
       ],
       "triggers": [
-        "tg_loan_installments_freeze"
+        "tg_loan_installments_freeze",
+        "tg_loan_installments_closed_period"
       ],
       "append_only_updatable": [],
       "has_api": true,
@@ -25330,7 +25331,9 @@
         "ix_pay_inputs_company_id_consumed_by_run_id",
         "ix_pay_inputs_company_id_import_batch_id"
       ],
-      "triggers": [],
+      "triggers": [
+        "tg_pay_inputs_closed_period"
+      ],
       "append_only_updatable": [],
       "has_api": true,
       "full_name": "hrm.pay_inputs"
@@ -27573,7 +27576,9 @@
         "ix_payment_lines_bank_id",
         "ix_payment_lines_company_id_reissued_in_line_id"
       ],
-      "triggers": [],
+      "triggers": [
+        "tg_payment_lines_final_run"
+      ],
       "append_only_updatable": [],
       "has_api": true,
       "full_name": "hrm.payment_lines"
@@ -31925,7 +31930,9 @@
         "ix_retro_adjustments_company_id_component_id",
         "ix_retro_adjustments_company_id_applied_in_run_id"
       ],
-      "triggers": [],
+      "triggers": [
+        "tg_retro_adjustments_closed_period"
+      ],
       "append_only_updatable": [],
       "has_api": true,
       "full_name": "hrm.retro_adjustments"
@@ -49559,13 +49566,6 @@
       "table": "hrm.nominations",
       "owner": "S1.20",
       "rule": "deferred: shares per (person_id, scheme) on any date sum to 1"
-    },
-    {
-      "schema": "hrm",
-      "function": "todo_pay_periods_closed_period_guard",
-      "table": "hrm.pay_periods",
-      "owner": "S1.38",
-      "rule": "Trigger refuses new pay_inputs, retro_adjustments or installments targeting a closed period."
     },
     {
       "schema": "hrm",
