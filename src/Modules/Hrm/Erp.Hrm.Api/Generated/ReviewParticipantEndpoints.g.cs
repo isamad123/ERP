@@ -22,29 +22,14 @@ public sealed class ReviewParticipantResponse
     public decimal? FinalScore { get; init; }
     public global::System.DateTimeOffset? SignedOffAt { get; init; }
     public global::System.DateTimeOffset? AcknowledgedAt { get; init; }
+    public string? Source { get; init; }
+    public string? Reason { get; init; }
     public string Status { get; init; } = null!;
     public global::System.DateTimeOffset CreatedAt { get; init; }
     public global::System.Guid CreatedBy { get; init; }
     public global::System.DateTimeOffset UpdatedAt { get; init; }
     public global::System.Guid UpdatedBy { get; init; }
     public long RowVersion { get; init; }
-}
-
-/// <summary>Body of create and update calls for hrm.review_participants. Server-owned columns (id, audit, row version, generated) are not accepted.</summary>
-public sealed class ReviewParticipantWriteRequest
-{
-    public global::System.Guid? CompanyId { get; init; }
-    public global::System.Guid? CycleId { get; init; }
-    public global::System.Guid? EmploymentId { get; init; }
-    public global::System.Guid? ManagerEmploymentId { get; init; }
-    public string? FinalRating { get; init; }
-    public decimal? FinalScore { get; init; }
-    public global::System.DateTimeOffset? SignedOffAt { get; init; }
-    public global::System.DateTimeOffset? AcknowledgedAt { get; init; }
-    public string? Status { get; init; }
-
-    /// <summary>Required on update: the row_version the client read (optimistic concurrency).</summary>
-    public long? RowVersion { get; init; }
 }
 
 /// <summary>Query string of the list endpoint for hrm.review_participants.</summary>
@@ -65,7 +50,7 @@ public sealed class ReviewParticipantListQuery
     public string? Status { get; init; }
 }
 
-/// <summary>Generated endpoints of hrm.review_participants: read, create, update. Answers pass through field security (S1.06).</summary>
+/// <summary>Generated endpoints of hrm.review_participants: read. Answers pass through field security (S1.06).</summary>
 internal static class ReviewParticipantEndpoints
 {
     private const string Resource = "hrm.review_participants";
@@ -75,8 +60,6 @@ internal static class ReviewParticipantEndpoints
         var group = app.MapGroup("/api/hrm/review-participants").WithTags(Resource);
         group.MapGet("/", ListAsync).WithName("hrm.review_participants.list").WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.GeneratedEndpointMetadata(Resource, "read", "hrm.review_participants.read"), new global::Erp.BuildingBlocks.Contracts.Api.EntitlementMetadata("hrm.performance", "hrm"));
         group.MapGet("/{id:guid}", GetAsync).WithName("hrm.review_participants.get").WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.GeneratedEndpointMetadata(Resource, "read", "hrm.review_participants.read"), new global::Erp.BuildingBlocks.Contracts.Api.EntitlementMetadata("hrm.performance", "hrm"));
-        group.MapPost("/", CreateAsync).WithName("hrm.review_participants.create").WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.GeneratedEndpointMetadata(Resource, "create", "hrm.review_participants.create"), new global::Erp.BuildingBlocks.Contracts.Api.EntitlementMetadata("hrm.performance", "hrm"));
-        group.MapPut("/{id:guid}", UpdateAsync).WithName("hrm.review_participants.update").WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.GeneratedEndpointMetadata(Resource, "update", "hrm.review_participants.update"), new global::Erp.BuildingBlocks.Contracts.Api.EntitlementMetadata("hrm.performance", "hrm"));
     }
 
     private static global::System.Threading.Tasks.Task<IResult> ListAsync([global::Microsoft.AspNetCore.Http.AsParameters] ReviewParticipantListQuery query, global::Erp.Hrm.Application.Generated.IReviewParticipantRepository repository, global::Erp.BuildingBlocks.Application.Security.IPermissionChecker permissions, global::Erp.BuildingBlocks.Application.Security.IFieldAccess fields, global::Erp.BuildingBlocks.Application.Security.ISensitiveAccessLog accessLog, global::System.Threading.CancellationToken cancellationToken) =>
@@ -95,53 +78,6 @@ internal static class ReviewParticipantEndpoints
             return row is null ? GeneratedEndpointSupport.NotFound() : TypedResults.Ok(await GeneratedEndpointSupport.ShapeOneAsync(repository, fields, accessLog, global::Erp.Hrm.Application.Generated.ReviewParticipantAccess.Fields, row, ToResponse, cancellationToken).ConfigureAwait(false));
         }, cancellationToken);
 
-    private static global::System.Threading.Tasks.Task<IResult> CreateAsync(ReviewParticipantWriteRequest request, global::Erp.Hrm.Application.Generated.IReviewParticipantRepository repository, global::Erp.BuildingBlocks.Application.Security.IPermissionChecker permissions, global::Erp.BuildingBlocks.Application.Security.IFieldAccess fields, global::Erp.BuildingBlocks.Application.Security.ISensitiveAccessLog accessLog, global::System.Threading.CancellationToken cancellationToken) =>
-        GeneratedEndpointSupport.RunAsync(permissions, "hrm.review_participants.create", async () =>
-        {
-            var access = await fields.ForAsync(global::Erp.Hrm.Application.Generated.ReviewParticipantAccess.Fields, "create", request.CompanyId, cancellationToken).ConfigureAwait(false);
-            var errors = Validate(request, update: false, access);
-            if (errors.Count > 0)
-            {
-                return GeneratedEndpointSupport.Invalid(errors);
-            }
-
-            var row = new global::Erp.Hrm.Domain.Generated.ReviewParticipant();
-            var denied = Apply(request, row, update: false, access);
-            if (denied.Count > 0)
-            {
-                return GeneratedEndpointSupport.NotEditable(denied);
-            }
-
-            await repository.AddAsync(row, cancellationToken).ConfigureAwait(false);
-            return TypedResults.Created("/api/hrm/review-participants/" + row.Id.ToString(), await GeneratedEndpointSupport.ShapeOneAsync(repository, fields, accessLog, global::Erp.Hrm.Application.Generated.ReviewParticipantAccess.Fields, row, ToResponse, cancellationToken).ConfigureAwait(false));
-        }, cancellationToken);
-
-    private static global::System.Threading.Tasks.Task<IResult> UpdateAsync(global::System.Guid id, ReviewParticipantWriteRequest request, global::Erp.Hrm.Application.Generated.IReviewParticipantRepository repository, global::Erp.BuildingBlocks.Application.Security.IPermissionChecker permissions, global::Erp.BuildingBlocks.Application.Security.IFieldAccess fields, global::Erp.BuildingBlocks.Application.Security.ISensitiveAccessLog accessLog, global::System.Threading.CancellationToken cancellationToken) =>
-        GeneratedEndpointSupport.RunAsync(permissions, "hrm.review_participants.update", async () =>
-        {
-            var row = await repository.GetForUpdateAsync(id, cancellationToken).ConfigureAwait(false);
-            if (row is null)
-            {
-                return GeneratedEndpointSupport.NotFound();
-            }
-
-            var access = (await repository.FieldAccessAsync([row], global::Erp.Hrm.Application.Generated.ReviewParticipantAccess.Fields, fields, "update", cancellationToken).ConfigureAwait(false))[0];
-            var errors = Validate(request, update: true, access);
-            if (errors.Count > 0)
-            {
-                return GeneratedEndpointSupport.Invalid(errors);
-            }
-
-            var denied = Apply(request, row, update: true, access);
-            if (denied.Count > 0)
-            {
-                return GeneratedEndpointSupport.NotEditable(denied);
-            }
-
-            await repository.UpdateAsync(row, request.RowVersion!.Value, cancellationToken).ConfigureAwait(false);
-            return TypedResults.Ok(await GeneratedEndpointSupport.ShapeOneAsync(repository, fields, accessLog, global::Erp.Hrm.Application.Generated.ReviewParticipantAccess.Fields, row, ToResponse, cancellationToken).ConfigureAwait(false));
-        }, cancellationToken);
-
     private static ReviewParticipantResponse ToResponse(global::Erp.Hrm.Domain.Generated.ReviewParticipant row) => new()
     {
         Id = row.Id,
@@ -153,6 +89,8 @@ internal static class ReviewParticipantEndpoints
         FinalScore = row.FinalScore,
         SignedOffAt = row.SignedOffAt,
         AcknowledgedAt = row.AcknowledgedAt,
+        Source = row.Source,
+        Reason = row.Reason,
         Status = row.Status,
         CreatedAt = row.CreatedAt,
         CreatedBy = row.CreatedBy,
@@ -160,115 +98,6 @@ internal static class ReviewParticipantEndpoints
         UpdatedBy = row.UpdatedBy,
         RowVersion = row.RowVersion,
     };
-
-    /// <summary>Missing required values. A field the caller may not edit is not required on update: its stored value stays.</summary>
-    private static global::System.Collections.Generic.List<string> Validate(ReviewParticipantWriteRequest request, bool update, global::Erp.BuildingBlocks.Application.Security.FieldAccessMap access)
-    {
-        var errors = new global::System.Collections.Generic.List<string>();
-        if (!update && request.CompanyId is null)
-        {
-            errors.Add("companyId");
-        }
-        if (request.CycleId is null && (!update || access.CanEdit("cycle_id")))
-        {
-            errors.Add("cycleId");
-        }
-        if (request.EmploymentId is null && (!update || access.CanEdit("employment_id")))
-        {
-            errors.Add("employmentId");
-        }
-        if (request.Status is null && (!update || access.CanEdit("status")))
-        {
-            errors.Add("status");
-        }
-        if (update && request.RowVersion is null)
-        {
-            errors.Add("rowVersion");
-        }
-        return errors;
-    }
-
-    /// <summary>Copies the request onto the row. Returns the fields the caller tried to change without the right to edit them (FR-KRN-IAM-13).</summary>
-    private static global::System.Collections.Generic.List<string> Apply(ReviewParticipantWriteRequest request, global::Erp.Hrm.Domain.Generated.ReviewParticipant row, bool update, global::Erp.BuildingBlocks.Application.Security.FieldAccessMap access)
-    {
-        var denied = new global::System.Collections.Generic.List<string>();
-        if (!update)
-        {
-            if (access.CanEdit("company_id"))
-            {
-                row.CompanyId = request.CompanyId!.Value;
-            }
-            else if (request.CompanyId is not null)
-            {
-                denied.Add("companyId");
-            }
-        }
-        if (access.CanEdit("cycle_id"))
-        {
-            row.CycleId = request.CycleId!.Value;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.CycleId, row.CycleId, update))
-        {
-            denied.Add("cycleId");
-        }
-        if (access.CanEdit("employment_id"))
-        {
-            row.EmploymentId = request.EmploymentId!.Value;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.EmploymentId, row.EmploymentId, update))
-        {
-            denied.Add("employmentId");
-        }
-        if (access.CanEdit("manager_employment_id"))
-        {
-            row.ManagerEmploymentId = request.ManagerEmploymentId;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.ManagerEmploymentId, row.ManagerEmploymentId, update))
-        {
-            denied.Add("managerEmploymentId");
-        }
-        if (access.CanEdit("final_rating"))
-        {
-            row.FinalRating = request.FinalRating;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.FinalRating, row.FinalRating, update))
-        {
-            denied.Add("finalRating");
-        }
-        if (access.CanEdit("final_score"))
-        {
-            row.FinalScore = request.FinalScore;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.FinalScore, row.FinalScore, update))
-        {
-            denied.Add("finalScore");
-        }
-        if (access.CanEdit("signed_off_at"))
-        {
-            row.SignedOffAt = request.SignedOffAt;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.SignedOffAt, row.SignedOffAt, update))
-        {
-            denied.Add("signedOffAt");
-        }
-        if (access.CanEdit("acknowledged_at"))
-        {
-            row.AcknowledgedAt = request.AcknowledgedAt;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.AcknowledgedAt, row.AcknowledgedAt, update))
-        {
-            denied.Add("acknowledgedAt");
-        }
-        if (access.CanEdit("status"))
-        {
-            row.Status = request.Status!;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.Status, row.Status, update))
-        {
-            denied.Add("status");
-        }
-        return denied;
-    }
 
     /// <summary>Reads pages of hrm.review_participants for an export through the list's own rules (S1.16b).</summary>
     internal sealed class ExportReader(global::System.IServiceProvider services) : global::Erp.Kernel.Contracts.Itg.IExportRowReader

@@ -225,7 +225,7 @@ function CheckResult({ check }: { check: SetCheck }) {
 }
 
 export function RuleEditor({ type, companyId, names, conditions, error, onChange }: {
-  type: PolicyType; companyId: string; names: RuleNames; conditions: DraftCondition[]; error: string | null; onChange: (c: DraftCondition[]) => void;
+  type: { attributes: readonly Attribute[] }; companyId: string; names: RuleNames; conditions: DraftCondition[]; error: string | null; onChange: (c: DraftCondition[]) => void;
 }) {
   const { t } = useText();
   const [adding, setAdding] = useState<Attribute>(type.attributes[0] ?? 'grade');

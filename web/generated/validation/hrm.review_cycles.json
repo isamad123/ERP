@@ -55,6 +55,20 @@
         "type": "string"
       }
     },
+    "openedAt": {
+      "type": "string",
+      "format": "date-time",
+      "nullable": true
+    },
+    "closedAt": {
+      "type": "string",
+      "format": "date-time",
+      "nullable": true
+    },
+    "phaseReminders": {
+      "readOnly": true,
+      "nullable": true
+    },
     "status": {
       "type": "string",
       "enum": [

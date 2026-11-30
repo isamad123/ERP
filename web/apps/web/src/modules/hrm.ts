@@ -2,7 +2,7 @@
 // ruling 2026-11-21: People, Time and Payroll show now and open "not available yet" until their slices build them).
 // Features are D-24 keys of the licence; permissions are the read permission of each area's main table.
 import { lazy } from 'react';
-import { Activity, AlertTriangle, ArrowLeftRight, Banknote, BarChart3, BookOpen, Briefcase, CalendarCheck, CalendarDays, CalendarRange, ClipboardEdit, Clock, FilePen, FileSearch, GitFork, Grid3x3, GraduationCap, HandCoins, LayoutGrid, ListChecks, Lock, Mail, Megaphone, MailCheck, MonitorSmartphone, QrCode, Receipt, Router, ScrollText, Sigma, SunMoon, Tags, Timer, Users, UsersRound, Wallet } from 'lucide-react';
+import { Activity, AlertTriangle, ArrowLeftRight, Banknote, BarChart3, BookOpen, Briefcase, CalendarCheck, CalendarClock, CalendarDays, CalendarRange, ClipboardEdit, Clock, FilePen, FileSearch, GitFork, GraduationCap, Grid3x3, HandCoins, LayoutGrid, ListChecks, ListTree, Lock, Mail, Megaphone, MailCheck, MonitorSmartphone, QrCode, Receipt, Router, ScrollText, Sigma, SunMoon, Tags, Target, Timer, Users, UsersRound, Wallet } from 'lucide-react';
 import type { ScreenDeclaration } from '../navigation/screens';
 import { registerApprovalCard } from './kernel/approval-cards';
 
@@ -59,6 +59,11 @@ const MyLearningScreen = lazy(() => import('./hrm/learning-my'));
 const LearningSessionsScreen = lazy(() => import('./hrm/learning-sessions'));
 const LearningTeamScreen = lazy(() => import('./hrm/learning-team'));
 const LearningCoursesScreen = lazy(() => import('./hrm/learning-courses'));
+// S1.49a: performance (review cycles, my goals with the goal detail, team goals and the goal tree), loaded with their routes.
+const PerformanceCyclesScreen = lazy(() => import('./hrm/performance-cycles'));
+const PerformanceGoalsScreen = lazy(() => import('./hrm/performance-goals'));
+const PerformanceTeamScreen = lazy(() => import('./hrm/performance-team'));
+const PerformanceTreeScreen = lazy(() => import('./hrm/performance-tree'));
 // S1.41: loans and advances (types, applications and the loan page, the outstanding and reconciliation reports) and the loan card of the approvals inbox, loaded with their routes.
 const LoansScreen = lazy(() => import('./payroll/loans'));
 const LoanTypesScreen = lazy(() => import('./payroll/loan-types'));
@@ -145,6 +150,11 @@ export const hrmScreens: ScreenDeclaration[] = [
   // The approvals inbox links an enrolment to /learning/enrolments/<id>: it opens the person's learning (a link target only, not in the menu).
   { id: 'learning-enrolment', path: '/learning/enrolments/*', labelKey: 'nav.myLearning', icon: GraduationCap, feature: 'hrm.learning', permission: 'hrm.learning_records.read', component: MyLearningScreen },
   { id: 'learning-courses', path: '/learning/courses/*', labelKey: 'nav.courses', icon: ListChecks, group: 'people', feature: 'hrm.learning', permission: 'hrm.courses.create', component: LearningCoursesScreen },
+  // S1.49a (FR-HRM-PRF-01, FR-HRM-PRF-02): performance; each entry needs the read permission of what it shows. The approvals inbox links a goal to /performance/goals/<id>.
+  { id: 'performance-cycles', path: '/performance/cycles/*', labelKey: 'nav.performanceCycles', icon: CalendarClock, group: 'people', feature: 'hrm.performance', permission: 'hrm.review_cycles.read', component: PerformanceCyclesScreen },
+  { id: 'performance-goals', path: '/performance/goals/*', labelKey: 'nav.myGoals', icon: Target, group: 'people', feature: 'hrm.performance', permission: 'hrm.goals.read', component: PerformanceGoalsScreen },
+  { id: 'performance-team', path: '/performance/team', labelKey: 'nav.teamGoals', icon: UsersRound, group: 'people', feature: 'hrm.performance', permission: 'hrm.goals.read', component: PerformanceTeamScreen },
+  { id: 'performance-tree', path: '/performance/tree', labelKey: 'nav.goalTree', icon: ListTree, group: 'people', feature: 'hrm.performance', permission: 'hrm.goals.read', component: PerformanceTreeScreen },
   // S1.48b (FR-HRM-PRF-03, FR-HRM-ONB-12): a person's reviews, and HR's forms with the builder.
   { id: 'forms', path: '/people/forms/*', labelKey: 'nav.forms', icon: ClipboardEdit, group: 'people', feature: 'hrm.performance', permission: 'hrm.form_responses.respond', component: FormsScreen },
   // S1.41 (FR-HRM-LON-01 to -03, -05, -07): the more specific routes win over the placeholder below.

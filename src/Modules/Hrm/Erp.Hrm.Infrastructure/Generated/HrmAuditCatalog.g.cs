@@ -112,7 +112,7 @@ public static class HrmAuditCatalog
         new(typeof(global::Erp.Hrm.Domain.Generated.RetroAdjustment), "hrm.retro_adjustments", true, null, "id", "company_id", null, "employment_id", new global::System.Collections.Generic.Dictionary<string, string>(global::System.StringComparer.Ordinal) { ["amount"] = "salary" }),
         new(typeof(global::Erp.Hrm.Domain.Generated.ReviewAssignment), "hrm.review_assignments", true, null, "id", "company_id", null, null, null),
         new(typeof(global::Erp.Hrm.Domain.Generated.ReviewCycle), "hrm.review_cycles", true, null, "id", "company_id", null, null, null),
-        new(typeof(global::Erp.Hrm.Domain.Generated.ReviewParticipant), "hrm.review_participants", true, null, "id", "company_id", null, "employment_id", null),
+        new(typeof(global::Erp.Hrm.Domain.Generated.ReviewParticipant), "hrm.review_participants", true, null, "id", "company_id", null, "employment_id", new global::System.Collections.Generic.Dictionary<string, string>(global::System.StringComparer.Ordinal) { ["final_rating"] = "personal", ["final_score"] = "personal" }),
         new(typeof(global::Erp.Hrm.Domain.Generated.RosterLine), "hrm.roster_lines", true, null, "id", "company_id", null, "employment_id", null),
         new(typeof(global::Erp.Hrm.Domain.Generated.Roster), "hrm.rosters", true, null, "id", "company_id", null, null, null),
         new(typeof(global::Erp.Hrm.Domain.Generated.SalaryBand), "hrm.salary_bands", true, null, "id", "company_id", null, null, null),

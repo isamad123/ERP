@@ -23,30 +23,15 @@ public sealed class ReviewCycleResponse
     public global::System.Text.Json.JsonElement EligibilityRule { get; init; }
     public global::System.Text.Json.JsonElement Phases { get; init; }
     public string[] ReviewTypes { get; init; } = [];
+    public global::System.DateTimeOffset? OpenedAt { get; init; }
+    public global::System.DateTimeOffset? ClosedAt { get; init; }
+    public global::System.Text.Json.JsonElement? PhaseReminders { get; init; }
     public string Status { get; init; } = null!;
     public global::System.DateTimeOffset CreatedAt { get; init; }
     public global::System.Guid CreatedBy { get; init; }
     public global::System.DateTimeOffset UpdatedAt { get; init; }
     public global::System.Guid UpdatedBy { get; init; }
     public long RowVersion { get; init; }
-}
-
-/// <summary>Body of create and update calls for hrm.review_cycles. Server-owned columns (id, audit, row version, generated) are not accepted.</summary>
-public sealed class ReviewCycleWriteRequest
-{
-    public global::System.Guid? CompanyId { get; init; }
-    public string? Name { get; init; }
-    public string? CycleType { get; init; }
-    public global::System.DateOnly? PeriodStart { get; init; }
-    public global::System.DateOnly? PeriodEnd { get; init; }
-    public global::System.Guid? FormId { get; init; }
-    public global::System.Text.Json.JsonElement? EligibilityRule { get; init; }
-    public global::System.Text.Json.JsonElement? Phases { get; init; }
-    public string[]? ReviewTypes { get; init; }
-    public string? Status { get; init; }
-
-    /// <summary>Required on update: the row_version the client read (optimistic concurrency).</summary>
-    public long? RowVersion { get; init; }
 }
 
 /// <summary>Query string of the list endpoint for hrm.review_cycles.</summary>
@@ -66,7 +51,7 @@ public sealed class ReviewCycleListQuery
     public string? Search { get; init; }
 }
 
-/// <summary>Generated endpoints of hrm.review_cycles: read, create, update. Answers pass through field security (S1.06).</summary>
+/// <summary>Generated endpoints of hrm.review_cycles: read. Answers pass through field security (S1.06).</summary>
 internal static class ReviewCycleEndpoints
 {
     private const string Resource = "hrm.review_cycles";
@@ -76,8 +61,6 @@ internal static class ReviewCycleEndpoints
         var group = app.MapGroup("/api/hrm/review-cycles").WithTags(Resource);
         group.MapGet("/", ListAsync).WithName("hrm.review_cycles.list").WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.GeneratedEndpointMetadata(Resource, "read", "hrm.review_cycles.read"), new global::Erp.BuildingBlocks.Contracts.Api.EntitlementMetadata("hrm.performance", "hrm"));
         group.MapGet("/{id:guid}", GetAsync).WithName("hrm.review_cycles.get").WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.GeneratedEndpointMetadata(Resource, "read", "hrm.review_cycles.read"), new global::Erp.BuildingBlocks.Contracts.Api.EntitlementMetadata("hrm.performance", "hrm"));
-        group.MapPost("/", CreateAsync).WithName("hrm.review_cycles.create").WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.GeneratedEndpointMetadata(Resource, "create", "hrm.review_cycles.create"), new global::Erp.BuildingBlocks.Contracts.Api.EntitlementMetadata("hrm.performance", "hrm"));
-        group.MapPut("/{id:guid}", UpdateAsync).WithName("hrm.review_cycles.update").WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.GeneratedEndpointMetadata(Resource, "update", "hrm.review_cycles.update"), new global::Erp.BuildingBlocks.Contracts.Api.EntitlementMetadata("hrm.performance", "hrm"));
     }
 
     private static global::System.Threading.Tasks.Task<IResult> ListAsync([global::Microsoft.AspNetCore.Http.AsParameters] ReviewCycleListQuery query, global::Erp.Hrm.Application.Generated.IReviewCycleRepository repository, global::Erp.BuildingBlocks.Application.Security.IPermissionChecker permissions, global::Erp.BuildingBlocks.Application.Security.IFieldAccess fields, global::Erp.BuildingBlocks.Application.Security.ISensitiveAccessLog accessLog, global::System.Threading.CancellationToken cancellationToken) =>
@@ -96,53 +79,6 @@ internal static class ReviewCycleEndpoints
             return row is null ? GeneratedEndpointSupport.NotFound() : TypedResults.Ok(await GeneratedEndpointSupport.ShapeOneAsync(repository, fields, accessLog, global::Erp.Hrm.Application.Generated.ReviewCycleAccess.Fields, row, ToResponse, cancellationToken).ConfigureAwait(false));
         }, cancellationToken);
 
-    private static global::System.Threading.Tasks.Task<IResult> CreateAsync(ReviewCycleWriteRequest request, global::Erp.Hrm.Application.Generated.IReviewCycleRepository repository, global::Erp.BuildingBlocks.Application.Security.IPermissionChecker permissions, global::Erp.BuildingBlocks.Application.Security.IFieldAccess fields, global::Erp.BuildingBlocks.Application.Security.ISensitiveAccessLog accessLog, global::System.Threading.CancellationToken cancellationToken) =>
-        GeneratedEndpointSupport.RunAsync(permissions, "hrm.review_cycles.create", async () =>
-        {
-            var access = await fields.ForAsync(global::Erp.Hrm.Application.Generated.ReviewCycleAccess.Fields, "create", request.CompanyId, cancellationToken).ConfigureAwait(false);
-            var errors = Validate(request, update: false, access);
-            if (errors.Count > 0)
-            {
-                return GeneratedEndpointSupport.Invalid(errors);
-            }
-
-            var row = new global::Erp.Hrm.Domain.Generated.ReviewCycle();
-            var denied = Apply(request, row, update: false, access);
-            if (denied.Count > 0)
-            {
-                return GeneratedEndpointSupport.NotEditable(denied);
-            }
-
-            await repository.AddAsync(row, cancellationToken).ConfigureAwait(false);
-            return TypedResults.Created("/api/hrm/review-cycles/" + row.Id.ToString(), await GeneratedEndpointSupport.ShapeOneAsync(repository, fields, accessLog, global::Erp.Hrm.Application.Generated.ReviewCycleAccess.Fields, row, ToResponse, cancellationToken).ConfigureAwait(false));
-        }, cancellationToken);
-
-    private static global::System.Threading.Tasks.Task<IResult> UpdateAsync(global::System.Guid id, ReviewCycleWriteRequest request, global::Erp.Hrm.Application.Generated.IReviewCycleRepository repository, global::Erp.BuildingBlocks.Application.Security.IPermissionChecker permissions, global::Erp.BuildingBlocks.Application.Security.IFieldAccess fields, global::Erp.BuildingBlocks.Application.Security.ISensitiveAccessLog accessLog, global::System.Threading.CancellationToken cancellationToken) =>
-        GeneratedEndpointSupport.RunAsync(permissions, "hrm.review_cycles.update", async () =>
-        {
-            var row = await repository.GetForUpdateAsync(id, cancellationToken).ConfigureAwait(false);
-            if (row is null)
-            {
-                return GeneratedEndpointSupport.NotFound();
-            }
-
-            var access = (await repository.FieldAccessAsync([row], global::Erp.Hrm.Application.Generated.ReviewCycleAccess.Fields, fields, "update", cancellationToken).ConfigureAwait(false))[0];
-            var errors = Validate(request, update: true, access);
-            if (errors.Count > 0)
-            {
-                return GeneratedEndpointSupport.Invalid(errors);
-            }
-
-            var denied = Apply(request, row, update: true, access);
-            if (denied.Count > 0)
-            {
-                return GeneratedEndpointSupport.NotEditable(denied);
-            }
-
-            await repository.UpdateAsync(row, request.RowVersion!.Value, cancellationToken).ConfigureAwait(false);
-            return TypedResults.Ok(await GeneratedEndpointSupport.ShapeOneAsync(repository, fields, accessLog, global::Erp.Hrm.Application.Generated.ReviewCycleAccess.Fields, row, ToResponse, cancellationToken).ConfigureAwait(false));
-        }, cancellationToken);
-
     private static ReviewCycleResponse ToResponse(global::Erp.Hrm.Domain.Generated.ReviewCycle row) => new()
     {
         Id = row.Id,
@@ -155,6 +91,9 @@ internal static class ReviewCycleEndpoints
         EligibilityRule = row.EligibilityRule.RootElement.Clone(),
         Phases = row.Phases.RootElement.Clone(),
         ReviewTypes = row.ReviewTypes,
+        OpenedAt = row.OpenedAt,
+        ClosedAt = row.ClosedAt,
+        PhaseReminders = row.PhaseReminders?.RootElement.Clone(),
         Status = row.Status,
         CreatedAt = row.CreatedAt,
         CreatedBy = row.CreatedBy,
@@ -162,146 +101,6 @@ internal static class ReviewCycleEndpoints
         UpdatedBy = row.UpdatedBy,
         RowVersion = row.RowVersion,
     };
-
-    /// <summary>Missing required values. A field the caller may not edit is not required on update: its stored value stays.</summary>
-    private static global::System.Collections.Generic.List<string> Validate(ReviewCycleWriteRequest request, bool update, global::Erp.BuildingBlocks.Application.Security.FieldAccessMap access)
-    {
-        var errors = new global::System.Collections.Generic.List<string>();
-        if (!update && request.CompanyId is null)
-        {
-            errors.Add("companyId");
-        }
-        if (request.Name is null && (!update || access.CanEdit("name")))
-        {
-            errors.Add("name");
-        }
-        if (request.CycleType is null && (!update || access.CanEdit("cycle_type")))
-        {
-            errors.Add("cycleType");
-        }
-        if (request.PeriodStart is null && (!update || access.CanEdit("period_start")))
-        {
-            errors.Add("periodStart");
-        }
-        if (request.PeriodEnd is null && (!update || access.CanEdit("period_end")))
-        {
-            errors.Add("periodEnd");
-        }
-        if (request.FormId is null && (!update || access.CanEdit("form_id")))
-        {
-            errors.Add("formId");
-        }
-        if (request.EligibilityRule is null && (!update || access.CanEdit("eligibility_rule")))
-        {
-            errors.Add("eligibilityRule");
-        }
-        if (request.Phases is null && (!update || access.CanEdit("phases")))
-        {
-            errors.Add("phases");
-        }
-        if (request.Status is null && (!update || access.CanEdit("status")))
-        {
-            errors.Add("status");
-        }
-        if (update && request.RowVersion is null)
-        {
-            errors.Add("rowVersion");
-        }
-        return errors;
-    }
-
-    /// <summary>Copies the request onto the row. Returns the fields the caller tried to change without the right to edit them (FR-KRN-IAM-13).</summary>
-    private static global::System.Collections.Generic.List<string> Apply(ReviewCycleWriteRequest request, global::Erp.Hrm.Domain.Generated.ReviewCycle row, bool update, global::Erp.BuildingBlocks.Application.Security.FieldAccessMap access)
-    {
-        var denied = new global::System.Collections.Generic.List<string>();
-        if (!update)
-        {
-            if (access.CanEdit("company_id"))
-            {
-                row.CompanyId = request.CompanyId!.Value;
-            }
-            else if (request.CompanyId is not null)
-            {
-                denied.Add("companyId");
-            }
-        }
-        if (access.CanEdit("name"))
-        {
-            row.Name = request.Name!;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.Name, row.Name, update))
-        {
-            denied.Add("name");
-        }
-        if (access.CanEdit("cycle_type"))
-        {
-            row.CycleType = request.CycleType!;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.CycleType, row.CycleType, update))
-        {
-            denied.Add("cycleType");
-        }
-        if (access.CanEdit("period_start"))
-        {
-            row.PeriodStart = request.PeriodStart!.Value;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.PeriodStart, row.PeriodStart, update))
-        {
-            denied.Add("periodStart");
-        }
-        if (access.CanEdit("period_end"))
-        {
-            row.PeriodEnd = request.PeriodEnd!.Value;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.PeriodEnd, row.PeriodEnd, update))
-        {
-            denied.Add("periodEnd");
-        }
-        if (access.CanEdit("form_id"))
-        {
-            row.FormId = request.FormId!.Value;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.FormId, row.FormId, update))
-        {
-            denied.Add("formId");
-        }
-        if (access.CanEdit("eligibility_rule"))
-        {
-            row.EligibilityRule = GeneratedEndpointSupport.ToDocument(request.EligibilityRule)!;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.EligibilityRule, row.EligibilityRule, update))
-        {
-            denied.Add("eligibilityRule");
-        }
-        if (access.CanEdit("phases"))
-        {
-            row.Phases = GeneratedEndpointSupport.ToDocument(request.Phases)!;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.Phases, row.Phases, update))
-        {
-            denied.Add("phases");
-        }
-        if (access.CanEdit("review_types"))
-        {
-            if (request.ReviewTypes is not null)
-            {
-                row.ReviewTypes = request.ReviewTypes ?? [];
-            }
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.ReviewTypes, row.ReviewTypes, update))
-        {
-            denied.Add("reviewTypes");
-        }
-        if (access.CanEdit("status"))
-        {
-            row.Status = request.Status!;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.Status, row.Status, update))
-        {
-            denied.Add("status");
-        }
-        return denied;
-    }
 
     /// <summary>Reads pages of hrm.review_cycles for an export through the list's own rules (S1.16b).</summary>
     internal sealed class ExportReader(global::System.IServiceProvider services) : global::Erp.Kernel.Contracts.Itg.IExportRowReader

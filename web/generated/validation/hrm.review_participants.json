@@ -47,6 +47,14 @@
       "format": "date-time",
       "nullable": true
     },
+    "source": {
+      "type": "string",
+      "nullable": true
+    },
+    "reason": {
+      "type": "string",
+      "nullable": true
+    },
     "status": {
       "type": "string",
       "enum": [
