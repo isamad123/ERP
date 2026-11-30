@@ -966,25 +966,15 @@ export interface CourseSession
     locationId: string | null;
     trainer: string | null;
     capacity: number | null;
+    cancelReason: string | null;
+    cancelledAt: string | null;
+    completedAt: string | null;
     status: 'planned' | 'open' | 'full' | 'in_progress' | 'completed' | 'cancelled';
     createdAt: string;
     createdBy: string;
     updatedAt: string;
     updatedBy: string;
     rowVersion: number;
-}
-
-export interface CourseSessionWrite
-{
-    companyId: string;
-    courseId: string;
-    startAt: string;
-    endAt: string;
-    venue?: string | null;
-    locationId?: string | null;
-    trainer?: string | null;
-    capacity?: number | null;
-    status: 'planned' | 'open' | 'full' | 'in_progress' | 'completed' | 'cancelled';
 }
 
 export interface CourseSessionListQuery
@@ -1003,8 +993,6 @@ export const courseSessions =
 {
     list: (query: CourseSessionListQuery = {}) => request<PagedResult<CourseSession>>('GET', '/api/hrm/course-sessions', { query }),
     get: (id: string) => request<CourseSession>('GET', `/api/hrm/course-sessions/${id}`),
-    create: (body: CourseSessionWrite) => request<CourseSession>('POST', '/api/hrm/course-sessions', { body }),
-    update: (id: string, body: CourseSessionWrite & { rowVersion: number }) => request<CourseSession>('PUT', `/api/hrm/course-sessions/${id}`, { body }),
 };
 
 /** hrm.courses: Course. Field rules (S1.06) may leave a field out or mask it as text. */
@@ -1022,6 +1010,9 @@ export interface Course
     currencyCode: string | null;
     awardsCertification: string | null;
     certificationValidMonths: number | null;
+    url: string | null;
+    prerequisiteCodes: string[] | null;
+    competencies: string[] | null;
     isActive: boolean;
     isDeleted: boolean;
     deletedAt: string | null;
@@ -1046,6 +1037,9 @@ export interface CourseWrite
     currencyCode?: string | null;
     awardsCertification?: string | null;
     certificationValidMonths?: number | null;
+    url?: string | null;
+    prerequisiteCodes?: string[] | null;
+    competencies?: string[] | null;
     isActive?: boolean;
 }
 
@@ -2251,25 +2245,17 @@ export interface LearningRecord
     result: string | null;
     certificateFileId: string | null;
     expiresOn: string | null;
+    source: 'session' | 'external' | 'correction' | null;
+    outcome: 'attended' | 'passed' | 'failed' | 'completed' | 'no_show' | null;
+    score: number | null;
+    attendancePct: number | null;
+    feedback: unknown | null;
+    correctsRecordId: string | null;
     createdAt: string;
     createdBy: string;
     updatedAt: string;
     updatedBy: string;
     rowVersion: number;
-}
-
-export interface LearningRecordWrite
-{
-    companyId: string;
-    employmentId: string;
-    courseId?: string | null;
-    enrollmentId?: string | null;
-    title: string;
-    completedOn: string;
-    hours?: number | null;
-    result?: string | null;
-    certificateFileId?: string | null;
-    expiresOn?: string | null;
 }
 
 export interface LearningRecordListQuery
@@ -2281,6 +2267,7 @@ export interface LearningRecordListQuery
     courseId?: string;
     enrollmentId?: string;
     certificateFileId?: string;
+    correctsRecordId?: string;
     /** completedOn; a leading minus sorts descending. */
     sort?: 'completedOn' | '-completedOn';
 }
@@ -2289,8 +2276,6 @@ export const learningRecords =
 {
     list: (query: LearningRecordListQuery = {}) => request<PagedResult<LearningRecord>>('GET', '/api/hrm/learning-records', { query }),
     get: (id: string) => request<LearningRecord>('GET', `/api/hrm/learning-records/${id}`),
-    create: (body: LearningRecordWrite) => request<LearningRecord>('POST', '/api/hrm/learning-records', { body }),
-    update: (id: string, body: LearningRecordWrite & { rowVersion: number }) => request<LearningRecord>('PUT', `/api/hrm/learning-records/${id}`, { body }),
 };
 
 /** hrm.leave_ledger: Every movement of a leave balance; balances are sums (LVE-10, LVE-14). Field rules (S1.06) may leave a field out or mask it as text. */
@@ -4786,25 +4771,18 @@ export interface SessionEnrollment
     assessmentScore: number | null;
     feedback: unknown | null;
     workflowInstanceId: string | null;
+    costAmount: number | null;
+    currencyCode: string | null;
+    overBudget: boolean;
+    queuedAt: string | null;
+    decidedAt: string | null;
+    endReason: string | null;
     status: 'nominated' | 'enrolled' | 'waitlisted' | 'attended' | 'no_show' | 'completed' | 'failed' | 'withdrawn';
     createdAt: string;
     createdBy: string;
     updatedAt: string;
     updatedBy: string;
     rowVersion: number;
-}
-
-export interface SessionEnrollmentWrite
-{
-    companyId: string;
-    sessionId: string;
-    employmentId: string;
-    nominatedBy?: string | null;
-    attendancePct?: number | null;
-    assessmentScore?: number | null;
-    feedback?: unknown | null;
-    workflowInstanceId?: string | null;
-    status: 'nominated' | 'enrolled' | 'waitlisted' | 'attended' | 'no_show' | 'completed' | 'failed' | 'withdrawn';
 }
 
 export interface SessionEnrollmentListQuery
@@ -4822,8 +4800,6 @@ export const sessionEnrollments =
 {
     list: (query: SessionEnrollmentListQuery = {}) => request<PagedResult<SessionEnrollment>>('GET', '/api/hrm/session-enrollments', { query }),
     get: (id: string) => request<SessionEnrollment>('GET', `/api/hrm/session-enrollments/${id}`),
-    create: (body: SessionEnrollmentWrite) => request<SessionEnrollment>('POST', '/api/hrm/session-enrollments', { body }),
-    update: (id: string, body: SessionEnrollmentWrite & { rowVersion: number }) => request<SessionEnrollment>('PUT', `/api/hrm/session-enrollments/${id}`, { body }),
 };
 
 /** hrm.shifts: Shift. Field rules (S1.06) may leave a field out or mask it as text. */

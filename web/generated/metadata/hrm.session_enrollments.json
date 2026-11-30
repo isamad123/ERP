@@ -12,14 +12,6 @@
     {
       "action": "read",
       "permission": "hrm.session_enrollments.read"
-    },
-    {
-      "action": "create",
-      "permission": "hrm.session_enrollments.create"
-    },
-    {
-      "action": "update",
-      "permission": "hrm.session_enrollments.update"
     }
   ],
   "companyScoped": true,
@@ -38,7 +30,7 @@
     "attendancePct",
     "assessmentScore",
     "workflowInstanceId",
-    "status"
+    "costAmount"
   ],
   "search": [],
   "constraints": {
@@ -143,6 +135,66 @@
       "filter": true,
       "labelKey": "fields.hrm.session_enrollments.workflow_instance_id",
       "references": "wf.workflow_instances"
+    },
+    {
+      "column": "cost_amount",
+      "field": "costAmount",
+      "kind": "Money",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.session_enrollments.cost_amount"
+    },
+    {
+      "column": "currency_code",
+      "field": "currencyCode",
+      "kind": "FixedText",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.session_enrollments.currency_code"
+    },
+    {
+      "column": "over_budget",
+      "field": "overBudget",
+      "kind": "Bool",
+      "required": true,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.session_enrollments.over_budget"
+    },
+    {
+      "column": "queued_at",
+      "field": "queuedAt",
+      "kind": "Timestamp",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.session_enrollments.queued_at"
+    },
+    {
+      "column": "decided_at",
+      "field": "decidedAt",
+      "kind": "Timestamp",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.session_enrollments.decided_at"
+    },
+    {
+      "column": "end_reason",
+      "field": "endReason",
+      "kind": "Text",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.session_enrollments.end_reason"
     },
     {
       "column": "status",

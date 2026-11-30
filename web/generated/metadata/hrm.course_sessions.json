@@ -11,14 +11,6 @@
     {
       "action": "read",
       "permission": "hrm.course_sessions.read"
-    },
-    {
-      "action": "create",
-      "permission": "hrm.course_sessions.create"
-    },
-    {
-      "action": "update",
-      "permission": "hrm.course_sessions.update"
     }
   ],
   "companyScoped": true,
@@ -140,6 +132,36 @@
       "system": false,
       "filter": false,
       "labelKey": "fields.hrm.course_sessions.capacity"
+    },
+    {
+      "column": "cancel_reason",
+      "field": "cancelReason",
+      "kind": "Text",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.course_sessions.cancel_reason"
+    },
+    {
+      "column": "cancelled_at",
+      "field": "cancelledAt",
+      "kind": "Timestamp",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.course_sessions.cancelled_at"
+    },
+    {
+      "column": "completed_at",
+      "field": "completedAt",
+      "kind": "Timestamp",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.course_sessions.completed_at"
     },
     {
       "column": "status",

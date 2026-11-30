@@ -46,6 +46,20 @@
       "maximum": 2147483647,
       "nullable": true
     },
+    "cancelReason": {
+      "type": "string",
+      "nullable": true
+    },
+    "cancelledAt": {
+      "type": "string",
+      "format": "date-time",
+      "nullable": true
+    },
+    "completedAt": {
+      "type": "string",
+      "format": "date-time",
+      "nullable": true
+    },
     "status": {
       "type": "string",
       "enum": [

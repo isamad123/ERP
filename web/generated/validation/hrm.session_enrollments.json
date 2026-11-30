@@ -48,6 +48,35 @@
       "format": "uuid",
       "nullable": true
     },
+    "costAmount": {
+      "type": "string",
+      "format": "decimal",
+      "pattern": "^-?\\d{1,15}(\\.\\d{1,4})?$",
+      "nullable": true
+    },
+    "currencyCode": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 3,
+      "nullable": true
+    },
+    "overBudget": {
+      "type": "boolean"
+    },
+    "queuedAt": {
+      "type": "string",
+      "format": "date-time",
+      "nullable": true
+    },
+    "decidedAt": {
+      "type": "string",
+      "format": "date-time",
+      "nullable": true
+    },
+    "endReason": {
+      "type": "string",
+      "nullable": true
+    },
     "status": {
       "type": "string",
       "enum": [
