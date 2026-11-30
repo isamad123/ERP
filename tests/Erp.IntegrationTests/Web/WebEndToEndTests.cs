@@ -550,6 +550,36 @@ public sealed class WebEndToEndTests(TenancyFixture fx)
             }
         });
 
+        // S1.38c: a pay group, an open pay period and a regular run of it already calculated (no employees: the stages, not the arithmetic, are on show; the arithmetic is
+        // proved by the integration tests of S1.35 and S1.38). Answers the ids the browser tests open.
+        app.MapPost("/payroll/seed", async () =>
+        {
+            try
+            {
+                await using var c = await fx.OpenTenantAsync(code, TenantLogins.Owner, Ct);
+                var catalog = Erp.IntegrationTests.Infrastructure.MigratedDatabases.Catalog;
+                var company = (Guid)(await new NpgsqlCommand("select id from org.companies where lower(code) = lower($1)", c) { Parameters = { new NpgsqlParameter { Value = code } } }.ExecuteScalarAsync(Ct))!;
+                var zone = TimeZoneInfo.FindSystemTimeZoneById("Asia/Karachi");
+                var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(clock.UtcNow, zone).DateTime);
+                var start = new DateOnly(today.Year, today.Month, 1);
+                await using var tx = await c.BeginTransactionAsync(Ct);
+                var factory = new Erp.IntegrationTests.Infrastructure.RowFactory(c, tx, catalog, 900_000 + Random.Shared.Next(0, 90_000), company);
+                async Task<IReadOnlyDictionary<string, object?>> Row(string table, params (string Column, object? Value)[] values) =>
+                    await factory.InsertAsync(catalog.Tables.Single(t => t.Database == "tenant" && t.FullName == table), values.ToDictionary(v => v.Column, v => v.Value, StringComparer.Ordinal), Ct);
+                var group = (Guid)(await Row("hrm.pay_groups", ("company_id", company), ("frequency", "monthly"), ("is_active", true)))["id"]!;
+                var period = (Guid)(await Row("hrm.pay_periods", ("company_id", company), ("pay_group_id", group), ("status", "open"), ("start_date", start), ("end_date", start.AddMonths(1).AddDays(-1)),
+                    ("cut_off_date", start.AddMonths(1).AddDays(-1)), ("payment_date", start.AddMonths(1).AddDays(-1))))["id"]!;
+                var run = (Guid)(await Row("hrm.pay_runs", ("company_id", company), ("pay_group_id", group), ("pay_period_id", period), ("kind", "regular"), ("status", "calculated"),
+                    ("employee_count", 0), ("total_gross", 0m), ("total_net", 0m), ("total_employer", 0m)))["id"]!;
+                await tx.CommitAsync(Ct);
+                return Results.Ok(new { company, group, period, run });
+            }
+            catch (Exception ex)
+            {
+                return Results.Problem(ex.ToString());
+            }
+        });
+
         // S1.33a: leave for the named person, who is the line manager of four reports (and an employee without a manager of their own). Everything goes through the
         // real HR API as an HR administrator (leave types with design-token colours, leave and shift policies, grants, requests applied on behalf of the reports, a decision
         // by the manager), except the people and the holiday calendar, which are rows. Next week: two reports on approved leave on Tuesday and Wednesday, one report waiting

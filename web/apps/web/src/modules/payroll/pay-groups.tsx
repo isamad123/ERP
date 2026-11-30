@@ -81,7 +81,9 @@ function GroupForm() {
         cutOffDay: t('pay.groups.help.cutOff'), paymentDay: t('pay.groups.help.payment'), approvalThreshold: t('pay.groups.help.threshold'),
       }}
       onSaved={(row, created, how) => {
-        toast.success(created ? t('pay.groups.created', { group: title(row) }) : how === 'activation'
+        // S1.38a: a changed approval threshold waits for a second person (the answer is 202 with `approvalThresholdChange`); the form says so instead of "saved".
+        if (!created && row.approvalThresholdChange) toast.success(t('pay.groups.thresholdPending', { group: title(row) }));
+        else toast.success(created ? t('pay.groups.created', { group: title(row) }) : how === 'activation'
           ? t(row.isActive ? 'pay.groups.activated' : 'pay.groups.deactivated', { group: title(row) }) : t('pay.groups.saved', { group: title(row) }));
         if (how === 'form') void navigate(created ? `${PAY_GROUPS_PATH}/${row.id}` : PAY_GROUPS_PATH, { replace: created });
       }}

@@ -78,5 +78,6 @@
   "pay.readiness.status.failed": "کمی ہے",
   "pay.readiness.status.not_available": "دستیاب نہیں",
   "pay.readiness.notAvailable": "ابھی جانچی نہیں جا سکتی۔ یہ سلائس {slice} کے ساتھ آئے گی؛ تب تک اسے تیار شمار نہیں کیا جاتا۔",
-  "pay.readiness.missing": "{count} ملازمین کے پاس یہ نہیں ہے:"
+  "pay.readiness.missing": "{count} ملازمین کے پاس یہ نہیں ہے:",
+  "pay.groups.thresholdPending": "{group} محفوظ ہو گیا۔ منظوری کی حد کی تبدیلی لاگو ہونے سے پہلے دوسرے شخص کی منظوری کا انتظار کرتی ہے۔"
 }
