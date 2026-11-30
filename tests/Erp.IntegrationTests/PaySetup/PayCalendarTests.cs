@@ -161,8 +161,13 @@ public sealed class PayCalendarTests(TenancyFixture fx) : IAsyncLifetime
         Assert.True(changed.Status == HttpStatusCode.OK, changed.Body);
         Assert.Equal(version + 1, changed.Json.GetProperty("rowVersion").GetInt64());
         Assert.Equal(HttpStatusCode.Conflict, (await _h.PutAsync(admin, $"{Groups}/{id}", new { cutOffDay = 1, rowVersion = version }, Ct)).Status);
+        // S1.38a (review finding 1): the approval threshold decides dual approval of the group's runs, so clearing it waits for a second person; the cut-off clears now.
         var cleared = await _h.PutAsync(admin, $"{Groups}/{id}", new { clear = new[] { "cutOffDay", "approvalThreshold" }, rowVersion = version + 1 }, Ct);
-        Assert.True(cleared.Status == HttpStatusCode.OK, cleared.Body);
+        Assert.True(cleared.Status == HttpStatusCode.Accepted, cleared.Body);
+        Assert.True(await _h.ScalarAsync<bool>("select cut_off_day is null and approval_threshold = 5000000 from hrm.pay_groups where id = $1", Ct, id));
+        var checker = await _h.UserAsync(Ct, null, "payroll_manager");
+        var held = cleared.Json.GetProperty("approvalThresholdChange").GetProperty("requestId").GetGuid();
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(checker, $"/api/iam/maker-checker-requests/{held}/approve", new { reason = "agreed" }, Ct)).Status);
         Assert.True(await _h.ScalarAsync<bool>("select cut_off_day is null and approval_threshold is null from hrm.pay_groups where id = $1", Ct, id));
 
         // The database repeats the ranges (a direct write is refused too).
