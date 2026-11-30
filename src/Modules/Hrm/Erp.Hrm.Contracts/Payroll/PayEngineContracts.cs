@@ -57,6 +57,19 @@ public interface IPayInputProvider
     Task ConsumedAsync(PayInputsConsumed consumed, CancellationToken cancellationToken);
 }
 
+/// <summary>
+/// The optional second part of an input provider that stores a result line id on its own rows in <see cref="IPayInputProvider.ConsumedAsync"/> (S1.41's loan
+/// installments; slice S1.35b, coordinator's requirement from R-182): before the engine removes result lines of an unlocked run (a recalculation replaces them, an
+/// employee becomes incomplete or leaves the run) it calls <see cref="ReleaseAsync"/> in the same transaction, so the provider clears the line ids that point at them
+/// and its rows are as before the calculation (the new lines are handed over again through <see cref="IPayInputProvider.ConsumedAsync"/>). The provider class
+/// implements both interfaces; the engine finds it among the registered providers.
+/// </summary>
+public interface IPayResultLineRelease
+{
+    /// <summary>The result lines about to be removed; clear every reference to them.</summary>
+    Task ReleaseAsync(IReadOnlyCollection<Guid> resultLineIds, CancellationToken cancellationToken);
+}
+
 /// <summary>The named quantities a provider gives (without the dollar sign), registered as a singleton next to the provider.</summary>
 public sealed record PayInputNameSet(string Provider, IReadOnlyList<string> Names);
 
@@ -198,14 +211,15 @@ public static class PayRunEvents
 {
     /// <summary>
     /// Every employee of a run has a result (FR-HRM-PAY-34): ids, counts and the engine version, never an amount:
-    /// {payRunId, runNo, companyId, payGroupId, payPeriodId, kind, employeeCount, engineVersion, calculatedBy}.
+    /// {payRunId, runNo, companyId, payGroupId, payPeriodId, kind, employeeCount, engineVersion, calculatedBy, requestId}; published again each time a
+    /// recalculation makes the run calculated (S1.35b; <c>requestId</c> names the calculation request).
     /// </summary>
     public const string Calculated = "hrm.pay_run.calculated";
 
     public const string AggregateType = "hrm.pay_run";
 }
 
-/// <summary>Permissions of the payroll engine (slice S1.35a, CR-093 ruling Q9). The trace permission <c>hrm.pay.trace.read</c> comes with S1.35b.</summary>
+/// <summary>Permissions of the payroll engine (slice S1.35a, CR-093 ruling Q9; the trace permission is S1.35b's).</summary>
 public static class PayRunPermissions
 {
     /// <summary>Create a pay run and calculate it (the calculation locks the period's attendance and leave first, FR-XM-26).</summary>
@@ -222,6 +236,9 @@ public static class PayRunPermissions
 
     public const string RunsRead = "hrm.pay_runs.read";
 
+    /// <summary>Read the calculation trace of a result (FR-HRM-PAY-32; the amounts in it also need the salary field class, GHR-06).</summary>
+    public const string TraceRead = "hrm.pay.trace.read";
+
     /// <summary>Every code declared in permissions.json for the engine (kept in step by a unit test).</summary>
-    public static IReadOnlyList<string> HandWritten { get; } = [Run, ResultsRead, InputsCreate, InputsCancel];
+    public static IReadOnlyList<string> HandWritten { get; } = [Run, ResultsRead, InputsCreate, InputsCancel, TraceRead];
 }
