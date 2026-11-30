@@ -8,7 +8,7 @@ test.describe.configure({ mode: 'serial' });
 
 const HR = [
   'hrm.policy_publications.read', 'hrm.policy_publications.create', 'hrm.policy_publications.update', 'hrm.policy_publications.publish', 'hrm.policy_publications.withdraw',
-  'hrm.policy_acknowledgements.create', 'hrm.employee_letters.read', 'hrm.employments.read', 'hrm.persons.read', 'org.companies.read',
+  'hrm.policy_acknowledgements.create', 'hrm.employee_letters.read', 'hrm.employee_letters.acknowledge', 'hrm.employments.read', 'hrm.persons.read', 'org.companies.read',
 ];
 
 test('FR-HRM-DOC-06 the publication screens open in English and Urdu at three widths with nothing to scan or scroll sideways', async ({ browser }) => {
@@ -70,7 +70,7 @@ test('FR-HRM-DOC-06 a person without the rights sees the denied state and the em
   noProblems(nobody.page);
   await nobody.context.close();
 
-  const employee = await person(browser, { permissions: ['hrm.policy_acknowledgements.create'], displayName: 'Employee Publications' });
+  const employee = await person(browser, { permissions: ['hrm.employee_letters.read', 'hrm.employee_letters.acknowledge', 'hrm.policy_acknowledgements.create'], displayName: 'Employee Publications' });
   await employee.page.goto('/me/letters');
   await expect(employee.page.getByText('No policies to accept')).toBeVisible();
   await accessible(employee.page, 'publications mine empty');
