@@ -68,6 +68,47 @@
       "format": "date",
       "nullable": true
     },
+    "perspective": {
+      "type": "string",
+      "nullable": true
+    },
+    "versionNo": {
+      "type": "integer",
+      "minimum": -2147483648,
+      "maximum": 2147483647,
+      "nullable": true
+    },
+    "previousGoalId": {
+      "type": "string",
+      "format": "uuid",
+      "nullable": true
+    },
+    "supersededAt": {
+      "type": "string",
+      "format": "date-time",
+      "nullable": true
+    },
+    "progressPct": {
+      "type": "string",
+      "format": "decimal",
+      "pattern": "^-?\\d{1,3}(\\.\\d{1,6})?$",
+      "nullable": true
+    },
+    "approvedAt": {
+      "type": "string",
+      "format": "date-time",
+      "nullable": true
+    },
+    "workflowInstanceId": {
+      "type": "string",
+      "format": "uuid",
+      "nullable": true
+    },
+    "lineManagerEmploymentId": {
+      "type": "string",
+      "format": "uuid",
+      "nullable": true
+    },
     "status": {
       "type": "string",
       "enum": [

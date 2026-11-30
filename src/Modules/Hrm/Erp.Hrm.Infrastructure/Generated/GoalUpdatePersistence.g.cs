@@ -22,6 +22,7 @@ internal sealed class GoalUpdateConfiguration : IEntityTypeConfiguration<global:
         builder.Property(e => e.ProgressPct).HasColumnName("progress_pct").HasColumnType("numeric(9,6)");
         builder.Property(e => e.Actual).HasColumnName("actual").HasColumnType("jsonb");
         builder.Property(e => e.Comment).HasColumnName("comment").HasColumnType("text");
+        builder.Property(e => e.FileIds).HasColumnName("file_ids").HasColumnType("uuid[]");
         builder.Property(e => e.CreatedAt).HasColumnName("created_at").HasColumnType("timestamptz");
         builder.Property(e => e.CreatedBy).HasColumnName("created_by").HasColumnType("uuid");
     }

@@ -45,6 +45,7 @@ public static class GoalUpdateAccess
         new("progress_pct", "ProgressPct", null),
         new("actual", "Actual", null),
         new("comment", "Comment", null),
+        new("file_ids", "FileIds", null),
         new("created_at", "CreatedAt", null),
         new("created_by", "CreatedBy", null),
     ]);

@@ -12,14 +12,6 @@
     {
       "action": "read",
       "permission": "hrm.review_participants.read"
-    },
-    {
-      "action": "create",
-      "permission": "hrm.review_participants.create"
-    },
-    {
-      "action": "update",
-      "permission": "hrm.review_participants.update"
     }
   ],
   "companyScoped": true,
@@ -112,7 +104,8 @@
       "readOnly": false,
       "system": false,
       "filter": false,
-      "labelKey": "fields.hrm.review_participants.final_rating"
+      "labelKey": "fields.hrm.review_participants.final_rating",
+      "fieldClass": "personal"
     },
     {
       "column": "final_score",
@@ -122,7 +115,8 @@
       "readOnly": false,
       "system": false,
       "filter": false,
-      "labelKey": "fields.hrm.review_participants.final_score"
+      "labelKey": "fields.hrm.review_participants.final_score",
+      "fieldClass": "personal"
     },
     {
       "column": "signed_off_at",
@@ -143,6 +137,26 @@
       "system": false,
       "filter": false,
       "labelKey": "fields.hrm.review_participants.acknowledged_at"
+    },
+    {
+      "column": "source",
+      "field": "source",
+      "kind": "Text",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.review_participants.source"
+    },
+    {
+      "column": "reason",
+      "field": "reason",
+      "kind": "Text",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.review_participants.reason"
     },
     {
       "column": "status",

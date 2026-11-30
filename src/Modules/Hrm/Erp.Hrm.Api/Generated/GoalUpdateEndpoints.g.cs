@@ -19,18 +19,9 @@ public sealed class GoalUpdateResponse
     public decimal? ProgressPct { get; init; }
     public global::System.Text.Json.JsonElement? Actual { get; init; }
     public string? Comment { get; init; }
+    public global::System.Guid[]? FileIds { get; init; }
     public global::System.DateTimeOffset CreatedAt { get; init; }
     public global::System.Guid CreatedBy { get; init; }
-}
-
-/// <summary>Body of create and update calls for hrm.goal_updates. Server-owned columns (id, audit, row version, generated) are not accepted.</summary>
-public sealed class GoalUpdateWriteRequest
-{
-    public global::System.Guid? CompanyId { get; init; }
-    public global::System.Guid? GoalId { get; init; }
-    public decimal? ProgressPct { get; init; }
-    public global::System.Text.Json.JsonElement? Actual { get; init; }
-    public string? Comment { get; init; }
 }
 
 /// <summary>Query string of the list endpoint for hrm.goal_updates.</summary>
@@ -48,7 +39,7 @@ public sealed class GoalUpdateListQuery
     public string? Sort { get; init; }
 }
 
-/// <summary>Generated endpoints of hrm.goal_updates: read, create. Answers pass through field security (S1.06).</summary>
+/// <summary>Generated endpoints of hrm.goal_updates: read. Answers pass through field security (S1.06).</summary>
 internal static class GoalUpdateEndpoints
 {
     private const string Resource = "hrm.goal_updates";
@@ -58,7 +49,6 @@ internal static class GoalUpdateEndpoints
         var group = app.MapGroup("/api/hrm/goal-updates").WithTags(Resource);
         group.MapGet("/", ListAsync).WithName("hrm.goal_updates.list").WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.GeneratedEndpointMetadata(Resource, "read", "hrm.goal_updates.read"), new global::Erp.BuildingBlocks.Contracts.Api.EntitlementMetadata("hrm.performance", "hrm"));
         group.MapGet("/{id:guid}", GetAsync).WithName("hrm.goal_updates.get").WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.GeneratedEndpointMetadata(Resource, "read", "hrm.goal_updates.read"), new global::Erp.BuildingBlocks.Contracts.Api.EntitlementMetadata("hrm.performance", "hrm"));
-        group.MapPost("/", CreateAsync).WithName("hrm.goal_updates.create").WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.GeneratedEndpointMetadata(Resource, "create", "hrm.goal_updates.create"), new global::Erp.BuildingBlocks.Contracts.Api.EntitlementMetadata("hrm.performance", "hrm"));
     }
 
     private static global::System.Threading.Tasks.Task<IResult> ListAsync([global::Microsoft.AspNetCore.Http.AsParameters] GoalUpdateListQuery query, global::Erp.Hrm.Application.Generated.IGoalUpdateRepository repository, global::Erp.BuildingBlocks.Application.Security.IPermissionChecker permissions, global::Erp.BuildingBlocks.Application.Security.IFieldAccess fields, global::Erp.BuildingBlocks.Application.Security.ISensitiveAccessLog accessLog, global::System.Threading.CancellationToken cancellationToken) =>
@@ -77,27 +67,6 @@ internal static class GoalUpdateEndpoints
             return row is null ? GeneratedEndpointSupport.NotFound() : TypedResults.Ok(await GeneratedEndpointSupport.ShapeOneAsync(repository, fields, accessLog, global::Erp.Hrm.Application.Generated.GoalUpdateAccess.Fields, row, ToResponse, cancellationToken).ConfigureAwait(false));
         }, cancellationToken);
 
-    private static global::System.Threading.Tasks.Task<IResult> CreateAsync(GoalUpdateWriteRequest request, global::Erp.Hrm.Application.Generated.IGoalUpdateRepository repository, global::Erp.BuildingBlocks.Application.Security.IPermissionChecker permissions, global::Erp.BuildingBlocks.Application.Security.IFieldAccess fields, global::Erp.BuildingBlocks.Application.Security.ISensitiveAccessLog accessLog, global::System.Threading.CancellationToken cancellationToken) =>
-        GeneratedEndpointSupport.RunAsync(permissions, "hrm.goal_updates.create", async () =>
-        {
-            var access = await fields.ForAsync(global::Erp.Hrm.Application.Generated.GoalUpdateAccess.Fields, "create", request.CompanyId, cancellationToken).ConfigureAwait(false);
-            var errors = Validate(request, update: false, access);
-            if (errors.Count > 0)
-            {
-                return GeneratedEndpointSupport.Invalid(errors);
-            }
-
-            var row = new global::Erp.Hrm.Domain.Generated.GoalUpdate();
-            var denied = Apply(request, row, update: false, access);
-            if (denied.Count > 0)
-            {
-                return GeneratedEndpointSupport.NotEditable(denied);
-            }
-
-            await repository.AddAsync(row, cancellationToken).ConfigureAwait(false);
-            return TypedResults.Created("/api/hrm/goal-updates/" + row.Id.ToString(), await GeneratedEndpointSupport.ShapeOneAsync(repository, fields, accessLog, global::Erp.Hrm.Application.Generated.GoalUpdateAccess.Fields, row, ToResponse, cancellationToken).ConfigureAwait(false));
-        }, cancellationToken);
-
     private static GoalUpdateResponse ToResponse(global::Erp.Hrm.Domain.Generated.GoalUpdate row) => new()
     {
         Id = row.Id,
@@ -106,74 +75,10 @@ internal static class GoalUpdateEndpoints
         ProgressPct = row.ProgressPct,
         Actual = row.Actual?.RootElement.Clone(),
         Comment = row.Comment,
+        FileIds = row.FileIds,
         CreatedAt = row.CreatedAt,
         CreatedBy = row.CreatedBy,
     };
-
-    /// <summary>Missing required values. A field the caller may not edit is not required on update: its stored value stays.</summary>
-    private static global::System.Collections.Generic.List<string> Validate(GoalUpdateWriteRequest request, bool update, global::Erp.BuildingBlocks.Application.Security.FieldAccessMap access)
-    {
-        var errors = new global::System.Collections.Generic.List<string>();
-        if (!update && request.CompanyId is null)
-        {
-            errors.Add("companyId");
-        }
-        if (request.GoalId is null && (!update || access.CanEdit("goal_id")))
-        {
-            errors.Add("goalId");
-        }
-        return errors;
-    }
-
-    /// <summary>Copies the request onto the row. Returns the fields the caller tried to change without the right to edit them (FR-KRN-IAM-13).</summary>
-    private static global::System.Collections.Generic.List<string> Apply(GoalUpdateWriteRequest request, global::Erp.Hrm.Domain.Generated.GoalUpdate row, bool update, global::Erp.BuildingBlocks.Application.Security.FieldAccessMap access)
-    {
-        var denied = new global::System.Collections.Generic.List<string>();
-        if (!update)
-        {
-            if (access.CanEdit("company_id"))
-            {
-                row.CompanyId = request.CompanyId!.Value;
-            }
-            else if (request.CompanyId is not null)
-            {
-                denied.Add("companyId");
-            }
-        }
-        if (access.CanEdit("goal_id"))
-        {
-            row.GoalId = request.GoalId!.Value;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.GoalId, row.GoalId, update))
-        {
-            denied.Add("goalId");
-        }
-        if (access.CanEdit("progress_pct"))
-        {
-            row.ProgressPct = request.ProgressPct;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.ProgressPct, row.ProgressPct, update))
-        {
-            denied.Add("progressPct");
-        }
-        if (access.CanEdit("actual"))
-        {
-            row.Actual = GeneratedEndpointSupport.ToDocument(request.Actual);
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.Actual, row.Actual, update))
-        {
-            denied.Add("actual");
-        }
-        if (access.CanEdit("comment"))
-        {
-            row.Comment = request.Comment;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.Comment, row.Comment, update))
-        {
-            denied.Add("comment");
-        }
-        return denied;
-    }
 
     /// <summary>Reads pages of hrm.goal_updates for an export through the list's own rules (S1.16b).</summary>
     internal sealed class ExportReader(global::System.IServiceProvider services) : global::Erp.Kernel.Contracts.Itg.IExportRowReader

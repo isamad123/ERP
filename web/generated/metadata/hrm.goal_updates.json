@@ -11,10 +11,6 @@
     {
       "action": "read",
       "permission": "hrm.goal_updates.read"
-    },
-    {
-      "action": "create",
-      "permission": "hrm.goal_updates.create"
     }
   ],
   "companyScoped": true,
@@ -97,6 +93,16 @@
       "system": false,
       "filter": false,
       "labelKey": "fields.hrm.goal_updates.comment"
+    },
+    {
+      "column": "file_ids",
+      "field": "fileIds",
+      "kind": "UuidArray",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.goal_updates.file_ids"
     },
     {
       "column": "created_at",
