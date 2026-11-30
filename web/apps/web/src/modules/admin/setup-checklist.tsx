@@ -27,6 +27,8 @@ function ModuleCard({ module, companyId }: { module: ModuleReadiness; companyId:
   const errorText = useSetupError();
   const [dialog, setDialog] = useState(false);
   const name = t(module.nameKey as MessageKey);
+  // R-339: a go-live action code is shown in plain words (a code this screen does not know is shown as it is).
+  const actionText = (action: string) => (action === 'payroll_finalization' ? t('setup.goLiveAction.payroll_finalization') : action);
   const open = module.requiredTotal - module.requiredDone;
   const canGoLive = writable && can('cfg.setup_tasks.go_live') && !module.isLive;
   const canTick = writable && can('cfg.setup_tasks.update');
@@ -48,7 +50,7 @@ function ModuleCard({ module, companyId }: { module: ModuleReadiness; companyId:
       <progress className="erp-setup-progress" max={Math.max(module.requiredTotal, 1)} value={module.requiredDone} aria-label={t('setup.checklist.progress.aria', { name })} />
       {module.optionalTotal > 0 && <p className="erp-small erp-muted">{t('setup.checklist.optionalProgress', { done: formatInteger(module.optionalDone, numbers), total: formatInteger(module.optionalTotal, numbers) })}</p>}
       {module.isLive && module.liveNote && <Banner tone="warning">{t('setup.checklist.liveOverride', { reason: module.liveNote })}</Banner>}
-      {module.goLiveActions.length > 0 && <p className="erp-small erp-muted">{t('setup.checklist.actions', { actions: module.goLiveActions.join(', ') })}</p>}
+      {module.goLiveActions.length > 0 && <p className="erp-small erp-muted">{t('setup.checklist.actions', { actions: module.goLiveActions.map(actionText).join(', ') })}</p>}
       <ScrollRegion className="erp-table-scroll" label={name}>
         <table className="erp-table" aria-label={name}>
           <thead><tr>

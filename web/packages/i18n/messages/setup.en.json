@@ -105,5 +105,6 @@
   "setup.goLive.done": "{name} is now live for this company.",
   "setup.error.generic": "That did not work. Try again.",
   "setup.error.denied": "You may not do that.",
-  "setup.error.network": "The server could not be reached. Try again."
+  "setup.error.network": "The server could not be reached. Try again.",
+  "setup.goLiveAction.payroll_finalization": "Locking payroll runs"
 }
