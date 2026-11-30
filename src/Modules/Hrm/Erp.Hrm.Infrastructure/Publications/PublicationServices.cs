@@ -21,11 +21,14 @@ public static class PublicationServices
         return services;
     }
 
-    /// <summary>The daily audience and reminder job (the worker host).</summary>
+    /// <summary>The daily audience and reminder job and the report's export reader (the worker host).</summary>
     public static IServiceCollection AddHrmPublicationsWorker(this IServiceCollection services)
     {
         ArgumentNullException.ThrowIfNull(services);
         services.AddSingleton<IJobHandler, PublicationDailyJob>();
+        services.AddScoped<PublicationUploading>();
+        services.AddScoped<PublicationService>(); // the report's export reader asks as the requester
+        services.AddScoped<IExportRowReader, PublicationExportReader>();
         return services;
     }
 }

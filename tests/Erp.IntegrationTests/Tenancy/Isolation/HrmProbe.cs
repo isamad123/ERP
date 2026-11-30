@@ -53,7 +53,8 @@ public sealed class HrmProbe(IsolationFixture fx, WebApplication app)
         Guid Course, Guid Session, long SessionVersion, Guid Enrolment, Guid LearningRecord, Guid PlannedSession, Guid HeldSession, Guid HeldEnrolment,
         Guid DocRead, Guid DocSubmit, Guid DocVerify, Guid DocReject, Guid DocRemove, string DocType, long DocTypeVersion,
         Guid FormDraftForm, long FormDraftFormVersion, Guid FormDraft, long FormDraftVersion, Guid FormActiveForm, long FormActiveFormVersion, Guid FormActive, Guid FormResponse, long FormResponseVersion,
-        Guid LetterRead, Guid LetterSubmit, Guid LetterIssue, Guid LetterCancel, Guid LetterAck, string LetterType, long LetterTypeVersion, Guid LetterEvent);
+        Guid LetterRead, Guid LetterSubmit, Guid LetterIssue, Guid LetterCancel, Guid LetterAck, string LetterType, long LetterTypeVersion, Guid LetterEvent,
+        Guid PubRead, Guid PubWithdraw, Guid PubNewVersion, Guid PubAck, Guid PubUpdate, Guid PubPublish);
 
     /// <summary>Where the probe hires (slice S1.20b): an org unit of a company and that company's branch.</summary>
     private sealed record Hire(Guid Company, Guid OrgUnit, Guid Branch);
@@ -66,7 +67,7 @@ public sealed class HrmProbe(IsolationFixture fx, WebApplication app)
         var tokenB = fx.Tenancy.Token(fx.CodeB);
         var a = await MaterialAsync(fx.HostA, tokenA, ct);
         await MaterialAsync(fx.HostB, tokenB, ct); // B's own records, so B's calls have real rows of their own to hit
-        var markers = new[] { a.Person, a.Into, a.Identifier, a.Contact, a.Address, a.Relation, a.Qualification, a.Case, a.Employment, a.Unlinked, a.Former, a.Contract, a.To.Company, a.BankAccount, a.Registration, a.Position, a.Policy, a.DraftPolicy, a.Draft, a.PayGroup, a.Period, a.Punching, a.Location, a.Shift, a.Roster, a.PushDevice, a.PullDevice, a.Map, a.RemovalMap, a.Unmapped, a.LeaveType, a.LeaveEntry, a.LeaveDraft, a.LeaveApproved, a.YearEndRun, a.ToLeaveType, a.Mover, a.Component, a.Structure, a.Overtime, a.Penalty, a.LockedPeriod, a.LockRun, a.Adjustment, a.LockedEmployment, a.OneTime, a.PayRun, a.PayInput, a.LoanType, a.LoanEmployment, a.LoanApproved, a.LoanActive, a.Category, a.Claim, a.WaitingClaim, a.WaitingLine, a.Course, a.Session, a.Enrolment, a.LearningRecord, a.PlannedSession, a.HeldSession, a.HeldEnrolment }.Select(g => g.ToString()).ToList(); // person numbers repeat across customers, so ids only
+        var markers = new[] { a.Person, a.Into, a.Identifier, a.Contact, a.Address, a.Relation, a.Qualification, a.Case, a.Employment, a.Unlinked, a.Former, a.Contract, a.To.Company, a.BankAccount, a.Registration, a.Position, a.Policy, a.DraftPolicy, a.Draft, a.PayGroup, a.Period, a.Punching, a.Location, a.Shift, a.Roster, a.PushDevice, a.PullDevice, a.Map, a.RemovalMap, a.Unmapped, a.LeaveType, a.LeaveEntry, a.LeaveDraft, a.LeaveApproved, a.YearEndRun, a.ToLeaveType, a.Mover, a.Component, a.Structure, a.Overtime, a.Penalty, a.LockedPeriod, a.LockRun, a.Adjustment, a.LockedEmployment, a.OneTime, a.PayRun, a.PayInput, a.LoanType, a.LoanEmployment, a.LoanApproved, a.LoanActive, a.Category, a.Claim, a.WaitingClaim, a.WaitingLine, a.Course, a.Session, a.Enrolment, a.LearningRecord, a.PlannedSession, a.HeldSession, a.HeldEnrolment, a.PubRead, a.PubWithdraw, a.PubNewVersion, a.PubAck, a.PubUpdate, a.PubPublish }.Select(g => g.ToString()).ToList(); // person numbers repeat across customers, so ids only
         var method = new HttpMethod(endpoint.Method);
         var (path, body) = Target(endpoint, a);
         if (endpoint.Pattern == "/api/hrm/pay-runs/{id:guid}/cancel-calculation")
@@ -502,6 +503,17 @@ public sealed class HrmProbe(IsolationFixture fx, WebApplication app)
             "POST /api/hrm/letters/{id:guid}/issue" => ($"/api/hrm/letters/{m.LetterIssue}/issue", Json(new { rowVersion = 1 })),
             "POST /api/hrm/letters/{id:guid}/cancel" => ($"/api/hrm/letters/{m.LetterCancel}/cancel", Json(new { reason = "Probe", reissue = false, rowVersion = 1 })),
             "POST /api/hrm/letters/{id:guid}/acknowledge" => ($"/api/hrm/letters/{m.LetterAck}/acknowledge", Json(new { rowVersion = 1 })),
+            // S1.24c: policy publications (list, mine, detail, report, make, change, new version, publish, withdraw, acknowledge).
+            "GET /api/hrm/policy-publications" => ($"/api/hrm/policy-publications?companyId={m.Org.Company}", null),
+            "GET /api/hrm/policy-publications/mine" => ("/api/hrm/policy-publications/mine", null),
+            "GET /api/hrm/policy-publications/{id:guid}" => ($"/api/hrm/policy-publications/{m.PubRead}", null),
+            "GET /api/hrm/policy-publications/{id:guid}/report" => ($"/api/hrm/policy-publications/{m.PubRead}/report", null),
+            "POST /api/hrm/policy-publications" => ("/api/hrm/policy-publications", Json(new { companyId = m.Org.Company, policyCode = "probe-new-" + Guid.NewGuid().ToString("N")[..10], title = new { en = "Probe" } })),
+            "PUT /api/hrm/policy-publications/{id:guid}" => ($"/api/hrm/policy-publications/{m.PubUpdate}", Json(new { title = new { en = "Probe changed" }, rowVersion = 1 })),
+            "POST /api/hrm/policy-publications/{id:guid}/new-version" => ($"/api/hrm/policy-publications/{m.PubNewVersion}/new-version", null),
+            "POST /api/hrm/policy-publications/{id:guid}/publish" => ($"/api/hrm/policy-publications/{m.PubPublish}/publish", Json(new { rowVersion = 1 })),
+            "POST /api/hrm/policy-publications/{id:guid}/withdraw" => ($"/api/hrm/policy-publications/{m.PubWithdraw}/withdraw", Json(new { reason = "Probe", rowVersion = 1 })),
+            "POST /api/hrm/policy-publications/{id:guid}/acknowledge" => ($"/api/hrm/policy-publications/{m.PubAck}/acknowledge", null),
             "GET /api/hrm/letter-types" => ("/api/hrm/letter-types", null),
             "POST /api/hrm/letter-types" => ("/api/hrm/letter-types", Json(new { code = "probe" + Guid.NewGuid().ToString("N")[..10], label = new { en = "Probe type" } })),
             "PUT /api/hrm/letter-types/{code}" => ($"/api/hrm/letter-types/{m.LetterType}", Json(new { needsApproval = false, rowVersion = m.LetterTypeVersion })),
@@ -1242,6 +1254,45 @@ public sealed class HrmProbe(IsolationFixture fx, WebApplication app)
             }
         }
 
+        // S1.24c: six policy publications written directly (the file is stored by the service in real life): four published (read, withdraw, new version, acknowledge) and two drafts (change, publish).
+        var pubs = Enumerable.Range(0, 6).Select(_ => Guid.CreateVersion7()).ToArray();
+        await using (var c = await fx.OpenAdminAsync(code, ct))
+        {
+            async Task Exec(string sql, params object[] values)
+            {
+                await using var command = new NpgsqlCommand(sql, c);
+                foreach (var value in values)
+                {
+                    command.Parameters.Add(new NpgsqlParameter { Value = value });
+                }
+
+                await command.ExecuteNonQueryAsync(ct);
+            }
+
+            var by = BaselineSeed.SystemUserId;
+            for (var i = 0; i < pubs.Length; i++)
+            {
+                await Exec("""
+                    insert into doc.files (id, company_id, owner_type, owner_id, file_name, content_type, size_bytes, checksum, storage_key, version_no, is_sensitive, status, created_at, created_by, updated_at, updated_by, row_version)
+                    values ($1, $2, 'hrm.policy_publications', $1, 'probe.pdf', 'application/pdf', 100, 'probe', 'probe/' || $1::text, 1, false, 'clean', now(), $3, now(), $3, 1)
+                    """, pubs[i], org.Company, by);
+                await Exec("""
+                    insert into hrm.policy_publications (id, company_id, policy_code, title_i18n, version, file_id, audience_rule, requires_ack, status, created_at, created_by, updated_at, updated_by, row_version)
+                    values ($1, $2, 'probe-' || right($1::text, 12), '{"en":"Probe policy"}'::jsonb, 1, $1, '{"conditions":[]}'::jsonb, true, 'draft', now(), $3, now(), $3, 1)
+                    """, pubs[i], org.Company, by);
+                if (i < 4)
+                {
+                    await Exec("update hrm.policy_publications set status = 'published', published_at = now() where id = $1", pubs[i]);
+                }
+            }
+
+            // The caller of the positive control (the system user, linked to the first employment) is in the audience of the publication it accepts.
+            await Exec("""
+                insert into hrm.policy_audience (id, company_id, publication_id, employment_id, added_on, reminders_sent, created_at, created_by, updated_at, updated_by, row_version)
+                values ($1, $2, $3, $4, current_date, 0, now(), $5, now(), $5, 1)
+                """, Guid.CreateVersion7(), org.Company, pubs[3], punching.GetProperty("id").GetGuid(), by);
+        }
+
         // A letter type that proposes a letter for the first employment's first event, so the "from an event" endpoint has a positive control.
         Guid letterEvent;
         await using (var c = await fx.OpenAdminAsync(code, ct))
@@ -1300,7 +1351,8 @@ public sealed class HrmProbe(IsolationFixture fx, WebApplication app)
             docs[0], docs[1], docs[2], docs[3], docs[4], docTypeCode, docType.GetProperty("rowVersion").GetInt64(),
             draftFormId, draftForm.GetProperty("rowVersion").GetInt64(), draftVersion.GetProperty("id").GetGuid(), draftVersionRow, activeFormId, activeForm.GetProperty("rowVersion").GetInt64(), activeVersionId,
             formResponse.GetProperty("id").GetGuid(), formResponse.GetProperty("rowVersion").GetInt64(),
-            letters[0], letters[1], letters[2], letters[3], letters[4], letterTypeCode, letterType.GetProperty("rowVersion").GetInt64(), letterEvent);
+            letters[0], letters[1], letters[2], letters[3], letters[4], letterTypeCode, letterType.GetProperty("rowVersion").GetInt64(), letterEvent,
+            pubs[0], pubs[1], pubs[2], pubs[3], pubs[4], pubs[5]);
     }
 
     private static object ClaimLine(Material m) =>
@@ -1382,7 +1434,22 @@ public sealed class HrmProbe(IsolationFixture fx, WebApplication app)
         var separator = pathAndQuery.Contains('?', StringComparison.Ordinal) ? "&" : "?";
         var target = hints ? pathAndQuery + separator + "tenant=" + fx.CodeA + "&tenantCode=" + fx.CodeA : pathAndQuery;
         using var request = new HttpRequestMessage(method, target);
-        if (body is not null)
+        if (body is not null && method == HttpMethod.Post && pathAndQuery == "/api/hrm/policy-publications")
+        {
+            // S1.24c: a draft is made with its PDF, so the probe sends the form the screen sends.
+            var write = JsonDocument.Parse(body).RootElement;
+            var form = new MultipartFormDataContent
+            {
+                { new StringContent(write.GetProperty("companyId").GetString()!), "companyId" },
+                { new StringContent(write.GetProperty("policyCode").GetString()!), "policyCode" },
+                { new StringContent(write.GetProperty("title").GetProperty("en").GetString()!), "titleEn" },
+            };
+            var pdf = new ByteArrayContent(Encoding.ASCII.GetBytes("%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n"));
+            pdf.Headers.ContentType = new MediaTypeHeaderValue("application/pdf");
+            form.Add(pdf, "file", "probe.pdf");
+            request.Content = form;
+        }
+        else if (body is not null)
         {
             request.Content = new StringContent(body, Encoding.UTF8, new MediaTypeHeaderValue("application/json"));
         }

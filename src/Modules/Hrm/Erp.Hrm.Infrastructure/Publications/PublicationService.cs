@@ -135,6 +135,11 @@ internal sealed class PublicationService(
             return PeopleResult.Fields(errors);
         }
 
+        if ((await org.FindAsync(OrgRecordKind.Company, [company], cancellationToken).ConfigureAwait(false)).Count == 0)
+        {
+            return PeopleResult.NotFound; // a company of this customer only
+        }
+
         var now = clock.UtcNow;
         var row = new PolicyPublication
         {
@@ -181,15 +186,16 @@ internal sealed class PublicationService(
             return PeopleResult.Forbidden();
         }
 
-        if (write.RowVersion is not { } expected)
-        {
-            return PeopleResult.Invalid(PersonService.RowVersionRequired);
-        }
-
         var row = await HrRowAsync(id, "update", true, cancellationToken).ConfigureAwait(false);
         if (row is null)
         {
             return PeopleResult.NotFound;
+        }
+
+        if (write.RowVersion is not { } expected)
+        {
+            db.ChangeTracker.Clear();
+            return PeopleResult.Invalid(PersonService.RowVersionRequired);
         }
 
         if (row.RowVersion != expected)

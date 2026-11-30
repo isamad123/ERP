@@ -67,6 +67,19 @@ public static class PublicationEndpoints
     /// <summary>Reads the multipart form: <c>file</c>, <c>companyId</c>, <c>policyCode</c>, <c>titleEn</c>, <c>titleUr</c>, <c>audienceRule</c> (JSON), <c>requiresAck</c>, <c>rowVersion</c>.</summary>
     private static async Task<Read> ReadAsync(HttpRequest request, CancellationToken ct)
     {
+        if (request.HasJsonContentType())
+        {
+            // A change without a new file (and the probes of the isolation suite) may be sent as JSON.
+            try
+            {
+                return new Read(await request.ReadFromJsonAsync<PublicationWrite>(ct).ConfigureAwait(false) ?? new PublicationWrite(null, null, null, null, null, null), null, null);
+            }
+            catch (JsonException)
+            {
+                return new Read(null, null, Results.Problem(statusCode: 400, title: PublicationErrors.RuleInvalid));
+            }
+        }
+
         if (!request.HasFormContentType)
         {
             return new Read(null, null, Results.Problem(statusCode: 400, title: PublicationErrors.FileRequired));
