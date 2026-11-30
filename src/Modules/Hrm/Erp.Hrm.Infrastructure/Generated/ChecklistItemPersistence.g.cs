@@ -25,6 +25,13 @@ internal sealed class ChecklistItemConfiguration : IEntityTypeConfiguration<glob
         builder.Property(e => e.CompletedBy).HasColumnName("completed_by").HasColumnType("uuid");
         builder.Property(e => e.CompletedAt).HasColumnName("completed_at").HasColumnType("timestamptz");
         builder.Property(e => e.Notes).HasColumnName("notes").HasColumnType("text");
+        builder.Property(e => e.Seq).HasColumnName("seq").HasColumnType("integer");
+        builder.Property(e => e.TitleI18n).HasColumnName("title_i18n").HasColumnType("jsonb");
+        builder.Property(e => e.OwnerKind).HasColumnName("owner_kind").HasColumnType("text");
+        builder.Property(e => e.OwnerRoleId).HasColumnName("owner_role_id").HasColumnType("uuid");
+        builder.Property(e => e.ClaimedAt).HasColumnName("claimed_at").HasColumnType("timestamptz");
+        builder.Property(e => e.ReminderStage).HasColumnName("reminder_stage").HasColumnType("text");
+        builder.Property(e => e.RemindedOn).HasColumnName("reminded_on").HasColumnType("date");
         builder.Property(e => e.Status).HasColumnName("status").HasColumnType("text").IsRequired();
         builder.Property(e => e.CreatedAt).HasColumnName("created_at").HasColumnType("timestamptz");
         builder.Property(e => e.CreatedBy).HasColumnName("created_by").HasColumnType("uuid");

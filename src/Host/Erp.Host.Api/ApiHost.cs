@@ -10,6 +10,7 @@ using Erp.Hrm.Api.Attendance;
 using Erp.Hrm.Infrastructure.Attendance;
 using Erp.Hrm.Infrastructure.Documents;
 using Erp.Hrm.Infrastructure.Letters;
+using Erp.Hrm.Infrastructure.Checklists;
 using Erp.Hrm.Api.Forms;
 using Erp.Hrm.Api.Payroll;
 using Erp.Hrm.Api.People;
@@ -139,6 +140,8 @@ public static class ApiHost
         services.AddHrmAttendance().AddHrmAttendanceApi().AddHrmRostering(); // S1.27a attendance capture, S1.28a shifts and rosters
         services.AddHrmDocuments(); // S1.24a employee document vault
         services.AddHrmLetters(); // S1.24b letters
+        services.AddHrmChecklists(); // S1.25a checklist templates, checklists and tasks
+        services.AddScoped<Erp.Kernel.Contracts.Identity.IRoleDirectory, Erp.Kernel.Infrastructure.Identity.RoleDirectory>(); // S1.25a owners by role
         services.AddSingleton<Erp.Kernel.Contracts.Workflow.IWorkflowDocumentTypeSource>(new WorkflowManifestSource(EmploymentServices.WorkflowManifest));
         services.AddSingleton(new NotificationManifestSource(EmploymentServices.NotificationManifest)); // S1.20c reminders
         services.AddScoped<Erp.Kernel.Contracts.Identity.IUserDirectory, Erp.Kernel.Infrastructure.Identity.UserDirectory>();
@@ -320,6 +323,7 @@ public static class ApiHost
         Erp.Hrm.Api.Attendance.AttendanceRequestEndpoints.MapHrmAttendanceRequestEndpoints(api); // S1.30a regularization and duty requests
         Erp.Hrm.Api.Documents.DocumentEndpoints.MapHrmDocumentEndpoints(api); // S1.24a employee document vault
         Erp.Hrm.Api.Letters.LetterEndpoints.MapHrmLetterEndpoints(api); // S1.24b letters
+        Erp.Hrm.Api.Checklists.ChecklistEndpoints.MapHrmChecklistEndpoints(api); // S1.25a checklists
         Erp.Hrm.Api.Expenses.ExpenseEndpoints.MapHrmExpenseEndpoints(api); // S1.42 expense claims
         Erp.Hrm.Api.Learning.LearningEndpoints.MapHrmLearningEndpoints(api); // S1.50a learning
         Erp.Hrm.Api.Attendance.AttendanceConsequenceEndpoints.MapHrmAttendanceConsequenceEndpoints(api); // S1.29b overtime claims and requests, penalty waivers

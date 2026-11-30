@@ -123,81 +123,15 @@
       "sensitive": false
     },
     {
-      "code": "hrm.checklist_items.read",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.checklist_items.read",
-      "sensitive": false
-    },
-    {
-      "code": "hrm.checklist_items.create",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.checklist_items.create",
-      "sensitive": false
-    },
-    {
-      "code": "hrm.checklist_items.update",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.checklist_items.update",
-      "sensitive": false
-    },
-    {
-      "code": "hrm.checklist_template_items.read",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.checklist_template_items.read",
-      "sensitive": false
-    },
-    {
-      "code": "hrm.checklist_template_items.create",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.checklist_template_items.create",
-      "sensitive": false
-    },
-    {
-      "code": "hrm.checklist_template_items.update",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.checklist_template_items.update",
-      "sensitive": false
-    },
-    {
       "code": "hrm.checklist_templates.read",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.checklist_templates.read",
       "sensitive": false
     },
     {
-      "code": "hrm.checklist_templates.create",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.checklist_templates.create",
-      "sensitive": false
-    },
-    {
-      "code": "hrm.checklist_templates.update",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.checklist_templates.update",
-      "sensitive": false
-    },
-    {
-      "code": "hrm.checklist_templates.delete",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.checklist_templates.delete",
-      "sensitive": false
-    },
-    {
       "code": "hrm.checklists.read",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.checklists.read",
-      "sensitive": false
-    },
-    {
-      "code": "hrm.checklists.create",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.checklists.create",
-      "sensitive": false
-    },
-    {
-      "code": "hrm.checklists.update",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.checklists.update",
       "sensitive": false
     },
     {

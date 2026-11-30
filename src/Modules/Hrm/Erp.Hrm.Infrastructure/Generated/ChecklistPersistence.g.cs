@@ -22,6 +22,8 @@ internal sealed class ChecklistConfiguration : IEntityTypeConfiguration<global::
         builder.Property(e => e.TemplateId).HasColumnName("template_id").HasColumnType("uuid");
         builder.Property(e => e.Kind).HasColumnName("kind").HasColumnType("text").IsRequired();
         builder.Property(e => e.SeparationId).HasColumnName("separation_id").HasColumnType("uuid");
+        builder.Property(e => e.AnchorDate).HasColumnName("anchor_date").HasColumnType("date");
+        builder.Property(e => e.CompletedAt).HasColumnName("completed_at").HasColumnType("timestamptz");
         builder.Property(e => e.Status).HasColumnName("status").HasColumnType("text").IsRequired();
         builder.Property(e => e.CreatedAt).HasColumnName("created_at").HasColumnType("timestamptz");
         builder.Property(e => e.CreatedBy).HasColumnName("created_by").HasColumnType("uuid");
@@ -69,4 +71,16 @@ internal sealed class ChecklistRepository(
 
     public async global::System.Threading.Tasks.Task<global::System.Collections.Generic.IReadOnlyList<global::Erp.Hrm.Domain.Generated.Checklist>> ListByCompanyAsync(global::System.Guid companyId, global::Erp.BuildingBlocks.Application.Data.PageRequest page, global::System.Threading.CancellationToken cancellationToken) =>
         await PageAsync((await QueryAsync(cancellationToken).ConfigureAwait(false)).Where(e => e.CompanyId == companyId), page, cancellationToken).ConfigureAwait(false);
+
+    public async global::System.Threading.Tasks.Task<global::System.Collections.Generic.IReadOnlyList<global::Erp.Hrm.Domain.Generated.Checklist>> FindByEmploymentIdAsync(global::System.Guid employmentId, global::System.Threading.CancellationToken cancellationToken)
+    {
+        var query = await QueryAsync(cancellationToken).ConfigureAwait(false);
+        return await query.Where(e => e.EmploymentId == employmentId).OrderBy(e => e.Id).Take(global::Erp.BuildingBlocks.Application.Data.PageRequest.MaxLimit).ToListAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    public async global::System.Threading.Tasks.Task<global::System.Collections.Generic.IReadOnlyList<global::Erp.Hrm.Domain.Generated.Checklist>> FindBySeparationIdAsync(global::System.Guid? separationId, global::System.Threading.CancellationToken cancellationToken)
+    {
+        var query = await QueryAsync(cancellationToken).ConfigureAwait(false);
+        return await query.Where(e => e.SeparationId == separationId).OrderBy(e => e.Id).Take(global::Erp.BuildingBlocks.Application.Data.PageRequest.MaxLimit).ToListAsync(cancellationToken).ConfigureAwait(false);
+    }
 }

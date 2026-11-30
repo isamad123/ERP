@@ -45,6 +45,12 @@
     "appliesRule": {
       "readOnly": true
     },
+    "seq": {
+      "type": "integer",
+      "minimum": -2147483648,
+      "maximum": 2147483647,
+      "nullable": true
+    },
     "isActive": {
       "type": "boolean"
     }
