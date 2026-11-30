@@ -205,8 +205,8 @@ public sealed class PayEngineUnitTests
         var workingMissing = Enumerable.Range(1, 15).Select(d => new DateOnly(2027, 1, d)).Count(d => !weekends.Contains(d));
         Assert.Equal(Math.Round(50_000m * 16m / 31m, 2, MidpointRounding.AwayFromZero), Pay("calendar_days"));
         Assert.Equal(Math.Round(50_000m * (workingInPeriod - workingMissing) / workingInPeriod, 2, MidpointRounding.AwayFromZero), Pay("working_days"));
-        // The 30-day rule pays the days employed (R-175 ruling): 16 days at 50,000 / 30. A custom divisor deducts one divisor-day per missing working day
-        // (S1.35a's form, kept by the product owner's ruling of 2026-11-30 on review S1.35b finding 2).
+        // The 30-day rule pays the days employed (R-175): 16 days at 50,000 / 30. A custom divisor at or above the period's count deducts one divisor-day per
+        // missing working day (S1.35a's form, kept by the recommendation on review S1.35b finding 2, option B, pre-approved under CR-083).
         Assert.Equal(Math.Round(50_000m * 16m / 30m, 2, MidpointRounding.AwayFromZero), Pay("fixed_30"));
         Assert.Equal(Math.Round(50_000m * (26m - workingMissing) / 26m, 2, MidpointRounding.AwayFromZero), Pay("custom", 26, "working_days"));
         Assert.Equal(50_000m, Pay("none"));
@@ -247,7 +247,8 @@ public sealed class PayEngineUnitTests
     }
 
     /// <summary>
-    /// Review S1.35b finding 2, product owner's ruling of 2026-11-30 (option B): a custom divisor deducts one divisor-day (amount / divisor) for each missing
+    /// Review S1.35b finding 2, option B (recommendation pre-approved under CR-083; a payroll practitioner confirms it, R-175): a custom divisor at or above the
+    /// period's count of days deducts one divisor-day (amount / divisor) for each missing
     /// counted day, the same as a day of unpaid leave, and a whole period pays in full. 50,000 a month, divisor 26 over working days. January 2027 with a five-day
     /// week has 21 working days; Friday 1 January is the working day a joiner on Monday 4 January misses. A six-day week (Sundays off) with four holidays on
     /// 5 to 8 January has 31 - 5 - 4 = 22 working days; a joiner on Saturday 2 January misses Friday 1 January.
@@ -287,7 +288,47 @@ public sealed class PayEngineUnitTests
     }
 
     /// <summary>
-    /// Review S1.35b finding 4, product owner's ruling of 2026-11-30: under the 30-day rule, when no employed day is paid the amount is 0; otherwise the ruled
+    /// Review 2 of S1.35b, finding 2 (coordinator's recommendation, option a, pre-approved under CR-083; a payroll practitioner confirms it, R-175): a custom
+    /// divisor below the period's count of days pays the days employed, amount / divisor x min(divisor, days employed), a whole period in full, each unpaid day
+    /// costing amount / divisor, floored at 0, so a short employment is never paid 0 for days worked. 50,000 a month, divisor 26, March 2027 (Monday 1 March;
+    /// 31 calendar days; Sundays 7, 14, 21 and 28 off in a six-day week, so 27 working days). Under S1.35b.2's deduction form the first three cases paid 0,
+    /// 9,615.38 and 0, the six-day joiners 0 and 5,769.23.
+    /// </summary>
+    [Theory]
+    [InlineData(null, 1, 5, 0, "9615.38")]               // calendar days (the default count): leaver with last day 5 March, 5 days x 50,000 / 26
+    [InlineData(null, 1, 10, 0, "19230.77")]             // leaver on 10 March: 10 days
+    [InlineData(null, 27, 31, 0, "9615.38")]             // joiner on 27 March: 5 days
+    [InlineData(null, 1, 26, 0, "50000.00")]             // leaver on 26 March: 26 days employed, capped at the divisor (for the practitioner, R-175)
+    [InlineData(null, 1, 31, 0, "50000.00")]             // the whole month
+    [InlineData(null, 1, 31, 2, "46153.85")]             // the whole month with two days of unpaid leave: 50,000 x 24 / 26
+    [InlineData("working_days", 31, 31, 0, "1923.08")]   // six-day week: joiner on Wednesday 31 March, one working day
+    [InlineData("working_days", 27, 31, 0, "7692.31")]   // joiner on Saturday 27 March: 27, 29, 30 and 31, four working days
+    [InlineData("working_days", 1, 31, 0, "50000.00")]   // the whole month of 27 working days
+    public void FR_HRM_PAY_05_review_2_S135b_2_a_custom_divisor_below_the_periods_count_pays_the_days_employed(string? count, int from, int to, int unpaidDays, string expected)
+    {
+        var start = new DateOnly(2027, 3, 1);
+        var end = new DateOnly(2027, 3, 31);
+        var b = new Snap(start, end).Employed(new DateOnly(2027, 3, from), new DateOnly(2027, 3, to));
+        b.Compensation(new DateOnly(2027, 3, from), null);
+        b.Component("BASIC", "earning", 1, "fixed", amount: 50_000m, rule: "custom", divisor: 26, count: count);
+        if (count == "working_days")
+        {
+            b.NonWorking(Enumerable.Range(1, 31).Select(d => new DateOnly(2027, 3, d)).Where(d => d.DayOfWeek == DayOfWeek.Sunday));
+        }
+
+        for (var d = 0; d < unpaidDays; d++)
+        {
+            b.Unpaid(new DateOnly(2027, 3, 10 + d), 1m);
+        }
+
+        var calc = PayEngine.Calculate(b.Build(), []);
+        Assert.True(calc.Complete, string.Join(",", calc.Problems.Select(p => p.Key)));
+        Assert.Equal(decimal.Parse(expected, System.Globalization.CultureInfo.InvariantCulture), Line(calc, "BASIC"));
+        Assert.Contains(calc.Trace, t => t.Step == "pro_rata" && t.Text.Contains("/ (26 x ", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// Review S1.35b finding 4 (recommendation pre-approved under CR-083; a payroll practitioner confirms it, R-175): under the 30-day rule, when no employed day is paid the amount is 0; otherwise the ruled
     /// formula, floored at 0 (amount / 30 x (30 - unpaid days) for a whole month). All of February unpaid pays 0 (not 2,000); 30 unpaid days in a 31-day month
     /// pay 0; the one-worked-day edge of February (27 unpaid: 3 days, 3,000) stays for the payroll practitioner (R-175).
     /// </summary>
@@ -324,7 +365,10 @@ public sealed class PayEngineUnitTests
         var b = new Snap().Employed(new DateOnly(2027, 1, 31), End);
         b.Compensation(new DateOnly(2027, 1, 31), null);
         b.Component("BASIC", "earning", 1, "fixed", amount: 31_000m, rule: "calendar_days");
-        Assert.Equal(1_000m, Line(PayEngine.Calculate(b.Build(), []), "BASIC"));
+        var calendar = PayEngine.Calculate(b.Build(), []);
+        Assert.Equal(1_000m, Line(calendar, "BASIC"));
+        // Review 2 of S1.35b, finding 9: the trace of the calendar and working-day rules shows the period's own count once.
+        Assert.Contains(calendar.Trace, t => t.Step == "pro_rata" && t.Text.Contains("31000 x (31 - 30) / 31 = 1000", StringComparison.Ordinal));
 
         // A mid-month revision under the 30-day rule over a whole month: each part by its days of the month, the total still exact for one amount.
         var r = new Snap();

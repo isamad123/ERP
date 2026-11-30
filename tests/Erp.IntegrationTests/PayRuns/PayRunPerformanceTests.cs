@@ -11,8 +11,8 @@ namespace Erp.IntegrationTests.PayRuns;
 /// percentages, two formulas, two fixed deductions and a one-time component), copied by SQL to <see cref="Employees"/> employees (1,000 in the normal
 /// suite; <c>ERP_PAY_PERF_EMPLOYEES=10000</c>, and <c>ERP_PAY_PERF_LANES</c> for another number of lanes, for the measured runs of the evidence, <c>docs/performance/S1.35b-payroll-calculation.md</c>). The real
 /// job calculates them in its default lanes and chunks through the real worker. The budget is the 10,000-employee target scaled linearly (90 seconds for
-/// 1,000), checked on the run's own projection, and the scaling is compared with baselines in the same run (first calculations of one employee and of a
-/// fifth of the employees in two other pay groups, review S1.35b finding 5): each further employee of the full run may cost at most twice what it costs in
+/// 1,000), checked on the run's own projection, and the scaling is compared with baselines in the same run (first calculations of one employee, twice, and of a
+/// fifth of the employees in three other pay groups, review S1.35b finding 5 and review 2 finding 4): each further employee of the full run may cost at most twice what it costs in
 /// the fifth, the one-employee run's fixed cost taken off both, so a calculation that grows faster than the number of employees fails whatever the machine's speed. Memory: the managed heap after the run stays bounded (the calculation keeps one chunk at a time).
 /// </summary>
 [Collection(TenancyGroup.Name)]
@@ -61,14 +61,17 @@ public sealed class PayRunPerformanceTests(TenancyFixture fx) : IAsyncLifetime
         var small = Math.Max(2, Employees / 5);
         var (groupB, periodB) = await GroupAsync(rig);
         var (groupC, periodC) = await GroupAsync(rig);
+        var (groupD, periodD) = await GroupAsync(rig);
         var load = Stopwatch.StartNew();
         await CloneAsync(template, Employees - 1, null);
         await CloneAsync(template, small, groupB);
         await CloneAsync(template, 1, groupC);
+        await CloneAsync(template, 1, groupD);
         load.Stop();
         var run = await rig.RunAsync();
         var runB = await RunOfAsync(rig, groupB, periodB);
         var runC = await RunOfAsync(rig, groupC, periodC);
+        var runD = await RunOfAsync(rig, groupD, periodD);
 
         async Task<TimeSpan> CalculateAsync(Guid id)
         {
@@ -80,7 +83,10 @@ public sealed class PayRunPerformanceTests(TenancyFixture fx) : IAsyncLifetime
             return w.Elapsed;
         }
 
-        var fixedCost = await CalculateAsync(runC);
+        // The fixed cost is the smaller of two one-employee calculations: the first is also the process's first run of the engine path (compilation of
+        // the code and the queries), so one slow measurement no longer shrinks the baseline (review 2 of S1.35b, finding 4).
+        var firstFixed = await CalculateAsync(runC);
+        var fixedCost = TimeSpan.FromTicks(Math.Min(firstFixed.Ticks, (await CalculateAsync(runD)).Ticks));
         var baseline = await CalculateAsync(runB);
 
         // The full run: from the request (the lock first) to the last lane's end.
@@ -112,7 +118,7 @@ public sealed class PayRunPerformanceTests(TenancyFixture fx) : IAsyncLifetime
             $"machine: {Environment.ProcessorCount} logical processors, {Environment.OSVersion}, .NET {Environment.Version}",
             $"load (SQL copy) {load.Elapsed.TotalSeconds:0.0} s",
             $"calculation {watch.Elapsed.TotalSeconds:0.0} s = {perEmployee.TotalMilliseconds:0.00} ms per employee; projected for {TargetEmployees}: {projected.TotalMinutes:0.0} min (target {Target.TotalMinutes} min)",
-            $"baselines (first calculations): 1 employee {fixedCost.TotalSeconds:0.0} s; {small} employees {baseline.TotalSeconds:0.0} s; each further employee {baseMarginal.TotalMilliseconds:0.00} ms against {marginal.TotalMilliseconds:0.00} ms in the full run",
+            $"baselines (first calculations): 1 employee {fixedCost.TotalSeconds:0.0} s (the smaller of {firstFixed.TotalSeconds:0.0} s and the second); {small} employees {baseline.TotalSeconds:0.0} s; each further employee {baseMarginal.TotalMilliseconds:0.00} ms against {marginal.TotalMilliseconds:0.00} ms in the full run",
             $"managed heap of the test process before {heapBefore / 1048576.0:0.0} MiB, after {heapAfter / 1048576.0:0.0} MiB; peak working set {Process.GetCurrentProcess().PeakWorkingSet64 / 1048576.0:0} MiB",
             $"stored: snapshots {snapshotBytes / 1024.0 / Employees:0.0} KiB per employee, traces {traceBytes / 1024.0 / Employees:0.0} KiB per employee");
         TestContext.Current.SendDiagnosticMessage(report);

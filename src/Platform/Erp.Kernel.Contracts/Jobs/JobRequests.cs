@@ -23,7 +23,8 @@ public interface IJobRequests
 {
     /// <summary>
     /// Queues one run and returns its id. A module queues only its own job codes; the requester must be the caller and the job's feature licensed. Throws
-    /// <see cref="InvalidOperationException"/> otherwise, or when the job code is not seeded.
+    /// <see cref="InvalidOperationException"/> otherwise, or when the job code is not seeded. The job's <c>runs_in</c> modes are applied by the worker, as for
+    /// a run the job centre queues: a run queued while the customer's mode leaves the job out waits until the mode allows it (review 2 of S1.35b, finding 8).
     /// </summary>
     Task<Guid> QueueAsync(JobRequest request, DbTransaction? transaction, CancellationToken cancellationToken);
 
