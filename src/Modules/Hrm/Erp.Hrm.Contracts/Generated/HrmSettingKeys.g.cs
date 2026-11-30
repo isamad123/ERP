@@ -71,6 +71,15 @@ public static class HrmSettingKeys
     /// <summary>How many batches of a payroll calculation may run at the same time.</summary>
     public const string HrmPayMaxParallelChunks = "hrm.pay.max_parallel_chunks";
 
+    /// <summary>Validation warns when an employee's net pay or any pay component changed by more than this percent against the comparison run; 0 means not set.</summary>
+    public const string HrmPayVarianceThresholdPercent = "hrm.pay.variance_threshold_percent";
+
+    /// <summary>A payroll run whose total net pay changed by more than this percent against the comparison run needs two approvers; 0 means not set.</summary>
+    public const string HrmPayDualApprovalVariancePercent = "hrm.pay.dual_approval_variance_percent";
+
+    /// <summary>Validation warns about an employee whose person has none of these identifier kinds (for example the codes of the person catalogue); empty means not set.</summary>
+    public const string HrmPayTaxIdKinds = "hrm.pay.tax_id_kinds";
+
     /// <summary>The most, in percent of an employee's pay for a period, that loan installments may take; 0 means not set.</summary>
     public const string HrmLoanMaxRecoveryPercent = "hrm.loan.max_recovery_percent";
 

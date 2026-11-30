@@ -586,6 +586,18 @@
       "sensitive": true
     },
     {
+      "code": "hrm.pay.flags.accept",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.pay.flags.accept",
+      "sensitive": true
+    },
+    {
+      "code": "hrm.pay.run.approve",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.pay.run.approve",
+      "sensitive": true
+    },
+    {
       "code": "hrm.pay_inputs.create",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.pay_inputs.create",
