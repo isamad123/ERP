@@ -1276,7 +1276,7 @@ public sealed class HrmProbe(IsolationFixture fx, WebApplication app)
         var letterTypeCode = "probe" + Guid.NewGuid().ToString("N")[..10];
         var letterType = (await PostAsync(host, token, "/api/hrm/letter-types", new { code = letterTypeCode, label = new { en = "Probe own letter type" }, needsApproval = false }, ct))
             .GetProperty("items").EnumerateArray().Single(t => t.GetProperty("code").GetString() == letterTypeCode);
-        // S1.25a: two templates (one to change, one to retire), an employment of the probe's own user with a checklist and its tasks to claim, finish and mark not applicable,
+        // S1.25a: two templates (one to change, one to retire), the probe's own employment with a checklist and its tasks to claim, finish and mark not applicable,
         // a task of another person's checklist for HR to waive and a checklist to cancel (offboarding ones are written directly: a separation makes them in S1.25b).
         string TemplateBody(string name) => Json(new
         {
@@ -1285,11 +1285,7 @@ public sealed class HrmProbe(IsolationFixture fx, WebApplication app)
         });
         var ckTemplate = await PostAsync(host, token, "/api/hrm/checklist-setup/templates", JsonSerializer.Deserialize<object>(TemplateBody("Probe checklist"))!, ct);
         var ckRetire = await PostAsync(host, token, "/api/hrm/checklist-setup/templates", JsonSerializer.Deserialize<object>(TemplateBody("Probe checklist to retire"))!, ct);
-        var ckEmployment = (await PostAsync(host, token, "/api/hrm/employments", new
-        {
-            person = new { firstName = "Checklist" + Guid.NewGuid().ToString("N")[..8], gender = "unspecified" }, companyId = org.Company, employeeType = "permanent", joiningDate = "2024-01-01",
-            assignment = new { orgUnitId = org.OrgUnit, branchId = org.Branch, title = "Probe officer" },
-        }, ct)).GetProperty("employment").GetProperty("id").GetGuid();
+        var ckEmployment = punching.GetProperty("id").GetGuid(); // the employment linked to the probe's own user: its employee-owned tasks are the probe's
         Guid ckChecklist = Guid.CreateVersion7(), ckCancel = Guid.CreateVersion7(), ckOther = Guid.CreateVersion7(), ckClaim = Guid.CreateVersion7(), ckDone = Guid.CreateVersion7(), ckNa = Guid.CreateVersion7(), ckWaive = Guid.CreateVersion7(), ckCancelItem = Guid.CreateVersion7();
         await using (var c = await fx.OpenAdminAsync(code, ct))
         {
@@ -1306,7 +1302,6 @@ public sealed class HrmProbe(IsolationFixture fx, WebApplication app)
 
             var by = BaselineSeed.SystemUserId;
             var templateId = ckTemplate.GetProperty("id").GetGuid();
-            await Exec("update hrm.employments set user_ref = $1 where id = $2", by, ckEmployment);
             foreach (var (id, ckOwner, kind) in new[] { (ckChecklist, ckEmployment, "onboarding"), (ckOther, loanEmployment, "offboarding"), (ckCancel, loanEmployment, "offboarding") })
             {
                 await Exec("""

@@ -36,6 +36,10 @@ const LeaveRulesScreen = lazy(() => import('./hrm/leave-rules'));
 const LeaveLedgerScreen = lazy(() => import('./hrm/leave-ledger'));
 const LeaveYearEndScreen = lazy(() => import('./hrm/leave-year-end'));
 const LeaveReportsScreen = lazy(() => import('./hrm/leave-reports'));
+// S1.25a: the checklist screens (HR's onboarding overview, the templates, and everyone's own tasks), loaded with their routes.
+const OnboardingScreen = lazy(() => import('./hrm/onboarding'));
+const ChecklistTemplatesScreen = lazy(() => import('./hrm/checklist-templates'));
+const MyTasksScreen = lazy(() => import('./hrm/my-tasks'));
 // S1.33a: the approvals inbox shows this card under the fields of a leave request or a leave cancellation (lazy, so the shell does not grow).
 const LeaveApprovalCard = lazy(() => import('./hrm/leave-approval-card'));
 registerApprovalCard('hrm.leave_request', LeaveApprovalCard);
@@ -87,6 +91,10 @@ export const hrmScreens: ScreenDeclaration[] = [
   // S1.22b (FR-HRM-POS-01 to -04, -06; ruling Q1): the People group; each entry needs the permission to read its main table.
   // S1.24a (FR-HRM-DOC-01 to DOC-03; slice S1.24 Build items 2 to 4, ruling Q1, Q5): HR's vault and the employee's own page.
   { id: 'documents', path: '/people/documents/*', labelKey: 'nav.documents', icon: FileSearch, group: 'people', feature: 'hrm.core', permission: 'hrm.employee_documents.verify', component: DocumentsScreen },
+  // S1.25a (FR-HRM-ONB-01, ONB-04; slice S1.25 Build items 1 to 3, ruling Q1): HR's checklists and templates, and "My checklist tasks" for every owner.
+  { id: 'onboarding', path: '/people/onboarding', labelKey: 'nav.onboarding', icon: ListChecks, group: 'people', feature: 'hrm.core', permission: 'hrm.checklists.create', component: OnboardingScreen },
+  { id: 'checklist-templates', path: '/people/checklist-templates', labelKey: 'nav.checklistTemplates', icon: ClipboardEdit, group: 'people', feature: 'hrm.core', permission: 'hrm.checklist_templates.read', component: ChecklistTemplatesScreen },
+  { id: 'my-tasks', path: '/me/tasks', labelKey: 'nav.myTasks', icon: CalendarCheck, group: 'people', feature: 'hrm.core', permission: 'hrm.checklist_items.read', component: MyTasksScreen },
   { id: 'my-documents', path: '/me/documents', labelKey: 'nav.myDocuments', icon: FilePen, group: 'people', feature: 'hrm.core', permission: 'hrm.employee_documents.create', component: MyDocumentsScreen },
   // S1.24b (FR-HRM-DOC-04, DOC-05, DOC-07; slice S1.24 Build items 5 to 8): HR's letters and the employee's page of letters to acknowledge.
   { id: 'letters', path: '/people/letters/*', labelKey: 'nav.letters', icon: Mail, group: 'people', feature: 'hrm.core', permission: 'hrm.employee_letters.create', component: LettersScreen },

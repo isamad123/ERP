@@ -361,7 +361,7 @@ public sealed class ChecklistTests(TenancyFixture fx) : IAsyncLifetime
         var nobody = await _h.UserAsync(Ct);
 
         Assert.Single((await _h.GetAsync(r.User, $"/api/hrm/employments/{r.Employment}/checklists", Ct)).Json.GetProperty("items").EnumerateArray()); // the employee's own
-        Assert.Empty((await _h.GetAsync(other, $"/api/hrm/employments/{r.Employment}/checklists", Ct)).Json.GetProperty("items").EnumerateArray()); // a colleague's: out of scope
+        Assert.Equal(HttpStatusCode.NotFound, (await _h.GetAsync(other, $"/api/hrm/employments/{r.Employment}/checklists", Ct)).Status); // a colleague's: out of scope
         Assert.Single((await _h.GetAsync(r.ManagerUser, $"/api/hrm/employments/{r.Employment}/checklists", Ct)).Json.GetProperty("items").EnumerateArray()); // the manager's report
         Assert.Equal(HttpStatusCode.Forbidden, (await _h.GetAsync(nobody, $"/api/hrm/employments/{r.Employment}/checklists", Ct)).Status);
         Assert.Equal(HttpStatusCode.Forbidden, (await _h.GetAsync(nobody, Tasks, Ct)).Status);

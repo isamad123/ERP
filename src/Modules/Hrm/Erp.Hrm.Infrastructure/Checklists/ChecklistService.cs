@@ -76,6 +76,13 @@ internal sealed class ChecklistService(
             return PeopleResult.Forbidden();
         }
 
+        var employment = await db.Set<Employment>().AsNoTracking().FirstOrDefaultAsync(e => e.Id == employmentId, cancellationToken).ConfigureAwait(false);
+        var probe = employment is null ? null : new Checklist { CompanyId = employment.CompanyId, EmploymentId = employment.Id };
+        if (probe is null || !await scope.AllowsAsync(probe, ChecklistAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
+        {
+            return PeopleResult.NotFound; // an employee outside the caller's scope is not shown to exist
+        }
+
         var q = await scope.ApplyAsync(db.Set<Checklist>().AsNoTracking().Where(c => c.EmploymentId == employmentId), ChecklistAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false);
         var rows = await q.OrderBy(c => c.Kind).ThenByDescending(c => c.CreatedAt).Take(50).ToListAsync(cancellationToken).ConfigureAwait(false);
         return new PeopleResult(PeopleOutcome.Done, Body: new { items = await ViewsAsync(rows, withItems: true, cancellationToken).ConfigureAwait(false) });
