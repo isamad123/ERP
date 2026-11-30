@@ -175,7 +175,8 @@ public sealed class HrmProbe(IsolationFixture fx, WebApplication app)
         var sql = stage switch
         {
             "calculated" or "validated" => "update hrm.pay_runs set status = $2, total_gross = 0, total_net = 0, total_employer = 0, employee_count = 0 where id = $1",
-            // S1.38b: approved with the fingerprint of its (no) results and the company live for payroll; locked; paid and posted (S1.40 and S1.45 report these).
+            // S1.38b: approved with the fingerprint of its (no) results and the company live for payroll; locked; paid and posted (S1.40 and S1.45 report these), with
+            // nothing left waiting in the period (the probe's input cancelled: close refuses a period with pending inputs).
             "approved" => """
                 with live as (
                     insert into cfg.setup_tasks (id, module_id, task_key, company_id, is_required, completed_by, completed_at, status, created_at, created_by, updated_at, updated_by)
@@ -187,6 +188,8 @@ public sealed class HrmProbe(IsolationFixture fx, WebApplication app)
                 """,
             "locked" => "update hrm.pay_runs set status = $2, total_gross = 0, total_net = 0, total_employer = 0, employee_count = 0 where id = $1",
             "paid" => """
+                with settled as (
+                    update hrm.pay_inputs set status = 'cancelled' where status = 'pending' and pay_period_id = (select pay_period_id from hrm.pay_runs where id = $1) returning 1)
                 update hrm.pay_runs set status = $2, total_gross = 0, total_net = 0, total_employer = 0, employee_count = 0,
                     stage_log = stage_log || '[{"stage":"locked"},{"stage":"paid"},{"stage":"posted"}]'::jsonb
                 where id = $1
