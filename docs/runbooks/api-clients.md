@@ -22,7 +22,7 @@ Call anything outside its permissions, anything under `/api/iam`, or sign a pers
 
 ## Operator settings (environment variables or configuration)
 - `Network:TrustedProxies`: the addresses or CIDR ranges of your own load balancers or reverse proxies, as `Network__TrustedProxies__0=10.0.0.5` and so on. Only requests from these have their caller address read from `X-Forwarded-For`. **Without it, behind a load balancer every caller appears with the balancer's address and keys are refused by their allow list.** List only your own balancers: a wide range lets any caller forge its address.
-- `Api:UsageFlushMilliseconds` (default 60000): how often each API host adds its call counts to the database and reads back the other hosts' counts. 0 switches it off (tests only).
+- `Api:UsageFlushMilliseconds` (default 10000): how often each API host adds its call counts to the database and reads back the other hosts' counts. 0 switches it off (tests only).
 - Failed keys are security events (`iam.api_key_refused`, one per kind and address a minute): Audit, security events. Put a per-address limit on failed calls at the reverse proxy as well (R-296).
 
 ## Looking at use
