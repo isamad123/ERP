@@ -71,7 +71,9 @@ let profileUrl = '';
 test('FR-ADM-UXA-05 a hire left in the middle is offered again at the same step after signing in; another person does not see it', async ({ browser }) => {
   hr = await person(browser, { permissions: HR, displayName: 'Hira Hiring' });
   colleague = await person(browser, { permissions: ['hrm.employments.read', 'hrm.employments.create', 'org.companies.read'], displayName: 'Colleen Other' });
-  await server.leaveSeed(hr.username); // a company with a unit and a branch to hire into
+  const prefix = `EM${Math.random().toString(36).slice(2, 5).toUpperCase()}`;
+  await server.orgStructure(prefix); // units and branches of the first company to hire into
+  await server.branches(prefix, 2);
   const page = hr.page;
   await page.goto('/people/employees/new');
   await expect(step(page, 'Person')).toBeVisible();
