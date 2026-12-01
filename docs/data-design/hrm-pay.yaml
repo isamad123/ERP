@@ -442,8 +442,7 @@
   # S1.40a (CR-094 S1.40a detail a): generated writes closed, the payment batch service writes; the amounts are salary data.
   api_actions: [read]
   field_class: {total_amount: salary}
-  audit: false
-  audit_reason: "money record that is never deleted and never changed once paid (database guard, S1.40a): each status move keeps who and when on the row, the failed-to-reissued link names the new line, the bank reply is kept as a file with its checksum and the batch events go to the outbox, so the row is its own record (FR-XM-05)"
+  never_deleted: true
   added_in: {S1.40: [batch_no, batch_kind, validated_at, validation, downloaded_at, downloaded_by, cancelled_at, cancel_reason]}
   reqs: [PAY-23, PAY-24]
   unique: [[pay_run_id, payment_mode, company_bank_account_id, "where status <> 'cancelled' (NULLS NOT DISTINCT)"]]
@@ -479,8 +478,7 @@
   # S1.06 access keys: scope locators and field classes (CR-018), generated writes closed (CR-020, CR-021).
   scope: {company: company_id}
   field_class: {amount: salary}
-  audit: false
-  audit_reason: "money record that is never deleted and never changed once paid (database guard, S1.40a): each status move keeps who and when on the row, the failed-to-reissued link names the new line, the bank reply is kept as a file with its checksum and the batch events go to the outbox, so the row is its own record (FR-XM-05)"
+  never_deleted: true
   added_in: {S1.40: [line_no, payment_reference, payment_mode, status_at, status_by, value_date, split_note]}
   enum_added_in: {S1.40: {status: [issued]}}
   uniques_added_in: {S1.40: [[company_id, payment_reference, "where payment_reference is not null"]]}

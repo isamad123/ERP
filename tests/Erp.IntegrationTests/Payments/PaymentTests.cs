@@ -336,11 +336,19 @@ public sealed class PaymentTests(TenancyFixture fx) : IAsyncLifetime
         Assert.True((await _h.PostAsync(p.Officer, $"/api/hrm/payment-batches/{batch}/validate", null, Ct)).Json.GetProperty("passed").GetBoolean());
         Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(p.Officer, $"/api/hrm/payment-lines/{line}/mark", new { status = "issued", reference = "CHQ-0001" }, Ct)).Status);
         Assert.Equal("CHQ-0001", await _h.ScalarAsync<string>("select cheque_no from hrm.payment_lines where id = $1", Ct, line));
+        var other = await _h.UserAsync(Ct);
+        await _h.AssignAsync(other, await _h.RoleAsync(Ct, ["hrm.payment_batches.read", "hrm.payment_lines.read", "hrm.pay.payment_status.import", "hrm.pay_runs.read"], [("*", "all")], [("*", "class:salary", "editable")]), null, p.Rig.Today.AddDays(-1), null, Ct);
         Assert.Equal(HttpStatusCode.BadRequest, (await _h.PostAsync(p.Officer, $"/api/hrm/payment-lines/{line}/mark", new { status = "failed" }, Ct)).Status);
-        var paid = await _h.PostAsync(p.Officer, $"/api/hrm/payment-lines/{line}/mark", new { status = "paid" }, Ct);
+        var paid = await _h.PostAsync(other, $"/api/hrm/payment-lines/{line}/mark", new { status = "paid" }, Ct);
         Assert.True(paid.Status == HttpStatusCode.OK, paid.Body);
         Assert.True(paid.Json.GetProperty("runPaid").GetBoolean(), paid.Body);
         Assert.Equal("paid", await _h.ScalarAsync<string>("select status from hrm.pay_runs where id = $1", Ct, run));
+        // The change log keeps both moves with who made each (FR-XM-05, the product owner's ruling on the change log): issued by the officer, paid by somebody else.
+        var moves = await _h.ScalarAsync<string>("select coalesce(jsonb_agg(actor_user_id order by occurred_at), '[]')::text from aud.change_log where entity_type = 'hrm.payment_lines' and entity_id = $1 and action in ('update', 'status')", Ct, line);
+        var actors = JsonDocument.Parse(moves).RootElement.EnumerateArray().Select(e => e.GetString()).ToList();
+        Assert.True(actors.Count >= 2, moves);
+        Assert.Contains(p.Officer.ToString(), actors);
+        Assert.Contains(other.ToString(), actors);
         Assert.Equal(HttpStatusCode.Conflict, (await _h.PostAsync(p.Officer, $"/api/hrm/payment-lines/{line}/mark", new { status = "paid" }, Ct)).Status);
         Assert.Equal(HttpStatusCode.Conflict, (await _h.PostAsync(p.Officer, $"/api/hrm/payment-batches/{batch}/cancel", new { reason = "too late" }, Ct)).Status);
 

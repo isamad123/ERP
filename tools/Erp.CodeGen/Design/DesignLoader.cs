@@ -13,7 +13,7 @@ public static partial class DesignLoader
 
     private static readonly string[] KnownKeys =
         ["table", "purpose", "traits", "status", "columns", "unique", "indexes", "eff_key", "key", "checks", "notes", "partition", "reqs",
-         "added_in", "updatable_added_in", "api_read_only", "api_create_only", "scope", "field_class", "field_view", "api_actions", "audit", "audit_reason", "indexes_added_in",
+         "added_in", "updatable_added_in", "api_read_only", "api_create_only", "scope", "field_class", "field_view", "api_actions", "audit", "audit_reason", "never_deleted", "indexes_added_in",
          "numbering", "optional_added_in", "enum_added_in", "checks_added_in", "uniques_added_in", "uniques_replaced_in", "entitlement", "fks_replaced_in"];
 
     /// <summary>Keys of a design file's <c>defaults</c> entry (slice S1.09b): values every table of the file takes unless it overrides them.</summary>
@@ -517,6 +517,14 @@ public static partial class DesignLoader
         }
 
         table.AuditReason = reason;
+        if (map.GetValueOrDefault("never_deleted") is { } never)
+        {
+            table.NeverDeleted = never is true || (never is string text && bool.TryParse(text, out var parsed) && parsed);
+            if (table.NeverDeleted && !table.Audited)
+            {
+                throw new DesignException(table.FullName, "never_deleted is for change-logged tables; an opted-out table says why in audit_reason");
+            }
+        }
     }
 
     /// <summary>

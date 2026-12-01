@@ -107,7 +107,7 @@ function Batch({ data, onMore }: { data: BatchDetail; onMore: () => void }) {
         <div className="erp-row erp-wrap">
           {mayCreate && <Button variant="secondary" isPending={validate.isPending} onPress={() => validate.mutate()}>{t('payx.validate')}</Button>}
           {mayDownload && <Button variant="primary" isPending={download.isPending} onPress={() => download.mutate()}>{t('payx.download')}</Button>}
-          {mayCreate && batch.status !== 'paid' && <Button variant="secondary" onPress={() => setCancelling(true)}>{t('payx.cancel.button')}</Button>}
+          {mayCreate && batch.status !== 'paid' && batch.kind === 'regular' && !batch.downloadedAt && <Button variant="secondary" onPress={() => setCancelling(true)}>{t('payx.cancel.button')}</Button>}
         </div>
         <FileFacts batch={batch} fresh={downloaded} when={when} />
       </section>

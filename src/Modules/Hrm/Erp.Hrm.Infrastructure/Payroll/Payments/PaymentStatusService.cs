@@ -76,6 +76,7 @@ internal sealed class PaymentStatusService(
         var now = clock.UtcNow;
         var user = actor.UserId;
         await using var tx = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        await db.Database.ExecuteSqlInterpolatedAsync($"select 1 from hrm.pay_runs where id = (select pay_run_id from hrm.payment_batches where id = {batchId}) for update", cancellationToken).ConfigureAwait(false); // the run first, then the batch: one lock order everywhere
         await db.Database.ExecuteSqlInterpolatedAsync($"select 1 from hrm.payment_batches where id = {batchId} for update", cancellationToken).ConfigureAwait(false);
         var batch = await db.Set<PaymentBatch>().FirstAsync(b => b.Id == batchId, cancellationToken).ConfigureAwait(false);
         if (batch.Status is not ("downloaded" or "partially_paid"))
@@ -190,6 +191,7 @@ internal sealed class PaymentStatusService(
         var now = clock.UtcNow;
         var user = actor.UserId;
         await using var tx = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        await db.Database.ExecuteSqlInterpolatedAsync($"select 1 from hrm.pay_runs where id = (select pay_run_id from hrm.payment_batches where id = {probe.BatchId}) for update", cancellationToken).ConfigureAwait(false); // the run first, then the batch: one lock order everywhere
         await db.Database.ExecuteSqlInterpolatedAsync($"select 1 from hrm.payment_batches where id = {probe.BatchId} for update", cancellationToken).ConfigureAwait(false);
         var batch = await db.Set<PaymentBatch>().FirstAsync(b => b.Id == probe.BatchId, cancellationToken).ConfigureAwait(false);
         var line = await db.Set<PaymentLine>().FirstAsync(l => l.Id == lineId, cancellationToken).ConfigureAwait(false);
@@ -284,6 +286,7 @@ internal sealed class PaymentStatusService(
         var now = clock.UtcNow;
         var user = actor.UserId;
         await using var tx = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        await db.Database.ExecuteSqlInterpolatedAsync($"select 1 from hrm.pay_runs where id = (select pay_run_id from hrm.payment_batches where id = {batchId}) for update", cancellationToken).ConfigureAwait(false); // the run first, then the batch: one lock order everywhere
         await db.Database.ExecuteSqlInterpolatedAsync($"select 1 from hrm.payment_batches where id = {batchId} for update", cancellationToken).ConfigureAwait(false);
         var origin = await db.Set<PaymentBatch>().AsNoTracking().FirstAsync(b => b.Id == batchId, cancellationToken).ConfigureAwait(false);
         if (origin.PayRunId is not { } runId)
