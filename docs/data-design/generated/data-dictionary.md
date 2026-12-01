@@ -4318,9 +4318,18 @@ Requirements: PAY-23, PAY-24. Source: hrm-pay.yaml.
 | updated_at | timestamp with time zone | no |  |  |
 | updated_by | uuid | no |  |  |
 | row_version | bigint | no | 1 |  |
+| batch_no | text | yes |  | the batch's own number: the run number, the mode and a count that is never reused (S1.40a, FR-XM-06); not from the numbering service, so a run's batches stay with their run |
+| batch_kind | text | no | 'regular'::text | default regular; a repayment batch pays failed lines again, any number of them next to the regular batch of the run (S1.40a, FR-HRM-PAY-25) |
+| validated_at | timestamp with time zone | yes |  | when the last validation found nothing blocking (S1.40a) |
+| validation | jsonb | yes |  | the findings of the last validation: code, line number and count, never an amount or an account (S1.40a) |
+| downloaded_at | timestamp with time zone | yes |  | first download of the file (S1.40a, FR-HRM-PAY-23) |
+| downloaded_by | uuid | yes |  | who downloaded the file first (S1.40a) |
+| cancelled_at | timestamp with time zone | yes |  |  |
+| cancel_reason | text | yes |  |  |
 
 Constraints:
 
+- `ck_payment_batches_batch_kind` CHECK ((batch_kind = ANY (ARRAY['regular'::text, 'repayment'::text])))
 - `ck_payment_batches_payment_mode` CHECK ((payment_mode = ANY (ARRAY['bank_transfer'::text, 'cheque'::text, 'cash'::text, 'mobile_wallet'::text])))
 - `ck_payment_batches_status` CHECK ((status = ANY (ARRAY['generated'::text, 'validated'::text, 'downloaded'::text, 'partially_paid'::text, 'paid'::text, 'cancelled'::text])))
 - `fk_payment_batches_company_bank_account_id` FOREIGN KEY (company_id, company_bank_account_id) REFERENCES org.company_bank_accounts(company_id, id)
@@ -4337,11 +4346,15 @@ Indexes:
 - `ix_payment_batches_company_id_file_id` CREATE INDEX ix_payment_batches_company_id_file_id ON hrm.payment_batches USING btree (company_id, file_id)
 - `ix_payment_batches_company_id_pay_run_id` CREATE INDEX ix_payment_batches_company_id_pay_run_id ON hrm.payment_batches USING btree (company_id, pay_run_id)
 - `ix_payment_batches_template_id` CREATE INDEX ix_payment_batches_template_id ON hrm.payment_batches USING btree (template_id)
-- `uq_payment_batches_pay_run_id_payment_mode_company_ban_0fe5494e` CREATE UNIQUE INDEX uq_payment_batches_pay_run_id_payment_mode_company_ban_0fe5494e ON hrm.payment_batches USING btree (pay_run_id, payment_mode, company_bank_account_id) NULLS NOT DISTINCT WHERE (status <> 'cancelled'::text)
+- `uq_payment_batches_pay_run_id_payment_mode_company_ban_0fe5494e` CREATE UNIQUE INDEX uq_payment_batches_pay_run_id_payment_mode_company_ban_0fe5494e ON hrm.payment_batches USING btree (pay_run_id, payment_mode, company_bank_account_id) NULLS NOT DISTINCT WHERE ((status <> 'cancelled'::text) AND (batch_kind = 'regular'::text))
+
+Triggers:
+
+- `tg_payment_batches_guard` CREATE TRIGGER tg_payment_batches_guard BEFORE DELETE OR UPDATE ON hrm.payment_batches FOR EACH ROW EXECUTE FUNCTION hrm.tg_payment_batches_guard()
 
 ### hrm.payment_lines
 
-Requirements: PAY-23, PAY-25. Pending rule (S1.40, placeholder hrm.todo_payment_lines_sum_equals_net): deferred: sum of active lines per result equals pay_results.net Source: hrm-pay.yaml.
+Requirements: PAY-23, PAY-25. Rule (implemented in S1.40a): deferred: sum of active lines per result equals pay_results.net Source: hrm-pay.yaml.
 
 | Column | Type | Null | Default | Notes |
 | --- | --- | --- | --- | --- |
@@ -4368,10 +4381,18 @@ Requirements: PAY-23, PAY-25. Pending rule (S1.40, placeholder hrm.todo_payment_
 | updated_at | timestamp with time zone | no |  |  |
 | updated_by | uuid | no |  |  |
 | row_version | bigint | no | 1 |  |
+| line_no | integer | yes |  | position in the batch, from 1; the payment reference is the batch number and this (S1.40a) |
+| payment_reference | text | yes |  | the reference the bank file carries and the reply file returns, unique in the company (S1.40a, FR-HRM-PAY-25) |
+| payment_mode | text | yes |  | snapshot of the instruction's mode (S1.40a) |
+| status_at | timestamp with time zone | yes |  | when the status last changed (paid, failed, issued) (S1.40a) |
+| status_by | uuid | yes |  | who set it: the user who imported the reply or marked it, (S1.40a) |
+| value_date | date | yes |  | date the bank paid, from the reply (S1.40a) |
+| split_note | text | yes |  | how the amount came from the split: percent, amount, remainder or capped (S1.40a) |
 
 Constraints:
 
-- `ck_payment_lines_status` CHECK ((status = ANY (ARRAY['pending'::text, 'paid'::text, 'failed'::text, 'reissued'::text])))
+- `ck_payment_lines_payment_mode` CHECK ((payment_mode = ANY (ARRAY['bank_transfer'::text, 'cheque'::text, 'cash'::text, 'mobile_wallet'::text])))
+- `ck_payment_lines_status` CHECK ((status = ANY (ARRAY['pending'::text, 'issued'::text, 'paid'::text, 'failed'::text, 'reissued'::text])))
 - `fk_payment_lines_bank_account_id` FOREIGN KEY (company_id, bank_account_id) REFERENCES hrm.employee_bank_accounts(company_id, id)
 - `fk_payment_lines_bank_id` FOREIGN KEY (bank_id) REFERENCES ref.banks(id)
 - `fk_payment_lines_batch_id` FOREIGN KEY (company_id, batch_id) REFERENCES hrm.payment_batches(company_id, id)
@@ -4392,11 +4413,14 @@ Indexes:
 - `ix_payment_lines_company_id_result_id` CREATE INDEX ix_payment_lines_company_id_result_id ON hrm.payment_lines USING btree (company_id, result_id)
 - `ix_payment_lines_company_id_source_run_id` CREATE INDEX ix_payment_lines_company_id_source_run_id ON hrm.payment_lines USING btree (company_id, source_run_id)
 - `ix_payment_lines_result_id` CREATE INDEX ix_payment_lines_result_id ON hrm.payment_lines USING btree (result_id)
+- `uq_payment_lines_company_id_payment_reference` CREATE UNIQUE INDEX uq_payment_lines_company_id_payment_reference ON hrm.payment_lines USING btree (company_id, payment_reference) NULLS NOT DISTINCT WHERE (payment_reference IS NOT NULL)
 - `uq_payment_lines_result_id_bank_account_id` CREATE UNIQUE INDEX uq_payment_lines_result_id_bank_account_id ON hrm.payment_lines USING btree (result_id, bank_account_id) NULLS NOT DISTINCT WHERE ((status <> ALL (ARRAY['failed'::text, 'reissued'::text])) AND (batch_status <> 'cancelled'::text))
 
 Triggers:
 
 - `tg_payment_lines_final_run` CREATE TRIGGER tg_payment_lines_final_run BEFORE INSERT OR UPDATE ON hrm.payment_lines FOR EACH ROW EXECUTE FUNCTION hrm.tg_payment_lines_final_run()
+- `tg_payment_lines_immutable` CREATE TRIGGER tg_payment_lines_immutable BEFORE DELETE OR UPDATE ON hrm.payment_lines FOR EACH ROW EXECUTE FUNCTION hrm.tg_payment_lines_immutable()
+- `tg_payment_lines_sum_equals_net` CREATE CONSTRAINT TRIGGER tg_payment_lines_sum_equals_net AFTER INSERT OR UPDATE ON hrm.payment_lines DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION hrm.tg_payment_lines_sum_equals_net()
 
 ### hrm.person_addresses
 
@@ -8393,7 +8417,10 @@ Constraints:
 - `hrm.tg_pay_run_no_truncate` 
 - `hrm.tg_pay_run_results_lock` 
 - `hrm.tg_pay_runs_lock` 
+- `hrm.tg_payment_batches_guard` 
 - `hrm.tg_payment_lines_final_run` 
+- `hrm.tg_payment_lines_immutable` 
+- `hrm.tg_payment_lines_sum_equals_net` 
 - `hrm.tg_policy_acknowledgements_rules` 
 - `hrm.tg_policy_assignments_checks` 
 - `hrm.tg_policy_publications_rules` 
@@ -8407,7 +8434,6 @@ Constraints:
 - `hrm.todo_final_settlements_lock` Pending rule for hrm.final_settlements, owned by S1.43: Header and lines locked by trigger from approved onward; correction by cancel and reissue (FR-XM-05).
 - `hrm.todo_nominations_shares_sum_to_one` Pending rule for hrm.nominations, owned by S1.20: deferred: shares per (person_id, scheme) on any date sum to 1
 - `hrm.todo_pay_result_reversals_before_payment` Pending rule for hrm.pay_result_reversals, owned by S1.39: allowed only while no non-failed payment line exists for the result
-- `hrm.todo_payment_lines_sum_equals_net` Pending rule for hrm.payment_lines, owned by S1.40: deferred: sum of active lines per result equals pay_results.net
 - `hrm.todo_provident_fund_accounts_transfer` Pending rule for hrm.provident_fund_accounts, owned by S1.44: On intra-group transfer the old account closes with a transfer entry and the new account opens with the balance (employment_events.carry_over).
 - `hrm.todo_retro_adjustments_apply_once` Pending rule for hrm.retro_adjustments, owned by S1.39: applied_in_run_id may be set once (trigger); status pending -> applied is one-way.
 - `hrm.todo_statutory_table_rows_lock` Pending rule for hrm.statutory_table_rows, owned by S1.36: Immutable by trigger once the parent version is effective or referenced by any run; change by a new table version.
