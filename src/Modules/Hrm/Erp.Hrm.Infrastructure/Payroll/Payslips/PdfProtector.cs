@@ -85,7 +85,7 @@ internal sealed partial class QpdfProtector(PdfProtectorOptions options, ILogger
             var arguments = Path.Combine(folder.FullName, "args.txt");
             await File.WriteAllBytesAsync(input, pdf, cancellationToken).ConfigureAwait(false);
             var owner = Convert.ToBase64String(RandomNumberGenerator.GetBytes(24));
-            await File.WriteAllLinesAsync(arguments, ["--encrypt", password, owner, "256", "--print=full", "--modify=none", "--", input, output], cancellationToken).ConfigureAwait(false);
+            await File.WriteAllLinesAsync(arguments, [input, output, "--encrypt", password, owner, "256", "--print=full", "--modify=none", "--"], cancellationToken).ConfigureAwait(false);
             if (!OperatingSystem.IsWindows())
             {
                 File.SetUnixFileMode(arguments, UnixFileMode.UserRead | UnixFileMode.UserWrite);
