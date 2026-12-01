@@ -345,12 +345,6 @@
       "sensitive": false
     },
     {
-      "code": "hrm.form_responses.read",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.form_responses.read",
-      "sensitive": false
-    },
-    {
       "code": "hrm.form_versions.read",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.form_versions.read",
@@ -811,24 +805,6 @@
       "module": "hrm",
       "descriptionKey": "permissions.hrm.retro_adjustments.update",
       "sensitive": true
-    },
-    {
-      "code": "hrm.review_assignments.read",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.review_assignments.read",
-      "sensitive": false
-    },
-    {
-      "code": "hrm.review_assignments.create",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.review_assignments.create",
-      "sensitive": false
-    },
-    {
-      "code": "hrm.review_assignments.update",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.review_assignments.update",
-      "sensitive": false
     },
     {
       "code": "hrm.review_cycles.read",

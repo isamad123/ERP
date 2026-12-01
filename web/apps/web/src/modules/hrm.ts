@@ -2,7 +2,7 @@
 // ruling 2026-11-21: People, Time and Payroll show now and open "not available yet" until their slices build them).
 // Features are D-24 keys of the licence; permissions are the read permission of each area's main table.
 import { lazy } from 'react';
-import { Activity, AlertTriangle, ArrowLeftRight, Banknote, BarChart3, BookOpen, Briefcase, CalendarCheck, CalendarClock, CalendarDays, CalendarRange, ClipboardEdit, ClipboardList, Clock, Copy, FilePen, FileSearch, FileText, GitFork, GraduationCap, Grid3x3, HandCoins, Landmark, LayoutGrid, ListChecks, ListTree, Lock, Mail, MailCheck, Megaphone, MonitorSmartphone, QrCode, Receipt, Router, ScrollText, Sigma, SunMoon, Tags, Target, Timer, Upload, UserCheck, UserCog, UserMinus, UserRound, UserRoundX, Users, UsersRound, Wallet } from 'lucide-react';
+import { Activity, AlertTriangle, ArrowLeftRight, Banknote, BarChart3, BookOpen, Briefcase, CalendarCheck, CalendarClock, CalendarDays, CalendarRange, ClipboardCheck, ClipboardEdit, ClipboardList, Clock, Copy, FilePen, FileSearch, FileText, GitFork, GraduationCap, Grid3x3, HandCoins, Landmark, LayoutGrid, ListChecks, ListTree, Lock, Mail, MailCheck, Megaphone, MonitorSmartphone, QrCode, Receipt, Router, ScrollText, Sigma, SunMoon, Tags, Target, Timer, Upload, UserCheck, UserCog, UserMinus, UserRound, UserRoundX, Users, UsersRound, Wallet } from 'lucide-react';
 import type { ScreenDeclaration } from '../navigation/screens';
 import { registerApprovalCard } from './kernel/approval-cards';
 import { registerHomeWidget } from './home-widgets';
@@ -91,6 +91,8 @@ const PerformanceCyclesScreen = lazy(() => import('./hrm/performance-cycles'));
 const PerformanceGoalsScreen = lazy(() => import('./hrm/performance-goals'));
 const PerformanceTeamScreen = lazy(() => import('./hrm/performance-team'));
 const PerformanceTreeScreen = lazy(() => import('./hrm/performance-tree'));
+// S1.49b: reviews (my reviews, rating, team reviews, a person's review page and the outcome suggestions), loaded with their routes.
+const ReviewsScreen = lazy(() => import('./hrm/reviews'));
 // S1.41: loans and advances (types, applications and the loan page, the outstanding and reconciliation reports) and the loan card of the approvals inbox, loaded with their routes.
 // S1.40a (FR-HRM-PAY-23 to -25): the payments of a run, one payment batch and the failed payments, reached by links from the run page (no menu entries of their own).
 const RunPaymentsScreen = lazy(() => import('./payroll/payments'));
@@ -223,6 +225,8 @@ export const hrmScreens: ScreenDeclaration[] = [
   { id: 'performance-goals', path: '/performance/goals/*', labelKey: 'nav.myGoals', icon: Target, group: 'people', feature: 'hrm.performance', permission: 'hrm.goals.read', component: PerformanceGoalsScreen },
   { id: 'performance-team', path: '/performance/team', labelKey: 'nav.teamGoals', icon: UsersRound, group: 'people', feature: 'hrm.performance', permission: 'hrm.goals.read', component: PerformanceTeamScreen },
   { id: 'performance-tree', path: '/performance/tree', labelKey: 'nav.goalTree', icon: ListTree, group: 'people', feature: 'hrm.performance', permission: 'hrm.goals.read', component: PerformanceTreeScreen },
+  // S1.49b (FR-HRM-PRF-04, FR-HRM-PRF-09, GHR-02): reviews; the approvals inbox links a review sign-off to /performance/reviews/<participant id>.
+  { id: 'performance-reviews', path: '/performance/reviews/*', labelKey: 'nav.reviews', icon: ClipboardCheck, group: 'people', feature: 'hrm.performance', permission: 'hrm.review_participants.read', component: ReviewsScreen },
   // S1.48b (FR-HRM-PRF-03, FR-HRM-ONB-12): a person's reviews, and HR's forms with the builder.
   { id: 'forms', path: '/people/forms/*', labelKey: 'nav.forms', icon: ClipboardEdit, group: 'people', feature: 'hrm.performance', permission: 'hrm.form_responses.respond', component: FormsScreen },
   // S1.41 (FR-HRM-LON-01 to -03, -05, -07): the more specific routes win over the placeholder below.

@@ -5359,15 +5359,19 @@ Who reviews whom in a cycle (self, manager, skip-level, peer, 360). Requirements
 | updated_at | timestamp with time zone | no |  |  |
 | updated_by | uuid | no |  |  |
 | row_version | bigint | no | 1 |  |
+| source | text | yes |  | who put the reviewer on: system (self, manager, skip-level), employee (proposed peer), manager or hr (S1.49b, Q2) |
+| subject_employment_id | uuid | yes |  | fk hrm.employments; the person being reviewed (the participant's employment), the data subject and scope locator of the row (S1.49b) |
+| decline_reason | text | yes |  | why the reviewer declined (S1.49b) |
 
 Constraints:
 
 - `ck_review_assignments_review_type` CHECK ((review_type = ANY (ARRAY['self'::text, 'manager'::text, 'skip_level'::text, 'peer'::text, '360'::text])))
-- `ck_review_assignments_status` CHECK ((status = ANY (ARRAY['pending'::text, 'submitted'::text, 'declined'::text])))
+- `ck_review_assignments_status` CHECK ((status = ANY (ARRAY['pending'::text, 'submitted'::text, 'declined'::text, 'proposed'::text, 'cancelled'::text])))
 - `fk_review_assignments_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
 - `fk_review_assignments_form_response_id` FOREIGN KEY (company_id, form_response_id) REFERENCES hrm.form_responses(company_id, id)
 - `fk_review_assignments_participant_id` FOREIGN KEY (company_id, participant_id) REFERENCES hrm.review_participants(company_id, id)
 - `fk_review_assignments_reviewer_employment_id` FOREIGN KEY (company_id, reviewer_employment_id) REFERENCES hrm.employments(company_id, id)
+- `fk_review_assignments_subject_employment_id` FOREIGN KEY (company_id, subject_employment_id) REFERENCES hrm.employments(company_id, id)
 - `pk_review_assignments` PRIMARY KEY (id)
 - `uq_review_assignments_participant_id_reviewer_employme_13953a0d` UNIQUE (participant_id, reviewer_employment_id, review_type)
 
@@ -5377,6 +5381,11 @@ Indexes:
 - `ix_review_assignments_company_id_form_response_id` CREATE INDEX ix_review_assignments_company_id_form_response_id ON hrm.review_assignments USING btree (company_id, form_response_id)
 - `ix_review_assignments_company_id_participant_id` CREATE INDEX ix_review_assignments_company_id_participant_id ON hrm.review_assignments USING btree (company_id, participant_id)
 - `ix_review_assignments_company_id_reviewer_employment_id` CREATE INDEX ix_review_assignments_company_id_reviewer_employment_id ON hrm.review_assignments USING btree (company_id, reviewer_employment_id)
+- `ix_review_assignments_company_id_subject_employment_id` CREATE INDEX ix_review_assignments_company_id_subject_employment_id ON hrm.review_assignments USING btree (company_id, subject_employment_id)
+
+Triggers:
+
+- `tg_review_assignments_rules` CREATE TRIGGER tg_review_assignments_rules BEFORE INSERT OR UPDATE ON hrm.review_assignments FOR EACH ROW EXECUTE FUNCTION hrm.tg_review_assignments_rules()
 
 ### hrm.review_cycles
 
@@ -5403,6 +5412,7 @@ Requirements: PRF-01, PRF-04. Source: hrm-talent.yaml.
 | opened_at | timestamp with time zone | yes |  | when HR opened the cycle (S1.49a) |
 | closed_at | timestamp with time zone | yes |  | when HR closed the cycle: a closed cycle takes no change to its goals, progress or participants (S1.49a, PRF-01) |
 | phase_reminders | jsonb | yes |  | phase codes already reminded, with the time: each deadline raises hrm.review.phase_due once (S1.49a) |
+| outcome_rules | jsonb | yes |  | the customer's map from a final rating label to a suggestion (increment, bonus, promotion or none); no default: without it no suggestion is made (S1.49b, PRF-09) |
 
 Constraints:
 
@@ -5444,6 +5454,9 @@ Requirements: PRF-01, PRF-09. Source: hrm-talent.yaml.
 | row_version | bigint | no | 1 |  |
 | source | text | yes |  | rule (found by the cycle's eligibility rule) or manual (added by HR), S1.49a |
 | reason | text | yes |  | why HR added or excluded the person (S1.49a, PRF-01) |
+| signoff_requested_at | timestamp with time zone | yes |  | when the manager asked for the sign-off of the review; with the instance below it is waiting (S1.49b, PRF-09) |
+| signoff_instance_id | uuid | yes |  | fk wf.workflow_instances |
+| acknowledgement_comment | text | yes |  | what the employee wrote when acknowledging the signed-off review (S1.49b) |
 
 Constraints:
 
@@ -5452,6 +5465,7 @@ Constraints:
 - `fk_review_participants_cycle_id` FOREIGN KEY (company_id, cycle_id) REFERENCES hrm.review_cycles(company_id, id)
 - `fk_review_participants_employment_id` FOREIGN KEY (company_id, employment_id) REFERENCES hrm.employments(company_id, id)
 - `fk_review_participants_manager_employment_id` FOREIGN KEY (company_id, manager_employment_id) REFERENCES hrm.employments(company_id, id)
+- `fk_review_participants_signoff_instance_id` FOREIGN KEY (company_id, signoff_instance_id) REFERENCES wf.workflow_instances(company_id, id)
 - `pk_review_participants` PRIMARY KEY (id)
 - `uq_review_participants_company_id_id` UNIQUE (company_id, id)
 - `uq_review_participants_cycle_id_employment_id` UNIQUE (cycle_id, employment_id)
@@ -5461,10 +5475,12 @@ Indexes:
 - `ix_review_participants_company_id_cycle_id` CREATE INDEX ix_review_participants_company_id_cycle_id ON hrm.review_participants USING btree (company_id, cycle_id)
 - `ix_review_participants_company_id_employment_id` CREATE INDEX ix_review_participants_company_id_employment_id ON hrm.review_participants USING btree (company_id, employment_id)
 - `ix_review_participants_company_id_manager_employment_id` CREATE INDEX ix_review_participants_company_id_manager_employment_id ON hrm.review_participants USING btree (company_id, manager_employment_id)
+- `ix_review_participants_company_id_signoff_instance_id` CREATE INDEX ix_review_participants_company_id_signoff_instance_id ON hrm.review_participants USING btree (company_id, signoff_instance_id)
 
 Triggers:
 
 - `tg_review_participants_cycle_closed` CREATE TRIGGER tg_review_participants_cycle_closed BEFORE INSERT OR DELETE OR UPDATE ON hrm.review_participants FOR EACH ROW EXECUTE FUNCTION hrm.tg_review_cycle_closed()
+- `tg_review_participants_signoff` CREATE TRIGGER tg_review_participants_signoff BEFORE UPDATE ON hrm.review_participants FOR EACH ROW EXECUTE FUNCTION hrm.tg_review_participants_signoff()
 
 ### hrm.roster_lines
 
@@ -8667,7 +8683,9 @@ Constraints:
 - `hrm.tg_positions_reporting_cycle` 
 - `hrm.tg_positions_value_checks` 
 - `hrm.tg_refuse_change` 
+- `hrm.tg_review_assignments_rules` 
 - `hrm.tg_review_cycle_closed` 
+- `hrm.tg_review_participants_signoff` 
 - `hrm.tg_roster_lines_published` 
 - `hrm.tg_separations_rules` 
 - `hrm.tg_statutory_table_rows_lock` 

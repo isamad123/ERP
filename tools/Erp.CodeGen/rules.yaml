@@ -3800,6 +3800,77 @@ functions:
       create trigger tg_payslips_rules before insert or update or delete on hrm.payslips
           for each row execute function hrm.tg_payslips_rules();
 
+  # S1.49b (CR-104 S1.49b detail b; slice S1.49 Build items 5 and 6, FR-HRM-PRF-04, FR-XM-32): who may review whom. A self review is by the person themself and every other type by someone else
+  # (nobody reviews themself as a peer or manager); peer and 360 answers are anonymous and the other types are not; nothing is added to or changed under a signed-off participant or a closed cycle.
+  # Refused with constraints ck_review_assignments_not_self, ck_review_assignments_anonymity and ck_review_cycle_closed.
+  - slice: S1.49b
+    name: hrm.tg_review_assignments_rules
+    purpose: "A self review is the person's own, any other review is someone else's; peer and 360 are anonymous, the rest are not; a signed-off participant or closed cycle takes no change."
+    triggers:
+      - [hrm.review_assignments, tg_review_assignments_rules]
+    sql: |
+      create or replace function hrm.tg_review_assignments_rules() returns trigger
+      language plpgsql as $fn$
+      declare
+          v_subject uuid;
+          v_signed timestamptz;
+          v_cycle_status text;
+      begin
+          select p.employment_id, p.signed_off_at, c.status into v_subject, v_signed, v_cycle_status
+            from hrm.review_participants p join hrm.review_cycles c on c.id = p.cycle_id where p.id = new.participant_id;
+          if new.review_type = 'self' and new.reviewer_employment_id is distinct from v_subject then
+              raise exception 'review assignment %: a self review is by the person themself', new.id
+                  using errcode = '23514', constraint = 'ck_review_assignments_not_self';
+          end if;
+          if new.review_type <> 'self' and new.reviewer_employment_id = v_subject then
+              raise exception 'review assignment %: nobody reviews themself as %', new.id, new.review_type
+                  using errcode = '23514', constraint = 'ck_review_assignments_not_self';
+          end if;
+          if new.is_anonymous is distinct from (new.review_type in ('peer', '360')) then
+              raise exception 'review assignment %: peer and 360 answers are anonymous and the other types are not', new.id
+                  using errcode = '23514', constraint = 'ck_review_assignments_anonymity';
+          end if;
+          if tg_op = 'INSERT' and (v_signed is not null or v_cycle_status = 'closed') then
+              raise exception 'review assignment %: the review is signed off or the cycle is closed', new.id
+                  using errcode = '23514', constraint = 'ck_review_cycle_closed';
+          end if;
+          if tg_op = 'UPDATE' and old.status in ('submitted', 'declined', 'cancelled') and new.status is distinct from old.status then
+              raise exception 'review assignment %: a % assignment does not change again', new.id, old.status
+                  using errcode = '23514', constraint = 'ck_review_cycle_closed';
+          end if;
+          return new;
+      end
+      $fn$;
+      drop trigger if exists tg_review_assignments_rules on hrm.review_assignments;
+      create trigger tg_review_assignments_rules before insert or update on hrm.review_assignments
+          for each row execute function hrm.tg_review_assignments_rules();
+
+  # S1.49b (CR-104 S1.49b detail b; slice S1.49 Build item 7, FR-HRM-PRF-09, FR-XM-05): a signed-off review keeps its rating and score for good; only the employee's acknowledgement is added.
+  - slice: S1.49b
+    name: hrm.tg_review_participants_signoff
+    purpose: "A signed-off participant keeps its final rating, score and sign-off time; refused with constraint ck_review_participants_signed_off."
+    triggers:
+      - [hrm.review_participants, tg_review_participants_signoff]
+    sql: |
+      create or replace function hrm.tg_review_participants_signoff() returns trigger
+      language plpgsql as $fn$
+      begin
+          if old.signed_off_at is not null and (new.final_rating is distinct from old.final_rating or new.final_score is distinct from old.final_score
+             or new.signed_off_at is distinct from old.signed_off_at or new.status is distinct from old.status or new.employment_id is distinct from old.employment_id) then
+              raise exception 'review participant %: a signed-off review keeps its rating and score (FR-XM-05)', old.id
+                  using errcode = '23514', constraint = 'ck_review_participants_signed_off';
+          end if;
+          if new.status = 'signed_off' and old.status is distinct from 'signed_off' and (new.signed_off_at is null or new.signoff_instance_id is null) then
+              raise exception 'review participant %: a review is signed off through its approval request', old.id
+                  using errcode = '23514', constraint = 'ck_review_participants_signed_off';
+          end if;
+          return new;
+      end
+      $fn$;
+      drop trigger if exists tg_review_participants_signoff on hrm.review_participants;
+      create trigger tg_review_participants_signoff before update on hrm.review_participants
+          for each row execute function hrm.tg_review_participants_signoff();
+
   # S1.36b (CR-109 S1.36b detail; slice S1.36 Build item 8, FR-HRM-PAY-19, FR-XM-05, FR-XM-32): a declaration line a verifier decided (verified or rejected) never changes and is never
   # deleted (a verified amount counts in the tax calculation from the next run, so it must stay what the verifier accepted); a line is added as pending; a verified amount is never above
   # the declared amount and never below zero; only a decided line has one; the verifier is recorded. Refused with constraint ck_tax_declaration_lines_decided.

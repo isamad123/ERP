@@ -59,7 +59,8 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
         Guid PubRead, Guid PubWithdraw, Guid PubNewVersion, Guid PubAck, Guid PubUpdate, Guid PubPublish,
         Guid SepNew, Guid SepRead, Guid SepReverse, long SepReverseVersion, Guid SepExit, long SepExitVersion, Guid SepProbation,
         Guid SvcHandle, Guid SvcCancel,
-        Guid CplObligation, long CplObligationVersion, Guid CplRetire, Guid CplFile, long CplFileVersion, Guid CplFileProof, Guid CplNa, long CplNaVersion, Guid CplAssign, long CplAssignVersion, Guid CplTemplate, long CplTemplateVersion, Guid CplTemplateRetire);
+        Guid CplObligation, long CplObligationVersion, Guid CplRetire, Guid CplFile, long CplFileVersion, Guid CplFileProof, Guid CplNa, long CplNaVersion, Guid CplAssign, long CplAssignVersion, Guid CplTemplate, long CplTemplateVersion, Guid CplTemplateRetire,
+        Guid RvCycle, Guid RvParticipant, Guid RvRater, Guid RvProposed, Guid RvCancel, Guid RvSignParticipant, Guid RvSigned);
 
     /// <summary>Where the probe hires (slice S1.20b): an org unit of a company and that company's branch.</summary>
     private sealed record Hire(Guid Company, Guid OrgUnit, Guid Branch);
@@ -969,6 +970,23 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             "POST /api/hrm/performance/goals/{id:guid}/cancel" => ($"/api/hrm/performance/goals/{m.Goal}/cancel", null),
             "POST /api/hrm/performance/goals/{id:guid}/progress" => ($"/api/hrm/performance/goals/{m.AgreedGoal}/progress", Json(new { actual = 5 })),
             "GET /api/hrm/performance/goals/{id:guid}/progress" => ($"/api/hrm/performance/goals/{m.AgreedGoal}/progress", null),
+            // S1.49b: reviews (the review cycle's material is the probe user's own: they are the reviewer of the pending peer review and the person of the signed-off one).
+            "GET /api/hrm/performance/cycles/{id:guid}/reviews" => ($"/api/hrm/performance/cycles/{m.RvCycle}/reviews", null),
+            "POST /api/hrm/performance/cycles/{id:guid}/assignments/generate" => ($"/api/hrm/performance/cycles/{m.RvCycle}/assignments/generate", null),
+            "GET /api/hrm/performance/participants/{id:guid}/reviews" => ($"/api/hrm/performance/participants/{m.RvParticipant}/reviews", null),
+            "POST /api/hrm/performance/participants/{id:guid}/assignments" => ($"/api/hrm/performance/participants/{m.RvParticipant}/assignments", Json(new { reviewType = "peer", reviewerEmploymentId = m.LateEmployment })),
+            "POST /api/hrm/performance/assignments/{id:guid}/decide" => ($"/api/hrm/performance/assignments/{m.RvProposed}/decide", Json(new { approve = false, reason = "Probe" })),
+            "POST /api/hrm/performance/assignments/{id:guid}/cancel" => ($"/api/hrm/performance/assignments/{m.RvCancel}/cancel", null),
+            "GET /api/hrm/performance/my-reviews" => ("/api/hrm/performance/my-reviews", null),
+            "GET /api/hrm/performance/assignments/{id:guid}/form" => ($"/api/hrm/performance/assignments/{m.RvRater}/form", null),
+            "PUT /api/hrm/performance/assignments/{id:guid}/answers" => ($"/api/hrm/performance/assignments/{m.RvRater}/answers", Json(new { answers = new { note = "Probe" }, rowVersion = 1 })),
+            "POST /api/hrm/performance/assignments/{id:guid}/submit" => ($"/api/hrm/performance/assignments/{m.RvRater}/submit", null),
+            "POST /api/hrm/performance/assignments/{id:guid}/decline" => ($"/api/hrm/performance/assignments/{m.RvRater}/decline", Json(new { reason = "Probe" })),
+            "GET /api/hrm/performance/participants/{id:guid}/results" => ($"/api/hrm/performance/participants/{m.RvSignParticipant}/results", null),
+            "POST /api/hrm/performance/participants/{id:guid}/signoff-request" => ($"/api/hrm/performance/participants/{m.RvSignParticipant}/signoff-request", null),
+            "POST /api/hrm/performance/participants/{id:guid}/acknowledge" => ($"/api/hrm/performance/participants/{m.RvSigned}/acknowledge", Json(new { comment = "Probe" })),
+            "PUT /api/hrm/performance/cycles/{id:guid}/outcome-rules" => ($"/api/hrm/performance/cycles/{m.RvCycle}/outcome-rules", Json(new { rules = Array.Empty<object>() })),
+            "GET /api/hrm/performance/cycles/{id:guid}/outcomes" => ($"/api/hrm/performance/cycles/{m.RvCycle}/outcomes", null),
             // S1.50a: the catalogue and sessions (reads, schedule, open, change, cancel, results), the enrolment check, request and withdrawal, a person's and the team's learning, the records.
             "GET /api/hrm/learning/catalogue" => ("/api/hrm/learning/catalogue", null),
             "GET /api/hrm/learning/sessions" => ("/api/hrm/learning/sessions", null),
@@ -2068,6 +2086,81 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             await agree.ExecuteNonQueryAsync(ct);
         }
 
+        // S1.49b: a review cycle in progress with its own form (a note and a weighted competency, nothing mandatory). The probe's own user (linked to the third employment, "punching") is the reviewer of a pending
+        // peer review (its form is opened once so the answer exists) and of a manager review already answered for another person; a second assignment waits to be cancelled and a third is a peer proposed by the
+        // employee (written directly); the probe's user is also the person of a participant whose review is signed off (written directly: the approval route is not waited for), to acknowledge.
+        var rvForm = await PostAsync(host, token, "/api/hrm/forms", new { companyId = org.Company, code = "RV" + Guid.NewGuid().ToString("N")[..8], nameI18n = new { en = "Probe review form" }, purpose = "appraisal" }, ct);
+        var rvFormId = rvForm.GetProperty("id").GetGuid();
+        var rvDraft = (await GetAsync(host, token, $"/api/hrm/forms/{rvFormId}/detail", ct)).GetProperty("versions")[0];
+        var rvVersion = rvDraft.GetProperty("id").GetGuid();
+        await PutAsync(host, token, $"/api/hrm/form-versions/{rvVersion}/schema", new { schema = ReviewFormSchema, rowVersion = rvDraft.GetProperty("rowVersion").GetInt64() }, ct);
+        await OkAsync(host, token, $"/api/hrm/form-versions/{rvVersion}/publish", new { }, ct);
+        var rvCycleMade = await PostAsync(host, token, "/api/hrm/performance/cycles", new
+        {
+            companyId = org.Company, name = "Probe review cycle", cycleType = "annual", periodStart = "2026-01-01", periodEnd = "2026-12-31", formId = rvFormId,
+            eligibilityRule = NobodyRule,
+            phases = new { goal_setting = "2026-01-31", self_review = "2026-11-30", manager_review = "2026-12-10", calibration_input = "2026-12-15", sign_off = "2026-12-31" }, reviewTypes = AllReviewTypes,
+        }, ct);
+        var rvCycle = rvCycleMade.GetProperty("id").GetGuid();
+        var punchingId = punching.GetProperty("id").GetGuid();
+        var rvA = (await PostAsync(host, token, "/api/hrm/employments", HireBody(org, "RvA"), ct)).GetProperty("employment").GetProperty("id").GetGuid();
+        var rvB = (await PostAsync(host, token, "/api/hrm/employments", HireBody(org, "RvB"), ct)).GetProperty("employment").GetProperty("id").GetGuid();
+        var rvSub = (await PostAsync(host, token, "/api/hrm/employments", HireBody(org, "RvSub"), ct)).GetProperty("employment").GetProperty("id").GetGuid();
+        foreach (var named in new[] { perfEmployment, rvSub })
+        {
+            await PostAsync(host, token, $"/api/hrm/performance/cycles/{rvCycle}/participants", new { employmentId = named, reason = "Probe" }, ct);
+        }
+
+        await OkAsync(host, token, $"/api/hrm/performance/cycles/{rvCycle}/open", new { }, ct);
+        await OkAsync(host, token, $"/api/hrm/performance/cycles/{rvCycle}/advance", new { }, ct);
+        var rvParticipants = (await GetAsync(host, token, $"/api/hrm/performance/cycles/{rvCycle}/participants", ct)).GetProperty("items").EnumerateArray().ToList();
+        Guid RvParticipantOf(Guid employmentOf) => rvParticipants.First(x => x.GetProperty("employmentId").GetGuid() == employmentOf).GetProperty("id").GetGuid();
+        var rvParticipant = RvParticipantOf(perfEmployment);
+        var rvSignParticipant = RvParticipantOf(rvSub);
+        var rvRater = (await PostAsync(host, token, $"/api/hrm/performance/participants/{rvParticipant}/assignments", new { reviewType = "peer", reviewerEmploymentId = punchingId }, ct)).GetProperty("id").GetGuid();
+        var rvCancel = (await PostAsync(host, token, $"/api/hrm/performance/participants/{rvParticipant}/assignments", new { reviewType = "peer", reviewerEmploymentId = rvA }, ct)).GetProperty("id").GetGuid();
+        var rvOpened = await SendAsync(host, token, HttpMethod.Get, $"/api/hrm/performance/assignments/{rvRater}/form", null, hints: false, ct);
+        if (rvOpened.Status != HttpStatusCode.OK)
+        {
+            throw new InvalidOperationException($"HR probe material review form: {(int)rvOpened.Status} {Short(rvOpened.Body)}");
+        }
+
+        var rvProposed = Guid.CreateVersion7();
+        var rvSigned = Guid.CreateVersion7();
+        var rvManagerAssignment = Guid.CreateVersion7();
+        var rvResponse = Guid.CreateVersion7();
+        await using (var c = await fx.OpenAdminAsync(code, ct))
+        {
+            async Task RunAsync(string sql, params object[] values)
+            {
+                await using var command = new NpgsqlCommand(sql, c);
+                foreach (var value in values)
+                {
+                    command.Parameters.Add(new NpgsqlParameter { Value = value });
+                }
+
+                await command.ExecuteNonQueryAsync(ct);
+            }
+
+            await RunAsync("""
+                insert into hrm.review_assignments (id, company_id, participant_id, reviewer_employment_id, review_type, is_anonymous, subject_employment_id, source, status, created_at, created_by, updated_at, updated_by, row_version)
+                values ($1, $2, $3, $4, 'peer', true, $5, 'employee', 'proposed', now(), $6, now(), $6, 1)
+                """, rvProposed, org.Company, rvParticipant, rvB, perfEmployment, BaselineSeed.SystemUserId);
+            await RunAsync("""
+                insert into hrm.form_responses (id, company_id, form_version_id, subject_employment_id, respondent_employment_id, context_type, context_id, answers, status, created_at, created_by, updated_at, updated_by, row_version)
+                values ($1, $2, $3, $4, $5, 'review', $6, '{}'::jsonb, 'draft', now(), $7, now(), $7, 1)
+                """, rvResponse, org.Company, rvVersion, rvSub, punchingId, rvManagerAssignment, BaselineSeed.SystemUserId);
+            await RunAsync("update hrm.form_responses set status = 'submitted', score = 4, submitted_at = now(), row_version = 2 where id = $1", rvResponse);
+            await RunAsync("""
+                insert into hrm.review_assignments (id, company_id, participant_id, reviewer_employment_id, review_type, is_anonymous, form_response_id, subject_employment_id, source, status, created_at, created_by, updated_at, updated_by, row_version)
+                values ($1, $2, $3, $4, 'manager', false, $5, $6, 'system', 'submitted', now(), $7, now(), $7, 1)
+                """, rvManagerAssignment, org.Company, rvSignParticipant, punchingId, rvResponse, rvSub, BaselineSeed.SystemUserId);
+            await RunAsync("""
+                insert into hrm.review_participants (id, company_id, cycle_id, employment_id, status, final_rating, final_score, signed_off_at, source, created_at, created_by, updated_at, updated_by, row_version)
+                values ($1, $2, $3, $4, 'signed_off', '4', 4, now(), 'manual', now(), $5, now(), $5, 1)
+                """, rvSigned, org.Company, rvCycle, punchingId, BaselineSeed.SystemUserId);
+        }
+
         return new Material(person, created.GetProperty("rowVersion").GetInt64(), into, identifier.Id, identifier.Version, contact.Id, contact.Version,
             address.Id, address.Version, relation.Id, relation.Version, qualification.Id, qualification.Version,
             match.GetProperty("id").GetGuid(), match.GetProperty("rowVersion").GetInt64(), created.GetProperty("personNo").GetString()!,
@@ -2100,13 +2193,24 @@ ckTemplate.GetProperty("id").GetGuid(), ckTemplate.GetProperty("rowVersion").Get
             svcHandle, svcCancel,
             cplObligation.GetProperty("id").GetGuid(), cplObligation.GetProperty("rowVersion").GetInt64(), cplRetire.GetProperty("id").GetGuid(), cplTasks[0].GetProperty("id").GetGuid(), cplTasks[0].GetProperty("rowVersion").GetInt64(), cplProof,
             cplTasks[1].GetProperty("id").GetGuid(), cplTasks[1].GetProperty("rowVersion").GetInt64(), cplTasks[2].GetProperty("id").GetGuid(), cplTasks[2].GetProperty("rowVersion").GetInt64(),
-            cplTemplate.GetProperty("id").GetGuid(), cplTemplate.GetProperty("rowVersion").GetInt64(), cplTemplateRetire.GetProperty("id").GetGuid());
+            cplTemplate.GetProperty("id").GetGuid(), cplTemplate.GetProperty("rowVersion").GetInt64(), cplTemplateRetire.GetProperty("id").GetGuid(),
+            rvCycle, rvParticipant, rvRater, rvProposed, rvCancel, rvSignParticipant, rvSigned);
     }
 
     private static object ClaimLine(Material m) =>
         new { categoryId = m.Category, expenseDate = Iso(DateOnly.FromDateTime(DateTime.UtcNow).AddDays(-2)), amount = 10m, currencyCode = m.ClaimCurrency, description = "Probe expense" };
 
     private static readonly string[] SelfOnly = ["self"];
+
+    private static readonly object ReviewFormSchema = new
+    {
+        scales = new[] { new { code = "five", name = new { en = "Five" }, min = 1, max = 5 } },
+        blocks = new object[] { new { id = "note", kind = "text", label = new { en = "Note" } }, new { id = "c1", kind = "competency", label = new { en = "Competency" }, scale = "five", weight = 1 } },
+    };
+
+    private static readonly object NobodyRule = new { conditions = new[] { new { attribute = "employee_type", @operator = "equals", values = new[] { "nobody_has_this_type" } } } };
+
+    private static readonly string[] AllReviewTypes = ["self", "manager", "skip_level", "peer"];
 
     private static readonly object FormSchema = new { scales = Array.Empty<object>(), blocks = new object[] { new { id = "note", kind = "text", label = new { en = "Note" } } } };
 

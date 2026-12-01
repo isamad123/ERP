@@ -69,6 +69,10 @@
       "readOnly": true,
       "nullable": true
     },
+    "outcomeRules": {
+      "readOnly": true,
+      "nullable": true
+    },
     "status": {
       "type": "string",
       "enum": [

@@ -1,4 +1,7 @@
+using Erp.BuildingBlocks.Application.Audit;
 using Erp.Hrm.Application.Performance;
+using Erp.Hrm.Contracts.Performance;
+using Erp.Hrm.Infrastructure.Performance.Reviews;
 using Erp.Kernel.Contracts.Documents;
 using Erp.Kernel.Contracts.Jobs;
 using Erp.Kernel.Contracts.Workflow;
@@ -17,12 +20,17 @@ public static class PerformanceServices
     {
         services.AddScoped<IWorkflowOutcomeHandler, GoalHandler>();
         services.AddScoped<IAttachmentOwner, PerformanceFileOwner>();
+        services.AddScoped<IWorkflowOutcomeHandler, ReviewSignoffHandler>();
+        services.AddSingleton<IAuditAnonymity, ReviewAuditAnonymity>();
         return services;
     }
 
     public static IServiceCollection AddHrmPerformanceApi(this IServiceCollection services)
     {
         services.TryAddScoped<IPerformanceService, PerformanceService>();
+        services.TryAddScoped<ReviewService>();
+        services.TryAddScoped<IReviewService>(sp => sp.GetRequiredService<ReviewService>());
+        services.TryAddScoped<IReviewOutcomes>(sp => sp.GetRequiredService<ReviewService>());
         return services;
     }
 

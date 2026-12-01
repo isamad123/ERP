@@ -19464,7 +19464,7 @@
         "tg_form_responses_rules"
       ],
       "append_only_updatable": [],
-      "has_api": true,
+      "has_api": false,
       "full_name": "hrm.form_responses"
     },
     {
@@ -34191,7 +34191,9 @@
           "enum_values": [
             "pending",
             "submitted",
-            "declined"
+            "declined",
+            "proposed",
+            "cancelled"
           ]
         },
         {
@@ -34240,6 +34242,36 @@
           "type": "bigint",
           "not_null": true,
           "has_default": true,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "source",
+          "kind": "Text",
+          "type": "text",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "subject_employment_id",
+          "kind": "Uuid",
+          "type": "uuid",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "decline_reason",
+          "kind": "Text",
+          "type": "text",
+          "not_null": false,
+          "has_default": false,
           "generated": false,
           "sensitive": false,
           "enum_values": []
@@ -34299,17 +34331,32 @@
             "company_id",
             "id"
           ]
+        },
+        {
+          "name": "fk_review_assignments_subject_employment_id",
+          "columns": [
+            "company_id",
+            "subject_employment_id"
+          ],
+          "target": "hrm.employments",
+          "target_columns": [
+            "company_id",
+            "id"
+          ]
         }
       ],
       "indexes": [
         "ix_review_assignments_company_id",
         "ix_review_assignments_company_id_participant_id",
         "ix_review_assignments_company_id_reviewer_employment_id",
-        "ix_review_assignments_company_id_form_response_id"
+        "ix_review_assignments_company_id_form_response_id",
+        "ix_review_assignments_company_id_subject_employment_id"
       ],
-      "triggers": [],
+      "triggers": [
+        "tg_review_assignments_rules"
+      ],
       "append_only_updatable": [],
-      "has_api": true,
+      "has_api": false,
       "full_name": "hrm.review_assignments"
     },
     {
@@ -34523,6 +34570,16 @@
         },
         {
           "name": "phase_reminders",
+          "kind": "Json",
+          "type": "jsonb",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "outcome_rules",
           "kind": "Json",
           "type": "jsonb",
           "not_null": false,
@@ -34768,6 +34825,36 @@
           "generated": false,
           "sensitive": false,
           "enum_values": []
+        },
+        {
+          "name": "signoff_requested_at",
+          "kind": "Timestamp",
+          "type": "timestamp with time zone",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "signoff_instance_id",
+          "kind": "Uuid",
+          "type": "uuid",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "acknowledgement_comment",
+          "kind": "Text",
+          "type": "text",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
         }
       ],
       "uniques": [
@@ -34824,15 +34911,29 @@
             "company_id",
             "id"
           ]
+        },
+        {
+          "name": "fk_review_participants_signoff_instance_id",
+          "columns": [
+            "company_id",
+            "signoff_instance_id"
+          ],
+          "target": "wf.workflow_instances",
+          "target_columns": [
+            "company_id",
+            "id"
+          ]
         }
       ],
       "indexes": [
         "ix_review_participants_company_id_cycle_id",
         "ix_review_participants_company_id_employment_id",
-        "ix_review_participants_company_id_manager_employment_id"
+        "ix_review_participants_company_id_manager_employment_id",
+        "ix_review_participants_company_id_signoff_instance_id"
       ],
       "triggers": [
-        "tg_review_participants_cycle_closed"
+        "tg_review_participants_cycle_closed",
+        "tg_review_participants_signoff"
       ],
       "append_only_updatable": [],
       "has_api": true,

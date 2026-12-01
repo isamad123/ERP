@@ -791,6 +791,83 @@
       }
     },
     {
+      "code": "hrm.review_signoff",
+      "entitlement_key": "hrm.performance",
+      "name": {
+        "en": "Review sign-off",
+        "ur": "جائزے کی حتمی منظوری"
+      },
+      "fields": [
+        {
+          "name": "company",
+          "type": "company",
+          "label": {
+            "en": "Company",
+            "ur": "کمپنی"
+          }
+        },
+        {
+          "name": "employee",
+          "type": "user",
+          "label": {
+            "en": "Employee reviewed",
+            "ur": "جس ملازم کا جائزہ ہے"
+          }
+        },
+        {
+          "name": "employment",
+          "type": "text",
+          "label": {
+            "en": "Employment of the employee reviewed",
+            "ur": "جائزہ لیے گئے ملازم کی ملازمت"
+          }
+        },
+        {
+          "name": "employee_no",
+          "type": "text",
+          "label": {
+            "en": "Employee number",
+            "ur": "ملازم نمبر"
+          }
+        },
+        {
+          "name": "cycle",
+          "type": "text",
+          "label": {
+            "en": "Review cycle",
+            "ur": "جائزے کا دور"
+          }
+        }
+      ],
+      "company_field": "company",
+      "subject_fields": [
+        "employee"
+      ],
+      "subject_employment_field": "employment",
+      "title": {
+        "en": "Sign-off of the review of {employee_no} for {cycle}",
+        "ur": "{cycle} کے لیے {employee_no} کے جائزے کی حتمی منظوری"
+      },
+      "link": "/performance/reviews/{document_id}",
+      "bulk_approval": false,
+      "requires_approval": true,
+      "default_route": {
+        "steps": [
+          {
+            "key": "hr",
+            "name": {
+              "en": "HR final sign-off",
+              "ur": "ایچ آر کی حتمی منظوری"
+            },
+            "approver": {
+              "kind": "role",
+              "role": "hr_admin"
+            }
+          }
+        ]
+      }
+    },
+    {
       "code": "hrm.tax_declaration",
       "entitlement_key": "hrm.payroll",
       "name": {

@@ -1546,46 +1546,6 @@ export const formDefinitions =
     get: (id: string) => request<FormDefinition>('GET', `/api/hrm/form-definitions/${id}`),
 };
 
-/** hrm.form_responses: FormResponse. Field rules (S1.06) may leave a field out or mask it as text. */
-export interface FormResponse
-{
-    id: string;
-    companyId: string;
-    formVersionId: string;
-    subjectEmploymentId: string;
-    respondentEmploymentId: string | null;
-    contextType: string;
-    contextId: string;
-    answers: unknown;
-    score: number | null;
-    submittedAt: string | null;
-    status: 'draft' | 'submitted' | 'locked';
-    createdAt: string;
-    createdBy: string;
-    updatedAt: string;
-    updatedBy: string;
-    rowVersion: number;
-}
-
-export interface FormResponseListQuery
-{
-    after?: string;
-    limit?: number;
-    companyId?: string;
-    formVersionId?: string;
-    subjectEmploymentId?: string;
-    respondentEmploymentId?: string;
-    status?: 'draft' | 'submitted' | 'locked';
-    /** contextType; a leading minus sorts descending. */
-    sort?: 'contextType' | '-contextType';
-}
-
-export const formResponses =
-{
-    list: (query: FormResponseListQuery = {}) => request<PagedResult<FormResponse>>('GET', '/api/hrm/form-responses', { query }),
-    get: (id: string) => request<FormResponse>('GET', `/api/hrm/form-responses/${id}`),
-};
-
 /** hrm.form_versions: FormVersion. Field rules (S1.06) may leave a field out or mask it as text. */
 export interface FormVersion
 {
@@ -3808,58 +3768,6 @@ export const retroAdjustments =
     update: (id: string, body: RetroAdjustmentWrite & { rowVersion: number }) => request<RetroAdjustment>('PUT', `/api/hrm/retro-adjustments/${id}`, { body }),
 };
 
-/** hrm.review_assignments: Who reviews whom in a cycle (self, manager, skip-level, peer, 360). Field rules (S1.06) may leave a field out or mask it as text. */
-export interface ReviewAssignment
-{
-    id: string;
-    companyId: string;
-    participantId: string;
-    reviewerEmploymentId: string;
-    reviewType: 'self' | 'manager' | 'skip_level' | 'peer' | '360';
-    isAnonymous: boolean;
-    formResponseId: string | null;
-    dueDate: string | null;
-    status: 'pending' | 'submitted' | 'declined';
-    createdAt: string;
-    createdBy: string;
-    updatedAt: string;
-    updatedBy: string;
-    rowVersion: number;
-}
-
-export interface ReviewAssignmentWrite
-{
-    companyId: string;
-    participantId: string;
-    reviewerEmploymentId: string;
-    reviewType: 'self' | 'manager' | 'skip_level' | 'peer' | '360';
-    isAnonymous?: boolean;
-    formResponseId?: string | null;
-    dueDate?: string | null;
-    status: 'pending' | 'submitted' | 'declined';
-}
-
-export interface ReviewAssignmentListQuery
-{
-    after?: string;
-    limit?: number;
-    companyId?: string;
-    participantId?: string;
-    reviewerEmploymentId?: string;
-    formResponseId?: string;
-    status?: 'pending' | 'submitted' | 'declined';
-    /** reviewType; a leading minus sorts descending. */
-    sort?: 'reviewType' | '-reviewType';
-}
-
-export const reviewAssignments =
-{
-    list: (query: ReviewAssignmentListQuery = {}) => request<PagedResult<ReviewAssignment>>('GET', '/api/hrm/review-assignments', { query }),
-    get: (id: string) => request<ReviewAssignment>('GET', `/api/hrm/review-assignments/${id}`),
-    create: (body: ReviewAssignmentWrite) => request<ReviewAssignment>('POST', '/api/hrm/review-assignments', { body }),
-    update: (id: string, body: ReviewAssignmentWrite & { rowVersion: number }) => request<ReviewAssignment>('PUT', `/api/hrm/review-assignments/${id}`, { body }),
-};
-
 /** hrm.review_cycles: ReviewCycle. Field rules (S1.06) may leave a field out or mask it as text. */
 export interface ReviewCycle
 {
@@ -3876,6 +3784,7 @@ export interface ReviewCycle
     openedAt: string | null;
     closedAt: string | null;
     phaseReminders: unknown | null;
+    outcomeRules: unknown | null;
     status: 'draft' | 'goal_setting' | 'in_progress' | 'reviewing' | 'closed';
     createdAt: string;
     createdBy: string;
@@ -3914,6 +3823,9 @@ export interface ReviewParticipant
     acknowledgedAt: string | null;
     source: string | null;
     reason: string | null;
+    signoffRequestedAt: string | null;
+    signoffInstanceId: string | null;
+    acknowledgementComment: string | null;
     status: 'not_started' | 'goals_set' | 'self_review' | 'manager_review' | 'signed_off' | 'excluded';
     createdAt: string;
     createdBy: string;
@@ -3930,6 +3842,7 @@ export interface ReviewParticipantListQuery
     cycleId?: string;
     employmentId?: string;
     managerEmploymentId?: string;
+    signoffInstanceId?: string;
     status?: 'not_started' | 'goals_set' | 'self_review' | 'manager_review' | 'signed_off' | 'excluded';
 }
 
