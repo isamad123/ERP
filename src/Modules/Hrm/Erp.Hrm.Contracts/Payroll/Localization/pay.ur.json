@@ -358,5 +358,6 @@
   "errors.hrm.tax.table_description_invalid": "انگریزی (اور اردو) میں زیادہ سے زیادہ 200 حروف کی وضاحت دیں۔",
   "errors.hrm.tax.table_rows_invalid": "ایک نسخے میں 1 سے 200 سطریں ہوتی ہیں۔",
   "errors.hrm.tax.table_row_invalid": "یہ سطر جانچیں: نمبر، حدود، رقم یا شرح، کلید اور کرنسی۔",
-  "errors.hrm.tax.table_pack_refused": "پیک کا قانونی جدول نصب نہیں ہو سکا۔"
+  "errors.hrm.tax.table_pack_refused": "پیک کا قانونی جدول نصب نہیں ہو سکا۔",
+  "errors.hrm.tax.table_tenant_wide_grant": "تمام کمپنیوں کے لیے ورژن کے لیے ایسا کردار درکار ہے جو تمام کمپنیوں پر لاگو ہو۔"
 }

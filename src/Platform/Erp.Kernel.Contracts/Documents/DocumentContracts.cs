@@ -140,6 +140,14 @@ public interface IRecordFiles
     /// out. No access check: the caller has its own.
     /// </summary>
     Task<IReadOnlyDictionary<Guid, string>> ChecksumsAsync(IReadOnlyCollection<Guid> fileIds, System.Data.Common.DbTransaction? transaction, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Puts every version of each named file on legal hold with the reason given, on the caller's transaction (slice S1.36b, review finding 3, CR-109 S1.36b
+    /// detail n): for a module whose decided record relies on a file, so the file can no longer be deleted (a newer version may still be added; it inherits the hold
+    /// and the older version the record names stays). Versions already held keep their own reason. Each change is in the change log and the security events like
+    /// a hold set by hand, with the acting user. Releasing stays the legal-hold permission's (<c>/api/doc/attachments/{id}/legal-hold</c>). No access check: the caller has its own.
+    /// </summary>
+    Task HoldAsync(IReadOnlyCollection<Guid> fileIds, string reason, System.Data.Common.DbTransaction transaction, CancellationToken cancellationToken);
 }
 
 /// <summary>One current file of a record as <see cref="IRecordFiles.CurrentDetailsAsync"/> answers (status as in <see cref="FileStatuses"/>).</summary>

@@ -119,6 +119,12 @@ public sealed class TaxDeclarationTests(TenancyFixture fx) : IAsyncLifetime
         Assert.True(approved.Status == HttpStatusCode.OK, approved.Body);
         Assert.Equal("verified", await _h.ScalarAsync<string>("select status from hrm.tax_declarations where id = $1", Ct, declaration));
 
+        // The proof of a verified line is on legal hold: the declarant can no longer delete it (review finding 3, CR-109 S1.36b detail n).
+        Assert.True(await _h.ScalarAsync<bool>("select legal_hold from doc.files where id = $1", Ct, proof));
+        var deleted = await _h.DeleteAsync(employee, $"/api/doc/attachments/{proof}", Ct);
+        Assert.Equal(HttpStatusCode.Conflict, deleted.Status);
+        Assert.Equal("errors.document.legal_hold", deleted.Text("title"));
+
         // A decided line never changes, for any login (database rule).
         await Assert.ThrowsAsync<Npgsql.PostgresException>(() => _h.ExecAsync("update hrm.tax_declaration_lines set verified_amount = 6000 where id = $1", Ct, line));
 
@@ -185,8 +191,10 @@ public sealed class TaxDeclarationTests(TenancyFixture fx) : IAsyncLifetime
         var officer = await _h.UserAsync(Ct, null, "payroll_officer");
         var manager = await _h.UserAsync(Ct, null, "payroll_manager");
         var url = $"/api/hrm/employments/{joiner}/previous-employer-income";
-        var added = await _h.PostAsync(officer, url, new { action = "add", taxYear = t.TaxYear, employerName = "TEST Earlier Employer", taxableIncome = 300_000m, taxDeducted = 7_500m }, Ct);
+        var certificate = await UploadAsync(officer, "hrm.previous_employer_income", joiner);
+        var added = await _h.PostAsync(officer, url, new { action = "add", taxYear = t.TaxYear, employerName = "TEST Earlier Employer", taxableIncome = 300_000m, taxDeducted = 7_500m, fileId = certificate }, Ct);
         Assert.True(added.Status == HttpStatusCode.Created, added.Body);
+        Assert.True(await _h.ScalarAsync<bool>("select legal_hold from doc.files where id = $1", Ct, certificate)); // the certificate of an applied row stays (review finding 3)
         Assert.Equal("errors.hrm.tax.previous_duplicate", (await _h.PostAsync(officer, url, new { action = "add", taxYear = t.TaxYear, employerName = "TEST Earlier Employer", taxableIncome = 1m, taxDeducted = 0m }, Ct)).Json.GetProperty("title").GetString());
 
         // By hand (TEST ONLY), joining in period 4: 300,000 earlier elsewhere + 100,000 + 100,000 x 8 = 1,200,000: 30,000; less 7,500 deducted elsewhere: 22,500 / 9 = 2,500.
@@ -260,6 +268,8 @@ public sealed class TaxDeclarationTests(TenancyFixture fx) : IAsyncLifetime
         var preview = await _h.PostAsync(manager, "/api/hrm/pay/tax/preview", new { runId = run, versionIds = new[] { version } }, Ct);
         Assert.True(preview.Status == HttpStatusCode.OK, preview.Body);
         Assert.Equal(20, preview.Json.GetProperty("employees").GetArrayLength());
+        // The salary figures shown are in the access log (review S1.36b finding 5).
+        Assert.Equal(1L, await _h.ScalarAsync<long>("select count(*) from aud.access_log where entity_type = 'hrm.pay_results' and action = 'view' and actor_user_id = $1 and 'tax' = any(fields) and row_count = 20", Ct, manager));
         var rows = preview.Json.GetProperty("employees").EnumerateArray().ToDictionary(x => x.GetProperty("employmentId").GetGuid());
         foreach (var (id, salary) in employees)
         {
@@ -312,6 +322,35 @@ public sealed class TaxDeclarationTests(TenancyFixture fx) : IAsyncLifetime
         Assert.NotEqual(HttpStatusCode.OK, (await _h.PostAsync(maker, $"/api/iam/maker-checker-requests/{request}/approve", new { reason = "mine" }, Ct)).Status);
         Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(checker, $"/api/iam/maker-checker-requests/{request}/approve", new { reason = "checked" }, Ct)).Status);
         Assert.Equal(1L, await _h.ScalarAsync<long>("select count(*) from hrm.statutory_table_rows r join hrm.statutory_tables h on h.id = r.table_id where h.code = $1 and r.rate = 0.1", Ct, code));
+
+        // Every change is in the change log (review S1.36b finding 4): a later version, now direct, ends the first one; the version, its row and the ending each have an entry.
+        await rig.SettingAsync("hrm.pay.change_approval", false);
+        var first = await _h.ScalarAsync<Guid>("select id from hrm.statutory_tables where code = $1", Ct, code);
+        var later = await _h.PostAsync(maker, "/api/hrm/pay/tax/tables", new
+        {
+            code, kind = "rate", companyId = rig.Company, validFrom = PayRunRig.Iso(rig.Today.AddYears(5)), description = new { en = "TEST ONLY rate" }, rows = new object[] { new { seq = 1, rate = 0.2m } },
+        }, Ct);
+        Assert.True(later.Status == HttpStatusCode.Created, later.Body);
+        var second = later.Json.GetProperty("id").GetGuid();
+        Assert.Equal(1L, await _h.ScalarAsync<long>("select count(*) from aud.change_log where entity_type = 'hrm.statutory_tables' and entity_id = $1 and action = 'create'", Ct, second));
+        Assert.Equal(1L, await _h.ScalarAsync<long>("select count(*) from aud.change_log l join hrm.statutory_table_rows r on r.id = l.entity_id where l.entity_type = 'hrm.statutory_table_rows' and r.table_id = $1", Ct, second));
+        Assert.Equal(1L, await _h.ScalarAsync<long>("select count(*) from aud.change_log where entity_type = 'hrm.statutory_tables' and entity_id = $1 and action = 'update'", Ct, first));
+
+        // A version for all companies needs a grant for all companies (review S1.36b finding 6): a payroll manager of this company only may add the company's version, not one for every company.
+        var local = await _h.UserAsync(Ct);
+        await _h.AssignAsync(local, await _h.RoleIdAsync("payroll_manager", Ct), rig.Company, rig.Today.AddDays(-1), null, Ct);
+        var tenantWide = await _h.PostAsync(local, "/api/hrm/pay/tax/tables", new
+        {
+            code = code + "w", kind = "rate", validFrom = PayRunRig.Iso(rig.Today.AddYears(4)), description = new { en = "TEST ONLY rate" }, rows = new object[] { new { seq = 1, rate = 0.1m } },
+        }, Ct);
+        Assert.Equal(HttpStatusCode.Forbidden, tenantWide.Status);
+        Assert.Equal("errors.hrm.tax.table_tenant_wide_grant", tenantWide.Text("title"));
+        Assert.Equal(0L, await _h.ScalarAsync<long>("select count(*) from hrm.statutory_tables where code = $1", Ct, code + "w"));
+        var companyOwn = await _h.PostAsync(local, "/api/hrm/pay/tax/tables", new
+        {
+            code = code + "c", kind = "rate", companyId = rig.Company, validFrom = PayRunRig.Iso(rig.Today.AddYears(4)), description = new { en = "TEST ONLY rate" }, rows = new object[] { new { seq = 1, rate = 0.1m } },
+        }, Ct);
+        Assert.True(companyOwn.Status == HttpStatusCode.Created, companyOwn.Body);
         Assert.Equal(HttpStatusCode.Forbidden, (await _h.PostAsync(await _h.UserAsync(Ct, null, "payroll_officer"), "/api/hrm/pay/tax/tables", new { code }, Ct)).Status);
     }
 }

@@ -47,6 +47,18 @@ public interface IPreviousEmployerService
 /// <summary>Pure rules of declarations and previous-employer income (slice S1.36b). No tax value: only shapes and limits of the data.</summary>
 public static class TaxDeclarationRules
 {
+    /// <summary>Places of the statutory table columns: bounds and amounts <c>numeric(19,4)</c>, rates <c>numeric(19,10)</c>.</summary>
+    public const int AmountPlaces = 4;
+
+    public const int RatePlaces = 10;
+
+    /// <summary>
+    /// True when the value fits its column exactly (no more places, no more whole digits): the database would otherwise round it, and a pack would never match what it
+    /// installed (review S1.36b finding 8).
+    /// </summary>
+    public static bool Fits(decimal? value, int places) =>
+        value is not { } v || (decimal.Round(v, places) == v && Math.Abs(decimal.Truncate(v)).ToString(System.Globalization.CultureInfo.InvariantCulture).TrimStart('0').Length <= 19 - places);
+
     public const string Draft = "draft";
     public const string Submitted = "submitted";
     public const string Verified = "verified";

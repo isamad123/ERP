@@ -85,6 +85,18 @@ public sealed class TaxDeclarationUnitTests
         bad = TestTable();
         bad["extra"] = 1;
         Assert.NotNull(handler.Validate("test.slab/2030-07-01", bad));
+
+        // More places than the columns keep (review S1.36b finding 8): amounts 4, rates 10; the database would round them silently.
+        bad = TestTable();
+        bad["rows"]![0]!["fixedAmount"] = 0.00001m;
+        Assert.NotNull(handler.Validate("test.slab/2030-07-01", bad));
+        bad = TestTable();
+        bad["rows"]![0]!["rate"] = 0.00000000001m;
+        Assert.NotNull(handler.Validate("test.slab/2030-07-01", bad));
+        Assert.True(TaxDeclarationRules.Fits(0.0000000001m, TaxDeclarationRules.RatePlaces));
+        Assert.True(TaxDeclarationRules.Fits(1.50000m, TaxDeclarationRules.AmountPlaces));
+        Assert.True(TaxDeclarationRules.Fits(999_999_999_999_999.9999m, TaxDeclarationRules.AmountPlaces));
+        Assert.False(TaxDeclarationRules.Fits(1_000_000_000_000_000m, TaxDeclarationRules.AmountPlaces));
     }
 
     [Fact]

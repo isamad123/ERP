@@ -65,6 +65,7 @@ public sealed class StatutoryTablePackTests(TenancyFixture fx) : IAsyncLifetime
         Assert.True(installed.Status == HttpStatusCode.OK, installed.Body);
         Assert.Equal(2L, await ScalarAsync<long>(customer, "select count(*) from hrm.statutory_table_rows r join hrm.statutory_tables t on t.id = r.table_id where t.code = $1 and t.source = 'pack' and t.company_id is null and t.valid_from = '2090-07-01'", code));
         Assert.Equal(new DateOnly(2090, 7, 1), await ScalarAsync<DateOnly>(customer, "select valid_to from hrm.statutory_tables where code = $1 and source = 'tenant'", code));
+        Assert.Equal(1L, await ScalarAsync<long>(customer, "select count(*) from aud.change_log l join hrm.statutory_tables t on t.id = l.entity_id where t.code = $1 and t.source = 'tenant' and l.action = 'update'", code)); // the ending is in the change log (review S1.36b finding 4)
 
         // The staged 1.0.1 changes the top rate (TEST 0.05 to 0.07): the impact names the version; nothing is written until the upgrade.
         await PublishAsync(fx, id, "1.0.1", [new TestObject("statutory_table", key, Slab(0.07m))]);
@@ -108,5 +109,9 @@ public sealed class StatutoryTablePackTests(TenancyFixture fx) : IAsyncLifetime
         var files = Directory.GetFiles(Path.Combine(root, "packs"), "*.*", SearchOption.AllDirectories).Where(f => f.EndsWith(".json", StringComparison.Ordinal) || f.EndsWith(".yaml", StringComparison.Ordinal)).ToList();
         Assert.NotEmpty(files);
         Assert.All(files, f => Assert.False(Regex.IsMatch(File.ReadAllText(f), "\"statutory_table\"|\"tax_rule:"), f));
+        // In a pack source the object type is the folder name (packs/<id>/objects/<type>/): no such folder either (review S1.36b finding 12).
+        var folders = Directory.GetDirectories(Path.Combine(root, "packs"), "*", SearchOption.AllDirectories).Select(Path.GetFileName).ToList();
+        Assert.DoesNotContain("statutory_table", folders);
+        Assert.DoesNotContain("tax_rule", folders);
     }
 }

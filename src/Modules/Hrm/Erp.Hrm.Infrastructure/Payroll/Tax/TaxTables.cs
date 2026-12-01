@@ -11,6 +11,7 @@ using Erp.Hrm.Application.People;
 using Erp.Hrm.Contracts.Generated;
 using Erp.Hrm.Contracts.Payroll;
 using Erp.Hrm.Domain.Generated;
+using Erp.Hrm.Infrastructure.Employments;
 using Erp.Hrm.Infrastructure.Generated;
 using Erp.Hrm.Infrastructure.People;
 using Erp.Kernel.Contracts.Access;
@@ -98,10 +99,19 @@ internal static partial class TaxTableWriter
             {
                 errors[$"rows[{n}].key"] = ["errors.hrm.tax.table_row_invalid"];
             }
+
+            foreach (var (field, value, places) in new[] { ("lowerBound", r.LowerBound, TaxDeclarationRules.AmountPlaces), ("upperBound", r.UpperBound, TaxDeclarationRules.AmountPlaces), ("fixedAmount", r.FixedAmount, TaxDeclarationRules.AmountPlaces), ("rate", r.Rate, TaxDeclarationRules.RatePlaces) })
+            {
+                if (!TaxDeclarationRules.Fits(value, places))
+                {
+                    errors[$"rows[{n}].{field}"] = ["errors.hrm.tax.table_row_invalid"];
+                }
+            }
         }
 
         return errors;
     }
+
 
     /// <summary>The refusal writing the plan would give now (a version of the same code and scope starting on or after it), or null.</summary>
     public static async Task<string?> ConflictAsync(HrmDbContext db, TaxTablePlan plan, CancellationToken ct) =>
@@ -110,26 +120,43 @@ internal static partial class TaxTableWriter
             : null;
 
     /// <summary>Writes the version on the context's open transaction and answers its id; the database's refusals come back as <see cref="PostgresException"/>.</summary>
+    /// <summary>
+    /// Ends the version in force at the new one's start and adds the new version with its rows, through the context so every change is in the change log
+    /// (review S1.36b finding 4). The database still refuses a fixed version (<c>ck_statutory_table_fixed</c>) and an overlap.
+    /// </summary>
     public static async Task<Guid> WriteAsync(HrmDbContext db, TaxTablePlan plan, DateTimeOffset now, Guid actor, CancellationToken ct)
     {
-        var description = JsonSerializer.Serialize(plan.Description);
-        await db.Database.ExecuteSqlInterpolatedAsync($"""
-            update hrm.statutory_tables set valid_to = {plan.ValidFrom}, updated_at = {now}, updated_by = {actor}, row_version = row_version + 1
-            where code = {plan.Code} and company_id is not distinct from {plan.CompanyId} and valid_from < {plan.ValidFrom} and (valid_to is null or valid_to > {plan.ValidFrom})
-            """, ct).ConfigureAwait(false);
-        var id = Guid.CreateVersion7(now);
-        await db.Database.ExecuteSqlInterpolatedAsync($"""
-            insert into hrm.statutory_tables (id, code, company_id, source, kind, description_i18n, pack_version, valid_from, created_at, created_by, updated_at, updated_by)
-            values ({id}, {plan.Code}, {plan.CompanyId}, {plan.Source}, {plan.Kind}, cast({description} as jsonb), {plan.PackVersion}, {plan.ValidFrom}, {now}, {actor}, {now}, {actor})
-            """, ct).ConfigureAwait(false);
-        foreach (var r in plan.Rows)
+        var ending = await db.Set<StatutoryTable>()
+            .Where(t => t.Code == plan.Code && t.CompanyId == plan.CompanyId && t.ValidFrom < plan.ValidFrom && (t.ValidTo == null || t.ValidTo > plan.ValidFrom))
+            .ToListAsync(ct).ConfigureAwait(false);
+        foreach (var e in ending)
         {
-            await db.Database.ExecuteSqlInterpolatedAsync($"""
-                insert into hrm.statutory_table_rows (id, table_id, seq, lower_bound, upper_bound, fixed_amount, currency_code, rate, key, attributes, created_at, created_by, updated_at, updated_by)
-                values ({Guid.CreateVersion7(now)}, {id}, {r.Seq!.Value}, {r.LowerBound}, {r.UpperBound}, {r.FixedAmount}, {r.CurrencyCode}, {r.Rate}, {r.Key}, cast({EmptyObject} as jsonb), {now}, {actor}, {now}, {actor})
-                """, ct).ConfigureAwait(false);
+            e.ValidTo = plan.ValidFrom;
+            EmploymentApplier.Bump(e, now, actor);
         }
 
+        if (ending.Count > 0)
+        {
+            await db.SaveChangesAsync(ct).ConfigureAwait(false); // the earlier version ends first, so the new one never overlaps it
+        }
+
+        var id = Guid.CreateVersion7(now);
+        db.Add(new StatutoryTable
+        {
+            Id = id, Code = plan.Code, CompanyId = plan.CompanyId, Source = plan.Source, Kind = plan.Kind, DescriptionI18n = JsonSerializer.SerializeToDocument(plan.Description),
+            PackVersion = plan.PackVersion, ValidFrom = plan.ValidFrom, CreatedAt = now, CreatedBy = actor, UpdatedAt = now, UpdatedBy = actor,
+        });
+        await db.SaveChangesAsync(ct).ConfigureAwait(false);
+        foreach (var r in plan.Rows)
+        {
+            db.Add(new StatutoryTableRow
+            {
+                Id = Guid.CreateVersion7(now), TableId = id, Seq = r.Seq!.Value, LowerBound = r.LowerBound, UpperBound = r.UpperBound, FixedAmount = r.FixedAmount,
+                CurrencyCode = r.CurrencyCode, Rate = r.Rate, Key = r.Key, Attributes = JsonDocument.Parse(EmptyObject), CreatedAt = now, CreatedBy = actor, UpdatedAt = now, UpdatedBy = actor,
+            });
+        }
+
+        await db.SaveChangesAsync(ct).ConfigureAwait(false);
         return id;
     }
 }
@@ -197,13 +224,18 @@ internal sealed partial class TaxPreviewService
             return PeopleResult.Fields(errors);
         }
 
-        // A company's own version needs the company in scope; a tenant-wide one needs the whole customer (company scope of every company is not enough to decide it).
+        // A company's own version needs the company in the scope of the create grant; a tenant-wide one needs a grant for all companies (company scope of every
+        // company is not enough to decide it; review S1.36b finding 6).
         if (input.CompanyId is { } company)
         {
-            if (!await scope.AllowsAsync(new StatutoryTable { CompanyId = company }, StatutoryTableAccess.Scope, "read", Source, ct).ConfigureAwait(false))
+            if (!await scope.AllowsAsync(new StatutoryTable { CompanyId = company }, StatutoryTableAccess.Scope, "create", Source, ct).ConfigureAwait(false))
             {
                 return PeopleResult.NotFound;
             }
+        }
+        else if (!await caller.CoversCompanyAsync(TaxPermissions.TablesCreate, null, ct).ConfigureAwait(false))
+        {
+            return PeopleResult.Forbidden(TenantWide);
         }
 
         var plan = new TaxTablePlan(input.Code!, input.Kind!, input.CompanyId, input.ValidFrom!.Value, input.Description!.ToDictionary(p => p.Key, p => p.Value.Trim(), StringComparer.Ordinal), "tenant", null,
@@ -256,7 +288,7 @@ internal sealed partial class TaxPreviewService
 /// Applies a held statutory table version when a second person approves it (FR-XM-32: the kernel refuses the requester): <c>hrm.pay.change.approve</c>, the company in scope
 /// for a company's version; refused when a version of the same code and scope now starts on or after it, or when the database refuses it (a run used the period).
 /// </summary>
-internal sealed class TaxTableVersionHandler(IServiceProvider services, IDataScopeFilter scope, IClock clock, ICurrentActor actor, IFieldEncryptorProvider keys) : IHeldChangeHandler
+internal sealed class TaxTableVersionHandler(IServiceProvider services, IDataScopeFilter scope, ICallerAccess caller, IClock clock, ICurrentActor actor, IFieldEncryptorProvider keys) : IHeldChangeHandler
 {
     public string Kind => TaxNames.TableVersionKind;
 
@@ -271,7 +303,10 @@ internal sealed class TaxTableVersionHandler(IServiceProvider services, IDataSco
         }
 
         await using var db = await PayHeldChanges.OnAsync(services, transaction, cancellationToken).ConfigureAwait(false);
-        return plan.CompanyId is null || await scope.AllowsAsync(new StatutoryTable { CompanyId = plan.CompanyId }, StatutoryTableAccess.Scope, "read", new DbContextScopeSource(db), cancellationToken).ConfigureAwait(false);
+        // A tenant-wide version is decided only by an approver whose grant covers all companies (review S1.36b finding 6).
+        return plan.CompanyId is null
+            ? await caller.CoversCompanyAsync(PayPermissions.ChangeApprove, null, cancellationToken).ConfigureAwait(false)
+            : await scope.AllowsAsync(new StatutoryTable { CompanyId = plan.CompanyId }, StatutoryTableAccess.Scope, "read", new DbContextScopeSource(db), cancellationToken).ConfigureAwait(false);
     }
 
     public Task<HeldChangeProblem?> CheckAsync(HeldChange change, DbTransaction transaction, CancellationToken cancellationToken) => RunAsync(change, transaction, false, cancellationToken);
@@ -284,6 +319,11 @@ internal sealed class TaxTableVersionHandler(IServiceProvider services, IDataSco
         if (await ReadAsync(change, ct).ConfigureAwait(false) is not { } plan)
         {
             return new HeldChangeProblem("errors.data.invalid_request");
+        }
+
+        if (plan.CompanyId is null && !await caller.CoversCompanyAsync(PayPermissions.ChangeApprove, null, ct).ConfigureAwait(false))
+        {
+            return new HeldChangeProblem(TaxPreviewService.TenantWide, Forbidden: true);
         }
 
         await using var db = await PayHeldChanges.OnAsync(services, transaction, ct).ConfigureAwait(false);

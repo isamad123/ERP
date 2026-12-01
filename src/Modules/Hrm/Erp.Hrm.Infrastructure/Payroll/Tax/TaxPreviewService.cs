@@ -17,8 +17,8 @@ namespace Erp.Hrm.Infrastructure.Payroll.Tax;
 /// <para><b>Preview</b> (<c>POST /api/hrm/pay/tax/preview</c>): for a calculated or later run, each chosen employee's stored snapshot is calculated twice by the same pure
 /// engine: as stored, and with the given versions put in place of what was frozen (a statutory table version replaces the table of its code; a <c>tax_rule</c> policy
 /// version replaces the rule, and the tables it names that were not frozen are read as the calculator would). Old and new income tax per employee and the totals are
-/// answered; nothing is written (the request runs on no transaction and saves nothing). Needs <c>hrm.pay.tax.preview</c>, the run in scope and the salary class of
-/// results.</para>
+/// answered; nothing is written but the access-log entry (the request runs on no transaction and saves nothing else). Needs <c>hrm.pay.tax.preview</c>, the run in scope;
+/// only employees whose result is in the caller's results scope with its salary class are calculated (review S1.36b finding 5).</para>
 /// <para><b>Explanation</b> (<c>GET /api/hrm/pay-results/{id}/tax-explanation</c>): the figures of one result's income tax (<see cref="TaxBreakdown"/>), recalculated from
 /// its stored snapshot, for the plain-language trace; the trace permission and the salary class, as the trace.</para>
 /// </summary>
@@ -33,8 +33,12 @@ internal sealed partial class TaxPreviewService(
     ICurrentActor actor,
     Erp.Kernel.Contracts.Settings.ISettings settingsReader,
     Erp.Kernel.Contracts.Access.IHeldChanges held,
-    IFieldEncryptorProvider keys) : ITaxPreviewService
+    IFieldEncryptorProvider keys,
+    ICallerAccess caller) : ITaxPreviewService
 {
+    /// <summary>A tenant-wide table version asked for, or approved, without a grant for all companies (review S1.36b finding 6).</summary>
+    public const string TenantWide = "errors.hrm.tax.table_tenant_wide_grant";
+
     public const string RunNotCalculated = "errors.hrm.tax.preview_run_not_calculated";
     public const string VersionUnknown = "errors.hrm.tax.preview_version_unknown";
     public const string TooMany = "errors.hrm.tax.preview_too_many";
@@ -127,7 +131,13 @@ internal sealed partial class TaxPreviewService(
             }
         }
 
-        var employees = db.Set<PayRunEmployee>().AsNoTracking().Where(e => e.PayRunId == run.Id && e.Status == "calculated");
+        // Only employees whose result the caller may read, with the salary class of that result (review S1.36b finding 5: as the run's results list).
+        var visible = await (await scope.ApplyAsync(db.Set<PayResult>().AsNoTracking().Where(r => r.PayRunId == run.Id), PayResultAccess.Scope, "read", Source, ct).ConfigureAwait(false))
+            .ToListAsync(ct).ConfigureAwait(false);
+        var plan = await fields.PlanAsync(PayResultAccess.Fields, PayResultAccess.Scope, "read", Source, ct).ConfigureAwait(false);
+        var resolved = await plan.ResolveAsync(visible, Source, ct).ConfigureAwait(false);
+        var allowed = visible.Where((r, i) => resolved[i].Of("tax_ytd") >= FieldAccessLevel.ReadOnly).Select(r => r.EmploymentId).Distinct().ToList();
+        var employees = db.Set<PayRunEmployee>().AsNoTracking().Where(e => e.PayRunId == run.Id && e.Status == "calculated" && allowed.Contains(e.EmploymentId));
         if (input.EmploymentIds is { Count: > 0 } chosen)
         {
             employees = employees.Where(e => chosen.Contains(e.EmploymentId));
@@ -141,11 +151,13 @@ internal sealed partial class TaxPreviewService(
         var answers = new List<object>();
         decimal totalOld = 0m, totalNew = 0m;
         var tableDayCache = new Dictionary<(string Code, DateOnly On), TaxCalculator.FrozenTable?>();
+        var tenantWide = tableHeads.Where(t => t.CompanyId is null).Select(t => t.Id).ToHashSet();
+        var companyOwned = new Dictionary<Guid, bool>();
         foreach (var row in rows.Take(MostEmployees))
         {
             var snapshot = PaySnapshotCodec.Read(PaySnapshotCodec.Unpack(row.Snapshot));
             var before = Tax(snapshot);
-            var changed = await SubstituteAsync(snapshot, rules.Count == 1 ? (rules[0].Id, rules[0].Code, rule!) : null, tables, run.CompanyId, tableDayCache, ct).ConfigureAwait(false);
+            var changed = await SubstituteAsync(snapshot, rules.Count == 1 ? (rules[0].Id, rules[0].Code, rule!) : null, tables, tenantWide, run.CompanyId, tableDayCache, companyOwned, ct).ConfigureAwait(false);
             var after = changed is null ? before : Tax(changed);
             if (before.Amount is { } o && after.Amount is { } n)
             {
@@ -165,6 +177,7 @@ internal sealed partial class TaxPreviewService(
             });
         }
 
+        await accessLog.RecordAsync("hrm.pay_results", null, ["tax"], "view", answers.Count, ct).ConfigureAwait(false); // salary figures of each employee (FR-KRN-AUD-02)
         return new PeopleResult(PeopleOutcome.Done, Body: new
         {
             runId = run.Id,
@@ -243,8 +256,8 @@ internal sealed partial class TaxPreviewService(
         s.Statutory.TryGetValue(TaxCalculation.IncomeTaxFlag, out var f) && f.ValueKind == JsonValueKind.Object ? f.Deserialize<TaxFrozen>(PaySnapshotCodec.Options) : null;
 
     /// <summary>The snapshot with the given versions in place of the frozen ones; null when it froze no tax data (nothing to substitute).</summary>
-    private async Task<PaySnapshot?> SubstituteAsync(PaySnapshot s, (Guid Id, string Code, TaxRule Rule)? rule, IReadOnlyList<SnapshotTable> tables, Guid company,
-        Dictionary<(string Code, DateOnly On), TaxCalculator.FrozenTable?> cache, CancellationToken ct)
+    private async Task<PaySnapshot?> SubstituteAsync(PaySnapshot s, (Guid Id, string Code, TaxRule Rule)? rule, IReadOnlyList<SnapshotTable> tables, HashSet<Guid> tenantWide, Guid company,
+        Dictionary<(string Code, DateOnly On), TaxCalculator.FrozenTable?> cache, Dictionary<Guid, bool> companyOwned, CancellationToken ct)
     {
         if (Frozen(s) is not { Problem: null, Rule: not null } frozen)
         {
@@ -255,6 +268,21 @@ internal sealed partial class TaxPreviewService(
         var byCode = frozen.Tables.ToDictionary(t => t.Code, StringComparer.Ordinal);
         foreach (var t in tables)
         {
+            // A tenant-wide version never replaces the company's own version of the code, as in the real calculation (review S1.36b finding 10).
+            if (tenantWide.Contains(t.TableId) && byCode.TryGetValue(t.Code, out var frozenTable))
+            {
+                if (!companyOwned.TryGetValue(frozenTable.TableId, out var own))
+                {
+                    own = await db.Set<StatutoryTable>().AsNoTracking().AnyAsync(x => x.Id == frozenTable.TableId && x.CompanyId != null, ct).ConfigureAwait(false);
+                    companyOwned[frozenTable.TableId] = own;
+                }
+
+                if (own)
+                {
+                    continue;
+                }
+            }
+
             byCode[t.Code] = t;
         }
 

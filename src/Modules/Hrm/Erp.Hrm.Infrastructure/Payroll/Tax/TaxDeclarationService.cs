@@ -38,7 +38,8 @@ internal sealed class TaxDeclarationService(
     IPolicyResolver policies,
     IRecordFiles files,
     IWorkflowService workflow,
-    EmploymentApplier applier) : ITaxDeclarationService
+    EmploymentApplier applier,
+    ICallerAccess caller) : ITaxDeclarationService
 {
     private static readonly string[] CurrentStatuses = ["pre_joining", "active", "on_notice"];
 
@@ -375,6 +376,12 @@ internal sealed class TaxDeclarationService(
             return PeopleResult.NotFound;
         }
 
+        // The verify grant itself must cover the declaration's company (review S1.36b finding 6): no table scope covers this permission.
+        if (!await caller.CoversCompanyAsync(TaxPermissions.Verify, peek.CompanyId, ct).ConfigureAwait(false))
+        {
+            return PeopleResult.Forbidden();
+        }
+
         // Nobody verifies their own declaration, nor one they made (FR-XM-32).
         var declarant = await db.Set<Employment>().AsNoTracking().Where(e => e.Id == peek.EmploymentId).Select(e => e.UserRef).FirstOrDefaultAsync(ct).ConfigureAwait(false);
         if (declarant == actor.UserId || peek.CreatedBy == actor.UserId)
@@ -420,6 +427,12 @@ internal sealed class TaxDeclarationService(
             line.DecidedAt = now;
             EmploymentApplier.Bump(line, now, actor.UserId);
             await db.SaveChangesAsync(ct).ConfigureAwait(false);
+            if (line.Status == TaxDeclarationRules.Verified)
+            {
+                // The proof of a verified line can no longer be deleted (review finding 3, CR-109 S1.36b detail n); the line itself never changes (database rule).
+                await files.HoldAsync(line.FileIds, $"{TaxNames.DeclarationOwnerType}/{declaration.Id}/{line.Id}", db.Database.CurrentTransaction!.GetDbTransaction(), ct).ConfigureAwait(false);
+            }
+
             return new PeopleResult(PeopleOutcome.Done, Body: await ViewAsync(declaration, amounts: true, canDecide: true, ct).ConfigureAwait(false));
         }, ct).ConfigureAwait(false);
     }

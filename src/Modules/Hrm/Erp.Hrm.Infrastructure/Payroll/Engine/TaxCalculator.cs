@@ -211,11 +211,11 @@ internal sealed class TaxCalculator(HrmDbContext db, IPolicyResolver policies) :
         {
             var g = byPerson[p.PersonId];
             // Lines by kind, flags and irregular kind of the component version then, and whether they are arrears of an earlier tax year (S1.36b).
-            IReadOnlyList<TaxYearToDateLine> lines = [.. g.Select(x => (x.Kind, Version: VersionOn(x.ComponentId, x.EndDate), x.Amount, EarlierYear: x.PeriodStart is { } ps && ps < yearStart))
-                .GroupBy(x => (x.Kind, Key: string.Join(',', x.Version.Flags), x.Version.Irregular, x.EarlierYear))
+            IReadOnlyList<TaxYearToDateLine> lines = [.. g.Select(x => (x.Kind, Version: VersionOn(x.ComponentId, x.EndDate), x.Amount, EarlierYear: x.PeriodStart is { } ps && ps < yearStart, Arrears: x.PeriodStart is { } pa && pa < x.StartDate))
+                .GroupBy(x => (x.Kind, Key: string.Join(',', x.Version.Flags), x.Version.Irregular, x.EarlierYear, x.Arrears))
                 .OrderBy(x => x.Key.Kind, StringComparer.Ordinal).ThenBy(x => x.Key.Key, StringComparer.Ordinal)
-                .ThenBy(x => x.Key.Irregular, StringComparer.Ordinal).ThenBy(x => x.Key.EarlierYear)
-                .Select(x => new TaxYearToDateLine(x.Key.Kind, x.First().Version.Flags, x.Sum(y => y.Amount), x.Key.Irregular, x.Key.EarlierYear))];
+                .ThenBy(x => x.Key.Irregular, StringComparer.Ordinal).ThenBy(x => x.Key.EarlierYear).ThenBy(x => x.Key.Arrears)
+                .Select(x => new TaxYearToDateLine(x.Key.Kind, x.First().Version.Flags, x.Sum(y => y.Amount), x.Key.Irregular, x.Key.EarlierYear, x.Key.Arrears))];
             var results = g.GroupBy(x => x.ResultId).Select(x => x.First()).ToList();
             answer[p.Id] = (lines, g.Where(x => x.StartDate < r.PeriodStart).Select(x => x.PayPeriodId).Distinct().Count(),
                 results.Sum(x => x.SeparateTaxedIncome), results.Sum(x => x.SeparateTax));

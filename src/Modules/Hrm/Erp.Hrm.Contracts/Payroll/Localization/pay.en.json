@@ -358,5 +358,6 @@
   "errors.hrm.tax.table_description_invalid": "Give a description in English (and Urdu) of at most 200 characters.",
   "errors.hrm.tax.table_rows_invalid": "A version has 1 to 200 rows.",
   "errors.hrm.tax.table_row_invalid": "Check this row: its number, bounds, amount or rate, key and currency.",
-  "errors.hrm.tax.table_pack_refused": "The pack's statutory table could not be installed."
+  "errors.hrm.tax.table_pack_refused": "The pack's statutory table could not be installed.",
+  "errors.hrm.tax.table_tenant_wide_grant": "A version for all companies needs a role that covers all companies."
 }

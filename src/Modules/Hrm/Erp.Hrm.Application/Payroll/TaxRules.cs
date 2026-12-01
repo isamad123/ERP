@@ -78,11 +78,12 @@ public sealed record TaxIrregularTreatment(string Treatment, string? RateTable);
 /// <item><see cref="Averaged"/>: added to the year's income, and the extra annual tax it causes (annual tax with it less without it) is taken whole in this
 /// period beside the usual share. Example: without 30,000 (2,500 a month), with 48,000: month 1 takes 2,500 + 18,000 = 20,500, later months 2,500;</item>
 /// <item><see cref="SeparateRate"/>: kept out of the slab income and taxed on its own by the treatment's table (kind <c>rate</c>: the rate times the amount;
-/// kind <c>slab</c>: the table's value at the amount), taken whole in this period. Example with a TEST rate table of 10%: month 1 takes 2,500 + 12,000;</item>
+/// kind <c>slab</c>: the table's value at the amount), taken whole in this period. All of this period's lines of one table are added up and the table is read once at
+/// their total, so paying the same money as two components never lowers the tax (review S1.36b finding 1). Example with a TEST rate table of 10%: month 1 takes 2,500 + 12,000;</item>
 /// <item><see cref="Exempt"/>: not taxed and not in the taxable income.</item>
 /// </list>
-/// Arrears of an earlier period of the same tax year whose kind is <see cref="Regular"/> count as <see cref="InMonth"/> (they belong to the year, they do not
-/// recur).
+/// Arrears (a line of an earlier period, of this or an earlier tax year) whose treatment would be <see cref="Regular"/> count as <see cref="InMonth"/>: they
+/// do not recur, so they are never projected (review S1.36b finding 2); year-to-date arrears are left out of the recurring pay that <c>annualise_current</c> averages.
 /// </summary>
 public static class TaxIrregular
 {
@@ -309,8 +310,9 @@ public sealed class TaxRuleCheck : IPolicyParameterCheck
 
 /// <summary>A line of an earlier result of the tax year (this employer), summed by component kind and the flags its component version had on that period's last day.</summary>
 /// <para>S1.36b: <paramref name="IrregularKind"/> is the component version's <c>tax_treatment</c> code then; <paramref name="EarlierYear"/> marks arrears of an earlier
-/// tax year (the line's <c>period_start</c> before the tax year's first day).</para>
-public sealed record TaxYearToDateLine(string Kind, IReadOnlyList<string> Flags, decimal Amount, string? IrregularKind = null, bool EarlierYear = false);
+/// tax year (the line's <c>period_start</c> before the tax year's first day); <paramref name="Arrears"/> marks arrears of any earlier period (the line's <c>period_start</c>
+/// before its own result's period start; review S1.36b finding 2): never recurring pay.</para>
+public sealed record TaxYearToDateLine(string Kind, IReadOnlyList<string> Flags, decimal Amount, string? IrregularKind = null, bool EarlierYear = false, bool Arrears = false);
 
 /// <summary>The verified amount of one declared credit kind for the tax year (only amounts HR verified, ruling of S1.36 Build item 8).</summary>
 public sealed record TaxCreditAmount(string Kind, decimal Verified);
@@ -543,6 +545,7 @@ public static class TaxCalculation
         // 1. This period's base, by treatment.
         decimal regular = 0m, inMonth = 0m, averaged = 0m, separateIncome = 0m, exempt = 0m, separateTax = 0m;
         var parts = new List<string>();
+        var separate = new List<(string Table, List<string> Codes, decimal Amount)>(); // by rate table, in the order first met
         foreach (var line in lines)
         {
             var sign = Sign(rule, line.Flags.Where(kv => kv.Value).Select(kv => kv.Key));
@@ -558,7 +561,7 @@ public static class TaxCalculation
                 return Fail(problemKey!, steps[^1]);
             }
 
-            var treatment = treated.Treatment == TaxIrregular.Regular && earlierPeriod ? TaxIrregular.InMonth : treated.Treatment;
+            var treatment = treated.Treatment == TaxIrregular.Regular && (earlierPeriod || earlierYear) ? TaxIrregular.InMonth : treated.Treatment;
             var amount = sign * line.Amount;
             parts.Add(Invariant($"{(sign > 0 ? "+" : "-")} {line.Code} {line.Amount}{(treatment == TaxIrregular.Regular ? string.Empty : " (" + treatment + ")")}"));
             switch (treatment)
@@ -567,18 +570,34 @@ public static class TaxCalculation
                 case TaxIrregular.Averaged: averaged += amount; break;
                 case TaxIrregular.Exempt: exempt += amount; break;
                 case TaxIrregular.SeparateRate:
-                    if (Table(treated.RateTable!, amount, StatutoryTableValues.Rate, StatutoryTableValues.Slab) is not { } value)
+                    var at = separate.FindIndex(x => x.Table == treated.RateTable);
+                    if (at < 0)
                     {
-                        return Done(null);
+                        separate.Add((treated.RateTable!, [line.Code], amount));
+                    }
+                    else
+                    {
+                        separate[at].Codes.Add(line.Code);
+                        separate[at] = separate[at] with { Amount = separate[at].Amount + amount };
                     }
 
-                    var tax = tables[treated.RateTable!].Kind == StatutoryTableValues.Rate ? PayRounding.Internal(value * amount) : value;
                     separateIncome += amount;
-                    separateTax += tax;
-                    steps.Add(Invariant($"separate rate on {line.Code} {amount}: {tax}"));
                     break;
                 default: regular += amount; break;
             }
+        }
+
+        // Each separate-rate table is read once, at the total of this period's lines it covers.
+        foreach (var (table, codes, amount) in separate)
+        {
+            if (Table(table, amount, StatutoryTableValues.Rate, StatutoryTableValues.Slab) is not { } value)
+            {
+                return Done(null);
+            }
+
+            var tax = tables[table].Kind == StatutoryTableValues.Rate ? PayRounding.Internal(value * amount) : value;
+            separateTax += tax;
+            steps.Add(Invariant($"separate rate by {table} on {string.Join(" + ", codes)} = {amount}: {tax}"));
         }
 
         var thisPeriod = regular + inMonth;
@@ -604,7 +623,7 @@ public static class TaxCalculation
                 earlierTaxable += sign * y.Amount;
             }
 
-            if (treated.Treatment == TaxIrregular.Regular && !y.EarlierYear)
+            if (treated.Treatment == TaxIrregular.Regular && !y.EarlierYear && !y.Arrears)
             {
                 earlierRegular += sign * y.Amount;
             }
@@ -689,7 +708,7 @@ public static class TaxCalculation
         var refund = rounded < 0m;
         var breakdown = new TaxBreakdown(
             regular, inMonth, averaged, separateIncome, exempt, earlierTaxable, f.SeparateIncomeEarlier, f.PreviousIncome, f.PreviousTax, projected, left,
-            year.IncomeCredits, withAveraged.Income, withAveraged.TaxCredits, withAveraged.Tax, extra, deducted, separateTax, rounded, f.TrueUp, refund);
+            withAveraged.IncomeCredits, withAveraged.Income, withAveraged.TaxCredits, withAveraged.Tax, extra, deducted, separateTax, rounded, f.TrueUp, refund);
         return new TaxOutcome(rounded, null, steps, facts, refund, breakdown);
 
         TaxOutcome Fail(string problem, string? detail)

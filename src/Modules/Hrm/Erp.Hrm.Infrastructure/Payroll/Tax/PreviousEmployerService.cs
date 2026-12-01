@@ -18,6 +18,7 @@ using Erp.Kernel.Contracts.Documents;
 using Erp.Kernel.Contracts.Settings;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
+using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 
 namespace Erp.Hrm.Infrastructure.Payroll.Tax;
@@ -104,9 +105,16 @@ internal sealed class PreviousEmployerService(
         }
 
         var employment = await db.Set<Employment>().AsNoTracking().FirstOrDefaultAsync(e => e.Id == employmentId, ct).ConfigureAwait(false);
+        // The scope of the action's own grant (review S1.36b finding 6): a role whose write grant is narrower than its read grant writes only within it.
+        var action = input.Action switch { "add" => "create", "change" => "update", _ => "delete" };
         if (employment is null || !await InScopeAsync(employment, "read", ct).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
+        }
+
+        if (!await InScopeAsync(employment, action, ct).ConfigureAwait(false))
+        {
+            return PeopleResult.Forbidden();
         }
 
         var map = await fields.ForAsync(PreviousEmployerIncomeAccess.Fields, "update", employment.CompanyId, ct).ConfigureAwait(false);
@@ -197,7 +205,7 @@ internal sealed class PreviousEmployerService(
                     return;
                 }
 
-                var id = await PreviousEmployerApplier.ApplyAsync(db, plan, clock.UtcNow, actor.UserId, ct).ConfigureAwait(false);
+                var id = await PreviousEmployerApplier.ApplyAsync(db, files, plan, clock.UtcNow, actor.UserId, ct).ConfigureAwait(false);
                 await tx.CommitAsync(ct).ConfigureAwait(false);
                 result = plan.Action == "add" ? new PeopleResult(PeopleOutcome.Created, Body: new { id, status = "applied" }) : new PeopleResult(PeopleOutcome.Done, Body: new { id, status = "applied" });
             }).ConfigureAwait(false);
@@ -250,8 +258,17 @@ internal static class PreviousEmployerApplier
         return null;
     }
 
-    public static async Task<Guid> ApplyAsync(HrmDbContext db, PreviousEmployerPlan plan, DateTimeOffset now, Guid actor, CancellationToken ct)
+    public static async Task<Guid> ApplyAsync(HrmDbContext db, IRecordFiles files, PreviousEmployerPlan plan, DateTimeOffset now, Guid actor, CancellationToken ct)
     {
+        // The certificate an applied row names can no longer be deleted (review finding 3, CR-109 S1.36b detail n): it is the proof of figures the tax calculation uses.
+        async Task HoldAsync(Guid rowId)
+        {
+            if (plan.FileId is { } file)
+            {
+                await files.HoldAsync([file], $"{TaxNames.PreviousOwnerType}/{rowId}", db.Database.CurrentTransaction!.GetDbTransaction(), ct).ConfigureAwait(false);
+            }
+        }
+
         if (plan.Action == "add")
         {
             var row = new PreviousEmployerIncome
@@ -261,6 +278,7 @@ internal static class PreviousEmployerApplier
             };
             db.Add(row);
             await db.SaveChangesAsync(ct).ConfigureAwait(false);
+            await HoldAsync(row.Id).ConfigureAwait(false);
             return row.Id;
         }
 
@@ -280,6 +298,11 @@ internal static class PreviousEmployerApplier
         }
 
         await db.SaveChangesAsync(ct).ConfigureAwait(false);
+        if (plan.Action != "remove")
+        {
+            await HoldAsync(existing.Id).ConfigureAwait(false);
+        }
+
         return existing.Id;
     }
 }
@@ -332,7 +355,7 @@ internal sealed class PreviousEmployerChangeHandler(IServiceProvider services, I
 
         if (apply)
         {
-            await PreviousEmployerApplier.ApplyAsync(db, plan, clock.UtcNow, actor.UserId, ct).ConfigureAwait(false);
+            await PreviousEmployerApplier.ApplyAsync(db, services.GetRequiredService<IRecordFiles>(), plan, clock.UtcNow, actor.UserId, ct).ConfigureAwait(false);
         }
 
         return null;

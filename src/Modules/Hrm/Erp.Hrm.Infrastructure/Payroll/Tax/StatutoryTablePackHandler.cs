@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
+using Erp.Hrm.Application.Payroll;
 using Erp.Hrm.Contracts.Payroll;
 using Erp.Kernel.Contracts.Packs;
 using Npgsql;
@@ -14,7 +15,10 @@ namespace Erp.Hrm.Infrastructure.Payroll.Tax;
 /// "fixedAmount"?, "rate"?, "key"?, "currencyCode"?}]}</c>, numbers as JSON numbers. Writing a new version ends the version of the same code in force at its start (the
 /// database refuses that when a run used a later period) and writes the version whole in one transaction; a version that exists is rewritten only while it is not fixed
 /// (not yet effective, no run used it: the S1.36a lock decides), else the install is refused (a correction is a new version). Retiring deletes a version only while it is not
-/// fixed and gives its days back to the version before it; a fixed one is left as it is. A customer's own version (source tenant, or a company's) is never touched.
+/// fixed and gives its days back to the version before it; a fixed one is left as it is. A customer's own version is never rewritten or deleted: a company's version is
+/// not touched at all, and a tenant-wide one (source tenant) in force at the pack version's start keeps its rows and its days before that start, like any earlier version
+/// (the later version follows it in time; review S1.36b finding 7, CR-109 S1.36b detail o); the customer can add a newer version of their own after it. Every version
+/// ended or extended is reported as an update, so the installer puts it in the change log (review S1.36b finding 4).
 /// <para>No pack carries this object before a payroll and tax professional has validated its values (AS-4, R-002, R-235); the shipped packs carry none (a test scans them).
 /// Within the staged release of a pack, the impact view names each version, and payroll previews its effect with <c>POST /api/hrm/pay/tax/preview</c> before installing.</para>
 /// </summary>
@@ -89,6 +93,11 @@ internal sealed partial class StatutoryTablePackHandler : IPackObjectHandler
                 if (row[name] is not null && Number(row, name) is null)
                 {
                     return $"row {seq}: {name} is a number";
+                }
+
+                if (!TaxDeclarationRules.Fits(Number(row, name), name == "rate" ? TaxDeclarationRules.RatePlaces : TaxDeclarationRules.AmountPlaces))
+                {
+                    return $"row {seq}: {name} has more places than the column keeps";
                 }
             }
 
@@ -185,9 +194,11 @@ internal sealed partial class StatutoryTablePackHandler : IPackObjectHandler
                 throw new PackObjectRefusedException(TaxTableWriter.Overlap, $"statutory table {key}: a tenant-wide version of {code} starts on or after {from:yyyy-MM-dd}");
             }
 
-            await ExecAsync(context, """
-                update hrm.statutory_tables set valid_to = $2, updated_at = $3, updated_by = $4, row_version = row_version + 1
-                where code = $1 and company_id is null and valid_from < $2 and (valid_to is null or valid_to > $2)
+            var ended = await EndsAsync(context, """
+                update hrm.statutory_tables t set valid_to = $2, updated_at = $3, updated_by = $4, row_version = t.row_version + 1
+                from hrm.statutory_tables o
+                where o.id = t.id and t.code = $1 and t.company_id is null and t.valid_from < $2 and (t.valid_to is null or t.valid_to > $2)
+                returning t.id, o.valid_to, t.valid_to
                 """, ct, code, from, context.Now, context.ActorUserId).ConfigureAwait(false);
             var id = Guid.CreateVersion7(context.Now);
             await ExecAsync(context, """
@@ -195,7 +206,7 @@ internal sealed partial class StatutoryTablePackHandler : IPackObjectHandler
                 values ($1, $2, null, 'pack', $3, $4, $5, $6, $7, $6, $7)
                 """, ct, id, code, Text(after, "kind"), after["description"], from, context.Now, context.ActorUserId).ConfigureAwait(false);
             await RowsAsync(context, id, after, ct).ConfigureAwait(false);
-            return [new PackObjectChange("hrm.statutory_tables", id, null, "create", null, after)];
+            return [.. ended, new PackObjectChange("hrm.statutory_tables", id, null, "create", null, after)];
         }
         catch (PostgresException pg) when (pg.SqlState is "23514" or "23P01" or "23505")
         {
@@ -216,12 +227,14 @@ internal sealed partial class StatutoryTablePackHandler : IPackObjectHandler
         var (code, from) = Split(key)!.Value;
         await ExecAsync(context, "delete from hrm.statutory_table_rows where table_id = $1", ct, current.EntityId).ConfigureAwait(false);
         await ExecAsync(context, "delete from hrm.statutory_tables where id = $1", ct, current.EntityId).ConfigureAwait(false);
-        await ExecAsync(context, """
-            update hrm.statutory_tables set valid_to = (select min(n.valid_from) from hrm.statutory_tables n where n.code = $1 and n.company_id is null and n.valid_from > $2),
-                   updated_at = $3, updated_by = $4, row_version = row_version + 1
-            where code = $1 and company_id is null and valid_to = $2
+        var extended = await EndsAsync(context, """
+            update hrm.statutory_tables t set valid_to = (select min(n.valid_from) from hrm.statutory_tables n where n.code = $1 and n.company_id is null and n.valid_from > $2),
+                   updated_at = $3, updated_by = $4, row_version = t.row_version + 1
+            from hrm.statutory_tables o
+            where o.id = t.id and t.code = $1 and t.company_id is null and t.valid_to = $2
+            returning t.id, o.valid_to, t.valid_to
             """, ct, code, from, context.Now, context.ActorUserId).ConfigureAwait(false);
-        return [new PackObjectChange("hrm.statutory_tables", current.EntityId, null, "delete", current.Value.DeepClone().AsObject(), null)];
+        return [new PackObjectChange("hrm.statutory_tables", current.EntityId, null, "delete", current.Value.DeepClone().AsObject(), null), .. extended];
     }
 
     // ------------------------------------------------------------------ parts
@@ -320,6 +333,22 @@ internal sealed partial class StatutoryTablePackHandler : IPackObjectHandler
     {
         await using var command = Command(context, sql, values);
         await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+    }
+
+    /// <summary>Runs an update of <c>valid_to</c> that returns each row's id, old and new end, and reports each as an update of the version (review S1.36b finding 4).</summary>
+    private static async Task<List<PackObjectChange>> EndsAsync(PackObjectContext context, string sql, CancellationToken ct, params object?[] values)
+    {
+        var changes = new List<PackObjectChange>();
+        await using var command = Command(context, sql, values);
+        await using var r = await command.ExecuteReaderAsync(ct).ConfigureAwait(false);
+        while (await r.ReadAsync(ct).ConfigureAwait(false))
+        {
+            changes.Add(new PackObjectChange("hrm.statutory_tables", r.GetGuid(0), null, "update", new JsonObject { ["validTo"] = End(r, 1) }, new JsonObject { ["validTo"] = End(r, 2) }));
+        }
+
+        return changes;
+
+        static JsonNode? End(NpgsqlDataReader r, int i) => r.IsDBNull(i) ? null : JsonValue.Create(r.GetFieldValue<DateOnly>(i).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
     }
 
     private static async Task<object?> ScalarAsync(PackObjectContext context, string sql, CancellationToken ct, params object?[] values)

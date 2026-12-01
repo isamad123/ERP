@@ -455,14 +455,9 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
         Assert.Equal(1, await command.ExecuteNonQueryAsync(ct));
     }
 
-    /// <summary>A pay result of A's run with a trace, inserted as the engine writes them (S1.35b's trace probe needs a result; the suite runs no worker).</summary>
-    /// <summary>
-    /// S1.45: an accounting event of A's company (for the run's own export, of A's run, which is locked first) with A's mapping of its one component; for the file and the reversal A
-    /// exports it through its own API first. Returns the path and body the call uses and the ids that must never appear in another customer's answer.
-    /// </summary>
-    /// <summary>The S1.36b tax endpoints, whose material <see cref="TaxSetupAsync"/> makes.</summary>
     private static readonly string[] TaxableFlag = ["taxable"];
 
+    /// <summary>The S1.36b tax endpoints, whose material <see cref="TaxSetupAsync"/> makes.</summary>
     private static readonly HashSet<string> TaxEndpoints = new(StringComparer.Ordinal)
     {
         "GET /api/hrm/me/tax-declarations", "PUT /api/hrm/me/tax-declarations/{taxYear:int}", "POST /api/hrm/me/tax-declarations/{taxYear:int}/submit",
@@ -602,6 +597,11 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
         return (T)(await command.ExecuteScalarAsync(ct))!;
     }
 
+    /// <summary>A pay result of A's run with a trace, inserted as the engine writes them (S1.35b's trace probe needs a result; the suite runs no worker).</summary>
+    /// <summary>
+    /// S1.45: an accounting event of A's company (for the run's own export, of A's run, which is locked first) with A's mapping of its one component; for the file and the reversal A
+    /// exports it through its own API first. Returns the path and body the call uses and the ids that must never appear in another customer's answer.
+    /// </summary>
     private async Task<(string Path, string? Body, List<string> Markers)> JournalSetupAsync(Material m, ApiEndpoint endpoint, string tokenA, CancellationToken ct)
     {
         var eventId = Guid.CreateVersion7();

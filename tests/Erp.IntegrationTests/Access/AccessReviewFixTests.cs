@@ -1,7 +1,6 @@
 #pragma warning disable CA1861 // literal test data arrays, each used once
 using System.Net;
 using System.Text.Json;
-using Erp.BuildingBlocks.Application.Security;
 using Erp.Hrm.Infrastructure.Generated;
 using Erp.IntegrationTests.Identity;
 using Erp.IntegrationTests.Tenancy;
@@ -88,16 +87,15 @@ public sealed class AccessReviewFixTests(TenancyFixture fx) : IAsyncLifetime
         Assert.DoesNotContain((Guid)theirLine["id"]!, ids);
         Assert.DoesNotContain("777777", list.Body, StringComparison.Ordinal);
 
-        // Writes are checked through the parent too: a line may be added to one's own declaration only.
-        var writer = await _h.UserAsync(Ct);
-        await _h.AssignAsync(writer, await _h.RoleAsync(Ct, ["hrm.tax_declaration_lines.read", "hrm.tax_declaration_lines.create"], [("*", "own")], [("*", "class:salary", "editable")]), null, _h.Today, null, Ct);
-        var (wMe, _, _) = await TeamAsync(writer);
-        var writersOwn = await _h.RowAsync("hrm.tax_declarations", company, new Dictionary<string, object?> { ["employment_id"] = wMe }, Ct);
-        var refused = await _h.PostAsync(writer, "/api/hrm/tax-declaration-lines", new { declarationId = theirs["id"], kind = "zakat", declaredAmount = 5m, fileIds = Array.Empty<Guid>() }, Ct);
-        Assert.True(refused.Status == HttpStatusCode.Forbidden, refused.Body);
-        Assert.Equal(AccessDeniedException.OutOfScope, refused.Text("title"));
-        var created = await _h.PostAsync(writer, "/api/hrm/tax-declaration-lines", new { declarationId = writersOwn["id"], kind = "zakat", declaredAmount = 5m, fileIds = Array.Empty<Guid>() }, Ct);
-        Assert.Equal(HttpStatusCode.Created, created.Status);
+        // Writes: a line may be added to one's own declaration only. S1.36b (CR-109 S1.36b detail a, R-406) closed the generated writes of the lines; the only
+        // write path is the employee's own declaration service, which takes no declaration id and refuses an employment that is not the caller's.
+        Assert.True((await _h.PostAsync(me, "/api/hrm/tax-declaration-lines", new { declarationId = theirs["id"], kind = "zakat", declaredAmount = 5m, fileIds = Array.Empty<Guid>() }, Ct)).Status
+            is HttpStatusCode.NotFound or HttpStatusCode.MethodNotAllowed);
+        // The employment is refused before the tax year is looked at, so the year here is any.
+        var refused = await _h.PutAsync(me, "/api/hrm/me/tax-declarations/2030", new { employmentId = eOther, lines = new[] { new { kind = "zakat", declaredAmount = 5m, fileIds = Array.Empty<Guid>() } } }, Ct);
+        Assert.Equal(HttpStatusCode.BadRequest, refused.Status);
+        Assert.Equal("errors.hrm.tax.no_employment", refused.Text("title"));
+        Assert.Equal(1L, await _h.ScalarAsync<long>("select count(*) from hrm.tax_declaration_lines where declaration_id = $1", Ct, theirs["id"]!));
     }
 
     [Fact]

@@ -66,7 +66,7 @@ public sealed class TaxIrregularUnitTests
             taxTaken += outcome.Amount!.Value;
             sepIncome += outcome.Facts[TaxCalculation.SeparateTaxedIncome];
             sepTax += outcome.Facts[TaxCalculation.SeparateTax];
-            ytd.AddRange(lines.Select(l => new TaxYearToDateLine("earning", ["taxable"], l.Amount, l.TaxTreatment, l.PeriodStart is { } ps && ps < YearStart)));
+            ytd.AddRange(lines.Select(l => new TaxYearToDateLine("earning", ["taxable"], l.Amount, l.TaxTreatment, l.PeriodStart is { } ps && ps < YearStart, l.PeriodStart is { } pa && pa < start)));
         }
 
         return taxes;
@@ -149,6 +149,45 @@ public sealed class TaxIrregularUnitTests
         var thisYear = TaxCalculation.Calculate(frozen, [Line("BASIC", 100_000m), Line("BASIC", 60_000m, periodStart: YearStart)], YearStart.AddMonths(2));
         Assert.Equal(3_400m, thisYear.Amount);
         Assert.Equal(60_000m, thisYear.Breakdown!.ThisPeriodInMonth);
+    }
+
+    [Fact]
+    public void FR_HRM_PAY_18_a_separate_rate_slab_table_is_read_once_at_the_total_of_the_periods_lines_so_splitting_a_payment_never_lowers_its_tax()
+    {
+        // Review S1.36b finding 1. The TEST slab as the separate table of test_bonus. One bonus of 1,200,000, or the same money as two components of 600,000:
+        // the table at 1,200,000 = 5% x 600,000 = 30,000 either way (each half alone would be 0). Slab share of the salary: 1,200,000: 30,000 / 12 = 2,500.
+        var rule = Rule(TaxIrregular.InMonth) with
+        {
+            Irregular = new TaxIrregularRule([new TaxIrregularKind("test_bonus", TaxIrregular.SeparateRate, "test.slab")], new TaxIrregularTreatment(TaxIrregular.InMonth, null)),
+        };
+        var whole = TaxCalculation.Calculate(Frozen(rule), [Line("BASIC", 100_000m), Line("BONUS", 1_200_000m, "test_bonus")], YearStart);
+        var split = TaxCalculation.Calculate(Frozen(rule), [Line("BASIC", 100_000m), Line("BONUS_A", 600_000m, "test_bonus"), Line("BONUS_B", 600_000m, "test_bonus")], YearStart);
+        Assert.Equal(32_500m, whole.Amount);
+        Assert.Equal(whole.Amount, split.Amount);
+        Assert.Equal(30_000m, split.Facts[TaxCalculation.SeparateTax]);
+        Assert.Equal(1_200_000m, split.Facts[TaxCalculation.SeparateTaxedIncome]);
+        Assert.Contains(split.Steps, s => s.Contains("BONUS_A + BONUS_B = 1200000", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void FR_HRM_PAY_18_arrears_whose_treatment_is_regular_are_never_projected_and_stay_out_of_the_average_of_annualise_current()
+    {
+        // Review S1.36b finding 2. Arrears of 60,000 for a period of the previous tax year, the rule's arrears treatment regular: taken in the month, not projected:
+        // 100,000 x 12 + 60,000 = 1,260,000: 30,000 + 15% x 60,000 = 39,000; / 12 = 3,250 (projected it would be 160,000 x 12: 11,500 or more).
+        var earlierYear = TaxCalculation.Calculate(Frozen(Rule(TaxIrregular.InMonth, arrears: TaxIrregular.Regular)),
+            [Line("BASIC", 100_000m), Line("BASIC", 60_000m, periodStart: YearStart.AddMonths(-2))], YearStart);
+        Assert.Equal(3_250m, earlierYear.Amount);
+        Assert.Equal(60_000m, earlierYear.Breakdown!.ThisPeriodInMonth);
+
+        // annualise_current in month 3: the year to date holds 200,000 of pay and 60,000 of arrears (of month 1, paid in month 2). The average is of pay only:
+        // (200,000 + 100,000) / 3 = 100,000, x 9 = 900,000; 260,000 + 100,000 + 900,000 = 1,260,000: 39,000; (39,000 - 5,000) / 10 = 3,400.
+        var frozen = new TaxFrozen(null, null, Guid.CreateVersion7(), "test.tax_rule", Rule(TaxIrregular.InMonth, TaxProjection.AnnualiseCurrent), 2027, 12, 10, 2, null,
+            [
+                new TaxYearToDateLine("earning", TaxableFlag, 200_000m),
+                new TaxYearToDateLine("earning", TaxableFlag, 60_000m, Arrears: true),
+                new TaxYearToDateLine("deduction", ["income_tax", "statutory"], 5_000m),
+            ], 0m, 0m, [], [TestSlab, TestRate]);
+        Assert.Equal(3_400m, TaxCalculation.Calculate(frozen, [Line("BASIC", 100_000m)], YearStart.AddMonths(2)).Amount);
     }
 
     [Fact]
