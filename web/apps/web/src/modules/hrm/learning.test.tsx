@@ -19,7 +19,7 @@ const never = () => new Promise<Response>(() => undefined) as unknown as Respons
 describe('FR-HRM-LND-01 the declared screens', () => {
   it('declares the learning screens under the learning licence feature, each with its permission', () => {
     const learning = hrmScreens.filter((s) => s.path.startsWith('/learning'));
-    expect(learning.map((s) => s.id)).toEqual(['learning-catalogue', 'learning-my', 'learning-team', 'learning-sessions', 'learning-enrolment', 'learning-courses']);
+    expect(learning.map((s) => s.id)).toEqual(['learning-catalogue', 'learning-my', 'learning-team', 'learning-sessions', 'learning-compliance', 'learning-enrolment', 'learning-courses']);
     expect(new Set(learning.map((s) => s.feature))).toEqual(new Set(['hrm.learning']));
     expect(learning.every((s) => s.permission && s.component)).toBe(true);
   });

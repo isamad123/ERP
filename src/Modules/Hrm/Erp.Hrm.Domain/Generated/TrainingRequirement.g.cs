@@ -30,6 +30,24 @@ public sealed partial class TrainingRequirement : global::Erp.BuildingBlocks.Dom
     /// <summary>learning_record_id: fk hrm.learning_records</summary>
     public global::System.Guid? LearningRecordId { get; set; }
 
+    /// <summary>anchor_date: the day the due date was counted from: joining date, rule start, or the completion of the previous round (S1.50b)</summary>
+    public global::System.DateOnly? AnchorDate { get; set; }
+
+    /// <summary>completed_on: the completion date of the learning record that met it (S1.50b)</summary>
+    public global::System.DateOnly? CompletedOn { get; set; }
+
+    /// <summary>waived_reason: why HR waived it, or rule_deactivated (S1.50b)</summary>
+    public string? WaivedReason { get; set; }
+
+    /// <summary>waived_by: the user who waived it; empty for rule_deactivated (S1.50b)</summary>
+    public global::System.Guid? WaivedBy { get; set; }
+
+    /// <summary>reminder_stage: the last reminder stage sent: before:N, due or overdue (S1.50b)</summary>
+    public string? ReminderStage { get; set; }
+
+    /// <summary>reminded_on: company date of the last reminder (S1.50b)</summary>
+    public global::System.DateOnly? RemindedOn { get; set; }
+
     /// <summary>status</summary>
     public string Status { get; set; } = null!;
 

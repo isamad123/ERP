@@ -28,6 +28,7 @@ public static class HrmPermissions
         new("hrm.benefit_plans.create", "hrm", "permissions.hrm.benefit_plans.create", false),
         new("hrm.benefit_plans.update", "hrm", "permissions.hrm.benefit_plans.update", false),
         new("hrm.benefit_plans.delete", "hrm", "permissions.hrm.benefit_plans.delete", false),
+        new("hrm.certification_reminders.read", "hrm", "permissions.hrm.certification_reminders.read", false),
         new("hrm.change_requests.read", "hrm", "permissions.hrm.change_requests.read", false),
         new("hrm.checklist_templates.read", "hrm", "permissions.hrm.checklist_templates.read", false),
         new("hrm.checklists.read", "hrm", "permissions.hrm.checklists.read", false),
@@ -98,8 +99,6 @@ public static class HrmPermissions
         new("hrm.loan_types.read", "hrm", "permissions.hrm.loan_types.read", false),
         new("hrm.loans.read", "hrm", "permissions.hrm.loans.read", true),
         new("hrm.mandatory_training_rules.read", "hrm", "permissions.hrm.mandatory_training_rules.read", false),
-        new("hrm.mandatory_training_rules.create", "hrm", "permissions.hrm.mandatory_training_rules.create", false),
-        new("hrm.mandatory_training_rules.update", "hrm", "permissions.hrm.mandatory_training_rules.update", false),
         new("hrm.nominations.read", "hrm", "permissions.hrm.nominations.read", false),
         new("hrm.optional_holiday_choices.read", "hrm", "permissions.hrm.optional_holiday_choices.read", false),
         new("hrm.overtime_entries.read", "hrm", "permissions.hrm.overtime_entries.read", false),
@@ -186,8 +185,6 @@ public static class HrmPermissions
         new("hrm.training_bonds.create", "hrm", "permissions.hrm.training_bonds.create", true),
         new("hrm.training_bonds.update", "hrm", "permissions.hrm.training_bonds.update", true),
         new("hrm.training_requirements.read", "hrm", "permissions.hrm.training_requirements.read", false),
-        new("hrm.training_requirements.create", "hrm", "permissions.hrm.training_requirements.create", false),
-        new("hrm.training_requirements.update", "hrm", "permissions.hrm.training_requirements.update", false),
         new("hrm.unmapped_punches.read", "hrm", "permissions.hrm.unmapped_punches.read", false),
     ];
 }

@@ -41,6 +41,7 @@ public static class MandatoryTrainingRuleAccess
         new("applies_rule", "AppliesRule", null),
         new("due_within_days", "DueWithinDays", null),
         new("recurrence_months", "RecurrenceMonths", null),
+        new("starts_on", "StartsOn", null),
         new("status", "Status", null),
         new("created_at", "CreatedAt", null),
         new("created_by", "CreatedBy", null),

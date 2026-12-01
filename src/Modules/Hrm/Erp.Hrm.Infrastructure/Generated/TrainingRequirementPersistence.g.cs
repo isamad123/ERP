@@ -22,6 +22,12 @@ internal sealed class TrainingRequirementConfiguration : IEntityTypeConfiguratio
         builder.Property(e => e.EmploymentId).HasColumnName("employment_id").HasColumnType("uuid");
         builder.Property(e => e.DueDate).HasColumnName("due_date").HasColumnType("date");
         builder.Property(e => e.LearningRecordId).HasColumnName("learning_record_id").HasColumnType("uuid");
+        builder.Property(e => e.AnchorDate).HasColumnName("anchor_date").HasColumnType("date");
+        builder.Property(e => e.CompletedOn).HasColumnName("completed_on").HasColumnType("date");
+        builder.Property(e => e.WaivedReason).HasColumnName("waived_reason").HasColumnType("text");
+        builder.Property(e => e.WaivedBy).HasColumnName("waived_by").HasColumnType("uuid");
+        builder.Property(e => e.ReminderStage).HasColumnName("reminder_stage").HasColumnType("text");
+        builder.Property(e => e.RemindedOn).HasColumnName("reminded_on").HasColumnType("date");
         builder.Property(e => e.Status).HasColumnName("status").HasColumnType("text").IsRequired();
         builder.Property(e => e.CreatedAt).HasColumnName("created_at").HasColumnType("timestamptz");
         builder.Property(e => e.CreatedBy).HasColumnName("created_by").HasColumnType("uuid");

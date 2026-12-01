@@ -276,3 +276,26 @@ internal sealed class ComplianceSource(WorkspaceReader r) : IWorkspaceSource
             t.OwnerUserId is null ? "role:payroll" : "user", t.OwnerUserId, t.DueDate, t.Status, "/payroll/compliance", "open")).ToList());
     }
 }
+
+/// <summary>Required training that is overdue (S1.50b, FR-HRM-LND-04): HR follows these up. Only status, person and due date are read.</summary>
+internal sealed class TrainingSource(WorkspaceReader r) : IWorkspaceSource
+{
+    public string Code => "training";
+
+    public string Workspace => TeamNames.WorkspaceHr;
+
+    public async Task<WorkspaceSourceResult> ReadAsync(WorkspaceQuery query, CancellationToken ct)
+    {
+        if (!await r.HasAsync("hrm.training_requirements.read", ct).ConfigureAwait(false))
+        {
+            return WorkspaceEmpty.For(Code);
+        }
+
+        var q = (await r.InScopeAsync(TrainingRequirementAccess.Scope, ct).ConfigureAwait(false)).Where(t => t.Status == "overdue");
+        var total = await q.CountAsync(ct).ConfigureAwait(false);
+        var rows = await q.OrderBy(t => t.DueDate).ThenBy(t => t.Id).Take(query.Take).ToListAsync(ct).ConfigureAwait(false);
+        var who = await r.WhoAsync(rows.Select(t => t.EmploymentId).ToList(), ct).ConfigureAwait(false);
+        return new WorkspaceSourceResult(Code, total, rows.Select(t => new WorkspaceItem(Code, "overdue", t.Id.ToString(), who.GetValueOrDefault(t.EmploymentId)?.EmployeeNo,
+            who.GetValueOrDefault(t.EmploymentId)?.Name, "role:hr", null, t.DueDate, t.Status, "/learning/compliance", "open")).ToList());
+    }
+}

@@ -84,6 +84,13 @@ public static class LearningRules
     /// <summary>Whether the outcome earns a completed-learning entry: a person who did not come has none (the roster shows it; the record is for learning done).</summary>
     public static bool EarnsRecord(string outcome) => outcome != "no_show";
 
+    /// <summary>
+    /// The expiry a passed or completed course that awards a certification gives when the result names none: the completion date plus the months of validity the course
+    /// states (S1.50b, LND-05). A course without a stated validity, or an outcome that earned nothing, gives none; the months are the customer's data.
+    /// </summary>
+    public static DateOnly? DefaultExpiry(DateOnly completedOn, string? awardsCertification, int? validMonths, string outcome) =>
+        !string.IsNullOrWhiteSpace(awardsCertification) && validMonths is > 0 && outcome is "passed" or "completed" ? completedOn.AddMonths(validMonths.Value) : null;
+
     /// <summary>The field errors of one participant's result (empty when it is valid).</summary>
     public static Dictionary<string, string[]> CheckResult(string? outcome, decimal? attendancePct, decimal? score, decimal? hours = null)
     {

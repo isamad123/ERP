@@ -34,5 +34,20 @@
   "errors.hrm.learning.already_corrected": "This record was corrected already. Correct the latest one.",
   "errors.hrm.learning.not_on_roster": "This person is not on the roster.",
   "errors.hrm.learning.enrolment_not_found": "The enrolment was not found.",
-  "errors.hrm.learning.record_append_only": "A learning record is never changed or deleted. Add a correction."
+  "errors.hrm.learning.record_append_only": "A learning record is never changed or deleted. Add a correction.",
+  "permissions.hrm.mandatory_training_rules.manage": "Make, change and switch off the rules of mandatory training",
+  "permissions.hrm.training_requirements.waive": "Waive a person's required training with a reason",
+  "errors.hrm.training.required": "This is required.",
+  "errors.hrm.training.rule_invalid": "The rule cannot be understood or names something that does not exist.",
+  "errors.hrm.training.due_days_invalid": "Days to complete must be between 0 and 3650.",
+  "errors.hrm.training.recurrence_invalid": "The repeat period must be at least 1 month, or empty for no repeat.",
+  "errors.hrm.training.course_unknown": "This course does not exist in the company.",
+  "errors.hrm.training.rule_unknown": "This rule does not exist.",
+  "errors.hrm.training.requirement_unknown": "This required training does not exist.",
+  "errors.hrm.training.rule_not_active": "The rule is switched off.",
+  "errors.hrm.training.already_closed": "This required training is already completed or waived.",
+  "errors.hrm.training.reason_required": "Give the reason for the waiver.",
+  "errors.hrm.training.own_requirement": "You cannot waive your own required training.",
+  "errors.hrm.training.starts_invalid": "The start date is not valid.",
+  "errors.hrm.training.range_invalid": "The end date cannot be before the start date."
 }

@@ -700,6 +700,18 @@
       "sensitive": false
     },
     {
+      "code": "hrm.mandatory_training_rules.manage",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.mandatory_training_rules.manage",
+      "sensitive": false
+    },
+    {
+      "code": "hrm.training_requirements.waive",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.training_requirements.waive",
+      "sensitive": false
+    },
+    {
       "code": "hrm.review_cycles.manage",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.review_cycles.manage",

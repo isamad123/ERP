@@ -11,14 +11,6 @@
     {
       "action": "read",
       "permission": "hrm.training_requirements.read"
-    },
-    {
-      "action": "create",
-      "permission": "hrm.training_requirements.create"
-    },
-    {
-      "action": "update",
-      "permission": "hrm.training_requirements.update"
     }
   ],
   "companyScoped": true,
@@ -35,7 +27,9 @@
     "employmentId",
     "dueDate",
     "learningRecordId",
-    "status"
+    "anchorDate",
+    "completedOn",
+    "waivedReason"
   ],
   "search": [],
   "constraints": {
@@ -110,6 +104,66 @@
       "filter": true,
       "labelKey": "fields.hrm.training_requirements.learning_record_id",
       "references": "hrm.learning_records"
+    },
+    {
+      "column": "anchor_date",
+      "field": "anchorDate",
+      "kind": "Date",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.training_requirements.anchor_date"
+    },
+    {
+      "column": "completed_on",
+      "field": "completedOn",
+      "kind": "Date",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.training_requirements.completed_on"
+    },
+    {
+      "column": "waived_reason",
+      "field": "waivedReason",
+      "kind": "Text",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.training_requirements.waived_reason"
+    },
+    {
+      "column": "waived_by",
+      "field": "waivedBy",
+      "kind": "Uuid",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.training_requirements.waived_by"
+    },
+    {
+      "column": "reminder_stage",
+      "field": "reminderStage",
+      "kind": "Text",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.training_requirements.reminder_stage"
+    },
+    {
+      "column": "reminded_on",
+      "field": "remindedOn",
+      "kind": "Date",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.training_requirements.reminded_on"
     },
     {
       "column": "status",
