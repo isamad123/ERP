@@ -46,11 +46,19 @@ internal sealed partial class QpdfProtector(PdfProtectorOptions options, ILogger
     [LoggerMessage(Level = LogLevel.Warning, Message = "The PDF encryption tool did not finish in {Seconds} seconds.")]
     private partial void LogTimeout(int seconds);
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "The PDF encryption tool failed with exit code {Code}.")]
-    private partial void LogFailed(int code);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The PDF encryption tool failed with exit code {Code}: {Reason}")]
+    private partial void LogFailed(int code, string reason);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "The temporary folder of a protected payslip could not be removed.")]
     private partial void LogCleanup();
+
+    /// <summary>The tool's first error line, cut short and with the password taken out, so a failure can be understood without the password ever reaching a log.</summary>
+    private static string Reason(string text, string password)
+    {
+        var line = text.Split('\n', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? string.Empty;
+        line = line.Replace(password, "***", StringComparison.Ordinal);
+        return line.Length <= 200 ? line : line[..200];
+    }
 
     public bool IsAvailable => options.Resolve() is { } path && File.Exists(path);
 
@@ -97,7 +105,8 @@ internal sealed partial class QpdfProtector(PdfProtectorOptions options, ILogger
 
             using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             limit.CancelAfter(TimeSpan.FromSeconds(options.TimeoutSeconds));
-            var discard = Task.WhenAll(process.StandardOutput.ReadToEndAsync(CancellationToken.None), process.StandardError.ReadToEndAsync(CancellationToken.None));
+            var errors = process.StandardError.ReadToEndAsync(CancellationToken.None);
+            var discard = Task.WhenAll(process.StandardOutput.ReadToEndAsync(CancellationToken.None), errors);
             try
             {
                 await process.WaitForExitAsync(limit.Token).ConfigureAwait(false);
@@ -113,7 +122,7 @@ internal sealed partial class QpdfProtector(PdfProtectorOptions options, ILogger
             // Exit code 3 is "finished with warnings": the output exists.
             if (process.ExitCode is not (0 or 3) || !File.Exists(output))
             {
-                LogFailed(process.ExitCode);
+                LogFailed(process.ExitCode, Reason(errors.IsCompletedSuccessfully ? errors.Result : string.Empty, password));
                 throw new PdfProtectionException("errors.hrm.payslip.protector_unavailable");
             }
 
