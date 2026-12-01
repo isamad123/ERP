@@ -92,6 +92,21 @@ public sealed class ControlPlaneAdmin(ControlPlaneOptions options, ISecretStore 
             "cp.pack_catalog", "cp.signing_keys"]; // S1.23b: the pack manager lists the catalogue and checks signatures again
 
     /// <summary>
+    /// Slice S1.17a (ruling Q1: the console runs in the API host): the platform tables the API host's sign-in and user
+    /// administration write. Rows are added and updated, never deleted, except a pending authenticator and a credential
+    /// removed by a sign-in reset. cp.platform_audit takes inserts only (its trigger refuses changes anyway).
+    /// </summary>
+    public static readonly IReadOnlyList<(string Table, string Privileges)> ApiPlatformGrants =
+    [
+        ("cp.platform_users", "select, insert, update"),
+        ("cp.platform_credentials", "select, insert, update, delete"),
+        ("cp.platform_mfa_devices", "select, insert, update, delete"),
+        ("cp.platform_sessions", "select, insert, update"),
+        ("cp.platform_tokens", "select, insert, update, delete"), // delete: used or expired tokens older than a day (review finding 9)
+        ("cp.platform_audit", "select, insert"),
+    ];
+
+    /// <summary>
     /// S1.03 review finding 11: the API host need not use the migrator's login. <see cref="ApiRole"/> may connect and read
     /// <see cref="ApiTables"/> only; the operator gives the API a login that is a member of it (docs/runbooks/tenant-operations.md).
     /// The role is created only when the migrating login may create roles; otherwise the runbook's statements are run once.
@@ -113,6 +128,10 @@ public sealed class ControlPlaneAdmin(ControlPlaneOptions options, ISecretStore 
             $"do $do$ begin execute format('grant connect on database %I to {ApiRole}', current_database()); end $do$", cancellationToken).ConfigureAwait(false);
         await Sql.ExecuteAsync(connection, null, $"grant usage on schema cp to {ApiRole}", cancellationToken).ConfigureAwait(false);
         await Sql.ExecuteAsync(connection, null, $"grant select on {string.Join(", ", ApiTables)} to {ApiRole}", cancellationToken).ConfigureAwait(false);
+        foreach (var (table, privileges) in ApiPlatformGrants)
+        {
+            await Sql.ExecuteAsync(connection, null, $"grant {privileges} on {table} to {ApiRole}", cancellationToken).ConfigureAwait(false);
+        }
     }
 
     /// <summary>The active platform user an operator command runs as.</summary>

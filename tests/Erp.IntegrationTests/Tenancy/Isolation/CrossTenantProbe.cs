@@ -41,6 +41,19 @@ public sealed class CrossTenantProbe(IsolationFixture fx, WebApplication app)
     public async Task<IReadOnlyList<string>> RunAsync(ApiEndpoint endpoint, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(endpoint);
+        if (endpoint.Kind is EndpointKind.PlatformAnonymous or EndpointKind.PlatformSigned)
+        {
+            return await new PlatformProbe(fx, app).RunAsync(endpoint, ct);
+        }
+
+        // S1.17a review finding 8: no customer endpoint answers a platform console token.
+        var consoleRefusals = await new PlatformProbe(fx, app).CustomerEndpointRefusesConsoleTokenAsync(endpoint, ct);
+        return [.. consoleRefusals, .. await RunCustomerAsync(endpoint, ct)];
+    }
+
+    private async Task<IReadOnlyList<string>> RunCustomerAsync(ApiEndpoint endpoint, CancellationToken ct)
+    {
+
         if (endpoint.Kind is EndpointKind.IdentityAnonymous or EndpointKind.IdentitySelf or EndpointKind.IdentityUserAction)
         {
             return await new IdentityProbe(fx, app).RunAsync(endpoint, ct);

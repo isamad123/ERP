@@ -11,18 +11,23 @@ const SHELL_KB = 300;
 const ROUTE_KB = 200;
 const kb = (file) => gzipSync(readFileSync(join(dist, file)), { level: 9 }).length / 1024;
 
-const html = readFileSync(join(dist, 'index.html'), 'utf8');
-const shell = [...html.matchAll(/(?:src|href)="\/(assets\/[^"]+\.js)"/g)].map((m) => m[1]);
+const scriptsOf = (page) => [...readFileSync(join(dist, page), 'utf8').matchAll(/(?:src|href)="\/(assets\/[^"]+\.js)"/g)].map((m) => m[1]);
+const shell = scriptsOf('index.html');
+// Slice S1.17a: the vendor console is a page of its own (platform.html); its start-up scripts get the same budget.
+const consoleShell = scriptsOf('platform.html');
 const chunks = readdirSync(join(dist, 'assets')).filter((f) => f.endsWith('.js')).map((f) => `assets/${f}`);
 const shellKb = shell.reduce((sum, f) => sum + kb(f), 0);
+const consoleKb = consoleShell.reduce((sum, f) => sum + kb(f), 0);
 const failures = [];
 if (shell.length === 0) failures.push('index.html loads no script (build broken?)');
 if (shellKb > SHELL_KB) failures.push(`shell scripts ${shellKb.toFixed(1)} KB compressed, budget ${SHELL_KB} KB`);
-for (const chunk of chunks.filter((c) => !shell.includes(c))) {
+if (consoleShell.length === 0) failures.push('platform.html loads no script (build broken?)');
+if (consoleKb > SHELL_KB) failures.push(`console start-up scripts ${consoleKb.toFixed(1)} KB compressed, budget ${SHELL_KB} KB`);
+for (const chunk of chunks.filter((c) => !shell.includes(c) && !consoleShell.includes(c))) {
   const size = kb(chunk);
   if (size > ROUTE_KB) failures.push(`${chunk} ${size.toFixed(1)} KB compressed, budget ${ROUTE_KB} KB`);
 }
-console.log(`Shell: ${shell.length} script(s), ${shellKb.toFixed(1)} KB compressed (budget ${SHELL_KB} KB); ${chunks.length - shell.length} other chunk(s) (budget ${ROUTE_KB} KB each).`);
+console.log(`Shell: ${shell.length} script(s), ${shellKb.toFixed(1)} KB compressed (budget ${SHELL_KB} KB); console: ${consoleShell.length} script(s), ${consoleKb.toFixed(1)} KB; ${chunks.length - shell.length} other chunk(s) (budget ${ROUTE_KB} KB each).`);
 if (failures.length > 0) {
   console.error('Performance budget FAILED (spec 13 FR-UX-PRF-01):');
   for (const f of failures) console.error('  - ' + f);

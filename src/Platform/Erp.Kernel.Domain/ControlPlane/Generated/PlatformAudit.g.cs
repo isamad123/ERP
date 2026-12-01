@@ -16,7 +16,7 @@ public sealed partial class PlatformAudit : global::Erp.BuildingBlocks.Domain.En
     public global::System.Guid Id { get; set; }
 
     /// <summary>platform_user_id: fk cp.platform_users</summary>
-    public global::System.Guid PlatformUserId { get; set; }
+    public global::System.Guid? PlatformUserId { get; set; }
 
     /// <summary>action</summary>
     public string Action { get; set; } = null!;
@@ -29,6 +29,15 @@ public sealed partial class PlatformAudit : global::Erp.BuildingBlocks.Domain.En
 
     /// <summary>details</summary>
     public global::System.Text.Json.JsonDocument Details { get; set; } = null!;
+
+    /// <summary>ip_address: S1.17a: the caller's address (console requests); none for the command line</summary>
+    public global::System.Net.IPAddress? IpAddress { get; set; }
+
+    /// <summary>correlation_id: S1.17a: the request's correlation id (console requests)</summary>
+    public global::System.Guid? CorrelationId { get; set; }
+
+    /// <summary>outcome: S1.17a: success, refused (role or rule) or failed (sign-in failure)</summary>
+    public string? Outcome { get; set; }
 
     /// <summary>created_at</summary>
     public global::System.DateTimeOffset CreatedAt { get; set; }
