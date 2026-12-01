@@ -1,0 +1,113 @@
+using System.Text.Json;
+using Erp.BuildingBlocks.Application.Security;
+using Erp.Hrm.Application.Forms;
+using Erp.Hrm.Application.Generated;
+using Erp.Hrm.Application.People;
+using Erp.Hrm.Application.Performance;
+using Erp.Hrm.Contracts.Performance;
+using Erp.Hrm.Domain.Generated;
+using Erp.Hrm.Infrastructure.Forms;
+using Microsoft.EntityFrameworkCore;
+
+namespace Erp.Hrm.Infrastructure.Performance.Reviews;
+
+internal sealed partial class ReviewService
+{
+    /// <summary>
+    /// The results of one person's review as the caller may see them (slice S1.49b Build items 6 and 8; CR-113, Q4). The person reviewed sees nothing until the review is signed off; their line manager and HR
+    /// see the answers as they come in. Self, manager and skip-level answers are named; peer and 360 answers come only as combined numbers and comments once at least <c>hrm.prf.min_respondents</c> people answered,
+    /// and below that nothing from those raters is shown (no score, no comment, not even how many answered). Ratings follow field security: a caller who may not open the personal fields sees none.
+    /// </summary>
+    public async Task<PeopleResult> ResultsAsync(Guid participantId, CancellationToken cancellationToken)
+    {
+        if (!await permissions.HasPermissionAsync(PerformancePermissions.ReadParticipants, cancellationToken).ConfigureAwait(false))
+        {
+            return PeopleResult.Forbidden();
+        }
+
+        var p = await db.Set<ReviewParticipant>().AsNoTracking().FirstOrDefaultAsync(x => x.Id == participantId, cancellationToken).ConfigureAwait(false);
+        if (p is null || !await scope.AllowsAsync(p, ReviewParticipantAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
+        {
+            return PeopleResult.NotFound;
+        }
+
+        var cycle = await db.Set<ReviewCycle>().AsNoTracking().FirstAsync(c => c.Id == p.CycleId, cancellationToken).ConfigureAwait(false);
+        var subjectIsMe = await IsMineAsync(p.EmploymentId, cancellationToken).ConfigureAwait(false);
+        var released = p.SignedOffAt is not null;
+        var people = await PeopleAsync([p.EmploymentId], cancellationToken).ConfigureAwait(false);
+        var subject = new { employmentId = p.EmploymentId, employeeNo = people.GetValueOrDefault(p.EmploymentId)?.No, name = people.GetValueOrDefault(p.EmploymentId)?.Name };
+        if (subjectIsMe && !released)
+        {
+            return new PeopleResult(PeopleOutcome.Done, Body: new { participantId = p.Id, released = false, status = p.Status, cycle = CycleHead(cycle), subject, subjectIsMe });
+        }
+
+        var ratingAccess = await fields.ForAsync(ReviewParticipantAccess.Fields, "read", p.CompanyId, cancellationToken).ConfigureAwait(false);
+        var answerAccess = await fields.ForAsync(FormResponseAccess.Fields, "respond", p.CompanyId, cancellationToken).ConfigureAwait(false);
+        var canRating = ratingAccess.Of("final_rating") >= FieldAccessLevel.ReadOnly;
+        var canAnswers = answerAccess.Of("answers") >= FieldAccessLevel.ReadOnly;
+        var canScores = answerAccess.Of("score") >= FieldAccessLevel.ReadOnly;
+        var min = await MinRespondentsAsync(p.CompanyId, cancellationToken).ConfigureAwait(false);
+        var definition = await db.Set<FormDefinition>().AsNoTracking().FirstOrDefaultAsync(f => f.Id == cycle.FormId, cancellationToken).ConfigureAwait(false);
+        var versionId = (await db.Set<ReviewAssignment>().AsNoTracking().Where(a => a.ParticipantId == p.Id && a.FormResponseId != null)
+            .Join(db.Set<FormResponse>().AsNoTracking(), a => a.FormResponseId, r => r.Id, (a, r) => r.FormVersionId).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false)) is { } v && v != Guid.Empty ? v : definition?.ActiveVersionId;
+        (FormSchemaDocument? Schema, FormVersion? Version, FormDefinition? Form) forms = versionId is { } id ? await SchemaOfAsync(id, cancellationToken).ConfigureAwait(false) : (null, null, null);
+        var groups = new List<object>();
+        decimal? managerScore = null;
+        if (forms.Schema is { } schema)
+        {
+            foreach (var type in ReviewRules.Types.Where(t => cycle.ReviewTypes.Contains(t)))
+            {
+                var answers = await AnswersAsync(p.Id, type, cancellationToken).ConfigureAwait(false);
+                if (type == "manager")
+                {
+                    managerScore = answers.OrderBy(x => x.Response.SubmittedAt).Select(x => x.Response.Score).FirstOrDefault(s => s is not null);
+                }
+
+                if (ReviewRules.IsAnonymous(type))
+                {
+                    var invited = await db.Set<ReviewAssignment>().AsNoTracking().CountAsync(a => a.ParticipantId == p.Id && a.ReviewType == type && (a.Status == "pending" || a.Status == "submitted" || a.Status == "declined"), cancellationToken).ConfigureAwait(false);
+                    if (!ReviewRules.MinimumMet(answers.Count, min))
+                    {
+                        // Below the minimum nothing of these raters is returned: no score, no comment, not even the number who answered.
+                        groups.Add(new { reviewType = type, anonymous = true, withheld = true, invited, minRespondents = min });
+                        continue;
+                    }
+
+                    var aggregate = ReviewRules.Aggregate(schema, [.. answers.Select(x => FormRules.ReduceAnswers(schema, [FormRoles.Manager], x.Response.Answers.RootElement))], [.. answers.Select(x => x.Response.Score)]);
+                    groups.Add(new
+                    {
+                        reviewType = type, anonymous = true, withheld = false, invited, answered = aggregate.Count, minRespondents = min, answersHidden = !canAnswers,
+                        averageScore = canScores ? aggregate.AverageScore : null,
+                        blocks = canAnswers ? aggregate.Blocks.Select(b => new { blockId = b.BlockId, kind = b.Kind, count = b.Count, average = b.Average, counts = b.Counts }).ToList() : null,
+                        comments = canAnswers ? aggregate.Comments.Select(c => new { blockId = c.BlockId, text = c.Text }).ToList() : null,
+                    });
+                    continue;
+                }
+
+                var role = ReviewRules.RoleOf(type);
+                var people2 = await PeopleAsync([.. answers.Select(x => x.Assignment.ReviewerEmploymentId)], cancellationToken).ConfigureAwait(false);
+                groups.Add(new
+                {
+                    reviewType = type, anonymous = false,
+                    items = answers.OrderBy(x => x.Response.SubmittedAt).Select(x => new
+                    {
+                        assignmentId = x.Assignment.Id, reviewerEmploymentId = x.Assignment.ReviewerEmploymentId, name = people2.GetValueOrDefault(x.Assignment.ReviewerEmploymentId)?.Name,
+                        submittedAt = x.Response.SubmittedAt, score = canScores ? x.Response.Score : null, answersHidden = !canAnswers,
+                        answers = canAnswers ? FormRules.ReduceAnswers(schema, [role], x.Response.Answers.RootElement) : (JsonElement?)null,
+                    }).ToList(),
+                });
+            }
+        }
+
+        var seesProgress = !subjectIsMe;
+        return new PeopleResult(PeopleOutcome.Done, Body: new
+        {
+            participantId = p.Id, released, status = p.Status, cycle = CycleHead(cycle), subject, subjectIsMe, minRespondents = min,
+            form = forms.Schema is { } s && forms.Version is { } ver && forms.Form is { } form ? FormService.View(form, ver, s, FormRoles.All) : null,
+            final = released && canRating ? new { rating = p.FinalRating, score = p.FinalScore } : null,
+            managerScore = seesProgress && canScores ? managerScore : null,
+            signoff = new { requestedAt = p.SignoffRequestedAt, waiting = p.SignoffInstanceId != null && p.SignedOffAt == null, signedOffAt = p.SignedOffAt, acknowledgedAt = p.AcknowledgedAt, comment = p.AcknowledgementComment, rowVersion = p.RowVersion },
+            groups,
+        });
+    }
+}

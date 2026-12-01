@@ -46,6 +46,7 @@ internal sealed class FormResponseService(
     public const string NotSubmitted = "errors.hrm.form.response.not_submitted";
     public const string NotYours = "errors.hrm.form.response.not_yours";
     public const string SchemaBroken = "errors.hrm.form.response.schema_broken";
+    public const string ReviewAnswerElsewhere = "errors.hrm.performance.review_answer_elsewhere";
 
     private static readonly string[] Contexts = [FormValues.ContextReview, FormValues.ContextProbation];
 
@@ -70,7 +71,7 @@ internal sealed class FormResponseService(
         }
 
         var row = await db.Set<FormResponse>().FirstOrDefaultAsync(r => r.Id == responseId, cancellationToken).ConfigureAwait(false);
-        if (row is null || !await scope.AllowsAsync(row, FormResponseAccess.Scope, "respond", Source, cancellationToken).ConfigureAwait(false))
+        if (row is null || !await scope.AllowsAsync(row, FormResponseAccess.Scope, "respond", Source, cancellationToken).ConfigureAwait(false) || await IsReviewAnswerAsync(row, cancellationToken).ConfigureAwait(false))
         {
             db.ChangeTracker.Clear();
             return FormResponseResult.Refused("errors.data.not_found");
@@ -123,6 +124,12 @@ internal sealed class FormResponseService(
         if (!Contexts.Contains(request.ContextType))
         {
             return (PeopleResult.Fields(new Dictionary<string, string[]> { ["contextType"] = [ContextInvalid] }), null);
+        }
+
+        // A review's answers (context review, the id of a review assignment) are made and read only through the review service (S1.49b, CR-113): a generic start must never reach them.
+        if (request.ContextType == FormValues.ContextReview && await db.Set<ReviewAssignment>().AsNoTracking().AnyAsync(a => a.Id == request.ContextId, ct).ConfigureAwait(false))
+        {
+            return (PeopleResult.Conflict(ReviewAnswerElsewhere), null);
         }
 
         var subject = await db.Set<Employment>().AsNoTracking().FirstOrDefaultAsync(e => e.Id == request.SubjectEmploymentId, ct).ConfigureAwait(false);
@@ -367,7 +374,7 @@ internal sealed class FormResponseService(
             return PeopleResult.Forbidden();
         }
 
-        var query = db.Set<FormResponse>().AsNoTracking().AsQueryable();
+        var query = db.Set<FormResponse>().AsNoTracking().Where(r => r.ContextType != FormValues.ContextReview || !db.Set<ReviewAssignment>().Any(a => a.Id == r.ContextId)).AsQueryable();
         if (subjectEmploymentId is { } subject)
         {
             query = query.Where(r => r.SubjectEmploymentId == subject);
@@ -419,6 +426,12 @@ internal sealed class FormResponseService(
             return (null, PeopleResult.NotFound, null);
         }
 
+        if (await IsReviewAnswerAsync(row, ct).ConfigureAwait(false))
+        {
+            db.ChangeTracker.Clear();
+            return (null, PeopleResult.NotFound, null);
+        }
+
         if (!await CanWriteAsync(row, ct).ConfigureAwait(false))
         {
             db.ChangeTracker.Clear();
@@ -454,6 +467,11 @@ internal sealed class FormResponseService(
             return (null, PeopleResult.NotFound, [], false);
         }
 
+        if (await IsReviewAnswerAsync(row, ct).ConfigureAwait(false))
+        {
+            return (null, PeopleResult.NotFound, [], false);
+        }
+
         var hr = await permissions.HasPermissionAsync(FormPermissions.Design, ct).ConfigureAwait(false);
         var subjectIsMe = await db.Set<Employment>().AsNoTracking().AnyAsync(e => e.Id == row.SubjectEmploymentId && e.UserRef == actor.UserId, ct).ConfigureAwait(false);
         var respondentIsMe = row.RespondentEmploymentId is { } rid && await db.Set<Employment>().AsNoTracking().AnyAsync(e => e.Id == rid && e.UserRef == actor.UserId, ct).ConfigureAwait(false);
@@ -466,6 +484,10 @@ internal sealed class FormResponseService(
         List<string> roles = hr ? [.. FormRoles.All] : subjectIsMe ? [FormRoles.Employee] : [FormRoles.Manager];
         return (row, null, roles, hr);
     }
+
+    /// <summary>True for the answer of a review assignment (context review, the id of an assignment): the review service alone makes, reads and locks it, so who rated is never reachable from here (S1.49b, CR-113).</summary>
+    private async Task<bool> IsReviewAnswerAsync(FormResponse row, CancellationToken ct) =>
+        row.ContextType == FormValues.ContextReview && await db.Set<ReviewAssignment>().AsNoTracking().AnyAsync(a => a.Id == row.ContextId, ct).ConfigureAwait(false);
 
     private async Task<List<string>> WriteRolesAsync(FormResponse row, CancellationToken ct)
     {

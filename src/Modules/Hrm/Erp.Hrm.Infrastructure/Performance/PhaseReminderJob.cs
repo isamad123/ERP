@@ -102,7 +102,7 @@ internal sealed class PhaseReminderJob(IClock clock) : IJobHandler
                             ["employee_no"] = subject.EmployeeNo,
                             ["recipient_user_id"] = user,
                             ["company_id"] = cycle.CompanyId,
-                            ["link"] = "/performance/goals",
+                            ["link"] = phase == "goal_setting" ? "/performance/goals" : "/performance/reviews", // the review phases point to the review screens (S1.49b)
                         });
                         count++;
                     }

@@ -619,6 +619,25 @@
     "ur": {"title": "{cycle_name}: {phase} کی آخری تاریخ آ گئی", "body": "{cycle_name} میں {phase} کی آخری تاریخ {deadline} تھی۔ یہ {employee_no} سے متعلق ہے۔ براہِ کرم اسے مکمل کریں۔"}
    }
   },
+  {
+   "code": "hrm.review.completed",
+   "source": "hrm.review.completed",
+   "group": "system",
+   "mandatory": false,
+   "audited": true,
+   "link": "link",
+   "company": "company_id",
+   "fields": [
+    {"name": "cycle_name", "type": "text", "class": "general"},
+    {"name": "employee_no", "type": "text", "class": "general"},
+    {"name": "company_id", "type": "company", "class": "general"}
+   ],
+   "audience": {"users": ["employee_user_id"]},
+   "texts": {
+    "en": {"title": "Your review for {cycle_name} is signed off", "body": "Your review for {cycle_name} has been signed off. Open Reviews to read the results and acknowledge them."},
+    "ur": {"title": "{cycle_name} کے لیے آپ کے جائزے کی حتمی منظوری ہو گئی", "body": "{cycle_name} کے لیے آپ کے جائزے کی حتمی منظوری ہو گئی ہے۔ نتائج پڑھنے اور تسلیم کرنے کے لیے جائزے کھولیں۔"}
+   }
+  },
   {"code": "hrm.checklist.task_assigned", "source": "hrm.checklist.task_assigned", "group": "system", "mandatory": false, "audited": true, "link": "link", "company": "company_id", "fields": [{"name": "employee_no", "type": "text", "class": "general"}, {"name": "company_id", "type": "company", "class": "general"}, {"name": "task_count", "type": "text", "class": "general"}], "audience": {"users": ["owner_user_id"], "role_property": "role_codes"}, "texts": {"en": {"title": "New checklist tasks for {employee_no}", "body": "{task_count} checklist task(s) for employee {employee_no} are waiting for you. Open My checklist tasks to take them."}, "ur": {"title": "{employee_no} کے لیے چیک لسٹ کے نئے کام", "body": "ملازم {employee_no} کے {task_count} چیک لسٹ کام آپ کے منتظر ہیں۔ انہیں لینے کے لیے میرے چیک لسٹ کام کھولیں۔"}}},
   {"code": "hrm.checklist.reminder", "source": "hrm.checklist.reminder", "group": "system", "mandatory": false, "audited": true, "link": "link", "company": "company_id", "fields": [{"name": "employee_no", "type": "text", "class": "general"}, {"name": "company_id", "type": "company", "class": "general"}, {"name": "task_title", "type": "text", "class": "general"}, {"name": "due_date", "type": "date", "class": "general"}], "audience": {"users": ["owner_user_id"], "role_property": "role_codes"}, "texts": {"en": {"title": "Checklist task due {due_date}", "body": "\"{task_title}\" for employee {employee_no} is due on {due_date}. Open My checklist tasks."}, "ur": {"title": "چیک لسٹ کام کی مقررہ تاریخ {due_date}", "body": "ملازم {employee_no} کا کام \"{task_title}\" {due_date} کو واجب الادا ہے۔ میرے چیک لسٹ کام کھولیں۔"}}},
   {"code": "hrm.checklist.overdue", "source": "hrm.checklist.overdue", "group": "system", "mandatory": false, "audited": true, "link": "link", "company": "company_id", "fields": [{"name": "employee_no", "type": "text", "class": "general"}, {"name": "company_id", "type": "company", "class": "general"}, {"name": "task_title", "type": "text", "class": "general"}, {"name": "due_date", "type": "date", "class": "general"}], "audience": {"roles": ["hr_admin"]}, "texts": {"en": {"title": "Checklist task overdue for {employee_no}", "body": "\"{task_title}\" for employee {employee_no} was due on {due_date} and is still open."}, "ur": {"title": "{employee_no} کا چیک لسٹ کام تاخیر کا شکار", "body": "ملازم {employee_no} کا کام \"{task_title}\" {due_date} کو واجب الادا تھا اور اب بھی کھلا ہے۔"}}},

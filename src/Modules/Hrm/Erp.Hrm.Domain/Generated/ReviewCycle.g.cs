@@ -51,6 +51,9 @@ public sealed partial class ReviewCycle : global::Erp.BuildingBlocks.Domain.Enti
     /// <summary>phase_reminders: phase codes already reminded, with the time: each deadline raises hrm.review.phase_due once (S1.49a)</summary>
     public global::System.Text.Json.JsonDocument? PhaseReminders { get; set; }
 
+    /// <summary>outcome_rules: the customer's map from a final rating label to a suggestion (increment, bonus, promotion or none); no default: without it no suggestion is made (S1.49b, PRF-09)</summary>
+    public global::System.Text.Json.JsonDocument? OutcomeRules { get; set; }
+
     /// <summary>status</summary>
     public string Status { get; set; } = null!;
 

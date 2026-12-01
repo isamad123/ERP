@@ -1118,6 +1118,36 @@
       "module": "hrm",
       "descriptionKey": "permissions.hrm.pay.journal.reverse",
       "sensitive": true
+    },
+    {
+      "code": "hrm.review_assignments.manage",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.review_assignments.manage",
+      "sensitive": false
+    },
+    {
+      "code": "hrm.review_assignments.respond",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.review_assignments.respond",
+      "sensitive": false
+    },
+    {
+      "code": "hrm.review_participants.signoff",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.review_participants.signoff",
+      "sensitive": false
+    },
+    {
+      "code": "hrm.review_participants.acknowledge",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.review_participants.acknowledge",
+      "sensitive": false
+    },
+    {
+      "code": "hrm.review_participants.outcomes",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.review_participants.outcomes",
+      "sensitive": false
     }
   ]
 }

@@ -24,6 +24,9 @@ public sealed class ReviewParticipantResponse
     public global::System.DateTimeOffset? AcknowledgedAt { get; init; }
     public string? Source { get; init; }
     public string? Reason { get; init; }
+    public global::System.DateTimeOffset? SignoffRequestedAt { get; init; }
+    public global::System.Guid? SignoffInstanceId { get; init; }
+    public string? AcknowledgementComment { get; init; }
     public string Status { get; init; } = null!;
     public global::System.DateTimeOffset CreatedAt { get; init; }
     public global::System.Guid CreatedBy { get; init; }
@@ -47,6 +50,8 @@ public sealed class ReviewParticipantListQuery
 
     public global::System.Guid? ManagerEmploymentId { get; init; }
 
+    public global::System.Guid? SignoffInstanceId { get; init; }
+
     public string? Status { get; init; }
 }
 
@@ -66,7 +71,7 @@ internal static class ReviewParticipantEndpoints
         GeneratedEndpointSupport.RunAsync(permissions, "hrm.review_participants.read", async () =>
         {
             var page = global::Erp.BuildingBlocks.Application.Data.PageRequest.Create(query.After, query.Limit);
-            var rows = await repository.ListAsync(new global::Erp.Hrm.Application.Generated.ReviewParticipantFilter { CompanyId = query.CompanyId, CycleId = query.CycleId, EmploymentId = query.EmploymentId, ManagerEmploymentId = query.ManagerEmploymentId, Status = query.Status }, page, cancellationToken).ConfigureAwait(false);
+            var rows = await repository.ListAsync(new global::Erp.Hrm.Application.Generated.ReviewParticipantFilter { CompanyId = query.CompanyId, CycleId = query.CycleId, EmploymentId = query.EmploymentId, ManagerEmploymentId = query.ManagerEmploymentId, SignoffInstanceId = query.SignoffInstanceId, Status = query.Status }, page, cancellationToken).ConfigureAwait(false);
             var items = await GeneratedEndpointSupport.ShapeAsync(repository, fields, accessLog, global::Erp.Hrm.Application.Generated.ReviewParticipantAccess.Fields, rows, ToResponse, cancellationToken).ConfigureAwait(false);
             return TypedResults.Ok(new global::Erp.BuildingBlocks.Contracts.Api.PagedResult<global::System.Text.Json.Nodes.JsonObject>(items, rows.Count == page.Limit ? rows[^1].Id : null));
         }, cancellationToken);
@@ -91,6 +96,9 @@ internal static class ReviewParticipantEndpoints
         AcknowledgedAt = row.AcknowledgedAt,
         Source = row.Source,
         Reason = row.Reason,
+        SignoffRequestedAt = row.SignoffRequestedAt,
+        SignoffInstanceId = row.SignoffInstanceId,
+        AcknowledgementComment = row.AcknowledgementComment,
         Status = row.Status,
         CreatedAt = row.CreatedAt,
         CreatedBy = row.CreatedBy,
@@ -119,7 +127,7 @@ internal static class ReviewParticipantEndpoints
             var fields = global::Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<global::Erp.BuildingBlocks.Application.Security.IFieldAccess>(services);
             var query = export.Filter.ValueKind == global::System.Text.Json.JsonValueKind.Object ? global::System.Text.Json.JsonSerializer.Deserialize<ReviewParticipantListQuery>(export.Filter.GetRawText(), global::System.Text.Json.JsonSerializerOptions.Web) ?? new ReviewParticipantListQuery() : new ReviewParticipantListQuery();
             var page = global::Erp.BuildingBlocks.Application.Data.PageRequest.Create(after is null ? null : global::System.Guid.Parse(after), limit);
-            var rows = await repository.ListAsync(new global::Erp.Hrm.Application.Generated.ReviewParticipantFilter { CompanyId = query.CompanyId, CycleId = query.CycleId, EmploymentId = query.EmploymentId, ManagerEmploymentId = query.ManagerEmploymentId, Status = query.Status }, page, cancellationToken).ConfigureAwait(false);
+            var rows = await repository.ListAsync(new global::Erp.Hrm.Application.Generated.ReviewParticipantFilter { CompanyId = query.CompanyId, CycleId = query.CycleId, EmploymentId = query.EmploymentId, ManagerEmploymentId = query.ManagerEmploymentId, SignoffInstanceId = query.SignoffInstanceId, Status = query.Status }, page, cancellationToken).ConfigureAwait(false);
             var maps = await repository.FieldAccessAsync(rows, global::Erp.Hrm.Application.Generated.ReviewParticipantAccess.Fields, fields, "read", cancellationToken).ConfigureAwait(false);
             var shaped = new global::System.Collections.Generic.List<global::System.Text.Json.Nodes.JsonObject>(rows.Count);
             for (var i = 0; i < rows.Count; i++)
