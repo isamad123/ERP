@@ -93,6 +93,7 @@ test('FR-HRM-EMP-03 GHR-04 an acting charge with a future date shows its effect 
   await expect(items.first().getByText('Takes effect later')).toBeVisible();
   await expect(items.first().getByText('Acting Lead')).toBeVisible();
   await expect(items.first().getByText('Analyst')).toBeVisible(); // the value before, struck through
+  await shot(page, 'employee-changes-timeline-future-event');
 });
 
 test('FR-XM-05 the date is corrected backward by a correction: the earlier event stays, marked as replaced', async () => {
@@ -121,6 +122,7 @@ test('GHR-04 a change dated in the past shows its effect and cannot be saved unt
   await dialog.getByLabel(/^Title/).fill('Acting Analyst');
   await dialog.getByRole('button', { name: 'Check the effect' }).click();
   await expect(dialog.getByText(/This date is in the past/)).toBeVisible();
+  await shot(page, 'employee-changes-impact-of-a-past-date');
   const save = dialog.getByRole('button', { name: 'Save the change' });
   await expect(save).toBeDisabled();
   await dialog.getByText(/I have read the effect/).click();
@@ -142,6 +144,7 @@ test('FR-XM-32 a promotion is sent for approval and waits on the timeline', asyn
   await dialog.getByRole('button', { name: 'Save the change' }).click();
   await expect(page.getByText('The change was sent for approval.').first()).toBeVisible();
   await expect(page.getByText('Waiting for approval')).toBeVisible();
+  await shot(page, 'employee-changes-promotion-waiting');
 });
 
 test('FR-HRM-EMP-11 the as-of date redraws the profile as it will be, and the timeline filter asks the server', async () => {
