@@ -133,5 +133,6 @@
   "me.widget.requests": "{n, plural, one {آپ کی {count} درخواست کھلی ہے} other {آپ کی {count} درخواستیں کھلی ہیں}}",
   "me.widget.requests.none": "آپ کی کوئی درخواست کھلی نہیں",
   "me.widget.requests.open": "میری درخواستیں کھولیں",
-  "me.widget.ends": "{n, plural, one {آپ کی ٹیم کا {count} معاہدہ جلد ختم ہو رہا ہے} other {آپ کی ٹیم کے {count} معاہدے جلد ختم ہو رہے ہیں}}"
+  "me.widget.ends": "{n, plural, one {آپ کی ٹیم کا {count} معاہدہ جلد ختم ہو رہا ہے} other {آپ کی ٹیم کے {count} معاہدے جلد ختم ہو رہے ہیں}}",
+  "me.off": "آپ کی کمپنی نے ویب پر یہ فنکشن بند کر رکھا ہے۔"
 }

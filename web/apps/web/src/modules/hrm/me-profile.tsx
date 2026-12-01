@@ -9,11 +9,11 @@ import { formatDate, useLocaleSettings, useText, type MessageKey } from '@erp/i1
 import { meApi, type ChangeKind, type ChangeRequest, type Profile } from '../../api/me';
 import { useShell } from '../../shell/context';
 import { ChangeDialog, type ChangeTarget } from './me-change';
-import { ME_KEY, useEmployment, useRefusal } from './me-parts';
+import { ME_KEY, useEmployment, useRefusal, FunctionGate } from './me-parts';
 
 const TONE: Record<string, Status> = { submitted: 'pending', applied: 'approved', approved: 'approved', rejected: 'rejected', cancelled: 'inactive' };
 
-export default function MyProfileScreen() {
+function MyProfileScreenInner() {
   const { t } = useText();
   const { can } = useShell();
   const refusal = useRefusal();
@@ -138,4 +138,10 @@ export function MyChanges({ employmentId }: { employmentId: string | undefined }
         </li>))}</ul>
     </section>
   );
+}
+
+/** The screen, behind client availability (slice S1.26b, SSP-10): a customer can switch the function off for the web. */
+export default function MyProfileScreen() {
+  const { t } = useText();
+  return <FunctionGate code="profile" title={t('me.profile.title')} off={t('me.off')}><MyProfileScreenInner /></FunctionGate>;
 }
