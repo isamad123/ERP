@@ -133,5 +133,6 @@
   "me.widget.requests": "{n, plural, one {{count} request of yours is open} other {{count} requests of yours are open}}",
   "me.widget.requests.none": "No requests of yours are open",
   "me.widget.requests.open": "Open my requests",
-  "me.widget.ends": "{n, plural, one {{count} contract in your team ends soon} other {{count} contracts in your team end soon}}"
+  "me.widget.ends": "{n, plural, one {{count} contract in your team ends soon} other {{count} contracts in your team end soon}}",
+  "me.off": "This function is switched off for the web by your company."
 }

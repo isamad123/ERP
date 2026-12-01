@@ -14,5 +14,9 @@
   "permissions.hrm.change_requests.create": "اپنی تفصیلات بدلنے کی درخواست دینا",
   "permissions.hrm.service_requests.create": "سروس درخواست دینا",
   "permissions.hrm.service_requests.cancel": "اپنی سروس درخواست منسوخ کرنا",
-  "permissions.hrm.service_requests.handle": "سروس درخواستوں کی قطار نمٹانا"
+  "permissions.hrm.service_requests.handle": "سروس درخواستوں کی قطار نمٹانا",
+  "permissions.hrm.team.read": "اپنے زیرِ انتظام افراد اور ان کا کیلنڈر دیکھیں",
+  "permissions.hrm.team.request": "اپنے زیرِ انتظام شخص کے لیے تبدیلی یا خدمت کی درخواست کریں",
+  "permissions.hrm.workspace.hr": "ایچ آر ورک اسپیس کھولیں",
+  "permissions.hrm.workspace.payroll": "پے رول ورک اسپیس کھولیں"
 }

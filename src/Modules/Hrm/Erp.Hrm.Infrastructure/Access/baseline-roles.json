@@ -128,6 +128,8 @@
         "ur": "لائن مینیجر"
       },
       "permissions": [
+        "hrm.team.read",
+        "hrm.team.request",
         "iam.self.manage",
         "hrm.employments.read",
         "hrm.employment_assignments.read",
@@ -208,6 +210,9 @@
         "ur": "ایچ آر ایڈمن"
       },
       "permissions": [
+        "hrm.team.read",
+        "hrm.team.request",
+        "hrm.workspace.hr",
         "iam.self.manage",
         "hrm.persons.read",
         "hrm.person_identifiers.read",
@@ -453,6 +458,7 @@
         "ur": "پے رول آفیسر"
       },
       "permissions": [
+        "hrm.workspace.payroll",
         "iam.self.manage",
         "hrm.employments.read",
         "hrm.employment_assignments.read",
@@ -569,6 +575,7 @@
         "ur": "پے رول مینیجر"
       },
       "permissions": [
+        "hrm.workspace.payroll",
         "iam.self.manage",
         "hrm.employments.read",
         "hrm.employment_assignments.read",

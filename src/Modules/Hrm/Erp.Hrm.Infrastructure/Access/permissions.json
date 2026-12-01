@@ -1030,6 +1030,30 @@
       "sensitive": false
     },
     {
+      "code": "hrm.team.read",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.team.read",
+      "sensitive": false
+    },
+    {
+      "code": "hrm.team.request",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.team.request",
+      "sensitive": false
+    },
+    {
+      "code": "hrm.workspace.hr",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.workspace.hr",
+      "sensitive": false
+    },
+    {
+      "code": "hrm.workspace.payroll",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.workspace.payroll",
+      "sensitive": false
+    },
+    {
       "code": "hrm.compliance_obligations.create",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.compliance_obligations.create",

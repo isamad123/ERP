@@ -13,11 +13,11 @@ import { users } from '../../api/users';
 import { systemClock } from '../../session/clock';
 import { companyName, useShell } from '../../shell/context';
 import { PersonPicker } from '../admin/users-parts';
-import { ME_KEY, useRefusal } from './me-parts';
+import { ME_KEY, useRefusal, FunctionGate } from './me-parts';
 
 const KEY = [...ME_KEY, 'delegations'] as const;
 
-export default function MyDelegationScreen() {
+function MyDelegationScreenInner() {
   const { t } = useText();
   const { can, writable } = useShell();
   useDocumentTitle(t('me.delegation.title'));
@@ -145,4 +145,10 @@ function RevokeDialog({ row, person, onOpenChange }: { row: Delegation; person: 
       <TextField label={t('me.delegation.reason')} isRequired value={reason} onChange={setReason} maxLength={300} />
     </Dialog>
   );
+}
+
+/** The screen, behind client availability (slice S1.26b, SSP-10): a customer can switch the function off for the web. */
+export default function MyDelegationScreen() {
+  const { t } = useText();
+  return <FunctionGate code="delegation" title={t('me.delegation.title')} off={t('me.off')}><MyDelegationScreenInner /></FunctionGate>;
 }

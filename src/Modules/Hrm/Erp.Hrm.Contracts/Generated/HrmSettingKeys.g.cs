@@ -179,6 +179,30 @@ public static class HrmSettingKeys
     /// <summary>Each kind of personal data an employee may ask to change, and whether it applies at once (direct) or waits for HR (approval).</summary>
     public const string HrmSspChangeableFields = "hrm.ssp.changeable_fields";
 
+    /// <summary>Shows the My profile function of the self-service portal on the web.</summary>
+    public const string HrmSspFunctionProfileWeb = "hrm.ssp.function.profile.web";
+
+    /// <summary>Shows the Change requests function of the self-service portal on the web.</summary>
+    public const string HrmSspFunctionChangeRequestsWeb = "hrm.ssp.function.change_requests.web";
+
+    /// <summary>Shows the Service requests function of the self-service portal on the web.</summary>
+    public const string HrmSspFunctionServiceRequestsWeb = "hrm.ssp.function.service_requests.web";
+
+    /// <summary>Shows the Out of office function of the self-service portal on the web.</summary>
+    public const string HrmSspFunctionDelegationWeb = "hrm.ssp.function.delegation.web";
+
+    /// <summary>Shows the My team function of the self-service portal on the web.</summary>
+    public const string HrmSspFunctionTeamWeb = "hrm.ssp.function.team.web";
+
+    /// <summary>Shows the Requests for my team function of the self-service portal on the web.</summary>
+    public const string HrmSspFunctionTeamRequestsWeb = "hrm.ssp.function.team_requests.web";
+
+    /// <summary>Shows the HR workspace function of the self-service portal on the web.</summary>
+    public const string HrmSspFunctionWorkspaceHrWeb = "hrm.ssp.function.workspace_hr.web";
+
+    /// <summary>Shows the Payroll workspace function of the self-service portal on the web.</summary>
+    public const string HrmSspFunctionWorkspacePayrollWeb = "hrm.ssp.function.workspace_payroll.web";
+
     /// <summary>How many days ahead of today the compliance calendar makes the tasks of each obligation.</summary>
     public const string HrmCplAheadDays = "hrm.cpl.ahead_days";
 }

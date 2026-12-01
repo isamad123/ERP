@@ -572,6 +572,71 @@ settings:
     name: {en: "What employees may change themselves", ur: "ملازمین خود کیا تبدیل کر سکتے ہیں"}
     description: {en: "Each kind of personal data an employee may ask to change, and whether it applies at once (direct) or waits for HR (approval)", ur: "ذاتی معلومات کی ہر قسم جسے ملازم بدلنے کی درخواست کر سکتا ہے، اور آیا وہ فوراً نافذ ہوتی ہے (direct) یا ایچ آر کی منظوری کا انتظار کرتی ہے (approval)"}
     help: {en: "Entries look like contact:direct or address:approval. A kind that is not listed cannot be changed by the employee. Kinds: contact (phone, personal e-mail), emergency_contact, address, dependent, marital_status. Names, identifiers and employment data are never changed here. Changing this setting needs a second person.", ur: "اندراجات contact:direct یا address:approval کی طرح ہیں۔ جو قسم درج نہ ہو اسے ملازم نہیں بدل سکتا۔ قسمیں: contact (فون، ذاتی ای میل)، emergency_contact، address، dependent، marital_status۔ نام، شناختی نمبر اور ملازمت کا ڈیٹا یہاں کبھی نہیں بدلتا۔ اس ترتیب کی تبدیلی کے لیے دوسرا شخص درکار ہے۔"}
+  # S1.26b (CR-084 S1.26b detail; slice S1.26 Q6, FR-HRM-SSP-10): a function of the self-service portal can be switched off for the web client. The mobile keys (.mobile) are reserved names for Release 1.1.
+  - key: hrm.ssp.function.profile.web
+    type: bool
+    default: true
+    layers: [tenant, company]
+    area: hr.employment
+    name: {en: "Web: My profile", ur: "ویب: میری پروفائل"}
+    description: {en: "Shows the My profile function of the self-service portal on the web", ur: "ویب پر سیلف سروس پورٹل کا فنکشن «میری پروفائل» دکھاتا ہے"}
+    help: {en: "On by default where the module is licensed. Switch it off to hide this function on the web client; a function whose module is not licensed is hidden whatever this says.", ur: "جہاں ماڈیول کا لائسنس ہے وہاں پہلے سے آن ہے۔ ویب پر اس فنکشن کو چھپانے کے لیے بند کریں؛ جس فنکشن کے ماڈیول کا لائسنس نہ ہو وہ اس ترتیب سے قطع نظر چھپا رہتا ہے۔"}
+  - key: hrm.ssp.function.change_requests.web
+    type: bool
+    default: true
+    layers: [tenant, company]
+    area: hr.employment
+    name: {en: "Web: Change requests", ur: "ویب: تبدیلی کی درخواستیں"}
+    description: {en: "Shows the Change requests function of the self-service portal on the web", ur: "ویب پر سیلف سروس پورٹل کا فنکشن «تبدیلی کی درخواستیں» دکھاتا ہے"}
+    help: {en: "On by default where the module is licensed. Switch it off to hide this function on the web client; a function whose module is not licensed is hidden whatever this says.", ur: "جہاں ماڈیول کا لائسنس ہے وہاں پہلے سے آن ہے۔ ویب پر اس فنکشن کو چھپانے کے لیے بند کریں؛ جس فنکشن کے ماڈیول کا لائسنس نہ ہو وہ اس ترتیب سے قطع نظر چھپا رہتا ہے۔"}
+  - key: hrm.ssp.function.service_requests.web
+    type: bool
+    default: true
+    layers: [tenant, company]
+    area: hr.employment
+    name: {en: "Web: Service requests", ur: "ویب: خدمت کی درخواستیں"}
+    description: {en: "Shows the Service requests function of the self-service portal on the web", ur: "ویب پر سیلف سروس پورٹل کا فنکشن «خدمت کی درخواستیں» دکھاتا ہے"}
+    help: {en: "On by default where the module is licensed. Switch it off to hide this function on the web client; a function whose module is not licensed is hidden whatever this says.", ur: "جہاں ماڈیول کا لائسنس ہے وہاں پہلے سے آن ہے۔ ویب پر اس فنکشن کو چھپانے کے لیے بند کریں؛ جس فنکشن کے ماڈیول کا لائسنس نہ ہو وہ اس ترتیب سے قطع نظر چھپا رہتا ہے۔"}
+  - key: hrm.ssp.function.delegation.web
+    type: bool
+    default: true
+    layers: [tenant, company]
+    area: hr.employment
+    name: {en: "Web: Out of office", ur: "ویب: دفتر سے باہر"}
+    description: {en: "Shows the Out of office function of the self-service portal on the web", ur: "ویب پر سیلف سروس پورٹل کا فنکشن «دفتر سے باہر» دکھاتا ہے"}
+    help: {en: "On by default where the module is licensed. Switch it off to hide this function on the web client; a function whose module is not licensed is hidden whatever this says.", ur: "جہاں ماڈیول کا لائسنس ہے وہاں پہلے سے آن ہے۔ ویب پر اس فنکشن کو چھپانے کے لیے بند کریں؛ جس فنکشن کے ماڈیول کا لائسنس نہ ہو وہ اس ترتیب سے قطع نظر چھپا رہتا ہے۔"}
+  - key: hrm.ssp.function.team.web
+    type: bool
+    default: true
+    layers: [tenant, company]
+    area: hr.employment
+    name: {en: "Web: My team", ur: "ویب: میری ٹیم"}
+    description: {en: "Shows the My team function of the self-service portal on the web", ur: "ویب پر سیلف سروس پورٹل کا فنکشن «میری ٹیم» دکھاتا ہے"}
+    help: {en: "On by default where the module is licensed. Switch it off to hide this function on the web client; a function whose module is not licensed is hidden whatever this says.", ur: "جہاں ماڈیول کا لائسنس ہے وہاں پہلے سے آن ہے۔ ویب پر اس فنکشن کو چھپانے کے لیے بند کریں؛ جس فنکشن کے ماڈیول کا لائسنس نہ ہو وہ اس ترتیب سے قطع نظر چھپا رہتا ہے۔"}
+  - key: hrm.ssp.function.team_requests.web
+    type: bool
+    default: true
+    layers: [tenant, company]
+    area: hr.employment
+    name: {en: "Web: Requests for my team", ur: "ویب: میری ٹیم کے لیے درخواستیں"}
+    description: {en: "Shows the Requests for my team function of the self-service portal on the web", ur: "ویب پر سیلف سروس پورٹل کا فنکشن «میری ٹیم کے لیے درخواستیں» دکھاتا ہے"}
+    help: {en: "On by default where the module is licensed. Switch it off to hide this function on the web client; a function whose module is not licensed is hidden whatever this says.", ur: "جہاں ماڈیول کا لائسنس ہے وہاں پہلے سے آن ہے۔ ویب پر اس فنکشن کو چھپانے کے لیے بند کریں؛ جس فنکشن کے ماڈیول کا لائسنس نہ ہو وہ اس ترتیب سے قطع نظر چھپا رہتا ہے۔"}
+  - key: hrm.ssp.function.workspace_hr.web
+    type: bool
+    default: true
+    layers: [tenant, company]
+    area: hr.employment
+    name: {en: "Web: HR workspace", ur: "ویب: ایچ آر ورک اسپیس"}
+    description: {en: "Shows the HR workspace function of the self-service portal on the web", ur: "ویب پر سیلف سروس پورٹل کا فنکشن «ایچ آر ورک اسپیس» دکھاتا ہے"}
+    help: {en: "On by default where the module is licensed. Switch it off to hide this function on the web client; a function whose module is not licensed is hidden whatever this says.", ur: "جہاں ماڈیول کا لائسنس ہے وہاں پہلے سے آن ہے۔ ویب پر اس فنکشن کو چھپانے کے لیے بند کریں؛ جس فنکشن کے ماڈیول کا لائسنس نہ ہو وہ اس ترتیب سے قطع نظر چھپا رہتا ہے۔"}
+  - key: hrm.ssp.function.workspace_payroll.web
+    type: bool
+    default: true
+    layers: [tenant, company]
+    area: hr.employment
+    name: {en: "Web: Payroll workspace", ur: "ویب: پے رول ورک اسپیس"}
+    description: {en: "Shows the Payroll workspace function of the self-service portal on the web", ur: "ویب پر سیلف سروس پورٹل کا فنکشن «پے رول ورک اسپیس» دکھاتا ہے"}
+    help: {en: "On by default where the module is licensed. Switch it off to hide this function on the web client; a function whose module is not licensed is hidden whatever this says.", ur: "جہاں ماڈیول کا لائسنس ہے وہاں پہلے سے آن ہے۔ ویب پر اس فنکشن کو چھپانے کے لیے بند کریں؛ جس فنکشن کے ماڈیول کا لائسنس نہ ہو وہ اس ترتیب سے قطع نظر چھپا رہتا ہے۔"}
   # S1.46a (CR-102 S1.46a detail; slice S1.46 Build item 1, FR-HRM-CPL-01): read by the compliance service and the daily job hrm.compliance_daily.
   - key: hrm.cpl.ahead_days
     type: int

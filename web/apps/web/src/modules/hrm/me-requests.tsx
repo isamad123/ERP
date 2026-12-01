@@ -9,11 +9,11 @@ import { ApiProblem } from '../../api/client';
 import { meApi, type QueueItem, type ServiceKind, type ServiceRequest } from '../../api/me';
 import { useShell } from '../../shell/context';
 import { MyChanges } from './me-profile';
-import { labelOf, ME_KEY, useEmployment, useRefusal } from './me-parts';
+import { labelOf, ME_KEY, useEmployment, useRefusal, FunctionGate } from './me-parts';
 
 const TONE: Record<string, Status> = { submitted: 'pending', in_progress: 'on_hold', fulfilled: 'approved', rejected: 'rejected', cancelled: 'inactive' };
 
-export default function MyRequestsScreen() {
+function MyRequestsScreenInner() {
   const { t } = useText();
   const { can, writable } = useShell();
   const { locale, timeZone, numbers } = useLocaleSettings();
@@ -145,4 +145,10 @@ function RejectDialog({ onOpenChange, onReject, pending }: { onOpenChange: (open
       <TextAreaField label={t('me.queue.reason')} isRequired value={reason} onChange={setReason} maxLength={500} />
     </Dialog>
   );
+}
+
+/** The screen, behind client availability (slice S1.26b, SSP-10): a customer can switch the function off for the web. */
+export default function MyRequestsScreen() {
+  const { t } = useText();
+  return <FunctionGate code="service_requests" title={t('me.requests.title')} off={t('me.off')}><MyRequestsScreenInner /></FunctionGate>;
 }

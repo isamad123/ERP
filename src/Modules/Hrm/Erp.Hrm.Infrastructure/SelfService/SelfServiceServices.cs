@@ -1,4 +1,5 @@
 using Erp.Hrm.Application.SelfService;
+using Erp.Hrm.Infrastructure.SelfService.Workspaces;
 using Erp.Kernel.Contracts.Workflow;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -11,7 +12,22 @@ public static class SelfServiceServices
     public static IServiceCollection AddHrmSelfService(this IServiceCollection services)
     {
         ArgumentNullException.ThrowIfNull(services);
-        services.AddScoped<IMeService, MeService>();
+        services.AddScoped<MeService>();
+        services.AddScoped<IMeService>(sp => sp.GetRequiredService<MeService>());
+        services.AddScoped<ITeamPortal>(sp => sp.GetRequiredService<MeService>());
+
+        // S1.26b: the workspaces. A module adds a source by registering an IWorkspaceSource here or next to its own services.
+        services.AddScoped<WorkspaceReader>();
+        services.AddScoped<IWorkspaceSource, ServiceRequestSource>();
+        services.AddScoped<IWorkspaceSource, ChangeRequestSource>();
+        services.AddScoped<IWorkspaceSource, DocumentSource>();
+        services.AddScoped<IWorkspaceSource, ContractEndSource>();
+        services.AddScoped<IWorkspaceSource, ProbationSource>();
+        services.AddScoped<IWorkspaceSource, PayPeriodSource>();
+        services.AddScoped<IWorkspaceSource, PayRunSource>();
+        services.AddScoped<IWorkspaceSource, FailedPaymentSource>();
+        services.AddScoped<IWorkspaceSource, ComplianceSource>();
+        services.AddScoped<IWorkspaceService, WorkspaceService>();
         return services;
     }
 

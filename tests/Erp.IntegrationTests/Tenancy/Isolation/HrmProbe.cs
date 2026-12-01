@@ -864,6 +864,16 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             "GET /api/hrm/me/change-requests" => ("/api/hrm/me/change-requests", null),
             "POST /api/hrm/me/change-requests" => ("/api/hrm/me/change-requests", Json(new { kind = "contact", proposed = new { kind = "mobile", value = "0300" + Guid.NewGuid().ToString("N")[..7] } })),
             "GET /api/hrm/me/service-kinds" => ("/api/hrm/me/service-kinds", null),
+            // S1.26b: the manager portal (team list, calendar, requests, requests made for a team member), the workspaces and client availability.
+            "GET /api/hrm/me/functions" => ("/api/hrm/me/functions", null),
+            "GET /api/hrm/team/members" => ("/api/hrm/team/members", null),
+            "GET /api/hrm/team/calendar" => ("/api/hrm/team/calendar", null),
+            "GET /api/hrm/team/requests" => ("/api/hrm/team/requests", null),
+            "GET /api/hrm/team/service-kinds" => ("/api/hrm/team/service-kinds", null),
+            "GET /api/hrm/team/{employmentId:guid}/change-rules" => ($"/api/hrm/team/{m.LoanEmployment}/change-rules", null),
+            "POST /api/hrm/team/{employmentId:guid}/change-requests" => ($"/api/hrm/team/{m.LoanEmployment}/change-requests", Json(new { kind = "contact", proposed = new { kind = "mobile", value = "0311" + Guid.NewGuid().ToString("N")[..7] } })),
+            "POST /api/hrm/team/{employmentId:guid}/service-requests" => ($"/api/hrm/team/{m.LoanEmployment}/service-requests", Json(new { kind = "other", note = "Probe" })),
+            "GET /api/hrm/workspaces/{workspace}" => ("/api/hrm/workspaces/hr", null),
             // S1.46a: obligations, tasks (list, summary, file with proof, not applicable, give to a person), register templates and the generic register run.
             "GET /api/hrm/compliance/obligations" => ("/api/hrm/compliance/obligations", null),
             "GET /api/hrm/compliance/obligations/{id:guid}" => ($"/api/hrm/compliance/obligations/{m.CplObligation}", null),
