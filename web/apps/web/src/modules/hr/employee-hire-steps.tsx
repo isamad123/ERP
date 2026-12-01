@@ -109,7 +109,7 @@ function EmploymentStep({ form, set, error }: StepProps) {
   return (
     <div className="erp-emp-grid">
       <SelectField label={t('emp.field.company')} isRequired options={company} value={form.companyId} onChange={(v) => set({ companyId: v, orgUnitId: '', branchId: '', managerId: '', managerLabel: '' })} error={error('companyId')} />
-      <CatalogueSelect label={t('emp.field.employeeType')} isRequired items={catalogue.data?.employee_types ?? []} value={form.employeeType} onChange={(v) => set({ employeeType: v })} error={error('employeeType')} />
+      <CatalogueSelect label={t('emp.field.employeeType')} isRequired items={catalogue.data?.employeeTypes ?? []} value={form.employeeType} onChange={(v) => set({ employeeType: v })} error={error('employeeType')} />
       <IsoDateField label={t('emp.field.joiningDate')} isRequired value={form.joiningDate} onChange={(v) => set({ joiningDate: v })} error={error('joiningDate')} />
       {can('hrm.employments.number_override') && <TextField label={t('emp.field.employeeNo')} help={t('emp.field.employeeNo.help')} value={form.employeeNo} onChange={(v) => set({ employeeNo: v })} error={error('employeeNo')} isCode />}
       <CatalogueSelect label={t('emp.field.reason')} items={reasons} value={form.reasonCode} onChange={(v) => set({ reasonCode: v })} error={error('reasonCode')} />

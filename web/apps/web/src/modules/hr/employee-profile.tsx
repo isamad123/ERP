@@ -126,7 +126,7 @@ function EmploymentTab({ employmentId }: { employmentId: string }) {
   const e = view.data;
   const date = (d: string | null | undefined) => (d ? formatDate(`${d}T12:00:00Z`, lang, timeZone, numbers) : '');
   const rows: [string, string][] = [
-    [t('emp.field.employeeType'), nameOf(catalogue.data?.employee_types?.find((x) => x.code === e.employeeType)?.name, lang, e.employeeType)],
+    [t('emp.field.employeeType'), nameOf(catalogue.data?.employeeTypes?.find((x) => x.code === e.employeeType)?.name, lang, e.employeeType)],
     [t('emp.field.joiningDate'), date(e.joiningDate)],
     ...(e.separationDate ? [[t('emp.field.separationDate'), date(e.separationDate)] as [string, string]] : []),
     [t('emp.field.asOf'), date(e.asOf)],

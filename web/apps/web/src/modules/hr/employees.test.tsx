@@ -17,7 +17,7 @@ const row = (o: Record<string, unknown> = {}) => ({
   orgUnitId: 'u1', title: 'Accountant', managerEmploymentId: 'e9', managerName: 'Sana Malik', asOf: '2026-12-01',
   person: { personNo: 'P-1', firstName: 'Ali', middleName: null, lastName: 'Khan', nameLocal: 'علی خان' }, ...o,
 });
-const CATALOGUE = { employee_types: [{ code: 'permanent', name: { en: 'Permanent', ur: 'مستقل' } }], kinds: [{ code: 'hire', name: { en: 'Hire' }, reasons: [{ code: 'new_hire', name: { en: 'New hire' } }] }] };
+const CATALOGUE = { employeeTypes: [{ code: 'permanent', name: { en: 'Permanent', ur: 'مستقل' } }], kinds: [{ code: 'hire', name: { en: 'Hire' }, reasons: [{ code: 'new_hire', name: { en: 'New hire' } }] }] };
 const draft = (data: Record<string, unknown>, id = 'd1') => ({ id, formKey: 'hrm.hire', recordId: 'r1', data, expiresAt: '2026-12-31T00:00:00Z', updatedAt: '2026-12-01T05:00:00Z', rowVersion: 1 });
 const READ = ['hrm.employments.read'];
 const HIRE = ['hrm.employments.read', 'hrm.employments.create'];
@@ -71,7 +71,7 @@ describe('FR-HRM-EMP-01 the employee list', () => {
   });
 
   it('shows the error state with the reason when the list cannot be read', async () => {
-    serve((_m, url) => (url.startsWith('/api/hrm/employee-list') ? problem('errors.access.forbidden', 500) : url.startsWith('/api/cfg/') ? json([]) : json({ items: [], next: null, employee_types: [] })));
+    serve((_m, url) => (url.startsWith('/api/hrm/employee-list') ? problem('errors.access.forbidden', 500) : url.startsWith('/api/cfg/') ? json([]) : json({ items: [], next: null, employeeTypes: [] })));
     show(<EmployeesScreen />, shell(READ));
     expect(await screen.findByText('The page could not be loaded.')).toBeTruthy();
   });

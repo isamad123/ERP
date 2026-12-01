@@ -95,7 +95,7 @@ function EmployeeList() {
         <TextField label={t('emp.filter.search')} value={search} onChange={setSearch} help={t('emp.filter.search.help')} />
         <SelectField label={t('emp.filter.company')} options={[{ id: 'all', label: t('emp.filter.any') }, ...me.companies.map((c) => ({ id: c.id, label: companyName(c, lang), detail: c.code }))]} value={companyId} onChange={setCompanyId} />
         <SelectField label={t('emp.filter.status')} options={[{ id: 'all', label: t('emp.filter.any') }, ...EMPLOYMENT_STATUSES.map((s) => ({ id: s, label: t(`emp.status.${s}` as MessageKey) }))]} value={status} onChange={setStatus} />
-        <SelectField label={t('emp.filter.type')} options={[{ id: 'all', label: t('emp.filter.any') }, ...(catalogue.data?.employee_types ?? []).map((x) => ({ id: x.code, label: nameOf(x.name, lang, x.code) }))]} value={type} onChange={setType} />
+        <SelectField label={t('emp.filter.type')} options={[{ id: 'all', label: t('emp.filter.any') }, ...(catalogue.data?.employeeTypes ?? []).map((x) => ({ id: x.code, label: nameOf(x.name, lang, x.code) }))]} value={type} onChange={setType} />
         <IsoDateField label={t('emp.filter.asOf')} value={asOf} onChange={setAsOf} />
         <SelectField label={t('emp.filter.sort')} options={[{ id: 'employeeNo', label: t('emp.sort.number') }, { id: 'joiningDate', label: t('emp.sort.joined') }]} value={sort} onChange={setSort} />
       </div>
@@ -123,7 +123,7 @@ function EmployeeList() {
                   <td>{r.managerName ?? ''}</td>
                   <td><EmploymentStatus status={r.status} /></td>
                   <td>{date(r.joiningDate)}</td>
-                  <td>{nameOf(catalogue.data?.employee_types?.find((x) => x.code === r.employeeType)?.name, lang, r.employeeType)}</td>
+                  <td>{nameOf(catalogue.data?.employeeTypes?.find((x) => x.code === r.employeeType)?.name, lang, r.employeeType)}</td>
                 </tr>
               ))}
             </tbody>

@@ -27,7 +27,7 @@ export interface EmployeeQuery {
 export interface Named { code: string; name: Record<string, string> }
 export interface IdentifierKind extends Named { country: string; pattern: string; example: string; hasExpiry: boolean; status: string }
 export interface PersonCatalogue { identifierKinds: IdentifierKind[]; maritalStatuses: Named[]; relations: Named[] }
-export interface EmploymentCatalogue { employee_types: Named[]; kinds: { code: string; name: Record<string, string>; reasons: Named[] }[] }
+export interface EmploymentCatalogue { employeeTypes: Named[]; kinds: { code: string; name: Record<string, string>; reasons: Named[] }[] }
 
 export interface PersonMatch { matchKind: string; inScope: boolean; personId: string | null; personNo: string | null; name: string | null }
 export interface HirePerson {
