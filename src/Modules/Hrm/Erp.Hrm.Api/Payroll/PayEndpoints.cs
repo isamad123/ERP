@@ -3,6 +3,7 @@ using Erp.BuildingBlocks.Contracts.Api;
 using Erp.Hrm.Api.People;
 using Erp.Hrm.Application.Payroll;
 using Erp.Hrm.Contracts;
+using Erp.Hrm.Contracts.Employments;
 using Erp.Hrm.Contracts.Payroll;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -83,6 +84,11 @@ public static class PayEndpoints
             PersonEndpoints.Answer(await s.GetAsync(id, ct).ConfigureAwait(false))), "record_action", Runs, PayRunPermissions.RunsRead);
         Tag(app.MapGet("/api/hrm/pay-runs/{id:guid}/results", async (Guid id, [FromQuery] Guid? employmentId, IPayRunService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.ResultsAsync(id, employmentId, ct).ConfigureAwait(false))), "record_action", Runs, PayRunPermissions.ResultsRead);
+        // S1.37a (slice S1.37 Build items 2 and 6): contribution totals of a run per scheme and region with a page of employees, and who may be missing a registration.
+        Tag(app.MapGet("/api/hrm/pay/contributions", async ([FromQuery] Guid? run, [FromQuery] string? scheme, [FromQuery] int? page, [FromQuery] int? pageSize, IContributionService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.SummaryAsync(run, scheme, page, pageSize, ct).ConfigureAwait(false))), "record_action", "hrm.pay_results", PayRunPermissions.ResultsRead);
+        Tag(app.MapGet("/api/hrm/pay/contributions/missing", async ([FromQuery] Guid? companyId, [FromQuery] string? scheme, [FromQuery] Guid? employmentId, [FromQuery] DateOnly? asOf, IContributionService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.MissingAsync(companyId, scheme, employmentId, asOf, ct).ConfigureAwait(false))), "record_action", "hrm.employment_statutory_registrations", EmploymentPermissions.RegistrationsRead);
         Tag(app.MapPost("/api/hrm/pay-inputs", async (PayInputsRequest body, IPayInputService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.AddAsync(body, null, ct).ConfigureAwait(false))), "create", Inputs, PayRunPermissions.InputsCreate);
         Tag(app.MapPost("/api/hrm/pay-inputs/{id:guid}/cancel", async (Guid id, IPayInputService s, CancellationToken ct) =>

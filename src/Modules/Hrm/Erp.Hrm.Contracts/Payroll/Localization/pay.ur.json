@@ -305,6 +305,26 @@
   "errors.hrm.pay.tax.table_row_missing": "انکم ٹیکس اصول میں مذکور جدول میں اس رقم کی کوئی قطار نہیں۔",
   "errors.hrm.pay.tax.table_currency": "انکم ٹیکس اصول میں مذکور جدول پے گروپ سے مختلف کرنسی میں ہے۔",
   "errors.hrm.pay.tax.not_frozen": "اس ملازم کا انکم ٹیکس ڈیٹا نہیں لیا گیا؛ نئے اسنیپ شاٹ کے ساتھ دوبارہ حساب کریں۔",
-  "errors.hrm.pay.tax.second_component": "اس ملازم کی تنخواہ میں انکم ٹیکس کے دو اجزاء ہیں؛ ایک رکھیں۔"
+  "errors.hrm.pay.tax.second_component": "اس ملازم کی تنخواہ میں انکم ٹیکس کے دو اجزاء ہیں؛ ایک رکھیں۔",
+  "errors.hrm.pay.contribution.scheme.base_fields": "اجزاء سے بنیاد کے لیے شامل کیے جانے والے نشانات درکار ہیں (کچھ خارج بھی کیے جا سکتے ہیں)؛ جدول سے بنیاد کے لیے جدول کا کوڈ اور اس کا تناسب درکار ہے۔ باقی خانے خالی رکھیں۔",
+  "errors.hrm.pay.contribution.scheme.ceiling_fields": "جدول سے حد کے لیے جدول کا کوڈ اور اس کا تناسب درکار ہے؛ حد کے بغیر دونوں خالی رکھیں۔",
+  "errors.hrm.pay.contribution.scheme.share_fields": "شرح سے حصے کے لیے شرح کا جدول اور وہ جزو درکار ہے جس میں یہ جاتا ہے (حد کا جدول اختیاری ہے)؛ \"کوئی نہیں\" والے حصے میں کوئی خانہ نہ بھریں۔",
+  "errors.hrm.pay.contribution.scheme.no_share": "ملازم اور آجر کے حصوں میں سے کم از کم ایک شرح سے ہونا چاہیے۔",
+  "errors.hrm.pay.contribution.scheme.same_component": "ملازم اور آجر کے حصے دو الگ اجزاء میں جانے چاہییں۔",
+  "errors.hrm.pay.contribution.scheme.flag_in_two_lists": "جزو کا نشان شامل یا خارج کی فہرست میں سے صرف ایک میں، ایک بار ہو سکتا ہے۔",
+  "errors.hrm.pay.contribution.scheme.rounding_unit_not_positive": "گول کرنے کی اکائی صفر سے زیادہ ہونی چاہیے۔",
+  "errors.hrm.pay.contribution.not_frozen": "اس ملازم کا کنٹری بیوشن ڈیٹا نہیں لیا گیا؛ نئے اسنیپ شاٹ کے ساتھ دوبارہ حساب کریں۔",
+  "errors.hrm.pay.contribution.no_scheme": "کوئی نافذ کنٹری بیوشن اسکیم اس جزو میں حصہ نہیں بھیجتی۔",
+  "errors.hrm.pay.contribution.scheme_invalid": "ایک نافذ کنٹری بیوشن اسکیم پڑھی نہیں جا سکتی؛ اس کا نسخہ دیکھیں۔",
+  "errors.hrm.pay.contribution.component_shared": "اس ملازم پر لاگو دو اسکیمیں ایک ہی جزو میں حصہ بھیجتی ہیں۔",
+  "errors.hrm.pay.contribution.component_kind": "ملازم کے حصے کے لیے کٹوتی کا جزو اور آجر کے حصے کے لیے آجر کے کنٹری بیوشن کا جزو درکار ہے۔",
+  "errors.hrm.pay.contribution.no_region": "اسکیم صوبائی ہے اور مدت کے آخری دن ملازم کی کام کی جگہ کا کوئی صوبہ (علاقائی کوڈ) نہیں۔",
+  "errors.hrm.pay.contribution.table_missing": "کنٹری بیوشن اسکیم کے نام کردہ ایک جدول کا کوئی نافذ نسخہ نہیں۔",
+  "errors.hrm.pay.contribution.table_kind": "کنٹری بیوشن اسکیم کے نام کردہ ایک جدول کی قسم غلط ہے۔",
+  "errors.hrm.pay.contribution.table_row_missing": "کنٹری بیوشن اسکیم کے نام کردہ ایک جدول میں ملازم کے صوبے کی قطار نہیں، یا ٹھیک ایک قطار نہیں۔",
+  "errors.hrm.pay.contribution.table_keyed": "کنٹری بیوشن اسکیم کے نام کردہ ایک جدول کی قطاریں صوبے کے لحاظ سے ہیں، لیکن اسکیم صوبائی نہیں۔",
+  "errors.hrm.pay.contribution.table_currency": "کنٹری بیوشن اسکیم کے نام کردہ ایک جدول کی کرنسی پے گروپ سے مختلف ہے۔",
+  "errors.hrm.pay.contribution.rate_above_limit": "اسکیم کی شرح اس کے حد کے جدول کی اجازت سے زیادہ ہے۔",
+  "errors.hrm.pay.contribution.run_required": "پے رن بتائیں۔",
+  "errors.hrm.pay.contribution.company_required": "کمپنی بتائیں۔"
 }
-

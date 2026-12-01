@@ -49,7 +49,7 @@ public static class PayResultLineAccess
         new("employment_id", "EmploymentId", null),
         new("component_id", "ComponentId", null),
         new("amount", "Amount", "salary"),
-        new("units", "Units", null),
+        new("units", "Units", "salary"),
         new("rate", "Rate", "salary"),
         new("period_start", "PeriodStart", null),
         new("cost_allocation", "CostAllocation", null),
