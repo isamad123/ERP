@@ -74,6 +74,7 @@ public static class PerformanceEndpoints
             PersonEndpoints.Answer(await s.RecordProgressAsync(id, body, ct).ConfigureAwait(false))), "record_action", "hrm.goals", PerformancePermissions.RecordProgress);
         Tag(app.MapGet("/api/hrm/performance/goals/{id:guid}/progress", async (Guid id, IPerformanceService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.ProgressHistoryAsync(id, ct).ConfigureAwait(false))), "record_action", "hrm.goals", PerformancePermissions.ReadGoals);
+        app.MapHrmReviewEndpoints();
         return app;
     }
 

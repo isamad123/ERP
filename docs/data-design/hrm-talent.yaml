@@ -47,8 +47,9 @@
   # S1.06 access keys: scope locators and field classes (CR-018), generated writes closed (CR-020, CR-021).
   scope: {company: company_id, employment: subject_employment_id}
   # S1.48 (CR-103): ratings and the score are sensitive personal data (GHR-02, GHR-06); responses are written only by the form service, which hides sections by role.
-  field_class: {answers: personal, score: personal}
-  api_actions: [read]
+  # S1.49b (CR-113, CR-104 S1.49b detail a): who answered is restricted (audit search and exports mask it) and the generated reads are closed (codegen-settings.yaml api_excluded), because a generated read would
+  # list the respondent of an anonymous review answer; the hand-written reads of the form and review services leave it out for anonymous review answers.
+  field_class: {answers: personal, score: personal, respondent_employment_id: restricted}
   reqs: [PRF-03, PRF-04, ONB-12]
 
 - table: hrm.review_cycles
@@ -66,12 +67,13 @@
     - [opened_at, ts, opt, "when HR opened the cycle (S1.49a)"]
     - [closed_at, ts, opt, "when HR closed the cycle: a closed cycle takes no change to its goals, progress or participants (S1.49a, PRF-01)"]
     - [phase_reminders, json, opt, "phase codes already reminded, with the time: each deadline raises hrm.review.phase_due once (S1.49a)"]
+    - [outcome_rules, json, opt, "the customer's map from a final rating label to a suggestion (increment, bonus, promotion or none); no default: without it no suggestion is made (S1.49b, PRF-09)"]
   # S1.06 access keys: scope locators and field classes (CR-018), generated writes closed (CR-020, CR-021).
   scope: {company: company_id}
   # S1.49a (CR-104 S1.49a detail a): the cycle service writes (draft, open, advance, close); generated writes closed. The phases are keyed goal_setting, self_review,
   # manager_review, calibration_input and sign_off, each with a deadline date.
   api_actions: [read]
-  added_in: {S1.49: [opened_at, closed_at, phase_reminders]}
+  added_in: {S1.49: [opened_at, closed_at, phase_reminders], S1.49b: [outcome_rules]}
   reqs: [PRF-01, PRF-04]
 
 - table: hrm.review_participants
@@ -87,19 +89,22 @@
     - [acknowledged_at, ts, opt]
     - [source, text, opt, "rule (found by the cycle's eligibility rule) or manual (added by HR), S1.49a"]
     - [reason, text, opt, "why HR added or excluded the person (S1.49a, PRF-01)"]
+    - [signoff_requested_at, ts, opt, "when the manager asked for the sign-off of the review; with the instance below it is waiting (S1.49b, PRF-09)"]
+    - [signoff_instance_id, uuid, opt, fk wf.workflow_instances]
+    - [acknowledgement_comment, text, opt, "what the employee wrote when acknowledging the signed-off review (S1.49b)"]
   unique: [[cycle_id, employment_id]]
   # S1.06 access keys: scope locators and field classes (CR-018), generated writes closed (CR-020, CR-021).
   scope: {company: company_id, employment: employment_id}
   # S1.49a (CR-104 S1.49a detail b): the cycle service writes; the final rating and score (S1.49b) are sensitive personal data (GHR-02): visible to the person after sign-off, the manager and HR.
   field_class: {final_rating: personal, final_score: personal}
   api_actions: [read]
-  added_in: {S1.49: [source, reason]}
+  added_in: {S1.49: [source, reason], S1.49b: [signoff_requested_at, signoff_instance_id, acknowledgement_comment]}
   reqs: [PRF-01, PRF-09]
 
 - table: hrm.review_assignments
   purpose: "Who reviews whom in a cycle (self, manager, skip-level, peer, 360)"
   traits: [std, co]
-  status: [pending, submitted, declined]
+  status: [pending, submitted, declined, proposed, cancelled]
   columns:
     - [participant_id, uuid, req, fk hrm.review_participants]
     - [reviewer_employment_id, uuid, req, fk hrm.employments]
@@ -107,9 +112,16 @@
     - [is_anonymous, bool, req]
     - [form_response_id, uuid, opt, fk hrm.form_responses]
     - [due_date, date, opt]
+    - [source, text, opt, "who put the reviewer on: system (self, manager, skip-level), employee (proposed peer), manager or hr (S1.49b, Q2)"]
+    - [subject_employment_id, uuid, opt, "fk hrm.employments; the person being reviewed (the participant's employment), the data subject and scope locator of the row (S1.49b)"]
+    - [decline_reason, text, opt, "why the reviewer declined (S1.49b)"]
   unique: [[participant_id, reviewer_employment_id, review_type]]
   # S1.06 access keys: scope locators and field classes (CR-018), generated writes closed (CR-020, CR-021).
-  scope: {company: company_id}
+  scope: {company: company_id, employment: subject_employment_id}
+  # S1.49b (CR-113, CR-104 S1.49b detail a): who reviews is restricted; the generated reads and writes are closed (codegen-settings.yaml api_excluded) and replaced by hand-written reads that leave the reviewer out when is_anonymous.
+  field_class: {reviewer_employment_id: restricted}
+  added_in: {S1.49b: [source, subject_employment_id, decline_reason]}
+  enum_added_in: {S1.49b: {status: [proposed, cancelled]}}
   reqs: [PRF-04]
 
 - table: hrm.goals

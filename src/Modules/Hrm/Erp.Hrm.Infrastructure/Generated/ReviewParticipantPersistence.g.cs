@@ -27,6 +27,9 @@ internal sealed class ReviewParticipantConfiguration : IEntityTypeConfiguration<
         builder.Property(e => e.AcknowledgedAt).HasColumnName("acknowledged_at").HasColumnType("timestamptz");
         builder.Property(e => e.Source).HasColumnName("source").HasColumnType("text");
         builder.Property(e => e.Reason).HasColumnName("reason").HasColumnType("text");
+        builder.Property(e => e.SignoffRequestedAt).HasColumnName("signoff_requested_at").HasColumnType("timestamptz");
+        builder.Property(e => e.SignoffInstanceId).HasColumnName("signoff_instance_id").HasColumnType("uuid");
+        builder.Property(e => e.AcknowledgementComment).HasColumnName("acknowledgement_comment").HasColumnType("text");
         builder.Property(e => e.Status).HasColumnName("status").HasColumnType("text").IsRequired();
         builder.Property(e => e.CreatedAt).HasColumnName("created_at").HasColumnType("timestamptz");
         builder.Property(e => e.CreatedBy).HasColumnName("created_by").HasColumnType("uuid");
@@ -64,6 +67,10 @@ internal sealed class ReviewParticipantRepository(
         if (filter.ManagerEmploymentId is { } managerEmploymentIdFilter)
         {
             query = query.Where(e => e.ManagerEmploymentId == managerEmploymentIdFilter);
+        }
+        if (filter.SignoffInstanceId is { } signoffInstanceIdFilter)
+        {
+            query = query.Where(e => e.SignoffInstanceId == signoffInstanceIdFilter);
         }
         if (filter.Status is { } statusFilter)
         {
