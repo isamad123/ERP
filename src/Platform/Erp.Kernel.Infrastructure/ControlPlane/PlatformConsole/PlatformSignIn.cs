@@ -133,7 +133,7 @@ public sealed class PlatformSignIn(ControlPlaneOptions options, IClock clock, IP
         var token = account is null ? null : await PlatformDb.FindTokenForUpdateAsync(connection, tx, challengeToken, ChallengePurpose, now, cancellationToken).ConfigureAwait(false);
         if (account is null || token is null || encryptor is null)
         {
-            return PlatformAuthResult.Failed;
+            return await FailAsync(connection, tx, account?.Id, account?.Email, "sign_in.mfa", "challenge_invalid", request, now, cancellationToken).ConfigureAwait(false);
         }
 
         if (account.Status != "active" || account.PasswordHash is null || (account.LockedUntil is { } until && until > now))
@@ -196,7 +196,7 @@ public sealed class PlatformSignIn(ControlPlaneOptions options, IClock clock, IP
         var token = account is { Status: "active" } ? await PlatformDb.FindTokenForUpdateAsync(connection, tx, activationToken, ActivationPurpose, now, cancellationToken).ConfigureAwait(false) : null;
         if (account is null || token is null || encryptor is null || newPassword is { Length: > MaxPasswordLength })
         {
-            return PlatformAuthResult.Failed;
+            return await FailAsync(connection, tx, account?.Id, account?.Email, "activation", "link_invalid", request, now, cancellationToken).ConfigureAwait(false);
         }
 
         var errors = PasswordRules.Check(newPassword, PlatformSignInPolicy.Password);

@@ -67,6 +67,21 @@ public static class WebHosting
     {
         ArgumentNullException.ThrowIfNull(app);
         var files = new PhysicalFileProvider(root);
+
+        // Slice S1.17a: each page only on its own hosts. The console's page is never served on a customer's host, nor the customer
+        // application's page on a console host, even when asked for by file name (the shared assets carry no data).
+        app.Use(async (context, next) =>
+        {
+            var console = Erp.Kernel.Api.ControlPlane.Tenancy.TenantResolution.IsConsoleRequest(context);
+            var path = context.Request.Path;
+            if ((!console && path.Equals("/platform.html", StringComparison.OrdinalIgnoreCase)) || (console && path.Equals("/index.html", StringComparison.OrdinalIgnoreCase)))
+            {
+                context.Response.StatusCode = StatusCodes.Status404NotFound;
+                return;
+            }
+
+            await next(context).ConfigureAwait(false);
+        });
         app.UseStaticFiles(new StaticFileOptions
         {
             FileProvider = files,
