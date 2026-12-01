@@ -235,6 +235,11 @@ public sealed class ImportRowPipeline
                 await tx.ReleaseSavepointAsync(savepoint, ct).ConfigureAwait(false);
             }
         }
+        else if (tx is not null && savepoint is not null && !dryRun && outcome.KeepsWrites)
+        {
+            // The row stays an error row, but its writes stay (a review case of a possible duplicate, CR-123); a check run is rolled back anyway.
+            await tx.ReleaseSavepointAsync(savepoint, ct).ConfigureAwait(false);
+        }
         else if (tx is not null && savepoint is not null)
         {
             await tx.RollbackToSavepointAsync(savepoint, ct).ConfigureAwait(false);

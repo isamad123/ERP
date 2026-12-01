@@ -199,7 +199,9 @@ internal sealed partial class PersonService(
 
         try
         {
-            person.PersonNo = await numbers.AssignOnCreateAsync(new NumberRequest("hrm.person_no", null, null, null), cancellationToken).ConfigureAwait(false);
+            person.PersonNo = Employments.HrmImportMode.DryRun
+                ? Employments.HrmImportMode.Placeholder(person.Id)
+                : await numbers.AssignOnCreateAsync(new NumberRequest("hrm.person_no", null, null, null), cancellationToken).ConfigureAwait(false);
         }
         catch (NumberingException ex)
         {
@@ -647,7 +649,7 @@ internal sealed partial class PersonService(
     {
         try
         {
-            await using var tx = await db.Database.BeginTransactionAsync(ct).ConfigureAwait(false);
+            await using var tx = await Employments.HrmTransactions.BeginAsync(db, ct).ConfigureAwait(false);
             foreach (var stage in stages)
             {
                 stage();

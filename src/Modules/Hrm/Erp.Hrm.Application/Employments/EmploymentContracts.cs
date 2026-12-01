@@ -151,11 +151,11 @@ public sealed class UserLinkRequest
 /// and, for a caller who may read persons, the names (including the local-script name); <paramref name="AsOf"/> (a date) lists the employments
 /// that had started and not ended on that date with their job details of that date (the caller passes its own "today": the server uses the UTC date
 /// when it is missing). <paramref name="Sort"/> is <c>employeeNo</c> (default) or <c>joiningDate</c> (newest first); <paramref name="After"/> is the
-/// <c>next</c> value of the previous page.
+/// <c>next</c> value of the previous page. <paramref name="UserId"/> (S1.21b, FR-HRM-EMP-17) lists the employments linked to a user; only for a caller who may link users (the link is not revealed otherwise).
 /// </summary>
 public sealed record EmployeeListQuery(
     string? Search, string? EmployeeNo, Guid? CompanyId, Guid? OrgUnitId, string? Title, Guid? ManagerEmploymentId, string? Status, string? EmployeeType,
-    DateOnly? JoinedFrom, DateOnly? JoinedTo, DateOnly? AsOf, string? Sort, string? After, int? Limit);
+    DateOnly? JoinedFrom, DateOnly? JoinedTo, DateOnly? AsOf, string? Sort, string? After, int? Limit, Guid? UserId = null);
 
 public interface IEmploymentService
 {

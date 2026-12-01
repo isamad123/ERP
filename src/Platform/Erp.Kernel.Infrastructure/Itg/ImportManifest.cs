@@ -81,7 +81,8 @@ public static class ImportManifest
                 t["rollbackPermission"]?.GetValue<string>(),
                 Strings(t["uniqueColumns"]),
                 Strings(t["writes"]),
-                Strings(t["rollbackDependents"])));
+                Strings(t["rollbackDependents"]),
+                Strings(t["commitReview"])));
         }
 
         return types;

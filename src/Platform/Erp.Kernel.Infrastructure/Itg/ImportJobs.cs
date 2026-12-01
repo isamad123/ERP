@@ -353,9 +353,18 @@ public sealed class ImportCommitJob : IJobHandler
         var limits = await files.LimitsAsync(data.CompanyId, ct).ConfigureAwait(false);
         var tenant = job.Services.GetRequiredService<ITenantConnectionProvider>();
         HashSet<int> skip;
+        HashSet<int> reviewRows = [];
         await using (var c = await IdentityDb.OpenAsync(tenant.DataSource, ct).ConfigureAwait(false))
         {
-            skip = [.. await OpsAlerts.ReadAsync(c, "select distinct row_no from itg.import_batch_errors where batch_id = $1 and phase = 'validate'", r => r.GetInt32(0), ct, data.BatchId).ConfigureAwait(false)];
+            var problems = await OpsAlerts.ReadAsync(c, "select row_no, message from itg.import_batch_errors where batch_id = $1 and phase = 'validate'", r => (Row: r.GetInt32(0), Message: r.GetString(1)), ct, data.BatchId).ConfigureAwait(false);
+            skip = [.. problems.Select(p => p.Row).Distinct()];
+            // A row whose only problems are of the kinds the type has the writer review again in the commit (a possible duplicate opens its review case) is offered to it again.
+            if (data.Type.CommitReview is { Count: > 0 } reviewMessages)
+            {
+                var review = reviewMessages.ToHashSet(StringComparer.Ordinal);
+                reviewRows = [.. problems.GroupBy(p => p.Row).Where(g => g.All(p => review.Contains(p.Message))).Select(g => g.Key)];
+                skip.ExceptWith(reviewRows);
+            }
         }
 
         using var sheet = ImportFileReader.Open(content, ImportFileReader.Detect(content, data.FileName) ?? data.Format, data.Mapping, limits);
@@ -387,7 +396,7 @@ public sealed class ImportCommitJob : IJobHandler
 
             var next = state.Clone();
             next.LastRow = last;
-            await job.CommitChunkAsync(async (conn, tx, token) => await ApplyChunkAsync(job, data, sheet.Headers, chunk, next, conn, tx, token).ConfigureAwait(false), next,
+            await job.CommitChunkAsync(async (conn, tx, token) => await ApplyChunkAsync(job, data, sheet.Headers, chunk, next, reviewRows, conn, tx, token).ConfigureAwait(false), next,
                 data.Total == 0 ? 0 : Math.Min(99m, (state.Seen + chunk.Count) * 100m / Math.Max(1, data.OkRows)), ct).ConfigureAwait(false);
             state.CopyFrom(next);
         }
@@ -406,7 +415,7 @@ public sealed class ImportCommitJob : IJobHandler
         await job.LogAsync("info", string.Create(CultureInfo.InvariantCulture, $"{state.Created} records created, {state.Updated} updated, {state.Errors} rows not saved"), ct).ConfigureAwait(false);
     }
 
-    private static async Task ApplyChunkAsync(IJobExecution job, ImportRunData data, IReadOnlyList<string> headers, List<(int RowNo, string?[] Cells)> chunk, ImportCommitState state, DbConnection conn, DbTransaction tx, CancellationToken ct)
+    private static async Task ApplyChunkAsync(IJobExecution job, ImportRunData data, IReadOnlyList<string> headers, List<(int RowNo, string?[] Cells)> chunk, ImportCommitState state, IReadOnlySet<int> reviewRows, DbConnection conn, DbTransaction tx, CancellationToken ct)
     {
         await using var run = ImportRunScope.Create(job.Services);
         var db = run.Db;
@@ -418,8 +427,18 @@ public sealed class ImportCommitJob : IJobHandler
         var problems = new List<(int, ImportRowError)>();
         foreach (var (rowNo, cells) in chunk)
         {
-            state.Seen++;
+            var again = reviewRows.Contains(rowNo);
+            if (!again)
+            {
+                state.Seen++;
+            }
+
             var result = await pipeline.ProcessAsync(rowNo, cells, dryRun: false, mapOnly: false, ct).ConfigureAwait(false);
+            if (again && (!result.Ok || result.Outcome is null))
+            {
+                continue; // refused again, as in the check run: its error is already on the file, the writer kept its review case
+            }
+
             if (!result.Ok || result.Outcome is null)
             {
                 state.Errors++;

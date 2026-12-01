@@ -6,7 +6,7 @@ namespace Erp.Kernel.Application.Itg;
 /// An import type a module declares in <c>Access/imports.json</c> (slice S1.16a, D-10, CR-072): the table it writes, the
 /// columns of its template, how an existing record is found ("create or update"), the permission it needs and the writer
 /// that applies a row. <see cref="PostCommit"/> names a step done after a chunk is saved (<c>invite</c>: the invitation e-mail of a new user). A writer is the generated one of the table (the same code as manual entry) unless the type names its
-/// own <see cref="Writer"/> (org units: the unit and its place in the hierarchy; users: the invitation).
+/// own <see cref="Writer"/> (<see cref="CommitReview"/>: messages of a check-run error after which the row is offered to the writer again in the commit, which keeps what the writer keeps for such a row, CR-123; org units: the unit and its place in the hierarchy; users: the invitation).
 /// </summary>
 public sealed record ImportTypeDefinition(
     string Code,
@@ -23,7 +23,8 @@ public sealed record ImportTypeDefinition(
     string? RollbackPermission = null,
     IReadOnlyList<string>? UniqueColumns = null,
     IReadOnlyList<string>? Writes = null,
-    IReadOnlyList<string>? RollbackDependents = null)
+    IReadOnlyList<string>? RollbackDependents = null,
+    IReadOnlyList<string>? CommitReview = null)
 {
     /// <summary>The tables a row of this type may write: the type's table and the tables its writer reports besides (org units: their links). A rollback deletes nothing outside this list (S1.16a review finding 1).</summary>
     public IReadOnlyList<string> WrittenTables => Writes is { Count: > 0 } ? Writes : [Table];
@@ -61,8 +62,8 @@ public sealed record ImportRow(int RowNumber, JsonObject Values, bool DryRun = f
 /// <summary>A problem found in a row: the field (null for the whole row) and a localization key or plain message.</summary>
 public sealed record ImportRowError(string? Field, string Message);
 
-/// <summary>What a writer did with one row. <see cref="Action"/> is <c>created</c> or <c>updated</c>; <see cref="Records"/> lists every record written (table, id, row version) so a rollback can find them.</summary>
-public sealed record ImportRowOutcome(IReadOnlyList<ImportRowError> Errors, string? Action, IReadOnlyList<ImportWrittenRecord> Records)
+/// <summary>What a writer did with one row (<see cref="KeepsWrites"/>: a row with errors whose writes stay in a commit, CR-123). <see cref="Action"/> is <c>created</c> or <c>updated</c>; <see cref="Records"/> lists every record written (table, id, row version) so a rollback can find them.</summary>
+public sealed record ImportRowOutcome(IReadOnlyList<ImportRowError> Errors, string? Action, IReadOnlyList<ImportWrittenRecord> Records, bool KeepsWrites = false)
 {
     public bool Ok => Errors.Count == 0;
 

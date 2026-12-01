@@ -107,6 +107,12 @@ public static class WorkerHost
         // Employments (S1.20b): the document type hrm.employment_event with its handler, the line-manager directory, the active
         // employee counters and the daily job hrm.employment_events_due.
         services.AddHrmEmployment().AddHrmEmploymentWorker();
+        services.AddHrmEmployeeImport(); // S1.21b: the import type hrm.employees (CR-123)
+        // The import job hires through the hire service: the series numbers and the user directory it asks for (S1.21b).
+        services.AddSingleton<Erp.Kernel.Contracts.Numbering.IDocumentTypeSource, Erp.Hrm.Infrastructure.Generated.HrmNumberingTypes>();
+        services.AddSingleton(sp => new Erp.Kernel.Infrastructure.Numbering.DocumentTypeRegistry(sp.GetServices<Erp.Kernel.Contracts.Numbering.IDocumentTypeSource>()));
+        services.AddScoped<Erp.Kernel.Contracts.Numbering.INumberAllocator, Erp.Kernel.Infrastructure.Numbering.NumberAllocator>();
+        services.AddScoped<Erp.Kernel.Contracts.Identity.IUserDirectory, Erp.Kernel.Infrastructure.Identity.UserDirectory>();
         services.AddHrmPositions(); // the outcome handler of strength exceptions (S1.22a)
         // Policies (S1.23a): the transfer job and the probation reminders resolve the probation policy (the kernel answers unit subtrees).
         services.AddScoped<Erp.Kernel.Contracts.Org.IOrgStructure, Erp.Kernel.Infrastructure.Org.OrgStructure>();
