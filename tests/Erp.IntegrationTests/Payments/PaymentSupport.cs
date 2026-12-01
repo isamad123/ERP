@@ -167,5 +167,8 @@ internal sealed class PaymentRig
         return content.Body;
     }
 
+    /// <summary>The live batches of the run as the list endpoint answers them (same shape as the creation answer).</summary>
+    public async Task<Answer> BatchesAsyncList(Guid run) => await _h.GetAsync(Officer, $"/api/hrm/payment-batch-views?runId={run}&status=generated", Ct);
+
     public static JsonElement Item(Answer a, string mode) => a.Json.GetProperty("items").EnumerateArray().First(i => i.GetProperty("mode").GetString() == mode);
 }

@@ -171,23 +171,89 @@ public sealed class PaymentTests(TenancyFixture fx) : IAsyncLifetime
         var bank = PaymentRig.Item(made, "bank_transfer").GetProperty("id").GetGuid();
         var cheque = PaymentRig.Item(made, "cheque").GetProperty("id").GetGuid();
 
-        // Cancelling the cheque batch leaves the bank batch short of the run's net: the totals no longer match, so no file (FR-HRM-PAY-23).
-        var cancelled = await _h.PostAsync(p.Officer, $"/api/hrm/payment-batches/{cheque}/cancel", new { reason = "made by mistake" }, Ct);
-        Assert.True(cancelled.Status == HttpStatusCode.OK, cancelled.Body);
+        // A batch short of the run's net (a cheque batch taken out by hand, as the database allows for lines still pending) cannot be downloaded: the totals no longer match (FR-HRM-PAY-23).
+        await _h.ExecAsync("update hrm.payment_lines set batch_status = 'cancelled' where batch_id = $1", Ct, cheque);
         var blocked = await _h.PostAsync(p.Officer, $"/api/hrm/payment-batches/{bank}/download", null, Ct);
         Assert.Equal(HttpStatusCode.Conflict, blocked.Status);
         Assert.Contains("run_total_mismatch", blocked.Body, StringComparison.Ordinal);
         Assert.Equal(0, await _h.ScalarAsync<long>("select count(*) from hrm.payment_batches where id = $1 and file_id is not null", Ct, bank));
+    }
 
-        // A reason is needed, the cancelled batch is never changed again, and the batches are made again from scratch.
-        Assert.Equal(HttpStatusCode.BadRequest, (await _h.PostAsync(p.Officer, $"/api/hrm/payment-batches/{bank}/cancel", new { reason = " " }, Ct)).Status);
-        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(p.Officer, $"/api/hrm/payment-batches/{bank}/cancel", new { reason = "start again" }, Ct)).Status);
-        var again = await p.BatchesAsync(run);
-        Assert.True(again.Status == HttpStatusCode.OK, again.Body);
-        Assert.Equal(2, again.Json.GetProperty("items").GetArrayLength());
-        Assert.Equal(2, await _h.ScalarAsync<long>("select count(distinct batch_no) from hrm.payment_batches where pay_run_id = $1 and status = 'generated'", Ct, run));
-        var numbers = await _h.ScalarAsync<long>("select count(*) from hrm.payment_batches where pay_run_id = $1", Ct, run);
-        Assert.Equal(4, numbers); // cancelled batches stay, with their numbers (FR-XM-06)
+    [Fact]
+    public async Task FR_XM_05_cancelling_takes_all_of_the_runs_batches_together_and_only_before_a_file_or_a_cheque_has_left()
+    {
+        var p = await PaymentRig.CreateAsync(_h, fx);
+        await p.EmployeeAsync(50_000m, p.Bank_(1, "remainder"));
+        await p.EmployeeAsync(30_000m, p.Offline("cheque"));
+        var run = await p.LockedRunAsync();
+        var made = await p.BatchesAsync(run);
+        var bank = PaymentRig.Item(made, "bank_transfer").GetProperty("id").GetGuid();
+        var cheque = PaymentRig.Item(made, "cheque").GetProperty("id").GetGuid();
+
+        // After download the file may be at the bank: no cancel (review H1), by the service or by the database.
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(p.Officer, $"/api/hrm/payment-batches/{bank}/download", null, Ct)).Status);
+        Assert.Equal(HttpStatusCode.Conflict, (await _h.PostAsync(p.Officer, $"/api/hrm/payment-batches/{bank}/cancel", new { reason = "too late" }, Ct)).Status);
+        Assert.Equal(HttpStatusCode.Conflict, (await _h.PostAsync(p.Officer, $"/api/hrm/payment-batches/{cheque}/cancel", new { reason = "together" }, Ct)).Status);
+        await RefusedAsync(TenantLogins.Owner, "ck_payment_batch_immutable", "update hrm.payment_batches set status = 'cancelled' where id = $1", bank);
+
+        // The generic template endpoint does not make a bank file (review M2).
+        var generic = await _h.PostAsync(p.Officer, "/api/doc/templates/generate", new { templateId = p.Template, ownerId = bank }, Ct);
+        Assert.True(generic.Status is HttpStatusCode.NotFound or HttpStatusCode.Forbidden or HttpStatusCode.Conflict, generic.Status + generic.Body);
+        Assert.DoesNotContain("PK", generic.Body, StringComparison.Ordinal);
+
+        // An issued cheque cannot be cancelled either, and a cancel with nothing out cancels all live batches of the run (review M4).
+        var run2Rig = await PaymentRig.CreateAsync(_h, fx);
+        await run2Rig.EmployeeAsync(50_000m, run2Rig.Bank_(1, "remainder"));
+        await run2Rig.EmployeeAsync(30_000m, run2Rig.Offline("cheque"));
+        var second = await run2Rig.LockedRunAsync();
+        var made2 = await run2Rig.BatchesAsync(second);
+        var cheque2 = PaymentRig.Item(made2, "cheque").GetProperty("id").GetGuid();
+        var line = await _h.ScalarAsync<Guid>("select id from hrm.payment_lines where batch_id = $1", Ct, cheque2);
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(run2Rig.Officer, $"/api/hrm/payment-batches/{cheque2}/validate", null, Ct)).Status);
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(run2Rig.Officer, $"/api/hrm/payment-lines/{line}/mark", new { status = "issued", reference = "CHQ-9" }, Ct)).Status);
+        Assert.Equal(HttpStatusCode.Conflict, (await _h.PostAsync(run2Rig.Officer, $"/api/hrm/payment-batches/{cheque2}/cancel", new { reason = "no" }, Ct)).Status);
+        var third = await PaymentRig.CreateAsync(_h, fx);
+        await third.EmployeeAsync(50_000m, third.Bank_(1, "remainder"));
+        await third.EmployeeAsync(30_000m, third.Offline("cheque"));
+        var run3 = await third.LockedRunAsync();
+        var made3 = await third.BatchesAsync(run3);
+        var onlyOne = PaymentRig.Item(made3, "cheque").GetProperty("id").GetGuid();
+        var cancelled = await _h.PostAsync(third.Officer, $"/api/hrm/payment-batches/{onlyOne}/cancel", new { reason = "start again" }, Ct);
+        Assert.True(cancelled.Status == HttpStatusCode.OK, cancelled.Body);
+        Assert.Equal(2, cancelled.Json.GetProperty("cancelled").GetArrayLength());
+        Assert.Equal(0, await _h.ScalarAsync<long>("select count(*) from hrm.payment_batches where pay_run_id = $1 and status <> 'cancelled'", Ct, run3));
+        Assert.Equal(HttpStatusCode.OK, (await third.BatchesAsync(run3)).Status);
+        Assert.Equal(HttpStatusCode.BadRequest, (await _h.PostAsync(third.Officer, $"/api/hrm/payment-batches/{PaymentRig.Item(await third.BatchesAsyncList(run3), "cheque").GetProperty("id").GetGuid()}/cancel", new { reason = " " }, Ct)).Status);
+    }
+
+    [Fact]
+    public async Task GHR_06_every_payment_endpoint_needs_its_own_right_and_a_clerk_without_the_salary_class_sees_no_amounts()
+    {
+        var p = await PaymentRig.CreateAsync(_h, fx);
+        await p.EmployeeAsync(50_000m, p.Bank_(1, "remainder"));
+        var run = await p.LockedRunAsync();
+        var batch = PaymentRig.Item(await p.BatchesAsync(run), "bank_transfer").GetProperty("id").GetGuid();
+        var line = await _h.ScalarAsync<Guid>("select id from hrm.payment_lines where batch_id = $1", Ct, batch);
+        var clerk = await _h.UserAsync(Ct);
+        await _h.AssignAsync(clerk, await _h.RoleAsync(Ct, ["hrm.payment_batches.read", "hrm.payment_lines.read", "hrm.pay_runs.read"], [("*", "all")]), null, p.Rig.Today.AddDays(-1), null, Ct);
+        foreach (var (method, path) in new[]
+        {
+            ("POST", $"/api/hrm/pay-runs/{run}/payment-batches"), ("POST", $"/api/hrm/payment-batches/{batch}/validate"), ("POST", $"/api/hrm/payment-batches/{batch}/download"),
+            ("POST", $"/api/hrm/payment-batches/{batch}/cancel"), ("POST", $"/api/hrm/payment-batches/{batch}/status-import"), ("POST", $"/api/hrm/payment-batches/{batch}/reissue"),
+            ("POST", $"/api/hrm/payment-lines/{line}/mark"), ("GET", $"/api/hrm/payment-lines/{line}/reveal"),
+        })
+        {
+            var answer = method == "GET" ? await _h.GetAsync(clerk, path, Ct) : await _h.PostAsync(clerk, path, new { reason = "x", content = "reference,status\n", status = "paid" }, Ct);
+            Assert.True(answer.Status == HttpStatusCode.Forbidden, $"{method} {path}: {answer.Status} {answer.Body}");
+        }
+
+        var coverage = await _h.GetAsync(clerk, $"/api/hrm/pay-runs/{run}/payment-coverage", Ct);
+        Assert.Equal(HttpStatusCode.OK, coverage.Status);
+        Assert.False(coverage.Json.TryGetProperty("net", out _), coverage.Body);
+        var detail = await _h.GetAsync(clerk, $"/api/hrm/payment-batches/{batch}/detail", Ct);
+        Assert.DoesNotContain("\"amount\"", detail.Body, StringComparison.Ordinal);
+        var officerCoverage = await _h.GetAsync(p.Officer, $"/api/hrm/pay-runs/{run}/payment-coverage", Ct);
+        Assert.True(officerCoverage.Json.TryGetProperty("net", out _), officerCoverage.Body);
     }
 
     [Fact]

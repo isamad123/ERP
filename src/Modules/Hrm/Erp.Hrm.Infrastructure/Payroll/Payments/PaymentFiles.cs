@@ -2,6 +2,8 @@ using System.Globalization;
 using System.Text;
 using Erp.BuildingBlocks.Application.Security;
 using Erp.BuildingBlocks.Domain.Time;
+using Erp.BuildingBlocks.Infrastructure.Persistence;
+using Erp.Hrm.Application.Generated;
 using Erp.Hrm.Contracts.Payroll;
 using Erp.Hrm.Domain.Generated;
 using Erp.Hrm.Infrastructure.Employments;
@@ -18,7 +20,7 @@ internal sealed record CompanyAccountRow(Guid Id, Guid CompanyId, string Currenc
 /// Reads of the company's bank accounts and bank file templates (kernel tables, read as the HR module reads other kernel facts, see <c>org.companies</c>) and the permission
 /// the file store asks when the payment service stores a bank file (slice S1.40a): a person who may download the bank file may read it again, and the service alone may add it.
 /// </summary>
-internal sealed class PaymentFiles(HrmDbContext db)
+internal sealed class PaymentFiles(HrmDbContext db, IFieldEncryptorProvider keys)
 {
     private readonly HashSet<Guid> _allowed = [];
 
@@ -34,6 +36,27 @@ internal sealed class PaymentFiles(HrmDbContext db)
             from org.company_bank_accounts where id = {id} and not is_deleted
             """).ToListAsync(ct).ConfigureAwait(false)).FirstOrDefault();
 
+    /// <summary>The company account's number and IBAN decrypted for the check only; null for a value that is absent or cannot be read.</summary>
+    public async Task<(string? Number, string? Iban)> CompanyAccountValuesAsync(Guid id, CancellationToken ct)
+    {
+        var enc = await keys.GetAsync(ct).ConfigureAwait(false);
+        var number = (await db.Database.SqlQuery<byte[]>($"select account_number as \"Value\" from org.company_bank_accounts where id = {id}").ToListAsync(ct).ConfigureAwait(false)).FirstOrDefault();
+        var iban = (await db.Database.SqlQuery<byte[]?>($"select iban as \"Value\" from org.company_bank_accounts where id = {id}").ToListAsync(ct).ConfigureAwait(false)).FirstOrDefault();
+        string? Plain(byte[]? cipher, string purpose)
+        {
+            try
+            {
+                return cipher is null ? null : Encoding.UTF8.GetString(enc.Decrypt(cipher, purpose));
+            }
+            catch (System.Security.Cryptography.CryptographicException)
+            {
+                return null;
+            }
+        }
+
+        return (Plain(number, "org.company_bank_accounts.account_number"), Plain(iban, "org.company_bank_accounts.iban"));
+    }
+
     /// <summary>Whether the template is an active bank file template of the batch's record type that this company may use (its own or one for all companies).</summary>
     public async Task<bool> IsBankTemplateAsync(Guid templateId, Guid companyId, CancellationToken ct) =>
         (await db.Database.SqlQuery<int>($"""
@@ -43,7 +66,7 @@ internal sealed class PaymentFiles(HrmDbContext db)
 }
 
 /// <summary>Files of a payment batch (owner type <c>hrm.payment_batches</c>): the bank file. Whoever may download the bank file reads it again; only the payment service adds it.</summary>
-internal sealed class PaymentFileOwner(HrmDbContext db, IPermissionChecker permissions, PaymentFiles files) : IAttachmentOwner
+internal sealed class PaymentFileOwner(HrmDbContext db, IPermissionChecker permissions, IDataScopeFilter scope, PaymentFiles files) : IAttachmentOwner
 {
     public string OwnerType => PaymentEvents.OwnerType;
 
@@ -55,7 +78,9 @@ internal sealed class PaymentFileOwner(HrmDbContext db, IPermissionChecker permi
             return null;
         }
 
-        var read = files.Allows(ownerId) || await permissions.HasPermissionAsync(PaymentPermissions.BankFileDownload, cancellationToken).ConfigureAwait(false);
+        var read = files.Allows(ownerId)
+            || (await permissions.HasPermissionAsync(PaymentPermissions.BankFileDownload, cancellationToken).ConfigureAwait(false)
+                && await scope.AllowsAsync(batch, PaymentBatchAccess.Scope, "read", new DbContextScopeSource(db), cancellationToken).ConfigureAwait(false));
         return new AttachmentOwnerAccess(batch.CompanyId, read, files.Allows(ownerId), read);
     }
 }
@@ -65,7 +90,7 @@ internal sealed class PaymentFileOwner(HrmDbContext db, IPermissionChecker permi
 /// snapshot of the account. A bank's layout is the template's Scriban text (delimiter or fixed width, header, detail and trailer, padding and number formats are template code), so no
 /// bank's format is in the product (R-177). Amounts are salary-class, account numbers personal-class; the template service logs a rendering that uses them.
 /// </summary>
-internal sealed class PaymentBatchTemplateData(HrmDbContext db, IPermissionChecker permissions, IFieldEncryptorProvider keys, IClock clock, EmploymentApplier applier, PaymentFiles files) : ITemplateDataProvider
+internal sealed class PaymentBatchTemplateData(HrmDbContext db, IFieldEncryptorProvider keys, IClock clock, EmploymentApplier applier, PaymentFiles files) : ITemplateDataProvider
 {
     public string EntityType => PaymentEvents.OwnerType;
 
@@ -99,9 +124,9 @@ internal sealed class PaymentBatchTemplateData(HrmDbContext db, IPermissionCheck
 
     public async Task<TemplateData?> LoadAsync(Guid ownerId, CancellationToken cancellationToken)
     {
-        if (!await permissions.HasPermissionAsync(PaymentPermissions.BankFileDownload, cancellationToken).ConfigureAwait(false) && !files.Allows(ownerId))
+        if (!files.Allows(ownerId))
         {
-            return null;
+            return null; // the bank file is made only by the payment service's download, which validates, records who and when and applies the data scope (review S1.40a M2)
         }
 
         var batch = await db.Set<PaymentBatch>().AsNoTracking().FirstOrDefaultAsync(b => b.Id == ownerId, cancellationToken).ConfigureAwait(false);

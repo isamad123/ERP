@@ -31,6 +31,7 @@ internal sealed class PaymentStatusService(
     IFieldEncryptorProvider keys,
     IPayRunStages runStages,
     PaymentFiles files,
+    Erp.Kernel.Contracts.Documents.IAttachmentUploader uploader,
     EmploymentApplier applier) : IPaymentStatusService
 {
     public const string BatchNotOpen = "errors.hrm.payment.batch_not_open";
@@ -90,6 +91,7 @@ internal sealed class PaymentStatusService(
         var rejected = new List<object>();
         int paid = 0, failed = 0, unchanged = 0;
         var seen = new HashSet<string>(StringComparer.Ordinal);
+        var companyToday = await applier.TodayAsync(batch.CompanyId, now, cancellationToken).ConfigureAwait(false);
         foreach (var row in rows)
         {
             if (row.Problem is not null)
@@ -127,7 +129,7 @@ internal sealed class PaymentStatusService(
             line.FailureReason = row.Status == "failed" ? row.Reason ?? "unspecified" : null;
             line.StatusAt = now;
             line.StatusBy = user;
-            line.ValueDate = row.Status == "paid" ? row.ValueDate ?? DateOnly.FromDateTime(now.UtcDateTime) : null;
+            line.ValueDate = row.Status == "paid" ? row.ValueDate ?? companyToday : null;
             EmploymentApplier.Bump(line, now, user);
             if (row.Status == "paid")
             {
@@ -140,10 +142,28 @@ internal sealed class PaymentStatusService(
             }
         }
 
+        var checksum = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(request.Content ?? string.Empty)));
+        files.Allow(batchId);
+        try
+        {
+            // The reply is kept as evidence of what made the lines paid or failed (review S1.40a M5): a sensitive file of the batch with its checksum, and an event with counts only.
+            var name = string.Concat("reply-", (batch.BatchNo ?? "batch").Replace('/', '-'), "-", now.ToString("yyyyMMddHHmmss", System.Globalization.CultureInfo.InvariantCulture), ".txt");
+            await uploader.UploadAsync(new Erp.Kernel.Contracts.Documents.AttachmentUpload(PaymentEvents.OwnerType, batchId, name, Encoding.UTF8.GetBytes(request.Content ?? string.Empty), "bank_reply", null, true, null), cancellationToken).ConfigureAwait(false);
+        }
+        catch (Erp.Kernel.Contracts.Documents.AttachmentUploadException ex)
+        {
+            return PeopleResult.Conflict(PaymentBatchService.FileFailed, new Dictionary<string, object?> { ["reason"] = ex.ErrorKey });
+        }
+        finally
+        {
+            files.Revoke(batchId);
+        }
+
+        db.Add(PaymentBatchService.Event(PaymentEvents.ReplyImported, batch, new { batchId, batchNo = batch.BatchNo, checksum, rows = rows.Count, paid, failed, unknown = unknown.Count, by = user }, now, user));
         await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         var runPaid = await AfterChangeAsync(batch, now, user, cancellationToken).ConfigureAwait(false);
         await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
-        return new PeopleResult(PeopleOutcome.Done, Body: new { batchId, rows = rows.Count, paid, failed, unchanged, unknown, rejected, batchStatus = batch.Status, runPaid });
+        return new PeopleResult(PeopleOutcome.Done, Body: new { batchId, checksum, rows = rows.Count, paid, failed, unchanged, unknown, rejected, batchStatus = batch.Status, runPaid });
     }
 
     // ================================================================== cheque and cash by hand (Q4)
@@ -195,7 +215,7 @@ internal sealed class PaymentStatusService(
 
         if (request.Status == "paid")
         {
-            line.ValueDate = request.ValueDate ?? DateOnly.FromDateTime(now.UtcDateTime);
+            line.ValueDate = request.ValueDate ?? await applier.TodayAsync(batch.CompanyId, now, cancellationToken).ConfigureAwait(false);
         }
 
         EmploymentApplier.Bump(line, now, user);
@@ -222,7 +242,7 @@ internal sealed class PaymentStatusService(
 
         query = await scope.ApplyAsync(query, PaymentLineAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false);
         var total = await query.CountAsync(cancellationToken).ConfigureAwait(false);
-        var today = DateOnly.FromDateTime(clock.UtcNow.UtcDateTime);
+        var today = await applier.TodayAsync(await query.Select(l => l.CompanyId).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false), clock.UtcNow, cancellationToken).ConfigureAwait(false);
         var page = await (from l in query
                           join b in db.Set<PaymentBatch>().AsNoTracking() on l.BatchId equals b.Id
                           join r in db.Set<PayResult>().AsNoTracking() on l.ResultId equals r.Id
@@ -396,8 +416,15 @@ internal sealed class PaymentStatusService(
     /// </summary>
     private async Task<bool> AfterChangeAsync(PaymentBatch batch, DateTimeOffset now, Guid user, CancellationToken ct)
     {
+        if (batch.PayRunId is { } locked)
+        {
+            // The run row is taken before the lines are read, so two changes on two batches of one run follow each other and the later one sees the earlier one's lines (review S1.40a M1).
+            await db.Database.ExecuteSqlInterpolatedAsync($"select 1 from hrm.pay_runs where id = {locked} for update", ct).ConfigureAwait(false);
+        }
+
         var statuses = await db.Set<PaymentLine>().AsNoTracking().Where(l => l.BatchId == batch.Id).Select(l => l.Status).ToListAsync(ct).ConfigureAwait(false);
-        var next = statuses.Count > 0 && statuses.TrueForAll(s => s == "paid") ? "paid"
+        var settled = statuses.Where(s => s != "reissued").ToList();
+        var next = settled.Count > 0 && settled.TrueForAll(s => s == "paid") ? "paid"
             : statuses.Exists(s => s == "paid") ? "partially_paid" : batch.Status;
         if (next != batch.Status && batch.Status is not ("paid" or "cancelled"))
         {

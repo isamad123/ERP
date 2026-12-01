@@ -17,7 +17,7 @@ export interface BatchSummary {
   validatedAt: string | null; downloadedAt: string | null; downloadedBy: string | null; fileId: string | null; fileChecksum: string | null;
   cancelledAt: string | null; cancelReason: string | null; rowVersion: number; totalAmount?: number | null;
 }
-export interface Coverage { runId: string; status: string; net?: number | null; active: number; covered: boolean; lines: Record<string, number>; paid: number; failed: number }
+export interface Coverage { runId: string; status: string; net?: number | null; active?: number | null; covered: boolean; lines: Record<string, number>; paid?: number | null; failed: number }
 export interface ValidationItem { code: string; lineNo: number | null; blocking: boolean }
 export interface ValidationResult { at?: string | null; batchId?: string; passed?: boolean; blocking: number; warnings: number; items: ValidationItem[] }
 export interface PaymentLine {
@@ -50,7 +50,7 @@ export const paymentsApi = {
   detail: (id: string, limit: number, offset: number, signal?: AbortSignal) => requestJson<BatchDetail>('GET', `/api/hrm/payment-batches/${enc(id)}/detail${qs({ limit, offset })}`, { signal }),
   validate: (id: string) => requestJson<ValidationResult>('POST', `/api/hrm/payment-batches/${enc(id)}/validate`),
   download: (id: string) => requestJson<DownloadAnswer>('POST', `/api/hrm/payment-batches/${enc(id)}/download`),
-  cancel: (id: string, reason: string) => requestJson<BatchSummary>('POST', `/api/hrm/payment-batches/${enc(id)}/cancel`, { body: { reason } }),
+  cancel: (id: string, reason: string) => requestJson<{ cancelled: BatchSummary[] }>('POST', `/api/hrm/payment-batches/${enc(id)}/cancel`, { body: { reason } }),
   statusImport: (id: string, content: string, mapping: ReplyMapping | null, fileName: string | null) =>
     requestJson<ReplyResult>('POST', `/api/hrm/payment-batches/${enc(id)}/status-import`, { body: { content, mapping, ...(fileName ? { fileName } : {}) } }),
   reissue: (id: string, body: { lineIds?: string[]; templateId?: string; companyBankAccountId?: string; valueDate?: string } = {}) =>

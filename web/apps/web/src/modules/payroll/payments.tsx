@@ -56,10 +56,10 @@ function RunPayments({ runId, runNo, currency, coverage, batches, back }: { runI
       <section aria-label={t('payx.cov.title')} className="erp-stack">
         <h2 className="erp-h3">{t('payx.cov.title')}</h2>
         <dl className="erp-run-facts">
-          <dt>{t('payx.cov.net')}</dt><dd>{coverage.net === undefined ? <span>{t('payx.amount.hidden')}</span> : amount(coverage.net)}</dd>
-          <dt>{t('payx.cov.active')}</dt><dd>{count(coverage.active)}</dd>
+          <dt>{t('payx.cov.net')}</dt><dd>{coverage.net == null ? <span>{t('payx.amount.hidden')}</span> : amount(coverage.net)}</dd>
+          <dt>{t('payx.cov.active')}</dt><dd>{coverage.active == null ? <span>{t('payx.amount.hidden')}</span> : amount(coverage.active)}</dd>
           <dt>{t('payx.cov.covered')}</dt><dd><StatusChip status={coverage.covered ? 'approved' : 'pending'} label={coverage.covered ? t('payx.yes') : t('payx.no')} /></dd>
-          <dt>{t('payx.cov.paid')}</dt><dd>{count(coverage.paid)}</dd>
+          <dt>{t('payx.cov.paid')}</dt><dd>{coverage.paid == null ? <span>{t('payx.amount.hidden')}</span> : amount(coverage.paid)}</dd>
           <dt>{t('payx.cov.failed')}</dt><dd>{count(coverage.failed)}</dd>
         </dl>
         <h3 className="erp-h4">{t('payx.cov.lines')}</h3>

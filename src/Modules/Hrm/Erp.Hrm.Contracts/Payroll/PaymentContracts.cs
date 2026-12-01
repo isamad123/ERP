@@ -34,6 +34,7 @@ public static class PaymentEvents
     public const string BatchCreated = "hrm.payment_batch.created";
     public const string BatchDownloaded = "hrm.payment_batch.downloaded";
     public const string LineFailed = "hrm.payment_line.failed";
+    public const string ReplyImported = "hrm.payment_batch.reply_imported";
     public const string RunPaid = "hrm.pay_run.paid";
 
     /// <summary>The owner type of a batch's bank file in the file store.</summary>

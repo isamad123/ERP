@@ -3492,7 +3492,7 @@ functions:
 
   # S1.40a (CR-094 S1.40a detail b; FR-XM-05, FR-XM-06, FR-HRM-PAY-25): a payment line is a money record. It is never deleted; its amount, result, account snapshot, reference and
   # batch never change; a paid line never changes at all; a failed line only becomes reissued, naming the new line. A line moves pending, issued, paid or failed (pending to
-  # failed and issued to failed included); the status of its batch follows only when the batch is cancelled. Refused with constraint ck_payment_line_immutable.
+  # failed and issued to failed included); the status of its batch follows only when the batch is cancelled, and only for a line still pending. Refused with constraint ck_payment_line_immutable.
   - slice: S1.40a
     name: hrm.tg_payment_lines_immutable
     purpose: "A payment line is never deleted; amount, result, snapshot, reference and batch never change; a paid or reissued line never changes; a failed line only becomes reissued; refused with constraint ck_payment_line_immutable (FR-XM-05, FR-XM-06, PAY-25)."
@@ -3528,7 +3528,7 @@ functions:
               raise exception 'payment line %: a failed line is reissued only by marking it reissued', old.id
                   using errcode = '23514', constraint = 'ck_payment_line_immutable';
           end if;
-          if old.batch_status is distinct from new.batch_status and not (new.batch_status = 'cancelled' and old.status in ('pending', 'issued')) then
+          if old.batch_status is distinct from new.batch_status and not (new.batch_status = 'cancelled' and old.status = 'pending') then
               raise exception 'payment line %: its batch status changes only when the batch is cancelled before payment', old.id
                   using errcode = '23514', constraint = 'ck_payment_line_immutable';
           end if;
@@ -3562,6 +3562,10 @@ functions:
           end if;
           if old.status in ('paid', 'cancelled') then
               raise exception 'payment batch %: a % batch never changes (FR-XM-05)', old.id, old.status
+                  using errcode = '23514', constraint = 'ck_payment_batch_immutable';
+          end if;
+          if new.status = 'cancelled' and (old.downloaded_at is not null or old.status in ('downloaded', 'partially_paid')) then
+              raise exception 'payment batch %: a batch whose file was downloaded is never cancelled; its unpaid lines are paid again after the bank''s reply (FR-XM-05)', old.id
                   using errcode = '23514', constraint = 'ck_payment_batch_immutable';
           end if;
           if old.downloaded_at is not null and (new.file_id is distinct from old.file_id or new.file_checksum is distinct from old.file_checksum

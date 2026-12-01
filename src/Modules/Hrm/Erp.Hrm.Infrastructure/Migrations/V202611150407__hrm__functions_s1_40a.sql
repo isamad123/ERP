@@ -34,7 +34,7 @@ begin
         raise exception 'payment line %: a failed line is reissued only by marking it reissued', old.id
             using errcode = '23514', constraint = 'ck_payment_line_immutable';
     end if;
-    if old.batch_status is distinct from new.batch_status and not (new.batch_status = 'cancelled' and old.status in ('pending', 'issued')) then
+    if old.batch_status is distinct from new.batch_status and not (new.batch_status = 'cancelled' and old.status = 'pending') then
         raise exception 'payment line %: its batch status changes only when the batch is cancelled before payment', old.id
             using errcode = '23514', constraint = 'ck_payment_line_immutable';
     end if;
@@ -61,6 +61,10 @@ begin
     end if;
     if old.status in ('paid', 'cancelled') then
         raise exception 'payment batch %: a % batch never changes (FR-XM-05)', old.id, old.status
+            using errcode = '23514', constraint = 'ck_payment_batch_immutable';
+    end if;
+    if new.status = 'cancelled' and (old.downloaded_at is not null or old.status in ('downloaded', 'partially_paid')) then
+        raise exception 'payment batch %: a batch whose file was downloaded is never cancelled; its unpaid lines are paid again after the bank''s reply (FR-XM-05)', old.id
             using errcode = '23514', constraint = 'ck_payment_batch_immutable';
     end if;
     if old.downloaded_at is not null and (new.file_id is distinct from old.file_id or new.file_checksum is distinct from old.file_checksum

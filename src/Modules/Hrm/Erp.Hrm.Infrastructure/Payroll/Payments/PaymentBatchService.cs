@@ -196,7 +196,7 @@ internal sealed class PaymentBatchService(
         db.AddRange(lineRows);
         foreach (var b in batches)
         {
-            db.Add(Event(PaymentEvents.BatchCreated, b, new { batchId = b.Id, batchNo = b.BatchNo, payRunId = runId, mode = b.PaymentMode, lineCount = b.LineCount, total = b.TotalAmount, currencyCode = b.CurrencyCode }, now, user));
+            db.Add(Event(PaymentEvents.BatchCreated, b, new { batchId = b.Id, batchNo = b.BatchNo, payRunId = runId, mode = b.PaymentMode, lineCount = b.LineCount, currencyCode = b.CurrencyCode }, now, user));
         }
 
         await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
@@ -251,12 +251,27 @@ internal sealed class PaymentBatchService(
             .SumAsync(n => (decimal?)n, cancellationToken).ConfigureAwait(false) ?? 0m;
         var by = await lines.GroupBy(l => l.Status).Select(g => new { Status = g.Key, Count = g.Count(), Total = g.Sum(x => x.Amount) }).ToListAsync(cancellationToken).ConfigureAwait(false);
         var active = by.Where(s => s.Status is not ("failed" or "reissued")).Sum(s => s.Total);
-        return new PeopleResult(PeopleOutcome.Done, Body: new
+        var sample = await db.Set<PaymentBatch>().AsNoTracking().FirstOrDefaultAsync(b => b.PayRunId == runId, cancellationToken).ConfigureAwait(false);
+        var amounts = false;
+        if (sample is not null)
         {
-            runId, status = run!.Status, net, active, covered = net == active,
-            lines = by.ToDictionary(s => s.Status, s => s.Count),
-            paid = by.Where(s => s.Status == "paid").Sum(s => s.Total), failed = by.Where(s => s.Status == "failed").Sum(s => s.Count),
-        });
+            var plan = await fields.PlanAsync(PaymentBatchAccess.Fields, PaymentBatchAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false);
+            amounts = (await plan.ResolveAsync([sample], Source, cancellationToken).ConfigureAwait(false))[0].Of("total_amount") >= FieldAccessLevel.ReadOnly;
+        }
+
+        var body = new Dictionary<string, object?>(StringComparer.Ordinal)
+        {
+            ["runId"] = runId, ["status"] = run!.Status, ["covered"] = net == active, ["lines"] = by.ToDictionary(s => s.Status, s => s.Count),
+            ["failed"] = by.Where(s => s.Status == "failed").Sum(s => s.Count),
+        };
+        if (amounts)
+        {
+            body["net"] = net;
+            body["active"] = active;
+            body["paid"] = by.Where(s => s.Status == "paid").Sum(s => s.Total);
+        }
+
+        return new PeopleResult(PeopleOutcome.Done, Body: body);
     }
 
     public async Task<PeopleResult> ListAsync(Guid? runId, string? status, int limit, int offset, CancellationToken cancellationToken)
@@ -291,6 +306,11 @@ internal sealed class PaymentBatchService(
         if (refusal is not null)
         {
             return refusal;
+        }
+
+        if (!await permissions.HasPermissionAsync(PaymentPermissions.LinesRead, cancellationToken).ConfigureAwait(false))
+        {
+            return PeopleResult.Forbidden();
         }
 
         var plan = await fields.PlanAsync(PaymentBatchAccess.Fields, PaymentBatchAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false);
@@ -350,9 +370,9 @@ internal sealed class PaymentBatchService(
             return refusal;
         }
 
-        if (probe!.Status is "cancelled" or "paid")
+        if (probe!.Status is "cancelled" or "paid" || probe.DownloadedAt is not null)
         {
-            return PeopleResult.Conflict(NotCancellable, new Dictionary<string, object?> { ["status"] = probe.Status });
+            return PeopleResult.Conflict(NotCancellable, new Dictionary<string, object?> { ["status"] = probe.Status }); // the findings a file was made under are kept
         }
 
         var now = clock.UtcNow;
@@ -416,14 +436,36 @@ internal sealed class PaymentBatchService(
             }
             else
             {
-                var used = await templates.UsedFieldsAsync(template, ct).ConfigureAwait(false);
+                IReadOnlyList<string>? used;
+                try
+                {
+                    used = await templates.UsedFieldsAsync(template, ct).ConfigureAwait(false);
+                }
+                catch (TemplateDocumentException)
+                {
+                    used = null; // the caller may not read templates: the batch cannot be checked against its layout, so it is not ready
+                }
+
                 if (used is null)
                 {
                     found.Add(new PaymentFinding(PaymentChecks.TemplateMissing, null, true));
                 }
                 else
                 {
-                    needs = new PaymentTemplateNeeds(used.Any(p => p.EndsWith(".iban", StringComparison.Ordinal)), used.Any(p => p.EndsWith(".account_number", StringComparison.Ordinal)), used.Any(p => p.EndsWith(".bank_code", StringComparison.Ordinal)));
+                    // Line needs come from the fields of the lines only (a company field named iban is not a line field, review M6); the company's own fields the layout uses must exist.
+                    needs = new PaymentTemplateNeeds(used.Any(p => p.StartsWith("lines[].", StringComparison.Ordinal) && p.EndsWith(".iban", StringComparison.Ordinal)),
+                        used.Any(p => p.StartsWith("lines[].", StringComparison.Ordinal) && p.EndsWith(".account_number", StringComparison.Ordinal)),
+                        used.Any(p => p.StartsWith("lines[].", StringComparison.Ordinal) && p.EndsWith(".bank_code", StringComparison.Ordinal)));
+                    var wantsNumber = used.Contains("company.account_number");
+                    var wantsIban = used.Contains("company.iban");
+                    if ((wantsNumber || wantsIban) && batch.CompanyBankAccountId is { } companyAccount)
+                    {
+                        var values = await files.CompanyAccountValuesAsync(companyAccount, ct).ConfigureAwait(false);
+                        if ((wantsNumber && string.IsNullOrWhiteSpace(values.Number)) || (wantsIban && string.IsNullOrWhiteSpace(values.Iban)))
+                        {
+                            found.Add(new PaymentFinding(PaymentChecks.AccountMissingCompany, null, true));
+                        }
+                    }
                 }
             }
         }
@@ -496,12 +538,21 @@ internal sealed class PaymentBatchService(
         }
 
         await using var tx = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        await db.Database.ExecuteSqlInterpolatedAsync($"select 1 from hrm.payment_batches where id = {batchId} for update", cancellationToken).ConfigureAwait(false);
         var batch = await db.Set<PaymentBatch>().FirstAsync(b => b.Id == batchId, cancellationToken).ConfigureAwait(false);
-        if (batch.FileId is not null || batch.Status == "cancelled")
+        await db.Entry(batch).ReloadAsync(cancellationToken).ConfigureAwait(false);
+        if (batch.FileId is { } already)
+        {
+            return new PeopleResult(PeopleOutcome.Done, Body: new { batchId, fileId = already, checksum = batch.FileChecksum, downloadedAt = batch.DownloadedAt, downloadedBy = batch.DownloadedBy, first = false });
+        }
+
+        if (batch.Status == "cancelled")
         {
             return PeopleResult.Conflict(NotCancellable, new Dictionary<string, object?> { ["status"] = batch.Status });
         }
 
+        // Only the payment service itself may render a batch's file (the template data answers only while this is allowed: review S1.40a M2).
+        files.Allow(batchId);
         string content;
         try
         {
@@ -510,12 +561,12 @@ internal sealed class PaymentBatchService(
         }
         catch (TemplateDocumentException ex)
         {
-            return PeopleResult.Conflict(ex.ErrorKey.StartsWith("errors.", StringComparison.Ordinal) ? FileFailed : FileFailed, new Dictionary<string, object?> { ["reason"] = ex.ErrorKey });
+            files.Revoke(batchId);
+            return PeopleResult.Conflict(FileFailed, new Dictionary<string, object?> { ["reason"] = ex.ErrorKey });
         }
 
         var bytes = new UTF8Encoding(false).GetBytes(content);
         var checksum = Convert.ToHexStringLower(SHA256.HashData(bytes));
-        files.Allow(batchId);
         AttachmentInfo stored;
         try
         {
@@ -564,10 +615,26 @@ internal sealed class PaymentBatchService(
         var now = clock.UtcNow;
         var user = actor.UserId;
         await using var tx = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        if (probe!.PayRunId is { } runId)
+        {
+            await db.Database.ExecuteSqlInterpolatedAsync($"select 1 from hrm.pay_runs where id = {runId} for update", cancellationToken).ConfigureAwait(false);
+        }
+
         await db.Database.ExecuteSqlInterpolatedAsync($"select 1 from hrm.payment_batches where id = {batchId} for update", cancellationToken).ConfigureAwait(false);
         var batch = await db.Set<PaymentBatch>().FirstAsync(b => b.Id == batchId, cancellationToken).ConfigureAwait(false);
-        var lines = await db.Set<PaymentLine>().Where(l => l.BatchId == batchId).ToListAsync(cancellationToken).ConfigureAwait(false);
-        if (batch.Status is "cancelled" or "paid" || lines.Exists(l => l.Status is "paid" or "failed" or "reissued"))
+        if (batch.Status is "cancelled" or "paid" || batch.BatchKind != "regular")
+        {
+            return PeopleResult.Conflict(NotCancellable, new Dictionary<string, object?> { ["status"] = batch.Status });
+        }
+
+        // The run's regular batches are cancelled together, so a run is never left half covered (review S1.40a M4), and only while nothing has left the building: a downloaded file, an issued
+        // cheque or any decided line stops it (review H1: the bank may already be processing the file; after that, unpaid lines leave only through the bank's reply and a re-payment).
+        var batches = batch.PayRunId is { } rid
+            ? await db.Set<PaymentBatch>().Where(b => b.PayRunId == rid && b.BatchKind == "regular" && b.Status != "cancelled").ToListAsync(cancellationToken).ConfigureAwait(false)
+            : [batch];
+        var ids = batches.Select(b => b.Id).ToList();
+        var lines = await db.Set<PaymentLine>().Where(l => ids.Contains(l.BatchId)).ToListAsync(cancellationToken).ConfigureAwait(false);
+        if (batches.Exists(b => b.DownloadedAt is not null || b.Status is "downloaded" or "partially_paid" or "paid") || lines.Exists(l => l.Status != "pending"))
         {
             return PeopleResult.Conflict(NotCancellable, new Dictionary<string, object?> { ["status"] = batch.Status });
         }
@@ -578,13 +645,17 @@ internal sealed class PaymentBatchService(
             EmploymentApplier.Bump(l, now, user);
         }
 
-        batch.Status = "cancelled";
-        batch.CancelledAt = now;
-        batch.CancelReason = reason;
-        EmploymentApplier.Bump(batch, now, user);
+        foreach (var b in batches)
+        {
+            b.Status = "cancelled";
+            b.CancelledAt = now;
+            b.CancelReason = reason;
+            EmploymentApplier.Bump(b, now, user);
+        }
+
         await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
-        return new PeopleResult(PeopleOutcome.Done, Body: Summary(batch, true));
+        return new PeopleResult(PeopleOutcome.Done, Body: new { cancelled = batches.Select(b => Summary(b, true)).ToList() });
     }
 
     // ================================================================== reveal (GHR-02)
