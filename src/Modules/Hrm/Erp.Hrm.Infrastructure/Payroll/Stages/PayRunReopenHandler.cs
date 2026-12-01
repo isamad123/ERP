@@ -81,6 +81,7 @@ internal sealed class PayRunReopenHandler(IServiceProvider services, IDataScopeF
 
         var now = clock.UtcNow;
         var by = actor.UserId;
+        var retro = await db.Set<RetroAdjustment>().CountAsync(a => a.AppliedInRunId == run.Id && a.Status == "applied", ct).ConfigureAwait(false);
         run.Status = "calculated";
         run.ReopenedReason = reason;
         run.WorkflowInstanceId = null;
@@ -89,6 +90,7 @@ internal sealed class PayRunReopenHandler(IServiceProvider services, IDataScopeF
             ["reason"] = reason,
             ["requestId"] = change.RequestId,
             ["requestedBy"] = change.RequestedBy,
+            ["retroReleased"] = retro,
         });
         EmploymentApplier.Bump(run, now, by);
         await PayRunStageService.PublishAsync(db, run, PayRunEvents.Reopened, now, by, new Dictionary<string, object?>
@@ -99,6 +101,9 @@ internal sealed class PayRunReopenHandler(IServiceProvider services, IDataScopeF
         }, ct).ConfigureAwait(false);
         await db.SaveChangesAsync(ct).ConfigureAwait(false);
         await PayRunStageService.MirrorAsync(db, run, now, by, ct).ConfigureAwait(false);
+
+        // S1.39a (slice S1.39 Build item 2): the retroactive adjustments the run paid are let go, now that it is no longer locked; the recalculation reads them again.
+        await Retro.RetroLocking.ReleaseAsync(db, run.Id, now, by, ct).ConfigureAwait(false);
         await audit.RecordAsync("hrm.pay_run.reopened", PayRunEvents.AggregateType, run.Id, new
         {
             kind = "override",

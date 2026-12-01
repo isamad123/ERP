@@ -13,7 +13,9 @@ public sealed record PayInputRequest(Guid CompanyId, Guid PayRunId, Guid PayPeri
 /// dated: worked days, unpaid leave days, overtime hours; formulas read them as <c>$name</c>, the engine sums the values per name) or a <b>component
 /// amount</b> (<see cref="ComponentId"/> with <see cref="Amount"/>, or <see cref="Units"/> paid at the component's rate: a bonus, a one-time
 /// adjustment, a loan recovery). <see cref="Provider"/>, <see cref="Source"/> and <see cref="SourceId"/> say where it came from; they are kept in
-/// the snapshot (ids and amounts only) and handed back when the result is saved (<see cref="IPayInputProvider.ConsumedAsync"/>).
+/// the snapshot (ids and amounts only) and handed back when the result is saved (<see cref="IPayInputProvider.ConsumedAsync"/>). <see cref="PeriodStart"/>
+/// (S1.39a, additive): a component amount that belongs to an earlier period (a retroactive difference) names that period's first day; the engine pays it as a
+/// line of its own (<c>pay_result_lines.period_start</c>) and statutory calculators see it as arrears (<see cref="StatutoryLine.PeriodStart"/>).
 /// </summary>
 public sealed record PayInputItem(
     Guid EmploymentId,
@@ -25,7 +27,8 @@ public sealed record PayInputItem(
     DateOnly? Date = null,
     Guid? ComponentId = null,
     decimal? Amount = null,
-    decimal? Units = null);
+    decimal? Units = null,
+    DateOnly? PeriodStart = null);
 
 /// <summary>The inputs of one employee that a saved result used, with the result line each component amount went into.</summary>
 public sealed record PayInputsConsumed(Guid PayRunId, Guid PayPeriodId, Guid EmploymentId, Guid ResultId, IReadOnlyList<ConsumedPayInput> Items);

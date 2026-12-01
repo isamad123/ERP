@@ -51,6 +51,9 @@ internal sealed class PayRunFinalizeService(
     public const string BlockingAtLock = "errors.hrm.pay.run.blocking_at_lock";
     public const string InputsSinceCalculation = "errors.hrm.pay.run.inputs_since_calculation";
     public const string PendingInputs = "errors.hrm.pay.run.pending_inputs";
+
+    /// <summary>S1.39a: a retroactive adjustment the results used was applied by another run or cancelled since the calculation; the run is calculated again.</summary>
+    public const string RetroChanged = "errors.hrm.pay.run.retro_changed";
     public const string NotReopenable = "errors.hrm.pay.run.not_reopenable";
     public const string ReopenAfterPayment = "errors.hrm.pay.run.reopen_after_payment";
     public const string ReopenLoansRecovered = "errors.hrm.pay.run.reopen_loans_recovered";
@@ -116,11 +119,15 @@ internal sealed class PayRunFinalizeService(
             .CountAsync(i => i.PayPeriodId == run.PayPeriodId && i.Status == "pending"
                              && db.Set<PayRunEmployee>().Any(e => e.PayRunId == run.Id && e.EmploymentId == i.EmploymentId && e.Status != "excluded" && e.Status != "held"), cancellationToken)
             .ConfigureAwait(false);
-        if (approved is null || approved != fingerprint || pending > 0 || blocked.Count > 0)
+        // S1.39a: the retroactive adjustments the results used must all still be pending (taken for update): one applied by another run since, or cancelled, would be
+        // paid twice or paid while withdrawn (FR-HRM-PAY-16), so the run is calculated again to leave it out.
+        var retroUsed = await Retro.RetroLocking.UsedAsync(db, run.Id, cancellationToken).ConfigureAwait(false);
+        var retroChanged = await Retro.RetroLocking.ChangedAsync(db, retroUsed, cancellationToken).ConfigureAwait(false);
+        if (approved is null || approved != fingerprint || pending > 0 || retroChanged > 0 || blocked.Count > 0)
         {
             // The run cannot be finalized as approved: it goes back to calculated with the new flags and its approval let go, so it is fixed (or recalculated),
             // validated and approved again (nothing is approved by itself, FR-XM-32). The refusal is recorded in the stage log.
-            var cause = approved is null || approved != fingerprint ? ChangedSinceApproval : pending > 0 ? InputsSinceCalculation : BlockingAtLock;
+            var cause = approved is null || approved != fingerprint ? ChangedSinceApproval : pending > 0 ? InputsSinceCalculation : retroChanged > 0 ? RetroChanged : BlockingAtLock;
             foreach (var (row, merged) in blocked)
             {
                 row.ValidationFlags = merged;
@@ -134,6 +141,7 @@ internal sealed class PayRunFinalizeService(
             {
                 ["cause"] = cause,
                 ["pendingInputs"] = pending,
+                ["retroChanged"] = retroChanged,
                 ["blocking"] = blocked.Count,
                 ["flags"] = counts,
                 ["resultsFingerprint"] = fingerprint,
@@ -146,6 +154,7 @@ internal sealed class PayRunFinalizeService(
             {
                 ["status"] = run.Status,
                 ["pendingInputs"] = pending,
+                ["retroChanged"] = retroChanged,
                 ["blocking"] = blocked.Count,
                 ["flags"] = counts,
                 ["employmentIds"] = blocked.Take(100).Select(b => b.Row.EmploymentId).ToList(),
@@ -157,10 +166,14 @@ internal sealed class PayRunFinalizeService(
         {
             ["resultsFingerprint"] = fingerprint,
             ["employees"] = run.EmployeeCount,
+            ["retroApplied"] = retroUsed.Count,
         });
         EmploymentApplier.Bump(run, now, user);
         await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         await PayRunStageService.MirrorAsync(db, run, now, user, cancellationToken).ConfigureAwait(false);
+
+        // S1.39a: the retroactive adjustments the results paid become applied in this run, once (FR-HRM-PAY-16; database rule hrm.tg_retro_adjustments_apply_once).
+        await Retro.RetroLocking.ApplyAsync(db, run.Id, retroUsed, now, user, cancellationToken).ConfigureAwait(false);
 
         // S1.41: the loan ledger gets the recoveries of the installments the run took, in this transaction (they never change afterwards).
         var posted = await loans.PostRunAsync(run.Id, cancellationToken).ConfigureAwait(false);

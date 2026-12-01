@@ -61,12 +61,10 @@ public static class PayTraceDocument
         return PaySnapshotCodec.Hash(Canonical(ResultNode(calc)));
     }
 
-    /// <summary>The SHA-256 of a stored trace, after putting it in canonical form again (the stored text is already canonical).</summary>
-    public static byte[] Hash(JsonElement stored) => PaySnapshotCodec.Hash(PaySnapshotCodec.Canonical(stored));
-
-    private static JsonObject ResultNode(PayCalculation calc) => new()
+    // A line of the result; an arrears line (S1.39a) also names the first day of its earlier period (left out otherwise, so the hash of other lines is unchanged).
+    private static JsonObject LineNode(PayLine l)
     {
-        ["lines"] = new JsonArray([.. calc.Lines.Select(l => (JsonNode)new JsonObject
+        var node = new JsonObject
         {
             ["componentId"] = l.ComponentId.ToString(),
             ["code"] = l.Code,
@@ -75,7 +73,21 @@ public static class PayTraceDocument
             ["units"] = l.Units is { } u ? Dec(u) : null,
             ["rate"] = l.Rate is { } r ? Dec(r) : null,
             ["statutory"] = l.Statutory,
-        })]),
+        };
+        if (l.PeriodStart is { } p)
+        {
+            node["periodStart"] = Iso(p);
+        }
+
+        return node;
+    }
+
+    /// <summary>The SHA-256 of a stored trace, after putting it in canonical form again (the stored text is already canonical).</summary>
+    public static byte[] Hash(JsonElement stored) => PaySnapshotCodec.Hash(PaySnapshotCodec.Canonical(stored));
+
+    private static JsonObject ResultNode(PayCalculation calc) => new()
+    {
+        ["lines"] = new JsonArray([.. calc.Lines.Select(l => (JsonNode)LineNode(l))]),
         ["gross"] = Dec(calc.Gross),
         ["reimbursements"] = Dec(calc.Reimbursements),
         ["deductions"] = Dec(calc.Deductions),

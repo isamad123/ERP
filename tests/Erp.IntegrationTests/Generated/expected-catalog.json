@@ -34071,7 +34071,8 @@
         "ix_retro_adjustments_company_id_applied_in_run_id"
       ],
       "triggers": [
-        "tg_retro_adjustments_closed_period"
+        "tg_retro_adjustments_closed_period",
+        "tg_retro_adjustments_apply_once"
       ],
       "append_only_updatable": [],
       "has_api": true,
@@ -52332,13 +52333,6 @@
       "table": "hrm.provident_fund_accounts",
       "owner": "S1.44",
       "rule": "On intra-group transfer the old account closes with a transfer entry and the new account opens with the balance (employment_events.carry_over)."
-    },
-    {
-      "schema": "hrm",
-      "function": "todo_retro_adjustments_apply_once",
-      "table": "hrm.retro_adjustments",
-      "owner": "S1.39",
-      "rule": "applied_in_run_id may be set once (trigger); status pending -> applied is one-way."
     },
     {
       "schema": "hrm",

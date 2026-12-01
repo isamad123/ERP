@@ -290,13 +290,20 @@ public static class ContributionCalculation
     public const string TableCurrency = P + "table_currency";
     public const string RateAboveLimit = P + "rate_above_limit";
 
+    /// <summary>
+    /// S1.39a (R-430, AS-4): an arrears line (a retroactive difference of an earlier period) would count in this month's base. Whether arrears count in the base of the
+    /// month paid, of the month earned, or not at all (and under which month's ceiling) is the law's choice; until the payroll and tax professional gives it as scheme
+    /// data the employee is incomplete, never guessed.
+    /// </summary>
+    public const string ArrearsInBase = P + "arrears_in_base";
+
     /// <summary>Every problem key of the contribution calculator (kept in step with the localization files by a unit test).</summary>
     public const string RunRequired = P + "run_required";
     public const string CompanyRequired = P + "company_required";
 
     /// <summary>Every problem key of the contribution calculator and its endpoints (kept in step with the localization files by a unit test).</summary>
     public static IReadOnlyList<string> ProblemKeys { get; } =
-        [RunRequired, CompanyRequired, NotFrozen, NoScheme, SchemeInvalid, ComponentShared, ComponentKind, NoRegion, TableMissing, TableKind, TableRowMissing, TableKeyed, TableCurrency, RateAboveLimit];
+        [RunRequired, CompanyRequired, NotFrozen, NoScheme, SchemeInvalid, ComponentShared, ComponentKind, NoRegion, TableMissing, TableKind, TableRowMissing, TableKeyed, TableCurrency, RateAboveLimit, ArrearsInBase];
 
     public const string EmployeeShare = "employee";
     public const string EmployerShare = "employer";
@@ -386,6 +393,11 @@ public static class ContributionCalculation
                 if (!scheme.Base.Include.Any(flags.Contains) || scheme.Base.Exclude.Any(flags.Contains) || line.Kind is not ("earning" or "reimbursement" or "deduction"))
                 {
                     continue;
+                }
+
+                if (line.PeriodStart is { } earlier)
+                {
+                    return Fail(ArrearsInBase, Invariant($"{line.Code} {line.Amount} is arrears of the period from {earlier:yyyy-MM-dd}; the scheme does not say how arrears count in its base (R-430)"), frozen.Code, shareName);
                 }
 
                 var sign = line.Kind == "deduction" ? -1m : 1m;
