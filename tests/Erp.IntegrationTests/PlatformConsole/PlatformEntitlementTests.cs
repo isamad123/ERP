@@ -132,6 +132,8 @@ public sealed class PlatformEntitlementTests(TenancyFixture fx) : IAsyncLifetime
         var admin = await h.PersonAsync(PlatformRoles.PlatformAdmin, ct);
         var support = await h.PersonAsync(PlatformRoles.Support, ct);
 
+        Assert.Equal(HttpStatusCode.NotFound, (await h.PostConsoleAsync("/api/platform/customers/nobody/suspend-request", new { reason = "unknown" }, provisioning.AccessToken, ct)).Status);
+
         // A support person cannot suspend; a reason is needed; resume of an active customer is refused.
         Assert.Equal(HttpStatusCode.Forbidden, (await h.PostConsoleAsync($"/api/platform/customers/{code}/suspend-request", new { reason = "unpaid" }, support.AccessToken, ct)).Status);
         Assert.Equal(HttpStatusCode.BadRequest, (await h.PostConsoleAsync($"/api/platform/customers/{code}/suspend-request", new { }, provisioning.AccessToken, ct)).Status);

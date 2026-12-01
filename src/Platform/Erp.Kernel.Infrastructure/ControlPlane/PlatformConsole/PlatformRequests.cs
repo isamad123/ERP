@@ -38,7 +38,8 @@ public sealed class PlatformRequests(ControlPlaneOptions apiOptions, IClock cloc
         await using var c = await PlatformDb.OpenAsync(apiOptions, cancellationToken).ConfigureAwait(false);
         await using var tx = await c.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         var code = tenantCode?.Trim().ToLowerInvariant();
-        (Guid Id, string Status)? tenant = code is null ? null : (await PlatformDb.ReadAsync(c, tx, "select id, status from cp.tenants where code = $1 for update", r => (Id: r.GetGuid(0), Status: r.GetString(1)), cancellationToken, code).ConfigureAwait(false)).FirstOrDefault();
+        (Guid Id, string Status)? tenant = code is null ? null
+            : (await PlatformDb.ReadAsync(c, tx, "select id, status from cp.tenants where code = $1 for update", r => ((Guid Id, string Status)?)(r.GetGuid(0), r.GetString(1)), cancellationToken, code).ConfigureAwait(false)).FirstOrDefault();
         string? error = kind is not (PlatformRequestKinds.TenantSuspend or PlatformRequestKinds.TenantResume) ? PlatformErrors.InvalidRequest
             : tenant is null ? PlatformErrors.TenantUnknown
             : string.IsNullOrWhiteSpace(reason) || reason.Length > 500 ? PlatformErrors.ReasonRequired
