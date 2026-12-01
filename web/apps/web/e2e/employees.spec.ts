@@ -14,7 +14,7 @@ const HR = [
 ];
 const digits = () => String(Math.floor(1_000_000 + Math.random() * 8_999_999));
 const CNIC = `35202-${digits()}-3`;
-const LAST4 = CNIC.slice(-4);
+const LAST4 = CNIC.replace(/\D/g, '').slice(-4);
 
 async function signIn(page: Page, username: string): Promise<void> {
   await page.goto('/sign-in');

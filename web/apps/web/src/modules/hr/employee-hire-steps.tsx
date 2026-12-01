@@ -149,7 +149,7 @@ function ReviewStep({ form }: StepProps) {
   const { me } = useShell();
   const { locale, timeZone, numbers } = useLocaleSettings();
   const lang = locale === 'ur' ? 'ur' : 'en';
-  const last4 = (v: string) => (v.length > 4 ? `*****${v.slice(-4)}` : v);
+  const last4 = (v: string) => { const plain = v.replace(/[^0-9A-Za-z]/g, ''); return plain.length > 4 ? `*****${plain.slice(-4)}` : plain; };
   const date = (d: string) => (d ? formatDate(`${d}T12:00:00Z`, lang, timeZone, numbers) : '');
   const company = me.companies.find((c) => c.id === form.companyId);
   const rows: [string, string][] = [
