@@ -23,6 +23,8 @@ export interface NotificationSeed {
 
 export const server = {
   now: async () => (await call<{ now: number }>('GET', '/clock')).now,
+  /** S1.17b: the customer of the scenarios as the console's customer list shows it. */
+  customer: () => call<{ code: string; name: string }>('GET', '/customer'),
   /** An invited person holding the business user role for all companies (S1.12b). */
   newUser: (options: { displayName?: string; language?: 'en' | 'ur' } = {}) =>
     call<{ userId: string; username: string; email: string }>('POST', '/users', options),

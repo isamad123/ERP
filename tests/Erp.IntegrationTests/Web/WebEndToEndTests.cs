@@ -140,6 +140,9 @@ public sealed class WebEndToEndTests(TenancyFixture fx)
         }
 
         app.MapGet("/clock", () => Results.Ok(new { now = clock.UtcNow.ToUnixTimeMilliseconds() }));
+
+        // S1.17b: the customer these scenarios run on, as the platform console's customer list shows it.
+        app.MapGet("/customer", () => Results.Ok(new { code, name = "Customer " + code.ToUpperInvariant() }));
         app.MapPost("/clock/advance", (Advance body) =>
         {
             clock.Advance(TimeSpan.FromMilliseconds(body.Milliseconds));

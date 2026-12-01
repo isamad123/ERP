@@ -65,7 +65,7 @@
   "pc.users.action.disable": "Disable",
   "pc.users.action.enable": "Enable",
   "pc.users.action.reset": "Reset sign-in",
-  "pc.users.action.link": "New activation link",
+  "pc.users.action.link": "Send the link again",
   "pc.users.you": "(you)",
   "pc.users.form.email": "E-mail",
   "pc.users.form.name": "Name",
@@ -81,9 +81,6 @@
   "pc.users.enableTitle": "Enable {name}",
   "pc.users.resetTitle": "Reset the sign-in of {name}",
   "pc.users.resetBody": "Their password and authenticator are removed and every session ends. They set up both again from a new activation link.",
-  "pc.users.linkTitle": "Activation link for {name}",
-  "pc.users.linkBody": "Give this link to the person privately. It works once, until {when}.",
-  "pc.users.linkCopy": "Copy link",
   "pc.users.saved": "Saved.",
   "pc.audit.title": "Platform audit",
   "pc.audit.description": "Every sign-in, failure and action of vendor staff. Times are in UTC.",
@@ -130,5 +127,10 @@
   "errors.password.too_simple": "Use three of: capital letters, small letters, digits, symbols.",
   "errors.password.empty": "Enter a password.",
   "pc.error.generic": "Something went wrong. Try again.",
-  "pc.error.network": "The console cannot be reached. Check the connection and try again."
+  "pc.error.network": "The console cannot be reached. Check the connection and try again.",
+  "pc.users.held": "The change waits for a second platform administrator. See Requests.",
+  "pc.users.linkSent": "Saved. The activation link was e-mailed to the person.",
+  "pc.users.linkNotSent": "Saved, but the e-mail could not be sent. Use \"Send the link again\" once the mail relay works.",
+  "pc.nav.customers": "Customers",
+  "pc.nav.requests": "Requests"
 }

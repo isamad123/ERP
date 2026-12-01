@@ -18,9 +18,8 @@ export interface PlatformUser {
   activated: boolean; locked: boolean; lastSignInAt: string | null; createdAt: string;
 }
 
-export interface ActivationLink { url: string; expiresAt: string }
-
-export interface UserAnswer { user: PlatformUser; activationLink: ActivationLink | null }
+/** The answer of an admin's action on a person (S1.17b): the person and whether their link was e-mailed to them (it is never shown), or the request that holds the change. */
+export interface UserAnswer { user: PlatformUser | null; linkSent: boolean | null; requestId: string | null }
 
 export interface Enrolment { deviceId: string; email: string; displayName: string; secret: string; uri: string }
 
@@ -119,4 +118,115 @@ export const consoleApi = {
   resetSignIn: (id: string, reason: string) => call<UserAnswer>(`/api/platform/users/${id}/reset-sign-in`, { method: 'POST', body: { reason } }),
   newLink: (id: string) => call<UserAnswer>(`/api/platform/users/${id}/activation-link`, { method: 'POST', body: {} }),
   audit: (query: Record<string, string>, signal?: AbortSignal) => call<AuditPage>(`/api/platform/audit?${new URLSearchParams(query).toString()}`, { signal }),
+};
+
+// ---------------------------------------------------------------------------------------------------------------- customers (slice S1.17b)
+
+export interface CustomerRow {
+  code: string; name: string; status: string; region: string; cluster: string; edition: string | null; modules: string[]; users: number | null; storageBytes: number | null;
+  licenceState: string; version: string | null; lastActivity: string | null; health: string; legalHold: boolean; lastBackupAt: string | null;
+}
+
+export interface CustomerPage { rows: CustomerRow[]; total: number }
+
+export interface CustomerDetail {
+  row: CustomerRow; deploymentType: string; countryCode: string; sizeProfile: string; domains: string[];
+  entitlement: { version: number; edition: string; effective_from: string; expires_at: string | null; status: string; claims: Record<string, unknown> } | null;
+  usage: Record<string, number>; lastRestoreTestAt: string | null; openRequest: string | null;
+}
+
+export interface EntitlementRow {
+  version: number; edition: string; status: string; effectiveFrom: string; expiresAt: string | null; createdAt: string; appliedBy: string; modules: string[];
+  requestedBy: string | null; approvedBy: string | null;
+}
+
+export interface BackupRow { at: string; action: string; by: string | null; outcome: string }
+
+export interface SavedView { id: string; name: string; filters: CustomerFilters }
+
+export interface CustomerFilters {
+  q?: string; status?: string; region?: string; cluster?: string; edition?: string; module?: string; licence?: string; health?: string; sort?: string; desc?: boolean;
+}
+
+export interface Cluster { name: string; region: string; status: string; databases: number; maxDatabases: number }
+
+export interface EditionDraft { edition: string; payload: Record<string, unknown> }
+
+export interface ProvisionBody {
+  code: string; name: string; legalName: string; regionCode: string; countryCode: string; currencyCode: string; sizeProfile: string; cluster: string;
+  hosts: string[]; adminEmail: string; adminName: string; signedEntitlementJson: string; packs?: string[];
+}
+
+export interface OperationState {
+  kind: string; code: string; status: 'running' | 'succeeded' | 'failed' | 'unknown'; steps: string[]; done: string[]; current: string | null;
+  failedStep: string | null; error: string | null; startedAt: string; endedAt: string | null; smoke: SmokeResult | null;
+}
+
+export interface SmokeResult { code: string; passed: boolean; checks: { name: string; passed: boolean; detail: string | null }[] }
+
+export interface EntitlementChange {
+  modules?: string[]; limits?: Record<string, number>; expiresAt?: string; clearExpiry?: boolean; maintenanceExpiresAt?: string; clearMaintenance?: boolean;
+  addons?: string[]; edition?: string; effectiveFrom?: string; reason?: string;
+}
+
+export interface DraftAnswer { payload: Record<string, unknown>; differences: { field: string; current: string | null; proposed: string | null }[]; request: RequestRow | null }
+
+export interface RequestRow {
+  id: string; kind: string; status: string; tenantCode: string | null; targetUserId: string | null; targetEmail: string | null; reason: string; payload: Record<string, unknown>;
+  requestedBy: string; requestedByEmail: string; requestedAt: string; expiresAt: string; decidedBy: string | null; decidedByEmail: string | null; decidedAt: string | null;
+  decisionNote: string | null; appliedBy: string | null; appliedByEmail: string | null; appliedAt: string | null; result: Record<string, unknown> | null;
+}
+
+const qs = (values: Record<string, string | number | boolean | undefined>): string => {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(values)) if (value !== undefined && value !== '' && value !== false) params.set(key, String(value));
+  return params.toString();
+};
+
+export function customerQuery(filters: CustomerFilters, paging: { limit: number; offset: number }): string {
+  return qs({ ...filters, limit: paging.limit, offset: paging.offset });
+}
+
+/** The CSV of the list as a file: a signed-in fetch (the token is in memory), saved through a temporary link, never kept by the page. */
+export async function downloadCustomersCsv(filters: CustomerFilters): Promise<void> {
+  const response = await send(`/api/platform/customers/export?${qs({ ...filters })}`, {}, true);
+  if (!response.ok) throw await problem(response);
+  const url = URL.createObjectURL(await response.blob());
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'customers.csv';
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
+const post = <T>(path: string, body: unknown = {}) => call<T>(path, { method: 'POST', body });
+
+export const customersApi = {
+  list: (filters: CustomerFilters, paging: { limit: number; offset: number }, signal?: AbortSignal) => call<CustomerPage>(`/api/platform/customers?${customerQuery(filters, paging)}`, { signal }),
+  detail: (code: string, signal?: AbortSignal) => call<CustomerDetail>(`/api/platform/customers/${encodeURIComponent(code)}`, { signal }),
+  entitlements: (code: string, signal?: AbortSignal) => call<EntitlementRow[]>(`/api/platform/customers/${encodeURIComponent(code)}/entitlements`, { signal }),
+  backups: (code: string, signal?: AbortSignal) => call<BackupRow[]>(`/api/platform/customers/${encodeURIComponent(code)}/backups`, { signal }),
+  views: (signal?: AbortSignal) => call<SavedView[]>('/api/platform/customer-views', { signal }),
+  saveView: (name: string, filters: CustomerFilters) => post<SavedView>('/api/platform/customer-views', { name, filters }),
+  deleteView: (id: string) => call<undefined>(`/api/platform/customer-views/${id}`, { method: 'DELETE' }),
+  clusters: (signal?: AbortSignal) => call<Cluster[]>('/api/platform/clusters', { signal }),
+  editionDrafts: (code: string, signal?: AbortSignal) => call<EditionDraft[]>(`/api/platform/edition-drafts?${qs({ code })}`, { signal }),
+  provision: (body: ProvisionBody) => post<OperationState>('/api/platform/customers', body),
+  provisioning: (code: string, signal?: AbortSignal) => call<OperationState>(`/api/platform/customers/${encodeURIComponent(code)}/provisioning`, { signal }),
+  smoke: (code: string) => post<SmokeResult>(`/api/platform/customers/${encodeURIComponent(code)}/smoke-test`),
+  askSuspend: (code: string, reason: string) => post<RequestRow>(`/api/platform/customers/${encodeURIComponent(code)}/suspend-request`, { reason }),
+  askResume: (code: string, reason: string) => post<RequestRow>(`/api/platform/customers/${encodeURIComponent(code)}/resume-request`, { reason }),
+  legalHold: (code: string, hold: boolean, reason: string) => post<unknown>(`/api/platform/customers/${encodeURIComponent(code)}/legal-hold`, { hold, reason }),
+  backupNow: (code: string) => post<OperationState>(`/api/platform/customers/${encodeURIComponent(code)}/backup`),
+  backupState: (code: string, signal?: AbortSignal) => call<OperationState>(`/api/platform/customers/${encodeURIComponent(code)}/backup`, { signal }),
+  previewChange: (code: string, change: EntitlementChange) => post<DraftAnswer>(`/api/platform/customers/${encodeURIComponent(code)}/entitlement-changes/preview`, change),
+  askChange: (code: string, change: EntitlementChange) => post<DraftAnswer>(`/api/platform/customers/${encodeURIComponent(code)}/entitlement-changes`, change),
+};
+
+export const requestsApi = {
+  list: (view: 'open' | 'mine' | 'all', signal?: AbortSignal) => call<RequestRow[]>(`/api/platform/requests?${qs({ view })}`, { signal }),
+  approve: (id: string, note: string) => post<RequestRow>(`/api/platform/requests/${id}/approve`, { note }),
+  reject: (id: string, note: string) => post<RequestRow>(`/api/platform/requests/${id}/reject`, { note }),
+  withdraw: (id: string) => post<RequestRow>(`/api/platform/requests/${id}/withdraw`),
+  apply: (id: string, signedEntitlement: string) => post<RequestRow>(`/api/platform/requests/${id}/apply`, { signedEntitlement }),
 };
