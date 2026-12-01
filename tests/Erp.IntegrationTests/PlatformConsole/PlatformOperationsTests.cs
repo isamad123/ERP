@@ -171,7 +171,7 @@ public sealed class PlatformOperationsTests(TenancyFixture fx) : IAsyncLifetime
         var ct = TestContext.Current.CancellationToken;
         var support = await h.PersonAsync(PlatformRoles.Support, ct);
         var provisioning = await h.PersonAsync(PlatformRoles.Provisioning, ct);
-        Assert.Equal(HttpStatusCode.Forbidden, (await h.PostConsoleAsync($"/api/platform/customers/{fx.CodeB}/backup", new { }, provisioning.AccessToken, ct)).Status); // backups are support's and the admin's
+        Assert.Equal(HttpStatusCode.Forbidden, (await h.PostConsoleAsync($"/api/platform/customers/{fx.CodeB}/backup", new { }, provisioning.AccessToken, ct)).Status); // backups are support's
         Assert.Equal(HttpStatusCode.NotFound, (await h.PostConsoleAsync("/api/platform/customers/nobody/backup", new { }, support.AccessToken, ct)).Status);
 
         var started = await h.PostConsoleAsync($"/api/platform/customers/{fx.CodeB}/backup", new { }, support.AccessToken, ct);
