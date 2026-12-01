@@ -456,7 +456,9 @@ internal sealed class TaxDeclarationService(
 
     private async Task<bool> AmountsVisibleAsync(Guid companyId, string action, CancellationToken ct)
     {
-        var map = await fields.ForAsync(TaxDeclarationLineAccess.Fields, action, companyId, ct).ConfigureAwait(false);
+        // The lines' generated writes are closed (no update permission exists to judge by), so both are read from the roles that read lines: the verifier needs the
+        // salary class editable there (payroll officers and managers by their baseline roles).
+        var map = await fields.ForAsync(TaxDeclarationLineAccess.Fields, "read", companyId, ct).ConfigureAwait(false);
         return action == "read" ? map.Of("declared_amount") >= FieldAccessLevel.ReadOnly : map.Of("verified_amount") >= FieldAccessLevel.Editable;
     }
 

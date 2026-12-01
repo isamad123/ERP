@@ -11,7 +11,7 @@ namespace Erp.Hrm.Api.Payroll;
 
 /// <summary>
 /// The income tax endpoints of slice S1.36b (CR-109 S1.36b detail): the employee's own declarations (<c>/api/hrm/me/tax-declarations</c>), the verifier's queue and line
-/// decisions (<c>/api/hrm/tax-declarations</c>), previous-employer income of an employment, the read-only preview of new table or rule versions
+/// decisions (<c>/api/hrm/tax-declaration-queue</c>, <c>/tax-declaration-views/{id}</c>, <c>/tax-declarations/{id}/lines/{lineId}/decide</c>), previous-employer income of an employment, the read-only preview of new table or rule versions
 /// (<c>POST /api/hrm/pay/tax/preview</c>), the plain-language figures of a result's income tax and the statutory table versions. Answers are as for the person endpoints;
 /// every endpoint checks its permission and data scope in its service.
 /// </summary>
@@ -29,9 +29,9 @@ public static class TaxEndpoints
             PersonEndpoints.Answer(await s.SaveAsync(taxYear, body, ct).ConfigureAwait(false))), "create", Declarations, TaxPermissions.Declare);
         Tag(app.MapPost("/api/hrm/me/tax-declarations/{taxYear:int}/submit", async (int taxYear, Guid? employmentId, ITaxDeclarationService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.SubmitAsync(taxYear, employmentId, ct).ConfigureAwait(false))), "create", Declarations, TaxPermissions.Declare);
-        Tag(app.MapGet("/api/hrm/tax-declarations", async (string? status, int? taxYear, int? page, int? pageSize, ITaxDeclarationService s, CancellationToken ct) =>
+        Tag(app.MapGet("/api/hrm/tax-declaration-queue", async (string? status, int? taxYear, int? page, int? pageSize, ITaxDeclarationService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.QueueAsync(status, taxYear, page ?? 1, pageSize ?? 50, ct).ConfigureAwait(false))), "catalog", Declarations, TaxPermissions.DeclarationsRead);
-        Tag(app.MapGet("/api/hrm/tax-declarations/{id:guid}", async (Guid id, ITaxDeclarationService s, CancellationToken ct) =>
+        Tag(app.MapGet("/api/hrm/tax-declaration-views/{id:guid}", async (Guid id, ITaxDeclarationService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.GetAsync(id, ct).ConfigureAwait(false))), "record_action", Declarations, TaxPermissions.DeclarationsRead);
         Tag(app.MapPost("/api/hrm/tax-declarations/{id:guid}/lines/{lineId:guid}/decide", async (Guid id, Guid lineId, TaxLineDecision body, ITaxDeclarationService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.DecideLineAsync(id, lineId, body, ct).ConfigureAwait(false))), "record_action", Declarations, TaxPermissions.Verify);
