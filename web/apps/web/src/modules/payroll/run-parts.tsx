@@ -1,6 +1,6 @@
 // The parts of the payroll run page (slice S1.38c Build item 11): flags with their resolve actions, the variance report with the drill-down to the trace, the review document and the
 // stage log. Each part reads its own answer and has its own loading, empty, error and permission-denied state. Amounts shown are the server's (salary class: a part the person may not read says so).
-import { useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { Banner, Button, Dialog, EmptyState, ErrorPanel, ScrollRegion, SelectField, Skeleton, StatusChip, TextAreaField, useToast } from '@erp/ui';
 import { formatDateTime, formatInteger, formatDecimal, useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
@@ -10,6 +10,9 @@ import { useShell } from '../../shell/context';
 import { isBlockingFlag, useCodeText, useMoney, useRefusal } from './run-support';
 import './runs-messages';
 import './runs.css';
+
+// S1.36b: the income tax of a result in plain words, loaded with the trace (its texts are a lazy catalogue of their own).
+const TaxExplained = lazy(() => import('./tax-explain'));
 
 const ALL = 'all';
 const PAGE = 100;
@@ -162,13 +165,13 @@ export function VariancePart({ run }: { run: RunSummary }) {
           <Button variant="secondary" onPress={() => setLimit(limit + PAGE)}>{t('run.variance.more')}</Button>
         </div>
       )}
-      {trace && <TraceDialog employee={trace} onClose={() => setTrace(null)} />}
+      {trace && <TraceDialog employee={trace} currency={v.currencyCode} onClose={() => setTrace(null)} />}
     </div>
   );
 }
 
 /** The working of one result (the S1.35 trace): the engine's steps in order, the engine version and the fingerprint. It holds salary data, so the server refuses it without that field class. */
-function TraceDialog({ employee, onClose }: { employee: VarianceEmployee; onClose: () => void }) {
+function TraceDialog({ employee, currency, onClose }: { employee: VarianceEmployee; currency: string; onClose: () => void }) {
   const { t } = useText();
   const trace = useQuery({ queryKey: ['hrm', 'paytrace', employee.resultId], queryFn: ({ signal }) => payRunApi.trace(employee.resultId ?? '', signal), enabled: employee.resultId !== null, retry: false });
   const steps = ((trace.data?.trace as { steps?: { component: string | null; step: string; text: string }[] } | undefined)?.steps) ?? [];
@@ -188,6 +191,7 @@ function TraceDialog({ employee, onClose }: { employee: VarianceEmployee; onClos
             <p className="erp-muted"><bdi>{t('run.trace.hash', { hash: trace.data.traceHash.slice(0, 16) })}</bdi></p>
           </>
         )}
+        {employee.resultId && <Suspense fallback={<Skeleton lines={3} />}><TaxExplained resultId={employee.resultId} currency={currency} /></Suspense>}
       </div>
     </Dialog>
   );

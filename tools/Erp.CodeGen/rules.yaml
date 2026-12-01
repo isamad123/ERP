@@ -101,6 +101,108 @@ tables:
     notes:
       - text: "Immutable by trigger once the parent version is effective or referenced by any run; change by a new table version."
         stub: { name: statutory_table_rows_lock, owner: S1.36 }
+        # S1.36a (CR-109 S1.36a detail; slice S1.36 Build item 6, ruling Q7, FR-HRM-PAY-21, FR-XM-05, BR-11): a table version is fixed once it is
+        # effective (valid_from on or before tomorrow by the database's date, so a time zone ahead of UTC is covered) or once any pay run not cancelled
+        # has a period in its validity (company scope respected; the run may have frozen it). A fixed version's rows are never changed or deleted and
+        # never moved to another version; its header is never deleted and keeps its code, kind, scope, source and start: only its end (valid_to) and
+        # description may change, and the end never before the end of a period a run of it has (so a law changed back to a past date is a new version
+        # from that date while no run has used the old one there); a correction is a new version. A row is added to a fixed version only in the
+        # transaction that created the version (a version entered on or after its start is written whole), and a new version never starts inside a
+        # period a run has already calculated in its scope (review S1.36a findings 4 and 5). One function serves both tables; refused with constraint
+        # ck_statutory_table_fixed.
+        implemented:
+          slice: S1.36a
+          triggers:
+            - [hrm.statutory_table_rows, tg_statutory_table_rows_lock]
+            - [hrm.statutory_table_rows, tg_statutory_table_rows_lock_truncate]
+            - [hrm.statutory_tables, tg_statutory_tables_lock]
+            - [hrm.statutory_tables, tg_statutory_tables_lock_truncate]
+          sql: |
+            create or replace function hrm.statutory_table_fixed_reason(p_table uuid) returns text
+            language sql stable as $fn$
+                select case
+                    when t.valid_from <= current_date + 1 then 'effective'
+                    when exists (select 1 from hrm.pay_runs r join hrm.pay_periods p on p.id = r.pay_period_id
+                                 where r.status <> 'cancelled' and (t.company_id is null or r.company_id = t.company_id)
+                                   and p.end_date >= t.valid_from and (t.valid_to is null or p.start_date < t.valid_to)) then 'used by a pay run'
+                end
+                from hrm.statutory_tables t where t.id = p_table
+            $fn$;
+            create or replace function hrm.tg_statutory_table_rows_lock() returns trigger
+            language plpgsql as $fn$
+            declare
+                v_reason text;
+                -- company_scope is generated from company_id (compared) and is not yet computed in a BEFORE trigger's new row.
+                v_free constant text[] := array['valid_to', 'description_i18n', 'updated_at', 'updated_by', 'row_version', 'company_scope'];
+            begin
+                if tg_op = 'TRUNCATE' then
+                    raise exception '%: statutory tables are never truncated (FR-XM-05)', tg_table_name
+                        using errcode = '23514', constraint = 'ck_statutory_table_fixed';
+                end if;
+                if tg_table_name = 'statutory_table_rows' then
+                    if tg_op = 'INSERT' then
+                        -- A fixed version takes a new row only in the transaction that created it (a version entered on or after its start is
+                        -- written whole in one transaction; review S1.36a finding 4).
+                        v_reason := hrm.statutory_table_fixed_reason(new.table_id);
+                        if v_reason is not null and not exists (select 1 from hrm.statutory_tables t where t.id = new.table_id and t.xmin = pg_current_xact_id()::xid) then
+                            raise exception 'statutory table %: the version is fixed (%); a row is added only with the version itself; a correction is a new version (FR-XM-05, BR-11)', new.table_id, v_reason
+                                using errcode = '23514', constraint = 'ck_statutory_table_fixed';
+                        end if;
+                        return new;
+                    end if;
+                    v_reason := hrm.statutory_table_fixed_reason(old.table_id);
+                    if v_reason is null and tg_op = 'UPDATE' and new.table_id is distinct from old.table_id then
+                        v_reason := hrm.statutory_table_fixed_reason(new.table_id);
+                    end if;
+                    if v_reason is not null then
+                        raise exception 'statutory table row %: its table version is fixed (%); a correction is a new version (FR-XM-05, BR-11)', old.id, v_reason
+                            using errcode = '23514', constraint = 'ck_statutory_table_fixed';
+                    end if;
+                    return case when tg_op = 'DELETE' then old else new end;
+                end if;
+                -- hrm.statutory_tables
+                if tg_op = 'INSERT' then
+                    -- A new version never starts inside a period a run has already calculated in its scope: that run's results came from another version
+                    -- and a recalculation would switch it (review S1.36a finding 5). A run still waiting (created, its employees incomplete) does not block.
+                    if exists (select 1 from hrm.pay_runs r join hrm.pay_periods p on p.id = r.pay_period_id
+                               where r.status not in ('created', 'inputs_imported', 'cancelled') and (new.company_id is null or r.company_id = new.company_id)
+                                 and p.end_date >= new.valid_from and (new.valid_to is null or p.start_date < new.valid_to)) then
+                        raise exception 'statutory table %: a new version may not start inside a period a pay run has calculated; date it after that period (FR-XM-05, BR-11)', new.code
+                            using errcode = '23514', constraint = 'ck_statutory_table_fixed';
+                    end if;
+                    return new;
+                end if;
+                v_reason := hrm.statutory_table_fixed_reason(old.id);
+                if v_reason is null then
+                    return case when tg_op = 'DELETE' then old else new end;
+                end if;
+                if tg_op = 'DELETE' or (to_jsonb(new) - v_free) is distinct from (to_jsonb(old) - v_free) then
+                    raise exception 'statutory table %: the version is fixed (%); only its end may be set; a correction is a new version (FR-XM-05, BR-11)', old.id, v_reason
+                        using errcode = '23514', constraint = 'ck_statutory_table_fixed';
+                end if;
+                if new.valid_to is not null and new.valid_to is distinct from old.valid_to
+                   and exists (select 1 from hrm.pay_runs r join hrm.pay_periods p on p.id = r.pay_period_id
+                               where r.status <> 'cancelled' and (old.company_id is null or r.company_id = old.company_id)
+                                 and p.end_date >= old.valid_from and p.end_date >= new.valid_to
+                                 and (old.valid_to is null or p.start_date < old.valid_to)) then
+                    raise exception 'statutory table %: its end may not move before the end of a period a pay run has (FR-XM-05, BR-11)', old.id
+                        using errcode = '23514', constraint = 'ck_statutory_table_fixed';
+                end if;
+                return new;
+            end
+            $fn$;
+            drop trigger if exists tg_statutory_table_rows_lock on hrm.statutory_table_rows;
+            create trigger tg_statutory_table_rows_lock before insert or update or delete on hrm.statutory_table_rows
+                for each row execute function hrm.tg_statutory_table_rows_lock();
+            drop trigger if exists tg_statutory_table_rows_lock_truncate on hrm.statutory_table_rows;
+            create trigger tg_statutory_table_rows_lock_truncate before truncate on hrm.statutory_table_rows
+                for each statement execute function hrm.tg_statutory_table_rows_lock();
+            drop trigger if exists tg_statutory_tables_lock on hrm.statutory_tables;
+            create trigger tg_statutory_tables_lock before insert or update or delete on hrm.statutory_tables
+                for each row execute function hrm.tg_statutory_table_rows_lock();
+            drop trigger if exists tg_statutory_tables_lock_truncate on hrm.statutory_tables;
+            create trigger tg_statutory_tables_lock_truncate before truncate on hrm.statutory_tables
+                for each statement execute function hrm.tg_statutory_table_rows_lock();
 
   hrm.pay_runs:
     notes:
@@ -3697,3 +3799,123 @@ functions:
       drop trigger if exists tg_payslips_rules on hrm.payslips;
       create trigger tg_payslips_rules before insert or update or delete on hrm.payslips
           for each row execute function hrm.tg_payslips_rules();
+
+  # S1.49b (CR-104 S1.49b detail b; slice S1.49 Build items 5 and 6, FR-HRM-PRF-04, FR-XM-32): who may review whom. A self review is by the person themself and every other type by someone else
+  # (nobody reviews themself as a peer or manager); peer and 360 answers are anonymous and the other types are not; nothing is added to or changed under a signed-off participant or a closed cycle.
+  # Refused with constraints ck_review_assignments_not_self, ck_review_assignments_anonymity and ck_review_cycle_closed.
+  - slice: S1.49b
+    name: hrm.tg_review_assignments_rules
+    purpose: "A self review is the person's own, any other review is someone else's; peer and 360 are anonymous, the rest are not; a signed-off participant or closed cycle takes no change."
+    triggers:
+      - [hrm.review_assignments, tg_review_assignments_rules]
+    sql: |
+      create or replace function hrm.tg_review_assignments_rules() returns trigger
+      language plpgsql as $fn$
+      declare
+          v_subject uuid;
+          v_signed timestamptz;
+          v_cycle_status text;
+      begin
+          select p.employment_id, p.signed_off_at, c.status into v_subject, v_signed, v_cycle_status
+            from hrm.review_participants p join hrm.review_cycles c on c.id = p.cycle_id where p.id = new.participant_id;
+          if new.review_type = 'self' and new.reviewer_employment_id is distinct from v_subject then
+              raise exception 'review assignment %: a self review is by the person themself', new.id
+                  using errcode = '23514', constraint = 'ck_review_assignments_not_self';
+          end if;
+          if new.review_type <> 'self' and new.reviewer_employment_id = v_subject then
+              raise exception 'review assignment %: nobody reviews themself as %', new.id, new.review_type
+                  using errcode = '23514', constraint = 'ck_review_assignments_not_self';
+          end if;
+          if new.is_anonymous is distinct from (new.review_type in ('peer', '360')) then
+              raise exception 'review assignment %: peer and 360 answers are anonymous and the other types are not', new.id
+                  using errcode = '23514', constraint = 'ck_review_assignments_anonymity';
+          end if;
+          if tg_op = 'INSERT' and (v_signed is not null or v_cycle_status = 'closed') then
+              raise exception 'review assignment %: the review is signed off or the cycle is closed', new.id
+                  using errcode = '23514', constraint = 'ck_review_cycle_closed';
+          end if;
+          if tg_op = 'UPDATE' and old.status in ('submitted', 'declined', 'cancelled') and new.status is distinct from old.status then
+              raise exception 'review assignment %: a % assignment does not change again', new.id, old.status
+                  using errcode = '23514', constraint = 'ck_review_cycle_closed';
+          end if;
+          return new;
+      end
+      $fn$;
+      drop trigger if exists tg_review_assignments_rules on hrm.review_assignments;
+      create trigger tg_review_assignments_rules before insert or update on hrm.review_assignments
+          for each row execute function hrm.tg_review_assignments_rules();
+
+  # S1.49b (CR-104 S1.49b detail b; slice S1.49 Build item 7, FR-HRM-PRF-09, FR-XM-05): a signed-off review keeps its rating and score for good; only the employee's acknowledgement is added.
+  - slice: S1.49b
+    name: hrm.tg_review_participants_signoff
+    purpose: "A signed-off participant keeps its final rating, score and sign-off time; refused with constraint ck_review_participants_signed_off."
+    triggers:
+      - [hrm.review_participants, tg_review_participants_signoff]
+    sql: |
+      create or replace function hrm.tg_review_participants_signoff() returns trigger
+      language plpgsql as $fn$
+      begin
+          if old.signed_off_at is not null and (new.final_rating is distinct from old.final_rating or new.final_score is distinct from old.final_score
+             or new.signed_off_at is distinct from old.signed_off_at or new.status is distinct from old.status or new.employment_id is distinct from old.employment_id) then
+              raise exception 'review participant %: a signed-off review keeps its rating and score (FR-XM-05)', old.id
+                  using errcode = '23514', constraint = 'ck_review_participants_signed_off';
+          end if;
+          if new.status = 'signed_off' and old.status is distinct from 'signed_off' and (new.signed_off_at is null or new.signoff_instance_id is null) then
+              raise exception 'review participant %: a review is signed off through its approval request', old.id
+                  using errcode = '23514', constraint = 'ck_review_participants_signed_off';
+          end if;
+          return new;
+      end
+      $fn$;
+      drop trigger if exists tg_review_participants_signoff on hrm.review_participants;
+      create trigger tg_review_participants_signoff before update on hrm.review_participants
+          for each row execute function hrm.tg_review_participants_signoff();
+
+  # S1.36b (CR-109 S1.36b detail; slice S1.36 Build item 8, FR-HRM-PAY-19, FR-XM-05, FR-XM-32): a declaration line a verifier decided (verified or rejected) never changes and is never
+  # deleted (a verified amount counts in the tax calculation from the next run, so it must stay what the verifier accepted); a line is added as pending; a verified amount is never above
+  # the declared amount and never below zero; only a decided line has one; the verifier is recorded. Refused with constraint ck_tax_declaration_lines_decided.
+  - slice: S1.36b
+    name: hrm.tg_tax_declaration_lines_decided
+    purpose: "A decided tax declaration line never changes or goes; a line starts pending; a verified amount lies between zero and the declared amount; refused with constraint ck_tax_declaration_lines_decided."
+    triggers:
+      - [hrm.tax_declaration_lines, tg_tax_declaration_lines_decided]
+    sql: |
+      create or replace function hrm.tg_tax_declaration_lines_decided() returns trigger
+      language plpgsql as $fn$
+      begin
+          if tg_op = 'INSERT' then
+              if new.status <> 'pending' or new.verified_amount is not null or new.decided_by is not null then
+                  raise exception 'tax declaration line: a line is added as pending, without a verified amount'
+                      using errcode = '23514', constraint = 'ck_tax_declaration_lines_decided';
+              end if;
+              return new;
+          end if;
+          if old.status <> 'pending' then
+              raise exception 'tax declaration line %: a decided line never changes and is never deleted (FR-XM-05)', old.id
+                  using errcode = '23514', constraint = 'ck_tax_declaration_lines_decided';
+          end if;
+          if tg_op = 'DELETE' then
+              return old;
+          end if;
+          if new.declaration_id <> old.declaration_id then
+              raise exception 'tax declaration line %: a line never moves to another declaration', old.id
+                  using errcode = '23514', constraint = 'ck_tax_declaration_lines_decided';
+          end if;
+          if new.status = 'pending' and (new.verified_amount is not null or new.decided_by is not null) then
+              raise exception 'tax declaration line %: a pending line has no verified amount', old.id
+                  using errcode = '23514', constraint = 'ck_tax_declaration_lines_decided';
+          end if;
+          if new.status = 'verified' and (new.verified_amount is null or new.verified_amount < 0 or new.verified_amount > new.declared_amount or new.decided_by is null) then
+              raise exception 'tax declaration line %: a verified amount lies between zero and the declared amount and names its verifier', old.id
+                  using errcode = '23514', constraint = 'ck_tax_declaration_lines_decided';
+          end if;
+          if new.status = 'rejected' and (new.verified_amount is not null or new.decided_by is null) then
+              raise exception 'tax declaration line %: a rejected line has no verified amount and names who rejected it', old.id
+                  using errcode = '23514', constraint = 'ck_tax_declaration_lines_decided';
+          end if;
+          return new;
+      end
+      $fn$;
+      drop trigger if exists tg_tax_declaration_lines_decided on hrm.tax_declaration_lines;
+      create trigger tg_tax_declaration_lines_decided before insert or update or delete on hrm.tax_declaration_lines
+          for each row execute function hrm.tg_tax_declaration_lines_decided();

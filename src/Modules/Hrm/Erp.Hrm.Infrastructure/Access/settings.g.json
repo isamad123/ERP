@@ -1663,6 +1663,39 @@
       }
     },
     {
+      "key": "hrm.prf.min_respondents",
+      "module": "hrm",
+      "type": "int",
+      "default": 0,
+      "validation": {
+        "min": 0,
+        "max": 50
+      },
+      "layers": [
+        "tenant",
+        "company"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "hr.performance",
+      "unit": null,
+      "name": {
+        "en": "Minimum respondents for anonymous results",
+        "ur": "گمنام نتائج کے لیے کم از کم جواب دہندگان"
+      },
+      "description": {
+        "en": "How many peers (or 360 raters) must have answered before their combined results are shown; 0 means anonymous results are never shown",
+        "ur": "ساتھیوں (یا 360 درجہ بندی کرنے والوں) میں سے کتنے جواب دے چکے ہوں تو ان کے مشترکہ نتائج دکھائے جائیں؛ 0 کا مطلب گمنام نتائج کبھی نہیں دکھائے جاتے"
+      },
+      "help": {
+        "en": "No number is filled in for you: until you set one, the answers of peers and 360 raters are not shown to anybody, not even as averages. When fewer people than this number have answered, neither their scores nor their comments are shown, and nothing says who answered. Peers and 360 raters are counted separately.",
+        "ur": "کوئی عدد خود سے نہیں بھرا جاتا: جب تک آپ مقرر نہ کریں، ساتھیوں اور 360 درجہ بندی کرنے والوں کے جوابات کسی کو نہیں دکھائے جاتے، اوسط کی صورت میں بھی نہیں۔ جب اس عدد سے کم لوگ جواب دیں تو ان کے اسکور اور تبصرے دونوں نہیں دکھائے جاتے اور کوئی یہ نہیں بتاتا کہ کس نے جواب دیا۔ ساتھی اور 360 درجہ بندی کرنے والے الگ گنے جاتے ہیں۔"
+      }
+    },
+    {
       "key": "hrm.letters.email_on_issue",
       "module": "hrm",
       "type": "bool",

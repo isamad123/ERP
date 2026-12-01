@@ -82,5 +82,7 @@
   "packs.type.holiday_calendar": "تعطیلات کے کیلنڈر",
   "packs.type.holiday": "تعطیلات",
   "packs.type.bank": "بینک",
-  "packs.type.policy": "پالیسیاں"
+  "packs.type.policy": "پالیسیاں",
+  "packs.type.statutory_table": "قانونی جدولیں",
+  "packs.tax.preview": "انسٹال کرنے سے پہلے دیکھیں کہ یہ اپ ڈیٹ انکم ٹیکس کو کیسے بدلے گی"
 }

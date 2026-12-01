@@ -36,9 +36,9 @@ function server(c = cycle(), people = [participant(), participant({ id: 'p2', em
 describe('FR-HRM-PRF-01 the declared screens', () => {
   it('declares the performance screens under the performance licence feature, each with its permission', () => {
     const screens = hrmScreens.filter((s) => s.path.startsWith('/performance'));
-    expect(screens.map((s) => s.id)).toEqual(['performance-cycles', 'performance-goals', 'performance-team', 'performance-tree']);
+    expect(screens.map((s) => s.id)).toEqual(['performance-cycles', 'performance-goals', 'performance-team', 'performance-tree', 'performance-reviews']);
     expect(new Set(screens.map((s) => s.feature))).toEqual(new Set(['hrm.performance']));
-    expect(screens.map((s) => s.permission)).toEqual(['hrm.review_cycles.read', 'hrm.goals.read', 'hrm.goals.read', 'hrm.goals.read']);
+    expect(screens.map((s) => s.permission)).toEqual(['hrm.review_cycles.read', 'hrm.goals.read', 'hrm.goals.read', 'hrm.goals.read', 'hrm.review_participants.read']);
     expect(screens.every((s) => s.component && s.group === 'people')).toBe(true);
     expect(screens.find((s) => s.id === 'performance-goals')?.path).toBe('/performance/goals/*');
   });

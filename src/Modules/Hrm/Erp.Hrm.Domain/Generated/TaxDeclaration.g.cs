@@ -24,6 +24,18 @@ public sealed partial class TaxDeclaration : global::Erp.BuildingBlocks.Domain.E
     /// <summary>tax_year</summary>
     public int TaxYear { get; set; }
 
+    /// <summary>submitted_at: S1.36b: when the declaration was last sent for verification</summary>
+    public global::System.DateTimeOffset? SubmittedAt { get; set; }
+
+    /// <summary>decided_at: S1.36b: when its last verification request ended (verified or rejected)</summary>
+    public global::System.DateTimeOffset? DecidedAt { get; set; }
+
+    /// <summary>reject_reason: S1.36b: the verifier's reason when the request was rejected</summary>
+    public string? RejectReason { get; set; }
+
+    /// <summary>workflow_instance_id: fk wf.workflow_instances</summary>
+    public global::System.Guid? WorkflowInstanceId { get; set; }
+
     /// <summary>status</summary>
     public string Status { get; set; } = null!;
 

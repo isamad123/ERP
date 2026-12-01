@@ -8,7 +8,7 @@ namespace Erp.IntegrationTests.PayRuns;
 /// <summary>
 /// Performance of the payroll calculation (slice S1.35 Build item 10; GHR-01, FR-HRM-PAY-34: 10,000 employees in under 15 minutes; CR-093 S1.35b detail).
 /// A customer of its own with a synthetic company: one employee hired and paid through the API on a structure of ten components (a fixed basic, four
-/// percentages, two formulas, two fixed deductions and a one-time component), copied by SQL to <see cref="Employees"/> employees (1,000 in the normal
+/// percentages, two formulas, two fixed deductions and a one-time component; from S1.36b also an income tax component with a TEST ONLY slab table and tax rule, R-410), copied by SQL to <see cref="Employees"/> employees (1,000 in the normal
 /// suite; <c>ERP_PAY_PERF_EMPLOYEES=10000</c>, and <c>ERP_PAY_PERF_LANES</c> for another number of lanes, for the measured runs of the evidence, <c>docs/performance/S1.35b-payroll-calculation.md</c>). The real
 /// job calculates them in its default lanes and chunks through the real worker. The budget is the 10,000-employee target scaled linearly (90 seconds for
 /// 1,000), checked on the run's own projection, and the scaling is compared with baselines in the same run (first calculations of one employee, twice, and of a
@@ -52,6 +52,11 @@ public sealed class PayRunPerformanceTests(TenancyFixture fx) : IAsyncLifetime
         items.Add(((await rig.ComponentAsync("deduction", 8, PayRunRig.Version(from, "fixed"))).Id, 8, 750m, null));
         items.Add(((await rig.ComponentAsync("deduction", 9, PayRunRig.Version(from, "fixed"))).Id, 9, 300m, null));
         items.Add(((await rig.ComponentAsync("earning", 10, PayRunRig.Version(from, "manual"), oneTime: true)).Id, 10, null, null));
+        // S1.36b (R-410): an income tax component worked out by the tax calculator from a TEST ONLY slab table and tax rule (fictional; no statutory value), so the
+        // freeze (policy resolution, year to date, tables) and the calculation of income tax are in the measured figure.
+        items.Add(((await rig.ComponentAsync("deduction", 11, new { validFrom = PayRunRig.Iso(from), method = "manual", proRataRule = "none", statutoryFlags = new { statutory = true, income_tax = true } })).Id, 11, null, null));
+        var (_, slab) = await TaxTestSupport.SlabAsync(_h, rig.Company, from);
+        await TaxTestSupport.RuleAsync(_h, rig, slab);
         var structure = await rig.StructureAsync(rig.Period.Start.AddDays(-60), [.. items]);
         var template = await rig.HireAsync(rig.Today.AddDays(-400));
         await rig.PayAsync(template, structure, rig.Period.Start.AddDays(-40), (basic.Id, 85_000m));
@@ -104,7 +109,8 @@ public sealed class PayRunPerformanceTests(TenancyFixture fx) : IAsyncLifetime
         // Every employee has the template's result (same data) and a trace.
         Assert.Equal(1L, await _h.ScalarAsync<long>("select count(distinct net) from hrm.pay_results where pay_run_id = $1", Ct, run));
         Assert.Equal((long)Employees, await _h.ScalarAsync<long>("select count(*) from hrm.pay_traces t join hrm.pay_results r on r.id = t.result_id where r.pay_run_id = $1", Ct, run));
-        Assert.Equal(Employees * 9L, await _h.ScalarAsync<long>("select count(*) from hrm.pay_result_lines l join hrm.pay_results r on r.id = l.result_id where r.pay_run_id = $1", Ct, run));
+        Assert.Equal(Employees * 10L, await _h.ScalarAsync<long>("select count(*) from hrm.pay_result_lines l join hrm.pay_results r on r.id = l.result_id where r.pay_run_id = $1", Ct, run)); // nine and the income tax line (S1.36b)
+        Assert.Equal(1L, await _h.ScalarAsync<long>("select count(distinct tax_ytd) from hrm.pay_results where pay_run_id = $1 and tax_ytd > 0", Ct, run));
 
         // The cost of each further employee in the full run and in the fifth, the one-employee run's fixed cost taken off both.
         var perEmployee = watch.Elapsed / Employees;
@@ -114,7 +120,7 @@ public sealed class PayRunPerformanceTests(TenancyFixture fx) : IAsyncLifetime
         var traceBytes = await _h.ScalarAsync<long>("select sum(pg_column_size(t.trace)) from hrm.pay_traces t join hrm.pay_results r on r.id = t.result_id where r.pay_run_id = $1", Ct, run);
         var snapshotBytes = await _h.ScalarAsync<long>("select sum(pg_column_size(snapshot)) from hrm.pay_run_employees where pay_run_id = $1", Ct, run);
         var report = string.Join("\n",
-            $"S1.35b payroll calculation, {Employees} employees, ten components, lanes {asked.GetProperty("lanes").GetInt32()}, hrm.pay.chunk_size not changed by the test",
+            $"S1.35b payroll calculation (with S1.36b income tax), {Employees} employees, ten components and income tax, lanes {asked.GetProperty("lanes").GetInt32()}, hrm.pay.chunk_size not changed by the test",
             $"machine: {Environment.ProcessorCount} logical processors, {Environment.OSVersion}, .NET {Environment.Version}",
             $"load (SQL copy) {load.Elapsed.TotalSeconds:0.0} s",
             $"calculation {watch.Elapsed.TotalSeconds:0.0} s = {perEmployee.TotalMilliseconds:0.00} ms per employee; projected for {TargetEmployees}: {projected.TotalMinutes:0.0} min (target {Target.TotalMinutes} min)",
@@ -122,6 +128,10 @@ public sealed class PayRunPerformanceTests(TenancyFixture fx) : IAsyncLifetime
             $"managed heap of the test process before {heapBefore / 1048576.0:0.0} MiB, after {heapAfter / 1048576.0:0.0} MiB; peak working set {Process.GetCurrentProcess().PeakWorkingSet64 / 1048576.0:0} MiB",
             $"stored: snapshots {snapshotBytes / 1024.0 / Employees:0.0} KiB per employee, traces {traceBytes / 1024.0 / Employees:0.0} KiB per employee");
         TestContext.Current.SendDiagnosticMessage(report);
+        if (Environment.GetEnvironmentVariable("ERP_PAY_PERF_REPORT") is { Length: > 0 } reportFile)
+        {
+            await File.WriteAllTextAsync(reportFile, report, Ct); // the measured runs' evidence (docs/performance)
+        }
         await File.WriteAllTextAsync(Path.Combine(Path.GetTempPath(), $"s135b-perf-{Employees}.txt"), report, Ct);
 
         Assert.True(projected < Target, report);

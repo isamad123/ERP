@@ -345,12 +345,6 @@
       "sensitive": false
     },
     {
-      "code": "hrm.form_responses.read",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.form_responses.read",
-      "sensitive": false
-    },
-    {
       "code": "hrm.form_versions.read",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.form_versions.read",
@@ -753,18 +747,6 @@
       "sensitive": true
     },
     {
-      "code": "hrm.previous_employer_income.create",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.previous_employer_income.create",
-      "sensitive": true
-    },
-    {
-      "code": "hrm.previous_employer_income.update",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.previous_employer_income.update",
-      "sensitive": true
-    },
-    {
       "code": "hrm.probation_records.read",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.probation_records.read",
@@ -823,24 +805,6 @@
       "module": "hrm",
       "descriptionKey": "permissions.hrm.retro_adjustments.update",
       "sensitive": true
-    },
-    {
-      "code": "hrm.review_assignments.read",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.review_assignments.read",
-      "sensitive": false
-    },
-    {
-      "code": "hrm.review_assignments.create",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.review_assignments.create",
-      "sensitive": false
-    },
-    {
-      "code": "hrm.review_assignments.update",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.review_assignments.update",
-      "sensitive": false
     },
     {
       "code": "hrm.review_cycles.read",
@@ -957,33 +921,9 @@
       "sensitive": true
     },
     {
-      "code": "hrm.statutory_table_rows.create",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.statutory_table_rows.create",
-      "sensitive": true
-    },
-    {
-      "code": "hrm.statutory_table_rows.update",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.statutory_table_rows.update",
-      "sensitive": true
-    },
-    {
       "code": "hrm.statutory_tables.read",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.statutory_tables.read",
-      "sensitive": false
-    },
-    {
-      "code": "hrm.statutory_tables.create",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.statutory_tables.create",
-      "sensitive": false
-    },
-    {
-      "code": "hrm.statutory_tables.update",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.statutory_tables.update",
       "sensitive": false
     },
     {
@@ -999,33 +939,9 @@
       "sensitive": true
     },
     {
-      "code": "hrm.tax_declaration_lines.create",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.tax_declaration_lines.create",
-      "sensitive": true
-    },
-    {
-      "code": "hrm.tax_declaration_lines.update",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.tax_declaration_lines.update",
-      "sensitive": true
-    },
-    {
       "code": "hrm.tax_declarations.read",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.tax_declarations.read",
-      "sensitive": false
-    },
-    {
-      "code": "hrm.tax_declarations.create",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.tax_declarations.create",
-      "sensitive": false
-    },
-    {
-      "code": "hrm.tax_declarations.update",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.tax_declarations.update",
       "sensitive": false
     },
     {

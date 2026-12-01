@@ -13,6 +13,7 @@ public sealed record ReviewAssignmentFilter
     public global::System.Guid? ParticipantId { get; init; }
     public global::System.Guid? ReviewerEmploymentId { get; init; }
     public global::System.Guid? FormResponseId { get; init; }
+    public global::System.Guid? SubjectEmploymentId { get; init; }
     public string? Status { get; init; }
     /// <summary>Sort key: reviewType; a leading minus sorts descending. Empty: by id (creation order).</summary>
     public string? Sort { get; init; }
@@ -37,6 +38,7 @@ public static class ReviewAssignmentAccess
         new global::System.Collections.Generic.Dictionary<global::Erp.BuildingBlocks.Application.Security.ScopeDimension, global::System.Linq.Expressions.Expression<global::System.Func<global::Erp.Hrm.Domain.Generated.ReviewAssignment, global::System.Guid?>>>
         {
             [global::Erp.BuildingBlocks.Application.Security.ScopeDimension.Company] = e => e.CompanyId,
+            [global::Erp.BuildingBlocks.Application.Security.ScopeDimension.Employment] = e => e.SubjectEmploymentId,
         },
         new global::System.Collections.Generic.Dictionary<string, global::System.Linq.Expressions.Expression<global::System.Func<global::Erp.Hrm.Domain.Generated.ReviewAssignment, string?>>>());
 
@@ -45,11 +47,14 @@ public static class ReviewAssignmentAccess
         new("id", "Id", null),
         new("company_id", "CompanyId", null),
         new("participant_id", "ParticipantId", null),
-        new("reviewer_employment_id", "ReviewerEmploymentId", null),
+        new("reviewer_employment_id", "ReviewerEmploymentId", "restricted"),
         new("review_type", "ReviewType", null),
         new("is_anonymous", "IsAnonymous", null),
         new("form_response_id", "FormResponseId", null),
         new("due_date", "DueDate", null),
+        new("source", "Source", null),
+        new("subject_employment_id", "SubjectEmploymentId", null),
+        new("decline_reason", "DeclineReason", null),
         new("status", "Status", null),
         new("created_at", "CreatedAt", null),
         new("created_by", "CreatedBy", null),

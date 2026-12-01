@@ -336,7 +336,7 @@ public static class PayEngine
             var context = new StatutoryContext(
                 sc,
                 s.Statutory.TryGetValue(calculator.Code, out var frozen) ? frozen : null,
-                [.. lines.OrderBy(l => l.PayslipOrder).ThenBy(l => l.Code, StringComparer.Ordinal).Select(l => new StatutoryLine(l.ComponentId, l.Code, l.Kind, l.Amount, components[l.ComponentId].Versions.LastOrDefault(v => v.ValidFrom <= last)?.Flags ?? new Dictionary<string, bool>()))],
+                [.. lines.OrderBy(l => l.PayslipOrder).ThenBy(l => l.Code, StringComparer.Ordinal).Select(l => LineFor(l, components[l.ComponentId].Versions.LastOrDefault(v => v.ValidFrom <= last)))],
                 inputs,
                 s.Employment.EmploymentId,
                 run.TaxYear,
@@ -357,13 +357,13 @@ public static class PayEngine
                 continue;
             }
 
-            if (statutoryAmount < 0)
+            if (statutoryAmount < 0 && !outcome.Refund)
             {
                 Add(new PayProblem(StatutoryNegative, c.Code));
                 continue;
             }
 
-            lines.Add(new PayLine(c.ComponentId, c.Code, c.Kind, c.PayslipOrder, PayRounding.Line(statutoryAmount, run.CurrencyDecimals, mode), null, null, true));
+            lines.Add(new PayLine(c.ComponentId, c.Code, c.Kind, c.PayslipOrder, PayRounding.Line(statutoryAmount, run.CurrencyDecimals, mode), outcome.Units, outcome.Rate, true));
             foreach (var (name, value) in outcome.Facts ?? new Dictionary<string, decimal>())
             {
                 facts[name] = value;
@@ -386,6 +386,10 @@ public static class PayEngine
         }
 
         void Add(PayProblem p) => problems.Add(p);
+
+        // A line as a statutory calculator sees it: the flags and the irregular kind of the component version in force on the period's last day (S1.36b).
+        static StatutoryLine LineFor(PayLine l, SnapshotVersion? v) =>
+            new(l.ComponentId, l.Code, l.Kind, l.Amount, v?.Flags ?? new Dictionary<string, bool>(), string.IsNullOrEmpty(v?.TaxTreatment) ? null : v.TaxTreatment);
 
         decimal? RateFor(Guid id)
         {

@@ -222,23 +222,39 @@ public sealed class ChangeAuditInterceptor(AuditCatalog catalog) : SaveChangesIn
         var now = clock.UtcNow;
         var actor = audit?.ActorUserId;
         var entries = new List<ChangeEntry>(rows.Count);
+        var anonymity = services.GetServices<IAuditAnonymity>().ToList();
         foreach (var row in rows)
         {
+            // S1.49b (CR-113): a row whose writer must stay unknown is logged without the hidden columns and without who, where from and which request.
+            AuditAnonymised? anonymised = null;
+            foreach (var rule in anonymity.Where(r => r.Tables.Contains(row.Table.Table)))
+            {
+                anonymised ??= await rule.CheckAsync(row.Table.Table, row.EntityId, connection, transaction, cancellationToken).ConfigureAwait(false);
+            }
+
+            var fieldsToLog = anonymised is null ? row.Fields : row.Fields.Where(f => !anonymised.HiddenColumns.Contains(f.Column)).ToList();
             var subject = row.PersonId;
-            if (subject is null && row.EmploymentId is { } employment && directory is not null && row.Fields.Exists(f => IsPersonal(row.Table.ClassOf(f.Column))))
+            if (subject is null && row.EmploymentId is { } employment && directory is not null && fieldsToLog.Exists(f => IsPersonal(row.Table.ClassOf(f.Column))))
             {
                 var persons = await directory.PersonsOfAsync([employment], cancellationToken).ConfigureAwait(false);
                 subject = persons.Count == 1 ? persons[0] : null;
             }
 
             var changes = new JsonArray();
-            foreach (var (column, redacted, before, after) in row.Fields)
+            foreach (var (column, redacted, before, after) in fieldsToLog)
             {
                 var fieldClass = row.Table.ClassOf(column);
                 changes.Add(await protector.FieldAsync(row.Table.Table, column, fieldClass, redacted, before, after, row.Action == "create", row.Action == "delete" && after is null, IsPersonal(fieldClass) ? subject : null, cancellationToken).ConfigureAwait(false));
             }
 
-            var usesSubject = row.Fields.Exists(f => IsPersonal(row.Table.ClassOf(f.Column))) && subject is not null;
+            var usesSubject = fieldsToLog.Exists(f => IsPersonal(row.Table.ClassOf(f.Column))) && subject is not null;
+            if (anonymised is not null)
+            {
+                entries.Add(new ChangeEntry(Guid.CreateVersion7(now), now, null, ActorKinds.System, row.Table.Table, row.EntityId, row.CompanyId,
+                    row.Action, changes, usesSubject ? subject : null, null, null, AuditSources.System, BaselineSeed.SystemUserId));
+                continue;
+            }
+
             entries.Add(new ChangeEntry(Guid.CreateVersion7(now), now, actor, audit?.ActorKind ?? ActorKinds.System, row.Table.Table, row.EntityId, row.CompanyId,
                 row.Action, changes, usesSubject ? subject : null, audit?.CorrelationId, audit?.IpAddress, audit?.Source ?? AuditSources.System, actor ?? BaselineSeed.SystemUserId));
         }

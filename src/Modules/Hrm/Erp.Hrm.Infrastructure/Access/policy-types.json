@@ -1,5 +1,5 @@
 {
-  "_comment": "Policy types of the HR module (slice S1.23a Build item 1, ruling Q2, D-10). Each type: code, names, a JSON Schema of its parameters (the subset PolicySchema checks: object, array, string, integer, number, boolean; required, properties, additionalProperties false, enum, minimum, maximum, minLength, maxLength, minItems, maxItems, items), the employee attributes its assignment rules may use, whether one policy or several may apply (cardinality one or many) and whether every current employee should match an assignment (required: the activation check warns otherwise). probation and notice_period replace the S1.20 settings (ruling Q3); their values are the customer's choices, never statutory values (AS-4, R-002). Later slices add their types here (leave S1.32, attendance S1.29, shifts S1.28 (registered by S1.28a; seasonal_timing registered by S1.28b: Ramzan and seasonal times by date range or Hijri month, FR-HRM-ATT-16), attendance S1.29 (registered by S1.29a: grace, half-day and absence thresholds, breaks, rounding, the shift window and rest-day work; no number is filled in, CR-089 S1.29a detail), leave S1.32 (registered by S1.32a: one policy holds the rules of each leave type it covers, CR-086 S1.32a detail), pay S1.34 (bonus definitions, FR-HRM-PAY-08: the type bonus, registered by S1.34b; its tax treatment is a label of the pack, never a rate), loans S1.41, expenses S1.42, performance S1.49). Urdu texts to be reviewed by a native speaker (R-062).",
+  "_comment": "Policy types of the HR module (slice S1.23a Build item 1, ruling Q2, D-10). Each type: code, names, a JSON Schema of its parameters (the subset PolicySchema checks: object, array, string, integer, number, boolean; required, properties, additionalProperties false, enum, minimum, maximum, minLength, maxLength, minItems, maxItems, items), the employee attributes its assignment rules may use, whether one policy or several may apply (cardinality one or many) and whether every current employee should match an assignment (required: the activation check warns otherwise). probation and notice_period replace the S1.20 settings (ruling Q3); their values are the customer's choices, never statutory values (AS-4, R-002). Later slices add their types here (leave S1.32, attendance S1.29, shifts S1.28 (registered by S1.28a; seasonal_timing registered by S1.28b: Ramzan and seasonal times by date range or Hijri month, FR-HRM-ATT-16), attendance S1.29 (registered by S1.29a: grace, half-day and absence thresholds, breaks, rounding, the shift window and rest-day work; no number is filled in, CR-089 S1.29a detail), leave S1.32 (registered by S1.32a: one policy holds the rules of each leave type it covers, CR-086 S1.32a detail), pay S1.34 (bonus definitions, FR-HRM-PAY-08: the type bonus, registered by S1.34b; its tax treatment is a label of the pack, never a rate), loans S1.41, expenses S1.42, performance S1.49). Urdu texts to be reviewed by a native speaker (R-062). Income tax S1.36 (registered by S1.36a: the type tax_rule holds the tax year start, the slab table, the taxable base by component flags, the projection method from a closed list, the credit kinds with their caps, surcharge, minimum tax, rounding and refund flags; every value is the pack's after a tax professional validates it, or the customer's; nothing is filled in, AS-4, R-235).",
   "module": "hrm",
   "types": [
     {
@@ -934,6 +934,566 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    {
+      "code": "tax_rule",
+      "name": {
+        "en": "Income tax rule",
+        "ur": "انکم ٹیکس کا اصول"
+      },
+      "description": {
+        "en": "How income tax on salary is worked out for the employees it covers: when the tax year starts, which components are taxable, which slab table applies and which version of it, how the rest of the year's income is projected, which declared credits count and their caps, any surcharge and minimum tax, how the monthly amount is rounded and whether refunds are given. Nothing is filled in for you: every value comes from your country pack after a tax professional validates it, or from your own version. Until a rule applies, employees with an income tax component cannot be calculated",
+        "ur": "جن ملازمین پر یہ لاگو ہو ان کی تنخواہ پر انکم ٹیکس کا حساب کیسے ہو: ٹیکس سال کب شروع ہوتا ہے، کون سے اجزاء قابل ٹیکس ہیں، کون سا سلیب جدول اور اس کا کون سا نسخہ لاگو ہے، سال کی باقی آمدنی کا اندازہ کیسے ہو، کون سے اعلان شدہ کریڈٹ شمار ہوں اور ان کی حد، کوئی سرچارج اور کم از کم ٹیکس، ماہانہ رقم کیسے گول ہو اور کیا واپسی دی جائے۔ کچھ بھی خود سے نہیں بھرا جاتا: ہر قدر ٹیکس ماہر کی تصدیق کے بعد آپ کے ملکی پیک سے یا آپ کے اپنے نسخے سے آتی ہے۔ جب تک کوئی اصول لاگو نہ ہو، انکم ٹیکس جزو والے ملازمین کا حساب نہیں ہو سکتا"
+      },
+      "cardinality": "one",
+      "required": true,
+      "attributes": [
+        "location",
+        "branch",
+        "grade",
+        "employee_type",
+        "unit",
+        "custom"
+      ],
+      "schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "taxYearStartMonth",
+          "tableDate",
+          "slabTable",
+          "base",
+          "projection",
+          "credits",
+          "surcharge",
+          "minimumTax",
+          "rounding",
+          "refundsInMonth",
+          "refundAtTrueUp",
+          "irregularPayments"
+        ],
+        "properties": {
+          "taxYearStartMonth": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 12,
+            "title": "hrm.policy.param.tax_rule.tax_year_start_month"
+          },
+          "tableDate": {
+            "type": "string",
+            "enum": [
+              "tax_year_start",
+              "period_end"
+            ],
+            "title": "hrm.policy.param.tax_rule.table_date"
+          },
+          "slabTable": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60,
+            "title": "hrm.policy.param.tax_rule.slab_table"
+          },
+          "base": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "include"
+            ],
+            "title": "hrm.policy.param.tax_rule.base",
+            "properties": {
+              "include": {
+                "type": "array",
+                "maxItems": 50,
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 40
+                },
+                "title": "hrm.policy.param.tax_rule.base_include",
+                "minItems": 1
+              },
+              "subtract": {
+                "type": "array",
+                "maxItems": 50,
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 40
+                },
+                "title": "hrm.policy.param.tax_rule.base_subtract"
+              },
+              "exclude": {
+                "type": "array",
+                "maxItems": 50,
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 40
+                },
+                "title": "hrm.policy.param.tax_rule.base_exclude"
+              }
+            }
+          },
+          "projection": {
+            "type": "string",
+            "enum": [
+              "remaining_months_equal",
+              "annualise_current"
+            ],
+            "title": "hrm.policy.param.tax_rule.projection"
+          },
+          "credits": {
+            "type": "array",
+            "maxItems": 50,
+            "title": "hrm.policy.param.tax_rule.credits",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "kind",
+                "effect"
+              ],
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 40,
+                  "title": "hrm.policy.param.tax_rule.credit_kind"
+                },
+                "effect": {
+                  "type": "string",
+                  "enum": [
+                    "reduce_income",
+                    "reduce_tax"
+                  ],
+                  "title": "hrm.policy.param.tax_rule.credit_effect"
+                },
+                "capTable": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 60,
+                  "title": "hrm.policy.param.tax_rule.credit_cap_table"
+                }
+              }
+            }
+          },
+          "surcharge": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "method"
+            ],
+            "title": "hrm.policy.param.tax_rule.surcharge",
+            "properties": {
+              "method": {
+                "type": "string",
+                "enum": [
+                  "none",
+                  "rate_above_threshold"
+                ],
+                "title": "hrm.policy.param.tax_rule.surcharge_method"
+              },
+              "rateTable": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 60,
+                "title": "hrm.policy.param.tax_rule.surcharge_rate_table"
+              },
+              "thresholdTable": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 60,
+                "title": "hrm.policy.param.tax_rule.surcharge_threshold_table"
+              },
+              "base": {
+                "type": "string",
+                "enum": [
+                  "tax",
+                  "income_above_threshold"
+                ],
+                "title": "hrm.policy.param.tax_rule.surcharge_base"
+              }
+            }
+          },
+          "minimumTax": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "method"
+            ],
+            "title": "hrm.policy.param.tax_rule.minimum_tax",
+            "properties": {
+              "method": {
+                "type": "string",
+                "enum": [
+                  "none",
+                  "table"
+                ],
+                "title": "hrm.policy.param.tax_rule.minimum_tax_method"
+              },
+              "table": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 60,
+                "title": "hrm.policy.param.tax_rule.minimum_tax_table"
+              }
+            }
+          },
+          "rounding": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "unit",
+              "mode"
+            ],
+            "title": "hrm.policy.param.tax_rule.rounding",
+            "properties": {
+              "unit": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1000000,
+                "title": "hrm.policy.param.tax_rule.rounding_unit"
+              },
+              "mode": {
+                "type": "string",
+                "enum": [
+                  "half_up",
+                  "half_even",
+                  "up",
+                  "down"
+                ],
+                "title": "hrm.policy.param.tax_rule.rounding_mode"
+              }
+            }
+          },
+          "refundsInMonth": {
+            "type": "boolean",
+            "title": "hrm.policy.param.tax_rule.refunds_in_month"
+          },
+          "refundAtTrueUp": {
+            "type": "boolean",
+            "title": "hrm.policy.param.tax_rule.refund_at_true_up"
+          },
+          "irregularPayments": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "kinds",
+              "arrearsOfEarlierYear"
+            ],
+            "title": "hrm.policy.param.tax_rule.irregular",
+            "properties": {
+              "kinds": {
+                "type": "array",
+                "maxItems": 50,
+                "title": "hrm.policy.param.tax_rule.irregular_kinds",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "kind",
+                    "treatment"
+                  ],
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 40,
+                      "title": "hrm.policy.param.tax_rule.irregular_kind"
+                    },
+                    "treatment": {
+                      "type": "string",
+                      "enum": [
+                        "regular",
+                        "in_month",
+                        "averaged",
+                        "separate_rate",
+                        "exempt"
+                      ],
+                      "title": "hrm.policy.param.tax_rule.irregular_treatment"
+                    },
+                    "rateTable": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 60,
+                      "title": "hrm.policy.param.tax_rule.irregular_rate_table"
+                    }
+                  }
+                }
+              },
+              "arrearsOfEarlierYear": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "treatment"
+                ],
+                "title": "hrm.policy.param.tax_rule.irregular_arrears",
+                "properties": {
+                  "treatment": {
+                    "type": "string",
+                    "enum": [
+                      "regular",
+                      "in_month",
+                      "averaged",
+                      "separate_rate",
+                      "exempt"
+                    ],
+                    "title": "hrm.policy.param.tax_rule.irregular_treatment"
+                  },
+                  "rateTable": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 60,
+                    "title": "hrm.policy.param.tax_rule.irregular_rate_table"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "code": "contribution_scheme",
+      "name": {
+        "en": "Contribution scheme",
+        "ur": "کنٹری بیوشن اسکیم"
+      },
+      "description": {
+        "en": "One contribution scheme (such as old-age benefits, provincial social security or your provident fund); its code is the scheme of the employees' statutory registrations. It says how the base is worked out (from component flags, or a fixed amount from a table), any ceiling, the employee's and the employer's rate tables (read by the province of the work location when the scheme is provincial), which components receive the two shares, rounding, whether a registration number is required and, optionally, a rule that suggests who should be registered. Who contributes is decided by each employee's registration, never by the rule or by assignments. Nothing is filled in for you: every value comes from your country pack after a payroll professional validates it, or from your own version",
+        "ur": "ایک کنٹری بیوشن اسکیم (جیسے بڑھاپے کے فوائد، صوبائی سوشل سیکیورٹی یا آپ کا پراویڈنٹ فنڈ)؛ اس کا کوڈ ملازمین کی قانونی رجسٹریشن کی اسکیم ہے۔ یہ بتاتی ہے کہ بنیاد کیسے بنتی ہے (اجزاء کے نشانات سے، یا جدول کی مقررہ رقم)، کوئی حد، ملازم اور آجر کی شرح کے جدول (صوبائی اسکیم میں کام کی جگہ کے صوبے کے لحاظ سے)، دونوں حصے کن اجزاء میں جاتے ہیں، گول کرنا، کیا رجسٹریشن نمبر لازم ہے اور، اختیاری طور پر، ایک اصول جو بتاتا ہے کہ کس کی رجسٹریشن ہونی چاہیے۔ کون حصہ ڈالتا ہے یہ ہر ملازم کی رجسٹریشن طے کرتی ہے، اصول یا تفویض نہیں۔ کچھ بھی خود سے نہیں بھرا جاتا: ہر قدر پے رول ماہر کی تصدیق کے بعد آپ کے ملکی پیک سے یا آپ کے اپنے نسخے سے آتی ہے"
+      },
+      "cardinality": "many",
+      "required": false,
+      "attributes": [
+        "location",
+        "branch",
+        "grade",
+        "employee_type",
+        "unit",
+        "custom"
+      ],
+      "schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "purpose",
+          "provincial",
+          "base",
+          "ceiling",
+          "employee",
+          "employer",
+          "rounding",
+          "registrationNumberRequired"
+        ],
+        "properties": {
+          "purpose": {
+            "type": "string",
+            "enum": [
+              "statutory",
+              "provident_fund"
+            ],
+            "title": "hrm.policy.param.contribution_scheme.purpose"
+          },
+          "provincial": {
+            "type": "boolean",
+            "title": "hrm.policy.param.contribution_scheme.provincial"
+          },
+          "base": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "method"
+            ],
+            "title": "hrm.policy.param.contribution_scheme.base",
+            "properties": {
+              "method": {
+                "type": "string",
+                "enum": [
+                  "components",
+                  "table"
+                ],
+                "title": "hrm.policy.param.contribution_scheme.base_method"
+              },
+              "include": {
+                "type": "array",
+                "maxItems": 50,
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 40
+                },
+                "title": "hrm.policy.param.contribution_scheme.base_include",
+                "minItems": 1
+              },
+              "exclude": {
+                "type": "array",
+                "maxItems": 50,
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 40
+                },
+                "title": "hrm.policy.param.contribution_scheme.base_exclude"
+              },
+              "table": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 60,
+                "title": "hrm.policy.param.contribution_scheme.base_table"
+              },
+              "proRata": {
+                "type": "string",
+                "enum": [
+                  "none",
+                  "paid_days"
+                ],
+                "title": "hrm.policy.param.contribution_scheme.base_pro_rata"
+              }
+            }
+          },
+          "ceiling": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "method"
+            ],
+            "title": "hrm.policy.param.contribution_scheme.ceiling",
+            "properties": {
+              "method": {
+                "type": "string",
+                "enum": [
+                  "none",
+                  "table"
+                ],
+                "title": "hrm.policy.param.contribution_scheme.ceiling_method"
+              },
+              "table": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 60,
+                "title": "hrm.policy.param.contribution_scheme.ceiling_table"
+              },
+              "proRata": {
+                "type": "string",
+                "enum": [
+                  "none",
+                  "paid_days"
+                ],
+                "title": "hrm.policy.param.contribution_scheme.ceiling_pro_rata"
+              }
+            }
+          },
+          "employee": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "method"
+            ],
+            "title": "hrm.policy.param.contribution_scheme.employee",
+            "properties": {
+              "method": {
+                "type": "string",
+                "enum": [
+                  "none",
+                  "rate"
+                ],
+                "title": "hrm.policy.param.contribution_scheme.employee_method"
+              },
+              "rateTable": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 60,
+                "title": "hrm.policy.param.contribution_scheme.employee_rate_table"
+              },
+              "component": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 40,
+                "title": "hrm.policy.param.contribution_scheme.employee_component"
+              },
+              "limitTable": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 60,
+                "title": "hrm.policy.param.contribution_scheme.employee_limit_table"
+              }
+            }
+          },
+          "employer": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "method"
+            ],
+            "title": "hrm.policy.param.contribution_scheme.employer",
+            "properties": {
+              "method": {
+                "type": "string",
+                "enum": [
+                  "none",
+                  "rate"
+                ],
+                "title": "hrm.policy.param.contribution_scheme.employer_method"
+              },
+              "rateTable": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 60,
+                "title": "hrm.policy.param.contribution_scheme.employer_rate_table"
+              },
+              "component": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 40,
+                "title": "hrm.policy.param.contribution_scheme.employer_component"
+              },
+              "limitTable": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 60,
+                "title": "hrm.policy.param.contribution_scheme.employer_limit_table"
+              }
+            }
+          },
+          "rounding": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "unit",
+              "mode"
+            ],
+            "title": "hrm.policy.param.contribution_scheme.rounding",
+            "properties": {
+              "unit": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1000000,
+                "title": "hrm.policy.param.contribution_scheme.rounding_unit"
+              },
+              "mode": {
+                "type": "string",
+                "enum": [
+                  "half_up",
+                  "half_even",
+                  "up",
+                  "down"
+                ],
+                "title": "hrm.policy.param.contribution_scheme.rounding_mode"
+              }
+            }
+          },
+          "registrationNumberRequired": {
+            "type": "boolean",
+            "title": "hrm.policy.param.contribution_scheme.registration_number_required"
+          },
+          "eligibility": {
+            "type": "object",
+            "additionalProperties": true,
+            "title": "hrm.policy.param.contribution_scheme.eligibility"
           }
         }
       }

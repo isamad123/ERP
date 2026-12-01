@@ -20,6 +20,10 @@ internal sealed class TaxDeclarationConfiguration : IEntityTypeConfiguration<glo
         builder.Property(e => e.CompanyId).HasColumnName("company_id").HasColumnType("uuid");
         builder.Property(e => e.EmploymentId).HasColumnName("employment_id").HasColumnType("uuid");
         builder.Property(e => e.TaxYear).HasColumnName("tax_year").HasColumnType("integer");
+        builder.Property(e => e.SubmittedAt).HasColumnName("submitted_at").HasColumnType("timestamptz");
+        builder.Property(e => e.DecidedAt).HasColumnName("decided_at").HasColumnType("timestamptz");
+        builder.Property(e => e.RejectReason).HasColumnName("reject_reason").HasColumnType("text");
+        builder.Property(e => e.WorkflowInstanceId).HasColumnName("workflow_instance_id").HasColumnType("uuid");
         builder.Property(e => e.Status).HasColumnName("status").HasColumnType("text").IsRequired();
         builder.Property(e => e.CreatedAt).HasColumnName("created_at").HasColumnType("timestamptz");
         builder.Property(e => e.CreatedBy).HasColumnName("created_by").HasColumnType("uuid");
@@ -49,6 +53,10 @@ internal sealed class TaxDeclarationRepository(
         if (filter.EmploymentId is { } employmentIdFilter)
         {
             query = query.Where(e => e.EmploymentId == employmentIdFilter);
+        }
+        if (filter.WorkflowInstanceId is { } workflowInstanceIdFilter)
+        {
+            query = query.Where(e => e.WorkflowInstanceId == workflowInstanceIdFilter);
         }
         if (filter.Status is { } statusFilter)
         {

@@ -158,6 +158,9 @@ public static class HrmSettingKeys
     /// <summary>The training cost one unit may commit in a calendar year before an enrolment needs the extra HR approval; 0 means no budget check.</summary>
     public const string HrmLndBudgetPerUnit = "hrm.lnd.budget_per_unit";
 
+    /// <summary>How many peers (or 360 raters) must have answered before their combined results are shown; 0 means anonymous results are never shown.</summary>
+    public const string HrmPrfMinRespondents = "hrm.prf.min_respondents";
+
     /// <summary>Tell the employee by e-mail when a letter is issued.</summary>
     public const string HrmLettersEmailOnIssue = "hrm.letters.email_on_issue";
 

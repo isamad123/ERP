@@ -10,6 +10,8 @@ namespace Erp.Hrm.Application.Generated;
 public sealed record TaxDeclarationLineFilter
 {
     public global::System.Guid? DeclarationId { get; init; }
+    public string? Status { get; init; }
+    public global::System.Guid? DecidedBy { get; init; }
 }
 
 /// <summary>Generated repository of hrm.tax_declaration_lines.</summary>
@@ -35,6 +37,10 @@ public static class TaxDeclarationLineAccess
         new("declared_amount", "DeclaredAmount", "salary"),
         new("verified_amount", "VerifiedAmount", "salary"),
         new("file_ids", "FileIds", null),
+        new("status", "Status", null),
+        new("decision_reason", "DecisionReason", null),
+        new("decided_by", "DecidedBy", null),
+        new("decided_at", "DecidedAt", null),
         new("created_at", "CreatedAt", null),
         new("created_by", "CreatedBy", null),
         new("updated_at", "UpdatedAt", null),

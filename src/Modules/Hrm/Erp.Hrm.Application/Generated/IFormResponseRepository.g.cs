@@ -50,7 +50,7 @@ public static class FormResponseAccess
         new("company_id", "CompanyId", null),
         new("form_version_id", "FormVersionId", null),
         new("subject_employment_id", "SubjectEmploymentId", null),
-        new("respondent_employment_id", "RespondentEmploymentId", null),
+        new("respondent_employment_id", "RespondentEmploymentId", "restricted"),
         new("context_type", "ContextType", null),
         new("context_id", "ContextId", null),
         new("answers", "Answers", "personal"),

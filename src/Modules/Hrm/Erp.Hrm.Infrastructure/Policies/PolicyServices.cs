@@ -29,6 +29,8 @@ public static class PolicyServices
         services.AddSingleton<IPolicyParameterCheck, Erp.Hrm.Application.Attendance.AttendancePolicyCheck>(); // S1.29a: what the attendance schema cannot say
         services.AddSingleton<IPolicyParameterCheck, Erp.Hrm.Application.Attendance.SeasonalTimingCheck>(); // S1.28b: dates, month and times of a season
         services.AddSingleton<IPolicyParameterCheck, Erp.Hrm.Application.Payroll.LoanPolicyCheck>(); // S1.41: the figure each amount basis needs, a rate only with an interest method
+        services.AddSingleton<IPolicyParameterCheck, Erp.Hrm.Application.Payroll.TaxRuleCheck>(); // S1.36a: the tables each surcharge and minimum-tax method needs, one entry per credit kind
+        services.AddSingleton<IPolicyParameterCheck, Erp.Hrm.Application.Payroll.ContributionSchemeCheck>(); // S1.37a: each base, ceiling and share method's fields, two different components, the eligibility rule
         services.AddSingleton(sp => new PolicyTypeCatalog(sp.GetServices<PolicyTypeSource>(), sp.GetServices<IPolicyParameterCheck>()));
         services.AddScoped<PolicyResolver>();
         services.TryAddScoped<IPolicyResolver>(sp => sp.GetRequiredService<PolicyResolver>());

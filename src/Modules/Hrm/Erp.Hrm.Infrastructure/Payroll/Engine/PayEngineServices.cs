@@ -23,12 +23,16 @@ public static class PayEngineServices
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IPayInputProvider, PayInputRowsProvider>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IPayInputProvider, LoanInputProvider>()); // S1.41: due loan installments become deductions (any host that calculates a run)
         services.TryAddScoped<ILoanRecoveryPosting, LoanRecoveryPosting>(); // S1.41: the ledger entries when a run locks
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IStatutoryCalculator, TaxCalculator>()); // S1.36a: income tax of components flagged income_tax (rules from the tax_rule policy)
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IStatutoryCalculator, ContributionCalculator>()); // S1.37a: contribution shares of components flagged contribution (schemes from the contribution_scheme policies)
         services.AddSingleton(AttendanceLeaveInputProvider.Names);
         services.AddSingleton(OvertimeInputProvider.Names);
         services.AddSingleton(LatenessInputProvider.Names);
         services.AddSingleton(AdjustmentInputProvider.Names);
         services.TryAddScoped<IPayRunService, PayRunService>();
         services.TryAddScoped<IPayInputService, PayInputService>();
+        services.TryAddScoped<IContributionLines, Contributions.ContributionLines>(); // S1.37a: a run's contribution shares (summary, S1.44b, S1.46b)
+        services.TryAddScoped<IContributionService, Contributions.ContributionService>(); // S1.37a: the summary and the who-may-be-missing list
 
         // S1.38a: validation and flags, variance, review and the approval of a run (the outcome handler wherever a decision is made).
         services.TryAddScoped<Stages.PayVarianceReader>();

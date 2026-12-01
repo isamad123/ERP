@@ -1546,46 +1546,6 @@ export const formDefinitions =
     get: (id: string) => request<FormDefinition>('GET', `/api/hrm/form-definitions/${id}`),
 };
 
-/** hrm.form_responses: FormResponse. Field rules (S1.06) may leave a field out or mask it as text. */
-export interface FormResponse
-{
-    id: string;
-    companyId: string;
-    formVersionId: string;
-    subjectEmploymentId: string;
-    respondentEmploymentId: string | null;
-    contextType: string;
-    contextId: string;
-    answers: unknown;
-    score: number | null;
-    submittedAt: string | null;
-    status: 'draft' | 'submitted' | 'locked';
-    createdAt: string;
-    createdBy: string;
-    updatedAt: string;
-    updatedBy: string;
-    rowVersion: number;
-}
-
-export interface FormResponseListQuery
-{
-    after?: string;
-    limit?: number;
-    companyId?: string;
-    formVersionId?: string;
-    subjectEmploymentId?: string;
-    respondentEmploymentId?: string;
-    status?: 'draft' | 'submitted' | 'locked';
-    /** contextType; a leading minus sorts descending. */
-    sort?: 'contextType' | '-contextType';
-}
-
-export const formResponses =
-{
-    list: (query: FormResponseListQuery = {}) => request<PagedResult<FormResponse>>('GET', '/api/hrm/form-responses', { query }),
-    get: (id: string) => request<FormResponse>('GET', `/api/hrm/form-responses/${id}`),
-};
-
 /** hrm.form_versions: FormVersion. Field rules (S1.06) may leave a field out or mask it as text. */
 export interface FormVersion
 {
@@ -2835,7 +2795,7 @@ export interface PayResultLine
     employmentId: string;
     componentId: string;
     amount?: number | string;
-    units: number | null;
+    units?: number | string | null;
     rate?: number | string | null;
     periodStart: string | null;
     costAllocation: unknown;
@@ -2917,6 +2877,8 @@ export interface PayResult
     workedDays: number;
     paidDays: number;
     correctsResultId: string | null;
+    separateTaxedIncome?: number | string;
+    separateTax?: number | string;
     createdAt: string;
     createdBy: string;
     updatedAt: string;
@@ -3557,17 +3519,6 @@ export interface PreviousEmployerIncome
     rowVersion: number;
 }
 
-export interface PreviousEmployerIncomeWrite
-{
-    companyId: string;
-    employmentId: string;
-    taxYear: number;
-    employerName: string;
-    taxableIncome: number;
-    taxDeducted: number;
-    fileId?: string | null;
-}
-
 export interface PreviousEmployerIncomeListQuery
 {
     after?: string;
@@ -3583,8 +3534,6 @@ export const previousEmployerIncome =
 {
     list: (query: PreviousEmployerIncomeListQuery = {}) => request<PagedResult<PreviousEmployerIncome>>('GET', '/api/hrm/previous-employer-income', { query }),
     get: (id: string) => request<PreviousEmployerIncome>('GET', `/api/hrm/previous-employer-income/${id}`),
-    create: (body: PreviousEmployerIncomeWrite) => request<PreviousEmployerIncome>('POST', '/api/hrm/previous-employer-income', { body }),
-    update: (id: string, body: PreviousEmployerIncomeWrite & { rowVersion: number }) => request<PreviousEmployerIncome>('PUT', `/api/hrm/previous-employer-income/${id}`, { body }),
 };
 
 /** hrm.probation_records: ProbationRecord. Field rules (S1.06) may leave a field out or mask it as text. */
@@ -3819,58 +3768,6 @@ export const retroAdjustments =
     update: (id: string, body: RetroAdjustmentWrite & { rowVersion: number }) => request<RetroAdjustment>('PUT', `/api/hrm/retro-adjustments/${id}`, { body }),
 };
 
-/** hrm.review_assignments: Who reviews whom in a cycle (self, manager, skip-level, peer, 360). Field rules (S1.06) may leave a field out or mask it as text. */
-export interface ReviewAssignment
-{
-    id: string;
-    companyId: string;
-    participantId: string;
-    reviewerEmploymentId: string;
-    reviewType: 'self' | 'manager' | 'skip_level' | 'peer' | '360';
-    isAnonymous: boolean;
-    formResponseId: string | null;
-    dueDate: string | null;
-    status: 'pending' | 'submitted' | 'declined';
-    createdAt: string;
-    createdBy: string;
-    updatedAt: string;
-    updatedBy: string;
-    rowVersion: number;
-}
-
-export interface ReviewAssignmentWrite
-{
-    companyId: string;
-    participantId: string;
-    reviewerEmploymentId: string;
-    reviewType: 'self' | 'manager' | 'skip_level' | 'peer' | '360';
-    isAnonymous?: boolean;
-    formResponseId?: string | null;
-    dueDate?: string | null;
-    status: 'pending' | 'submitted' | 'declined';
-}
-
-export interface ReviewAssignmentListQuery
-{
-    after?: string;
-    limit?: number;
-    companyId?: string;
-    participantId?: string;
-    reviewerEmploymentId?: string;
-    formResponseId?: string;
-    status?: 'pending' | 'submitted' | 'declined';
-    /** reviewType; a leading minus sorts descending. */
-    sort?: 'reviewType' | '-reviewType';
-}
-
-export const reviewAssignments =
-{
-    list: (query: ReviewAssignmentListQuery = {}) => request<PagedResult<ReviewAssignment>>('GET', '/api/hrm/review-assignments', { query }),
-    get: (id: string) => request<ReviewAssignment>('GET', `/api/hrm/review-assignments/${id}`),
-    create: (body: ReviewAssignmentWrite) => request<ReviewAssignment>('POST', '/api/hrm/review-assignments', { body }),
-    update: (id: string, body: ReviewAssignmentWrite & { rowVersion: number }) => request<ReviewAssignment>('PUT', `/api/hrm/review-assignments/${id}`, { body }),
-};
-
 /** hrm.review_cycles: ReviewCycle. Field rules (S1.06) may leave a field out or mask it as text. */
 export interface ReviewCycle
 {
@@ -3887,6 +3784,7 @@ export interface ReviewCycle
     openedAt: string | null;
     closedAt: string | null;
     phaseReminders: unknown | null;
+    outcomeRules: unknown | null;
     status: 'draft' | 'goal_setting' | 'in_progress' | 'reviewing' | 'closed';
     createdAt: string;
     createdBy: string;
@@ -3925,6 +3823,9 @@ export interface ReviewParticipant
     acknowledgedAt: string | null;
     source: string | null;
     reason: string | null;
+    signoffRequestedAt: string | null;
+    signoffInstanceId: string | null;
+    acknowledgementComment: string | null;
     status: 'not_started' | 'goals_set' | 'self_review' | 'manager_review' | 'signed_off' | 'excluded';
     createdAt: string;
     createdBy: string;
@@ -3941,6 +3842,7 @@ export interface ReviewParticipantListQuery
     cycleId?: string;
     employmentId?: string;
     managerEmploymentId?: string;
+    signoffInstanceId?: string;
     status?: 'not_started' | 'goals_set' | 'self_review' | 'manager_review' | 'signed_off' | 'excluded';
 }
 
@@ -4433,19 +4335,6 @@ export interface StatutoryTableRow
     rowVersion: number;
 }
 
-export interface StatutoryTableRowWrite
-{
-    tableId: string;
-    seq: number;
-    lowerBound?: number | null;
-    upperBound?: number | null;
-    fixedAmount?: number | null;
-    currencyCode?: string | null;
-    rate?: number | null;
-    key?: string | null;
-    attributes: unknown;
-}
-
 export interface StatutoryTableRowListQuery
 {
     after?: string;
@@ -4459,8 +4348,6 @@ export const statutoryTableRows =
 {
     list: (query: StatutoryTableRowListQuery = {}) => request<PagedResult<StatutoryTableRow>>('GET', '/api/hrm/statutory-table-rows', { query }),
     get: (id: string) => request<StatutoryTableRow>('GET', `/api/hrm/statutory-table-rows/${id}`),
-    create: (body: StatutoryTableRowWrite) => request<StatutoryTableRow>('POST', '/api/hrm/statutory-table-rows', { body }),
-    update: (id: string, body: StatutoryTableRowWrite & { rowVersion: number }) => request<StatutoryTableRow>('PUT', `/api/hrm/statutory-table-rows/${id}`, { body }),
 };
 
 /** hrm.statutory_tables: Pack-supplied, tenant-overridable rate and slab tables (income tax slabs, EOBI, PESSI/SESSI, WWF, minimum wage). Field rules (S1.06) may leave a field out or mask it as text. */
@@ -4483,18 +4370,6 @@ export interface StatutoryTable
     rowVersion: number;
 }
 
-export interface StatutoryTableWrite
-{
-    code: string;
-    companyId?: string | null;
-    source: 'pack' | 'tenant';
-    kind: 'slab' | 'rate' | 'ceiling' | 'lookup';
-    descriptionI18n: Record<string, string>;
-    packVersion?: string | null;
-    validFrom: string;
-    validTo?: string | null;
-}
-
 export interface StatutoryTableListQuery
 {
     after?: string;
@@ -4509,8 +4384,6 @@ export const statutoryTables =
 {
     list: (query: StatutoryTableListQuery = {}) => request<PagedResult<StatutoryTable>>('GET', '/api/hrm/statutory-tables', { query }),
     get: (id: string) => request<StatutoryTable>('GET', `/api/hrm/statutory-tables/${id}`),
-    create: (body: StatutoryTableWrite) => request<StatutoryTable>('POST', '/api/hrm/statutory-tables', { body }),
-    update: (id: string, body: StatutoryTableWrite & { rowVersion: number }) => request<StatutoryTable>('PUT', `/api/hrm/statutory-tables/${id}`, { body }),
 };
 
 /** hrm.strength_exceptions: Approved exception to the position budget or sanctioned count for one placement (BR-04). Field rules (S1.06) may leave a field out or mask it as text. */
@@ -4565,6 +4438,10 @@ export interface TaxDeclarationLine
     declaredAmount?: number | string;
     verifiedAmount?: number | string | null;
     fileIds: string[];
+    status: 'pending' | 'verified' | 'rejected';
+    decisionReason: string | null;
+    decidedBy: string | null;
+    decidedAt: string | null;
     createdAt: string;
     createdBy: string;
     updatedAt: string;
@@ -4572,28 +4449,19 @@ export interface TaxDeclarationLine
     rowVersion: number;
 }
 
-export interface TaxDeclarationLineWrite
-{
-    declarationId: string;
-    kind: string;
-    declaredAmount: number;
-    verifiedAmount?: number | null;
-    fileIds?: string[];
-}
-
 export interface TaxDeclarationLineListQuery
 {
     after?: string;
     limit?: number;
     declarationId?: string;
+    status?: 'pending' | 'verified' | 'rejected';
+    decidedBy?: string;
 }
 
 export const taxDeclarationLines =
 {
     list: (query: TaxDeclarationLineListQuery = {}) => request<PagedResult<TaxDeclarationLine>>('GET', '/api/hrm/tax-declaration-lines', { query }),
     get: (id: string) => request<TaxDeclarationLine>('GET', `/api/hrm/tax-declaration-lines/${id}`),
-    create: (body: TaxDeclarationLineWrite) => request<TaxDeclarationLine>('POST', '/api/hrm/tax-declaration-lines', { body }),
-    update: (id: string, body: TaxDeclarationLineWrite & { rowVersion: number }) => request<TaxDeclarationLine>('PUT', `/api/hrm/tax-declaration-lines/${id}`, { body }),
 };
 
 /** hrm.tax_declarations: TaxDeclaration. Field rules (S1.06) may leave a field out or mask it as text. */
@@ -4603,6 +4471,10 @@ export interface TaxDeclaration
     companyId: string;
     employmentId: string;
     taxYear: number;
+    submittedAt: string | null;
+    decidedAt: string | null;
+    rejectReason: string | null;
+    workflowInstanceId: string | null;
     status: 'draft' | 'submitted' | 'verified' | 'rejected';
     createdAt: string;
     createdBy: string;
@@ -4611,20 +4483,13 @@ export interface TaxDeclaration
     rowVersion: number;
 }
 
-export interface TaxDeclarationWrite
-{
-    companyId: string;
-    employmentId: string;
-    taxYear: number;
-    status: 'draft' | 'submitted' | 'verified' | 'rejected';
-}
-
 export interface TaxDeclarationListQuery
 {
     after?: string;
     limit?: number;
     companyId?: string;
     employmentId?: string;
+    workflowInstanceId?: string;
     status?: 'draft' | 'submitted' | 'verified' | 'rejected';
     /** taxYear; a leading minus sorts descending. */
     sort?: 'taxYear' | '-taxYear';
@@ -4634,8 +4499,6 @@ export const taxDeclarations =
 {
     list: (query: TaxDeclarationListQuery = {}) => request<PagedResult<TaxDeclaration>>('GET', '/api/hrm/tax-declarations', { query }),
     get: (id: string) => request<TaxDeclaration>('GET', `/api/hrm/tax-declarations/${id}`),
-    create: (body: TaxDeclarationWrite) => request<TaxDeclaration>('POST', '/api/hrm/tax-declarations', { body }),
-    update: (id: string, body: TaxDeclarationWrite & { rowVersion: number }) => request<TaxDeclaration>('PUT', `/api/hrm/tax-declarations/${id}`, { body }),
 };
 
 /** hrm.training_bonds: TrainingBond. Field rules (S1.06) may leave a field out or mask it as text. */
