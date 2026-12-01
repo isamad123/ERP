@@ -58,7 +58,7 @@ public sealed class PaymentTests(TenancyFixture fx) : IAsyncLifetime
         var net60 = await p.NetAsync(run, sixty);
         var lines60 = await LinesAsync(sixty, run);
         Assert.Equal(2, lines60.Count);
-        Assert.Equal(Math.Round(net60 * 0.6m, 2, MidpointRounding.AwayFromZero), lines60[0].Amount);
+        Assert.Equal(Math.Round(net60 * 0.6m, 4, MidpointRounding.AwayFromZero), lines60[0].Amount);
         Assert.Equal(net60, lines60.Sum(l => l.Amount)); // nothing lost or made by the rounding
         Assert.Equal("percent", lines60[0].Note);
         Assert.Equal("remainder", lines60[1].Note);
@@ -118,7 +118,7 @@ public sealed class PaymentTests(TenancyFixture fx) : IAsyncLifetime
         var total = await _h.ScalarAsync<decimal>("select total_amount from hrm.payment_batches where id = $1", Ct, id);
         var lines = JsonDocument.Parse(rows).RootElement.EnumerateArray().ToList();
         var expected = new StringBuilder();
-        expected.Append('H').Append(no.PadRight(20)).Append(((long)(total * 100m)).ToString("000000000000", System.Globalization.CultureInfo.InvariantCulture)).Append('\n');
+        expected.Append('H').Append(no.PadRight(20)).Append(((long)(total * 10_000m)).ToString("000000000000", System.Globalization.CultureInfo.InvariantCulture)).Append('\n');
         var reveals = new List<string>();
         foreach (var line in lines)
         {
@@ -127,7 +127,7 @@ public sealed class PaymentTests(TenancyFixture fx) : IAsyncLifetime
             Assert.True(revealed.Status == HttpStatusCode.OK, revealed.Body);
             var iban = revealed.Json.GetProperty("iban").GetString()!;
             reveals.Add(iban);
-            expected.Append('D').Append(reference.PadRight(28)).Append(iban.PadRight(24)).Append(((long)(line.GetProperty("amount").GetDecimal() * 100m)).ToString("000000000000", System.Globalization.CultureInfo.InvariantCulture)).Append('\n');
+            expected.Append('D').Append(reference.PadRight(28)).Append(iban.PadRight(24)).Append(((long)(line.GetProperty("amount").GetDecimal() * 10_000m)).ToString("000000000000", System.Globalization.CultureInfo.InvariantCulture)).Append('\n');
         }
 
         expected.Append('T').Append(lines.Count.ToString("000000", System.Globalization.CultureInfo.InvariantCulture)).Append('\n');

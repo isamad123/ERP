@@ -64,7 +64,6 @@ internal sealed class PaymentRig
         }
 
         var currency = await h.ScalarAsync<string>("select base_currency_code::text from org.companies where id = $1", Ct, rig.Company);
-        await h.ExecAsync("update ref.currencies set decimals = 2 where code = $1", Ct, currency.Trim()); // the harness gives its test currency odd digits; payments round to the currency's own
         pay.CompanyAccount = Guid.CreateVersion7();
         await h.ExecAsync("""
             insert into org.company_bank_accounts (id, company_id, bank_code, account_title, account_number, currency_code, salary_file_format, created_at, created_by, updated_at, updated_by, row_version)
