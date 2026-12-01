@@ -433,7 +433,7 @@ public sealed class PlatformOperations(PlatformConsoleOptions console, ControlPl
             var smoke = await SmokeAsync(request.Code, tenantId, invited, stopping).ConfigureAwait(false);
             await using var c = await PlatformDb.OpenAsync(apiOptions, stopping).ConfigureAwait(false);
             await PlatformAudit.WriteAsync(c, null, clock, actor.Id, "platform.provision.done", tenantId, new { code = request.Code, smoke = smoke.Passed, invitation = invited }, PlatformAudit.Success, info.IpAddress, info.CorrelationId, CancellationToken.None).ConfigureAwait(false);
-            run.Succeed(clock.UtcNow, JsonSerializer.SerializeToElement(smoke));
+            run.Succeed(clock.UtcNow, JsonSerializer.SerializeToElement(smoke, JsonSerializerOptions.Web));
         }
         catch (Exception ex) when (ex is not OperationCanceledException || stopping.IsCancellationRequested)
         {

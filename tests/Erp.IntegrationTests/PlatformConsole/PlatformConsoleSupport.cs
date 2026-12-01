@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using Erp.BuildingBlocks.Domain.Time;
 using Erp.IntegrationTests.Identity;
+using Erp.IntegrationTests.Infrastructure;
 using Erp.IntegrationTests.Notifications;
 using Erp.IntegrationTests.Tenancy;
 using Erp.Kernel.Domain.Identity;
@@ -60,10 +61,56 @@ public sealed class PlatformHarness(TenancyFixture fx, WebApplication app, TestC
         return new PlatformHarness(fx, app, clock, mail);
     }
 
+    /// <summary>
+    /// A host that can also create customers, apply entitlements and back them up (S1.17b): the migration scripts, a backup folder and key, a web root
+    /// (the customers' sign-in page) and a probe that asks this very host the way the smoke test asks a customer's address in production.
+    /// </summary>
+    public static async Task<PlatformHarness> StartOperationsAsync(TenancyFixture fx, CancellationToken ct, bool backups = true)
+    {
+        var clock = new TestClock();
+        var mail = new TestMailServer();
+        var root = Directory.CreateTempSubdirectory("erp-s117b-web-").FullName;
+        await File.WriteAllTextAsync(Path.Combine(root, "index.html"), "<!doctype html><title>sign in</title>", ct);
+        var settings = new Dictionary<string, string?> { ["Migrations:Root"] = MigratedDatabases.Root, ["Web:Root"] = root };
+        if (backups)
+        {
+            settings["Backup:Folder"] = Path.Combine(root, "backups");
+            settings["ERP_BACKUP_KEY"] = Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
+        }
+
+        WebApplication? self = null;
+        var app = await fx.StartAppAsync(null, ct, services =>
+        {
+            services.RemoveAll<IClock>();
+            services.AddSingleton<IClock>(clock);
+            TestMailServer.Use(services, mail.Port);
+            services.RemoveAll<Erp.Kernel.Infrastructure.ControlPlane.PlatformConsole.IPlatformHttpProbe>();
+            services.AddSingleton<Erp.Kernel.Infrastructure.ControlPlane.PlatformConsole.IPlatformHttpProbe>(new AppProbe(() => self!));
+        }, settings: settings);
+        self = app;
+        return new PlatformHarness(fx, app, clock, mail) { WebRoot = root };
+    }
+
+    public string? WebRoot { get; private init; }
+
+    private sealed class AppProbe(Func<WebApplication> app) : Erp.Kernel.Infrastructure.ControlPlane.PlatformConsole.IPlatformHttpProbe
+    {
+        public async Task<int?> StatusAsync(string host, string path, CancellationToken cancellationToken)
+        {
+            using var client = TenancyFixture.Client(app(), host);
+            using var response = await client.GetAsync(new Uri(path, UriKind.Relative), cancellationToken);
+            return (int)response.StatusCode;
+        }
+    }
+
     public async ValueTask DisposeAsync()
     {
         await app.DisposeAsync();
         await mail.DisposeAsync();
+        if (WebRoot is not null)
+        {
+            Directory.Delete(WebRoot, recursive: true);
+        }
     }
 
     /// <summary>The activation token in the newest e-mail to <paramref name="email"/>: the only way a platform person ever receives it (S1.17b).</summary>
@@ -94,6 +141,13 @@ public sealed class PlatformHarness(TenancyFixture fx, WebApplication app, TestC
     {
         using var client = TenancyFixture.Client(app, host, token);
         using var response = await client.GetAsync(new Uri(path, UriKind.Relative), ct);
+        return new Answer(response.StatusCode, await response.Content.ReadAsStringAsync(ct));
+    }
+
+    public async Task<Answer> PostAsyncDelete(string path, string? token = null, CancellationToken ct = default)
+    {
+        using var client = TenancyFixture.Client(app, TenancyFixture.ConsoleHost, token);
+        using var response = await client.DeleteAsync(new Uri(path, UriKind.Relative), ct);
         return new Answer(response.StatusCode, await response.Content.ReadAsStringAsync(ct));
     }
 

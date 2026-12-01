@@ -1,0 +1,150 @@
+using System.Net;
+using System.Text.Json;
+using Erp.IntegrationTests.Tenancy;
+using Erp.Kernel.Domain.ControlPlane;
+
+namespace Erp.IntegrationTests.PlatformConsole;
+
+/// <summary>
+/// The customer list of the vendor console (slice S1.17b Build item 6; FR-ADM-PLT-01; ruling Q10): columns, filters, sorting and paging, saved views,
+/// the CSV export recorded in the platform audit, and the detail page. The console reads the control plane only.
+/// </summary>
+[Collection(TenancyGroup.Name)]
+public sealed class PlatformCustomerTests(TenancyFixture fx) : IAsyncLifetime
+{
+    private PlatformHarness h = null!;
+
+    public async ValueTask InitializeAsync() => h = await PlatformHarness.StartAsync(fx, TestContext.Current.CancellationToken);
+
+    public async ValueTask DisposeAsync() => await h.DisposeAsync();
+
+    [Fact]
+    public async Task FR_ADM_PLT_01_the_list_shows_every_customer_with_its_columns_and_filters_sorts_and_pages()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var person = await h.PersonAsync(PlatformRoles.ReadOnly, ct);
+        var all = await h.GetConsoleAsync("/api/platform/customers?limit=200", person.AccessToken, ct);
+        Assert.Equal(HttpStatusCode.OK, all.Status);
+        var rows = all.Json.GetProperty("rows").EnumerateArray().ToList();
+        Assert.True(all.Json.GetProperty("total").GetInt32() >= 2);
+        var a = rows.Single(r => r.GetProperty("code").GetString() == fx.CodeA);
+        Assert.Equal("active", a.GetProperty("status").GetString());
+        Assert.Equal("pk-1", a.GetProperty("region").GetString());
+        Assert.Equal(fx.ClusterName, a.GetProperty("cluster").GetString());
+        Assert.Equal("business", a.GetProperty("edition").GetString());
+        Assert.Contains("hrm", a.GetProperty("modules").EnumerateArray().Select(m => m.GetString()));
+        Assert.Equal("active", a.GetProperty("licenceState").GetString());
+        Assert.False(string.IsNullOrEmpty(a.GetProperty("version").GetString()));
+        Assert.Contains(a.GetProperty("health").GetString(), CustomerHealth.All);
+
+        // Search on code or name, equality filters, sort and paging.
+        var found = (await h.GetConsoleAsync($"/api/platform/customers?q={fx.CodeA.ToUpperInvariant()}", person.AccessToken, ct)).Json.GetProperty("rows");
+        Assert.Equal(fx.CodeA, Assert.Single(found.EnumerateArray()).GetProperty("code").GetString());
+        Assert.Equal(0, (await h.GetConsoleAsync("/api/platform/customers?status=suspended&q=" + fx.CodeA, person.AccessToken, ct)).Json.GetProperty("total").GetInt32());
+        Assert.True((await h.GetConsoleAsync($"/api/platform/customers?module=hrm&cluster={fx.ClusterName}&edition=business&q={fx.CodeB}", person.AccessToken, ct)).Json.GetProperty("total").GetInt32() == 1);
+        var byCode = (await h.GetConsoleAsync("/api/platform/customers?sort=code&limit=200", person.AccessToken, ct)).Json.GetProperty("rows").EnumerateArray().Select(r => r.GetProperty("code").GetString()).ToList();
+        var descending = (await h.GetConsoleAsync("/api/platform/customers?sort=code&desc=true&limit=200", person.AccessToken, ct)).Json.GetProperty("rows").EnumerateArray().Select(r => r.GetProperty("code").GetString()).ToList();
+        Assert.Equal(byCode.Order(StringComparer.Ordinal), byCode);
+        Assert.Equal(byCode.AsEnumerable().Reverse(), descending);
+        var page = (await h.GetConsoleAsync("/api/platform/customers?limit=1&offset=1&sort=code", person.AccessToken, ct)).Json;
+        Assert.Equal(byCode[1], Assert.Single(page.GetProperty("rows").EnumerateArray()).GetProperty("code").GetString());
+        Assert.Equal(byCode.Count, page.GetProperty("total").GetInt32());
+
+        // Unauthenticated and customer tokens never reach it.
+        Assert.Equal(HttpStatusCode.Unauthorized, (await h.GetConsoleAsync("/api/platform/customers", null, ct)).Status);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await h.GetConsoleAsync("/api/platform/customers", fx.Token(fx.CodeA), ct)).Status);
+    }
+
+    [Fact]
+    public async Task FR_ADM_PLT_01_the_licence_state_follows_the_end_date_and_health_follows_the_backup()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var person = await h.PersonAsync(PlatformRoles.Support, ct);
+        var today = DateOnly.FromDateTime(h.Clock.UtcNow.UtcDateTime);
+        await using var cp = await h.OpenControlPlaneAsync(ct);
+
+        // Test shortcuts on the control plane: an end date ten days away is "warning" (30 warning days), long past is "locked"; a fresh backup is "healthy".
+        try
+        {
+            await TenancyFixture.ExecAsync(cp, "update cp.entitlements e set expires_at = $2 from cp.tenants t where t.id = e.tenant_id and t.code = $1 and e.status not in ('superseded', 'scheduled')", ct, fx.CodeB, today.AddDays(10));
+            Assert.Equal("warning", (await Row(person, fx.CodeB, ct)).GetProperty("licenceState").GetString());
+            Assert.Equal("attention", (await Row(person, fx.CodeB, ct)).GetProperty("health").GetString());
+            await TenancyFixture.ExecAsync(cp, "update cp.entitlements e set expires_at = $2 from cp.tenants t where t.id = e.tenant_id and t.code = $1 and e.status not in ('superseded', 'scheduled')", ct, fx.CodeB, today.AddDays(-400));
+            var locked = await Row(person, fx.CodeB, ct);
+            Assert.Equal("locked", locked.GetProperty("licenceState").GetString());
+            Assert.Equal("critical", locked.GetProperty("health").GetString());
+            Assert.Equal("locked", (await h.GetConsoleAsync($"/api/platform/customers?licence=locked&q={fx.CodeB}", person.AccessToken, ct)).Json.GetProperty("rows")[0].GetProperty("licenceState").GetString());
+            await TenancyFixture.ExecAsync(cp, "update cp.entitlements e set expires_at = null from cp.tenants t where t.id = e.tenant_id and t.code = $1 and e.status not in ('superseded', 'scheduled')", ct, fx.CodeB);
+            await TenancyFixture.ExecAsync(cp, "update cp.tenant_databases d set last_backup_at = $2 from cp.tenants t where t.id = d.tenant_id and t.code = $1", ct, fx.CodeB, h.Clock.UtcNow);
+            Assert.Equal("healthy", (await Row(person, fx.CodeB, ct)).GetProperty("health").GetString());
+            h.Clock.Advance(TimeSpan.FromDays(4));
+            await h.SignInAsync(person, ct); // the console session ended meanwhile (8 hours)
+            Assert.Equal("attention", (await Row(person, fx.CodeB, ct)).GetProperty("health").GetString()); // the backup is older than three days
+        }
+        finally
+        {
+            await TenancyFixture.ExecAsync(cp, "update cp.entitlements e set expires_at = null from cp.tenants t where t.id = e.tenant_id and t.code = $1 and e.status not in ('superseded', 'scheduled')", ct, fx.CodeB);
+            await TenancyFixture.ExecAsync(cp, "update cp.tenant_databases d set last_backup_at = null from cp.tenants t where t.id = d.tenant_id and t.code = $1", ct, fx.CodeB);
+        }
+    }
+
+    private async Task<JsonElement> Row(PlatformPerson person, string code, CancellationToken ct) =>
+        (await h.GetConsoleAsync($"/api/platform/customers?q={code}", person.AccessToken, ct)).Json.GetProperty("rows")[0];
+
+    [Fact]
+    public async Task FR_ADM_PLT_01_saved_views_belong_to_the_person_and_the_export_is_csv_with_formulas_made_safe_and_in_the_audit()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var person = await h.PersonAsync(PlatformRoles.ReadOnly, ct);
+        var other = await h.PersonAsync(PlatformRoles.ReadOnly, ct);
+        var saved = await h.PostConsoleAsync("/api/platform/customer-views", new { name = "Business on the cluster", filters = new { edition = "business", cluster = fx.ClusterName } }, person.AccessToken, ct);
+        Assert.Equal(HttpStatusCode.OK, saved.Status);
+        var again = await h.PostConsoleAsync("/api/platform/customer-views", new { name = "Business on the cluster", filters = new { edition = "business" } }, person.AccessToken, ct);
+        Assert.Equal(saved.Json.GetProperty("id").GetGuid(), again.Json.GetProperty("id").GetGuid()); // same name replaces
+        var mine = (await h.GetConsoleAsync("/api/platform/customer-views", person.AccessToken, ct)).Json.EnumerateArray().ToList();
+        Assert.Equal("business", Assert.Single(mine).GetProperty("filters").GetProperty("edition").GetString());
+        Assert.Empty((await h.GetConsoleAsync("/api/platform/customer-views", other.AccessToken, ct)).Json.EnumerateArray());
+        Assert.Equal(HttpStatusCode.BadRequest, (await h.PostConsoleAsync("/api/platform/customer-views", new { name = "", filters = new { } }, person.AccessToken, ct)).Status);
+        Assert.Equal(HttpStatusCode.NotFound, (await h.PostAsyncDelete($"/api/platform/customer-views/{saved.Json.GetProperty("id").GetGuid()}", other.AccessToken, ct)).Status);
+        Assert.Equal(HttpStatusCode.NoContent, (await h.PostAsyncDelete($"/api/platform/customer-views/{saved.Json.GetProperty("id").GetGuid()}", person.AccessToken, ct)).Status);
+
+        // The export: the shown columns, the filter applied, a watermark, formulas neutralised; recorded in the audit.
+        await using (var cp = await h.OpenControlPlaneAsync(ct))
+        {
+            await TenancyFixture.ExecAsync(cp, "update cp.tenants set name = '=HYPERLINK(\"x\")' where code = $1", ct, fx.CodeB);
+        }
+
+        try
+        {
+            var csv = await h.GetConsoleAsync($"/api/platform/customers/export?q={fx.CodeB}", person.AccessToken, ct);
+            Assert.Equal(HttpStatusCode.OK, csv.Status);
+            var lines = csv.Body.TrimStart('﻿').Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
+            Assert.Contains(person.Email, lines[0], StringComparison.Ordinal);
+            Assert.Equal("code,name,status,region,cluster,edition,modules,users,storage_bytes,licence_state,version,last_activity,health", lines[1]);
+            Assert.Equal(3, lines.Length);
+            Assert.StartsWith(fx.CodeB + ",\"'=HYPERLINK(\"\"x\"\")\",active,", lines[2], StringComparison.Ordinal);
+            Assert.Contains(await h.AuditOfAsync(person.Id, ct), a => a is ("platform.customers.export", "success", _, _));
+        }
+        finally
+        {
+            await using var cp = await h.OpenControlPlaneAsync(ct);
+            await TenancyFixture.ExecAsync(cp, "update cp.tenants set name = $2 where code = $1", ct, fx.CodeB, "Customer " + fx.CodeB.ToUpperInvariant());
+        }
+    }
+
+    [Fact]
+    public async Task FR_ADM_PLT_01_the_detail_page_shows_domains_entitlement_and_usage_and_never_business_data()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var person = await h.PersonAsync(PlatformRoles.Support, ct);
+        var detail = await h.GetConsoleAsync($"/api/platform/customers/{fx.CodeA}", person.AccessToken, ct);
+        Assert.Equal(HttpStatusCode.OK, detail.Status);
+        Assert.Equal([TenancyFixture.HostOf(fx.CodeA)], detail.Json.GetProperty("domains").EnumerateArray().Select(d => d.GetString()));
+        Assert.Equal("business", detail.Json.GetProperty("entitlement").GetProperty("edition").GetString());
+        Assert.Equal("sme", detail.Json.GetProperty("sizeProfile").GetString());
+        Assert.Equal(HttpStatusCode.NotFound, (await h.GetConsoleAsync("/api/platform/customers/nobody", person.AccessToken, ct)).Status);
+        var history = (await h.GetConsoleAsync($"/api/platform/customers/{fx.CodeA}/entitlements", person.AccessToken, ct)).Json.EnumerateArray().ToList();
+        Assert.Equal(1, history[0].GetProperty("version").GetInt32());
+        Assert.Contains(await h.AuditOfAsync(person.Id, ct), a => a is ("platform.customers.view", "success", _, _));
+    }
+}
