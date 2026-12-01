@@ -1,3 +1,4 @@
+using Erp.Hrm.Contracts.SelfService;
 using Erp.BuildingBlocks.Contracts.Api;
 using Erp.Hrm.Api.People;
 using Erp.Hrm.Application.SelfService;

@@ -1,3 +1,4 @@
+using Erp.Hrm.Contracts.SelfService;
 using System.Text.Json;
 using Erp.Hrm.Application.Generated;
 using Erp.Hrm.Application.People;

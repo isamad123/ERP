@@ -14,20 +14,6 @@ public static class SelfServiceNames
     public const string NumberType = "hrm.service_request_no";
 }
 
-/// <summary>Permissions of the portal's hand-written actions (the generated writes of both request tables are closed).</summary>
-public static class SelfServicePermissions
-{
-    public const string ChangeCreate = "hrm.change_requests.create";
-    public const string ChangeCancel = "hrm.change_requests.cancel";
-    public const string ServiceCreate = "hrm.service_requests.create";
-    public const string ServiceCancel = "hrm.service_requests.cancel";
-
-    /// <summary>HR works the queue of requests that are not letters: takes one up, fulfils or rejects it.</summary>
-    public const string ServiceHandle = "hrm.service_requests.handle";
-
-    public static IReadOnlyList<string> HandWritten { get; } = [ChangeCreate, ChangeCancel, ServiceCreate, ServiceCancel, ServiceHandle];
-}
-
 /// <summary>Error keys of the portal.</summary>
 public static class SelfServiceErrors
 {

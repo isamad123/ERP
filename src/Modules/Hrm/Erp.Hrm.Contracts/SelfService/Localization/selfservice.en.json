@@ -1,0 +1,18 @@
+{
+  "errors.hrm.me.no_employment": "No current employment is linked to your sign-in.",
+  "errors.hrm.ssp.kind_not_allowed": "You cannot change this yourself. Ask HR.",
+  "errors.hrm.ssp.kind_unknown": "This kind of change is not known.",
+  "errors.hrm.ssp.proposed_invalid": "The new values are not valid.",
+  "errors.hrm.ssp.not_pending": "This request is no longer waiting, so it cannot be changed or cancelled.",
+  "errors.hrm.ssp.not_returned": "This request was not returned for correction.",
+  "errors.hrm.ssp.row_gone": "The record you want to change no longer exists. Look at your profile and ask again.",
+  "errors.hrm.ssp.service_kind_unknown": "This kind of request is not known.",
+  "errors.hrm.ssp.service_status_invalid": "A request cannot move to that status from where it is.",
+  "errors.hrm.ssp.reason_required": "Write the reason for rejecting the request.",
+  "errors.hrm.ssp.own_request": "You cannot handle your own request. Another HR user must.",
+  "errors.hrm.ssp.too_long": "This text is too long.",
+  "permissions.hrm.change_requests.create": "Ask to change your own details",
+  "permissions.hrm.service_requests.create": "Make a service request",
+  "permissions.hrm.service_requests.cancel": "Cancel your own service request",
+  "permissions.hrm.service_requests.handle": "Work the queue of service requests"
+}
