@@ -4,7 +4,7 @@ Payslips are made from the company's payslip template by the worker host's job `
 is made on request by QPDF, a server tool installed like Chromium and `pg_dump`. This page is for the person who installs and operates the servers; the payroll team's steps are in the product's screens.
 
 ## 1. Install QPDF (every API server)
-- Debian or Ubuntu: `sudo apt-get install -y qpdf` (QPDF 11 or later, licence Apache-2.0).
+- Debian or Ubuntu: `sudo apt-get install -y qpdf` (QPDF 11.7 or later, which has the named password options; licence Apache-2.0; QPDF 12 works).
 - Container images: install the same package in the image of the API host. The worker host does not need it (the stored PDF is not protected; only the copy made on request is).
 - Check: `qpdf --version`.
 
