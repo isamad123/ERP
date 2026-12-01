@@ -108,6 +108,8 @@ const ComplianceScreen = lazy(() => import('./payroll/compliance'));
 // S1.36b: income tax (declarations to verify with one declaration, statutory table versions, the preview of new versions) and the employee's own declarations, loaded with their routes.
 const TaxScreen = lazy(() => import('./payroll/tax'));
 const MyTaxScreen = lazy(() => import('./payroll/my-tax'));
+// S1.37b: contributions of a run per scheme and province, and who may be missing a registration, loaded with its route.
+const ContributionsScreen = lazy(() => import('./payroll/contributions'));
 const LoansScreen = lazy(() => import('./payroll/loans'));
 const LoanTypesScreen = lazy(() => import('./payroll/loan-types'));
 const LoanReportsScreen = lazy(() => import('./payroll/loan-reports'));
@@ -231,6 +233,7 @@ export const hrmScreens: ScreenDeclaration[] = [
   { id: 'forms', path: '/people/forms/*', labelKey: 'nav.forms', icon: ClipboardEdit, group: 'people', feature: 'hrm.performance', permission: 'hrm.form_responses.respond', component: FormsScreen },
   // S1.41 (FR-HRM-LON-01 to -03, -05, -07): the more specific routes win over the placeholder below.
   { id: 'compliance', path: '/payroll/compliance/*', labelKey: 'nav.compliance', icon: CalendarClock, group: 'payroll', feature: 'hrm.payroll', permission: 'hrm.compliance_tasks.read', component: ComplianceScreen },
+  { id: 'contributions', path: '/payroll/contributions', labelKey: 'nav.contributions', icon: Sigma, group: 'payroll', feature: 'hrm.payroll', permission: 'hrm.pay.results.read', component: ContributionsScreen }, // S1.37b
   { id: 'loans', path: '/payroll/loans/*', labelKey: 'nav.loans', icon: HandCoins, group: 'payroll', feature: 'hrm.payroll', permission: 'hrm.loans.read', component: LoansScreen, tables: ['hrm.loans'] },
   { id: 'loan-types', path: '/payroll/loan-types/*', labelKey: 'nav.loanTypes', icon: ListChecks, group: 'payroll', feature: 'hrm.payroll', permission: 'hrm.loan_types.update', component: LoanTypesScreen, tables: ['hrm.loan_types'] },
   { id: 'loan-reports', path: '/payroll/loan-reports', labelKey: 'nav.loanReports', icon: BarChart3, group: 'payroll', feature: 'hrm.payroll', permission: 'hrm.loan_reports.read', component: LoanReportsScreen },
