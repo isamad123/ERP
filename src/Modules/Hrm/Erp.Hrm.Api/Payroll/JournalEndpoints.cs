@@ -29,7 +29,7 @@ public static class JournalEndpoints
         Tag(app.MapPost("/api/hrm/journals/preview", async (JournalEventsRequest body, IPayJournalService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.PreviewAsync(body.CompanyId, body.EventIds ?? [], ct).ConfigureAwait(false))), "catalog", Resource, JournalPermissions.Read);
         Tag(app.MapPost("/api/hrm/journals/exports", async (JournalExportRequest body, IPayJournalService s, CancellationToken ct) =>
-            PersonEndpoints.Answer(await s.ExportAsync(body.CompanyId, body.EventIds ?? [], body.Format, ct).ConfigureAwait(false))), "catalog", Resource, JournalPermissions.Export);
+            PersonEndpoints.Answer(await s.ExportAsync(body.CompanyId, body.EventIds ?? [], body.Format, ct).ConfigureAwait(false))), "record_action", Resource, JournalPermissions.Export);
         Tag(app.MapGet("/api/hrm/journals/exports", async ([FromQuery] Guid companyId, [FromQuery] int? limit, IPayJournalService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.HistoryAsync(companyId, limit ?? 100, ct).ConfigureAwait(false))), "catalog", Resource, JournalPermissions.Read);
         Tag(app.MapGet("/api/hrm/journals/exports/{id:guid}/file", async (Guid id, [FromQuery] Guid companyId, IPayJournalService s, CancellationToken ct) =>

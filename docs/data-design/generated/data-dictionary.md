@@ -7133,6 +7133,11 @@ A downloadable journal file built from accounting events. Requirements: KRN-INT-
 | updated_at | timestamp with time zone | no |  |  |
 | updated_by | uuid | no |  |  |
 | row_version | bigint | no | 1 |  |
+| checksum | text | yes |  | S1.45: SHA-256 of the file (lower-case hex) |
+| line_count | integer | yes |  | S1.45: journal lines in the file |
+| total_debit | numeric(19,4) | yes |  | S1.45: total debit of the file, equal to its total credit |
+| currency_code | character(3) | yes |  | S1.45: currency of the journal lines |
+| event_set_key | text | yes |  | S1.45: SHA-256 of the sorted event ids and the format, so the same set in the same format finds its file again |
 
 Constraints:
 
