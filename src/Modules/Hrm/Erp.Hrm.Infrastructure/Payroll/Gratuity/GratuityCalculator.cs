@@ -70,7 +70,7 @@ internal sealed class GratuityCalculator(HrmDbContext db, IPolicyResolver polici
         DateOnly? leaving = employment.SeparationDate is { } sd && (separation is null || sd <= separation.Day) ? sd : separation?.Day;
         var left = leaving is { } l && l <= request.AsOf;
         var end = left ? leaving!.Value : request.AsOf;
-        var kind = left ? separationKind ?? separation?.Kind : null;
+        var kind = separationKind ?? (left ? separation?.Kind : null); // a settlement names the kind of the leaving it settles
 
         GratuityFrozen Failed(string? problem, string? detail, string? code = null, Guid? version = null) =>
             new(request.AsOf, employment.ServiceStartDate, end, kind, code, version, null, null, null, [], 0, [], problem, detail);

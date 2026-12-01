@@ -938,6 +938,8 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             // S1.37a: a run's contribution summary (A's created run: no shares yet, the answer names the run) and who may be missing a registration in A's company.
             "GET /api/hrm/pay/contributions" => ($"/api/hrm/pay/contributions?run={m.PayRun}", null),
             "GET /api/hrm/pay/contributions/missing" => ($"/api/hrm/pay/contributions/missing?companyId={m.Org.Company}", null),
+            // S1.37b: the gratuity A's employee has earned today (no gratuity policy in A's company: "rule missing", never zero).
+            "GET /api/hrm/employments/{id:guid}/gratuity" => ($"/api/hrm/employments/{m.LockedEmployment}/gratuity", null),
             "POST /api/hrm/pay-inputs" => ("/api/hrm/pay-inputs", Json(new { items = new[] { new { employmentId = m.LockedEmployment, payPeriodId = m.PayRunPeriod, componentId = m.OneTime, amount = 250m } } })),
             "POST /api/hrm/pay-inputs/{id:guid}/cancel" => ($"/api/hrm/pay-inputs/{m.PayInput}/cancel", null),
             "POST /api/hrm/expense-claims" => ("/api/hrm/expense-claims", Json(new { employmentId = m.LockedEmployment, reimburseVia = "payment_batch", lines = new[] { ClaimLine(m) } })),

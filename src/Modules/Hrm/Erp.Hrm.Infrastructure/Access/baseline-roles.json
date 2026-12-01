@@ -762,7 +762,6 @@
         "hrm.pay_result_lines.read",
         "hrm.pay.results.read",
         "hrm.pay.trace.read",
-        "hrm.pay.gratuity.read",
         "hrm.pay.run.approve",
         "wf.workflow_tasks.read",
         "wf.workflow_tasks.update",

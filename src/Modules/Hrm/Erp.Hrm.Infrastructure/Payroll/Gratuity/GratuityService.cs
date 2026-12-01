@@ -17,7 +17,8 @@ namespace Erp.Hrm.Infrastructure.Payroll.Gratuity;
 /// The gratuity figure for HR (slice S1.37 Build item 9: "gratuity as of today on the employee's payroll section for HR with permission"; item 10: the same figure with a
 /// named policy version, the impact preview of a new version). <c>GET /api/hrm/employments/{id}/gratuity?asOf=&amp;policyVersionId=</c>: permission
 /// <c>hrm.pay.gratuity.read</c>, the employment under the caller's data scope of <c>hrm.employments</c> read (not found otherwise), a named version also needs
-/// <c>hrm.policies.read</c>; the amount, the wage and the steps (which hold amounts) only with the salary class of the compensation (GHR-06), and that answer is recorded in
+/// <c>hrm.policies.read</c>; the amount, the wage and the steps (which hold amounts) only with the salary class of the compensation (read of
+/// <c>hrm.compensation_assignments</c> with field <c>gross_amount</c> readable, GHR-06), and that answer is recorded in
 /// the access log before it leaves (FR-KRN-AUD-02). The date defaults to the company's today. Reads only.
 /// </summary>
 internal sealed class GratuityService(
