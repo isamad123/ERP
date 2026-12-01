@@ -125,3 +125,9 @@
 .erp-emp-profile .erp-tabs {
   min-inline-size: 0;
 }
+
+.erp-emp-profile .erp-tabs > [role='tabpanel'],
+.erp-emp-profile .erp-stack {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
