@@ -24,7 +24,7 @@ Nothing is stored for a failed copy.
 ## 4. How the password is kept
 - Rule `user_set`: the employee chooses it on "My payslips". It is stored encrypted with the customer's data key (`hrm.payslip_passwords.secret`), never in clear. The answer of the page never carries it.
 - Rule `id_digits_birth_year`: the last digits of the employee's national ID followed by the year of birth, worked out when the copy is made and never stored.
-- QPDF gets the password through a one-use arguments file in a private temporary folder (never on the command line, where a process list would show it); the folder is removed afterwards. The tool's output is
+- QPDF gets the password through its standard input (`@-`, never on the command line, where a process list would show it, and never in a file); the private temporary folder holds only the PDFs and is removed afterwards. The tool's output is
   never logged; a failure is logged with the exit code only. The owner password of the PDF is random and thrown away.
 - No log, audit entry, notification or e-mail carries a password or an amount. The delivery log withholds the text of every `.payslip` event.
 

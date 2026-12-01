@@ -82,21 +82,20 @@ internal sealed partial class QpdfProtector(PdfProtectorOptions options, ILogger
         {
             var input = Path.Combine(folder.FullName, "in.pdf");
             var output = Path.Combine(folder.FullName, "out.pdf");
-            var arguments = Path.Combine(folder.FullName, "args.txt");
             await File.WriteAllBytesAsync(input, pdf, cancellationToken).ConfigureAwait(false);
             var owner = Convert.ToBase64String(RandomNumberGenerator.GetBytes(24));
-            await File.WriteAllLinesAsync(arguments, [input, output, "--encrypt", "--user-password=" + password, "--owner-password=" + owner, "--bits=256", "--print=full", "--modify=none", "--"], cancellationToken).ConfigureAwait(false);
-            if (!OperatingSystem.IsWindows())
-            {
-                File.SetUnixFileMode(arguments, UnixFileMode.UserRead | UnixFileMode.UserWrite);
-            }
-
-            var start = new ProcessStartInfo(program) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true };
-            start.ArgumentList.Add("@" + arguments);
+            var start = new ProcessStartInfo(program) { RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true };
+            start.ArgumentList.Add("@-"); // the arguments (with the password) go in through standard input, never on the command line
             using var process = new Process { StartInfo = start };
             try
             {
                 process.Start();
+                foreach (var line in new[] { input, output, "--encrypt", "--user-password=" + password, "--owner-password=" + owner, "--bits=256", "--print=full", "--modify=none", "--" })
+                {
+                    await process.StandardInput.WriteLineAsync(line.AsMemory(), cancellationToken).ConfigureAwait(false);
+                }
+
+                process.StandardInput.Close();
             }
             catch (Win32Exception)
             {
