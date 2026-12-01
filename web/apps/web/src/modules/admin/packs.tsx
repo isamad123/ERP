@@ -3,6 +3,7 @@
 // newer versions with release notes ("install update"), and the packs of the catalogue that can be installed. The wizard's pack step links here.
 // Every action goes through the pack manager API, which may hold it for a second person (202, cfg.packs.requires_approval).
 import { useState } from 'react';
+import { Link as RouterLink } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useDocumentTitle } from '@erp/engine';
 import { Banner, Button, Dialog, EmptyState, ErrorPanel, PageHeader, Skeleton, StatusChip, TextAreaField, useToast, ScrollRegion } from '@erp/ui';
@@ -86,8 +87,13 @@ function Compatibility({ from, to }: { from: string; to: string | null }) {
   return <>{to ? t('packs.field.compatibleRange', { from, to }) : t('packs.field.compatible', { from })}</>;
 }
 
+// S1.36b (GHR-08): a newer version of a pack that holds statutory tables or policies (a tax rule is a policy) can be tried on a calculated run before it is installed.
+const TAX_PREVIEW = '/payroll/tax?tab=preview';
+const touchesTax = (pack: InstalledPack) => pack.updates.length > 0 && pack.contents.some((c) => c.type === 'statutory_table' || c.type === 'policy');
+
 function InstalledCard({ pack, mayUpgrade, onUpgrade, onTake }: { pack: InstalledPack; mayUpgrade: boolean; onUpgrade: (version: string) => void; onTake: (item: PackItem, name: string) => void }) {
   const { t } = useText();
+  const { can } = useShell();
   const { locale, formatDate } = useDates();
   const [shown, setShown] = useState<'changed' | 'all' | null>(pack.conflicts > 0 ? 'changed' : null);
   const name = textOf(pack.title, locale) || pack.packId;
@@ -122,6 +128,7 @@ function InstalledCard({ pack, mayUpgrade, onUpgrade, onTake }: { pack: Installe
             )}
           </div>
         ))}
+        {touchesTax(pack) && can('hrm.pay.tax.preview') && <p><RouterLink className="erp-link" to={TAX_PREVIEW}>{t('packs.tax.preview')}</RouterLink></p>}
       </section>
       <div className="erp-row erp-wrap">
         <Button variant={shown === 'changed' ? 'primary' : 'secondary'} aria-pressed={shown === 'changed'} onPress={() => setShown(shown === 'changed' ? null : 'changed')}>{t('packs.action.items')}</Button>

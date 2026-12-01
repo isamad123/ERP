@@ -1,6 +1,11 @@
 using System.Data.Common;
+using Erp.BuildingBlocks.Application.Audit;
+using Erp.BuildingBlocks.Application.Security;
 using Erp.BuildingBlocks.Application.Tenancy;
+using Erp.BuildingBlocks.Domain.Time;
 using Erp.Kernel.Contracts.Documents;
+using Erp.Kernel.Infrastructure.Audit;
+using Erp.Kernel.Infrastructure.Identity;
 using Npgsql;
 
 namespace Erp.Kernel.Infrastructure.Documents;
@@ -9,7 +14,7 @@ namespace Erp.Kernel.Infrastructure.Documents;
 /// The current files of a record (contract <see cref="IRecordFiles"/>, slice S1.32b): the head version of each attachment that is clean or still
 /// waiting for its scan, not deleted and not archived. Read on the caller's transaction when one is given, otherwise on a connection of its own.
 /// </summary>
-public sealed class RecordFiles(ITenantConnectionProvider tenant) : IRecordFiles
+public sealed class RecordFiles(ITenantConnectionProvider tenant, IClock clock, ICurrentActor actor, IAuditContext audit) : IRecordFiles
 {
     public async Task<IReadOnlyList<Guid>> CurrentAsync(string ownerType, Guid ownerId, DbTransaction? transaction, CancellationToken cancellationToken)
     {
@@ -66,5 +71,43 @@ public sealed class RecordFiles(ITenantConnectionProvider tenant) : IRecordFiles
         }
 
         return rows.ToDictionary(r => r.Id, r => r.Checksum);
+    }
+
+    public async Task HoldAsync(IReadOnlyCollection<Guid> fileIds, string reason, DbTransaction transaction, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(fileIds);
+        ArgumentException.ThrowIfNullOrWhiteSpace(reason);
+        if (fileIds.Count == 0)
+        {
+            return;
+        }
+
+        var tx = (NpgsqlTransaction)transaction;
+        var c = tx.Connection!;
+        var chain = new HashSet<Guid>();
+        foreach (var id in fileIds.Distinct())
+        {
+            chain.UnionWith(await FileRows.ChainAsync(c, tx, id, cancellationToken).ConfigureAwait(false));
+        }
+
+        var now = clock.UtcNow;
+        var held = await Notifications.NotificationConsumer.ReadAsync(c, tx, "select id from doc.files where id = any($1) and not legal_hold order by id for update",
+            r => r.GetGuid(0), cancellationToken, chain.ToArray()).ConfigureAwait(false);
+        if (held.Count == 0)
+        {
+            return;
+        }
+
+        var text = reason.Trim();
+        await IdentityDb.ExecuteAsync(c, tx, """
+            update doc.files set legal_hold = true, legal_hold_reason = $2, updated_at = $3, updated_by = $4, row_version = row_version + 1 where id = any($1)
+            """, cancellationToken, held.ToArray(), text, now, actor.UserId).ConfigureAwait(false);
+        foreach (var id in held)
+        {
+            var row = (await FileRows.FindAsync(c, tx, id, cancellationToken).ConfigureAwait(false))!;
+            await FileRows.LogAsync(c, tx, row, "update", [("legal_hold", false, true), ("legal_hold_reason", null, text)], actor.UserId, audit.ActorKind, audit.Source, audit.CorrelationId, audit.IpAddress, now, cancellationToken).ConfigureAwait(false);
+            await AuditDb.AppendSecurityEventAsync(c, tx, new SecurityEventRecord(now, DocumentEvents.LegalHoldSet, actor.UserId.ToString(), id.ToString(), Severities.Info,
+                new System.Text.Json.Nodes.JsonObject { ["file_id"] = id.ToString(), ["reason"] = text }, actor.UserId), cancellationToken).ConfigureAwait(false);
+        }
     }
 }

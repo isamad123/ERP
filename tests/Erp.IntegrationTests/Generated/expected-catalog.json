@@ -27377,6 +27377,26 @@
           "generated": false,
           "sensitive": false,
           "enum_values": []
+        },
+        {
+          "name": "separate_taxed_income",
+          "kind": "Money",
+          "type": "numeric(19,4)",
+          "not_null": true,
+          "has_default": true,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "separate_tax",
+          "kind": "Money",
+          "type": "numeric(19,4)",
+          "not_null": true,
+          "has_default": true,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
         }
       ],
       "uniques": [
@@ -38721,11 +38741,56 @@
           "generated": false,
           "sensitive": false,
           "enum_values": []
+        },
+        {
+          "name": "status",
+          "kind": "Enum",
+          "type": "text",
+          "not_null": true,
+          "has_default": true,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": [
+            "pending",
+            "verified",
+            "rejected"
+          ]
+        },
+        {
+          "name": "decision_reason",
+          "kind": "Text",
+          "type": "text",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "decided_by",
+          "kind": "Uuid",
+          "type": "uuid",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "decided_at",
+          "kind": "Timestamp",
+          "type": "timestamp with time zone",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
         }
       ],
       "uniques": [],
       "checks": [
-        "ck_tax_declaration_lines_kind_code"
+        "ck_tax_declaration_lines_kind_code",
+        "ck_tax_declaration_lines_status"
       ],
       "exclusions": [],
       "foreign_keys": [
@@ -38738,12 +38803,25 @@
           "target_columns": [
             "id"
           ]
+        },
+        {
+          "name": "fk_tax_declaration_lines_decided_by",
+          "columns": [
+            "decided_by"
+          ],
+          "target": "iam.users",
+          "target_columns": [
+            "id"
+          ]
         }
       ],
       "indexes": [
-        "ix_tax_declaration_lines_declaration_id"
+        "ix_tax_declaration_lines_declaration_id",
+        "ix_tax_declaration_lines_decided_by"
       ],
-      "triggers": [],
+      "triggers": [
+        "tg_tax_declaration_lines_decided"
+      ],
       "append_only_updatable": [],
       "has_api": true,
       "full_name": "hrm.tax_declaration_lines"
@@ -38869,6 +38947,46 @@
           "generated": false,
           "sensitive": false,
           "enum_values": []
+        },
+        {
+          "name": "submitted_at",
+          "kind": "Timestamp",
+          "type": "timestamp with time zone",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "decided_at",
+          "kind": "Timestamp",
+          "type": "timestamp with time zone",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "reject_reason",
+          "kind": "Text",
+          "type": "text",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "workflow_instance_id",
+          "kind": "Uuid",
+          "type": "uuid",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
         }
       ],
       "uniques": [
@@ -38900,11 +39018,24 @@
             "company_id",
             "id"
           ]
+        },
+        {
+          "name": "fk_tax_declarations_workflow_instance_id",
+          "columns": [
+            "company_id",
+            "workflow_instance_id"
+          ],
+          "target": "wf.workflow_instances",
+          "target_columns": [
+            "company_id",
+            "id"
+          ]
         }
       ],
       "indexes": [
         "ix_tax_declarations_company_id",
-        "ix_tax_declarations_company_id_employment_id"
+        "ix_tax_declarations_company_id_employment_id",
+        "ix_tax_declarations_company_id_workflow_instance_id"
       ],
       "triggers": [],
       "append_only_updatable": [],

@@ -1422,6 +1422,8 @@
   "nav.loanTypes": "Loan types",
   "nav.loanReports": "Loan reports",
   "nav.journals": "Journals",
+  "nav.myTax": "My tax declarations",
+  "nav.tax": "Income tax",
   "nav.grades": "Grades",
   "nav.positions": "Positions",
   "nav.headcount": "Headcount budgets",

@@ -261,7 +261,7 @@ public sealed class TaxUnitTests
         using (var empty = JsonDocument.Parse("{}"))
         {
             var errors = catalog.Check(type, empty.RootElement);
-            Assert.Equal(11, errors.Count);
+            Assert.Equal(12, errors.Count); // S1.36b adds irregularPayments
         }
 
         Assert.DoesNotContain("\"default\"", type.Schema.GetRawText(), StringComparison.Ordinal);
@@ -286,7 +286,7 @@ public sealed class TaxUnitTests
         var (pen, pur) = (Read(Path.Combine(pol, "policies.en.json")), Read(Path.Combine(pol, "policies.ur.json")));
         var type = new PolicyTypeCatalog([new PolicyTypeSource(PolicyServices.TypeManifest)]).Find(TaxRulePolicy.PolicyType)!;
         var titles = System.Text.RegularExpressions.Regex.Matches(type.Schema.GetRawText(), "\"title\":\\s*\"([^\"]+)\"").Select(m => m.Groups[1].Value).ToList();
-        Assert.Equal(25, titles.Count);
+        Assert.Equal(33, titles.Count); // S1.36b adds the irregular-payment titles
         Assert.All(titles, k => Assert.True(pen.ContainsKey(k) && pur.ContainsKey(k), k));
     }
 
@@ -348,5 +348,6 @@ public sealed class TaxUnitTests
             rounding = new { unit, mode = "half_up" },
             refundsInMonth = false,
             refundAtTrueUp = false,
+            irregularPayments = new { kinds = Array.Empty<object>(), arrearsOfEarlierYear = new { treatment = "in_month" } },
         });
 }

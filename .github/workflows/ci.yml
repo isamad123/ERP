@@ -464,7 +464,7 @@ jobs:
           - name: 2
             files: "checklists compliance custom-fields employee-changes employees leave-admin separations setup shell users"
           - name: 3
-            files: "approvals imports leave-screens numbering-routes ops pay-runs platform-console"
+            files: "approvals imports leave-screens numbering-routes ops pay-runs platform-console tax"
           - name: 4
             files: "attendance-screens branches expenses learning manager-portal org-chart organization platform-customers settings"
     name: web-e2e (shard ${{ matrix.shard.name }})

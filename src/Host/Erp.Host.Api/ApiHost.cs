@@ -382,6 +382,7 @@ public static class ApiHost
         api.MapHrmHolidayEndpoints(); // S1.28b
         api.MapHrmPayEndpoints(); // S1.34a pay groups, calendar and readiness
         api.MapHrmJournalEndpoints(); // S1.45 journal export
+        Erp.Hrm.Api.Payroll.TaxEndpoints.MapHrmTaxEndpoints(api); // S1.36b declarations, previous employers, preview, tables
         api.MapHrmLoanEndpoints(); // S1.41 loans and advances
         api.MapHrmPaymentEndpoints(); // S1.40a payment batches, bank files, status and failed payments
         api.MapHrmPayslipEndpoints(); // S1.40b payslips, the protected copy, the slip password and the payroll reports

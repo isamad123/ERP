@@ -61,6 +61,8 @@ public static class PayResultAccess
         new("worked_days", "WorkedDays", null),
         new("paid_days", "PaidDays", null),
         new("corrects_result_id", "CorrectsResultId", null),
+        new("separate_taxed_income", "SeparateTaxedIncome", "salary"),
+        new("separate_tax", "SeparateTax", "salary"),
         new("created_at", "CreatedAt", null),
         new("created_by", "CreatedBy", null),
         new("updated_at", "UpdatedAt", null),

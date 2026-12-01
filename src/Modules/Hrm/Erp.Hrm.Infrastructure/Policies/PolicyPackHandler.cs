@@ -20,7 +20,7 @@ namespace Erp.Hrm.Infrastructure.Policies;
 /// <summary>The HR module's pack object handlers (slice S1.23 Build item 9, D-10): registered by every host that installs packs.</summary>
 public static class HrmPackHandlers
 {
-    public static IReadOnlyList<IPackObjectHandler> Create(PolicyTypeCatalog types) => [new Leave.LeaveTypePackHandler(), new PolicyPackHandler(types), new Compliance.ReturnTemplatePackHandler()]; // S1.32b: leave types before policies; S1.46a return templates
+    public static IReadOnlyList<IPackObjectHandler> Create(PolicyTypeCatalog types) => [new Leave.LeaveTypePackHandler(), new PolicyPackHandler(types), new Compliance.ReturnTemplatePackHandler(), new Payroll.Tax.StatutoryTablePackHandler()]; // S1.32b: leave types before policies; S1.46a return templates; S1.36b statutory table versions (R-405)
 
     /// <summary>The handlers with the HR module's own policy-type manifest (the migrator and provisioning, which have no service container).</summary>
     public static IReadOnlyList<IPackObjectHandler> Default { get; } = Create(new PolicyTypeCatalog([new PolicyTypeSource(PolicyServices.TypeManifest)], [new Erp.Hrm.Application.Leave.LeavePolicyCheck(), new Erp.Hrm.Application.Payroll.TaxRuleCheck(), new Erp.Hrm.Application.Payroll.ContributionSchemeCheck()])); // S1.36a, S1.37a: a pack's tax_rule and contribution_scheme policies are checked like a customer's
