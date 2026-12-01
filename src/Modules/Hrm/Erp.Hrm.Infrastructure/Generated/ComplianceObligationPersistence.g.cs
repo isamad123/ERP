@@ -24,6 +24,12 @@ internal sealed class ComplianceObligationConfiguration : IEntityTypeConfigurati
         builder.Property(e => e.Recurrence).HasColumnName("recurrence").HasColumnType("jsonb").IsRequired();
         builder.Property(e => e.OwnerRoleId).HasColumnName("owner_role_id").HasColumnType("uuid");
         builder.Property(e => e.ReturnTemplateId).HasColumnName("return_template_id").HasColumnType("uuid");
+        builder.Property(e => e.LeadDays).HasColumnName("lead_days").HasColumnType("jsonb");
+        builder.Property(e => e.Source).HasColumnName("source").HasColumnType("text");
+        builder.Property(e => e.TemplateCode).HasColumnName("template_code").HasColumnType("text");
+        builder.Property(e => e.StartsOn).HasColumnName("starts_on").HasColumnType("date");
+        builder.Property(e => e.EndsOn).HasColumnName("ends_on").HasColumnType("date");
+        builder.Property(e => e.Description).HasColumnName("description").HasColumnType("text");
         builder.Property(e => e.IsActive).HasColumnName("is_active").HasColumnType("boolean");
         builder.Property(e => e.CreatedAt).HasColumnName("created_at").HasColumnType("timestamptz");
         builder.Property(e => e.CreatedBy).HasColumnName("created_by").HasColumnType("uuid");

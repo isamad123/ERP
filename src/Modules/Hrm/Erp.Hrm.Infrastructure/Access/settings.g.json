@@ -1744,6 +1744,39 @@
         "en": "Entries look like contact:direct or address:approval. A kind that is not listed cannot be changed by the employee. Kinds: contact (phone, personal e-mail), emergency_contact, address, dependent, marital_status. Names, identifiers and employment data are never changed here. Changing this setting needs a second person.",
         "ur": "اندراجات contact:direct یا address:approval کی طرح ہیں۔ جو قسم درج نہ ہو اسے ملازم نہیں بدل سکتا۔ قسمیں: contact (فون، ذاتی ای میل)، emergency_contact، address، dependent، marital_status۔ نام، شناختی نمبر اور ملازمت کا ڈیٹا یہاں کبھی نہیں بدلتا۔ اس ترتیب کی تبدیلی کے لیے دوسرا شخص درکار ہے۔"
       }
+    },
+    {
+      "key": "hrm.cpl.ahead_days",
+      "module": "hrm",
+      "type": "int",
+      "default": 90,
+      "validation": {
+        "min": 7,
+        "max": 366
+      },
+      "layers": [
+        "tenant",
+        "company"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "hr.payroll",
+      "unit": null,
+      "name": {
+        "en": "Compliance tasks made ahead (days)",
+        "ur": "پیشگی بنائے جانے والے تعمیلی کام (دن)"
+      },
+      "description": {
+        "en": "How many days ahead of today the compliance calendar makes the tasks of each obligation",
+        "ur": "تعمیلی کیلنڈر ہر ذمہ داری کے کام آج سے کتنے دن آگے تک بناتا ہے"
+      },
+      "help": {
+        "en": "A task is made for each period whose due date falls within this many days. A longer time shows more of the calendar; reminders still go only at the lead days of each obligation.",
+        "ur": "ہر اس مدت کا کام بنتا ہے جس کی آخری تاریخ اتنے دنوں کے اندر آتی ہے۔ زیادہ مدت کیلنڈر میں زیادہ دکھاتی ہے؛ یاد دہانیاں پھر بھی ہر ذمہ داری کے اپنے دنوں پر جاتی ہیں۔"
+      }
     }
   ],
   "flags": []

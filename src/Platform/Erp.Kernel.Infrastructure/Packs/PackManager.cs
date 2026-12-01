@@ -144,6 +144,28 @@ public sealed class PackManager(
         return new PackItemsView(packId, row.Version, total, total > views.Count, views);
     }
 
+    private const int MaxImpactItems = 500;
+
+    public async Task<PackActionResult> ImpactAsync(string packId, string? version, string? objectType, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await using var c = await OpenAsync(cancellationToken).ConfigureAwait(false);
+            await using var tx = await c.BeginTransactionAsync(System.Data.IsolationLevel.ReadCommitted, cancellationToken).ConfigureAwait(false);
+            var installed = (await InstalledAsync(c, tx, cancellationToken).ConfigureAwait(false)).FirstOrDefault(r => r.PackId == packId);
+            var pack = await LoadAsync(new PackPlan(installed is null ? ActionInstall : ActionUpgrade, packId, Blank(version), null), cancellationToken).ConfigureAwait(false);
+            await installer.CheckAsync(c, tx, pack, installed is not null, cancellationToken).ConfigureAwait(false);
+            var items = await installer.PreviewAsync(c, tx, pack, Blank(objectType), clock.UtcNow, cancellationToken).ConfigureAwait(false);
+            await tx.RollbackAsync(cancellationToken).ConfigureAwait(false);
+            var counts = items.GroupBy(i => i.Effect).ToDictionary(g => g.Key, g => g.Count(), StringComparer.Ordinal);
+            return new PackActionResult(200, new PackImpactView(packId, installed?.Version, pack.Manifest.Version, counts, items.Count, items.Count > MaxImpactItems, [.. items.Take(MaxImpactItems)]));
+        }
+        catch (PackRefusedException ex)
+        {
+            return new PackActionResult(ex.Status, ErrorKey: ex.ErrorKey, Detail: ex.Message);
+        }
+    }
+
     public Task<PackActionResult> InstallAsync(PackInstallRequest request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);

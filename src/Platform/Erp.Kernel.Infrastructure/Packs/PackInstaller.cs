@@ -198,6 +198,72 @@ public sealed class PackInstaller(IEnumerable<IPackObjectHandler> handlers)
     }
 
     /// <summary>
+    /// What <see cref="ApplyAsync"/> would do with <paramref name="pack"/> in the caller's transaction, without writing (S1.46a, CR-102 detail; GHR-08): the same decisions per object and company, read-only.
+    /// <paramref name="objectType"/> limits the answer to one object type (a screen of one module).
+    /// </summary>
+    public async Task<IReadOnlyList<PackImpactItem>> PreviewAsync(NpgsqlConnection c, NpgsqlTransaction tx, PackArchive pack, string? objectType, DateTimeOffset now, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(pack);
+        var m = pack.Manifest;
+        var today = await TodayAsync(c, tx, now, ct).ConfigureAwait(false);
+        var companies = await CompaniesAsync(c, tx, m.Country, ct).ConfigureAwait(false);
+        var codes = new Dictionary<Guid, string>();
+        await using (var command = Sql.Command(c, tx, "select id, code from org.companies", []))
+        await using (var reader = await command.ExecuteReaderAsync(ct).ConfigureAwait(false))
+        {
+            while (await reader.ReadAsync(ct).ConfigureAwait(false))
+            {
+                codes[reader.GetGuid(0)] = reader.GetString(1);
+            }
+        }
+
+        var items = await ItemsAsync(c, tx, m.Id, ct).ConfigureAwait(false);
+        var result = new List<PackImpactItem>();
+        var seen = new HashSet<(string, string)>();
+        foreach (var entry in m.Objects.OrderBy(o => Handler(o.Type).Order).ThenBy(o => o.Type, StringComparer.Ordinal).ThenBy(o => o.Key, StringComparer.Ordinal))
+        {
+            var handler = Handler(entry.Type);
+            var value = handler.Normalize(pack.FileOf(entry).Value);
+            var contentHash = PackArchive.Hash(value);
+            foreach (var company in handler.Scope == PackObjectScope.CompanyOfCountry ? companies.Select(x => (Guid?)x) : [null])
+            {
+                var itemKey = company is { } id ? entry.Key + "@" + id.ToString("D") : entry.Key;
+                seen.Add((entry.Type, itemKey));
+                if (objectType is not null && entry.Type != objectType)
+                {
+                    continue;
+                }
+
+                var current = await handler.ReadAsync(new PackObjectContext(c, tx, now, today, BaselineSeed.SystemUserId, m.Country, company, ReadOnly: true), entry.Key, ct).ConfigureAwait(false);
+                items.TryGetValue((entry.Type, itemKey), out var item);
+                string effect;
+                if (item is null)
+                {
+                    effect = current is null ? "add" : PackArchive.Hash(current.Value) != contentHash ? "keep" : "unchanged";
+                }
+                else
+                {
+                    var changed = Changed(current, item.AppliedHash);
+                    effect = item.ContentHash == contentHash && item.RetiredIn is null
+                        ? (changed ? "keep" : "unchanged")
+                        : !changed || (current is not null && PackArchive.Hash(current.Value) == contentHash) ? (changed ? "unchanged" : "update") : "keep";
+                }
+
+                result.Add(new PackImpactItem(entry.Type, entry.Key, company, company is { } cid && codes.TryGetValue(cid, out var code) ? code : null, effect, current?.Value, value));
+            }
+        }
+
+        foreach (var item in items.Values.Where(i => i.RetiredIn is null && !seen.Contains((i.Type, i.Key)) && (objectType is null || i.Type == objectType)).OrderBy(i => i.Type, StringComparer.Ordinal).ThenBy(i => i.Key, StringComparer.Ordinal))
+        {
+            var (key, company) = SplitKey(item.Key);
+            var current = await Handler(item.Type).ReadAsync(new PackObjectContext(c, tx, now, today, BaselineSeed.SystemUserId, m.Country, company, ReadOnly: true), key, ct).ConfigureAwait(false);
+            result.Add(new PackImpactItem(item.Type, key, company, company is { } cid && codes.TryGetValue(cid, out var code) ? code : null, Changed(current, item.AppliedHash) ? "keep_retired" : "retire", current?.Value, null));
+        }
+
+        return result;
+    }
+
+    /// <summary>
     /// "Take the pack value" of one object (ruling Q7): the pack's newer value of a conflict (or, without one, the value the pack
     /// installed) becomes the object's value, an ordinary audited change through its handler. Returns the item's id.
     /// </summary>

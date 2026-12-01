@@ -36,6 +36,24 @@ public sealed partial class ComplianceTask : global::Erp.BuildingBlocks.Domain.E
     /// <summary>evidence_file_id: fk doc.files</summary>
     public global::System.Guid? EvidenceFileId { get; set; }
 
+    /// <summary>period_start: S1.46a: first day of the period the task is about</summary>
+    public global::System.DateOnly? PeriodStart { get; set; }
+
+    /// <summary>period_end: S1.46a: last day of the period</summary>
+    public global::System.DateOnly? PeriodEnd { get; set; }
+
+    /// <summary>reminder_stage: S1.46a: the last reminder sent, before:&lt;days&gt;, due or overdue (each stage goes once)</summary>
+    public string? ReminderStage { get; set; }
+
+    /// <summary>reminded_on: S1.46a</summary>
+    public global::System.DateOnly? RemindedOn { get; set; }
+
+    /// <summary>note: S1.46a: the filing reference or the reason a task is not applicable</summary>
+    public string? Note { get; set; }
+
+    /// <summary>closed_by: S1.46a: who filed it or marked it not applicable (never the system)</summary>
+    public global::System.Guid? ClosedBy { get; set; }
+
     /// <summary>status</summary>
     public string Status { get; set; } = null!;
 

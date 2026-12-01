@@ -11,14 +11,6 @@
     {
       "action": "read",
       "permission": "hrm.compliance_obligations.read"
-    },
-    {
-      "action": "create",
-      "permission": "hrm.compliance_obligations.create"
-    },
-    {
-      "action": "update",
-      "permission": "hrm.compliance_obligations.update"
     }
   ],
   "companyScoped": true,
@@ -35,7 +27,8 @@
     "authority",
     "ownerRoleId",
     "returnTemplateId",
-    "isActive"
+    "source",
+    "templateCode"
   ],
   "search": [
     "code",
@@ -44,6 +37,8 @@
   "constraints": {
     "ck_compliance_obligations_code_code": "code",
     "ck_compliance_obligations_name_i18n_object": "nameI18n",
+    "ck_compliance_obligations_source": "source",
+    "ck_compliance_obligations_template_code_code": "templateCode",
     "fk_compliance_obligations_company_id": "companyId",
     "fk_compliance_obligations_owner_role_id": "ownerRoleId",
     "fk_compliance_obligations_return_template_id": "returnTemplateId",
@@ -135,6 +130,77 @@
       "filter": true,
       "labelKey": "fields.hrm.compliance_obligations.return_template_id",
       "references": "doc.templates"
+    },
+    {
+      "column": "lead_days",
+      "field": "leadDays",
+      "kind": "Json",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.compliance_obligations.lead_days"
+    },
+    {
+      "column": "source",
+      "field": "source",
+      "kind": "Enum",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.compliance_obligations.source",
+      "options": [
+        {
+          "value": "pack",
+          "labelKey": "options.hrm.compliance_obligations.source.pack"
+        },
+        {
+          "value": "tenant",
+          "labelKey": "options.hrm.compliance_obligations.source.tenant"
+        }
+      ]
+    },
+    {
+      "column": "template_code",
+      "field": "templateCode",
+      "kind": "Code",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.compliance_obligations.template_code",
+      "maxLength": 40
+    },
+    {
+      "column": "starts_on",
+      "field": "startsOn",
+      "kind": "Date",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.compliance_obligations.starts_on"
+    },
+    {
+      "column": "ends_on",
+      "field": "endsOn",
+      "kind": "Date",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.compliance_obligations.ends_on"
+    },
+    {
+      "column": "description",
+      "field": "description",
+      "kind": "Text",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.compliance_obligations.description"
     },
     {
       "column": "is_active",

@@ -163,6 +163,9 @@ public static class HrmSettingKeys
 
     /// <summary>Each kind of personal data an employee may ask to change, and whether it applies at once (direct) or waits for HR (approval).</summary>
     public const string HrmSspChangeableFields = "hrm.ssp.changeable_fields";
+
+    /// <summary>How many days ahead of today the compliance calendar makes the tasks of each obligation.</summary>
+    public const string HrmCplAheadDays = "hrm.cpl.ahead_days";
 }
 
 /// <summary>Keys of the feature flags declared in the hrm settings manifest (FR-KRN-SET-05).</summary>

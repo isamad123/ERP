@@ -21,28 +21,18 @@ public sealed class ComplianceTaskResponse
     public global::System.Guid? OwnerUserId { get; init; }
     public global::System.DateOnly? FiledOn { get; init; }
     public global::System.Guid? EvidenceFileId { get; init; }
+    public global::System.DateOnly? PeriodStart { get; init; }
+    public global::System.DateOnly? PeriodEnd { get; init; }
+    public string? ReminderStage { get; init; }
+    public global::System.DateOnly? RemindedOn { get; init; }
+    public string? Note { get; init; }
+    public global::System.Guid? ClosedBy { get; init; }
     public string Status { get; init; } = null!;
     public global::System.DateTimeOffset CreatedAt { get; init; }
     public global::System.Guid CreatedBy { get; init; }
     public global::System.DateTimeOffset UpdatedAt { get; init; }
     public global::System.Guid UpdatedBy { get; init; }
     public long RowVersion { get; init; }
-}
-
-/// <summary>Body of create and update calls for hrm.compliance_tasks. Server-owned columns (id, audit, row version, generated) are not accepted.</summary>
-public sealed class ComplianceTaskWriteRequest
-{
-    public global::System.Guid? CompanyId { get; init; }
-    public global::System.Guid? ObligationId { get; init; }
-    public string? PeriodLabel { get; init; }
-    public global::System.DateOnly? DueDate { get; init; }
-    public global::System.Guid? OwnerUserId { get; init; }
-    public global::System.DateOnly? FiledOn { get; init; }
-    public global::System.Guid? EvidenceFileId { get; init; }
-    public string? Status { get; init; }
-
-    /// <summary>Required on update: the row_version the client read (optimistic concurrency).</summary>
-    public long? RowVersion { get; init; }
 }
 
 /// <summary>Query string of the list endpoint for hrm.compliance_tasks.</summary>
@@ -62,11 +52,11 @@ public sealed class ComplianceTaskListQuery
 
     public string? Status { get; init; }
 
-    /// <summary>Sort key: periodLabel; a leading minus sorts descending. Empty: by id (creation order).</summary>
+    /// <summary>Sort key: periodLabel, dueDate, status; a leading minus sorts descending. Empty: by id (creation order).</summary>
     public string? Sort { get; init; }
 }
 
-/// <summary>Generated endpoints of hrm.compliance_tasks: read, create, update. Answers pass through field security (S1.06).</summary>
+/// <summary>Generated endpoints of hrm.compliance_tasks: read. Answers pass through field security (S1.06).</summary>
 internal static class ComplianceTaskEndpoints
 {
     private const string Resource = "hrm.compliance_tasks";
@@ -76,8 +66,6 @@ internal static class ComplianceTaskEndpoints
         var group = app.MapGroup("/api/hrm/compliance-tasks").WithTags(Resource);
         group.MapGet("/", ListAsync).WithName("hrm.compliance_tasks.list").WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.GeneratedEndpointMetadata(Resource, "read", "hrm.compliance_tasks.read"), new global::Erp.BuildingBlocks.Contracts.Api.EntitlementMetadata("hrm.payroll", "hrm"));
         group.MapGet("/{id:guid}", GetAsync).WithName("hrm.compliance_tasks.get").WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.GeneratedEndpointMetadata(Resource, "read", "hrm.compliance_tasks.read"), new global::Erp.BuildingBlocks.Contracts.Api.EntitlementMetadata("hrm.payroll", "hrm"));
-        group.MapPost("/", CreateAsync).WithName("hrm.compliance_tasks.create").WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.GeneratedEndpointMetadata(Resource, "create", "hrm.compliance_tasks.create"), new global::Erp.BuildingBlocks.Contracts.Api.EntitlementMetadata("hrm.payroll", "hrm"));
-        group.MapPut("/{id:guid}", UpdateAsync).WithName("hrm.compliance_tasks.update").WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.GeneratedEndpointMetadata(Resource, "update", "hrm.compliance_tasks.update"), new global::Erp.BuildingBlocks.Contracts.Api.EntitlementMetadata("hrm.payroll", "hrm"));
     }
 
     private static global::System.Threading.Tasks.Task<IResult> ListAsync([global::Microsoft.AspNetCore.Http.AsParameters] ComplianceTaskListQuery query, global::Erp.Hrm.Application.Generated.IComplianceTaskRepository repository, global::Erp.BuildingBlocks.Application.Security.IPermissionChecker permissions, global::Erp.BuildingBlocks.Application.Security.IFieldAccess fields, global::Erp.BuildingBlocks.Application.Security.ISensitiveAccessLog accessLog, global::System.Threading.CancellationToken cancellationToken) =>
@@ -96,53 +84,6 @@ internal static class ComplianceTaskEndpoints
             return row is null ? GeneratedEndpointSupport.NotFound() : TypedResults.Ok(await GeneratedEndpointSupport.ShapeOneAsync(repository, fields, accessLog, global::Erp.Hrm.Application.Generated.ComplianceTaskAccess.Fields, row, ToResponse, cancellationToken).ConfigureAwait(false));
         }, cancellationToken);
 
-    private static global::System.Threading.Tasks.Task<IResult> CreateAsync(ComplianceTaskWriteRequest request, global::Erp.Hrm.Application.Generated.IComplianceTaskRepository repository, global::Erp.BuildingBlocks.Application.Security.IPermissionChecker permissions, global::Erp.BuildingBlocks.Application.Security.IFieldAccess fields, global::Erp.BuildingBlocks.Application.Security.ISensitiveAccessLog accessLog, global::System.Threading.CancellationToken cancellationToken) =>
-        GeneratedEndpointSupport.RunAsync(permissions, "hrm.compliance_tasks.create", async () =>
-        {
-            var access = await fields.ForAsync(global::Erp.Hrm.Application.Generated.ComplianceTaskAccess.Fields, "create", request.CompanyId, cancellationToken).ConfigureAwait(false);
-            var errors = Validate(request, update: false, access);
-            if (errors.Count > 0)
-            {
-                return GeneratedEndpointSupport.Invalid(errors);
-            }
-
-            var row = new global::Erp.Hrm.Domain.Generated.ComplianceTask();
-            var denied = Apply(request, row, update: false, access);
-            if (denied.Count > 0)
-            {
-                return GeneratedEndpointSupport.NotEditable(denied);
-            }
-
-            await repository.AddAsync(row, cancellationToken).ConfigureAwait(false);
-            return TypedResults.Created("/api/hrm/compliance-tasks/" + row.Id.ToString(), await GeneratedEndpointSupport.ShapeOneAsync(repository, fields, accessLog, global::Erp.Hrm.Application.Generated.ComplianceTaskAccess.Fields, row, ToResponse, cancellationToken).ConfigureAwait(false));
-        }, cancellationToken);
-
-    private static global::System.Threading.Tasks.Task<IResult> UpdateAsync(global::System.Guid id, ComplianceTaskWriteRequest request, global::Erp.Hrm.Application.Generated.IComplianceTaskRepository repository, global::Erp.BuildingBlocks.Application.Security.IPermissionChecker permissions, global::Erp.BuildingBlocks.Application.Security.IFieldAccess fields, global::Erp.BuildingBlocks.Application.Security.ISensitiveAccessLog accessLog, global::System.Threading.CancellationToken cancellationToken) =>
-        GeneratedEndpointSupport.RunAsync(permissions, "hrm.compliance_tasks.update", async () =>
-        {
-            var row = await repository.GetForUpdateAsync(id, cancellationToken).ConfigureAwait(false);
-            if (row is null)
-            {
-                return GeneratedEndpointSupport.NotFound();
-            }
-
-            var access = (await repository.FieldAccessAsync([row], global::Erp.Hrm.Application.Generated.ComplianceTaskAccess.Fields, fields, "update", cancellationToken).ConfigureAwait(false))[0];
-            var errors = Validate(request, update: true, access);
-            if (errors.Count > 0)
-            {
-                return GeneratedEndpointSupport.Invalid(errors);
-            }
-
-            var denied = Apply(request, row, update: true, access);
-            if (denied.Count > 0)
-            {
-                return GeneratedEndpointSupport.NotEditable(denied);
-            }
-
-            await repository.UpdateAsync(row, request.RowVersion!.Value, cancellationToken).ConfigureAwait(false);
-            return TypedResults.Ok(await GeneratedEndpointSupport.ShapeOneAsync(repository, fields, accessLog, global::Erp.Hrm.Application.Generated.ComplianceTaskAccess.Fields, row, ToResponse, cancellationToken).ConfigureAwait(false));
-        }, cancellationToken);
-
     private static ComplianceTaskResponse ToResponse(global::Erp.Hrm.Domain.Generated.ComplianceTask row) => new()
     {
         Id = row.Id,
@@ -153,6 +94,12 @@ internal static class ComplianceTaskEndpoints
         OwnerUserId = row.OwnerUserId,
         FiledOn = row.FiledOn,
         EvidenceFileId = row.EvidenceFileId,
+        PeriodStart = row.PeriodStart,
+        PeriodEnd = row.PeriodEnd,
+        ReminderStage = row.ReminderStage,
+        RemindedOn = row.RemindedOn,
+        Note = row.Note,
+        ClosedBy = row.ClosedBy,
         Status = row.Status,
         CreatedAt = row.CreatedAt,
         CreatedBy = row.CreatedBy,
@@ -160,111 +107,6 @@ internal static class ComplianceTaskEndpoints
         UpdatedBy = row.UpdatedBy,
         RowVersion = row.RowVersion,
     };
-
-    /// <summary>Missing required values. A field the caller may not edit is not required on update: its stored value stays.</summary>
-    private static global::System.Collections.Generic.List<string> Validate(ComplianceTaskWriteRequest request, bool update, global::Erp.BuildingBlocks.Application.Security.FieldAccessMap access)
-    {
-        var errors = new global::System.Collections.Generic.List<string>();
-        if (!update && request.CompanyId is null)
-        {
-            errors.Add("companyId");
-        }
-        if (request.ObligationId is null && (!update || access.CanEdit("obligation_id")))
-        {
-            errors.Add("obligationId");
-        }
-        if (request.PeriodLabel is null && (!update || access.CanEdit("period_label")))
-        {
-            errors.Add("periodLabel");
-        }
-        if (request.DueDate is null && (!update || access.CanEdit("due_date")))
-        {
-            errors.Add("dueDate");
-        }
-        if (request.Status is null && (!update || access.CanEdit("status")))
-        {
-            errors.Add("status");
-        }
-        if (update && request.RowVersion is null)
-        {
-            errors.Add("rowVersion");
-        }
-        return errors;
-    }
-
-    /// <summary>Copies the request onto the row. Returns the fields the caller tried to change without the right to edit them (FR-KRN-IAM-13).</summary>
-    private static global::System.Collections.Generic.List<string> Apply(ComplianceTaskWriteRequest request, global::Erp.Hrm.Domain.Generated.ComplianceTask row, bool update, global::Erp.BuildingBlocks.Application.Security.FieldAccessMap access)
-    {
-        var denied = new global::System.Collections.Generic.List<string>();
-        if (!update)
-        {
-            if (access.CanEdit("company_id"))
-            {
-                row.CompanyId = request.CompanyId!.Value;
-            }
-            else if (request.CompanyId is not null)
-            {
-                denied.Add("companyId");
-            }
-        }
-        if (access.CanEdit("obligation_id"))
-        {
-            row.ObligationId = request.ObligationId!.Value;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.ObligationId, row.ObligationId, update))
-        {
-            denied.Add("obligationId");
-        }
-        if (access.CanEdit("period_label"))
-        {
-            row.PeriodLabel = request.PeriodLabel!;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.PeriodLabel, row.PeriodLabel, update))
-        {
-            denied.Add("periodLabel");
-        }
-        if (access.CanEdit("due_date"))
-        {
-            row.DueDate = request.DueDate!.Value;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.DueDate, row.DueDate, update))
-        {
-            denied.Add("dueDate");
-        }
-        if (access.CanEdit("owner_user_id"))
-        {
-            row.OwnerUserId = request.OwnerUserId;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.OwnerUserId, row.OwnerUserId, update))
-        {
-            denied.Add("ownerUserId");
-        }
-        if (access.CanEdit("filed_on"))
-        {
-            row.FiledOn = request.FiledOn;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.FiledOn, row.FiledOn, update))
-        {
-            denied.Add("filedOn");
-        }
-        if (access.CanEdit("evidence_file_id"))
-        {
-            row.EvidenceFileId = request.EvidenceFileId;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.EvidenceFileId, row.EvidenceFileId, update))
-        {
-            denied.Add("evidenceFileId");
-        }
-        if (access.CanEdit("status"))
-        {
-            row.Status = request.Status!;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.Status, row.Status, update))
-        {
-            denied.Add("status");
-        }
-        return denied;
-    }
 
     /// <summary>Reads pages of hrm.compliance_tasks for an export through the list's own rules (S1.16b).</summary>
     internal sealed class ExportReader(global::System.IServiceProvider services) : global::Erp.Kernel.Contracts.Itg.IExportRowReader
