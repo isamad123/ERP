@@ -1,0 +1,75 @@
+// Hand-written client of the compliance calendar and registers (slice S1.46a; FR-HRM-CPL-01, CPL-02, CPL-04). Obligations, tasks, register templates and the register runs go through these
+// endpoints, which check access again. Texts in answers are server keys, shown through `useText().server(key)`. No statutory value is held here.
+import { requestJson } from './client';
+
+export type TaskStatus = 'upcoming' | 'due' | 'filed' | 'overdue' | 'not_applicable';
+export const FREQUENCIES = ['monthly', 'quarterly', 'half_yearly', 'annual'] as const;
+export type Frequency = (typeof FREQUENCIES)[number];
+export interface Recurrence { frequency: Frequency; anchorMonth: number; dueMonthsAfter: number; dueDay: number }
+
+export interface Obligation {
+  id: string; companyId: string; code: string; name: Record<string, string>; authority: string; recurrence: Recurrence; leadDays: number[]; ownerRoleId: string | null; ownerRoleCode: string | null;
+  templateCode: string | null; startsOn: string | null; endsOn: string | null; description: string | null; source: 'pack' | 'tenant'; isActive: boolean; openTasks: number; rowVersion: number;
+}
+export interface ObligationWrite {
+  companyId?: string; code?: string; name: Record<string, string>; authority: string; recurrence: Recurrence; leadDays: number[]; ownerRoleId: string | null; templateCode: string | null;
+  startsOn: string | null; endsOn: string | null; description: string | null; rowVersion?: number;
+}
+export interface ComplianceTask {
+  id: string; companyId: string; obligationId: string; obligationCode: string; obligationName: Record<string, string>; authority: string; ownerRoleId: string | null; periodLabel: string;
+  periodStart: string | null; periodEnd: string | null; dueDate: string; status: TaskStatus; effectiveStatus: TaskStatus; daysToDue: number; ownerUserId: string | null; filedOn: string | null;
+  evidenceFileId: string | null; note: string | null; templateCode: string | null; rowVersion: number;
+}
+export interface TaskFilter { companyId?: string; status?: string; obligationId?: string; mine?: boolean; from?: string; to?: string }
+export interface Summary { open: number; dueSoon: number; overdue: number }
+
+export type RegisterKind = 'muster_roll' | 'wage_register';
+export interface RegisterColumn { field: string; label: Record<string, string> }
+export interface Template {
+  id: string; companyId: string; code: string; name: Record<string, string>; kind: 'register' | 'return' | 'certificate'; registerKind: RegisterKind | null; authority: string | null;
+  fileType: 'csv' | 'xlsx' | 'pdf'; layout: { columns?: RegisterColumn[] } & Record<string, unknown>; source: 'pack' | 'tenant'; versionNo: number; isActive: boolean; rowVersion: number;
+}
+export interface TemplateWrite {
+  companyId?: string; code?: string; name: Record<string, string>; registerKind: RegisterKind; fileType: 'csv' | 'xlsx'; layout: { columns: RegisterColumn[] }; rowVersion?: number;
+}
+export interface RegisterRun {
+  template: { id: string; code: string; name: Record<string, string>; kind: RegisterKind; fileType: string; versionNo: number }; companyId: string; columns: RegisterColumn[];
+  items: Record<string, string | null>[]; more: boolean; next: number | null; total: number | null;
+}
+export interface RegisterCatalogue { registers: { kind: RegisterKind; columns: string[] }[] }
+
+export interface PackOverview { installed: { packId: string; version: string; title: Record<string, string> }[] }
+export type ImpactEffect = 'add' | 'update' | 'keep' | 'unchanged' | 'retire' | 'keep_retired';
+export interface ImpactItem { type: string; key: string; companyId: string | null; companyCode: string | null; effect: ImpactEffect; customerValue: Record<string, unknown> | null; packValue: Record<string, unknown> | null }
+export interface Impact { packId: string; fromVersion: string | null; toVersion: string; counts: Record<string, number>; total: number; truncated: boolean; items: ImpactItem[] }
+export interface RunOption { id: string; runNo: string; companyId: string; status: string }
+
+const root = '/api/hrm/compliance';
+const query = (values: Record<string, string | number | boolean | undefined>) => {
+  const q = Object.entries(values).filter(([, v]) => v !== undefined && v !== '' && v !== false).map(([k, v]) => `${k}=${encodeURIComponent(String(v))}`).join('&');
+  return q ? `?${q}` : '';
+};
+
+export const complianceApi = {
+  obligations: async (signal?: AbortSignal): Promise<Obligation[]> => (await requestJson<{ items: Obligation[] }>('GET', `${root}/obligations?includeInactive=true`, { signal })).items,
+  createObligation: (body: ObligationWrite) => requestJson<Obligation>('POST', `${root}/obligations`, { body }),
+  changeObligation: (id: string, body: ObligationWrite) => requestJson<Obligation>('PUT', `${root}/obligations/${id}`, { body }),
+  retireObligation: (id: string) => requestJson<Obligation>('DELETE', `${root}/obligations/${id}`),
+  generate: (id: string) => requestJson<{ made: number }>('POST', `${root}/obligations/${id}/generate`, { body: {} }),
+  tasks: (filter: TaskFilter, signal?: AbortSignal) => requestJson<{ items: ComplianceTask[]; total: number }>('GET', `${root}/tasks${query({ ...filter, pageSize: 200 })}`, { signal }),
+  summary: (companyId: string | undefined, signal?: AbortSignal) => requestJson<Summary>('GET', `${root}/summary${query({ companyId })}`, { signal }),
+  file: (id: string, body: { fileId: string; filedOn?: string; note?: string; rowVersion: number }) => requestJson<ComplianceTask>('POST', `${root}/tasks/${id}/file`, { body }),
+  notApplicable: (id: string, reason: string, rowVersion: number) => requestJson<ComplianceTask>('POST', `${root}/tasks/${id}/not-applicable`, { body: { reason, rowVersion } }),
+  assign: (id: string, ownerUserId: string | null, rowVersion: number) => requestJson<ComplianceTask>('POST', `${root}/tasks/${id}/assign`, { body: { ownerUserId, rowVersion } }),
+  templates: async (signal?: AbortSignal): Promise<Template[]> => (await requestJson<{ items: Template[] }>('GET', `${root}/templates?includeInactive=true`, { signal })).items,
+  createTemplate: (body: TemplateWrite) => requestJson<Template>('POST', `${root}/templates`, { body }),
+  changeTemplate: (id: string, body: TemplateWrite) => requestJson<Template>('PUT', `${root}/templates/${id}`, { body }),
+  retireTemplate: (id: string) => requestJson<Template>('DELETE', `${root}/templates/${id}`),
+  catalogue: (companyId: string | undefined, signal?: AbortSignal) => requestJson<RegisterCatalogue>('GET', `${root}/registers/catalogue${query({ companyId })}`, { signal }),
+  run: (templateId: string, filter: { from?: string; to?: string; payRunId?: string; search?: string }, page: { limit: number; offset: number }, signal?: AbortSignal) =>
+    requestJson<RegisterRun>('GET', `${root}/registers/${templateId}/run${query({ ...filter, ...page })}`, { signal }),
+  finalRuns: async (signal?: AbortSignal): Promise<RunOption[]> =>
+    (await requestJson<{ items: RunOption[] }>('GET', '/api/hrm/pay-runs?limit=100', { signal })).items.filter((r) => ['locked', 'paid', 'posted', 'closed'].includes(r.status)),
+  packs: (signal?: AbortSignal) => requestJson<PackOverview>('GET', '/api/cfg/packs/', { signal }),
+  impact: (packId: string, signal?: AbortSignal) => requestJson<Impact>('GET', `/api/cfg/packs/${encodeURIComponent(packId)}/impact?objectType=statutory_return_template`, { signal }),
+};

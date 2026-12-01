@@ -87,6 +87,8 @@ const PerformanceTreeScreen = lazy(() => import('./hrm/performance-tree'));
 const RunPaymentsScreen = lazy(() => import('./payroll/payments'));
 const PaymentBatchScreen = lazy(() => import('./payroll/payment-batch'));
 const FailedPaymentsScreen = lazy(() => import('./payroll/payments-failed'));
+// S1.46a: the compliance calendar, obligations, registers and pack release preview (one screen with tabs), loaded with its route.
+const ComplianceScreen = lazy(() => import('./payroll/compliance'));
 const LoansScreen = lazy(() => import('./payroll/loans'));
 const LoanTypesScreen = lazy(() => import('./payroll/loan-types'));
 const LoanReportsScreen = lazy(() => import('./payroll/loan-reports'));
@@ -204,6 +206,7 @@ export const hrmScreens: ScreenDeclaration[] = [
   // S1.48b (FR-HRM-PRF-03, FR-HRM-ONB-12): a person's reviews, and HR's forms with the builder.
   { id: 'forms', path: '/people/forms/*', labelKey: 'nav.forms', icon: ClipboardEdit, group: 'people', feature: 'hrm.performance', permission: 'hrm.form_responses.respond', component: FormsScreen },
   // S1.41 (FR-HRM-LON-01 to -03, -05, -07): the more specific routes win over the placeholder below.
+  { id: 'compliance', path: '/payroll/compliance/*', labelKey: 'nav.compliance', icon: CalendarClock, group: 'payroll', feature: 'hrm.payroll', permission: 'hrm.compliance_tasks.read', component: ComplianceScreen },
   { id: 'loans', path: '/payroll/loans/*', labelKey: 'nav.loans', icon: HandCoins, group: 'payroll', feature: 'hrm.payroll', permission: 'hrm.loans.read', component: LoansScreen, tables: ['hrm.loans'] },
   { id: 'loan-types', path: '/payroll/loan-types/*', labelKey: 'nav.loanTypes', icon: ListChecks, group: 'payroll', feature: 'hrm.payroll', permission: 'hrm.loan_types.update', component: LoanTypesScreen, tables: ['hrm.loan_types'] },
   { id: 'loan-reports', path: '/payroll/loan-reports', labelKey: 'nav.loanReports', icon: BarChart3, group: 'payroll', feature: 'hrm.payroll', permission: 'hrm.loan_reports.read', component: LoanReportsScreen },
