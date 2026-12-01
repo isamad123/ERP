@@ -24,6 +24,8 @@ public sealed partial class ControlPlaneDbContext(DbContextOptions<ControlPlaneD
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.ControlPlane.Generated.PlatformAuditConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.ControlPlane.Generated.PlatformCredentialConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.ControlPlane.Generated.PlatformMfaDeviceConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.ControlPlane.Generated.PlatformRequestConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.ControlPlane.Generated.PlatformSavedViewConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.ControlPlane.Generated.PlatformSessionConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.ControlPlane.Generated.PlatformTokenConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.ControlPlane.Generated.PlatformUserConfiguration());
@@ -50,6 +52,8 @@ public static class ControlPlaneGeneratedServices
         services.AddScoped<global::Erp.Kernel.Application.ControlPlane.Generated.IPackCatalogRepository, global::Erp.Kernel.Infrastructure.ControlPlane.Generated.PackCatalogRepository>();
         services.AddScoped<global::Erp.Kernel.Application.ControlPlane.Generated.IPlatformAuditRepository, global::Erp.Kernel.Infrastructure.ControlPlane.Generated.PlatformAuditRepository>();
         services.AddScoped<global::Erp.Kernel.Application.ControlPlane.Generated.IPlatformMfaDeviceRepository, global::Erp.Kernel.Infrastructure.ControlPlane.Generated.PlatformMfaDeviceRepository>();
+        services.AddScoped<global::Erp.Kernel.Application.ControlPlane.Generated.IPlatformRequestRepository, global::Erp.Kernel.Infrastructure.ControlPlane.Generated.PlatformRequestRepository>();
+        services.AddScoped<global::Erp.Kernel.Application.ControlPlane.Generated.IPlatformSavedViewRepository, global::Erp.Kernel.Infrastructure.ControlPlane.Generated.PlatformSavedViewRepository>();
         services.AddScoped<global::Erp.Kernel.Application.ControlPlane.Generated.IPlatformSessionRepository, global::Erp.Kernel.Infrastructure.ControlPlane.Generated.PlatformSessionRepository>();
         services.AddScoped<global::Erp.Kernel.Application.ControlPlane.Generated.IPlatformTokenRepository, global::Erp.Kernel.Infrastructure.ControlPlane.Generated.PlatformTokenRepository>();
         services.AddScoped<global::Erp.Kernel.Application.ControlPlane.Generated.IPlatformUserRepository, global::Erp.Kernel.Infrastructure.ControlPlane.Generated.PlatformUserRepository>();

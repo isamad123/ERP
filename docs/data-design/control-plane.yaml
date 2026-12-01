@@ -257,6 +257,42 @@
   indexes_added_in: {S1.17a: [[occurred_at]]}
   reqs: [ADM-PLT-10, ADM-PLT-11]
 
+- table: cp.platform_requests
+  purpose: A change one platform user asks for and another approves before it happens (maker-checker of the console; CR-073 Q7, FR-XM-32 by analogy)
+  traits: [std]
+  status: [pending, approved, rejected, withdrawn, expired, applied, failed]
+  columns:
+    - [kind, "enum(platform_user_create,platform_user_reset,platform_user_role,entitlement_change,tenant_suspend,tenant_resume)", req]
+    - [tenant_id, uuid, opt, fk cp.tenants]
+    - [target_user_id, uuid, opt, fk cp.platform_users]
+    - [reason, text, req]
+    - [payload, json, req, "what is asked, as the executing service reads it; an entitlement change holds the full payload to be signed"]
+    - [requested_by, uuid, req, fk cp.platform_users]
+    - [requested_at, ts, req]
+    - [expires_at, ts, req, "requested_at + 7 days (CR-073 Q7)"]
+    - [decided_by, uuid, opt, "fk cp.platform_users, never the person who asked"]
+    - [decided_at, ts, opt]
+    - [decision_note, text, opt]
+    - [applied_by, uuid, opt, "fk cp.platform_users, a request is applied only after it was decided"]
+    - [applied_at, ts, opt]
+    - [result, json, opt, "what happened when it was applied (no secret)"]
+  indexes: [[status, expires_at], [tenant_id, requested_at], [requested_by, requested_at]]
+  # S1.17b (CR-073 S1.17b detail): the console holds adding or resetting a platform_admin or licensing person (review finding 4), entitlement
+  # changes, suspend and resume for a second platform user; nobody decides their own request (database check and service rule).
+  added_in: S1.17b
+  reqs: [ADM-PLT-03, ADM-PLT-10, ADM-PLT-11]
+
+- table: cp.platform_saved_views
+  purpose: A platform user's saved filters of the customer list (FR-ADM-PLT-01)
+  traits: [std]
+  columns:
+    - [platform_user_id, uuid, req, fk cp.platform_users]
+    - [name, text, req]
+    - [filters, json, req]
+  unique: [[platform_user_id, name]]
+  added_in: S1.17b
+  reqs: [ADM-PLT-01]
+
 - table: cp.audit_anchors
   purpose: Copy of each customer's daily audit-chain anchor kept outside the customer database, so a customer-side database owner cannot rewrite the chain unnoticed (CR-027)
   traits: [app]
