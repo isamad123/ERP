@@ -36,6 +36,24 @@ public sealed partial class ComplianceObligation : global::Erp.BuildingBlocks.Do
     /// <summary>return_template_id: fk doc.templates</summary>
     public global::System.Guid? ReturnTemplateId { get; set; }
 
+    /// <summary>lead_days: S1.46a (Q1): the days before a due date at which the owner is reminded, a list of whole numbers chosen by the customer (no default)</summary>
+    public global::System.Text.Json.JsonDocument? LeadDays { get; set; }
+
+    /// <summary>source: S1.46a: pack or tenant (empty reads as tenant); a pack provides none until the payroll and tax professional has validated its content (AS-4)</summary>
+    public string? Source { get; set; }
+
+    /// <summary>template_code: S1.46a: the code of the return or register template this obligation produces, found in hrm.statutory_return_templates of the company (a plain code, not a key: the template table is newer than this one); part b generates the return</summary>
+    public string? TemplateCode { get; set; }
+
+    /// <summary>starts_on: S1.46a: first date the recurrence counts from (periods that end before it make no task)</summary>
+    public global::System.DateOnly? StartsOn { get; set; }
+
+    /// <summary>ends_on: S1.46a: last date of the recurrence (no task for a period that starts after it)</summary>
+    public global::System.DateOnly? EndsOn { get; set; }
+
+    /// <summary>description: S1.46a</summary>
+    public string? Description { get; set; }
+
     /// <summary>is_active</summary>
     public bool IsActive { get; set; } = true;
 

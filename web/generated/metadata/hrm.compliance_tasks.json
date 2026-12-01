@@ -11,14 +11,6 @@
     {
       "action": "read",
       "permission": "hrm.compliance_tasks.read"
-    },
-    {
-      "action": "create",
-      "permission": "hrm.compliance_tasks.create"
-    },
-    {
-      "action": "update",
-      "permission": "hrm.compliance_tasks.update"
     }
   ],
   "companyScoped": true,
@@ -37,7 +29,7 @@
     "ownerUserId",
     "filedOn",
     "evidenceFileId",
-    "status"
+    "periodStart"
   ],
   "search": [],
   "constraints": {
@@ -100,7 +92,8 @@
       "readOnly": false,
       "system": false,
       "filter": false,
-      "labelKey": "fields.hrm.compliance_tasks.due_date"
+      "labelKey": "fields.hrm.compliance_tasks.due_date",
+      "sortable": true
     },
     {
       "column": "owner_user_id",
@@ -135,6 +128,66 @@
       "references": "doc.files"
     },
     {
+      "column": "period_start",
+      "field": "periodStart",
+      "kind": "Date",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.compliance_tasks.period_start"
+    },
+    {
+      "column": "period_end",
+      "field": "periodEnd",
+      "kind": "Date",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.compliance_tasks.period_end"
+    },
+    {
+      "column": "reminder_stage",
+      "field": "reminderStage",
+      "kind": "Text",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.compliance_tasks.reminder_stage"
+    },
+    {
+      "column": "reminded_on",
+      "field": "remindedOn",
+      "kind": "Date",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.compliance_tasks.reminded_on"
+    },
+    {
+      "column": "note",
+      "field": "note",
+      "kind": "Text",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.compliance_tasks.note"
+    },
+    {
+      "column": "closed_by",
+      "field": "closedBy",
+      "kind": "Uuid",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.compliance_tasks.closed_by"
+    },
+    {
       "column": "status",
       "field": "status",
       "kind": "Enum",
@@ -164,7 +217,8 @@
           "value": "not_applicable",
           "labelKey": "options.hrm.compliance_tasks.status.not_applicable"
         }
-      ]
+      ],
+      "sortable": true
     },
     {
       "column": "created_at",

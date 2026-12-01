@@ -135,7 +135,7 @@ function Run({ run, refresh }: { run: RunSummary; refresh: () => Promise<unknown
   return (
     <div className="erp-page">
       <PageHeader title={t('run.heading', { run: run.runNo })} description={[group?.code, period ? `${period.periodNo}` : null].filter(Boolean).join(' · ')}
-        actions={<Link className="erp-link" to={RUNS_PATH}>{t('run.back')}</Link>} />
+        actions={<>{['locked', 'paid', 'posted', 'closed'].includes(status) && can('hrm.payment_batches.read') && <Link className="erp-link" to={`${RUNS_PATH}/${run.id}/payments`}>{t('run.payments.link')}</Link>}<Link className="erp-link" to={RUNS_PATH}>{t('run.back')}</Link></>} />
       <div className="erp-row erp-wrap">
         <StatusChip status={RUN_CHIP[status] ?? 'info'} label={t('run.status.label', { status: codes.stage(status) })} />
         <span className="erp-muted">{t('run.currency')}: <bdi>{run.currencyCode}</bdi></span>

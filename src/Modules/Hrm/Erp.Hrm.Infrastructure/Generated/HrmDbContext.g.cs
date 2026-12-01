@@ -127,6 +127,7 @@ public sealed partial class HrmDbContext(DbContextOptions<HrmDbContext> options)
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.ServiceRequestConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.SessionEnrollmentConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.ShiftConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.StatutoryReturnTemplateConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.StatutoryReturnConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.StatutoryTableRowConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.StatutoryTableConfiguration());
@@ -253,6 +254,7 @@ public static class HrmGeneratedServices
         services.AddScoped<global::Erp.Hrm.Application.Generated.IServiceRequestRepository, global::Erp.Hrm.Infrastructure.Generated.ServiceRequestRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.ISessionEnrollmentRepository, global::Erp.Hrm.Infrastructure.Generated.SessionEnrollmentRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IShiftRepository, global::Erp.Hrm.Infrastructure.Generated.ShiftRepository>();
+        services.AddScoped<global::Erp.Hrm.Application.Generated.IStatutoryReturnTemplateRepository, global::Erp.Hrm.Infrastructure.Generated.StatutoryReturnTemplateRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IStatutoryReturnRepository, global::Erp.Hrm.Infrastructure.Generated.StatutoryReturnRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IStatutoryTableRowRepository, global::Erp.Hrm.Infrastructure.Generated.StatutoryTableRowRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IStatutoryTableRepository, global::Erp.Hrm.Infrastructure.Generated.StatutoryTableRepository>();

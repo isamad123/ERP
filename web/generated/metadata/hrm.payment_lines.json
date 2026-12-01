@@ -12,14 +12,6 @@
     {
       "action": "read",
       "permission": "hrm.payment_lines.read"
-    },
-    {
-      "action": "create",
-      "permission": "hrm.payment_lines.create"
-    },
-    {
-      "action": "update",
-      "permission": "hrm.payment_lines.update"
     }
   ],
   "companyScoped": true,
@@ -41,6 +33,7 @@
   ],
   "search": [],
   "constraints": {
+    "ck_payment_lines_payment_mode": "paymentMode",
     "ck_payment_lines_status": "status",
     "fk_payment_lines_bank_account_id": "bankAccountId",
     "fk_payment_lines_bank_id": "bankId",
@@ -49,7 +42,8 @@
     "fk_payment_lines_reissued_in_line_id": "reissuedInLineId",
     "fk_payment_lines_result_id": "resultId",
     "fk_payment_lines_source_run_id": "sourceRunId",
-    "uq_payment_lines_company_id_id": "id"
+    "uq_payment_lines_company_id_id": "id",
+    "uq_payment_lines_company_id_payment_reference": "paymentReference"
   },
   "fields": [
     {
@@ -201,6 +195,94 @@
       "references": "hrm.payment_lines"
     },
     {
+      "column": "line_no",
+      "field": "lineNo",
+      "kind": "Int4",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.payment_lines.line_no"
+    },
+    {
+      "column": "payment_reference",
+      "field": "paymentReference",
+      "kind": "Text",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.payment_lines.payment_reference"
+    },
+    {
+      "column": "payment_mode",
+      "field": "paymentMode",
+      "kind": "Enum",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.payment_lines.payment_mode",
+      "options": [
+        {
+          "value": "bank_transfer",
+          "labelKey": "options.hrm.payment_lines.payment_mode.bank_transfer"
+        },
+        {
+          "value": "cheque",
+          "labelKey": "options.hrm.payment_lines.payment_mode.cheque"
+        },
+        {
+          "value": "cash",
+          "labelKey": "options.hrm.payment_lines.payment_mode.cash"
+        },
+        {
+          "value": "mobile_wallet",
+          "labelKey": "options.hrm.payment_lines.payment_mode.mobile_wallet"
+        }
+      ]
+    },
+    {
+      "column": "status_at",
+      "field": "statusAt",
+      "kind": "Timestamp",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.payment_lines.status_at"
+    },
+    {
+      "column": "status_by",
+      "field": "statusBy",
+      "kind": "Uuid",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.payment_lines.status_by"
+    },
+    {
+      "column": "value_date",
+      "field": "valueDate",
+      "kind": "Date",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.payment_lines.value_date"
+    },
+    {
+      "column": "split_note",
+      "field": "splitNote",
+      "kind": "Text",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.payment_lines.split_note"
+    },
+    {
       "column": "status",
       "field": "status",
       "kind": "Enum",
@@ -213,6 +295,10 @@
         {
           "value": "pending",
           "labelKey": "options.hrm.payment_lines.status.pending"
+        },
+        {
+          "value": "issued",
+          "labelKey": "options.hrm.payment_lines.status.issued"
         },
         {
           "value": "paid",

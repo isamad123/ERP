@@ -1423,7 +1423,7 @@ public static class CSharpEmitter
             var company = t.HasColumn("company_id") ? "company_id" : t.ScopeLocators.GetValueOrDefault("company");
             var classes = t.Columns.Where(c => c.FieldClass is not null).Select(c => $"[{CodeWriter.CSharpString(c.Name)}] = {CodeWriter.CSharpString(c.FieldClass!)}").ToList();
             var classMap = classes.Count == 0 ? "null" : $"new global::System.Collections.Generic.Dictionary<string, string>(global::System.StringComparer.Ordinal) {{ {string.Join(", ", classes)} }}";
-            w.Line($"    new(typeof({N.EntityFull(t)}), {CodeWriter.CSharpString(t.FullName)}, {(t.Audited ? "true" : "false")}, {Text(t.AuditReason)}, {Text(t.AuditKeyColumn)}, {Text(company)}, {Text(t.ScopeLocators.GetValueOrDefault("person"))}, {Text(t.ScopeLocators.GetValueOrDefault("employment"))}, {classMap}),");
+            w.Line($"    new(typeof({N.EntityFull(t)}), {CodeWriter.CSharpString(t.FullName)}, {(t.Audited ? "true" : "false")}, {Text(t.AuditReason)}, {Text(t.AuditKeyColumn)}, {Text(company)}, {Text(t.ScopeLocators.GetValueOrDefault("person"))}, {Text(t.ScopeLocators.GetValueOrDefault("employment"))}, {classMap}{(t.NeverDeleted ? ", true" : string.Empty)}),");
         }
 
         w.Line("];");

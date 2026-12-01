@@ -1,5 +1,5 @@
 {
- "_comment": "Product sample letter templates (S1.24b, CR-080 detail, ruling Q10): one per letter type and language, seeded as pack templates for all companies by TemplateSeedSetup. Sample, to be adapted by the customer and reviewed; the Urdu texts need a native speaker's review (R-062). A customer's own template of the same code for a company, or a new version, takes precedence.",
+ "_comment": "S1.40a (CR-094 S1.40a detail, R-177): the one bank file template shipped is a neutral CSV EXAMPLE, not any bank's format; a customer loads its bank's layout as template data. Product sample letter templates (S1.24b, CR-080 detail, ruling Q10): one per letter type and language, seeded as pack templates for all companies by TemplateSeedSetup. Sample, to be adapted by the customer and reviewed; the Urdu texts need a native speaker's review (R-062). A customer's own template of the same code for a company, or a new version, takes precedence.",
  "module": "hrm",
  "templates": [
   {
@@ -313,6 +313,7 @@
    },
    "outputFormat": "pdf",
    "body": "<div><p>{{ letter.number }}<br>{{ letter.date | date.to_string '%d %B %Y' }}</p><p>{{ employee.full_name }}<br>ملازم نمبر {{ employee.employee_no }}</p><p><strong>فارغ کرنے کا خط</strong></p><p>آپ کو {{ employee.separation_date | date.to_string '%d %B %Y' }} سے {{ employee.designation }} کی ذمہ داریوں سے فارغ کیا جاتا ہے۔</p><p>مخلص،<br>{{ company.name }}</p></div>"
-  }
+  },
+    {"code": "bank_file_example_csv", "kind": "bank_file", "entityType": "hrm.payment_batches", "language": "en", "name": {"en": "(example) Neutral CSV bank file", "ur": "(نمونہ) غیر جانبدار CSV بینک فائل"}, "outputFormat": "csv", "body": "reference,employee_no,account_title,iban,account_number,amount,currency\n{{ for line in lines }}{{ line.reference }},{{ line.employee_no }},{{ line.account_title }},{{ line.iban }},{{ line.account_number }},{{ line.amount | math.format \"0.00\" }},{{ batch.currency }}\n{{ end }}"}
  ]
 }

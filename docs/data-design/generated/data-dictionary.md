@@ -2,14 +2,14 @@
      migrations ran (slice S1.02). Do not edit by hand. </auto-generated> -->
 # Data dictionary (generated from the live database)
 
-Release 1.0. Customer database: 234 tables. Control-plane database: 21 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
+Release 1.0. Customer database: 235 tables. Control-plane database: 21 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
 
 | Database | Schema | Tables |
 | --- | --- | --- |
 | customer | aud | 7 |
 | customer | cfg | 20 |
 | customer | doc | 7 |
-| customer | hrm | 121 |
+| customer | hrm | 122 |
 | customer | iam | 26 |
 | customer | itg | 12 |
 | customer | job | 5 |
@@ -1770,11 +1770,19 @@ Statutory deadlines per company (CPL-01), from pack and tenant. Requirements: CP
 | updated_at | timestamp with time zone | no |  |  |
 | updated_by | uuid | no |  |  |
 | row_version | bigint | no | 1 |  |
+| lead_days | jsonb | yes |  | S1.46a (Q1): the days before a due date at which the owner is reminded, a list of whole numbers chosen by the customer (no default) |
+| source | text | yes |  | S1.46a: pack or tenant (empty reads as tenant); a pack provides none until the payroll and tax professional has validated its content (AS-4) |
+| template_code | text | yes |  | S1.46a: the code of the return or register template this obligation produces, found in hrm.statutory_return_templates of the company (a plain code, not a key: the template table is newer than this one); part b generates the return |
+| starts_on | date | yes |  | S1.46a: first date the recurrence counts from (periods that end before it make no task) |
+| ends_on | date | yes |  | S1.46a: last date of the recurrence (no task for a period that starts after it) |
+| description | text | yes |  | S1.46a |
 
 Constraints:
 
 - `ck_compliance_obligations_code_code` CHECK ((((length(code) >= 1) AND (length(code) <= 40)) AND (code = btrim(code))))
 - `ck_compliance_obligations_name_i18n_object` CHECK ((jsonb_typeof(name_i18n) = 'object'::text))
+- `ck_compliance_obligations_source` CHECK ((source = ANY (ARRAY['pack'::text, 'tenant'::text])))
+- `ck_compliance_obligations_template_code_code` CHECK ((((length(template_code) >= 1) AND (length(template_code) <= 40)) AND (template_code = btrim(template_code))))
 - `fk_compliance_obligations_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
 - `fk_compliance_obligations_owner_role_id` FOREIGN KEY (owner_role_id) REFERENCES iam.roles(id)
 - `fk_compliance_obligations_return_template_id` FOREIGN KEY (return_template_id) REFERENCES doc.templates(id)
@@ -1807,9 +1815,17 @@ Requirements: CPL-01. Source: hrm-pay.yaml.
 | updated_at | timestamp with time zone | no |  |  |
 | updated_by | uuid | no |  |  |
 | row_version | bigint | no | 1 |  |
+| period_start | date | yes |  | S1.46a: first day of the period the task is about |
+| period_end | date | yes |  | S1.46a: last day of the period |
+| reminder_stage | text | yes |  | S1.46a: the last reminder sent, before:<days>, due or overdue (each stage goes once) |
+| reminded_on | date | yes |  | S1.46a |
+| note | text | yes |  | S1.46a: the filing reference or the reason a task is not applicable |
+| closed_by | uuid | yes |  | S1.46a: who filed it or marked it not applicable (never the system) |
 
 Constraints:
 
+- `ck_compliance_tasks_filed_proof` CHECK (((status <> 'filed'::text) OR ((filed_on IS NOT NULL) AND (evidence_file_id IS NOT NULL) AND (closed_by IS NOT NULL))))
+- `ck_compliance_tasks_not_applicable_reason` CHECK (((status <> 'not_applicable'::text) OR ((note IS NOT NULL) AND (closed_by IS NOT NULL))))
 - `ck_compliance_tasks_status` CHECK ((status = ANY (ARRAY['upcoming'::text, 'due'::text, 'filed'::text, 'overdue'::text, 'not_applicable'::text])))
 - `fk_compliance_tasks_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
 - `fk_compliance_tasks_evidence_file_id` FOREIGN KEY (company_id, evidence_file_id) REFERENCES doc.files(company_id, id)
@@ -1823,6 +1839,7 @@ Indexes:
 
 - `ix_compliance_tasks_company_id_evidence_file_id` CREATE INDEX ix_compliance_tasks_company_id_evidence_file_id ON hrm.compliance_tasks USING btree (company_id, evidence_file_id)
 - `ix_compliance_tasks_company_id_obligation_id` CREATE INDEX ix_compliance_tasks_company_id_obligation_id ON hrm.compliance_tasks USING btree (company_id, obligation_id)
+- `ix_compliance_tasks_company_id_status_due_date` CREATE INDEX ix_compliance_tasks_company_id_status_due_date ON hrm.compliance_tasks USING btree (company_id, status, due_date)
 - `ix_compliance_tasks_owner_user_id` CREATE INDEX ix_compliance_tasks_owner_user_id ON hrm.compliance_tasks USING btree (owner_user_id)
 
 ### hrm.contracts
@@ -4318,9 +4335,18 @@ Requirements: PAY-23, PAY-24. Source: hrm-pay.yaml.
 | updated_at | timestamp with time zone | no |  |  |
 | updated_by | uuid | no |  |  |
 | row_version | bigint | no | 1 |  |
+| batch_no | text | yes |  | the batch's own number: the run number, the mode and a count that is never reused (S1.40a, FR-XM-06); not from the numbering service, so a run's batches stay with their run |
+| batch_kind | text | no | 'regular'::text | default regular; a repayment batch pays failed lines again, any number of them next to the regular batch of the run (S1.40a, FR-HRM-PAY-25) |
+| validated_at | timestamp with time zone | yes |  | when the last validation found nothing blocking (S1.40a) |
+| validation | jsonb | yes |  | the findings of the last validation: code, line number and count, never an amount or an account (S1.40a) |
+| downloaded_at | timestamp with time zone | yes |  | first download of the file (S1.40a, FR-HRM-PAY-23) |
+| downloaded_by | uuid | yes |  | who downloaded the file first (S1.40a) |
+| cancelled_at | timestamp with time zone | yes |  |  |
+| cancel_reason | text | yes |  |  |
 
 Constraints:
 
+- `ck_payment_batches_batch_kind` CHECK ((batch_kind = ANY (ARRAY['regular'::text, 'repayment'::text])))
 - `ck_payment_batches_payment_mode` CHECK ((payment_mode = ANY (ARRAY['bank_transfer'::text, 'cheque'::text, 'cash'::text, 'mobile_wallet'::text])))
 - `ck_payment_batches_status` CHECK ((status = ANY (ARRAY['generated'::text, 'validated'::text, 'downloaded'::text, 'partially_paid'::text, 'paid'::text, 'cancelled'::text])))
 - `fk_payment_batches_company_bank_account_id` FOREIGN KEY (company_id, company_bank_account_id) REFERENCES org.company_bank_accounts(company_id, id)
@@ -4337,11 +4363,15 @@ Indexes:
 - `ix_payment_batches_company_id_file_id` CREATE INDEX ix_payment_batches_company_id_file_id ON hrm.payment_batches USING btree (company_id, file_id)
 - `ix_payment_batches_company_id_pay_run_id` CREATE INDEX ix_payment_batches_company_id_pay_run_id ON hrm.payment_batches USING btree (company_id, pay_run_id)
 - `ix_payment_batches_template_id` CREATE INDEX ix_payment_batches_template_id ON hrm.payment_batches USING btree (template_id)
-- `uq_payment_batches_pay_run_id_payment_mode_company_ban_0fe5494e` CREATE UNIQUE INDEX uq_payment_batches_pay_run_id_payment_mode_company_ban_0fe5494e ON hrm.payment_batches USING btree (pay_run_id, payment_mode, company_bank_account_id) NULLS NOT DISTINCT WHERE (status <> 'cancelled'::text)
+- `uq_payment_batches_pay_run_id_payment_mode_company_ban_0fe5494e` CREATE UNIQUE INDEX uq_payment_batches_pay_run_id_payment_mode_company_ban_0fe5494e ON hrm.payment_batches USING btree (pay_run_id, payment_mode, company_bank_account_id) NULLS NOT DISTINCT WHERE ((status <> 'cancelled'::text) AND (batch_kind = 'regular'::text))
+
+Triggers:
+
+- `tg_payment_batches_guard` CREATE TRIGGER tg_payment_batches_guard BEFORE DELETE OR UPDATE ON hrm.payment_batches FOR EACH ROW EXECUTE FUNCTION hrm.tg_payment_batches_guard()
 
 ### hrm.payment_lines
 
-Requirements: PAY-23, PAY-25. Pending rule (S1.40, placeholder hrm.todo_payment_lines_sum_equals_net): deferred: sum of active lines per result equals pay_results.net Source: hrm-pay.yaml.
+Requirements: PAY-23, PAY-25. Rule (implemented in S1.40a): deferred: sum of active lines per result equals pay_results.net Source: hrm-pay.yaml.
 
 | Column | Type | Null | Default | Notes |
 | --- | --- | --- | --- | --- |
@@ -4368,10 +4398,18 @@ Requirements: PAY-23, PAY-25. Pending rule (S1.40, placeholder hrm.todo_payment_
 | updated_at | timestamp with time zone | no |  |  |
 | updated_by | uuid | no |  |  |
 | row_version | bigint | no | 1 |  |
+| line_no | integer | yes |  | position in the batch, from 1; the payment reference is the batch number and this (S1.40a) |
+| payment_reference | text | yes |  | the reference the bank file carries and the reply file returns, unique in the company (S1.40a, FR-HRM-PAY-25) |
+| payment_mode | text | yes |  | snapshot of the instruction's mode (S1.40a) |
+| status_at | timestamp with time zone | yes |  | when the status last changed (paid, failed, issued) (S1.40a) |
+| status_by | uuid | yes |  | who set it: the user who imported the reply or marked it, (S1.40a) |
+| value_date | date | yes |  | date the bank paid, from the reply (S1.40a) |
+| split_note | text | yes |  | how the amount came from the split: percent, amount, remainder or capped (S1.40a) |
 
 Constraints:
 
-- `ck_payment_lines_status` CHECK ((status = ANY (ARRAY['pending'::text, 'paid'::text, 'failed'::text, 'reissued'::text])))
+- `ck_payment_lines_payment_mode` CHECK ((payment_mode = ANY (ARRAY['bank_transfer'::text, 'cheque'::text, 'cash'::text, 'mobile_wallet'::text])))
+- `ck_payment_lines_status` CHECK ((status = ANY (ARRAY['pending'::text, 'issued'::text, 'paid'::text, 'failed'::text, 'reissued'::text])))
 - `fk_payment_lines_bank_account_id` FOREIGN KEY (company_id, bank_account_id) REFERENCES hrm.employee_bank_accounts(company_id, id)
 - `fk_payment_lines_bank_id` FOREIGN KEY (bank_id) REFERENCES ref.banks(id)
 - `fk_payment_lines_batch_id` FOREIGN KEY (company_id, batch_id) REFERENCES hrm.payment_batches(company_id, id)
@@ -4392,11 +4430,14 @@ Indexes:
 - `ix_payment_lines_company_id_result_id` CREATE INDEX ix_payment_lines_company_id_result_id ON hrm.payment_lines USING btree (company_id, result_id)
 - `ix_payment_lines_company_id_source_run_id` CREATE INDEX ix_payment_lines_company_id_source_run_id ON hrm.payment_lines USING btree (company_id, source_run_id)
 - `ix_payment_lines_result_id` CREATE INDEX ix_payment_lines_result_id ON hrm.payment_lines USING btree (result_id)
+- `uq_payment_lines_company_id_payment_reference` CREATE UNIQUE INDEX uq_payment_lines_company_id_payment_reference ON hrm.payment_lines USING btree (company_id, payment_reference) NULLS NOT DISTINCT WHERE (payment_reference IS NOT NULL)
 - `uq_payment_lines_result_id_bank_account_id` CREATE UNIQUE INDEX uq_payment_lines_result_id_bank_account_id ON hrm.payment_lines USING btree (result_id, bank_account_id) NULLS NOT DISTINCT WHERE ((status <> ALL (ARRAY['failed'::text, 'reissued'::text])) AND (batch_status <> 'cancelled'::text))
 
 Triggers:
 
 - `tg_payment_lines_final_run` CREATE TRIGGER tg_payment_lines_final_run BEFORE INSERT OR UPDATE ON hrm.payment_lines FOR EACH ROW EXECUTE FUNCTION hrm.tg_payment_lines_final_run()
+- `tg_payment_lines_immutable` CREATE TRIGGER tg_payment_lines_immutable BEFORE DELETE OR UPDATE ON hrm.payment_lines FOR EACH ROW EXECUTE FUNCTION hrm.tg_payment_lines_immutable()
+- `tg_payment_lines_sum_equals_net` CREATE CONSTRAINT TRIGGER tg_payment_lines_sum_equals_net AFTER INSERT OR UPDATE ON hrm.payment_lines DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION hrm.tg_payment_lines_sum_equals_net()
 
 ### hrm.person_addresses
 
@@ -5723,6 +5764,46 @@ Indexes:
 - `ix_shifts_company_id_policy_id` CREATE INDEX ix_shifts_company_id_policy_id ON hrm.shifts USING btree (company_id, policy_id)
 - `ix_shifts_company_id_previous_shift_id` CREATE INDEX ix_shifts_company_id_previous_shift_id ON hrm.shifts USING btree (company_id, previous_shift_id)
 - `uq_shifts_company_id_code` CREATE UNIQUE INDEX uq_shifts_company_id_code ON hrm.shifts USING btree (company_id, lower(code)) WHERE ((valid_to IS NULL) AND (NOT is_deleted))
+
+### hrm.statutory_return_templates
+
+Register and return templates: which columns a register shows, or (part b) the field sources, layout and file type of a statutory return (CPL-02, CPL-04). Requirements: CPL-02, CPL-04, POL-04, POL-06. Source: hrm-pay.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| code | text | no |  |  |
+| name_i18n | jsonb | no |  |  |
+| kind | text | no |  | register: S1.46a; return and certificate are generated by S1.46b from the professional's validated layouts |
+| register_kind | text | yes |  | the data a register template runs over (S1.46a, Q3); empty for a return or certificate |
+| authority | text | yes |  | the authority the return goes to, free text chosen by the customer or the pack (Q5: none preselected) |
+| file_type | text | no |  |  |
+| layout | jsonb | no |  | register: the ordered columns {field, label{en,ur}} chosen from the register's catalogue; return: the layout of the professional's format (part b) |
+| field_sources | jsonb | yes |  | part b: where each field of a return comes from; never written by S1.46a |
+| source | text | no |  |  |
+| version_no | integer | no |  | grows with every change of the template so a generated document can name the version it used |
+| is_active | boolean | no | true |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_statutory_return_templates_code_code` CHECK ((((length(code) >= 1) AND (length(code) <= 40)) AND (code = btrim(code))))
+- `ck_statutory_return_templates_file_type` CHECK ((file_type = ANY (ARRAY['csv'::text, 'xlsx'::text, 'pdf'::text])))
+- `ck_statutory_return_templates_kind` CHECK ((kind = ANY (ARRAY['register'::text, 'return'::text, 'certificate'::text])))
+- `ck_statutory_return_templates_name_i18n_object` CHECK ((jsonb_typeof(name_i18n) = 'object'::text))
+- `ck_statutory_return_templates_register_kind` CHECK ((register_kind = ANY (ARRAY['muster_roll'::text, 'wage_register'::text])))
+- `ck_statutory_return_templates_source` CHECK ((source = ANY (ARRAY['pack'::text, 'tenant'::text])))
+- `fk_statutory_return_templates_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `pk_statutory_return_templates` PRIMARY KEY (id)
+
+Indexes:
+
+- `uq_statutory_return_templates_company_id_code` CREATE UNIQUE INDEX uq_statutory_return_templates_company_id_code ON hrm.statutory_return_templates USING btree (company_id, lower(code))
 
 ### hrm.statutory_returns
 
@@ -8426,7 +8507,10 @@ Constraints:
 - `hrm.tg_pay_run_no_truncate` 
 - `hrm.tg_pay_run_results_lock` 
 - `hrm.tg_pay_runs_lock` 
+- `hrm.tg_payment_batches_guard` 
 - `hrm.tg_payment_lines_final_run` 
+- `hrm.tg_payment_lines_immutable` 
+- `hrm.tg_payment_lines_sum_equals_net` 
 - `hrm.tg_policy_acknowledgements_rules` 
 - `hrm.tg_policy_assignments_checks` 
 - `hrm.tg_policy_publications_rules` 
@@ -8441,7 +8525,6 @@ Constraints:
 - `hrm.todo_final_settlements_lock` Pending rule for hrm.final_settlements, owned by S1.43: Header and lines locked by trigger from approved onward; correction by cancel and reissue (FR-XM-05).
 - `hrm.todo_nominations_shares_sum_to_one` Pending rule for hrm.nominations, owned by S1.20: deferred: shares per (person_id, scheme) on any date sum to 1
 - `hrm.todo_pay_result_reversals_before_payment` Pending rule for hrm.pay_result_reversals, owned by S1.39: allowed only while no non-failed payment line exists for the result
-- `hrm.todo_payment_lines_sum_equals_net` Pending rule for hrm.payment_lines, owned by S1.40: deferred: sum of active lines per result equals pay_results.net
 - `hrm.todo_provident_fund_accounts_transfer` Pending rule for hrm.provident_fund_accounts, owned by S1.44: On intra-group transfer the old account closes with a transfer entry and the new account opens with the balance (employment_events.carry_over).
 - `hrm.todo_retro_adjustments_apply_once` Pending rule for hrm.retro_adjustments, owned by S1.39: applied_in_run_id may be set once (trigger); status pending -> applied is one-way.
 - `hrm.todo_statutory_table_rows_lock` Pending rule for hrm.statutory_table_rows, owned by S1.36: Immutable by trigger once the parent version is effective or referenced by any run; change by a new table version.

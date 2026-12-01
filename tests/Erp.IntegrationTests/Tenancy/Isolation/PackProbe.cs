@@ -104,6 +104,7 @@ public sealed class PackProbe(IsolationFixture fx, WebApplication app)
     {
         "GET /api/cfg/packs/" => ("/api/cfg/packs/", null),
         "GET /api/cfg/packs/{packId}/items" => ($"/api/cfg/packs/{m.PackId}/items", null),
+        "GET /api/cfg/packs/{packId}/impact" => ($"/api/cfg/packs/{m.PackId}/impact", null), // S1.46a
         "POST /api/cfg/packs/install" => ("/api/cfg/packs/install", Json(new { packId = m.PackId })),
         "POST /api/cfg/packs/{packId}/upgrade" => ($"/api/cfg/packs/{m.PackId}/upgrade", Json(new { version = "1.0.1" })),
         "POST /api/cfg/packs/items/{id:guid}/take-pack-value" => ($"/api/cfg/packs/items/{m.ItemId}/take-pack-value", Json(new { reason = "probe" })),

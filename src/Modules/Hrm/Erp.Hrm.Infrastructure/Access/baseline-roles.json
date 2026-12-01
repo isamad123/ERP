@@ -1,5 +1,5 @@
 {
-  "_comment": "Baseline HR roles of spec 06a section 28.1 (slice S1.06 ruling Q2): read permissions only; each HR slice adds the business actions of section 28.2. S1.41 (CR-097): an employee holds the workflow task rights on their own tasks (data scope own) so a guarantor can give consent to a colleague's loan; they are tasks assigned to them and never their own requests (FR-XM-32); finance approvers are a role of their own. Seeded into every customer with the HR module by provisioning and the migrator's migrate command, then editable by the customer (FR-ADM-ROL-03). Urdu names to be reviewed by a native speaker. S1.31 (CR-091 S1.31 detail): payroll managers decide the request to cancel the locking payroll run and reopen its attendance period, so they hold the workflow task rights (their own tasks), like the HR administrators. S1.48 (CR-103): the employee and the line manager hold hrm.form_responses.respond (own and direct team by data scope; a person reads a manager's response only once it is signed off); HR Admin also holds hrm.form_definitions.design. S1.49a (CR-104): the employee and the line manager hold hrm.goals.manage and hrm.goal_updates.record (own and direct team by data scope), HR Admin also holds hrm.review_cycles.manage and hrm.review_participants.manage. S1.38a (CR-111 S1.38a detail; slice S1.38 Build item 5, FR-HRM-PAY-13): payroll approvers are a role of their own (they read runs, results and traces with the salary class read-only and decide the approval of payroll runs, hrm.pay.run.approve); payroll managers also decide them and accept warning flags (hrm.pay.flags.accept, an override); payroll officers and managers read their own approval requests (wf.workflow_instances.read), so the person who sent a run for review can withdraw it. S1.25a (CR-081 S1.25a detail): every employee and line manager reads their own (or their team's) checklists and works the checklist tasks that are theirs; HR Admin also keeps the templates, starts and cancels checklists and waives items with a reason. S1.38b (CR-111 S1.38b detail): payroll officers close paid runs; payroll managers also ask for and approve the reopen of a locked run (two managers are maker and checker, FR-HRM-PAY-14). S1.25b (CR-081 S1.25b detail): every employee submits and reads their own resignation (the rehire fields are hidden from them and from line managers); line managers read their team's separations and propose probation outcomes (confirm, extend, not confirm); HR Admin records exits, keeps the exit data, asks to withdraw an accepted separation and approves another HR administrator's request; payroll officers and managers read separations and their clearance (open items) for the final settlement.",
+  "_comment": "Baseline HR roles of spec 06a section 28.1 (slice S1.06 ruling Q2): read permissions only; each HR slice adds the business actions of section 28.2. S1.41 (CR-097): an employee holds the workflow task rights on their own tasks (data scope own) so a guarantor can give consent to a colleague's loan; they are tasks assigned to them and never their own requests (FR-XM-32); finance approvers are a role of their own. Seeded into every customer with the HR module by provisioning and the migrator's migrate command, then editable by the customer (FR-ADM-ROL-03). Urdu names to be reviewed by a native speaker. S1.31 (CR-091 S1.31 detail): payroll managers decide the request to cancel the locking payroll run and reopen its attendance period, so they hold the workflow task rights (their own tasks), like the HR administrators. S1.48 (CR-103): the employee and the line manager hold hrm.form_responses.respond (own and direct team by data scope; a person reads a manager's response only once it is signed off); HR Admin also holds hrm.form_definitions.design. S1.49a (CR-104): the employee and the line manager hold hrm.goals.manage and hrm.goal_updates.record (own and direct team by data scope), HR Admin also holds hrm.review_cycles.manage and hrm.review_participants.manage. S1.38a (CR-111 S1.38a detail; slice S1.38 Build item 5, FR-HRM-PAY-13): payroll approvers are a role of their own (they read runs, results and traces with the salary class read-only and decide the approval of payroll runs, hrm.pay.run.approve); payroll managers also decide them and accept warning flags (hrm.pay.flags.accept, an override); payroll officers and managers read their own approval requests (wf.workflow_instances.read), so the person who sent a run for review can withdraw it. S1.25a (CR-081 S1.25a detail): every employee and line manager reads their own (or their team's) checklists and works the checklist tasks that are theirs; HR Admin also keeps the templates, starts and cancels checklists and waives items with a reason. S1.38b (CR-111 S1.38b detail): payroll officers close paid runs; payroll managers also ask for and approve the reopen of a locked run (two managers are maker and checker, FR-HRM-PAY-14). S1.25b (CR-081 S1.25b detail): every employee submits and reads their own resignation (the rehire fields are hidden from them and from line managers); line managers read their team's separations and propose probation outcomes (confirm, extend, not confirm); HR Admin records exits, keeps the exit data, asks to withdraw an accepted separation and approves another HR administrator's request; payroll officers and managers read separations and their clearance (open items) for the final settlement. S1.46a (CR-102 S1.46a detail; FR-HRM-CPL-01, CPL-02): HR Admin keeps the compliance obligations and register templates, files tasks with their proof and runs the registers; payroll managers read obligations and templates, file tasks and run the registers; payroll officers read obligations, tasks and templates and run the registers (the wage register still needs the payroll results permission and the salary field class).",
   "module": "hrm",
   "roles": [
     {
@@ -87,7 +87,15 @@
         "hrm.checklist_items.read",
         "hrm.checklist_items.update",
         "hrm.separations.read",
-        "hrm.separations.submit"
+        "hrm.separations.submit",
+        "hrm.change_requests.read",
+        "hrm.change_requests.create",
+        "hrm.service_requests.create",
+        "hrm.service_requests.cancel",
+        "hrm.person_relations.read",
+        "iam.delegations.read",
+        "iam.delegations.create",
+        "iam.delegations.update"
       ],
       "scopes": {
         "*": "own",
@@ -415,7 +423,22 @@
         "hrm.separations.exit_data",
         "hrm.separations.reverse",
         "hrm.separations.reverse_approve",
-        "hrm.probation_records.propose"
+        "hrm.probation_records.propose",
+        "hrm.service_requests.handle",
+        "hrm.change_requests.create",
+        "hrm.service_requests.create",
+        "hrm.service_requests.cancel",
+        "hrm.compliance_obligations.read",
+        "hrm.compliance_obligations.create",
+        "hrm.compliance_obligations.update",
+        "hrm.compliance_obligations.delete",
+        "hrm.compliance_tasks.read",
+        "hrm.compliance_tasks.update",
+        "hrm.statutory_return_templates.read",
+        "hrm.statutory_return_templates.create",
+        "hrm.statutory_return_templates.update",
+        "hrm.statutory_return_templates.delete",
+        "hrm.compliance_registers.run"
       ],
       "scopes": {
         "*": "all",
@@ -514,7 +537,12 @@
         "hrm.employee_letters.issue",
         "doc.generated_documents.create",
         "hrm.pay.run.close",
+        "hrm.payment_batches.create",
+        "hrm.pay.payment_status.import",
+        "hrm.payment_lines.reissue",
         "hrm.separations.read",
+        "hrm.statutory_return_templates.read",
+        "hrm.compliance_registers.run",
         "hrm.pay.journal.read",
         "itg.account_mappings.read"
       ],
@@ -634,11 +662,20 @@
         "doc.generated_documents.create",
         "hrm.pay.run.reopen",
         "hrm.pay.run.close",
+        "hrm.payment_batches.create",
+        "hrm.pay.bankfile.download",
+        "hrm.pay.payment_status.import",
+        "hrm.payment_lines.reissue",
+        "hrm.payment_lines.reveal",
+        "doc.templates.generate_salary",
         "hrm.separations.read",
+        "hrm.compliance_tasks.update",
+        "hrm.statutory_return_templates.read",
+        "hrm.compliance_registers.run",
         "hrm.pay.journal.read",
+        "itg.account_mappings.read",
         "hrm.pay.journal.export",
         "hrm.pay.journal.reverse",
-        "itg.account_mappings.read",
         "itg.account_mappings.create",
         "itg.account_mappings.update"
       ],

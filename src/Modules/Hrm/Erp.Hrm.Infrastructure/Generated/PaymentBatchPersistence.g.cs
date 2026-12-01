@@ -28,6 +28,14 @@ internal sealed class PaymentBatchConfiguration : IEntityTypeConfiguration<globa
         builder.Property(e => e.ValueDate).HasColumnName("value_date").HasColumnType("date");
         builder.Property(e => e.FileChecksum).HasColumnName("file_checksum").HasColumnType("text");
         builder.Property(e => e.CurrencyCode).HasColumnName("currency_code").HasColumnType("char(3)").IsRequired();
+        builder.Property(e => e.BatchNo).HasColumnName("batch_no").HasColumnType("text");
+        builder.Property(e => e.BatchKind).HasColumnName("batch_kind").HasColumnType("text").IsRequired();
+        builder.Property(e => e.ValidatedAt).HasColumnName("validated_at").HasColumnType("timestamptz");
+        builder.Property(e => e.Validation).HasColumnName("validation").HasColumnType("jsonb");
+        builder.Property(e => e.DownloadedAt).HasColumnName("downloaded_at").HasColumnType("timestamptz");
+        builder.Property(e => e.DownloadedBy).HasColumnName("downloaded_by").HasColumnType("uuid");
+        builder.Property(e => e.CancelledAt).HasColumnName("cancelled_at").HasColumnType("timestamptz");
+        builder.Property(e => e.CancelReason).HasColumnName("cancel_reason").HasColumnType("text");
         builder.Property(e => e.Status).HasColumnName("status").HasColumnType("text").IsRequired();
         builder.Property(e => e.CreatedAt).HasColumnName("created_at").HasColumnType("timestamptz");
         builder.Property(e => e.CreatedBy).HasColumnName("created_by").HasColumnType("uuid");

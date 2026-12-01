@@ -111,18 +111,6 @@
       "sensitive": false
     },
     {
-      "code": "hrm.change_requests.create",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.change_requests.create",
-      "sensitive": false
-    },
-    {
-      "code": "hrm.change_requests.update",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.change_requests.update",
-      "sensitive": false
-    },
-    {
       "code": "hrm.checklist_templates.read",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.checklist_templates.read",
@@ -153,33 +141,9 @@
       "sensitive": false
     },
     {
-      "code": "hrm.compliance_obligations.create",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.compliance_obligations.create",
-      "sensitive": false
-    },
-    {
-      "code": "hrm.compliance_obligations.update",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.compliance_obligations.update",
-      "sensitive": false
-    },
-    {
       "code": "hrm.compliance_tasks.read",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.compliance_tasks.read",
-      "sensitive": false
-    },
-    {
-      "code": "hrm.compliance_tasks.create",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.compliance_tasks.create",
-      "sensitive": false
-    },
-    {
-      "code": "hrm.compliance_tasks.update",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.compliance_tasks.update",
       "sensitive": false
     },
     {
@@ -699,18 +663,6 @@
       "sensitive": true
     },
     {
-      "code": "hrm.payment_batches.create",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.payment_batches.create",
-      "sensitive": true
-    },
-    {
-      "code": "hrm.payment_batches.update",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.payment_batches.update",
-      "sensitive": true
-    },
-    {
       "code": "hrm.payment_lines.read",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.payment_lines.read",
@@ -969,18 +921,6 @@
       "sensitive": false
     },
     {
-      "code": "hrm.service_requests.create",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.service_requests.create",
-      "sensitive": false
-    },
-    {
-      "code": "hrm.service_requests.update",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.service_requests.update",
-      "sensitive": false
-    },
-    {
       "code": "hrm.session_enrollments.read",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.session_enrollments.read",
@@ -990,6 +930,12 @@
       "code": "hrm.shifts.read",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.shifts.read",
+      "sensitive": false
+    },
+    {
+      "code": "hrm.statutory_return_templates.read",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.statutory_return_templates.read",
       "sensitive": false
     },
     {

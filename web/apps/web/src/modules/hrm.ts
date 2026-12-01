@@ -2,9 +2,10 @@
 // ruling 2026-11-21: People, Time and Payroll show now and open "not available yet" until their slices build them).
 // Features are D-24 keys of the licence; permissions are the read permission of each area's main table.
 import { lazy } from 'react';
-import { Activity, AlertTriangle, ArrowLeftRight, Banknote, BarChart3, BookOpen, Briefcase, CalendarCheck, CalendarClock, CalendarDays, CalendarRange, ClipboardEdit, Clock, Copy, FilePen, FileSearch, GitFork, GraduationCap, Grid3x3, HandCoins, LayoutGrid, ListChecks, ListTree, Lock, Mail, Megaphone, MailCheck, MonitorSmartphone, QrCode, Receipt, Router, ScrollText, Sigma, SunMoon, Tags, Target, Timer, Upload, UserCheck, UserMinus, UserRoundX, Users, UsersRound, Wallet } from 'lucide-react';
+import { Activity, AlertTriangle, ArrowLeftRight, Banknote, BarChart3, BookOpen, Briefcase, CalendarCheck, CalendarClock, CalendarDays, CalendarRange, ClipboardEdit, ClipboardList, Clock, Copy, FilePen, FileSearch, GitFork, GraduationCap, Grid3x3, HandCoins, LayoutGrid, ListChecks, ListTree, Lock, Mail, MailCheck, Megaphone, MonitorSmartphone, QrCode, Receipt, Router, ScrollText, Sigma, SunMoon, Tags, Target, Timer, Upload, UserCheck, UserCog, UserMinus, UserRound, UserRoundX, Users, UsersRound, Wallet } from 'lucide-react';
 import type { ScreenDeclaration } from '../navigation/screens';
 import { registerApprovalCard } from './kernel/approval-cards';
+import { registerHomeWidget } from './home-widgets';
 
 // S1.23a: the policy framework's screens (policies with versions and assignments; "Which policy applies?"), loaded with their routes.
 const PoliciesScreen = lazy(() => import('./hr/policies'));
@@ -45,6 +46,13 @@ const SeparationsScreen = lazy(() => import('./hrm/separations'));
 const AlumniScreen = lazy(() => import('./hrm/alumni'));
 const ProbationsScreen = lazy(() => import('./hrm/probations'));
 const MyTasksScreen = lazy(() => import('./hrm/my-tasks'));
+// S1.26a (FR-HRM-SSP-01, -07, -12, FR-HRM-EMP-08; slice S1.26 Build items 1 to 5): the employee portal (my profile with change requests, my requests, out of office) and its home page tiles, loaded with their routes.
+const MyProfileScreen = lazy(() => import('./hrm/me-profile'));
+const MyRequestsScreen = lazy(() => import('./hrm/me-requests'));
+const MyDelegationScreen = lazy(() => import('./hrm/me-delegation'));
+registerHomeWidget({ id: 'my-requests', permission: 'hrm.service_requests.read', component: lazy(() => import('./hrm/me-widgets').then((m) => ({ default: m.MyRequestsWidget }))) });
+registerHomeWidget({ id: 'team-contract-ends', permission: 'hrm.employments.read', component: lazy(() => import('./hrm/me-widgets').then((m) => ({ default: m.TeamEndsWidget }))) });
+registerHomeWidget({ id: 'compliance', permission: 'hrm.compliance_tasks.read', component: lazy(() => import('./payroll/compliance-widget').then((m) => ({ default: m.ComplianceWidget }))) }); // S1.46a
 // S1.33a: the approvals inbox shows this card under the fields of a leave request or a leave cancellation (lazy, so the shell does not grow).
 const LeaveApprovalCard = lazy(() => import('./hrm/leave-approval-card'));
 registerApprovalCard('hrm.leave_request', LeaveApprovalCard);
@@ -78,6 +86,12 @@ const PerformanceGoalsScreen = lazy(() => import('./hrm/performance-goals'));
 const PerformanceTeamScreen = lazy(() => import('./hrm/performance-team'));
 const PerformanceTreeScreen = lazy(() => import('./hrm/performance-tree'));
 // S1.41: loans and advances (types, applications and the loan page, the outstanding and reconciliation reports) and the loan card of the approvals inbox, loaded with their routes.
+// S1.40a (FR-HRM-PAY-23 to -25): the payments of a run, one payment batch and the failed payments, reached by links from the run page (no menu entries of their own).
+const RunPaymentsScreen = lazy(() => import('./payroll/payments'));
+const PaymentBatchScreen = lazy(() => import('./payroll/payment-batch'));
+const FailedPaymentsScreen = lazy(() => import('./payroll/payments-failed'));
+// S1.46a: the compliance calendar, obligations, registers and pack release preview (one screen with tabs), loaded with its route.
+const ComplianceScreen = lazy(() => import('./payroll/compliance'));
 const LoansScreen = lazy(() => import('./payroll/loans'));
 const LoanTypesScreen = lazy(() => import('./payroll/loan-types'));
 const LoanReportsScreen = lazy(() => import('./payroll/loan-reports'));
@@ -127,6 +141,10 @@ export const hrmScreens: ScreenDeclaration[] = [
   { id: 'separations', path: '/people/separations/*', labelKey: 'nav.separations', icon: UserRoundX, group: 'people', feature: 'hrm.core', permission: 'hrm.separations.read', component: SeparationsScreen },
   { id: 'alumni', path: '/people/alumni', labelKey: 'nav.alumni', icon: UsersRound, group: 'people', feature: 'hrm.core', permission: 'hrm.separations.exit_data', component: AlumniScreen },
   { id: 'probations', path: '/people/probations', labelKey: 'nav.probations', icon: UserCheck, group: 'people', feature: 'hrm.core', permission: 'hrm.probation_records.read', component: ProbationsScreen },
+  // S1.26a: the employee portal under Me.
+  { id: 'my-profile', path: '/me/profile', labelKey: 'nav.myProfile', icon: UserRound, group: 'people', feature: 'hrm.core', permission: 'hrm.persons.read', component: MyProfileScreen },
+  { id: 'my-requests', path: '/me/requests', labelKey: 'nav.myRequests', icon: ClipboardList, group: 'people', feature: 'hrm.core', permission: 'hrm.service_requests.read', component: MyRequestsScreen },
+  { id: 'my-delegation', path: '/me/delegation', labelKey: 'nav.myDelegation', icon: UserCog, group: 'people', feature: 'hrm.core', permission: 'iam.delegations.create', component: MyDelegationScreen },
   { id: 'my-documents', path: '/me/documents', labelKey: 'nav.myDocuments', icon: FilePen, group: 'people', feature: 'hrm.core', permission: 'hrm.employee_documents.create', component: MyDocumentsScreen },
   // S1.24b (FR-HRM-DOC-04, DOC-05, DOC-07; slice S1.24 Build items 5 to 8): HR's letters and the employee's page of letters to acknowledge.
   { id: 'letters', path: '/people/letters/*', labelKey: 'nav.letters', icon: Mail, group: 'people', feature: 'hrm.core', permission: 'hrm.employee_letters.create', component: LettersScreen },
@@ -191,10 +209,14 @@ export const hrmScreens: ScreenDeclaration[] = [
   // S1.48b (FR-HRM-PRF-03, FR-HRM-ONB-12): a person's reviews, and HR's forms with the builder.
   { id: 'forms', path: '/people/forms/*', labelKey: 'nav.forms', icon: ClipboardEdit, group: 'people', feature: 'hrm.performance', permission: 'hrm.form_responses.respond', component: FormsScreen },
   // S1.41 (FR-HRM-LON-01 to -03, -05, -07): the more specific routes win over the placeholder below.
+  { id: 'compliance', path: '/payroll/compliance/*', labelKey: 'nav.compliance', icon: CalendarClock, group: 'payroll', feature: 'hrm.payroll', permission: 'hrm.compliance_tasks.read', component: ComplianceScreen },
   { id: 'loans', path: '/payroll/loans/*', labelKey: 'nav.loans', icon: HandCoins, group: 'payroll', feature: 'hrm.payroll', permission: 'hrm.loans.read', component: LoansScreen, tables: ['hrm.loans'] },
   { id: 'loan-types', path: '/payroll/loan-types/*', labelKey: 'nav.loanTypes', icon: ListChecks, group: 'payroll', feature: 'hrm.payroll', permission: 'hrm.loan_types.update', component: LoanTypesScreen, tables: ['hrm.loan_types'] },
   { id: 'loan-reports', path: '/payroll/loan-reports', labelKey: 'nav.loanReports', icon: BarChart3, group: 'payroll', feature: 'hrm.payroll', permission: 'hrm.loan_reports.read', component: LoanReportsScreen },
   // S1.45 (FR-XM-27): the payroll journal export; the more specific route wins over the placeholder below.
   { id: 'journals', path: '/payroll/journals/*', labelKey: 'nav.journals', icon: BookOpen, group: 'payroll', feature: 'hrm.payroll', permission: 'hrm.pay.journal.read', component: JournalsScreen, tables: ['itg.account_mappings'] },
+  { id: 'run-payments', path: '/payroll/runs/:id/payments', labelKey: 'nav.payroll', icon: Wallet, feature: 'hrm.payroll', permission: 'hrm.payment_batches.read', component: RunPaymentsScreen },
+  { id: 'payment-batch', path: '/payroll/payment-batches/:id', labelKey: 'nav.payroll', icon: Wallet, feature: 'hrm.payroll', permission: 'hrm.payment_batches.read', component: PaymentBatchScreen },
+  { id: 'payments-failed', path: '/payroll/payments/failed', labelKey: 'nav.payroll', icon: Wallet, feature: 'hrm.payroll', permission: 'hrm.payment_batches.read', component: FailedPaymentsScreen },
   { id: 'payroll', path: '/payroll/runs/*', labelKey: 'nav.payroll', icon: Wallet, group: 'payroll', feature: 'hrm.payroll', permission: 'hrm.pay_runs.read', component: PayRunsScreen, tables: ['hrm.pay_runs'] },
 ];

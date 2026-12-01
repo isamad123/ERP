@@ -33,6 +33,13 @@ internal sealed class PaymentLineConfiguration : IEntityTypeConfiguration<global
         builder.Property(e => e.BankReference).HasColumnName("bank_reference").HasColumnType("text");
         builder.Property(e => e.FailureReason).HasColumnName("failure_reason").HasColumnType("text");
         builder.Property(e => e.ReissuedInLineId).HasColumnName("reissued_in_line_id").HasColumnType("uuid");
+        builder.Property(e => e.LineNo).HasColumnName("line_no").HasColumnType("integer");
+        builder.Property(e => e.PaymentReference).HasColumnName("payment_reference").HasColumnType("text");
+        builder.Property(e => e.PaymentMode).HasColumnName("payment_mode").HasColumnType("text");
+        builder.Property(e => e.StatusAt).HasColumnName("status_at").HasColumnType("timestamptz");
+        builder.Property(e => e.StatusBy).HasColumnName("status_by").HasColumnType("uuid");
+        builder.Property(e => e.ValueDate).HasColumnName("value_date").HasColumnType("date");
+        builder.Property(e => e.SplitNote).HasColumnName("split_note").HasColumnType("text");
         builder.Property(e => e.Status).HasColumnName("status").HasColumnType("text").IsRequired();
         builder.Property(e => e.CreatedAt).HasColumnName("created_at").HasColumnType("timestamptz");
         builder.Property(e => e.CreatedBy).HasColumnName("created_by").HasColumnType("uuid");
@@ -97,6 +104,12 @@ internal sealed class PaymentLineRepository(
     {
         var query = await QueryAsync(cancellationToken).ConfigureAwait(false);
         return await query.Where(e => e.ResultId == resultId && e.BankAccountId == bankAccountId).OrderBy(e => e.Id).Take(global::Erp.BuildingBlocks.Application.Data.PageRequest.MaxLimit).ToListAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    public async global::System.Threading.Tasks.Task<global::System.Collections.Generic.IReadOnlyList<global::Erp.Hrm.Domain.Generated.PaymentLine>> FindByCompanyIdAndPaymentReferenceAsync(global::System.Guid companyId, string? paymentReference, global::System.Threading.CancellationToken cancellationToken)
+    {
+        var query = await QueryAsync(cancellationToken).ConfigureAwait(false);
+        return await query.Where(e => e.CompanyId == companyId && e.PaymentReference == paymentReference).OrderBy(e => e.Id).Take(global::Erp.BuildingBlocks.Application.Data.PageRequest.MaxLimit).ToListAsync(cancellationToken).ConfigureAwait(false);
     }
 
     public async global::System.Threading.Tasks.Task<global::System.Collections.Generic.IReadOnlyList<global::Erp.Hrm.Domain.Generated.PaymentLine>> FindByBatchIdAsync(global::System.Guid batchId, global::System.Threading.CancellationToken cancellationToken)

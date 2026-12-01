@@ -63,6 +63,27 @@ public sealed partial class PaymentLine : global::Erp.BuildingBlocks.Domain.Enti
     /// <summary>reissued_in_line_id: fk hrm.payment_lines</summary>
     public global::System.Guid? ReissuedInLineId { get; set; }
 
+    /// <summary>line_no: position in the batch, from 1; the payment reference is the batch number and this (S1.40a)</summary>
+    public int? LineNo { get; set; }
+
+    /// <summary>payment_reference: the reference the bank file carries and the reply file returns, unique in the company (S1.40a, FR-HRM-PAY-25)</summary>
+    public string? PaymentReference { get; set; }
+
+    /// <summary>payment_mode: snapshot of the instruction's mode (S1.40a)</summary>
+    public string? PaymentMode { get; set; }
+
+    /// <summary>status_at: when the status last changed (paid, failed, issued) (S1.40a)</summary>
+    public global::System.DateTimeOffset? StatusAt { get; set; }
+
+    /// <summary>status_by: who set it: the user who imported the reply or marked it, (S1.40a)</summary>
+    public global::System.Guid? StatusBy { get; set; }
+
+    /// <summary>value_date: date the bank paid, from the reply (S1.40a)</summary>
+    public global::System.DateOnly? ValueDate { get; set; }
+
+    /// <summary>split_note: how the amount came from the split: percent, amount, remainder or capped (S1.40a)</summary>
+    public string? SplitNote { get; set; }
+
     /// <summary>status</summary>
     public string Status { get; set; } = null!;
 

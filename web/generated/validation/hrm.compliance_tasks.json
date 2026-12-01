@@ -41,6 +41,34 @@
       "format": "uuid",
       "nullable": true
     },
+    "periodStart": {
+      "type": "string",
+      "format": "date",
+      "nullable": true
+    },
+    "periodEnd": {
+      "type": "string",
+      "format": "date",
+      "nullable": true
+    },
+    "reminderStage": {
+      "type": "string",
+      "nullable": true
+    },
+    "remindedOn": {
+      "type": "string",
+      "format": "date",
+      "nullable": true
+    },
+    "note": {
+      "type": "string",
+      "nullable": true
+    },
+    "closedBy": {
+      "type": "string",
+      "format": "uuid",
+      "nullable": true
+    },
     "status": {
       "type": "string",
       "enum": [

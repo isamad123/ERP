@@ -364,6 +364,24 @@ public sealed partial class TemplateService(
     Task<GeneratedDocumentInfo> ITemplateDocuments.GenerateAsync(GenerateRequest request, CancellationToken cancellationToken) =>
         Wrapped(() => GenerateAsync(request, cancellationToken));
 
+    async Task<IReadOnlyList<string>?> ITemplateDocuments.UsedFieldsAsync(Guid templateId, CancellationToken cancellationToken)
+    {
+        return await Wrapped(async () =>
+        {
+            await RequireAsync(TemplatePermissions.GeneratedCreate, cancellationToken).ConfigureAwait(false);
+            await using var c = await OpenAsync(cancellationToken).ConfigureAwait(false);
+            var template = await FindTemplateAsync(c, templateId, cancellationToken).ConfigureAwait(false) ?? throw new DocumentException(TemplateErrors.NotFound, 404);
+            if (!template.IsActive || template.ActiveVersionId is not { } versionId || template.Kind == TemplateKinds.Part)
+            {
+                return (IReadOnlyList<string>?)null;
+            }
+
+            var version = (await FindVersionAsync(c, null, versionId, cancellationToken).ConfigureAwait(false))!;
+            var fields = FindProvider(template.EntityType)?.Fields ?? [];
+            return [.. TemplateSandbox.UsedFields(version.Body, fields).Select(f => f.Path)];
+        }).ConfigureAwait(false);
+    }
+
     private static async Task<T> Wrapped<T>(Func<Task<T>> call)
     {
         try

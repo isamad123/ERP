@@ -1,5 +1,5 @@
 {
-  "_comment": "System option lists of the HR module (CR-122, kernel OptionListSetup; slice S1.24 ruling Q2). hrm.document_types: the kinds of paper in the employee document vault. Each item's attributes: category (identity, education, employment, medical, other), expires (the paper has an expiry date), reminderDays (days before expiry at which reminders go; absent: the setting hrm.documents.reminder_days), fieldClass (personal or restricted: field security decides who sees papers of the type, ruling Q3) and hrOnly (the employee does not see it). The customer adds types through the option list service; country packs (S1.23c) add country papers (CNIC and others). Urdu texts to be reviewed by a native speaker (R-062). S1.24b (CR-080 detail): hrm.letter_types, the kinds of letter. Attributes: needsApproval (approved through the workflow before it is issued), selfService (an employee may ask for it and it is made at once; never together with needsApproval), fields (merge fields the letter freezes; absent: every general and personal field; a salary-class field makes it a salary letter, FR-HRM-DOC-08), eventKinds (employment event kinds that propose it). The template of a type is the template coded letter_<type> for the company and language (product samples, to be adapted and reviewed by the customer, R-062). S1.25b (CR-081 S1.25b detail; FR-HRM-ONB-13): hrm.exit_reasons, the exit reason taxonomy of separations; a provisional list a country pack (S1.23c) or the customer adds to; no item has a legal meaning. S1.45 (CR-101 detail): itg.journal_formats, the layouts of journal export files (attributes: kind csv or json, delimiter, dateFormat, columns [{header, field}] with fields journal_no, line_no, date, account, debit, credit, currency, allocation, project, memo, reverses). The two items are neutral examples only; no accounting package's layout is invented: the customer adds the layout their package imports through the option list screen (R-190).",
+  "_comment": "System option lists of the HR module (CR-122, kernel OptionListSetup; slice S1.24 ruling Q2). hrm.document_types: the kinds of paper in the employee document vault. Each item's attributes: category (identity, education, employment, medical, other), expires (the paper has an expiry date), reminderDays (days before expiry at which reminders go; absent: the setting hrm.documents.reminder_days), fieldClass (personal or restricted: field security decides who sees papers of the type, ruling Q3) and hrOnly (the employee does not see it). The customer adds types through the option list service; country packs (S1.23c) add country papers (CNIC and others). Urdu texts to be reviewed by a native speaker (R-062). S1.24b (CR-080 detail): hrm.letter_types, the kinds of letter. Attributes: needsApproval (approved through the workflow before it is issued), selfService (an employee may ask for it and it is made at once; never together with needsApproval), fields (merge fields the letter freezes; absent: every general and personal field; a salary-class field makes it a salary letter, FR-HRM-DOC-08), eventKinds (employment event kinds that propose it). The template of a type is the template coded letter_<type> for the company and language (product samples, to be adapted and reviewed by the customer, R-062). S1.25b (CR-081 S1.25b detail; FR-HRM-ONB-13): hrm.exit_reasons, the exit reason taxonomy of separations; a provisional list a country pack (S1.23c) or the customer adds to; no item has a legal meaning. S1.45 (CR-101 detail): itg.journal_formats, the layouts of journal export files (attributes: kind csv or json, delimiter, dateFormat, columns [{header, field}] over journal_no, line_no, date, account, debit, credit, currency, allocation, project, memo, reverses). The two items are neutral examples only; no accounting package's layout is invented (R-190).",
   "module": "hrm",
   "lists": [
     {
@@ -466,6 +466,67 @@
           "label": {
             "en": "Other",
             "ur": "دیگر"
+          },
+          "attributes": {
+            "system": true
+          }
+        }
+      ]
+    },
+    {
+      "code": "hrm.service_kinds",
+      "name": {
+        "en": "Service request kinds",
+        "ur": "سروس درخواست کی اقسام"
+      },
+      "items": [
+        {
+          "code": "salary_certificate",
+          "label": {
+            "en": "Salary certificate",
+            "ur": "تنخواہ کا سرٹیفکیٹ"
+          },
+          "attributes": {
+            "system": true,
+            "letterType": "salary_certificate"
+          }
+        },
+        {
+          "code": "experience_letter",
+          "label": {
+            "en": "Experience letter",
+            "ur": "تجربے کا خط"
+          },
+          "attributes": {
+            "system": true,
+            "letterType": "experience"
+          }
+        },
+        {
+          "code": "employment_letter",
+          "label": {
+            "en": "Employment letter",
+            "ur": "ملازمت کا خط"
+          },
+          "attributes": {
+            "system": true
+          }
+        },
+        {
+          "code": "address_proof",
+          "label": {
+            "en": "Address proof",
+            "ur": "رہائش کا ثبوت"
+          },
+          "attributes": {
+            "system": true
+          }
+        },
+        {
+          "code": "other",
+          "label": {
+            "en": "Other request",
+            "ur": "دیگر درخواست"
           },
           "attributes": {
             "system": true

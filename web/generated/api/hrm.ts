@@ -512,19 +512,6 @@ export interface ChangeRequest
     rowVersion: number;
 }
 
-export interface ChangeRequestWrite
-{
-    companyId: string;
-    employmentId: string;
-    entityType: string;
-    entityId?: string | null;
-    proposed: unknown;
-    currentSnapshot: unknown;
-    fileIds?: string[];
-    workflowInstanceId?: string | null;
-    status: 'submitted' | 'approved' | 'rejected' | 'applied' | 'cancelled';
-}
-
 export interface ChangeRequestListQuery
 {
     after?: string;
@@ -539,8 +526,6 @@ export const changeRequests =
 {
     list: (query: ChangeRequestListQuery = {}) => request<PagedResult<ChangeRequest>>('GET', '/api/hrm/change-requests', { query }),
     get: (id: string) => request<ChangeRequest>('GET', `/api/hrm/change-requests/${id}`),
-    create: (body: ChangeRequestWrite) => request<ChangeRequest>('POST', '/api/hrm/change-requests', { body }),
-    update: (id: string, body: ChangeRequestWrite & { rowVersion: number }) => request<ChangeRequest>('PUT', `/api/hrm/change-requests/${id}`, { body }),
 };
 
 /** hrm.checklist_templates: ChecklistTemplate. Field rules (S1.06) may leave a field out or mask it as text. */
@@ -701,24 +686,18 @@ export interface ComplianceObligation
     recurrence: unknown;
     ownerRoleId: string | null;
     returnTemplateId: string | null;
+    leadDays: unknown | null;
+    source: 'pack' | 'tenant' | null;
+    templateCode: string | null;
+    startsOn: string | null;
+    endsOn: string | null;
+    description: string | null;
     isActive: boolean;
     createdAt: string;
     createdBy: string;
     updatedAt: string;
     updatedBy: string;
     rowVersion: number;
-}
-
-export interface ComplianceObligationWrite
-{
-    companyId: string;
-    code: string;
-    nameI18n: Record<string, string>;
-    authority: string;
-    recurrence: unknown;
-    ownerRoleId?: string | null;
-    returnTemplateId?: string | null;
-    isActive?: boolean;
 }
 
 export interface ComplianceObligationListQuery
@@ -738,8 +717,6 @@ export const complianceObligations =
 {
     list: (query: ComplianceObligationListQuery = {}) => request<PagedResult<ComplianceObligation>>('GET', '/api/hrm/compliance-obligations', { query }),
     get: (id: string) => request<ComplianceObligation>('GET', `/api/hrm/compliance-obligations/${id}`),
-    create: (body: ComplianceObligationWrite) => request<ComplianceObligation>('POST', '/api/hrm/compliance-obligations', { body }),
-    update: (id: string, body: ComplianceObligationWrite & { rowVersion: number }) => request<ComplianceObligation>('PUT', `/api/hrm/compliance-obligations/${id}`, { body }),
 };
 
 /** hrm.compliance_tasks: ComplianceTask. Field rules (S1.06) may leave a field out or mask it as text. */
@@ -753,24 +730,18 @@ export interface ComplianceTask
     ownerUserId: string | null;
     filedOn: string | null;
     evidenceFileId: string | null;
+    periodStart: string | null;
+    periodEnd: string | null;
+    reminderStage: string | null;
+    remindedOn: string | null;
+    note: string | null;
+    closedBy: string | null;
     status: 'upcoming' | 'due' | 'filed' | 'overdue' | 'not_applicable';
     createdAt: string;
     createdBy: string;
     updatedAt: string;
     updatedBy: string;
     rowVersion: number;
-}
-
-export interface ComplianceTaskWrite
-{
-    companyId: string;
-    obligationId: string;
-    periodLabel: string;
-    dueDate: string;
-    ownerUserId?: string | null;
-    filedOn?: string | null;
-    evidenceFileId?: string | null;
-    status: 'upcoming' | 'due' | 'filed' | 'overdue' | 'not_applicable';
 }
 
 export interface ComplianceTaskListQuery
@@ -782,16 +753,14 @@ export interface ComplianceTaskListQuery
     ownerUserId?: string;
     evidenceFileId?: string;
     status?: 'upcoming' | 'due' | 'filed' | 'overdue' | 'not_applicable';
-    /** periodLabel; a leading minus sorts descending. */
-    sort?: 'periodLabel' | '-periodLabel';
+    /** periodLabel, dueDate, status; a leading minus sorts descending. */
+    sort?: 'periodLabel' | '-periodLabel' | 'dueDate' | '-dueDate' | 'status' | '-status';
 }
 
 export const complianceTasks =
 {
     list: (query: ComplianceTaskListQuery = {}) => request<PagedResult<ComplianceTask>>('GET', '/api/hrm/compliance-tasks', { query }),
     get: (id: string) => request<ComplianceTask>('GET', `/api/hrm/compliance-tasks/${id}`),
-    create: (body: ComplianceTaskWrite) => request<ComplianceTask>('POST', '/api/hrm/compliance-tasks', { body }),
-    update: (id: string, body: ComplianceTaskWrite & { rowVersion: number }) => request<ComplianceTask>('PUT', `/api/hrm/compliance-tasks/${id}`, { body }),
 };
 
 /** hrm.contracts: Contract. Field rules (S1.06) may leave a field out or mask it as text. */
@@ -3071,33 +3040,25 @@ export interface PaymentBatch
     paymentMode: 'bank_transfer' | 'cheque' | 'cash' | 'mobile_wallet';
     templateId: string | null;
     fileId: string | null;
-    totalAmount: number;
+    totalAmount?: number | string;
     lineCount: number;
     valueDate: string | null;
     fileChecksum: string | null;
     currencyCode: string;
+    batchNo: string | null;
+    batchKind: 'regular' | 'repayment';
+    validatedAt: string | null;
+    validation: unknown | null;
+    downloadedAt: string | null;
+    downloadedBy: string | null;
+    cancelledAt: string | null;
+    cancelReason: string | null;
     status: 'generated' | 'validated' | 'downloaded' | 'partially_paid' | 'paid' | 'cancelled';
     createdAt: string;
     createdBy: string;
     updatedAt: string;
     updatedBy: string;
     rowVersion: number;
-}
-
-export interface PaymentBatchWrite
-{
-    companyId: string;
-    payRunId?: string | null;
-    companyBankAccountId?: string | null;
-    paymentMode: 'bank_transfer' | 'cheque' | 'cash' | 'mobile_wallet';
-    templateId?: string | null;
-    fileId?: string | null;
-    totalAmount: number;
-    lineCount: number;
-    valueDate?: string | null;
-    fileChecksum?: string | null;
-    currencyCode: string;
-    status: 'generated' | 'validated' | 'downloaded' | 'partially_paid' | 'paid' | 'cancelled';
 }
 
 export interface PaymentBatchListQuery
@@ -3118,8 +3079,6 @@ export const paymentBatches =
 {
     list: (query: PaymentBatchListQuery = {}) => request<PagedResult<PaymentBatch>>('GET', '/api/hrm/payment-batches', { query }),
     get: (id: string) => request<PaymentBatch>('GET', `/api/hrm/payment-batches/${id}`),
-    create: (body: PaymentBatchWrite) => request<PaymentBatch>('POST', '/api/hrm/payment-batches', { body }),
-    update: (id: string, body: PaymentBatchWrite & { rowVersion: number }) => request<PaymentBatch>('PUT', `/api/hrm/payment-batches/${id}`, { body }),
 };
 
 /** hrm.payment_lines: PaymentLine. Field rules (S1.06) may leave a field out or mask it as text. */
@@ -3139,30 +3098,19 @@ export interface PaymentLine
     bankReference: string | null;
     failureReason: string | null;
     reissuedInLineId: string | null;
-    status: 'pending' | 'paid' | 'failed' | 'reissued';
+    lineNo: number | null;
+    paymentReference: string | null;
+    paymentMode: 'bank_transfer' | 'cheque' | 'cash' | 'mobile_wallet' | null;
+    statusAt: string | null;
+    statusBy: string | null;
+    valueDate: string | null;
+    splitNote: string | null;
+    status: 'pending' | 'issued' | 'paid' | 'failed' | 'reissued';
     createdAt: string;
     createdBy: string;
     updatedAt: string;
     updatedBy: string;
     rowVersion: number;
-}
-
-export interface PaymentLineWrite
-{
-    companyId: string;
-    batchId: string;
-    batchStatus: string;
-    resultId: string;
-    sourceRunId: string;
-    bankAccountId?: string | null;
-    chequeNo?: string | null;
-    accountTitle?: string | null;
-    bankId?: string | null;
-    amount: number;
-    bankReference?: string | null;
-    failureReason?: string | null;
-    reissuedInLineId?: string | null;
-    status: 'pending' | 'paid' | 'failed' | 'reissued';
 }
 
 export interface PaymentLineListQuery
@@ -3176,15 +3124,13 @@ export interface PaymentLineListQuery
     bankAccountId?: string;
     bankId?: string;
     reissuedInLineId?: string;
-    status?: 'pending' | 'paid' | 'failed' | 'reissued';
+    status?: 'pending' | 'issued' | 'paid' | 'failed' | 'reissued';
 }
 
 export const paymentLines =
 {
     list: (query: PaymentLineListQuery = {}) => request<PagedResult<PaymentLine>>('GET', '/api/hrm/payment-lines', { query }),
     get: (id: string) => request<PaymentLine>('GET', `/api/hrm/payment-lines/${id}`),
-    create: (body: PaymentLineWrite) => request<PaymentLine>('POST', '/api/hrm/payment-lines', { body }),
-    update: (id: string, body: PaymentLineWrite & { rowVersion: number }) => request<PaymentLine>('PUT', `/api/hrm/payment-lines/${id}`, { body }),
 };
 
 /** hrm.person_addresses: PersonAddress. Field rules (S1.06) may leave a field out or mask it as text. */
@@ -4269,19 +4215,6 @@ export interface ServiceRequest
     rowVersion: number;
 }
 
-export interface ServiceRequestWrite
-{
-    companyId: string;
-    branchId?: string | null;
-    employmentId: string;
-    kind: string;
-    templateId?: string | null;
-    details: unknown;
-    generatedDocumentId?: string | null;
-    workflowInstanceId?: string | null;
-    status: 'submitted' | 'in_progress' | 'fulfilled' | 'rejected' | 'cancelled';
-}
-
 export interface ServiceRequestListQuery
 {
     after?: string;
@@ -4301,8 +4234,6 @@ export const serviceRequests =
 {
     list: (query: ServiceRequestListQuery = {}) => request<PagedResult<ServiceRequest>>('GET', '/api/hrm/service-requests', { query }),
     get: (id: string) => request<ServiceRequest>('GET', `/api/hrm/service-requests/${id}`),
-    create: (body: ServiceRequestWrite) => request<ServiceRequest>('POST', '/api/hrm/service-requests', { body }),
-    update: (id: string, body: ServiceRequestWrite & { rowVersion: number }) => request<ServiceRequest>('PUT', `/api/hrm/service-requests/${id}`, { body }),
 };
 
 /** hrm.session_enrollments: SessionEnrollment. Field rules (S1.06) may leave a field out or mask it as text. */
@@ -4395,6 +4326,46 @@ export const shifts =
 {
     list: (query: ShiftListQuery = {}) => request<PagedResult<Shift>>('GET', '/api/hrm/shifts', { query }),
     get: (id: string) => request<Shift>('GET', `/api/hrm/shifts/${id}`),
+};
+
+/** hrm.statutory_return_templates: Register and return templates: which columns a register shows, or (part b) the field sources, layout and file type of a statutory return (CPL-02, CPL-04). Field rules (S1.06) may leave a field out or mask it as text. */
+export interface StatutoryReturnTemplate
+{
+    id: string;
+    companyId: string;
+    code: string;
+    nameI18n: Record<string, string>;
+    kind: 'register' | 'return' | 'certificate';
+    registerKind: 'muster_roll' | 'wage_register' | null;
+    authority: string | null;
+    fileType: 'csv' | 'xlsx' | 'pdf';
+    layout: unknown;
+    fieldSources: unknown | null;
+    source: 'pack' | 'tenant';
+    versionNo: number;
+    isActive: boolean;
+    createdAt: string;
+    createdBy: string;
+    updatedAt: string;
+    updatedBy: string;
+    rowVersion: number;
+}
+
+export interface StatutoryReturnTemplateListQuery
+{
+    after?: string;
+    limit?: number;
+    companyId?: string;
+    isActive?: boolean;
+    /** code; a leading minus sorts descending. */
+    sort?: 'code' | '-code';
+    search?: string;
+}
+
+export const statutoryReturnTemplates =
+{
+    list: (query: StatutoryReturnTemplateListQuery = {}) => request<PagedResult<StatutoryReturnTemplate>>('GET', '/api/hrm/statutory-return-templates', { query }),
+    get: (id: string) => request<StatutoryReturnTemplate>('GET', `/api/hrm/statutory-return-templates/${id}`),
 };
 
 /** hrm.statutory_returns: Generated registers and returns (EOBI, social security, withholding statements, tax certificates). Field rules (S1.06) may leave a field out or mask it as text. */
