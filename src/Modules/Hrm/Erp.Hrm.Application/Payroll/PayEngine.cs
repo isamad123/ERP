@@ -357,7 +357,7 @@ public static class PayEngine
                 continue;
             }
 
-            if (statutoryAmount < 0)
+            if (statutoryAmount < 0 && !outcome.Refund)
             {
                 Add(new PayProblem(StatutoryNegative, c.Code));
                 continue;

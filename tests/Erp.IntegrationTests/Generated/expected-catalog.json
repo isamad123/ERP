@@ -37334,7 +37334,10 @@
         }
       ],
       "indexes": [],
-      "triggers": [],
+      "triggers": [
+        "tg_statutory_table_rows_lock",
+        "tg_statutory_table_rows_lock_truncate"
+      ],
       "append_only_updatable": [],
       "has_api": true,
       "full_name": "hrm.statutory_table_rows"
@@ -37545,7 +37548,10 @@
       "indexes": [
         "ix_statutory_tables_company_id"
       ],
-      "triggers": [],
+      "triggers": [
+        "tg_statutory_tables_lock",
+        "tg_statutory_tables_lock_truncate"
+      ],
       "append_only_updatable": [],
       "has_api": true,
       "full_name": "hrm.statutory_tables"
@@ -51451,13 +51457,6 @@
       "table": "hrm.retro_adjustments",
       "owner": "S1.39",
       "rule": "applied_in_run_id may be set once (trigger); status pending -> applied is one-way."
-    },
-    {
-      "schema": "hrm",
-      "function": "todo_statutory_table_rows_lock",
-      "table": "hrm.statutory_table_rows",
-      "owner": "S1.36",
-      "rule": "Immutable by trigger once the parent version is effective or referenced by any run; change by a new table version."
     },
     {
       "schema": "hrm",

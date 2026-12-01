@@ -23,6 +23,7 @@ public static class PayEngineServices
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IPayInputProvider, PayInputRowsProvider>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IPayInputProvider, LoanInputProvider>()); // S1.41: due loan installments become deductions (any host that calculates a run)
         services.TryAddScoped<ILoanRecoveryPosting, LoanRecoveryPosting>(); // S1.41: the ledger entries when a run locks
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IStatutoryCalculator, TaxCalculator>()); // S1.36a: income tax of components flagged income_tax (rules from the tax_rule policy)
         services.AddSingleton(AttendanceLeaveInputProvider.Names);
         services.AddSingleton(OvertimeInputProvider.Names);
         services.AddSingleton(LatenessInputProvider.Names);

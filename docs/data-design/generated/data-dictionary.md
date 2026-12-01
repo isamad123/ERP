@@ -5846,7 +5846,7 @@ Triggers:
 
 ### hrm.statutory_table_rows
 
-Requirements: PAY-17, PAY-20, PAY-21. Pending rule (S1.36, placeholder hrm.todo_statutory_table_rows_lock): Immutable by trigger once the parent version is effective or referenced by any run; change by a new table version. Source: hrm-pay.yaml.
+Requirements: PAY-17, PAY-20, PAY-21. Rule (implemented in S1.36a): Immutable by trigger once the parent version is effective or referenced by any run; change by a new table version. Source: hrm-pay.yaml.
 
 | Column | Type | Null | Default | Notes |
 | --- | --- | --- | --- | --- |
@@ -5874,6 +5874,11 @@ Constraints:
 - `fk_statutory_table_rows_table_id` FOREIGN KEY (table_id) REFERENCES hrm.statutory_tables(id)
 - `pk_statutory_table_rows` PRIMARY KEY (id)
 - `uq_statutory_table_rows_table_id_seq` UNIQUE (table_id, seq)
+
+Triggers:
+
+- `tg_statutory_table_rows_lock` CREATE TRIGGER tg_statutory_table_rows_lock BEFORE INSERT OR DELETE OR UPDATE ON hrm.statutory_table_rows FOR EACH ROW EXECUTE FUNCTION hrm.tg_statutory_table_rows_lock()
+- `tg_statutory_table_rows_lock_truncate` CREATE TRIGGER tg_statutory_table_rows_lock_truncate BEFORE TRUNCATE ON hrm.statutory_table_rows FOR EACH STATEMENT EXECUTE FUNCTION hrm.tg_statutory_table_rows_lock()
 
 ### hrm.statutory_tables
 
@@ -5911,6 +5916,11 @@ Constraints:
 Indexes:
 
 - `ix_statutory_tables_company_id` CREATE INDEX ix_statutory_tables_company_id ON hrm.statutory_tables USING btree (company_id)
+
+Triggers:
+
+- `tg_statutory_tables_lock` CREATE TRIGGER tg_statutory_tables_lock BEFORE INSERT OR DELETE OR UPDATE ON hrm.statutory_tables FOR EACH ROW EXECUTE FUNCTION hrm.tg_statutory_table_rows_lock()
+- `tg_statutory_tables_lock_truncate` CREATE TRIGGER tg_statutory_tables_lock_truncate BEFORE TRUNCATE ON hrm.statutory_tables FOR EACH STATEMENT EXECUTE FUNCTION hrm.tg_statutory_table_rows_lock()
 
 ### hrm.strength_exceptions
 
@@ -8468,6 +8478,7 @@ Constraints:
 - `doc.tg_refuse_change` 
 - `hrm.drop_expired_attendance_partitions` 
 - `hrm.locked_attendance_period` 
+- `hrm.statutory_table_fixed_reason` 
 - `hrm.tg_attendance_adjustments_rules` 
 - `hrm.tg_attendance_days_lock` 
 - `hrm.tg_attendance_days_versions` 
@@ -8521,13 +8532,13 @@ Constraints:
 - `hrm.tg_review_cycle_closed` 
 - `hrm.tg_roster_lines_published` 
 - `hrm.tg_separations_rules` 
+- `hrm.tg_statutory_table_rows_lock` 
 - `hrm.todo_final_settlements_approval_needs_clearance` Pending rule for hrm.final_settlements, owned by S1.43: status may become approved only when clearance_status in (cleared, waived) (FR-XM-29)
 - `hrm.todo_final_settlements_lock` Pending rule for hrm.final_settlements, owned by S1.43: Header and lines locked by trigger from approved onward; correction by cancel and reissue (FR-XM-05).
 - `hrm.todo_nominations_shares_sum_to_one` Pending rule for hrm.nominations, owned by S1.20: deferred: shares per (person_id, scheme) on any date sum to 1
 - `hrm.todo_pay_result_reversals_before_payment` Pending rule for hrm.pay_result_reversals, owned by S1.39: allowed only while no non-failed payment line exists for the result
 - `hrm.todo_provident_fund_accounts_transfer` Pending rule for hrm.provident_fund_accounts, owned by S1.44: On intra-group transfer the old account closes with a transfer entry and the new account opens with the balance (employment_events.carry_over).
 - `hrm.todo_retro_adjustments_apply_once` Pending rule for hrm.retro_adjustments, owned by S1.39: applied_in_run_id may be set once (trigger); status pending -> applied is one-way.
-- `hrm.todo_statutory_table_rows_lock` Pending rule for hrm.statutory_table_rows, owned by S1.36: Immutable by trigger once the parent version is effective or referenced by any run; change by a new table version.
 - `hrm.todo_training_bonds_final_settlement_recovery` Pending rule for hrm.training_bonds, owned by S1.43: Active bonds appear in final settlement as bond_recovery (LND-06).
 - `iam.tg_refuse_change` 
 - `iam.tg_users_username_email_clash` 

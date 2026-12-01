@@ -178,9 +178,10 @@ public sealed record StatutoryContext(
 /// <summary>
 /// A calculator's answer: the amount (positive; the component's kind says whether it is a deduction or an employer cost) or, when it cannot work it
 /// out, a problem key (the employee is then incomplete, never silently zero); the steps for the trace; and facts for the result row
-/// (<c>taxable_income_ytd</c>, <c>tax_ytd</c>).
+/// (<c>taxable_income_ytd</c>, <c>tax_ytd</c>). <paramref name="Refund"/> (S1.36a, ruling Q3): a negative amount is a refund the calculator's rule allows
+/// (income tax over-deducted earlier in the tax year); without it the engine refuses a negative amount (the employee is incomplete).
 /// </summary>
-public sealed record StatutoryOutcome(decimal? Amount, string? ProblemKey, IReadOnlyList<string> Steps, IReadOnlyDictionary<string, decimal>? Facts = null);
+public sealed record StatutoryOutcome(decimal? Amount, string? ProblemKey, IReadOnlyList<string> Steps, IReadOnlyDictionary<string, decimal>? Facts = null, bool Refund = false);
 
 /// <summary>
 /// The statutory plug-in point (slice S1.35 Build item 6, ruling Q2; CR-093): income tax (S1.36) and contributions (S1.37) register one each

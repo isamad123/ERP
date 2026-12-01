@@ -270,5 +270,21 @@
   "errors.hrm.journal.run_not_finalized": "رن ابھی حتمی نہیں ہوا، اس لیے اس کا جرنل نہیں۔",
   "errors.hrm.journal.run_no_event": "اس رن کا کوئی حسابی واقعہ برآمد کے لیے منتظر نہیں۔",
   "errors.hrm.journal.format_required": "فائل کی شکل منتخب کریں۔",
-  "errors.hrm.journal.company_required": "کمپنی منتخب کریں۔"
+  "errors.hrm.journal.company_required": "کمپنی منتخب کریں۔",
+  "errors.hrm.pay.tax.rule.surcharge_tables_missing": "حد سے اوپر سرچارج کے لیے اس کا شرح جدول، حد جدول اور جس پر لاگو ہو، درکار ہیں۔",
+  "errors.hrm.pay.tax.rule.surcharge_tables_not_allowed": "سرچارج نہ ہو تو اس کے جدول خالی چھوڑیں۔",
+  "errors.hrm.pay.tax.rule.minimum_table_missing": "جدول کے ذریعے کم از کم ٹیکس کے لیے جدول کا کوڈ درکار ہے۔",
+  "errors.hrm.pay.tax.rule.minimum_table_not_allowed": "کم از کم ٹیکس نہ ہو تو اس کا جدول خالی چھوڑیں۔",
+  "errors.hrm.pay.tax.rule.credit_kind_repeated": "ہر کریڈٹ کی قسم ایک ہی بار آ سکتی ہے۔",
+  "errors.hrm.pay.tax.rule.flag_in_two_lists": "جزو کا نشان قابل ٹیکس آمدنی کی صرف ایک فہرست میں، ایک ہی بار آ سکتا ہے۔",
+  "errors.hrm.pay.tax.rule.rounding_unit_not_positive": "گولائی کی اکائی صفر سے زیادہ ہونی چاہیے۔",
+  "errors.hrm.pay.tax.no_rule": "ٹیکس سال کے لیے اس ملازم پر انکم ٹیکس کا کوئی اصول لاگو نہیں۔",
+  "errors.hrm.pay.tax.rule_invalid": "لاگو انکم ٹیکس اصول پڑھا نہیں جا سکتا؛ اس کا نسخہ دیکھیں۔",
+  "errors.hrm.pay.tax.year_mismatch": "انکم ٹیکس اصول کا ٹیکس سال پے گروپ کے ٹیکس سال کے مہینے میں شروع نہیں ہوتا۔",
+  "errors.hrm.pay.tax.period_missing": "اس پے گروپ کی ٹیکس سال کی تنخواہ مدتیں موجود نہیں۔",
+  "errors.hrm.pay.tax.table_missing": "انکم ٹیکس اصول میں مذکور ایک جدول کا کوئی نافذ نسخہ نہیں۔",
+  "errors.hrm.pay.tax.table_kind": "انکم ٹیکس اصول میں مذکور ایک جدول غلط قسم کا ہے۔",
+  "errors.hrm.pay.tax.table_row_missing": "انکم ٹیکس اصول میں مذکور جدول میں اس رقم کی کوئی قطار نہیں۔",
+  "errors.hrm.pay.tax.table_currency": "انکم ٹیکس اصول میں مذکور جدول پے گروپ سے مختلف کرنسی میں ہے۔",
+  "errors.hrm.pay.tax.not_frozen": "اس ملازم کا انکم ٹیکس ڈیٹا نہیں لیا گیا؛ نئے اسنیپ شاٹ کے ساتھ دوبارہ حساب کریں۔"
 }
