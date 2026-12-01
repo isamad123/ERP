@@ -294,14 +294,17 @@ jobs:
       matrix:
         shard:
           # R-318: the endpoint cases are split by the address they probe (the display name of a case holds it). Shard 1 (attendance, people, leave) and
-          # shard 2 (pay, policies, rosters, positions) are the heavy HR areas, shard 1 having passed the 30-minute limit as HR grew (2026-11-30); shard 3 is
-          # every other HR case and shard 4 everything else. Every case runs in exactly one shard; a new HR area lands in shard 3 without any change.
+          # shard 2 (pay, policies, rosters, positions) are the heavy HR areas, shard 1 having passed the 30-minute limit as HR grew (2026-11-30); shard 3 (talent, compliance, checklists,
+          # separations) was split from the rest of HR on 2026-12-01 after passing the 30-minute limit (S1.26b); shard 5 is every other HR case and shard 4 everything else.
+          # Every case runs in exactly one shard; a new HR area lands in shard 5 without any change.
           - name: 1 (HR, attendance, people, leave)
             args: --filter-display-name "*/api/hrm/attendance*" "*/api/hrm/employments*" "*/api/hrm/persons*" "*/api/hrm/leave*"
           - name: 2 (HR, pay, policies, rosters, positions)
             args: --filter-display-name "*/api/hrm/pay*" "*/api/hrm/policy*" "*/api/hrm/policies*" "*/api/hrm/rosters*" "*/api/hrm/shifts*" "*/api/hrm/positions*" "*/api/hrm/salary*" "*/api/hrm/loan*"
-          - name: 3 (HR, other areas)
-            args: --filter-display-name "*/api/hrm/*" --filter-not-display-name "*/api/hrm/attendance*" "*/api/hrm/employments*" "*/api/hrm/persons*" "*/api/hrm/leave*" "*/api/hrm/pay*" "*/api/hrm/policy*" "*/api/hrm/policies*" "*/api/hrm/rosters*" "*/api/hrm/shifts*" "*/api/hrm/positions*" "*/api/hrm/salary*" "*/api/hrm/loan*"
+          - name: 3 (HR, talent, compliance, checklists, separations)
+            args: --filter-display-name "*/api/hrm/performance*" "*/api/hrm/learning*" "*/api/hrm/compliance*" "*/api/hrm/form*" "*/api/hrm/checklist*" "*/api/hrm/onboarding*" "*/api/hrm/separation*" "*/api/hrm/probations*" "*/api/hrm/journals*"
+          - name: 5 (HR, other areas)
+            args: --filter-display-name "*/api/hrm/*" --filter-not-display-name "*/api/hrm/attendance*" "*/api/hrm/employments*" "*/api/hrm/persons*" "*/api/hrm/leave*" "*/api/hrm/pay*" "*/api/hrm/policy*" "*/api/hrm/policies*" "*/api/hrm/rosters*" "*/api/hrm/shifts*" "*/api/hrm/positions*" "*/api/hrm/salary*" "*/api/hrm/loan*" "*/api/hrm/performance*" "*/api/hrm/learning*" "*/api/hrm/compliance*" "*/api/hrm/form*" "*/api/hrm/checklist*" "*/api/hrm/onboarding*" "*/api/hrm/separation*" "*/api/hrm/probations*" "*/api/hrm/journals*"
           - name: 4 (the rest)
             args: --filter-not-display-name "*/api/hrm/*"
     name: tenant-isolation (shard ${{ matrix.shard.name }})
