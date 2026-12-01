@@ -8,8 +8,8 @@ const filled = (patch: Partial<HireForm> = {}): HireForm => ({
 });
 
 describe('FR-HRM-EMP-02 each step needs its own fields before the person goes on', () => {
-  it('the person step needs a first name, or an existing person', () => {
-    expect(stepProblems(emptyHire(), 'person')).toEqual({ firstName: 'emp.error.required' });
+  it('the person step needs a first name, gender and birth date, or an existing person', () => {
+    expect(stepProblems(emptyHire(), 'person')).toEqual({ firstName: 'emp.error.required', gender: 'emp.error.required', dateOfBirth: 'emp.error.required' });
     expect(stepProblems(filled(), 'person')).toEqual({});
     expect(stepProblems({ ...emptyHire(), personId: 'p1', personLabel: 'Sana' }, 'person')).toEqual({});
   });

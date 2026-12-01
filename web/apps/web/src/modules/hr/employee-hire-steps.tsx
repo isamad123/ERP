@@ -54,8 +54,8 @@ function PersonStep({ form, set, error }: StepProps) {
           <TextField label={t('emp.field.lastName')} value={form.lastName} onChange={(v) => set({ lastName: v })} error={error('lastName')} maxLength={100} />
           <TextField label={t('emp.field.nameLocal')} value={form.nameLocal} onChange={(v) => set({ nameLocal: v })} error={error('nameLocal')} maxLength={100} help={t('emp.field.nameLocal.help')} />
           <TextField label={t('emp.field.fatherOrSpouseName')} value={form.fatherOrSpouseName} onChange={(v) => set({ fatherOrSpouseName: v })} error={error('fatherOrSpouseName')} maxLength={100} />
-          <SelectField label={t('emp.field.gender')} options={GENDERS.map((g) => ({ id: g, label: t(`emp.choice.${g}` as MessageKey) }))} value={form.gender} onChange={(v) => set({ gender: v })} error={error('gender')} />
-          <IsoDateField label={t('emp.field.dateOfBirth')} value={form.dateOfBirth} onChange={(v) => set({ dateOfBirth: v })} error={error('dateOfBirth')} />
+          <SelectField label={t('emp.field.gender')} isRequired options={GENDERS.map((g) => ({ id: g, label: t(`emp.choice.${g}` as MessageKey) }))} value={form.gender} onChange={(v) => set({ gender: v })} error={error('gender')} />
+          <IsoDateField label={t('emp.field.dateOfBirth')} isRequired value={form.dateOfBirth} onChange={(v) => set({ dateOfBirth: v })} error={error('dateOfBirth')} />
           <CatalogueSelect label={t('emp.field.maritalStatus')} items={catalogue.data?.maritalStatuses ?? []} value={form.maritalStatus} onChange={(v) => set({ maritalStatus: v })} error={error('maritalStatus')} />
         </div>
       )}

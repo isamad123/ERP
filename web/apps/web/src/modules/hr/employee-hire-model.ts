@@ -47,7 +47,9 @@ export function stepProblems(form: HireForm, step: Step): Problems {
   const problems: Problems = {};
   if (step === 'person' && !form.personId) {
     if (form.firstName.trim() === '') problems.firstName = REQUIRED;
-    if (form.dateOfBirth !== '' && !isIsoDate(form.dateOfBirth)) problems.dateOfBirth = 'emp.error.date';
+    if (form.gender === '') problems.gender = REQUIRED;
+    if (form.dateOfBirth === '') problems.dateOfBirth = REQUIRED;
+    else if (!isIsoDate(form.dateOfBirth)) problems.dateOfBirth = 'emp.error.date';
   }
   if (step === 'identifiers' && !form.personId) {
     if (form.idValue.trim() !== '' && form.idKind === '') problems.idKind = REQUIRED;

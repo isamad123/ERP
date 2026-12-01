@@ -79,7 +79,7 @@ describe('FR-HRM-EMP-01 the employee list', () => {
 
 describe('FR-ADM-UXA-05 FR-HRM-EMP-18 the hire form', () => {
   const full = emptyHire();
-  const ready = { ...full, step: 5, firstName: 'Ali', lastName: 'Khan', dateOfBirth: '1990-04-02', companyId: '00000000-0000-7000-8000-000000000001', employeeType: 'permanent', joiningDate: '2026-12-01', orgUnitId: 'u1', branchId: 'b1' };
+  const ready = { ...full, step: 5, firstName: 'Ali', lastName: 'Khan', gender: 'male', dateOfBirth: '1990-04-02', companyId: '00000000-0000-7000-8000-000000000001', employeeType: 'permanent', joiningDate: '2026-12-01', orgUnitId: 'u1', branchId: 'b1' };
   const hireServer = (answer: () => Response) => serve((method, url) => {
     if (url.startsWith('/api/cfg/drafts') && method === 'GET') return json([draft(ready)]);
     if (url.startsWith('/api/cfg/drafts') && method === 'PUT') return json(draft(ready), 200);
@@ -104,7 +104,7 @@ describe('FR-ADM-UXA-05 FR-HRM-EMP-18 the hire form', () => {
     serve((_m, url) => (url.startsWith('/api/hrm/person-catalogue') ? json({ identifierKinds: [], maritalStatuses: [], relations: [] }) : json({ items: [], next: null })));
     show(<Routes><Route path="/*" element={<EmployeesScreen />} /></Routes>, shell(HIRE), '/new');
     await userEvent.click(await screen.findByRole('button', { name: 'Next' }));
-    expect(await screen.findByText('This is needed.')).toBeTruthy();
+    expect((await screen.findAllByText('This is needed.')).length).toBeGreaterThan(0);
     expect(sent.filter((c) => c.method === 'PUT')).toHaveLength(0); // nothing entered, nothing saved
   });
 

@@ -44,6 +44,8 @@ const step = (page: Page, name: string) => page.getByRole('region', { name });
 async function personAndIdentifier(page: Page, first: string, last: string, cnic: string): Promise<void> {
   await field(page, 'First name').fill(first);
   await field(page, 'Last name').fill(last);
+  await choose(page, 'Gender', /Female/);
+  await typeDate(page, page.getByRole('group', { name: /Date of birth/ }), '1992-05-17');
   await next(page);
   await expect(step(page, 'Identity number')).toBeVisible();
   await choose(page, 'Kind of number', /CNIC/);
