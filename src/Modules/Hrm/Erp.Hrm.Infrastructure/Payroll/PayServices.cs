@@ -39,6 +39,9 @@ public static class PayServices
         services.AddHrmLoans(); // S1.41 loan types, applications, recovery and reports
         services.AddHrmJournal(); // S1.45 journal export
         services.AddHrmPayments(); // S1.40a payment batches, bank files, status and failed payments
+        services.AddHrmPayslips(); // S1.40b payslips, the protected copy, notices and the payroll reports
+        services.AddScoped<IPayslipService, Payslips.PayslipService>();
+        services.AddScoped<IPayrollReportService>(sp => sp.GetRequiredService<Payslips.PayrollReportService>());
 
         // S1.38b: lock and finalize, the reopen request and its second person, close; the HR go-live milestone that the lock needs (S1.18 ruling Q4).
         services.AddSingleton(new Erp.Kernel.Contracts.Setup.SetupManifestSource(SetupManifest));
@@ -63,6 +66,36 @@ public static class PayServices
     }
 
     /// <summary>
+    /// The payslip pieces both hosts need (slice S1.40b): the template data and file owner of a pay result, the protected-copy tool, the generator, the payroll reports and their export readers.
+    /// The API host adds the services on top (<see cref="AddHrmPayrollApi"/>), the worker host the jobs (<see cref="AddHrmPayrollWorker"/>).
+    /// </summary>
+    public static IServiceCollection AddHrmPayslips(this IServiceCollection services)
+    {
+        if (services.Any(d => d.ServiceType == typeof(Payslips.PayslipFiles)))
+        {
+            return services;
+        }
+
+        services.AddSingleton(sp => Payslips.PdfProtectorOptions.From(key => sp.GetRequiredService<Microsoft.Extensions.Configuration.IConfiguration>()[key]));
+        services.AddSingleton<Payslips.IPdfProtector, Payslips.QpdfProtector>();
+        services.AddScoped<Payslips.PayslipFiles>();
+        services.AddScoped<Payslips.PayslipAccess>();
+        services.AddScoped<Payslips.PayslipYtd>();
+        services.AddScoped<Payslips.PayslipNotifier>();
+        services.AddScoped<Payslips.PayslipPasswords>();
+        services.AddScoped<Payslips.PayslipGenerator>();
+        services.AddScoped<Payslips.PayrollReportService>();
+        services.AddScoped<Kernel.Contracts.Documents.IAttachmentOwner, Payslips.PayslipFileOwner>();
+        services.AddScoped<Kernel.Contracts.Documents.ITemplateDataProvider, Payslips.PayslipTemplateData>();
+        foreach (var code in PayrollReportCodes.All)
+        {
+            services.AddScoped<Kernel.Contracts.Itg.IExportRowReader>(sp => new Payslips.PayrollReportExportReader(sp, code));
+        }
+
+        return services;
+    }
+
+    /// <summary>
     /// The loan services of slice S1.41: types, applications and their approval, the payout, receipts, the reports, the payroll input provider (due installments become deductions),
     /// the posting of a locked run and the clearance contract. The provider and the posting are also what the worker host needs; both hosts call this through the HR registration.
     /// </summary>
@@ -83,6 +116,9 @@ public static class PayServices
     public static IServiceCollection AddHrmPayrollWorker(this IServiceCollection services)
     {
         services.AddSingleton<IJobHandler, PayCutoffReminderJob>();
+        services.AddHrmPayslips(); // S1.40b the generator and its template data and file owner
+        services.AddSingleton<IJobHandler, Payslips.PayslipGenerateJob>(); // S1.40b payslip PDFs of a locked run
+        services.AddSingleton<IJobHandler, Payslips.PayslipEmailJob>(); // S1.40b notices
         Engine.PayEngineServices.AddHrmPayrollEngineWorker(services); // S1.35b the calculation's job (lanes, chunks, checkpoints)
         return services;
     }

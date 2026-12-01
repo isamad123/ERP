@@ -65,6 +65,21 @@ public static class HrmSettingKeys
     /// <summary>How payroll rounds each payslip amount to the currency's smallest unit and in round() of a formula.</summary>
     public const string HrmPayRoundingMode = "hrm.pay.rounding_mode";
 
+    /// <summary>How the password of the protected copy of a payslip is made.</summary>
+    public const string HrmPaySlipPasswordRule = "hrm.pay.slip_password_rule";
+
+    /// <summary>How many last digits of the national ID the rule ID digits and birth year uses.</summary>
+    public const string HrmPaySlipPasswordIdDigits = "hrm.pay.slip_password_id_digits";
+
+    /// <summary>The identifier kinds (codes of the country pack, for example the national ID) that the rule ID digits and birth year may take its digits from.</summary>
+    public const string HrmPaySlipPasswordIdKinds = "hrm.pay.slip_password_id_kinds";
+
+    /// <summary>The shortest password an employee may set for their protected payslips.</summary>
+    public const string HrmPaySlipPasswordMinLength = "hrm.pay.slip_password_min_length";
+
+    /// <summary>Whether the payslip shows the employer's cost and employer contributions.</summary>
+    public const string HrmPaySlipShowEmployerCost = "hrm.pay.slip_show_employer_cost";
+
     /// <summary>How many employees a payroll calculation saves together.</summary>
     public const string HrmPayChunkSize = "hrm.pay.chunk_size";
 

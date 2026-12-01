@@ -640,6 +640,168 @@
       }
     },
     {
+      "key": "hrm.pay.slip_password_rule",
+      "module": "hrm",
+      "type": "choice",
+      "default": "user_set",
+      "validation": {
+        "choices": [
+          "user_set",
+          "id_digits_birth_year"
+        ]
+      },
+      "layers": [
+        "tenant",
+        "company"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "hr.payroll",
+      "unit": null,
+      "name": {
+        "en": "Payslip PDF password rule",
+        "ur": "پے سلپ پی ڈی ایف پاس ورڈ کا اصول"
+      },
+      "description": {
+        "en": "How the password of the protected copy of a payslip is made",
+        "ur": "پے سلپ کی محفوظ کاپی کا پاس ورڈ کیسے بنتا ہے"
+      },
+      "help": {
+        "en": "User set: each employee chooses their own slip password the first time they open their payslips; until then they cannot download the protected copy. ID digits and birth year: the last digits of the national ID followed by the year of birth, worked out when the copy is made and never kept. The password is never stored in clear and never written to a log or an e-mail.",
+        "ur": "صارف کا مقرر کردہ: ہر ملازم پہلی بار اپنی پے سلپ کھولتے وقت اپنا پاس ورڈ چنتا ہے؛ اس سے پہلے وہ محفوظ کاپی ڈاؤن لوڈ نہیں کر سکتا۔ شناختی کارڈ کے ہندسے اور سالِ پیدائش: قومی شناختی نمبر کے آخری ہندسے اور اس کے بعد پیدائش کا سال، جو کاپی بناتے وقت نکالا جاتا ہے اور کبھی محفوظ نہیں ہوتا۔ پاس ورڈ کبھی سادہ حالت میں محفوظ نہیں ہوتا اور نہ لاگ یا ای میل میں لکھا جاتا ہے۔"
+      }
+    },
+    {
+      "key": "hrm.pay.slip_password_id_digits",
+      "module": "hrm",
+      "type": "int",
+      "default": 4,
+      "validation": {
+        "min": 3,
+        "max": 8
+      },
+      "layers": [
+        "tenant",
+        "company"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "hr.payroll",
+      "unit": null,
+      "name": {
+        "en": "Payslip password: ID digits",
+        "ur": "پے سلپ پاس ورڈ: شناختی ہندسے"
+      },
+      "description": {
+        "en": "How many last digits of the national ID the rule ID digits and birth year uses",
+        "ur": "اصول شناختی ہندسے اور سالِ پیدائش قومی شناختی نمبر کے کتنے آخری ہندسے لیتا ہے"
+      },
+      "help": {
+        "en": "Used only when the password rule is ID digits and birth year. An employee with no national ID or no date of birth on file gets no protected copy until HR completes the record.",
+        "ur": "صرف اس وقت استعمال ہوتا ہے جب اصول شناختی ہندسے اور سالِ پیدائش ہو۔ جس ملازم کا قومی شناختی نمبر یا تاریخِ پیدائش ریکارڈ پر نہ ہو اسے ایچ آر کے ریکارڈ مکمل کرنے تک محفوظ کاپی نہیں ملتی۔"
+      }
+    },
+    {
+      "key": "hrm.pay.slip_password_id_kinds",
+      "module": "hrm",
+      "type": "list",
+      "default": [],
+      "validation": {
+        "max_items": 5
+      },
+      "layers": [
+        "tenant",
+        "company"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "hr.payroll",
+      "unit": null,
+      "name": {
+        "en": "Payslip password: ID kinds",
+        "ur": "پے سلپ پاس ورڈ: شناختی دستاویز کی اقسام"
+      },
+      "description": {
+        "en": "The identifier kinds (codes of the country pack, for example the national ID) that the rule ID digits and birth year may take its digits from",
+        "ur": "شناختی دستاویز کی وہ اقسام (ملکی پیک کے کوڈ، مثلاً قومی شناختی کارڈ) جن سے اصول شناختی ہندسے اور سالِ پیدائش اپنے ہندسے لے سکتا ہے"
+      },
+      "help": {
+        "en": "Empty by default: the product names no identifier. List the code of the national ID kind of your country; the first one the person holds is used. Used only when the password rule is ID digits and birth year.",
+        "ur": "بطورِ طے شدہ خالی: پروڈکٹ کسی شناختی دستاویز کا نام نہیں دیتا۔ اپنے ملک کے قومی شناختی کارڈ کی قسم کا کوڈ درج کریں؛ شخص کے پاس جو پہلی قسم ہو وہ استعمال ہوتی ہے۔ صرف اس وقت استعمال ہوتا ہے جب پاس ورڈ کا اصول شناختی ہندسے اور سالِ پیدائش ہو۔"
+      }
+    },
+    {
+      "key": "hrm.pay.slip_password_min_length",
+      "module": "hrm",
+      "type": "int",
+      "default": 8,
+      "validation": {
+        "min": 6,
+        "max": 64
+      },
+      "layers": [
+        "tenant"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "hr.payroll",
+      "unit": null,
+      "name": {
+        "en": "Payslip password: shortest length",
+        "ur": "پے سلپ پاس ورڈ: کم از کم لمبائی"
+      },
+      "description": {
+        "en": "The shortest password an employee may set for their protected payslips",
+        "ur": "ملازم اپنی محفوظ پے سلپ کے لیے کم از کم کتنا لمبا پاس ورڈ رکھ سکتا ہے"
+      },
+      "help": {
+        "en": "Applies to the rule User set. A shorter password is refused.",
+        "ur": "اصول صارف کا مقرر کردہ پر لاگو ہوتا ہے۔ اس سے چھوٹا پاس ورڈ مسترد ہوتا ہے۔"
+      }
+    },
+    {
+      "key": "hrm.pay.slip_show_employer_cost",
+      "module": "hrm",
+      "type": "bool",
+      "default": false,
+      "validation": {},
+      "layers": [
+        "tenant",
+        "company"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "hr.payroll",
+      "unit": null,
+      "name": {
+        "en": "Show employer cost on the payslip",
+        "ur": "پے سلپ پر آجر کی لاگت دکھائیں"
+      },
+      "description": {
+        "en": "Whether the payslip shows the employer's cost and employer contributions",
+        "ur": "کیا پے سلپ آجر کی لاگت اور آجر کے حصے دکھاتی ہے"
+      },
+      "help": {
+        "en": "Off by default: employees see what they earn and what is deducted. Switch it on for a company that wants its employees to see the employer's side.",
+        "ur": "بطورِ طے شدہ بند: ملازمین اپنی کمائی اور کٹوتیاں دیکھتے ہیں۔ جو کمپنی اپنے ملازمین کو آجر کی طرف بھی دکھانا چاہے اس کے لیے آن کریں۔"
+      }
+    },
+    {
       "key": "hrm.pay.chunk_size",
       "module": "hrm",
       "type": "int",

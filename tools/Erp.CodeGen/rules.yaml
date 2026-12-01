@@ -3754,3 +3754,48 @@ functions:
       drop trigger if exists tg_payment_batches_guard on hrm.payment_batches;
       create trigger tg_payment_batches_guard before update or delete on hrm.payment_batches
           for each row execute function hrm.tg_payment_batches_guard();
+
+  # S1.40b (CR-094 S1.40b detail b; FR-HRM-PAY-28, FR-XM-05): a payslip is made only for a result of a run that is locked or later; it is never deleted; its result, file, version and language
+  # never change; the only changes are that a newer version supersedes it and that the employee's first opening is recorded. Refused with constraint ck_payslip_immutable.
+  - slice: S1.40b
+    name: hrm.tg_payslips_rules
+    purpose: "A payslip is made only for a locked or later run; never deleted; only superseded or marked read afterwards; refused with constraint ck_payslip_immutable (FR-HRM-PAY-28, FR-XM-05)"
+    triggers:
+      - [hrm.payslips, tg_payslips_rules]
+    sql: |
+      create or replace function hrm.tg_payslips_rules() returns trigger
+      language plpgsql as $fn$
+      declare
+          v_free constant text[] := array['status', 'superseded_at', 'read_at', 'updated_at', 'updated_by', 'row_version'];
+          v_status text;
+      begin
+          if tg_op = 'DELETE' then
+              raise exception 'payslip %: a payslip is never deleted (FR-XM-05)', old.id
+                  using errcode = '23514', constraint = 'ck_payslip_immutable';
+          end if;
+          if tg_op = 'INSERT' then
+              select r.status into v_status from hrm.pay_runs r where r.id = new.pay_run_id;
+              if v_status is null or v_status not in ('locked', 'paid', 'posted', 'closed') then
+                  raise exception 'payslip: a payslip is made only for a run that is locked or later (run status %)', coalesce(v_status, 'unknown')
+                      using errcode = '23514', constraint = 'ck_payslip_immutable';
+              end if;
+              return new;
+          end if;
+          if (to_jsonb(new) - v_free) is distinct from (to_jsonb(old) - v_free) then
+              raise exception 'payslip %: a payslip''s result, file and version never change; a new version supersedes it (FR-XM-05)', old.id
+                  using errcode = '23514', constraint = 'ck_payslip_immutable';
+          end if;
+          if old.status = 'superseded' and (new.status is distinct from old.status or new.superseded_at is distinct from old.superseded_at) then
+              raise exception 'payslip %: a superseded payslip never changes again', old.id
+                  using errcode = '23514', constraint = 'ck_payslip_immutable';
+          end if;
+          if old.read_at is not null and new.read_at is distinct from old.read_at then
+              raise exception 'payslip %: the first opening is recorded once', old.id
+                  using errcode = '23514', constraint = 'ck_payslip_immutable';
+          end if;
+          return new;
+      end
+      $fn$;
+      drop trigger if exists tg_payslips_rules on hrm.payslips;
+      create trigger tg_payslips_rules before insert or update or delete on hrm.payslips
+          for each row execute function hrm.tg_payslips_rules();
