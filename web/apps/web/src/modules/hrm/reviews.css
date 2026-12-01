@@ -1,0 +1,65 @@
+/* The review screens (slice S1.49b). Tokens and logical properties only. */
+.erp-rev-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  padding-block-end: var(--space-2);
+  border-block-end: var(--border-width) solid var(--color-border-subtle);
+}
+
+.erp-rev-nav [aria-current='page'] {
+  font-weight: var(--font-weight-strong);
+}
+
+.erp-rev-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-2);
+}
+
+.erp-rev-list > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-inline-size: 0;
+}
+
+.erp-rev-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+  padding-block: var(--space-3);
+  padding-inline: var(--space-3);
+  border: var(--border-width) solid var(--color-border-subtle);
+  border-radius: var(--radius-card);
+  min-inline-size: 0;
+}
+
+.erp-rev-final {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-4);
+  font-weight: var(--font-weight-strong);
+}
+
+.erp-rev-band {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  gap: var(--space-3);
+  align-items: end;
+}
+
+.erp-rev-comment {
+  margin: 0;
+  padding-inline-start: var(--space-3);
+  border-inline-start: var(--border-width) solid var(--color-border-subtle);
+  overflow-wrap: anywhere;
+}
+
+.erp-scroll-region:has(.erp-perf-table) {
+  position: relative;
+}
