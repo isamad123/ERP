@@ -77,6 +77,10 @@ public sealed class PayEngineTests(TenancyFixture fx) : IAsyncLifetime
         var group = await _h.PostAsync(manager, "/api/hrm/pay-groups", new { companyId = company, code = Code("PG"), nameI18n = new { en = "Engine group", ur = "انجن گروپ" }, frequency = "monthly", taxYearStartMonth = 7 }, Ct);
         Assert.True(group.Status == HttpStatusCode.Created, group.Body);
         var groupId = group.Json.GetProperty("id").GetGuid();
+        // The harness's companies get generated currencies whose minor unit is not two places; the expected amounts round lines to two, as for
+        // the rupee, so the rig's currency says two (as LoanTests does). Without it a line was kept to four places and the test passed only in
+        // months where the joiner's pro-rata came out whole (R-351).
+        await _h.ExecAsync("update ref.currencies set decimals = 2 where code = (select currency_code from hrm.pay_groups where id = $1)", Ct, groupId);
         var target = Today.AddMonths(-1);
         var taxYear = target.Month >= 7 ? target.Year : target.Year - 1;
         foreach (var year in new[] { taxYear, taxYear + 1 })
