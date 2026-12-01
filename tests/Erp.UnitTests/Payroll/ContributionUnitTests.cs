@@ -87,6 +87,24 @@ public sealed class ContributionUnitTests
     }
 
     [Fact]
+    public void FR_HRM_PAY_06_R_430_an_arrears_line_in_a_component_base_makes_the_employee_incomplete_until_the_professional_says_how_arrears_count()
+    {
+        // S1.39a (AS-4): whether arrears count in the base of the month paid, the month earned or not at all is statutory. TEST ONLY scheme and tables.
+        var tables = new[] { RateByRegion("test.prov_rate", ("TA", 0.06m)) };
+        var frozen = Frozen("TA", Applicable("test_pessi", ProvincialScheme(), tables));
+        IReadOnlyList<StatutoryLine> own = [Line("BASIC", "earning", 40_000m, "test_base")];
+        Assert.Equal(2_400m, Calc(frozen, "TEST_PROV_ER", "employer_contribution", own).Amount);
+        IReadOnlyList<StatutoryLine> withArrears = [.. own, Line("BASIC", "earning", 10_000m, "test_base") with { PeriodStart = new DateOnly(2027, 4, 1) }];
+        var refused = Calc(frozen, "TEST_PROV_ER", "employer_contribution", withArrears);
+        Assert.Equal((ContributionCalculation.ArrearsInBase, (decimal?)null), (refused.Problem, refused.Amount));
+        Assert.Contains(refused.Steps, s => s.Contains("arrears of the period from 2027-04-01", StringComparison.Ordinal));
+
+        // An arrears line outside the scheme's base (no flag of it) changes nothing.
+        IReadOnlyList<StatutoryLine> outside = [.. own, Line("ALLOW", "earning", 3_000m) with { PeriodStart = new DateOnly(2027, 4, 1) }];
+        Assert.Equal(2_400m, Calc(frozen, "TEST_PROV_ER", "employer_contribution", outside).Amount);
+    }
+
+    [Fact]
     public void FR_HRM_PAY_20_a_fixed_base_is_pro_rata_by_paid_days_only_when_the_scheme_says_so()
     {
         // By hand (TEST ONLY): 15 paid days of 30: base 30,000 x 15 / 30 = 15,000, ceiling 25,000 x 15 / 30 = 12,500; employee 1% = 125.
