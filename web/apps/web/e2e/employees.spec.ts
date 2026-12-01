@@ -172,7 +172,10 @@ async function screens(browser: Browser): Promise<void> {
           await expect(page.locator(target.ready).first()).toBeVisible();
           await expect(page.locator('main [aria-busy="true"]')).toHaveCount(0);
           expect(await page.evaluate(() => document.documentElement.dir)).toBe(language === 'ur' ? 'rtl' : 'ltr');
-          await fitsWidth(page).catch((e: Error) => { throw new Error(`${target.name} ${language} ${scheme} ${width}: ${e.message}`); });
+          await fitsWidth(page).catch(async (e: Error) => {
+            const wide = await page.evaluate(() => [...document.querySelectorAll('main *')].filter((el) => el.getBoundingClientRect().right > window.innerWidth + 1 && !el.closest('.erp-scroll-region')).slice(0, 8).map((el) => `${el.tagName}.${String((el as HTMLElement).className).slice(0, 40)}:${Math.round(el.getBoundingClientRect().width)}`));
+            throw new Error(`${target.name} ${language} ${scheme} ${width}: ${e.message} ${wide.join(' | ')}`);
+          });
           if (width === 1280) {
             await accessible(page, `employees ${target.name} ${language} ${scheme}`);
             await shot(page, `employees-${target.name}-${language}-${scheme}-${width}`);
