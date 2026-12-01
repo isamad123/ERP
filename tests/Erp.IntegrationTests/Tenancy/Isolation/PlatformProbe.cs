@@ -111,7 +111,14 @@ public sealed class PlatformProbe(IsolationFixture fx, WebApplication app)
             path = path[..open] + Guid.Empty + path[(path.IndexOf('}', open) + 1)..];
         }
 
-        var reply = await SendAsync(fx.HostA, token, new HttpMethod(endpoint.Method == "*" ? "GET" : endpoint.Method), path, endpoint.Method is "GET" or "*" ? null : new { }, ct);
+        var method = new HttpMethod(endpoint.Method == "*" ? "GET" : endpoint.Method);
+        var reply = await SendAsync(fx.HostA, token, method, path, endpoint.Method is "GET" or "*" ? null : new { }, ct);
+        if (reply.Status == HttpStatusCode.UnsupportedMediaType)
+        {
+            // An endpoint that takes only a form (file uploads): routing refused the JSON before the token was looked at, so send a form.
+            reply = await SendFormAsync(fx.HostA, token, method, path, ct);
+        }
+
         return reply.Status is HttpStatusCode.Unauthorized || (reply.Status == HttpStatusCode.NotFound && reply.Body.Length == 0)
             ? []
             : [$"{endpoint} [A host + platform console token]: expected 401, got {(int)reply.Status}. {Short(reply.Body)}"];
@@ -192,6 +199,17 @@ public sealed class PlatformProbe(IsolationFixture fx, WebApplication app)
             request.Content = new StringContent(JsonSerializer.Serialize(body), Encoding.UTF8, "application/json");
         }
 
+        using var response = await client.SendAsync(request, ct);
+        return (response.StatusCode, await response.Content.ReadAsStringAsync(ct));
+    }
+
+    private async Task<(HttpStatusCode Status, string Body)> SendFormAsync(string host, string token, HttpMethod method, string path, CancellationToken ct)
+    {
+        using var client = app.GetTestClient();
+        client.BaseAddress = new Uri("http://" + host);
+        using var form = new MultipartFormDataContent { { new StringContent("probe"), "note" } };
+        using var request = new HttpRequestMessage(method, path) { Content = form };
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
         using var response = await client.SendAsync(request, ct);
         return (response.StatusCode, await response.Content.ReadAsStringAsync(ct));
     }
