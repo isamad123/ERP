@@ -24,7 +24,8 @@ async function day(offset: number): Promise<string> {
 
 async function choose(page: Page | Locator, label: string, option: string | RegExp): Promise<void> {
   await page.getByRole('button', { name: new RegExp(`\\s${label}\\s*\\*?$`) }).first().click();
-  await page.getByRole('option', { name: option }).first().click();
+  const root = 'goto' in page ? page : page.page(); // the options open in a popover outside the dialog
+  await root.getByRole('option', { name: option }).first().click();
 }
 
 async function typeDate(page: Page, scope: Locator, iso: string): Promise<void> {
@@ -86,7 +87,7 @@ test('FR-HRM-EMP-03 GHR-04 an acting charge with a future date shows its effect 
   await dialog.getByRole('button', { name: 'Check the effect' }).click();
   await expect(dialog.getByText(/will take effect on its date|takes effect on its date/)).toBeVisible();
   await dialog.getByRole('button', { name: 'Save the change' }).click();
-  await expect(page.getByText('The change was saved.')).toBeVisible();
+  await expect(page.getByText('The change was saved.').first()).toBeVisible();
   const items = page.getByRole('list', { name: 'Timeline' }).getByRole('listitem');
   await expect(items).toHaveCount(2);
   await expect(items.first().getByText('Takes effect later')).toBeVisible();
@@ -104,7 +105,7 @@ test('FR-XM-05 the date is corrected backward by a correction: the earlier event
   await typeDate(page, dialog.getByRole('group', { name: /Effective date/ }), await day(10));
   await dialog.getByRole('button', { name: 'Check the effect' }).click();
   await dialog.getByRole('button', { name: 'Save the change' }).click();
-  await expect(page.getByText('The change was saved.')).toBeVisible();
+  await expect(page.getByText('The change was saved.').first()).toBeVisible();
   await expect(items).toHaveCount(3);
   await expect(page.getByText('Replaced by a correction')).toBeVisible();
   await expect(page.getByText('Corrects an earlier event')).toBeVisible();
@@ -122,10 +123,10 @@ test('GHR-04 a change dated in the past shows its effect and cannot be saved unt
   await expect(dialog.getByText(/This date is in the past/)).toBeVisible();
   const save = dialog.getByRole('button', { name: 'Save the change' });
   await expect(save).toBeDisabled();
-  await dialog.getByRole('checkbox', { name: /I have read the effect/ }).check();
+  await dialog.getByText(/I have read the effect/).click();
   await expect(save).toBeEnabled();
   await save.click();
-  await expect(page.getByText('The change was saved.')).toBeVisible();
+  await expect(page.getByText('The change was saved.').first()).toBeVisible();
 });
 
 test('FR-XM-32 a promotion is sent for approval and waits on the timeline', async () => {
@@ -139,7 +140,7 @@ test('FR-XM-32 a promotion is sent for approval and waits on the timeline', asyn
   await dialog.getByRole('button', { name: 'Check the effect' }).click();
   await expect(dialog.getByText('This change will be sent for approval first.')).toBeVisible();
   await dialog.getByRole('button', { name: 'Save the change' }).click();
-  await expect(page.getByText('The change was sent for approval.')).toBeVisible();
+  await expect(page.getByText('The change was sent for approval.').first()).toBeVisible();
   await expect(page.getByText('Waiting for approval')).toBeVisible();
 });
 
@@ -165,7 +166,7 @@ test('FR-HRM-EMP-17 the employment can be linked to a sign-in user from the prof
   await dialog.getByRole('combobox', { name: /User/ }).fill('Linda');
   await page.getByRole('option', { name: /Linda Linked/ }).click();
   await dialog.getByRole('button', { name: 'Link', exact: true }).click();
-  await expect(page.getByText('The user was linked.')).toBeVisible();
+  await expect(page.getByText('The user was linked.').first()).toBeVisible();
   await expect(page.getByText('Linda Linked')).toBeVisible();
   await other.context.close();
 });
