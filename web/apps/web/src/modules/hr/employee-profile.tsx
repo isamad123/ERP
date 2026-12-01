@@ -67,7 +67,7 @@ function Profile({ employmentId, personId, companyId }: { employmentId: string; 
   ].filter((e) => here(e.permission));
   const selected = entries.some((e) => e.id === tab) ? tab : entries[0]?.id;
   return (
-    <div className="erp-page">
+    <div className="erp-page erp-emp-profile">
       <Header employmentId={employmentId} personId={personId} />
       {entries.length === 0 ? <EmptyState title={t('emp.profile.nothing')} /> : (
         <Tabs label={t('emp.profile.tabs')} tabs={entries.map(({ id, title, content }) => ({ id, title, content }))} {...(selected ? { selectedKey: selected } : {})} onSelectionChange={setTab} />

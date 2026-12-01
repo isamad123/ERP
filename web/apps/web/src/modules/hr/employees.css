@@ -116,3 +116,12 @@
   gap: var(--space-2);
   align-items: center;
 }
+
+/* Twelve tabs do not fit a phone in one row: they wrap, and the panel may shrink. */
+.erp-emp-profile .erp-tab-list {
+  flex-wrap: wrap;
+}
+
+.erp-emp-profile .erp-tabs {
+  min-inline-size: 0;
+}
