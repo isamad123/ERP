@@ -254,7 +254,7 @@ public sealed class PayCompensationTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal("statutory_table_missing:pk.test.table", detail.Json.GetProperty("incomplete")[0].GetString());
         var none = await ComponentAsync(rig);
         Assert.Equal("no_version", (await _h.GetAsync(rig.Admin, $"{Components}/{none.Id}/detail", Ct)).Json.GetProperty("incomplete")[0].GetString());
-        Assert.Equal(0L, await _h.ScalarAsync<long>("select count(*) from hrm.statutory_tables", Ct)); // no table, rate or slab is created here (AS-4)
+        Assert.Equal(0L, await _h.ScalarAsync<long>("select count(*) from hrm.statutory_tables where code not like 'test.%'", Ct)); // no table, rate or slab is created here (AS-4); S1.36a's tax tests add fictional test.* tables in their own companies
     }
 
     [Fact]
