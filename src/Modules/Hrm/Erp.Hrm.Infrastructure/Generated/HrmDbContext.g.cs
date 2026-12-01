@@ -94,6 +94,9 @@ public sealed partial class HrmDbContext(DbContextOptions<HrmDbContext> options)
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.PayTraceConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.PaymentBatchConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.PaymentLineConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.PayslipDeliveryConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.PayslipPasswordConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.PayslipConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.PersonAddressConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.PersonContactConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.PersonDuplicateCaseConfiguration());
@@ -220,6 +223,9 @@ public static class HrmGeneratedServices
         services.AddScoped<global::Erp.Hrm.Application.Generated.IPayRunRepository, global::Erp.Hrm.Infrastructure.Generated.PayRunRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IPaymentBatchRepository, global::Erp.Hrm.Infrastructure.Generated.PaymentBatchRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IPaymentLineRepository, global::Erp.Hrm.Infrastructure.Generated.PaymentLineRepository>();
+        services.AddScoped<global::Erp.Hrm.Application.Generated.IPayslipDeliveryRepository, global::Erp.Hrm.Infrastructure.Generated.PayslipDeliveryRepository>();
+        services.AddScoped<global::Erp.Hrm.Application.Generated.IPayslipPasswordRepository, global::Erp.Hrm.Infrastructure.Generated.PayslipPasswordRepository>();
+        services.AddScoped<global::Erp.Hrm.Application.Generated.IPayslipRepository, global::Erp.Hrm.Infrastructure.Generated.PayslipRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IPersonAddressRepository, global::Erp.Hrm.Infrastructure.Generated.PersonAddressRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IPersonContactRepository, global::Erp.Hrm.Infrastructure.Generated.PersonContactRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IPersonDuplicateCaseRepository, global::Erp.Hrm.Infrastructure.Generated.PersonDuplicateCaseRepository>();

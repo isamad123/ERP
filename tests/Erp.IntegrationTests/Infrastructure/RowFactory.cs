@@ -141,6 +141,8 @@ public sealed class RowFactory(NpgsqlConnection connection, NpgsqlTransaction tr
         ["hrm.attendance_adjustments.period_id"] = new Dictionary<string, object?> { ["status"] = "locked" },
         // S1.38b: a payment line is made only for a finalized run (tg_payment_lines_final_run).
         ["hrm.payment_lines.source_run_id"] = new Dictionary<string, object?> { ["status"] = "locked" },
+        // S1.40b: a payslip is made only for a finalized run (tg_payslips_rules).
+        ["hrm.payslips.pay_run_id"] = new Dictionary<string, object?> { ["status"] = "locked" },
     };
 
     private int _formatted;

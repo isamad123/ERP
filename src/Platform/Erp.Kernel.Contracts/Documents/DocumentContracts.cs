@@ -154,6 +154,15 @@ public interface IAttachmentUploader
     Task<AttachmentInfo> UploadAsync(AttachmentUpload upload, CancellationToken cancellationToken);
 }
 
+/// <summary>
+/// What a module may ask of the file mechanism to read the content of a file it holds (slice S1.40b, CR-094 S1.40b detail; used by the HR payslips to make the password-protected copy):
+/// the same checks as the attachment download (the owning record's access rules, the scan state, the checksum) and the access log of a sensitive file. Additive; implemented by the attachment service.
+/// </summary>
+public interface IAttachmentReader
+{
+    Task<AttachmentContent> ReadAsync(Guid fileId, CancellationToken cancellationToken);
+}
+
 /// <summary>A refusal of <see cref="IAttachmentUploader"/>: a localization key and the HTTP status the attachment API answers it with.</summary>
 public sealed class AttachmentUploadException(string errorKey, int status = 400) : Exception(errorKey)
 {

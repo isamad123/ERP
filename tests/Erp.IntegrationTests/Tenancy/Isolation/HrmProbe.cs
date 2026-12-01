@@ -109,6 +109,20 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             markers.AddRange(staged.Markers);
         }
 
+        if (PayslipStages.TryGetValue(endpoint.Method + " " + endpoint.Pattern, out var payslip))
+        {
+            // S1.40b: A's run is finalized (as for the payment batches); a payslip is written for A's result when the action works on one, pointing at the bank file the staged batch stored, so the file
+            // action has a real stored file to read (no worker runs in the suite, so no payslip is generated).
+            var staged = await PayslipStageAsync(a, payslip == "slip", ct);
+            if (staged.Slip is { } slip)
+            {
+                path = endpoint.Pattern.EndsWith("/file", StringComparison.Ordinal) ? $"/api/hrm/payslips/{slip}/file"
+                    : endpoint.Pattern.EndsWith("/resend", StringComparison.Ordinal) ? $"/api/hrm/payslips/{slip}/resend" : $"/api/hrm/payslips/{slip}";
+            }
+
+            markers.AddRange(staged.Markers);
+        }
+
         pushSecrets[a.PushDevice] = PushSecret;
         var before = await fx.FingerprintAsync(fx.CodeA, ct);
 
@@ -170,6 +184,40 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
         }
 
         return failures;
+    }
+
+    /// <summary>The material each S1.40b action needs: a finalized run (<c>run</c>) or a payslip of it (<c>slip</c>).</summary>
+    private static readonly Dictionary<string, string> PayslipStages = new(StringComparer.Ordinal)
+    {
+        ["POST /api/hrm/pay-runs/{id:guid}/payslips"] = "run",
+        ["GET /api/hrm/payslips/{id:guid}"] = "slip",
+        ["GET /api/hrm/payslips/{id:guid}/file"] = "slip",
+        ["POST /api/hrm/payslips/{id:guid}/resend"] = "slip",
+    };
+
+    /// <summary>A's finalized run (through the payment stage) and, when asked, one payslip row of its result that points at the file of the staged bank file.</summary>
+    private async Task<(Guid? Slip, List<string> Markers)> PayslipStageAsync(Material a, bool withSlip, CancellationToken ct)
+    {
+        var staged = await PaymentStageAsync(a, withSlip ? "downloaded" : "payable", "POST /api/hrm/payment-batches/{id}/status-import", ct);
+        if (!withSlip)
+        {
+            return (null, staged.Markers);
+        }
+
+        var slip = Guid.CreateVersion7();
+        await using var c = await fx.OpenAdminAsync(fx.CodeA, ct);
+        await using var insert = new NpgsqlCommand("""
+            insert into hrm.payslips (id, company_id, result_id, employment_id, pay_run_id, pay_period_id, version, language, file_id, file_checksum, generated_at, generated_by, status, created_at, created_by, updated_at, updated_by, row_version)
+            select $1, r.company_id, r.id, r.employment_id, r.pay_run_id, r.pay_period_id, 1, 'en', b.file_id, 'probe', now(), $2, 'generated', now(), $2, now(), $2, 1
+            from hrm.pay_results r join hrm.payment_batches b on b.pay_run_id = r.pay_run_id
+            where r.pay_run_id = $3 and b.file_id is not null limit 1
+            """, c);
+        insert.Parameters.Add(new NpgsqlParameter { Value = slip });
+        insert.Parameters.Add(new NpgsqlParameter { Value = BaselineSeed.SystemUserId });
+        insert.Parameters.Add(new NpgsqlParameter { Value = a.PayRun });
+        Assert.Equal(1, await insert.ExecuteNonQueryAsync(ct));
+        var markers = new List<string>(staged.Markers) { slip.ToString() };
+        return (slip, markers);
     }
 
     /// <summary>The stage each S1.38a action needs A's run in for its positive control.</summary>
@@ -653,6 +701,18 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             "POST /api/hrm/payment-lines/{id:guid}/mark" => ($"/api/hrm/payment-lines/{Guid.NewGuid()}/mark", Json(new { status = "issued" })),
             "GET /api/hrm/payment-lines/{id:guid}/reveal" => ($"/api/hrm/payment-lines/{Guid.NewGuid()}/reveal", null),
             "GET /api/hrm/payment-failed-queue" => ("/api/hrm/payment-failed-queue", null),
+            // S1.40b: payslips (make, a run's status, an employment's, one, its file, resend), the employee's own list and slip password, and the payroll reports; the payslip's id exists only once A's run is finalized (PayslipStageAsync replaces these).
+            "POST /api/hrm/pay-runs/{id:guid}/payslips" => ($"/api/hrm/pay-runs/{m.PayRun}/payslips", Json(new { })),
+            "GET /api/hrm/pay-runs/{id:guid}/payslips" => ($"/api/hrm/pay-runs/{m.PayRun}/payslips", null),
+            "GET /api/hrm/employments/{id:guid}/payslips" => ($"/api/hrm/employments/{m.LockedEmployment}/payslips", null),
+            "GET /api/hrm/payslips/{id:guid}" => ($"/api/hrm/payslips/{Guid.NewGuid()}", null),
+            "GET /api/hrm/payslips/{id:guid}/file" => ($"/api/hrm/payslips/{Guid.NewGuid()}/file", null),
+            "POST /api/hrm/payslips/{id:guid}/resend" => ($"/api/hrm/payslips/{Guid.NewGuid()}/resend", null),
+            "GET /api/hrm/my/payslips" => ("/api/hrm/my/payslips", null),
+            "GET /api/hrm/my/payslip-password" => ("/api/hrm/my/payslip-password", null),
+            "PUT /api/hrm/my/payslip-password" => ("/api/hrm/my/payslip-password", Json(new { password = "probe-probe-1" })),
+            "GET /api/hrm/payroll-reports" => ("/api/hrm/payroll-reports", null),
+            "GET /api/hrm/payroll-reports/{code}" => ($"/api/hrm/payroll-reports/register?runId={m.PayRun}", null),
             "POST /api/hrm/pay-inputs" => ("/api/hrm/pay-inputs", Json(new { items = new[] { new { employmentId = m.LockedEmployment, payPeriodId = m.PayRunPeriod, componentId = m.OneTime, amount = 250m } } })),
             "POST /api/hrm/pay-inputs/{id:guid}/cancel" => ($"/api/hrm/pay-inputs/{m.PayInput}/cancel", null),
             "POST /api/hrm/expense-claims" => ("/api/hrm/expense-claims", Json(new { employmentId = m.LockedEmployment, reimburseVia = "payment_batch", lines = new[] { ClaimLine(m) } })),

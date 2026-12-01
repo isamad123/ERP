@@ -244,6 +244,19 @@ jobs:
           "$RUNNER_TEMP/pg16/pg_dump" --version
           "$RUNNER_TEMP/pg16/pg_restore" --version
 
+      - name: PDF tools (QPDF protects the payslip copies; pypdf is the test PDF reader that opens a protected copy with its password, S1.40b)
+        # QPDF (Apache-2.0) is a server tool like pg_dump and Chromium. pypdf (BSD-3-Clause) and cryptography (Apache-2.0 or BSD-3-Clause) are installed on the test machine only, never shipped.
+        run: |
+          if ! command -v qpdf >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq qpdf
+          fi
+          qpdf --version | head -1
+          python3 -m venv "$RUNNER_TEMP/pdfvenv"
+          "$RUNNER_TEMP/pdfvenv/bin/pip" install --quiet pypdf==7.2.0 cryptography==50.0.2
+          echo "ERP_TEST_PYTHON=$RUNNER_TEMP/pdfvenv/bin/python" >> "$GITHUB_ENV"
+          "$RUNNER_TEMP/pdfvenv/bin/python" -P -c "import pypdf; print('pypdf', pypdf.__version__)"
+
       - name: Integration tests, shard ${{ matrix.shard.name }} (PostgreSQL 16; the tenant-isolation suite and the browser tests run in their own jobs)
         env:
           SHARD_FILTER: ${{ matrix.shard.filter }}

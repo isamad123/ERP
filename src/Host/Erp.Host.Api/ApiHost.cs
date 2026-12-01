@@ -380,6 +380,7 @@ public static class ApiHost
         api.MapHrmPayEndpoints(); // S1.34a pay groups, calendar and readiness
         api.MapHrmLoanEndpoints(); // S1.41 loans and advances
         api.MapHrmPaymentEndpoints(); // S1.40a payment batches, bank files, status and failed payments
+        api.MapHrmPayslipEndpoints(); // S1.40b payslips, the protected copy, the slip password and the payroll reports
         api.MapHrmFormEndpoints(); // S1.48 form designer and responses
         Erp.Hrm.Api.Leave.LeaveEndpoints.MapHrmLeaveEndpoints(api); // S1.32a leave types, ledger, balances and recompute
         Erp.Hrm.Api.Attendance.AttendanceDayEndpoints.MapHrmAttendanceDayEndpoints(api); // S1.29a attendance engine: process, days, explanation, exception queue

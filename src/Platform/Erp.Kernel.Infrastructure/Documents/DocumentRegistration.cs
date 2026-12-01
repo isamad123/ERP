@@ -25,6 +25,7 @@ public static class DocumentRegistration
         services.AddScoped<FileScanning>();
         services.AddScoped<IAttachmentService, AttachmentService>();
         services.AddScoped<IAttachmentUploader, AttachmentUploader>(); // S1.24c: a module stores a file it holds
+        services.AddScoped<IAttachmentReader, AttachmentReader>(); // S1.40b: a module reads a file it holds (the protected payslip copy)
         services.AddScoped<IAttachmentOwner, WorkflowTaskOwner>();
         services.AddScoped<IAttachmentOwner, CompanyAttachmentOwner>(); // S1.14a: the company logo
         services.AddScoped<IAttachmentOwner, BrandingAttachmentOwner>(); // S1.15a: the login logo

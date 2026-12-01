@@ -1,0 +1,38 @@
+using Erp.Hrm.Application.Payroll;
+using Erp.Hrm.Domain.Generated;
+using Erp.Hrm.Infrastructure.Generated;
+using Microsoft.EntityFrameworkCore;
+
+namespace Erp.Hrm.Infrastructure.Payroll.Payslips;
+
+/// <summary>
+/// Year-to-date of a payslip (slice S1.40b Build item 9, FR-HRM-PAY-28): the sums of the same employment's results of the same tax year whose run is locked or later, up to and including the
+/// slip's own period, and the same per component. The tax figures are the ones the run's statutory calculator stored on the latest result; no tax rule is computed here.
+/// </summary>
+internal sealed class PayslipYtd(HrmDbContext db)
+{
+    private static readonly string[] Final = ["locked", "paid", "posted", "closed"];
+
+
+    public async Task<YearToDate> TotalsAsync(PayResult slip, PayPeriod period, CancellationToken ct)
+    {
+        var rows = await (from r in db.Set<PayResult>().AsNoTracking()
+                          join run in db.Set<PayRun>().AsNoTracking() on r.PayRunId equals run.Id
+                          join p in db.Set<PayPeriod>().AsNoTracking() on r.PayPeriodId equals p.Id
+                          where r.EmploymentId == slip.EmploymentId && r.TaxYear == slip.TaxYear && Final.Contains(run.Status) && p.StartDate <= period.StartDate
+                          select new YtdResult(p.StartDate, r.Gross, r.Deductions, r.Net, r.EmployerCost, r.TaxableIncomeYtd, r.TaxYtd)).ToListAsync(ct).ConfigureAwait(false);
+        return PayslipRules.Ytd(rows, period.StartDate);
+    }
+
+    public async Task<Dictionary<Guid, decimal>> ByComponentAsync(PayResult slip, PayPeriod period, CancellationToken ct)
+    {
+        var rows = await (from l in db.Set<PayResultLine>().AsNoTracking()
+                          join r in db.Set<PayResult>().AsNoTracking() on l.ResultId equals r.Id
+                          join run in db.Set<PayRun>().AsNoTracking() on r.PayRunId equals run.Id
+                          join p in db.Set<PayPeriod>().AsNoTracking() on r.PayPeriodId equals p.Id
+                          where r.EmploymentId == slip.EmploymentId && r.TaxYear == slip.TaxYear && Final.Contains(run.Status) && p.StartDate <= period.StartDate
+                          group l.Amount by l.ComponentId into g
+                          select new { Component = g.Key, Total = g.Sum() }).ToListAsync(ct).ConfigureAwait(false);
+        return rows.ToDictionary(x => x.Component, x => x.Total);
+    }
+}

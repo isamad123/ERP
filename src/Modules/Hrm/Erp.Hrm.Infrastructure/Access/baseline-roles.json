@@ -529,6 +529,11 @@
         "hrm.payment_batches.create",
         "hrm.pay.payment_status.import",
         "hrm.payment_lines.reissue",
+        "hrm.pay.payslip.read_all",
+        "hrm.pay.payslip.generate",
+        "hrm.pay.payslip.resend",
+        "hrm.pay_reports.read",
+        "doc.templates.generate_salary",
         "hrm.separations.read"
       ],
       "scopes": {
@@ -653,6 +658,10 @@
         "hrm.payment_lines.reissue",
         "hrm.payment_lines.reveal",
         "doc.templates.generate_salary",
+        "hrm.pay.payslip.read_all",
+        "hrm.pay.payslip.generate",
+        "hrm.pay.payslip.resend",
+        "hrm.pay_reports.read",
         "hrm.separations.read"
       ],
       "scopes": {
