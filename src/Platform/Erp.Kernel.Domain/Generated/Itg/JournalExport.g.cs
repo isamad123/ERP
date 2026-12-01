@@ -33,6 +33,21 @@ public sealed partial class JournalExport : global::Erp.BuildingBlocks.Domain.En
     /// <summary>file_id: fk doc.files</summary>
     public global::System.Guid FileId { get; set; }
 
+    /// <summary>checksum: S1.45: SHA-256 of the file (lower-case hex)</summary>
+    public string? Checksum { get; set; }
+
+    /// <summary>line_count: S1.45: journal lines in the file</summary>
+    public int? LineCount { get; set; }
+
+    /// <summary>total_debit: S1.45: total debit of the file, equal to its total credit</summary>
+    public decimal? TotalDebit { get; set; }
+
+    /// <summary>currency_code: S1.45: currency of the journal lines</summary>
+    public string? CurrencyCode { get; set; }
+
+    /// <summary>event_set_key: S1.45: SHA-256 of the sorted event ids and the format, so the same set in the same format finds its file again</summary>
+    public string? EventSetKey { get; set; }
+
     /// <summary>status</summary>
     public string Status { get; set; } = null!;
 

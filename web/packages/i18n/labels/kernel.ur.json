@@ -82,5 +82,18 @@
   "fields.org.org_hierarchies.is_active": "فعال",
   "options.org.org_hierarchies.kind.reporting": "رپورٹنگ",
   "options.org.org_hierarchies.kind.legal": "قانونی",
-  "options.org.org_hierarchies.kind.geographic": "جغرافیائی"
+  "options.org.org_hierarchies.kind.geographic": "جغرافیائی",
+  "entities.itg.account_mappings": "اکاؤنٹ میپنگز",
+  "entities.itg.account_mappings.one": "اکاؤنٹ میپنگ",
+  "fields.itg.account_mappings.company_id": "کمپنی",
+  "fields.itg.account_mappings.source_kind": "ماخذ کی قسم",
+  "fields.itg.account_mappings.source_key": "ماخذ کی کلید",
+  "fields.itg.account_mappings.allocation_key": "تقسیم کی کلید",
+  "fields.itg.account_mappings.debit_account": "ڈیبٹ اکاؤنٹ",
+  "fields.itg.account_mappings.credit_account": "کریڈٹ اکاؤنٹ",
+  "options.itg.account_mappings.source_kind.pay_component": "تنخواہ کا جزو",
+  "options.itg.account_mappings.source_kind.liability": "ذمہ داری",
+  "options.itg.account_mappings.source_kind.payment": "ادائیگی",
+  "options.itg.account_mappings.source_kind.loan": "قرض",
+  "options.itg.account_mappings.source_kind.expense": "خرچ"
 }

@@ -1,0 +1,17 @@
+{
+  "errors.journal.event_invalid": "This accounting event is not valid.",
+  "errors.journal.no_events": "Choose at least one accounting event.",
+  "errors.journal.event_not_found": "An accounting event was not found.",
+  "errors.journal.export_not_found": "The journal export was not found.",
+  "errors.journal.format_unknown": "This file format is not switched on for your company.",
+  "errors.journal.format_invalid": "The file format is not usable: it needs a kind (csv or json) and at least one column that names a journal field.",
+  "errors.journal.incomplete": "The journal is incomplete: some items have no account mapping. Map them and export again.",
+  "errors.journal.no_lines": "There is nothing to export: every amount is zero.",
+  "errors.journal.unbalanced": "The journal does not balance (debits differ from credits), so it was not exported.",
+  "errors.journal.mixed_currency": "The events use more than one currency; export them separately.",
+  "errors.journal.already_exported": "An event is already in an export file.",
+  "errors.journal.superseded": "An event was replaced by a later version.",
+  "errors.journal.not_exported": "Only an exported event can be reversed. An event that was not exported is simply left out.",
+  "errors.journal.already_reversed": "This event was already reversed or replaced.",
+  "errors.journal.nothing_to_reverse": "This event has no amounts to reverse."
+}

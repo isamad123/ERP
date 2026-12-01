@@ -12,14 +12,6 @@
     {
       "action": "read",
       "permission": "itg.journal_exports.read"
-    },
-    {
-      "action": "create",
-      "permission": "itg.journal_exports.create"
-    },
-    {
-      "action": "update",
-      "permission": "itg.journal_exports.update"
     }
   ],
   "companyScoped": true,
@@ -36,7 +28,8 @@
     "format",
     "eventCount",
     "fileId",
-    "status"
+    "checksum",
+    "lineCount"
   ],
   "search": [],
   "constraints": {
@@ -118,6 +111,56 @@
       "filter": true,
       "labelKey": "fields.itg.journal_exports.file_id",
       "references": "doc.files"
+    },
+    {
+      "column": "checksum",
+      "field": "checksum",
+      "kind": "Text",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.itg.journal_exports.checksum"
+    },
+    {
+      "column": "line_count",
+      "field": "lineCount",
+      "kind": "Int4",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.itg.journal_exports.line_count"
+    },
+    {
+      "column": "total_debit",
+      "field": "totalDebit",
+      "kind": "Money",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.itg.journal_exports.total_debit"
+    },
+    {
+      "column": "currency_code",
+      "field": "currencyCode",
+      "kind": "FixedText",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.itg.journal_exports.currency_code"
+    },
+    {
+      "column": "event_set_key",
+      "field": "eventSetKey",
+      "kind": "Text",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.itg.journal_exports.event_set_key"
     },
     {
       "column": "status",

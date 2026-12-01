@@ -281,5 +281,13 @@
   "errors.hrm.payslip.no_employment": "آپ کی کوئی ملازمت نہیں۔",
   "errors.hrm.payslip.superseded": "اس پے سلپ کا نیا ورژن موجود ہے؛ صرف تازہ ترین بھیجا جاتا ہے۔",
   "errors.hrm.payslip.job_parameters": "پے سلپ جاب رن کے بغیر شروع کی گئی۔",
-  "errors.hrm.payroll_report.unknown": "ایسی کوئی پے رول رپورٹ نہیں۔"
+  "errors.hrm.payroll_report.unknown": "ایسی کوئی پے رول رپورٹ نہیں۔",
+  "permissions.hrm.pay.journal.read": "برآمد کے منتظر جرنل اور برآمد کی تاریخ دیکھیں",
+  "permissions.hrm.pay.journal.export": "رن یا منتظر واقعات کی پے رول جرنل فائل برآمد کریں",
+  "permissions.hrm.pay.journal.reverse": "برآمد شدہ حسابی واقعہ الٹ دیں",
+  "errors.hrm.journal.run_not_finalized": "رن ابھی حتمی نہیں ہوا، اس لیے اس کا جرنل نہیں۔",
+  "errors.hrm.journal.run_no_event": "اس رن کا کوئی حسابی واقعہ برآمد کے لیے منتظر نہیں۔",
+  "errors.hrm.journal.format_required": "فائل کی شکل منتخب کریں۔",
+  "errors.hrm.journal.company_required": "کمپنی منتخب کریں۔"
 }
+
