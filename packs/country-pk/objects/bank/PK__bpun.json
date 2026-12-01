@@ -1,0 +1,13 @@
+{
+  "type": "bank",
+  "key": "PK:bpun",
+  "source": "Bank names and SWIFT/BIC codes from memory of public listings (bank websites, SBP list of banks); the IBAN prefix is the 4-letter bank code that follows PKkk in a Pakistani IBAN. UNVERIFIED: not checked against the State Bank of Pakistan's published IBAN bank-code list.",
+  "verify": "verify before go-live",
+  "value": {
+    "name": {
+      "en": "The Bank of Punjab"
+    },
+    "swiftCode": "BPUNPKKA",
+    "ibanPrefix": "BPUN"
+  }
+}

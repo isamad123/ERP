@@ -1,0 +1,397 @@
+{
+  "format": 1,
+  "id": "country-pk",
+  "kind": "country",
+  "version": "1.0.0",
+  "country": "PK",
+  "entitlement": "pack.country.pk",
+  "title": {
+    "en": "Pakistan country pack",
+    "ur": "\u067E\u0627\u06A9\u0633\u062A\u0627\u0646 \u06A9\u0646\u0679\u0631\u06CC \u067E\u06CC\u06A9"
+  },
+  "releaseNotes": {
+    "en": "First content: provinces and territories, banks, person option lists, document types, federal holidays of 2027 (all tentative), time zone. No statutory rule, rate or form (AS-4).",
+    "ur": "\u0627\u0628\u062A\u062F\u0627\u0626\u06CC \u0645\u0648\u0627\u062F: \u0635\u0648\u0628\u06D2 \u0627\u0648\u0631 \u0639\u0644\u0627\u0642\u06D2\u060C \u0628\u06CC\u0646\u06A9\u060C \u0627\u0641\u0631\u0627\u062F \u06A9\u06CC \u0641\u06C1\u0631\u0633\u062A\u06CC\u06BA\u060C \u062F\u0633\u062A\u0627\u0648\u06CC\u0632\u0627\u062A \u06A9\u06CC \u0627\u0642\u0633\u0627\u0645\u060C 2027 \u06A9\u06CC \u0648\u0641\u0627\u0642\u06CC \u0686\u06BE\u0679\u06CC\u0627\u06BA (\u0633\u0628 \u0639\u0627\u0631\u0636\u06CC)\u060C \u0679\u0627\u0626\u0645 \u0632\u0648\u0646\u06D4 \u06A9\u0648\u0626\u06CC \u0642\u0627\u0646\u0648\u0646\u06CC \u0627\u0635\u0648\u0644\u060C \u0634\u0631\u062D \u06CC\u0627 \u0641\u0627\u0631\u0645 \u0646\u06C1\u06CC\u06BA\u06D4"
+  },
+  "compatible": {
+    "from": "1.0",
+    "to": null
+  },
+  "dependencies": [],
+  "mergeRules": {
+    "bank": "keep_tenant",
+    "holiday": "keep_tenant",
+    "holiday_calendar": "keep_tenant",
+    "option_list": "keep_tenant",
+    "option_list_item": "keep_tenant",
+    "setting": "keep_tenant"
+  },
+  "objects": [
+    {
+      "type": "bank",
+      "key": "PK:abpa",
+      "file": "objects/bank/PK__abpa.json",
+      "sha256": "617cbed786237d02b9dd74859bc280ef2732aef8ca804be48e451cefab85d1d0"
+    },
+    {
+      "type": "bank",
+      "key": "PK:alfh",
+      "file": "objects/bank/PK__alfh.json",
+      "sha256": "c6cb6c95dca3cd34ac3e3c365b2172e346c1df503d9c8e94b149fefa88703f7b"
+    },
+    {
+      "type": "bank",
+      "key": "PK:ascm",
+      "file": "objects/bank/PK__ascm.json",
+      "sha256": "a5c442ff294b04e35128dccd85fc9fc9c82b5b8e447ade641a45e76fc0a75d1b"
+    },
+    {
+      "type": "bank",
+      "key": "PK:bahl",
+      "file": "objects/bank/PK__bahl.json",
+      "sha256": "9ea5e482b5ca5a451a763b42164f847991aa31c54ed9b0a40c1fb257ffd58196"
+    },
+    {
+      "type": "bank",
+      "key": "PK:bkip",
+      "file": "objects/bank/PK__bkip.json",
+      "sha256": "b7f70b55a9b19664d9970d17c5164f52131a105477238e05c14af5ef55885b72"
+    },
+    {
+      "type": "bank",
+      "key": "PK:bkyp",
+      "file": "objects/bank/PK__bkyp.json",
+      "sha256": "5607ecdedc11de602384c8f8096e26df084f80dbee7adb570b347fe7def860e3"
+    },
+    {
+      "type": "bank",
+      "key": "PK:bpun",
+      "file": "objects/bank/PK__bpun.json",
+      "sha256": "d64ce6be2430d44861d460394bc0171b680b29ad4c21051f784a1e0d83f51da1"
+    },
+    {
+      "type": "bank",
+      "key": "PK:duib",
+      "file": "objects/bank/PK__duib.json",
+      "sha256": "b626b9afc38dcaca3ca07ef9d5cf4cdacd5a01f88fd782ce095a4d43cf610cdc"
+    },
+    {
+      "type": "bank",
+      "key": "PK:fays",
+      "file": "objects/bank/PK__fays.json",
+      "sha256": "42279f73aaeee504df40aadae15dc4c9db9ab13e9785ee49c9f83b0a40b539fa"
+    },
+    {
+      "type": "bank",
+      "key": "PK:habb",
+      "file": "objects/bank/PK__habb.json",
+      "sha256": "2006a00fc9ed8eafe4b2dfe3db38abab4098bda3c822238477b6410711870b18"
+    },
+    {
+      "type": "bank",
+      "key": "PK:jsbl",
+      "file": "objects/bank/PK__jsbl.json",
+      "sha256": "a441c6a24a86972aa0ce3ff310e8db8ccc5340633d27c1fcf8905e59866d99a1"
+    },
+    {
+      "type": "bank",
+      "key": "PK:mezn",
+      "file": "objects/bank/PK__mezn.json",
+      "sha256": "8ebf780cdb36957869b4e30e7b9987fffa2fd5b6893fc981af420a9d77a4fae9"
+    },
+    {
+      "type": "bank",
+      "key": "PK:mpbl",
+      "file": "objects/bank/PK__mpbl.json",
+      "sha256": "264c4fb3c614d0018c95746957f138538deea9154c49e89a1d2aaddb02fcf90d"
+    },
+    {
+      "type": "bank",
+      "key": "PK:mucb",
+      "file": "objects/bank/PK__mucb.json",
+      "sha256": "4f4346046fd2eb407ff6c785e108678635a5f6340a4a980e6e17e68cccf16ffd"
+    },
+    {
+      "type": "bank",
+      "key": "PK:nbpa",
+      "file": "objects/bank/PK__nbpa.json",
+      "sha256": "000c5ce58912eec0e3d4312c92ecb9302c4ea47e678afde5d0629525a277dd6a"
+    },
+    {
+      "type": "bank",
+      "key": "PK:scbl",
+      "file": "objects/bank/PK__scbl.json",
+      "sha256": "c585cf7374f829c923ff973b541d11e3ad7cb3ddc252d6ed9c58f19aea26b4a9"
+    },
+    {
+      "type": "bank",
+      "key": "PK:sibl",
+      "file": "objects/bank/PK__sibl.json",
+      "sha256": "0a6460d1f66c1bab2b2d0c613d6fe84637278b7845bbdeb01eaf9feb043e944f"
+    },
+    {
+      "type": "bank",
+      "key": "PK:sikb",
+      "file": "objects/bank/PK__sikb.json",
+      "sha256": "a584b1e192775bc3b9013ddecc6447ffd679c9d0681e2d042d94d3e87c5aaf81"
+    },
+    {
+      "type": "bank",
+      "key": "PK:sone",
+      "file": "objects/bank/PK__sone.json",
+      "sha256": "1eda90b4780a82851777313ad8bbef9cc2a8678f9a0da51754f704eb0524991b"
+    },
+    {
+      "type": "bank",
+      "key": "PK:unil",
+      "file": "objects/bank/PK__unil.json",
+      "sha256": "df27b1c5eab8629d100056efe7658041a6119dd47dc037a007ab07632027333e"
+    },
+    {
+      "type": "holiday",
+      "key": "pk-federal:2027-02-05",
+      "file": "objects/holiday/pk-federal__2027-02-05.json",
+      "sha256": "020b5f12664ecdf55ab0d50ab0d23ce1aedb408eb22969e108eb5a7eb1c608b1"
+    },
+    {
+      "type": "holiday",
+      "key": "pk-federal:2027-03-10",
+      "file": "objects/holiday/pk-federal__2027-03-10.json",
+      "sha256": "32898fac8803cc35df8853a2826fc7d0014d66397c19310a6a998c3f1963a696"
+    },
+    {
+      "type": "holiday",
+      "key": "pk-federal:2027-03-11",
+      "file": "objects/holiday/pk-federal__2027-03-11.json",
+      "sha256": "fdd28de8096eff8fbd74fe803466a978363cccd03ae80592def57ff3a05ae795"
+    },
+    {
+      "type": "holiday",
+      "key": "pk-federal:2027-03-12",
+      "file": "objects/holiday/pk-federal__2027-03-12.json",
+      "sha256": "572798e4d1985649ef4d9782fd2eb05802fa36519f8d4d2eb06f8751bde11358"
+    },
+    {
+      "type": "holiday",
+      "key": "pk-federal:2027-03-23",
+      "file": "objects/holiday/pk-federal__2027-03-23.json",
+      "sha256": "8629edf8bd85a737dfc9a56b7df318bf36790ffd0e80cad53e1b85374a035377"
+    },
+    {
+      "type": "holiday",
+      "key": "pk-federal:2027-05-01",
+      "file": "objects/holiday/pk-federal__2027-05-01.json",
+      "sha256": "bd24eb0c22b563bd6d512199adb4d8052932ecca023b59dc4cc69decbaa02cba"
+    },
+    {
+      "type": "holiday",
+      "key": "pk-federal:2027-05-18",
+      "file": "objects/holiday/pk-federal__2027-05-18.json",
+      "sha256": "496530f068c36db7cc1fe70c93f842d5209ecd71a2152dc4233f93f86ac93723"
+    },
+    {
+      "type": "holiday",
+      "key": "pk-federal:2027-05-19",
+      "file": "objects/holiday/pk-federal__2027-05-19.json",
+      "sha256": "58650fee9ec53dde55bf76d5502dbdb04fd642408b97543dda54afe3a2627f77"
+    },
+    {
+      "type": "holiday",
+      "key": "pk-federal:2027-05-20",
+      "file": "objects/holiday/pk-federal__2027-05-20.json",
+      "sha256": "14e16f77be7da03e10e7e4db617c6caabbc1ead89b8a818bb3a61b05b17f3b2f"
+    },
+    {
+      "type": "holiday",
+      "key": "pk-federal:2027-05-28",
+      "file": "objects/holiday/pk-federal__2027-05-28.json",
+      "sha256": "14d12604d35222c964f64c973919477faa1ba9f929e4d55253b820280ee93cb5"
+    },
+    {
+      "type": "holiday",
+      "key": "pk-federal:2027-06-15",
+      "file": "objects/holiday/pk-federal__2027-06-15.json",
+      "sha256": "2f6ca25b9546ef9660aa26d8096a9bd0576f48f84e5a193abc7557c7718eb142"
+    },
+    {
+      "type": "holiday",
+      "key": "pk-federal:2027-06-16",
+      "file": "objects/holiday/pk-federal__2027-06-16.json",
+      "sha256": "c03802922fcf9685d2500bf697788ed1f1fdc6d950dbb0dde710344c3eca1332"
+    },
+    {
+      "type": "holiday",
+      "key": "pk-federal:2027-08-14",
+      "file": "objects/holiday/pk-federal__2027-08-14.json",
+      "sha256": "409503c2d236693f068ce3f1f2dde56818ebe2b5d45a90b472df27ce5382a449"
+    },
+    {
+      "type": "holiday",
+      "key": "pk-federal:2027-08-16",
+      "file": "objects/holiday/pk-federal__2027-08-16.json",
+      "sha256": "7ef68c590756008eb876d9c3529b6f08ca973927d9ce93497057828c6319ac04"
+    },
+    {
+      "type": "holiday",
+      "key": "pk-federal:2027-12-25",
+      "file": "objects/holiday/pk-federal__2027-12-25.json",
+      "sha256": "be222bfe9b232e1ee5fcd7919e4fe0ab22341f4120b5be8d6a1fce0f48ef7b67"
+    },
+    {
+      "type": "holiday_calendar",
+      "key": "pk-federal",
+      "file": "objects/holiday_calendar/pk-federal.json",
+      "sha256": "909844fe757d153dd80b50a1bc4822426fa8ebf46e4e07f3260b4e6f563ab407"
+    },
+    {
+      "type": "option_list",
+      "key": "pk.marital_statuses",
+      "file": "objects/option_list/pk.marital_statuses.json",
+      "sha256": "4e7e113d9e8235d614b11505e16552b8f2c70867b737090f33e6cdcc0a3c924d"
+    },
+    {
+      "type": "option_list",
+      "key": "pk.provinces",
+      "file": "objects/option_list/pk.provinces.json",
+      "sha256": "0926dacba53b5e9df1573d0c2a1ed31c587baf3092a4db6a7139f19e3dfba8a4"
+    },
+    {
+      "type": "option_list",
+      "key": "pk.relationships",
+      "file": "objects/option_list/pk.relationships.json",
+      "sha256": "758e18658ab59e3b9cec098d6d9d8386f46890e8fd2ca11d80b7da1f2d73178a"
+    },
+    {
+      "type": "option_list_item",
+      "key": "hrm.document_types:cnic",
+      "file": "objects/option_list_item/hrm.document_types__cnic.json",
+      "sha256": "7367836bbae0439e2b7778bd6338f9f1fc38c77c658f5f25a3e64744a511f66f"
+    },
+    {
+      "type": "option_list_item",
+      "key": "hrm.document_types:domicile",
+      "file": "objects/option_list_item/hrm.document_types__domicile.json",
+      "sha256": "211aefe0a1b7a310bf543eb16a6283fc0e6cdc8e991091c80646562a2415442e"
+    },
+    {
+      "type": "option_list_item",
+      "key": "hrm.document_types:nicop",
+      "file": "objects/option_list_item/hrm.document_types__nicop.json",
+      "sha256": "81b7a6c8871b39c3fbe49f89803cbd50102a4544d288c12117d8481533bfd014"
+    },
+    {
+      "type": "option_list_item",
+      "key": "pk.marital_statuses:divorced",
+      "file": "objects/option_list_item/pk.marital_statuses__divorced.json",
+      "sha256": "f693c34de60a105c1a2ce00e7b715feba9cef4903351f8dcddb34acb5285f8e4"
+    },
+    {
+      "type": "option_list_item",
+      "key": "pk.marital_statuses:married",
+      "file": "objects/option_list_item/pk.marital_statuses__married.json",
+      "sha256": "146a47d3c106f0e18f6cda2de17c40af4dcfbdbcdc359689daaa41e7a20efad6"
+    },
+    {
+      "type": "option_list_item",
+      "key": "pk.marital_statuses:single",
+      "file": "objects/option_list_item/pk.marital_statuses__single.json",
+      "sha256": "fceaa9c73ef189da39be1fb52cd75cd53c1cd436d039d65729baf53eaeda3504"
+    },
+    {
+      "type": "option_list_item",
+      "key": "pk.marital_statuses:widowed",
+      "file": "objects/option_list_item/pk.marital_statuses__widowed.json",
+      "sha256": "9730bfaf2644700b6451e1676c4912310a5e798eaeb9825d4db1adaf229a633c"
+    },
+    {
+      "type": "option_list_item",
+      "key": "pk.provinces:ba",
+      "file": "objects/option_list_item/pk.provinces__ba.json",
+      "sha256": "69d4424070969cc87e27525800fa84b3b4c39a2496a3c5b2c51e59891e10244c"
+    },
+    {
+      "type": "option_list_item",
+      "key": "pk.provinces:gb",
+      "file": "objects/option_list_item/pk.provinces__gb.json",
+      "sha256": "4e6c60169b5468e303c7a13ebed7a3955fb88c96f6fd6bc788ae62017c01bbe5"
+    },
+    {
+      "type": "option_list_item",
+      "key": "pk.provinces:is",
+      "file": "objects/option_list_item/pk.provinces__is.json",
+      "sha256": "20134b8b5f8e3506026baa946067386f2ee4a5372124db33141f1cf67d888d5b"
+    },
+    {
+      "type": "option_list_item",
+      "key": "pk.provinces:jk",
+      "file": "objects/option_list_item/pk.provinces__jk.json",
+      "sha256": "5768101a353bb080223a24c4d8cb85747af5dcabcc3d03fe602f805377eb72bd"
+    },
+    {
+      "type": "option_list_item",
+      "key": "pk.provinces:kp",
+      "file": "objects/option_list_item/pk.provinces__kp.json",
+      "sha256": "26188cd6ab2d19a396a8722ede02265e0dd1a1df0f3bae15734c28df4fa9c374"
+    },
+    {
+      "type": "option_list_item",
+      "key": "pk.provinces:pb",
+      "file": "objects/option_list_item/pk.provinces__pb.json",
+      "sha256": "f8b56ec8b709dd44331c5a6572607af7a119bd33b13bcef7ac432a670f92efee"
+    },
+    {
+      "type": "option_list_item",
+      "key": "pk.provinces:sd",
+      "file": "objects/option_list_item/pk.provinces__sd.json",
+      "sha256": "fb3ee9ed2f82214fc7930298797e20671928581081fe93652a27a242dbb9301d"
+    },
+    {
+      "type": "option_list_item",
+      "key": "pk.relationships:brother",
+      "file": "objects/option_list_item/pk.relationships__brother.json",
+      "sha256": "6db7bd9ed35fbecdda16f5d64629cd738b230a2c8549fb56f5021b18c3b6d9e5"
+    },
+    {
+      "type": "option_list_item",
+      "key": "pk.relationships:child",
+      "file": "objects/option_list_item/pk.relationships__child.json",
+      "sha256": "7b2a20c3de458e10d8a527f059bdd7eb0c2e16c9d9a1ad46207e8407522f630a"
+    },
+    {
+      "type": "option_list_item",
+      "key": "pk.relationships:father",
+      "file": "objects/option_list_item/pk.relationships__father.json",
+      "sha256": "adc4d46a8650ae9eeb3bd22c4a69932005dc0dfbba2a7808f0b4215db5798019"
+    },
+    {
+      "type": "option_list_item",
+      "key": "pk.relationships:mother",
+      "file": "objects/option_list_item/pk.relationships__mother.json",
+      "sha256": "7e08774d2d5efb9183165ede613fb207b42c582a686c7681c44a945193aad153"
+    },
+    {
+      "type": "option_list_item",
+      "key": "pk.relationships:other",
+      "file": "objects/option_list_item/pk.relationships__other.json",
+      "sha256": "be5e717585c751fea740d4e19273ec388fe6f944375290c2795d46473f16d108"
+    },
+    {
+      "type": "option_list_item",
+      "key": "pk.relationships:sister",
+      "file": "objects/option_list_item/pk.relationships__sister.json",
+      "sha256": "f6e23e5204e7a771df510fd79cd479ed71cb1ef1168ff247d46276e2b1069968"
+    },
+    {
+      "type": "option_list_item",
+      "key": "pk.relationships:spouse",
+      "file": "objects/option_list_item/pk.relationships__spouse.json",
+      "sha256": "4b6d9a65018e7bf33ba1d9f2dee02045089a81fe65c1325f2f8c31598c520676"
+    },
+    {
+      "type": "setting",
+      "key": "org.time_zone",
+      "file": "objects/setting/org.time_zone.json",
+      "sha256": "c041f6cf6a357efb20fae99f3456899005e4d34b7adf3c4f558bbf7348dfd615"
+    }
+  ]
+}

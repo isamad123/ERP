@@ -1,0 +1,18 @@
+{
+  "type": "option_list_item",
+  "key": "hrm.document_types:cnic",
+  "source": "Names of identity papers issued by NADRA and provincial governments (public fact; the pack adds them to the system list hrm.document_types). Expiry and field-class attributes follow the generic types of S1.24a. Urdu drafted, to be reviewed (R-062).",
+  "verify": "verify before go-live",
+  "value": {
+    "label": {
+      "en": "Computerised National Identity Card (CNIC)",
+      "ur": "کمپیوٹرائزڈ قومی شناختی کارڈ (CNIC)"
+    },
+    "seq": 200,
+    "attributes": {
+      "category": "identity",
+      "expires": true,
+      "fieldClass": "personal"
+    }
+  }
+}
