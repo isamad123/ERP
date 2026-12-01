@@ -233,5 +233,10 @@
   "hrm.pay.run.detail.status": "Status of the run now",
   "hrm.pay.run.detail.reopen_to": "Status after the reopen",
   "errors.hrm.pay.run.inputs_since_calculation": "One-time inputs (for example a bonus or an expense claim paid through payroll) were added to this period after the run was calculated. The run is back at calculated: recalculate it with fresh data (a fresh snapshot) so they are paid, validate it and send it for approval again.",
-  "errors.hrm.pay.run.pending_inputs": "One-time inputs of this period are still waiting. Cancel them, move them to a later period or pay them in an off-cycle run first: a closed period takes nothing new."
+  "errors.hrm.pay.run.pending_inputs": "One-time inputs of this period are still waiting. Cancel them, move them to a later period or pay them in an off-cycle run first: a closed period takes nothing new.",
+  "permissions.hrm.payment_batches.create": "Make the payment batches of a finalized payroll run, validate them and cancel one before payment",
+  "permissions.hrm.pay.bankfile.download": "Download the bank salary file of a validated payment batch",
+  "permissions.hrm.pay.payment_status.import": "Load the bank's reply file and mark cheque and cash payments issued or paid",
+  "permissions.hrm.payment_lines.reissue": "Pay a failed payment again as a new payment line in a new batch",
+  "permissions.hrm.payment_lines.reveal": "Show the account number and IBAN of a payment line in full"
 }

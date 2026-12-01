@@ -492,7 +492,10 @@
         "hrm.employee_letters.update",
         "hrm.employee_letters.issue",
         "doc.generated_documents.create",
-        "hrm.pay.run.close"
+        "hrm.pay.run.close",
+        "hrm.payment_batches.create",
+        "hrm.pay.payment_status.import",
+        "hrm.payment_lines.reissue"
       ],
       "scopes": {
         "*": "all"
@@ -609,7 +612,13 @@
         "hrm.employee_letters.issue",
         "doc.generated_documents.create",
         "hrm.pay.run.reopen",
-        "hrm.pay.run.close"
+        "hrm.pay.run.close",
+        "hrm.payment_batches.create",
+        "hrm.pay.bankfile.download",
+        "hrm.pay.payment_status.import",
+        "hrm.payment_lines.reissue",
+        "hrm.payment_lines.reveal",
+        "doc.templates.generate_salary"
       ],
       "scopes": {
         "*": "all",
