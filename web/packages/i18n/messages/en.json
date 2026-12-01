@@ -146,6 +146,8 @@
   "nav.quarantine": "Quarantined files",
   "nav.document": "Document",
   "nav.people": "People",
+  "nav.employees": "Employees",
+  "nav.unfinishedHires": "Unfinished hires",
   "nav.punch": "My attendance",
   "nav.devices": "Attendance devices",
   "nav.shifts": "Shifts",

@@ -99,9 +99,14 @@ const BudgetsScreen = lazy(() => import('./hr/positions').then((m) => ({ default
 const PositionsScreen = lazy(() => import('./hr/positions'));
 const StrengthScreen = lazy(() => import('./hr/strength'));
 const PositionChartScreen = lazy(() => import('./hr/position-chart'));
+// S1.21a: the employee list with the hire form and the profile (one lazy module, routes inside), and the unfinished hires of the signed-in person.
+const EmployeesScreen = lazy(() => import('./hr/employees'));
+const UnfinishedHiresScreen = lazy(() => import('./hr/unfinished-hires'));
 
 export const hrmScreens: ScreenDeclaration[] = [
-  { id: 'people', path: '/people/*', labelKey: 'nav.people', icon: Users, group: 'people', feature: 'hrm.core', permission: 'hrm.persons.read', comesWith: 'S1.21' },
+  // S1.21a (FR-HRM-EMP-01 to -07; slice S1.21 Build items 1 to 5, ruling Q1): the employee list (hire form and profile under it) and the person's own unfinished hires.
+  { id: 'employees', path: '/people/employees/*', labelKey: 'nav.employees', icon: Users, group: 'people', feature: 'hrm.core', permission: 'hrm.employments.read', component: EmployeesScreen },
+  { id: 'unfinished-hires', path: '/people/unfinished-hires', labelKey: 'nav.unfinishedHires', icon: ClipboardEdit, group: 'people', feature: 'hrm.core', permission: 'hrm.employments.create', component: UnfinishedHiresScreen },
   // S1.22b (FR-HRM-POS-01 to -04, -06; ruling Q1): the People group; each entry needs the permission to read its main table.
   // S1.24a (FR-HRM-DOC-01 to DOC-03; slice S1.24 Build items 2 to 4, ruling Q1, Q5): HR's vault and the employee's own page.
   { id: 'documents', path: '/people/documents/*', labelKey: 'nav.documents', icon: FileSearch, group: 'people', feature: 'hrm.core', permission: 'hrm.employee_documents.verify', component: DocumentsScreen },
