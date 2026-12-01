@@ -11,6 +11,9 @@ public static class JournalPermissions
 
     /// <summary>Reverse an exported accounting event: the next export carries the negated lines (FR-XM-27, FR-XM-06).</summary>
     public const string Reverse = "hrm.pay.journal.reverse";
+
+    /// <summary>The codes declared in <c>permissions.json</c>.</summary>
+    public static IReadOnlyList<string> HandWritten { get; } = [Read, Export, Reverse];
 }
 
 /// <summary>Names of the journal export's consumer and its errors (slice S1.45).</summary>
