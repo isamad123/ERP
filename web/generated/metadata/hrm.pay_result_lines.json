@@ -123,7 +123,8 @@
       "readOnly": false,
       "system": false,
       "filter": false,
-      "labelKey": "fields.hrm.pay_result_lines.units"
+      "labelKey": "fields.hrm.pay_result_lines.units",
+      "fieldClass": "salary"
     },
     {
       "column": "rate",

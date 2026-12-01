@@ -580,8 +580,8 @@ internal sealed class PayRunService(
                     ["componentId"] = x.l.Line.ComponentId,
                     ["componentCode"] = x.l.Code,
                     ["kind"] = x.l.Kind,
-                    ["units"] = x.l.Line.Units,
                 };
+                Show(line, lineAccess[x.j], "units", "units", x.l.Line.Units); // a contribution line's units are its base, a salary amount (S1.37a)
                 Show(line, lineAccess[x.j], "amount", "amount", x.l.Line.Amount);
                 Show(line, lineAccess[x.j], "rate", "rate", x.l.Line.Rate);
                 return line;

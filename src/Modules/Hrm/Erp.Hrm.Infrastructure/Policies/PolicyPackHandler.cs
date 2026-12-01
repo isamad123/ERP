@@ -23,7 +23,7 @@ public static class HrmPackHandlers
     public static IReadOnlyList<IPackObjectHandler> Create(PolicyTypeCatalog types) => [new Leave.LeaveTypePackHandler(), new PolicyPackHandler(types), new Compliance.ReturnTemplatePackHandler()]; // S1.32b: leave types before policies; S1.46a return templates
 
     /// <summary>The handlers with the HR module's own policy-type manifest (the migrator and provisioning, which have no service container).</summary>
-    public static IReadOnlyList<IPackObjectHandler> Default { get; } = Create(new PolicyTypeCatalog([new PolicyTypeSource(PolicyServices.TypeManifest)], [new Erp.Hrm.Application.Leave.LeavePolicyCheck(), new Erp.Hrm.Application.Payroll.TaxRuleCheck()])); // S1.36a: a pack's tax_rule policy is checked like a customer's
+    public static IReadOnlyList<IPackObjectHandler> Default { get; } = Create(new PolicyTypeCatalog([new PolicyTypeSource(PolicyServices.TypeManifest)], [new Erp.Hrm.Application.Leave.LeavePolicyCheck(), new Erp.Hrm.Application.Payroll.TaxRuleCheck(), new Erp.Hrm.Application.Payroll.ContributionSchemeCheck()])); // S1.36a, S1.37a: a pack's tax_rule and contribution_scheme policies are checked like a customer's
 }
 
 /// <summary>

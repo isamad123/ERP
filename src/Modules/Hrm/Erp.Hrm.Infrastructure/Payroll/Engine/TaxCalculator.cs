@@ -66,7 +66,7 @@ internal sealed class TaxCalculator(HrmDbContext db, IPolicyResolver policies) :
                              where ids.Contains(d.EmploymentId) && d.TaxYear == request.TaxYear && d.Status != "draft" && d.Status != "rejected" && l.VerifiedAmount != null
                              select new { d.EmploymentId, l.Kind, Amount = l.VerifiedAmount!.Value }).ToListAsync(ct).ConfigureAwait(false);
 
-        var tableCache = new Dictionary<(string Code, DateOnly On), FrozenTable?>();
+        var tableCache = new Dictionary<(string Code, DateOnly On), FrozenStatutoryTable?>();
         foreach (var id in ids)
         {
             var separation = separations.GetValueOrDefault(id);
@@ -213,24 +213,6 @@ internal sealed class TaxCalculator(HrmDbContext db, IPolicyResolver policies) :
         return answer;
     }
 
-    private sealed record FrozenTable(SnapshotTable Table, string? Currency);
-
     /// <summary>The version of a table in force on the day, the company's own before the tenant-wide one, with its rows (null when none).</summary>
-    private async Task<FrozenTable?> TableAsync(Guid company, string code, DateOnly on, CancellationToken ct)
-    {
-        var head = (await db.Set<StatutoryTable>().AsNoTracking()
-                .Where(t => t.Code == code && (t.CompanyId == company || t.CompanyId == null) && t.ValidFrom <= on && (t.ValidTo == null || t.ValidTo > on))
-                .ToListAsync(ct).ConfigureAwait(false))
-            .OrderBy(t => t.CompanyId == null ? 1 : 0).FirstOrDefault();
-        if (head is null)
-        {
-            return null;
-        }
-
-        var rows = await db.Set<StatutoryTableRow>().AsNoTracking().Where(x => x.TableId == head.Id).OrderBy(x => x.Seq).ToListAsync(ct).ConfigureAwait(false);
-        var currencies = rows.Select(x => x.CurrencyCode).Where(c => c is not null).Distinct().ToList();
-        return new FrozenTable(
-            new SnapshotTable(head.Code, head.Id, head.ValidFrom, head.Kind, [.. rows.Select(x => new SnapshotTableRow(x.Seq, x.LowerBound, x.UpperBound, x.FixedAmount, x.Rate, x.Key))]),
-            currencies.Count == 0 ? null : currencies.Count == 1 ? currencies[0] : "mixed");
-    }
+    private Task<FrozenStatutoryTable?> TableAsync(Guid company, string code, DateOnly on, CancellationToken ct) => StatutoryTableReader.InForceAsync(db, company, code, on, ct);
 }

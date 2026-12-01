@@ -137,7 +137,7 @@ internal sealed class PayRunRig
         return id;
     }
 
-    public async Task<Guid> HireAsync(DateOnly joining)
+    public async Task<Guid> HireAsync(DateOnly joining, Guid? location = null)
     {
         var person = (Guid)(await _h.RowAsync("hrm.persons", Guid.Empty, null, Ct))["id"]!;
         var answer = await _h.PostAsync(Hr, "/api/hrm/employments", new
@@ -146,7 +146,7 @@ internal sealed class PayRunRig
             companyId = Company,
             employeeType = "permanent",
             joiningDate = Iso(joining),
-            assignment = new { orgUnitId = Place.OrgUnit, branchId = Place.Branch, title = "Officer", payGroupId = Group },
+            assignment = new { orgUnitId = Place.OrgUnit, branchId = Place.Branch, title = "Officer", payGroupId = Group, locationId = location },
         }, Ct);
         Assert.True(answer.Status == HttpStatusCode.Created, answer.Body);
         return answer.Json.GetProperty("id").GetGuid();

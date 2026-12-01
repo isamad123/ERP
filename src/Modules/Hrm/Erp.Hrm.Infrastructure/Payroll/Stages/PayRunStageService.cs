@@ -242,11 +242,38 @@ internal sealed class PayRunStageService(
             }
         }
 
-        // A statutory registration in force that applies to the employee but has no number (S1.20d registrations; which schemes apply is the pack's, S1.37).
+        // A statutory registration in force that applies to the employee but has no number (S1.20d registrations), unless the scheme's definition in force says no number
+        // is required (S1.37a, contribution_scheme parameter registrationNumberRequired; a scheme without a readable definition keeps the flag).
         var registrations = await db.Set<EmploymentStatutoryRegistration>().AsNoTracking()
             .Where(s => ids.Contains(s.EmploymentId) && s.IsApplicable && s.RegistrationNoHmac == null && s.ValidFrom <= latest && (s.ValidTo == null || s.ValidTo > earliest))
-            .Select(s => new { s.EmploymentId, s.ValidFrom, s.ValidTo }).ToListAsync(ct).ConfigureAwait(false);
-        foreach (var id in registrations.Where(s => s.ValidFrom <= lastDay[s.EmploymentId] && (s.ValidTo is null || s.ValidTo > lastDay[s.EmploymentId])).Select(s => s.EmploymentId).Distinct())
+            .Select(s => new { s.EmploymentId, s.Scheme, s.ValidFrom, s.ValidTo }).ToListAsync(ct).ConfigureAwait(false);
+        var numberless = new List<(string Code, DateOnly From, DateOnly? To)>();
+        if (registrations.Count > 0)
+        {
+            var definitions = await (from p in db.Set<Policy>().AsNoTracking()
+                                     join v in db.Set<PolicyVersion>().AsNoTracking() on p.Id equals v.PolicyId
+                                     where p.CompanyId == run.CompanyId && p.PolicyType == ContributionSchemePolicy.PolicyType && v.Status != "draft"
+                                           && v.ValidFrom <= latest && (v.ValidTo == null || v.ValidTo > earliest)
+                                     select new { p.Code, v.ValidFrom, v.ValidTo, v.Parameters }).ToListAsync(ct).ConfigureAwait(false);
+            foreach (var d in definitions)
+            {
+                try
+                {
+                    if (!ContributionSchemePolicy.Read(d.Parameters.RootElement).RegistrationNumberRequired)
+                    {
+                        numberless.Add((d.Code, d.ValidFrom, d.ValidTo));
+                    }
+                }
+                catch (Exception e) when (e is KeyNotFoundException or InvalidOperationException or FormatException)
+                {
+                    // unreadable: the flag stays
+                }
+            }
+        }
+
+        foreach (var id in registrations.Where(s => s.ValidFrom <= lastDay[s.EmploymentId] && (s.ValidTo is null || s.ValidTo > lastDay[s.EmploymentId]))
+                     .Where(s => !numberless.Any(n => string.Equals(n.Code, s.Scheme, StringComparison.OrdinalIgnoreCase) && n.From <= lastDay[s.EmploymentId] && (n.To is null || n.To > lastDay[s.EmploymentId])))
+                     .Select(s => s.EmploymentId).Distinct())
         {
             flags[id].Add(PayFlags.MissingStatutoryId);
         }

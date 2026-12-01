@@ -2795,7 +2795,7 @@ export interface PayResultLine
     employmentId: string;
     componentId: string;
     amount?: number | string;
-    units: number | null;
+    units?: number | string | null;
     rate?: number | string | null;
     periodStart: string | null;
     costAllocation: unknown;
