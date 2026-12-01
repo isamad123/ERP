@@ -30,23 +30,6 @@ public sealed class StatutoryTableRowResponse
     public long RowVersion { get; init; }
 }
 
-/// <summary>Body of create and update calls for hrm.statutory_table_rows. Server-owned columns (id, audit, row version, generated) are not accepted.</summary>
-public sealed class StatutoryTableRowWriteRequest
-{
-    public global::System.Guid? TableId { get; init; }
-    public int? Seq { get; init; }
-    public decimal? LowerBound { get; init; }
-    public decimal? UpperBound { get; init; }
-    public decimal? FixedAmount { get; init; }
-    public string? CurrencyCode { get; init; }
-    public decimal? Rate { get; init; }
-    public string? Key { get; init; }
-    public global::System.Text.Json.JsonElement? Attributes { get; init; }
-
-    /// <summary>Required on update: the row_version the client read (optimistic concurrency).</summary>
-    public long? RowVersion { get; init; }
-}
-
 /// <summary>Query string of the list endpoint for hrm.statutory_table_rows.</summary>
 public sealed class StatutoryTableRowListQuery
 {
@@ -60,7 +43,7 @@ public sealed class StatutoryTableRowListQuery
     public string? Sort { get; init; }
 }
 
-/// <summary>Generated endpoints of hrm.statutory_table_rows: read, create, update. Answers pass through field security (S1.06).</summary>
+/// <summary>Generated endpoints of hrm.statutory_table_rows: read. Answers pass through field security (S1.06).</summary>
 internal static class StatutoryTableRowEndpoints
 {
     private const string Resource = "hrm.statutory_table_rows";
@@ -70,8 +53,6 @@ internal static class StatutoryTableRowEndpoints
         var group = app.MapGroup("/api/hrm/statutory-table-rows").WithTags(Resource);
         group.MapGet("/", ListAsync).WithName("hrm.statutory_table_rows.list").WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.GeneratedEndpointMetadata(Resource, "read", "hrm.statutory_table_rows.read"), new global::Erp.BuildingBlocks.Contracts.Api.EntitlementMetadata("hrm.payroll", "hrm"));
         group.MapGet("/{id:guid}", GetAsync).WithName("hrm.statutory_table_rows.get").WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.GeneratedEndpointMetadata(Resource, "read", "hrm.statutory_table_rows.read"), new global::Erp.BuildingBlocks.Contracts.Api.EntitlementMetadata("hrm.payroll", "hrm"));
-        group.MapPost("/", CreateAsync).WithName("hrm.statutory_table_rows.create").WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.GeneratedEndpointMetadata(Resource, "create", "hrm.statutory_table_rows.create"), new global::Erp.BuildingBlocks.Contracts.Api.EntitlementMetadata("hrm.payroll", "hrm"));
-        group.MapPut("/{id:guid}", UpdateAsync).WithName("hrm.statutory_table_rows.update").WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.GeneratedEndpointMetadata(Resource, "update", "hrm.statutory_table_rows.update"), new global::Erp.BuildingBlocks.Contracts.Api.EntitlementMetadata("hrm.payroll", "hrm"));
     }
 
     private static global::System.Threading.Tasks.Task<IResult> ListAsync([global::Microsoft.AspNetCore.Http.AsParameters] StatutoryTableRowListQuery query, global::Erp.Hrm.Application.Generated.IStatutoryTableRowRepository repository, global::Erp.BuildingBlocks.Application.Security.IPermissionChecker permissions, global::Erp.BuildingBlocks.Application.Security.IFieldAccess fields, global::Erp.BuildingBlocks.Application.Security.ISensitiveAccessLog accessLog, global::System.Threading.CancellationToken cancellationToken) =>
@@ -88,53 +69,6 @@ internal static class StatutoryTableRowEndpoints
         {
             var row = await repository.GetByIdAsync(id, cancellationToken).ConfigureAwait(false);
             return row is null ? GeneratedEndpointSupport.NotFound() : TypedResults.Ok(await GeneratedEndpointSupport.ShapeOneAsync(repository, fields, accessLog, global::Erp.Hrm.Application.Generated.StatutoryTableRowAccess.Fields, row, ToResponse, cancellationToken).ConfigureAwait(false));
-        }, cancellationToken);
-
-    private static global::System.Threading.Tasks.Task<IResult> CreateAsync(StatutoryTableRowWriteRequest request, global::Erp.Hrm.Application.Generated.IStatutoryTableRowRepository repository, global::Erp.BuildingBlocks.Application.Security.IPermissionChecker permissions, global::Erp.BuildingBlocks.Application.Security.IFieldAccess fields, global::Erp.BuildingBlocks.Application.Security.ISensitiveAccessLog accessLog, global::System.Threading.CancellationToken cancellationToken) =>
-        GeneratedEndpointSupport.RunAsync(permissions, "hrm.statutory_table_rows.create", async () =>
-        {
-            var access = await fields.ForAsync(global::Erp.Hrm.Application.Generated.StatutoryTableRowAccess.Fields, "create", null, cancellationToken).ConfigureAwait(false);
-            var errors = Validate(request, update: false, access);
-            if (errors.Count > 0)
-            {
-                return GeneratedEndpointSupport.Invalid(errors);
-            }
-
-            var row = new global::Erp.Hrm.Domain.Generated.StatutoryTableRow();
-            var denied = Apply(request, row, update: false, access);
-            if (denied.Count > 0)
-            {
-                return GeneratedEndpointSupport.NotEditable(denied);
-            }
-
-            await repository.AddAsync(row, cancellationToken).ConfigureAwait(false);
-            return TypedResults.Created("/api/hrm/statutory-table-rows/" + row.Id.ToString(), await GeneratedEndpointSupport.ShapeOneAsync(repository, fields, accessLog, global::Erp.Hrm.Application.Generated.StatutoryTableRowAccess.Fields, row, ToResponse, cancellationToken).ConfigureAwait(false));
-        }, cancellationToken);
-
-    private static global::System.Threading.Tasks.Task<IResult> UpdateAsync(global::System.Guid id, StatutoryTableRowWriteRequest request, global::Erp.Hrm.Application.Generated.IStatutoryTableRowRepository repository, global::Erp.BuildingBlocks.Application.Security.IPermissionChecker permissions, global::Erp.BuildingBlocks.Application.Security.IFieldAccess fields, global::Erp.BuildingBlocks.Application.Security.ISensitiveAccessLog accessLog, global::System.Threading.CancellationToken cancellationToken) =>
-        GeneratedEndpointSupport.RunAsync(permissions, "hrm.statutory_table_rows.update", async () =>
-        {
-            var row = await repository.GetForUpdateAsync(id, cancellationToken).ConfigureAwait(false);
-            if (row is null)
-            {
-                return GeneratedEndpointSupport.NotFound();
-            }
-
-            var access = (await repository.FieldAccessAsync([row], global::Erp.Hrm.Application.Generated.StatutoryTableRowAccess.Fields, fields, "update", cancellationToken).ConfigureAwait(false))[0];
-            var errors = Validate(request, update: true, access);
-            if (errors.Count > 0)
-            {
-                return GeneratedEndpointSupport.Invalid(errors);
-            }
-
-            var denied = Apply(request, row, update: true, access);
-            if (denied.Count > 0)
-            {
-                return GeneratedEndpointSupport.NotEditable(denied);
-            }
-
-            await repository.UpdateAsync(row, request.RowVersion!.Value, cancellationToken).ConfigureAwait(false);
-            return TypedResults.Ok(await GeneratedEndpointSupport.ShapeOneAsync(repository, fields, accessLog, global::Erp.Hrm.Application.Generated.StatutoryTableRowAccess.Fields, row, ToResponse, cancellationToken).ConfigureAwait(false));
         }, cancellationToken);
 
     private static StatutoryTableRowResponse ToResponse(global::Erp.Hrm.Domain.Generated.StatutoryTableRow row) => new()
@@ -155,108 +89,6 @@ internal static class StatutoryTableRowEndpoints
         UpdatedBy = row.UpdatedBy,
         RowVersion = row.RowVersion,
     };
-
-    /// <summary>Missing required values. A field the caller may not edit is not required on update: its stored value stays.</summary>
-    private static global::System.Collections.Generic.List<string> Validate(StatutoryTableRowWriteRequest request, bool update, global::Erp.BuildingBlocks.Application.Security.FieldAccessMap access)
-    {
-        var errors = new global::System.Collections.Generic.List<string>();
-        if (request.TableId is null && (!update || access.CanEdit("table_id")))
-        {
-            errors.Add("tableId");
-        }
-        if (request.Seq is null && (!update || access.CanEdit("seq")))
-        {
-            errors.Add("seq");
-        }
-        if (request.Attributes is null && (!update || access.CanEdit("attributes")))
-        {
-            errors.Add("attributes");
-        }
-        if (update && request.RowVersion is null)
-        {
-            errors.Add("rowVersion");
-        }
-        return errors;
-    }
-
-    /// <summary>Copies the request onto the row. Returns the fields the caller tried to change without the right to edit them (FR-KRN-IAM-13).</summary>
-    private static global::System.Collections.Generic.List<string> Apply(StatutoryTableRowWriteRequest request, global::Erp.Hrm.Domain.Generated.StatutoryTableRow row, bool update, global::Erp.BuildingBlocks.Application.Security.FieldAccessMap access)
-    {
-        var denied = new global::System.Collections.Generic.List<string>();
-        if (access.CanEdit("table_id"))
-        {
-            row.TableId = request.TableId!.Value;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.TableId, row.TableId, update))
-        {
-            denied.Add("tableId");
-        }
-        if (access.CanEdit("seq"))
-        {
-            row.Seq = request.Seq!.Value;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.Seq, row.Seq, update))
-        {
-            denied.Add("seq");
-        }
-        if (access.CanEdit("lower_bound"))
-        {
-            row.LowerBound = request.LowerBound;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.LowerBound, row.LowerBound, update))
-        {
-            denied.Add("lowerBound");
-        }
-        if (access.CanEdit("upper_bound"))
-        {
-            row.UpperBound = request.UpperBound;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.UpperBound, row.UpperBound, update))
-        {
-            denied.Add("upperBound");
-        }
-        if (access.CanEdit("fixed_amount"))
-        {
-            row.FixedAmount = request.FixedAmount;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.FixedAmount, row.FixedAmount, update))
-        {
-            denied.Add("fixedAmount");
-        }
-        if (access.CanEdit("currency_code"))
-        {
-            row.CurrencyCode = request.CurrencyCode;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.CurrencyCode, row.CurrencyCode, update))
-        {
-            denied.Add("currencyCode");
-        }
-        if (access.CanEdit("rate"))
-        {
-            row.Rate = request.Rate;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.Rate, row.Rate, update))
-        {
-            denied.Add("rate");
-        }
-        if (access.CanEdit("key"))
-        {
-            row.Key = request.Key;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.Key, row.Key, update))
-        {
-            denied.Add("key");
-        }
-        if (access.CanEdit("attributes"))
-        {
-            row.Attributes = GeneratedEndpointSupport.ToDocument(request.Attributes)!;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.Attributes, row.Attributes, update))
-        {
-            denied.Add("attributes");
-        }
-        return denied;
-    }
 
     /// <summary>Reads pages of hrm.statutory_table_rows for an export through the list's own rules (S1.16b).</summary>
     internal sealed class ExportReader(global::System.IServiceProvider services) : global::Erp.Kernel.Contracts.Itg.IExportRowReader

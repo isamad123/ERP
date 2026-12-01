@@ -2,7 +2,6 @@ using System.Net;
 using System.Text.Json;
 using Erp.Hrm.Application.Payroll;
 using Erp.IntegrationTests.Access;
-using Erp.IntegrationTests.Policies;
 using Erp.IntegrationTests.Tenancy;
 using Erp.Kernel.Infrastructure.ControlPlane;
 using Npgsql;
@@ -19,8 +18,6 @@ namespace Erp.IntegrationTests.PayRuns;
 [Collection(TenancyGroup.Name)]
 public sealed class TaxCalculatorTests(TenancyFixture fx) : IAsyncLifetime
 {
-    private static readonly string[] Taxable = ["taxable"];
-    private static readonly string[] Permanent = ["permanent"];
     private static readonly string[] Scanned = ["src", "packs", "tools"];
     private AccessHarness _h = null!;
 
@@ -36,99 +33,15 @@ public sealed class TaxCalculatorTests(TenancyFixture fx) : IAsyncLifetime
 
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
-    private sealed record Period(int No, Guid Id, DateOnly Start, DateOnly End);
+    private Task<TaxRig> RigAsync() => TaxTestSupport.RigAsync(_h, fx);
 
-    /// <summary>A pay rig with the twelve periods of the tax year before the rig's own (all in the past), a BASIC earning flagged taxable and a TAX deduction flagged statutory and income_tax.</summary>
-    private sealed record TaxRig(PayRunRig Rig, int TaxYear, IReadOnlyList<Period> Periods, Guid Basic, Guid Tax, Guid Structure);
+    private Task<(Guid Id, string Code)> SlabAsync(Guid company, DateOnly from, string? code = null, decimal topRate = 0.15m) => TaxTestSupport.SlabAsync(_h, company, from, code, topRate);
 
-    private async Task<TaxRig> RigAsync()
-    {
-        var rig = await PayRunRig.CreateAsync(_h, fx);
-        var taxYear = (rig.Period.Start.Month >= 7 ? rig.Period.Start.Year : rig.Period.Start.Year - 1) - 1;
-        var generated = await _h.PostAsync(rig.Manager, $"/api/hrm/pay-groups/{rig.Group}/periods/generate", new { taxYear }, Ct);
-        Assert.True(generated.Status == HttpStatusCode.Created, generated.Body);
-        var periods = new List<Period>();
-        await using (var c = await _h.OwnerAsync(null, Ct))
-        await using (var read = new NpgsqlCommand("select period_no, id, start_date, end_date from hrm.pay_periods where pay_group_id = $1 and tax_year = $2 order by period_no", c))
-        {
-            read.Parameters.Add(new NpgsqlParameter { Value = rig.Group });
-            read.Parameters.Add(new NpgsqlParameter { Value = taxYear });
-            await using var r = await read.ExecuteReaderAsync(Ct);
-            while (await r.ReadAsync(Ct))
-            {
-                periods.Add(new Period(r.GetInt32(0), r.GetGuid(1), DateOnly.FromDateTime(r.GetDateTime(2)), DateOnly.FromDateTime(r.GetDateTime(3))));
-            }
-        }
+    private Task RuleAsync(PayRunRig rig, string slab, string tableDate = "tax_year_start") => TaxTestSupport.RuleAsync(_h, rig, slab, tableDate);
 
-        Assert.Equal(12, periods.Count);
-        var from = periods[0].Start.AddDays(-400);
-        var basic = await rig.ComponentAsync("earning", 1, PayRunRig.Version(from, "fixed", "calendar_days"));
-        var tax = await rig.ComponentAsync("deduction", 2, new { validFrom = Iso(from), method = "manual", proRataRule = "none", statutoryFlags = new { statutory = true, income_tax = true } });
-        var structure = await rig.StructureAsync(from, (basic.Id, 1, null, null), (tax.Id, 2, null, null));
-        return new TaxRig(rig, taxYear, periods, basic.Id, tax.Id, structure);
-    }
+    private static Task<Guid> CalculateAsync(TaxRig t, Period p) => TaxTestSupport.CalculateAsync(t, p);
 
-    /// <summary>
-    /// TEST ONLY, fictional slab table in force from the date, written whole in one transaction (a version dated on or before today is fixed at once and takes
-    /// rows only with itself): 0 to 600,000 nothing; 5% of the excess to 1,200,000; then 30,000 plus 15% of the excess.
-    /// </summary>
-    private async Task<(Guid Id, string Code)> SlabAsync(Guid company, DateOnly from, string? code = null, decimal topRate = 0.15m)
-    {
-        code ??= "test.slab_" + Guid.NewGuid().ToString("N")[..8];
-        var id = Guid.CreateVersion7();
-        await using var c = await _h.OwnerAsync(null, Ct);
-        await using var tx = await c.BeginTransactionAsync(Ct);
-        await AccessHarness.ExecAsync(c, """
-            insert into hrm.statutory_tables (id, code, company_id, source, kind, description_i18n, valid_from, created_at, created_by, updated_at, updated_by)
-            values ($1, $2, $3, 'tenant', 'slab', '{"en": "TEST ONLY fictional slabs"}'::jsonb, $4, now(), $1, now(), $1)
-            """, Ct, id, code, company, from);
-        var rows = new (int Seq, decimal Lower, decimal? Upper, decimal Fixed, decimal Rate)[] { (1, 0m, 600_000m, 0m, 0m), (2, 600_000m, 1_200_000m, 0m, 0.05m), (3, 1_200_000m, null, 30_000m, topRate) };
-        foreach (var row in rows)
-        {
-            await AccessHarness.ExecAsync(c, """
-                insert into hrm.statutory_table_rows (id, table_id, seq, lower_bound, upper_bound, fixed_amount, currency_code, rate, attributes, created_at, created_by, updated_at, updated_by)
-                values ($1, $2, $3, $4, $5, $6, null, $7, '{}'::jsonb, now(), $2, now(), $2)
-                """, Ct, Guid.CreateVersion7(), id, row.Seq, row.Lower, row.Upper, row.Fixed, row.Rate);
-        }
-
-        await tx.CommitAsync(Ct);
-        return (id, code);
-    }
-
-    /// <summary>A TEST ONLY tax rule (fictional choices) assigned to every permanent employee of the company from long ago.</summary>
-    private async Task RuleAsync(PayRunRig rig, string slab, string tableDate = "tax_year_start")
-    {
-        var from = rig.Today.AddYears(-5);
-        var (policy, _) = await _h.ActivePolicyAsync(rig.Hr, rig.Company, "tax_rule", new
-        {
-            taxYearStartMonth = 7,
-            tableDate,
-            slabTable = slab,
-            @base = new { include = Taxable },
-            projection = "remaining_months_equal",
-            credits = Array.Empty<object>(),
-            surcharge = new { method = "none" },
-            minimumTax = new { method = "none" },
-            rounding = new { unit = 1, mode = "half_up" },
-            refundsInMonth = false,
-            refundAtTrueUp = true,
-        }, from, Ct, "test_tax_rule_" + Guid.NewGuid().ToString("N")[..6]);
-        var set = await _h.ActivateSetAsync(rig.Hr, rig.Company, "tax_rule", from, Ct, (policy, 1, [new { attribute = "employee_type", @operator = "in", values = Permanent }]));
-        Assert.True(set.Status == HttpStatusCode.OK, set.Body);
-    }
-
-    private static async Task<Guid> CalculateAsync(TaxRig t, Period p)
-    {
-        var run = await t.Rig.RunAsync(p.Id);
-        await t.Rig.AskAsync(run);
-        await t.Rig.RunJobsAsync();
-        return run;
-    }
-
-    private Task<decimal> TaxOfAsync(TaxRig t, Guid run, Guid employment) => _h.ScalarAsync<decimal>("""
-        select coalesce(sum(l.amount), 0) from hrm.pay_result_lines l join hrm.pay_results r on r.id = l.result_id
-        where r.pay_run_id = $1 and r.employment_id = $2 and l.component_id = $3
-        """, Ct, run, employment, t.Tax);
+    private Task<decimal> TaxOfAsync(TaxRig t, Guid run, Guid employment) => TaxTestSupport.TaxOfAsync(_h, t, run, employment);
 
     [Fact]
     public async Task FR_HRM_PAY_17_twelve_monthly_runs_take_the_annual_tax_a_raise_changes_the_remaining_months_and_a_leaver_trues_up_on_exit()

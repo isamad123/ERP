@@ -19,24 +19,15 @@ public sealed class TaxDeclarationLineResponse
     public decimal DeclaredAmount { get; init; }
     public decimal? VerifiedAmount { get; init; }
     public global::System.Guid[] FileIds { get; init; } = [];
+    public string Status { get; init; } = null!;
+    public string? DecisionReason { get; init; }
+    public global::System.Guid? DecidedBy { get; init; }
+    public global::System.DateTimeOffset? DecidedAt { get; init; }
     public global::System.DateTimeOffset CreatedAt { get; init; }
     public global::System.Guid CreatedBy { get; init; }
     public global::System.DateTimeOffset UpdatedAt { get; init; }
     public global::System.Guid UpdatedBy { get; init; }
     public long RowVersion { get; init; }
-}
-
-/// <summary>Body of create and update calls for hrm.tax_declaration_lines. Server-owned columns (id, audit, row version, generated) are not accepted.</summary>
-public sealed class TaxDeclarationLineWriteRequest
-{
-    public global::System.Guid? DeclarationId { get; init; }
-    public string? Kind { get; init; }
-    public decimal? DeclaredAmount { get; init; }
-    public decimal? VerifiedAmount { get; init; }
-    public global::System.Guid[]? FileIds { get; init; }
-
-    /// <summary>Required on update: the row_version the client read (optimistic concurrency).</summary>
-    public long? RowVersion { get; init; }
 }
 
 /// <summary>Query string of the list endpoint for hrm.tax_declaration_lines.</summary>
@@ -47,9 +38,13 @@ public sealed class TaxDeclarationLineListQuery
     public int? Limit { get; init; }
 
     public global::System.Guid? DeclarationId { get; init; }
+
+    public string? Status { get; init; }
+
+    public global::System.Guid? DecidedBy { get; init; }
 }
 
-/// <summary>Generated endpoints of hrm.tax_declaration_lines: read, create, update. Answers pass through field security (S1.06).</summary>
+/// <summary>Generated endpoints of hrm.tax_declaration_lines: read. Answers pass through field security (S1.06).</summary>
 internal static class TaxDeclarationLineEndpoints
 {
     private const string Resource = "hrm.tax_declaration_lines";
@@ -59,15 +54,13 @@ internal static class TaxDeclarationLineEndpoints
         var group = app.MapGroup("/api/hrm/tax-declaration-lines").WithTags(Resource);
         group.MapGet("/", ListAsync).WithName("hrm.tax_declaration_lines.list").WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.GeneratedEndpointMetadata(Resource, "read", "hrm.tax_declaration_lines.read"), new global::Erp.BuildingBlocks.Contracts.Api.EntitlementMetadata("hrm.payroll", "hrm"));
         group.MapGet("/{id:guid}", GetAsync).WithName("hrm.tax_declaration_lines.get").WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.GeneratedEndpointMetadata(Resource, "read", "hrm.tax_declaration_lines.read"), new global::Erp.BuildingBlocks.Contracts.Api.EntitlementMetadata("hrm.payroll", "hrm"));
-        group.MapPost("/", CreateAsync).WithName("hrm.tax_declaration_lines.create").WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.GeneratedEndpointMetadata(Resource, "create", "hrm.tax_declaration_lines.create"), new global::Erp.BuildingBlocks.Contracts.Api.EntitlementMetadata("hrm.payroll", "hrm"));
-        group.MapPut("/{id:guid}", UpdateAsync).WithName("hrm.tax_declaration_lines.update").WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.GeneratedEndpointMetadata(Resource, "update", "hrm.tax_declaration_lines.update"), new global::Erp.BuildingBlocks.Contracts.Api.EntitlementMetadata("hrm.payroll", "hrm"));
     }
 
     private static global::System.Threading.Tasks.Task<IResult> ListAsync([global::Microsoft.AspNetCore.Http.AsParameters] TaxDeclarationLineListQuery query, global::Erp.Hrm.Application.Generated.ITaxDeclarationLineRepository repository, global::Erp.BuildingBlocks.Application.Security.IPermissionChecker permissions, global::Erp.BuildingBlocks.Application.Security.IFieldAccess fields, global::Erp.BuildingBlocks.Application.Security.ISensitiveAccessLog accessLog, global::System.Threading.CancellationToken cancellationToken) =>
         GeneratedEndpointSupport.RunAsync(permissions, "hrm.tax_declaration_lines.read", async () =>
         {
             var page = global::Erp.BuildingBlocks.Application.Data.PageRequest.Create(query.After, query.Limit);
-            var rows = await repository.ListAsync(new global::Erp.Hrm.Application.Generated.TaxDeclarationLineFilter { DeclarationId = query.DeclarationId }, page, cancellationToken).ConfigureAwait(false);
+            var rows = await repository.ListAsync(new global::Erp.Hrm.Application.Generated.TaxDeclarationLineFilter { DeclarationId = query.DeclarationId, Status = query.Status, DecidedBy = query.DecidedBy }, page, cancellationToken).ConfigureAwait(false);
             var items = await GeneratedEndpointSupport.ShapeAsync(repository, fields, accessLog, global::Erp.Hrm.Application.Generated.TaxDeclarationLineAccess.Fields, rows, ToResponse, cancellationToken).ConfigureAwait(false);
             return TypedResults.Ok(new global::Erp.BuildingBlocks.Contracts.Api.PagedResult<global::System.Text.Json.Nodes.JsonObject>(items, rows.Count == page.Limit ? rows[^1].Id : null));
         }, cancellationToken);
@@ -79,53 +72,6 @@ internal static class TaxDeclarationLineEndpoints
             return row is null ? GeneratedEndpointSupport.NotFound() : TypedResults.Ok(await GeneratedEndpointSupport.ShapeOneAsync(repository, fields, accessLog, global::Erp.Hrm.Application.Generated.TaxDeclarationLineAccess.Fields, row, ToResponse, cancellationToken).ConfigureAwait(false));
         }, cancellationToken);
 
-    private static global::System.Threading.Tasks.Task<IResult> CreateAsync(TaxDeclarationLineWriteRequest request, global::Erp.Hrm.Application.Generated.ITaxDeclarationLineRepository repository, global::Erp.BuildingBlocks.Application.Security.IPermissionChecker permissions, global::Erp.BuildingBlocks.Application.Security.IFieldAccess fields, global::Erp.BuildingBlocks.Application.Security.ISensitiveAccessLog accessLog, global::System.Threading.CancellationToken cancellationToken) =>
-        GeneratedEndpointSupport.RunAsync(permissions, "hrm.tax_declaration_lines.create", async () =>
-        {
-            var access = await fields.ForAsync(global::Erp.Hrm.Application.Generated.TaxDeclarationLineAccess.Fields, "create", null, cancellationToken).ConfigureAwait(false);
-            var errors = Validate(request, update: false, access);
-            if (errors.Count > 0)
-            {
-                return GeneratedEndpointSupport.Invalid(errors);
-            }
-
-            var row = new global::Erp.Hrm.Domain.Generated.TaxDeclarationLine();
-            var denied = Apply(request, row, update: false, access);
-            if (denied.Count > 0)
-            {
-                return GeneratedEndpointSupport.NotEditable(denied);
-            }
-
-            await repository.AddAsync(row, cancellationToken).ConfigureAwait(false);
-            return TypedResults.Created("/api/hrm/tax-declaration-lines/" + row.Id.ToString(), await GeneratedEndpointSupport.ShapeOneAsync(repository, fields, accessLog, global::Erp.Hrm.Application.Generated.TaxDeclarationLineAccess.Fields, row, ToResponse, cancellationToken).ConfigureAwait(false));
-        }, cancellationToken);
-
-    private static global::System.Threading.Tasks.Task<IResult> UpdateAsync(global::System.Guid id, TaxDeclarationLineWriteRequest request, global::Erp.Hrm.Application.Generated.ITaxDeclarationLineRepository repository, global::Erp.BuildingBlocks.Application.Security.IPermissionChecker permissions, global::Erp.BuildingBlocks.Application.Security.IFieldAccess fields, global::Erp.BuildingBlocks.Application.Security.ISensitiveAccessLog accessLog, global::System.Threading.CancellationToken cancellationToken) =>
-        GeneratedEndpointSupport.RunAsync(permissions, "hrm.tax_declaration_lines.update", async () =>
-        {
-            var row = await repository.GetForUpdateAsync(id, cancellationToken).ConfigureAwait(false);
-            if (row is null)
-            {
-                return GeneratedEndpointSupport.NotFound();
-            }
-
-            var access = (await repository.FieldAccessAsync([row], global::Erp.Hrm.Application.Generated.TaxDeclarationLineAccess.Fields, fields, "update", cancellationToken).ConfigureAwait(false))[0];
-            var errors = Validate(request, update: true, access);
-            if (errors.Count > 0)
-            {
-                return GeneratedEndpointSupport.Invalid(errors);
-            }
-
-            var denied = Apply(request, row, update: true, access);
-            if (denied.Count > 0)
-            {
-                return GeneratedEndpointSupport.NotEditable(denied);
-            }
-
-            await repository.UpdateAsync(row, request.RowVersion!.Value, cancellationToken).ConfigureAwait(false);
-            return TypedResults.Ok(await GeneratedEndpointSupport.ShapeOneAsync(repository, fields, accessLog, global::Erp.Hrm.Application.Generated.TaxDeclarationLineAccess.Fields, row, ToResponse, cancellationToken).ConfigureAwait(false));
-        }, cancellationToken);
-
     private static TaxDeclarationLineResponse ToResponse(global::Erp.Hrm.Domain.Generated.TaxDeclarationLine row) => new()
     {
         Id = row.Id,
@@ -134,85 +80,16 @@ internal static class TaxDeclarationLineEndpoints
         DeclaredAmount = row.DeclaredAmount,
         VerifiedAmount = row.VerifiedAmount,
         FileIds = row.FileIds,
+        Status = row.Status,
+        DecisionReason = row.DecisionReason,
+        DecidedBy = row.DecidedBy,
+        DecidedAt = row.DecidedAt,
         CreatedAt = row.CreatedAt,
         CreatedBy = row.CreatedBy,
         UpdatedAt = row.UpdatedAt,
         UpdatedBy = row.UpdatedBy,
         RowVersion = row.RowVersion,
     };
-
-    /// <summary>Missing required values. A field the caller may not edit is not required on update: its stored value stays.</summary>
-    private static global::System.Collections.Generic.List<string> Validate(TaxDeclarationLineWriteRequest request, bool update, global::Erp.BuildingBlocks.Application.Security.FieldAccessMap access)
-    {
-        var errors = new global::System.Collections.Generic.List<string>();
-        if (request.DeclarationId is null && (!update || access.CanEdit("declaration_id")))
-        {
-            errors.Add("declarationId");
-        }
-        if (request.Kind is null && (!update || access.CanEdit("kind")))
-        {
-            errors.Add("kind");
-        }
-        if (request.DeclaredAmount is null && (!update || access.CanEdit("declared_amount")))
-        {
-            errors.Add("declaredAmount");
-        }
-        if (update && request.RowVersion is null)
-        {
-            errors.Add("rowVersion");
-        }
-        return errors;
-    }
-
-    /// <summary>Copies the request onto the row. Returns the fields the caller tried to change without the right to edit them (FR-KRN-IAM-13).</summary>
-    private static global::System.Collections.Generic.List<string> Apply(TaxDeclarationLineWriteRequest request, global::Erp.Hrm.Domain.Generated.TaxDeclarationLine row, bool update, global::Erp.BuildingBlocks.Application.Security.FieldAccessMap access)
-    {
-        var denied = new global::System.Collections.Generic.List<string>();
-        if (access.CanEdit("declaration_id"))
-        {
-            row.DeclarationId = request.DeclarationId!.Value;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.DeclarationId, row.DeclarationId, update))
-        {
-            denied.Add("declarationId");
-        }
-        if (access.CanEdit("kind"))
-        {
-            row.Kind = request.Kind!;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.Kind, row.Kind, update))
-        {
-            denied.Add("kind");
-        }
-        if (access.CanEdit("declared_amount"))
-        {
-            row.DeclaredAmount = request.DeclaredAmount!.Value;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.DeclaredAmount, row.DeclaredAmount, update))
-        {
-            denied.Add("declaredAmount");
-        }
-        if (access.CanEdit("verified_amount"))
-        {
-            row.VerifiedAmount = request.VerifiedAmount;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.VerifiedAmount, row.VerifiedAmount, update))
-        {
-            denied.Add("verifiedAmount");
-        }
-        if (access.CanEdit("file_ids"))
-        {
-            if (request.FileIds is not null)
-            {
-                row.FileIds = request.FileIds ?? [];
-            }
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.FileIds, row.FileIds, update))
-        {
-            denied.Add("fileIds");
-        }
-        return denied;
-    }
 
     /// <summary>Reads pages of hrm.tax_declaration_lines for an export through the list's own rules (S1.16b).</summary>
     internal sealed class ExportReader(global::System.IServiceProvider services) : global::Erp.Kernel.Contracts.Itg.IExportRowReader
@@ -234,7 +111,7 @@ internal static class TaxDeclarationLineEndpoints
             var fields = global::Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<global::Erp.BuildingBlocks.Application.Security.IFieldAccess>(services);
             var query = export.Filter.ValueKind == global::System.Text.Json.JsonValueKind.Object ? global::System.Text.Json.JsonSerializer.Deserialize<TaxDeclarationLineListQuery>(export.Filter.GetRawText(), global::System.Text.Json.JsonSerializerOptions.Web) ?? new TaxDeclarationLineListQuery() : new TaxDeclarationLineListQuery();
             var page = global::Erp.BuildingBlocks.Application.Data.PageRequest.Create(after is null ? null : global::System.Guid.Parse(after), limit);
-            var rows = await repository.ListAsync(new global::Erp.Hrm.Application.Generated.TaxDeclarationLineFilter { DeclarationId = query.DeclarationId }, page, cancellationToken).ConfigureAwait(false);
+            var rows = await repository.ListAsync(new global::Erp.Hrm.Application.Generated.TaxDeclarationLineFilter { DeclarationId = query.DeclarationId, Status = query.Status, DecidedBy = query.DecidedBy }, page, cancellationToken).ConfigureAwait(false);
             var maps = await repository.FieldAccessAsync(rows, global::Erp.Hrm.Application.Generated.TaxDeclarationLineAccess.Fields, fields, "read", cancellationToken).ConfigureAwait(false);
             var shaped = new global::System.Collections.Generic.List<global::System.Text.Json.Nodes.JsonObject>(rows.Count);
             for (var i = 0; i < rows.Count; i++)

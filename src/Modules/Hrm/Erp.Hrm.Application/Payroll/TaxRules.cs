@@ -40,15 +40,59 @@ public sealed record TaxRule(
     decimal RoundingUnit,
     string RoundingMode,
     bool RefundsInMonth,
-    bool RefundAtTrueUp)
+    bool RefundAtTrueUp,
+    TaxIrregularRule? Irregular = null)
 {
-    /// <summary>Every table code the rule names (slab, caps, surcharge, minimum), in ordinal order.</summary>
+    /// <summary>Every table code the rule names (slab, caps, surcharge, minimum, irregular-payment rates), in ordinal order.</summary>
     public IReadOnlyList<string> TableCodes() =>
     [
         .. new[] { SlabTable, Surcharge.RateTable, Surcharge.ThresholdTable, MinimumTaxTable }
             .Concat(Credits.Select(c => c.CapTable))
+            .Concat(Irregular is null ? [] : Irregular.Kinds.Select(k => k.RateTable).Append(Irregular.ArrearsOfEarlierYear.RateTable))
             .Where(c => c is not null).Select(c => c!).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal),
     ];
+}
+
+/// <summary>
+/// The irregular-payment part of a rule (slice S1.36 Build item 7, ruling Q5; FR-HRM-PAY-18): the treatment of each irregular kind (the code a component
+/// version carries in <c>tax_treatment</c>, from the pack's list) and the treatment of arrears that relate to an earlier tax year (a line whose
+/// <c>period_start</c> is before the tax year's first day, S1.39). Which treatment applies to which kind is the law's choice: the pack fills it in after the
+/// payroll and tax professional validates it (AS-4, R-235); a kind the rule does not name makes the employee incomplete, never regular by default.
+/// </summary>
+public sealed record TaxIrregularRule(IReadOnlyList<TaxIrregularKind> Kinds, TaxIrregularTreatment ArrearsOfEarlierYear);
+
+/// <summary>One irregular kind and its treatment (<see cref="TaxIrregular.Treatments"/>); <paramref name="RateTable"/> only for <c>separate_rate</c>.</summary>
+public sealed record TaxIrregularKind(string Kind, string Treatment, string? RateTable);
+
+/// <summary>A treatment without a kind (the arrears of an earlier tax year).</summary>
+public sealed record TaxIrregularTreatment(string Treatment, string? RateTable);
+
+/// <summary>
+/// The closed list of irregular-payment treatments (slice S1.36 Build item 7). Each is arithmetic, not law; which one applies to which kind is the pack's
+/// choice. Worked examples below use the fictional TEST table of the unit tests (nothing up to 600,000; 5% of the excess up to 1,200,000; then 30,000 plus 15%
+/// of the excess), a salary of 100,000 a month and a bonus of 120,000 paid in month 1 of 12 (projection <c>remaining_months_equal</c>):
+/// <list type="bullet">
+/// <item><see cref="Regular"/>: recurring pay: in this period's income and in the projection of the periods left (the S1.36a calculation);</item>
+/// <item><see cref="InMonth"/>: added to this period's (and so the year's) income, never projected; the tax it causes is spread over the periods left
+/// like any change of the year's income. Example: 1,200,000 + 120,000 = 1,320,000: 48,000; month 1 takes 48,000 / 12 = 4,000;</item>
+/// <item><see cref="Averaged"/>: added to the year's income, and the extra annual tax it causes (annual tax with it less without it) is taken whole in this
+/// period beside the usual share. Example: without 30,000 (2,500 a month), with 48,000: month 1 takes 2,500 + 18,000 = 20,500, later months 2,500;</item>
+/// <item><see cref="SeparateRate"/>: kept out of the slab income and taxed on its own by the treatment's table (kind <c>rate</c>: the rate times the amount;
+/// kind <c>slab</c>: the table's value at the amount), taken whole in this period. Example with a TEST rate table of 10%: month 1 takes 2,500 + 12,000;</item>
+/// <item><see cref="Exempt"/>: not taxed and not in the taxable income.</item>
+/// </list>
+/// Arrears of an earlier period of the same tax year whose kind is <see cref="Regular"/> count as <see cref="InMonth"/> (they belong to the year, they do not
+/// recur).
+/// </summary>
+public static class TaxIrregular
+{
+    public const string Regular = "regular";
+    public const string InMonth = "in_month";
+    public const string Averaged = "averaged";
+    public const string SeparateRate = "separate_rate";
+    public const string Exempt = "exempt";
+
+    public static readonly string[] Treatments = [Regular, InMonth, Averaged, SeparateRate, Exempt];
 }
 
 /// <summary>A credit kind the rule allows: its code (the declaration line's kind), its effect and its cap table (none: no cap).</summary>
@@ -86,10 +130,16 @@ public static class TaxRulePolicy
     public const string CreditKindRepeated = K + "credit_kind_repeated";
     public const string FlagInTwoLists = K + "flag_in_two_lists";
     public const string RoundingUnitNotPositive = K + "rounding_unit_not_positive";
+    public const string IrregularRateTableMissing = K + "irregular_rate_table_missing";
+    public const string IrregularRateTableNotAllowed = K + "irregular_rate_table_not_allowed";
+    public const string IrregularKindRepeated = K + "irregular_kind_repeated";
 
     /// <summary>Every key <see cref="Check"/> answers with (kept in step with the localization files by a unit test).</summary>
     public static IReadOnlyList<string> CheckKeys { get; } =
-        [SurchargeTablesMissing, SurchargeTablesNotAllowed, MinimumTableMissing, MinimumTableNotAllowed, CreditKindRepeated, FlagInTwoLists, RoundingUnitNotPositive];
+        [
+            SurchargeTablesMissing, SurchargeTablesNotAllowed, MinimumTableMissing, MinimumTableNotAllowed, CreditKindRepeated, FlagInTwoLists, RoundingUnitNotPositive,
+            IrregularRateTableMissing, IrregularRateTableNotAllowed, IrregularKindRepeated,
+        ];
 
     /// <summary>The rule of a parameter object that passed the schema and <see cref="Check"/>.</summary>
     public static TaxRule Read(JsonElement p)
@@ -116,7 +166,17 @@ public static class TaxRulePolicy
             r.GetProperty("unit").GetDecimal(),
             r.GetProperty("mode").GetString()!,
             p.GetProperty("refundsInMonth").GetBoolean(),
-            p.GetProperty("refundAtTrueUp").GetBoolean());
+            p.GetProperty("refundAtTrueUp").GetBoolean(),
+            p.TryGetProperty("irregularPayments", out var ir) && ir.ValueKind == JsonValueKind.Object ? ReadIrregular(ir) : null);
+    }
+
+    private static TaxIrregularRule ReadIrregular(JsonElement ir)
+    {
+        static string? Text(JsonElement o, string name) => o.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+        var kinds = ir.GetProperty("kinds").EnumerateArray()
+            .Select(k => new TaxIrregularKind(k.GetProperty("kind").GetString()!, k.GetProperty("treatment").GetString()!, Text(k, "rateTable"))).ToList();
+        var arrears = ir.GetProperty("arrearsOfEarlierYear");
+        return new TaxIrregularRule(kinds, new TaxIrregularTreatment(arrears.GetProperty("treatment").GetString()!, Text(arrears, "rateTable")));
     }
 
     /// <summary>What the schema cannot say: the tables each surcharge and minimum-tax method needs (and only then), one entry per credit kind, a flag in one list only, a positive rounding unit.</summary>
@@ -191,6 +251,50 @@ public static class TaxRulePolicy
             errors["rounding.unit"] = [RoundingUnitNotPositive];
         }
 
+        if (p.TryGetProperty("irregularPayments", out var ir) && ir.ValueKind == JsonValueKind.Object)
+        {
+            // A rate table with separate_rate and only then; each kind once (slice S1.36 Build item 7).
+            void Treatment(JsonElement t, string path)
+            {
+                if (t.ValueKind != JsonValueKind.Object || !t.TryGetProperty("treatment", out var tr) || tr.ValueKind != JsonValueKind.String)
+                {
+                    return;
+                }
+
+                var needs = tr.GetString() == TaxIrregular.SeparateRate;
+                if (needs && !Has(t, "rateTable"))
+                {
+                    errors[path + ".rateTable"] = [IrregularRateTableMissing];
+                }
+                else if (!needs && t.TryGetProperty("rateTable", out _))
+                {
+                    errors[path + ".rateTable"] = [IrregularRateTableNotAllowed];
+                }
+            }
+
+            if (ir.TryGetProperty("kinds", out var kinds) && kinds.ValueKind == JsonValueKind.Array)
+            {
+                var seen = new HashSet<string>(StringComparer.Ordinal);
+                var i = 0;
+                foreach (var k in kinds.EnumerateArray())
+                {
+                    var path = string.Create(CultureInfo.InvariantCulture, $"irregularPayments.kinds[{i}]");
+                    if (k.ValueKind == JsonValueKind.Object && k.TryGetProperty("kind", out var kind) && kind.ValueKind == JsonValueKind.String && !seen.Add(kind.GetString()!))
+                    {
+                        errors[path + ".kind"] = [IrregularKindRepeated];
+                    }
+
+                    Treatment(k, path);
+                    i++;
+                }
+            }
+
+            if (ir.TryGetProperty("arrearsOfEarlierYear", out var arrears))
+            {
+                Treatment(arrears, "irregularPayments.arrearsOfEarlierYear");
+            }
+        }
+
         return errors;
     }
 }
@@ -204,7 +308,9 @@ public sealed class TaxRuleCheck : IPolicyParameterCheck
 }
 
 /// <summary>A line of an earlier result of the tax year (this employer), summed by component kind and the flags its component version had on that period's last day.</summary>
-public sealed record TaxYearToDateLine(string Kind, IReadOnlyList<string> Flags, decimal Amount);
+/// <para>S1.36b: <paramref name="IrregularKind"/> is the component version's <c>tax_treatment</c> code then; <paramref name="EarlierYear"/> marks arrears of an earlier
+/// tax year (the line's <c>period_start</c> before the tax year's first day).</para>
+public sealed record TaxYearToDateLine(string Kind, IReadOnlyList<string> Flags, decimal Amount, string? IrregularKind = null, bool EarlierYear = false);
 
 /// <summary>The verified amount of one declared credit kind for the tax year (only amounts HR verified, ruling of S1.36 Build item 8).</summary>
 public sealed record TaxCreditAmount(string Kind, decimal Verified);
@@ -213,7 +319,9 @@ public sealed record TaxCreditAmount(string Kind, decimal Verified);
 /// What the tax calculator froze for one employee when the snapshot was taken (FR-HRM-PAY-31): the rule (policy version and parameters), the tables it
 /// names (versions chosen by the rule's table date, the company's own before the tenant-wide one), the periods of the tax year (in the year, left including
 /// this one, earlier periods with a result), the true-up reason (<c>year_end</c>, <c>leaver</c> or null), the year to date of this employer, the previous
-/// employers' income and tax (S1.36b records them), the verified credits, and a problem found while freezing. Ids, codes and amounts only.
+/// employers' income and tax (S1.36b records them), the verified credits, and a problem found while freezing. Ids, codes and amounts only. S1.36b: the income
+/// this employer taxed at a separate rate earlier in the tax year and the tax it took on it (<c>pay_results.separate_taxed_income</c> and <c>separate_tax</c>),
+/// kept out of the slab income and out of the tax deducted against the slabs.
 /// </summary>
 public sealed record TaxFrozen(
     string? Problem,
@@ -230,7 +338,9 @@ public sealed record TaxFrozen(
     decimal PreviousIncome,
     decimal PreviousTax,
     IReadOnlyList<TaxCreditAmount> Credits,
-    IReadOnlyList<SnapshotTable> Tables)
+    IReadOnlyList<SnapshotTable> Tables,
+    decimal SeparateIncomeEarlier = 0m,
+    decimal SeparateTaxEarlier = 0m)
 {
     public const string YearEnd = "year_end";
     public const string Leaver = "leaver";
@@ -317,24 +427,57 @@ public static class StatutoryTableValues
     private static string Invariant(FormattableString s) => s.ToString(CultureInfo.InvariantCulture);
 }
 
-/// <summary>The answer of <see cref="TaxCalculation.Calculate"/>.</summary>
-public sealed record TaxOutcome(decimal? Amount, string? Problem, IReadOnlyList<string> Steps, IReadOnlyDictionary<string, decimal> Facts, bool Refund);
+/// <summary>The answer of <see cref="TaxCalculation.Calculate"/>; <paramref name="Breakdown"/> is the figures in a structured form (S1.36b, the plain-language explanation and the preview).</summary>
+public sealed record TaxOutcome(decimal? Amount, string? Problem, IReadOnlyList<string> Steps, IReadOnlyDictionary<string, decimal> Facts, bool Refund, TaxBreakdown? Breakdown = null);
 
 /// <summary>
-/// Income tax of one employee for one period (slice S1.36 Build items 3 and 4; FR-HRM-PAY-17, -21, -22), a pure function of the frozen data and the lines
-/// worked out before the tax component. Decimal throughout, no clock, no number of any law:
+/// The figures of one employee's tax for one period (slice S1.36b Build item 11: the tax part of the trace in plain language; amounts only, salary-class data):
+/// this period's taxable income by treatment, the year to date of this employer and of previous employers, the projection, the annual income and tax, the
+/// extra tax of averaged payments, the separate-rate tax, what was deducted before, the periods the remainder is spread over and the period's amount.
+/// </summary>
+public sealed record TaxBreakdown(
+    decimal ThisPeriodRegular,
+    decimal ThisPeriodInMonth,
+    decimal ThisPeriodAveraged,
+    decimal ThisPeriodSeparate,
+    decimal ThisPeriodExempt,
+    decimal EarlierTaxable,
+    decimal EarlierSeparateIncome,
+    decimal PreviousIncome,
+    decimal PreviousTax,
+    decimal Projected,
+    int PeriodsLeft,
+    decimal CreditsAgainstIncome,
+    decimal AnnualIncome,
+    decimal CreditsAgainstTax,
+    decimal AnnualTax,
+    decimal AveragedExtraTax,
+    decimal TaxDeducted,
+    decimal SeparateTax,
+    decimal Amount,
+    string? TrueUp,
+    bool Refund);
+
+/// <summary>
+/// Income tax of one employee for one period (slice S1.36 Build items 3, 4 and 7; FR-HRM-PAY-17, -18, -21, -22), a pure function of the frozen data and the
+/// lines worked out before the tax component. Decimal throughout, no clock, no number of any law:
 /// <list type="number">
-/// <item>this period's taxable income: the lines whose component flags are in the rule's include list, less those in its subtract list (exclude wins);</item>
-/// <item>the year to date of this employer (earlier results of the tax year, ruling Q2) by the same base, and its tax deducted (lines flagged
-/// <c>income_tax</c>);</item>
-/// <item>the income expected in the remaining periods by the rule's projection method (none at a true-up: the year's last period or the leaver's);</item>
-/// <item>annual taxable income = year to date + this period + previous employers + projected, less the credits that reduce income (each capped by its
-/// table), never below zero;</item>
-/// <item>annual tax from the slab table, less the credits that reduce tax (capped), never below zero; then the surcharge; then the minimum tax;</item>
-/// <item>this period's tax = (annual tax - tax deducted this year by this and previous employers) / periods left including this one; a negative amount is
-/// a refund only when the rule allows it (in an ordinary period or at the true-up), else zero and the difference waits; rounded by the rule's unit and mode.</item>
+/// <item>this period's taxable lines (component flags in the rule's include list, less those in its subtract list; exclude wins), each by its treatment
+/// (<see cref="TaxIrregular"/>: the line's irregular kind in the rule, regular when it has none; arrears of an earlier tax year by the rule's arrears
+/// treatment);</item>
+/// <item>the year to date of this employer (earlier results of the tax year, ruling Q2) by the same base, less exempt lines and the income taxed at a
+/// separate rate; its tax deducted (deduction lines flagged <c>income_tax</c>) less the separate-rate tax;</item>
+/// <item>the income expected in the remaining periods by the rule's projection method, from regular income only (none at a true-up);</item>
+/// <item>annual taxable income = year to date + this period (regular and in-month) + previous employers + projected, less the credits that reduce income
+/// (each capped by its table), never below zero;</item>
+/// <item>annual tax from the slab table, less the credits that reduce tax (capped), never below zero; then the surcharge; then the minimum tax; with averaged
+/// payments the same again on the income with them: the difference is taken whole in this period;</item>
+/// <item>this period's tax = (annual tax - tax deducted this year by this and previous employers) / periods left including this one, plus the averaged extra;
+/// a negative amount is a refund only when the rule allows it (in an ordinary period or at the true-up), else zero and the difference waits; plus the
+/// separate-rate tax of this period's lines; rounded by the rule's unit and mode.</item>
 /// </list>
-/// Facts for the result row: <c>taxable_income_ytd</c> (this employer, this period included) and <c>tax_ytd</c> (this employer, this period's tax included).
+/// Facts for the result row: <c>taxable_income_ytd</c> (this employer, every taxable treatment, this period included), <c>tax_ytd</c> (this employer, this
+/// period's tax included), <c>separate_taxed_income</c> and <c>separate_tax</c> (this period's income taxed at a separate rate and the tax on it).
 /// </summary>
 public static class TaxCalculation
 {
@@ -352,17 +495,25 @@ public static class TaxCalculation
     public const string TableCurrency = P + "table_currency";
     public const string NotFrozen = P + "not_frozen";
     public const string SecondComponent = P + "second_component";
+    public const string IrregularKindUnmapped = P + "irregular_kind_unmapped";
+    public const string IrregularNotDefined = P + "irregular_not_defined";
 
     /// <summary>Every problem key of the tax calculator (kept in step with the localization files by a unit test).</summary>
-    public static IReadOnlyList<string> ProblemKeys { get; } = [NoRule, RuleInvalid, YearMismatch, PeriodMissing, TableMissing, TableKind, TableRowMissing, TableCurrency, NotFrozen, SecondComponent];
+    public static IReadOnlyList<string> ProblemKeys { get; } =
+        [NoRule, RuleInvalid, YearMismatch, PeriodMissing, TableMissing, TableKind, TableRowMissing, TableCurrency, NotFrozen, SecondComponent, IrregularKindUnmapped, IrregularNotDefined];
 
     public const string TaxableIncomeYtd = "taxable_income_ytd";
     public const string TaxYtd = "tax_ytd";
+    public const string SeparateTaxedIncome = "separate_taxed_income";
+    public const string SeparateTax = "separate_tax";
 
     /// <summary>The trace step that names the year-end adjustment (the true-up line of Build item 4).</summary>
     public const string YearEndAdjustment = "year_end_adjustment";
 
-    public static TaxOutcome Calculate(TaxFrozen? f, IReadOnlyList<StatutoryLine> lines)
+    /// <param name="f">The frozen data of the employee.</param>
+    /// <param name="lines">The lines worked out before the tax component.</param>
+    /// <param name="periodStart">The period's first day: a line whose <c>PeriodStart</c> is earlier is arrears (S1.39); null: no line is treated as arrears.</param>
+    public static TaxOutcome Calculate(TaxFrozen? f, IReadOnlyList<StatutoryLine> lines, DateOnly? periodStart = null)
     {
         ArgumentNullException.ThrowIfNull(lines);
         var steps = new List<string>();
@@ -386,139 +537,144 @@ public static class TaxCalculation
 
         var rule = f.Rule!;
         var tables = f.Tables.ToDictionary(t => t.Code, StringComparer.Ordinal);
+        var yearStart = PayPeriodRules.TaxYearStart(f.TaxYear, rule.TaxYearStartMonth);
         steps.Add(Invariant($"rule {f.PolicyCode} (policy version {f.PolicyVersionId}), tax year {f.TaxYear}, projection {rule.Projection}, tables in force at {rule.TableDate}"));
 
-        // 1 and 2. This period's base and the year to date of this employer.
+        // 1. This period's base, by treatment.
+        decimal regular = 0m, inMonth = 0m, averaged = 0m, separateIncome = 0m, exempt = 0m, separateTax = 0m;
         var parts = new List<string>();
-        var thisPeriod = 0m;
         foreach (var line in lines)
         {
             var sign = Sign(rule, line.Flags.Where(kv => kv.Value).Select(kv => kv.Key));
-            if (sign != 0)
+            if (sign == 0)
             {
-                thisPeriod += sign * line.Amount;
-                parts.Add(Invariant($"{(sign > 0 ? "+" : "-")} {line.Code} {line.Amount}"));
+                continue;
+            }
+
+            var earlierYear = line.PeriodStart is { } ps && ps < yearStart;
+            var earlierPeriod = !earlierYear && line.PeriodStart is { } pp && periodStart is { } start && pp < start;
+            if (Treat(line.TaxTreatment, earlierYear, line.Code) is not { } treated)
+            {
+                return Fail(problemKey!, steps[^1]);
+            }
+
+            var treatment = treated.Treatment == TaxIrregular.Regular && earlierPeriod ? TaxIrregular.InMonth : treated.Treatment;
+            var amount = sign * line.Amount;
+            parts.Add(Invariant($"{(sign > 0 ? "+" : "-")} {line.Code} {line.Amount}{(treatment == TaxIrregular.Regular ? string.Empty : " (" + treatment + ")")}"));
+            switch (treatment)
+            {
+                case TaxIrregular.InMonth: inMonth += amount; break;
+                case TaxIrregular.Averaged: averaged += amount; break;
+                case TaxIrregular.Exempt: exempt += amount; break;
+                case TaxIrregular.SeparateRate:
+                    if (Table(treated.RateTable!, amount, StatutoryTableValues.Rate, StatutoryTableValues.Slab) is not { } value)
+                    {
+                        return Done(null);
+                    }
+
+                    var tax = tables[treated.RateTable!].Kind == StatutoryTableValues.Rate ? PayRounding.Internal(value * amount) : value;
+                    separateIncome += amount;
+                    separateTax += tax;
+                    steps.Add(Invariant($"separate rate on {line.Code} {amount}: {tax}"));
+                    break;
+                default: regular += amount; break;
             }
         }
 
-        steps.Add(Invariant($"taxable this period: {(parts.Count == 0 ? "none" : string.Join(" ", parts))} = {thisPeriod}"));
-        var earlier = f.YearToDate.Sum(y => Sign(rule, y.Flags) * y.Amount);
-        // Tax deducted: deduction lines of components flagged income_tax (a component of another kind is not tax withheld; review S1.36a finding 7).
+        var thisPeriod = regular + inMonth;
+        steps.Add(Invariant($"taxable this period: {(parts.Count == 0 ? "none" : string.Join(" ", parts))}; regular {regular}, in month {inMonth}, averaged {averaged}, separate {separateIncome}, exempt {exempt}"));
+
+        // 2. The year to date of this employer.
+        decimal earlierTaxable = 0m, earlierRegular = 0m;
+        foreach (var y in f.YearToDate)
+        {
+            var sign = Sign(rule, y.Flags);
+            if (sign == 0)
+            {
+                continue;
+            }
+
+            if (Treat(y.IrregularKind, y.EarlierYear, "year to date " + y.Kind) is not { } treated)
+            {
+                return Fail(problemKey!, steps[^1]);
+            }
+
+            if (treated.Treatment != TaxIrregular.Exempt)
+            {
+                earlierTaxable += sign * y.Amount;
+            }
+
+            if (treated.Treatment == TaxIrregular.Regular && !y.EarlierYear)
+            {
+                earlierRegular += sign * y.Amount;
+            }
+        }
+
+        var earlier = earlierTaxable - f.SeparateIncomeEarlier;
+        // Tax deducted: deduction lines of components flagged income_tax (a component of another kind is not tax withheld; review S1.36a finding 7), less the
+        // tax this employer took at a separate rate (it is not tax on the slab income).
         var taxDeducted = f.YearToDate.Where(y => y.Kind == "deduction" && y.Flags.Contains(IncomeTaxFlag, StringComparer.Ordinal)).Sum(y => y.Amount);
-        steps.Add(Invariant($"year to date of this employer ({f.PeriodsPaid} earlier periods): taxable {earlier}, tax deducted {taxDeducted}"));
+        var slabDeducted = taxDeducted - f.SeparateTaxEarlier;
+        steps.Add(Invariant($"year to date of this employer ({f.PeriodsPaid} earlier periods): taxable {earlierTaxable}, of which at a separate rate {f.SeparateIncomeEarlier}; tax deducted {taxDeducted}, of which at a separate rate {f.SeparateTaxEarlier}"));
         steps.Add(Invariant($"previous employers this tax year: taxable {f.PreviousIncome}, tax deducted {f.PreviousTax}"));
 
-        // 3. Projection (none at a true-up).
+        // 3. Projection of regular income (none at a true-up).
         var left = f.TrueUp is null ? f.PeriodsLeft : 1;
-        var projected = TaxProjection.Projected(rule.Projection, thisPeriod, earlier, f.PeriodsPaid, left);
+        var projected = TaxProjection.Projected(rule.Projection, regular, earlierRegular, f.PeriodsPaid, left);
         steps.Add(f.TrueUp is null
             ? Invariant($"projected by {rule.Projection}: {f.PeriodsLeft - 1} periods after this one = {projected}")
             : Invariant($"true-up ({f.TrueUp}): nothing projected"));
 
-        // 4. Annual taxable income, less the credits that reduce income.
-        var income = PayRounding.Internal(earlier + thisPeriod + f.PreviousIncome + projected);
-        steps.Add(Invariant($"annual taxable income: {earlier} + {thisPeriod} + {f.PreviousIncome} + {projected} = {income}"));
-        var grossIncome = income;
-        foreach (var credit in rule.Credits.Where(c => c.Effect == TaxRulePolicy.ReduceIncome))
-        {
-            if (Allowed(credit, grossIncome) is not { } allowed)
-            {
-                return Done(null);
-            }
-
-            if (allowed != 0m)
-            {
-                income -= allowed;
-                steps.Add(Invariant($"credit {credit.Kind} reduces income by {allowed}: {income}"));
-            }
-        }
-
-        if (income < 0m)
-        {
-            steps.Add(Invariant($"income below zero ({income}): 0"));
-            income = 0m;
-        }
-
-        // 5. Slabs, credits that reduce tax, surcharge, minimum tax.
-        if (Table(rule.SlabTable, income, StatutoryTableValues.Slab) is not { } tax)
+        // 4 and 5. Annual income and tax without the averaged payments, then with them.
+        var gross = PayRounding.Internal(earlier + thisPeriod + f.PreviousIncome + projected);
+        steps.Add(Invariant($"annual taxable income: {earlier} + {thisPeriod} + {f.PreviousIncome} + {projected} = {gross}"));
+        if (Annual(gross, string.Empty) is not { } year)
         {
             return Done(null);
         }
 
-        foreach (var credit in rule.Credits.Where(c => c.Effect == TaxRulePolicy.ReduceTax))
+        var extra = 0m;
+        var withAveraged = year;
+        if (averaged != 0m)
         {
-            if (Allowed(credit, grossIncome) is not { } allowed)
+            steps.Add(Invariant($"with averaged payments {averaged}: {gross + averaged}"));
+            if (Annual(gross + averaged, "with averaged: ") is not { } more)
             {
                 return Done(null);
             }
 
-            if (allowed != 0m)
-            {
-                tax = Math.Max(0m, tax - allowed);
-                steps.Add(Invariant($"credit {credit.Kind} reduces tax by {allowed}: {tax}"));
-            }
-        }
-
-        if (rule.Surcharge.Method == TaxRulePolicy.RateAboveThreshold)
-        {
-            if (Table(rule.Surcharge.ThresholdTable!, income, StatutoryTableValues.Ceiling) is not { } threshold
-                || Table(rule.Surcharge.RateTable!, income, StatutoryTableValues.Rate) is not { } rate)
-            {
-                return Done(null);
-            }
-
-            if (income > threshold)
-            {
-                var basis = rule.Surcharge.Base == TaxRulePolicy.OnTax ? tax : income - threshold;
-                var surcharge = PayRounding.Internal(rate * basis);
-                tax += surcharge;
-                steps.Add(Invariant($"surcharge: income {income} above {threshold}: {rate} x {basis} = {surcharge}; tax {tax}"));
-            }
-            else
-            {
-                steps.Add(Invariant($"surcharge: income {income} not above {threshold}"));
-            }
-        }
-
-        if (rule.MinimumTaxTable is { } minimumTable)
-        {
-            if (Table(minimumTable, income, StatutoryTableValues.Slab, StatutoryTableValues.Ceiling) is not { } minimum)
-            {
-                return Done(null);
-            }
-
-            if (tax < minimum)
-            {
-                steps.Add(Invariant($"minimum tax {minimum} above {tax}: {minimum}"));
-                tax = minimum;
-            }
+            withAveraged = more;
+            extra = more.Tax - year.Tax;
+            steps.Add(Invariant($"extra tax of averaged payments: {more.Tax} - {year.Tax} = {extra}, taken in this period"));
         }
 
         // 6. This period's share.
-        var deducted = taxDeducted + f.PreviousTax;
-        var due = tax - deducted;
-        var share = PayRounding.Internal(due / left);
-        steps.Add(Invariant($"annual tax {tax} - deducted {deducted} = {due}; / {left} periods = {share}"));
-        var refund = false;
-        if (share < 0m)
+        var deducted = slabDeducted + f.PreviousTax;
+        var due = year.Tax - deducted;
+        var share = PayRounding.Internal((due / left) + extra);
+        steps.Add(Invariant($"annual tax {year.Tax} - deducted {deducted} = {due}; / {left} periods{(extra == 0m ? string.Empty : Invariant($" + {extra}"))} = {share}"));
+        var refundAllowed = f.TrueUp is null ? rule.RefundsInMonth : rule.RefundAtTrueUp;
+        if (share < 0m && !refundAllowed)
         {
-            var allowedHere = f.TrueUp is null ? rule.RefundsInMonth : rule.RefundAtTrueUp;
-            if (allowedHere)
-            {
-                refund = true;
-                steps.Add(Invariant($"refund {-share} allowed by the rule"));
-            }
-            else
-            {
-                steps.Add(Invariant($"negative {share}: no refund {(f.TrueUp is null ? "in the period, waits for the true-up" : "at the true-up")}: 0"));
-                share = 0m;
-            }
+            steps.Add(Invariant($"negative {share}: no refund {(f.TrueUp is null ? "in the period, waits for the true-up" : "at the true-up")}: 0"));
+            share = 0m;
         }
 
-        var rounded = Round(share, rule.RoundingUnit, rule.RoundingMode);
-        if (rounded != share)
+        var total = share + separateTax;
+        if (total < 0m && !refundAllowed)
         {
-            steps.Add(Invariant($"rounding to {rule.RoundingUnit} ({rule.RoundingMode}): {share} to {rounded}"));
+            steps.Add(Invariant($"negative {total}: no refund: 0"));
+            total = 0m;
+        }
+        else if (total < 0m)
+        {
+            steps.Add(Invariant($"refund {-total} allowed by the rule"));
+        }
+
+        var rounded = Round(total, rule.RoundingUnit, rule.RoundingMode);
+        if (rounded != total)
+        {
+            steps.Add(Invariant($"rounding to {rule.RoundingUnit} ({rule.RoundingMode}): {total} to {rounded}"));
         }
 
         if (f.TrueUp is not null)
@@ -526,17 +682,143 @@ public static class TaxCalculation
             steps.Add(Invariant($"{YearEndAdjustment}: {f.TrueUp}: {rounded}"));
         }
 
-        facts[TaxableIncomeYtd] = earlier + thisPeriod;
+        facts[TaxableIncomeYtd] = earlierTaxable + thisPeriod + averaged + separateIncome;
         facts[TaxYtd] = taxDeducted + rounded;
-        return new TaxOutcome(rounded, null, steps, facts, refund && rounded < 0m);
+        facts[SeparateTaxedIncome] = separateIncome;
+        facts[SeparateTax] = separateTax;
+        var refund = rounded < 0m;
+        var breakdown = new TaxBreakdown(
+            regular, inMonth, averaged, separateIncome, exempt, earlierTaxable, f.SeparateIncomeEarlier, f.PreviousIncome, f.PreviousTax, projected, left,
+            year.IncomeCredits, withAveraged.Income, withAveraged.TaxCredits, withAveraged.Tax, extra, deducted, separateTax, rounded, f.TrueUp, refund);
+        return new TaxOutcome(rounded, null, steps, facts, refund, breakdown);
 
         TaxOutcome Fail(string problem, string? detail)
         {
-            steps.Add(detail is null ? problem : problem + ": " + detail);
+            if (detail is null || steps.Count == 0 || steps[^1] != detail)
+            {
+                steps.Add(detail is null ? problem : problem + ": " + detail);
+            }
+
             return new TaxOutcome(null, problem, steps, facts, false);
         }
 
         TaxOutcome Done(decimal? amount) => new(amount, amount is null ? problemKey ?? TableMissing : null, steps, facts, false);
+
+        // The treatment of a line by its irregular kind (null: regular), or for arrears of an earlier tax year; null with a problem when the rule does not say.
+        TaxIrregularTreatment? Treat(string? kind, bool earlierYear, string what)
+        {
+            if (!earlierYear && kind is null)
+            {
+                return new TaxIrregularTreatment(TaxIrregular.Regular, null);
+            }
+
+            if (rule.Irregular is not { } ir)
+            {
+                problemKey = IrregularNotDefined;
+                steps.Add(Invariant($"{what}: {(earlierYear ? "arrears of an earlier tax year" : "irregular kind " + kind)}, but the rule has no irregular-payment treatments"));
+                return null;
+            }
+
+            if (earlierYear)
+            {
+                return ir.ArrearsOfEarlierYear;
+            }
+
+            if (ir.Kinds.FirstOrDefault(k => k.Kind == kind) is { } match)
+            {
+                return new TaxIrregularTreatment(match.Treatment, match.RateTable);
+            }
+
+            problemKey = IrregularKindUnmapped;
+            steps.Add(Invariant($"{what}: the rule has no treatment for irregular kind {kind}"));
+            return null;
+        }
+
+        // Credits, slabs, surcharge and minimum tax at an annual income before credits.
+        (decimal Income, decimal Tax, decimal IncomeCredits, decimal TaxCredits)? Annual(decimal grossIncome, string label)
+        {
+            var income = grossIncome;
+            var incomeCredits = 0m;
+            foreach (var credit in rule.Credits.Where(c => c.Effect == TaxRulePolicy.ReduceIncome))
+            {
+                if (Allowed(credit, grossIncome) is not { } allowed)
+                {
+                    return null;
+                }
+
+                if (allowed != 0m)
+                {
+                    income -= allowed;
+                    incomeCredits += allowed;
+                    steps.Add(Invariant($"{label}credit {credit.Kind} reduces income by {allowed}: {income}"));
+                }
+            }
+
+            if (income < 0m)
+            {
+                steps.Add(Invariant($"{label}income below zero ({income}): 0"));
+                income = 0m;
+            }
+
+            if (Table(rule.SlabTable, income, StatutoryTableValues.Slab) is not { } tax)
+            {
+                return null;
+            }
+
+            var taxCredits = 0m;
+            foreach (var credit in rule.Credits.Where(c => c.Effect == TaxRulePolicy.ReduceTax))
+            {
+                if (Allowed(credit, grossIncome) is not { } allowed)
+                {
+                    return null;
+                }
+
+                if (allowed != 0m)
+                {
+                    var before = tax;
+                    tax = Math.Max(0m, tax - allowed);
+                    taxCredits += before - tax;
+                    steps.Add(Invariant($"{label}credit {credit.Kind} reduces tax by {allowed}: {tax}"));
+                }
+            }
+
+            if (rule.Surcharge.Method == TaxRulePolicy.RateAboveThreshold)
+            {
+                if (Table(rule.Surcharge.ThresholdTable!, income, StatutoryTableValues.Ceiling) is not { } threshold
+                    || Table(rule.Surcharge.RateTable!, income, StatutoryTableValues.Rate) is not { } rate)
+                {
+                    return null;
+                }
+
+                if (income > threshold)
+                {
+                    var basis = rule.Surcharge.Base == TaxRulePolicy.OnTax ? tax : income - threshold;
+                    var surcharge = PayRounding.Internal(rate * basis);
+                    tax += surcharge;
+                    steps.Add(Invariant($"{label}surcharge: income {income} above {threshold}: {rate} x {basis} = {surcharge}; tax {tax}"));
+                }
+                else
+                {
+                    steps.Add(Invariant($"{label}surcharge: income {income} not above {threshold}"));
+                }
+            }
+
+            if (rule.MinimumTaxTable is { } minimumTable)
+            {
+                if (Table(minimumTable, income, StatutoryTableValues.Slab, StatutoryTableValues.Ceiling) is not { } minimum)
+                {
+                    return null;
+                }
+
+                if (tax < minimum)
+                {
+                    steps.Add(Invariant($"{label}minimum tax {minimum} above {tax}: {minimum}"));
+                    tax = minimum;
+                }
+            }
+
+            return (income, tax, incomeCredits, taxCredits);
+        }
 
         decimal? Table(string code, decimal at, params string[] kinds)
         {

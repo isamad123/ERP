@@ -305,6 +305,10 @@
   "errors.hrm.pay.tax.table_row_missing": "A table the income tax rule names has no row for this amount.",
   "errors.hrm.pay.tax.table_currency": "A table the income tax rule names is in another currency than the pay group.",
   "errors.hrm.pay.tax.not_frozen": "No income tax data was taken for this employee; recalculate with a fresh snapshot.",
-  "errors.hrm.pay.tax.second_component": "Two income tax components are in this employee's pay; keep one."
+  "errors.hrm.pay.tax.second_component": "Two income tax components are in this employee's pay; keep one.",
+  "errors.hrm.pay.tax.rule.irregular_rate_table_missing": "A separate-rate treatment needs its rate table.",
+  "errors.hrm.pay.tax.rule.irregular_rate_table_not_allowed": "Only a separate-rate treatment takes a rate table.",
+  "errors.hrm.pay.tax.rule.irregular_kind_repeated": "Each irregular kind may be listed only once.",
+  "errors.hrm.pay.tax.irregular_kind_unmapped": "The tax rule has no treatment for the irregular kind of one of this employee's payments.",
+  "errors.hrm.pay.tax.irregular_not_defined": "The tax rule does not say how irregular payments or arrears of an earlier tax year are taxed."
 }
-

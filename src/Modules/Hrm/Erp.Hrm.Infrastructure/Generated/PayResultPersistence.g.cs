@@ -31,6 +31,8 @@ internal sealed class PayResultConfiguration : IEntityTypeConfiguration<global::
         builder.Property(e => e.WorkedDays).HasColumnName("worked_days").HasColumnType("numeric(19,6)");
         builder.Property(e => e.PaidDays).HasColumnName("paid_days").HasColumnType("numeric(19,6)");
         builder.Property(e => e.CorrectsResultId).HasColumnName("corrects_result_id").HasColumnType("uuid");
+        builder.Property(e => e.SeparateTaxedIncome).HasColumnName("separate_taxed_income").HasColumnType("numeric(19,4)");
+        builder.Property(e => e.SeparateTax).HasColumnName("separate_tax").HasColumnType("numeric(19,4)");
         builder.Property(e => e.CreatedAt).HasColumnName("created_at").HasColumnType("timestamptz");
         builder.Property(e => e.CreatedBy).HasColumnName("created_by").HasColumnType("uuid");
         builder.Property(e => e.UpdatedAt).HasColumnName("updated_at").HasColumnType("timestamptz");

@@ -11,14 +11,6 @@
     {
       "action": "read",
       "permission": "hrm.tax_declaration_lines.read"
-    },
-    {
-      "action": "create",
-      "permission": "hrm.tax_declaration_lines.create"
-    },
-    {
-      "action": "update",
-      "permission": "hrm.tax_declaration_lines.update"
     }
   ],
   "companyScoped": false,
@@ -32,11 +24,17 @@
     "declarationId",
     "kind",
     "declaredAmount",
-    "verifiedAmount"
+    "verifiedAmount",
+    "status",
+    "decisionReason",
+    "decidedBy",
+    "decidedAt"
   ],
   "search": [],
   "constraints": {
     "ck_tax_declaration_lines_kind_code": "kind",
+    "ck_tax_declaration_lines_status": "status",
+    "fk_tax_declaration_lines_decided_by": "decidedBy",
     "fk_tax_declaration_lines_declaration_id": "declarationId"
   },
   "fields": [
@@ -103,6 +101,61 @@
       "system": false,
       "filter": false,
       "labelKey": "fields.hrm.tax_declaration_lines.file_ids"
+    },
+    {
+      "column": "status",
+      "field": "status",
+      "kind": "Enum",
+      "required": true,
+      "readOnly": false,
+      "system": false,
+      "filter": true,
+      "labelKey": "fields.hrm.tax_declaration_lines.status",
+      "options": [
+        {
+          "value": "pending",
+          "labelKey": "options.hrm.tax_declaration_lines.status.pending"
+        },
+        {
+          "value": "verified",
+          "labelKey": "options.hrm.tax_declaration_lines.status.verified"
+        },
+        {
+          "value": "rejected",
+          "labelKey": "options.hrm.tax_declaration_lines.status.rejected"
+        }
+      ]
+    },
+    {
+      "column": "decision_reason",
+      "field": "decisionReason",
+      "kind": "Text",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.tax_declaration_lines.decision_reason"
+    },
+    {
+      "column": "decided_by",
+      "field": "decidedBy",
+      "kind": "Uuid",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": true,
+      "labelKey": "fields.hrm.tax_declaration_lines.decided_by",
+      "references": "iam.users"
+    },
+    {
+      "column": "decided_at",
+      "field": "decidedAt",
+      "kind": "Timestamp",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.tax_declaration_lines.decided_at"
     },
     {
       "column": "created_at",

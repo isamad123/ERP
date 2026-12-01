@@ -222,5 +222,11 @@
   "hrm.policy.param.tax_rule.rounding_mode": "گولائی کا طریقہ",
   "hrm.policy.param.tax_rule.refunds_in_month": "زیادہ کٹوتی پر اسی مہینے واپسی",
   "hrm.policy.param.tax_rule.refund_at_true_up": "سال کے آخر کی درستی پر واپسی",
-  "hrm.policy.type.tax_rule": "انکم ٹیکس کا اصول"
+  "hrm.policy.type.tax_rule": "انکم ٹیکس کا اصول",
+  "hrm.policy.param.tax_rule.irregular": "بے قاعدہ ادائیگیاں",
+  "hrm.policy.param.tax_rule.irregular_kinds": "ہر بے قاعدہ قسم کا طریقہ",
+  "hrm.policy.param.tax_rule.irregular_kind": "بے قاعدہ قسم (جزو کا ٹیکس طریقہ کوڈ)",
+  "hrm.policy.param.tax_rule.irregular_treatment": "طریقہ",
+  "hrm.policy.param.tax_rule.irregular_rate_table": "شرح کا جدول (صرف الگ شرح کے لیے)",
+  "hrm.policy.param.tax_rule.irregular_arrears": "پچھلے ٹیکس سال کے بقایاجات"
 }

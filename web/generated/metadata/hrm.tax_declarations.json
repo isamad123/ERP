@@ -11,14 +11,6 @@
     {
       "action": "read",
       "permission": "hrm.tax_declarations.read"
-    },
-    {
-      "action": "create",
-      "permission": "hrm.tax_declarations.create"
-    },
-    {
-      "action": "update",
-      "permission": "hrm.tax_declarations.update"
     }
   ],
   "companyScoped": true,
@@ -33,13 +25,18 @@
     "companyId",
     "employmentId",
     "taxYear",
+    "submittedAt",
+    "decidedAt",
+    "rejectReason",
+    "workflowInstanceId",
     "status"
   ],
   "search": [],
   "constraints": {
     "ck_tax_declarations_status": "status",
     "fk_tax_declarations_company_id": "companyId",
-    "fk_tax_declarations_employment_id": "employmentId"
+    "fk_tax_declarations_employment_id": "employmentId",
+    "fk_tax_declarations_workflow_instance_id": "workflowInstanceId"
   },
   "fields": [
     {
@@ -84,6 +81,47 @@
       "filter": false,
       "labelKey": "fields.hrm.tax_declarations.tax_year",
       "sortable": true
+    },
+    {
+      "column": "submitted_at",
+      "field": "submittedAt",
+      "kind": "Timestamp",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.tax_declarations.submitted_at"
+    },
+    {
+      "column": "decided_at",
+      "field": "decidedAt",
+      "kind": "Timestamp",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.tax_declarations.decided_at"
+    },
+    {
+      "column": "reject_reason",
+      "field": "rejectReason",
+      "kind": "Text",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.tax_declarations.reject_reason"
+    },
+    {
+      "column": "workflow_instance_id",
+      "field": "workflowInstanceId",
+      "kind": "Uuid",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": true,
+      "labelKey": "fields.hrm.tax_declarations.workflow_instance_id",
+      "references": "wf.workflow_instances"
     },
     {
       "column": "status",

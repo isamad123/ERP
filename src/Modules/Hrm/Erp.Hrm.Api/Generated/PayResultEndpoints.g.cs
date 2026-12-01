@@ -28,6 +28,8 @@ public sealed class PayResultResponse
     public decimal WorkedDays { get; init; }
     public decimal PaidDays { get; init; }
     public global::System.Guid? CorrectsResultId { get; init; }
+    public decimal SeparateTaxedIncome { get; init; }
+    public decimal SeparateTax { get; init; }
     public global::System.DateTimeOffset CreatedAt { get; init; }
     public global::System.Guid CreatedBy { get; init; }
     public global::System.DateTimeOffset UpdatedAt { get; init; }
@@ -101,6 +103,8 @@ internal static class PayResultEndpoints
         WorkedDays = row.WorkedDays,
         PaidDays = row.PaidDays,
         CorrectsResultId = row.CorrectsResultId,
+        SeparateTaxedIncome = row.SeparateTaxedIncome,
+        SeparateTax = row.SeparateTax,
         CreatedAt = row.CreatedAt,
         CreatedBy = row.CreatedBy,
         UpdatedAt = row.UpdatedAt,

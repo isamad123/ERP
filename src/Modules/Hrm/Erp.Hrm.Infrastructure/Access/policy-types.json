@@ -972,7 +972,8 @@
           "minimumTax",
           "rounding",
           "refundsInMonth",
-          "refundAtTrueUp"
+          "refundAtTrueUp",
+          "irregularPayments"
         ],
         "properties": {
           "taxYearStartMonth": {
@@ -1175,6 +1176,82 @@
           "refundAtTrueUp": {
             "type": "boolean",
             "title": "hrm.policy.param.tax_rule.refund_at_true_up"
+          },
+          "irregularPayments": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "kinds",
+              "arrearsOfEarlierYear"
+            ],
+            "title": "hrm.policy.param.tax_rule.irregular",
+            "properties": {
+              "kinds": {
+                "type": "array",
+                "maxItems": 50,
+                "title": "hrm.policy.param.tax_rule.irregular_kinds",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "kind",
+                    "treatment"
+                  ],
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 40,
+                      "title": "hrm.policy.param.tax_rule.irregular_kind"
+                    },
+                    "treatment": {
+                      "type": "string",
+                      "enum": [
+                        "regular",
+                        "in_month",
+                        "averaged",
+                        "separate_rate",
+                        "exempt"
+                      ],
+                      "title": "hrm.policy.param.tax_rule.irregular_treatment"
+                    },
+                    "rateTable": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 60,
+                      "title": "hrm.policy.param.tax_rule.irregular_rate_table"
+                    }
+                  }
+                }
+              },
+              "arrearsOfEarlierYear": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "treatment"
+                ],
+                "title": "hrm.policy.param.tax_rule.irregular_arrears",
+                "properties": {
+                  "treatment": {
+                    "type": "string",
+                    "enum": [
+                      "regular",
+                      "in_month",
+                      "averaged",
+                      "separate_rate",
+                      "exempt"
+                    ],
+                    "title": "hrm.policy.param.tax_rule.irregular_treatment"
+                  },
+                  "rateTable": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 60,
+                    "title": "hrm.policy.param.tax_rule.irregular_rate_table"
+                  }
+                }
+              }
+            }
           }
         }
       }

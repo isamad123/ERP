@@ -305,6 +305,10 @@
   "errors.hrm.pay.tax.table_row_missing": "انکم ٹیکس اصول میں مذکور جدول میں اس رقم کی کوئی قطار نہیں۔",
   "errors.hrm.pay.tax.table_currency": "انکم ٹیکس اصول میں مذکور جدول پے گروپ سے مختلف کرنسی میں ہے۔",
   "errors.hrm.pay.tax.not_frozen": "اس ملازم کا انکم ٹیکس ڈیٹا نہیں لیا گیا؛ نئے اسنیپ شاٹ کے ساتھ دوبارہ حساب کریں۔",
-  "errors.hrm.pay.tax.second_component": "اس ملازم کی تنخواہ میں انکم ٹیکس کے دو اجزاء ہیں؛ ایک رکھیں۔"
+  "errors.hrm.pay.tax.second_component": "اس ملازم کی تنخواہ میں انکم ٹیکس کے دو اجزاء ہیں؛ ایک رکھیں۔",
+  "errors.hrm.pay.tax.rule.irregular_rate_table_missing": "الگ شرح کے طریقے کے لیے شرح کا جدول ضروری ہے۔",
+  "errors.hrm.pay.tax.rule.irregular_rate_table_not_allowed": "شرح کا جدول صرف الگ شرح کے طریقے کے ساتھ دیا جا سکتا ہے۔",
+  "errors.hrm.pay.tax.rule.irregular_kind_repeated": "ہر بے قاعدہ قسم صرف ایک بار درج ہو سکتی ہے۔",
+  "errors.hrm.pay.tax.irregular_kind_unmapped": "ٹیکس کے اصول میں اس ملازم کی کسی ادائیگی کی بے قاعدہ قسم کا طریقہ نہیں ہے۔",
+  "errors.hrm.pay.tax.irregular_not_defined": "ٹیکس کا اصول یہ نہیں بتاتا کہ بے قاعدہ ادائیگیوں یا پچھلے ٹیکس سال کے بقایاجات پر ٹیکس کیسے لگے۔"
 }
-

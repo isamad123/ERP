@@ -13,14 +13,6 @@
     {
       "action": "read",
       "permission": "hrm.statutory_table_rows.read"
-    },
-    {
-      "action": "create",
-      "permission": "hrm.statutory_table_rows.create"
-    },
-    {
-      "action": "update",
-      "permission": "hrm.statutory_table_rows.update"
     }
   ],
   "companyScoped": false,

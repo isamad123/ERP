@@ -242,6 +242,8 @@ internal sealed class PayCalculator(
             result.EmployerCost = calc.EmployerCost;
             result.TaxableIncomeYtd = calc.Facts.GetValueOrDefault("taxable_income_ytd");
             result.TaxYtd = calc.Facts.GetValueOrDefault("tax_ytd");
+            result.SeparateTaxedIncome = calc.Facts.GetValueOrDefault("separate_taxed_income");
+            result.SeparateTax = calc.Facts.GetValueOrDefault("separate_tax");
             result.WorkedDays = calc.WorkedDays;
             result.PaidDays = calc.PaidDays;
             result.UpdatedAt = now;

@@ -30,6 +30,18 @@ public sealed partial class TaxDeclarationLine : global::Erp.BuildingBlocks.Doma
     /// <summary>file_ids</summary>
     public global::System.Guid[] FileIds { get; set; } = [];
 
+    /// <summary>status: default pending; S1.36b: a verified line counts in the tax calculation from the next run; a decided line never changes (trigger)</summary>
+    public string Status { get; set; } = "pending";
+
+    /// <summary>decision_reason: S1.36b: why a line was rejected or verified below the declared amount</summary>
+    public string? DecisionReason { get; set; }
+
+    /// <summary>decided_by: fk iam.users</summary>
+    public global::System.Guid? DecidedBy { get; set; }
+
+    /// <summary>decided_at</summary>
+    public global::System.DateTimeOffset? DecidedAt { get; set; }
+
     /// <summary>created_at</summary>
     public global::System.DateTimeOffset CreatedAt { get; set; }
 

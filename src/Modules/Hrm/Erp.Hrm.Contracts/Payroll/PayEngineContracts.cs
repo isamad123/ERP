@@ -151,8 +151,14 @@ public static class PayInputNames
 /// </summary>
 public sealed record StatutoryComponent(Guid ComponentId, string Code, string Kind, Guid VersionId, IReadOnlyDictionary<string, bool> Flags, string? TaxTreatment);
 
-/// <summary>A line already worked out for the employee (rounded to the currency's minor unit), with its component's flags.</summary>
-public sealed record StatutoryLine(Guid ComponentId, string Code, string Kind, decimal Amount, IReadOnlyDictionary<string, bool> Flags);
+/// <summary>
+/// A line already worked out for the employee (rounded to the currency's minor unit), with its component's flags. S1.36b (CR-109 S1.36b detail, version 2,
+/// additive): <paramref name="TaxTreatment"/> is the component version's irregular kind (<c>tax_treatment</c>, a pack code such as a bonus or arrears kind;
+/// null: regular pay) and <paramref name="PeriodStart"/> the first day of the period an arrears line relates to (null: this period; S1.39 fills it). The tax
+/// rule maps each kind to its treatment (<c>regular</c>, <c>in_month</c>, <c>averaged</c>, <c>separate_rate</c>, <c>exempt</c>) and treats a line whose
+/// period starts before the tax year as arrears of an earlier year.
+/// </summary>
+public sealed record StatutoryLine(Guid ComponentId, string Code, string Kind, decimal Amount, IReadOnlyDictionary<string, bool> Flags, string? TaxTreatment = null, DateOnly? PeriodStart = null);
 
 /// <summary>What a calculator is asked to freeze for a batch of employees when the run's snapshot is taken.</summary>
 public sealed record StatutoryFreezeRequest(Guid CompanyId, Guid PayRunId, Guid PayPeriodId, int TaxYear, int PeriodNo, DateOnly PeriodStart, DateOnly PeriodEnd, IReadOnlyCollection<Guid> EmploymentIds);
