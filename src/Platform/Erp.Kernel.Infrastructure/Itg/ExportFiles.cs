@@ -17,7 +17,7 @@ namespace Erp.Kernel.Infrastructure.Itg;
 /// </summary>
 public sealed class ExportFiles(ITenantConnectionProvider tenant, ITenantContext tenantContext, IClock clock, ICurrentActor actor, IAuditContext audit, IFileStore store, FileEncryption encryption)
 {
-    public async Task<Guid> StoreAsync(byte[] content, string fileName, string contentType, Guid companyId, Guid exportId, DateTimeOffset expiresAt, CancellationToken cancellationToken)
+    public async Task<Guid> StoreAsync(byte[] content, string fileName, string contentType, Guid companyId, Guid exportId, DateTimeOffset? expiresAt, CancellationToken cancellationToken, string? ownerType = null, string documentType = "export")
     {
         ArgumentNullException.ThrowIfNull(content);
         var now = clock.UtcNow;
@@ -31,9 +31,9 @@ public sealed class ExportFiles(ITenantConnectionProvider tenant, ITenantContext
             await IdentityDb.ExecuteAsync(c, tx, """
                 insert into doc.files (id, company_id, owner_type, owner_id, file_name, content_type, size_bytes, checksum, storage_key, version_no, document_type,
                     retention_until, is_sensitive, status, legal_hold, key_version, created_at, created_by, updated_at, updated_by, row_version)
-                values ($1, $2, $3, $4, $5, $6, $7, $8, $9, 1, 'export', $10, true, $11, false, $12, $13, $14, $13, $14, 1)
-                """, cancellationToken, id, companyId, ExportCodes.OwnerType, exportId, fileName, contentType, (long)content.Length, FileValidation.Checksum(content), key,
-                DateOnly.FromDateTime(expiresAt.UtcDateTime), FileStatuses.Clean, TenantFileKeys.KeyVersion, now, actor.UserId).ConfigureAwait(false);
+                values ($1, $2, $3, $4, $5, $6, $7, $8, $9, 1, $15, $10, true, $11, false, $12, $13, $14, $13, $14, 1)
+                """, cancellationToken, id, companyId, ownerType ?? ExportCodes.OwnerType, exportId, fileName, contentType, (long)content.Length, FileValidation.Checksum(content), key,
+                expiresAt is null ? null : DateOnly.FromDateTime(expiresAt.Value.UtcDateTime), FileStatuses.Clean, TenantFileKeys.KeyVersion, now, actor.UserId, documentType).ConfigureAwait(false);
             var row = (await FileRows.FindAsync(c, tx, id, cancellationToken).ConfigureAwait(false))!;
             await FileRows.LogAsync(c, tx, row, "create", [("file_name", null, row.FileName), ("owner_type", null, row.OwnerType), ("owner_id", null, row.OwnerId)],
                 actor.UserId, audit.ActorKind, audit.Source, audit.CorrelationId, audit.IpAddress, now, cancellationToken).ConfigureAwait(false);
@@ -49,11 +49,11 @@ public sealed class ExportFiles(ITenantConnectionProvider tenant, ITenantContext
     }
 
     /// <summary>The decrypted content of the file of this export; a file of another record, or one already purged, is never read.</summary>
-    public async Task<byte[]> ReadAsync(Guid fileId, Guid exportId, CancellationToken cancellationToken)
+    public async Task<byte[]> ReadAsync(Guid fileId, Guid exportId, CancellationToken cancellationToken, string? ownerType = null)
     {
         await using var c = await IdentityDb.OpenAsync(tenant.DataSource, cancellationToken).ConfigureAwait(false);
         var file = await FileRows.FindAsync(c, null, fileId, cancellationToken).ConfigureAwait(false) ?? throw new ExportException("errors.export.file_missing", 404);
-        if (!string.Equals(file.OwnerType, ExportCodes.OwnerType, StringComparison.Ordinal) || file.OwnerId != exportId)
+        if (!string.Equals(file.OwnerType, ownerType ?? ExportCodes.OwnerType, StringComparison.Ordinal) || file.OwnerId != exportId)
         {
             throw new ExportException("errors.export.file_missing", 404);
         }

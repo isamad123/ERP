@@ -14,6 +14,8 @@ using Erp.Hrm.Api.Generated;
 using Erp.Hrm.Infrastructure.Generated;
 using Erp.Kernel.Api.Generated;
 using Erp.Kernel.Infrastructure.Itg;
+using Erp.Kernel.Infrastructure.Itg.Journal;
+using Erp.Hrm.Infrastructure.Payroll.Journal;
 using Erp.Hrm.Infrastructure.Positions;
 using Erp.Kernel.Application.ControlPlane.Tenancy;
 using Erp.Kernel.Contracts.Entitlements;
@@ -71,7 +73,7 @@ public static class WorkerHost
         services.AddDbContext<HrmDbContext>((sp, o) => o.UseNpgsql(sp.GetRequiredService<ITenantConnectionProvider>().DataSource).UseErpAudit(sp));
         services.AddKernelGeneratedRepositories().AddHrmGeneratedRepositories();
         services.AddKernelImportEngine().AddKernelImportWriters();
-        services.AddKernelExportEngine().AddKernelExportReaders().AddHrmExportReaders(); // S1.16b
+        services.AddKernelExportEngine().AddKernelExportReaders().AddHrmExportReaders().AddKernelJournals(); // S1.16b, S1.45
         services.AddScoped<Erp.Kernel.Application.Audit.IAuditQueryService, Erp.Kernel.Infrastructure.Audit.AuditQueryService>(); // the audit export reader
         services.AddScoped<Erp.Kernel.Application.Access.IUserConsoleService, Erp.Kernel.Infrastructure.Access.UserConsoleService>(); // the user list export reader
         services.AddLogging(); // the generated import writers run the endpoints' results, which log (S1.16a)
@@ -122,6 +124,7 @@ public static class WorkerHost
         services.AddHrmAttendanceWorker(); // S1.27a attendance purge
         services.AddHrmDocumentsWorker(); // S1.24a document expiry and overdue request reminders
         services.AddHrmPublicationsWorker(); // S1.24c daily audience and reminders
+        services.AddHrmJournalWorker(); // S1.45 accounting events of finalized runs, loans and claims
         services.AddHrmChecklistsWorker(); // S1.25a onboarding checklist at hire and its reminders
         services.AddHrmSeparationsWorker(); // S1.25b separations completed on the last working day
         services.AddScoped<Erp.Kernel.Contracts.Identity.IRoleDirectory, Erp.Kernel.Infrastructure.Identity.RoleDirectory>(); // S1.25a owners by role

@@ -1396,6 +1396,8 @@
     - [supersedes_event_id, uuid, opt, fk itg.accounting_events; a reversal or re-post]
   checks: [total_debit = total_credit]
   unique: [[company_id, source_module, source_id, posting_version]]
+  # S1.45: events are raised only through the kernel posting stub (IAccountingEvents), never through the generated API.
+  api_actions: [read]
   # S1.06 access keys: scope locators and field classes (CR-018), generated writes closed (CR-020, CR-021).
   scope: {company: company_id}
   # S1.07 audit key (CR-026): the change log skips this table, for the reason given.
@@ -1425,6 +1427,14 @@
     - [format, code, req, "csv, quickbooks, tally"]
     - [event_count, int, req]
     - [file_id, uuid, req, fk doc.files]
+    - [checksum, text, opt, "S1.45: SHA-256 of the file (lower-case hex)"]
+    - [line_count, int, opt, "S1.45: journal lines in the file"]
+    - [total_debit, money, opt, "S1.45: total debit of the file, equal to its total credit"]
+    - [currency_code, char(3), opt, "S1.45: currency of the journal lines"]
+    - [event_set_key, text, opt, "S1.45: SHA-256 of the sorted event ids and the format, so the same set in the same format finds its file again"]
+  # S1.45 (CR-101 detail): an export is made and listed only through the journal service (/api/hrm/journals); the file is read through it too.
+  added_in: {S1.45: [checksum, line_count, total_debit, currency_code, event_set_key]}
+  api_actions: [read]
   # S1.06 access keys: scope locators and field classes (CR-018), generated writes closed (CR-020, CR-021).
   scope: {company: company_id}
   reqs: [KRN-INT-09, ADM-INT-07]

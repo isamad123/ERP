@@ -514,7 +514,9 @@
         "hrm.employee_letters.issue",
         "doc.generated_documents.create",
         "hrm.pay.run.close",
-        "hrm.separations.read"
+        "hrm.separations.read",
+        "hrm.pay.journal.read",
+        "itg.account_mappings.read"
       ],
       "scopes": {
         "*": "all"
@@ -632,7 +634,13 @@
         "doc.generated_documents.create",
         "hrm.pay.run.reopen",
         "hrm.pay.run.close",
-        "hrm.separations.read"
+        "hrm.separations.read",
+        "hrm.pay.journal.read",
+        "hrm.pay.journal.export",
+        "hrm.pay.journal.reverse",
+        "itg.account_mappings.read",
+        "itg.account_mappings.create",
+        "itg.account_mappings.update"
       ],
       "scopes": {
         "*": "all",

@@ -1,5 +1,5 @@
 {
-  "_comment": "System option lists of the HR module (CR-122, kernel OptionListSetup; slice S1.24 ruling Q2). hrm.document_types: the kinds of paper in the employee document vault. Each item's attributes: category (identity, education, employment, medical, other), expires (the paper has an expiry date), reminderDays (days before expiry at which reminders go; absent: the setting hrm.documents.reminder_days), fieldClass (personal or restricted: field security decides who sees papers of the type, ruling Q3) and hrOnly (the employee does not see it). The customer adds types through the option list service; country packs (S1.23c) add country papers (CNIC and others). Urdu texts to be reviewed by a native speaker (R-062). S1.24b (CR-080 detail): hrm.letter_types, the kinds of letter. Attributes: needsApproval (approved through the workflow before it is issued), selfService (an employee may ask for it and it is made at once; never together with needsApproval), fields (merge fields the letter freezes; absent: every general and personal field; a salary-class field makes it a salary letter, FR-HRM-DOC-08), eventKinds (employment event kinds that propose it). The template of a type is the template coded letter_<type> for the company and language (product samples, to be adapted and reviewed by the customer, R-062). S1.25b (CR-081 S1.25b detail; FR-HRM-ONB-13): hrm.exit_reasons, the exit reason taxonomy of separations; a provisional list a country pack (S1.23c) or the customer adds to; no item has a legal meaning.",
+  "_comment": "System option lists of the HR module (CR-122, kernel OptionListSetup; slice S1.24 ruling Q2). hrm.document_types: the kinds of paper in the employee document vault. Each item's attributes: category (identity, education, employment, medical, other), expires (the paper has an expiry date), reminderDays (days before expiry at which reminders go; absent: the setting hrm.documents.reminder_days), fieldClass (personal or restricted: field security decides who sees papers of the type, ruling Q3) and hrOnly (the employee does not see it). The customer adds types through the option list service; country packs (S1.23c) add country papers (CNIC and others). Urdu texts to be reviewed by a native speaker (R-062). S1.24b (CR-080 detail): hrm.letter_types, the kinds of letter. Attributes: needsApproval (approved through the workflow before it is issued), selfService (an employee may ask for it and it is made at once; never together with needsApproval), fields (merge fields the letter freezes; absent: every general and personal field; a salary-class field makes it a salary letter, FR-HRM-DOC-08), eventKinds (employment event kinds that propose it). The template of a type is the template coded letter_<type> for the company and language (product samples, to be adapted and reviewed by the customer, R-062). S1.25b (CR-081 S1.25b detail; FR-HRM-ONB-13): hrm.exit_reasons, the exit reason taxonomy of separations; a provisional list a country pack (S1.23c) or the customer adds to; no item has a legal meaning. S1.45 (CR-101 detail): itg.journal_formats, the layouts of journal export files (attributes: kind csv or json, delimiter, dateFormat, columns [{header, field}] with fields journal_no, line_no, date, account, debit, credit, currency, allocation, project, memo, reverses). The two items are neutral examples only; no accounting package's layout is invented: the customer adds the layout their package imports through the option list screen (R-190).",
   "module": "hrm",
   "lists": [
     {
@@ -469,6 +469,130 @@
           },
           "attributes": {
             "system": true
+          }
+        }
+      ]
+    },
+    {
+      "code": "itg.journal_formats",
+      "name": {
+        "en": "Journal file formats",
+        "ur": "جرنل فائل کی شکلیں"
+      },
+      "items": [
+        {
+          "code": "neutral_csv",
+          "label": {
+            "en": "Neutral CSV (example)",
+            "ur": "عمومی سی ایس وی (نمونہ)"
+          },
+          "attributes": {
+            "kind": "csv",
+            "delimiter": ",",
+            "dateFormat": "yyyy-MM-dd",
+            "columns": [
+              {
+                "header": "Journal",
+                "field": "journal_no"
+              },
+              {
+                "header": "Line",
+                "field": "line_no"
+              },
+              {
+                "header": "Date",
+                "field": "date"
+              },
+              {
+                "header": "Account",
+                "field": "account"
+              },
+              {
+                "header": "Debit",
+                "field": "debit"
+              },
+              {
+                "header": "Credit",
+                "field": "credit"
+              },
+              {
+                "header": "Currency",
+                "field": "currency"
+              },
+              {
+                "header": "Cost allocation",
+                "field": "allocation"
+              },
+              {
+                "header": "Project",
+                "field": "project"
+              },
+              {
+                "header": "Memo",
+                "field": "memo"
+              },
+              {
+                "header": "Reverses",
+                "field": "reverses"
+              }
+            ]
+          }
+        },
+        {
+          "code": "neutral_json",
+          "label": {
+            "en": "Generic JSON (example)",
+            "ur": "عمومی جیسن (نمونہ)"
+          },
+          "attributes": {
+            "kind": "json",
+            "dateFormat": "yyyy-MM-dd",
+            "columns": [
+              {
+                "header": "journal_no",
+                "field": "journal_no"
+              },
+              {
+                "header": "line_no",
+                "field": "line_no"
+              },
+              {
+                "header": "date",
+                "field": "date"
+              },
+              {
+                "header": "account",
+                "field": "account"
+              },
+              {
+                "header": "debit",
+                "field": "debit"
+              },
+              {
+                "header": "credit",
+                "field": "credit"
+              },
+              {
+                "header": "currency",
+                "field": "currency"
+              },
+              {
+                "header": "allocation",
+                "field": "allocation"
+              },
+              {
+                "header": "project",
+                "field": "project"
+              },
+              {
+                "header": "memo",
+                "field": "memo"
+              },
+              {
+                "header": "reverses",
+                "field": "reverses"
+              }
+            ]
           }
         }
       ]

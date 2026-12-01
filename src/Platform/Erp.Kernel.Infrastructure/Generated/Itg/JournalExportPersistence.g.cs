@@ -23,6 +23,11 @@ internal sealed class JournalExportConfiguration : IEntityTypeConfiguration<glob
         builder.Property(e => e.Format).HasColumnName("format").HasColumnType("text").IsRequired();
         builder.Property(e => e.EventCount).HasColumnName("event_count").HasColumnType("integer");
         builder.Property(e => e.FileId).HasColumnName("file_id").HasColumnType("uuid");
+        builder.Property(e => e.Checksum).HasColumnName("checksum").HasColumnType("text");
+        builder.Property(e => e.LineCount).HasColumnName("line_count").HasColumnType("integer");
+        builder.Property(e => e.TotalDebit).HasColumnName("total_debit").HasColumnType("numeric(19,4)");
+        builder.Property(e => e.CurrencyCode).HasColumnName("currency_code").HasColumnType("char(3)");
+        builder.Property(e => e.EventSetKey).HasColumnName("event_set_key").HasColumnType("text");
         builder.Property(e => e.Status).HasColumnName("status").HasColumnType("text").IsRequired();
         builder.Property(e => e.CreatedAt).HasColumnName("created_at").HasColumnType("timestamptz");
         builder.Property(e => e.CreatedBy).HasColumnName("created_by").HasColumnType("uuid");

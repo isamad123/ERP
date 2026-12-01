@@ -40,6 +40,32 @@
       "type": "string",
       "format": "uuid"
     },
+    "checksum": {
+      "type": "string",
+      "nullable": true
+    },
+    "lineCount": {
+      "type": "integer",
+      "minimum": -2147483648,
+      "maximum": 2147483647,
+      "nullable": true
+    },
+    "totalDebit": {
+      "type": "string",
+      "format": "decimal",
+      "pattern": "^-?\\d{1,15}(\\.\\d{1,4})?$",
+      "nullable": true
+    },
+    "currencyCode": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 3,
+      "nullable": true
+    },
+    "eventSetKey": {
+      "type": "string",
+      "nullable": true
+    },
     "status": {
       "type": "string",
       "enum": [

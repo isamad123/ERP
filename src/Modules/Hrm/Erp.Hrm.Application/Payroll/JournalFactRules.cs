@@ -1,0 +1,209 @@
+using System.Globalization;
+using System.Text.Json;
+using Erp.Kernel.Contracts.Itg;
+
+namespace Erp.Hrm.Application.Payroll;
+
+/// <summary>An accounting event built from an HR event: its reference, accounting date, currency and facts (no employee, no account).</summary>
+public sealed record JournalEventDraft(string SourceType, Guid SourceId, string Reference, DateOnly Date, string Currency, Guid CompanyId, IReadOnlyList<JournalFact> Facts);
+
+/// <summary>
+/// Turns the HR events that have a financial effect into the facts of an accounting event (slice S1.45, FR-HRM-PAY-30, FR-XM-27, FR-HRM-LON-07, FR-HRM-EXP-06). Pure: the payloads are
+/// read as the events carry them. A payroll run gives one fact per component and cost allocation (employee detail stays in payroll); a loan payout, a repayment received outside
+/// payroll and an approved expense claim give theirs. A recovery taken through a run is not repeated here: the run's deduction component already carries it.
+/// </summary>
+public static class JournalFactRules
+{
+    public const string KindComponent = "pay_component";
+    public const string KindLoan = "loan";
+    public const string KindExpense = "expense";
+    public const string LoanDisbursement = "disbursement";
+    public const string LoanReceipt = "receipt";
+    public const string LoanInterest = "interest";
+
+    /// <summary>The department ids a run's allocation names, so the caller can look their codes up once.</summary>
+    public static IReadOnlyList<Guid> DepartmentsOf(JsonElement finalized)
+    {
+        var ids = new HashSet<Guid>();
+        if (finalized.TryGetProperty("by_allocation", out var rows) && rows.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var r in rows.EnumerateArray())
+            {
+                if (Guid(r, "department_id") is { } d)
+                {
+                    ids.Add(d);
+                }
+            }
+        }
+
+        return [.. ids];
+    }
+
+    /// <summary>
+    /// The event of a finalized run: the cost allocation key of a fact is the cost-centre reference when the share names one, else the code of the department; none means "any".
+    /// A component without a code in the event is left out of the facts and named in <paramref name="unnamed"/> (never guessed).
+    /// </summary>
+    public static JournalEventDraft? FromRunFinalized(JsonElement p, IReadOnlyDictionary<Guid, string> departmentCodes, out IReadOnlyList<Guid> unnamed)
+    {
+        ArgumentNullException.ThrowIfNull(departmentCodes);
+        var missing = new List<Guid>();
+        unnamed = missing;
+        var runId = Guid(p, "pay_run_id");
+        var company = Guid(p, "company_id");
+        if (runId is null || company is null)
+        {
+            return null;
+        }
+
+        var codes = new Dictionary<Guid, string>();
+        if (p.TryGetProperty("by_component", out var comps) && comps.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var c in comps.EnumerateArray())
+            {
+                if (Guid(c, "component_id") is { } id && Text(c, "code") is { Length: > 0 } code)
+                {
+                    codes[id] = code;
+                }
+            }
+        }
+
+        var facts = new List<JournalFact>();
+        if (p.TryGetProperty("by_allocation", out var rows) && rows.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var r in rows.EnumerateArray())
+            {
+                var component = Guid(r, "component_id");
+                if (component is null || !codes.TryGetValue(component.Value, out var code))
+                {
+                    if (component is not null && !missing.Contains(component.Value))
+                    {
+                        missing.Add(component.Value);
+                    }
+
+                    continue;
+                }
+
+                var department = Guid(r, "department_id");
+                var allocation = Text(r, "cost_center_ref") ?? (department is { } d && departmentCodes.TryGetValue(d, out var dc) ? dc : null);
+                facts.Add(new JournalFact(KindComponent, code, allocation, Text(r, "project"), Amount(r, "amount"), code));
+            }
+        }
+
+        var date = Date(p, "period_end") ?? Date(p, "payment_date");
+        var currency = Text(p, "currency_code");
+        if (date is null || currency is null)
+        {
+            return null;
+        }
+
+        var runNo = Text(p, "run_no") ?? runId.Value.ToString("N")[..8];
+        return new JournalEventDraft("hrm.pay_run", runId.Value, "PAY-" + runNo, date.Value, currency, company.Value, facts);
+    }
+
+    public static JournalEventDraft? FromLoanDisbursed(JsonElement p)
+    {
+        var loan = Guid(p, "loanId");
+        var company = Guid(p, "companyId");
+        var date = Date(p, "disbursedOn");
+        var currency = Text(p, "currencyCode");
+        if (loan is null || company is null || date is null || currency is null)
+        {
+            return null;
+        }
+
+        var no = Text(p, "loanNo") ?? loan.Value.ToString("N")[..8];
+        return new JournalEventDraft("hrm.loan.disbursed", loan.Value, "LOAN-" + no, date.Value, currency, company.Value,
+            [new JournalFact(KindLoan, LoanDisbursement, null, null, Amount(p, "principal"), no)]);
+    }
+
+    /// <summary>A repayment received outside payroll; null for an installment a run recovered (already in the run's journal) .</summary>
+    public static JournalEventDraft? FromLoanRecovered(JsonElement p, Guid eventId)
+    {
+        if (Guid(p, "payRunId") is not null)
+        {
+            return null;
+        }
+
+        var company = Guid(p, "companyId");
+        var date = Date(p, "txnDate");
+        var currency = Text(p, "currencyCode");
+        if (company is null || date is null || currency is null)
+        {
+            return null;
+        }
+
+        var no = Text(p, "loanNo") ?? eventId.ToString("N")[..8];
+        var reference = Text(p, "reference");
+        var facts = new List<JournalFact> { new(KindLoan, LoanReceipt, null, null, Amount(p, "principalAmount"), no) };
+        if (Amount(p, "interestAmount") != 0m)
+        {
+            facts.Add(new JournalFact(KindLoan, LoanInterest, null, null, Amount(p, "interestAmount"), no));
+        }
+
+        return new JournalEventDraft("hrm.loan.receipt", eventId, "LOANRCPT-" + no + (reference is null ? string.Empty : "-" + reference), date.Value, currency, company.Value, facts);
+    }
+
+    /// <summary>
+    /// An approved claim: one fact per category. The claim's cost centre and project are put on the facts when the lines name exactly one pair; with several the facts carry none
+    /// (the claim event does not keep the split by category and coding together, R-190).
+    /// </summary>
+    public static JournalEventDraft? FromExpenseApproved(JsonElement p)
+    {
+        var claim = Guid(p, "claimId");
+        var company = Guid(p, "companyId");
+        var currency = Text(p, "currencyCode");
+        var at = p.TryGetProperty("approvedAt", out var a) && a.ValueKind == JsonValueKind.String && DateTimeOffset.TryParse(a.GetString(), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var t) ? t : (DateTimeOffset?)null;
+        if (claim is null || company is null || currency is null || at is null)
+        {
+            return null;
+        }
+
+        string? centre = null;
+        string? project = null;
+        if (p.TryGetProperty("byCoding", out var coding) && coding.ValueKind == JsonValueKind.Array && coding.GetArrayLength() == 1)
+        {
+            var only = coding[0];
+            centre = Text(only, "costCentre");
+            project = Text(only, "project");
+        }
+
+        var facts = new List<JournalFact>();
+        if (p.TryGetProperty("byCategory", out var cats) && cats.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var c in cats.EnumerateArray())
+            {
+                if (Text(c, "categoryCode") is { } code)
+                {
+                    facts.Add(new JournalFact(KindExpense, code, centre, project, Amount(c, "amount"), code));
+                }
+            }
+        }
+
+        var no = Text(p, "claimNo") ?? claim.Value.ToString("N")[..8];
+        return new JournalEventDraft("hrm.expense_claim.approved", claim.Value, "EXP-" + no, DateOnly.FromDateTime(at.Value.UtcDateTime), currency, company.Value, facts);
+    }
+
+    private static Guid? Guid(JsonElement e, string name) =>
+        e.ValueKind == JsonValueKind.Object && e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String && System.Guid.TryParse(v.GetString(), out var g) ? g : null;
+
+    private static string? Text(JsonElement e, string name) =>
+        e.ValueKind == JsonValueKind.Object && e.TryGetProperty(name, out var v) ? v.ValueKind switch
+        {
+            JsonValueKind.String => string.IsNullOrWhiteSpace(v.GetString()) ? null : v.GetString(),
+            JsonValueKind.Number => v.GetRawText(),
+            _ => null,
+        } : null;
+
+    private static DateOnly? Date(JsonElement e, string name) =>
+        Text(e, name) is { } s && DateOnly.TryParse(s, CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d : null;
+
+    private static decimal Amount(JsonElement e, string name) =>
+        e.ValueKind == JsonValueKind.Object && e.TryGetProperty(name, out var v)
+            ? v.ValueKind switch
+            {
+                JsonValueKind.Number => v.GetDecimal(),
+                JsonValueKind.String when decimal.TryParse(v.GetString(), NumberStyles.Number, CultureInfo.InvariantCulture, out var d) => d,
+                _ => 0m,
+            }
+            : 0m;
+}

@@ -28,6 +28,7 @@ using Erp.Kernel.Api.ControlPlane.Tenancy;
 using Erp.Kernel.Api.Generated;
 using Erp.Kernel.Api.Itg;
 using Erp.Kernel.Infrastructure.Itg;
+using Erp.Kernel.Infrastructure.Itg.Journal;
 using Erp.Kernel.Api.Access;
 using Erp.Kernel.Api.Metadata;
 using Erp.Kernel.Api.Setup;
@@ -116,7 +117,7 @@ public static class ApiHost
         services.AddDbContext<HrmDbContext>((sp, o) => o.UseNpgsql(sp.GetRequiredService<ITenantConnectionProvider>().DataSource).UseErpAudit(sp));
         services.AddKernelGeneratedRepositories().AddHrmGeneratedRepositories();
         services.AddKernelImportEngine().AddKernelImportWriters();
-        services.AddKernelExportEngine().AddKernelExportReaders().AddHrmExportReaders(); // S1.16b
+        services.AddKernelExportEngine().AddKernelExportReaders().AddHrmExportReaders().AddKernelJournals(); // S1.16b, S1.45
         services.AddKernelApiClients(); // S1.27c: API clients, key authentication, rate limits and usage
         services.AddScoped<Erp.Kernel.Contracts.Access.ApiClientContext>();
         services.AddHostedService<ApiUsageFlushService>();
@@ -376,6 +377,7 @@ public static class ApiHost
         api.MapHrmRosterEndpoints(); // S1.28a
         api.MapHrmHolidayEndpoints(); // S1.28b
         api.MapHrmPayEndpoints(); // S1.34a pay groups, calendar and readiness
+        api.MapHrmJournalEndpoints(); // S1.45 journal export
         api.MapHrmLoanEndpoints(); // S1.41 loans and advances
         api.MapHrmFormEndpoints(); // S1.48 form designer and responses
         Erp.Hrm.Api.Leave.LeaveEndpoints.MapHrmLeaveEndpoints(api); // S1.32a leave types, ledger, balances and recompute

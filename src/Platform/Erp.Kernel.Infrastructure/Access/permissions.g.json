@@ -195,12 +195,6 @@
       "sensitive": true
     },
     {
-      "code": "itg.accounting_events.create",
-      "module": "itg",
-      "descriptionKey": "permissions.itg.accounting_events.create",
-      "sensitive": true
-    },
-    {
       "code": "itg.connectors.read",
       "module": "itg",
       "descriptionKey": "permissions.itg.connectors.read",
@@ -252,19 +246,7 @@
       "code": "itg.journal_exports.read",
       "module": "itg",
       "descriptionKey": "permissions.itg.journal_exports.read",
-      "sensitive": false
-    },
-    {
-      "code": "itg.journal_exports.create",
-      "module": "itg",
-      "descriptionKey": "permissions.itg.journal_exports.create",
-      "sensitive": false
-    },
-    {
-      "code": "itg.journal_exports.update",
-      "module": "itg",
-      "descriptionKey": "permissions.itg.journal_exports.update",
-      "sensitive": false
+      "sensitive": true
     },
     {
       "code": "job.definitions.read",

@@ -233,5 +233,12 @@
   "hrm.pay.run.detail.status": "Status of the run now",
   "hrm.pay.run.detail.reopen_to": "Status after the reopen",
   "errors.hrm.pay.run.inputs_since_calculation": "One-time inputs (for example a bonus or an expense claim paid through payroll) were added to this period after the run was calculated. The run is back at calculated: recalculate it with fresh data (a fresh snapshot) so they are paid, validate it and send it for approval again.",
-  "errors.hrm.pay.run.pending_inputs": "One-time inputs of this period are still waiting. Cancel them, move them to a later period or pay them in an off-cycle run first: a closed period takes nothing new."
+  "errors.hrm.pay.run.pending_inputs": "One-time inputs of this period are still waiting. Cancel them, move them to a later period or pay them in an off-cycle run first: a closed period takes nothing new.",
+  "permissions.hrm.pay.journal.read": "See the journals waiting for export and the export history",
+  "permissions.hrm.pay.journal.export": "Export the payroll journal file of a run or of waiting events",
+  "permissions.hrm.pay.journal.reverse": "Reverse an exported accounting event",
+  "errors.hrm.journal.run_not_finalized": "The run is not finalized yet, so it has no journal.",
+  "errors.hrm.journal.run_no_event": "This run has no accounting event waiting for export.",
+  "errors.hrm.journal.format_required": "Choose a file format.",
+  "errors.hrm.journal.company_required": "Choose a company."
 }
