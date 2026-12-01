@@ -65,10 +65,10 @@ function Figure({ data }: { data: GratuityAnswer }) {
     [t('pay.gratuity.policy'), data.policyCode ?? t('pay.gratuity.policy.none')],
     ...(data.serviceStart ? [[t('pay.gratuity.service'), t('pay.gratuity.period', { from: day(data.serviceStart), to: day(data.serviceEnd) })] as [string, string]] : []),
     ...(data.serviceYears !== undefined && data.serviceYears !== null
-      ? [['', t('pay.gratuity.serviceLength', { years: formatInteger(data.serviceYears, numbers), months: formatInteger(data.serviceMonths ?? 0, numbers), days: formatInteger(data.serviceDays ?? 0, numbers) })] as [string, string]]
+      ? [[t('pay.gratuity.serviceLength.label'), t('pay.gratuity.serviceLength', { years: formatInteger(data.serviceYears, numbers), months: formatInteger(data.serviceMonths ?? 0, numbers), days: formatInteger(data.serviceDays ?? 0, numbers) })] as [string, string]]
       : []),
     ...(data.countedYears !== undefined && data.countedYears !== null ? [[t('pay.gratuity.counted'), formatDecimal(String(data.countedYears), numbers)] as [string, string]] : []),
-    ...(data.separationKind ? [[t('pay.gratuity.leaving'), data.separationKind] as [string, string]] : []),
+    ...(data.separationKind ? [[t('pay.gratuity.leaving'), t(`pay.gratuity.kind.${data.separationKind}` as MessageKey)] as [string, string]] : []),
     ...(data.amountsShown && data.wage !== undefined && data.wage !== null ? [[t('pay.gratuity.wage'), money(data.wage)] as [string, string]] : []),
     ...(data.amountsShown && data.amount !== undefined && data.amount !== null ? [[t('pay.gratuity.amount'), money(data.amount)] as [string, string]] : []),
     ...(reason ? [[t('pay.gratuity.reason'), reason] as [string, string]] : []),
@@ -80,7 +80,7 @@ function Figure({ data }: { data: GratuityAnswer }) {
       {!data.amountsShown && <Banner tone="info">{t('pay.gratuity.hidden')}</Banner>}
       <dl className="erp-gratuity-facts" aria-label={t('pay.gratuity.heading')}>
         {facts.map(([label, value], i) => (
-          <div key={`${label}:${i}`} className="erp-gratuity-fact"><dt>{label || t('pay.gratuity.service')}</dt><dd>{value}</dd></div>
+          <div key={`${label}:${i}`} className="erp-gratuity-fact"><dt>{label}</dt><dd>{value}</dd></div>
         ))}
       </dl>
       {data.amountsShown && (data.steps?.length ?? 0) > 0 && (

@@ -159,6 +159,14 @@ public sealed class GratuityTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(0L, await _h.ScalarAsync<long>("select count(*) from aud.access_log where entity_type = 'hrm.employments' and actor_user_id = $1", Ct, r.Blind));
         Assert.Equal(HttpStatusCode.Forbidden, (await _h.GetAsync(r.Pay.Hr, $"/api/hrm/employments/{e}/gratuity", Ct)).Status); // HR administrators have no gratuity right by default
 
+        // GHR-06 (review S1.37b finding 3): the salary class counts on the employee's own compensation row under the caller's scope of that table: a reader whose
+        // compensation right covers only their own record sees no amount of this employee, though the salary class is granted.
+        var narrow = await _h.UserAsync(Ct);
+        await _h.AssignAsync(narrow, await _h.RoleAsync(Ct, ReaderRights, [("hrm.employments", "all"), ("hrm.compensation_assignments", "own")], [("*", "class:salary", "read_only")]), null, r.Pay.Today.AddDays(-1), null, Ct);
+        var scoped = await FigureAsync(narrow, e, joined.AddMonths(54));
+        Assert.Equal(("calculated", false), (scoped.GetProperty("status").GetString(), scoped.GetProperty("amountsShown").GetBoolean()));
+        Assert.False(scoped.TryGetProperty("amount", out _));
+
         // The final settlement (S1.43 contract): the same figure for the last working day, and a leaving kind the policy excludes earns nothing.
         var lastDay = joined.AddMonths(54);
         var line = await InCustomerScopeAsync(sp => sp.GetServices<ISettlementCalculator>().Single(c => c.Code == "gratuity").CalculateAsync(new SettlementCalculationRequest(e, lastDay), Ct));

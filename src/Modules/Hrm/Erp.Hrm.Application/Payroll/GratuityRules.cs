@@ -282,7 +282,8 @@ public sealed record ServiceLength(int Years, int Months, int Days, int TotalDay
 
     /// <summary>
     /// The service from <paramref name="start"/> to <paramref name="lastDay"/>, both days included: the most whole months from the start that end on or before the day
-    /// after the last day (a month from the 31st ends on the last day of a shorter month), then the days left. Zero when the last day is before the start.
+    /// after the last day, then the days left. A month from a day a shorter month lacks (the 29th to the 31st) ends on that shorter month's last day, so the next
+    /// month starts on the first day of the following month (review S1.37b finding 4). Zero when the last day is before the start.
     /// </summary>
     public static ServiceLength Between(DateOnly start, DateOnly lastDay)
     {
@@ -293,13 +294,20 @@ public sealed record ServiceLength(int Years, int Months, int Days, int TotalDay
 
         var end = lastDay.AddDays(1);
         var months = ((end.Year - start.Year) * 12) + end.Month - start.Month;
-        while (months > 0 && start.AddMonths(months) > end)
+        while (months > 0 && Boundary(start, months) > end)
         {
             months--;
         }
 
-        var days = end.DayNumber - start.AddMonths(months).DayNumber;
+        var days = end.DayNumber - Boundary(start, months).DayNumber;
         return new ServiceLength(months / 12, months % 12, days, end.DayNumber - start.DayNumber);
+    }
+
+    /// <summary>The first day after <paramref name="months"/> whole months from the start.</summary>
+    private static DateOnly Boundary(DateOnly start, int months)
+    {
+        var day = start.AddMonths(months);
+        return day.Day < start.Day ? day.AddDays(1) : day; // the target month is shorter than the start day: the month ends on its last day
     }
 }
 
@@ -406,7 +414,7 @@ public static class GratuityCalculation
 
         // 4. The counted years.
         var counted = Counted(rule.Service!, service);
-        steps.Add(Invariant($"counted years ({rule.Service!.PartYear}{(rule.Service.PartYear == GratuityPolicy.Threshold ? Invariant($", part year {rule.Service.Comparison} {rule.Service.ThresholdMonths} months") : "")}): {counted}"));
+        steps.Add(Invariant($"counted years ({rule.Service!.PartYear}{(rule.Service.PartYear == GratuityPolicy.Threshold ? Invariant($", part year {rule.Service.Comparison} {rule.Service.ThresholdMonths} months") : "")}): {Shown(counted)}"));
 
         // 5. The wage.
         var (wage, wageProblem, wageDetail) = WageOf(rule.Wage!, f, steps);
@@ -448,7 +456,7 @@ public static class GratuityCalculation
 
             steps.AddRange(formulaSteps);
             amount = PayRounding.Internal(perYear * counted);
-            steps.Add(Invariant($"amount per counted year {rule.Amount.Formula} = {perYear}; x {counted} counted years = {amount}"));
+            steps.Add(Invariant($"amount per counted year {rule.Amount.Formula} = {perYear}; x {Shown(counted)} counted years = {amount}"));
         }
         else
         {
@@ -474,7 +482,14 @@ public static class GratuityCalculation
             amount = 0m;
         }
 
-        // 7. The cap, then rounding.
+        // 7. Rounding, then the cap (a rounded amount never passes the cap: review S1.37b finding 5).
+        var rounded = TaxCalculation.Round(amount, rule.RoundingUnit!.Value, rule.RoundingMode!);
+        if (rounded != amount)
+        {
+            steps.Add(Invariant($"rounding to {rule.RoundingUnit} ({rule.RoundingMode}): {amount} to {rounded}"));
+        }
+
+        amount = rounded;
         if (rule.Cap!.Method == GratuityPolicy.Table)
         {
             if (!tables.TryGetValue(rule.Cap.Table!, out var table))
@@ -500,14 +515,8 @@ public static class GratuityCalculation
             }
         }
 
-        var rounded = TaxCalculation.Round(amount, rule.RoundingUnit!.Value, rule.RoundingMode!);
-        if (rounded != amount)
-        {
-            steps.Add(Invariant($"rounding to {rule.RoundingUnit} ({rule.RoundingMode}): {amount} to {rounded}"));
-        }
-
-        steps.Add(Invariant($"gratuity on {f.AsOf:yyyy-MM-dd}: {rounded} {f.Currency}"));
-        return new GratuityOutcome(GratuityAmount.Calculated, rounded, null, service, counted, wage, steps);
+        steps.Add(Invariant($"gratuity on {f.AsOf:yyyy-MM-dd}: {amount} {f.Currency}"));
+        return new GratuityOutcome(GratuityAmount.Calculated, amount, null, service, Shown(counted), wage, steps);
 
         GratuityOutcome Out(string status, decimal? value, string? reason, string? detail, ServiceLength? s = null, decimal? years = null, decimal? w = null)
         {
@@ -516,7 +525,7 @@ public static class GratuityCalculation
                 steps.Add(reason is null ? detail : reason + ": " + detail);
             }
 
-            return new GratuityOutcome(status, value, reason, s, years, w, steps);
+            return new GratuityOutcome(status, value, reason, s, years is { } y ? Shown(y) : null, w, steps);
         }
     }
 
@@ -528,7 +537,7 @@ public static class GratuityCalculation
         return rule.PartYear switch
         {
             GratuityPolicy.WholeYears => service.Years,
-            GratuityPolicy.MonthsFraction => PayRounding.Internal(service.Years + (service.Months / 12m)),
+            GratuityPolicy.MonthsFraction => service.Years + (service.Months / 12m), // exact twelfths: rounded only with the amount (review S1.37b finding 2)
             _ => service.Years + (Meets(rule, service) ? 1 : 0),
         };
 
@@ -571,6 +580,11 @@ public static class GratuityCalculation
             return (null, WageHistoryShort, Invariant($"{f.ResultPeriods} final results of the {wanted} the policy averages"));
         }
 
+        if (parts.Count == 0)
+        {
+            return (null, NoWage, Invariant($"no line of the last {f.ResultPeriods} final results carries a component flagged {string.Join(", ", rule.Include)}")); // never a silent zero (review S1.37b finding 1)
+        }
+
         var sum = Sum(parts);
         var average = PayRounding.Internal(sum / f.ResultPeriods);
         steps.Add(Invariant($"wage from the last {f.ResultPeriods} final results{(f.ResultPeriods < wanted ? Invariant($" (of {wanted}: the average of those found)") : "")} (components flagged {string.Join(", ", rule.Include)}): {(parts.Count == 0 ? "none" : Parts(parts))} = {sum} / {f.ResultPeriods} = {average}"));
@@ -590,6 +604,9 @@ public static class GratuityCalculation
             return 0m;
         }
     }
+
+    /// <summary>A counted-years figure as shown (four places); the calculation keeps it exact.</summary>
+    private static decimal Shown(decimal value) => PayRounding.Internal(value);
 
     private static string Map(string? tableProblem) => tableProblem switch
     {

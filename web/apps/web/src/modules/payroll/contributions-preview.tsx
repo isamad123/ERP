@@ -34,7 +34,8 @@ export default function PreviewTab() {
   if (runs.isPending || (company !== '' && versions.isPending)) return <div className="erp-stack"><Skeleton lines={4} /><span className="erp-visually-hidden" role="status">{t('pay.contrib.loading')}</span></div>;
   const failed = runs.error ?? versions.error;
   if (failed) return <ErrorPanel level={2} message={isDenied(failed) ? t('pay.contrib.denied') : refusal(failed)} />;
-  const options: Option[] = (runs.data ?? []).filter((r) => CALCULATED.has(r.status)).map((r) => ({ id: r.id, label: r.runNo }));
+  // Only runs of the company whose versions are offered (review S1.37b finding 7).
+  const options: Option[] = (runs.data ?? []).filter((r) => CALCULATED.has(r.status) && (r.companyId === undefined || r.companyId === company)).map((r) => ({ id: r.id, label: r.runNo }));
   const choices = versions.data ?? [];
   const toggle = (id: string, on: boolean) => setChosen((list) => (on ? [...list, id] : list.filter((x) => x !== id)));
   return (
@@ -91,7 +92,7 @@ function Result({ data }: { data: PreviewAnswer }) {
                 <tr key={`${e.employmentId}:${l.component}`}>
                   {i === 0 ? <th scope="row" rowSpan={e.lines.length}>{e.employeeNo}</th> : null}
                   <td>{l.component}</td><td className="erp-contrib-num">{money(l.old)}</td><td className="erp-contrib-num">{money(l.new)}</td><td className="erp-contrib-num">{money(l.difference)}</td>
-                  <td>{i === 0 && e.newProblem ? server(e.newProblem) ?? '' : ''}</td>
+                  <td>{i === 0 ? [e.oldProblem ? `${t('pay.contrib.preview.old')}: ${server(e.oldProblem) ?? ''}` : '', e.newProblem ? `${t('pay.contrib.preview.new')}: ${server(e.newProblem) ?? ''}` : ''].filter(Boolean).join('; ') : ''}</td>
                 </tr>
               )))}
             </tbody>

@@ -26,6 +26,10 @@
   margin: 0;
 }
 
+.erp-gratuity-fact {
+  display: contents;
+}
+
 .erp-gratuity-facts dt {
   color: var(--color-text-muted);
 }

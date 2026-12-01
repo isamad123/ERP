@@ -74,6 +74,10 @@ public sealed class GratuityUnitTests
         var capped = GratuityCalculation.Calculate(Frozen(new DateOnly(2032, 3, 14)));
         Assert.Equal((GratuityAmount.Calculated, 500_000m, 12m), (capped.Status, capped.Amount, capped.CountedYears));
         Assert.Contains(capped.Steps, s => s.Contains("above the cap 500000", StringComparison.Ordinal));
+
+        // Rounding comes before the cap, so a cap that is not a multiple of the unit is never passed (review S1.37b finding 5).
+        var oddCap = GratuityCalculation.Calculate(Frozen(new DateOnly(2032, 3, 14), tables: [Cap(500_000.50m)]));
+        Assert.Equal(500_000.50m, oddCap.Amount);
     }
 
     [Fact]
@@ -82,8 +86,12 @@ public sealed class GratuityUnitTests
         Assert.Equal(new ServiceLength(0, 0, 1, 1), ServiceLength.Between(new DateOnly(2024, 1, 1), new DateOnly(2024, 1, 1)));
         Assert.Equal(new ServiceLength(0, 0, 0, 0), ServiceLength.Between(new DateOnly(2024, 1, 2), new DateOnly(2024, 1, 1)));
         Assert.Equal(new ServiceLength(1, 0, 0, 366), ServiceLength.Between(new DateOnly(2024, 1, 1), new DateOnly(2024, 12, 31)));
-        Assert.Equal(new ServiceLength(0, 1, 0, 29), ServiceLength.Between(new DateOnly(2020, 1, 31), new DateOnly(2020, 2, 28))); // a month from the 31st ends on the 29th of February
-        Assert.Equal(new ServiceLength(1, 0, 0, 365), ServiceLength.Between(new DateOnly(2020, 2, 29), new DateOnly(2021, 2, 27)));
+        // A month from a day a shorter month lacks ends on that month's last day (review S1.37b finding 4).
+        Assert.Equal(new ServiceLength(0, 0, 29, 29), ServiceLength.Between(new DateOnly(2020, 1, 31), new DateOnly(2020, 2, 28))); // one day short of 29 February
+        Assert.Equal(new ServiceLength(0, 1, 0, 30), ServiceLength.Between(new DateOnly(2020, 1, 31), new DateOnly(2020, 2, 29)));
+        Assert.Equal(new ServiceLength(0, 1, 0, 29), ServiceLength.Between(new DateOnly(2021, 1, 31), new DateOnly(2021, 2, 28)));
+        Assert.Equal(new ServiceLength(0, 11, 30, 365), ServiceLength.Between(new DateOnly(2020, 2, 29), new DateOnly(2021, 2, 27)));
+        Assert.Equal(new ServiceLength(1, 0, 0, 366), ServiceLength.Between(new DateOnly(2020, 2, 29), new DateOnly(2021, 2, 28)));
         Assert.Equal(new ServiceLength(2, 11, 30, 1094), ServiceLength.Between(new DateOnly(2021, 1, 1), new DateOnly(2023, 12, 30)));
     }
 
@@ -99,7 +107,11 @@ public sealed class GratuityUnitTests
         Assert.Equal(4m, GratuityCalculation.Counted(new GratuityService("threshold", 6, "more_than"), sixMonths));
         Assert.Equal(5m, GratuityCalculation.Counted(new GratuityService("threshold", 6, "more_than"), sixMonthsOneDay));
         Assert.Equal(4.5m, GratuityCalculation.Counted(new GratuityService("months_fraction", null, null), sixMonthsOneDay));
-        Assert.Equal(4.4167m, GratuityCalculation.Counted(new GratuityService("months_fraction", null, null), fiveMonths));
+        Assert.Equal(4m + (5m / 12m), GratuityCalculation.Counted(new GratuityService("months_fraction", null, null), fiveMonths)); // exact twelfths (review S1.37b finding 2)
+
+        // TEST ONLY: 60,000 per counted year over 4 years 5 months is 240,000 + 25,000 = 265,000 exactly; the figure shown is 4.4167.
+        var twelfths = GratuityCalculation.Calculate(Frozen(new DateOnly(2024, 8, 14), Rule(partYear: "months_fraction", threshold: null, comparison: null, cap: new GratuityCap("none", null))));
+        Assert.Equal((265_000m, 4.4167m), (twelfths.Amount!.Value, twelfths.CountedYears!.Value));
     }
 
     [Fact]
@@ -147,6 +159,8 @@ public sealed class GratuityUnitTests
 
         var none = GratuityCalculation.Calculate(Frozen(new DateOnly(2024, 9, 14), rule, [], periods: 0));
         Assert.Equal((GratuityAmount.Incomplete, GratuityCalculation.NoWage), (none.Status, none.ReasonKey));
+        var noFlaggedLine = GratuityCalculation.Calculate(Frozen(new DateOnly(2024, 9, 14), available, [R("HOUSE", 20_000m, 8)], periods: 1)); // never a calculated zero (review S1.37b finding 1)
+        Assert.Equal((GratuityAmount.Incomplete, (decimal?)null, GratuityCalculation.NoWage), (noFlaggedLine.Status, noFlaggedLine.Amount, noFlaggedLine.ReasonKey));
         var negative = GratuityCalculation.Calculate(Frozen(new DateOnly(2024, 9, 14), available, [R("UNPAID", 2_000m, 8, "deduction", "test_gratuity_wage")], periods: 1));
         Assert.Equal((GratuityAmount.Calculated, 0m, 0m), (negative.Status, negative.Wage, negative.Amount));
     }
