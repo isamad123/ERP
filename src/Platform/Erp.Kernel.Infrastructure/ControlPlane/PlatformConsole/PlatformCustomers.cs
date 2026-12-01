@@ -209,7 +209,7 @@ public sealed class PlatformCustomers(ControlPlaneOptions options, IClock clock)
             }, cancellationToken, code, today).ConfigureAwait(false);
         return [.. raw.Select(r =>
         {
-            var licence = r.Edition is null ? null : LicenceStates.Decide(r.Expires, TermOf(r.Claims), today);
+            var licence = r.Claims is null ? null : LicenceStates.Decide(r.Expires, TermOf(r.Claims), today); // no entitlement installed: no licence state
             return new PlatformCustomerRow(r.Code, r.Name, r.Status, r.Region, r.Cluster, r.Edition, r.Modules, r.Users, r.Storage, licence ?? "none", r.Version, r.Activity,
                 CustomerHealth.Decide(r.Status, r.Database, licence, r.Backup, now), r.Hold, r.Backup);
         })];
