@@ -131,3 +131,8 @@
   min-inline-size: 0;
   max-inline-size: 100%;
 }
+
+/* A hidden column heading is positioned absolutely; its box must be the scroll region, or it widens the page. */
+.erp-emp-profile .erp-scroll-region {
+  position: relative;
+}
