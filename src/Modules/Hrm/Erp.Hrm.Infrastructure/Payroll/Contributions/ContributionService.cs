@@ -116,12 +116,21 @@ internal sealed class ContributionService(
     EmploymentApplier applier,
     IContributionLines contributions) : IContributionService
 {
-    public const string RunRequired = "errors.hrm.pay.contribution.run_required";
-    public const string CompanyRequired = "errors.hrm.pay.contribution.company_required";
+    public const string RunRequired = ContributionCalculation.RunRequired;
+    public const string CompanyRequired = ContributionCalculation.CompanyRequired;
     public const int DefaultPageSize = 100;
     public const int MaxPageSize = 500;
 
     private static readonly string[] CurrentStatuses = ["pre_joining", "active", "on_notice"];
+
+    /// <summary>
+    /// The data scope of the grant on the registrations, applied to the employments the list names (review S1.37a finding 4): the list is about registrations, and
+    /// an employee without one has no registration row to locate, so their employment row is located by the registrations' own dimensions (company, employment).
+    /// </summary>
+    private static readonly ScopeTarget<Employment> RegistrationScope = new(
+        "hrm.employment_statutory_registrations",
+        new Dictionary<ScopeDimension, System.Linq.Expressions.Expression<Func<Employment, Guid?>>> { [ScopeDimension.Company] = e => e.CompanyId, [ScopeDimension.Employment] = e => e.Id },
+        new Dictionary<string, System.Linq.Expressions.Expression<Func<Employment, string?>>>());
 
     private DbContextScopeSource Source => new(db);
 
@@ -263,7 +272,7 @@ internal sealed class ContributionService(
             .Where(d => d.Scheme is not null).OrderBy(d => d.Code, StringComparer.Ordinal).ToList();
 
         // Current employments of the company under the caller's data scope.
-        var employments = await scope.ApplyAsync(db.Set<Employment>().AsNoTracking().Where(e => e.CompanyId == company && CurrentStatuses.Contains(e.Status)), EmploymentAccess.Scope, "read", Source, ct).ConfigureAwait(false);
+        var employments = await scope.ApplyAsync(db.Set<Employment>().AsNoTracking().Where(e => e.CompanyId == company && CurrentStatuses.Contains(e.Status)), RegistrationScope, "read", Source, ct).ConfigureAwait(false);
         if (employmentId is { } only)
         {
             employments = employments.Where(e => e.Id == only);
@@ -293,27 +302,34 @@ internal sealed class ContributionService(
                                   select new { a.EmploymentId, r.ComponentId }).ToListAsync(ct).ConfigureAwait(false);
             var codeOf = components.ToDictionary(c => c.Id, c => c.Code);
 
-            var registered = (await db.Set<EmploymentStatutoryRegistration>().AsNoTracking()
-                    .Where(s => ids.Contains(s.EmploymentId) && s.ValidFrom <= day && (s.ValidTo == null || s.ValidTo > day))
-                    .Select(s => new { s.EmploymentId, s.Scheme }).ToListAsync(ct).ConfigureAwait(false))
-                .Select(s => (s.EmploymentId, s.Scheme.ToLowerInvariant())).ToHashSet();
+            var rows = await db.Set<EmploymentStatutoryRegistration>().AsNoTracking()
+                .Where(s => ids.Contains(s.EmploymentId) && s.ValidFrom <= day && (s.ValidTo == null || s.ValidTo > day))
+                .Select(s => new { s.EmploymentId, s.Scheme, s.IsApplicable }).ToListAsync(ct).ConfigureAwait(false);
+            var registered = rows.Select(s => (s.EmploymentId, s.Scheme.ToLowerInvariant())).ToHashSet();
+            var applicable = rows.Where(s => s.IsApplicable).Select(s => (s.EmploymentId, s.Scheme.ToLowerInvariant())).ToHashSet();
 
             foreach (var e in visible.OrderBy(e => e.EmployeeNo, StringComparer.Ordinal))
             {
                 foreach (var d in definitions)
                 {
+                    var reasons = new List<string>();
+                    var mine = d.Scheme!.Components().ToHashSet(StringComparer.OrdinalIgnoreCase);
                     if (registered.Contains((e.Id, d.Code.ToLowerInvariant())))
                     {
+                        // Registered and applicable, but the pay structure in force carries none of the scheme's components: nothing is contributed (review S1.37a finding 1).
+                        if (applicable.Contains((e.Id, d.Code.ToLowerInvariant())) && !carrying.Any(c => c.EmploymentId == e.Id && mine.Contains(codeOf[c.ComponentId])))
+                        {
+                            items.Add(Item(e.Id, e.EmployeeNo, d.Code, ["structure_missing"]));
+                        }
+
                         continue;
                     }
 
-                    var reasons = new List<string>();
                     if (d.Rule is not null && attributes.TryGetValue(e.Id, out var who) && PolicyRules.Evaluate(d.Rule, who, subtrees).Met)
                     {
                         reasons.Add("eligibility_rule");
                     }
 
-                    var mine = d.Scheme!.Components().ToHashSet(StringComparer.OrdinalIgnoreCase);
                     if (carrying.Any(c => c.EmploymentId == e.Id && mine.Contains(codeOf[c.ComponentId])))
                     {
                         reasons.Add("pay_structure");
@@ -321,13 +337,7 @@ internal sealed class ContributionService(
 
                     if (reasons.Count > 0)
                     {
-                        items.Add(new Dictionary<string, object?>(StringComparer.Ordinal)
-                        {
-                            ["employmentId"] = e.Id,
-                            ["employeeNo"] = e.EmployeeNo,
-                            ["scheme"] = d.Code,
-                            ["reasons"] = reasons,
-                        });
+                        items.Add(Item(e.Id, e.EmployeeNo, d.Code, reasons));
                     }
                 }
             }
@@ -342,6 +352,14 @@ internal sealed class ContributionService(
             ["items"] = items,
         });
     }
+
+    private static Dictionary<string, object?> Item(Guid employmentId, string employeeNo, string scheme, IReadOnlyList<string> reasons) => new(StringComparer.Ordinal)
+    {
+        ["employmentId"] = employmentId,
+        ["employeeNo"] = employeeNo,
+        ["scheme"] = scheme,
+        ["reasons"] = reasons,
+    };
 
     private static ContributionScheme? TryRead(JsonElement p)
     {

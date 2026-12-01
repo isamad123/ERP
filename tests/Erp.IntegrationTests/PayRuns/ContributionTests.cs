@@ -343,7 +343,7 @@ public sealed class ContributionTests(TenancyFixture fx) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task FR_HRM_PAY_11_a_registration_without_a_number_raises_missing_statutory_id_only_when_its_scheme_requires_a_number()
+    public async Task FR_HRM_PAY_11_FR_HRM_PAY_20_validation_warns_of_a_missing_number_only_when_required_and_of_registrations_and_pay_that_disagree()
     {
         var r = await RigAsync();
         await SchemesAsync(r);
@@ -357,12 +357,39 @@ public sealed class ContributionTests(TenancyFixture fx) : IAsyncLifetime
 
         await RegisterAsync(r, required, "test_eobi", hired); // test_eobi requires a number
         await RegisterAsync(r, notRequired, "test_pf", hired); // test_pf does not
+
+        // Review S1.37a finding 1: registered for test_eobi with a number, but paid on a structure without its components (nothing would be contributed), and
+        // registered for every scheme on the full structure (no flag).
+        var basicOnly = await r.Pay.StructureAsync(r.P1.Start.AddDays(-400), (r.Basic, 1, null, null));
+        var noComponent = await r.Pay.HireAsync(hired, r.InTa);
+        await r.Pay.PayAsync(noComponent, basicOnly, hired, (r.Basic, 40_000m));
+        await RegisterAsync(r, noComponent, "test_eobi", hired, number: "TEST-N-" + r.Tag);
+        var complete = await r.Pay.HireAsync(hired, r.InTa);
+        await r.Pay.PayAsync(complete, r.Structure, hired, (r.Basic, 40_000m));
+        foreach (var scheme in new[] { "test_eobi", "test_pessi", "test_pf" })
+        {
+            await RegisterAsync(r, complete, scheme, hired, number: "TEST-C-" + scheme[5..] + "-" + r.Tag);
+        }
+
         var run = await CalculateAsync(r, r.P1);
         var validated = await _h.PostAsync(r.Pay.Manager, $"{PayRunRig.Runs}/{run}/validate", null, Ct);
         Assert.True(validated.Status == HttpStatusCode.OK, validated.Body);
         var flags = async (Guid e) => await _h.ScalarAsync<string[]>("select validation_flags from hrm.pay_run_employees where pay_run_id = $1 and employment_id = $2", Ct, run, e);
         Assert.Contains(PayFlags.MissingStatutoryId, await flags(required));
         Assert.DoesNotContain(PayFlags.MissingStatutoryId, await flags(notRequired));
+        Assert.Contains(PayFlags.ContributionNotRegistered, await flags(notRequired)); // test_eobi and test_pessi components in the pay, no row of either
+        Assert.Contains(PayFlags.ContributionComponentMissing, await flags(noComponent));
+        Assert.DoesNotContain(PayFlags.ContributionNotRegistered, await flags(noComponent));
+        var clean = await flags(complete);
+        Assert.DoesNotContain(PayFlags.ContributionNotRegistered, clean);
+        Assert.DoesNotContain(PayFlags.ContributionComponentMissing, clean);
+        Assert.DoesNotContain(PayFlags.MissingStatutoryId, clean);
+
+        // The "who may be missing" list names the registered employee whose structure carries none of the scheme's components.
+        var missing = await _h.GetAsync(r.Pay.Hr, $"/api/hrm/pay/contributions/missing?companyId={r.Pay.Company}&employmentId={noComponent}&asOf={Iso(r.P1.End)}", Ct);
+        Assert.True(missing.Status == HttpStatusCode.OK, missing.Body);
+        var item = missing.Json.GetProperty("items").EnumerateArray().Single(i => i.GetProperty("scheme").GetString() == "test_eobi");
+        Assert.Equal("structure_missing", item.GetProperty("reasons")[0].GetString());
     }
 
     [Fact]

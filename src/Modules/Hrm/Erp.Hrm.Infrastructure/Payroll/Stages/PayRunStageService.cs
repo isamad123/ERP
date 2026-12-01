@@ -242,40 +242,82 @@ internal sealed class PayRunStageService(
             }
         }
 
-        // A statutory registration in force that applies to the employee but has no number (S1.20d registrations), unless the scheme's definition in force says no number
-        // is required (S1.37a, contribution_scheme parameter registrationNumberRequired; a scheme without a readable definition keeps the flag).
-        var registrations = await db.Set<EmploymentStatutoryRegistration>().AsNoTracking()
-            .Where(s => ids.Contains(s.EmploymentId) && s.IsApplicable && s.RegistrationNoHmac == null && s.ValidFrom <= latest && (s.ValidTo == null || s.ValidTo > earliest))
-            .Select(s => new { s.EmploymentId, s.Scheme, s.ValidFrom, s.ValidTo }).ToListAsync(ct).ConfigureAwait(false);
-        var numberless = new List<(string Code, DateOnly From, DateOnly? To)>();
-        if (registrations.Count > 0)
+        // Contribution schemes of the company in force during the run (S1.37a, contribution_scheme policies; the code is the registration scheme code).
+        var schemeRows = await (from p in db.Set<Policy>().AsNoTracking()
+                                join v in db.Set<PolicyVersion>().AsNoTracking() on p.Id equals v.PolicyId
+                                where p.CompanyId == run.CompanyId && p.PolicyType == ContributionSchemePolicy.PolicyType && v.Status != "draft"
+                                      && v.ValidFrom <= latest && (v.ValidTo == null || v.ValidTo > earliest)
+                                select new { p.Code, v.ValidFrom, v.ValidTo, v.Parameters }).ToListAsync(ct).ConfigureAwait(false);
+        var schemes = new List<(string Code, DateOnly From, DateOnly? To, ContributionScheme? Scheme)>();
+        foreach (var d in schemeRows)
         {
-            var definitions = await (from p in db.Set<Policy>().AsNoTracking()
-                                     join v in db.Set<PolicyVersion>().AsNoTracking() on p.Id equals v.PolicyId
-                                     where p.CompanyId == run.CompanyId && p.PolicyType == ContributionSchemePolicy.PolicyType && v.Status != "draft"
-                                           && v.ValidFrom <= latest && (v.ValidTo == null || v.ValidTo > earliest)
-                                     select new { p.Code, v.ValidFrom, v.ValidTo, v.Parameters }).ToListAsync(ct).ConfigureAwait(false);
-            foreach (var d in definitions)
+            try
             {
-                try
-                {
-                    if (!ContributionSchemePolicy.Read(d.Parameters.RootElement).RegistrationNumberRequired)
-                    {
-                        numberless.Add((d.Code, d.ValidFrom, d.ValidTo));
-                    }
-                }
-                catch (Exception e) when (e is KeyNotFoundException or InvalidOperationException or FormatException)
-                {
-                    // unreadable: the flag stays
-                }
+                schemes.Add((d.Code, d.ValidFrom, d.ValidTo, ContributionSchemePolicy.Read(d.Parameters.RootElement)));
+            }
+            catch (Exception e) when (e is KeyNotFoundException or InvalidOperationException or FormatException)
+            {
+                schemes.Add((d.Code, d.ValidFrom, d.ValidTo, null)); // unreadable: the calculation already makes the employee incomplete
             }
         }
 
-        foreach (var id in registrations.Where(s => s.ValidFrom <= lastDay[s.EmploymentId] && (s.ValidTo is null || s.ValidTo > lastDay[s.EmploymentId]))
-                     .Where(s => !numberless.Any(n => string.Equals(n.Code, s.Scheme, StringComparison.OrdinalIgnoreCase) && n.From <= lastDay[s.EmploymentId] && (n.To is null || n.To > lastDay[s.EmploymentId])))
+        ContributionScheme? SchemeOn(string code, DateOnly day, out bool known)
+        {
+            var match = schemes.Where(x => string.Equals(x.Code, code, StringComparison.OrdinalIgnoreCase) && x.From <= day && (x.To is null || x.To > day)).ToList();
+            known = match.Count > 0;
+            return match.Select(x => x.Scheme).FirstOrDefault();
+        }
+
+        // The registrations in force on each employee's last day in the run (S1.20d).
+        var registrations = (await db.Set<EmploymentStatutoryRegistration>().AsNoTracking()
+                .Where(s => ids.Contains(s.EmploymentId) && s.ValidFrom <= latest && (s.ValidTo == null || s.ValidTo > earliest))
+                .Select(s => new { s.EmploymentId, s.Scheme, s.IsApplicable, s.RegistrationNoHmac, s.ValidFrom, s.ValidTo }).ToListAsync(ct).ConfigureAwait(false))
+            .Where(s => s.ValidFrom <= lastDay[s.EmploymentId] && (s.ValidTo is null || s.ValidTo > lastDay[s.EmploymentId])).ToList();
+
+        // A registration that applies but has no number, unless the scheme's definition in force says no number is required (S1.37a ruling h; a scheme with no
+        // readable definition keeps the flag).
+        foreach (var id in registrations.Where(s => s.IsApplicable && s.RegistrationNoHmac == null)
+                     .Where(s => SchemeOn(s.Scheme, lastDay[s.EmploymentId], out _) is not { RegistrationNumberRequired: false })
                      .Select(s => s.EmploymentId).Distinct())
         {
             flags[id].Add(PayFlags.MissingStatutoryId);
+        }
+
+        // S1.37a review finding 1: the registration and the pay must agree. A scheme that applies to the employee whose paid share's component is not in their
+        // result (the pay structure does not carry it: nothing was contributed), and a contribution component in their result of a scheme they have no
+        // registration row of (a zero line; an exempt row is a decision, not a gap). Both are warnings the approver sees and may accept with a reason.
+        if (schemes.Count > 0)
+        {
+            var codes = await (from l in db.Set<PayResultLine>().AsNoTracking()
+                               join r in db.Set<PayResult>().AsNoTracking() on l.ResultId equals r.Id
+                               join c in db.Set<PayComponent>().AsNoTracking() on l.ComponentId equals c.Id
+                               where r.PayRunId == run.Id
+                               select new { r.EmploymentId, c.Code }).ToListAsync(ct).ConfigureAwait(false);
+            var paidBy = codes.GroupBy(x => x.EmploymentId).ToDictionary(g => g.Key, g => g.Select(x => x.Code).ToHashSet(StringComparer.OrdinalIgnoreCase));
+            foreach (var id in ids.Where(paidBy.ContainsKey))
+            {
+                var day = lastDay[id];
+                var lines = paidBy[id];
+                var mine = registrations.Where(s => s.EmploymentId == id).ToList();
+                foreach (var code in schemes.Select(x => x.Code).Distinct(StringComparer.OrdinalIgnoreCase))
+                {
+                    if (SchemeOn(code, day, out _) is not { } scheme)
+                    {
+                        continue;
+                    }
+
+                    var row = mine.FirstOrDefault(s => string.Equals(s.Scheme, code, StringComparison.OrdinalIgnoreCase));
+                    var shares = scheme.Components().ToList();
+                    if (row is { IsApplicable: true } && shares.Any(c => !lines.Contains(c)))
+                    {
+                        flags[id].Add(PayFlags.ContributionComponentMissing);
+                    }
+                    else if (row is null && shares.Any(lines.Contains))
+                    {
+                        flags[id].Add(PayFlags.ContributionNotRegistered);
+                    }
+                }
+            }
         }
 
         // Net or any component changed against the comparison run by more than the company's threshold (ruling Q2: not set means no check).

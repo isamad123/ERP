@@ -324,5 +324,7 @@
   "errors.hrm.pay.contribution.table_row_missing": "کنٹری بیوشن اسکیم کے نام کردہ ایک جدول میں ملازم کے صوبے کی قطار نہیں، یا ٹھیک ایک قطار نہیں۔",
   "errors.hrm.pay.contribution.table_keyed": "کنٹری بیوشن اسکیم کے نام کردہ ایک جدول کی قطاریں صوبے کے لحاظ سے ہیں، لیکن اسکیم صوبائی نہیں۔",
   "errors.hrm.pay.contribution.table_currency": "کنٹری بیوشن اسکیم کے نام کردہ ایک جدول کی کرنسی پے گروپ سے مختلف ہے۔",
-  "errors.hrm.pay.contribution.rate_above_limit": "اسکیم کی شرح اس کے حد کے جدول کی اجازت سے زیادہ ہے۔"
+  "errors.hrm.pay.contribution.rate_above_limit": "اسکیم کی شرح اس کے حد کے جدول کی اجازت سے زیادہ ہے۔",
+  "errors.hrm.pay.contribution.run_required": "پے رن بتائیں۔",
+  "errors.hrm.pay.contribution.company_required": "کمپنی بتائیں۔"
 }

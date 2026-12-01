@@ -14,6 +14,12 @@ public static class PayFlags
     public const string MissingBank = "missing_bank";
     public const string MissingTaxId = "missing_tax_id";
     public const string MissingStatutoryId = "missing_statutory_id";
+
+    /// <summary>A contribution scheme applies to the employee (registration) but a component its shares go to is not in their pay (S1.37a review finding 1).</summary>
+    public const string ContributionComponentMissing = "contribution_component_missing";
+
+    /// <summary>The employee's pay holds a contribution scheme's component but they have no registration row of the scheme (a zero line; S1.37a review finding 1).</summary>
+    public const string ContributionNotRegistered = "contribution_not_registered";
     public const string VarianceAboveThreshold = "variance_above_threshold";
     public const string Duplicate = "duplicate";
     public const string NoAttendance = "no_attendance";
@@ -32,7 +38,7 @@ public static class PayFlags
     public static IReadOnlyList<string> Blocking { get; } = [NegativeNet, Incomplete, MissingBank, Duplicate];
 
     /// <summary>Warnings, in display order: each may be accepted with a reason.</summary>
-    public static IReadOnlyList<string> Warnings { get; } = [VarianceAboveThreshold, NoAttendance, MissingTaxId, MissingStatutoryId];
+    public static IReadOnlyList<string> Warnings { get; } = [VarianceAboveThreshold, NoAttendance, MissingTaxId, MissingStatutoryId, ContributionComponentMissing, ContributionNotRegistered];
 
     /// <summary>Every validation flag, blocking first.</summary>
     public static IReadOnlyList<string> All { get; } = [.. Blocking, .. Warnings];

@@ -13,7 +13,7 @@ export const RUN_CHIP: Record<string, Status> = {
 const KNOWN_STAGES = new Set(['created', 'inputs_imported', 'calculated', 'validated', 'in_review', 'approved', 'locked', 'paid', 'posted', 'closed', 'cancelled', 'created', 'flags_resolved', 'lock_refused',
   'reopen_requested', 'reopened', 'calculation_cancel_requested', 'calculation_incomplete', 'lane_done', 'sweep']);
 const BLOCKING = new Set(['negative_net', 'missing_bank', 'duplicate', 'incomplete']);
-const KNOWN_FLAGS = new Set(['negative_net', 'missing_bank', 'duplicate', 'incomplete', 'variance_above_threshold', 'no_attendance', 'missing_tax_id', 'missing_statutory_id', 'excluded', 'not_eligible']);
+const KNOWN_FLAGS = new Set(['negative_net', 'missing_bank', 'duplicate', 'incomplete', 'variance_above_threshold', 'no_attendance', 'missing_tax_id', 'missing_statutory_id', 'contribution_component_missing', 'contribution_not_registered', 'excluded', 'not_eligible']);
 const KNOWN_CAUSES = new Set(['joiner', 'leaver', 'not_in_run', 'revision', 'inputs', 'attendance', 'tax']);
 
 export const isBlockingFlag = (flag: string) => BLOCKING.has(flag);

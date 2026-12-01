@@ -262,7 +262,8 @@ public sealed record ContributionOutcome(decimal? Amount, string? Problem, IRead
 /// <item>the scheme whose employee or employer share goes to the component (none defined: incomplete, never zero; two applicable: incomplete);</item>
 /// <item>the employee's registration decides (ruling Q2): exempt or not registered gives nothing, with the reason in the trace;</item>
 /// <item>a provincial scheme needs the region of the work location (none: incomplete);</item>
-/// <item>the base: components (earnings and reimbursements added, deductions taken off, employer contributions never counted, never below zero) or the table's amount
+/// <item>the base: components (earnings and reimbursements added, deductions taken off, employer contributions and informational lines never counted, never below
+/// zero) or the table's amount
 /// (pro-rata: times paid days over the period's calendar days);</item>
 /// <item>the ceiling, when the scheme has one: the base is at most the table's amount (pro-rata likewise);</item>
 /// <item>the share's rate (a keyed table by the region), checked against its limit table when there is one;</item>
@@ -290,8 +291,12 @@ public static class ContributionCalculation
     public const string RateAboveLimit = P + "rate_above_limit";
 
     /// <summary>Every problem key of the contribution calculator (kept in step with the localization files by a unit test).</summary>
+    public const string RunRequired = P + "run_required";
+    public const string CompanyRequired = P + "company_required";
+
+    /// <summary>Every problem key of the contribution calculator and its endpoints (kept in step with the localization files by a unit test).</summary>
     public static IReadOnlyList<string> ProblemKeys { get; } =
-        [NotFrozen, NoScheme, SchemeInvalid, ComponentShared, ComponentKind, NoRegion, TableMissing, TableKind, TableRowMissing, TableKeyed, TableCurrency, RateAboveLimit];
+        [RunRequired, CompanyRequired, NotFrozen, NoScheme, SchemeInvalid, ComponentShared, ComponentKind, NoRegion, TableMissing, TableKind, TableRowMissing, TableKeyed, TableCurrency, RateAboveLimit];
 
     public const string EmployeeShare = "employee";
     public const string EmployerShare = "employer";
@@ -378,7 +383,7 @@ public static class ContributionCalculation
             foreach (var line in lines)
             {
                 var flags = line.Flags.Where(kv => kv.Value).Select(kv => kv.Key).ToHashSet(StringComparer.Ordinal);
-                if (!scheme.Base.Include.Any(flags.Contains) || scheme.Base.Exclude.Any(flags.Contains) || line.Kind == "employer_contribution")
+                if (!scheme.Base.Include.Any(flags.Contains) || scheme.Base.Exclude.Any(flags.Contains) || line.Kind is not ("earning" or "reimbursement" or "deduction"))
                 {
                     continue;
                 }
