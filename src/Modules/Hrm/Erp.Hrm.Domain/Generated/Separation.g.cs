@@ -48,6 +48,30 @@ public sealed partial class Separation : global::Erp.BuildingBlocks.Domain.Entit
     /// <summary>workflow_instance_id: fk wf.workflow_instances</summary>
     public global::System.Guid? WorkflowInstanceId { get; set; }
 
+    /// <summary>reason_note: what the employee or HR wrote about the exit (S1.25b)</summary>
+    public string? ReasonNote { get; set; }
+
+    /// <summary>rehire_note: HR's note about rehire eligibility; HR only (S1.25b)</summary>
+    public string? RehireNote { get; set; }
+
+    /// <summary>shortfall_waived_reason: set when HR waives the notice shortfall, with the reason (S1.25b, ruling Q6)</summary>
+    public string? ShortfallWaivedReason { get; set; }
+
+    /// <summary>accepted_at: (S1.25b)</summary>
+    public global::System.DateTimeOffset? AcceptedAt { get; set; }
+
+    /// <summary>completed_at: (S1.25b)</summary>
+    public global::System.DateTimeOffset? CompletedAt { get; set; }
+
+    /// <summary>event_id: fk hrm.employment_events</summary>
+    public global::System.Guid? EventId { get; set; }
+
+    /// <summary>user_disabled_at: when the user linked to the employment was disabled after completion; empty while open approval tasks are still to be handed over, or when the company keeps the user (S1.25b, FR-HRM-EMP-17)</summary>
+    public global::System.DateTimeOffset? UserDisabledAt { get; set; }
+
+    /// <summary>source_probation_id: the probation record whose not-confirm started this termination (S1.25b); no foreign key: the record's own key would change a frozen migration</summary>
+    public global::System.Guid? SourceProbationId { get; set; }
+
     /// <summary>status</summary>
     public string Status { get; set; } = null!;
 

@@ -28,6 +28,14 @@ internal sealed class SeparationConfiguration : IEntityTypeConfiguration<global:
         builder.Property(e => e.ExitReasonCode).HasColumnName("exit_reason_code").HasColumnType("text");
         builder.Property(e => e.IsRehireEligible).HasColumnName("is_rehire_eligible").HasColumnType("boolean");
         builder.Property(e => e.WorkflowInstanceId).HasColumnName("workflow_instance_id").HasColumnType("uuid");
+        builder.Property(e => e.ReasonNote).HasColumnName("reason_note").HasColumnType("text");
+        builder.Property(e => e.RehireNote).HasColumnName("rehire_note").HasColumnType("text");
+        builder.Property(e => e.ShortfallWaivedReason).HasColumnName("shortfall_waived_reason").HasColumnType("text");
+        builder.Property(e => e.AcceptedAt).HasColumnName("accepted_at").HasColumnType("timestamptz");
+        builder.Property(e => e.CompletedAt).HasColumnName("completed_at").HasColumnType("timestamptz");
+        builder.Property(e => e.EventId).HasColumnName("event_id").HasColumnType("uuid");
+        builder.Property(e => e.UserDisabledAt).HasColumnName("user_disabled_at").HasColumnType("timestamptz");
+        builder.Property(e => e.SourceProbationId).HasColumnName("source_probation_id").HasColumnType("uuid");
         builder.Property(e => e.Status).HasColumnName("status").HasColumnType("text").IsRequired();
         builder.Property(e => e.CreatedAt).HasColumnName("created_at").HasColumnType("timestamptz");
         builder.Property(e => e.CreatedBy).HasColumnName("created_by").HasColumnType("uuid");
@@ -61,6 +69,10 @@ internal sealed class SeparationRepository(
         if (filter.WorkflowInstanceId is { } workflowInstanceIdFilter)
         {
             query = query.Where(e => e.WorkflowInstanceId == workflowInstanceIdFilter);
+        }
+        if (filter.EventId is { } eventIdFilter)
+        {
+            query = query.Where(e => e.EventId == eventIdFilter);
         }
         if (filter.Status is { } statusFilter)
         {

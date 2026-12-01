@@ -24,6 +24,12 @@ internal sealed class ProbationRecordConfiguration : IEntityTypeConfiguration<gl
         builder.Property(e => e.ExtendedTo).HasColumnName("extended_to").HasColumnType("date");
         builder.Property(e => e.ReviewFormResponseId).HasColumnName("review_form_response_id").HasColumnType("uuid");
         builder.Property(e => e.DecisionDate).HasColumnName("decision_date").HasColumnType("date");
+        builder.Property(e => e.ProposedOutcome).HasColumnName("proposed_outcome").HasColumnType("text");
+        builder.Property(e => e.ProposedExtensionTo).HasColumnName("proposed_extension_to").HasColumnType("date");
+        builder.Property(e => e.ProposalComments).HasColumnName("proposal_comments").HasColumnType("text");
+        builder.Property(e => e.ProposedBy).HasColumnName("proposed_by").HasColumnType("uuid");
+        builder.Property(e => e.ProposedAt).HasColumnName("proposed_at").HasColumnType("timestamptz");
+        builder.Property(e => e.WorkflowInstanceId).HasColumnName("workflow_instance_id").HasColumnType("uuid");
         builder.Property(e => e.Status).HasColumnName("status").HasColumnType("text").IsRequired();
         builder.Property(e => e.CreatedAt).HasColumnName("created_at").HasColumnType("timestamptz");
         builder.Property(e => e.CreatedBy).HasColumnName("created_by").HasColumnType("uuid");
@@ -57,6 +63,14 @@ internal sealed class ProbationRecordRepository(
         if (filter.ReviewFormResponseId is { } reviewFormResponseIdFilter)
         {
             query = query.Where(e => e.ReviewFormResponseId == reviewFormResponseIdFilter);
+        }
+        if (filter.ProposedBy is { } proposedByFilter)
+        {
+            query = query.Where(e => e.ProposedBy == proposedByFilter);
+        }
+        if (filter.WorkflowInstanceId is { } workflowInstanceIdFilter)
+        {
+            query = query.Where(e => e.WorkflowInstanceId == workflowInstanceIdFilter);
         }
         if (filter.Status is { } statusFilter)
         {

@@ -42,6 +42,39 @@
       "format": "date",
       "nullable": true
     },
+    "proposedOutcome": {
+      "type": "string",
+      "enum": [
+        "confirm",
+        "extend",
+        "not_confirm"
+      ],
+      "nullable": true
+    },
+    "proposedExtensionTo": {
+      "type": "string",
+      "format": "date",
+      "nullable": true
+    },
+    "proposalComments": {
+      "type": "string",
+      "nullable": true
+    },
+    "proposedBy": {
+      "type": "string",
+      "format": "uuid",
+      "nullable": true
+    },
+    "proposedAt": {
+      "type": "string",
+      "format": "date-time",
+      "nullable": true
+    },
+    "workflowInstanceId": {
+      "type": "string",
+      "format": "uuid",
+      "nullable": true
+    },
     "status": {
       "type": "string",
       "enum": [

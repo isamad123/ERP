@@ -12,6 +12,7 @@ public sealed record SeparationFilter
     public global::System.Guid? CompanyId { get; init; }
     public global::System.Guid? EmploymentId { get; init; }
     public global::System.Guid? WorkflowInstanceId { get; init; }
+    public global::System.Guid? EventId { get; init; }
     public string? Status { get; init; }
 }
 
@@ -50,8 +51,16 @@ public static class SeparationAccess
         new("last_working_day", "LastWorkingDay", null),
         new("notice_shortfall_days", "NoticeShortfallDays", null),
         new("exit_reason_code", "ExitReasonCode", null),
-        new("is_rehire_eligible", "IsRehireEligible", null),
+        new("is_rehire_eligible", "IsRehireEligible", "restricted"),
         new("workflow_instance_id", "WorkflowInstanceId", null),
+        new("reason_note", "ReasonNote", null),
+        new("rehire_note", "RehireNote", "restricted"),
+        new("shortfall_waived_reason", "ShortfallWaivedReason", null),
+        new("accepted_at", "AcceptedAt", null),
+        new("completed_at", "CompletedAt", null),
+        new("event_id", "EventId", null),
+        new("user_disabled_at", "UserDisabledAt", null),
+        new("source_probation_id", "SourceProbationId", null),
         new("status", "Status", null),
         new("created_at", "CreatedAt", null),
         new("created_by", "CreatedBy", null),
