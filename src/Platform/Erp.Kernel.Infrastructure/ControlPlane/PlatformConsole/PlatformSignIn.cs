@@ -141,6 +141,11 @@ public sealed class PlatformSignIn(ControlPlaneOptions options, IClock clock, IP
             return await FailAsync(connection, tx, account.Id, account.Email, "sign_in.mfa", account.Status != "active" ? "disabled" : "locked", request, now, cancellationToken).ConfigureAwait(false);
         }
 
+        if (account.LockedUntil is not null)
+        {
+            await PlatformDb.ResetFailuresAsync(connection, tx, account.Id, cancellationToken).ConfigureAwait(false); // a lock that ended: a fresh count
+        }
+
         if (!await PlatformDb.VerifyCodeAsync(connection, tx, encryptor, account.Id, code, now, cancellationToken).ConfigureAwait(false))
         {
             return await CountAndFailAsync(connection, tx, account.Id, account.Email, "sign_in.mfa", "bad_code", request, now, cancellationToken).ConfigureAwait(false);
@@ -202,14 +207,14 @@ public sealed class PlatformSignIn(ControlPlaneOptions options, IClock clock, IP
         var errors = PasswordRules.Check(newPassword, PlatformSignInPolicy.Password);
         if (errors.Count > 0)
         {
-            return new PlatformAuthResult(PlatformAuthOutcome.Invalid, Errors: errors);
+            return await RefuseActivationAsync(connection, tx, account.Id, "password_rules", request, new PlatformAuthResult(PlatformAuthOutcome.Invalid, Errors: errors), cancellationToken).ConfigureAwait(false);
         }
 
         var device = (await PlatformDb.DevicesAsync(connection, tx, account.Id, "pending", cancellationToken).ConfigureAwait(false)).Find(d => d.Id == deviceId);
         var step = device is null ? null : Totp.Verify(encryptor.Decrypt(device.Secret, PlatformFieldKey.MfaSecretPurpose), code, now, null);
         if (device is null || step is not { } accepted)
         {
-            return new PlatformAuthResult(PlatformAuthOutcome.Invalid, Errors: [PlatformErrors.CodeInvalid]);
+            return await RefuseActivationAsync(connection, tx, account.Id, "bad_code", request, new PlatformAuthResult(PlatformAuthOutcome.Invalid, Errors: [PlatformErrors.CodeInvalid]), cancellationToken).ConfigureAwait(false);
         }
 
         // A reset person's earlier authenticators were revoked by the reset; activation leaves exactly this one active.
@@ -363,6 +368,14 @@ public sealed class PlatformSignIn(ControlPlaneOptions options, IClock clock, IP
         await PlatformAudit.WriteAsync(connection, tx, clock, session.UserId, "platform.session_ended", null, new { session = session.Id, reason }, PlatformAudit.Success, request.IpAddress, request.CorrelationId, cancellationToken).ConfigureAwait(false);
         await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
         return PlatformAuthResult.Failed;
+    }
+
+    /// <summary>An activation step refused (password rules or a wrong first code): nothing changes but the audit row (review finding 7).</summary>
+    private async Task<PlatformAuthResult> RefuseActivationAsync(NpgsqlConnection connection, NpgsqlTransaction tx, Guid userId, string reason, PlatformRequestInfo request, PlatformAuthResult result, CancellationToken cancellationToken)
+    {
+        await PlatformAudit.WriteAsync(connection, tx, clock, userId, "platform.activation", null, new { reason }, PlatformAudit.Failed, request.IpAddress, request.CorrelationId, cancellationToken).ConfigureAwait(false);
+        await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
+        return result;
     }
 
     private async Task<PlatformAuthResult> CountAndFailAsync(NpgsqlConnection connection, NpgsqlTransaction tx, Guid userId, string email, string action, string reason, PlatformRequestInfo request, DateTimeOffset now, CancellationToken cancellationToken)

@@ -114,21 +114,38 @@ internal static class PlatformDb
     private static Account MapAccount(NpgsqlDataReader r) => new(r.GetGuid(0), r.GetString(1), r.GetString(2), r.GetString(3), r.GetString(4), r.GetBoolean(5),
         r.IsDBNull(6) ? null : r.GetString(6), r.IsDBNull(7) ? null : r.GetString(7), r.GetInt32(8), r.IsDBNull(9) ? null : r.GetFieldValue<DateTimeOffset>(9));
 
-    /// <summary>The account with that e-mail (not deleted), its user row locked so counters and sessions change in one order.</summary>
+    /// <summary>
+    /// The account with that e-mail (not deleted), its user row locked so counters and sessions change in one order. The lock is taken
+    /// first and the account read by a second statement (S1.17a review finding 1): in READ COMMITTED a statement that waited for the
+    /// lock would still return the credential row (failures, lock end) as it was before the request it waited for, so parallel guesses
+    /// would all pass the lock check. The second statement sees what the earlier request committed.
+    /// </summary>
     public static async Task<Account?> FindByEmailForUpdateAsync(NpgsqlConnection c, NpgsqlTransaction tx, string email, CancellationToken ct) =>
-        (await ReadAsync(c, tx, AccountSelect + " where u.email = $1 and not u.is_deleted for update of u", MapAccount, ct, email.Trim().ToLowerInvariant()).ConfigureAwait(false)).FirstOrDefault();
+        await ScalarAsync<Guid?>(c, tx, "select id from cp.platform_users where email = $1 and not is_deleted for update", ct, email.Trim().ToLowerInvariant()).ConfigureAwait(false) is { } id
+            ? await ReadAccountAsync(c, tx, id, ct).ConfigureAwait(false)
+            : null;
 
     public static async Task<Account?> GetForUpdateAsync(NpgsqlConnection c, NpgsqlTransaction tx, Guid id, CancellationToken ct) =>
-        (await ReadAsync(c, tx, AccountSelect + " where u.id = $1 and not u.is_deleted for update of u", MapAccount, ct, id).ConfigureAwait(false)).FirstOrDefault();
+        await ScalarAsync<Guid?>(c, tx, "select id from cp.platform_users where id = $1 and not is_deleted for update", ct, id).ConfigureAwait(false) is { } locked
+            ? await ReadAccountAsync(c, tx, locked, ct).ConfigureAwait(false)
+            : null;
 
-    /// <summary>Adds one failure; at the threshold the credential locks until the lock time (ruling Q4: 5 failures, 15 minutes).</summary>
+    /// <summary>Reads the account after its row lock is held (a new statement, so it sees every change committed before the lock).</summary>
+    private static async Task<Account?> ReadAccountAsync(NpgsqlConnection c, NpgsqlTransaction tx, Guid id, CancellationToken ct) =>
+        (await ReadAsync(c, tx, AccountSelect + " where u.id = $1", MapAccount, ct, id).ConfigureAwait(false)).FirstOrDefault();
+
+    /// <summary>
+    /// Adds one failure; at the threshold the credential locks until the lock time (ruling Q4: 5 failures, 15 minutes). True when this
+    /// failure set a lock (the caller audits every new lock). Callers hold the user row and refuse a locked account before counting, and
+    /// reset the count once a lock has ended, so a failure never lands on a locked credential.
+    /// </summary>
     public static async Task<bool> CountFailureAsync(NpgsqlConnection c, NpgsqlTransaction tx, Guid userId, DateTimeOffset now, CancellationToken ct)
     {
         var failed = await ScalarAsync<int>(c, tx, "update cp.platform_credentials set failed_attempts = failed_attempts + 1 where platform_user_id = $1 returning failed_attempts", ct, userId).ConfigureAwait(false);
         if (Domain.Identity.Lockout.AfterFailure(failed, now, Domain.ControlPlane.PlatformSignInPolicy.Password) is { } until)
         {
             await ExecuteAsync(c, tx, "update cp.platform_credentials set locked_until = $2 where platform_user_id = $1", ct, userId, until).ConfigureAwait(false);
-            return failed == Domain.ControlPlane.PlatformSignInPolicy.Password.LockoutThreshold;
+            return true;
         }
 
         return false;

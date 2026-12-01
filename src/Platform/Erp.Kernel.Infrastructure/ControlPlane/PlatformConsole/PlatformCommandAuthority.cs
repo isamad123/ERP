@@ -51,6 +51,11 @@ public sealed class PlatformCommandAuthority(ControlPlaneOptions options, ISecre
             return await RefuseAsync(account.Id, PlatformAudit.Failed, "locked", NotAccepted).ConfigureAwait(false);
         }
 
+        if (account.LockedUntil is not null)
+        {
+            await PlatformDb.ResetFailuresAsync(connection, tx, account.Id, cancellationToken).ConfigureAwait(false); // the lock has ended: a fresh count (review finding 5)
+        }
+
         if (!await PlatformDb.VerifyCodeAsync(connection, tx, encryptor, account.Id, code.Trim(), now, cancellationToken).ConfigureAwait(false))
         {
             if (await PlatformDb.CountFailureAsync(connection, tx, account.Id, now, cancellationToken).ConfigureAwait(false))
@@ -74,13 +79,20 @@ public sealed class PlatformCommandAuthority(ControlPlaneOptions options, ISecre
     }
 
     /// <summary>
-    /// Host-only (slice S1.17 Build item 2): an activation link for a platform admin, issued only while no platform admin can
-    /// sign in (the first one after <c>migrate</c>, or every admin locked out of their authenticator). Their password and
-    /// authenticators are removed first; the link works once, for 72 hours.
+    /// Host-only (slice S1.17 Build item 2): an activation link for a platform admin. Without <paramref name="recoverReason"/> it is issued
+    /// only while no platform admin can sign in (the first one after <c>migrate</c>). With a reason it is the recovery of an admin who has
+    /// lost their authenticator or password (S1.17a review finding 3), allowed even while other admins can sign in: host access with the
+    /// secret-store key is already the root of trust (R-100). Either way the admin's password, authenticators and sessions are removed
+    /// first; the link works once, for 72 hours; the audit row says which form was used and why.
     /// </summary>
-    public async Task<PlatformActivation> IssueAdminLinkAsync(string email, CancellationToken cancellationToken)
+    public async Task<PlatformActivation> IssueAdminLinkAsync(string email, string? recoverReason, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(email);
+        if (recoverReason is not null && (string.IsNullOrWhiteSpace(recoverReason) || recoverReason.Length > 500))
+        {
+            throw new ArgumentException("--reason is required with --recover (it is kept in the platform audit).");
+        }
+
         await using var connection = await PlatformDb.OpenAsync(options, cancellationToken).ConfigureAwait(false);
         await using var tx = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         await PlatformDb.ExecuteAsync(connection, tx, "select 1 from cp.platform_users where role = 'platform_admin' and not is_deleted order by id for update", cancellationToken).ConfigureAwait(false);
@@ -90,18 +102,22 @@ public sealed class PlatformCommandAuthority(ControlPlaneOptions options, ISecre
             throw new InvalidOperationException($"{email} is not an active platform admin.");
         }
 
-        if (await PlatformDb.ScalarAsync<bool>(connection, tx, "select exists (select 1 from cp.platform_users where role = 'platform_admin' and status = 'active' and mfa_enrolled and not is_deleted)", cancellationToken).ConfigureAwait(false))
+        if (recoverReason is null
+            && await PlatformDb.ScalarAsync<bool>(connection, tx, "select exists (select 1 from cp.platform_users where role = 'platform_admin' and status = 'active' and mfa_enrolled and not is_deleted)", cancellationToken).ConfigureAwait(false))
         {
-            throw new InvalidOperationException("A platform admin can already sign in; they issue links from the console (Platform users, \"Reset sign-in\").");
+            throw new InvalidOperationException("A platform admin can already sign in; they issue links from the console (Platform users, \"Reset sign-in\"). To recover an admin who lost their authenticator, add --recover --reason <text>.");
         }
 
         var now = clock.UtcNow;
         await PlatformDb.ExecuteAsync(connection, tx, "delete from cp.platform_credentials where platform_user_id = $1", cancellationToken, account.Id).ConfigureAwait(false);
         await PlatformDb.ExecuteAsync(connection, tx, "update cp.platform_mfa_devices set status = 'revoked', updated_at = $2, updated_by = $1, row_version = row_version + 1 where platform_user_id = $1 and status <> 'revoked'",
             cancellationToken, account.Id, now).ConfigureAwait(false);
+        await PlatformDb.ExecuteAsync(connection, tx, "update cp.platform_users set mfa_enrolled = false, updated_at = $2, updated_by = $1, row_version = row_version + 1 where id = $1",
+            cancellationToken, account.Id, now).ConfigureAwait(false);
         await PlatformDb.RevokeAllSessionsAsync(connection, tx, account.Id, "sign_in_reset", now, cancellationToken).ConfigureAwait(false);
         var activation = await PlatformUsers.IssueActivationAsync(connection, tx, account.Id, account.Id, now, cancellationToken).ConfigureAwait(false);
-        await PlatformAudit.WriteAsync(connection, tx, clock, account.Id, "platform.admin_link", null, new { user = account.Id, source = "migrator" }, PlatformAudit.Success, null, null, cancellationToken).ConfigureAwait(false);
+        await PlatformAudit.WriteAsync(connection, tx, clock, account.Id, "platform.admin_link", null,
+            new { user = account.Id, source = "migrator", recover = recoverReason is not null, reason = recoverReason?.Trim() }, PlatformAudit.Success, null, null, cancellationToken).ConfigureAwait(false);
         await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
         return activation;
     }

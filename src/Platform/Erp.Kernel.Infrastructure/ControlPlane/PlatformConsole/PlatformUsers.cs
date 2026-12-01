@@ -221,6 +221,8 @@ public sealed class PlatformUsers(ControlPlaneOptions options, IClock clock) : I
         var target = await PlatformDb.GetForUpdateAsync(connection, tx, userId, cancellationToken).ConfigureAwait(false);
         if (target is null)
         {
+            await tx.RollbackAsync(cancellationToken).ConfigureAwait(false);
+            await PlatformAudit.WriteAsync(connection, null, clock, caller.UserId, action, null, new { user = userId, error = PlatformErrors.NotFound }, PlatformAudit.Refused, request.IpAddress, request.CorrelationId, cancellationToken).ConfigureAwait(false);
             return PlatformAdminResult.Missing;
         }
 

@@ -88,6 +88,57 @@ public sealed class PlatformProbe(IsolationFixture fx, WebApplication app)
         return failures;
     }
 
+    private static readonly SemaphoreSlim ConsoleTokenGate = new(1, 1);
+    private static (string Suffix, string Token, DateTimeOffset At)? consoleToken;
+
+    /// <summary>
+    /// S1.17a review finding 8: a platform admin's console token sent to a customer endpoint on customer A's own host must be refused
+    /// (401) or meet a path that does not exist for A (404), never answered. Anonymous endpoints ignore tokens and are left out. The
+    /// token is made once and renewed before its 5 minutes run out, so a refusal is never just an expired token.
+    /// </summary>
+    public async Task<IReadOnlyList<string>> CustomerEndpointRefusesConsoleTokenAsync(ApiEndpoint endpoint, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(endpoint);
+        if (endpoint.Anonymous)
+        {
+            return [];
+        }
+
+        var token = await ConsoleTokenAsync(ct);
+        var path = endpoint.Pattern;
+        while (path.IndexOf('{', StringComparison.Ordinal) is var open and >= 0)
+        {
+            path = path[..open] + Guid.Empty + path[(path.IndexOf('}', open) + 1)..];
+        }
+
+        var reply = await SendAsync(fx.HostA, token, new HttpMethod(endpoint.Method == "*" ? "GET" : endpoint.Method), path, endpoint.Method is "GET" or "*" ? null : new { }, ct);
+        return reply.Status is HttpStatusCode.Unauthorized || (reply.Status == HttpStatusCode.NotFound && reply.Body.Length == 0)
+            ? []
+            : [$"{endpoint} [A host + platform console token]: expected 401, got {(int)reply.Status}. {Short(reply.Body)}"];
+    }
+
+    private async Task<string> ConsoleTokenAsync(CancellationToken ct)
+    {
+        await ConsoleTokenGate.WaitAsync(ct);
+        try
+        {
+            if (consoleToken is { } cached && cached.Suffix == fx.Tenancy.Suffix && DateTimeOffset.UtcNow - cached.At < TimeSpan.FromMinutes(3))
+            {
+                return cached.Token;
+            }
+
+            var (_, _, token) = await AdminAsync(ct);
+            var me = await SendAsync(TenancyFixture.ConsoleHost, token, HttpMethod.Get, "/api/platform/me", null, ct);
+            Assert.True(me.Status == HttpStatusCode.OK, "the console token of the isolation suite must be valid on the console: " + me.Body); // positive control
+            consoleToken = (fx.Tenancy.Suffix, token, DateTimeOffset.UtcNow);
+            return token;
+        }
+        finally
+        {
+            ConsoleTokenGate.Release();
+        }
+    }
+
     /// <summary>A body every platform endpoint accepts in shape (unknown fields are ignored).</summary>
     private static object? Body(ApiEndpoint endpoint) =>
         endpoint.Method == "GET" ? null : new { reason = "isolation probe", role = "support", status = "active", email = "x@probe.test", displayName = "Probe" };

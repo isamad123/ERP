@@ -16,7 +16,7 @@ endpoints never answer on a console host name. The console shows no customer bus
 Console tokens are signed with the console's own ES256 key (secret store folder `platform/console-token-signing/`), never with the
 customer key; a customer token is refused by every console endpoint and a console token by every customer endpoint. Authenticator
 secrets of vendor staff are encrypted with the platform field key (`platform/field-key-v1`). `M migrate` creates both keys; the API
-refuses to start with console host names but no key. Serve the console over HTTPS only: its refresh token is a `Secure`, `HttpOnly`,
+refuses to start with console host names but no key. Serve the console over HTTPS on port 443 only (activation links carry the host name without a port): its refresh token is a `Secure`, `HttpOnly`,
 `SameSite=Strict` cookie (`__Secure-erp_prt`, path `/api/platform/auth`). Optionally, run a separate API host on a private network for
 the console names only.
 
@@ -39,8 +39,11 @@ table stays read-only or closed to it.
 3. The command works only while **no** platform admin can sign in. Later admins and every other person are added in the console
    (Platform users, "Add platform user"), which shows the link once.
 
-Recovery: if every platform admin has lost their authenticator, the same command issues a new link for an admin (their password and
-authenticators are removed first). Otherwise a platform admin uses "Reset sign-in" in the console. Nobody can change, disable or reset
+Recovery of an admin who lost their authenticator or password: another platform admin uses "Reset sign-in" in the console. When nobody
+else can (a single admin, or all of them locked out), on the migrator host:
+`M platform admin-link --email <their e-mail> --host <console host> --recover yes --reason "phone replaced"`. It works even while other
+admins can sign in; their password, authenticators and sessions are removed, a new link is printed, and the audit row records the
+recovery and the reason. Host access with `ERP_SECRETS_KEY` is the root of trust of the platform (R-100, R-101). Nobody can change, disable or reset
 their own account, and the last platform admin who can sign in cannot be demoted or disabled.
 
 ## Roles (one per person, ruling Q3)
@@ -58,7 +61,8 @@ allows the command (see `M help`, marked `[as]`): `tenant provision`, `tenant su
 `tenant admin-activation-link`, `tenant admin-role-repair|admin-grant|admin-revoke`, `entitlement apply`, `mail sender|server|clear`,
 `pack publish`, `audit verify`. Without them, or with a wrong or reused code, or a role that may not, the command stops with exit code 2.
 Every attempt is in `cp.platform_audit` as `platform.cli` (success, refused or failed). A code works once: wait for the next one between
-two commands. The set-up commands stay host-only, as before (`migrate`, `cluster add`, `signing-key add`, `auth-key rotate`,
+two commands. The check protects against mistakes and against people without host access; whoever holds the migrator host and its secret
+key can compute any person's code, so keep that access to the few people trusted with every customer (R-101). The set-up commands stay host-only, as before (`migrate`, `cluster add`, `signing-key add`, `auth-key rotate`,
 `platform admin-link`, and the maintenance and read commands); they are recorded against `ERP_PLATFORM_ACTOR`.
 
 ## Platform audit

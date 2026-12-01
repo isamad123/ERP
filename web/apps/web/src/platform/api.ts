@@ -69,16 +69,31 @@ export async function auth<T>(path: string, body: unknown): Promise<T> {
   return await response.json() as T;
 }
 
-/** A new access token from the refresh cookie; null when the session is over. */
-export async function refresh(): Promise<Tokens | null> {
-  try {
-    const tokens = await auth<Tokens>('refresh', {});
-    setAccess(tokens);
-    return tokens;
-  } catch {
-    setAccess(null);
-    return null;
-  }
+let inFlight: Promise<Tokens | null> | null = null;
+
+/** The browser's cross-tab lock when it has one; otherwise the work runs at once (the in-tab single flight still holds). */
+function oneTabAtATime<T>(work: () => Promise<T>): Promise<T> {
+  const locks = (globalThis.navigator as (Navigator & { locks?: LockManager }) | undefined)?.locks;
+  return locks ? locks.request('erp-platform-refresh', work) : work();
+}
+
+/**
+ * A new access token from the refresh cookie; null when the session is over (S1.17a review finding 2). One refresh at a time: calls
+ * that meet a refresh in progress share it, and tabs take turns through a cross-tab lock, so two refreshes never present the same
+ * cookie at once (the server would end the session as a reused token). A tab that waited sends the cookie the other tab's refresh left.
+ */
+export function refresh(): Promise<Tokens | null> {
+  inFlight ??= oneTabAtATime(async () => {
+    try {
+      const tokens = await auth<Tokens>('refresh', {});
+      setAccess(tokens);
+      return tokens;
+    } catch {
+      setAccess(null);
+      return null;
+    }
+  }).finally(() => { inFlight = null; });
+  return inFlight;
 }
 
 /** A signed-in call: one refresh on 401, then the session is reported as ended. */

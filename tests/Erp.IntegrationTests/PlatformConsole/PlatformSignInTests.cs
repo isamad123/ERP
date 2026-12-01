@@ -238,6 +238,27 @@ public sealed class PlatformSignInTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(1, await TenancyFixture.CountAsync(cp, "select count(*) from cp.platform_audit where platform_user_id is null and details->>'email' = $1 and outcome = 'failed'", ct, typed));
     }
 
+    [Fact]
+    public async Task FR_ADM_PLT_10_review1_parallel_guesses_cannot_pass_the_lock()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var person = await h.PersonAsync(PlatformRoles.Licensing, ct);
+
+        // 20 wrong passwords sent together: at most five are checked, the rest meet the lock.
+        await Task.WhenAll(Enumerable.Range(0, 20).Select(_ => h.PostConsoleAsync("/api/platform/auth/sign-in", new { email = person.Email, password = "Wrong-password-9" }, ct: ct)));
+        await using var cp = await h.OpenControlPlaneAsync(ct);
+        Assert.Equal(5, await TenancyFixture.CountAsync(cp, "select count(*) from cp.platform_audit where platform_user_id = $1 and details->>'reason' = 'bad_password'", ct, person.Id));
+        Assert.Equal(15, await TenancyFixture.CountAsync(cp, "select count(*) from cp.platform_audit where platform_user_id = $1 and details->>'reason' = 'locked'", ct, person.Id));
+
+        // 20 wrong codes sent together on one challenge: the same.
+        h.Clock.Advance(TimeSpan.FromMinutes(16));
+        var first = await h.PostConsoleAsync("/api/platform/auth/sign-in", new { email = person.Email, password = person.Password }, ct: ct);
+        Assert.Equal("mfa_required", first.Text("outcome"));
+        await Task.WhenAll(Enumerable.Range(0, 20).Select(_ => h.PostConsoleAsync("/api/platform/auth/mfa", new { challengeToken = first.Text("challengeToken"), code = "000000" }, ct: ct)));
+        Assert.Equal(5, await TenancyFixture.CountAsync(cp, "select count(*) from cp.platform_audit where platform_user_id = $1 and details->>'reason' = 'bad_code'", ct, person.Id));
+        Assert.Equal(2, await TenancyFixture.CountAsync(cp, "select count(*) from cp.platform_audit where platform_user_id = $1 and action = 'platform.locked'", ct, person.Id));
+    }
+
     /// <summary>A new access token from the refresh token (access tokens last 5 minutes; the test clock moves faster).</summary>
     private async Task<string> FreshAsync(PlatformPerson person, CancellationToken ct)
     {

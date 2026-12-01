@@ -1,3 +1,4 @@
+using System.Net;
 using Erp.Host.Migrator;
 using Erp.IntegrationTests.Tenancy;
 using Erp.Kernel.Domain.ControlPlane;
@@ -80,11 +81,13 @@ public sealed class PlatformCommandLineTests(TenancyFixture fx) : IAsyncLifetime
     [Fact]
     public async Task FR_ADM_PLT_10_the_admin_link_is_issued_only_while_no_platform_admin_can_sign_in()
     {
+        // The first set-up: a control plane where no platform admin has activated. The shared test control plane has many, so they are
+        // hidden for the length of this test; the recovery of an admin who lost their authenticator needs no such step (next test).
         var ct = TestContext.Current.CancellationToken;
         var admin = await h.PersonAsync(PlatformRoles.PlatformAdmin, ct);
         var authority = new PlatformCommandAuthority(fx.Options, fx.Secrets, h.Clock);
         var (id, email, _) = await h.InviteAsync(PlatformRoles.PlatformAdmin, ct);
-        await Assert.ThrowsAsync<InvalidOperationException>(() => authority.IssueAdminLinkAsync(email, ct)); // an admin can sign in
+        await Assert.ThrowsAsync<InvalidOperationException>(() => authority.IssueAdminLinkAsync(email, null, ct)); // an admin can sign in
 
         await using var cp = await h.OpenControlPlaneAsync(ct);
         var hidden = new List<Guid>();
@@ -101,9 +104,9 @@ public sealed class PlatformCommandLineTests(TenancyFixture fx) : IAsyncLifetime
         try
         {
             await TenancyFixture.ExecAsync(cp, "update cp.platform_users set mfa_enrolled = false where id = any($1)", ct, hidden.ToArray());
-            var link = await authority.IssueAdminLinkAsync(email, ct);
+            var link = await authority.IssueAdminLinkAsync(email, null, ct);
             Assert.Equal(id, link.UserId);
-            await Assert.ThrowsAsync<InvalidOperationException>(() => authority.IssueAdminLinkAsync("nobody@vendor.test", ct));
+            await Assert.ThrowsAsync<InvalidOperationException>(() => authority.IssueAdminLinkAsync("nobody@vendor.test", null, ct));
             var person = await h.ActivateAsync(id, email, link.Token, ct);
             Assert.Equal(System.Net.HttpStatusCode.OK, (await h.GetConsoleAsync("/api/platform/users", person.AccessToken, ct)).Status);
         }
@@ -116,6 +119,44 @@ public sealed class PlatformCommandLineTests(TenancyFixture fx) : IAsyncLifetime
     }
 
     private static readonly string[] Variables = ["ERP_CONTROL_PLANE", "ERP_SECRETS_FILE", "ERP_SECRETS_KEY", "ERP_MIGRATIONS_ROOT"];
+
+    [Fact]
+    public async Task FR_ADM_PLT_10_review3_an_admin_who_lost_their_authenticator_is_recovered_from_the_migrator_host()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var lost = await h.PersonAsync(PlatformRoles.PlatformAdmin, ct); // their phone is gone: nothing changes in the database
+        var authority = new PlatformCommandAuthority(fx.Options, fx.Secrets, h.Clock);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => authority.IssueAdminLinkAsync(lost.Email, null, ct)); // other admins can sign in
+        await Assert.ThrowsAsync<ArgumentException>(() => authority.IssueAdminLinkAsync(lost.Email, " ", ct)); // a reason is required
+
+        var link = await authority.IssueAdminLinkAsync(lost.Email, "phone replaced, authenticator lost", ct);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await h.GetConsoleAsync("/api/platform/me", lost.AccessToken, ct)).Status); // sessions ended
+        var again = await h.ActivateAsync(lost.Id, lost.Email, link.Token, ct);
+        Assert.Equal(HttpStatusCode.OK, (await h.GetConsoleAsync("/api/platform/users", again.AccessToken, ct)).Status);
+
+        // The lost authenticator no longer signs in; the audit says it was a recovery and why.
+        var first = await h.PostConsoleAsync("/api/platform/auth/sign-in", new { email = lost.Email, password = again.Password }, ct: ct);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await h.PostConsoleAsync("/api/platform/auth/mfa", new { challengeToken = first.Text("challengeToken"), code = h.Code(lost.Secret) }, ct: ct)).Status);
+        await using var cp = await h.OpenControlPlaneAsync(ct);
+        Assert.Equal(1, await TenancyFixture.CountAsync(cp, "select count(*) from cp.platform_audit where platform_user_id = $1 and action = 'platform.admin_link' and details->>'recover' = 'true' and details->>'reason' like 'phone replaced%'", ct, lost.Id));
+    }
+
+    [Fact]
+    public async Task FR_ADM_PLT_10_review5_after_a_lock_ends_the_command_line_starts_a_fresh_count()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var person = await h.PersonAsync(PlatformRoles.Provisioning, ct);
+        var authority = new PlatformCommandAuthority(fx.Options, fx.Secrets, h.Clock);
+        for (var i = 0; i < 5; i++)
+        {
+            await Assert.ThrowsAsync<InvalidOperationException>(() => authority.AuthorizeAsync(person.Email, "123456", PlatformPermissions.TenantsLifecycle, "tenant suspend", ct));
+        }
+
+        h.Clock.Advance(TimeSpan.FromMinutes(16));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => authority.AuthorizeAsync(person.Email, "123456", PlatformPermissions.TenantsLifecycle, "tenant suspend", ct));
+        var actor = await authority.AuthorizeAsync(person.Email, h.Code(person.Secret), PlatformPermissions.TenantsLifecycle, "tenant suspend", ct); // one mistake does not lock again
+        Assert.Equal(person.Id, actor.Id);
+    }
 
     private static string Now(byte[] secret) => Totp.Code(secret, Totp.StepAt(DateTimeOffset.UtcNow));
 

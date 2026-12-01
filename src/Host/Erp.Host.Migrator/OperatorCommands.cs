@@ -59,9 +59,10 @@ public static class OperatorCommands
                                                          (the worker does this every minute; never approves anything)
         Commands marked [as] change customers or entitlements (slice S1.17a, R-037): add --as <platform e-mail> --code <current
         authenticator code>; the platform user's role must allow the command, and every attempt is in the platform audit.
-          platform admin-link --email <e> --host <console host>
+          platform admin-link --email <e> --host <console host> [--recover yes --reason <text>]
                                                          host-only: activation link of a platform admin while no platform admin
-                                                         can sign in (first set-up, or every admin lost their authenticator)
+                                                         can sign in (first set-up); with --recover, of an admin who lost their
+                                                         authenticator or password, even while others can sign in (audited)
           tenant provision --code <c> --name <n> --host <h[,h2]> --region <r> --country <CC> --currency <CUR>
                            --size-profile <micro|sme|mid|enterprise> --cluster <n> --legal-name <n>
                            --admin-email <e> --admin-name <n> --entitlement <file.json> [--packs <id[@version],...>]   [as]
@@ -594,7 +595,13 @@ public static class OperatorCommands
     private static async Task<int> PlatformAdminLinkAsync(Context c, CancellationToken cancellationToken)
     {
         var host = Erp.Kernel.Application.ControlPlane.Tenancy.HostNames.Normalize(c.Option("host")) ?? throw new ArgumentException("--host is the console's host name (one of Platform:HostNames).");
-        var link = await new PlatformCommandAuthority(Context.ControlPlane, c.Secrets, c.Clock).IssueAdminLinkAsync(c.Option("email"), cancellationToken).ConfigureAwait(false);
+        var recover = c.OptionalOption("recover") switch
+        {
+            null => null,
+            "yes" => c.OptionalOption("reason") ?? throw new ArgumentException("--reason is required with --recover yes."),
+            _ => throw new ArgumentException("--recover takes the value yes."),
+        };
+        var link = await new PlatformCommandAuthority(Context.ControlPlane, c.Secrets, c.Clock).IssueAdminLinkAsync(c.Option("email"), recover, cancellationToken).ConfigureAwait(false);
         await c.Output.WriteLineAsync($"platform admin {c.Option("email")}: activation link (valid until {link.ExpiresAt:yyyy-MM-dd HH:mm} UTC, works once):\nhttps://{host}/activate?token={Uri.EscapeDataString(link.Token)}").ConfigureAwait(false);
         return 0;
     }
