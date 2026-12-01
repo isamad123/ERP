@@ -415,7 +415,7 @@ public sealed class ImportCommitJob : IJobHandler
         await job.LogAsync("info", string.Create(CultureInfo.InvariantCulture, $"{state.Created} records created, {state.Updated} updated, {state.Errors} rows not saved"), ct).ConfigureAwait(false);
     }
 
-    private static async Task ApplyChunkAsync(IJobExecution job, ImportRunData data, IReadOnlyList<string> headers, List<(int RowNo, string?[] Cells)> chunk, ImportCommitState state, IReadOnlySet<int> reviewRows, DbConnection conn, DbTransaction tx, CancellationToken ct)
+    private static async Task ApplyChunkAsync(IJobExecution job, ImportRunData data, IReadOnlyList<string> headers, List<(int RowNo, string?[] Cells)> chunk, ImportCommitState state, HashSet<int> reviewRows, DbConnection conn, DbTransaction tx, CancellationToken ct)
     {
         await using var run = ImportRunScope.Create(job.Services);
         var db = run.Db;

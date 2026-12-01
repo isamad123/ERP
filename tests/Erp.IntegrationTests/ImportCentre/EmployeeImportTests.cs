@@ -138,13 +138,13 @@ public sealed class EmployeeImportTests(TenancyFixture fx) : IAsyncLifetime
 
         // An employee is never deleted by a rollback (FR-XM-05): the batch cannot be rolled back.
         Assert.False(committed.GetProperty("canRollback").GetBoolean());
-        var rolled = await _rig.PostJsonAsync($"/api/itg/imports/batches/{id}/rollback", new { reason = "undo" }, Ct);
+        var rolled = await _rig.PostJsonAsync($"/api/itg/imports/batches/{id}/rollback", new { reason = "undo" }, Ct, _hr);
         Assert.Equal(HttpStatusCode.Conflict, rolled.Status);
         Assert.Contains("errors.import.rollback_not_allowed", rolled.Text, StringComparison.Ordinal);
         Assert.Equal(300, await _rig.ScalarAsync<long>("select count(*) from hrm.employments", Ct));
 
         // Every imported change is audited as an import.
-        Assert.True(await _rig.ScalarAsync<long>("select count(*) from aud.change_log where source = 'import' and table_name = 'hrm.employments'", Ct) >= 291);
+        Assert.True(await _rig.ScalarAsync<long>("select count(*) from aud.change_log where source = 'import' and entity_type = 'hrm.employments'", Ct) >= 291);
     }
 
     [Fact]
