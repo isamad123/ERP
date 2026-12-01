@@ -123,7 +123,9 @@ public sealed class ProvisioningAndMigrationTests(TenancyFixture fx)
         var again = await admin.BootstrapAsync(fx.Migrations, "Platform.Admin@Example.test", "Someone Else", ct);
         Assert.Equal(fx.Admin.Id, again.Id);
         await using var cp = await fx.OpenControlPlaneAsync(ct);
-        Assert.Equal(1, await TenancyFixture.CountAsync(cp, "select count(*) from cp.platform_users", ct));
+        // One row for the seeded admin's e-mail (other tests of the collection add platform users of their own since S1.17a).
+        Assert.Equal(1, await TenancyFixture.CountAsync(cp, "select count(*) from cp.platform_users where email = 'platform.admin@example.test'", ct));
+        Assert.Equal(0, await TenancyFixture.CountAsync(cp, "select count(*) from cp.platform_users where display_name = 'Someone Else'", ct));
         Assert.Equal(2, await TenancyFixture.CountAsync(cp, "select count(*) from cp.module_catalog", ct));
     }
 
