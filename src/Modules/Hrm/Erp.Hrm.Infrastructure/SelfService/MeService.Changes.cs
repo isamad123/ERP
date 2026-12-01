@@ -81,25 +81,40 @@ internal sealed partial class MeService
             return failure!;
         }
 
-        if (input.Kind is null || !ChangeKinds.All.Contains(input.Kind))
+        return await CreateChangeAsync(employment, input.Kind, input.EntityId, input.Proposed, onBehalf: false, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Makes one change request for an employment already resolved by the caller: the person's own (direct kinds apply at once) or, for a manager, a team member's
+    /// (<paramref name="onBehalf"/>: it always waits for approval, the acting user is recorded in <c>created_by</c> and in the audit, and the manager is a subject of the
+    /// approval so they never decide it, FR-XM-32, GHR-09).
+    /// </summary>
+    private async Task<PeopleResult> CreateChangeAsync(Employment employment, string? kind, Guid? entityId, JsonElement? proposedValues, bool onBehalf, CancellationToken cancellationToken)
+    {
+        if (kind is null || !ChangeKinds.All.Contains(kind))
         {
-            return PeopleResult.Fields(new Dictionary<string, string[]> { ["kind"] = [input.Kind is null ? ChangeApplier.Required : SelfServiceErrors.KindUnknown] });
+            return PeopleResult.Fields(new Dictionary<string, string[]> { ["kind"] = [kind is null ? ChangeApplier.Required : SelfServiceErrors.KindUnknown] });
         }
 
-        var mode = (await ModesAsync(employment.CompanyId, cancellationToken).ConfigureAwait(false))[input.Kind];
+        var mode = (await ModesAsync(employment.CompanyId, cancellationToken).ConfigureAwait(false))[kind];
+        if (onBehalf && mode == ChangeModes.Direct)
+        {
+            mode = ChangeModes.Approval; // somebody else's data never changes without a second person's decision
+        }
+
         if (mode == ChangeModes.NotAllowed)
         {
             return PeopleResult.Forbidden(SelfServiceErrors.KindNotAllowed);
         }
 
-        if (input.Proposed is not { ValueKind: JsonValueKind.Object } proposed)
+        if (proposedValues is not { ValueKind: JsonValueKind.Object } proposed)
         {
             return PeopleResult.Fields(new Dictionary<string, string[]> { ["proposed"] = [ChangeApplier.ObjectRequired] });
         }
 
         var today = await TodayAsync(employment.CompanyId, cancellationToken).ConfigureAwait(false);
         var changes = new ChangeApplier(db);
-        var (errors, before) = await changes.CheckAsync(employment.PersonId, input.Kind, input.EntityId, proposed, today, cancellationToken).ConfigureAwait(false);
+        var (errors, before) = await changes.CheckAsync(employment.PersonId, kind, entityId, proposed, today, cancellationToken).ConfigureAwait(false);
         if (errors.Count > 0)
         {
             return PeopleResult.Fields(errors);
@@ -111,8 +126,8 @@ internal sealed partial class MeService
             Id = Guid.CreateVersion7(now),
             CompanyId = employment.CompanyId,
             EmploymentId = employment.Id,
-            EntityType = input.Kind,
-            EntityId = input.EntityId,
+            EntityType = kind,
+            EntityId = entityId,
             Proposed = JsonDocument.Parse(proposed.GetRawText()),
             CurrentSnapshot = Snapshot(before, null),
             FileIds = [],
@@ -135,7 +150,7 @@ internal sealed partial class MeService
                 await using var tx = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
                 if (mode == ChangeModes.Direct)
                 {
-                    refusal = await changes.ApplyAsync(employment.PersonId, input.Kind, input.EntityId, proposed, today, now, actor.UserId, cancellationToken).ConfigureAwait(false);
+                    refusal = await changes.ApplyAsync(employment.PersonId, kind, entityId, proposed, today, now, actor.UserId, cancellationToken).ConfigureAwait(false);
                     if (refusal is not null)
                     {
                         return;
@@ -146,7 +161,7 @@ internal sealed partial class MeService
                 await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
                 if (mode == ChangeModes.Approval)
                 {
-                    var started = await workflow.StartAsync(new WorkflowStartRequest(SelfServiceNames.ChangeDocumentType, row.Id, employment.CompanyId, employment.UserRef is { } subject ? [subject] : [], WorkflowValues(employment, input.Kind, proposed, before)),
+                    var started = await workflow.StartAsync(new WorkflowStartRequest(SelfServiceNames.ChangeDocumentType, row.Id, employment.CompanyId, Subjects(employment, onBehalf), WorkflowValues(employment, kind, proposed, before)),
                         tx.GetDbTransaction(), cancellationToken).ConfigureAwait(false);
                     instance = started.InstanceId;
                     row.WorkflowInstanceId = instance;
@@ -175,6 +190,22 @@ internal sealed partial class MeService
             db.ChangeTracker.Clear();
             return Refused(pg);
         }
+    }
+
+    private List<Guid> Subjects(Employment employment, bool onBehalf)
+    {
+        var list = new List<Guid>();
+        if (employment.UserRef is { } subject)
+        {
+            list.Add(subject);
+        }
+
+        if (onBehalf && !list.Contains(actor.UserId))
+        {
+            list.Add(actor.UserId);
+        }
+
+        return list;
     }
 
     internal static JsonDocument Snapshot(object? before, object? returned) =>

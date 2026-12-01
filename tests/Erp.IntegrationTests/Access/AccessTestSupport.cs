@@ -110,10 +110,18 @@ public sealed class AccessHarness
 
     public Task<Answer> DeleteAsync(Guid user, string path, CancellationToken ct, string? code = null) => SendAsync(HttpMethod.Delete, user, path, null, code, ct);
 
-    private async Task<Answer> SendAsync(HttpMethod method, Guid user, string path, object? body, string? code, CancellationToken ct)
+    /// <summary>A read that names the client in a request header (the answer must not depend on it: one set of services for every client, GHR-12).</summary>
+    public Task<Answer> GetAsClientAsync(Guid user, string path, string client, CancellationToken ct) => SendAsync(HttpMethod.Get, user, path, null, null, ct, ("X-Client", client));
+
+    private async Task<Answer> SendAsync(HttpMethod method, Guid user, string path, object? body, string? code, CancellationToken ct, (string Name, string Value)? header = null)
     {
         using var client = TenancyFixture.Client(App, TenancyFixture.HostOf(code ?? Code), Token(user, code));
         using var request = new HttpRequestMessage(method, new Uri(path, UriKind.Relative));
+        if (header is { } h)
+        {
+            request.Headers.TryAddWithoutValidation(h.Name, h.Value);
+        }
+
         if (body is not null)
         {
             request.Content = body is string json ? new StringContent(json, System.Text.Encoding.UTF8, "application/json") : JsonContent.Create(body, options: JsonSerializerOptions.Web);
