@@ -168,4 +168,25 @@ public sealed class EmployeeListTests(TenancyFixture fx) : IAsyncLifetime
             Assert.DoesNotContain(pay, text, StringComparison.OrdinalIgnoreCase);
         }
     }
+
+    [Fact]
+    [Trait("Requirement", "FR-HRM-EMP-17")]
+    public async Task S121b_FR_HRM_EMP_17_the_list_finds_the_employment_of_a_user_only_for_a_caller_who_may_link_users()
+    {
+        var (company, place) = await CompanyAsync();
+        var hr = await HrAsync(company, "hrm.employments.link_user");
+        var plain = await HrAsync(company);
+        var tag = Guid.NewGuid().ToString("N")[..6];
+        var one = await HireAsync(hr, company, place, "Linked" + tag, null, "Clerk " + tag, "2025-03-01");
+        var other = await HireAsync(hr, company, place, "Other" + tag, null, "Clerk " + tag, "2025-03-01");
+        var employee = await _h.UserAsync(Ct);
+        var version = (await _h.GetAsync(hr, $"{Employments}/{one.Id}", Ct)).Json.GetProperty("rowVersion").GetInt64();
+        var linked = await _h.PutAsync(hr, $"{Employments}/{one.Id}/user", new { userId = employee, rowVersion = version }, Ct);
+        Assert.True(linked.Status == HttpStatusCode.OK, linked.Body);
+
+        var found = await _h.GetAsync(hr, $"{List}?userId={employee}", Ct);
+        Assert.Equal([one.Id.ToString()], Ids(found));
+        Assert.DoesNotContain(other.Id.ToString(), Ids(found));
+        Assert.Empty(Ids(await _h.GetAsync(plain, $"{List}?userId={employee}", Ct))); // the link is not revealed to everyone
+    }
 }

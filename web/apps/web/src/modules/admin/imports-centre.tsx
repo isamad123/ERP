@@ -2,7 +2,7 @@
 // the template file, upload a file, and follow the batches. The server decides everything (limits, scan, permissions); the
 // screen shows its answers in plain words.
 import { useMemo, useState } from 'react';
-import { useNavigate } from 'react-router';
+import { useNavigate, useSearchParams } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Download, Upload } from 'lucide-react';
 import { Banner, Button, EmptyState, ErrorPanel, Link, PageHeader, SelectField, Skeleton, useToast } from '@erp/ui';
@@ -48,7 +48,9 @@ function NewImport({ types }: { types: ImportType[] }) {
   const navigate = useNavigate();
   const refusal = useRefusalText();
   const queryClient = useQueryClient();
-  const [typeCode, setTypeCode] = useState<string | null>(types[0]?.code ?? null);
+  const [params] = useSearchParams();
+  const asked = params.get('type');
+  const [typeCode, setTypeCode] = useState<string | null>(types.find((x) => x.code === asked)?.code ?? types[0]?.code ?? null);
   const [templateId, setTemplateId] = useState<string | null>(null);
   const [file, setFile] = useState<File | null>(null);
   const [error, setError] = useState<string | null>(null);

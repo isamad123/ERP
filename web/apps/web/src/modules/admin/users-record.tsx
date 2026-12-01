@@ -3,7 +3,7 @@
 // factors (method and date only, never a secret), sign-ins, recent activity and the change history. Account actions offer
 // only the allowed transitions, each with a reason and a statement of its effect; a disabled person's open approvals are
 // counted and can be reassigned to someone chosen from the people lookup. The server checks everything again.
-import { useMemo, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useMemo, useState, type ReactNode } from 'react';
 import { useParams } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { parseDate, type CalendarDate } from '@internationalized/date';
@@ -16,8 +16,11 @@ import { transitionsFrom, users, type AccountAction, type RoleLine, type UserAcc
 import { nameOf } from '../../api/workflow';
 import { companyName, useShell } from '../../shell/context';
 import { ProfileForm } from './users-form';
+import '../hr/employee-changes-messages';
 import { PersonPicker, ReasonDialog, UserStatusChip, accessKey, listKey, recordKey } from './users-parts';
 
+// S1.21b (FR-HRM-EMP-17): the employee this user signs in as, shown to people who may read employees.
+const UserEmployeeLink = lazy(() => import('../hr/employee-userlink').then((m) => ({ default: m.UserEmployeeLink })));
 const metadata = usersMetadata as unknown as TableMetadata;
 const USERS_PATH = '/admin/users';
 
@@ -53,6 +56,7 @@ function Record({ user, writable, can }: { user: UserRecord; writable: boolean; 
     { id: 'scopes', title: t('users.tab.scopes'), content: tab === 'scopes' ? <ScopesTab access={access} /> : null },
     { id: 'delegations', title: t('users.tab.delegations'), content: tab === 'delegations' ? <DelegationsTab access={access} userId={user.id} /> : null },
     ...(can('iam.users.read_sessions') ? [{ id: 'sessions', title: t('users.tab.sessions'), content: tab === 'sessions' ? <SessionsTab user={user} access={access} canRevoke={writable && can('iam.users.revoke_sessions')} /> : null }] : []),
+    ...(can('hrm.employments.read') ? [{ id: 'employee', title: t('chg.user.employee'), content: tab === 'employee' ? <Suspense fallback={<Skeleton />}><UserEmployeeLink userId={user.id} /></Suspense> : null }] : []),
     { id: 'factors', title: t('users.tab.factors'), content: tab === 'factors' ? <FactorsTab access={access} /> : null },
     ...(can('aud.security_events.view') ? [{ id: 'signins', title: t('users.tab.signIns'), content: tab === 'signins' ? <SignIns user={user} /> : null }] : []),
     ...(can('aud.changes.view') ? [{ id: 'activity', title: t('users.tab.activity'), content: tab === 'activity' ? <Activity userId={user.id} /> : null }] : []),

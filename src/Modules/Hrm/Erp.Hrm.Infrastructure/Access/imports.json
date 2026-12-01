@@ -1,0 +1,268 @@
+{
+  "_comment": "HR import types (slice S1.21b, Build item 9, CR-077, CR-123). One row is one new employee: the person, one identifier, one contact, the employment and the first assignment, written through the hire service inside the import transaction (FR-HRM-EMP-07). An exact identifier match stops the row; a possible match (same name and date of birth) stops it too and opens a review case in the duplicate queue (FR-HRM-EMP-18). Rows of this type are never deleted by a rollback (FR-XM-05). Urdu texts need a native speaker's review (R-062).",
+  "module": "hrm",
+  "types": [
+    {
+      "code": "hrm.employees",
+      "table": "hrm.employments",
+      "name": {
+        "en": "Employees",
+        "ur": "ملازمین"
+      },
+      "permission": "hrm.employments.create",
+      "keyColumns": [],
+      "canUpdate": false,
+      "writer": "hrm.employees",
+      "columns": [
+        {
+          "name": "company",
+          "field": "companyId",
+          "type": "text",
+          "required": true,
+          "label": {
+            "en": "Company code",
+            "ur": "کمپنی کا کوڈ"
+          },
+          "example": "MAIN",
+          "lookup": "org.companies"
+        },
+        {
+          "name": "employee_type",
+          "field": "employeeType",
+          "type": "option",
+          "required": true,
+          "label": {
+            "en": "Employee type",
+            "ur": "ملازم کی قسم"
+          },
+          "example": "permanent",
+          "options": [
+            "permanent",
+            "contract",
+            "probation",
+            "intern",
+            "daily_wage",
+            "consultant",
+            "part_time"
+          ]
+        },
+        {
+          "name": "joining_date",
+          "field": "joiningDate",
+          "type": "date",
+          "required": true,
+          "label": {
+            "en": "Joining date",
+            "ur": "شمولیت کی تاریخ"
+          },
+          "example": "2026-01-15"
+        },
+        {
+          "name": "reason_code",
+          "field": "reasonCode",
+          "type": "text",
+          "required": false,
+          "label": {
+            "en": "Reason code (default new_hire)",
+            "ur": "وجہ کا کوڈ (ڈیفالٹ new_hire)"
+          },
+          "example": "new_hire"
+        },
+        {
+          "name": "first_name",
+          "field": "person.firstName",
+          "type": "text",
+          "required": true,
+          "label": {
+            "en": "First name",
+            "ur": "پہلا نام"
+          },
+          "example": "Ayesha"
+        },
+        {
+          "name": "middle_name",
+          "field": "person.middleName",
+          "type": "text",
+          "required": false,
+          "label": {
+            "en": "Middle name",
+            "ur": "درمیانی نام"
+          },
+          "example": ""
+        },
+        {
+          "name": "last_name",
+          "field": "person.lastName",
+          "type": "text",
+          "required": false,
+          "label": {
+            "en": "Last name",
+            "ur": "آخری نام"
+          },
+          "example": "Khan"
+        },
+        {
+          "name": "name_local",
+          "field": "person.nameLocal",
+          "type": "text",
+          "required": false,
+          "label": {
+            "en": "Name in Urdu script",
+            "ur": "اردو میں نام"
+          },
+          "example": "عائشہ خان"
+        },
+        {
+          "name": "gender",
+          "field": "person.gender",
+          "type": "option",
+          "required": true,
+          "label": {
+            "en": "Gender",
+            "ur": "جنس"
+          },
+          "example": "female",
+          "options": [
+            "male",
+            "female",
+            "other",
+            "unspecified"
+          ]
+        },
+        {
+          "name": "date_of_birth",
+          "field": "person.dateOfBirth",
+          "type": "date",
+          "required": true,
+          "label": {
+            "en": "Date of birth",
+            "ur": "تاریخ پیدائش"
+          },
+          "example": "1990-04-02"
+        },
+        {
+          "name": "father_or_spouse_name",
+          "field": "person.fatherOrSpouseName",
+          "type": "text",
+          "required": false,
+          "label": {
+            "en": "Father's or spouse's name",
+            "ur": "والد یا شریک حیات کا نام"
+          },
+          "example": "Imran Khan"
+        },
+        {
+          "name": "identifier_kind",
+          "field": "identifierKind",
+          "type": "text",
+          "required": true,
+          "label": {
+            "en": "Identifier kind code",
+            "ur": "شناختی دستاویز کی قسم"
+          },
+          "example": "cnic"
+        },
+        {
+          "name": "identifier_country",
+          "field": "identifierCountry",
+          "type": "text",
+          "required": false,
+          "label": {
+            "en": "Issuing country (2 letters; blank when the kind has one country)",
+            "ur": "جاری کرنے والا ملک (2 حروف)"
+          },
+          "example": "PK"
+        },
+        {
+          "name": "identifier_value",
+          "field": "identifierValue",
+          "type": "text",
+          "required": true,
+          "label": {
+            "en": "Identifier number",
+            "ur": "شناختی نمبر"
+          },
+          "example": "35202-1234567-1"
+        },
+        {
+          "name": "contact_kind",
+          "field": "contactKind",
+          "type": "option",
+          "required": false,
+          "label": {
+            "en": "Contact kind",
+            "ur": "رابطے کی قسم"
+          },
+          "example": "mobile",
+          "options": [
+            "mobile",
+            "phone",
+            "email_personal",
+            "email_work",
+            "other"
+          ]
+        },
+        {
+          "name": "contact_value",
+          "field": "contactValue",
+          "type": "text",
+          "required": false,
+          "label": {
+            "en": "Contact (number or e-mail)",
+            "ur": "رابطہ (نمبر یا ای میل)"
+          },
+          "example": "0300-1234567"
+        },
+        {
+          "name": "org_unit",
+          "field": "assignment.orgUnitId",
+          "type": "text",
+          "required": true,
+          "label": {
+            "en": "Organization unit code",
+            "ur": "تنظیمی یونٹ کا کوڈ"
+          },
+          "example": "FIN",
+          "lookup": "org.org_units"
+        },
+        {
+          "name": "branch",
+          "field": "assignment.branchId",
+          "type": "text",
+          "required": true,
+          "label": {
+            "en": "Branch code",
+            "ur": "برانچ کا کوڈ"
+          },
+          "example": "HO",
+          "lookup": "org.branches"
+        },
+        {
+          "name": "title",
+          "field": "assignment.title",
+          "type": "text",
+          "required": true,
+          "label": {
+            "en": "Job title",
+            "ur": "عہدے کا نام"
+          },
+          "example": "Accountant"
+        },
+        {
+          "name": "manager_employee_no",
+          "field": "managerEmployeeNo",
+          "type": "text",
+          "required": false,
+          "label": {
+            "en": "Line manager's employee number",
+            "ur": "لائن مینیجر کا ملازم نمبر"
+          },
+          "example": ""
+        }
+      ],
+      "commitReview": [
+        "errors.hrm.person.possible_duplicates"
+      ]
+    }
+  ]
+}

@@ -34,7 +34,7 @@ public static class EmploymentEndpoints
         Tag(app.MapPost("/api/hrm/employments/{id:guid}/events/check", async (Guid id, EmploymentChangeRequest body, IEmploymentService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.CheckChangeAsync(id, body, ct).ConfigureAwait(false))), "record_action", Employments, EmploymentPermissions.EventsCreate);
         Tag(app.MapGet("/api/hrm/employee-list", async ([AsParameters] EmployeeListParameters q, IEmploymentService s, CancellationToken ct) =>
-            PersonEndpoints.Answer(await s.EmployeeListAsync(new EmployeeListQuery(q.Search, q.EmployeeNo, q.CompanyId, q.OrgUnitId, q.Title, q.ManagerEmploymentId, q.Status, q.EmployeeType, q.JoinedFrom, q.JoinedTo, q.AsOf, q.Sort, q.After, q.Limit), ct).ConfigureAwait(false))), "catalog", Employments, EmploymentPermissions.EmploymentsRead);
+            PersonEndpoints.Answer(await s.EmployeeListAsync(new EmployeeListQuery(q.Search, q.EmployeeNo, q.CompanyId, q.OrgUnitId, q.Title, q.ManagerEmploymentId, q.Status, q.EmployeeType, q.JoinedFrom, q.JoinedTo, q.AsOf, q.Sort, q.After, q.Limit, q.UserId), ct).ConfigureAwait(false))), "catalog", Employments, EmploymentPermissions.EmploymentsRead);
         Tag(app.MapGet("/api/hrm/employments/{id:guid}/as-of", async (Guid id, [FromQuery] DateOnly? date, IEmploymentService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.AsOfAsync(id, date, ct).ConfigureAwait(false))), "record_action", Employments, EmploymentPermissions.EmploymentsRead);
         Tag(app.MapGet("/api/hrm/employments/{id:guid}/timeline", async (Guid id, [FromQuery] string? kind, IEmploymentService s, CancellationToken ct) =>
@@ -115,5 +115,7 @@ public static class EmploymentEndpoints
         public string? After { get; init; }
 
         public int? Limit { get; init; }
+
+        public Guid? UserId { get; init; }
     }
 }

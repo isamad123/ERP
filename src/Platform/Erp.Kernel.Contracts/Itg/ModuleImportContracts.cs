@@ -1,0 +1,43 @@
+using System.Data.Common;
+using System.Text.Json.Nodes;
+
+namespace Erp.Kernel.Contracts.Itg;
+
+/// <summary>A row as the import engine hands it to a module's writer (CR-123): field values by the write request's property names (camelCase) after mapping, transformation and lookups. <see cref="DryRun"/> is the validation run, whose transaction is rolled back; <see cref="KnownKeys"/> the keys of rows that were fine earlier in that run.</summary>
+public sealed record ModuleImportRow(int RowNumber, JsonObject Values, bool DryRun, IReadOnlySet<string>? KnownKeys);
+
+/// <summary>One problem of a row; <see cref="Message"/> is a localization key.</summary>
+public sealed record ModuleImportError(string? Field, string Message);
+
+/// <summary>A record a module's writer wrote. A type whose records must never be deleted by a rollback (FR-XM-05) reports none.</summary>
+public sealed record ModuleImportRecord(string Table, Guid Id);
+
+/// <summary>
+/// What a module's writer did with a row. <see cref="Action"/> is <c>created</c> or <c>updated</c>. <see cref="KeepsWrites"/> asks the engine to keep what the writer wrote although the row has
+/// errors (a possible-duplicate review case of an employee row, FR-HRM-EMP-18): the row still counts as an error row and its errors go to the error file; honoured in the commit only, a check run is rolled back anyway.
+/// </summary>
+public sealed record ModuleImportOutcome(IReadOnlyList<ModuleImportError> Errors, string? Action, IReadOnlyList<ModuleImportRecord> Records, bool KeepsWrites = false)
+{
+    public bool Ok => Errors.Count == 0;
+
+    public static ModuleImportOutcome Done(string action, params ModuleImportRecord[] records) => new([], action, records);
+
+    public static ModuleImportOutcome Failed(params ModuleImportError[] errors) => new(errors, null, []);
+
+    /// <summary>Errors, with the writes of the row kept (commit only).</summary>
+    public static ModuleImportOutcome FailedKeeping(params ModuleImportError[] errors) => new(errors, null, [], true);
+}
+
+/// <summary>
+/// A module's writer for an import type of its own (CR-123, R-174): declared by the type's <c>writer</c> in the module's <c>Access/imports.json</c> and registered by the module in both hosts. The engine
+/// calls it inside its own database transaction (a check run rolls it back, the commit keeps it) and hands that transaction over: the module points its own data context at the connection and
+/// transaction (the way the module's approval handlers already do) so its rows commit or roll back with the batch. A writer never throws for a bad row; it returns the errors. A writer that has already
+/// allocated gap-allowed numbers must not do so in a check run.
+/// </summary>
+public interface IModuleImportWriter
+{
+    /// <summary>The <c>writer</c> code of the import type.</summary>
+    string Code { get; }
+
+    Task<ModuleImportOutcome> WriteAsync(ModuleImportRow row, Guid? existingId, DbTransaction transaction, CancellationToken cancellationToken);
+}

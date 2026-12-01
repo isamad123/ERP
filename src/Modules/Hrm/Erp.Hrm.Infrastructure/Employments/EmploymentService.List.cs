@@ -61,6 +61,12 @@ internal sealed partial class EmploymentService
             rows = rows.Where(r => r.e.CompanyId == company);
         }
 
+        if (query.UserId is { } linkedUser)
+        {
+            // Who signs in as whom is seen only by people who may link users (S1.21b, FR-HRM-EMP-17): for anyone else the answer is empty.
+            rows = await HasAsync(EmploymentPermissions.UserLink, cancellationToken).ConfigureAwait(false) ? rows.Where(r => r.e.UserRef == linkedUser) : rows.Where(r => false);
+        }
+
         if (Clean(query.EmployeeNo) is { } number)
         {
             rows = rows.Where(r => EF.Functions.ILike(r.e.EmployeeNo, Like(number)));

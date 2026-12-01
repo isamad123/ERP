@@ -136,3 +136,48 @@
 .erp-emp-profile .erp-scroll-region {
   position: relative;
 }
+
+/* Timeline of an employment (slice S1.21b). */
+.erp-emp-timeline {
+  display: grid;
+  gap: var(--space-3);
+  margin-block: 0;
+  padding-inline-start: 0;
+  list-style: none;
+}
+
+.erp-emp-timeline > li {
+  padding-block: var(--space-2);
+  padding-inline: var(--space-3);
+  border-inline-start: var(--space-1) solid var(--color-border-subtle);
+}
+
+.erp-emp-timeline > li[data-future='true'] {
+  border-inline-start-style: dashed;
+}
+
+.erp-emp-changes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+  gap: var(--space-2);
+  margin-block: var(--space-2);
+}
+
+.erp-emp-changes dt {
+  color: var(--color-text-muted);
+}
+
+.erp-emp-changes dd {
+  margin-inline: 0;
+}
+
+.erp-emp-old {
+  color: var(--color-text-muted);
+  text-decoration: line-through;
+}
+
+.erp-emp-pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr));
+  gap: var(--space-3);
+}

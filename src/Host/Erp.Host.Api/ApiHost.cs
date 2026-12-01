@@ -127,6 +127,7 @@ public static class ApiHost
         services.AddKernelAccess();
         services.AddHrmAccess();
         services.AddHrmPeople(); // person services and the handler of held merges (S1.20a)
+        services.AddHrmEmployeeImport(); // S1.21b: the import type hrm.employees (CR-123)
         // Employments (S1.20b): hire, events, as-of reads, user link; the approval of held events, the line-manager directory and
         // the active employee counters. The kernel's user directory answers whether a user may be linked (D-10).
         services.AddHrmEmployment().AddHrmEmploymentApi();

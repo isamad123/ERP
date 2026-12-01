@@ -170,7 +170,6 @@
   "emp.tab.custom": "Additional fields",
   "emp.tab.history": "History",
   "emp.employment.noAssignment": "No job details on this date",
-  "emp.employment.later": "The timeline, the as-of date, changes and transfers come in the next part.",
   "emp.field.separationDate": "Separation date",
   "emp.field.asOf": "Shown as of",
   "emp.field.fte": "Full-time share",
@@ -238,5 +237,6 @@
   "emp.bank.end": "End",
   "emp.bank.end.title": "End this payment account?",
   "emp.bank.end.body": "Pay stops going to this account from the date you choose. The change waits for a second person to approve it.",
-  "emp.bank.end.date": "Ends on"
+  "emp.bank.end.date": "Ends on",
+  "emp.act.import": "Import"
 }
