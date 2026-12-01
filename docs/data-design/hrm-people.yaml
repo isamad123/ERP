@@ -386,6 +386,8 @@
     - [workflow_instance_id, uuid, opt, fk wf.workflow_instances]
   # S1.06 access keys: scope locators and field classes (CR-018), generated writes closed (CR-020, CR-021).
   scope: {company: company_id, employment: employment_id}
+  # S1.26a (CR-084 S1.26a detail): generated writes closed; the self-service service (`/api/hrm/me/change-requests`) writes.
+  api_actions: [read]
   reqs: [EMP-08, SSP-12]
 
 - table: hrm.service_requests
@@ -405,6 +407,8 @@
   scope: {company: company_id, branch: branch_id, employment: employment_id}
   # S1.08 numbering key (CR-033, Q1, Q7): the number comes from the kernel numbering service.
   numbering: {column: request_no, type: hrm.service_request_no, assign: create, default: "SR-{yyyy}-{seq:5}", reset: yearly}
+  # S1.26a (CR-084 S1.26a detail): generated writes closed; the self-service service (`/api/hrm/me/service-requests`) writes.
+  api_actions: [read]
   reqs: [DOC-07, SSP-12]
 
 - table: hrm.employee_letters

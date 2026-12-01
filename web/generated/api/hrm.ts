@@ -512,19 +512,6 @@ export interface ChangeRequest
     rowVersion: number;
 }
 
-export interface ChangeRequestWrite
-{
-    companyId: string;
-    employmentId: string;
-    entityType: string;
-    entityId?: string | null;
-    proposed: unknown;
-    currentSnapshot: unknown;
-    fileIds?: string[];
-    workflowInstanceId?: string | null;
-    status: 'submitted' | 'approved' | 'rejected' | 'applied' | 'cancelled';
-}
-
 export interface ChangeRequestListQuery
 {
     after?: string;
@@ -539,8 +526,6 @@ export const changeRequests =
 {
     list: (query: ChangeRequestListQuery = {}) => request<PagedResult<ChangeRequest>>('GET', '/api/hrm/change-requests', { query }),
     get: (id: string) => request<ChangeRequest>('GET', `/api/hrm/change-requests/${id}`),
-    create: (body: ChangeRequestWrite) => request<ChangeRequest>('POST', '/api/hrm/change-requests', { body }),
-    update: (id: string, body: ChangeRequestWrite & { rowVersion: number }) => request<ChangeRequest>('PUT', `/api/hrm/change-requests/${id}`, { body }),
 };
 
 /** hrm.checklist_templates: ChecklistTemplate. Field rules (S1.06) may leave a field out or mask it as text. */
@@ -4246,19 +4231,6 @@ export interface ServiceRequest
     rowVersion: number;
 }
 
-export interface ServiceRequestWrite
-{
-    companyId: string;
-    branchId?: string | null;
-    employmentId: string;
-    kind: string;
-    templateId?: string | null;
-    details: unknown;
-    generatedDocumentId?: string | null;
-    workflowInstanceId?: string | null;
-    status: 'submitted' | 'in_progress' | 'fulfilled' | 'rejected' | 'cancelled';
-}
-
 export interface ServiceRequestListQuery
 {
     after?: string;
@@ -4278,8 +4250,6 @@ export const serviceRequests =
 {
     list: (query: ServiceRequestListQuery = {}) => request<PagedResult<ServiceRequest>>('GET', '/api/hrm/service-requests', { query }),
     get: (id: string) => request<ServiceRequest>('GET', `/api/hrm/service-requests/${id}`),
-    create: (body: ServiceRequestWrite) => request<ServiceRequest>('POST', '/api/hrm/service-requests', { body }),
-    update: (id: string, body: ServiceRequestWrite & { rowVersion: number }) => request<ServiceRequest>('PUT', `/api/hrm/service-requests/${id}`, { body }),
 };
 
 /** hrm.session_enrollments: SessionEnrollment. Field rules (S1.06) may leave a field out or mask it as text. */

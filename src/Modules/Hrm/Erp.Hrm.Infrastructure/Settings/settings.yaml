@@ -516,3 +516,14 @@ settings:
     name: {en: "Checklist task reminders (days before due)", ur: "چیک لسٹ کام کی یاد دہانیاں (واجب الادا سے دن پہلے)"}
     description: {en: "How many days before an item is due its owner is reminded; the owner is also reminded on the day, and HR is told when it is overdue", ur: "کام کی مقررہ تاریخ سے کتنے دن پہلے مالک کو یاد دلایا جائے؛ اسی دن بھی یاد دہانی جاتی ہے اور تاخیر پر ایچ آر کو بتایا جاتا ہے"}
     help: {en: "For example 3 and 1. Each reminder goes once for an item.", ur: "مثلاً 3 اور 1۔ ہر یاد دہانی ہر کام کے لیے ایک بار جاتی ہے۔"}
+  # S1.26a (CR-084 S1.26a detail; slice S1.26 Q1, FR-HRM-EMP-08): read by the employee portal (MeService) when an employee asks to change their own data.
+  - key: hrm.ssp.changeable_fields
+    type: list
+    default: ["contact:direct", "emergency_contact:direct", "address:approval", "dependent:approval", "marital_status:approval"]
+    validation: {choices: [contact:direct, contact:approval, emergency_contact:direct, emergency_contact:approval, address:direct, address:approval, dependent:direct, dependent:approval, marital_status:direct, marital_status:approval], max_items: 10}
+    layers: [tenant, company]
+    requires_approval: true
+    area: hr.employment
+    name: {en: "What employees may change themselves", ur: "ملازمین خود کیا تبدیل کر سکتے ہیں"}
+    description: {en: "Each kind of personal data an employee may ask to change, and whether it applies at once (direct) or waits for HR (approval)", ur: "ذاتی معلومات کی ہر قسم جسے ملازم بدلنے کی درخواست کر سکتا ہے، اور آیا وہ فوراً نافذ ہوتی ہے (direct) یا ایچ آر کی منظوری کا انتظار کرتی ہے (approval)"}
+    help: {en: "Entries look like contact:direct or address:approval. A kind that is not listed cannot be changed by the employee. Kinds: contact (phone, personal e-mail), emergency_contact, address, dependent, marital_status. Names, identifiers and employment data are never changed here. Changing this setting needs a second person.", ur: "اندراجات contact:direct یا address:approval کی طرح ہیں۔ جو قسم درج نہ ہو اسے ملازم نہیں بدل سکتا۔ قسمیں: contact (فون، ذاتی ای میل)، emergency_contact، address، dependent، marital_status۔ نام، شناختی نمبر اور ملازمت کا ڈیٹا یہاں کبھی نہیں بدلتا۔ اس ترتیب کی تبدیلی کے لیے دوسرا شخص درکار ہے۔"}
