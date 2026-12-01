@@ -392,6 +392,7 @@ public static class ApiHost
         Erp.Hrm.Api.Documents.DocumentEndpoints.MapHrmDocumentEndpoints(api); // S1.24a employee document vault
         Erp.Hrm.Api.Letters.LetterEndpoints.MapHrmLetterEndpoints(api); // S1.24b letters
         Erp.Hrm.Api.SelfService.MeEndpoints.MapHrmMeEndpoints(api); // S1.26a employee portal
+        Erp.Hrm.Api.SelfService.TeamEndpoints.MapHrmTeamEndpoints(api); // S1.26b manager portal, workspaces, client availability
         Erp.Hrm.Api.Publications.PublicationEndpoints.MapHrmPublicationEndpoints(api); // S1.24c policy publications
         Erp.Hrm.Api.Checklists.ChecklistEndpoints.MapHrmChecklistEndpoints(api); // S1.25a checklists
         Erp.Hrm.Api.Compliance.ComplianceEndpoints.MapHrmComplianceEndpoints(api); // S1.46a compliance calendar and registers

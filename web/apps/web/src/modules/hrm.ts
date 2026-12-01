@@ -52,6 +52,12 @@ const MyRequestsScreen = lazy(() => import('./hrm/me-requests'));
 const MyDelegationScreen = lazy(() => import('./hrm/me-delegation'));
 registerHomeWidget({ id: 'my-requests', permission: 'hrm.service_requests.read', component: lazy(() => import('./hrm/me-widgets').then((m) => ({ default: m.MyRequestsWidget }))) });
 registerHomeWidget({ id: 'team-contract-ends', permission: 'hrm.employments.read', component: lazy(() => import('./hrm/me-widgets').then((m) => ({ default: m.TeamEndsWidget }))) });
+// S1.26b (FR-HRM-SSP-02, -03, -10; slice S1.26 Build items 6 to 8): the manager portal (team, calendar, requests for the team) and the HR and payroll workspaces with their home tiles, loaded with their routes.
+const ManagerScreen = lazy(() => import('./hrm/manager'));
+const HrWorkspaceScreen = lazy(() => import('./hrm/workspace').then((m) => ({ default: m.HrWorkspaceScreen })));
+const PayrollWorkspaceScreen = lazy(() => import('./hrm/workspace').then((m) => ({ default: m.PayrollWorkspaceScreen })));
+registerHomeWidget({ id: 'workspace-hr', permission: 'hrm.workspace.hr', component: lazy(() => import('./hrm/workspace-widgets').then((m) => ({ default: m.HrWorkspaceWidget }))) });
+registerHomeWidget({ id: 'workspace-payroll', permission: 'hrm.workspace.payroll', component: lazy(() => import('./hrm/workspace-widgets').then((m) => ({ default: m.PayrollWorkspaceWidget }))) });
 registerHomeWidget({ id: 'compliance', permission: 'hrm.compliance_tasks.read', component: lazy(() => import('./payroll/compliance-widget').then((m) => ({ default: m.ComplianceWidget }))) }); // S1.46a
 // S1.33a: the approvals inbox shows this card under the fields of a leave request or a leave cancellation (lazy, so the shell does not grow).
 const LeaveApprovalCard = lazy(() => import('./hrm/leave-approval-card'));
@@ -145,6 +151,9 @@ export const hrmScreens: ScreenDeclaration[] = [
   { id: 'my-profile', path: '/me/profile', labelKey: 'nav.myProfile', icon: UserRound, group: 'people', feature: 'hrm.core', permission: 'hrm.persons.read', component: MyProfileScreen },
   { id: 'my-requests', path: '/me/requests', labelKey: 'nav.myRequests', icon: ClipboardList, group: 'people', feature: 'hrm.core', permission: 'hrm.service_requests.read', component: MyRequestsScreen },
   { id: 'my-delegation', path: '/me/delegation', labelKey: 'nav.myDelegation', icon: UserCog, group: 'people', feature: 'hrm.core', permission: 'iam.delegations.create', component: MyDelegationScreen },
+  { id: 'my-team', path: '/people/team', labelKey: 'nav.myTeam', icon: UsersRound, group: 'people', feature: 'hrm.core', permission: 'hrm.team.read', component: ManagerScreen },
+  { id: 'hr-workspace', path: '/people/workspace', labelKey: 'nav.hrWorkspace', icon: LayoutGrid, group: 'people', feature: 'hrm.core', permission: 'hrm.workspace.hr', component: HrWorkspaceScreen },
+  { id: 'payroll-workspace', path: '/payroll/workspace', labelKey: 'nav.payrollWorkspace', icon: ListChecks, group: 'payroll', feature: 'hrm.payroll', permission: 'hrm.workspace.payroll', component: PayrollWorkspaceScreen },
   { id: 'my-documents', path: '/me/documents', labelKey: 'nav.myDocuments', icon: FilePen, group: 'people', feature: 'hrm.core', permission: 'hrm.employee_documents.create', component: MyDocumentsScreen },
   // S1.24b (FR-HRM-DOC-04, DOC-05, DOC-07; slice S1.24 Build items 5 to 8): HR's letters and the employee's page of letters to acknowledge.
   { id: 'letters', path: '/people/letters/*', labelKey: 'nav.letters', icon: Mail, group: 'people', feature: 'hrm.core', permission: 'hrm.employee_letters.create', component: LettersScreen },

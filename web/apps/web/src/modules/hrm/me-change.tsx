@@ -6,21 +6,23 @@ import { Banner, Button, Dialog, SelectField, TextField, useToast } from '@erp/u
 import { useLocaleSettings, useText } from '@erp/i18n';
 import { ApiProblem } from '../../api/client';
 import { meApi, type ChangeKind, type ChangeRules, type Contact, type Profile, type Relation } from '../../api/me';
+import { teamApi } from '../../api/team';
 import { useShell } from '../../shell/context';
 import { codeOptions, ME_KEY, useRefusal } from './me-parts';
 
 export interface ChangeTarget { kind: ChangeKind; contact?: Contact; relation?: Relation }
 
 /** Values the dialog starts with: the row being changed, or empty for a new one. */
-function initial(target: ChangeTarget, profile: Profile): Record<string, string> {
+function initial(target: ChangeTarget, profile: Profile | undefined): Record<string, string> {
   if (target.contact) return { kind: target.contact.kind, value: target.contact.value };
   if (target.relation) return { relation: target.relation.relation, fullName: target.relation.fullName, phone: target.relation.phone ?? '' };
-  if (target.kind === 'marital_status') return { maritalStatus: profile.person.maritalStatus ?? '' };
+  if (target.kind === 'marital_status') return { maritalStatus: profile?.person.maritalStatus ?? '' };
   return {};
 }
 
-export function ChangeDialog({ target, profile, rules, employmentId, onOpenChange }: {
-  target: ChangeTarget; profile: Profile; rules: ChangeRules; employmentId: string | undefined; onOpenChange: (open: boolean) => void;
+/** `onBehalf` names a team member the signed-in manager asks for (slice S1.26b): the request is sent to the manager endpoint, always waits for a decision and records the manager as the acting user. */
+export function ChangeDialog({ target, profile, rules, employmentId, onBehalf, onOpenChange }: {
+  target: ChangeTarget; profile?: Profile; rules: ChangeRules; employmentId: string | undefined; onBehalf?: string; onOpenChange: (open: boolean) => void;
 }) {
   const { t, server } = useText();
   const { writable } = useShell();
@@ -39,11 +41,13 @@ export function ChangeDialog({ target, profile, rules, employmentId, onOpenChang
         ? { kind: values.kind, address: Object.fromEntries(['line1', 'line2', 'city', 'postalCode'].filter((k) => (values[k] ?? '').trim()).map((k) => [k, values[k]?.trim()])) }
         : Object.fromEntries(Object.entries(values).filter(([, v]) => v.trim() !== '').map(([k, v]) => [k, v.trim()]));
       const entityId = target.contact?.id ?? target.relation?.id;
+      if (onBehalf) return teamApi.requestChange(onBehalf, { kind: target.kind, proposed });
       return meApi.requestChange({ kind: target.kind, ...(entityId ? { entityId } : {}), proposed, ...(employmentId ? { employmentId } : {}) });
     },
     onSuccess: async (answer) => {
       toast.success(answer.status === 'applied' ? t('me.change.applied') : t('me.change.sent'));
       await queryClient.invalidateQueries({ queryKey: ME_KEY });
+      await queryClient.invalidateQueries({ queryKey: ['hrm', 'team'] });
       onOpenChange(false);
     },
     onError: (e) => setProblem(e instanceof ApiProblem ? e : null),

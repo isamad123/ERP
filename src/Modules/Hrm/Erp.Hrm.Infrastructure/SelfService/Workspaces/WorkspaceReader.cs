@@ -1,0 +1,64 @@
+using Erp.BuildingBlocks.Application.Security;
+using Erp.BuildingBlocks.Domain.Time;
+using Erp.BuildingBlocks.Infrastructure.Persistence;
+using Erp.Hrm.Domain.Generated;
+using Erp.Hrm.Infrastructure.Employments;
+using Erp.Hrm.Infrastructure.Generated;
+using Microsoft.EntityFrameworkCore;
+
+namespace Erp.Hrm.Infrastructure.SelfService.Workspaces;
+
+/// <summary>
+/// What every workspace source shares (slice S1.26b, FR-HRM-SSP-03): the permission and data-scope checks of the caller, the company's date (never the real date: the injected clock
+/// in the company's time zone) and the names of the people an item is about, shown only to a caller who may read persons (field-level security, GHR-02).
+/// </summary>
+internal sealed class WorkspaceReader(HrmDbContext db, IClock clock, ICurrentActor actor, IPermissionChecker permissions, IDataScopeFilter scope, EmploymentApplier applier)
+{
+    private readonly Dictionary<Guid, DateOnly> _today = [];
+
+    public HrmDbContext Db => db;
+
+    public ICurrentActor Actor => actor;
+
+    public DbContextScopeSource Source => new(db);
+
+    public async Task<bool> HasAsync(string permission, CancellationToken ct) => await permissions.HasPermissionAsync(permission, ct).ConfigureAwait(false);
+
+    public async Task<IQueryable<T>> InScopeAsync<T>(ScopeTarget<T> target, CancellationToken ct) where T : class =>
+        await scope.ApplyAsync(db.Set<T>().AsNoTracking(), target, "read", Source, ct).ConfigureAwait(false);
+
+    /// <summary>The date in the company's time zone.</summary>
+    public async Task<DateOnly> TodayAsync(Guid companyId, CancellationToken ct)
+    {
+        if (_today.TryGetValue(companyId, out var known))
+        {
+            return known;
+        }
+
+        var zone = await applier.ZoneAsync(companyId, ct).ConfigureAwait(false);
+        var day = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(clock.UtcNow, zone).DateTime);
+        _today[companyId] = day;
+        return day;
+    }
+
+    /// <summary>The latest company date any company could have now (a UTC date plus one day), used to bound a query before each row is judged in its own company's date.</summary>
+    public DateOnly OuterDate(int days) => DateOnly.FromDateTime(clock.UtcNow.UtcDateTime).AddDays(days + 1);
+
+    public record Who(string EmployeeNo, string? Name);
+
+    /// <summary>Employee number and, when the caller may read persons, the name of each employment.</summary>
+    public async Task<Dictionary<Guid, Who>> WhoAsync(IReadOnlyCollection<Guid> employmentIds, CancellationToken ct)
+    {
+        if (employmentIds.Count == 0)
+        {
+            return [];
+        }
+
+        var ids = employmentIds.Distinct().ToList();
+        var rows = await db.Set<Employment>().AsNoTracking().Where(e => ids.Contains(e.Id))
+            .Join(db.Set<Person>().AsNoTracking(), e => e.PersonId, p => p.Id, (e, p) => new { e.Id, e.EmployeeNo, p.FirstName, p.LastName })
+            .ToListAsync(ct).ConfigureAwait(false);
+        var names = await HasAsync("hrm.persons.read", ct).ConfigureAwait(false);
+        return rows.ToDictionary(r => r.Id, r => new Who(r.EmployeeNo, names ? string.Join(' ', new[] { r.FirstName, r.LastName }.Where(s => !string.IsNullOrEmpty(s))) : null));
+    }
+}

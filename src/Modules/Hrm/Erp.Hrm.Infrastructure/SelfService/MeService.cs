@@ -12,6 +12,7 @@ using Erp.Hrm.Infrastructure.Generated;
 using Erp.Hrm.Infrastructure.People;
 using Erp.Kernel.Contracts.Metadata;
 using Erp.Kernel.Contracts.Numbering;
+using Erp.Kernel.Contracts.Org;
 using Erp.Kernel.Contracts.Settings;
 using Erp.Kernel.Contracts.Workflow;
 using Microsoft.EntityFrameworkCore;
@@ -36,7 +37,8 @@ internal sealed partial class MeService(
     INumberAllocator numbers,
     IOptionListReader options,
     ILetterService letters,
-    EmploymentApplier applier) : IMeService
+    EmploymentApplier applier,
+    IHolidayCalendars holidays) : IMeService, ITeamPortal
 {
     private static readonly string[] CurrentStatuses = ["pre_joining", "active", "on_notice"];
     private static readonly string[] OpenChange = ["submitted"];

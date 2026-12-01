@@ -14,5 +14,9 @@
   "permissions.hrm.change_requests.create": "Ask to change your own details",
   "permissions.hrm.service_requests.create": "Make a service request",
   "permissions.hrm.service_requests.cancel": "Cancel your own service request",
-  "permissions.hrm.service_requests.handle": "Work the queue of service requests"
+  "permissions.hrm.service_requests.handle": "Work the queue of service requests",
+  "permissions.hrm.team.read": "See the people you manage and their calendar",
+  "permissions.hrm.team.request": "Ask for a change or a service for someone you manage",
+  "permissions.hrm.workspace.hr": "Open the HR workspace",
+  "permissions.hrm.workspace.payroll": "Open the payroll workspace"
 }
