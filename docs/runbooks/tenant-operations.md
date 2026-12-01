@@ -1,7 +1,9 @@
 # Runbook: control plane, customers and migrations (S1.03)
 
-Operator commands run from the migrator host (`Erp.Host.Migrator`). There is no web console yet (slice S1.17).
-Every command is recorded in `cp.platform_audit` against the platform user named by `ERP_PLATFORM_ACTOR`.
+Operator commands run from the migrator host (`Erp.Host.Migrator`); the web console is `docs/runbooks/platform-console.md` (S1.17a).
+Every command is recorded in `cp.platform_audit`. Since S1.17a (R-037) a command that changes customers or entitlements needs
+`--as <platform e-mail> --code <current authenticator code>` of a platform user whose role allows it (marked `[as]` in `M help`;
+the examples below leave the two options out for brevity). The set-up and read commands are recorded against `ERP_PLATFORM_ACTOR`.
 
 ## Settings (environment variables only; never in the repository)
 
@@ -24,7 +26,8 @@ Every `Tenancy__HostCacheSeconds` the API reloads the list of registered host na
 **Control-plane login of the API (S1.03 review finding 11).** Do not give the API the migrator's login. `M migrate` creates
 the group role `cp_api` (no login). It may connect to the control-plane database and read `cp.tenants`,
 `cp.tenant_domains`, `cp.tenant_databases`, `cp.db_clusters`, `cp.entitlements`, `cp.tenant_module_versions`,
-`cp.usage_meters`, `cp.pack_catalog` and `cp.signing_keys` (the pack manager, S1.23b), and nothing else. Create the API's login once, as a server administrator, and use it in
+`cp.usage_meters`, `cp.pack_catalog` and `cp.signing_keys` (the pack manager, S1.23b), and nothing else; since S1.17a it also
+reads and writes the platform sign-in tables (`docs/runbooks/platform-console.md`). Create the API's login once, as a server administrator, and use it in
 `ConnectionStrings__ControlPlane`:
 `create role erp_cp_api login password '<from the vault>' in role cp_api;`
 If the migrator's login cannot create roles, `migrate` skips the role. Then create it as an administrator:
@@ -101,7 +104,7 @@ Customer codes are 2 to 30 lower-case letters or digits, starting with a letter 
 ## Tenant admin recovery and override (S1.06-r1, CR-024)
 Inside a customer, the Tenant Admin role always keeps Manage Roles and Assign Roles, cannot be archived, and the last
 active tenant admin cannot lose it. When a customer is locked out anyway (or an administrator account is compromised),
-a **platform Super Admin** (platform user with role `platform_admin`; set `ERP_PLATFORM_ACTOR` to their e-mail) can act.
+a **platform Super Admin** (platform user with role `platform_admin`, named with `--as` and their authenticator's `--code`) can act.
 A reason is mandatory. Every run is recorded in `cp.platform_audit` and as an `iam.platform_admin_*` event in the
 customer's database.
 - `M tenant admin-role-repair --code acme --reason "..."`: restores the Tenant Admin role (un-archives or recreates it)
