@@ -450,7 +450,7 @@ jobs:
           - name: 3
             files: "approvals imports leave-screens numbering-routes ops pay-runs platform-console"
           - name: 4
-            files: "attendance-screens branches expenses learning org-chart organization platform-customers settings"
+            files: "attendance-screens branches expenses learning manager-portal org-chart organization platform-customers settings"
     name: web-e2e (shard ${{ matrix.shard.name }})
 
     services:
