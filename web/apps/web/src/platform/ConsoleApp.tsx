@@ -1,0 +1,202 @@
+// The vendor platform console (slice S1.17a; FR-ADM-PLT-10): sign-in (password, then authenticator), activation from a one-time
+// link, and the pages the person's platform role allows (platform users, platform audit). Server data is cached per tab by React
+// Query and forgotten at sign-out. Customers, entitlements and lifecycle actions are part S1.17b.
+import { createContext, lazy, Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createBrowserRouter, createRoutesFromElements, Navigate, Outlet, Route, RouterProvider, useHref, useLocation, useNavigate } from 'react-router';
+import { RouterProvider as AriaRouterProvider } from 'react-aria-components';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { ClipboardList, Home, Users } from 'lucide-react';
+import { Banner, Button, ErrorPanel, NavList, Spinner, ToastProvider } from '@erp/ui';
+import { useText, type MessageKey } from '@erp/i18n';
+import { DisplayProvider, useDisplay } from '../app/display-context';
+import { systemClock } from '../session/clock';
+import { consoleApi, onSessionEnded, refresh, setAccess, type Me, type Tokens } from './api';
+import { ActivatePage, SignInPage, VerifyPage } from './sign-in';
+
+const UsersPage = lazy(() => import('./users'));
+const AuditPage = lazy(() => import('./audit'));
+
+const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 15_000, refetchOnWindowFocus: false } } });
+
+type Status = 'checking' | 'signedOut' | 'signedIn';
+
+interface SessionValue {
+  status: Status;
+  me: Me | null;
+  ended: boolean;
+  signedIn: (tokens: Tokens) => Promise<void>;
+  signOut: () => Promise<void>;
+  can: (permission: string) => boolean;
+}
+
+const SessionContext = createContext<SessionValue | null>(null);
+
+export function useConsoleSession(): SessionValue {
+  const value = useContext(SessionContext);
+  if (!value) throw new Error('useConsoleSession outside the console');
+  return value;
+}
+
+/** Keeps the access token fresh while the page is open; the server ends the session after 15 idle minutes whatever the page does. */
+function SessionProvider({ children }: { children: ReactNode }) {
+  const [status, setStatus] = useState<Status>('checking');
+  const [me, setMe] = useState<Me | null>(null);
+  const [ended, setEnded] = useState(false);
+  const timer = useRef<number | null>(null);
+
+  const schedule = useCallback((tokens: Tokens) => {
+    if (timer.current !== null) window.clearTimeout(timer.current);
+    const wait = Math.max(30_000, new Date(tokens.accessTokenExpiresAt).getTime() - systemClock.now() - 60_000);
+    timer.current = window.setTimeout(() => { void refresh().then((next) => { if (next) schedule(next); }); }, wait);
+  }, []);
+
+  const signedIn = useCallback(async (tokens: Tokens) => {
+    setAccess(tokens);
+    schedule(tokens);
+    const who = await consoleApi.me();
+    setMe(who);
+    setEnded(false);
+    setStatus('signedIn');
+  }, [schedule]);
+
+  const forget = useCallback((wasEnded: boolean) => {
+    if (timer.current !== null) window.clearTimeout(timer.current);
+    setAccess(null);
+    queryClient.clear();
+    setMe(null);
+    setEnded(wasEnded);
+    setStatus('signedOut');
+  }, []);
+
+  useEffect(() => {
+    onSessionEnded(() => forget(true));
+    let live = true;
+    void refresh().then(async (tokens) => {
+      if (!live) return;
+      if (tokens) {
+        try { await signedIn(tokens); return; } catch { /* fall through: signed out */ }
+      }
+
+      forget(false);
+    });
+    return () => { live = false; };
+  }, [forget, signedIn]);
+
+  const value = useMemo<SessionValue>(() => ({
+    status, me, ended, signedIn,
+    signOut: async () => { try { await consoleApi.signOut(); } finally { forget(false); } },
+    can: (permission: string) => me?.permissions.includes(permission) ?? false,
+  }), [status, me, ended, signedIn, forget]);
+  return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
+}
+
+function AriaRouter({ children }: { children: ReactNode }) {
+  const navigate = useNavigate();
+  return <AriaRouterProvider navigate={(to, options) => { void navigate(to, options as never); }} useHref={useHref}>{children}</AriaRouterProvider>;
+}
+
+function Root() {
+  return (
+    <AriaRouter>
+      <ToastProvider>
+        <QueryClientProvider client={queryClient}>
+          <SessionProvider>
+            <Outlet />
+          </SessionProvider>
+        </QueryClientProvider>
+      </ToastProvider>
+    </AriaRouter>
+  );
+}
+
+/** Signed-in pages only; a signed-out person goes to the sign-in page (told when their session ended). */
+function RequireSession({ children }: { children: ReactNode }) {
+  const { status } = useConsoleSession();
+  const { t } = useText();
+  if (status === 'checking') return <div className="erp-console-loading"><Spinner label={t('pc.loading')} /></div>;
+  if (status === 'signedOut') return <Navigate to="/sign-in" replace />;
+  return <>{children}</>;
+}
+
+/** A page of the role's permission; anyone else sees a plain refusal (the server refuses the calls too). */
+function Gate({ permission, children }: { permission: string; children: ReactNode }) {
+  const { can } = useConsoleSession();
+  const { t } = useText();
+  return can(permission) ? <>{children}</> : <ErrorPanel level={1} title={t('pc.forbidden')} message={t('pc.forbidden')} />;
+}
+
+function Layout() {
+  const { t } = useText();
+  const { me, can, signOut } = useConsoleSession();
+  const { display, setDisplay } = useDisplay();
+  const location = useLocation();
+  const items = [
+    { id: 'home', href: '/', label: t('pc.nav.home'), icon: Home, current: location.pathname === '/' },
+    ...(can('platform.users.manage') ? [{ id: 'users', href: '/users', label: t('pc.nav.users'), icon: Users, current: location.pathname.startsWith('/users') }] : []),
+    ...(can('platform.audit.read') ? [{ id: 'audit', href: '/audit', label: t('pc.nav.audit'), icon: ClipboardList, current: location.pathname.startsWith('/audit') }] : []),
+  ];
+  const other = display.language === 'en' ? 'ur' : 'en';
+  return (
+    <div className="erp-console">
+      <header className="erp-console-top">
+        <span className="erp-console-product">{t('pc.product')}</span>
+        <span className="erp-console-who">{me ? t('pc.signedInAs', { name: me.displayName, role: t(`pc.role.${me.role}` as MessageKey) }) : null}</span>
+        <Button variant="quiet" onPress={() => setDisplay({ ...display, language: other })}><span lang={other}>{t('pc.language')}</span></Button>
+        <Button variant="secondary" onPress={() => { void signOut(); }}>{t('pc.signOut')}</Button>
+      </header>
+      <div className="erp-console-body">
+        <NavList label={t('pc.nav.label')} sections={[{ id: 'platform', label: t('pc.nav.section'), items }]} />
+        <main id="main" className="erp-console-main">
+          <Suspense fallback={<Spinner label={t('pc.loading')} />}><Outlet /></Suspense>
+        </main>
+      </div>
+    </div>
+  );
+}
+
+function HomePage() {
+  const { t } = useText();
+  const { me } = useConsoleSession();
+  useEffect(() => { document.title = t('pc.home.title'); }, [t]);
+  return (
+    <div className="erp-page erp-stack">
+      <h1>{t('pc.home.title')}</h1>
+      {me && <p>{t('pc.home.role', { role: t(`pc.role.${me.role}` as MessageKey) })}</p>}
+      <Banner tone="info">{t('pc.home.body')}</Banner>
+    </div>
+  );
+}
+
+function NotFound() {
+  const { t } = useText();
+  return <ErrorPanel level={1} title={t('pc.notFound')} message={t('pc.notFound')} />;
+}
+
+function SignInEntry() {
+  const { status } = useConsoleSession();
+  return status === 'signedIn' ? <Navigate to="/" replace /> : <SignInPage />;
+}
+
+const routes = createRoutesFromElements(
+  <Route element={<Root />}>
+    <Route path="/sign-in" element={<SignInEntry />} />
+    <Route path="/sign-in/verify" element={<VerifyPage />} />
+    <Route path="/activate" element={<ActivatePage />} />
+    <Route element={<RequireSession><Layout /></RequireSession>}>
+      <Route path="/" element={<HomePage />} />
+      <Route path="/users" element={<Gate permission="platform.users.manage"><UsersPage /></Gate>} />
+      <Route path="/audit" element={<Gate permission="platform.audit.read"><AuditPage /></Gate>} />
+      <Route path="*" element={<NotFound />} />
+    </Route>
+  </Route>,
+);
+
+const router = createBrowserRouter(routes);
+
+export function ConsoleApp() {
+  return (
+    <DisplayProvider>
+      <RouterProvider router={router} />
+    </DisplayProvider>
+  );
+}

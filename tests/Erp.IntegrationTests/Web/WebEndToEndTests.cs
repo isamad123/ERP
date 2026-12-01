@@ -86,7 +86,8 @@ public sealed class WebEndToEndTests(TenancyFixture fx)
                     (notBefore, expires, _, _) => Valid(notBefore, expires, clock.UtcNow) || Valid(notBefore, expires, DateTimeOffset.UtcNow));
             },
             realAccess: true, // S1.13b (ruling Q10, R-072, R-082): the browser tests run on the real access engine
-            settings: new Dictionary<string, string?> { ["Web:Root"] = webRoot },
+            // S1.17a: the vendor console answers on a host name of its own (a loopback name like the customer's), never on the customer's.
+            settings: new Dictionary<string, string?> { ["Web:Root"] = webRoot, ["Platform:HostNames"] = $"{TenancyFixture.ConsoleHost},{ConsoleHostOf(code)}" },
             realServer: web => web.UseKestrel(o => o.Listen(IPAddress.Loopback, 0, l => l.UseHttps(certificate))));
         var control = await StartControlAsync(code, host, api, clock);
         try
@@ -97,6 +98,7 @@ public sealed class WebEndToEndTests(TenancyFixture fx)
                 ["E2E_BASE_URL"] = $"https://{host}:{apiPort}",
                 ["E2E_HOST"] = host,
                 ["E2E_CONTROL_URL"] = control.Urls.Single(),
+                ["E2E_CONSOLE_URL"] = $"https://{ConsoleHostOf(code)}:{apiPort}",
             });
             Assert.True(exit == 0, "Playwright end-to-end tests failed; see the output above and web/apps/web/test-results.");
         }
@@ -106,6 +108,9 @@ public sealed class WebEndToEndTests(TenancyFixture fx)
             await api.DisposeAsync();
         }
     }
+
+    /// <summary>The platform console's host name of a browser run (slice S1.17a): a loopback name, like the customer's.</summary>
+    private static string ConsoleHostOf(string code) => "console-" + code + ".localhost";
 
     private static bool Valid(DateTime? notBefore, DateTime? expires, DateTimeOffset now) =>
         (notBefore is null || notBefore.Value <= now.UtcDateTime) && expires is { } e && e > now.UtcDateTime;
@@ -189,6 +194,24 @@ public sealed class WebEndToEndTests(TenancyFixture fx)
         // The authenticator code of a secret at the server's (test) time.
         app.MapGet("/totp", (string secret, int? offsetSeconds) =>
             Results.Ok(new { code = Totp.Code(Base32.Decode(secret), Totp.StepAt(clock.UtcNow + TimeSpan.FromSeconds(offsetSeconds ?? 0))) }));
+
+        // S1.17a: a platform user of the role with a one-time activation link, as an administrator's "add" leaves it (the console's own scenarios).
+        app.MapPost("/platform/invite", async (PlatformInviteBody body) =>
+        {
+            var email = "staff-" + Guid.NewGuid().ToString("N")[..8] + "@vendor.test";
+            var id = Guid.CreateVersion7(clock.UtcNow);
+            var token = OpaqueTokens.New();
+            await using var cp = await fx.OpenControlPlaneAsync(Ct);
+            await TenancyFixture.ExecAsync(cp, """
+                insert into cp.platform_users (id, email, display_name, role, mfa_enrolled, status, created_at, created_by, updated_at, updated_by)
+                values ($1, $2, $3, $4, false, 'active', $5, $1, $5, $1)
+                """, Ct, id, email, body.DisplayName ?? "Staff " + body.Role, body.Role, clock.UtcNow);
+            await TenancyFixture.ExecAsync(cp, """
+                insert into cp.platform_tokens (id, platform_user_id, purpose, token_hash, expires_at, used_at, created_at, created_by, updated_at, updated_by)
+                values ($1, $2, 'activation', $3, $4, null, $5, $2, $5, $2)
+                """, Ct, Guid.CreateVersion7(clock.UtcNow), id, OpaqueTokens.Hash(token), clock.UtcNow.AddHours(72), clock.UtcNow);
+            return Results.Ok(new { email, link = "/activate?token=" + Uri.EscapeDataString(token) });
+        });
 
         // A customer-level setting (as the settings centre will set it, S1.15).
         app.MapPost("/settings", async (SettingBody body) =>
@@ -849,6 +872,8 @@ public sealed class WebEndToEndTests(TenancyFixture fx)
     private sealed record Advance(long Milliseconds);
 
     private sealed record SettingBody(string Key, string Json);
+
+    private sealed record PlatformInviteBody(string Role, string? DisplayName);
 
     private sealed record UserBody(string? DisplayName, string? Language);
 

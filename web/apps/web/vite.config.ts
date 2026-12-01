@@ -13,6 +13,9 @@ export default defineConfig(({ mode }) => ({
     sourcemap: false,
     assetsInlineLimit: 0,
     chunkSizeWarningLimit: 600,
+    // Two pages (slice S1.17a): the customer application and the vendor platform console, each with its own entry; the API host
+    // answers platform.html only on the platform host names.
+    rollupOptions: { input: { main: 'index.html', platform: 'platform.html' } },
   },
   server: {
     // Development: the API host runs on 5080; the dev server forwards /api with the browser's host name.
