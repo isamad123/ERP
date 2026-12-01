@@ -160,6 +160,10 @@ internal static class PlatformDb
 
     public static async Task<string> IssueTokenAsync(NpgsqlConnection c, NpgsqlTransaction tx, Guid userId, string purpose, TimeSpan lifetime, Guid actor, DateTimeOffset now, CancellationToken ct)
     {
+        // Retention (S1.17a review finding 9): the person's used or expired tokens older than a day go when a new one is issued, so the
+        // table stays a handful of rows per person. They hold only hashes; the audit keeps the record of every step.
+        await ExecuteAsync(c, tx, "delete from cp.platform_tokens where platform_user_id = $1 and coalesce(used_at, expires_at) < $2",
+            ct, userId, now.AddDays(-1)).ConfigureAwait(false);
         var token = OpaqueTokens.New();
         await ExecuteAsync(c, tx, """
             insert into cp.platform_tokens (id, platform_user_id, purpose, token_hash, expires_at, used_at, created_at, created_by, updated_at, updated_by)

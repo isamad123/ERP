@@ -102,7 +102,7 @@ public sealed class ControlPlaneAdmin(ControlPlaneOptions options, ISecretStore 
         ("cp.platform_credentials", "select, insert, update, delete"),
         ("cp.platform_mfa_devices", "select, insert, update, delete"),
         ("cp.platform_sessions", "select, insert, update"),
-        ("cp.platform_tokens", "select, insert, update"),
+        ("cp.platform_tokens", "select, insert, update, delete"), // delete: used or expired tokens older than a day (review finding 9)
         ("cp.platform_audit", "select, insert"),
     ];
 

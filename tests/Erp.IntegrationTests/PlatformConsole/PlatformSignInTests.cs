@@ -259,6 +259,23 @@ public sealed class PlatformSignInTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(2, await TenancyFixture.CountAsync(cp, "select count(*) from cp.platform_audit where platform_user_id = $1 and action = 'platform.locked'", ct, person.Id));
     }
 
+    [Fact]
+    public async Task FR_ADM_PLT_10_review9_used_and_expired_tokens_do_not_pile_up()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var person = await h.PersonAsync(PlatformRoles.Support, ct);
+        for (var day = 0; day < 5; day++)
+        {
+            await h.SignInAsync(person, ct); // a challenge per sign-in, used at once
+            h.Clock.Advance(TimeSpan.FromDays(1));
+        }
+
+        await h.SignInAsync(person, ct);
+        await using var cp = await h.OpenControlPlaneAsync(ct);
+        // The activation link and the old challenges have gone; the last day's challenges stay until the next day.
+        Assert.True(await TenancyFixture.CountAsync(cp, "select count(*) from cp.platform_tokens where platform_user_id = $1", ct, person.Id) <= 2);
+    }
+
     /// <summary>A new access token from the refresh token (access tokens last 5 minutes; the test clock moves faster).</summary>
     private async Task<string> FreshAsync(PlatformPerson person, CancellationToken ct)
     {
