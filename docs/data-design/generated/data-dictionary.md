@@ -2,14 +2,14 @@
      migrations ran (slice S1.02). Do not edit by hand. </auto-generated> -->
 # Data dictionary (generated from the live database)
 
-Release 1.0. Customer database: 235 tables. Control-plane database: 21 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
+Release 1.0. Customer database: 238 tables. Control-plane database: 21 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
 
 | Database | Schema | Tables |
 | --- | --- | --- |
 | customer | aud | 7 |
 | customer | cfg | 20 |
 | customer | doc | 7 |
-| customer | hrm | 122 |
+| customer | hrm | 125 |
 | customer | iam | 26 |
 | customer | itg | 12 |
 | customer | job | 5 |
@@ -4439,6 +4439,124 @@ Triggers:
 - `tg_payment_lines_immutable` CREATE TRIGGER tg_payment_lines_immutable BEFORE DELETE OR UPDATE ON hrm.payment_lines FOR EACH ROW EXECUTE FUNCTION hrm.tg_payment_lines_immutable()
 - `tg_payment_lines_sum_equals_net` CREATE CONSTRAINT TRIGGER tg_payment_lines_sum_equals_net AFTER INSERT OR UPDATE ON hrm.payment_lines DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION hrm.tg_payment_lines_sum_equals_net()
 
+### hrm.payslip_deliveries
+
+The delivery log of payslips: each hand-over to the notification queue and each resend, with who asked and the outcome (S1.40b, FR-HRM-PAY-28). Requirements: PAY-28. Source: hrm-pay.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| payslip_id | uuid | no |  | fk hrm.payslips |
+| employment_id | uuid | no |  | fk hrm.employments |
+| channel | text | no |  | email is the only channel that is logged: the portal list needs no delivery |
+| attempt | integer | no |  | 1 for the first delivery, then one more for each resend |
+| reason | text | yes |  | why it failed or was skipped: a localization key, never an amount or a password |
+| requested_by | uuid | yes |  | the person who asked for a resend; none for the automatic delivery |
+| delivered_at | timestamp with time zone | yes |  |  |
+| status | text | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+
+Constraints:
+
+- `ck_payslip_deliveries_channel` CHECK ((channel = 'email'::text))
+- `ck_payslip_deliveries_status` CHECK ((status = ANY (ARRAY['queued'::text, 'failed'::text, 'skipped'::text])))
+- `fk_payslip_deliveries_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `fk_payslip_deliveries_employment_id` FOREIGN KEY (company_id, employment_id) REFERENCES hrm.employments(company_id, id)
+- `fk_payslip_deliveries_payslip_id` FOREIGN KEY (company_id, payslip_id) REFERENCES hrm.payslips(company_id, id)
+- `pk_payslip_deliveries` PRIMARY KEY (id)
+- `uq_payslip_deliveries_payslip_id_channel_attempt` UNIQUE (payslip_id, channel, attempt)
+
+Indexes:
+
+- `ix_payslip_deliveries_company_id` CREATE INDEX ix_payslip_deliveries_company_id ON hrm.payslip_deliveries USING btree (company_id)
+- `ix_payslip_deliveries_company_id_employment_id` CREATE INDEX ix_payslip_deliveries_company_id_employment_id ON hrm.payslip_deliveries USING btree (company_id, employment_id)
+- `ix_payslip_deliveries_company_id_payslip_id` CREATE INDEX ix_payslip_deliveries_company_id_payslip_id ON hrm.payslip_deliveries USING btree (company_id, payslip_id)
+- `ix_payslip_deliveries_employment_id` CREATE INDEX ix_payslip_deliveries_employment_id ON hrm.payslip_deliveries USING btree (employment_id)
+- `ix_payslip_deliveries_payslip_id` CREATE INDEX ix_payslip_deliveries_payslip_id ON hrm.payslip_deliveries USING btree (payslip_id)
+
+Triggers:
+
+- `tg_payslip_deliveries_append_only` CREATE TRIGGER tg_payslip_deliveries_append_only BEFORE DELETE OR UPDATE ON hrm.payslip_deliveries FOR EACH ROW EXECUTE FUNCTION hrm.tg_refuse_change()
+- `tg_payslip_deliveries_no_truncate` CREATE TRIGGER tg_payslip_deliveries_no_truncate BEFORE TRUNCATE ON hrm.payslip_deliveries FOR EACH STATEMENT EXECUTE FUNCTION hrm.tg_refuse_change()
+
+### hrm.payslip_passwords
+
+The employee's own slip password (rule user_set), kept sealed under the customer's data key, never in clear and never in a log (S1.40b, FR-HRM-PAY-28). Requirements: PAY-28. Source: hrm-pay.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| employment_id | uuid | no |  | fk hrm.employments |
+| secret | bytea | no |  | the password, encrypted with the customer's data key; the purpose is hrm.payslip_passwords.secret |
+| set_at | timestamp with time zone | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `fk_payslip_passwords_employment_id` FOREIGN KEY (employment_id) REFERENCES hrm.employments(id)
+- `pk_payslip_passwords` PRIMARY KEY (id)
+- `uq_payslip_passwords_employment_id` UNIQUE (employment_id)
+
+### hrm.payslips
+
+One payslip PDF per pay result and version; a regeneration is a new version and the older one is superseded, never deleted (S1.40b, FR-HRM-PAY-28, FR-XM-05). Requirements: PAY-28, DOC-08, SSP-01. Source: hrm-pay.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| result_id | uuid | no |  | fk hrm.pay_results |
+| employment_id | uuid | no |  | fk hrm.employments |
+| pay_run_id | uuid | no |  | fk hrm.pay_runs |
+| pay_period_id | uuid | no |  | fk hrm.pay_periods |
+| version | integer | no |  | from 1 per result; a regeneration adds one |
+| language | text | no |  | en or ur: the language of the template used |
+| template_id | uuid | yes |  | doc.templates row used; no foreign key across the module line |
+| file_id | uuid | no |  | the stored PDF (doc.files); no foreign key across the module line |
+| file_checksum | text | no |  | sha-256 of the PDF |
+| generated_at | timestamp with time zone | no |  |  |
+| generated_by | uuid | no |  |  |
+| superseded_at | timestamp with time zone | yes |  |  |
+| read_at | timestamp with time zone | yes |  | when the employee first opened it |
+| status | text | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_payslips_status` CHECK ((status = ANY (ARRAY['generated'::text, 'superseded'::text])))
+- `fk_payslips_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `fk_payslips_employment_id` FOREIGN KEY (company_id, employment_id) REFERENCES hrm.employments(company_id, id)
+- `fk_payslips_pay_period_id` FOREIGN KEY (company_id, pay_period_id) REFERENCES hrm.pay_periods(company_id, id)
+- `fk_payslips_pay_run_id` FOREIGN KEY (company_id, pay_run_id) REFERENCES hrm.pay_runs(company_id, id)
+- `fk_payslips_result_id` FOREIGN KEY (company_id, result_id) REFERENCES hrm.pay_results(company_id, id)
+- `pk_payslips` PRIMARY KEY (id)
+- `uq_payslips_company_id_id` UNIQUE (company_id, id)
+- `uq_payslips_result_id_version` UNIQUE (result_id, version)
+
+Indexes:
+
+- `ix_payslips_company_id_employment_id` CREATE INDEX ix_payslips_company_id_employment_id ON hrm.payslips USING btree (company_id, employment_id)
+- `ix_payslips_company_id_pay_period_id` CREATE INDEX ix_payslips_company_id_pay_period_id ON hrm.payslips USING btree (company_id, pay_period_id)
+- `ix_payslips_company_id_pay_run_id` CREATE INDEX ix_payslips_company_id_pay_run_id ON hrm.payslips USING btree (company_id, pay_run_id)
+- `ix_payslips_company_id_result_id` CREATE INDEX ix_payslips_company_id_result_id ON hrm.payslips USING btree (company_id, result_id)
+- `ix_payslips_employment_id_pay_period_id` CREATE INDEX ix_payslips_employment_id_pay_period_id ON hrm.payslips USING btree (employment_id, pay_period_id)
+- `ix_payslips_pay_run_id` CREATE INDEX ix_payslips_pay_run_id ON hrm.payslips USING btree (pay_run_id)
+- `uq_payslips_result_id` CREATE UNIQUE INDEX uq_payslips_result_id ON hrm.payslips USING btree (result_id) WHERE (status = 'generated'::text)
+
+Triggers:
+
+- `tg_payslips_rules` CREATE TRIGGER tg_payslips_rules BEFORE INSERT OR DELETE OR UPDATE ON hrm.payslips FOR EACH ROW EXECUTE FUNCTION hrm.tg_payslips_rules()
+
 ### hrm.person_addresses
 
 Requirements: EMP-01. Source: hrm-people.yaml.
@@ -8511,6 +8629,7 @@ Constraints:
 - `hrm.tg_payment_lines_final_run` 
 - `hrm.tg_payment_lines_immutable` 
 - `hrm.tg_payment_lines_sum_equals_net` 
+- `hrm.tg_payslips_rules` 
 - `hrm.tg_policy_acknowledgements_rules` 
 - `hrm.tg_policy_assignments_checks` 
 - `hrm.tg_policy_publications_rules` 

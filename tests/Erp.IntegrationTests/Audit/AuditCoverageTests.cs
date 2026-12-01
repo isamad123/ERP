@@ -30,6 +30,7 @@ public sealed class AuditCoverageTests(MigratedDatabases db)
     {
         ["hrm.payment_batches"] = "update hrm.payment_batches set status = 'cancelled' where id = $1",
         ["hrm.payment_lines"] = "update hrm.payment_lines set status = 'failed' where id = $1",
+        ["hrm.payslips"] = "update hrm.payslips set status = 'superseded', superseded_at = now() where id = $1", // S1.40b: one current payslip per result
     };
 
     public static TheoryData<string> AuditedTables()
@@ -206,6 +207,10 @@ public sealed class AuditCoverageTests(MigratedDatabases db)
             if (property.Metadata.GetColumnName() == table.KeyColumn)
             {
                 property.CurrentValue = id;
+            }
+            else if (table.Table == "hrm.payslips" && property.Metadata.Name == "Version" && property.CurrentValue is int version)
+            {
+                property.CurrentValue = version + 1; // S1.40b: a copy of a payslip is its next version (unique per result)
             }
             else if (property.CurrentValue is string text && column is { EnumValues.Count: 0, Kind: "Text" or "Code" } && !property.Metadata.IsForeignKey())
             {

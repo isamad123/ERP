@@ -61,5 +61,9 @@ api_excluded:
   - hrm.checklist_template_items
   # S1.25b (CR-081 S1.25b detail): separations are read only through /api/hrm/separations, /api/hrm/alumni and /api/hrm/my/separation, which show an employee only their own and HR's exit data only to HR.
   - hrm.separations
+  # S1.40b (CR-094 S1.40b detail a): payslips, their delivery log and slip passwords are read only through /api/hrm/payslips and /api/hrm/my/payslips, which apply the salary rule and the own-payslip rule (GHR-06).
+  - hrm.payslips
+  - hrm.payslip_deliveries
+  - hrm.payslip_passwords
   # S1.09a review finding 2 (CR-061): setting values are read only through /api/cfg/settings, which applies company scope.
   - cfg.setting_values

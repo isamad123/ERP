@@ -1,5 +1,5 @@
 {
- "_comment": "S1.40a (CR-094 S1.40a detail, R-177): the one bank file template shipped is a neutral CSV EXAMPLE, not any bank's format; a customer loads its bank's layout as template data. Product sample letter templates (S1.24b, CR-080 detail, ruling Q10): one per letter type and language, seeded as pack templates for all companies by TemplateSeedSetup. Sample, to be adapted by the customer and reviewed; the Urdu texts need a native speaker's review (R-062). A customer's own template of the same code for a company, or a new version, takes precedence.",
+ "_comment": "S1.40a (CR-094 S1.40a detail, R-177): the one bank file template shipped is a neutral CSV EXAMPLE, not any bank's format; a customer loads its bank's layout as template data. Product sample letter templates (S1.24b, CR-080 detail, ruling Q10): one per letter type and language, seeded as pack templates for all companies by TemplateSeedSetup. Sample, to be adapted by the customer and reviewed; the Urdu texts need a native speaker's review (R-062). A customer's own template of the same code for a company, or a new version, takes precedence. S1.40b (CR-094 S1.40b detail; slice S1.40 Build item 6): a sample bilingual payslip, code payslip, kind payslip, in English and Urdu; a customer edits it in the template editor (S1.15d): company letterhead, English and Urdu blocks, earnings, deductions, employer lines (shown only when the company's setting hrm.pay.slip_show_employer_cost is on), net pay and year-to-date. Urdu texts to be reviewed by a native speaker (R-062).",
  "module": "hrm",
  "templates": [
   {
@@ -314,6 +314,41 @@
    "outputFormat": "pdf",
    "body": "<div><p>{{ letter.number }}<br>{{ letter.date | date.to_string '%d %B %Y' }}</p><p>{{ employee.full_name }}<br>ملازم نمبر {{ employee.employee_no }}</p><p><strong>فارغ کرنے کا خط</strong></p><p>آپ کو {{ employee.separation_date | date.to_string '%d %B %Y' }} سے {{ employee.designation }} کی ذمہ داریوں سے فارغ کیا جاتا ہے۔</p><p>مخلص،<br>{{ company.name }}</p></div>"
   },
-    {"code": "bank_file_example_csv", "kind": "bank_file", "entityType": "hrm.payment_batches", "language": "en", "name": {"en": "(example) Neutral CSV bank file", "ur": "(نمونہ) غیر جانبدار CSV بینک فائل"}, "outputFormat": "csv", "body": "reference,employee_no,account_title,iban,account_number,amount,currency\n{{ for line in lines }}{{ line.reference }},{{ line.employee_no }},{{ line.account_title }},{{ line.iban }},{{ line.account_number }},{{ line.amount | math.format \"0.00\" }},{{ batch.currency }}\n{{ end }}"}
+  {
+   "code": "bank_file_example_csv",
+   "kind": "bank_file",
+   "entityType": "hrm.payment_batches",
+   "language": "en",
+   "name": {
+    "en": "(example) Neutral CSV bank file",
+    "ur": "(نمونہ) غیر جانبدار CSV بینک فائل"
+   },
+   "outputFormat": "csv",
+   "body": "reference,employee_no,account_title,iban,account_number,amount,currency\n{{ for line in lines }}{{ line.reference }},{{ line.employee_no }},{{ line.account_title }},{{ line.iban }},{{ line.account_number }},{{ line.amount | math.format \"0.00\" }},{{ batch.currency }}\n{{ end }}"
+  },
+  {
+   "code": "payslip",
+   "kind": "payslip",
+   "entityType": "hrm.pay_results",
+   "language": "en",
+   "name": {
+    "en": "(sample) Payslip",
+    "ur": "(نمونہ) پے سلپ"
+   },
+   "outputFormat": "pdf",
+   "body": "<div><p><strong>{{ company.name }}</strong></p><p><strong>Payslip / پے سلپ</strong><br>{{ period.start_date | date.to_string '%d %b %Y' }} – {{ period.end_date | date.to_string '%d %b %Y' }} · {{ period.run_no }} · {{ period.tax_year }}/{{ period.no }}<br>Payment date / تاریخِ ادائیگی: {{ period.payment_date | date.to_string '%d %b %Y' }}</p><p>{{ employee.full_name }} · {{ employee.employee_no }}<br>{{ employee.designation }} · {{ employee.unit }}<br>Paid days / ادا شدہ دن: {{ slip.paid_days }}</p><table style=\"width:100%;border-collapse:collapse;margin-top:10px\"><tr><th style=\"text-align:start;border-bottom:1px solid #444\">Earnings / آمدنی</th><th style=\"text-align:end;border-bottom:1px solid #444\">Amount / رقم</th><th style=\"text-align:end;border-bottom:1px solid #444\">YTD / سال تک</th></tr>{{ for r in earnings }}<tr><td>{{ r.name }} / {{ r.name_ur }}</td><td style=\"text-align:end\">{{ r.amount | math.format \"N2\" }}</td><td style=\"text-align:end\">{{ r.ytd | math.format \"N2\" }}</td></tr>{{ end }}</table><table style=\"width:100%;border-collapse:collapse;margin-top:10px\"><tr><th style=\"text-align:start;border-bottom:1px solid #444\">Deductions / کٹوتیاں</th><th style=\"text-align:end;border-bottom:1px solid #444\">Amount / رقم</th><th style=\"text-align:end;border-bottom:1px solid #444\">YTD / سال تک</th></tr>{{ for r in deductions }}<tr><td>{{ r.name }} / {{ r.name_ur }}</td><td style=\"text-align:end\">{{ r.amount | math.format \"N2\" }}</td><td style=\"text-align:end\">{{ r.ytd | math.format \"N2\" }}</td></tr>{{ end }}</table>{{ if slip.show_employer_cost }}<table style=\"width:100%;border-collapse:collapse;margin-top:10px\"><tr><th style=\"text-align:start;border-bottom:1px solid #444\">Employer contributions / آجر کے حصے</th><th style=\"text-align:end;border-bottom:1px solid #444\">Amount / رقم</th><th style=\"text-align:end;border-bottom:1px solid #444\">YTD / سال تک</th></tr>{{ for r in employer }}<tr><td>{{ r.name }} / {{ r.name_ur }}</td><td style=\"text-align:end\">{{ r.amount | math.format \"N2\" }}</td><td style=\"text-align:end\">{{ r.ytd | math.format \"N2\" }}</td></tr>{{ end }}</table>{{ end }}<p style=\"margin-top:12px\"><strong>Gross / کل: {{ slip.currency }} {{ slip.gross | math.format \"N2\" }}</strong><br>Deductions / کٹوتیاں: {{ slip.currency }} {{ slip.deductions | math.format \"N2\" }}<br><strong>Net pay / خالص ادائیگی: {{ slip.currency }} {{ slip.net | math.format \"N2\" }}</strong></p><p>Year to date / سال بہ سال ({{ ytd.periods }}): Gross {{ ytd.gross | math.format \"N2\" }} · Deductions {{ ytd.deductions | math.format \"N2\" }} · Net {{ ytd.net | math.format \"N2\" }}<br>Taxable income / قابلِ ٹیکس آمدنی: {{ ytd.taxable_income | math.format \"N2\" }} · Tax / ٹیکس: {{ ytd.tax | math.format \"N2\" }}</p></div>"
+  },
+  {
+   "code": "payslip",
+   "kind": "payslip",
+   "entityType": "hrm.pay_results",
+   "language": "ur",
+   "name": {
+    "en": "(sample) Payslip",
+    "ur": "(نمونہ) پے سلپ"
+   },
+   "outputFormat": "pdf",
+   "body": "<div><p><strong>{{ company.name }}</strong></p><p><strong>پے سلپ / Payslip</strong><br>{{ period.start_date | date.to_string '%d %b %Y' }} – {{ period.end_date | date.to_string '%d %b %Y' }} · {{ period.run_no }} · {{ period.tax_year }}/{{ period.no }}<br>Payment date / تاریخِ ادائیگی: {{ period.payment_date | date.to_string '%d %b %Y' }}</p><p>{{ employee.full_name }} · {{ employee.employee_no }}<br>{{ employee.designation }} · {{ employee.unit }}<br>Paid days / ادا شدہ دن: {{ slip.paid_days }}</p><table style=\"width:100%;border-collapse:collapse;margin-top:10px\"><tr><th style=\"text-align:start;border-bottom:1px solid #444\">آمدنی / Earnings</th><th style=\"text-align:end;border-bottom:1px solid #444\">Amount / رقم</th><th style=\"text-align:end;border-bottom:1px solid #444\">YTD / سال تک</th></tr>{{ for r in earnings }}<tr><td>{{ r.name_ur }} / {{ r.name }}</td><td style=\"text-align:end\">{{ r.amount | math.format \"N2\" }}</td><td style=\"text-align:end\">{{ r.ytd | math.format \"N2\" }}</td></tr>{{ end }}</table><table style=\"width:100%;border-collapse:collapse;margin-top:10px\"><tr><th style=\"text-align:start;border-bottom:1px solid #444\">کٹوتیاں / Deductions</th><th style=\"text-align:end;border-bottom:1px solid #444\">Amount / رقم</th><th style=\"text-align:end;border-bottom:1px solid #444\">YTD / سال تک</th></tr>{{ for r in deductions }}<tr><td>{{ r.name_ur }} / {{ r.name }}</td><td style=\"text-align:end\">{{ r.amount | math.format \"N2\" }}</td><td style=\"text-align:end\">{{ r.ytd | math.format \"N2\" }}</td></tr>{{ end }}</table>{{ if slip.show_employer_cost }}<table style=\"width:100%;border-collapse:collapse;margin-top:10px\"><tr><th style=\"text-align:start;border-bottom:1px solid #444\">آجر کے حصے / Employer contributions</th><th style=\"text-align:end;border-bottom:1px solid #444\">Amount / رقم</th><th style=\"text-align:end;border-bottom:1px solid #444\">YTD / سال تک</th></tr>{{ for r in employer }}<tr><td>{{ r.name_ur }} / {{ r.name }}</td><td style=\"text-align:end\">{{ r.amount | math.format \"N2\" }}</td><td style=\"text-align:end\">{{ r.ytd | math.format \"N2\" }}</td></tr>{{ end }}</table>{{ end }}<p style=\"margin-top:12px\"><strong>Gross / کل: {{ slip.currency }} {{ slip.gross | math.format \"N2\" }}</strong><br>Deductions / کٹوتیاں: {{ slip.currency }} {{ slip.deductions | math.format \"N2\" }}<br><strong>Net pay / خالص ادائیگی: {{ slip.currency }} {{ slip.net | math.format \"N2\" }}</strong></p><p>Year to date / سال بہ سال ({{ ytd.periods }}): Gross {{ ytd.gross | math.format \"N2\" }} · Deductions {{ ytd.deductions | math.format \"N2\" }} · Net {{ ytd.net | math.format \"N2\" }}<br>Taxable income / قابلِ ٹیکس آمدنی: {{ ytd.taxable_income | math.format \"N2\" }} · Tax / ٹیکس: {{ ytd.tax | math.format \"N2\" }}</p></div>"
+  }
  ]
 }

@@ -24,6 +24,8 @@ Only permissive licences (MIT, Apache-2.0, BSD, ISC, PostgreSQL, Zlib). Anything
 | QRCoder | 1.8.1 | MIT | Erp.Kernel.Infrastructure (QR codes in documents as SVG, S1.11c2); no dependencies | S1.11c2 |
 | Noto Sans, Noto Nastaliq Urdu (font files) | 2017-2022 releases | SIL OFL 1.1 | Embedded in Erp.Kernel.Infrastructure for PDF output (S1.11c2, ruling Q18, CR-045: OFL allowed for fonts only); licence text beside the files | S1.11c2 |
 | Chromium (server tool, not a package) | any current stable | BSD-3-Clause with bundled open licences | Installed on API and worker servers like pg_dump; not built into the product (S1.11c2, ruling Q17; `docs/runbooks/pdf-rendering.md`) | S1.11c2 |
+| QPDF 11 (server tool, not a package) | 11.x | Apache-2.0 | Installed on API hosts like Chromium and pg_dump, run as a process to make the password-protected copy of a payslip PDF (AES-256); not built into the product (S1.40b, ruling Q3, D-09; `docs/runbooks/payslips.md`) | S1.40b |
+| pypdf, cryptography (Python packages, test machines only) | 7.2.0, 50.0.2 | BSD-3-Clause; Apache-2.0 or BSD-3-Clause | The test PDF reader that opens a protected payslip with its password (`tests/Erp.IntegrationTests/Payslips`), installed in a virtual environment by the CI job `dotnet-integration`; never shipped or linked | S1.40b |
 | TypeScript (npm `typescript`) | 6.0.2 | Apache-2.0 | CI only: type-checks web/generated (`npx --yes typescript@6.0.2 tsc`); not shipped | S1.02 |
 | gitleaks | 8.28.0 | MIT | CI only: secret scan (`.github/workflows/ci.yml`, config `.gitleaks.toml`); downloaded as a release binary and verified by sha256; not shipped | S1.11f1 |
 
