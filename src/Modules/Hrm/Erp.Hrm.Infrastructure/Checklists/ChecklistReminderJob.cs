@@ -61,7 +61,7 @@ internal sealed class ChecklistReminderJob(IClock clock) : IJobHandler
                 {
                     after = item.Id;
                     var checklist = checklists[item.ChecklistId];
-                    if (!employments.TryGetValue(checklist.EmploymentId, out var employment) || !CurrentStatuses.Contains(employment.Status))
+                    if (!employments.TryGetValue(checklist.EmploymentId, out var employment) || (!CurrentStatuses.Contains(employment.Status) && checklist.Kind != ChecklistStatuses.Offboarding))
                     {
                         continue;
                     }

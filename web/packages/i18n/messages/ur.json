@@ -1421,5 +1421,9 @@
   "approvals.changes.kind.hrm.policy.assignment_activation": "{subject} پالیسیوں کی نئی تفویضات نافذ کریں",
   "nav.onboarding": "آن بورڈنگ",
   "nav.myTasks": "میرے چیک لسٹ کام",
-  "nav.checklistTemplates": "چیک لسٹ کے سانچے"
+  "nav.checklistTemplates": "چیک لسٹ کے سانچے",
+  "nav.resign": "استعفیٰ دیں",
+  "nav.separations": "علیحدگیاں",
+  "nav.alumni": "سابق ملازمین",
+  "nav.probations": "آزمائشی مدت کے جائزے"
 }

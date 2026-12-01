@@ -5014,13 +5014,22 @@ Requirements: EMP-10, ONB-12. Source: hrm-people.yaml.
 | updated_at | timestamp with time zone | no |  |  |
 | updated_by | uuid | no |  |  |
 | row_version | bigint | no | 1 |  |
+| proposed_outcome | text | yes |  | the manager's proposal while it waits for HR's sign-off (S1.25b) |
+| proposed_extension_to | date | yes |  | the new last day of the probation when the proposal is to extend (S1.25b) |
+| proposal_comments | text | yes |  | (S1.25b) |
+| proposed_by | uuid | yes |  | fk iam.users (S1.25b) |
+| proposed_at | timestamp with time zone | yes |  | (S1.25b) |
+| workflow_instance_id | uuid | yes |  | fk wf.workflow_instances |
 
 Constraints:
 
+- `ck_probation_records_proposed_outcome` CHECK ((proposed_outcome = ANY (ARRAY['confirm'::text, 'extend'::text, 'not_confirm'::text])))
 - `ck_probation_records_status` CHECK ((status = ANY (ARRAY['in_progress'::text, 'extended'::text, 'confirmed'::text, 'not_confirmed'::text, 'transferred'::text])))
 - `fk_probation_records_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
 - `fk_probation_records_employment_id` FOREIGN KEY (company_id, employment_id) REFERENCES hrm.employments(company_id, id)
+- `fk_probation_records_proposed_by` FOREIGN KEY (proposed_by) REFERENCES iam.users(id)
 - `fk_probation_records_review_form_response_id` FOREIGN KEY (company_id, review_form_response_id) REFERENCES hrm.form_responses(company_id, id)
+- `fk_probation_records_workflow_instance_id` FOREIGN KEY (company_id, workflow_instance_id) REFERENCES wf.workflow_instances(company_id, id)
 - `pk_probation_records` PRIMARY KEY (id)
 
 Indexes:
@@ -5028,6 +5037,8 @@ Indexes:
 - `ix_probation_records_company_id` CREATE INDEX ix_probation_records_company_id ON hrm.probation_records USING btree (company_id)
 - `ix_probation_records_company_id_employment_id` CREATE INDEX ix_probation_records_company_id_employment_id ON hrm.probation_records USING btree (company_id, employment_id)
 - `ix_probation_records_company_id_review_form_response_id` CREATE INDEX ix_probation_records_company_id_review_form_response_id ON hrm.probation_records USING btree (company_id, review_form_response_id)
+- `ix_probation_records_company_id_workflow_instance_id` CREATE INDEX ix_probation_records_company_id_workflow_instance_id ON hrm.probation_records USING btree (company_id, workflow_instance_id)
+- `ix_probation_records_proposed_by` CREATE INDEX ix_probation_records_proposed_by ON hrm.probation_records USING btree (proposed_by)
 - `uq_probation_records_employment_id` CREATE UNIQUE INDEX uq_probation_records_employment_id ON hrm.probation_records USING btree (employment_id) WHERE (status = ANY (ARRAY['in_progress'::text, 'extended'::text]))
 
 ### hrm.provident_fund_accounts
@@ -5563,6 +5574,14 @@ Requirements: ONB-03, ONB-06, ONB-13, ONB-14. Source: hrm-people.yaml.
 | updated_at | timestamp with time zone | no |  |  |
 | updated_by | uuid | no |  |  |
 | row_version | bigint | no | 1 |  |
+| reason_note | text | yes |  | what the employee or HR wrote about the exit (S1.25b) |
+| rehire_note | text | yes |  | HR's note about rehire eligibility; HR only (S1.25b) |
+| shortfall_waived_reason | text | yes |  | set when HR waives the notice shortfall, with the reason (S1.25b, ruling Q6) |
+| accepted_at | timestamp with time zone | yes |  | (S1.25b) |
+| completed_at | timestamp with time zone | yes |  | (S1.25b) |
+| event_id | uuid | yes |  | fk hrm.employment_events |
+| user_disabled_at | timestamp with time zone | yes |  | when the user linked to the employment was disabled after completion; empty while open approval tasks are still to be handed over, or when the company keeps the user (S1.25b, FR-HRM-EMP-17) |
+| source_probation_id | uuid | yes |  | the probation record whose not-confirm started this termination (S1.25b); no foreign key: the record's own key would change a frozen migration |
 
 Constraints:
 
@@ -5571,6 +5590,7 @@ Constraints:
 - `ck_separations_status` CHECK ((status = ANY (ARRAY['submitted'::text, 'accepted'::text, 'rejected'::text, 'withdrawn'::text, 'completed'::text])))
 - `fk_separations_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
 - `fk_separations_employment_id` FOREIGN KEY (company_id, employment_id) REFERENCES hrm.employments(company_id, id)
+- `fk_separations_event_id` FOREIGN KEY (company_id, event_id) REFERENCES hrm.employment_events(company_id, id)
 - `fk_separations_workflow_instance_id` FOREIGN KEY (company_id, workflow_instance_id) REFERENCES wf.workflow_instances(company_id, id)
 - `pk_separations` PRIMARY KEY (id)
 - `uq_separations_company_id_id` UNIQUE (company_id, id)
@@ -5578,8 +5598,16 @@ Constraints:
 Indexes:
 
 - `ix_separations_company_id_employment_id` CREATE INDEX ix_separations_company_id_employment_id ON hrm.separations USING btree (company_id, employment_id)
+- `ix_separations_company_id_event_id` CREATE INDEX ix_separations_company_id_event_id ON hrm.separations USING btree (company_id, event_id)
 - `ix_separations_company_id_workflow_instance_id` CREATE INDEX ix_separations_company_id_workflow_instance_id ON hrm.separations USING btree (company_id, workflow_instance_id)
 - `ix_separations_employment_id` CREATE INDEX ix_separations_employment_id ON hrm.separations USING btree (employment_id)
+- `ix_separations_event_id` CREATE INDEX ix_separations_event_id ON hrm.separations USING btree (event_id)
+- `ix_separations_source_probation_id` CREATE INDEX ix_separations_source_probation_id ON hrm.separations USING btree (source_probation_id)
+- `uq_separations_employment_id` CREATE UNIQUE INDEX uq_separations_employment_id ON hrm.separations USING btree (employment_id) WHERE (status = ANY (ARRAY['submitted'::text, 'accepted'::text]))
+
+Triggers:
+
+- `tg_separations_rules` CREATE TRIGGER tg_separations_rules BEFORE DELETE OR UPDATE ON hrm.separations FOR EACH ROW EXECUTE FUNCTION hrm.tg_separations_rules()
 
 ### hrm.service_requests
 
@@ -8430,6 +8458,7 @@ Constraints:
 - `hrm.tg_refuse_change` 
 - `hrm.tg_review_cycle_closed` 
 - `hrm.tg_roster_lines_published` 
+- `hrm.tg_separations_rules` 
 - `hrm.todo_final_settlements_approval_needs_clearance` Pending rule for hrm.final_settlements, owned by S1.43: status may become approved only when clearance_status in (cleared, waived) (FR-XM-29)
 - `hrm.todo_final_settlements_lock` Pending rule for hrm.final_settlements, owned by S1.43: Header and lines locked by trigger from approved onward; correction by cancel and reissue (FR-XM-05).
 - `hrm.todo_nominations_shares_sum_to_one` Pending rule for hrm.nominations, owned by S1.20: deferred: shares per (person_id, scheme) on any date sum to 1

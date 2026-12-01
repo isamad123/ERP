@@ -61,7 +61,7 @@ public sealed class LoanTests(TenancyFixture fx) : IAsyncLifetime
         "hrm.loan_reports.read", "hrm.loans.create", "hrm.pay_readiness.read",
     ];
 
-    /// <summary>A company with pay-change approval off; a payroll manager (set-up, engine, loan desk, salary editable), HR, a finance approver, a monthly pay group with periods around last month.</summary>
+    /// <summary>A company with pay-change approval off; a payroll manager (set-up, engine, loan desk, salary editable), HR, a finance approver, a monthly pay group with the period of two months ago and the next one (last month).</summary>
     private sealed record Rig(Guid Company, (Guid OrgUnit, Guid Branch) Place, Guid Payroll, Guid Hr, Guid Finance, Guid Group, Period Period, Period Next, Guid Basic, Guid Deduction, Guid Structure);
 
     private static readonly (string Key, object Value)[] Switches = [("hrm.employment_events.approval_kinds", Array.Empty<string>()), ("hrm.pay.change_approval", false)];
@@ -93,7 +93,9 @@ public sealed class LoanTests(TenancyFixture fx) : IAsyncLifetime
         var groupId = group.Json.GetProperty("id").GetGuid();
         // The harness gives its companies odd currencies: money has two decimals here, as for the rupee.
         await _h.ExecAsync("update ref.currencies set decimals = 2 where code = (select currency_code from hrm.pay_groups where id = $1)", Ct, groupId);
-        var target = Today.AddMonths(-1);
+        // Both periods have started before today, so either can be calculated on any day: a run waits until the day after its cut-off,
+        // and a cut-off is never before its period's start (on the first of a month this month's period has no such day, R-351).
+        var target = Today.AddMonths(-2);
         var taxYear = target.Month >= 7 ? target.Year : target.Year - 1;
         foreach (var year in new[] { taxYear, taxYear + 1 })
         {

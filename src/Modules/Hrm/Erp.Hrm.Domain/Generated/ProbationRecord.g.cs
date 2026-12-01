@@ -36,6 +36,24 @@ public sealed partial class ProbationRecord : global::Erp.BuildingBlocks.Domain.
     /// <summary>decision_date</summary>
     public global::System.DateOnly? DecisionDate { get; set; }
 
+    /// <summary>proposed_outcome: the manager's proposal while it waits for HR's sign-off (S1.25b)</summary>
+    public string? ProposedOutcome { get; set; }
+
+    /// <summary>proposed_extension_to: the new last day of the probation when the proposal is to extend (S1.25b)</summary>
+    public global::System.DateOnly? ProposedExtensionTo { get; set; }
+
+    /// <summary>proposal_comments: (S1.25b)</summary>
+    public string? ProposalComments { get; set; }
+
+    /// <summary>proposed_by: fk iam.users (S1.25b)</summary>
+    public global::System.Guid? ProposedBy { get; set; }
+
+    /// <summary>proposed_at: (S1.25b)</summary>
+    public global::System.DateTimeOffset? ProposedAt { get; set; }
+
+    /// <summary>workflow_instance_id: fk wf.workflow_instances</summary>
+    public global::System.Guid? WorkflowInstanceId { get; set; }
+
     /// <summary>status</summary>
     public string Status { get; set; } = null!;
 

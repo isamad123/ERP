@@ -3629,6 +3629,12 @@ export interface ProbationRecord
     extendedTo: string | null;
     reviewFormResponseId: string | null;
     decisionDate: string | null;
+    proposedOutcome: 'confirm' | 'extend' | 'not_confirm' | null;
+    proposedExtensionTo: string | null;
+    proposalComments: string | null;
+    proposedBy: string | null;
+    proposedAt: string | null;
+    workflowInstanceId: string | null;
     status: 'in_progress' | 'extended' | 'confirmed' | 'not_confirmed' | 'transferred';
     createdAt: string;
     createdBy: string;
@@ -3644,6 +3650,8 @@ export interface ProbationRecordListQuery
     companyId?: string;
     employmentId?: string;
     reviewFormResponseId?: string;
+    proposedBy?: string;
+    workflowInstanceId?: string;
     status?: 'in_progress' | 'extended' | 'confirmed' | 'not_confirmed' | 'transferred';
 }
 
@@ -4215,63 +4223,6 @@ export const salaryStructures =
 {
     list: (query: SalaryStructureListQuery = {}) => request<PagedResult<SalaryStructure>>('GET', '/api/hrm/salary-structures', { query }),
     get: (id: string) => request<SalaryStructure>('GET', `/api/hrm/salary-structures/${id}`),
-};
-
-/** hrm.separations: Separation. Field rules (S1.06) may leave a field out or mask it as text. */
-export interface Separation
-{
-    id: string;
-    companyId: string;
-    employmentId: string;
-    kind: 'resignation' | 'termination' | 'end_of_contract' | 'retirement' | 'death' | 'absconding' | 'other';
-    submittedOn: string;
-    noticePeriodDays: number;
-    requestedLastDay: string | null;
-    lastWorkingDay: string | null;
-    noticeShortfallDays: number | null;
-    exitReasonCode: string | null;
-    isRehireEligible: boolean | null;
-    workflowInstanceId: string | null;
-    status: 'submitted' | 'accepted' | 'rejected' | 'withdrawn' | 'completed';
-    createdAt: string;
-    createdBy: string;
-    updatedAt: string;
-    updatedBy: string;
-    rowVersion: number;
-}
-
-export interface SeparationWrite
-{
-    companyId: string;
-    employmentId: string;
-    kind: 'resignation' | 'termination' | 'end_of_contract' | 'retirement' | 'death' | 'absconding' | 'other';
-    submittedOn: string;
-    noticePeriodDays: number;
-    requestedLastDay?: string | null;
-    lastWorkingDay?: string | null;
-    noticeShortfallDays?: number | null;
-    exitReasonCode?: string | null;
-    isRehireEligible?: boolean | null;
-    workflowInstanceId?: string | null;
-    status: 'submitted' | 'accepted' | 'rejected' | 'withdrawn' | 'completed';
-}
-
-export interface SeparationListQuery
-{
-    after?: string;
-    limit?: number;
-    companyId?: string;
-    employmentId?: string;
-    workflowInstanceId?: string;
-    status?: 'submitted' | 'accepted' | 'rejected' | 'withdrawn' | 'completed';
-}
-
-export const separations =
-{
-    list: (query: SeparationListQuery = {}) => request<PagedResult<Separation>>('GET', '/api/hrm/separations', { query }),
-    get: (id: string) => request<Separation>('GET', `/api/hrm/separations/${id}`),
-    create: (body: SeparationWrite) => request<Separation>('POST', '/api/hrm/separations', { body }),
-    update: (id: string, body: SeparationWrite & { rowVersion: number }) => request<Separation>('PUT', `/api/hrm/separations/${id}`, { body }),
 };
 
 /** hrm.service_requests: General HR requests from self-service (letters, documents, other). Field rules (S1.06) may leave a field out or mask it as text. */

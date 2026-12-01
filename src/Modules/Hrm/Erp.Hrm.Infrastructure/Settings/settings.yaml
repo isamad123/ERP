@@ -498,6 +498,15 @@ settings:
     name: {en: "Start the onboarding checklist at hire", ur: "بھرتی پر آن بورڈنگ چیک لسٹ شروع کریں"}
     description: {en: "Whether hiring someone makes their onboarding checklist from the first matching template", ur: "کیا کسی کی بھرتی پہلے موزوں سانچے سے ان کی آن بورڈنگ چیک لسٹ بناتی ہے"}
     help: {en: "When off, HR starts each checklist by hand from the employee's page.", ur: "بند ہو تو ایچ آر ہر چیک لسٹ ملازم کے صفحے سے خود شروع کرتا ہے۔"}
+  # S1.25b (CR-081 S1.25b detail; slice S1.25 Q5, FR-HRM-ONB-06): read by the separation service when HR records an exit.
+  - key: hrm.sep.recorded_exit_needs_approval
+    type: bool
+    default: true
+    layers: [tenant, company]
+    area: hr.onboarding
+    name: {en: "Recorded exits go through approval", ur: "درج کی گئی علیحدگیاں منظوری سے گزرتی ہیں"}
+    description: {en: "Whether an exit HR records (termination, end of contract, retirement, death, absconding, other) waits for the approval route of separations before it takes effect", ur: "کیا ایچ آر کی درج کردہ علیحدگی (برطرفی، معاہدے کا خاتمہ، ریٹائرمنٹ، وفات، غیر حاضری، دیگر) نافذ ہونے سے پہلے علیحدگیوں کے منظوری راستے کا انتظار کرتی ہے"}
+    help: {en: "When off, an exit HR records is accepted at once: the employment goes on notice and the offboarding checklist starts. Each kind can have its own route: edit the route of Separation in the route editor and add a condition on the kind.", ur: "بند ہو تو ایچ آر کی درج کردہ علیحدگی فوراً قبول ہو جاتی ہے: ملازمت نوٹس پر چلی جاتی ہے اور آف بورڈنگ چیک لسٹ شروع ہو جاتی ہے۔ ہر قسم کا اپنا راستہ ہو سکتا ہے: راستوں کے ایڈیٹر میں علیحدگی کا راستہ بدلیں اور قسم پر شرط لگائیں۔"}
   - key: hrm.onb.reminder_days
     type: list
     default: ["3", "1"]

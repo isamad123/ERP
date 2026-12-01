@@ -56,7 +56,8 @@ public sealed class HrmProbe(IsolationFixture fx, WebApplication app)
         Guid LetterRead, Guid LetterSubmit, Guid LetterIssue, Guid LetterCancel, Guid LetterAck, string LetterType, long LetterTypeVersion, Guid LetterEvent,
 Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Participant, long ParticipantVersion, Guid Goal, long GoalVersion, Guid AgreedGoal, long AgreedGoalVersion, Guid LateEmployment, Guid PerfEmployment, Guid ExcludedParticipant, Guid AppraisalForm,
         Guid CkTemplate, long CkTemplateVersion, Guid CkRetire, Guid CkChecklist, Guid CkCancel, Guid CkClaim, Guid CkDone, Guid CkNa, Guid CkWaive, Guid CkEmployment,
-        Guid PubRead, Guid PubWithdraw, Guid PubNewVersion, Guid PubAck, Guid PubUpdate, Guid PubPublish);
+        Guid PubRead, Guid PubWithdraw, Guid PubNewVersion, Guid PubAck, Guid PubUpdate, Guid PubPublish,
+        Guid SepNew, Guid SepRead, Guid SepReverse, long SepReverseVersion, Guid SepExit, long SepExitVersion, Guid SepProbation);
 
     /// <summary>Where the probe hires (slice S1.20b): an org unit of a company and that company's branch.</summary>
     private sealed record Hire(Guid Company, Guid OrgUnit, Guid Branch);
@@ -762,6 +763,19 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             "POST /api/hrm/checklist-tasks/{id:guid}/done" => ($"/api/hrm/checklist-tasks/{m.CkDone}/done", Json(new { })),
             "POST /api/hrm/checklist-tasks/{id:guid}/not-applicable" => ($"/api/hrm/checklist-tasks/{m.CkNa}/not-applicable", Json(new { note = "Probe: does not apply" })),
             "POST /api/hrm/checklist-tasks/{id:guid}/waive" => ($"/api/hrm/checklist-tasks/{m.CkWaive}/waive", Json(new { note = "Probe: waived by HR" })),
+            // S1.25b: separations (catalogue, own status, list, alumni, one, clearance of an employment, record an exit, withdraw an accepted one, exit data, a proposed letter) and the probation outcome.
+            "GET /api/hrm/separation-catalogue" => ("/api/hrm/separation-catalogue", null),
+            "GET /api/hrm/my/separation" => ("/api/hrm/my/separation", null),
+            "GET /api/hrm/separations" => ("/api/hrm/separations", null),
+            "GET /api/hrm/alumni" => ("/api/hrm/alumni", null),
+            "GET /api/hrm/separations/{id:guid}" => ($"/api/hrm/separations/{m.SepRead}", null),
+            "GET /api/hrm/employments/{id:guid}/clearance" => ($"/api/hrm/employments/{m.Employment}/clearance", null),
+            "POST /api/hrm/separations" => ("/api/hrm/separations", Json(new { employmentId = m.SepNew, kind = "other", lastWorkingDay = Iso(DateOnly.FromDateTime(DateTime.UtcNow).AddDays(30)), note = "Probe exit" })),
+            "POST /api/hrm/separations/{id:guid}/reverse" => ($"/api/hrm/separations/{m.SepReverse}/reverse", Json(new { reason = "Probe: recorded by mistake", rowVersion = m.SepReverseVersion })),
+            "PUT /api/hrm/separations/{id:guid}/exit-data" => ($"/api/hrm/separations/{m.SepExit}/exit-data", Json(new { isRehireEligible = true, rehireNote = "Probe note", rowVersion = m.SepExitVersion })),
+            "POST /api/hrm/separations/{id:guid}/letters/{letterType}" => ($"/api/hrm/separations/{m.SepExit}/letters/relieving", Json(new { })),
+            "GET /api/hrm/probations" => ("/api/hrm/probations", null),
+            "POST /api/hrm/probations/{id:guid}/proposal" => ($"/api/hrm/probations/{m.SepProbation}/proposal", Json(new { outcome = "confirm", comments = "Probe proposal" })),
             "POST /api/hrm/loans/{id:guid}/receipts" => ($"/api/hrm/loans/{m.LoanActive}/receipts", Json(new { amount = 100m, date = "2025-01-03", reference = "PROBE-RCPT" })),
             "GET /api/hrm/loan-reports/outstanding" => ($"/api/hrm/loan-reports/outstanding?companyId={m.Org.Company}", null),
             "GET /api/hrm/loan-reports/reconciliation" => ($"/api/hrm/loan-reports/reconciliation?companyId={m.Org.Company}", null),
@@ -1649,6 +1663,36 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             await left.ExecuteNonQueryAsync(ct);
         }
 
+        // S1.25b: four more hires. One takes a recorded exit (the probe's POST); three have an accepted separation written directly (one to read, one to withdraw, one for exit data and a letter;
+        // the approval route is not waited for); the fourth has an open probation to propose the outcome of.
+        async Task<Guid> SepHireAsync(string name) => (await PostAsync(host, token, "/api/hrm/employments", HireBody(org, name), ct)).GetProperty("employment").GetProperty("id").GetGuid();
+        var sepNew = await SepHireAsync("SepNew");
+        var sepReadEmployment = await SepHireAsync("SepRead");
+        var sepReverseEmployment = await SepHireAsync("SepRev");
+        var sepExitEmployment = await SepHireAsync("SepExit");
+        var sepProbationEmployment = await SepHireAsync("SepProb");
+        Guid sepRead = Guid.CreateVersion7(), sepReverse = Guid.CreateVersion7(), sepExit = Guid.CreateVersion7(), sepProbation;
+        await using (var c = await fx.OpenAdminAsync(code, ct))
+        {
+            foreach (var (id, sepOf) in new[] { (sepRead, sepReadEmployment), (sepReverse, sepReverseEmployment), (sepExit, sepExitEmployment) })
+            {
+                await using var insert = new NpgsqlCommand("""
+                    insert into hrm.separations (id, company_id, employment_id, kind, submitted_on, notice_period_days, last_working_day, status, accepted_at, created_at, created_by, updated_at, updated_by, row_version)
+                    values ($1, $2, $3, 'retirement', current_date, 0, current_date + 30, 'accepted', now(), now(), $4, now(), $4, 1)
+                    """, c);
+                foreach (var value in new object[] { id, org.Company, sepOf, BaselineSeed.SystemUserId })
+                {
+                    insert.Parameters.Add(new NpgsqlParameter { Value = value });
+                }
+
+                await insert.ExecuteNonQueryAsync(ct);
+            }
+
+            await using var find = new NpgsqlCommand("select id from hrm.probation_records where employment_id = $1 and status in ('in_progress', 'extended')", c);
+            find.Parameters.Add(new NpgsqlParameter { Value = sepProbationEmployment });
+            sepProbation = (Guid)(await find.ExecuteScalarAsync(ct) ?? throw new InvalidOperationException("HR probe material: the hire has no probation (the policy comes first)"));
+        }
+
         var lateEmployment = (await PostAsync(host, token, "/api/hrm/employments", HireBody(org, "Late"), ct)).GetProperty("employment").GetProperty("id").GetGuid(); // hired after the cycle's participants were generated
         object goalBody(string title, decimal weight) => new { cycleId, ownerEmploymentId = perfEmployment, framework = "kpi", title, weight, target = new { value = 10, unit = "u", direction = "higher" } };
         var draftGoal = await PostAsync(host, token, "/api/hrm/performance/goals", goalBody("Probe draft goal", 0.3m), ct);
@@ -1687,7 +1731,8 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
 cycleId, cycle.GetProperty("rowVersion").GetInt64(), draftCycleId, draftCycle.GetProperty("rowVersion").GetInt64(), participant.GetProperty("id").GetGuid(), participant.GetProperty("rowVersion").GetInt64(),
             draftGoal.GetProperty("id").GetGuid(), draftGoal.GetProperty("rowVersion").GetInt64(), agreedGoal.GetProperty("id").GetGuid(), agreedGoal.GetProperty("rowVersion").GetInt64(), lateEmployment, perfEmployment, excludedParticipant, appraisalId,
 ckTemplate.GetProperty("id").GetGuid(), ckTemplate.GetProperty("rowVersion").GetInt64(), ckRetire.GetProperty("id").GetGuid(), ckChecklist, ckCancel, ckClaim, ckDone, ckNa, ckWaive, ckEmployment,
-            pubs[0], pubs[1], pubs[2], pubs[3], pubs[4], pubs[5]);
+            pubs[0], pubs[1], pubs[2], pubs[3], pubs[4], pubs[5],
+            sepNew, sepRead, sepReverse, 1, sepExit, 1, sepProbation);
     }
 
     private static object ClaimLine(Material m) =>

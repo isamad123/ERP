@@ -491,7 +491,10 @@ public sealed class PayCalendarTests(TenancyFixture fx) : IAsyncLifetime
         var (p1, v1) = (periods[0].GetProperty("id").GetGuid(), periods[0].GetProperty("rowVersion").GetInt64());
         var (p2, v2) = (periods[1].GetProperty("id").GetGuid(), periods[1].GetProperty("rowVersion").GetInt64());
         Assert.True((await _h.PutAsync(admin, $"/api/hrm/pay-periods/{p1}", new { cutOffDate = Iso(Today.AddDays(2)), paymentDate = Iso(Today.AddDays(8)), rowVersion = v1 }, Ct)).Status == HttpStatusCode.OK);
-        Assert.True((await _h.PutAsync(admin, $"/api/hrm/pay-periods/{p2}", new { cutOffDate = Iso(Today.AddDays(20)), paymentDate = Iso(Today.AddDays(25)), rowVersion = v2 }, Ct)).Status == HttpStatusCode.OK);
+        // The second period starts on the first of next month: its cut-off is at least 20 days away and never before its own start (refused, R-351).
+        var start2 = DateOnly.Parse(periods[1].GetProperty("startDate").GetString()!, System.Globalization.CultureInfo.InvariantCulture);
+        var cutOff2 = Today.AddDays(20) > start2 ? Today.AddDays(20) : start2;
+        Assert.True((await _h.PutAsync(admin, $"/api/hrm/pay-periods/{p2}", new { cutOffDate = Iso(cutOff2), paymentDate = Iso(cutOff2.AddDays(5)), rowVersion = v2 }, Ct)).Status == HttpStatusCode.OK);
 
         await using var rig = await JobRig.ForExistingAsync(fx, _h.Code, _h.Clock, Ct);
         var worker = rig.Worker();
@@ -500,7 +503,7 @@ public sealed class PayCalendarTests(TenancyFixture fx) : IAsyncLifetime
         await rig.QueueAsync("hrm.pay_cutoff_reminders", ct: Ct);
         await rig.RunUntilIdleAsync(worker, Ct);
         Assert.Equal(1L, await _h.ScalarAsync<long>("select count(*) from hrm.outbox_messages where event_type = 'hrm.pay.cutoff_due' and aggregate_id = $1", Ct, p1)); // default 3 days before, once
-        Assert.Equal(0L, await _h.ScalarAsync<long>("select count(*) from hrm.outbox_messages where event_type = 'hrm.pay.cutoff_due' and aggregate_id = $1", Ct, p2)); // 20 days away
+        Assert.Equal(0L, await _h.ScalarAsync<long>("select count(*) from hrm.outbox_messages where event_type = 'hrm.pay.cutoff_due' and aggregate_id = $1", Ct, p2)); // 20 days or more away
         Assert.Equal(code, await _h.ScalarAsync<string>("select payload->>'pay_group_code' from hrm.outbox_messages where event_type = 'hrm.pay.cutoff_due' and aggregate_id = $1", Ct, p1));
         Assert.Equal(Iso(Today.AddDays(2)), await _h.ScalarAsync<string>("select payload->>'cut_off_date' from hrm.outbox_messages where event_type = 'hrm.pay.cutoff_due' and aggregate_id = $1", Ct, p1));
 
