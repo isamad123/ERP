@@ -148,6 +148,8 @@
   "nav.people": "People",
   "nav.employees": "Employees",
   "nav.unfinishedHires": "Unfinished hires",
+  "nav.importEmployees": "Import employees",
+  "nav.possibleDuplicates": "Possible duplicates",
   "nav.punch": "My attendance",
   "nav.devices": "Attendance devices",
   "nav.shifts": "Shifts",

@@ -170,7 +170,6 @@
   "emp.tab.custom": "اضافی خانے",
   "emp.tab.history": "تاریخچہ",
   "emp.employment.noAssignment": "اس تاریخ پر ملازمت کی تفصیلات نہیں",
-  "emp.employment.later": "ٹائم لائن، بتاریخ منظر، تبدیلیاں اور تبادلے اگلے حصے میں آئیں گے۔",
   "emp.field.separationDate": "علیحدگی کی تاریخ",
   "emp.field.asOf": "اس تاریخ کے مطابق",
   "emp.field.fte": "کل وقتی حصہ",
@@ -238,5 +237,6 @@
   "emp.bank.end": "ختم کریں",
   "emp.bank.end.title": "کیا یہ ادائیگی کا اکاؤنٹ ختم کریں؟",
   "emp.bank.end.body": "منتخب تاریخ سے تنخواہ اس اکاؤنٹ میں نہیں جائے گی۔ تبدیلی دوسرے شخص کی منظوری کی منتظر رہے گی۔",
-  "emp.bank.end.date": "اختتام کی تاریخ"
+  "emp.bank.end.date": "اختتام کی تاریخ",
+  "emp.act.import": "درآمد"
 }

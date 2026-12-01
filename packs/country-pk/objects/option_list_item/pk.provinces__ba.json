@@ -1,0 +1,16 @@
+{
+  "type": "option_list_item",
+  "key": "pk.provinces:ba",
+  "source": "ISO 3166-2:PK subdivision codes (public standard); names as in the Constitution of Pakistan and the Gilgit-Baltistan and AJK governance orders. Urdu names drafted, to be reviewed by a native speaker (R-062).",
+  "verify": "verify before go-live",
+  "value": {
+    "label": {
+      "en": "Balochistan",
+      "ur": "بلوچستان"
+    },
+    "seq": 40,
+    "attributes": {
+      "isoCode": "PK-BA"
+    }
+  }
+}

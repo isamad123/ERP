@@ -7,6 +7,9 @@ import { useParams } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CustomSection, HistoryPanel, customBody, customDefaults, customOf, customProblems, useCustomFields, useDocumentTitle, type FormValues, type TableMetadata } from '@erp/engine';
 import { Banner, Button, EmptyState, ErrorPanel, PageHeader, ScrollRegion, Skeleton, Tabs, useToast } from '@erp/ui';
+import { IsoDateField } from './employee-pickers';
+import TimelineTab, { useToday } from './employee-timeline';
+import { EmployeeUserLink } from './employee-userlink';
 import { formatDate, useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
 import personMeta from '@erp/generated/metadata/hrm.persons.json';
 import { orgUnits as unitApi } from '@erp/generated/api/org';
@@ -16,6 +19,7 @@ import { companyName, useShell } from '../../shell/context';
 import BankPanel from './employee-bank';
 import { personalSection, personSections, registrationSection, SectionPanel } from './employee-sections';
 import { nameOf } from './employee-pickers';
+import './employee-changes-messages';
 import { EMPLOYEES_PATH, EmploymentStatus, useRefusal } from './employees-common';
 import { profileTabs } from './profile-tabs';
 import './employees-messages';
@@ -41,6 +45,8 @@ function Profile({ employmentId, personId, companyId }: { employmentId: string; 
   const { t } = useText();
   const { can } = useShell();
   const [tab, setTab] = useState('personal');
+  const [asOf, setAsOf] = useState('');
+  const today = useToday();
   const sections = useMemo(() => personSections(personId), [personId]);
   const personal = useMemo(() => personalSection(personId), [personId]);
   const statutory = useMemo(() => registrationSection(employmentId), [employmentId]);
@@ -56,7 +62,8 @@ function Profile({ employmentId, personId, companyId }: { employmentId: string; 
     { id: 'family', permission: 'hrm.person_relations.read', title: t('emp.tab.family'), content: <SectionPanel def={sections.relations} ownerKey={personId} canWrite={write('hrm.person_relations')} /> },
     { id: 'qualifications', permission: 'hrm.person_qualifications.read', title: t('emp.tab.qualifications'), content: <SectionPanel def={sections.qualifications} ownerKey={personId} canWrite={write('hrm.person_qualifications')} /> },
     { id: 'identifiers', permission: 'hrm.person_identifiers.read', title: t('emp.tab.identifiers'), content: <SectionPanel def={sections.identifiers} ownerKey={personId} canWrite={here('hrm.person_identifiers.create')} /> },
-    { id: 'employment', permission: 'hrm.employments.read', title: t('emp.tab.employment'), content: <EmploymentTab employmentId={employmentId} /> },
+    { id: 'employment', permission: 'hrm.employments.read', title: t('emp.tab.employment'), content: <EmploymentTab employmentId={employmentId} companyId={companyId} asOf={asOf} /> },
+    { id: 'timeline', permission: 'hrm.employment_events.read', title: t('chg.timeline.title'), content: <TimelineTab employmentId={employmentId} companyId={companyId} /> },
     { id: 'contracts', permission: 'hrm.contracts.read', title: t('emp.tab.contracts'), content: <ContractsTab employmentId={employmentId} /> },
     { id: 'probation', permission: 'hrm.probation_records.read', title: t('emp.tab.probation'), content: <ProbationTab employmentId={employmentId} /> },
     { id: 'bank', permission: 'hrm.employee_bank_accounts.read', title: t('emp.tab.bank'), content: <BankPanel employmentId={employmentId} canWrite={here('hrm.employee_bank_accounts.create')} /> },
@@ -68,7 +75,8 @@ function Profile({ employmentId, personId, companyId }: { employmentId: string; 
   const selected = entries.some((e) => e.id === tab) ? tab : entries[0]?.id;
   return (
     <div className="erp-page erp-emp-profile">
-      <Header employmentId={employmentId} personId={personId} />
+      <Header employmentId={employmentId} personId={personId} asOf={asOf} />
+      <AsOfBar asOf={asOf} today={today} onChange={setAsOf} />
       {entries.length === 0 ? <EmptyState title={t('emp.profile.nothing')} /> : (
         <Tabs label={t('emp.profile.tabs')} tabs={entries.map(({ id, title, content }) => ({ id, title, content }))} {...(selected ? { selectedKey: selected } : {})} onSelectionChange={setTab} />
       )}
@@ -76,12 +84,12 @@ function Profile({ employmentId, personId, companyId }: { employmentId: string; 
   );
 }
 
-function Header({ employmentId, personId }: { employmentId: string; personId: string }) {
+function Header({ employmentId, personId, asOf }: { employmentId: string; personId: string; asOf: string }) {
   const { t } = useText();
   const { me } = useShell();
   const { locale } = useLocaleSettings();
   const lang = locale === 'ur' ? 'ur' : 'en';
-  const view = useQuery({ queryKey: ['hrm', 'as-of', employmentId, ''], queryFn: ({ signal }) => employeesApi.asOf(employmentId, undefined, signal) });
+  const view = useQuery({ queryKey: ['hrm', 'as-of', employmentId, asOf], queryFn: ({ signal }) => employeesApi.asOf(employmentId, asOf || undefined, signal) });
   const person = useQuery({ queryKey: ['hrm', 'person', personId], queryFn: () => employeesApi.person(personId), retry: false });
   const unitId = view.data?.assignment?.orgUnitId ?? null;
   const unit = useQuery({ queryKey: ['hrm', 'unit', unitId], enabled: unitId !== null, queryFn: () => unitApi.get(unitId ?? '') });
@@ -114,12 +122,12 @@ function Header({ employmentId, personId }: { employmentId: string; personId: st
   );
 }
 
-function EmploymentTab({ employmentId }: { employmentId: string }) {
+function EmploymentTab({ employmentId, companyId, asOf }: { employmentId: string; companyId: string; asOf: string }) {
   const { t } = useText();
   const { locale, timeZone, numbers } = useLocaleSettings();
   const lang = locale === 'ur' ? 'ur' : 'en';
   const refusal = useRefusal();
-  const view = useQuery({ queryKey: ['hrm', 'as-of', employmentId, ''], queryFn: ({ signal }) => employeesApi.asOf(employmentId, undefined, signal) });
+  const view = useQuery({ queryKey: ['hrm', 'as-of', employmentId, asOf], queryFn: ({ signal }) => employeesApi.asOf(employmentId, asOf || undefined, signal) });
   const catalogue = useQuery({ queryKey: ['hrm', 'employment-catalogue'], queryFn: ({ signal }) => employeesApi.employmentCatalogue(signal), staleTime: 300_000 });
   if (view.isPending) return <Skeleton />;
   if (view.isError) return <ErrorPanel title={t('emp.error.load')} message={refusal(view.error)} />;
@@ -140,7 +148,7 @@ function EmploymentTab({ employmentId }: { employmentId: string }) {
       <h2 className="erp-emp-h3">{t('emp.tab.employment')}</h2>
       {!e.assignment && <Banner tone="info" title={t('emp.employment.noAssignment')}>{null}</Banner>}
       <dl className="erp-emp-review">{rows.map(([k, v]) => (<div key={k}><dt>{k}</dt><dd><bdi>{v}</bdi></dd></div>))}</dl>
-      <p className="erp-muted">{t('emp.employment.later')}</p>
+      {asOf === '' && <EmployeeUserLink employmentId={employmentId} companyId={companyId} />}
     </div>
   );
 }
@@ -223,5 +231,21 @@ function CustomTab({ personId, companyId, canWrite }: { personId: string; compan
       <CustomSection fields={fields.data} values={current} stored={stored} problems={problems} editable={canWrite && writable} onChange={(k, v) => setValues({ ...current, [k]: v })} />
       {canWrite && <div className="erp-row"><Button variant="primary" isPending={save.isPending} isDisabled={!writable} onPress={submit}>{t('emp.section.save')}</Button></div>}
     </div>
+  );
+}
+
+/** "As of" (slice S1.21b Build item 6, ruling Q6): any date, past or future; the header and the employment tab are drawn as the employment was (or will be) on it, and the screen says which day it shows. */
+function AsOfBar({ asOf, today, onChange }: { asOf: string; today: string; onChange: (iso: string) => void }) {
+  const { t } = useText();
+  const { locale, timeZone, numbers } = useLocaleSettings();
+  const lang = locale === 'ur' ? 'ur' : 'en';
+  return (
+    <section className="erp-stack" aria-label={t('chg.asOf.title')}>
+      <div className="erp-row erp-wrap">
+        <IsoDateField label={t('chg.asOf.label')} value={asOf} onChange={onChange} />
+        {asOf !== '' && <Button variant="quiet" onPress={() => onChange('')}>{t('chg.asOf.today')}</Button>}
+      </div>
+      {asOf !== '' && <Banner tone={asOf > today ? 'info' : 'warning'} title={t(asOf > today ? 'chg.asOf.future' : 'chg.asOf.past', { date: formatDate(`${asOf}T12:00:00Z`, lang, timeZone, numbers) })}>{t('chg.asOf.note')}</Banner>}
+    </section>
   );
 }

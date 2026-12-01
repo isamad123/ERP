@@ -1,0 +1,21 @@
+{
+  "format": 1,
+  "id": "country-pk",
+  "kind": "country",
+  "version": "1.0.0",
+  "country": "PK",
+  "entitlement": "pack.country.pk",
+  "title": {
+    "en": "Pakistan country pack",
+    "ur": "پاکستان کنٹری پیک"
+  },
+  "releaseNotes": {
+    "en": "First content: provinces and territories, banks, person option lists, document types, federal holidays of 2027 (all tentative), time zone. No statutory rule, rate or form (AS-4).",
+    "ur": "ابتدائی مواد: صوبے اور علاقے، بینک، افراد کی فہرستیں، دستاویزات کی اقسام، 2027 کی وفاقی چھٹیاں (سب عارضی)، ٹائم زون۔ کوئی قانونی اصول، شرح یا فارم نہیں۔"
+  },
+  "compatible": {
+    "from": "1.0",
+    "to": null
+  },
+  "dependencies": []
+}

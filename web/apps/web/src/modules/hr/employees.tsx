@@ -1,6 +1,6 @@
 // Employees (slice S1.21a Build item 1; FR-HRM-EMP-01, -07, FR-ADM-NAV-02, FR-ADM-UXA-01): the list of everyone in the caller's scope with search and filters (company, status, type, as-of date), saved views,
 // export, and the buttons "Hire" (and "Unfinished hires" when there are any). What a person sees of each row is decided by the server (data scope, field security): a hidden field is simply not there.
-// The hire form and the profile are loaded with their routes. "Import" is part b (S1.21b).
+// The hire form and the profile are loaded with their routes. "Import" opens the entry to the employee import (S1.21b).
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { Route, Routes, useNavigate } from 'react-router';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
@@ -85,6 +85,7 @@ function EmployeeList() {
           {can('itg.exports.run') && <ExportButton source="hrm.employments" title={t('emp.title')} companyId={activeCompany?.id ?? null} search={text.trim() || null} sort={sort}
             query={{ companyId: companyId !== 'all' ? companyId : undefined, status: status !== 'all' ? status : undefined }}
             columns={[{ field: 'employeeNo', label: t('emp.col.number') }, { field: 'companyId', label: t('emp.col.company') }, { field: 'joiningDate', label: t('emp.col.joined') }, { field: 'status', label: t('emp.col.status') }]} />}
+          {can('hrm.employments.create') && can('itg.imports.manage') && <Button variant="secondary" onPress={() => { void navigate('/people/import'); }}>{t('emp.act.import')}</Button>}
           {can('hrm.employments.create') && <Button variant="primary" isDisabled={!writable} onPress={() => { void navigate(`${EMPLOYEES_PATH}/new`); }}>{t('emp.act.hire')}</Button>}
         </>} />
       {waiting > 0 && (

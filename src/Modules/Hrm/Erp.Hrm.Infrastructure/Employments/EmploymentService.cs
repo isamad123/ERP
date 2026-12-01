@@ -280,7 +280,9 @@ internal sealed partial class EmploymentService(
             {
                 // Taken on the numbering service's own short connection before the transaction opens (gap-allowed series: a
                 // refused hire skips the number), so it never waits for the locks the hire's own writes take.
-                employment.EmployeeNo = await numbers.AssignOnCreateAsync(new NumberRequest("hrm.employee_no", company, null, employment.JoiningDate), cancellationToken).ConfigureAwait(false);
+                employment.EmployeeNo = HrmImportMode.DryRun
+                    ? HrmImportMode.Placeholder(employment.Id)
+                    : await numbers.AssignOnCreateAsync(new NumberRequest("hrm.employee_no", company, null, employment.JoiningDate), cancellationToken).ConfigureAwait(false);
             }
         }
         catch (NumberingException ex)
@@ -606,7 +608,7 @@ internal sealed partial class EmploymentService(
     {
         try
         {
-            await using var tx = await db.Database.BeginTransactionAsync(ct).ConfigureAwait(false);
+            await using var tx = await HrmTransactions.BeginAsync(db, ct).ConfigureAwait(false);
             var result = await work().ConfigureAwait(false);
             if (result.Outcome is PeopleOutcome.Created or PeopleOutcome.Done or PeopleOutcome.Pending or PeopleOutcome.NoContent)
             {

@@ -2,7 +2,7 @@
 // ruling 2026-11-21: People, Time and Payroll show now and open "not available yet" until their slices build them).
 // Features are D-24 keys of the licence; permissions are the read permission of each area's main table.
 import { lazy } from 'react';
-import { Activity, AlertTriangle, ArrowLeftRight, Banknote, BarChart3, BookOpen, Briefcase, CalendarCheck, CalendarClock, CalendarDays, CalendarRange, ClipboardEdit, Clock, FilePen, FileSearch, GitFork, GraduationCap, Grid3x3, HandCoins, LayoutGrid, ListChecks, ListTree, Lock, Mail, Megaphone, MailCheck, MonitorSmartphone, QrCode, Receipt, Router, ScrollText, Sigma, SunMoon, Tags, Target, Timer, UserCheck, UserMinus, UserRoundX, Users, UsersRound, Wallet } from 'lucide-react';
+import { Activity, AlertTriangle, ArrowLeftRight, Banknote, BarChart3, BookOpen, Briefcase, CalendarCheck, CalendarClock, CalendarDays, CalendarRange, ClipboardEdit, Clock, Copy, FilePen, FileSearch, GitFork, GraduationCap, Grid3x3, HandCoins, LayoutGrid, ListChecks, ListTree, Lock, Mail, Megaphone, MailCheck, MonitorSmartphone, QrCode, Receipt, Router, ScrollText, Sigma, SunMoon, Tags, Target, Timer, Upload, UserCheck, UserMinus, UserRoundX, Users, UsersRound, Wallet } from 'lucide-react';
 import type { ScreenDeclaration } from '../navigation/screens';
 import { registerApprovalCard } from './kernel/approval-cards';
 
@@ -106,11 +106,17 @@ const PositionChartScreen = lazy(() => import('./hr/position-chart'));
 // S1.21a: the employee list with the hire form and the profile (one lazy module, routes inside), and the unfinished hires of the signed-in person.
 const EmployeesScreen = lazy(() => import('./hr/employees'));
 const UnfinishedHiresScreen = lazy(() => import('./hr/unfinished-hires'));
+// S1.21b: the duplicate review queue and the entry to the employee import.
+const DuplicatesScreen = lazy(() => import('./hr/duplicates'));
+const ImportEmployeesScreen = lazy(() => import('./hr/import-employees'));
 
 export const hrmScreens: ScreenDeclaration[] = [
   // S1.21a (FR-HRM-EMP-01 to -07; slice S1.21 Build items 1 to 5, ruling Q1): the employee list (hire form and profile under it) and the person's own unfinished hires.
   { id: 'employees', path: '/people/employees/*', labelKey: 'nav.employees', icon: Users, group: 'people', feature: 'hrm.core', permission: 'hrm.employments.read', component: EmployeesScreen },
   { id: 'unfinished-hires', path: '/people/unfinished-hires', labelKey: 'nav.unfinishedHires', icon: ClipboardEdit, group: 'people', feature: 'hrm.core', permission: 'hrm.employments.create', component: UnfinishedHiresScreen },
+  // S1.21b (FR-HRM-EMP-07, -18; slice S1.21 Build items 9 and 10, ruling Q1): importing employees and the possible duplicates to review.
+  { id: 'import-employees', path: '/people/import', labelKey: 'nav.importEmployees', icon: Upload, group: 'people', feature: 'hrm.core', permission: 'hrm.employments.create', component: ImportEmployeesScreen },
+  { id: 'possible-duplicates', path: '/people/duplicates', labelKey: 'nav.possibleDuplicates', icon: Copy, group: 'people', feature: 'hrm.core', permission: 'hrm.person_duplicate_cases.read', component: DuplicatesScreen },
   // S1.22b (FR-HRM-POS-01 to -04, -06; ruling Q1): the People group; each entry needs the permission to read its main table.
   // S1.24a (FR-HRM-DOC-01 to DOC-03; slice S1.24 Build items 2 to 4, ruling Q1, Q5): HR's vault and the employee's own page.
   { id: 'documents', path: '/people/documents/*', labelKey: 'nav.documents', icon: FileSearch, group: 'people', feature: 'hrm.core', permission: 'hrm.employee_documents.verify', component: DocumentsScreen },

@@ -1,0 +1,9 @@
+{
+  "type": "setting",
+  "key": "org.time_zone",
+  "source": "IANA tz database: Asia/Karachi, UTC+05:00, no daylight saving since 2009 (public fact). Tentative: confirm no change of Pakistan's offset or DST policy at go-live.",
+  "verify": "verify before go-live",
+  "value": {
+    "value": "Asia/Karachi"
+  }
+}

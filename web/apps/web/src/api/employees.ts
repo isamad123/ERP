@@ -21,7 +21,7 @@ export interface EmployeeRow {
 export interface EmployeePage { items: EmployeeRow[]; next: string | null; asOf: string }
 export interface EmployeeQuery {
   search?: string; employeeNo?: string; companyId?: string; orgUnitId?: string; title?: string; managerEmploymentId?: string; status?: string; employeeType?: string;
-  joinedFrom?: string; joinedTo?: string; asOf?: string; sort?: string; after?: string; limit?: number;
+  joinedFrom?: string; joinedTo?: string; asOf?: string; sort?: string; after?: string; limit?: number; userId?: string;
 }
 
 export interface Named { code: string; name: Record<string, string> }
@@ -57,6 +57,29 @@ export interface BankAccountRow {
 }
 export interface BankList { items: BankAccountRow[]; pending: { requestId: string; requestedAt: string; mine: boolean }[] }
 export interface StatutoryRow { id: string; scheme: string; isApplicable: boolean; exemptionReason?: string | null; registrationNo?: string | null; validFrom?: string; validTo?: string | null; rowVersion: number }
+
+// Part b (slice S1.21b): timeline, changes, transfers, rehire, duplicates, user link.
+export interface TimelineEvent {
+  id: string; kind: string; reasonCode: string; effectiveDate: string; status: string; notes?: string | null; correctsEventId?: string | null; workflowInstanceId?: string | null;
+  createdAt: string; createdBy?: string | null; changes?: { assignment?: Record<string, unknown>; employment?: Record<string, unknown>; impact?: ImpactReport } | null; replacedBy?: string | null;
+}
+export interface AffectedPeriod { kind: string; from: string; to: string; locked: boolean }
+export interface ImpactAnswer { module: string; periods: AffectedPeriod[]; lastAttendanceDate?: string | null; notes: string[]; openItems?: string[] | null }
+export interface ImpactReport { backdated: boolean; earliestDate: string; answers: ImpactAnswer[]; flagged: AffectedPeriod[]; terminationNeedsOverride: boolean; summary: string; openItems?: string[] | null }
+export interface ChangeAssignment {
+  orgUnitId?: string; branchId?: string; locationId?: string; positionId?: string; gradeId?: string; title?: string; managerEmploymentId?: string; fte?: number; workSchedule?: string; isActing?: boolean; clear?: string[];
+}
+export interface ChangeBody { kind: string; reasonCode: string; effectiveDate: string; notes?: string; correctsEventId?: string; assignment?: ChangeAssignment; employment?: { employeeType?: string; expectedEndDate?: string; clear?: string[] }; rowVersion?: number }
+export interface ChangeCheck { valid: boolean; needsApproval: boolean; status: string; impact: ImpactReport }
+export interface ChangeSaved { eventId: string; status: string; rowVersion: number; impact: ImpactReport }
+export interface CarryOver { service?: string; leave?: string; loans?: string }
+export interface TransferBody { toCompanyId: string; effectiveDate: string; employeeType?: string; notes?: string; assignment: ChangeAssignment; carryOver?: CarryOver; rowVersion?: number }
+export interface TransferCheck { valid: boolean; needsApproval: boolean; status: string; separationDate: string; carryOver: Required<CarryOver>; serviceStartDate: string; impact: ImpactReport }
+export interface TransferSaved { id: string; companyId?: string; employeeNo: string; status: string; separationEventId?: string; eventId?: string; carryOver?: CarryOver; instanceId?: string; impact?: ImpactReport }
+export interface RehireBody { companyId?: string; employeeType?: string; joiningDate: string; serviceStartDate?: string; reasonCode?: string; notes?: string; assignment: ChangeAssignment }
+export interface DuplicatePerson { id: string; personNo: string; name: string; mergedIntoPersonId?: string | null }
+export interface DuplicateCase { id: string; matchKind: string; source: string; status: string; createdAt: string; decidedAt?: string | null; decisionNote?: string | null; rowVersion: number; person: DuplicatePerson | null; other: DuplicatePerson | null }
+export interface EmploymentRecord { id: string; companyId: string; personId: string; employeeNo: string; status: string; previousEmploymentId: string | null; userRef: string | null; rowVersion: number; joiningDate: string; separationDate: string | null }
 
 const query = (values: Record<string, string | number | boolean | undefined>) => {
   const q = Object.entries(values).filter(([, v]) => v !== undefined && v !== '' && v !== false).map(([k, v]) => `${k}=${encodeURIComponent(String(v))}`).join('&');
@@ -99,6 +122,18 @@ export const employeesApi = {
   addRow: (personId: string, section: Section, body: Record<string, unknown>) => requestJson<unknown>('POST', `/api/hrm/persons/${personId}/${section}`, { body }),
   changeRow: (personId: string, section: Section, rowId: string, body: Record<string, unknown>) => requestJson<unknown>('PUT', `/api/hrm/persons/${personId}/${section}/${rowId}`, { body }),
   removeRow: (personId: string, section: Section, rowId: string, rowVersion: number) => requestJson<unknown>('DELETE', `/api/hrm/persons/${personId}/${section}/${rowId}?rowVersion=${rowVersion}`),
+  timeline: (id: string, kind?: string, signal?: AbortSignal) => requestJson<{ employmentId: string; items: TimelineEvent[] }>('GET', `/api/hrm/employments/${id}/timeline${query({ kind })}`, { signal }),
+  checkChange: (id: string, body: ChangeBody) => requestJson<ChangeCheck>('POST', `/api/hrm/employments/${id}/events/check`, { body }),
+  recordChange: (id: string, body: ChangeBody) => requestJson<ChangeSaved>('POST', `/api/hrm/employments/${id}/events`, { body }),
+  checkTransfer: (id: string, body: TransferBody) => requestJson<TransferCheck>('POST', `/api/hrm/employments/${id}/transfer/check`, { body }),
+  transfer: (id: string, body: TransferBody) => requestJson<TransferSaved>('POST', `/api/hrm/employments/${id}/transfer`, { body }),
+  rehire: (id: string, body: RehireBody) => requestJson<TransferSaved>('POST', `/api/hrm/employments/${id}/rehire`, { body }),
+  employmentsOfPerson: (personId: string) => viaGenerated(employmentRead.list({ personId, limit: 50, sort: 'employeeNo' })),
+  linkUser: (id: string, userId: string, rowVersion: number) => requestJson<unknown>('PUT', `/api/hrm/employments/${id}/user`, { body: { userId, rowVersion } }),
+  unlinkUser: (id: string, rowVersion: number) => requestJson<unknown>('DELETE', `/api/hrm/employments/${id}/user?rowVersion=${rowVersion}`),
+  duplicates: (status: string, signal?: AbortSignal) => requestJson<{ items: DuplicateCase[]; next: string | null }>('GET', `/api/hrm/duplicates${query({ status, limit: 100 })}`, { signal }),
+  markDistinct: (id: string, rowVersion: number, note: string) => requestJson<unknown>('POST', `/api/hrm/duplicates/${id}/distinct`, { body: { rowVersion, note: note || undefined } }),
+  merge: (personId: string, intoPersonId: string, reason: string) => requestJson<{ status: string }>('POST', `/api/hrm/persons/${personId}/merge`, { body: { intoPersonId, reason } }),
   changeBank: (employmentId: string, body: Record<string, unknown>) => requestJson<{ status: string }>('POST', `/api/hrm/employments/${employmentId}/bank-accounts`, { body }),
 };
 

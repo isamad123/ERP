@@ -1,0 +1,13 @@
+{
+  "type": "holiday_calendar",
+  "key": "pk-federal",
+  "source": "Calendar container for the federal holidays; provincial holidays are left to customers (slice S1.23 Q12).",
+  "verify": "verify before go-live",
+  "value": {
+    "name": {
+      "en": "Pakistan federal public holidays",
+      "ur": "پاکستان کی وفاقی عام تعطیلات"
+    },
+    "country": "PK"
+  }
+}

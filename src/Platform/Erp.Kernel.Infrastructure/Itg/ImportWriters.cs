@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json.Nodes;
 using Erp.BuildingBlocks.Domain.Time;
 using Erp.Kernel.Application.Itg;
+using Erp.Kernel.Contracts.Itg;
 using Erp.Kernel.Infrastructure.Generated;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
@@ -116,5 +117,23 @@ internal static class ImportWriters
     /// <summary>The generated writer of a table (registered by the API project's generated code).</summary>
     public static IImportRowWriter Generated(IServiceProvider services, string table) =>
         services.GetServices<IImportRowWriter>().FirstOrDefault(w => string.Equals(w.Code, table, StringComparison.Ordinal))
-        ?? throw new InvalidOperationException("No import writer is registered for " + table + ".");
+        ?? (services.GetServices<IModuleImportWriter>().FirstOrDefault(w => string.Equals(w.Code, table, StringComparison.Ordinal)) is { } module
+            ? new ModuleImportWriterAdapter(module, services.GetRequiredService<KernelDbContext>())
+            : throw new InvalidOperationException("No import writer is registered for " + table + "."));
+}
+
+/// <summary>
+/// Lets a module's writer (<see cref="IModuleImportWriter"/>, CR-123, R-174) work inside the import transaction: the row goes to the module with the engine's open transaction, and the module's answer becomes the engine's.
+/// </summary>
+internal sealed class ModuleImportWriterAdapter(IModuleImportWriter inner, KernelDbContext db) : IImportRowWriter
+{
+    public string Code => inner.Code;
+
+    public async Task<ImportRowOutcome> WriteAsync(ImportRow row, Guid? existingId, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(row);
+        var transaction = db.Database.CurrentTransaction?.GetDbTransaction() ?? throw new InvalidOperationException("A module's import writer runs inside the import transaction.");
+        var outcome = await inner.WriteAsync(new ModuleImportRow(row.RowNumber, row.Values, row.DryRun, row.KnownKeys), existingId, transaction, cancellationToken).ConfigureAwait(false);
+        return new ImportRowOutcome([.. outcome.Errors.Select(e => new ImportRowError(e.Field, e.Message))], outcome.Action, [.. outcome.Records.Select(r => new ImportWrittenRecord(r.Table, r.Id, null))], outcome.KeepsWrites);
+    }
 }

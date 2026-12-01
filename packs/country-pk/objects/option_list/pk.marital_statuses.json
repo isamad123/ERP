@@ -1,0 +1,12 @@
+{
+  "type": "option_list",
+  "key": "pk.marital_statuses",
+  "source": "Common person-record vocabulary carried over from the provisional person catalogue of S1.20a (people-catalogue.json). Not statutory. Urdu drafted, to be reviewed (R-062).",
+  "verify": "verify before go-live",
+  "value": {
+    "name": {
+      "en": "Marital statuses",
+      "ur": "ازدواجی حیثیت"
+    }
+  }
+}
