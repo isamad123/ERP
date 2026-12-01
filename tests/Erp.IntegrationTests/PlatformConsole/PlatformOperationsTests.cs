@@ -200,4 +200,45 @@ public sealed class PlatformOperationsTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal("errors.platform.backup_not_configured", answer.Json.GetProperty("title").GetString());
         Assert.Contains(await bare.AuditOfAsync(support.Id, ct), a => a is ("platform.backup.start", "refused", _, _));
     }
+
+    [Fact]
+    public async Task FR_KRN_TEN_03_S117b_the_second_control_plane_login_changes_customers_but_never_deletes_or_rewrites_the_audit_or_the_people()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var login = "erp_cpcon_" + fx.Suffix;
+        await using (var admin = new Npgsql.NpgsqlConnection(fx.AdminConnectionString))
+        {
+            await admin.OpenAsync(ct);
+            await TenancyFixture.ExecAsync(admin, $"create role {login} login password 'cp-console-test' in role {ControlPlaneAdmin.ConsoleRole}", ct);
+        }
+
+        try
+        {
+            var connection = new Npgsql.NpgsqlConnectionStringBuilder(fx.Options.ConnectionString) { Username = login, Password = "cp-console-test" }.ConnectionString;
+            await using var limited = new Npgsql.NpgsqlConnection(connection);
+            await limited.OpenAsync(ct);
+            foreach (var (table, privileges) in ControlPlaneAdmin.ConsoleGrants)
+            {
+                foreach (var privilege in new[] { "select", "insert", "update", "delete" })
+                {
+                    var expected = privileges.Split(',', StringSplitOptions.TrimEntries).Contains(privilege, StringComparer.Ordinal);
+                    Assert.Equal(expected, await TenancyFixture.CountAsync(limited, $"select case when has_table_privilege(current_user, '{table}', '{privilege}') then 1 else 0 end", ct) == 1);
+                }
+            }
+
+            // Tables outside the list stay closed, in particular the people and sessions of the console itself.
+            foreach (var closed in new[] { "cp.platform_credentials", "cp.platform_sessions", "cp.platform_requests", "cp.schema_history" })
+            {
+                var refused = await Assert.ThrowsAsync<Npgsql.PostgresException>(() => TenancyFixture.CountAsync(limited, "select count(*) from " + closed, ct));
+                Assert.Equal(Npgsql.PostgresErrorCodes.InsufficientPrivilege, refused.SqlState);
+            }
+        }
+        finally
+        {
+            Npgsql.NpgsqlConnection.ClearAllPools();
+            await using var admin = new Npgsql.NpgsqlConnection(fx.AdminConnectionString);
+            await admin.OpenAsync(ct);
+            await TenancyFixture.ExecAsync(admin, $"drop role if exists {login}", ct);
+        }
+    }
 }
