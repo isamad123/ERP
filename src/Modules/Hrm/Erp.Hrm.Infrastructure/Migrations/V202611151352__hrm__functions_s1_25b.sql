@@ -9,7 +9,7 @@ create or replace function hrm.tg_separations_rules() returns trigger
 language plpgsql as $fn$
 begin
     if tg_op = 'DELETE' then
-        if old.status <> 'submitted' or old.workflow_instance_id is not null or old.accepted_at is not null then
+        if old.workflow_instance_id is not null or old.completed_at is not null or old.event_id is not null then
             raise exception 'separation %: a separation that was put on its route or decided is never deleted (withdraw it)', old.id
                 using errcode = '23514', constraint = 'ck_separations_rules';
         end if;
