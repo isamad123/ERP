@@ -89,6 +89,9 @@ public static class PayEndpoints
             PersonEndpoints.Answer(await s.SummaryAsync(run, scheme, page, pageSize, ct).ConfigureAwait(false))), "record_action", "hrm.pay_results", PayRunPermissions.ResultsRead);
         Tag(app.MapGet("/api/hrm/pay/contributions/missing", async ([FromQuery] Guid? companyId, [FromQuery] string? scheme, [FromQuery] Guid? employmentId, [FromQuery] DateOnly? asOf, IContributionService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.MissingAsync(companyId, scheme, employmentId, asOf, ct).ConfigureAwait(false))), "record_action", "hrm.employment_statutory_registrations", EmploymentPermissions.RegistrationsRead);
+        // S1.37b (slice S1.37 Build items 7, 9 and 10): the gratuity a person has earned on a date, optionally under a named policy version (the preview).
+        Tag(app.MapGet("/api/hrm/employments/{id:guid}/gratuity", async (Guid id, [FromQuery] DateOnly? asOf, [FromQuery] Guid? policyVersionId, IGratuityService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.AmountAsync(id, asOf, policyVersionId, ct).ConfigureAwait(false))), "record_action", "hrm.employments", GratuityPermissions.Read);
         Tag(app.MapPost("/api/hrm/pay-inputs", async (PayInputsRequest body, IPayInputService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.AddAsync(body, null, ct).ConfigureAwait(false))), "create", Inputs, PayRunPermissions.InputsCreate);
         Tag(app.MapPost("/api/hrm/pay-inputs/{id:guid}/cancel", async (Guid id, IPayInputService s, CancellationToken ct) =>

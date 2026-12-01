@@ -18,3 +18,14 @@ public interface IContributionService
     /// </summary>
     Task<PeopleResult> MissingAsync(Guid? companyId, string? scheme, Guid? employmentId, DateOnly? asOf, CancellationToken cancellationToken);
 }
+
+/// <summary>The gratuity figure for HR (slice S1.37 Build items 7, 9 and 10).</summary>
+public interface IGratuityService
+{
+    /// <summary>
+    /// The gratuity a person has earned on a date (default: the company's today), optionally under a named <c>gratuity</c> policy version (the impact preview of a new
+    /// version): <c>GET /api/hrm/employments/{id}/gratuity</c>. Permission <c>hrm.pay.gratuity.read</c> (and <c>hrm.policies.read</c> for a named version), the
+    /// employment under the caller's data scope, amounts only with the salary class (GHR-06).
+    /// </summary>
+    Task<PeopleResult> AmountAsync(Guid employmentId, DateOnly? asOf, Guid? policyVersionId, CancellationToken cancellationToken);
+}

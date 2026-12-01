@@ -586,6 +586,12 @@
       "sensitive": true
     },
     {
+      "code": "hrm.pay.gratuity.read",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.pay.gratuity.read",
+      "sensitive": true
+    },
+    {
       "code": "hrm.pay.flags.accept",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.pay.flags.accept",
