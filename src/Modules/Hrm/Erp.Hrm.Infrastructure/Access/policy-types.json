@@ -1255,6 +1255,248 @@
           }
         }
       }
+    },
+    {
+      "code": "contribution_scheme",
+      "name": {
+        "en": "Contribution scheme",
+        "ur": "کنٹری بیوشن اسکیم"
+      },
+      "description": {
+        "en": "One contribution scheme (such as old-age benefits, provincial social security or your provident fund); its code is the scheme of the employees' statutory registrations. It says how the base is worked out (from component flags, or a fixed amount from a table), any ceiling, the employee's and the employer's rate tables (read by the province of the work location when the scheme is provincial), which components receive the two shares, rounding, whether a registration number is required and, optionally, a rule that suggests who should be registered. Who contributes is decided by each employee's registration, never by the rule or by assignments. Nothing is filled in for you: every value comes from your country pack after a payroll professional validates it, or from your own version",
+        "ur": "ایک کنٹری بیوشن اسکیم (جیسے بڑھاپے کے فوائد، صوبائی سوشل سیکیورٹی یا آپ کا پراویڈنٹ فنڈ)؛ اس کا کوڈ ملازمین کی قانونی رجسٹریشن کی اسکیم ہے۔ یہ بتاتی ہے کہ بنیاد کیسے بنتی ہے (اجزاء کے نشانات سے، یا جدول کی مقررہ رقم)، کوئی حد، ملازم اور آجر کی شرح کے جدول (صوبائی اسکیم میں کام کی جگہ کے صوبے کے لحاظ سے)، دونوں حصے کن اجزاء میں جاتے ہیں، گول کرنا، کیا رجسٹریشن نمبر لازم ہے اور، اختیاری طور پر، ایک اصول جو بتاتا ہے کہ کس کی رجسٹریشن ہونی چاہیے۔ کون حصہ ڈالتا ہے یہ ہر ملازم کی رجسٹریشن طے کرتی ہے، اصول یا تفویض نہیں۔ کچھ بھی خود سے نہیں بھرا جاتا: ہر قدر پے رول ماہر کی تصدیق کے بعد آپ کے ملکی پیک سے یا آپ کے اپنے نسخے سے آتی ہے"
+      },
+      "cardinality": "many",
+      "required": false,
+      "attributes": [
+        "location",
+        "branch",
+        "grade",
+        "employee_type",
+        "unit",
+        "custom"
+      ],
+      "schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "purpose",
+          "provincial",
+          "base",
+          "ceiling",
+          "employee",
+          "employer",
+          "rounding",
+          "registrationNumberRequired"
+        ],
+        "properties": {
+          "purpose": {
+            "type": "string",
+            "enum": [
+              "statutory",
+              "provident_fund"
+            ],
+            "title": "hrm.policy.param.contribution_scheme.purpose"
+          },
+          "provincial": {
+            "type": "boolean",
+            "title": "hrm.policy.param.contribution_scheme.provincial"
+          },
+          "base": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "method"
+            ],
+            "title": "hrm.policy.param.contribution_scheme.base",
+            "properties": {
+              "method": {
+                "type": "string",
+                "enum": [
+                  "components",
+                  "table"
+                ],
+                "title": "hrm.policy.param.contribution_scheme.base_method"
+              },
+              "include": {
+                "type": "array",
+                "maxItems": 50,
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 40
+                },
+                "title": "hrm.policy.param.contribution_scheme.base_include",
+                "minItems": 1
+              },
+              "exclude": {
+                "type": "array",
+                "maxItems": 50,
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 40
+                },
+                "title": "hrm.policy.param.contribution_scheme.base_exclude"
+              },
+              "table": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 60,
+                "title": "hrm.policy.param.contribution_scheme.base_table"
+              },
+              "proRata": {
+                "type": "string",
+                "enum": [
+                  "none",
+                  "paid_days"
+                ],
+                "title": "hrm.policy.param.contribution_scheme.base_pro_rata"
+              }
+            }
+          },
+          "ceiling": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "method"
+            ],
+            "title": "hrm.policy.param.contribution_scheme.ceiling",
+            "properties": {
+              "method": {
+                "type": "string",
+                "enum": [
+                  "none",
+                  "table"
+                ],
+                "title": "hrm.policy.param.contribution_scheme.ceiling_method"
+              },
+              "table": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 60,
+                "title": "hrm.policy.param.contribution_scheme.ceiling_table"
+              },
+              "proRata": {
+                "type": "string",
+                "enum": [
+                  "none",
+                  "paid_days"
+                ],
+                "title": "hrm.policy.param.contribution_scheme.ceiling_pro_rata"
+              }
+            }
+          },
+          "employee": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "method"
+            ],
+            "title": "hrm.policy.param.contribution_scheme.employee",
+            "properties": {
+              "method": {
+                "type": "string",
+                "enum": [
+                  "none",
+                  "rate"
+                ],
+                "title": "hrm.policy.param.contribution_scheme.employee_method"
+              },
+              "rateTable": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 60,
+                "title": "hrm.policy.param.contribution_scheme.employee_rate_table"
+              },
+              "component": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 40,
+                "title": "hrm.policy.param.contribution_scheme.employee_component"
+              },
+              "limitTable": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 60,
+                "title": "hrm.policy.param.contribution_scheme.employee_limit_table"
+              }
+            }
+          },
+          "employer": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "method"
+            ],
+            "title": "hrm.policy.param.contribution_scheme.employer",
+            "properties": {
+              "method": {
+                "type": "string",
+                "enum": [
+                  "none",
+                  "rate"
+                ],
+                "title": "hrm.policy.param.contribution_scheme.employer_method"
+              },
+              "rateTable": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 60,
+                "title": "hrm.policy.param.contribution_scheme.employer_rate_table"
+              },
+              "component": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 40,
+                "title": "hrm.policy.param.contribution_scheme.employer_component"
+              },
+              "limitTable": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 60,
+                "title": "hrm.policy.param.contribution_scheme.employer_limit_table"
+              }
+            }
+          },
+          "rounding": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "unit",
+              "mode"
+            ],
+            "title": "hrm.policy.param.contribution_scheme.rounding",
+            "properties": {
+              "unit": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1000000,
+                "title": "hrm.policy.param.contribution_scheme.rounding_unit"
+              },
+              "mode": {
+                "type": "string",
+                "enum": [
+                  "half_up",
+                  "half_even",
+                  "up",
+                  "down"
+                ],
+                "title": "hrm.policy.param.contribution_scheme.rounding_mode"
+              }
+            }
+          },
+          "registrationNumberRequired": {
+            "type": "boolean",
+            "title": "hrm.policy.param.contribution_scheme.registration_number_required"
+          },
+          "eligibility": {
+            "type": "object",
+            "additionalProperties": true,
+            "title": "hrm.policy.param.contribution_scheme.eligibility"
+          }
+        }
+      }
     }
   ]
 }

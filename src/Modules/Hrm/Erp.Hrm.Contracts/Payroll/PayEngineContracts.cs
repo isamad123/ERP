@@ -186,8 +186,10 @@ public sealed record StatutoryContext(
 /// out, a problem key (the employee is then incomplete, never silently zero); the steps for the trace; and facts for the result row
 /// (<c>taxable_income_ytd</c>, <c>tax_ytd</c>). <paramref name="Refund"/> (S1.36a, ruling Q3): a negative amount is a refund the calculator's rule allows
 /// (income tax over-deducted earlier in the tax year); without it the engine refuses a negative amount (the employee is incomplete).
+/// <paramref name="Units"/> and <paramref name="Rate"/> (S1.37a, contract version 3): the base and the rate behind the amount (a contribution's base after its ceiling and
+/// its rate), stored on the result line's <c>units</c> and <c>rate</c> (salary class) so the contribution summaries and returns read them; null for a calculator that has none.
 /// </summary>
-public sealed record StatutoryOutcome(decimal? Amount, string? ProblemKey, IReadOnlyList<string> Steps, IReadOnlyDictionary<string, decimal>? Facts = null, bool Refund = false);
+public sealed record StatutoryOutcome(decimal? Amount, string? ProblemKey, IReadOnlyList<string> Steps, IReadOnlyDictionary<string, decimal>? Facts = null, bool Refund = false, decimal? Units = null, decimal? Rate = null);
 
 /// <summary>
 /// The statutory plug-in point (slice S1.35 Build item 6, ruling Q2; CR-093): income tax (S1.36) and contributions (S1.37) register one each

@@ -67,7 +67,7 @@ internal sealed class TaxCalculator(HrmDbContext db, IPolicyResolver policies) :
                              where ids.Contains(d.EmploymentId) && d.TaxYear == request.TaxYear && l.Status == "verified" && l.VerifiedAmount != null
                              select new { d.EmploymentId, l.Kind, Amount = l.VerifiedAmount!.Value }).ToListAsync(ct).ConfigureAwait(false);
 
-        var tableCache = new Dictionary<(string Code, DateOnly On), FrozenTable?>();
+        var tableCache = new Dictionary<(string Code, DateOnly On), FrozenStatutoryTable?>();
         foreach (var id in ids)
         {
             var separation = separations.GetValueOrDefault(id);
@@ -224,26 +224,15 @@ internal sealed class TaxCalculator(HrmDbContext db, IPolicyResolver policies) :
         return answer;
     }
 
-    internal sealed record FrozenTable(SnapshotTable Table, string? Currency);
-
-    private Task<FrozenTable?> TableAsync(Guid company, string code, DateOnly on, CancellationToken ct) => TableInForceAsync(db, company, code, on, ct);
-
     /// <summary>The version of a table in force on the day, the company's own before the tenant-wide one, with its rows (null when none).</summary>
-    internal static async Task<FrozenTable?> TableInForceAsync(HrmDbContext db, Guid company, string code, DateOnly on, CancellationToken ct)
-    {
-        var head = (await db.Set<StatutoryTable>().AsNoTracking()
-                .Where(t => t.Code == code && (t.CompanyId == company || t.CompanyId == null) && t.ValidFrom <= on && (t.ValidTo == null || t.ValidTo > on))
-                .ToListAsync(ct).ConfigureAwait(false))
-            .OrderBy(t => t.CompanyId == null ? 1 : 0).FirstOrDefault();
-        return head is null ? null : await VersionAsync(db, head, ct).ConfigureAwait(false);
-    }
+    private Task<FrozenStatutoryTable?> TableAsync(Guid company, string code, DateOnly on, CancellationToken ct) => StatutoryTableReader.InForceAsync(db, company, code, on, ct);
 
-    /// <summary>A table version with its rows, as the snapshot keeps it.</summary>
-    internal static async Task<FrozenTable> VersionAsync(HrmDbContext db, StatutoryTable head, CancellationToken ct)
+    /// <summary>A given table version with its rows, as the snapshot keeps it (the tax preview's substitution, S1.36b).</summary>
+    internal static async Task<FrozenStatutoryTable> VersionAsync(HrmDbContext db, StatutoryTable head, CancellationToken ct)
     {
         var rows = await db.Set<StatutoryTableRow>().AsNoTracking().Where(x => x.TableId == head.Id).OrderBy(x => x.Seq).ToListAsync(ct).ConfigureAwait(false);
         var currencies = rows.Select(x => x.CurrencyCode).Where(c => c is not null).Distinct().ToList();
-        return new FrozenTable(
+        return new FrozenStatutoryTable(
             new SnapshotTable(head.Code, head.Id, head.ValidFrom, head.Kind, [.. rows.Select(x => new SnapshotTableRow(x.Seq, x.LowerBound, x.UpperBound, x.FixedAmount, x.Rate, x.Key))]),
             currencies.Count == 0 ? null : currencies.Count == 1 ? currencies[0] : "mixed");
     }

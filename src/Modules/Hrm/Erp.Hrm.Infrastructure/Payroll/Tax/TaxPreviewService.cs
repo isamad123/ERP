@@ -150,7 +150,7 @@ internal sealed partial class TaxPreviewService(
         var truncated = rows.Count > MostEmployees;
         var answers = new List<object>();
         decimal totalOld = 0m, totalNew = 0m;
-        var tableDayCache = new Dictionary<(string Code, DateOnly On), TaxCalculator.FrozenTable?>();
+        var tableDayCache = new Dictionary<(string Code, DateOnly On), FrozenStatutoryTable?>();
         var tenantWide = tableHeads.Where(t => t.CompanyId is null).Select(t => t.Id).ToHashSet();
         var companyOwned = new Dictionary<Guid, bool>();
         foreach (var row in rows.Take(MostEmployees))
@@ -257,7 +257,7 @@ internal sealed partial class TaxPreviewService(
 
     /// <summary>The snapshot with the given versions in place of the frozen ones; null when it froze no tax data (nothing to substitute).</summary>
     private async Task<PaySnapshot?> SubstituteAsync(PaySnapshot s, (Guid Id, string Code, TaxRule Rule)? rule, IReadOnlyList<SnapshotTable> tables, HashSet<Guid> tenantWide, Guid company,
-        Dictionary<(string Code, DateOnly On), TaxCalculator.FrozenTable?> cache, Dictionary<Guid, bool> companyOwned, CancellationToken ct)
+        Dictionary<(string Code, DateOnly On), FrozenStatutoryTable?> cache, Dictionary<Guid, bool> companyOwned, CancellationToken ct)
     {
         if (Frozen(s) is not { Problem: null, Rule: not null } frozen)
         {
@@ -294,7 +294,7 @@ internal sealed partial class TaxPreviewService(
             {
                 if (!cache.TryGetValue((code, day), out var loaded))
                 {
-                    loaded = await TaxCalculator.TableInForceAsync(db, company, code, day, ct).ConfigureAwait(false);
+                    loaded = await StatutoryTableReader.InForceAsync(db, company, code, day, ct).ConfigureAwait(false);
                     cache[(code, day)] = loaded;
                 }
 

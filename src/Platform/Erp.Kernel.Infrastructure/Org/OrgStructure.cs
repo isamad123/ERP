@@ -71,6 +71,18 @@ public sealed class OrgStructure(KernelDbContext db, ITenantConnectionProvider t
         return [.. rows.OrderBy(r => r.Code, StringComparer.Ordinal).Select(r => new OrgRecord(r.Id, kind, r.CompanyId, r.Code, Names(r.Name), r.IsActive))];
     }
 
+    public async Task<IReadOnlyDictionary<Guid, string>> RegionsAsync(IReadOnlyCollection<Guid> locationIds, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(locationIds);
+        var wanted = locationIds.Distinct().ToList();
+        if (wanted.Count == 0)
+        {
+            return new Dictionary<Guid, string>();
+        }
+
+        return await db.Set<Location>().AsNoTracking().Where(l => wanted.Contains(l.Id)).ToDictionaryAsync(l => l.Id, l => l.RegionCode, cancellationToken).ConfigureAwait(false);
+    }
+
     private static Dictionary<string, string> Names(JsonDocument name) =>
         name.RootElement.ValueKind == JsonValueKind.Object
             ? name.RootElement.EnumerateObject().Where(p => p.Value.ValueKind == JsonValueKind.String).ToDictionary(p => p.Name, p => p.Value.GetString()!, StringComparer.Ordinal)

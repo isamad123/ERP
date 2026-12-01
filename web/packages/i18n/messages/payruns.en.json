@@ -146,6 +146,8 @@
   "run.flags.flag.no_attendance": "No attendance",
   "run.flags.flag.missing_tax_id": "No tax identifier",
   "run.flags.flag.missing_statutory_id": "Statutory registration without number",
+  "run.flags.flag.contribution_component_missing": "Contribution scheme applies but its component is not in the pay",
+  "run.flags.flag.contribution_not_registered": "Contribution component without a registration",
   "run.flags.flag.excluded": "Excluded",
   "run.flags.flag.not_eligible": "Not eligible",
   "run.flags.act.exclude": "Exclude",

@@ -363,7 +363,7 @@ public static class PayEngine
                 continue;
             }
 
-            lines.Add(new PayLine(c.ComponentId, c.Code, c.Kind, c.PayslipOrder, PayRounding.Line(statutoryAmount, run.CurrencyDecimals, mode), null, null, true));
+            lines.Add(new PayLine(c.ComponentId, c.Code, c.Kind, c.PayslipOrder, PayRounding.Line(statutoryAmount, run.CurrencyDecimals, mode), outcome.Units, outcome.Rate, true));
             foreach (var (name, value) in outcome.Facts ?? new Dictionary<string, decimal>())
             {
                 facts[name] = value;
