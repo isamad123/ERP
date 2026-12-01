@@ -136,6 +136,11 @@ function HireWizard({ initial, recordId, draftRow, writable }: { initial: HireFo
       </ol>
       <p className="erp-emp-saved" role="status" aria-live="polite">{savedText}</p>
       {general && <Banner tone="danger" title={general}>{null}</Banner>}
+      {problem && Object.keys(problem.fieldErrors).length > 0 && (
+        <Banner tone="danger" title={server(problem.key) ?? t('emp.error.generic')}>
+          <ul>{Object.entries(problem.fieldErrors).map(([field, keys]) => (<li key={field}>{keys.map((k) => server(k) ?? k).join(' ')}</li>))}</ul>
+        </Banner>
+      )}
       {problem?.key === IDENTIFIER && (
         <Banner tone="danger" title={server(IDENTIFIER) ?? t('emp.error.generic')}>
           <DuplicateMatches matches={matches} onSame={chooseSame} />
