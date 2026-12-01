@@ -446,9 +446,9 @@ jobs:
           - name: 1
             files: "access attendance-periods documents exports letters loans publications notify-templates sign-in"
           - name: 2
-            files: "checklists custom-fields employees leave-admin separations setup shell users"
+            files: "checklists custom-fields employee-changes employees leave-admin separations setup shell users"
           - name: 3
-            files: "approvals employee-changes imports leave-screens numbering-routes ops pay-runs platform-console"
+            files: "approvals imports leave-screens numbering-routes ops pay-runs platform-console"
           - name: 4
             files: "attendance-screens branches expenses learning org-chart organization settings"
     name: web-e2e (shard ${{ matrix.shard.name }})
