@@ -1420,5 +1420,9 @@
   "approvals.changes.kind.hrm.policy.assignment_activation": "Put new assignments of {subject} policies in force",
   "nav.onboarding": "Onboarding",
   "nav.myTasks": "My checklist tasks",
-  "nav.checklistTemplates": "Checklist templates"
+  "nav.checklistTemplates": "Checklist templates",
+  "nav.resign": "Resign",
+  "nav.separations": "Separations",
+  "nav.alumni": "Alumni",
+  "nav.probations": "Probation reviews"
 }
