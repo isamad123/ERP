@@ -442,7 +442,7 @@ public static class ApiHost
             : options;
         var migrationsRoot = config["Migrations:Root"] ?? config["ERP_MIGRATIONS_ROOT"] ?? Path.Combine(AppContext.BaseDirectory, "migrations");
         var console = new Erp.Kernel.Infrastructure.ControlPlane.PlatformConsole.PlatformConsoleOptions(customers, migrationsRoot, config["Backup:Folder"] ?? config["ERP_BACKUP_FOLDER"],
-            config["ERP_BACKUP_KEY"], config["Backup:PostgresBin"], [.. consoleHosts], config["Platform:SmokeTest:BaseAddress"]);
+            config["ERP_BACKUP_KEY"], config["Backup:PostgresBin"] ?? config["ERP_PG_BIN"], [.. consoleHosts], config["Platform:SmokeTest:BaseAddress"]);
         IReadOnlyList<Erp.Kernel.Contracts.Packs.IPackObjectHandler> packHandlers = [.. Erp.Kernel.Infrastructure.Packs.KernelPackHandlers.All, .. Erp.Hrm.Infrastructure.Policies.HrmPackHandlers.Default];
         services.AddSingleton(console);
         services.AddSingleton(new Erp.Kernel.Infrastructure.Notifications.Email.MailOptions(
