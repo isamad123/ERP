@@ -116,7 +116,8 @@ describe('FR-HRM-EXP-02 the new claim form', () => {
     expect(posts()[0]?.url).toBe('/api/hrm/expense-claims');
     expect(posts()[1]?.url).toBe('/api/hrm/expense-claims/k1/submit');
     expect(posts()[1]?.body).toEqual({ rowVersion: 3 });
-    expect(screen.getByTestId('where').textContent).toBe('/expenses/claims/k1');
+    // The screen moves to the claim after the submit answer and the refresh of its lists (R-357), so wait for it.
+    await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/expenses/claims/k1'));
   });
 
   it('keeps the saved draft and says why when the server refuses the submit (the category blocks flagged lines)', async () => {

@@ -296,13 +296,27 @@ public sealed class S103ReviewFixTests(TenancyFixture fx)
                     using var response = await client.GetAsync(path, ct);
                     Assert.True(response.StatusCode == HttpStatusCode.OK, $"{path}: {(int)response.StatusCode} {await response.Content.ReadAsStringAsync(ct)}");
                 }
+
+                // S1.17a: the console's sign-in works with this login (a failed sign-in is answered and audited, not a server error).
+                using var console = TenancyFixture.Client(app, TenancyFixture.ConsoleHost);
+                using var signIn = await console.PostAsync("/api/platform/auth/sign-in", System.Net.Http.Json.JsonContent.Create(new { email = "nobody@vendor.test", password = "wrong-password" }), ct);
+                Assert.Equal(HttpStatusCode.Unauthorized, signIn.StatusCode);
             }
 
-            // Read access to what the API reads, nothing else.
+            // Read access to what the API reads, nothing else. Slice S1.17a (CR-073 Q1, R-099): the console's sign-in in the API host
+            // reads and writes the platform identity tables (ControlPlaneAdmin.ApiPlatformGrants); every other table stays closed.
             await using var limited = new NpgsqlConnection(connection);
             await limited.OpenAsync(ct);
-            var secret = await Assert.ThrowsAsync<PostgresException>(() => TenancyFixture.CountAsync(limited, "select count(*) from cp.platform_users", ct));
-            Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, secret.SqlState);
+            foreach (var closed in new[] { "cp.audit_anchors", "cp.license_events", "cp.schema_history" })
+            {
+                var secret = await Assert.ThrowsAsync<PostgresException>(() => TenancyFixture.CountAsync(limited, "select count(*) from " + closed, ct));
+                Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, secret.SqlState);
+            }
+
+            var rewrite = await Assert.ThrowsAsync<PostgresException>(() => TenancyFixture.ExecAsync(limited, "delete from cp.platform_audit where false", ct));
+            Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, rewrite.SqlState);
+            var sessions = await Assert.ThrowsAsync<PostgresException>(() => TenancyFixture.ExecAsync(limited, "delete from cp.platform_sessions where false", ct));
+            Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, sessions.SqlState);
             var write = await Assert.ThrowsAsync<PostgresException>(() => TenancyFixture.ExecAsync(limited, "update cp.tenants set status = 'suspended' where code = $1", ct, fx.CodeA));
             Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, write.SqlState);
         }

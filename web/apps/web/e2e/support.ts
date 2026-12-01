@@ -66,6 +66,8 @@ export const server = {
   leaveSeed: (username: string) => call<{ company: string; unit: string; me: string; reports: string[]; annual: string; sick: string; waiting: string; monday: string }>('POST', '/leave/seed', { username }),
   /** S1.38c: a pay group, an open pay period and a regular run of it already calculated, with no employees (the stages are on show, not the arithmetic). */
   payrollSeed: () => call<{ company: string; group: string; period: string; run: string }>('POST', '/payroll/seed', {}),
+  /** S1.17a: a platform user of the role with a one-time activation link on the console host (`/activate?token=...`). */
+  platformInvite: (role: string, displayName?: string) => call<{ email: string; link: string }>('POST', '/platform/invite', { role, displayName: displayName ?? null }),
   facts: (username: string) => call<{ liveSessions: number; reusedSessions: number; trustedDevices: number }>('GET', `/facts?username=${encodeURIComponent(username)}`),
 };
 

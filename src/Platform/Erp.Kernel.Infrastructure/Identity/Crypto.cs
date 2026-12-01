@@ -275,6 +275,12 @@ public sealed class TokenSigningKeys
 {
     public const string IndexReference = "platform/token-signing/index";
 
+    /// <summary>Secret-store folder of the customer token keys (S1.05).</summary>
+    public const string CustomerPrefix = "platform/token-signing/";
+
+    /// <summary>Secret-store folder of the platform console's own token keys (slice S1.17a, ruling Q1): never used for customer tokens.</summary>
+    public const string ConsolePrefix = "platform/console-token-signing/";
+
     private TokenSigningKeys(SecurityKey current, IReadOnlyList<SecurityKey> validation)
     {
         Current = current;
@@ -286,34 +292,44 @@ public sealed class TokenSigningKeys
     /// <summary>Public keys of every key id in the index (current first).</summary>
     public IReadOnlyList<SecurityKey> Validation { get; }
 
-    public static string KeyReference(string keyId) => "platform/token-signing/" + keyId;
+    public static string KeyReference(string keyId) => CustomerPrefix + keyId;
 
     /// <summary>Creates the first key when none exists (run by the migrator's <c>migrate</c> command).</summary>
-    public static async Task EnsureAsync(ISecretStore secrets, string newKeyId, CancellationToken cancellationToken)
+    public static Task EnsureAsync(ISecretStore secrets, string newKeyId, CancellationToken cancellationToken) =>
+        EnsureAsync(secrets, newKeyId, CustomerPrefix, cancellationToken);
+
+    /// <summary>Creates the first key of the folder <paramref name="prefix"/> when none exists.</summary>
+    public static async Task EnsureAsync(ISecretStore secrets, string newKeyId, string prefix, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(secrets);
-        if (await secrets.GetAsync(IndexReference, cancellationToken).ConfigureAwait(false) is null)
+        if (await secrets.GetAsync(prefix + "index", cancellationToken).ConfigureAwait(false) is null)
         {
-            await RotateAsync(secrets, newKeyId, cancellationToken).ConfigureAwait(false);
+            await RotateAsync(secrets, newKeyId, prefix, cancellationToken).ConfigureAwait(false);
         }
     }
 
     /// <summary>Adds a new key and makes it current; older keys stay accepted (at most the last three are kept).</summary>
-    public static async Task RotateAsync(ISecretStore secrets, string newKeyId, CancellationToken cancellationToken)
+    public static Task RotateAsync(ISecretStore secrets, string newKeyId, CancellationToken cancellationToken) =>
+        RotateAsync(secrets, newKeyId, CustomerPrefix, cancellationToken);
+
+    public static async Task RotateAsync(ISecretStore secrets, string newKeyId, string prefix, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(secrets);
         using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-        await secrets.PutAsync(KeyReference(newKeyId), key.ExportPkcs8PrivateKeyPem(), cancellationToken).ConfigureAwait(false);
-        var index = await ReadIndexAsync(secrets, cancellationToken).ConfigureAwait(false);
+        await secrets.PutAsync(prefix + newKeyId, key.ExportPkcs8PrivateKeyPem(), cancellationToken).ConfigureAwait(false);
+        var index = await ReadIndexAsync(secrets, prefix, cancellationToken).ConfigureAwait(false);
         var ids = new[] { newKeyId }.Concat(index?.Keys ?? []).Distinct(StringComparer.Ordinal).Take(3).ToList();
-        await secrets.PutAsync(IndexReference, JsonSerializer.Serialize(new KeyIndex(newKeyId, ids)), cancellationToken).ConfigureAwait(false);
+        await secrets.PutAsync(prefix + "index", JsonSerializer.Serialize(new KeyIndex(newKeyId, ids)), cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>Loads the keys; null when no key has been created yet.</summary>
-    public static async Task<TokenSigningKeys?> LoadAsync(ISecretStore secrets, CancellationToken cancellationToken)
+    public static Task<TokenSigningKeys?> LoadAsync(ISecretStore secrets, CancellationToken cancellationToken) =>
+        LoadAsync(secrets, CustomerPrefix, cancellationToken);
+
+    public static async Task<TokenSigningKeys?> LoadAsync(ISecretStore secrets, string prefix, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(secrets);
-        var index = await ReadIndexAsync(secrets, cancellationToken).ConfigureAwait(false);
+        var index = await ReadIndexAsync(secrets, prefix, cancellationToken).ConfigureAwait(false);
         if (index is null)
         {
             return null;
@@ -322,7 +338,7 @@ public sealed class TokenSigningKeys
         var keys = new List<SecurityKey>();
         foreach (var id in index.Keys)
         {
-            var pem = await secrets.GetAsync(KeyReference(id), cancellationToken).ConfigureAwait(false)
+            var pem = await secrets.GetAsync(prefix + id, cancellationToken).ConfigureAwait(false)
                 ?? throw new InvalidOperationException($"Token signing key {id} is listed but missing from the secret store.");
             var ec = ECDsa.Create();
             ec.ImportFromPem(pem);
@@ -332,9 +348,9 @@ public sealed class TokenSigningKeys
         return new TokenSigningKeys(keys.First(k => k.KeyId == index.Current), keys);
     }
 
-    private static async Task<KeyIndex?> ReadIndexAsync(ISecretStore secrets, CancellationToken cancellationToken)
+    private static async Task<KeyIndex?> ReadIndexAsync(ISecretStore secrets, string prefix, CancellationToken cancellationToken)
     {
-        var text = await secrets.GetAsync(IndexReference, cancellationToken).ConfigureAwait(false);
+        var text = await secrets.GetAsync(prefix + "index", cancellationToken).ConfigureAwait(false);
         return text is null ? null : JsonSerializer.Deserialize<KeyIndex>(text);
     }
 

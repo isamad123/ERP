@@ -16,6 +16,8 @@ public sealed class WebHostingTests(TenancyFixture fx) : IAsyncLifetime
 {
     private const string Page = "<!doctype html><html><head><script type=\"module\" src=\"/assets/app-abc123.js\"></script></head><body><div id=\"root\"></div></body></html>";
 
+    private const string ConsolePage = "<!doctype html><html><head><title>console</title><script type=\"module\" src=\"/assets/app-abc123.js\"></script></head><body><div id=\"root\"></div></body></html>";
+
     private WebApplication app = null!;
     private string root = null!;
 
@@ -44,6 +46,7 @@ public sealed class WebHostingTests(TenancyFixture fx) : IAsyncLifetime
         root = Directory.CreateTempSubdirectory("erp-web-").FullName;
         Directory.CreateDirectory(Path.Combine(root, "assets"));
         await File.WriteAllTextAsync(Path.Combine(root, "index.html"), Page, Ct);
+        await File.WriteAllTextAsync(Path.Combine(root, "platform.html"), ConsolePage, Ct); // the vendor console's page (S1.17a)
         await File.WriteAllTextAsync(Path.Combine(root, "assets", "app-abc123.js"), "console.log(1);", Ct);
         await File.WriteAllTextAsync(Path.Combine(root, "boot.js"), "document.documentElement.lang='en';", Ct);
         app = await fx.StartAppAsync(null, Ct, settings: new Dictionary<string, string?> { ["Web:Root"] = root });
@@ -150,5 +153,41 @@ public sealed class WebHostingTests(TenancyFixture fx) : IAsyncLifetime
         {
             await apiOnly.DisposeAsync();
         }
+    }
+
+    [Fact]
+    public async Task FR_ADM_PLT_10_S117a_each_page_answers_only_on_its_own_hosts()
+    {
+        var customer = TenancyFixture.HostOf(A);
+        var console = TenancyFixture.ConsoleHost;
+
+        // The console host: the console's page for every web path, never the customer application's page or its API.
+        foreach (var path in new[] { "/", "/users", "/activate" })
+        {
+            using var page = await GetAsync(console, path);
+            Assert.Equal(HttpStatusCode.OK, page.StatusCode);
+            Assert.Equal(ConsolePage, await page.Content.ReadAsStringAsync(Ct));
+            HasSecurityHeaders(page);
+        }
+
+        using (var customerPage = await GetAsync(console, "/index.html"))
+        {
+            Assert.Equal(HttpStatusCode.NotFound, customerPage.StatusCode);
+        }
+
+        using (var customerApi = await GetAsync(console, "/api/kernel/capabilities"))
+        {
+            Assert.Equal(HttpStatusCode.NotFound, customerApi.StatusCode);
+        }
+
+        // A customer's host: never the console's page, even by its file name; its own page as before.
+        using (var consolePage = await GetAsync(customer, "/platform.html"))
+        {
+            Assert.Equal(HttpStatusCode.NotFound, consolePage.StatusCode);
+            Assert.DoesNotContain("console", await consolePage.Content.ReadAsStringAsync(Ct), StringComparison.Ordinal);
+        }
+
+        using var own = await GetAsync(customer, "/users");
+        Assert.Equal(Page, await own.Content.ReadAsStringAsync(Ct));
     }
 }

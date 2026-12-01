@@ -2,7 +2,7 @@
      migrations ran (slice S1.02). Do not edit by hand. </auto-generated> -->
 # Data dictionary (generated from the live database)
 
-Release 1.0. Customer database: 234 tables. Control-plane database: 15 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
+Release 1.0. Customer database: 234 tables. Control-plane database: 19 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
 
 | Database | Schema | Tables |
 | --- | --- | --- |
@@ -18,7 +18,7 @@ Release 1.0. Customer database: 234 tables. Control-plane database: 15 tables. E
 | customer | org | 11 |
 | customer | ref | 7 |
 | customer | wf | 7 |
-| control plane | cp | 15 |
+| control plane | cp | 19 |
 
 ## Customer database
 
@@ -8641,23 +8641,28 @@ Every vendor-side action. Requirements: ADM-PLT-10, ADM-PLT-11. Source: control-
 | Column | Type | Null | Default | Notes |
 | --- | --- | --- | --- | --- |
 | id | uuid | no |  |  |
-| platform_user_id | uuid | no |  | fk cp.platform_users |
+| platform_user_id | uuid | yes |  | fk cp.platform_users |
 | action | text | no |  |  |
 | tenant_id | uuid | yes |  | fk cp.tenants |
 | occurred_at | timestamp with time zone | no |  |  |
 | details | jsonb | no |  |  |
 | created_at | timestamp with time zone | no |  |  |
 | created_by | uuid | no |  |  |
+| ip_address | inet | yes |  | S1.17a: the caller's address (console requests); none for the command line |
+| correlation_id | uuid | yes |  | S1.17a: the request's correlation id (console requests) |
+| outcome | text | yes |  | S1.17a: success, refused (role or rule) or failed (sign-in failure) |
 
 Constraints:
 
 - `ck_platform_audit_action_code` CHECK ((((length(action) >= 1) AND (length(action) <= 40)) AND (action = btrim(action))))
+- `ck_platform_audit_outcome` CHECK ((outcome = ANY (ARRAY['success'::text, 'refused'::text, 'failed'::text])))
 - `fk_platform_audit_platform_user_id` FOREIGN KEY (platform_user_id) REFERENCES cp.platform_users(id)
 - `fk_platform_audit_tenant_id` FOREIGN KEY (tenant_id) REFERENCES cp.tenants(id)
 - `pk_platform_audit` PRIMARY KEY (id)
 
 Indexes:
 
+- `ix_platform_audit_occurred_at` CREATE INDEX ix_platform_audit_occurred_at ON cp.platform_audit USING btree (occurred_at)
 - `ix_platform_audit_platform_user_id_occurred_at` CREATE INDEX ix_platform_audit_platform_user_id_occurred_at ON cp.platform_audit USING btree (platform_user_id, occurred_at)
 - `ix_platform_audit_tenant_id_occurred_at` CREATE INDEX ix_platform_audit_tenant_id_occurred_at ON cp.platform_audit USING btree (tenant_id, occurred_at)
 
@@ -8665,6 +8670,118 @@ Triggers:
 
 - `tg_platform_audit_append_only` CREATE TRIGGER tg_platform_audit_append_only BEFORE DELETE OR UPDATE ON cp.platform_audit FOR EACH ROW EXECUTE FUNCTION cp.tg_refuse_change()
 - `tg_platform_audit_no_truncate` CREATE TRIGGER tg_platform_audit_no_truncate BEFORE TRUNCATE ON cp.platform_audit FOR EACH STATEMENT EXECUTE FUNCTION cp.tg_refuse_change()
+
+### cp.platform_credentials
+
+Password hash of a platform user, kept apart from the user row (same shape and rules as iam.user_credentials, CR-073 Q2). Requirements: ADM-PLT-10. Source: control-plane.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| platform_user_id | uuid | no |  | pk, fk cp.platform_users |
+| password_hash | text | no |  |  |
+| hash_algorithm | text | no |  |  |
+| password_changed_at | timestamp with time zone | no |  |  |
+| failed_attempts | integer | no | 0 | default 0 |
+| locked_until | timestamp with time zone | yes |  |  |
+
+Constraints:
+
+- `ck_platform_credentials_hash_algorithm_code` CHECK ((((length(hash_algorithm) >= 1) AND (length(hash_algorithm) <= 40)) AND (hash_algorithm = btrim(hash_algorithm))))
+- `fk_platform_credentials_platform_user_id` FOREIGN KEY (platform_user_id) REFERENCES cp.platform_users(id)
+- `pk_platform_credentials` PRIMARY KEY (platform_user_id)
+
+### cp.platform_mfa_devices
+
+Authenticator apps of platform users; the secret is encrypted with the platform field key (CR-073 Q2). Requirements: ADM-PLT-10. Source: control-plane.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| platform_user_id | uuid | no |  | fk cp.platform_users |
+| kind | text | no |  |  |
+| secret | bytea | yes |  |  |
+| label | text | yes |  |  |
+| last_used_at | timestamp with time zone | yes |  |  |
+| status | text | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_platform_mfa_devices_kind` CHECK ((kind = 'totp'::text))
+- `ck_platform_mfa_devices_status` CHECK ((status = ANY (ARRAY['pending'::text, 'active'::text, 'revoked'::text])))
+- `fk_platform_mfa_devices_platform_user_id` FOREIGN KEY (platform_user_id) REFERENCES cp.platform_users(id)
+- `pk_platform_mfa_devices` PRIMARY KEY (id)
+
+Indexes:
+
+- `ix_platform_mfa_devices_platform_user_id` CREATE INDEX ix_platform_mfa_devices_platform_user_id ON cp.platform_mfa_devices USING btree (platform_user_id)
+
+### cp.platform_sessions
+
+Sign-in sessions of platform users (idle 15 minutes, absolute 8 hours, CR-073 Q4). Requirements: ADM-PLT-10. Not strictly append-only: last_seen_at, revoked_* and the refresh hashes are updatable by the platform session service only. Source: control-plane.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| platform_user_id | uuid | no |  | fk cp.platform_users |
+| issued_at | timestamp with time zone | no |  |  |
+| last_seen_at | timestamp with time zone | no |  |  |
+| expires_at | timestamp with time zone | no |  |  |
+| ip_address | inet | yes |  |  |
+| user_agent | text | yes |  |  |
+| revoked_at | timestamp with time zone | yes |  |  |
+| revoked_reason | text | yes |  |  |
+| refresh_token_hash | text | yes |  |  |
+| previous_refresh_hash | text | yes |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+
+Constraints:
+
+- `fk_platform_sessions_platform_user_id` FOREIGN KEY (platform_user_id) REFERENCES cp.platform_users(id)
+- `pk_platform_sessions` PRIMARY KEY (id)
+
+Indexes:
+
+- `ix_platform_sessions_platform_user_id_issued_at` CREATE INDEX ix_platform_sessions_platform_user_id_issued_at ON cp.platform_sessions USING btree (platform_user_id, issued_at)
+
+Triggers:
+
+- `tg_platform_sessions_append_only` CREATE TRIGGER tg_platform_sessions_append_only BEFORE DELETE OR UPDATE ON cp.platform_sessions FOR EACH ROW EXECUTE FUNCTION cp.tg_refuse_change('last_seen_at', 'revoked_at', 'revoked_reason', 'refresh_token_hash', 'previous_refresh_hash')
+- `tg_platform_sessions_no_truncate` CREATE TRIGGER tg_platform_sessions_no_truncate BEFORE TRUNCATE ON cp.platform_sessions FOR EACH STATEMENT EXECUTE FUNCTION cp.tg_refuse_change()
+
+### cp.platform_tokens
+
+Single-use, expiring tokens of platform sign-in (activation link, second-factor step); only the hash is stored. Requirements: ADM-PLT-10. Source: control-plane.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| platform_user_id | uuid | no |  | fk cp.platform_users |
+| purpose | text | no |  |  |
+| token_hash | text | no |  |  |
+| expires_at | timestamp with time zone | no |  |  |
+| used_at | timestamp with time zone | yes |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_platform_tokens_purpose` CHECK ((purpose = ANY (ARRAY['activation'::text, 'mfa_challenge'::text])))
+- `fk_platform_tokens_platform_user_id` FOREIGN KEY (platform_user_id) REFERENCES cp.platform_users(id)
+- `pk_platform_tokens` PRIMARY KEY (id)
+- `uq_platform_tokens_token_hash` UNIQUE (token_hash)
+
+Indexes:
+
+- `ix_platform_tokens_platform_user_id` CREATE INDEX ix_platform_tokens_platform_user_id ON cp.platform_tokens USING btree (platform_user_id)
 
 ### cp.platform_users
 
@@ -8690,7 +8807,7 @@ Vendor staff; MFA mandatory. Requirements: ADM-PLT-10. Source: control-plane.yam
 Constraints:
 
 - `ck_platform_users_email_lower_case` CHECK ((email = lower(email)))
-- `ck_platform_users_role` CHECK ((role = ANY (ARRAY['platform_admin'::text, 'provisioning'::text, 'support'::text, 'read_only'::text])))
+- `ck_platform_users_role` CHECK ((role = ANY (ARRAY['platform_admin'::text, 'provisioning'::text, 'licensing'::text, 'support'::text, 'read_only'::text])))
 - `ck_platform_users_status` CHECK ((status = ANY (ARRAY['active'::text, 'disabled'::text])))
 - `pk_platform_users` PRIMARY KEY (id)
 

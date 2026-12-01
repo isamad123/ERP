@@ -24,7 +24,7 @@ public interface IPlatformAuditRepository : global::Erp.BuildingBlocks.Applicati
     global::System.Threading.Tasks.Task<global::System.Collections.Generic.IReadOnlyList<global::Erp.Kernel.Domain.ControlPlane.Generated.PlatformAudit>> FindByTenantIdAndOccurredAtAsync(global::System.Guid? tenantId, global::System.DateTimeOffset occurredAt, global::System.Threading.CancellationToken cancellationToken);
 
     /// <summary>Rows matching (platform_user_id, occurred_at); at most PageRequest.MaxLimit rows.</summary>
-    global::System.Threading.Tasks.Task<global::System.Collections.Generic.IReadOnlyList<global::Erp.Kernel.Domain.ControlPlane.Generated.PlatformAudit>> FindByPlatformUserIdAndOccurredAtAsync(global::System.Guid platformUserId, global::System.DateTimeOffset occurredAt, global::System.Threading.CancellationToken cancellationToken);
+    global::System.Threading.Tasks.Task<global::System.Collections.Generic.IReadOnlyList<global::Erp.Kernel.Domain.ControlPlane.Generated.PlatformAudit>> FindByPlatformUserIdAndOccurredAtAsync(global::System.Guid? platformUserId, global::System.DateTimeOffset occurredAt, global::System.Threading.CancellationToken cancellationToken);
 }
 
 /// <summary>How data scopes locate rows of cp.platform_audit and which fields its API shows (slice S1.06, CR-018).</summary>
@@ -43,6 +43,9 @@ public static class PlatformAuditAccess
         new("tenant_id", "TenantId", null),
         new("occurred_at", "OccurredAt", null),
         new("details", "Details", null),
+        new("ip_address", "IpAddress", null),
+        new("correlation_id", "CorrelationId", null),
+        new("outcome", "Outcome", null),
         new("created_at", "CreatedAt", null),
         new("created_by", "CreatedBy", null),
     ]);
