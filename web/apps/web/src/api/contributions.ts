@@ -31,6 +31,15 @@ export interface GratuityAnswer {
   amountsShown: boolean; amount?: number | null; wage?: number | null; steps?: string[];
 }
 
+export interface PreviewLine { component: string; old?: number | null; new?: number | null; difference?: number | null }
+export interface PreviewEmployee { employmentId: string; employeeNo: string | null; changed: boolean; lines: PreviewLine[]; oldProblem?: string | null; newProblem?: string | null }
+export interface PreviewAnswer {
+  runId: string; runNo: string; currencyCode: string; versions: { id: string; kind: string; code: string; validFrom?: string }[]; employees: PreviewEmployee[]; truncated: boolean;
+  totals: { component: string; old: number; new: number; difference: number }[];
+}
+export interface VersionChoice { id: string; kind: 'contribution_scheme' | 'table'; code: string; label: string }
+interface TableRow { id: string; code: string; validFrom: string; validTo?: string | null }
+
 export const contributionsApi = {
   /** The runs the person may read (the generated list of pay runs), to choose one whose contributions to see. */
   runs: async (signal?: AbortSignal): Promise<RunChoice[]> => (await requestJson<{ items: RunChoice[] }>('GET', '/api/hrm/pay-runs?limit=100', { signal })).items,
@@ -38,6 +47,11 @@ export const contributionsApi = {
     requestJson<ContributionSummary>('GET', `/api/hrm/pay/contributions${query({ run, scheme, page, pageSize: 100 })}`, { signal }),
   missing: (companyId: string, scheme: string | null, signal?: AbortSignal) =>
     requestJson<MissingAnswer>('GET', `/api/hrm/pay/contributions/missing${query({ companyId, scheme })}`, { signal }),
+  preview: (runId: string, versionIds: string[]) => requestJson<PreviewAnswer>('POST', '/api/hrm/pay/contributions/preview', { body: { runId, versionIds } }),
+  /** Statutory table versions that start on or after the day (new versions to preview), from the generated list. */
+  futureTables: async (from: string, signal?: AbortSignal): Promise<VersionChoice[]> =>
+    (await requestJson<{ items: TableRow[] }>('GET', '/api/hrm/statutory-tables?limit=200', { signal })).items
+      .filter((t) => t.validFrom >= from).map((t) => ({ id: t.id, kind: 'table' as const, code: t.code, label: `${t.code} (${t.validFrom})` })),
   gratuity: (employmentId: string, asOf: string | null, policyVersionId: string | null, signal?: AbortSignal) =>
     requestJson<GratuityAnswer>('GET', `/api/hrm/employments/${enc(employmentId)}/gratuity${query({ asOf, policyVersionId })}`, { signal }),
 };

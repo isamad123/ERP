@@ -245,7 +245,7 @@ public sealed class GratuityUnitTests
         var pay = Path.Combine(root, "src/Modules/Hrm/Erp.Hrm.Contracts/Payroll/Localization");
         var pol = Path.Combine(root, "src/Modules/Hrm/Erp.Hrm.Contracts/Policies/Localization");
         var (en, ur) = (Read(Path.Combine(pay, "pay.en.json")), Read(Path.Combine(pay, "pay.ur.json")));
-        Assert.All([.. GratuityCalculation.ProblemKeys, .. GratuityPolicy.CheckKeys, "permissions." + GratuityPermissions.Read], k => Assert.True(en.ContainsKey(k) && ur.ContainsKey(k), k));
+        Assert.All([.. GratuityCalculation.ProblemKeys, .. GratuityPolicy.CheckKeys, .. ContributionPreviewKeys.All, "permissions." + GratuityPermissions.Read], k => Assert.True(en.ContainsKey(k) && ur.ContainsKey(k), k));
         var (pen, pur) = (Read(Path.Combine(pol, "policies.en.json")), Read(Path.Combine(pol, "policies.ur.json")));
         var type = new PolicyTypeCatalog([new PolicyTypeSource(PolicyServices.TypeManifest)]).Find(GratuityPolicy.PolicyType)!;
         var titles = System.Text.RegularExpressions.Regex.Matches(type.Schema.GetRawText(), "\"title\":\\s*\"([^\"]+)\"").Select(m => m.Groups[1].Value).ToList();

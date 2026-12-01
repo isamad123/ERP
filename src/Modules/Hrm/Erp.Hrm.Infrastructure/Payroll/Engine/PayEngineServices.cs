@@ -37,6 +37,7 @@ public static class PayEngineServices
         services.TryAddScoped<IGratuityCalculator>(sp => sp.GetRequiredService<Gratuity.GratuityCalculator>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<ISettlementCalculator, Gratuity.GratuityCalculator>(sp => sp.GetRequiredService<Gratuity.GratuityCalculator>()));
         services.TryAddScoped<IGratuityService, Gratuity.GratuityService>();
+        services.TryAddScoped<IContributionPreviewService, Contributions.ContributionPreviewService>(); // S1.37b: the impact preview of new scheme and table versions
 
         // S1.38a: validation and flags, variance, review and the approval of a run (the outcome handler wherever a decision is made).
         services.TryAddScoped<Stages.PayVarianceReader>();

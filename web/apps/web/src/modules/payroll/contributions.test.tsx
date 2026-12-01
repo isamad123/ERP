@@ -87,6 +87,32 @@ describe('FR_HRM_PAY_20 contributions', () => {
     expect(screen.queryByRole('tab', { name: 'Run summary' })).toBeNull(); // no right to results
   });
 
+  it('GHR_08 previews a scheme draft and a later table version on a calculated run and shows old and new amounts', async () => {
+    page(['hrm.pay.results.read', 'hrm.policies.read'], (url) => {
+      if (url.startsWith('/api/hrm/pay-runs')) return json(RUNS);
+      if (url.startsWith('/api/hrm/policies?companyId=')) return json({ items: [{ id: 'p1', companyId: COMPANY, code: 'test_pf', nameI18n: { en: 'TEST' }, policyType: 'contribution_scheme', source: 'tenant', isActive: true, rowVersion: 1 }], next: null });
+      if (url.startsWith('/api/hrm/policies/p1/detail')) return json({ id: 'p1', companyId: COMPANY, policyType: 'contribution_scheme', code: 'test_pf', name: { en: 'TEST' }, source: 'tenant', versions: [{ id: 'v2', version: 2, status: 'draft', parameters: {}, isOverridden: false }] });
+      if (url.startsWith('/api/hrm/statutory-tables')) return json({ items: [{ id: 't9', code: 'test.pf_rate', validFrom: '2099-01-01', validTo: null }, { id: 't1', code: 'test.old_rate', validFrom: '2020-01-01', validTo: null }] });
+      if (url === '/api/hrm/pay/contributions/preview') {
+        return json({ runId: 'r1', runNo: 'PR-TEST-001', currencyCode: 'PKR', versions: [], truncated: false, totals: [{ component: 'TEST_PF_EE', old: 4000, new: 4800, difference: 800 }],
+          employees: [{ employmentId: 'e1', employeeNo: 'E-1', changed: true, lines: [{ component: 'TEST_PF_EE', old: 4000, new: 4800, difference: 800 }], oldProblem: null, newProblem: null }] });
+      }
+      return undefined;
+    });
+    await userEvent.click(await screen.findByRole('tab', { name: 'Preview new versions' }));
+    expect(await screen.findByText('Choose a run and at least one version.')).toBeTruthy();
+    expect(screen.queryByText(/test\.old_rate/)).toBeNull(); // a version already in force is not a new version
+    await userEvent.click(screen.getAllByRole('button', { name: /Pay run/ })[0]!);
+    await userEvent.click(await screen.findByRole('option', { name: 'PR-TEST-001' }));
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Scheme draft test_pf v2' }));
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Table version test.pf_rate (2099-01-01)' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Preview' }));
+    const totals = await screen.findByRole('table', { name: 'Change per component' });
+    expect(within(totals).getByText(/4,800\.00/)).toBeTruthy();
+    expect(within(totals).getByText(/800\.00/, { selector: 'td:last-child' })).toBeTruthy();
+    expect(sent.find((c) => c.url === '/api/hrm/pay/contributions/preview')?.body).toEqual({ runId: 'r1', versionIds: ['v2', 't9'] });
+  });
+
   it('FR_HRM_PAY_20 shows the empty and denied states', async () => {
     page(['hrm.employment_statutory_registrations.read'], (url) => (url.startsWith('/api/hrm/pay/contributions/missing') ? json({ companyId: COMPANY, asOf: '2026-12-01', schemes: [], total: 0, items: [] }) : undefined));
     expect(await screen.findByText('Nobody seems to be missing a registration.')).toBeTruthy();

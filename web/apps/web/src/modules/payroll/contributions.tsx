@@ -10,6 +10,7 @@ import { formatDate, formatDecimal, formatInteger, useLocaleSettings, useText, t
 import { contributionsApi, type ContributionSummary, type SchemeTotal } from '../../api/contributions';
 import { useShell } from '../../shell/context';
 import { isDenied, useAmount, useRefusal } from './contributions-support';
+import PreviewTab from './contributions-preview';
 import './pay-messages';
 import './contributions.css';
 
@@ -22,6 +23,7 @@ export default function ContributionsScreen() {
   const tabs = [
     ...(can('hrm.pay.results.read') ? [{ id: 'summary', title: t('pay.contrib.tab.summary'), content: <SummaryTab /> }] : []),
     ...(can('hrm.employment_statutory_registrations.read') ? [{ id: 'missing', title: t('pay.contrib.tab.missing'), content: <MissingTab /> }] : []),
+    ...(can('hrm.pay.results.read') && can('hrm.policies.read') ? [{ id: 'preview', title: t('pay.contrib.tab.preview'), content: <PreviewTab /> }] : []),
   ];
   return (
     <div className="erp-page">
