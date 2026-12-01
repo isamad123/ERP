@@ -27,34 +27,19 @@ public sealed class PaymentLineResponse
     public string? BankReference { get; init; }
     public string? FailureReason { get; init; }
     public global::System.Guid? ReissuedInLineId { get; init; }
+    public int? LineNo { get; init; }
+    public string? PaymentReference { get; init; }
+    public string? PaymentMode { get; init; }
+    public global::System.DateTimeOffset? StatusAt { get; init; }
+    public global::System.Guid? StatusBy { get; init; }
+    public global::System.DateOnly? ValueDate { get; init; }
+    public string? SplitNote { get; init; }
     public string Status { get; init; } = null!;
     public global::System.DateTimeOffset CreatedAt { get; init; }
     public global::System.Guid CreatedBy { get; init; }
     public global::System.DateTimeOffset UpdatedAt { get; init; }
     public global::System.Guid UpdatedBy { get; init; }
     public long RowVersion { get; init; }
-}
-
-/// <summary>Body of create and update calls for hrm.payment_lines. Server-owned columns (id, audit, row version, generated) are not accepted.</summary>
-public sealed class PaymentLineWriteRequest
-{
-    public global::System.Guid? CompanyId { get; init; }
-    public global::System.Guid? BatchId { get; init; }
-    public string? BatchStatus { get; init; }
-    public global::System.Guid? ResultId { get; init; }
-    public global::System.Guid? SourceRunId { get; init; }
-    public global::System.Guid? BankAccountId { get; init; }
-    public string? ChequeNo { get; init; }
-    public string? AccountTitle { get; init; }
-    public global::System.Guid? BankId { get; init; }
-    public decimal? Amount { get; init; }
-    public string? BankReference { get; init; }
-    public string? FailureReason { get; init; }
-    public global::System.Guid? ReissuedInLineId { get; init; }
-    public string? Status { get; init; }
-
-    /// <summary>Required on update: the row_version the client read (optimistic concurrency).</summary>
-    public long? RowVersion { get; init; }
 }
 
 /// <summary>Query string of the list endpoint for hrm.payment_lines.</summary>
@@ -81,7 +66,7 @@ public sealed class PaymentLineListQuery
     public string? Status { get; init; }
 }
 
-/// <summary>Generated endpoints of hrm.payment_lines: read, create, update. Answers pass through field security (S1.06).</summary>
+/// <summary>Generated endpoints of hrm.payment_lines: read. Answers pass through field security (S1.06).</summary>
 internal static class PaymentLineEndpoints
 {
     private const string Resource = "hrm.payment_lines";
@@ -91,8 +76,6 @@ internal static class PaymentLineEndpoints
         var group = app.MapGroup("/api/hrm/payment-lines").WithTags(Resource);
         group.MapGet("/", ListAsync).WithName("hrm.payment_lines.list").WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.GeneratedEndpointMetadata(Resource, "read", "hrm.payment_lines.read"), new global::Erp.BuildingBlocks.Contracts.Api.EntitlementMetadata("hrm.payroll", "hrm"));
         group.MapGet("/{id:guid}", GetAsync).WithName("hrm.payment_lines.get").WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.GeneratedEndpointMetadata(Resource, "read", "hrm.payment_lines.read"), new global::Erp.BuildingBlocks.Contracts.Api.EntitlementMetadata("hrm.payroll", "hrm"));
-        group.MapPost("/", CreateAsync).WithName("hrm.payment_lines.create").WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.GeneratedEndpointMetadata(Resource, "create", "hrm.payment_lines.create"), new global::Erp.BuildingBlocks.Contracts.Api.EntitlementMetadata("hrm.payroll", "hrm"));
-        group.MapPut("/{id:guid}", UpdateAsync).WithName("hrm.payment_lines.update").WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.GeneratedEndpointMetadata(Resource, "update", "hrm.payment_lines.update"), new global::Erp.BuildingBlocks.Contracts.Api.EntitlementMetadata("hrm.payroll", "hrm"));
     }
 
     private static global::System.Threading.Tasks.Task<IResult> ListAsync([global::Microsoft.AspNetCore.Http.AsParameters] PaymentLineListQuery query, global::Erp.Hrm.Application.Generated.IPaymentLineRepository repository, global::Erp.BuildingBlocks.Application.Security.IPermissionChecker permissions, global::Erp.BuildingBlocks.Application.Security.IFieldAccess fields, global::Erp.BuildingBlocks.Application.Security.ISensitiveAccessLog accessLog, global::System.Threading.CancellationToken cancellationToken) =>
@@ -111,53 +94,6 @@ internal static class PaymentLineEndpoints
             return row is null ? GeneratedEndpointSupport.NotFound() : TypedResults.Ok(await GeneratedEndpointSupport.ShapeOneAsync(repository, fields, accessLog, global::Erp.Hrm.Application.Generated.PaymentLineAccess.Fields, row, ToResponse, cancellationToken).ConfigureAwait(false));
         }, cancellationToken);
 
-    private static global::System.Threading.Tasks.Task<IResult> CreateAsync(PaymentLineWriteRequest request, global::Erp.Hrm.Application.Generated.IPaymentLineRepository repository, global::Erp.BuildingBlocks.Application.Security.IPermissionChecker permissions, global::Erp.BuildingBlocks.Application.Security.IFieldAccess fields, global::Erp.BuildingBlocks.Application.Security.ISensitiveAccessLog accessLog, global::System.Threading.CancellationToken cancellationToken) =>
-        GeneratedEndpointSupport.RunAsync(permissions, "hrm.payment_lines.create", async () =>
-        {
-            var access = await fields.ForAsync(global::Erp.Hrm.Application.Generated.PaymentLineAccess.Fields, "create", request.CompanyId, cancellationToken).ConfigureAwait(false);
-            var errors = Validate(request, update: false, access);
-            if (errors.Count > 0)
-            {
-                return GeneratedEndpointSupport.Invalid(errors);
-            }
-
-            var row = new global::Erp.Hrm.Domain.Generated.PaymentLine();
-            var denied = Apply(request, row, update: false, access);
-            if (denied.Count > 0)
-            {
-                return GeneratedEndpointSupport.NotEditable(denied);
-            }
-
-            await repository.AddAsync(row, cancellationToken).ConfigureAwait(false);
-            return TypedResults.Created("/api/hrm/payment-lines/" + row.Id.ToString(), await GeneratedEndpointSupport.ShapeOneAsync(repository, fields, accessLog, global::Erp.Hrm.Application.Generated.PaymentLineAccess.Fields, row, ToResponse, cancellationToken).ConfigureAwait(false));
-        }, cancellationToken);
-
-    private static global::System.Threading.Tasks.Task<IResult> UpdateAsync(global::System.Guid id, PaymentLineWriteRequest request, global::Erp.Hrm.Application.Generated.IPaymentLineRepository repository, global::Erp.BuildingBlocks.Application.Security.IPermissionChecker permissions, global::Erp.BuildingBlocks.Application.Security.IFieldAccess fields, global::Erp.BuildingBlocks.Application.Security.ISensitiveAccessLog accessLog, global::System.Threading.CancellationToken cancellationToken) =>
-        GeneratedEndpointSupport.RunAsync(permissions, "hrm.payment_lines.update", async () =>
-        {
-            var row = await repository.GetForUpdateAsync(id, cancellationToken).ConfigureAwait(false);
-            if (row is null)
-            {
-                return GeneratedEndpointSupport.NotFound();
-            }
-
-            var access = (await repository.FieldAccessAsync([row], global::Erp.Hrm.Application.Generated.PaymentLineAccess.Fields, fields, "update", cancellationToken).ConfigureAwait(false))[0];
-            var errors = Validate(request, update: true, access);
-            if (errors.Count > 0)
-            {
-                return GeneratedEndpointSupport.Invalid(errors);
-            }
-
-            var denied = Apply(request, row, update: true, access);
-            if (denied.Count > 0)
-            {
-                return GeneratedEndpointSupport.NotEditable(denied);
-            }
-
-            await repository.UpdateAsync(row, request.RowVersion!.Value, cancellationToken).ConfigureAwait(false);
-            return TypedResults.Ok(await GeneratedEndpointSupport.ShapeOneAsync(repository, fields, accessLog, global::Erp.Hrm.Application.Generated.PaymentLineAccess.Fields, row, ToResponse, cancellationToken).ConfigureAwait(false));
-        }, cancellationToken);
-
     private static PaymentLineResponse ToResponse(global::Erp.Hrm.Domain.Generated.PaymentLine row) => new()
     {
         Id = row.Id,
@@ -174,6 +110,13 @@ internal static class PaymentLineEndpoints
         BankReference = row.BankReference,
         FailureReason = row.FailureReason,
         ReissuedInLineId = row.ReissuedInLineId,
+        LineNo = row.LineNo,
+        PaymentReference = row.PaymentReference,
+        PaymentMode = row.PaymentMode,
+        StatusAt = row.StatusAt,
+        StatusBy = row.StatusBy,
+        ValueDate = row.ValueDate,
+        SplitNote = row.SplitNote,
         Status = row.Status,
         CreatedAt = row.CreatedAt,
         CreatedBy = row.CreatedBy,
@@ -181,167 +124,6 @@ internal static class PaymentLineEndpoints
         UpdatedBy = row.UpdatedBy,
         RowVersion = row.RowVersion,
     };
-
-    /// <summary>Missing required values. A field the caller may not edit is not required on update: its stored value stays.</summary>
-    private static global::System.Collections.Generic.List<string> Validate(PaymentLineWriteRequest request, bool update, global::Erp.BuildingBlocks.Application.Security.FieldAccessMap access)
-    {
-        var errors = new global::System.Collections.Generic.List<string>();
-        if (!update && request.CompanyId is null)
-        {
-            errors.Add("companyId");
-        }
-        if (request.BatchId is null && (!update || access.CanEdit("batch_id")))
-        {
-            errors.Add("batchId");
-        }
-        if (request.BatchStatus is null && (!update || access.CanEdit("batch_status")))
-        {
-            errors.Add("batchStatus");
-        }
-        if (request.ResultId is null && (!update || access.CanEdit("result_id")))
-        {
-            errors.Add("resultId");
-        }
-        if (request.SourceRunId is null && (!update || access.CanEdit("source_run_id")))
-        {
-            errors.Add("sourceRunId");
-        }
-        if (request.Amount is null && (!update || access.CanEdit("amount")))
-        {
-            errors.Add("amount");
-        }
-        if (request.Status is null && (!update || access.CanEdit("status")))
-        {
-            errors.Add("status");
-        }
-        if (update && request.RowVersion is null)
-        {
-            errors.Add("rowVersion");
-        }
-        return errors;
-    }
-
-    /// <summary>Copies the request onto the row. Returns the fields the caller tried to change without the right to edit them (FR-KRN-IAM-13).</summary>
-    private static global::System.Collections.Generic.List<string> Apply(PaymentLineWriteRequest request, global::Erp.Hrm.Domain.Generated.PaymentLine row, bool update, global::Erp.BuildingBlocks.Application.Security.FieldAccessMap access)
-    {
-        var denied = new global::System.Collections.Generic.List<string>();
-        if (!update)
-        {
-            if (access.CanEdit("company_id"))
-            {
-                row.CompanyId = request.CompanyId!.Value;
-            }
-            else if (request.CompanyId is not null)
-            {
-                denied.Add("companyId");
-            }
-        }
-        if (access.CanEdit("batch_id"))
-        {
-            row.BatchId = request.BatchId!.Value;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.BatchId, row.BatchId, update))
-        {
-            denied.Add("batchId");
-        }
-        if (access.CanEdit("batch_status"))
-        {
-            row.BatchStatus = request.BatchStatus!;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.BatchStatus, row.BatchStatus, update))
-        {
-            denied.Add("batchStatus");
-        }
-        if (access.CanEdit("result_id"))
-        {
-            row.ResultId = request.ResultId!.Value;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.ResultId, row.ResultId, update))
-        {
-            denied.Add("resultId");
-        }
-        if (access.CanEdit("source_run_id"))
-        {
-            row.SourceRunId = request.SourceRunId!.Value;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.SourceRunId, row.SourceRunId, update))
-        {
-            denied.Add("sourceRunId");
-        }
-        if (access.CanEdit("bank_account_id"))
-        {
-            row.BankAccountId = request.BankAccountId;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.BankAccountId, row.BankAccountId, update))
-        {
-            denied.Add("bankAccountId");
-        }
-        if (access.CanEdit("cheque_no"))
-        {
-            row.ChequeNo = request.ChequeNo;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.ChequeNo, row.ChequeNo, update))
-        {
-            denied.Add("chequeNo");
-        }
-        if (access.CanEdit("account_title"))
-        {
-            row.AccountTitle = request.AccountTitle;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.AccountTitle, row.AccountTitle, update))
-        {
-            denied.Add("accountTitle");
-        }
-        if (access.CanEdit("bank_id"))
-        {
-            row.BankId = request.BankId;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.BankId, row.BankId, update))
-        {
-            denied.Add("bankId");
-        }
-        if (access.CanEdit("amount"))
-        {
-            row.Amount = request.Amount!.Value;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.Amount, row.Amount, update))
-        {
-            denied.Add("amount");
-        }
-        if (access.CanEdit("bank_reference"))
-        {
-            row.BankReference = request.BankReference;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.BankReference, row.BankReference, update))
-        {
-            denied.Add("bankReference");
-        }
-        if (access.CanEdit("failure_reason"))
-        {
-            row.FailureReason = request.FailureReason;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.FailureReason, row.FailureReason, update))
-        {
-            denied.Add("failureReason");
-        }
-        if (access.CanEdit("reissued_in_line_id"))
-        {
-            row.ReissuedInLineId = request.ReissuedInLineId;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.ReissuedInLineId, row.ReissuedInLineId, update))
-        {
-            denied.Add("reissuedInLineId");
-        }
-        if (access.CanEdit("status"))
-        {
-            row.Status = request.Status!;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.Status, row.Status, update))
-        {
-            denied.Add("status");
-        }
-        return denied;
-    }
 
     /// <summary>Reads pages of hrm.payment_lines for an export through the list's own rules (S1.16b).</summary>
     internal sealed class ExportReader(global::System.IServiceProvider services) : global::Erp.Kernel.Contracts.Itg.IExportRowReader

@@ -3056,33 +3056,25 @@ export interface PaymentBatch
     paymentMode: 'bank_transfer' | 'cheque' | 'cash' | 'mobile_wallet';
     templateId: string | null;
     fileId: string | null;
-    totalAmount: number;
+    totalAmount?: number | string;
     lineCount: number;
     valueDate: string | null;
     fileChecksum: string | null;
     currencyCode: string;
+    batchNo: string | null;
+    batchKind: 'regular' | 'repayment';
+    validatedAt: string | null;
+    validation: unknown | null;
+    downloadedAt: string | null;
+    downloadedBy: string | null;
+    cancelledAt: string | null;
+    cancelReason: string | null;
     status: 'generated' | 'validated' | 'downloaded' | 'partially_paid' | 'paid' | 'cancelled';
     createdAt: string;
     createdBy: string;
     updatedAt: string;
     updatedBy: string;
     rowVersion: number;
-}
-
-export interface PaymentBatchWrite
-{
-    companyId: string;
-    payRunId?: string | null;
-    companyBankAccountId?: string | null;
-    paymentMode: 'bank_transfer' | 'cheque' | 'cash' | 'mobile_wallet';
-    templateId?: string | null;
-    fileId?: string | null;
-    totalAmount: number;
-    lineCount: number;
-    valueDate?: string | null;
-    fileChecksum?: string | null;
-    currencyCode: string;
-    status: 'generated' | 'validated' | 'downloaded' | 'partially_paid' | 'paid' | 'cancelled';
 }
 
 export interface PaymentBatchListQuery
@@ -3103,8 +3095,6 @@ export const paymentBatches =
 {
     list: (query: PaymentBatchListQuery = {}) => request<PagedResult<PaymentBatch>>('GET', '/api/hrm/payment-batches', { query }),
     get: (id: string) => request<PaymentBatch>('GET', `/api/hrm/payment-batches/${id}`),
-    create: (body: PaymentBatchWrite) => request<PaymentBatch>('POST', '/api/hrm/payment-batches', { body }),
-    update: (id: string, body: PaymentBatchWrite & { rowVersion: number }) => request<PaymentBatch>('PUT', `/api/hrm/payment-batches/${id}`, { body }),
 };
 
 /** hrm.payment_lines: PaymentLine. Field rules (S1.06) may leave a field out or mask it as text. */
@@ -3124,30 +3114,19 @@ export interface PaymentLine
     bankReference: string | null;
     failureReason: string | null;
     reissuedInLineId: string | null;
-    status: 'pending' | 'paid' | 'failed' | 'reissued';
+    lineNo: number | null;
+    paymentReference: string | null;
+    paymentMode: 'bank_transfer' | 'cheque' | 'cash' | 'mobile_wallet' | null;
+    statusAt: string | null;
+    statusBy: string | null;
+    valueDate: string | null;
+    splitNote: string | null;
+    status: 'pending' | 'issued' | 'paid' | 'failed' | 'reissued';
     createdAt: string;
     createdBy: string;
     updatedAt: string;
     updatedBy: string;
     rowVersion: number;
-}
-
-export interface PaymentLineWrite
-{
-    companyId: string;
-    batchId: string;
-    batchStatus: string;
-    resultId: string;
-    sourceRunId: string;
-    bankAccountId?: string | null;
-    chequeNo?: string | null;
-    accountTitle?: string | null;
-    bankId?: string | null;
-    amount: number;
-    bankReference?: string | null;
-    failureReason?: string | null;
-    reissuedInLineId?: string | null;
-    status: 'pending' | 'paid' | 'failed' | 'reissued';
 }
 
 export interface PaymentLineListQuery
@@ -3161,15 +3140,13 @@ export interface PaymentLineListQuery
     bankAccountId?: string;
     bankId?: string;
     reissuedInLineId?: string;
-    status?: 'pending' | 'paid' | 'failed' | 'reissued';
+    status?: 'pending' | 'issued' | 'paid' | 'failed' | 'reissued';
 }
 
 export const paymentLines =
 {
     list: (query: PaymentLineListQuery = {}) => request<PagedResult<PaymentLine>>('GET', '/api/hrm/payment-lines', { query }),
     get: (id: string) => request<PaymentLine>('GET', `/api/hrm/payment-lines/${id}`),
-    create: (body: PaymentLineWrite) => request<PaymentLine>('POST', '/api/hrm/payment-lines', { body }),
-    update: (id: string, body: PaymentLineWrite & { rowVersion: number }) => request<PaymentLine>('PUT', `/api/hrm/payment-lines/${id}`, { body }),
 };
 
 /** hrm.person_addresses: PersonAddress. Field rules (S1.06) may leave a field out or mask it as text. */

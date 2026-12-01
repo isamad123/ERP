@@ -26,6 +26,12 @@ public sealed class AuditCoverageTests(MigratedDatabases db)
 {
     private static readonly AuditCatalog Catalog = new([.. KernelAuditCatalog.All, .. HrmAuditCatalog.All]);
 
+    private static readonly Dictionary<string, string> NeverDeletedRetire = new(StringComparer.Ordinal)
+    {
+        ["hrm.payment_batches"] = "update hrm.payment_batches set status = 'cancelled' where id = $1",
+        ["hrm.payment_lines"] = "update hrm.payment_lines set status = 'failed' where id = $1",
+    };
+
     public static TheoryData<string> AuditedTables()
     {
         var data = new TheoryData<string>();
@@ -71,11 +77,23 @@ public sealed class AuditCoverageTests(MigratedDatabases db)
         await tx.SaveAsync("audit_create", ct);
         try
         {
+            if (audited.NeverDeleted)
+            {
+                // A table the database never lets anyone delete from (design key never_deleted): the row is copied instead of removed and re-created. The original is first
+                // moved to a state the live-row unique keys ignore (a payment batch cancelled, a payment line failed), as the database's own rules allow.
+                throw new PostgresException("never deleted", "ERROR", "ERROR", PostgresErrorCodes.ForeignKeyViolation);
+            }
+
             await Exec(connection, tx, $"delete from {table} where {audited.KeyColumn} = $1", ct, id);
         }
         catch (PostgresException e) when (e.SqlState == PostgresErrorCodes.ForeignKeyViolation)
         {
             await tx.RollbackAsync("audit_create", ct);
+            if (audited.NeverDeleted && NeverDeletedRetire.TryGetValue(table, out var retire))
+            {
+                await Exec(connection, tx, retire, ct, id);
+            }
+
             id = Copy(context, entity, audited, expected);
         }
 
@@ -87,6 +105,16 @@ public sealed class AuditCoverageTests(MigratedDatabases db)
         var updated = await TryUpdateAsync(context, connection, tx, audited, id, ct);
         Assert.True(updated is not null, $"{table}: no column could be changed to exercise an update");
         Assert.Equal(1, await Count(connection, tx, table, id, null, ct, actions: ["update", "status"]));
+
+        if (audited.NeverDeleted)
+        {
+            // The database refuses every delete of this table (FR-XM-05): nothing is removed and no delete entry exists.
+            context.ChangeTracker.Clear();
+            var refused = await Assert.ThrowsAnyAsync<Exception>(() => Exec(connection, tx, $"delete from {table} where {audited.KeyColumn} = $1", ct, id));
+            Assert.Contains("never deleted", refused.ToString(), StringComparison.OrdinalIgnoreCase);
+            await tx.RollbackAsync(ct);
+            return;
+        }
 
         // Delete: soft delete for master data, otherwise a real delete.
         context.ChangeTracker.Clear();

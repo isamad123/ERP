@@ -291,6 +291,34 @@ tables:
     checks:
       - text: "deferred: sum of active lines per result equals pay_results.net"
         stub: { name: payment_lines_sum_equals_net, owner: S1.40 }
+        # S1.40a (CR-094 S1.40a detail b; FR-HRM-PAY-23, PAY-24, FR-XM-05): the lines that count for a result (not failed, not reissued, batch not cancelled) never add up to
+        # more than its net, checked at commit. "Equals" is the payment service's check when it plans a run (every result is covered or listed as a problem; a run's batches
+        # are made together), because one mode's batch may exist before another's. Refused with constraint ck_payment_lines_over_net.
+        implemented:
+          slice: S1.40a
+          triggers:
+            - [hrm.payment_lines, tg_payment_lines_sum_equals_net]
+          sql: |
+            create or replace function hrm.tg_payment_lines_sum_equals_net() returns trigger
+            language plpgsql as $fn$
+            declare
+                v_net numeric(19,4);
+                v_sum numeric(19,4);
+            begin
+                select x.net into v_net from hrm.pay_results x where x.id = new.result_id;
+                select coalesce(sum(l.amount), 0) into v_sum from hrm.payment_lines l
+                 where l.result_id = new.result_id and l.status not in ('failed', 'reissued') and l.batch_status <> 'cancelled';
+                if v_sum > v_net then
+                    raise exception 'payment lines of result % add up to more than its net pay (FR-XM-05)', new.result_id
+                        using errcode = '23514', constraint = 'ck_payment_lines_over_net';
+                end if;
+                return null;
+            end
+            $fn$;
+            drop trigger if exists tg_payment_lines_sum_equals_net on hrm.payment_lines;
+            create constraint trigger tg_payment_lines_sum_equals_net after insert or update on hrm.payment_lines
+                deferrable initially deferred for each row execute function hrm.tg_payment_lines_sum_equals_net();
+
 
   hrm.final_settlements:
     checks:
@@ -3526,3 +3554,93 @@ functions:
       drop trigger if exists tg_separations_rules on hrm.separations;
       create trigger tg_separations_rules before update or delete on hrm.separations
           for each row execute function hrm.tg_separations_rules();
+
+  # S1.40a (CR-094 S1.40a detail b; FR-XM-05, FR-XM-06, FR-HRM-PAY-25): a payment line is a money record. It is never deleted; its amount, result, account snapshot, reference and
+  # batch never change; a paid line never changes at all; a failed line only becomes reissued, naming the new line. A line moves pending, issued, paid or failed (pending to
+  # failed and issued to failed included); the status of its batch follows only when the batch is cancelled, and only for a line still pending. Refused with constraint ck_payment_line_immutable.
+  - slice: S1.40a
+    name: hrm.tg_payment_lines_immutable
+    purpose: "A payment line is never deleted; amount, result, snapshot, reference and batch never change; a paid or reissued line never changes; a failed line only becomes reissued; refused with constraint ck_payment_line_immutable (FR-XM-05, FR-XM-06, PAY-25)."
+    triggers:
+      - [hrm.payment_lines, tg_payment_lines_immutable]
+    sql: |
+      create or replace function hrm.tg_payment_lines_immutable() returns trigger
+      language plpgsql as $fn$
+      declare
+          v_free constant text[] := array['status', 'batch_status', 'bank_reference', 'failure_reason', 'status_at', 'status_by', 'value_date', 'reissued_in_line_id',
+                                          'cheque_no', 'updated_at', 'updated_by', 'row_version'];
+      begin
+          if tg_op = 'DELETE' then
+              raise exception 'payment line %: a payment line is never deleted (FR-XM-05)', old.id
+                  using errcode = '23514', constraint = 'ck_payment_line_immutable';
+          end if;
+          if (to_jsonb(new) - v_free) is distinct from (to_jsonb(old) - v_free) then
+              raise exception 'payment line %: amount, result, account and reference of a payment line never change; pay again with a new line (FR-XM-05, FR-XM-06)', old.id
+                  using errcode = '23514', constraint = 'ck_payment_line_immutable';
+          end if;
+          if old.status in ('paid', 'reissued') and to_jsonb(new) is distinct from to_jsonb(old) then
+              raise exception 'payment line %: a % line never changes (FR-XM-05, FR-XM-06)', old.id, old.status
+                  using errcode = '23514', constraint = 'ck_payment_line_immutable';
+          end if;
+          if new.status is distinct from old.status
+             and not ((old.status = 'pending' and new.status in ('issued', 'paid', 'failed'))
+                   or (old.status = 'issued' and new.status in ('paid', 'failed'))
+                   or (old.status = 'failed' and new.status = 'reissued' and new.reissued_in_line_id is not null)) then
+              raise exception 'payment line %: status % cannot become %', old.id, old.status, new.status
+                  using errcode = '23514', constraint = 'ck_payment_line_immutable';
+          end if;
+          if old.status = 'failed' and (new.reissued_in_line_id is distinct from old.reissued_in_line_id) and new.status <> 'reissued' then
+              raise exception 'payment line %: a failed line is reissued only by marking it reissued', old.id
+                  using errcode = '23514', constraint = 'ck_payment_line_immutable';
+          end if;
+          if old.batch_status is distinct from new.batch_status and not (new.batch_status = 'cancelled' and old.status = 'pending') then
+              raise exception 'payment line %: its batch status changes only when the batch is cancelled before payment', old.id
+                  using errcode = '23514', constraint = 'ck_payment_line_immutable';
+          end if;
+          return new;
+      end
+      $fn$;
+      drop trigger if exists tg_payment_lines_immutable on hrm.payment_lines;
+      create trigger tg_payment_lines_immutable before update or delete on hrm.payment_lines
+          for each row execute function hrm.tg_payment_lines_immutable();
+
+  # S1.40a (CR-094 S1.40a detail b; FR-XM-05): a payment batch's totals, run, mode, bank account and kind never change; paid and cancelled are final; once downloaded the file,
+  # its checksum and its template never change. Refused with constraint ck_payment_batch_immutable.
+  - slice: S1.40a
+    name: hrm.tg_payment_batches_guard
+    purpose: "A payment batch is never deleted; its total, count, run, mode, account and kind never change; cancelled and paid are final; a downloaded file never changes; refused with constraint ck_payment_batch_immutable (FR-XM-05)."
+    triggers:
+      - [hrm.payment_batches, tg_payment_batches_guard]
+    sql: |
+      create or replace function hrm.tg_payment_batches_guard() returns trigger
+      language plpgsql as $fn$
+      declare
+          v_fixed constant text[] := array['total_amount', 'line_count', 'pay_run_id', 'payment_mode', 'company_bank_account_id', 'currency_code', 'batch_kind', 'batch_no', 'company_id', 'id'];
+      begin
+          if tg_op = 'DELETE' then
+              raise exception 'payment batch %: a payment batch is never deleted (FR-XM-05)', old.id
+                  using errcode = '23514', constraint = 'ck_payment_batch_immutable';
+          end if;
+          if exists (select 1 from unnest(v_fixed) k where to_jsonb(new) -> k is distinct from to_jsonb(old) -> k) then
+              raise exception 'payment batch %: its total, run, mode and account never change (FR-XM-05)', old.id
+                  using errcode = '23514', constraint = 'ck_payment_batch_immutable';
+          end if;
+          if old.status in ('paid', 'cancelled') then
+              raise exception 'payment batch %: a % batch never changes (FR-XM-05)', old.id, old.status
+                  using errcode = '23514', constraint = 'ck_payment_batch_immutable';
+          end if;
+          if new.status = 'cancelled' and (old.downloaded_at is not null or old.status in ('downloaded', 'partially_paid')) then
+              raise exception 'payment batch %: a batch whose file was downloaded is never cancelled; its unpaid lines are paid again after the bank''s reply (FR-XM-05)', old.id
+                  using errcode = '23514', constraint = 'ck_payment_batch_immutable';
+          end if;
+          if old.downloaded_at is not null and (new.file_id is distinct from old.file_id or new.file_checksum is distinct from old.file_checksum
+             or new.template_id is distinct from old.template_id or new.downloaded_at is distinct from old.downloaded_at or new.downloaded_by is distinct from old.downloaded_by) then
+              raise exception 'payment batch %: a downloaded file never changes (FR-XM-05)', old.id
+                  using errcode = '23514', constraint = 'ck_payment_batch_immutable';
+          end if;
+          return new;
+      end
+      $fn$;
+      drop trigger if exists tg_payment_batches_guard on hrm.payment_batches;
+      create trigger tg_payment_batches_guard before update or delete on hrm.payment_batches
+          for each row execute function hrm.tg_payment_batches_guard();

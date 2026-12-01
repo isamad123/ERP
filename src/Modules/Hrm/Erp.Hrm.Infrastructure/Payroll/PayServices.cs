@@ -36,12 +36,27 @@ public static class PayServices
         services.AddScoped<IPayReadinessCheck, Attendance.AttendanceLockedCheck>(); // S1.31 (FR-XM-26)
         services.AddScoped<IPayReadinessCheck, Stages.PayChecksConfiguredCheck>(); // S1.38a the payroll checks' settings (ruling Q2, R-243)
         services.AddHrmLoans(); // S1.41 loan types, applications, recovery and reports
+        services.AddHrmPayments(); // S1.40a payment batches, bank files, status and failed payments
 
         // S1.38b: lock and finalize, the reopen request and its second person, close; the HR go-live milestone that the lock needs (S1.18 ruling Q4).
         services.AddSingleton(new Erp.Kernel.Contracts.Setup.SetupManifestSource(SetupManifest));
         services.AddScoped<Stages.PayRunFinalizeService>();
         services.AddScoped<IPayRunFinalizeService>(sp => sp.GetRequiredService<Stages.PayRunFinalizeService>());
         services.AddScoped<IHeldChangeHandler, Stages.PayRunReopenHandler>();
+        return services;
+    }
+
+    /// <summary>
+    /// The payment services of slice S1.40a: batches and bank files, status import and failed payments, the bank file's template data and its file owner. Registered for the API host (the
+    /// template service lives there); the paid move of a run is <c>IPayRunStages</c>, which both hosts have.
+    /// </summary>
+    public static IServiceCollection AddHrmPayments(this IServiceCollection services)
+    {
+        services.AddScoped<Payments.PaymentFiles>();
+        services.AddScoped<IPaymentBatchService, Payments.PaymentBatchService>();
+        services.AddScoped<IPaymentStatusService, Payments.PaymentStatusService>();
+        services.AddScoped<Kernel.Contracts.Documents.IAttachmentOwner, Payments.PaymentFileOwner>();
+        services.AddScoped<Kernel.Contracts.Documents.ITemplateDataProvider, Payments.PaymentBatchTemplateData>();
         return services;
     }
 

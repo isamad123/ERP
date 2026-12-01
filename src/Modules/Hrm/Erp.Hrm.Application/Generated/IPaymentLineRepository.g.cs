@@ -29,6 +29,9 @@ public interface IPaymentLineRepository : global::Erp.BuildingBlocks.Application
     /// <summary>Rows matching (result_id, bank_account_id); at most PageRequest.MaxLimit rows.</summary>
     global::System.Threading.Tasks.Task<global::System.Collections.Generic.IReadOnlyList<global::Erp.Hrm.Domain.Generated.PaymentLine>> FindByResultIdAndBankAccountIdAsync(global::System.Guid resultId, global::System.Guid? bankAccountId, global::System.Threading.CancellationToken cancellationToken);
 
+    /// <summary>Rows matching (company_id, payment_reference); at most PageRequest.MaxLimit rows.</summary>
+    global::System.Threading.Tasks.Task<global::System.Collections.Generic.IReadOnlyList<global::Erp.Hrm.Domain.Generated.PaymentLine>> FindByCompanyIdAndPaymentReferenceAsync(global::System.Guid companyId, string? paymentReference, global::System.Threading.CancellationToken cancellationToken);
+
     /// <summary>Rows matching (batch_id); at most PageRequest.MaxLimit rows.</summary>
     global::System.Threading.Tasks.Task<global::System.Collections.Generic.IReadOnlyList<global::Erp.Hrm.Domain.Generated.PaymentLine>> FindByBatchIdAsync(global::System.Guid batchId, global::System.Threading.CancellationToken cancellationToken);
 
@@ -57,12 +60,21 @@ public static class PaymentLineAccess
         new("source_run_id", "SourceRunId", null),
         new("bank_account_id", "BankAccountId", null),
         new("cheque_no", "ChequeNo", null),
+        new("iban", "Iban", null),
+        new("account_number", "AccountNumber", null),
         new("account_title", "AccountTitle", null),
         new("bank_id", "BankId", null),
         new("amount", "Amount", "salary"),
         new("bank_reference", "BankReference", null),
         new("failure_reason", "FailureReason", null),
         new("reissued_in_line_id", "ReissuedInLineId", null),
+        new("line_no", "LineNo", null),
+        new("payment_reference", "PaymentReference", null),
+        new("payment_mode", "PaymentMode", null),
+        new("status_at", "StatusAt", null),
+        new("status_by", "StatusBy", null),
+        new("value_date", "ValueDate", null),
+        new("split_note", "SplitNote", null),
         new("status", "Status", null),
         new("created_at", "CreatedAt", null),
         new("created_by", "CreatedBy", null),

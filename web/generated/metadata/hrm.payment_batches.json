@@ -12,14 +12,6 @@
     {
       "action": "read",
       "permission": "hrm.payment_batches.read"
-    },
-    {
-      "action": "create",
-      "permission": "hrm.payment_batches.create"
-    },
-    {
-      "action": "update",
-      "permission": "hrm.payment_batches.update"
     }
   ],
   "companyScoped": true,
@@ -41,6 +33,7 @@
   ],
   "search": [],
   "constraints": {
+    "ck_payment_batches_batch_kind": "batchKind",
     "ck_payment_batches_payment_mode": "paymentMode",
     "ck_payment_batches_status": "status",
     "fk_payment_batches_company_bank_account_id": "companyBankAccountId",
@@ -153,7 +146,8 @@
       "readOnly": false,
       "system": false,
       "filter": false,
-      "labelKey": "fields.hrm.payment_batches.total_amount"
+      "labelKey": "fields.hrm.payment_batches.total_amount",
+      "fieldClass": "salary"
     },
     {
       "column": "line_count",
@@ -194,6 +188,96 @@
       "system": false,
       "filter": false,
       "labelKey": "fields.hrm.payment_batches.currency_code"
+    },
+    {
+      "column": "batch_no",
+      "field": "batchNo",
+      "kind": "Text",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.payment_batches.batch_no"
+    },
+    {
+      "column": "batch_kind",
+      "field": "batchKind",
+      "kind": "Enum",
+      "required": true,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.payment_batches.batch_kind",
+      "options": [
+        {
+          "value": "regular",
+          "labelKey": "options.hrm.payment_batches.batch_kind.regular"
+        },
+        {
+          "value": "repayment",
+          "labelKey": "options.hrm.payment_batches.batch_kind.repayment"
+        }
+      ]
+    },
+    {
+      "column": "validated_at",
+      "field": "validatedAt",
+      "kind": "Timestamp",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.payment_batches.validated_at"
+    },
+    {
+      "column": "validation",
+      "field": "validation",
+      "kind": "Json",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.payment_batches.validation"
+    },
+    {
+      "column": "downloaded_at",
+      "field": "downloadedAt",
+      "kind": "Timestamp",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.payment_batches.downloaded_at"
+    },
+    {
+      "column": "downloaded_by",
+      "field": "downloadedBy",
+      "kind": "Uuid",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.payment_batches.downloaded_by"
+    },
+    {
+      "column": "cancelled_at",
+      "field": "cancelledAt",
+      "kind": "Timestamp",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.payment_batches.cancelled_at"
+    },
+    {
+      "column": "cancel_reason",
+      "field": "cancelReason",
+      "kind": "Text",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.payment_batches.cancel_reason"
     },
     {
       "column": "status",

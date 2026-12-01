@@ -4,7 +4,8 @@ namespace Erp.BuildingBlocks.Application.Audit;
 /// How the change log records one table (slice S1.07, generated from the data design into each module's audit catalogue).
 /// <see cref="KeyColumn"/> identifies a row (<c>entity_id</c>); <see cref="CompanyColumn"/>, <see cref="PersonColumn"/> and
 /// <see cref="EmploymentColumn"/> locate its company and data subject; <see cref="FieldClasses"/> maps column to
-/// <c>salary</c>, <c>personal</c> or <c>restricted</c>.
+/// <c>salary</c>, <c>personal</c> or <c>restricted</c>. <see cref="NeverDeleted"/> marks a table whose rows the database never lets anyone delete (design key
+/// <c>never_deleted</c>, slice S1.40a): the audit coverage test then asserts the create and update entries and that the delete is refused.
 /// </summary>
 public sealed record AuditedTable(
     Type EntityType,
@@ -15,7 +16,8 @@ public sealed record AuditedTable(
     string? CompanyColumn,
     string? PersonColumn,
     string? EmploymentColumn,
-    IReadOnlyDictionary<string, string>? FieldClasses)
+    IReadOnlyDictionary<string, string>? FieldClasses,
+    bool NeverDeleted = false)
 {
     public string? ClassOf(string column) => FieldClasses is { } classes && classes.TryGetValue(column, out var c) ? c : null;
 }

@@ -95,6 +95,20 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             await PayRunStageAsync(a, stage, ct);
         }
 
+        if (PaymentStages.TryGetValue(endpoint.Method + " " + endpoint.Pattern, out var payment))
+        {
+            // S1.40a: A's run is finalized by SQL (the suite runs no worker) with a result and a payment instruction, its batches are made through the API, and the batch is taken as
+            // far as the action needs (validated, downloaded, a failed line), so the positive control has a real batch or line to act on.
+            var staged = await PaymentStageAsync(a, payment, endpoint.Pattern, ct);
+            if (!endpoint.Pattern.Contains("payment-coverage", StringComparison.Ordinal))
+            {
+                path = staged.Path;
+                body = staged.Body ?? body;
+            }
+
+            markers.AddRange(staged.Markers);
+        }
+
         pushSecrets[a.PushDevice] = PushSecret;
         var before = await fx.FingerprintAsync(fx.CodeA, ct);
 
@@ -169,6 +183,157 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
         ["POST /api/hrm/pay-runs/{id:guid}/reopen"] = "locked",
         ["POST /api/hrm/pay-runs/{id:guid}/close"] = "paid",
     };
+
+    /// <summary>How far A's payment material goes for each S1.40a action: the mode of the instruction and the stage of the batch the action needs.</summary>
+    private static readonly Dictionary<string, string> PaymentStages = new(StringComparer.Ordinal)
+    {
+        ["POST /api/hrm/pay-runs/{id:guid}/payment-batches"] = "payable",
+        ["GET /api/hrm/pay-runs/{id:guid}/payment-coverage"] = "payable",
+        ["GET /api/hrm/payment-batches/{id:guid}/detail"] = "batch",
+        ["POST /api/hrm/payment-batches/{id:guid}/validate"] = "batch",
+        ["POST /api/hrm/payment-batches/{id:guid}/download"] = "batch",
+        ["POST /api/hrm/payment-batches/{id:guid}/cancel"] = "batch",
+        ["POST /api/hrm/payment-batches/{id:guid}/status-import"] = "downloaded",
+        ["POST /api/hrm/payment-batches/{id:guid}/reissue"] = "failed",
+        ["GET /api/hrm/payment-lines/{id:guid}/reveal"] = "batch",
+        ["POST /api/hrm/payment-lines/{id:guid}/mark"] = "cheque",
+    };
+
+    /// <summary>
+    /// A's payment material (slice S1.40a): the run gets an employee row and a result (written as the engine writes them) and is then locked by SQL; the employment gets a payment
+    /// instruction through the bank account service; a bank and a company bank account are inserted; the batches are made, and the batch is taken to the stage the action needs
+    /// through the API. Returns the path and body of the action on the made batch or line.
+    /// </summary>
+    private async Task<(string Path, string? Body, List<string> Markers)> PaymentStageAsync(Material a, string stage, string pattern, CancellationToken ct)
+    {
+        var token = fx.Tenancy.Token(fx.CodeA);
+        var host = fx.HostA;
+        var cheque = stage == "cheque";
+        var company = Guid.Empty;
+        var bank = Guid.CreateVersion7();
+        var account = Guid.CreateVersion7();
+        var template = Guid.CreateVersion7();
+        var version = Guid.CreateVersion7();
+        var code = "PROBE" + Guid.NewGuid().ToString("N")[..8].ToUpperInvariant();
+        string currency;
+        await PayRunStageAsync(a, "employee", ct); // an employee row of the run (calculated, its status copy cancelled)
+        var result = await TraceRowAsync(a, ct);
+        await PayRunStageAsync(a, "locked", ct);
+        await using (var c = await fx.OpenAdminAsync(fx.CodeA, ct))
+        {
+            await using (var read = new NpgsqlCommand("select company_id, currency_code from hrm.pay_runs where id = $1", c))
+            {
+                read.Parameters.Add(new NpgsqlParameter { Value = a.PayRun });
+                await using var reader = await read.ExecuteReaderAsync(ct);
+                await reader.ReadAsync(ct);
+                company = reader.GetGuid(0);
+                currency = reader.GetString(1).Trim();
+            }
+
+            foreach (var (sql, values) in new (string, object[])[]
+            {
+                ("insert into ref.banks (id, code, name_i18n, country_code, created_at, created_by, updated_at, updated_by) values ($1, $2, '{\"en\":\"Probe Bank\"}', 'PK', now(), $3, now(), $3)", [bank, code, BaselineSeed.SystemUserId]),
+                ("insert into org.company_bank_accounts (id, company_id, bank_code, account_title, account_number, currency_code, created_at, created_by, updated_at, updated_by, row_version) values ($1, $2, $3, 'Probe account', '\\x00'::bytea, $4, now(), $5, now(), $5, 1)", [account, company, code, currency, BaselineSeed.SystemUserId]),
+                ("insert into doc.templates (id, code, name_i18n, kind, entity_type, company_id, language, source, active_version_id, is_active, created_at, created_by, updated_at, updated_by, row_version) values ($1, $2, '{\"en\":\"Probe layout\"}', 'bank_file', 'hrm.payment_batches', null, 'en', 'tenant', null, true, now(), $3, now(), $3, 1)", [template, code.ToLowerInvariant(), BaselineSeed.SystemUserId]),
+                ("insert into doc.template_versions (id, template_id, version, body, output_format, status, created_at, created_by, updated_at, updated_by, row_version) values ($1, $2, 1, 'reference,iban,amount' || chr(10) || '{{ for line in lines }}{{ line.reference }},{{ line.iban }},{{ line.amount }}' || chr(10) || '{{ end }}', 'csv', 'active', now(), $3, now(), $3, 1)", [version, template, BaselineSeed.SystemUserId]),
+                ("update doc.templates set active_version_id = $2 where id = $1", [template, version]),
+            })
+            {
+                await using var command = new NpgsqlCommand(sql, c);
+                foreach (var value in values)
+                {
+                    command.Parameters.Add(new NpgsqlParameter { Value = value });
+                }
+
+                Assert.Equal(1, await command.ExecuteNonQueryAsync(ct));
+            }
+        }
+
+        await using (var c = await fx.OpenAdminAsync(fx.CodeA, ct))
+        {
+            // The company's payment accounts change without a second person (the setting would hold the change for approval); written as a setting value, as the settings service leaves it.
+            await using var setting = new NpgsqlCommand("""
+                insert into cfg.setting_values (id, setting_key, layer, scope_id, value, created_at, created_by, updated_at, updated_by)
+                values (gen_random_uuid(), 'hrm.bank_accounts.requires_approval', 'company', $1, 'false'::jsonb, now(), $2, now(), $2)
+                on conflict (setting_key, layer, scope_id) do update set value = 'false'::jsonb
+                """, c);
+            setting.Parameters.Add(new NpgsqlParameter { Value = company });
+            setting.Parameters.Add(new NpgsqlParameter { Value = BaselineSeed.SystemUserId });
+            Assert.Equal(1, await setting.ExecuteNonQueryAsync(ct));
+        }
+
+        string joined;
+        await using (var c = await fx.OpenAdminAsync(fx.CodeA, ct))
+        {
+            await using var read = new NpgsqlCommand("select joining_date from hrm.employments where id = $1", c);
+            read.Parameters.Add(new NpgsqlParameter { Value = a.LockedEmployment });
+            joined = Iso((DateOnly)(await read.ExecuteScalarAsync(ct))!);
+        }
+
+        object change = cheque
+            ? new { action = "add", paymentMode = "cheque", splitKind = "remainder", priority = 1, validFrom = joined }
+            : new { action = "add", paymentMode = "bank_transfer", bankId = bank, accountTitle = "Probe salary account", iban = ProbeIban(), splitKind = "remainder", priority = 1, validFrom = joined };
+        var added = await SendAsync(host, token, HttpMethod.Post, $"/api/hrm/employments/{a.LockedEmployment}/bank-accounts", Json(new { changes = new[] { change }, reason = "probe", duplicates = "review" }), hints: false, ct);
+        Assert.True((int)added.Status is 200 or 201, added.Body);
+        var markers = new List<string> { result.ToString() };
+        if (stage == "payable")
+        {
+            return ($"/api/hrm/pay-runs/{a.PayRun}/payment-batches", Json(new { companyBankAccountId = account, templateId = template }), markers);
+        }
+
+        var made = await SendAsync(host, token, HttpMethod.Post, $"/api/hrm/pay-runs/{a.PayRun}/payment-batches", Json(new { companyBankAccountId = account, templateId = template }), hints: false, ct);
+        Assert.True(made.Status == HttpStatusCode.OK, made.Body);
+        var batch = JsonDocument.Parse(made.Body).RootElement.GetProperty("items")[0].GetProperty("id").GetGuid();
+        Guid line;
+        string reference;
+        await using (var c = await fx.OpenAdminAsync(fx.CodeA, ct))
+        {
+            await using var read = new NpgsqlCommand("select id, payment_reference from hrm.payment_lines where batch_id = $1", c);
+            read.Parameters.Add(new NpgsqlParameter { Value = batch });
+            await using var reader = await read.ExecuteReaderAsync(ct);
+            await reader.ReadAsync(ct);
+            line = reader.GetGuid(0);
+            reference = reader.GetString(1);
+        }
+
+        markers.AddRange([batch.ToString(), line.ToString(), reference]);
+        if (stage is "downloaded" or "failed")
+        {
+            var downloaded = await SendAsync(host, token, HttpMethod.Post, $"/api/hrm/payment-batches/{batch}/download", null, hints: false, ct);
+            Assert.True(downloaded.Status == HttpStatusCode.OK, downloaded.Body);
+        }
+
+        if (stage == "failed")
+        {
+            var failed = await SendAsync(host, token, HttpMethod.Post, $"/api/hrm/payment-batches/{batch}/status-import", Json(new { content = $"reference,status,reason\n{reference},failed,Account closed\n" }), hints: false, ct);
+            Assert.True(failed.Status == HttpStatusCode.OK, failed.Body);
+        }
+
+        if (cheque)
+        {
+            var validated = await SendAsync(host, token, HttpMethod.Post, $"/api/hrm/payment-batches/{batch}/validate", null, hints: false, ct);
+            Assert.True(validated.Status == HttpStatusCode.OK, validated.Body);
+        }
+
+        return stage switch
+        {
+            "downloaded" => ($"/api/hrm/payment-batches/{batch}/status-import", Json(new { content = $"reference,status\n{reference},paid\n" }), markers),
+            "failed" => ($"/api/hrm/payment-batches/{batch}/reissue", Json(new { }), markers),
+            "cheque" => ($"/api/hrm/payment-lines/{line}/mark", Json(new { status = "issued", reference = "CHQ-1" }), markers),
+            _ when pattern.EndsWith("/validate", StringComparison.Ordinal) => ($"/api/hrm/payment-batches/{batch}/validate", null, markers),
+            _ when pattern.EndsWith("/download", StringComparison.Ordinal) => ($"/api/hrm/payment-batches/{batch}/download", null, markers),
+            _ when pattern.EndsWith("/cancel", StringComparison.Ordinal) => ($"/api/hrm/payment-batches/{batch}/cancel", Json(new { reason = "probe" }), markers),
+            _ when pattern.EndsWith("/reveal", StringComparison.Ordinal) => ($"/api/hrm/payment-lines/{line}/reveal", null, markers),
+            _ => ($"/api/hrm/payment-batches/{batch}/detail", null, markers),
+        };
+    }
+
+    private static string ProbeIban()
+    {
+        var bban = "MEZN" + string.Concat(Enumerable.Range(0, 16).Select(_ => (char)('0' + Random.Shared.Next(10))));
+        var digits = string.Concat((bban + "PK00").Select(ch => char.IsAsciiDigit(ch) ? ch.ToString() : (ch - 'A' + 10).ToString(System.Globalization.CultureInfo.InvariantCulture)));
+        return $"PK{98 - (int)(System.Numerics.BigInteger.Parse(digits, System.Globalization.CultureInfo.InvariantCulture) % 97):00}{bban}";
+    }
 
     /// <summary>
     /// Puts A's run in a stage by SQL, as the engine and the stage service leave it (S1.38a): its status, a review entry in its stage log, or an employee row of
@@ -475,6 +640,19 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             "POST /api/hrm/pay-runs/{id:guid}/lock" => ($"/api/hrm/pay-runs/{m.PayRun}/lock", null),
             "POST /api/hrm/pay-runs/{id:guid}/reopen" => ($"/api/hrm/pay-runs/{m.PayRun}/reopen", Json(new { reason = "Probe reopen" })),
             "POST /api/hrm/pay-runs/{id:guid}/close" => ($"/api/hrm/pay-runs/{m.PayRun}/close", null),
+            // S1.40a: payment batches, bank files, status and failed payments; the ids of a batch and a line exist only once A's run is finalized (PaymentStageAsync replaces these).
+            "POST /api/hrm/pay-runs/{id:guid}/payment-batches" => ($"/api/hrm/pay-runs/{m.PayRun}/payment-batches", Json(new { })),
+            "GET /api/hrm/pay-runs/{id:guid}/payment-coverage" => ($"/api/hrm/pay-runs/{m.PayRun}/payment-coverage", null),
+            "GET /api/hrm/payment-batch-views" => ("/api/hrm/payment-batch-views", null),
+            "GET /api/hrm/payment-batches/{id:guid}/detail" => ($"/api/hrm/payment-batches/{Guid.NewGuid()}/detail", null),
+            "POST /api/hrm/payment-batches/{id:guid}/validate" => ($"/api/hrm/payment-batches/{Guid.NewGuid()}/validate", null),
+            "POST /api/hrm/payment-batches/{id:guid}/download" => ($"/api/hrm/payment-batches/{Guid.NewGuid()}/download", null),
+            "POST /api/hrm/payment-batches/{id:guid}/cancel" => ($"/api/hrm/payment-batches/{Guid.NewGuid()}/cancel", Json(new { reason = "probe" })),
+            "POST /api/hrm/payment-batches/{id:guid}/status-import" => ($"/api/hrm/payment-batches/{Guid.NewGuid()}/status-import", Json(new { content = "reference,status\n" })),
+            "POST /api/hrm/payment-batches/{id:guid}/reissue" => ($"/api/hrm/payment-batches/{Guid.NewGuid()}/reissue", Json(new { })),
+            "POST /api/hrm/payment-lines/{id:guid}/mark" => ($"/api/hrm/payment-lines/{Guid.NewGuid()}/mark", Json(new { status = "issued" })),
+            "GET /api/hrm/payment-lines/{id:guid}/reveal" => ($"/api/hrm/payment-lines/{Guid.NewGuid()}/reveal", null),
+            "GET /api/hrm/payment-failed-queue" => ("/api/hrm/payment-failed-queue", null),
             "POST /api/hrm/pay-inputs" => ("/api/hrm/pay-inputs", Json(new { items = new[] { new { employmentId = m.LockedEmployment, payPeriodId = m.PayRunPeriod, componentId = m.OneTime, amount = 250m } } })),
             "POST /api/hrm/pay-inputs/{id:guid}/cancel" => ($"/api/hrm/pay-inputs/{m.PayInput}/cancel", null),
             "POST /api/hrm/expense-claims" => ("/api/hrm/expense-claims", Json(new { employmentId = m.LockedEmployment, reimburseVia = "payment_batch", lines = new[] { ClaimLine(m) } })),

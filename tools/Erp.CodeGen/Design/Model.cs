@@ -282,6 +282,9 @@ public sealed class Table
     /// </summary>
     public bool Audited { get; set; } = true;
 
+    /// <summary>True when a database rule refuses every delete of the table (design key <c>never_deleted</c>); the table stays change-logged.</summary>
+    public bool NeverDeleted { get; set; }
+
     /// <summary>Why the table is not change-logged (required with <c>audit: false</c>).</summary>
     public string? AuditReason { get; set; }
 

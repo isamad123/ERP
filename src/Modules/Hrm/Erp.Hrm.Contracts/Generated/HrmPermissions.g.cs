@@ -125,8 +125,6 @@ public static class HrmPermissions
         new("hrm.pay_run_employees.read", "hrm", "permissions.hrm.pay_run_employees.read", true),
         new("hrm.pay_runs.read", "hrm", "permissions.hrm.pay_runs.read", true),
         new("hrm.payment_batches.read", "hrm", "permissions.hrm.payment_batches.read", true),
-        new("hrm.payment_batches.create", "hrm", "permissions.hrm.payment_batches.create", true),
-        new("hrm.payment_batches.update", "hrm", "permissions.hrm.payment_batches.update", true),
         new("hrm.payment_lines.read", "hrm", "permissions.hrm.payment_lines.read", true),
         new("hrm.payment_lines.create", "hrm", "permissions.hrm.payment_lines.create", true),
         new("hrm.payment_lines.update", "hrm", "permissions.hrm.payment_lines.update", true),

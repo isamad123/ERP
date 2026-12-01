@@ -148,6 +148,12 @@ public interface ITemplateDocuments
 
     /// <summary>Produces and stores the document (the PDF is attached to the record).</summary>
     Task<GeneratedDocumentInfo> GenerateAsync(GenerateRequest request, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The declared field paths (for example <c>lines[].iban</c>) the active version of a template uses (additive, slice S1.40a: a bank file template tells the payment checks which
+    /// account fields the bank needs); nothing is rendered. Null when the template has no active version.
+    /// </summary>
+    Task<IReadOnlyList<string>?> UsedFieldsAsync(Guid templateId, CancellationToken cancellationToken);
 }
 
 /// <summary>A refusal of <see cref="ITemplateDocuments"/>: a localization key and the HTTP status the template endpoints answer it with.</summary>

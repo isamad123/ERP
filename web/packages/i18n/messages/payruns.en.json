@@ -10,6 +10,7 @@
  "run.cancel": "Cancel",
  "run.close.dialog": "Close",
  "run.back": "All runs",
+ "run.payments.link": "Payments",
  "run.page.loading": "Loading the run",
  "run.page.error": "The run could not be loaded.",
  "run.page.denied": "You do not have access to this run.",

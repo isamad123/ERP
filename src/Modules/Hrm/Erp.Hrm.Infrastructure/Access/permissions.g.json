@@ -687,18 +687,6 @@
       "sensitive": true
     },
     {
-      "code": "hrm.payment_batches.create",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.payment_batches.create",
-      "sensitive": true
-    },
-    {
-      "code": "hrm.payment_batches.update",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.payment_batches.update",
-      "sensitive": true
-    },
-    {
       "code": "hrm.payment_lines.read",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.payment_lines.read",

@@ -83,6 +83,10 @@ const PerformanceGoalsScreen = lazy(() => import('./hrm/performance-goals'));
 const PerformanceTeamScreen = lazy(() => import('./hrm/performance-team'));
 const PerformanceTreeScreen = lazy(() => import('./hrm/performance-tree'));
 // S1.41: loans and advances (types, applications and the loan page, the outstanding and reconciliation reports) and the loan card of the approvals inbox, loaded with their routes.
+// S1.40a (FR-HRM-PAY-23 to -25): the payments of a run, one payment batch and the failed payments, reached by links from the run page (no menu entries of their own).
+const RunPaymentsScreen = lazy(() => import('./payroll/payments'));
+const PaymentBatchScreen = lazy(() => import('./payroll/payment-batch'));
+const FailedPaymentsScreen = lazy(() => import('./payroll/payments-failed'));
 const LoansScreen = lazy(() => import('./payroll/loans'));
 const LoanTypesScreen = lazy(() => import('./payroll/loan-types'));
 const LoanReportsScreen = lazy(() => import('./payroll/loan-reports'));
@@ -203,5 +207,8 @@ export const hrmScreens: ScreenDeclaration[] = [
   { id: 'loans', path: '/payroll/loans/*', labelKey: 'nav.loans', icon: HandCoins, group: 'payroll', feature: 'hrm.payroll', permission: 'hrm.loans.read', component: LoansScreen, tables: ['hrm.loans'] },
   { id: 'loan-types', path: '/payroll/loan-types/*', labelKey: 'nav.loanTypes', icon: ListChecks, group: 'payroll', feature: 'hrm.payroll', permission: 'hrm.loan_types.update', component: LoanTypesScreen, tables: ['hrm.loan_types'] },
   { id: 'loan-reports', path: '/payroll/loan-reports', labelKey: 'nav.loanReports', icon: BarChart3, group: 'payroll', feature: 'hrm.payroll', permission: 'hrm.loan_reports.read', component: LoanReportsScreen },
+  { id: 'run-payments', path: '/payroll/runs/:id/payments', labelKey: 'nav.payroll', icon: Wallet, feature: 'hrm.payroll', permission: 'hrm.payment_batches.read', component: RunPaymentsScreen },
+  { id: 'payment-batch', path: '/payroll/payment-batches/:id', labelKey: 'nav.payroll', icon: Wallet, feature: 'hrm.payroll', permission: 'hrm.payment_batches.read', component: PaymentBatchScreen },
+  { id: 'payments-failed', path: '/payroll/payments/failed', labelKey: 'nav.payroll', icon: Wallet, feature: 'hrm.payroll', permission: 'hrm.payment_batches.read', component: FailedPaymentsScreen },
   { id: 'payroll', path: '/payroll/runs/*', labelKey: 'nav.payroll', icon: Wallet, group: 'payroll', feature: 'hrm.payroll', permission: 'hrm.pay_runs.read', component: PayRunsScreen, tables: ['hrm.pay_runs'] },
 ];
