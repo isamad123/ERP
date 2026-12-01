@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using Erp.BuildingBlocks.Domain.Time;
 using Erp.IntegrationTests.Identity;
+using Erp.IntegrationTests.Notifications;
 using Erp.IntegrationTests.Tenancy;
 using Erp.Kernel.Domain.Identity;
 using Erp.Kernel.Infrastructure.Identity;
@@ -33,7 +34,7 @@ public sealed class PlatformPerson(Guid id, string email, string password, byte[
 /// moves, the console host, and platform people made the way production makes them (an activation token, then activation
 /// with a new password and the first authenticator code). Each test makes its own people, so tests pass alone and in any order.
 /// </summary>
-public sealed class PlatformHarness(TenancyFixture fx, WebApplication app, TestClock clock)
+public sealed class PlatformHarness(TenancyFixture fx, WebApplication app, TestClock clock, TestMailServer mail) : IAsyncDisposable
 {
     public const string Password = "Vendor-Staff-2026!";
 
@@ -41,17 +42,43 @@ public sealed class PlatformHarness(TenancyFixture fx, WebApplication app, TestC
 
     public TestClock Clock => clock;
 
+    /// <summary>The operator relay of this host: every e-mail the console sends (activation links) arrives here (S1.17b).</summary>
+    public TestMailServer Mail => mail;
+
     public WebApplication App => app;
 
     public static async Task<PlatformHarness> StartAsync(TenancyFixture fx, CancellationToken ct)
     {
         var clock = new TestClock();
+        var mail = new TestMailServer();
         var app = await fx.StartAppAsync(null, ct, services =>
         {
             services.RemoveAll<IClock>();
             services.AddSingleton<IClock>(clock);
+            TestMailServer.Use(services, mail.Port);
         });
-        return new PlatformHarness(fx, app, clock);
+        return new PlatformHarness(fx, app, clock, mail);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        await app.DisposeAsync();
+        await mail.DisposeAsync();
+    }
+
+    /// <summary>The activation token in the newest e-mail to <paramref name="email"/>: the only way a platform person ever receives it (S1.17b).</summary>
+    public string? TokenMailedTo(string email)
+    {
+        var text = mail.To(email) is { Count: > 0 } sent ? sent[^1].TextBody : null;
+        var match = text is null ? null : System.Text.RegularExpressions.Regex.Match(text, @"https://(?<host>[^/\s]+)/activate\?token=(?<token>\S+)");
+        return match is { Success: true } ? Uri.UnescapeDataString(match.Groups["token"].Value) : null;
+    }
+
+    public string? HostMailedTo(string email)
+    {
+        var text = mail.To(email) is { Count: > 0 } sent ? sent[^1].TextBody : null;
+        var match = text is null ? null : System.Text.RegularExpressions.Regex.Match(text, @"https://(?<host>[^/\s]+)/activate");
+        return match is { Success: true } ? match.Groups["host"].Value : null;
     }
 
     public HttpClient Console(string? token = null) => TenancyFixture.Client(app, TenancyFixture.ConsoleHost, token);
@@ -133,6 +160,14 @@ public sealed class PlatformHarness(TenancyFixture fx, WebApplication app, TestC
         person.AccessToken = second.Text("accessToken")!;
         person.RefreshToken = second.Text("refreshToken")!;
         return second;
+    }
+
+    public async Task<Guid> UserIdAsync(string email, CancellationToken ct)
+    {
+        await using var cp = await OpenControlPlaneAsync(ct);
+        await using var command = new NpgsqlCommand("select id from cp.platform_users where email = $1 and not is_deleted", cp);
+        command.Parameters.Add(new NpgsqlParameter { Value = email });
+        return (Guid)(await command.ExecuteScalarAsync(ct))!;
     }
 
     public async Task<NpgsqlConnection> OpenControlPlaneAsync(CancellationToken ct)

@@ -66,14 +66,14 @@ public static class PlatformRequestRules
     /// </summary>
     public static string? Refusal(string kind, string status, Guid requestedBy, Guid? targetUserId, DateTimeOffset expiresAt, Guid approverId, string? approverRole, bool touchedByAsker, DateTimeOffset now)
     {
+        if (status == PlatformRequestStatuses.Expired || (status == PlatformRequestStatuses.Pending && now >= expiresAt))
+        {
+            return PlatformRequestErrors.Expired;
+        }
+
         if (status != PlatformRequestStatuses.Pending)
         {
             return PlatformRequestErrors.NotPending;
-        }
-
-        if (now >= expiresAt)
-        {
-            return PlatformRequestErrors.Expired;
         }
 
         if (approverId == requestedBy || approverId == targetUserId)
