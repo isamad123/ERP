@@ -247,10 +247,30 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             }
         }
 
-        await PutAsync(host, token, "/api/cfg/settings/hrm.bank_accounts.requires_approval", new { layer = "company", scopeId = company, value = false, reason = "probe" }, ct);
+        await using (var c = await fx.OpenAdminAsync(fx.CodeA, ct))
+        {
+            // The company's payment accounts change without a second person (the setting would hold the change for approval); written as a setting value, as the settings service leaves it.
+            await using var setting = new NpgsqlCommand("""
+                insert into cfg.setting_values (id, setting_key, layer, scope_id, value, created_at, created_by, updated_at, updated_by)
+                values (gen_random_uuid(), 'hrm.bank_accounts.requires_approval', 'company', $1, 'false'::jsonb, now(), $2, now(), $2)
+                on conflict (setting_key, layer, scope_id) do update set value = 'false'::jsonb
+                """, c);
+            setting.Parameters.Add(new NpgsqlParameter { Value = company });
+            setting.Parameters.Add(new NpgsqlParameter { Value = BaselineSeed.SystemUserId });
+            Assert.Equal(1, await setting.ExecuteNonQueryAsync(ct));
+        }
+
+        string joined;
+        await using (var c = await fx.OpenAdminAsync(fx.CodeA, ct))
+        {
+            await using var read = new NpgsqlCommand("select joining_date from hrm.employments where id = $1", c);
+            read.Parameters.Add(new NpgsqlParameter { Value = a.LockedEmployment });
+            joined = Iso((DateOnly)(await read.ExecuteScalarAsync(ct))!);
+        }
+
         object change = cheque
-            ? new { action = "add", paymentMode = "cheque", splitKind = "remainder", priority = 1, validFrom = "2020-01-01" }
-            : new { action = "add", paymentMode = "bank_transfer", bankId = bank, accountTitle = "Probe salary account", iban = ProbeIban(), splitKind = "remainder", priority = 1, validFrom = "2020-01-01" };
+            ? new { action = "add", paymentMode = "cheque", splitKind = "remainder", priority = 1, validFrom = joined }
+            : new { action = "add", paymentMode = "bank_transfer", bankId = bank, accountTitle = "Probe salary account", iban = ProbeIban(), splitKind = "remainder", priority = 1, validFrom = joined };
         var added = await SendAsync(host, token, HttpMethod.Post, $"/api/hrm/employments/{a.LockedEmployment}/bank-accounts", Json(new { changes = new[] { change }, reason = "probe", duplicates = "review" }), hints: false, ct);
         Assert.True((int)added.Status is 200 or 201, added.Body);
         var markers = new List<string> { result.ToString() };
