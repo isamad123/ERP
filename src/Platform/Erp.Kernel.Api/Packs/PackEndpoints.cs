@@ -30,6 +30,9 @@ public static class PackEndpoints
                 ? Results.Ok(items)
                 : Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "errors.packs.not_installed"), ct)),
             "query", PackPermissions.Read);
+        Tag(g.MapGet("/{packId}/impact", (string packId, [FromQuery] string? version, [FromQuery] string? objectType, IPackManager s, IPermissionChecker p, CancellationToken ct) =>
+            RunAsync(p, PackPermissions.Read, async () => Answer(await s.ImpactAsync(packId, version, objectType, ct).ConfigureAwait(false)), ct)),
+            "query", PackPermissions.Read);
         Tag(g.MapPost("/install", (PackInstallRequest body, IPackManager s, IPermissionChecker p, CancellationToken ct) =>
             RunAsync(p, PackPermissions.Install, async () => Answer(await s.InstallAsync(body, ct).ConfigureAwait(false)), ct)),
             "action", PackPermissions.Install);
