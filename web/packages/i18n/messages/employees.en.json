@@ -79,6 +79,8 @@
   "emp.field.dateOfBirth": "Date of birth",
   "emp.field.maritalStatus": "Marital status",
   "emp.field.idKind": "Kind of number",
+  "emp.field.idCountry": "Issuing country (two letters)",
+  "emp.field.countryCode": "Issuing country (two letters)",
   "emp.field.idValue": "Number",
   "emp.field.idValue.example": "For example {example}",
   "emp.field.idExpiry": "Expires on",

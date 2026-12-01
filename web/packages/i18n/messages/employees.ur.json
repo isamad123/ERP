@@ -79,6 +79,8 @@
   "emp.field.dateOfBirth": "تاریخِ پیدائش",
   "emp.field.maritalStatus": "ازدواجی حیثیت",
   "emp.field.idKind": "نمبر کی قسم",
+  "emp.field.idCountry": "جاری کرنے والا ملک (دو حروف)",
+  "emp.field.countryCode": "جاری کرنے والا ملک (دو حروف)",
   "emp.field.idValue": "نمبر",
   "emp.field.idValue.example": "مثلاً {example}",
   "emp.field.idExpiry": "میعاد ختم ہونے کی تاریخ",

@@ -74,7 +74,8 @@ function IdentifierStep({ form, set, error }: StepProps) {
     <div className="erp-stack">
       <p>{t('emp.hire.identifiers.intro')}</p>
       <div className="erp-emp-grid">
-        <SelectField label={t('emp.field.idKind')} options={kinds.map((k) => ({ id: k.code, label: nameOf(k.name, locale === 'ur' ? 'ur' : 'en', k.code) }))} value={form.idKind} onChange={(v) => set({ idKind: v })} error={error('idKind') ?? error('kind')} />
+        <SelectField label={t('emp.field.idKind')} options={kinds.map((k) => ({ id: k.code, label: nameOf(k.name, locale === 'ur' ? 'ur' : 'en', k.code) }))} value={form.idKind} onChange={(v) => set({ idKind: v, idCountry: kinds.find((k) => k.code === v)?.country === '*' ? '' : (kinds.find((k) => k.code === v)?.country ?? '') })} error={error('idKind') ?? error('kind')} />
+        {kind?.country === '*' && <TextField label={t('emp.field.idCountry')} isRequired value={form.idCountry} onChange={(v) => set({ idCountry: v })} error={error('idCountry') ?? error('countryCode')} maxLength={2} />}
         <TextField label={t('emp.field.idValue')} value={form.idValue} onChange={(v) => set({ idValue: v })} error={error('idValue') ?? error('value')} isCode autoComplete="off"
           {...(kind ? { help: t('emp.field.idValue.example', { example: kind.example }) } : {})} />
         {kind?.hasExpiry && <IsoDateField label={t('emp.field.idExpiry')} value={form.idExpiry} onChange={(v) => set({ idExpiry: v })} error={error('idExpiry') ?? error('expiryDate')} />}

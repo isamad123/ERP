@@ -10,7 +10,7 @@ export interface HireForm {
   step: number;
   personId: string; personLabel: string;
   firstName: string; middleName: string; lastName: string; nameLocal: string; fatherOrSpouseName: string; gender: string; dateOfBirth: string; maritalStatus: string;
-  idKind: string; idValue: string; idExpiry: string;
+  idKind: string; idCountry: string; idValue: string; idExpiry: string;
   mobile: string; emailPersonal: string; addressLine: string; addressCity: string;
   companyId: string; employeeType: string; joiningDate: string; employeeNo: string; reasonCode: string; orgUnitId: string; branchId: string; title: string; managerId: string; managerLabel: string;
   bankUse: boolean; paymentMode: string; bankId: string; accountTitle: string; iban: string; accountNumber: string;
@@ -19,7 +19,7 @@ export interface HireForm {
 
 export const emptyHire = (): HireForm => ({
   step: 0, personId: '', personLabel: '', firstName: '', middleName: '', lastName: '', nameLocal: '', fatherOrSpouseName: '', gender: '', dateOfBirth: '', maritalStatus: '',
-  idKind: '', idValue: '', idExpiry: '', mobile: '', emailPersonal: '', addressLine: '', addressCity: '',
+  idKind: '', idCountry: '', idValue: '', idExpiry: '', mobile: '', emailPersonal: '', addressLine: '', addressCity: '',
   companyId: '', employeeType: '', joiningDate: '', employeeNo: '', reasonCode: '', orgUnitId: '', branchId: '', title: '', managerId: '', managerLabel: '',
   bankUse: false, paymentMode: 'bank_transfer', bankId: '', accountTitle: '', iban: '', accountNumber: '', duplicates: '',
 });
@@ -54,6 +54,7 @@ export function stepProblems(form: HireForm, step: Step): Problems {
   if (step === 'identifiers' && !form.personId) {
     if (form.idValue.trim() !== '' && form.idKind === '') problems.idKind = REQUIRED;
     if (form.idKind !== '' && form.idValue.trim() === '') problems.idValue = REQUIRED;
+    if (form.idKind !== '' && form.idCountry.trim() === '') problems.idCountry = REQUIRED;
     if (form.idExpiry !== '' && !isIsoDate(form.idExpiry)) problems.idExpiry = 'emp.error.date';
   }
   if (step === 'contacts' && !form.personId && form.emailPersonal.trim() !== '' && !/^[^@\s]+@[^@\s]+$/.test(form.emailPersonal.trim())) problems.emailPersonal = 'emp.error.email';
@@ -91,7 +92,7 @@ export function toPerson(form: HireForm): HirePerson {
   const optional: [keyof HirePerson, string][] = [['middleName', form.middleName], ['lastName', form.lastName], ['nameLocal', form.nameLocal], ['fatherOrSpouseName', form.fatherOrSpouseName],
     ['gender', form.gender], ['dateOfBirth', form.dateOfBirth], ['maritalStatus', form.maritalStatus]];
   for (const [key, value] of optional) { const v = clean(value); if (v) (person as unknown as Record<string, unknown>)[key] = v; }
-  if (clean(form.idValue)) person.identifiers = [{ kind: form.idKind, value: form.idValue.trim(), ...(clean(form.idExpiry) ? { expiryDate: form.idExpiry } : {}) }];
+  if (clean(form.idValue)) person.identifiers = [{ kind: form.idKind, countryCode: form.idCountry.trim().toUpperCase(), value: form.idValue.trim(), ...(clean(form.idExpiry) ? { expiryDate: form.idExpiry } : {}) }];
   if (contacts.length) person.contacts = contacts;
   if (clean(form.addressLine) || clean(form.addressCity)) {
     person.addresses = [{ kind: 'current', address: { ...(clean(form.addressLine) ? { line1: form.addressLine.trim() } : {}), ...(clean(form.addressCity) ? { city: form.addressCity.trim() } : {}) }, ...(form.joiningDate ? { validFrom: form.joiningDate } : {}) }];

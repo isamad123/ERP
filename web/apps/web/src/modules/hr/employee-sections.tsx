@@ -211,7 +211,7 @@ export function personSections(personId: string): Record<'contacts' | 'addresses
       fields: [{ name: 'kind', type: 'choice', required: true, choices: ['education', 'experience', 'language', 'certification'] }, { name: 'title', type: 'text', required: true }, { name: 'institution', type: 'text' }, { name: 'startDate', type: 'date' }, { name: 'endDate', type: 'date' }, { name: 'expiryDate', type: 'date' }, { name: 'gradeOrLevel', type: 'text' }] },
     identifiers: { id: 'identifiers', title: 'emp.tab.identifiers', permission: 'hrm.person_identifiers', columns: ['kind', 'valueLast4', 'expiryDate'], rowName: (r) => text(r, 'kind'), load: () => employeesApi.identifiers(personId), ...person('identifiers'),
       masked: { field: 'valueLast4', display: (r) => `*****${String(r.valueLast4 ?? '')}`, reveal: async (r) => (await employeesApi.revealIdentifier(personId, r.id)).value },
-      fields: [{ name: 'kind', type: 'choice', catalogue: 'identifierKinds', required: true, addOnly: true }, { name: 'value', type: 'text', required: true, addOnly: true }, { name: 'issueDate', type: 'date' }, { name: 'expiryDate', type: 'date' }] },
+      fields: [{ name: 'kind', type: 'choice', catalogue: 'identifierKinds', required: true, addOnly: true }, { name: 'countryCode', type: 'text', required: true, addOnly: true }, { name: 'value', type: 'text', required: true, addOnly: true }, { name: 'issueDate', type: 'date' }, { name: 'expiryDate', type: 'date' }] },
   };
 }
 

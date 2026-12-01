@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { draftName, emptyHire, firstProblemStep, fromDraft, stepProblems, STEPS, toBankBody, toHireBody, type HireForm } from './employee-hire-model';
 
 const filled = (patch: Partial<HireForm> = {}): HireForm => ({
-  ...emptyHire(), firstName: 'Ali', lastName: 'Khan', nameLocal: 'علی خان', gender: 'male', dateOfBirth: '1990-04-02', idKind: 'cnic', idValue: '35202-1234567-1', mobile: '0300 1234567',
+  ...emptyHire(), firstName: 'Ali', lastName: 'Khan', nameLocal: 'علی خان', gender: 'male', dateOfBirth: '1990-04-02', idKind: 'cnic', idCountry: 'PK', idValue: '35202-1234567-1', mobile: '0300 1234567',
   companyId: 'c1', employeeType: 'permanent', joiningDate: '2026-12-01', orgUnitId: 'u1', branchId: 'b1', title: 'Officer', ...patch,
 });
 
@@ -42,7 +42,7 @@ describe('FR-HRM-EMP-18 the hire body', () => {
     const body = toHireBody(filled({ addressLine: 'House 5', addressCity: 'Lahore', managerId: 'm1' }));
     expect(body.personId).toBeUndefined();
     expect(body.person).toMatchObject({ firstName: 'Ali', lastName: 'Khan', nameLocal: 'علی خان', gender: 'male', dateOfBirth: '1990-04-02' });
-    expect(body.person?.identifiers).toEqual([{ kind: 'cnic', value: '35202-1234567-1' }]);
+    expect(body.person?.identifiers).toEqual([{ kind: 'cnic', countryCode: 'PK', value: '35202-1234567-1' }]);
     expect(body.person?.contacts).toEqual([{ kind: 'mobile', value: '0300 1234567', isPrimary: true }]);
     expect(body.person?.addresses?.[0]).toMatchObject({ kind: 'current', address: { line1: 'House 5', city: 'Lahore' }, validFrom: '2026-12-01' });
     expect(body).toMatchObject({ companyId: 'c1', employeeType: 'permanent', joiningDate: '2026-12-01', assignment: { orgUnitId: 'u1', branchId: 'b1', title: 'Officer', managerEmploymentId: 'm1' } });
