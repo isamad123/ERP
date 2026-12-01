@@ -1391,6 +1391,8 @@
   "nav.payCalendar": "Payroll calendar",
   "nav.documents": "Documents",
   "nav.myDocuments": "My documents",
+  "nav.myPayslips": "My payslips",
+  "nav.payrollReports": "Payroll reports",
   "nav.myProfile": "My profile",
   "nav.myRequests": "My requests",
   "nav.myDelegation": "Out of office",
