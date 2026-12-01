@@ -467,7 +467,7 @@
     - [failure_reason, text, opt]
     - [reissued_in_line_id, uuid, opt, fk hrm.payment_lines]
     - [line_no, int, opt, "position in the batch, from 1; the payment reference is the batch number and this (S1.40a)"]
-    - [payment_reference, text, opt, "the reference the bank file carries and the reply file returns, unique in the customer (S1.40a, FR-HRM-PAY-25)"]
+    - [payment_reference, text, opt, "the reference the bank file carries and the reply file returns, unique in the company (S1.40a, FR-HRM-PAY-25)"]
     - [payment_mode, "enum(bank_transfer,cheque,cash,mobile_wallet)", opt, "snapshot of the instruction's mode (S1.40a)"]
     - [status_at, ts, opt, "when the status last changed (paid, failed, issued) (S1.40a)"]
     - [status_by, uuid, opt, "who set it: the user who imported the reply or marked it, (S1.40a)"]
@@ -479,7 +479,7 @@
   field_class: {amount: salary}
   added_in: {S1.40: [line_no, payment_reference, payment_mode, status_at, status_by, value_date, split_note]}
   enum_added_in: {S1.40: {status: [issued]}}
-  uniques_added_in: {S1.40: [[payment_reference, "where payment_reference is not null"]]}
+  uniques_added_in: {S1.40: [[company_id, payment_reference, "where payment_reference is not null"]]}
   api_actions: [read]
   field_view: [iban, account_number]
   reqs: [PAY-23, PAY-25]

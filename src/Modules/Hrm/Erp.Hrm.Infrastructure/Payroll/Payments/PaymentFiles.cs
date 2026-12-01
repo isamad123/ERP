@@ -110,10 +110,20 @@ internal sealed class PaymentBatchTemplateData(HrmDbContext db, IPermissionCheck
             return null;
         }
 
-        var decimals = (await db.Database.SqlQuery<int>($"select decimals as \"Value\" from ref.currencies where code = {batch.CurrencyCode}").ToListAsync(cancellationToken).ConfigureAwait(false)).FirstOrDefault(2);
+        var decimals = Math.Clamp((await db.Database.SqlQuery<int>($"select decimals as \"Value\" from ref.currencies where code = {batch.CurrencyCode}").ToListAsync(cancellationToken).ConfigureAwait(false)).FirstOrDefault(2), 0, 4);
         var factor = (decimal)Math.Pow(10, decimals);
         var enc = await keys.GetAsync(cancellationToken).ConfigureAwait(false);
-        string? Plain(byte[]? cipher, string purpose) => cipher is null ? null : Encoding.UTF8.GetString(enc.Decrypt(cipher, purpose));
+        string? Plain(byte[]? cipher, string purpose)
+        {
+            try
+            {
+                return cipher is null ? null : Encoding.UTF8.GetString(enc.Decrypt(cipher, purpose));
+            }
+            catch (System.Security.Cryptography.CryptographicException)
+            {
+                return null; // not written by the service that owns it, or under another key: the field is left empty, the validation names it
+            }
+        }
         var company = batch.CompanyBankAccountId is { } account ? await files.CompanyAccountAsync(account, cancellationToken).ConfigureAwait(false) : null;
         var companyNumber = batch.CompanyBankAccountId is { } id
             ? (await db.Database.SqlQuery<byte[]>($"select account_number as \"Value\" from org.company_bank_accounts where id = {id}").ToListAsync(cancellationToken).ConfigureAwait(false)).FirstOrDefault()

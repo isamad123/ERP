@@ -66,7 +66,7 @@ public sealed partial class PaymentLine : global::Erp.BuildingBlocks.Domain.Enti
     /// <summary>line_no: position in the batch, from 1; the payment reference is the batch number and this (S1.40a)</summary>
     public int? LineNo { get; set; }
 
-    /// <summary>payment_reference: the reference the bank file carries and the reply file returns, unique in the customer (S1.40a, FR-HRM-PAY-25)</summary>
+    /// <summary>payment_reference: the reference the bank file carries and the reply file returns, unique in the company (S1.40a, FR-HRM-PAY-25)</summary>
     public string? PaymentReference { get; set; }
 
     /// <summary>payment_mode: snapshot of the instruction's mode (S1.40a)</summary>

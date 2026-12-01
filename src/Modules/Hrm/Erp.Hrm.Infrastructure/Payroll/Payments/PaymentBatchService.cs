@@ -491,7 +491,7 @@ internal sealed class PaymentBatchService(
         var user = actor.UserId;
         if (probe.FileId is { } existing)
         {
-            await accessLog.RecordAsync("hrm.payment_batches", batchId, ["file"], "download", 1, cancellationToken).ConfigureAwait(false);
+            await accessLog.RecordAsync("hrm.payment_batches", batchId, ["file"], "export", 1, cancellationToken).ConfigureAwait(false);
             return new PeopleResult(PeopleOutcome.Done, Body: new { batchId, fileId = existing, checksum = probe.FileChecksum, downloadedAt = probe.DownloadedAt, downloadedBy = probe.DownloadedBy, first = false });
         }
 
@@ -539,7 +539,7 @@ internal sealed class PaymentBatchService(
         EmploymentApplier.Bump(batch, now, user);
         db.Add(Event(PaymentEvents.BatchDownloaded, batch, new { batchId, batchNo = batch.BatchNo, fileId = stored.Id, checksum, by = user }, now, user));
         await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        await accessLog.RecordAsync("hrm.payment_batches", batchId, ["file", "account_number", "iban"], "download", batch.LineCount, cancellationToken).ConfigureAwait(false); // before the file leaves (GHR-02)
+        await accessLog.RecordAsync("hrm.payment_batches", batchId, ["file", "account_number", "iban"], "export", batch.LineCount, cancellationToken).ConfigureAwait(false); // before the file leaves (GHR-02)
         await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
         return new PeopleResult(PeopleOutcome.Done, Body: new { batchId, fileId = stored.Id, checksum, downloadedAt = now, downloadedBy = user, first = true });
     }
@@ -658,8 +658,9 @@ internal sealed class PaymentBatchService(
         return batch is null || !await scope.AllowsAsync(batch, PaymentBatchAccess.Scope, "read", Source, ct).ConfigureAwait(false) ? (null, PeopleResult.NotFound) : (batch, null);
     }
 
+    /// <summary>The currency's minor-unit digits, never more than the four a money column holds (numeric(19,4)).</summary>
     private async Task<int> DecimalsAsync(string currency, CancellationToken ct) =>
-        (await db.Database.SqlQuery<int>($"select decimals as \"Value\" from ref.currencies where code = {currency}").ToListAsync(ct).ConfigureAwait(false)).FirstOrDefault(2);
+        Math.Clamp((await db.Database.SqlQuery<int>($"select decimals as \"Value\" from ref.currencies where code = {currency}").ToListAsync(ct).ConfigureAwait(false)).FirstOrDefault(2), 0, 4);
 
     internal static Dictionary<string, object?> Summary(PaymentBatch b, bool amounts = true)
     {

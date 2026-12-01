@@ -27640,7 +27640,7 @@
       ],
       "uniques": [
         "uq_payment_lines_result_id_bank_account_id",
-        "uq_payment_lines_payment_reference",
+        "uq_payment_lines_company_id_payment_reference",
         "uq_payment_lines_company_id_id"
       ],
       "checks": [

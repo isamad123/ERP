@@ -33,7 +33,7 @@ do $do$ begin
 end $do$;
 alter table hrm.payment_lines drop constraint if exists ck_payment_lines_status;
 alter table hrm.payment_lines add constraint ck_payment_lines_status check (status in ('pending', 'issued', 'paid', 'failed', 'reissued'));
-create unique index if not exists uq_payment_lines_payment_reference on hrm.payment_lines (payment_reference) nulls not distinct where (payment_reference is not null);
+create unique index if not exists uq_payment_lines_company_id_payment_reference on hrm.payment_lines (company_id, payment_reference) nulls not distinct where (payment_reference is not null);
 
 comment on table hrm.payment_batches is 'Requirements: PAY-23, PAY-24. Source: hrm-pay.yaml.';
 comment on column hrm.payment_batches.pay_run_id is 'fk hrm.pay_runs; null for a batch that releases held salaries';
@@ -60,7 +60,7 @@ comment on column hrm.payment_lines.account_title is 'snapshot';
 comment on column hrm.payment_lines.bank_id is 'fk ref.banks; snapshot at generation';
 comment on column hrm.payment_lines.reissued_in_line_id is 'fk hrm.payment_lines';
 comment on column hrm.payment_lines.line_no is 'position in the batch, from 1; the payment reference is the batch number and this (S1.40a)';
-comment on column hrm.payment_lines.payment_reference is 'the reference the bank file carries and the reply file returns, unique in the customer (S1.40a, FR-HRM-PAY-25)';
+comment on column hrm.payment_lines.payment_reference is 'the reference the bank file carries and the reply file returns, unique in the company (S1.40a, FR-HRM-PAY-25)';
 comment on column hrm.payment_lines.payment_mode is 'snapshot of the instruction''s mode (S1.40a)';
 comment on column hrm.payment_lines.status_at is 'when the status last changed (paid, failed, issued) (S1.40a)';
 comment on column hrm.payment_lines.status_by is 'who set it: the user who imported the reply or marked it, (S1.40a)';

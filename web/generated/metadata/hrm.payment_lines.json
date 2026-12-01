@@ -43,7 +43,7 @@
     "fk_payment_lines_result_id": "resultId",
     "fk_payment_lines_source_run_id": "sourceRunId",
     "uq_payment_lines_company_id_id": "id",
-    "uq_payment_lines_payment_reference": "paymentReference"
+    "uq_payment_lines_company_id_payment_reference": "paymentReference"
   },
   "fields": [
     {

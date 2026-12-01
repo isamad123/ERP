@@ -106,10 +106,10 @@ internal sealed class PaymentLineRepository(
         return await query.Where(e => e.ResultId == resultId && e.BankAccountId == bankAccountId).OrderBy(e => e.Id).Take(global::Erp.BuildingBlocks.Application.Data.PageRequest.MaxLimit).ToListAsync(cancellationToken).ConfigureAwait(false);
     }
 
-    public async global::System.Threading.Tasks.Task<global::System.Collections.Generic.IReadOnlyList<global::Erp.Hrm.Domain.Generated.PaymentLine>> FindByPaymentReferenceAsync(string? paymentReference, global::System.Threading.CancellationToken cancellationToken)
+    public async global::System.Threading.Tasks.Task<global::System.Collections.Generic.IReadOnlyList<global::Erp.Hrm.Domain.Generated.PaymentLine>> FindByCompanyIdAndPaymentReferenceAsync(global::System.Guid companyId, string? paymentReference, global::System.Threading.CancellationToken cancellationToken)
     {
         var query = await QueryAsync(cancellationToken).ConfigureAwait(false);
-        return await query.Where(e => e.PaymentReference == paymentReference).OrderBy(e => e.Id).Take(global::Erp.BuildingBlocks.Application.Data.PageRequest.MaxLimit).ToListAsync(cancellationToken).ConfigureAwait(false);
+        return await query.Where(e => e.CompanyId == companyId && e.PaymentReference == paymentReference).OrderBy(e => e.Id).Take(global::Erp.BuildingBlocks.Application.Data.PageRequest.MaxLimit).ToListAsync(cancellationToken).ConfigureAwait(false);
     }
 
     public async global::System.Threading.Tasks.Task<global::System.Collections.Generic.IReadOnlyList<global::Erp.Hrm.Domain.Generated.PaymentLine>> FindByBatchIdAsync(global::System.Guid batchId, global::System.Threading.CancellationToken cancellationToken)

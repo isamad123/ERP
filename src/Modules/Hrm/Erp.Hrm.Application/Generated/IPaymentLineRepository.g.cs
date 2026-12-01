@@ -29,8 +29,8 @@ public interface IPaymentLineRepository : global::Erp.BuildingBlocks.Application
     /// <summary>Rows matching (result_id, bank_account_id); at most PageRequest.MaxLimit rows.</summary>
     global::System.Threading.Tasks.Task<global::System.Collections.Generic.IReadOnlyList<global::Erp.Hrm.Domain.Generated.PaymentLine>> FindByResultIdAndBankAccountIdAsync(global::System.Guid resultId, global::System.Guid? bankAccountId, global::System.Threading.CancellationToken cancellationToken);
 
-    /// <summary>Rows matching (payment_reference); at most PageRequest.MaxLimit rows.</summary>
-    global::System.Threading.Tasks.Task<global::System.Collections.Generic.IReadOnlyList<global::Erp.Hrm.Domain.Generated.PaymentLine>> FindByPaymentReferenceAsync(string? paymentReference, global::System.Threading.CancellationToken cancellationToken);
+    /// <summary>Rows matching (company_id, payment_reference); at most PageRequest.MaxLimit rows.</summary>
+    global::System.Threading.Tasks.Task<global::System.Collections.Generic.IReadOnlyList<global::Erp.Hrm.Domain.Generated.PaymentLine>> FindByCompanyIdAndPaymentReferenceAsync(global::System.Guid companyId, string? paymentReference, global::System.Threading.CancellationToken cancellationToken);
 
     /// <summary>Rows matching (batch_id); at most PageRequest.MaxLimit rows.</summary>
     global::System.Threading.Tasks.Task<global::System.Collections.Generic.IReadOnlyList<global::Erp.Hrm.Domain.Generated.PaymentLine>> FindByBatchIdAsync(global::System.Guid batchId, global::System.Threading.CancellationToken cancellationToken);
