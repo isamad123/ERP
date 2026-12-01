@@ -33,6 +33,9 @@ internal sealed class TrainingEngine(HrmDbContext db, IOrgStructure org)
 
     public async Task<TrainingRefresh> RefreshAsync(Guid companyId, DateOnly today, DateTimeOffset now, Guid actor, Guid? onlyRule, CancellationToken ct)
     {
+        // One refresh of a company at a time (the daily job, a rule saved and "apply now" can overlap): the lock is held to the end of the caller's transaction, and the
+        // second caller then reads what the first one made, so no item is made twice.
+        await db.Database.ExecuteSqlInterpolatedAsync($"select pg_advisory_xact_lock(hashtextextended({"hrm.training_refresh:" + companyId.ToString("D")}, 0))", ct).ConfigureAwait(false);
         var rules = await db.Set<MandatoryTrainingRule>().Where(r => r.CompanyId == companyId && r.Status == TrainingStatus.RuleActive && (onlyRule == null || r.Id == onlyRule)).ToListAsync(ct).ConfigureAwait(false);
         if (rules.Count == 0)
         {
