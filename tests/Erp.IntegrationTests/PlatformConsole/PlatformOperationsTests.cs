@@ -89,7 +89,7 @@ public sealed class PlatformOperationsTests(TenancyFixture fx) : IAsyncLifetime
 
         // The customer is in the list, active, with its modules, and the audit has every step and the start by this person.
         var list = await h.GetConsoleAsync($"/api/platform/customers?q={code}", person.AccessToken, ct);
-        var row = Assert.Single(list.Json.GetProperty("rows").EnumerateArray());
+        var row = list.Json.GetProperty("rows").EnumerateArray().Single(r => r.GetProperty("code").GetString() == code);
         Assert.Equal("active", row.GetProperty("status").GetString());
         Assert.Equal(["hrm", "kernel"], row.GetProperty("modules").EnumerateArray().Select(m => m.GetString()));
         var audit = (await h.AuditOfAsync(person.Id, ct)).Select(a => a.Action).ToList();
@@ -127,7 +127,7 @@ public sealed class PlatformOperationsTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal("database", failed.GetProperty("failedStep").GetString());
         Assert.Equal(["register"], failed.GetProperty("done").EnumerateArray().Select(d => d.GetString()));
         Assert.False(string.IsNullOrWhiteSpace(failed.GetProperty("error").GetString()));
-        var row = (await h.GetConsoleAsync($"/api/platform/customers?q={code}", person.AccessToken, ct)).Json.GetProperty("rows")[0];
+        var row = (await h.GetConsoleAsync($"/api/platform/customers?q={code}", person.AccessToken, ct)).Json.GetProperty("rows").EnumerateArray().Single(r => r.GetProperty("code").GetString() == code);
         Assert.Equal("provisioning", row.GetProperty("status").GetString());
 
         // The operator fixes the address; "retry" is the same call and resumes where it stopped.
@@ -139,7 +139,7 @@ public sealed class PlatformOperationsTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Accepted, (await h.PostConsoleAsync("/api/platform/customers", WizardBody(code, cluster: cluster), person.AccessToken, ct)).Status);
         var done = await WaitAsync(code, person, ct);
         Assert.True(done.GetProperty("status").GetString() == "succeeded", done.ToString());
-        Assert.Equal("active", (await h.GetConsoleAsync($"/api/platform/customers?q={code}", person.AccessToken, ct)).Json.GetProperty("rows")[0].GetProperty("status").GetString());
+        Assert.Equal("active", (await h.GetConsoleAsync($"/api/platform/customers?q={code}", person.AccessToken, ct)).Json.GetProperty("rows").EnumerateArray().Single(r => r.GetProperty("code").GetString() == code).GetProperty("status").GetString());
     }
 
     [Fact]

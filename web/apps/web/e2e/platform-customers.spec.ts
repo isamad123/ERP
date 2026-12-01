@@ -2,7 +2,7 @@
 // a saved view, a customer's page, suspend and resume asked for by a provisioning person and approved by a platform admin (nobody approves their own request), and an
 // entitlement change drafted by a licensing person, shown as a difference and approved by another person. Accessibility, keyboard, three widths, English and Urdu, screenshots.
 // The provisioning wizard and applying a signed entitlement are covered by the integration tests (they create databases and need the issuer's signature).
-import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
+import { expect, test, type Browser, type BrowserContext, type Locator, type Page } from '@playwright/test';
 import { accessible, advance, display, field, fitsWidth, noProblems, openPage, server, shot } from './support';
 
 test.describe.configure({ mode: 'serial' });
@@ -51,6 +51,11 @@ async function signIn(browser: Browser, person: Person, width = 1280, language: 
   return { context, page };
 }
 
+/** A field of a dialog by its visible label (a required field's label ends with the "*" marker). */
+function inside(scope: Locator, label: string): Locator {
+  return scope.getByLabel(new RegExp(`^${label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\*?$`));
+}
+
 const menu = (page: Page, name: string) => page.getByRole('navigation', { name: 'Platform console' }).getByRole('link', { name });
 
 test('FR-ADM-PLT-10 a platform admin, a provisioning person and a licensing person are activated', async ({ browser }) => {
@@ -80,7 +85,7 @@ test('FR-ADM-PLT-01 the customer list shows the customer with its columns, filte
   await expect(region.getByRole('row', { name: new RegExp(customer.name) })).toBeVisible();
   await page.getByRole('button', { name: 'Save this view' }).click();
   const save = page.getByRole('dialog', { name: 'Save this view' });
-  await field(save, 'Name of the view').fill('The test customer');
+  await inside(save, 'Name of the view').fill('The test customer');
   await save.getByRole('button', { name: 'Save' }).click();
   await expect(page.getByText('The view is saved.')).toBeVisible();
   await page.getByRole('button', { name: 'Clear' }).click();
@@ -105,7 +110,7 @@ test('FR-ADM-PLT-11 a provisioning person asks to suspend, cannot decide it, a p
   await expect(asker.page.getByRole('button', { name: 'Put on legal hold' })).toHaveCount(0); // legal hold is a platform admin's
   await asker.page.getByRole('button', { name: 'Ask to suspend' }).click();
   const ask = asker.page.getByRole('dialog', { name: `Ask to suspend ${customer.name}` });
-  await field(ask, 'Reason').fill('Invoice 1042 unpaid for 60 days');
+  await inside(ask, 'Reason').fill('Invoice 1042 unpaid for 60 days');
   await ask.getByRole('button', { name: 'Send' }).click();
   await expect(asker.page.getByText('The request is sent.')).toBeVisible();
   await expect(asker.page.getByText(/A request is open for this customer/)).toBeVisible();
@@ -122,7 +127,7 @@ test('FR-ADM-PLT-11 a provisioning person asks to suspend, cannot decide it, a p
   const decide = approver.page.getByRole('row', { name: /Suspend a customer/ });
   await decide.getByRole('button', { name: 'Approve' }).click();
   const dialog = approver.page.getByRole('dialog', { name: 'Approve this request' });
-  await field(dialog, 'Note (optional)').fill('Agreed with finance');
+  await inside(dialog, 'Note (optional)').fill('Agreed with finance');
   await dialog.getByRole('button', { name: 'Approve' }).click();
   await expect(approver.page.getByText('The request is approved.')).toBeVisible();
   await menu(approver.page, 'Customers').click();
@@ -133,7 +138,7 @@ test('FR-ADM-PLT-11 a provisioning person asks to suspend, cannot decide it, a p
   await again.page.goto(`/customers/${customer.code}`);
   await again.page.getByRole('button', { name: 'Ask to resume' }).click();
   const resume = again.page.getByRole('dialog', { name: `Ask to resume ${customer.name}` });
-  await field(resume, 'Reason').fill('Invoice paid');
+  await inside(resume, 'Reason').fill('Invoice paid');
   await resume.getByRole('button', { name: 'Send' }).click();
   await again.context.close();
   const finish = await signIn(browser, people.admin);
@@ -146,7 +151,7 @@ test('FR-ADM-PLT-11 a provisioning person asks to suspend, cannot decide it, a p
   await finish.page.goto(`/customers/${customer.code}`);
   await finish.page.getByRole('button', { name: 'Put on legal hold' }).click();
   const hold = finish.page.getByRole('dialog', { name: `Put ${customer.name} on legal hold` });
-  await field(hold, 'Reason').fill('Court order 7');
+  await inside(hold, 'Reason').fill('Court order 7');
   await hold.getByRole('button', { name: 'Send' }).click();
   await expect(finish.page.getByRole('button', { name: 'Release legal hold' })).toBeVisible();
   noProblems(finish.page);
@@ -161,9 +166,9 @@ test('FR-ADM-PLT-03 a licensing person drafts an entitlement change, sees the di
   await asker.page.getByRole('button', { name: 'Change the entitlement' }).click();
   const dialog = asker.page.getByRole('dialog', { name: 'Change the entitlement' });
   const effective = new Date(await server.now() + 31 * 86_400_000).toISOString().slice(0, 10);
-  await field(dialog, 'Effective from (yyyy-mm-dd)').fill(effective);
-  await field(dialog, 'Limits').fill('users.named=40');
-  await field(dialog, 'Reason').fill('Customer bought more seats');
+  await inside(dialog, 'Effective from (yyyy-mm-dd)').fill(effective);
+  await inside(dialog, 'Limits').fill('users.named=40');
+  await inside(dialog, 'Reason').fill('Customer bought more seats');
   await dialog.getByRole('button', { name: 'Show the difference' }).click();
   await expect(dialog.getByRole('rowheader', { name: 'limits.users.named' })).toBeVisible();
   await accessible(asker.page, 'console-entitlement-change');

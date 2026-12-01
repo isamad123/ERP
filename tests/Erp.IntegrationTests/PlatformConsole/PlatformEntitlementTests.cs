@@ -152,7 +152,7 @@ public sealed class PlatformEntitlementTests(TenancyFixture fx) : IAsyncLifetime
         Assert.True(approved.Status == HttpStatusCode.OK, approved.Body);
         Assert.Equal("applied", approved.Json.GetProperty("status").GetString());
         Assert.Equal("suspended", await StatusAsync(code, ct));
-        Assert.Equal("suspended", (await h.GetConsoleAsync($"/api/platform/customers?q={code}", support.AccessToken, ct)).Json.GetProperty("rows")[0].GetProperty("status").GetString());
+        Assert.Equal("suspended", (await h.GetConsoleAsync($"/api/platform/customers?q={code}", support.AccessToken, ct)).Json.GetProperty("rows").EnumerateArray().Single(r => r.GetProperty("code").GetString() == code).GetProperty("status").GetString());
 
         // Resume works the same way, and both actions are in the platform audit with the reason.
         var resume = await h.PostConsoleAsync($"/api/platform/customers/{code}/resume-request", new { reason = "invoice paid" }, provisioning.AccessToken, ct);

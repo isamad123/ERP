@@ -1,7 +1,5 @@
 {
   "_comment": "Vendor platform console, part b (slice S1.17b): customers, wizard, entitlements, lifecycle and requests. Lazy catalogue of the console page, never in the customer shell. Urdu drafted, marked for a native speaker's review (R-062, R-362).",
-  "pcc.nav.customers": "Customers",
-  "pcc.nav.requests": "Requests",
   "pcc.retry": "Try again",
   "pcc.cancel": "Cancel",
   "pcc.save": "Save",

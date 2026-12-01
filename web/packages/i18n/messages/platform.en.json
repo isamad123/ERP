@@ -130,5 +130,7 @@
   "pc.error.network": "The console cannot be reached. Check the connection and try again.",
   "pc.users.held": "The change waits for a second platform administrator. See Requests.",
   "pc.users.linkSent": "Saved. The activation link was e-mailed to the person.",
-  "pc.users.linkNotSent": "Saved, but the e-mail could not be sent. Use \"Send the link again\" once the mail relay works."
+  "pc.users.linkNotSent": "Saved, but the e-mail could not be sent. Use \"Send the link again\" once the mail relay works.",
+  "pc.nav.customers": "Customers",
+  "pc.nav.requests": "Requests"
 }

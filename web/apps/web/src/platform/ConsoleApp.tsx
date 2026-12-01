@@ -12,7 +12,6 @@ import { DisplayProvider, useDisplay } from '../app/display-context';
 import { systemClock } from '../session/clock';
 import { consoleApi, onSessionEnded, refresh, setAccess, type Me, type Tokens } from './api';
 import { ActivatePage, SignInPage, VerifyPage } from './sign-in';
-import './customers-messages';
 
 const UsersPage = lazy(() => import('./users'));
 const AuditPage = lazy(() => import('./audit'));
@@ -137,8 +136,8 @@ function Layout() {
   const location = useLocation();
   const items = [
     { id: 'home', href: '/', label: t('pc.nav.home'), icon: Home, current: location.pathname === '/' },
-    ...(can('platform.tenants.read') ? [{ id: 'customers', href: '/customers', label: t('pcc.nav.customers'), icon: Building2, current: location.pathname.startsWith('/customers') }] : []),
-    ...(can('platform.tenants.read') ? [{ id: 'requests', href: '/requests', label: t('pcc.nav.requests'), icon: Inbox, current: location.pathname.startsWith('/requests') }] : []),
+    ...(can('platform.tenants.read') ? [{ id: 'customers', href: '/customers', label: t('pc.nav.customers'), icon: Building2, current: location.pathname.startsWith('/customers') }] : []),
+    ...(can('platform.tenants.read') ? [{ id: 'requests', href: '/requests', label: t('pc.nav.requests'), icon: Inbox, current: location.pathname.startsWith('/requests') }] : []),
     ...(can('platform.users.manage') ? [{ id: 'users', href: '/users', label: t('pc.nav.users'), icon: Users, current: location.pathname.startsWith('/users') }] : []),
     ...(can('platform.audit.read') ? [{ id: 'audit', href: '/audit', label: t('pc.nav.audit'), icon: ClipboardList, current: location.pathname.startsWith('/audit') }] : []),
   ];

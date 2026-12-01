@@ -22,8 +22,9 @@ the console names only.
 
 `M migrate` also grants the API's control-plane login (role `cp_api`) what sign-in and user administration need: select, insert and
 update on `cp.platform_users`, `cp.platform_credentials`, `cp.platform_mfa_devices`, `cp.platform_sessions`, `cp.platform_tokens`
-(delete on credentials and authenticators, for a sign-in reset) and select and insert on `cp.platform_audit`. Every other control-plane
-table stays read-only or closed to it.
+(delete on credentials and authenticators, for a sign-in reset), select, insert and update on `cp.platform_requests` (S1.17b), select, insert, update and delete on
+`cp.platform_saved_views` (S1.17b) and select and insert on `cp.platform_audit`. Every other control-plane table stays read-only or closed to it. The role `cp_console` (S1.17b) is the second login
+for the customer actions: select, insert and update on the customer, domain, database, module version, entitlement and usage tables, insert on the licence events and the audit, never delete.
 
 ## Sign-in rules (fixed, ruling Q4)
 - Password and a current authenticator code, always. No e-mail code, no remembered browser.

@@ -38,10 +38,12 @@ public sealed class PlatformCustomerTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Contains(a.GetProperty("health").GetString(), CustomerHealth.All);
 
         // Search on code or name, equality filters, sort and paging.
+        // Other tests of the fixture's database add customers whose codes contain these codes, so a search finds the customer among others, never alone.
         var found = (await h.GetConsoleAsync($"/api/platform/customers?q={fx.CodeA.ToUpperInvariant()}", person.AccessToken, ct)).Json.GetProperty("rows");
-        Assert.Equal(fx.CodeA, Assert.Single(found.EnumerateArray()).GetProperty("code").GetString());
+        Assert.Contains(found.EnumerateArray(), r => r.GetProperty("code").GetString() == fx.CodeA);
+        Assert.All(found.EnumerateArray(), r => Assert.Contains(fx.CodeA, r.GetProperty("code").GetString() + r.GetProperty("name").GetString()!.ToLowerInvariant(), StringComparison.Ordinal));
         Assert.Equal(0, (await h.GetConsoleAsync("/api/platform/customers?status=suspended&q=" + fx.CodeA, person.AccessToken, ct)).Json.GetProperty("total").GetInt32());
-        Assert.True((await h.GetConsoleAsync($"/api/platform/customers?module=hrm&cluster={fx.ClusterName}&edition=business&q={fx.CodeB}", person.AccessToken, ct)).Json.GetProperty("total").GetInt32() == 1);
+        Assert.Contains((await h.GetConsoleAsync($"/api/platform/customers?module=hrm&cluster={fx.ClusterName}&edition=business&q={fx.CodeB}", person.AccessToken, ct)).Json.GetProperty("rows").EnumerateArray(), r => r.GetProperty("code").GetString() == fx.CodeB);
         var byCode = (await h.GetConsoleAsync("/api/platform/customers?sort=code&limit=200", person.AccessToken, ct)).Json.GetProperty("rows").EnumerateArray().Select(r => r.GetProperty("code").GetString()).ToList();
         var descending = (await h.GetConsoleAsync("/api/platform/customers?sort=code&desc=true&limit=200", person.AccessToken, ct)).Json.GetProperty("rows").EnumerateArray().Select(r => r.GetProperty("code").GetString()).ToList();
         Assert.Equal(byCode.Order(StringComparer.Ordinal), byCode);
@@ -73,7 +75,7 @@ public sealed class PlatformCustomerTests(TenancyFixture fx) : IAsyncLifetime
             var locked = await Row(person, fx.CodeB, ct);
             Assert.Equal("locked", locked.GetProperty("licenceState").GetString());
             Assert.Equal("critical", locked.GetProperty("health").GetString());
-            Assert.Equal("locked", (await h.GetConsoleAsync($"/api/platform/customers?licence=locked&q={fx.CodeB}", person.AccessToken, ct)).Json.GetProperty("rows")[0].GetProperty("licenceState").GetString());
+            Assert.Contains((await h.GetConsoleAsync($"/api/platform/customers?licence=locked&q={fx.CodeB}", person.AccessToken, ct)).Json.GetProperty("rows").EnumerateArray(), r => r.GetProperty("code").GetString() == fx.CodeB);
             await TenancyFixture.ExecAsync(cp, "update cp.entitlements e set expires_at = null from cp.tenants t where t.id = e.tenant_id and t.code = $1 and e.status not in ('superseded', 'scheduled')", ct, fx.CodeB);
             await TenancyFixture.ExecAsync(cp, "update cp.tenant_databases d set last_backup_at = $2 from cp.tenants t where t.id = d.tenant_id and t.code = $1", ct, fx.CodeB, h.Clock.UtcNow);
             Assert.Equal("healthy", (await Row(person, fx.CodeB, ct)).GetProperty("health").GetString());
@@ -89,7 +91,7 @@ public sealed class PlatformCustomerTests(TenancyFixture fx) : IAsyncLifetime
     }
 
     private async Task<JsonElement> Row(PlatformPerson person, string code, CancellationToken ct) =>
-        (await h.GetConsoleAsync($"/api/platform/customers?q={code}", person.AccessToken, ct)).Json.GetProperty("rows")[0];
+        (await h.GetConsoleAsync($"/api/platform/customers?q={code}", person.AccessToken, ct)).Json.GetProperty("rows").EnumerateArray().Single(r => r.GetProperty("code").GetString() == code);
 
     [Fact]
     public async Task FR_ADM_PLT_01_saved_views_belong_to_the_person_and_the_export_is_csv_with_formulas_made_safe_and_in_the_audit()
@@ -121,8 +123,8 @@ public sealed class PlatformCustomerTests(TenancyFixture fx) : IAsyncLifetime
             var lines = csv.Body.TrimStart('﻿').Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
             Assert.Contains(person.Email, lines[0], StringComparison.Ordinal);
             Assert.Equal("code,name,status,region,cluster,edition,modules,users,storage_bytes,licence_state,version,last_activity,health", lines[1]);
-            Assert.Equal(3, lines.Length);
-            Assert.StartsWith(fx.CodeB + ",\"'=HYPERLINK(\"\"x\"\")\",active,", lines[2], StringComparison.Ordinal);
+            Assert.StartsWith(fx.CodeB + ",\"'=HYPERLINK(\"\"x\"\")\",active,", lines.Single(l => l.StartsWith(fx.CodeB + ",", StringComparison.Ordinal)), StringComparison.Ordinal);
+            Assert.All(lines.Skip(2), l => Assert.Contains(fx.CodeB, l, StringComparison.Ordinal)); // only the filtered customers
             Assert.Contains(await h.AuditOfAsync(person.Id, ct), a => a is ("platform.customers.export", "success", _, _));
         }
         finally
