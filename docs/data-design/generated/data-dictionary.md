@@ -4162,6 +4162,8 @@ Net result per employee per run; append-only once the run is locked (PAY-33). Re
 | updated_at | timestamp with time zone | no |  |  |
 | updated_by | uuid | no |  |  |
 | row_version | bigint | no | 1 |  |
+| separate_taxed_income | numeric(19,4) | no | 0 | default 0; S1.36b (FR-HRM-PAY-18): this result's taxable income of irregular payments taxed at a separate rate, kept out of the slab income of later periods |
+| separate_tax | numeric(19,4) | no | 0 | default 0; S1.36b (FR-HRM-PAY-18): the income tax this result took on that income, kept out of the tax deducted against the slabs in later periods |
 
 Constraints:
 
@@ -6103,16 +6105,27 @@ Requirements: PAY-19. Source: hrm-pay.yaml.
 | updated_at | timestamp with time zone | no |  |  |
 | updated_by | uuid | no |  |  |
 | row_version | bigint | no | 1 |  |
+| status | text | no | 'pending'::text | default pending; S1.36b: a verified line counts in the tax calculation from the next run; a decided line never changes (trigger) |
+| decision_reason | text | yes |  | S1.36b: why a line was rejected or verified below the declared amount |
+| decided_by | uuid | yes |  | fk iam.users |
+| decided_at | timestamp with time zone | yes |  |  |
 
 Constraints:
 
 - `ck_tax_declaration_lines_kind_code` CHECK ((((length(kind) >= 1) AND (length(kind) <= 40)) AND (kind = btrim(kind))))
+- `ck_tax_declaration_lines_status` CHECK ((status = ANY (ARRAY['pending'::text, 'verified'::text, 'rejected'::text])))
+- `fk_tax_declaration_lines_decided_by` FOREIGN KEY (decided_by) REFERENCES iam.users(id)
 - `fk_tax_declaration_lines_declaration_id` FOREIGN KEY (declaration_id) REFERENCES hrm.tax_declarations(id)
 - `pk_tax_declaration_lines` PRIMARY KEY (id)
 
 Indexes:
 
+- `ix_tax_declaration_lines_decided_by` CREATE INDEX ix_tax_declaration_lines_decided_by ON hrm.tax_declaration_lines USING btree (decided_by)
 - `ix_tax_declaration_lines_declaration_id` CREATE INDEX ix_tax_declaration_lines_declaration_id ON hrm.tax_declaration_lines USING btree (declaration_id)
+
+Triggers:
+
+- `tg_tax_declaration_lines_decided` CREATE TRIGGER tg_tax_declaration_lines_decided BEFORE INSERT OR DELETE OR UPDATE ON hrm.tax_declaration_lines FOR EACH ROW EXECUTE FUNCTION hrm.tg_tax_declaration_lines_decided()
 
 ### hrm.tax_declarations
 
@@ -6130,12 +6143,17 @@ Requirements: PAY-19. Source: hrm-pay.yaml.
 | updated_at | timestamp with time zone | no |  |  |
 | updated_by | uuid | no |  |  |
 | row_version | bigint | no | 1 |  |
+| submitted_at | timestamp with time zone | yes |  | S1.36b: when the declaration was last sent for verification |
+| decided_at | timestamp with time zone | yes |  | S1.36b: when its last verification request ended (verified or rejected) |
+| reject_reason | text | yes |  | S1.36b: the verifier's reason when the request was rejected |
+| workflow_instance_id | uuid | yes |  | fk wf.workflow_instances |
 
 Constraints:
 
 - `ck_tax_declarations_status` CHECK ((status = ANY (ARRAY['draft'::text, 'submitted'::text, 'verified'::text, 'rejected'::text])))
 - `fk_tax_declarations_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
 - `fk_tax_declarations_employment_id` FOREIGN KEY (company_id, employment_id) REFERENCES hrm.employments(company_id, id)
+- `fk_tax_declarations_workflow_instance_id` FOREIGN KEY (company_id, workflow_instance_id) REFERENCES wf.workflow_instances(company_id, id)
 - `pk_tax_declarations` PRIMARY KEY (id)
 - `uq_tax_declarations_employment_id_tax_year` UNIQUE (employment_id, tax_year)
 
@@ -6143,6 +6161,7 @@ Indexes:
 
 - `ix_tax_declarations_company_id` CREATE INDEX ix_tax_declarations_company_id ON hrm.tax_declarations USING btree (company_id)
 - `ix_tax_declarations_company_id_employment_id` CREATE INDEX ix_tax_declarations_company_id_employment_id ON hrm.tax_declarations USING btree (company_id, employment_id)
+- `ix_tax_declarations_company_id_workflow_instance_id` CREATE INDEX ix_tax_declarations_company_id_workflow_instance_id ON hrm.tax_declarations USING btree (company_id, workflow_instance_id)
 
 ### hrm.training_bonds
 
@@ -8652,6 +8671,7 @@ Constraints:
 - `hrm.tg_roster_lines_published` 
 - `hrm.tg_separations_rules` 
 - `hrm.tg_statutory_table_rows_lock` 
+- `hrm.tg_tax_declaration_lines_decided` 
 - `hrm.todo_final_settlements_approval_needs_clearance` Pending rule for hrm.final_settlements, owned by S1.43: status may become approved only when clearance_status in (cleared, waived) (FR-XM-29)
 - `hrm.todo_final_settlements_lock` Pending rule for hrm.final_settlements, owned by S1.43: Header and lines locked by trigger from approved onward; correction by cancel and reissue (FR-XM-05).
 - `hrm.todo_nominations_shares_sum_to_one` Pending rule for hrm.nominations, owned by S1.20: deferred: shares per (person_id, scheme) on any date sum to 1
