@@ -1,0 +1,14 @@
+{
+  "type": "holiday",
+  "key": "pk-federal:2027-08-16",
+  "source": "Islamic dates computed approximately from the Hijri calendar (not an official source). Pakistan fixes them by moon sighting (Ruet-e-Hilal Committee), so each date can move by 1 to 2 days; the Cabinet Division notifies the real days shortly before. Customer must confirm (S1.14).",
+  "verify": "verify before go-live",
+  "value": {
+    "name": {
+      "en": "Eid Milad-un-Nabi (12 Rabi ul Awwal)",
+      "ur": "عید میلاد النبی ﷺ (12 ربیع الاول)"
+    },
+    "kind": "religious",
+    "tentative": true
+  }
+}

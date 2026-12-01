@@ -1,0 +1,14 @@
+{
+  "type": "option_list_item",
+  "key": "pk.relationships:mother",
+  "source": "Common person-record vocabulary carried over from the provisional person catalogue of S1.20a (people-catalogue.json). Not statutory. Urdu drafted, to be reviewed (R-062).",
+  "verify": "verify before go-live",
+  "value": {
+    "label": {
+      "en": "Mother",
+      "ur": "والدہ"
+    },
+    "seq": 40,
+    "attributes": {}
+  }
+}

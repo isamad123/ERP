@@ -1,0 +1,14 @@
+{
+  "type": "holiday",
+  "key": "pk-federal:2027-03-12",
+  "source": "Islamic dates computed approximately from the Hijri calendar (not an official source). Pakistan fixes them by moon sighting (Ruet-e-Hilal Committee), so each date can move by 1 to 2 days; the Cabinet Division notifies the real days shortly before. Customer must confirm (S1.14).",
+  "verify": "verify before go-live",
+  "value": {
+    "name": {
+      "en": "Eid ul Fitr (day 3)",
+      "ur": "عید الفطر (تیسرا دن)"
+    },
+    "kind": "religious",
+    "tentative": true
+  }
+}

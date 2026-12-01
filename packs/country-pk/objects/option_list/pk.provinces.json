@@ -1,0 +1,12 @@
+{
+  "type": "option_list",
+  "key": "pk.provinces",
+  "source": "ISO 3166-2:PK subdivision codes (public standard); names as in the Constitution of Pakistan and the Gilgit-Baltistan and AJK governance orders. Urdu names drafted, to be reviewed by a native speaker (R-062).",
+  "verify": "verify before go-live",
+  "value": {
+    "name": {
+      "en": "Provinces and territories of Pakistan",
+      "ur": "پاکستان کے صوبے اور علاقے"
+    }
+  }
+}

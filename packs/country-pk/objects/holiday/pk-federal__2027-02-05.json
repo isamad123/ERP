@@ -1,0 +1,14 @@
+{
+  "type": "holiday",
+  "key": "pk-federal:2027-02-05",
+  "source": "Cabinet Division (Government of Pakistan) annual holiday circular. The 2027 circular was NOT yet published when this pack was written (2026-12-01; the 2026 circular appeared 2026-01-19). Dates are the fixed-date federal holidays of the 2026 circular repeated for 2027 and are therefore tentative. Whether Youm-e-Takbeer stays a federal holiday must be checked against the 2027 circular.",
+  "verify": "verify before go-live",
+  "value": {
+    "name": {
+      "en": "Kashmir Solidarity Day",
+      "ur": "یومِ یکجہتی کشمیر"
+    },
+    "kind": "public",
+    "tentative": true
+  }
+}
