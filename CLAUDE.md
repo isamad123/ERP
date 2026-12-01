@@ -105,6 +105,8 @@ higher one is a defect in the lower one: stop and report it.
   recommendation to take (the specification is silent or contradictory), for statutory values (they need a payroll and tax professional),
   and for anything that would change a decision, an FR-XM rule or the release scope beyond what is already approved.
 
+- Standing instruction (product owner, 2026-12-01, "yes to all"): the coordinator fills a free lane itself from the plan, in order, without asking each time, keeping the three-session limit and every rule above. Order after the running parts (S1.21a, S1.25b, S1.40a): S1.21b (after S1.21a merges), S1.17a (Opus, fresh review) then S1.17b, S1.23c, then S1.26a, S1.40b, S1.44a/b, S1.45, S1.46a, S1.49b, S1.50b, S1.51, S1.43, S1.52, S1.53. S1.36 and S1.37 stay mechanism-only until the payroll and tax professional supplies values. Still stop and ask when a slice needs statutory values, would change a decision, an FR-XM rule or the release scope, or the specification is silent. The pay rules recorded as recommendations (R-175, R-244, R-246) stay recommendations awaiting a payroll practitioner.
+
 ## Slice report (always end with this)
 1. What was built, in plain language. 2. Requirement IDs covered. 3. Evidence: commands run and results.
 4. Tables, endpoints and events added or changed. 5. What is not done. 6. Risks and open questions.
