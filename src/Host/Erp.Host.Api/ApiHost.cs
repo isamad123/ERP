@@ -236,6 +236,36 @@ public static class ApiHost
         // Files (S1.11c1; docs/runbooks/file-store.md): the operator's store folder and virus scanner.
         services.AddKernelDocuments(key => config[key]);
 
+        // Vendor platform console (slice S1.17a, rulings Q1 and Q2): platform endpoints answer only on Platform:HostNames, to
+        // tokens of the console's own key (secret-store folder platform/console-token-signing/, created by `migrate`) and
+        // audience (Platform:Audience, never the customer audience). Without platform host names the console is off: its
+        // endpoints exist but no host reaches them, and nothing of it is read from the secret store.
+        var platformHosts = PlatformHostNames(config);
+        var platformAudience = config["Platform:Audience"] is { Length: > 0 } pa ? pa : "erp-platform-console";
+        if (string.Equals(platformAudience, audience, StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException("Platform:Audience must differ from Auth:Audience: a customer token must never pass as a platform token.");
+        }
+
+        var consoleStore = platformHosts.Count > 0 ? secretStore : new MemorySecrets();
+        if (platformHosts.Count == 0)
+        {
+            TokenSigningKeys.EnsureAsync(consoleStore, "console-off", TokenSigningKeys.ConsolePrefix, CancellationToken.None).GetAwaiter().GetResult();
+        }
+
+        var consoleKeys = TokenSigningKeys.LoadAsync(consoleStore, TokenSigningKeys.ConsolePrefix, CancellationToken.None).GetAwaiter().GetResult()
+            ?? throw new InvalidOperationException("No platform console signing key in the secret store. Run the migrator's `migrate` command first (docs/runbooks/platform-console.md).");
+        var platformEncryptor = platformHosts.Count > 0
+            ? Erp.Kernel.Infrastructure.ControlPlane.PlatformConsole.PlatformFieldKey.LoadAsync(secretStore, CancellationToken.None).GetAwaiter().GetResult()
+                ?? throw new InvalidOperationException("No platform field key in the secret store. Run the migrator's `migrate` command first (docs/runbooks/platform-console.md).")
+            : null;
+        var platformIssuer = new Erp.Kernel.Infrastructure.ControlPlane.PlatformConsole.PlatformTokenIssuer(consoleKeys, issuer, platformAudience);
+        services.AddSingleton(platformIssuer);
+        services.AddScoped<Erp.Kernel.Application.ControlPlane.PlatformConsole.IPlatformSignIn>(sp => new Erp.Kernel.Infrastructure.ControlPlane.PlatformConsole.PlatformSignIn(
+            options, sp.GetRequiredService<IClock>(), sp.GetRequiredService<IPasswordHasher>(), platformIssuer, platformEncryptor));
+        services.AddScoped<Erp.Kernel.Application.ControlPlane.PlatformConsole.IPlatformUsers>(sp => new Erp.Kernel.Infrastructure.ControlPlane.PlatformConsole.PlatformUsers(
+            options, sp.GetRequiredService<IClock>()));
+
         var keys = signing.Validation.Concat((config.GetSection("Auth:SigningPublicKeys").Get<string[]>() ?? []).Select(ToKey)).ToList();
         services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             .AddScheme<Microsoft.AspNetCore.Authentication.AuthenticationSchemeOptions, Erp.Kernel.Api.Access.ApiKeyAuthenticationHandler>(Erp.Kernel.Contracts.Access.ApiClientCodes.Scheme, _ => { })
@@ -260,6 +290,23 @@ public static class ApiHost
                 ClockSkew = TimeSpan.Zero,
             };
         });
+        services.AddAuthentication().AddJwtBearer(Erp.Kernel.Api.Platform.PlatformEndpoints.Scheme, o =>
+        {
+            o.MapInboundClaims = false;
+            o.TokenValidationParameters = new TokenValidationParameters
+            {
+                ValidIssuer = issuer,
+                ValidAudience = platformAudience,
+                ValidateIssuer = true,
+                ValidateAudience = true,
+                ValidateLifetime = true,
+                RequireSignedTokens = true,
+                RequireExpirationTime = true,
+                ValidAlgorithms = [SecurityAlgorithms.EcdsaSha256],
+                IssuerSigningKeys = consoleKeys.Validation, // the console's keys only: a customer key never signs a platform token
+                ClockSkew = TimeSpan.Zero,
+            };
+        });
         services.AddAuthorization();
         overrides?.Invoke(services);
 
@@ -271,7 +318,7 @@ public static class ApiHost
         app.UseErpAuditCorrelation();
         app.UseRouting();
         app.UseErpLimitResponses();
-        app.UseErpTenantResolution(new TenantResolutionOptions { IsWebApplicationRequest = webRoot is null ? null : WebHosting.IsWebRequest });
+        app.UseErpTenantResolution(new TenantResolutionOptions { IsWebApplicationRequest = webRoot is null ? null : WebHosting.IsWebRequest, PlatformHosts = platformHosts });
         if (webRoot is not null)
         {
             app.UseErpWebApplication(webRoot);
@@ -285,6 +332,7 @@ public static class ApiHost
         app.MapHealthChecks("/health");
         app.MapIdentityAuthEndpoints();
         app.MapBrandingEndpoints(); // S1.15a: the public sign-in page's branding
+        Erp.Kernel.Api.Platform.PlatformEndpoints.MapPlatformEndpoints(app); // S1.17a: the vendor platform console (platform hosts and tokens only)
         var api = app.MapGroup(string.Empty).RequireAuthorization();
         api.MapIdentityAccountEndpoints();
         api.MapAccessEndpoints();
@@ -371,6 +419,38 @@ public static class ApiHost
         }
 
         app.UseForwardedHeaders(options);
+    }
+
+    /// <summary>
+    /// <c>Platform:HostNames</c> (a list, or one text with commas), normalized like customer host names. A name that is not a
+    /// plausible DNS host name stops the start: a mistyped console name must not quietly turn the console off.
+    /// </summary>
+    public static IReadOnlySet<string> PlatformHostNames(IConfiguration config)
+    {
+        ArgumentNullException.ThrowIfNull(config);
+        var section = config.GetSection("Platform:HostNames");
+        var raw = section.Get<string[]>() ?? (section.Value is { Length: > 0 } text ? text.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries) : []);
+        var set = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var name in raw)
+        {
+            set.Add(HostNames.Normalize(name) ?? throw new InvalidOperationException($"Platform:HostNames has an entry that is not a host name: {name}"));
+        }
+
+        return set;
+    }
+
+    /// <summary>A throw-away key store for the console's signing key while the console is off (no platform host names).</summary>
+    private sealed class MemorySecrets : ISecretStore
+    {
+        private readonly Dictionary<string, string> _values = new(StringComparer.Ordinal);
+
+        public Task<string?> GetAsync(string reference, CancellationToken cancellationToken) => Task.FromResult(_values.GetValueOrDefault(reference));
+
+        public Task PutAsync(string reference, string value, CancellationToken cancellationToken)
+        {
+            _values[reference] = value;
+            return Task.CompletedTask;
+        }
     }
 
     private static ECDsaSecurityKey ToKey(string pem)

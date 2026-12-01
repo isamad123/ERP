@@ -12,7 +12,9 @@ using Erp.Kernel.Infrastructure.ControlPlane;
 using Erp.Kernel.Infrastructure.ControlPlane.Backup;
 using Erp.Kernel.Infrastructure.ControlPlane.Entitlements;
 using Erp.Kernel.Infrastructure.ControlPlane.Migration;
+using Erp.Kernel.Domain.ControlPlane;
 using Erp.Kernel.Infrastructure.ControlPlane.Platform;
+using Erp.Kernel.Infrastructure.ControlPlane.PlatformConsole;
 using Erp.Kernel.Infrastructure.ControlPlane.Provisioning;
 using Erp.Kernel.Infrastructure.ControlPlane.Secrets;
 using Erp.Kernel.Infrastructure.Identity;
@@ -42,44 +44,49 @@ public static class OperatorCommands
           pack build --folder <packs/id> --out <file.zip>  checks every object, writes manifest.json, writes the unsigned pack
           pack sign --pack <file.zip> --key-id <id> --private-key <file.pem> --out <signed.zip>
                                                          offline, with the vendor's pack key (never in the repository)
-          pack publish --file <signed.zip>               verifies and stores the pack in the catalogue (cp.pack_catalog)
+          pack publish --file <signed.zip>               verifies and stores the pack in the catalogue (cp.pack_catalog) [as]
           pack list                                      published packs and versions
           entitlement sign --payload <file.json> --key-id <id> --private-key <file.pem> --out <file.json>
           entitlement draft --edition <starter|business|enterprise> --tenant <code> --out <file.json> [--from <yyyy-mm-dd>] [--to <yyyy-mm-dd>]
                                                          unsigned payload of the next version, pre-filled from the edition template
           entitlement apply --tenant <code> --file <signed.json>
-                                                         checks and applies a signed entitlement (future start date: scheduled)
+                                                         checks and applies a signed entitlement (future start date: scheduled) [as]
           entitlement history --tenant <code>
           licence refresh [--tenant <code>]              records licence-state changes, activates scheduled entitlements,
                                                          takes usage readings (the worker does this every hour)
           usage statement --tenant <code> --month <yyyymm>
           workflow escalate [--tenant <code>]            moves approval tasks past their time limit to the next level
                                                          (the worker does this every minute; never approves anything)
+        Commands marked [as] change customers or entitlements (slice S1.17a, R-037): add --as <platform e-mail> --code <current
+        authenticator code>; the platform user's role must allow the command, and every attempt is in the platform audit.
+          platform admin-link --email <e> --host <console host>
+                                                         host-only: activation link of a platform admin while no platform admin
+                                                         can sign in (first set-up, or every admin lost their authenticator)
           tenant provision --code <c> --name <n> --host <h[,h2]> --region <r> --country <CC> --currency <CUR>
                            --size-profile <micro|sme|mid|enterprise> --cluster <n> --legal-name <n>
-                           --admin-email <e> --admin-name <n> --entitlement <file.json> [--packs <id[@version],...>]
-          tenant admin-activation-link --code <c>        prints a new activation link for the invited first administrator
+                           --admin-email <e> --admin-name <n> --entitlement <file.json> [--packs <id[@version],...>]   [as]
+          tenant admin-activation-link --code <c>        prints a new activation link for the invited first administrator [as]
           tenant admin-role-repair --code <c> --reason <text>
-                                                         Super Admin: restores the protected Tenant Admin role (CR-024)
+                                                         Super Admin: restores the protected Tenant Admin role (CR-024) [as]
           tenant admin-grant --code <c> --email <e> --reason <text>
-                                                         Super Admin: gives the Tenant Admin role to that user
+                                                         Super Admin: gives the Tenant Admin role to that user [as]
           tenant admin-revoke --code <c> --email <e> --reason <text>
-                                                         Super Admin: takes the Tenant Admin role away, even from the last admin
+                                                         Super Admin: takes the Tenant Admin role away, even from the last admin [as]
           auth-key rotate                                adds a new access-token signing key and makes it current
           tenant list
-          tenant suspend|resume --code <c> --reason <text>
-          tenant backup --code <c> --out <file>          (key from ERP_BACKUP_KEY)
-          tenant restore --code <c> --file <file> --target-database <name>
+          tenant suspend|resume --code <c> --reason <text>                                          [as]
+          tenant backup --code <c> --out <file>          (key from ERP_BACKUP_KEY)                  [as]
+          tenant restore --code <c> --file <file> --target-database <name>                          [as]
           audit anchors-publish [--tenant <code>]        copies finished days' audit-chain anchors to the control plane (S1.07 P5);
                                                          exit code 3 when an anchor differs from its earlier copy
           audit verify --tenant <code> --from <yyyy-mm-dd> --to <yyyy-mm-dd>
-                                                         recomputes the audit hash chain; exit code 3 names the first broken row
+                                                         recomputes the audit hash chain; exit code 3 names the first broken row [as]
           mail sender --tenant <code> --from <address>
                                                          sender address on the customer's own domain, after the SPF and DKIM
-                                                         checks (docs/runbooks/mail-setup.md); sent through the operator relay
+                                                         checks (docs/runbooks/mail-setup.md); sent through the operator relay [as]
           mail server --tenant <code> --host <h> --port <p> --security <starttls|ssl|none> --from <address> [--username <u>]
-                                                         the customer's own mail server (on-premises); password from ERP_MAIL_PASSWORD
-          mail clear --tenant <code>                     back to the operator relay and its sender address
+                                                         the customer's own mail server (on-premises); password from ERP_MAIL_PASSWORD [as]
+          mail clear --tenant <code>                     back to the operator relay and its sender address [as]
           mail show --tenant <code>
         """;
 
@@ -115,12 +122,13 @@ public static class OperatorCommands
                 "licence refresh" => await LicenceRefreshAsync(context, cancellationToken).ConfigureAwait(false),
                 "usage statement" => await UsageStatementAsync(context, cancellationToken).ConfigureAwait(false),
                 "workflow escalate" => await WorkflowEscalateAsync(context, cancellationToken).ConfigureAwait(false),
+                "platform admin-link" => await PlatformAdminLinkAsync(context, cancellationToken).ConfigureAwait(false),
                 "tenant provision" => await ProvisionAsync(context, cancellationToken).ConfigureAwait(false),
                 "tenant list" => await ListAsync(context, cancellationToken).ConfigureAwait(false),
                 "tenant admin-activation-link" => await ActivationLinkAsync(context, cancellationToken).ConfigureAwait(false),
-                "tenant admin-role-repair" => await RecoveryAsync(context, (r, a) => r.RepairRoleAsync(a, context.Option("code"), context.OptionalOption("reason"), cancellationToken)).ConfigureAwait(false),
-                "tenant admin-grant" => await RecoveryAsync(context, (r, a) => r.GrantAsync(a, context.Option("code"), context.Option("email"), context.OptionalOption("reason"), cancellationToken)).ConfigureAwait(false),
-                "tenant admin-revoke" => await RecoveryAsync(context, (r, a) => r.RevokeAsync(a, context.Option("code"), context.Option("email"), context.OptionalOption("reason"), cancellationToken)).ConfigureAwait(false),
+                "tenant admin-role-repair" => await RecoveryAsync(context, command, (r, a) => r.RepairRoleAsync(a, context.Option("code"), context.OptionalOption("reason"), cancellationToken)).ConfigureAwait(false),
+                "tenant admin-grant" => await RecoveryAsync(context, command, (r, a) => r.GrantAsync(a, context.Option("code"), context.Option("email"), context.OptionalOption("reason"), cancellationToken)).ConfigureAwait(false),
+                "tenant admin-revoke" => await RecoveryAsync(context, command, (r, a) => r.RevokeAsync(a, context.Option("code"), context.Option("email"), context.OptionalOption("reason"), cancellationToken)).ConfigureAwait(false),
                 "auth-key rotate" => await RotateTokenKeyAsync(context, cancellationToken).ConfigureAwait(false),
                 "tenant suspend" => await LifecycleAsync(context, suspend: true, cancellationToken).ConfigureAwait(false),
                 "tenant resume" => await LifecycleAsync(context, suspend: false, cancellationToken).ConfigureAwait(false),
@@ -128,11 +136,11 @@ public static class OperatorCommands
                 "tenant restore" => await RestoreAsync(context, cancellationToken).ConfigureAwait(false),
                 "audit anchors-publish" => await AnchorsPublishAsync(context, cancellationToken).ConfigureAwait(false),
                 "audit verify" => await AuditVerifyAsync(context, cancellationToken).ConfigureAwait(false),
-                "mail sender" => await MailAsync(context, (m, a) => m.SetSenderAsync(context.Option("tenant"), context.Option("from"), a, cancellationToken)).ConfigureAwait(false),
-                "mail server" => await MailAsync(context, (m, a) => m.SetServerAsync(context.Option("tenant"), context.Option("host"),
+                "mail sender" => await MailAsync(context, command, (m, a) => m.SetSenderAsync(context.Option("tenant"), context.Option("from"), a, cancellationToken)).ConfigureAwait(false),
+                "mail server" => await MailAsync(context, command, (m, a) => m.SetServerAsync(context.Option("tenant"), context.Option("host"),
                     Int(context.Option("port")), context.OptionalOption("security") ?? "starttls", context.OptionalOption("username"), context.Option("from"),
                     Env("ERP_MAIL_PASSWORD"), a, cancellationToken)).ConfigureAwait(false),
-                "mail clear" => await MailAsync(context, async (m, a) =>
+                "mail clear" => await MailAsync(context, command, async (m, a) =>
                 {
                     if (!await m.ClearAsync(context.Option("tenant"), a, cancellationToken).ConfigureAwait(false))
                     {
@@ -156,7 +164,9 @@ public static class OperatorCommands
 
         public TextWriter Output { get; } = output;
 
+#pragma warning disable CA1859 // the commands take the clock as IClock (injected clock rule), not the concrete system clock
         public IClock Clock { get; } = new SystemClock();
+#pragma warning restore CA1859
 
         public static ControlPlaneOptions ControlPlane => new() { ConnectionString = Required(Env("ERP_CONTROL_PLANE"), "ERP_CONTROL_PLANE") };
 
@@ -177,8 +187,16 @@ public static class OperatorCommands
 
         public string? OptionalOption(string name) => options.GetValueOrDefault(name);
 
+        /// <summary>Host-only commands: the platform user named in ERP_PLATFORM_ACTOR (default the first admin), as before S1.17a.</summary>
         public Task<PlatformActor> ActorAsync(CancellationToken cancellationToken) =>
             Admin.ActorAsync(Required(Env("ERP_PLATFORM_ACTOR") ?? Env("ERP_PLATFORM_ADMIN_EMAIL"), "ERP_PLATFORM_ACTOR"), cancellationToken);
+
+        /// <summary>
+        /// Commands that change customers or entitlements (slice S1.17a, ruling Q5, R-037): the platform user of <c>--as</c>,
+        /// proven by a current authenticator code in <c>--code</c>, whose role holds <paramref name="permission"/>.
+        /// </summary>
+        public Task<PlatformActor> AuthorizedAsync(string permission, string command, CancellationToken cancellationToken) =>
+            new PlatformCommandAuthority(ControlPlane, Secrets, Clock).AuthorizeAsync(OptionalOption("as"), OptionalOption("code"), permission, command, cancellationToken);
     }
 
     private static async Task<int> MigrateAsync(Context c, CancellationToken cancellationToken)
@@ -187,7 +205,10 @@ public static class OperatorCommands
         var admin = await c.Admin.BootstrapAsync(Context.Migrations, Required(Env("ERP_PLATFORM_ADMIN_EMAIL"), "ERP_PLATFORM_ADMIN_EMAIL"),
             Required(Env("ERP_PLATFORM_ADMIN_NAME"), "ERP_PLATFORM_ADMIN_NAME"), cancellationToken, r => controlPlane = r).ConfigureAwait(false);
         await TokenSigningKeys.EnsureAsync(c.Secrets, NewTokenKeyId(c.Clock), cancellationToken).ConfigureAwait(false);
-        await c.Output.WriteLineAsync($"control plane: up to date, {controlPlane?.Applied} applied, {controlPlane?.AlreadyApplied} already applied (token signing key present)").ConfigureAwait(false);
+        // Slice S1.17a: the platform console's own token key and the platform field key (authenticator secrets of vendor staff).
+        await TokenSigningKeys.EnsureAsync(c.Secrets, "ck-" + c.Clock.UtcNow.ToString("yyyyMMddHHmmss", CultureInfo.InvariantCulture), TokenSigningKeys.ConsolePrefix, cancellationToken).ConfigureAwait(false);
+        await PlatformFieldKey.EnsureAsync(c.Secrets, cancellationToken).ConfigureAwait(false);
+        await c.Output.WriteLineAsync($"control plane: up to date, {controlPlane?.Applied} applied, {controlPlane?.AlreadyApplied} already applied (token signing keys present)").ConfigureAwait(false);
         var actor = Env("ERP_PLATFORM_ACTOR") is { } email ? await c.Admin.ActorAsync(email, cancellationToken).ConfigureAwait(false) : admin;
         var outcomes = await new FleetMigrator(Context.ControlPlane, c.Secrets, c.Clock, Context.Migrations).MigrateAsync(actor, c.OptionalOption("tenant"), cancellationToken).ConfigureAwait(false);
         foreach (var o in outcomes)
@@ -261,7 +282,7 @@ public static class OperatorCommands
     /// <summary>Slice S1.23b: verifies a signed pack and adds it to the catalogue; customers then see it as available (ruling Q8).</summary>
     private static async Task<int> PackPublishAsync(Context c, CancellationToken cancellationToken)
     {
-        var actor = await c.ActorAsync(cancellationToken).ConfigureAwait(false);
+        var actor = await c.AuthorizedAsync(PlatformPermissions.PacksPublish, "pack publish", cancellationToken).ConfigureAwait(false);
         var result = await PackCatalog.PublishAsync(Context.ControlPlane.ConnectionString, actor, await File.ReadAllBytesAsync(c.Option("file"), cancellationToken).ConfigureAwait(false), c.Clock, cancellationToken).ConfigureAwait(false);
         await c.Output.WriteLineAsync(result.AlreadyPublished
             ? $"pack {result.PackId} {result.Version}: already published (same file); nothing changed"
@@ -302,7 +323,7 @@ public static class OperatorCommands
 
     private static async Task<int> EntitlementApplyAsync(Context c, CancellationToken cancellationToken)
     {
-        var actor = await c.ActorAsync(cancellationToken).ConfigureAwait(false);
+        var actor = await c.AuthorizedAsync(PlatformPermissions.EntitlementsManage, "entitlement apply", cancellationToken).ConfigureAwait(false);
         var result = await Applier(c).ApplyAsync(actor, c.Option("tenant"), await File.ReadAllTextAsync(c.Option("file"), cancellationToken).ConfigureAwait(false), cancellationToken).ConfigureAwait(false);
         var modules = result.ModulesInstalled.Count == 0 ? "no new modules" : "installed " + string.Join(", ", result.ModulesInstalled);
         await c.Output.WriteLineAsync(result.Status == "scheduled"
@@ -395,7 +416,7 @@ public static class OperatorCommands
 
     private static async Task<int> ProvisionAsync(Context c, CancellationToken cancellationToken)
     {
-        var actor = await c.ActorAsync(cancellationToken).ConfigureAwait(false);
+        var actor = await c.AuthorizedAsync(PlatformPermissions.TenantsProvision, "tenant provision", cancellationToken).ConfigureAwait(false);
         var request = new ProvisioningRequest(
             c.Option("code"), c.Option("name"), c.Option("host").Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries),
             c.Option("region"), c.Option("country"), c.Option("currency"), c.Option("size-profile"), c.Option("cluster"), c.Option("legal-name"),
@@ -416,7 +437,7 @@ public static class OperatorCommands
 
     private static async Task<int> ActivationLinkAsync(Context c, CancellationToken cancellationToken)
     {
-        await c.ActorAsync(cancellationToken).ConfigureAwait(false); // only a registered platform operator may issue links
+        await c.AuthorizedAsync(PlatformPermissions.TenantsProvision, "tenant admin-activation-link", cancellationToken).ConfigureAwait(false);
         return await PrintActivationLinkAsync(c, c.Option("code"), cancellationToken).ConfigureAwait(false) ? 0 : 4;
     }
 
@@ -424,9 +445,9 @@ public static class OperatorCommands
     /// Platform Super Admin recovery and override of a customer's tenant administration (CR-024). The actor must be a
     /// platform user with role platform_admin; every run is recorded in cp.platform_audit and the customer's iam events.
     /// </summary>
-    private static async Task<int> RecoveryAsync(Context c, Func<PlatformAdminRecovery, PlatformActor, Task<PlatformAdminRecovery.Outcome>> action)
+    private static async Task<int> RecoveryAsync(Context c, string command, Func<PlatformAdminRecovery, PlatformActor, Task<PlatformAdminRecovery.Outcome>> action)
     {
-        var actor = await c.ActorAsync(CancellationToken.None).ConfigureAwait(false);
+        var actor = await c.AuthorizedAsync(PlatformPermissions.TenantAdminRecovery, command, CancellationToken.None).ConfigureAwait(false);
         var outcome = await action(new PlatformAdminRecovery(Context.ControlPlane, c.Secrets, c.Clock, Context.Migrations), actor).ConfigureAwait(false);
         foreach (var message in outcome.Messages)
         {
@@ -475,7 +496,7 @@ public static class OperatorCommands
     /// <summary>Slice S1.07 build item 2: the chain check as an operator command.</summary>
     private static async Task<int> AuditVerifyAsync(Context c, CancellationToken cancellationToken)
     {
-        await c.ActorAsync(cancellationToken).ConfigureAwait(false);
+        await c.AuthorizedAsync(PlatformPermissions.TenantsRead, "audit verify", cancellationToken).ConfigureAwait(false); // it marks the checked days in the customer's database
         var code = c.Option("tenant");
         var from = DateOnly.ParseExact(c.Option("from"), "yyyy-MM-dd", CultureInfo.InvariantCulture);
         var to = DateOnly.ParseExact(c.Option("to"), "yyyy-MM-dd", CultureInfo.InvariantCulture);
@@ -497,9 +518,9 @@ public static class OperatorCommands
     }
 
     /// <summary>Slice S1.11b2 (ruling Q10, plan point P2): a customer's mail connector; only a registered platform operator may change it.</summary>
-    private static async Task<int> MailAsync(Context c, Func<MailSetup, string, Task> action)
+    private static async Task<int> MailAsync(Context c, string command, Func<MailSetup, string, Task> action)
     {
-        var actor = await c.ActorAsync(CancellationToken.None).ConfigureAwait(false);
+        var actor = await c.AuthorizedAsync(PlatformPermissions.TenantsMail, command, CancellationToken.None).ConfigureAwait(false);
         await action(new MailSetup(Context.ControlPlane, c.Secrets, c.Clock, Context.Migrations), actor.Email).ConfigureAwait(false);
         await c.Output.WriteLineAsync($"{c.Option("tenant")}: mail connector saved").ConfigureAwait(false);
         return 0;
@@ -531,7 +552,7 @@ public static class OperatorCommands
 
     private static async Task<int> LifecycleAsync(Context c, bool suspend, CancellationToken cancellationToken)
     {
-        var actor = await c.ActorAsync(cancellationToken).ConfigureAwait(false);
+        var actor = await c.AuthorizedAsync(PlatformPermissions.TenantsLifecycle, suspend ? "tenant suspend" : "tenant resume", cancellationToken).ConfigureAwait(false);
         var lifecycle = new TenantLifecycle(Context.ControlPlane, c.Clock);
         if (suspend)
         {
@@ -548,7 +569,7 @@ public static class OperatorCommands
 
     private static async Task<int> BackupAsync(Context c, CancellationToken cancellationToken)
     {
-        var actor = await c.ActorAsync(cancellationToken).ConfigureAwait(false);
+        var actor = await c.AuthorizedAsync(PlatformPermissions.Backups, "tenant backup", cancellationToken).ConfigureAwait(false);
         var bytes = await new TenantBackup(Context.ControlPlane, c.Secrets, c.Clock, Env("ERP_PG_BIN"))
             .BackupAsync(actor, c.Option("code"), c.Option("out"), BackupCipher.KeyFromSetting(Env("ERP_BACKUP_KEY")), cancellationToken).ConfigureAwait(false);
         await c.Output.WriteLineAsync($"{c.Option("code")}: backup written to {c.Option("out")} ({bytes} bytes before encryption)").ConfigureAwait(false);
@@ -557,13 +578,25 @@ public static class OperatorCommands
 
     private static async Task<int> RestoreAsync(Context c, CancellationToken cancellationToken)
     {
-        var actor = await c.ActorAsync(cancellationToken).ConfigureAwait(false);
+        var actor = await c.AuthorizedAsync(PlatformPermissions.Backups, "tenant restore", cancellationToken).ConfigureAwait(false);
         var result = await new TenantBackup(Context.ControlPlane, c.Secrets, c.Clock, Env("ERP_PG_BIN"))
             .RestoreAsync(actor, c.Option("code"), c.Option("file"), c.Option("target-database"), BackupCipher.KeyFromSetting(Env("ERP_BACKUP_KEY")), cancellationToken).ConfigureAwait(false);
         await c.Output.WriteLineAsync(result.Verified
             ? $"{c.Option("code")}: restored into {result.TargetDatabase}; {result.TablesCompared} tables match the source"
             : $"{c.Option("code")}: restored into {result.TargetDatabase} but {result.Differences.Count} tables differ: {string.Join(", ", result.Differences)}").ConfigureAwait(false);
         return result.Verified ? 0 : 4;
+    }
+
+    /// <summary>
+    /// Slice S1.17a (Build item 2): the activation link of a platform admin, only while no platform admin can sign in. The link
+    /// is a secret: hand it over privately. It opens the console's activation page on the console host given.
+    /// </summary>
+    private static async Task<int> PlatformAdminLinkAsync(Context c, CancellationToken cancellationToken)
+    {
+        var host = Erp.Kernel.Application.ControlPlane.Tenancy.HostNames.Normalize(c.Option("host")) ?? throw new ArgumentException("--host is the console's host name (one of Platform:HostNames).");
+        var link = await new PlatformCommandAuthority(Context.ControlPlane, c.Secrets, c.Clock).IssueAdminLinkAsync(c.Option("email"), cancellationToken).ConfigureAwait(false);
+        await c.Output.WriteLineAsync($"platform admin {c.Option("email")}: activation link (valid until {link.ExpiresAt:yyyy-MM-dd HH:mm} UTC, works once):\nhttps://{host}/activate?token={Uri.EscapeDataString(link.Token)}").ConfigureAwait(false);
+        return 0;
     }
 
     private sealed class ConsoleProgress(TextWriter output) : IProvisioningProgress

@@ -79,12 +79,21 @@ public static class WebHosting
                     : "no-cache";
             },
         });
-        var index = files.GetFileInfo("index.html");
+        var customerPage = files.GetFileInfo("index.html");
+        var consolePage = files.GetFileInfo("platform.html"); // slice S1.17a: the vendor console's own page, on platform host names only
         return app.Use(async (context, next) =>
         {
             if (context.GetEndpoint() is not null || !IsWebRequest(context) || Path.HasExtension(context.Request.Path.Value))
             {
                 await next(context).ConfigureAwait(false); // a missing file with an extension stays 404, not the page
+                return;
+            }
+
+            var console = Erp.Kernel.Api.ControlPlane.Tenancy.TenantResolution.IsConsoleRequest(context);
+            var index = console ? consolePage : customerPage;
+            if (!index.Exists)
+            {
+                await next(context).ConfigureAwait(false);
                 return;
             }
 

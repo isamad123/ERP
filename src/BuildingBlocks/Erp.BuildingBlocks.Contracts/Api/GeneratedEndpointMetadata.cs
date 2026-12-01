@@ -125,3 +125,11 @@ public sealed record PackEndpointMetadata(string Kind, string Resource, string P
 /// <c>/api/iam</c> endpoint. The permission is also checked by the endpoint's own service, which sees the client with only its scopes.
 /// </summary>
 public sealed record ApiClientEndpointMetadata(string Permission);
+
+/// <summary>
+/// Marks an endpoint of the vendor platform console (slice S1.17a, ruling Q1). It answers only on the host names in
+/// <c>Platform:HostNames</c>, never on a customer's host, and only to platform tokens (its own audience and key). The
+/// tenant-isolation suite probes it from customer hosts and with customer tokens. <see cref="Kind"/>: <c>anonymous</c>
+/// (a sign-in step), <c>self</c> (the signed-in platform user's own session) or <c>action</c> (needs <see cref="Permission"/>).
+/// </summary>
+public sealed record PlatformEndpointMetadata(string Kind, string? Permission);
