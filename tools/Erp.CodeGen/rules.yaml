@@ -3799,3 +3799,52 @@ functions:
       drop trigger if exists tg_payslips_rules on hrm.payslips;
       create trigger tg_payslips_rules before insert or update or delete on hrm.payslips
           for each row execute function hrm.tg_payslips_rules();
+
+  # S1.36b (CR-109 S1.36b detail; slice S1.36 Build item 8, FR-HRM-PAY-19, FR-XM-05, FR-XM-32): a declaration line a verifier decided (verified or rejected) never changes and is never
+  # deleted (a verified amount counts in the tax calculation from the next run, so it must stay what the verifier accepted); a line is added as pending; a verified amount is never above
+  # the declared amount and never below zero; only a decided line has one; the verifier is recorded. Refused with constraint ck_tax_declaration_lines_decided.
+  - slice: S1.36b
+    name: hrm.tg_tax_declaration_lines_decided
+    purpose: "A decided tax declaration line never changes or goes; a line starts pending; a verified amount lies between zero and the declared amount; refused with constraint ck_tax_declaration_lines_decided."
+    triggers:
+      - [hrm.tax_declaration_lines, tg_tax_declaration_lines_decided]
+    sql: |
+      create or replace function hrm.tg_tax_declaration_lines_decided() returns trigger
+      language plpgsql as $fn$
+      begin
+          if tg_op = 'INSERT' then
+              if new.status <> 'pending' or new.verified_amount is not null or new.decided_by is not null then
+                  raise exception 'tax declaration line: a line is added as pending, without a verified amount'
+                      using errcode = '23514', constraint = 'ck_tax_declaration_lines_decided';
+              end if;
+              return new;
+          end if;
+          if old.status <> 'pending' then
+              raise exception 'tax declaration line %: a decided line never changes and is never deleted (FR-XM-05)', old.id
+                  using errcode = '23514', constraint = 'ck_tax_declaration_lines_decided';
+          end if;
+          if tg_op = 'DELETE' then
+              return old;
+          end if;
+          if new.declaration_id <> old.declaration_id then
+              raise exception 'tax declaration line %: a line never moves to another declaration', old.id
+                  using errcode = '23514', constraint = 'ck_tax_declaration_lines_decided';
+          end if;
+          if new.status = 'pending' and (new.verified_amount is not null or new.decided_by is not null) then
+              raise exception 'tax declaration line %: a pending line has no verified amount', old.id
+                  using errcode = '23514', constraint = 'ck_tax_declaration_lines_decided';
+          end if;
+          if new.status = 'verified' and (new.verified_amount is null or new.verified_amount < 0 or new.verified_amount > new.declared_amount or new.decided_by is null) then
+              raise exception 'tax declaration line %: a verified amount lies between zero and the declared amount and names its verifier', old.id
+                  using errcode = '23514', constraint = 'ck_tax_declaration_lines_decided';
+          end if;
+          if new.status = 'rejected' and (new.verified_amount is not null or new.decided_by is null) then
+              raise exception 'tax declaration line %: a rejected line has no verified amount and names who rejected it', old.id
+                  using errcode = '23514', constraint = 'ck_tax_declaration_lines_decided';
+          end if;
+          return new;
+      end
+      $fn$;
+      drop trigger if exists tg_tax_declaration_lines_decided on hrm.tax_declaration_lines;
+      create trigger tg_tax_declaration_lines_decided before insert or update or delete on hrm.tax_declaration_lines
+          for each row execute function hrm.tg_tax_declaration_lines_decided();

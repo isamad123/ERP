@@ -38718,7 +38718,9 @@
         "ix_tax_declaration_lines_declaration_id",
         "ix_tax_declaration_lines_decided_by"
       ],
-      "triggers": [],
+      "triggers": [
+        "tg_tax_declaration_lines_decided"
+      ],
       "append_only_updatable": [],
       "has_api": true,
       "full_name": "hrm.tax_declaration_lines"
