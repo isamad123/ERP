@@ -429,14 +429,27 @@
     - [value_date, date, opt]
     - [file_checksum, text, opt, sha-256 of the downloaded file]
     - [currency_code, char(3), req]
+    - [batch_no, text, opt, "the batch's own number: the run number, the mode and a count that is never reused (S1.40a, FR-XM-06); not from the numbering service, so a run's batches stay with their run"]
+    - [batch_kind, "enum(regular,repayment)", req, "default regular; a repayment batch pays failed lines again, any number of them next to the regular batch of the run (S1.40a, FR-HRM-PAY-25)"]
+    - [validated_at, ts, opt, "when the last validation found nothing blocking (S1.40a)"]
+    - [validation, json, opt, "the findings of the last validation: code, line number and count, never an amount or an account (S1.40a)"]
+    - [downloaded_at, ts, opt, "first download of the file (S1.40a, FR-HRM-PAY-23)"]
+    - [downloaded_by, uuid, opt, "who downloaded the file first (S1.40a)"]
+    - [cancelled_at, ts, opt]
+    - [cancel_reason, text, opt]
   # S1.06 access keys: scope locators and field classes (CR-018), generated writes closed (CR-020, CR-021).
   scope: {company: company_id}
+  # S1.40a (CR-094 S1.40a detail a): generated writes closed, the payment batch service writes; the amounts are salary data.
+  api_actions: [read]
+  field_class: {total_amount: salary}
+  added_in: {S1.40: [batch_no, batch_kind, validated_at, validation, downloaded_at, downloaded_by, cancelled_at, cancel_reason]}
   reqs: [PAY-23, PAY-24]
   unique: [[pay_run_id, payment_mode, company_bank_account_id, "where status <> 'cancelled' (NULLS NOT DISTINCT)"]]
+  uniques_replaced_in: {S1.40: [[pay_run_id, payment_mode, company_bank_account_id, "where status <> 'cancelled' and batch_kind = 'regular'"]]}
 
 - table: hrm.payment_lines
   traits: [std, co]
-  status: [pending, paid, failed, reissued]
+  status: [pending, issued, paid, failed, reissued]
   columns:
     - [batch_id, uuid, req, fk hrm.payment_batches]
     - [batch_status, text, req, copy of batch status for the partial unique key]
@@ -453,10 +466,22 @@
     - [bank_reference, text, opt]
     - [failure_reason, text, opt]
     - [reissued_in_line_id, uuid, opt, fk hrm.payment_lines]
+    - [line_no, int, opt, "position in the batch, from 1; the payment reference is the batch number and this (S1.40a)"]
+    - [payment_reference, text, opt, "the reference the bank file carries and the reply file returns, unique in the customer (S1.40a, FR-HRM-PAY-25)"]
+    - [payment_mode, "enum(bank_transfer,cheque,cash,mobile_wallet)", opt, "snapshot of the instruction's mode (S1.40a)"]
+    - [status_at, ts, opt, "when the status last changed (paid, failed, issued) (S1.40a)"]
+    - [status_by, uuid, opt, "who set it: the user who imported the reply or marked it, (S1.40a)"]
+    - [value_date, date, opt, "date the bank paid, from the reply (S1.40a)"]
+    - [split_note, text, opt, "how the amount came from the split: percent, amount, remainder or capped (S1.40a)"]
   indexes: [[batch_id], [result_id]]
   # S1.06 access keys: scope locators and field classes (CR-018), generated writes closed (CR-020, CR-021).
   scope: {company: company_id}
   field_class: {amount: salary}
+  added_in: {S1.40: [line_no, payment_reference, payment_mode, status_at, status_by, value_date, split_note]}
+  enum_added_in: {S1.40: {status: [issued]}}
+  uniques_added_in: {S1.40: [[payment_reference, "where payment_reference is not null"]]}
+  api_actions: [read]
+  field_view: [iban, account_number]
   reqs: [PAY-23, PAY-25]
   unique: [[result_id, bank_account_id, "where status not in ('failed','reissued') and batch not cancelled (maintained via denormalized batch_status)"]]
   checks: ["deferred: sum of active lines per result equals pay_results.net"]

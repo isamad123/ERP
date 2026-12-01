@@ -68,10 +68,50 @@
       "format": "uuid",
       "nullable": true
     },
+    "lineNo": {
+      "type": "integer",
+      "minimum": -2147483648,
+      "maximum": 2147483647,
+      "nullable": true
+    },
+    "paymentReference": {
+      "type": "string",
+      "nullable": true
+    },
+    "paymentMode": {
+      "type": "string",
+      "enum": [
+        "bank_transfer",
+        "cheque",
+        "cash",
+        "mobile_wallet"
+      ],
+      "nullable": true
+    },
+    "statusAt": {
+      "type": "string",
+      "format": "date-time",
+      "nullable": true
+    },
+    "statusBy": {
+      "type": "string",
+      "format": "uuid",
+      "nullable": true
+    },
+    "valueDate": {
+      "type": "string",
+      "format": "date",
+      "nullable": true
+    },
+    "splitNote": {
+      "type": "string",
+      "nullable": true
+    },
     "status": {
       "type": "string",
       "enum": [
         "pending",
+        "issued",
         "paid",
         "failed",
         "reissued"

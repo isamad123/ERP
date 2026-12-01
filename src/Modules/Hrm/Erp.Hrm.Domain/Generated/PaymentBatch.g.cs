@@ -48,6 +48,30 @@ public sealed partial class PaymentBatch : global::Erp.BuildingBlocks.Domain.Ent
     /// <summary>currency_code</summary>
     public string CurrencyCode { get; set; } = null!;
 
+    /// <summary>batch_no: the batch's own number: the run number, the mode and a count that is never reused (S1.40a, FR-XM-06); not from the numbering service, so a run's batches stay with their run</summary>
+    public string? BatchNo { get; set; }
+
+    /// <summary>batch_kind: default regular; a repayment batch pays failed lines again, any number of them next to the regular batch of the run (S1.40a, FR-HRM-PAY-25)</summary>
+    public string BatchKind { get; set; } = "regular";
+
+    /// <summary>validated_at: when the last validation found nothing blocking (S1.40a)</summary>
+    public global::System.DateTimeOffset? ValidatedAt { get; set; }
+
+    /// <summary>validation: the findings of the last validation: code, line number and count, never an amount or an account (S1.40a)</summary>
+    public global::System.Text.Json.JsonDocument? Validation { get; set; }
+
+    /// <summary>downloaded_at: first download of the file (S1.40a, FR-HRM-PAY-23)</summary>
+    public global::System.DateTimeOffset? DownloadedAt { get; set; }
+
+    /// <summary>downloaded_by: who downloaded the file first (S1.40a)</summary>
+    public global::System.Guid? DownloadedBy { get; set; }
+
+    /// <summary>cancelled_at</summary>
+    public global::System.DateTimeOffset? CancelledAt { get; set; }
+
+    /// <summary>cancel_reason</summary>
+    public string? CancelReason { get; set; }
+
     /// <summary>status</summary>
     public string Status { get; set; } = null!;
 

@@ -27142,6 +27142,89 @@
           "generated": false,
           "sensitive": false,
           "enum_values": []
+        },
+        {
+          "name": "batch_no",
+          "kind": "Text",
+          "type": "text",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "batch_kind",
+          "kind": "Enum",
+          "type": "text",
+          "not_null": true,
+          "has_default": true,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": [
+            "regular",
+            "repayment"
+          ]
+        },
+        {
+          "name": "validated_at",
+          "kind": "Timestamp",
+          "type": "timestamp with time zone",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "validation",
+          "kind": "Json",
+          "type": "jsonb",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "downloaded_at",
+          "kind": "Timestamp",
+          "type": "timestamp with time zone",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "downloaded_by",
+          "kind": "Uuid",
+          "type": "uuid",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "cancelled_at",
+          "kind": "Timestamp",
+          "type": "timestamp with time zone",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "cancel_reason",
+          "kind": "Text",
+          "type": "text",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
         }
       ],
       "uniques": [
@@ -27150,6 +27233,7 @@
       ],
       "checks": [
         "ck_payment_batches_payment_mode",
+        "ck_payment_batches_batch_kind",
         "ck_payment_batches_status"
       ],
       "exclusions": [],
@@ -27217,7 +27301,9 @@
         "ix_payment_batches_template_id",
         "ix_payment_batches_company_id_file_id"
       ],
-      "triggers": [],
+      "triggers": [
+        "tg_payment_batches_guard"
+      ],
       "append_only_updatable": [],
       "has_api": true,
       "full_name": "hrm.payment_batches"
@@ -27420,6 +27506,7 @@
           "sensitive": false,
           "enum_values": [
             "pending",
+            "issued",
             "paid",
             "failed",
             "reissued"
@@ -27474,13 +27561,90 @@
           "generated": false,
           "sensitive": false,
           "enum_values": []
+        },
+        {
+          "name": "line_no",
+          "kind": "Int4",
+          "type": "integer",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "payment_reference",
+          "kind": "Text",
+          "type": "text",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "payment_mode",
+          "kind": "Enum",
+          "type": "text",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": [
+            "bank_transfer",
+            "cheque",
+            "cash",
+            "mobile_wallet"
+          ]
+        },
+        {
+          "name": "status_at",
+          "kind": "Timestamp",
+          "type": "timestamp with time zone",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "status_by",
+          "kind": "Uuid",
+          "type": "uuid",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "value_date",
+          "kind": "Date",
+          "type": "date",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "split_note",
+          "kind": "Text",
+          "type": "text",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
         }
       ],
       "uniques": [
         "uq_payment_lines_result_id_bank_account_id",
+        "uq_payment_lines_payment_reference",
         "uq_payment_lines_company_id_id"
       ],
       "checks": [
+        "ck_payment_lines_payment_mode",
         "ck_payment_lines_status"
       ],
       "exclusions": [],
@@ -27577,7 +27741,9 @@
         "ix_payment_lines_company_id_reissued_in_line_id"
       ],
       "triggers": [
-        "tg_payment_lines_final_run"
+        "tg_payment_lines_sum_equals_net",
+        "tg_payment_lines_final_run",
+        "tg_payment_lines_immutable"
       ],
       "append_only_updatable": [],
       "has_api": true,
@@ -49573,13 +49739,6 @@
       "table": "hrm.pay_result_reversals",
       "owner": "S1.39",
       "rule": "allowed only while no non-failed payment line exists for the result"
-    },
-    {
-      "schema": "hrm",
-      "function": "todo_payment_lines_sum_equals_net",
-      "table": "hrm.payment_lines",
-      "owner": "S1.40",
-      "rule": "deferred: sum of active lines per result equals pay_results.net"
     },
     {
       "schema": "hrm",
