@@ -3,6 +3,7 @@ using Erp.Hrm.Contracts.Payroll;
 using Erp.Kernel.Contracts.Access;
 using Erp.Kernel.Contracts.Jobs;
 using Erp.Kernel.Contracts.Workflow;
+using Erp.Hrm.Infrastructure.Payroll.Journal;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Erp.Hrm.Infrastructure.Payroll;
@@ -36,6 +37,7 @@ public static class PayServices
         services.AddScoped<IPayReadinessCheck, Attendance.AttendanceLockedCheck>(); // S1.31 (FR-XM-26)
         services.AddScoped<IPayReadinessCheck, Stages.PayChecksConfiguredCheck>(); // S1.38a the payroll checks' settings (ruling Q2, R-243)
         services.AddHrmLoans(); // S1.41 loan types, applications, recovery and reports
+        services.AddHrmJournal(); // S1.45 journal export
         services.AddHrmPayments(); // S1.40a payment batches, bank files, status and failed payments
 
         // S1.38b: lock and finalize, the reopen request and its second person, close; the HR go-live milestone that the lock needs (S1.18 ruling Q4).

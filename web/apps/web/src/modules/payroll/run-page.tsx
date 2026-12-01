@@ -12,6 +12,7 @@ import { ApiProblem } from '../../api/client';
 import { payApi } from '../../api/pay';
 import { payRunApi, type RunSummary } from '../../api/payruns';
 import { useShell } from '../../shell/context';
+import { RunJournal, JOURNAL_STATUSES } from './run-journal';
 import { FlagsPart, LogPart, ReviewPart, VariancePart } from './run-parts';
 import { RUNS_PATH, RUN_CHIP, STAGES, useCodeText, useMoney, useRefusal } from './run-support';
 import './pay-messages';
@@ -208,6 +209,8 @@ function Run({ run, refresh }: { run: RunSummary; refresh: () => Promise<unknown
         )}
         {run.notEligible && run.notEligible.length > 0 && <p className="erp-muted">{t('run.notEligible.title')}: {count(run.notEligible.length)}</p>}
       </section>
+
+      {JOURNAL_STATUSES.includes(status) && can('hrm.pay.journal.read') && <RunJournal runId={run.id} currency={run.currencyCode} refresh={refresh} />}
 
       <Tabs label={t('run.tab.label')} selectedKey={tab} onSelectionChange={setTab} tabs={[
         { id: 'flags', title: t('run.tab.flags'), content: <FlagsPart run={run} onChanged={refresh} /> },

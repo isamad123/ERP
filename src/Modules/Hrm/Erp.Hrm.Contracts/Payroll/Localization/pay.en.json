@@ -263,5 +263,12 @@
   "errors.hrm.payment.nothing_failed": "This batch has no failed lines waiting to be paid again.",
   "errors.hrm.payment.no_current_account": "The employee has no payment account in force to pay the line again.",
   "errors.hrm.payment.run_closed": "The run is no longer open for payments.",
-  "errors.hrm.payment.status_value": "The status must be issued or paid."
+  "errors.hrm.payment.status_value": "The status must be issued or paid.",
+  "permissions.hrm.pay.journal.read": "See the journals waiting for export and the export history",
+  "permissions.hrm.pay.journal.export": "Export the payroll journal file of a run or of waiting events",
+  "permissions.hrm.pay.journal.reverse": "Reverse an exported accounting event",
+  "errors.hrm.journal.run_not_finalized": "The run is not finalized yet, so it has no journal.",
+  "errors.hrm.journal.run_no_event": "This run has no accounting event waiting for export.",
+  "errors.hrm.journal.format_required": "Choose a file format.",
+  "errors.hrm.journal.company_required": "Choose a company."
 }

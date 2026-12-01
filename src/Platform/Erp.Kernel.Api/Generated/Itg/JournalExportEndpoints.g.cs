@@ -20,27 +20,17 @@ public sealed class JournalExportResponse
     public string Format { get; init; } = null!;
     public int EventCount { get; init; }
     public global::System.Guid FileId { get; init; }
+    public string? Checksum { get; init; }
+    public int? LineCount { get; init; }
+    public decimal? TotalDebit { get; init; }
+    public string? CurrencyCode { get; init; }
+    public string? EventSetKey { get; init; }
     public string Status { get; init; } = null!;
     public global::System.DateTimeOffset CreatedAt { get; init; }
     public global::System.Guid CreatedBy { get; init; }
     public global::System.DateTimeOffset UpdatedAt { get; init; }
     public global::System.Guid UpdatedBy { get; init; }
     public long RowVersion { get; init; }
-}
-
-/// <summary>Body of create and update calls for itg.journal_exports. Server-owned columns (id, audit, row version, generated) are not accepted.</summary>
-public sealed class JournalExportWriteRequest
-{
-    public global::System.Guid? CompanyId { get; init; }
-    public global::System.DateOnly? PeriodFrom { get; init; }
-    public global::System.DateOnly? PeriodTo { get; init; }
-    public string? Format { get; init; }
-    public int? EventCount { get; init; }
-    public global::System.Guid? FileId { get; init; }
-    public string? Status { get; init; }
-
-    /// <summary>Required on update: the row_version the client read (optimistic concurrency).</summary>
-    public long? RowVersion { get; init; }
 }
 
 /// <summary>Query string of the list endpoint for itg.journal_exports.</summary>
@@ -57,7 +47,7 @@ public sealed class JournalExportListQuery
     public string? Status { get; init; }
 }
 
-/// <summary>Generated endpoints of itg.journal_exports: read, create, update. Answers pass through field security (S1.06).</summary>
+/// <summary>Generated endpoints of itg.journal_exports: read. Answers pass through field security (S1.06).</summary>
 internal static class JournalExportEndpoints
 {
     private const string Resource = "itg.journal_exports";
@@ -67,8 +57,6 @@ internal static class JournalExportEndpoints
         var group = app.MapGroup("/api/itg/journal-exports").WithTags(Resource);
         group.MapGet("/", ListAsync).WithName("itg.journal_exports.list").WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.GeneratedEndpointMetadata(Resource, "read", "itg.journal_exports.read"), new global::Erp.BuildingBlocks.Contracts.Api.EntitlementMetadata("platform.base", "kernel"));
         group.MapGet("/{id:guid}", GetAsync).WithName("itg.journal_exports.get").WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.GeneratedEndpointMetadata(Resource, "read", "itg.journal_exports.read"), new global::Erp.BuildingBlocks.Contracts.Api.EntitlementMetadata("platform.base", "kernel"));
-        group.MapPost("/", CreateAsync).WithName("itg.journal_exports.create").WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.GeneratedEndpointMetadata(Resource, "create", "itg.journal_exports.create"), new global::Erp.BuildingBlocks.Contracts.Api.EntitlementMetadata("platform.base", "kernel"));
-        group.MapPut("/{id:guid}", UpdateAsync).WithName("itg.journal_exports.update").WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.GeneratedEndpointMetadata(Resource, "update", "itg.journal_exports.update"), new global::Erp.BuildingBlocks.Contracts.Api.EntitlementMetadata("platform.base", "kernel"));
     }
 
     private static global::System.Threading.Tasks.Task<IResult> ListAsync([global::Microsoft.AspNetCore.Http.AsParameters] JournalExportListQuery query, global::Erp.Kernel.Application.Generated.Itg.IJournalExportRepository repository, global::Erp.BuildingBlocks.Application.Security.IPermissionChecker permissions, global::Erp.BuildingBlocks.Application.Security.IFieldAccess fields, global::Erp.BuildingBlocks.Application.Security.ISensitiveAccessLog accessLog, global::System.Threading.CancellationToken cancellationToken) =>
@@ -87,53 +75,6 @@ internal static class JournalExportEndpoints
             return row is null ? GeneratedEndpointSupport.NotFound() : TypedResults.Ok(await GeneratedEndpointSupport.ShapeOneAsync(repository, fields, accessLog, global::Erp.Kernel.Application.Generated.Itg.JournalExportAccess.Fields, row, ToResponse, cancellationToken).ConfigureAwait(false));
         }, cancellationToken);
 
-    private static global::System.Threading.Tasks.Task<IResult> CreateAsync(JournalExportWriteRequest request, global::Erp.Kernel.Application.Generated.Itg.IJournalExportRepository repository, global::Erp.BuildingBlocks.Application.Security.IPermissionChecker permissions, global::Erp.BuildingBlocks.Application.Security.IFieldAccess fields, global::Erp.BuildingBlocks.Application.Security.ISensitiveAccessLog accessLog, global::System.Threading.CancellationToken cancellationToken) =>
-        GeneratedEndpointSupport.RunAsync(permissions, "itg.journal_exports.create", async () =>
-        {
-            var access = await fields.ForAsync(global::Erp.Kernel.Application.Generated.Itg.JournalExportAccess.Fields, "create", request.CompanyId, cancellationToken).ConfigureAwait(false);
-            var errors = Validate(request, update: false, access);
-            if (errors.Count > 0)
-            {
-                return GeneratedEndpointSupport.Invalid(errors);
-            }
-
-            var row = new global::Erp.Kernel.Domain.Generated.Itg.JournalExport();
-            var denied = Apply(request, row, update: false, access);
-            if (denied.Count > 0)
-            {
-                return GeneratedEndpointSupport.NotEditable(denied);
-            }
-
-            await repository.AddAsync(row, cancellationToken).ConfigureAwait(false);
-            return TypedResults.Created("/api/itg/journal-exports/" + row.Id.ToString(), await GeneratedEndpointSupport.ShapeOneAsync(repository, fields, accessLog, global::Erp.Kernel.Application.Generated.Itg.JournalExportAccess.Fields, row, ToResponse, cancellationToken).ConfigureAwait(false));
-        }, cancellationToken);
-
-    private static global::System.Threading.Tasks.Task<IResult> UpdateAsync(global::System.Guid id, JournalExportWriteRequest request, global::Erp.Kernel.Application.Generated.Itg.IJournalExportRepository repository, global::Erp.BuildingBlocks.Application.Security.IPermissionChecker permissions, global::Erp.BuildingBlocks.Application.Security.IFieldAccess fields, global::Erp.BuildingBlocks.Application.Security.ISensitiveAccessLog accessLog, global::System.Threading.CancellationToken cancellationToken) =>
-        GeneratedEndpointSupport.RunAsync(permissions, "itg.journal_exports.update", async () =>
-        {
-            var row = await repository.GetForUpdateAsync(id, cancellationToken).ConfigureAwait(false);
-            if (row is null)
-            {
-                return GeneratedEndpointSupport.NotFound();
-            }
-
-            var access = (await repository.FieldAccessAsync([row], global::Erp.Kernel.Application.Generated.Itg.JournalExportAccess.Fields, fields, "update", cancellationToken).ConfigureAwait(false))[0];
-            var errors = Validate(request, update: true, access);
-            if (errors.Count > 0)
-            {
-                return GeneratedEndpointSupport.Invalid(errors);
-            }
-
-            var denied = Apply(request, row, update: true, access);
-            if (denied.Count > 0)
-            {
-                return GeneratedEndpointSupport.NotEditable(denied);
-            }
-
-            await repository.UpdateAsync(row, request.RowVersion!.Value, cancellationToken).ConfigureAwait(false);
-            return TypedResults.Ok(await GeneratedEndpointSupport.ShapeOneAsync(repository, fields, accessLog, global::Erp.Kernel.Application.Generated.Itg.JournalExportAccess.Fields, row, ToResponse, cancellationToken).ConfigureAwait(false));
-        }, cancellationToken);
-
     private static JournalExportResponse ToResponse(global::Erp.Kernel.Domain.Generated.Itg.JournalExport row) => new()
     {
         Id = row.Id,
@@ -143,6 +84,11 @@ internal static class JournalExportEndpoints
         Format = row.Format,
         EventCount = row.EventCount,
         FileId = row.FileId,
+        Checksum = row.Checksum,
+        LineCount = row.LineCount,
+        TotalDebit = row.TotalDebit,
+        CurrencyCode = row.CurrencyCode,
+        EventSetKey = row.EventSetKey,
         Status = row.Status,
         CreatedAt = row.CreatedAt,
         CreatedBy = row.CreatedBy,
@@ -150,148 +96,6 @@ internal static class JournalExportEndpoints
         UpdatedBy = row.UpdatedBy,
         RowVersion = row.RowVersion,
     };
-
-    /// <summary>Missing required values. A field the caller may not edit is not required on update: its stored value stays.</summary>
-    private static global::System.Collections.Generic.List<string> Validate(JournalExportWriteRequest request, bool update, global::Erp.BuildingBlocks.Application.Security.FieldAccessMap access)
-    {
-        var errors = new global::System.Collections.Generic.List<string>();
-        if (!update && request.CompanyId is null)
-        {
-            errors.Add("companyId");
-        }
-        if (request.PeriodFrom is null && (!update || access.CanEdit("period_from")))
-        {
-            errors.Add("periodFrom");
-        }
-        if (request.PeriodTo is null && (!update || access.CanEdit("period_to")))
-        {
-            errors.Add("periodTo");
-        }
-        if (request.Format is null && (!update || access.CanEdit("format")))
-        {
-            errors.Add("format");
-        }
-        if (request.EventCount is null && (!update || access.CanEdit("event_count")))
-        {
-            errors.Add("eventCount");
-        }
-        if (request.FileId is null && (!update || access.CanEdit("file_id")))
-        {
-            errors.Add("fileId");
-        }
-        if (request.Status is null && (!update || access.CanEdit("status")))
-        {
-            errors.Add("status");
-        }
-        if (update && request.RowVersion is null)
-        {
-            errors.Add("rowVersion");
-        }
-        return errors;
-    }
-
-    /// <summary>Copies the request onto the row. Returns the fields the caller tried to change without the right to edit them (FR-KRN-IAM-13).</summary>
-    private static global::System.Collections.Generic.List<string> Apply(JournalExportWriteRequest request, global::Erp.Kernel.Domain.Generated.Itg.JournalExport row, bool update, global::Erp.BuildingBlocks.Application.Security.FieldAccessMap access)
-    {
-        var denied = new global::System.Collections.Generic.List<string>();
-        if (!update)
-        {
-            if (access.CanEdit("company_id"))
-            {
-                row.CompanyId = request.CompanyId!.Value;
-            }
-            else if (request.CompanyId is not null)
-            {
-                denied.Add("companyId");
-            }
-        }
-        if (access.CanEdit("period_from"))
-        {
-            row.PeriodFrom = request.PeriodFrom!.Value;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.PeriodFrom, row.PeriodFrom, update))
-        {
-            denied.Add("periodFrom");
-        }
-        if (access.CanEdit("period_to"))
-        {
-            row.PeriodTo = request.PeriodTo!.Value;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.PeriodTo, row.PeriodTo, update))
-        {
-            denied.Add("periodTo");
-        }
-        if (access.CanEdit("format"))
-        {
-            row.Format = request.Format!;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.Format, row.Format, update))
-        {
-            denied.Add("format");
-        }
-        if (access.CanEdit("event_count"))
-        {
-            row.EventCount = request.EventCount!.Value;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.EventCount, row.EventCount, update))
-        {
-            denied.Add("eventCount");
-        }
-        if (access.CanEdit("file_id"))
-        {
-            row.FileId = request.FileId!.Value;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.FileId, row.FileId, update))
-        {
-            denied.Add("fileId");
-        }
-        if (access.CanEdit("status"))
-        {
-            row.Status = request.Status!;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.Status, row.Status, update))
-        {
-            denied.Add("status");
-        }
-        return denied;
-    }
-
-    /// <summary>Applies imported rows of itg.journal_exports (create, or update of an existing record) through the endpoint's own rules (S1.16a).</summary>
-    internal sealed class ImportWriter(global::System.IServiceProvider services) : global::Erp.Kernel.Application.Itg.IImportRowWriter
-    {
-        public string Code => "itg.journal_exports";
-
-        public async global::System.Threading.Tasks.Task<global::Erp.Kernel.Application.Itg.ImportRowOutcome> WriteAsync(global::Erp.Kernel.Application.Itg.ImportRow row, global::System.Guid? existingId, global::System.Threading.CancellationToken cancellationToken)
-        {
-            var repository = global::Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<global::Erp.Kernel.Application.Generated.Itg.IJournalExportRepository>(services);
-            var permissions = global::Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<global::Erp.BuildingBlocks.Application.Security.IPermissionChecker>(services);
-            var fields = global::Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<global::Erp.BuildingBlocks.Application.Security.IFieldAccess>(services);
-            var accessLog = global::Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<global::Erp.BuildingBlocks.Application.Security.ISensitiveAccessLog>(services);
-            IResult result;
-            if (existingId is null)
-            {
-                var request = global::System.Text.Json.JsonSerializer.Deserialize<JournalExportWriteRequest>(row.Values.ToJsonString(), global::System.Text.Json.JsonSerializerOptions.Web)!;
-                result = await CreateAsync(request, repository, permissions, fields, accessLog, cancellationToken).ConfigureAwait(false);
-            }
-            else
-            {
-                var current = await repository.GetByIdAsync(existingId.Value, cancellationToken).ConfigureAwait(false);
-                if (current is null)
-                {
-                    return global::Erp.Kernel.Application.Itg.ImportRowOutcome.Failed(new global::Erp.Kernel.Application.Itg.ImportRowError(null, "errors.data.not_found"));
-                }
-                var merged = global::System.Text.Json.JsonSerializer.SerializeToNode(ToResponse(current), global::System.Text.Json.JsonSerializerOptions.Web)!.AsObject();
-                foreach (var item in row.Values)
-                {
-                    merged[item.Key] = item.Value?.DeepClone();
-                }
-                merged["rowVersion"] = current.RowVersion;
-                var request = global::System.Text.Json.JsonSerializer.Deserialize<JournalExportWriteRequest>(merged, global::System.Text.Json.JsonSerializerOptions.Web)!;
-                result = await UpdateAsync(existingId.Value, request, repository, permissions, fields, accessLog, cancellationToken).ConfigureAwait(false);
-            }
-            return await GeneratedImportSupport.ReadAsync(result, "itg.journal_exports", services, existingId is null ? "created" : "updated").ConfigureAwait(false);
-        }
-    }
 
     /// <summary>Reads pages of itg.journal_exports for an export through the list's own rules (S1.16b).</summary>
     internal sealed class ExportReader(global::System.IServiceProvider services) : global::Erp.Kernel.Contracts.Itg.IExportRowReader

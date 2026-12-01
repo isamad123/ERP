@@ -542,7 +542,9 @@
         "hrm.payment_lines.reissue",
         "hrm.separations.read",
         "hrm.statutory_return_templates.read",
-        "hrm.compliance_registers.run"
+        "hrm.compliance_registers.run",
+        "hrm.pay.journal.read",
+        "itg.account_mappings.read"
       ],
       "scopes": {
         "*": "all"
@@ -669,7 +671,13 @@
         "hrm.separations.read",
         "hrm.compliance_tasks.update",
         "hrm.statutory_return_templates.read",
-        "hrm.compliance_registers.run"
+        "hrm.compliance_registers.run",
+        "hrm.pay.journal.read",
+        "itg.account_mappings.read",
+        "hrm.pay.journal.export",
+        "hrm.pay.journal.reverse",
+        "itg.account_mappings.create",
+        "itg.account_mappings.update"
       ],
       "scopes": {
         "*": "all",

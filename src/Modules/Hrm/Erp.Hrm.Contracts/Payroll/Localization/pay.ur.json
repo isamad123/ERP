@@ -263,5 +263,12 @@
   "errors.hrm.payment.nothing_failed": "اس بیچ میں دوبارہ ادائیگی کی منتظر کوئی ناکام لائن نہیں۔",
   "errors.hrm.payment.no_current_account": "ملازم کا لائن دوبارہ ادا کرنے کے لیے کوئی نافذ ادائیگی اکاؤنٹ نہیں۔",
   "errors.hrm.payment.run_closed": "رن اب ادائیگیوں کے لیے کھلا نہیں۔",
-  "errors.hrm.payment.status_value": "حیثیت جاری یا ادا شدہ ہونی چاہیے۔"
+  "errors.hrm.payment.status_value": "حیثیت جاری یا ادا شدہ ہونی چاہیے۔",
+  "permissions.hrm.pay.journal.read": "برآمد کے منتظر جرنل اور برآمد کی تاریخ دیکھیں",
+  "permissions.hrm.pay.journal.export": "رن یا منتظر واقعات کی پے رول جرنل فائل برآمد کریں",
+  "permissions.hrm.pay.journal.reverse": "برآمد شدہ حسابی واقعہ الٹ دیں",
+  "errors.hrm.journal.run_not_finalized": "رن ابھی حتمی نہیں ہوا، اس لیے اس کا جرنل نہیں۔",
+  "errors.hrm.journal.run_no_event": "اس رن کا کوئی حسابی واقعہ برآمد کے لیے منتظر نہیں۔",
+  "errors.hrm.journal.format_required": "فائل کی شکل منتخب کریں۔",
+  "errors.hrm.journal.company_required": "کمپنی منتخب کریں۔"
 }

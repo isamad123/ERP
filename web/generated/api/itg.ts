@@ -66,21 +66,6 @@ export interface AccountingEvent
     createdBy: string;
 }
 
-export interface AccountingEventWrite
-{
-    companyId: string;
-    sourceModule: string;
-    sourceType: string;
-    sourceId: string;
-    postingVersion: number;
-    eventDate: string;
-    currencyCode: string;
-    lines: unknown;
-    totalDebit: number;
-    totalCredit: number;
-    supersedesEventId?: string | null;
-}
-
 export interface AccountingEventListQuery
 {
     after?: string;
@@ -95,7 +80,6 @@ export const accountingEvents =
 {
     list: (query: AccountingEventListQuery = {}) => request<PagedResult<AccountingEvent>>('GET', '/api/itg/accounting-events', { query }),
     get: (id: string) => request<AccountingEvent>('GET', `/api/itg/accounting-events/${id}`),
-    create: (body: AccountingEventWrite) => request<AccountingEvent>('POST', '/api/itg/accounting-events', { body }),
 };
 
 /** itg.connectors: Configured connectors (biometric devices, email gateway) in 1.0. Field rules (S1.06) may leave a field out or mask it as text. */
@@ -341,23 +325,17 @@ export interface JournalExport
     format: string;
     eventCount: number;
     fileId: string;
+    checksum: string | null;
+    lineCount: number | null;
+    totalDebit: number | null;
+    currencyCode: string | null;
+    eventSetKey: string | null;
     status: 'generated' | 'downloaded' | 'cancelled';
     createdAt: string;
     createdBy: string;
     updatedAt: string;
     updatedBy: string;
     rowVersion: number;
-}
-
-export interface JournalExportWrite
-{
-    companyId: string;
-    periodFrom: string;
-    periodTo: string;
-    format: string;
-    eventCount: number;
-    fileId: string;
-    status: 'generated' | 'downloaded' | 'cancelled';
 }
 
 export interface JournalExportListQuery
@@ -373,6 +351,4 @@ export const journalExports =
 {
     list: (query: JournalExportListQuery = {}) => request<PagedResult<JournalExport>>('GET', '/api/itg/journal-exports', { query }),
     get: (id: string) => request<JournalExport>('GET', `/api/itg/journal-exports/${id}`),
-    create: (body: JournalExportWrite) => request<JournalExport>('POST', '/api/itg/journal-exports', { body }),
-    update: (id: string, body: JournalExportWrite & { rowVersion: number }) => request<JournalExport>('PUT', `/api/itg/journal-exports/${id}`, { body }),
 };

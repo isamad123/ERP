@@ -14,10 +14,6 @@
     {
       "action": "read",
       "permission": "itg.accounting_events.read"
-    },
-    {
-      "action": "create",
-      "permission": "itg.accounting_events.create"
     }
   ],
   "companyScoped": true,

@@ -94,3 +94,32 @@ public interface IPayRunStageService
     /// <summary>The run's last review document with its hash and the approval request.</summary>
     Task<PeopleResult> ReviewDocumentAsync(Guid runId, CancellationToken cancellationToken);
 }
+
+/// <summary>A journal file answer: the refusal, or the file.</summary>
+public sealed record PayJournalFileAnswer(PeopleResult? Refusal, Erp.Kernel.Contracts.Itg.JournalFileContent? File);
+
+/// <summary>
+/// The payroll journal export (slice S1.45, FR-HRM-PAY-30, FR-XM-27; D-43: files for the customer's accounting package, never a ledger). Every call checks its permission
+/// (<c>hrm.pay.journal.*</c>) and that the company is in the caller's data scope. Reads and exports of any company's waiting accounting events (run totals, loan payouts,
+/// repayments outside payroll, approved claims); the run calls are the same for the events of one run and mark the run posted after the export.
+/// </summary>
+public interface IPayJournalService
+{
+    Task<PeopleResult> WaitingAsync(Guid companyId, CancellationToken cancellationToken);
+
+    Task<PeopleResult> PreviewAsync(Guid companyId, IReadOnlyList<Guid> eventIds, CancellationToken cancellationToken);
+
+    Task<PeopleResult> ExportAsync(Guid companyId, IReadOnlyList<Guid> eventIds, string? format, CancellationToken cancellationToken);
+
+    Task<PeopleResult> HistoryAsync(Guid companyId, int limit, CancellationToken cancellationToken);
+
+    Task<PayJournalFileAnswer> FileAsync(Guid companyId, Guid exportId, CancellationToken cancellationToken);
+
+    Task<PeopleResult> ReverseAsync(Guid companyId, Guid eventId, CancellationToken cancellationToken);
+
+    /// <summary>The accounting events of one run (every version) with the preview of those waiting.</summary>
+    Task<PeopleResult> RunAsync(Guid runId, CancellationToken cancellationToken);
+
+    /// <summary>Exports the run's waiting events and marks the run posted (<c>IPayRunStages.MarkPostedAsync</c>); the same call again finds the same file.</summary>
+    Task<PeopleResult> ExportRunAsync(Guid runId, string? format, CancellationToken cancellationToken);
+}

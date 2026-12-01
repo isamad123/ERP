@@ -1,0 +1,17 @@
+{
+  "errors.journal.event_invalid": "یہ حسابی واقعہ درست نہیں۔",
+  "errors.journal.no_events": "کم از کم ایک حسابی واقعہ منتخب کریں۔",
+  "errors.journal.event_not_found": "حسابی واقعہ نہیں ملا۔",
+  "errors.journal.export_not_found": "جرنل برآمد نہیں ملی۔",
+  "errors.journal.format_unknown": "یہ فائل کی شکل آپ کی کمپنی کے لیے فعال نہیں۔",
+  "errors.journal.format_invalid": "فائل کی شکل قابل استعمال نہیں: اس میں قسم (سی ایس وی یا جیسن) اور جرنل کے کسی خانے والا کم از کم ایک کالم ہونا چاہیے۔",
+  "errors.journal.incomplete": "جرنل نامکمل ہے: کچھ مدات کا اکاؤنٹ نقشہ نہیں۔ انہیں نقشے میں شامل کر کے دوبارہ برآمد کریں۔",
+  "errors.journal.no_lines": "برآمد کے لیے کچھ نہیں: تمام رقوم صفر ہیں۔",
+  "errors.journal.unbalanced": "جرنل متوازن نہیں (ڈیبٹ اور کریڈٹ مختلف ہیں)، اس لیے برآمد نہیں ہوا۔",
+  "errors.journal.mixed_currency": "واقعات ایک سے زیادہ کرنسیوں میں ہیں؛ انہیں الگ الگ برآمد کریں۔",
+  "errors.journal.already_exported": "ایک واقعہ پہلے ہی برآمد فائل میں ہے۔",
+  "errors.journal.superseded": "ایک واقعہ بعد کے نسخے سے بدل چکا ہے۔",
+  "errors.journal.not_exported": "صرف برآمد شدہ واقعہ الٹا جا سکتا ہے۔ جو برآمد نہیں ہوا وہ خود ہی چھوڑ دیا جاتا ہے۔",
+  "errors.journal.already_reversed": "یہ واقعہ پہلے ہی الٹ یا بدل دیا گیا ہے۔",
+  "errors.journal.nothing_to_reverse": "اس واقعے میں الٹنے کے لیے رقوم نہیں۔"
+}

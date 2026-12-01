@@ -89,6 +89,15 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             path = $"/api/hrm/pay-results/{result}/trace";
         }
 
+        else if (endpoint.Pattern.StartsWith("/api/hrm/journals/", StringComparison.Ordinal) && (endpoint.Pattern.EndsWith("/file", StringComparison.Ordinal) || endpoint.Pattern.EndsWith("/reverse", StringComparison.Ordinal) || endpoint.Pattern == "/api/hrm/journals/exports" && endpoint.Method == "POST")
+            || endpoint.Pattern == "/api/hrm/pay-runs/{id:guid}/journal/export")
+        {
+            // S1.45: A has an accounting event, the customer's mapping, and for the file and the reversal an export of it; the other customer's calls name A's ids.
+            var journal = await JournalSetupAsync(a, endpoint, tokenA, ct);
+            markers.AddRange(journal.Markers);
+            path = journal.Path;
+            body = journal.Body ?? body;
+        }
         else if (StageStates.TryGetValue(endpoint.Method + " " + endpoint.Pattern, out var stage))
         {
             // S1.38a: A's run is put in the stage the action needs (the suite runs no worker, so nothing is calculated): validate a calculated run, review a
@@ -389,6 +398,61 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
     }
 
     /// <summary>A pay result of A's run with a trace, inserted as the engine writes them (S1.35b's trace probe needs a result; the suite runs no worker).</summary>
+    /// <summary>
+    /// S1.45: an accounting event of A's company (for the run's own export, of A's run, which is locked first) with A's mapping of its one component; for the file and the reversal A
+    /// exports it through its own API first. Returns the path and body the call uses and the ids that must never appear in another customer's answer.
+    /// </summary>
+    private async Task<(string Path, string? Body, List<string> Markers)> JournalSetupAsync(Material m, ApiEndpoint endpoint, string tokenA, CancellationToken ct)
+    {
+        var eventId = Guid.CreateVersion7();
+        var source = endpoint.Pattern.StartsWith("/api/hrm/pay-runs", StringComparison.Ordinal) ? m.PayRun : Guid.CreateVersion7();
+        if (source == m.PayRun)
+        {
+            await PayRunStageAsync(m, "locked", ct);
+        }
+
+        await using (var c = await fx.OpenAdminAsync(fx.CodeA, ct))
+        {
+            await using var insert = new NpgsqlCommand("""
+                insert into itg.accounting_events (id, company_id, source_module, source_type, source_id, posting_version, event_date, currency_code, lines, total_debit, total_credit, supersedes_event_id, created_at, created_by)
+                select $1, $2, 'hrm', 'hrm.pay_run', $3, 1, date '2026-11-30', 'PKR',
+                       jsonb_build_object('reference', 'PAY-PROBE', 'facts', jsonb_build_array(jsonb_build_object('kind', 'pay_component', 'key', 'PROBE', 'allocation', null, 'project', null, 'amount', '10.0000', 'memo', 'PROBE'))),
+                       10, 10, null, now(), u.id from iam.users u where u.is_system limit 1
+                """, c);
+            insert.Parameters.Add(new NpgsqlParameter { Value = eventId });
+            insert.Parameters.Add(new NpgsqlParameter { Value = m.Org.Company });
+            insert.Parameters.Add(new NpgsqlParameter { Value = source });
+            Assert.Equal(1, await insert.ExecuteNonQueryAsync(ct));
+            await using var map = new NpgsqlCommand("""
+                insert into itg.account_mappings (id, company_id, source_kind, source_key, allocation_key, debit_account, credit_account, created_at, created_by, updated_at, updated_by)
+                select $1, $2, 'pay_component', 'PROBE', null, 'D-PROBE', 'C-PROBE', now(), u.id, now(), u.id from iam.users u where u.is_system limit 1
+                on conflict do nothing
+                """, c);
+            map.Parameters.Add(new NpgsqlParameter { Value = Guid.CreateVersion7() });
+            map.Parameters.Add(new NpgsqlParameter { Value = m.Org.Company });
+            await map.ExecuteNonQueryAsync(ct);
+        }
+
+        var markers = new List<string> { eventId.ToString() };
+        if (endpoint.Pattern == "/api/hrm/pay-runs/{id:guid}/journal/export")
+        {
+            return ($"/api/hrm/pay-runs/{m.PayRun}/journal/export", Json(new { format = "neutral_csv" }), markers);
+        }
+
+        if (endpoint.Pattern == "/api/hrm/journals/exports")
+        {
+            return ("/api/hrm/journals/exports", Json(new { companyId = m.Org.Company, eventIds = new[] { eventId }, format = "neutral_csv" }), markers);
+        }
+
+        var exported = await SendAsync(fx.HostA, tokenA, HttpMethod.Post, "/api/hrm/journals/exports", Json(new { companyId = m.Org.Company, eventIds = new[] { eventId }, format = "neutral_csv" }), hints: false, ct);
+        Assert.True(exported.Status == HttpStatusCode.OK, exported.Body);
+        var exportId = JsonDocument.Parse(exported.Body).RootElement.GetProperty("id").GetGuid();
+        markers.Add(exportId.ToString());
+        return endpoint.Pattern.EndsWith("/file", StringComparison.Ordinal)
+            ? ($"/api/hrm/journals/exports/{exportId}/file?companyId={m.Org.Company}", null, markers)
+            : ($"/api/hrm/journals/events/{eventId}/reverse?companyId={m.Org.Company}", null, markers);
+    }
+
     private async Task<Guid> TraceRowAsync(Material m, CancellationToken ct)
     {
         var id = Guid.CreateVersion7();
@@ -829,6 +893,15 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             "PUT /api/hrm/form-responses/{id:guid}/answers" => ($"/api/hrm/form-responses/{m.FormResponse}/answers", Json(new { answers = new { note = "Probe" }, rowVersion = m.FormResponseVersion })),
             "POST /api/hrm/form-responses/{id:guid}/submit" => ($"/api/hrm/form-responses/{m.FormResponse}/submit", null),
             "GET /api/hrm/attendance/adjustments/{id:guid}" => ($"/api/hrm/attendance/adjustments/{m.Adjustment}", null),
+            // S1.45: the payroll journal export. Placeholders here; JournalTargetAsync replaces the ids with A's own event and export (the other customer's ids are never found).
+            "GET /api/hrm/journals/waiting" => ($"/api/hrm/journals/waiting?companyId={m.Org.Company}", null),
+            "POST /api/hrm/journals/preview" => ("/api/hrm/journals/preview", Json(new { companyId = m.Org.Company, eventIds = Array.Empty<Guid>() })),
+            "POST /api/hrm/journals/exports" => ("/api/hrm/journals/exports", Json(new { companyId = m.Org.Company, eventIds = new[] { Guid.NewGuid() }, format = "neutral_csv" })),
+            "GET /api/hrm/journals/exports" => ($"/api/hrm/journals/exports?companyId={m.Org.Company}", null),
+            "GET /api/hrm/journals/exports/{id:guid}/file" => ($"/api/hrm/journals/exports/{Guid.NewGuid()}/file?companyId={m.Org.Company}", null),
+            "POST /api/hrm/journals/events/{id:guid}/reverse" => ($"/api/hrm/journals/events/{Guid.NewGuid()}/reverse?companyId={m.Org.Company}", null),
+            "GET /api/hrm/pay-runs/{id:guid}/journal" => ($"/api/hrm/pay-runs/{m.PayRun}/journal", null),
+            "POST /api/hrm/pay-runs/{id:guid}/journal/export" => ($"/api/hrm/pay-runs/{m.PayRun}/journal/export", Json(new { format = "neutral_csv" })),
             var key => throw new InvalidOperationException($"No probe target for HR endpoint {key}; extend HrmProbe."),
         };
     }
