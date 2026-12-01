@@ -1,0 +1,68 @@
+using System.Text.Json;
+using Erp.Kernel.Application.ControlPlane.PlatformConsole;
+using Erp.Kernel.Domain.ControlPlane;
+using Npgsql;
+
+namespace Erp.Kernel.Infrastructure.ControlPlane.PlatformConsole;
+
+/// <summary>Reads and writes <c>cp.platform_requests</c> (slice S1.17b); parameterized SQL only. A waiting request past its end shows as expired.</summary>
+internal static class PlatformRequestStore
+{
+    public static async Task<Guid> InsertAsync(NpgsqlConnection c, NpgsqlTransaction tx, DateTimeOffset now, Guid requestedBy, string kind, Guid? tenantId, Guid? targetUserId, string reason, object payload, CancellationToken ct)
+    {
+        var id = Guid.CreateVersion7(now);
+        await PlatformDb.ExecuteAsync(c, tx, """
+            insert into cp.platform_requests (id, kind, tenant_id, target_user_id, reason, payload, requested_by, requested_at, expires_at, status, created_at, created_by, updated_at, updated_by)
+            values ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'pending', $8, $7, $8, $7)
+            """, ct, id, kind, tenantId, targetUserId, reason, PlatformDb.Json.Of(payload), requestedBy, now, now + PlatformRequestRules.Lifetime).ConfigureAwait(false);
+        return id;
+    }
+
+    private const string Select = """
+        select r.id, r.kind, r.status, t.code, r.target_user_id, tu.email, r.reason, r.payload::text, r.requested_by, ru.email, r.requested_at, r.expires_at,
+               r.decided_by, du.email, r.decided_at, r.decision_note, r.applied_by, au.email, r.applied_at, r.result::text
+        from cp.platform_requests r
+        left join cp.tenants t on t.id = r.tenant_id
+        left join cp.platform_users tu on tu.id = r.target_user_id
+        join cp.platform_users ru on ru.id = r.requested_by
+        left join cp.platform_users du on du.id = r.decided_by
+        left join cp.platform_users au on au.id = r.applied_by
+        """;
+
+    public static PlatformRequestRow Map(NpgsqlDataReader r, DateTimeOffset now)
+    {
+        var status = r.GetString(2);
+        var expires = r.GetFieldValue<DateTimeOffset>(11);
+        return new PlatformRequestRow(r.GetGuid(0), r.GetString(1), status == PlatformRequestStatuses.Pending && now >= expires ? PlatformRequestStatuses.Expired : status,
+            r.IsDBNull(3) ? null : r.GetString(3), r.IsDBNull(4) ? null : r.GetGuid(4), r.IsDBNull(5) ? null : r.GetString(5), r.GetString(6), JsonDocument.Parse(r.GetString(7)).RootElement.Clone(),
+            r.GetGuid(8), r.GetString(9), r.GetFieldValue<DateTimeOffset>(10), expires, r.IsDBNull(12) ? null : r.GetGuid(12), r.IsDBNull(13) ? null : r.GetString(13),
+            r.IsDBNull(14) ? null : r.GetFieldValue<DateTimeOffset>(14), r.IsDBNull(15) ? null : r.GetString(15), r.IsDBNull(16) ? null : r.GetGuid(16), r.IsDBNull(17) ? null : r.GetString(17),
+            r.IsDBNull(18) ? null : r.GetFieldValue<DateTimeOffset>(18), r.IsDBNull(19) ? null : JsonDocument.Parse(r.GetString(19)).RootElement.Clone());
+    }
+
+    public static async Task<PlatformRequestRow?> GetAsync(NpgsqlConnection c, NpgsqlTransaction? tx, Guid id, DateTimeOffset now, bool forUpdate, CancellationToken ct) =>
+        (await PlatformDb.ReadAsync(c, tx, Select + " where r.id = $1" + (forUpdate ? " for update of r" : string.Empty), r => Map(r, now), ct, id).ConfigureAwait(false)).FirstOrDefault();
+
+    /// <summary>Open requests (waiting, not past their end, or approved and not yet applied), the caller's own, or the latest of all.</summary>
+    public static Task<List<PlatformRequestRow>> ListAsync(NpgsqlConnection c, string view, Guid callerId, string? tenantCode, DateTimeOffset now, CancellationToken ct) =>
+        PlatformDb.ReadAsync(c, null, Select + """
+
+            where ($1::text is null or t.code = $1)
+              and (($2 = 'all') or ($2 = 'mine' and r.requested_by = $3)
+                   or ($2 = 'open' and ((r.status = 'pending' and r.expires_at > $4) or r.status = 'approved')))
+            order by r.requested_at desc, r.id desc
+            limit 200
+            """, r => Map(r, now), ct, tenantCode, view, callerId, now);
+
+    /// <summary>True when <paramref name="asker"/> created, reset or re-linked the account of <paramref name="person"/> (the platform audit; S1.17a review finding 4).</summary>
+    public static Task<bool> TouchedAsync(NpgsqlConnection c, NpgsqlTransaction? tx, Guid asker, Guid person, CancellationToken ct) =>
+        PlatformDb.ScalarAsync<bool>(c, tx, """
+            select exists (select 1 from cp.platform_audit
+                           where platform_user_id = $1 and outcome = 'success'
+                             and action in ('platform.users.create', 'platform.users.reset_sign_in', 'platform.users.activation_link')
+                             and (details ->> 'user' = $2::text or details -> 'change' ->> 'user' = $2::text))
+            """, ct, asker, person);
+
+    public static Task<int> SetStatusAsync(NpgsqlConnection c, NpgsqlTransaction? tx, Guid id, string status, Guid actor, DateTimeOffset now, CancellationToken ct) =>
+        PlatformDb.ExecuteAsync(c, tx, "update cp.platform_requests set status = $2, updated_at = $3, updated_by = $4, row_version = row_version + 1 where id = $1", ct, id, status, now, actor);
+}

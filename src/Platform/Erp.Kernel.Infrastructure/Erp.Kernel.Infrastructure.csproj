@@ -40,6 +40,8 @@
     <EmbeddedResource Include="../Erp.Kernel.Contracts/Itg/Localization/export.ur.json" LogicalName="Erp.Kernel.Export.ur.json" WithCulture="false" />
     <EmbeddedResource Include="../Erp.Kernel.Contracts/Notifications/Localization/notifications.en.json" LogicalName="Erp.Kernel.Notifications.en.json" WithCulture="false" />
     <EmbeddedResource Include="../Erp.Kernel.Contracts/Notifications/Localization/notifications.ur.json" LogicalName="Erp.Kernel.Notifications.ur.json" WithCulture="false" />
+    <!-- S1.17b: the edition templates stay where the migrator reads them (D-26); the console's wizard embeds the same files so there is one copy. -->
+    <EmbeddedResource Include="../../Host/Erp.Host.Migrator/EntitlementTemplates/*.json" LogicalName="Erp.Kernel.EntitlementTemplates.%(Filename)%(Extension)" />
     <EmbeddedResource Include="Entitlements/entitlement-keys.json" LogicalName="Erp.Kernel.Infrastructure.Entitlements.entitlement-keys.json" />
   </ItemGroup>
 </Project>
