@@ -24,6 +24,12 @@ internal sealed class ComplianceTaskConfiguration : IEntityTypeConfiguration<glo
         builder.Property(e => e.OwnerUserId).HasColumnName("owner_user_id").HasColumnType("uuid");
         builder.Property(e => e.FiledOn).HasColumnName("filed_on").HasColumnType("date");
         builder.Property(e => e.EvidenceFileId).HasColumnName("evidence_file_id").HasColumnType("uuid");
+        builder.Property(e => e.PeriodStart).HasColumnName("period_start").HasColumnType("date");
+        builder.Property(e => e.PeriodEnd).HasColumnName("period_end").HasColumnType("date");
+        builder.Property(e => e.ReminderStage).HasColumnName("reminder_stage").HasColumnType("text");
+        builder.Property(e => e.RemindedOn).HasColumnName("reminded_on").HasColumnType("date");
+        builder.Property(e => e.Note).HasColumnName("note").HasColumnType("text");
+        builder.Property(e => e.ClosedBy).HasColumnName("closed_by").HasColumnType("uuid");
         builder.Property(e => e.Status).HasColumnName("status").HasColumnType("text").IsRequired();
         builder.Property(e => e.CreatedAt).HasColumnName("created_at").HasColumnType("timestamptz");
         builder.Property(e => e.CreatedBy).HasColumnName("created_by").HasColumnType("uuid");
@@ -70,7 +76,7 @@ internal sealed class ComplianceTaskRepository(
     }
 
     /// <summary>Sort keys of the list endpoint: indexed columns (S1.12c, ruling Q11).</summary>
-    private static readonly global::Erp.BuildingBlocks.Infrastructure.Persistence.ListSorts<global::Erp.Hrm.Domain.Generated.ComplianceTask> Sorts = new global::Erp.BuildingBlocks.Infrastructure.Persistence.ListSorts<global::Erp.Hrm.Domain.Generated.ComplianceTask>().Key("periodLabel", e => e.PeriodLabel);
+    private static readonly global::Erp.BuildingBlocks.Infrastructure.Persistence.ListSorts<global::Erp.Hrm.Domain.Generated.ComplianceTask> Sorts = new global::Erp.BuildingBlocks.Infrastructure.Persistence.ListSorts<global::Erp.Hrm.Domain.Generated.ComplianceTask>().Key("periodLabel", e => e.PeriodLabel).Key("dueDate", e => e.DueDate).Key("status", e => e.Status);
 
     public async global::System.Threading.Tasks.Task<global::System.Collections.Generic.IReadOnlyList<global::Erp.Hrm.Domain.Generated.ComplianceTask>> ListByCompanyAsync(global::System.Guid companyId, global::Erp.BuildingBlocks.Application.Data.PageRequest page, global::System.Threading.CancellationToken cancellationToken) =>
         await PageAsync((await QueryAsync(cancellationToken).ConfigureAwait(false)).Where(e => e.CompanyId == companyId), page, cancellationToken).ConfigureAwait(false);

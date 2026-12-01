@@ -21,28 +21,18 @@ public sealed class ComplianceObligationResponse
     public global::System.Text.Json.JsonElement Recurrence { get; init; }
     public global::System.Guid? OwnerRoleId { get; init; }
     public global::System.Guid? ReturnTemplateId { get; init; }
+    public global::System.Text.Json.JsonElement? LeadDays { get; init; }
+    public string? Source { get; init; }
+    public string? TemplateCode { get; init; }
+    public global::System.DateOnly? StartsOn { get; init; }
+    public global::System.DateOnly? EndsOn { get; init; }
+    public string? Description { get; init; }
     public bool IsActive { get; init; }
     public global::System.DateTimeOffset CreatedAt { get; init; }
     public global::System.Guid CreatedBy { get; init; }
     public global::System.DateTimeOffset UpdatedAt { get; init; }
     public global::System.Guid UpdatedBy { get; init; }
     public long RowVersion { get; init; }
-}
-
-/// <summary>Body of create and update calls for hrm.compliance_obligations. Server-owned columns (id, audit, row version, generated) are not accepted.</summary>
-public sealed class ComplianceObligationWriteRequest
-{
-    public global::System.Guid? CompanyId { get; init; }
-    public string? Code { get; init; }
-    public global::System.Text.Json.JsonElement? NameI18n { get; init; }
-    public string? Authority { get; init; }
-    public global::System.Text.Json.JsonElement? Recurrence { get; init; }
-    public global::System.Guid? OwnerRoleId { get; init; }
-    public global::System.Guid? ReturnTemplateId { get; init; }
-    public bool? IsActive { get; init; }
-
-    /// <summary>Required on update: the row_version the client read (optimistic concurrency).</summary>
-    public long? RowVersion { get; init; }
 }
 
 /// <summary>Query string of the list endpoint for hrm.compliance_obligations.</summary>
@@ -67,7 +57,7 @@ public sealed class ComplianceObligationListQuery
     public string? Search { get; init; }
 }
 
-/// <summary>Generated endpoints of hrm.compliance_obligations: read, create, update. Answers pass through field security (S1.06).</summary>
+/// <summary>Generated endpoints of hrm.compliance_obligations: read. Answers pass through field security (S1.06).</summary>
 internal static class ComplianceObligationEndpoints
 {
     private const string Resource = "hrm.compliance_obligations";
@@ -77,8 +67,6 @@ internal static class ComplianceObligationEndpoints
         var group = app.MapGroup("/api/hrm/compliance-obligations").WithTags(Resource);
         group.MapGet("/", ListAsync).WithName("hrm.compliance_obligations.list").WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.GeneratedEndpointMetadata(Resource, "read", "hrm.compliance_obligations.read"), new global::Erp.BuildingBlocks.Contracts.Api.EntitlementMetadata("hrm.payroll", "hrm"));
         group.MapGet("/{id:guid}", GetAsync).WithName("hrm.compliance_obligations.get").WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.GeneratedEndpointMetadata(Resource, "read", "hrm.compliance_obligations.read"), new global::Erp.BuildingBlocks.Contracts.Api.EntitlementMetadata("hrm.payroll", "hrm"));
-        group.MapPost("/", CreateAsync).WithName("hrm.compliance_obligations.create").WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.GeneratedEndpointMetadata(Resource, "create", "hrm.compliance_obligations.create"), new global::Erp.BuildingBlocks.Contracts.Api.EntitlementMetadata("hrm.payroll", "hrm"));
-        group.MapPut("/{id:guid}", UpdateAsync).WithName("hrm.compliance_obligations.update").WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.GeneratedEndpointMetadata(Resource, "update", "hrm.compliance_obligations.update"), new global::Erp.BuildingBlocks.Contracts.Api.EntitlementMetadata("hrm.payroll", "hrm"));
     }
 
     private static global::System.Threading.Tasks.Task<IResult> ListAsync([global::Microsoft.AspNetCore.Http.AsParameters] ComplianceObligationListQuery query, global::Erp.Hrm.Application.Generated.IComplianceObligationRepository repository, global::Erp.BuildingBlocks.Application.Security.IPermissionChecker permissions, global::Erp.BuildingBlocks.Application.Security.IFieldAccess fields, global::Erp.BuildingBlocks.Application.Security.ISensitiveAccessLog accessLog, global::System.Threading.CancellationToken cancellationToken) =>
@@ -97,53 +85,6 @@ internal static class ComplianceObligationEndpoints
             return row is null ? GeneratedEndpointSupport.NotFound() : TypedResults.Ok(await GeneratedEndpointSupport.ShapeOneAsync(repository, fields, accessLog, global::Erp.Hrm.Application.Generated.ComplianceObligationAccess.Fields, row, ToResponse, cancellationToken).ConfigureAwait(false));
         }, cancellationToken);
 
-    private static global::System.Threading.Tasks.Task<IResult> CreateAsync(ComplianceObligationWriteRequest request, global::Erp.Hrm.Application.Generated.IComplianceObligationRepository repository, global::Erp.BuildingBlocks.Application.Security.IPermissionChecker permissions, global::Erp.BuildingBlocks.Application.Security.IFieldAccess fields, global::Erp.BuildingBlocks.Application.Security.ISensitiveAccessLog accessLog, global::System.Threading.CancellationToken cancellationToken) =>
-        GeneratedEndpointSupport.RunAsync(permissions, "hrm.compliance_obligations.create", async () =>
-        {
-            var access = await fields.ForAsync(global::Erp.Hrm.Application.Generated.ComplianceObligationAccess.Fields, "create", request.CompanyId, cancellationToken).ConfigureAwait(false);
-            var errors = Validate(request, update: false, access);
-            if (errors.Count > 0)
-            {
-                return GeneratedEndpointSupport.Invalid(errors);
-            }
-
-            var row = new global::Erp.Hrm.Domain.Generated.ComplianceObligation();
-            var denied = Apply(request, row, update: false, access);
-            if (denied.Count > 0)
-            {
-                return GeneratedEndpointSupport.NotEditable(denied);
-            }
-
-            await repository.AddAsync(row, cancellationToken).ConfigureAwait(false);
-            return TypedResults.Created("/api/hrm/compliance-obligations/" + row.Id.ToString(), await GeneratedEndpointSupport.ShapeOneAsync(repository, fields, accessLog, global::Erp.Hrm.Application.Generated.ComplianceObligationAccess.Fields, row, ToResponse, cancellationToken).ConfigureAwait(false));
-        }, cancellationToken);
-
-    private static global::System.Threading.Tasks.Task<IResult> UpdateAsync(global::System.Guid id, ComplianceObligationWriteRequest request, global::Erp.Hrm.Application.Generated.IComplianceObligationRepository repository, global::Erp.BuildingBlocks.Application.Security.IPermissionChecker permissions, global::Erp.BuildingBlocks.Application.Security.IFieldAccess fields, global::Erp.BuildingBlocks.Application.Security.ISensitiveAccessLog accessLog, global::System.Threading.CancellationToken cancellationToken) =>
-        GeneratedEndpointSupport.RunAsync(permissions, "hrm.compliance_obligations.update", async () =>
-        {
-            var row = await repository.GetForUpdateAsync(id, cancellationToken).ConfigureAwait(false);
-            if (row is null)
-            {
-                return GeneratedEndpointSupport.NotFound();
-            }
-
-            var access = (await repository.FieldAccessAsync([row], global::Erp.Hrm.Application.Generated.ComplianceObligationAccess.Fields, fields, "update", cancellationToken).ConfigureAwait(false))[0];
-            var errors = Validate(request, update: true, access);
-            if (errors.Count > 0)
-            {
-                return GeneratedEndpointSupport.Invalid(errors);
-            }
-
-            var denied = Apply(request, row, update: true, access);
-            if (denied.Count > 0)
-            {
-                return GeneratedEndpointSupport.NotEditable(denied);
-            }
-
-            await repository.UpdateAsync(row, request.RowVersion!.Value, cancellationToken).ConfigureAwait(false);
-            return TypedResults.Ok(await GeneratedEndpointSupport.ShapeOneAsync(repository, fields, accessLog, global::Erp.Hrm.Application.Generated.ComplianceObligationAccess.Fields, row, ToResponse, cancellationToken).ConfigureAwait(false));
-        }, cancellationToken);
-
     private static ComplianceObligationResponse ToResponse(global::Erp.Hrm.Domain.Generated.ComplianceObligation row) => new()
     {
         Id = row.Id,
@@ -154,6 +95,12 @@ internal static class ComplianceObligationEndpoints
         Recurrence = row.Recurrence.RootElement.Clone(),
         OwnerRoleId = row.OwnerRoleId,
         ReturnTemplateId = row.ReturnTemplateId,
+        LeadDays = row.LeadDays?.RootElement.Clone(),
+        Source = row.Source,
+        TemplateCode = row.TemplateCode,
+        StartsOn = row.StartsOn,
+        EndsOn = row.EndsOn,
+        Description = row.Description,
         IsActive = row.IsActive,
         CreatedAt = row.CreatedAt,
         CreatedBy = row.CreatedBy,
@@ -161,114 +108,6 @@ internal static class ComplianceObligationEndpoints
         UpdatedBy = row.UpdatedBy,
         RowVersion = row.RowVersion,
     };
-
-    /// <summary>Missing required values. A field the caller may not edit is not required on update: its stored value stays.</summary>
-    private static global::System.Collections.Generic.List<string> Validate(ComplianceObligationWriteRequest request, bool update, global::Erp.BuildingBlocks.Application.Security.FieldAccessMap access)
-    {
-        var errors = new global::System.Collections.Generic.List<string>();
-        if (!update && request.CompanyId is null)
-        {
-            errors.Add("companyId");
-        }
-        if (request.Code is null && (!update || access.CanEdit("code")))
-        {
-            errors.Add("code");
-        }
-        if (request.NameI18n is null && (!update || access.CanEdit("name_i18n")))
-        {
-            errors.Add("nameI18n");
-        }
-        if (request.Authority is null && (!update || access.CanEdit("authority")))
-        {
-            errors.Add("authority");
-        }
-        if (request.Recurrence is null && (!update || access.CanEdit("recurrence")))
-        {
-            errors.Add("recurrence");
-        }
-        if (update && request.RowVersion is null)
-        {
-            errors.Add("rowVersion");
-        }
-        return errors;
-    }
-
-    /// <summary>Copies the request onto the row. Returns the fields the caller tried to change without the right to edit them (FR-KRN-IAM-13).</summary>
-    private static global::System.Collections.Generic.List<string> Apply(ComplianceObligationWriteRequest request, global::Erp.Hrm.Domain.Generated.ComplianceObligation row, bool update, global::Erp.BuildingBlocks.Application.Security.FieldAccessMap access)
-    {
-        var denied = new global::System.Collections.Generic.List<string>();
-        if (!update)
-        {
-            if (access.CanEdit("company_id"))
-            {
-                row.CompanyId = request.CompanyId!.Value;
-            }
-            else if (request.CompanyId is not null)
-            {
-                denied.Add("companyId");
-            }
-        }
-        if (access.CanEdit("code"))
-        {
-            row.Code = request.Code!;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.Code, row.Code, update))
-        {
-            denied.Add("code");
-        }
-        if (access.CanEdit("name_i18n"))
-        {
-            row.NameI18n = GeneratedEndpointSupport.ToDocument(request.NameI18n)!;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.NameI18n, row.NameI18n, update))
-        {
-            denied.Add("nameI18n");
-        }
-        if (access.CanEdit("authority"))
-        {
-            row.Authority = request.Authority!;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.Authority, row.Authority, update))
-        {
-            denied.Add("authority");
-        }
-        if (access.CanEdit("recurrence"))
-        {
-            row.Recurrence = GeneratedEndpointSupport.ToDocument(request.Recurrence)!;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.Recurrence, row.Recurrence, update))
-        {
-            denied.Add("recurrence");
-        }
-        if (access.CanEdit("owner_role_id"))
-        {
-            row.OwnerRoleId = request.OwnerRoleId;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.OwnerRoleId, row.OwnerRoleId, update))
-        {
-            denied.Add("ownerRoleId");
-        }
-        if (access.CanEdit("return_template_id"))
-        {
-            row.ReturnTemplateId = request.ReturnTemplateId;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.ReturnTemplateId, row.ReturnTemplateId, update))
-        {
-            denied.Add("returnTemplateId");
-        }
-        if (access.CanEdit("is_active"))
-        {
-            if (request.IsActive is not null)
-            {
-                row.IsActive = request.IsActive!.Value;
-            }
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.IsActive, row.IsActive, update))
-        {
-            denied.Add("isActive");
-        }
-        return denied;
-    }
 
     /// <summary>Reads pages of hrm.compliance_obligations for an export through the list's own rules (S1.16b).</summary>
     internal sealed class ExportReader(global::System.IServiceProvider services) : global::Erp.Kernel.Contracts.Itg.IExportRowReader

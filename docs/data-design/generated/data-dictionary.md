@@ -2,14 +2,14 @@
      migrations ran (slice S1.02). Do not edit by hand. </auto-generated> -->
 # Data dictionary (generated from the live database)
 
-Release 1.0. Customer database: 234 tables. Control-plane database: 21 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
+Release 1.0. Customer database: 235 tables. Control-plane database: 21 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
 
 | Database | Schema | Tables |
 | --- | --- | --- |
 | customer | aud | 7 |
 | customer | cfg | 20 |
 | customer | doc | 7 |
-| customer | hrm | 121 |
+| customer | hrm | 122 |
 | customer | iam | 26 |
 | customer | itg | 12 |
 | customer | job | 5 |
@@ -1770,11 +1770,19 @@ Statutory deadlines per company (CPL-01), from pack and tenant. Requirements: CP
 | updated_at | timestamp with time zone | no |  |  |
 | updated_by | uuid | no |  |  |
 | row_version | bigint | no | 1 |  |
+| lead_days | jsonb | yes |  | S1.46a (Q1): the days before a due date at which the owner is reminded, a list of whole numbers chosen by the customer (no default) |
+| source | text | yes |  | S1.46a: pack or tenant (empty reads as tenant); a pack provides none until the payroll and tax professional has validated its content (AS-4) |
+| template_code | text | yes |  | S1.46a: the code of the return or register template this obligation produces, found in hrm.statutory_return_templates of the company (a plain code, not a key: the template table is newer than this one); part b generates the return |
+| starts_on | date | yes |  | S1.46a: first date the recurrence counts from (periods that end before it make no task) |
+| ends_on | date | yes |  | S1.46a: last date of the recurrence (no task for a period that starts after it) |
+| description | text | yes |  | S1.46a |
 
 Constraints:
 
 - `ck_compliance_obligations_code_code` CHECK ((((length(code) >= 1) AND (length(code) <= 40)) AND (code = btrim(code))))
 - `ck_compliance_obligations_name_i18n_object` CHECK ((jsonb_typeof(name_i18n) = 'object'::text))
+- `ck_compliance_obligations_source` CHECK ((source = ANY (ARRAY['pack'::text, 'tenant'::text])))
+- `ck_compliance_obligations_template_code_code` CHECK ((((length(template_code) >= 1) AND (length(template_code) <= 40)) AND (template_code = btrim(template_code))))
 - `fk_compliance_obligations_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
 - `fk_compliance_obligations_owner_role_id` FOREIGN KEY (owner_role_id) REFERENCES iam.roles(id)
 - `fk_compliance_obligations_return_template_id` FOREIGN KEY (return_template_id) REFERENCES doc.templates(id)
@@ -1807,9 +1815,17 @@ Requirements: CPL-01. Source: hrm-pay.yaml.
 | updated_at | timestamp with time zone | no |  |  |
 | updated_by | uuid | no |  |  |
 | row_version | bigint | no | 1 |  |
+| period_start | date | yes |  | S1.46a: first day of the period the task is about |
+| period_end | date | yes |  | S1.46a: last day of the period |
+| reminder_stage | text | yes |  | S1.46a: the last reminder sent, before:<days>, due or overdue (each stage goes once) |
+| reminded_on | date | yes |  | S1.46a |
+| note | text | yes |  | S1.46a: the filing reference or the reason a task is not applicable |
+| closed_by | uuid | yes |  | S1.46a: who filed it or marked it not applicable (never the system) |
 
 Constraints:
 
+- `ck_compliance_tasks_filed_proof` CHECK (((status <> 'filed'::text) OR ((filed_on IS NOT NULL) AND (evidence_file_id IS NOT NULL) AND (closed_by IS NOT NULL))))
+- `ck_compliance_tasks_not_applicable_reason` CHECK (((status <> 'not_applicable'::text) OR ((note IS NOT NULL) AND (closed_by IS NOT NULL))))
 - `ck_compliance_tasks_status` CHECK ((status = ANY (ARRAY['upcoming'::text, 'due'::text, 'filed'::text, 'overdue'::text, 'not_applicable'::text])))
 - `fk_compliance_tasks_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
 - `fk_compliance_tasks_evidence_file_id` FOREIGN KEY (company_id, evidence_file_id) REFERENCES doc.files(company_id, id)
@@ -1823,6 +1839,7 @@ Indexes:
 
 - `ix_compliance_tasks_company_id_evidence_file_id` CREATE INDEX ix_compliance_tasks_company_id_evidence_file_id ON hrm.compliance_tasks USING btree (company_id, evidence_file_id)
 - `ix_compliance_tasks_company_id_obligation_id` CREATE INDEX ix_compliance_tasks_company_id_obligation_id ON hrm.compliance_tasks USING btree (company_id, obligation_id)
+- `ix_compliance_tasks_company_id_status_due_date` CREATE INDEX ix_compliance_tasks_company_id_status_due_date ON hrm.compliance_tasks USING btree (company_id, status, due_date)
 - `ix_compliance_tasks_owner_user_id` CREATE INDEX ix_compliance_tasks_owner_user_id ON hrm.compliance_tasks USING btree (owner_user_id)
 
 ### hrm.contracts
@@ -5747,6 +5764,46 @@ Indexes:
 - `ix_shifts_company_id_policy_id` CREATE INDEX ix_shifts_company_id_policy_id ON hrm.shifts USING btree (company_id, policy_id)
 - `ix_shifts_company_id_previous_shift_id` CREATE INDEX ix_shifts_company_id_previous_shift_id ON hrm.shifts USING btree (company_id, previous_shift_id)
 - `uq_shifts_company_id_code` CREATE UNIQUE INDEX uq_shifts_company_id_code ON hrm.shifts USING btree (company_id, lower(code)) WHERE ((valid_to IS NULL) AND (NOT is_deleted))
+
+### hrm.statutory_return_templates
+
+Register and return templates: which columns a register shows, or (part b) the field sources, layout and file type of a statutory return (CPL-02, CPL-04). Requirements: CPL-02, CPL-04, POL-04, POL-06. Source: hrm-pay.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| code | text | no |  |  |
+| name_i18n | jsonb | no |  |  |
+| kind | text | no |  | register: S1.46a; return and certificate are generated by S1.46b from the professional's validated layouts |
+| register_kind | text | yes |  | the data a register template runs over (S1.46a, Q3); empty for a return or certificate |
+| authority | text | yes |  | the authority the return goes to, free text chosen by the customer or the pack (Q5: none preselected) |
+| file_type | text | no |  |  |
+| layout | jsonb | no |  | register: the ordered columns {field, label{en,ur}} chosen from the register's catalogue; return: the layout of the professional's format (part b) |
+| field_sources | jsonb | yes |  | part b: where each field of a return comes from; never written by S1.46a |
+| source | text | no |  |  |
+| version_no | integer | no |  | grows with every change of the template so a generated document can name the version it used |
+| is_active | boolean | no | true |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_statutory_return_templates_code_code` CHECK ((((length(code) >= 1) AND (length(code) <= 40)) AND (code = btrim(code))))
+- `ck_statutory_return_templates_file_type` CHECK ((file_type = ANY (ARRAY['csv'::text, 'xlsx'::text, 'pdf'::text])))
+- `ck_statutory_return_templates_kind` CHECK ((kind = ANY (ARRAY['register'::text, 'return'::text, 'certificate'::text])))
+- `ck_statutory_return_templates_name_i18n_object` CHECK ((jsonb_typeof(name_i18n) = 'object'::text))
+- `ck_statutory_return_templates_register_kind` CHECK ((register_kind = ANY (ARRAY['muster_roll'::text, 'wage_register'::text])))
+- `ck_statutory_return_templates_source` CHECK ((source = ANY (ARRAY['pack'::text, 'tenant'::text])))
+- `fk_statutory_return_templates_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `pk_statutory_return_templates` PRIMARY KEY (id)
+
+Indexes:
+
+- `uq_statutory_return_templates_company_id_code` CREATE UNIQUE INDEX uq_statutory_return_templates_company_id_code ON hrm.statutory_return_templates USING btree (company_id, lower(code))
 
 ### hrm.statutory_returns
 
