@@ -75,12 +75,14 @@ public static class Validator
             yield return $"{table}: added_in is supported for kernel, hrm and control-plane tables only (other module design migrations are not built yet)";
         }
 
-        // Control plane (S1.07 whole tables; S1.09b also optional columns, enum values and unique keys, CR-036, CR-039).
+        // Control plane (S1.07 whole tables; S1.09b also optional columns, enum values and unique keys, CR-036, CR-039; S1.17a also
+        // required columns made optional, the checks of added enum columns and indexes, CR-073 S1.17a detail: the same expand-only
+        // statements as the kernel's design files).
         if (table.Database == DatabaseKind.ControlPlane && table.AddedIn is null
-            && (table.Columns.Exists(c => c.AddedIn is not null && c.Required) || table.Columns.Exists(c => c.OptionalIn is not null)
-                || table.Checks.Exists(c => c.AddedIn is not null) || table.Indexes.Exists(i => i.AddedIn is not null) || table.UpdatableAddedIn.Count > 0))
+            && (table.Columns.Exists(c => c.AddedIn is not null && c.Required)
+                || table.Checks.Exists(c => c.AddedIn is not null && !table.Columns.Exists(col => col.AddedIn == c.AddedIn)) || table.UpdatableAddedIn.Count > 0))
         {
-            yield return $"{table}: on the control plane a table changed later may only gain optional columns, enum values and unique keys";
+            yield return $"{table}: on the control plane a table changed later may only gain optional columns, enum values, unique keys and indexes, and make required columns optional";
         }
 
         if (table.AddedIn is not null && table.Stubs.Count > 0)

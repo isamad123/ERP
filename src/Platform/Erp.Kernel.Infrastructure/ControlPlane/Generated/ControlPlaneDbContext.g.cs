@@ -22,6 +22,10 @@ public sealed partial class ControlPlaneDbContext(DbContextOptions<ControlPlaneD
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.ControlPlane.Generated.ModuleCatalogConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.ControlPlane.Generated.PackCatalogConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.ControlPlane.Generated.PlatformAuditConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.ControlPlane.Generated.PlatformCredentialConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.ControlPlane.Generated.PlatformMfaDeviceConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.ControlPlane.Generated.PlatformSessionConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.ControlPlane.Generated.PlatformTokenConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.ControlPlane.Generated.PlatformUserConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.ControlPlane.Generated.SchemaHistoryConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.ControlPlane.Generated.SigningKeyConfiguration());
@@ -45,6 +49,9 @@ public static class ControlPlaneGeneratedServices
         services.AddScoped<global::Erp.Kernel.Application.ControlPlane.Generated.IModuleCatalogRepository, global::Erp.Kernel.Infrastructure.ControlPlane.Generated.ModuleCatalogRepository>();
         services.AddScoped<global::Erp.Kernel.Application.ControlPlane.Generated.IPackCatalogRepository, global::Erp.Kernel.Infrastructure.ControlPlane.Generated.PackCatalogRepository>();
         services.AddScoped<global::Erp.Kernel.Application.ControlPlane.Generated.IPlatformAuditRepository, global::Erp.Kernel.Infrastructure.ControlPlane.Generated.PlatformAuditRepository>();
+        services.AddScoped<global::Erp.Kernel.Application.ControlPlane.Generated.IPlatformMfaDeviceRepository, global::Erp.Kernel.Infrastructure.ControlPlane.Generated.PlatformMfaDeviceRepository>();
+        services.AddScoped<global::Erp.Kernel.Application.ControlPlane.Generated.IPlatformSessionRepository, global::Erp.Kernel.Infrastructure.ControlPlane.Generated.PlatformSessionRepository>();
+        services.AddScoped<global::Erp.Kernel.Application.ControlPlane.Generated.IPlatformTokenRepository, global::Erp.Kernel.Infrastructure.ControlPlane.Generated.PlatformTokenRepository>();
         services.AddScoped<global::Erp.Kernel.Application.ControlPlane.Generated.IPlatformUserRepository, global::Erp.Kernel.Infrastructure.ControlPlane.Generated.PlatformUserRepository>();
         services.AddScoped<global::Erp.Kernel.Application.ControlPlane.Generated.ISchemaHistoryRepository, global::Erp.Kernel.Infrastructure.ControlPlane.Generated.SchemaHistoryRepository>();
         services.AddScoped<global::Erp.Kernel.Application.ControlPlane.Generated.ISigningKeyRepository, global::Erp.Kernel.Infrastructure.ControlPlane.Generated.SigningKeyRepository>();

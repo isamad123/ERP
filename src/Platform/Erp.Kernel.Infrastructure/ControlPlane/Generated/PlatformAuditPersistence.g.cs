@@ -22,6 +22,9 @@ internal sealed class PlatformAuditConfiguration : IEntityTypeConfiguration<glob
         builder.Property(e => e.TenantId).HasColumnName("tenant_id").HasColumnType("uuid");
         builder.Property(e => e.OccurredAt).HasColumnName("occurred_at").HasColumnType("timestamptz");
         builder.Property(e => e.Details).HasColumnName("details").HasColumnType("jsonb").IsRequired();
+        builder.Property(e => e.IpAddress).HasColumnName("ip_address").HasColumnType("inet");
+        builder.Property(e => e.CorrelationId).HasColumnName("correlation_id").HasColumnType("uuid");
+        builder.Property(e => e.Outcome).HasColumnName("outcome").HasColumnType("text");
         builder.Property(e => e.CreatedAt).HasColumnName("created_at").HasColumnType("timestamptz");
         builder.Property(e => e.CreatedBy).HasColumnName("created_by").HasColumnType("uuid");
     }
@@ -60,7 +63,7 @@ internal sealed class PlatformAuditRepository(
         return await query.Where(e => e.TenantId == tenantId && e.OccurredAt == occurredAt).OrderBy(e => e.Id).Take(global::Erp.BuildingBlocks.Application.Data.PageRequest.MaxLimit).ToListAsync(cancellationToken).ConfigureAwait(false);
     }
 
-    public async global::System.Threading.Tasks.Task<global::System.Collections.Generic.IReadOnlyList<global::Erp.Kernel.Domain.ControlPlane.Generated.PlatformAudit>> FindByPlatformUserIdAndOccurredAtAsync(global::System.Guid platformUserId, global::System.DateTimeOffset occurredAt, global::System.Threading.CancellationToken cancellationToken)
+    public async global::System.Threading.Tasks.Task<global::System.Collections.Generic.IReadOnlyList<global::Erp.Kernel.Domain.ControlPlane.Generated.PlatformAudit>> FindByPlatformUserIdAndOccurredAtAsync(global::System.Guid? platformUserId, global::System.DateTimeOffset occurredAt, global::System.Threading.CancellationToken cancellationToken)
     {
         var query = await QueryAsync(cancellationToken).ConfigureAwait(false);
         return await query.Where(e => e.PlatformUserId == platformUserId && e.OccurredAt == occurredAt).OrderBy(e => e.Id).Take(global::Erp.BuildingBlocks.Application.Data.PageRequest.MaxLimit).ToListAsync(cancellationToken).ConfigureAwait(false);
