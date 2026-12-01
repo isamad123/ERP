@@ -34,6 +34,7 @@ public static class TaxServices
         services.TryAddScoped<ITaxPreviewService, TaxPreviewService>();
         services.AddScoped<IHeldChangeHandler, PreviousEmployerChangeHandler>();
         services.AddScoped<IHeldChangeHandler, TaxTableVersionHandler>();
+        services.AddSingleton<Kernel.Contracts.Packs.IPackObjectHandler, StatutoryTablePackHandler>(); // R-405: the pack manager installs statutory table versions
         return services;
     }
 }

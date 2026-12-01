@@ -98,6 +98,15 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             path = journal.Path;
             body = journal.Body ?? body;
         }
+        else if (TaxEndpoints.Contains(endpoint.Method + " " + endpoint.Pattern))
+        {
+            // S1.36b: A's tax material made for the endpoint (a tax rule for the first employment, declarations, a calculated run, a table version, a result); the other
+            // customer's calls name A's ids.
+            var tax = await TaxSetupAsync(a, endpoint, tokenA, ct);
+            markers.AddRange(tax.Markers);
+            path = tax.Path;
+            body = tax.Body;
+        }
         else if (StageStates.TryGetValue(endpoint.Method + " " + endpoint.Pattern, out var stage))
         {
             // S1.38a: A's run is put in the stage the action needs (the suite runs no worker, so nothing is calculated): validate a calculated run, review a
@@ -450,6 +459,148 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
     /// S1.45: an accounting event of A's company (for the run's own export, of A's run, which is locked first) with A's mapping of its one component; for the file and the reversal A
     /// exports it through its own API first. Returns the path and body the call uses and the ids that must never appear in another customer's answer.
     /// </summary>
+    /// <summary>The S1.36b tax endpoints, whose material <see cref="TaxSetupAsync"/> makes.</summary>
+    private static readonly string[] TaxableFlag = ["taxable"];
+
+    private static readonly HashSet<string> TaxEndpoints = new(StringComparer.Ordinal)
+    {
+        "GET /api/hrm/me/tax-declarations", "PUT /api/hrm/me/tax-declarations/{taxYear:int}", "POST /api/hrm/me/tax-declarations/{taxYear:int}/submit",
+        "GET /api/hrm/tax-declaration-queue", "GET /api/hrm/tax-declaration-views/{id:guid}", "POST /api/hrm/tax-declarations/{id:guid}/lines/{lineId:guid}/decide",
+        "GET /api/hrm/employments/{id:guid}/previous-employer-income", "POST /api/hrm/employments/{id:guid}/previous-employer-income",
+        "POST /api/hrm/pay/tax/preview", "GET /api/hrm/pay-results/{id:guid}/tax-explanation", "GET /api/hrm/pay/tax/tables", "POST /api/hrm/pay/tax/tables",
+    };
+
+    /// <summary>
+    /// S1.36b: what each tax endpoint needs for its positive control. TEST ONLY, fictional values (codes <c>probe.*</c>, <c>test_*</c>); no statutory value (AS-4).
+    /// </summary>
+    private async Task<(string Path, string? Body, List<string> Markers)> TaxSetupAsync(Material m, ApiEndpoint endpoint, string tokenA, CancellationToken ct)
+    {
+        var key = endpoint.Method + " " + endpoint.Pattern;
+        var markers = new List<string>();
+        var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, TimeZoneInfo.FindSystemTimeZoneById("Asia/Karachi")).DateTime);
+        var year = today.Month >= 7 ? today.Year : today.Year - 1;
+        var by = BaselineSeed.SystemUserId;
+        await using var c = await fx.OpenAdminAsync(fx.CodeA, ct);
+        async Task Exec(string sql, params object[] values)
+        {
+            await using var command = new NpgsqlCommand(sql, c);
+            foreach (var value in values)
+            {
+                command.Parameters.Add(new NpgsqlParameter { Value = value });
+            }
+
+            await command.ExecuteNonQueryAsync(ct);
+        }
+
+        // A declaration of an employment with its line (and a clean proof file), written directly: making one through the API needs the employee's own sign-in.
+        async Task<(Guid Declaration, Guid Line)> DeclarationAsync(Guid employment, string status, Guid creator)
+        {
+            var (declaration, line, file) = (Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7());
+            await Exec("""
+                insert into hrm.tax_declarations (id, company_id, employment_id, tax_year, status, created_at, created_by, updated_at, updated_by, row_version)
+                select $1, company_id, $2, $3, $4, now(), $5, now(), $5, 1 from hrm.employments where id = $2
+                on conflict (employment_id, tax_year) do nothing
+                """, declaration, employment, year, status, creator);
+            declaration = await AccessScalarAsync<Guid>(c, "select id from hrm.tax_declarations where employment_id = $1 and tax_year = $2", ct, employment, year);
+            await Exec("update hrm.tax_declarations set status = $2 where id = $1", declaration, status);
+            await Exec("""
+                insert into doc.files (id, company_id, owner_type, owner_id, file_name, content_type, size_bytes, checksum, storage_key, version_no, is_sensitive, status, created_at, created_by, updated_at, updated_by, row_version)
+                select $1, company_id, 'hrm.tax_declarations', $2, 'probe.pdf', 'application/pdf', 100, 'probe', 'probe/' || $1::text, 1, true, 'clean', now(), $3, now(), $3, 1 from hrm.tax_declarations where id = $2
+                """, file, declaration, by);
+            await Exec("""
+                insert into hrm.tax_declaration_lines (id, declaration_id, kind, declared_amount, file_ids, status, created_at, created_by, updated_at, updated_by, row_version)
+                values ($1, $2, 'test_credit', 100, array[$3]::uuid[], 'pending', now(), $4, now(), $4, 1)
+                """, line, declaration, file, creator);
+            markers.AddRange([declaration.ToString(), line.ToString()]);
+            return (declaration, line);
+        }
+
+        switch (key)
+        {
+            case "PUT /api/hrm/me/tax-declarations/{taxYear:int}":
+            {
+                // A TEST tax rule for the company's permanent employees (the first employment is one), with the credit kind test_credit.
+                var rule = await PostAsync(fx.HostA, tokenA, "/api/hrm/policies", new
+                {
+                    companyId = m.Org.Company, policyType = "tax_rule", code = "TR" + Guid.NewGuid().ToString("N")[..8], name = new { en = "Probe TEST tax rule" },
+                    parameters = new
+                    {
+                        taxYearStartMonth = 7, tableDate = "tax_year_start", slabTable = "probe.slab", @base = new { include = TaxableFlag }, projection = "remaining_months_equal",
+                        credits = new[] { new { kind = "test_credit", effect = "reduce_tax" } }, surcharge = new { method = "none" }, minimumTax = new { method = "none" },
+                        rounding = new { unit = 1, mode = "half_up" }, refundsInMonth = false, refundAtTrueUp = false,
+                        irregularPayments = new { kinds = Array.Empty<object>(), arrearsOfEarlierYear = new { treatment = "in_month" } },
+                    },
+                }, ct);
+                var v1 = rule.GetProperty("versions")[0];
+                await OkAsync(fx.HostA, tokenA, $"/api/hrm/policy-versions/{v1.GetProperty("id").GetGuid()}/activate", new { effectiveFrom = "2020-01-01", rowVersion = v1.GetProperty("rowVersion").GetInt64() }, ct);
+                var sets = await GetAsync(fx.HostA, tokenA, $"/api/hrm/policy-assignment-sets?companyId={m.Org.Company}&policyType=tax_rule", ct);
+                DateOnly? latest = sets.GetProperty("latestFrom").ValueKind == JsonValueKind.String ? DateOnly.Parse(sets.GetProperty("latestFrom").GetString()!, System.Globalization.CultureInfo.InvariantCulture) : null;
+                await OkAsync(fx.HostA, tokenA, "/api/hrm/policy-assignment-sets/activate", new
+                {
+                    companyId = m.Org.Company, policyType = "tax_rule", effectiveFrom = (latest ?? new DateOnly(2019, 12, 31)).AddDays(1), basedOn = latest,
+                    assignments = new[] { new { policyId = rule.GetProperty("id").GetGuid(), precedence = 1, rule = new { conditions = new[] { new { attribute = "employee_type", @operator = "in", values = Permanent } } } } },
+                }, ct);
+                markers.Add(rule.GetProperty("id").GetGuid().ToString());
+                return ($"/api/hrm/me/tax-declarations/{year}", Json(new { employmentId = m.Punching, lines = Array.Empty<object>() }), markers); // the probe's own user's employment
+            }
+
+            case "POST /api/hrm/me/tax-declarations/{taxYear:int}/submit":
+                await DeclarationAsync(m.Punching, "draft", by);
+                return ($"/api/hrm/me/tax-declarations/{year}/submit?employmentId={m.Punching}", null, markers);
+            case "GET /api/hrm/tax-declaration-views/{id:guid}":
+                return ($"/api/hrm/tax-declaration-views/{(await DeclarationAsync(m.Unlinked, "submitted", Guid.CreateVersion7())).Declaration}", null, markers);
+            case "POST /api/hrm/tax-declarations/{id:guid}/lines/{lineId:guid}/decide":
+            {
+                var (declaration, line) = await DeclarationAsync(m.Unlinked, "submitted", Guid.CreateVersion7());
+                return ($"/api/hrm/tax-declarations/{declaration}/lines/{line}/decide", Json(new { decision = "verify", verifiedAmount = 100m }), markers);
+            }
+
+            case "GET /api/hrm/employments/{id:guid}/previous-employer-income":
+                return ($"/api/hrm/employments/{m.Employment}/previous-employer-income", null, markers);
+            case "POST /api/hrm/employments/{id:guid}/previous-employer-income":
+                return ($"/api/hrm/employments/{m.Employment}/previous-employer-income",
+                    Json(new { action = "add", taxYear = year, employerName = "Probe TEST employer " + Guid.NewGuid().ToString("N")[..6], taxableIncome = 1m, taxDeducted = 0m }), markers);
+            case "POST /api/hrm/pay/tax/preview":
+            {
+                await PayRunStageAsync(m, "calculated", ct);
+                var table = Guid.CreateVersion7();
+                await Exec("""
+                    insert into hrm.statutory_tables (id, code, company_id, source, kind, description_i18n, valid_from, created_at, created_by, updated_at, updated_by)
+                    values ($1, $3, null, 'tenant', 'slab', '{"en": "Probe TEST"}'::jsonb, '2090-07-01', now(), $2, now(), $2)
+                    """, table, by, "probe.slab_" + Guid.NewGuid().ToString("N")[..8]);
+                markers.Add(table.ToString());
+                return ("/api/hrm/pay/tax/preview", Json(new { runId = m.PayRun, versionIds = new[] { table } }), markers);
+            }
+
+            case "GET /api/hrm/pay-results/{id:guid}/tax-explanation":
+            {
+                var result = await TraceRowAsync(m, ct);
+                markers.Add(result.ToString());
+                return ($"/api/hrm/pay-results/{result}/tax-explanation", null, markers);
+            }
+
+            case "POST /api/hrm/pay/tax/tables":
+                return ("/api/hrm/pay/tax/tables", Json(new
+                {
+                    code = "probe.rate_" + Guid.NewGuid().ToString("N")[..8], kind = "rate", validFrom = "2090-07-01", description = new { en = "Probe TEST rate" },
+                    rows = new[] { new { seq = 1, rate = 0.1m } },
+                }), markers);
+            default: // the lists: B's own; A's own on its host
+                return (endpoint.Pattern, null, markers);
+        }
+    }
+
+    private static async Task<T> AccessScalarAsync<T>(NpgsqlConnection c, string sql, CancellationToken ct, params object[] values)
+    {
+        await using var command = new NpgsqlCommand(sql, c);
+        foreach (var value in values)
+        {
+            command.Parameters.Add(new NpgsqlParameter { Value = value });
+        }
+
+        return (T)(await command.ExecuteScalarAsync(ct))!;
+    }
+
     private async Task<(string Path, string? Body, List<string> Markers)> JournalSetupAsync(Material m, ApiEndpoint endpoint, string tokenA, CancellationToken ct)
     {
         var eventId = Guid.CreateVersion7();
@@ -523,6 +674,11 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
 
     private static (string Path, string? Body) Target(ApiEndpoint endpoint, Material m)
     {
+        if (TaxEndpoints.Contains(endpoint.Method + " " + endpoint.Pattern))
+        {
+            return (endpoint.Pattern, null); // S1.36b: TaxSetupAsync makes the real target
+        }
+
         var p = $"/api/hrm/persons/{m.Person}";
         return (endpoint.Method + " " + endpoint.Pattern) switch
         {

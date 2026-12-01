@@ -82,5 +82,7 @@
   "packs.type.holiday_calendar": "holiday calendars",
   "packs.type.holiday": "holidays",
   "packs.type.bank": "banks",
-  "packs.type.policy": "policies"
+  "packs.type.policy": "policies",
+  "packs.type.statutory_table": "statutory tables",
+  "packs.tax.preview": "See how this update would change income tax before installing it"
 }
