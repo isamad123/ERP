@@ -1,0 +1,36 @@
+using Erp.Hrm.Application.Reports;
+using Erp.Hrm.Contracts.Reports;
+using Erp.Hrm.Infrastructure.Documents;
+using Erp.Kernel.Contracts.Itg;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+
+namespace Erp.Hrm.Infrastructure.Reports;
+
+/// <summary>Registration of the standard HR reports and the report catalogue (slice S1.51a; both hosts: the worker makes the export files).</summary>
+public static class HrReportServices
+{
+    /// <summary>The registry of standard reports (embedded <c>Access/report-catalogue.json</c>).</summary>
+    public static string CatalogueManifest { get; } = Embedded("Erp.Hrm.Infrastructure.Access.report-catalogue.json");
+
+    public static IServiceCollection AddHrmReports(this IServiceCollection services)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        services.TryAddSingleton(new ReportCatalogue(CatalogueManifest));
+        services.TryAddScoped<VaultAccess>(); // the document expiry report asks the vault which papers the caller may see (the API host registers it with the vault; the worker needs it for exports)
+        services.AddScoped<IHrReportService, HrReportService>();
+        foreach (var code in HrReportCodes.All)
+        {
+            services.AddScoped<IExportRowReader>(sp => new HrReportExportReader(sp, code));
+        }
+
+        return services;
+    }
+
+    private static string Embedded(string name)
+    {
+        using var stream = typeof(HrReportServices).Assembly.GetManifestResourceStream(name) ?? throw new InvalidOperationException(name + " is not embedded.");
+        using var reader = new StreamReader(stream);
+        return reader.ReadToEnd();
+    }
+}

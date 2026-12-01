@@ -1,6 +1,7 @@
 using Erp.Hrm.Application.Attendance;
 using Erp.Hrm.Contracts.Attendance;
 using Erp.Hrm.Infrastructure.Devices;
+using Erp.Hrm.Infrastructure.Reports;
 using Erp.Kernel.Contracts.Jobs;
 using Erp.Kernel.Contracts.Attendance;
 using Microsoft.Extensions.DependencyInjection;
@@ -39,6 +40,8 @@ public static class AttendanceServices
         {
             services.AddScoped<Kernel.Contracts.Itg.IExportRowReader>(sp => new Reports.AttendanceReportExportReader(sp, code));
         }
+
+        services.AddHrmReports(); // S1.51a: the standard HR reports and their export readers (both hosts)
 
         // S1.30a: the end of an approval of a regularization or duty request (an approval can be decided through either host).
         services.AddScoped<Kernel.Contracts.Workflow.IWorkflowOutcomeHandler, RegularizationHandler>();
