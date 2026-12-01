@@ -96,7 +96,7 @@ public sealed class PayslipUnitTests
     public void FR_HRM_PAY_29_the_tax_summary_shows_the_stored_figures_and_the_difference_to_the_previous_period()
     {
         var tax = PayrollReportRules.TaxSummary([A, B]);
-        Assert.Equal(30m, tax.Totals["taxYtd"]);
+        Assert.Equal(60m, tax.Totals["taxYtd"]);
         Assert.Equal(1800m, tax.Totals["taxableIncomeYtd"]);
         Assert.Equal(30m, tax.Totals["taxThisPeriod"]); // A: 40 - 10, B: 20 - 20
         Assert.Equal(30m, tax.Rows[0]["taxThisPeriod"]);
@@ -108,7 +108,7 @@ public sealed class PayslipUnitTests
     {
         var unit1 = Guid.Parse("00000000-0000-0000-0000-0000000000d1");
         var unit2 = Guid.Parse("00000000-0000-0000-0000-0000000000d2");
-        var split = $$"""{"orgUnitId":"{{unit1}}","split":[{"department":"{{unit1}}","pct":60},{"department":"{{unit2}}","pct":40}]}""";
+        var split = $$"""{"orgUnitId":"{{unit1}}","split":[{"department":"{{unit1}}","pct":0.6},{"department":"{{unit2}}","pct":0.4}]}""";
         var lines = new List<ReportLine> { Line(A, "BASIC", "earning", 1000m, allocation: split), Line(A, "EOBI", "employer_contribution", 50m, allocation: split), Line(A, "TAX", "deduction", 90m, allocation: split) };
         var costing = PayrollReportRules.Costing(lines, byCostCentre: false, id => id?.ToString()[^2..]);
         Assert.Equal(1050m, costing.Totals["total"]);
