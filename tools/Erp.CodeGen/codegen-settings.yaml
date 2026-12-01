@@ -59,5 +59,7 @@ api_excluded:
   # S1.25a (CR-081 S1.25a detail, Q3): checklist items are read only through /api/hrm/checklist-tasks and /api/hrm/checklists/{id}, which show an owner their own items and a role's holders its unclaimed ones; template items are read only with their template (/api/hrm/checklist-setup/templates), which applies the template's company.
   - hrm.checklist_items
   - hrm.checklist_template_items
+  # S1.25b (CR-081 S1.25b detail): separations are read only through /api/hrm/separations, /api/hrm/alumni and /api/hrm/my/separation, which show an employee only their own and HR's exit data only to HR.
+  - hrm.separations
   # S1.09a review finding 2 (CR-061): setting values are read only through /api/cfg/settings, which applies company scope.
   - cfg.setting_values

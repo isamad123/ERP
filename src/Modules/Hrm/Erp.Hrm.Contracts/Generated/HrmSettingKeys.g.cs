@@ -155,6 +155,9 @@ public static class HrmSettingKeys
     /// <summary>Whether hiring someone makes their onboarding checklist from the first matching template.</summary>
     public const string HrmOnbAutoCreate = "hrm.onb.auto_create";
 
+    /// <summary>Whether an exit HR records (termination, end of contract, retirement, death, absconding, other) waits for the approval route of separations before it takes effect.</summary>
+    public const string HrmSepRecordedExitNeedsApproval = "hrm.sep.recorded_exit_needs_approval";
+
     /// <summary>How many days before an item is due its owner is reminded; the owner is also reminded on the day, and HR is told when it is overdue.</summary>
     public const string HrmOnbReminderDays = "hrm.onb.reminder_days";
 }

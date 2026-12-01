@@ -290,6 +290,12 @@
     - [extended_to, date, opt]
     - [review_form_response_id, uuid, opt, fk hrm.form_responses]
     - [decision_date, date, opt]
+    - [proposed_outcome, "enum(confirm,extend,not_confirm)", opt, "the manager's proposal while it waits for HR's sign-off (S1.25b)"]
+    - [proposed_extension_to, date, opt, "the new last day of the probation when the proposal is to extend (S1.25b)"]
+    - [proposal_comments, text, opt, "(S1.25b)"]
+    - [proposed_by, uuid, opt, "fk iam.users (S1.25b)"]
+    - [proposed_at, ts, opt, "(S1.25b)"]
+    - [workflow_instance_id, uuid, opt, fk wf.workflow_instances]
   # S1.20c (CR-076 S1.20c detail; slice S1.20 Build item 13, ruling Q10): at most one open probation per employment.
   uniques_added_in: {S1.20c: [[employment_id, "where status in ('in_progress','extended')"]]}
   # S1.20c review finding 2 (CR-076 S1.20c detail): when a transfer takes effect, the open probation of the first employment is
@@ -299,6 +305,9 @@
   scope: {company: company_id, employment: employment_id}
   # S1.20c (CR-076 S1.20c detail; R-113): generated writes closed; the HR probation service writes (opened at hire, extended,
   # confirmed through a confirmation event, not confirmed).
+  # S1.25b (CR-081 S1.25b detail; slice S1.25 Build item 8, ruling Q8, FR-HRM-ONB-12): the manager's proposal (confirm, extend to a new end date, not confirm, with comments) waits for HR's sign-off
+  # through document type hrm.probation_review; the fixed outcome form stands in until the form designer is attached (review_form_response_id, S1.48).
+  added_in: {S1.25b: [proposed_outcome, proposed_extension_to, proposal_comments, proposed_by, proposed_at, workflow_instance_id]}
   api_actions: [read]
   reqs: [EMP-10, ONB-12]
 
@@ -756,7 +765,24 @@
     - [exit_reason_code, code, opt, standard taxonomy (ONB-13)]
     - [is_rehire_eligible, bool, opt]
     - [workflow_instance_id, uuid, opt, fk wf.workflow_instances]
+    - [reason_note, text, opt, "what the employee or HR wrote about the exit (S1.25b)"]
+    - [rehire_note, text, opt, "HR's note about rehire eligibility; HR only (S1.25b)"]
+    - [shortfall_waived_reason, text, opt, "set when HR waives the notice shortfall, with the reason (S1.25b, ruling Q6)"]
+    - [accepted_at, ts, opt, "(S1.25b)"]
+    - [completed_at, ts, opt, "(S1.25b)"]
+    - [event_id, uuid, opt, fk hrm.employment_events]
+    - [user_disabled_at, ts, opt, "when the user linked to the employment was disabled after completion; empty while open approval tasks are still to be handed over, or when the company keeps the user (S1.25b, FR-HRM-EMP-17)"]
+    - [source_probation_id, uuid, opt, "the probation record whose not-confirm started this termination (S1.25b); no foreign key: the record's own key would change a frozen migration"]
   indexes: [[employment_id]]
+  # S1.25b (CR-081 S1.25b detail; slice S1.25 Build items 4 to 10, FR-HRM-ONB-03, -06, -13, -14, FR-XM-29, FR-XM-32): resignations, recorded exits and the exit data are written by the
+  # separation services (generated writes closed; reads stay generated and follow the data scope). One open separation (submitted or accepted) per employment. event_id is the employment event
+  # of kind separation written when the last working day is over (completion, ruling Q7); source_probation_id names the probation record whose "not confirm" started a termination.
+  added_in: {S1.25b: [reason_note, rehire_note, shortfall_waived_reason, accepted_at, completed_at, event_id, user_disabled_at, source_probation_id]}
+  uniques_added_in: {S1.25b: [[employment_id, "where status in ('submitted','accepted')"]]}
+  indexes_added_in: {S1.25b: [[event_id], [source_probation_id]]}
+  api_actions: [read]
+  # Rehire eligibility is HR's alone (FR-HRM-ONB-13: visible to HR only): the employee and the line manager roles hide the restricted class of this table.
+  field_class: {is_rehire_eligible: restricted, rehire_note: restricted}
   # S1.06 access keys: scope locators and field classes (CR-018), generated writes closed (CR-020, CR-021).
   scope: {company: company_id, employment: employment_id}
   reqs: [ONB-03, ONB-06, ONB-13, ONB-14]

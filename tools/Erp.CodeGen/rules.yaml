@@ -3462,3 +3462,51 @@ functions:
       drop trigger if exists tg_payment_lines_final_run on hrm.payment_lines;
       create trigger tg_payment_lines_final_run before insert or update on hrm.payment_lines
           for each row execute function hrm.tg_payment_lines_final_run();
+
+  # S1.25b (CR-081 S1.25b detail; slice S1.25 Build items 4, 6 and 10, FR-HRM-ONB-03, FR-XM-05, FR-XM-06, Q10): a separation is never deleted once it was put on its route or decided (only a row nobody has acted on may be); it moves submitted to accepted, rejected or withdrawn,
+  # accepted to completed or withdrawn, and then stays; a completed separation is never reopened or changed except HR's exit data (exit reason, rehire eligibility and note); the person,
+  # company, kind and submission date never change. Refused with constraint ck_separations_rules.
+  - slice: S1.25b
+    name: hrm.tg_separations_rules
+    purpose: "A separation put on its route or decided is never deleted, moves only forward (submitted to accepted, rejected or withdrawn; accepted to completed or withdrawn) and, once completed, changes only HR's exit data (FR-XM-05, Q10); refused with constraint ck_separations_rules."
+    triggers:
+      - [hrm.separations, tg_separations_rules]
+    sql: |
+      create or replace function hrm.tg_separations_rules() returns trigger
+      language plpgsql as $fn$
+      begin
+          if tg_op = 'DELETE' then
+              if old.status <> 'submitted' or old.workflow_instance_id is not null or old.accepted_at is not null then
+                  raise exception 'separation %: a separation that was put on its route or decided is never deleted (withdraw it)', old.id
+                      using errcode = '23514', constraint = 'ck_separations_rules';
+              end if;
+              return old;
+          end if;
+          if new.employment_id <> old.employment_id or new.company_id <> old.company_id or new.kind <> old.kind or new.submitted_on <> old.submitted_on then
+              raise exception 'separation %: the person, company, kind and submission date never change', old.id
+                  using errcode = '23514', constraint = 'ck_separations_rules';
+          end if;
+          if old.status in ('rejected', 'withdrawn') and new.status <> old.status then
+              raise exception 'separation %: a % separation is final', old.id, old.status
+                  using errcode = '23514', constraint = 'ck_separations_rules';
+          end if;
+          if old.status = 'completed' and (
+                 new.status <> 'completed' or new.notice_period_days <> old.notice_period_days
+              or new.requested_last_day is distinct from old.requested_last_day or new.last_working_day is distinct from old.last_working_day
+              or new.notice_shortfall_days is distinct from old.notice_shortfall_days or new.completed_at is distinct from old.completed_at
+              or new.event_id is distinct from old.event_id or new.workflow_instance_id is distinct from old.workflow_instance_id) then
+              raise exception 'separation %: a completed separation is never reopened or changed (FR-XM-05); correct the record by a rehire or a correction event', old.id
+                  using errcode = '23514', constraint = 'ck_separations_rules';
+          end if;
+          if new.status <> old.status and not (
+                 (old.status = 'submitted' and new.status in ('accepted', 'rejected', 'withdrawn'))
+              or (old.status = 'accepted' and new.status in ('completed', 'withdrawn'))) then
+              raise exception 'separation %: a separation cannot move from % to %', old.id, old.status, new.status
+                  using errcode = '23514', constraint = 'ck_separations_rules';
+          end if;
+          return new;
+      end
+      $fn$;
+      drop trigger if exists tg_separations_rules on hrm.separations;
+      create trigger tg_separations_rules before update or delete on hrm.separations
+          for each row execute function hrm.tg_separations_rules();
