@@ -101,8 +101,6 @@
 }
 
 .erp-console-json {
-  max-block-size: 20rem;
-  overflow: auto;
   margin: 0;
   padding: var(--space-3);
   background: var(--color-surface-sunken);
