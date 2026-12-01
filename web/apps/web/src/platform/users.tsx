@@ -1,13 +1,13 @@
 // Platform users (slice S1.17a Build item 3; FR-ADM-PLT-10, ruling Q3): who may use the console, with one role each. A platform
-// administrator adds a person (the activation link is shown once to hand over privately), changes a role, disables or enables,
-// resets a lost sign-in. Each change asks for a reason, kept in the platform audit. The server decides every rule (nobody acts on
+// administrator adds a person (the activation link is e-mailed to that person and never shown; S1.17a review finding 4), changes a role,
+// disables or enables, resets a lost sign-in. Adding or resetting a platform admin or licensing person waits for a second admin (Requests). Each change asks for a reason, kept in the platform audit. The server decides every rule (nobody acts on
 // themselves, the last administrator is kept) and the screen shows its answer.
 import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus } from 'lucide-react';
-import { ActionMenu, Banner, Button, CopyButton, Dialog, EmptyState, ErrorPanel, PageHeader, ScrollRegion, SelectField, Skeleton, StatusChip, TextAreaField, TextField, useToast } from '@erp/ui';
+import { ActionMenu, Banner, Button, Dialog, EmptyState, ErrorPanel, PageHeader, ScrollRegion, SelectField, Skeleton, StatusChip, TextAreaField, TextField, useToast } from '@erp/ui';
 import { formatDateTime, useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
-import { consoleApi, ConsoleProblem, ROLES, type ActivationLink, type PlatformUser, type UserAnswer } from './api';
+import { consoleApi, ConsoleProblem, ROLES, type PlatformUser, type UserAnswer } from './api';
 import { useConsoleSession } from './ConsoleApp';
 import { useProblem } from './sign-in';
 import '../modules/admin/users.css';
@@ -28,11 +28,11 @@ export default function UsersPage() {
   const list = useQuery({ queryKey: KEY, queryFn: ({ signal }) => consoleApi.users(signal), refetchOnMount: 'always' });
   const [adding, setAdding] = useState(false);
   const [pending, setPending] = useState<Pending>(null);
-  const [link, setLink] = useState<{ name: string; link: ActivationLink } | null>(null);
   const done = (answer: UserAnswer) => {
     void client.invalidateQueries({ queryKey: KEY });
-    toast.success(t('pc.users.saved'));
-    if (answer.activationLink) setLink({ name: answer.user.displayName, link: answer.activationLink });
+    if (answer.requestId) toast.success(t('pc.users.held'));
+    else if (answer.linkSent === false) toast.error(t('pc.users.linkNotSent'));
+    else toast.success(t(answer.linkSent ? 'pc.users.linkSent' : 'pc.users.saved'));
   };
   const roleName = (role: string) => t(`pc.role.${role}` as MessageKey);
   const rows = list.data ?? [];
@@ -89,15 +89,6 @@ export default function UsersPage() {
       )}
       {adding && <AddDialog onClose={() => setAdding(false)} onDone={(a) => { setAdding(false); done(a); }} />}
       {pending && <ChangeDialog pending={pending} onClose={() => setPending(null)} onDone={(a) => { setPending(null); done(a); }} />}
-      {link && (
-        <Dialog title={t('pc.users.linkTitle', { name: link.name })} isOpen onOpenChange={(open) => { if (!open) setLink(null); }}>
-          <div className="erp-stack">
-            <p>{t('pc.users.linkBody', { when: formatDateTime(link.link.expiresAt, lang, 'UTC', numbers) })}</p>
-            <p className="erp-console-link"><bdi className="erp-code" data-testid="activation-link">{link.link.url}</bdi></p>
-            <CopyButton text={link.link.url} label={t('pc.users.linkCopy')} />
-          </div>
-        </Dialog>
-      )}
     </div>
   );
 }

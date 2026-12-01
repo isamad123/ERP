@@ -1,7 +1,7 @@
 namespace Erp.Kernel.Application.ControlPlane.PlatformConsole;
 
 /// <summary>Where a console request came from (slice S1.17a Build item 4): address, correlation id and browser; all optional.</summary>
-public sealed record PlatformRequestInfo(string? IpAddress, Guid? CorrelationId, string? UserAgent)
+public sealed record PlatformRequestInfo(string? IpAddress, Guid? CorrelationId, string? UserAgent, string? ConsoleHost = null)
 {
     /// <summary>A command typed on the migrator host: no address, no correlation id.</summary>
     public static readonly PlatformRequestInfo CommandLine = new(null, null, "migrator");
@@ -44,6 +44,14 @@ public static class PlatformErrors
     public const string LastAdmin = "errors.platform.last_admin";
     public const string Self = "errors.platform.not_on_yourself";
     public const string SessionEnded = "errors.platform.session_ended";
+    public const string TenantUnknown = "errors.platform.tenant_unknown";
+    public const string TenantState = "errors.platform.tenant_state";
+    public const string BackupNotConfigured = "errors.platform.backup_not_configured";
+    public const string BackupBusy = "errors.platform.operation_running";
+    public const string EntitlementInvalid = "errors.platform.entitlement_invalid";
+    public const string EntitlementMismatch = "errors.platform.entitlement_mismatch";
+    public const string ProvisioningInvalid = "errors.platform.provisioning_invalid";
+    public const string ViewInvalid = "errors.platform.view_invalid";
 }
 
 public sealed record PlatformUserRow(Guid Id, string Email, string DisplayName, string Role, string Status, bool Activated, bool Locked, DateTimeOffset? LastSignInAt, DateTimeOffset CreatedAt);
@@ -51,8 +59,13 @@ public sealed record PlatformUserRow(Guid Id, string Email, string DisplayName, 
 /// <summary>An activation link's token and end; the endpoint turns it into a link on the platform host it was asked on.</summary>
 public sealed record PlatformActivation(Guid UserId, string Token, DateTimeOffset ExpiresAt);
 
-/// <summary>The outcome of an administrator's action: done, a refusal with its key, or not found.</summary>
-public sealed record PlatformAdminResult(bool Done, string? Error = null, bool NotFound = false, PlatformActivation? Activation = null, PlatformUserRow? User = null)
+/// <summary>
+/// The outcome of an administrator's action: done, a refusal with its key, or not found. <c>Activation</c> is for the service's own use
+/// (it is e-mailed to the person and cleared before the answer leaves; S1.17b, review finding 4): <c>LinkSent</c> says whether the e-mail
+/// went out. <c>RequestId</c> is set when the action waits for a second admin's approval.
+/// </summary>
+public sealed record PlatformAdminResult(bool Done, string? Error = null, bool NotFound = false, PlatformActivation? Activation = null, PlatformUserRow? User = null,
+    Guid? RequestId = null, bool? LinkSent = null)
 {
     public static PlatformAdminResult Refused(string error) => new(false, error);
 
@@ -96,6 +109,12 @@ public interface IPlatformUsers
 
     Task<PlatformAdminResult> ResetSignInAsync(PlatformCaller caller, Guid userId, string? reason, PlatformRequestInfo request, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Carries out a request a second admin approved (S1.17b): runs as the person who asked (they are the maker; the approver is in the
+    /// request and the audit). Only the held kinds <c>platform_user_create</c>, <c>platform_user_reset</c> and <c>platform_user_role</c>.
+    /// </summary>
+    Task<PlatformAdminResult> ApplyApprovedAsync(Guid requestedBy, string kind, System.Text.Json.JsonElement payload, Guid requestId, PlatformRequestInfo request, CancellationToken cancellationToken);
+
     Task<PlatformAdminResult> NewActivationLinkAsync(PlatformCaller caller, Guid userId, PlatformRequestInfo request, CancellationToken cancellationToken);
 
     Task<PlatformAuditPage> AuditAsync(PlatformCaller caller, PlatformAuditQuery query, PlatformRequestInfo request, CancellationToken cancellationToken);
@@ -108,4 +127,15 @@ public static class PlatformClaims
 {
     /// <summary>Set to <c>1</c> on every platform token; customer tokens never carry it.</summary>
     public const string Platform = "platform";
+}
+
+
+/// <summary>Sends the activation link of a platform user to that person's own e-mail address through the operator relay (S1.17b, review finding 4).</summary>
+public interface IPlatformMailer
+{
+    /// <summary>True when the relay accepted the message; false when no relay is set up or it refused (the person is told "link not sent"; an admin sends again).</summary>
+    Task<bool> SendActivationAsync(string email, string displayName, string url, DateTimeOffset expiresAt, bool reset, CancellationToken cancellationToken);
+
+    /// <summary>The same for a customer's first administrator after provisioning (the link points at the customer's own host; no vendor staff member sees it).</summary>
+    Task<bool> SendCustomerAdminInvitationAsync(string email, string displayName, string customerName, string url, DateTimeOffset expiresAt, CancellationToken cancellationToken);
 }

@@ -15,7 +15,7 @@ public sealed class PlatformUserTests(TenancyFixture fx) : IAsyncLifetime
 
     public async ValueTask InitializeAsync() => h = await PlatformHarness.StartAsync(fx, TestContext.Current.CancellationToken);
 
-    public async ValueTask DisposeAsync() => await h.App.DisposeAsync();
+    public async ValueTask DisposeAsync() => await h.DisposeAsync();
 
     [Fact]
     public async Task FR_ADM_PLT_10_an_admin_adds_a_person_with_one_role_and_the_link_lets_them_in()
@@ -23,25 +23,31 @@ public sealed class PlatformUserTests(TenancyFixture fx) : IAsyncLifetime
         var ct = TestContext.Current.CancellationToken;
         var admin = await h.PersonAsync(PlatformRoles.PlatformAdmin, ct);
         var email = "new-" + Guid.NewGuid().ToString("N")[..8] + "@vendor.test";
-        var created = await h.PostConsoleAsync("/api/platform/users", new { email = email.ToUpperInvariant(), displayName = "New Person", role = PlatformRoles.Licensing }, admin.AccessToken, ct);
+        var created = await h.PostConsoleAsync("/api/platform/users", new { email = email.ToUpperInvariant(), displayName = "New Person", role = PlatformRoles.Provisioning }, admin.AccessToken, ct);
         Assert.True(created.Status == HttpStatusCode.Created, created.Body);
         var user = created.Json.GetProperty("user");
         Assert.Equal(email, user.GetProperty("email").GetString());
-        Assert.Equal(PlatformRoles.Licensing, user.GetProperty("role").GetString());
+        Assert.Equal(PlatformRoles.Provisioning, user.GetProperty("role").GetString());
         Assert.False(user.GetProperty("activated").GetBoolean());
-        var url = created.Json.GetProperty("activationLink").GetProperty("url").GetString()!;
-        Assert.StartsWith($"https://{TenancyFixture.ConsoleHost}/activate?token=", url, StringComparison.Ordinal);
+
+        // S1.17b (S1.17a review finding 4, option (a)): the link goes to the person's own address through the operator relay; the admin is told
+        // only "link sent" and the answer carries no link and no token anywhere.
+        Assert.True(created.Json.GetProperty("linkSent").GetBoolean());
+        Assert.DoesNotContain("token=", created.Body, StringComparison.Ordinal);
+        Assert.False(created.Json.TryGetProperty("activationLink", out _));
+        Assert.Equal(TenancyFixture.ConsoleHost, h.HostMailedTo(email));
+        var token = h.TokenMailedTo(email)!;
+        Assert.Contains(await h.AuditOfAsync(admin.Id, ct), a => a is ("platform.users.link_mail", "success", _, _));
 
         // The same e-mail again is refused; an unknown role is refused.
         Assert.Equal(HttpStatusCode.Conflict, (await h.PostConsoleAsync("/api/platform/users", new { email, displayName = "Again", role = PlatformRoles.Support }, admin.AccessToken, ct)).Status);
         Assert.Equal(HttpStatusCode.BadRequest, (await h.PostConsoleAsync("/api/platform/users", new { email = "x" + email, displayName = "X", role = "super_user" }, admin.AccessToken, ct)).Status);
 
-        var token = Uri.UnescapeDataString(url[(url.IndexOf("token=", StringComparison.Ordinal) + 6)..]);
         var person = await h.ActivateAsync(user.GetProperty("id").GetGuid(), email, token, ct);
         var me = await h.GetConsoleAsync("/api/platform/me", person.AccessToken, ct);
-        Assert.Equal(PlatformRoles.Licensing, me.Text("role"));
-        Assert.Contains(PlatformPermissions.EntitlementsManage, me.Json.GetProperty("permissions").EnumerateArray().Select(p => p.GetString()));
-        Assert.DoesNotContain(PlatformPermissions.TenantsProvision, me.Json.GetProperty("permissions").EnumerateArray().Select(p => p.GetString()));
+        Assert.Equal(PlatformRoles.Provisioning, me.Text("role"));
+        Assert.Contains(PlatformPermissions.TenantsProvision, me.Json.GetProperty("permissions").EnumerateArray().Select(p => p.GetString()));
+        Assert.DoesNotContain(PlatformPermissions.EntitlementsManage, me.Json.GetProperty("permissions").EnumerateArray().Select(p => p.GetString()));
     }
 
     [Fact]
@@ -98,7 +104,7 @@ public sealed class PlatformUserTests(TenancyFixture fx) : IAsyncLifetime
             }
         }
 
-        var users = new Erp.Kernel.Infrastructure.ControlPlane.PlatformConsole.PlatformUsers(fx.Options, h.Clock);
+        var users = new Erp.Kernel.Infrastructure.ControlPlane.PlatformConsole.PlatformUsers(fx.Options, h.Clock, new NoMail());
         var caller = new Erp.Kernel.Application.ControlPlane.PlatformConsole.PlatformCaller(actor.Id, Guid.NewGuid(), actor.Email, "Actor", PlatformRoles.PlatformAdmin);
         var request = new Erp.Kernel.Application.ControlPlane.PlatformConsole.PlatformRequestInfo(null, null, null);
         try
@@ -130,8 +136,9 @@ public sealed class PlatformUserTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Unauthorized, (await h.GetConsoleAsync("/api/platform/me", person.AccessToken, ct)).Status);
         Assert.Equal(HttpStatusCode.Unauthorized, (await h.PostConsoleAsync("/api/platform/auth/sign-in", new { email = person.Email, password = person.Password }, ct: ct)).Status);
 
-        var url = reset.Json.GetProperty("activationLink").GetProperty("url").GetString()!;
-        var again = await h.ActivateAsync(person.Id, person.Email, Uri.UnescapeDataString(url[(url.IndexOf("token=", StringComparison.Ordinal) + 6)..]), ct);
+        Assert.True(reset.Json.GetProperty("linkSent").GetBoolean());
+        Assert.DoesNotContain("token=", reset.Body, StringComparison.Ordinal);
+        var again = await h.ActivateAsync(person.Id, person.Email, h.TokenMailedTo(person.Email)!, ct);
         Assert.Equal(HttpStatusCode.OK, (await h.GetConsoleAsync("/api/platform/me", again.AccessToken, ct)).Status);
 
         // The old authenticator no longer signs in.
@@ -162,4 +169,12 @@ public sealed class PlatformUserTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Single(refusals.Json.GetProperty("rows").EnumerateArray(), r => r.GetProperty("action").GetString() == "platform.users.list");
         Assert.Equal(HttpStatusCode.BadRequest, (await h.GetConsoleAsync("/api/platform/audit?outcome=maybe", admin.AccessToken, ct)).Status);
     }
+}
+
+/// <summary>A relay that sends nothing, for tests that call the user service directly.</summary>
+internal sealed class NoMail : Erp.Kernel.Application.ControlPlane.PlatformConsole.IPlatformMailer
+{
+    public Task<bool> SendActivationAsync(string email, string displayName, string url, DateTimeOffset expiresAt, bool reset, CancellationToken cancellationToken) => Task.FromResult(false);
+
+    public Task<bool> SendCustomerAdminInvitationAsync(string email, string displayName, string customerName, string url, DateTimeOffset expiresAt, CancellationToken cancellationToken) => Task.FromResult(false);
 }

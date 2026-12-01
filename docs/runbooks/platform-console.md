@@ -1,7 +1,7 @@
-# Runbook: vendor platform console (S1.17a)
+# Runbook: vendor platform console (S1.17a, S1.17b)
 
-The console is where vendor staff sign in to manage the platform: platform users and roles, and the platform audit. Customers,
-entitlements and lifecycle actions arrive with part S1.17b. It runs in the API host (architecture reference section 3; ruling Q1)
+The console is where vendor staff sign in to manage the platform: platform users and roles, the platform audit, the customer list, the provisioning wizard,
+entitlement changes, suspend and resume, legal hold, backups and the requests that wait for a second person (S1.17b). It runs in the API host (architecture reference section 3; ruling Q1)
 and answers **only** on the host names in `Platform__HostNames`. It never answers on a customer's host name, and customer pages and
 endpoints never answer on a console host name. The console shows no customer business data.
 
@@ -22,8 +22,9 @@ the console names only.
 
 `M migrate` also grants the API's control-plane login (role `cp_api`) what sign-in and user administration need: select, insert and
 update on `cp.platform_users`, `cp.platform_credentials`, `cp.platform_mfa_devices`, `cp.platform_sessions`, `cp.platform_tokens`
-(delete on credentials and authenticators, for a sign-in reset) and select and insert on `cp.platform_audit`. Every other control-plane
-table stays read-only or closed to it.
+(delete on credentials and authenticators, for a sign-in reset), select, insert and update on `cp.platform_requests` (S1.17b), select, insert, update and delete on
+`cp.platform_saved_views` (S1.17b) and select and insert on `cp.platform_audit`. Every other control-plane table stays read-only or closed to it. The role `cp_console` (S1.17b) is the second login
+for the customer actions: select, insert and update on the customer, domain, database, module version, entitlement and usage tables, insert on the licence events and the audit, never delete.
 
 ## Sign-in rules (fixed, ruling Q4)
 - Password and a current authenticator code, always. No e-mail code, no remembered browser.
@@ -37,7 +38,8 @@ table stays read-only or closed to it.
 2. `M platform admin-link --email <that e-mail> --host <console host name>` prints a one-time activation link (72 hours). Give it to the
    person privately. They open it on the console host, scan the QR code with an authenticator app, choose a password and enter the first code.
 3. The command works only while **no** platform admin can sign in. Later admins and every other person are added in the console
-   (Platform users, "Add platform user"), which shows the link once.
+   (Platform users, "Add platform user"). Since S1.17b the activation link of a person added or reset in the console is **e-mailed to that person** through
+   the operator relay and never shown (see "Mail" below); adding or resetting a `platform_admin` or `licensing` person waits for a second admin (Requests).
 
 Recovery of an admin who lost their authenticator or password: another platform admin uses "Reset sign-in" in the console. When nobody
 else can (a single admin, or all of them locked out), on the migrator host:
@@ -49,11 +51,11 @@ their own account, and the last platform admin who can sign in cannot be demoted
 ## Roles (one per person, ruling Q3)
 | Role | May |
 | --- | --- |
-| `platform_admin` | platform users and roles, the platform audit, approvals (S1.17b), customer Super Admin recovery |
-| `provisioning` | create, suspend and resume customers, first-administrator links, mail connectors, pack publication |
-| `licensing` | entitlements (apply; approvals of others' changes in S1.17b) |
-| `support` | the platform audit, backups and restores |
-| `read_only` | the customer list (S1.17b) and the platform audit |
+| `platform_admin` | platform users and roles, the platform audit, approving requests (people, suspend, resume, entitlement changes), legal hold, customer Super Admin recovery |
+| `provisioning` | create customers (the wizard), **ask** to suspend or resume, first-administrator links, mail connectors, pack publication |
+| `licensing` | draft and ask for entitlement changes, apply the issuer's signed file, approve **another person's** entitlement change |
+| `support` | the platform audit, backups ("back up now", history) and restores (the command line) |
+| `read_only` | the customer list, a customer's page, the requests and the platform audit |
 
 ## The command line under the same rules (R-037, ruling Q5)
 Commands that change customers or entitlements need `--as <platform e-mail> --code <current authenticator code>` of a person whose role
@@ -69,3 +71,39 @@ key can compute any person's code, so keep that access to the few people trusted
 Every sign-in, failure, session end, activation, user change, refusal and command is a row of `cp.platform_audit` (append-only) with the
 person (none for an unknown e-mail: the e-mail typed is in the details), the caller's address, the request's correlation id
 (`X-Correlation-Id` of the answer) and the outcome. Read it in the console (Platform audit; filters by dates, action, outcome, customer).
+
+
+## Customers, wizard, entitlements, lifecycle and requests (S1.17b)
+The console never shows a customer's business data: everything on these pages is read from the control plane.
+
+**Settings of the API host for these pages**
+
+| Setting | Meaning |
+| --- | --- |
+| `ConnectionStrings__ControlPlaneConsole` | A second control-plane login (member of the role `cp_console`, created by `migrate` when it may create roles; give the API host a login `in role cp_console`) for creating customers, applying entitlements, suspend, resume, legal hold and backup records. Without it the console uses the sign-in login, which in production must stay read-mostly (R-099, R-360). |
+| `Migrations__Root` | Folder of the migration scripts (`src/...` layout as the migrator's `ERP_MIGRATIONS_ROOT`); default `migrations` next to the host. Needed to create a customer and to apply an entitlement that adds a module. |
+| `Backup__Folder`, `ERP_BACKUP_KEY`, `Backup__PostgresBin` (or `ERP_PG_BIN`, as the migrator's) | Where "back up now" writes, the key (base64 of 32 random bytes) and the folder of the PostgreSQL 16 tools (the tools must match the server's major version); without folder and key the console says "backups are not set up". |
+| `Mail__Smtp__Host`, `Mail__Smtp__Port`, `Mail__Smtp__Security`, `Mail__Smtp__Username`, `Mail__Smtp__PasswordRef`, `Mail__From` | The operator relay (as the worker's, docs/runbooks/mail-setup.md): the API host now sends the activation link of a platform person and the first administrator's invitation. |
+| `Platform__SmokeTest__BaseAddress` | Optional: where the smoke test calls instead of the customer's own address (for a private balancer; the customer's host name is sent in the Host header). |
+
+**Mail.** The activation link of a platform person (added, reset or "send the link again") goes to that person's e-mail address only. If no relay is set up or it
+refuses, the person is still saved, the console says the e-mail could not be sent, and a platform admin uses "Send the link again" later. The link is in no answer, no log and no
+audit row. The host-only `platform admin-link` is the only place that prints a link.
+
+**Customer list** (`/customers`): name, code, status, region, cluster, edition, modules, users, storage, licence state, version, last activity and health, with filters, sort,
+saved views (your own) and CSV (the export is in the platform audit). Licence state is worked out on the UTC date; health follows `CustomerHealth` (R-359).
+
+**Provisioning wizard** (`/customers/new`, role `provisioning`): details, cluster, edition and entitlement, domain, first administrator, then review and create. The edition
+templates are placeholders written out in full; the issuer signs one offline (`entitlement sign`, docs/runbooks/tenant-operations.md) and the signed file is pasted in the last step. The console's own
+host name is refused as a customer domain. The run shows each step; when a step fails the page says which and the same call ("Retry") resumes it. At the end the first
+administrator's invitation is e-mailed and the smoke test runs (domains reach the customer, database answers, health and sign-in page answer on its address, invitation sent); it can be run again from the API (`POST /api/platform/customers/{code}/smoke-test`).
+
+**Entitlement change** (customer page, Entitlements, role `licensing`): fill only what changes (effective date, modules, limits, add-ons, edition, end date, maintenance date), show the difference, ask. A platform admin or another
+licensing person approves (never the asker). The approved payload is then signed offline by the issuer and the signed file is sent on the Requests page ("Apply the signed file"); it is applied only when it carries exactly the
+approved payload and a registered key signed it. A future effective date makes the new version `scheduled`; the hourly licence loop activates it. History lists who asked, approved and applied each version.
+
+**Requests** (`/requests`): the open requests, mine, or all recent ones. A request ends after seven days. Approving needs the role (people and suspend or resume: platform admin; entitlement change: licensing or platform admin), never your own request,
+never one about your own account, and never one asked by the person who created or reset your account. Refusals say which rule applied and are in the audit.
+
+**Lifecycle:** suspend and resume are asked for by `provisioning` with a reason and approved by a platform admin; legal hold on or off is a platform admin's own action with a reason; "back up now" (role `support`) runs in the background and shows in the backup history.
+Offboarding, deleting and moving a customer are not offered in 1.0.

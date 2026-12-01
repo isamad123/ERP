@@ -49,6 +49,26 @@ public sealed class TenantLifecycle(ControlPlaneOptions options, IClock clock)
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
     }
 
+    /// <summary>Legal hold on or off (FR-ADM-PLT-11; slice S1.17b, ruling Q8). It changes no customer data; the reason is in the platform audit. Returns false when it already was so.</summary>
+    public async Task<bool> SetLegalHoldAsync(PlatformActor actor, string code, bool hold, string reason, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(actor);
+        ArgumentException.ThrowIfNullOrWhiteSpace(reason);
+        await using var connection = new NpgsqlConnection(options.ConnectionString);
+        await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        var id = await Sql.ScalarAsync<Guid?>(connection, transaction, "select id from cp.tenants where code = $1 and legal_hold <> $2 for update", cancellationToken, code, hold).ConfigureAwait(false);
+        if (id is null)
+        {
+            return false;
+        }
+
+        await Sql.ExecuteAsync(connection, transaction, "update cp.tenants set legal_hold = $2, updated_at = $3, updated_by = $4, row_version = row_version + 1 where id = $1", cancellationToken, id, hold, clock.UtcNow, actor.Id).ConfigureAwait(false);
+        await PlatformAudit.WriteAsync(connection, transaction, clock, actor, hold ? "tenant.legal_hold_on" : "tenant.legal_hold_off", id, new { code, reason }, cancellationToken).ConfigureAwait(false);
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        return true;
+    }
+
     /// <summary>Records a completed backup or a verified restore drill (FR-ADM-DAT-08).</summary>
     public async Task RecordBackupAsync(PlatformActor actor, string code, bool restoreTest, object details, CancellationToken cancellationToken)
     {

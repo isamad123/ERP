@@ -48,6 +48,7 @@ public sealed class ControlPlaneAdmin(ControlPlaneOptions options, ISecretStore 
         await Sql.ExecuteAsync(connection, null,
             "do $do$ begin execute format('revoke connect on database %I from public', current_database()); end $do$", cancellationToken).ConfigureAwait(false);
         await EnsureApiRoleAsync(connection, cancellationToken).ConfigureAwait(false);
+        await EnsureConsoleRoleAsync(connection, cancellationToken).ConfigureAwait(false);
 
         var email = adminEmail.Trim().ToLowerInvariant();
         var now = clock.UtcNow;
@@ -104,6 +105,33 @@ public sealed class ControlPlaneAdmin(ControlPlaneOptions options, ISecretStore 
         ("cp.platform_sessions", "select, insert, update"),
         ("cp.platform_tokens", "select, insert, update, delete"), // delete: used or expired tokens older than a day (review finding 9)
         ("cp.platform_audit", "select, insert"),
+        ("cp.platform_requests", "select, insert, update"), // S1.17b: held requests of the console
+        ("cp.platform_saved_views", "select, insert, update, delete"), // S1.17b: a person's own customer-list filters
+    ];
+
+    /// <summary>
+    /// Slice S1.17b (R-099): the second control-plane login of the console. Group role (no login) for the customer actions the console runs in the
+    /// API host: creating a customer, applying an entitlement, suspend, resume, legal hold and backup records. Never delete; the audit takes inserts only.
+    /// The operator gives the API host a login that is a member of it (<c>ConnectionStrings:ControlPlaneConsole</c>, docs/runbooks/platform-console.md).
+    /// </summary>
+    public const string ConsoleRole = "cp_console";
+
+    public static readonly IReadOnlyList<(string Table, string Privileges)> ConsoleGrants =
+    [
+        ("cp.tenants", "select, insert, update"),
+        ("cp.tenant_domains", "select, insert, update"),
+        ("cp.tenant_databases", "select, insert, update"),
+        ("cp.tenant_module_versions", "select, insert, update"),
+        ("cp.entitlements", "select, insert, update"),
+        ("cp.license_events", "select, insert"),
+        ("cp.usage_meters", "select, insert, update"),
+        ("cp.db_clusters", "select"),
+        ("cp.signing_keys", "select"),
+        ("cp.module_catalog", "select"),
+        ("cp.pack_catalog", "select"),
+        ("cp.audit_anchors", "select"),
+        ("cp.platform_users", "select"),
+        ("cp.platform_audit", "select, insert"),
     ];
 
     /// <summary>
@@ -131,6 +159,28 @@ public sealed class ControlPlaneAdmin(ControlPlaneOptions options, ISecretStore 
         foreach (var (table, privileges) in ApiPlatformGrants)
         {
             await Sql.ExecuteAsync(connection, null, $"grant {privileges} on {table} to {ApiRole}", cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    private static async Task EnsureConsoleRoleAsync(NpgsqlConnection connection, CancellationToken cancellationToken)
+    {
+        if (await Sql.ScalarAsync<bool>(connection, null, "select rolsuper or rolcreaterole from pg_roles where rolname = current_user", cancellationToken).ConfigureAwait(false))
+        {
+            await Provisioning.ClusterAdministrator.EnsureNoLoginRolesAsync(connection, [ConsoleRole], cancellationToken).ConfigureAwait(false);
+        }
+
+        if (!await Sql.ScalarAsync<bool>(connection, null, "select exists (select 1 from pg_roles where rolname = $1)", cancellationToken, ConsoleRole).ConfigureAwait(false))
+        {
+            return;
+        }
+
+        // Constant names only (ConsoleRole, ConsoleGrants); nothing from input.
+        await Sql.ExecuteAsync(connection, null,
+            $"do $do$ begin execute format('grant connect on database %I to {ConsoleRole}', current_database()); end $do$", cancellationToken).ConfigureAwait(false);
+        await Sql.ExecuteAsync(connection, null, $"grant usage on schema cp to {ConsoleRole}", cancellationToken).ConfigureAwait(false);
+        foreach (var (table, privileges) in ConsoleGrants)
+        {
+            await Sql.ExecuteAsync(connection, null, $"grant {privileges} on {table} to {ConsoleRole}", cancellationToken).ConfigureAwait(false);
         }
     }
 

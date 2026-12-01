@@ -266,8 +266,7 @@ public static class ApiHost
         services.AddSingleton(platformIssuer);
         services.AddScoped<Erp.Kernel.Application.ControlPlane.PlatformConsole.IPlatformSignIn>(sp => new Erp.Kernel.Infrastructure.ControlPlane.PlatformConsole.PlatformSignIn(
             options, sp.GetRequiredService<IClock>(), sp.GetRequiredService<IPasswordHasher>(), platformIssuer, platformEncryptor));
-        services.AddScoped<Erp.Kernel.Application.ControlPlane.PlatformConsole.IPlatformUsers>(sp => new Erp.Kernel.Infrastructure.ControlPlane.PlatformConsole.PlatformUsers(
-            options, sp.GetRequiredService<IClock>()));
+        AddPlatformOperations(services, config, options, secretStore, platformHosts);
 
         var keys = signing.Validation.Concat((config.GetSection("Auth:SigningPublicKeys").Get<string[]>() ?? []).Select(ToKey)).ToList();
         services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
@@ -431,6 +430,48 @@ public static class ApiHost
         }
 
         app.UseForwardedHeaders(options);
+    }
+
+    /// <summary>
+    /// The vendor console's customer and approval services (slice S1.17b). Sign-in, users, requests and the customer list use the API's own control-plane login
+    /// (<c>cp_api</c>); changing customers (creating one, applying an entitlement, suspend, resume, legal hold, backup) uses the second login
+    /// <c>ConnectionStrings:ControlPlaneConsole</c> (role <c>cp_console</c>; the same login when none is set, R-099). Mail for activation links is the operator relay
+    /// (<c>Mail:Smtp:*</c>, <c>Mail:From</c>); without one the link is not sent and the console says so.
+    /// </summary>
+    private static void AddPlatformOperations(IServiceCollection services, ConfigurationManager config, ControlPlaneOptions options, ISecretStore secretStore, IReadOnlySet<string> consoleHosts)
+    {
+        var customers = config.GetConnectionString("ControlPlaneConsole") is { Length: > 0 } consoleConnection
+            ? new ControlPlaneOptions { ConnectionString = consoleConnection, StatementTimeoutSeconds = options.StatementTimeoutSeconds, HostCacheSeconds = options.HostCacheSeconds, MaxPoolSizePerTenant = options.MaxPoolSizePerTenant }
+            : options;
+        var migrationsRoot = config["Migrations:Root"] ?? config["ERP_MIGRATIONS_ROOT"] ?? Path.Combine(AppContext.BaseDirectory, "migrations");
+        var console = new Erp.Kernel.Infrastructure.ControlPlane.PlatformConsole.PlatformConsoleOptions(customers, migrationsRoot, config["Backup:Folder"] ?? config["ERP_BACKUP_FOLDER"],
+            config["ERP_BACKUP_KEY"], config["Backup:PostgresBin"] ?? config["ERP_PG_BIN"], [.. consoleHosts], config["Platform:SmokeTest:BaseAddress"]);
+        IReadOnlyList<Erp.Kernel.Contracts.Packs.IPackObjectHandler> packHandlers = [.. Erp.Kernel.Infrastructure.Packs.KernelPackHandlers.All, .. Erp.Hrm.Infrastructure.Policies.HrmPackHandlers.Default];
+        services.AddSingleton(console);
+        services.AddSingleton(new Erp.Kernel.Infrastructure.Notifications.Email.MailOptions(
+            config["Mail:Smtp:Host"], config.GetValue("Mail:Smtp:Port", 587), config["Mail:Smtp:Security"] ?? "starttls", config["Mail:Smtp:Username"], config["Mail:Smtp:PasswordRef"], config["Mail:From"],
+            null, 993, "ssl", null, null, "INBOX", config["Alerts:OperatorEmail"]));
+        services.AddSingleton<Erp.Kernel.Infrastructure.Notifications.Email.IEmailTransport, Erp.Kernel.Infrastructure.Notifications.Email.SmtpEmailTransport>();
+        services.AddSingleton<Erp.Kernel.Infrastructure.ControlPlane.PlatformConsole.PlatformOperationRegistry>();
+        services.AddSingleton<Erp.Kernel.Infrastructure.ControlPlane.PlatformConsole.IPlatformHttpProbe>(new Erp.Kernel.Infrastructure.ControlPlane.PlatformConsole.HttpPlatformProbe(config["Platform:SmokeTest:BaseAddress"]));
+        services.AddScoped<Erp.Kernel.Application.ControlPlane.PlatformConsole.IPlatformMailer>(sp => new Erp.Kernel.Infrastructure.ControlPlane.PlatformConsole.PlatformMailer(
+            sp.GetRequiredService<Erp.Kernel.Infrastructure.Notifications.Email.MailOptions>(), secretStore, sp.GetRequiredService<Erp.Kernel.Infrastructure.Notifications.Email.IEmailTransport>()));
+        services.AddScoped<Erp.Kernel.Application.ControlPlane.PlatformConsole.IPlatformUsers>(sp => new Erp.Kernel.Infrastructure.ControlPlane.PlatformConsole.PlatformUsers(
+            options, sp.GetRequiredService<IClock>(), sp.GetRequiredService<Erp.Kernel.Application.ControlPlane.PlatformConsole.IPlatformMailer>()));
+        services.AddScoped<Erp.Kernel.Application.ControlPlane.PlatformConsole.IPlatformCustomers>(sp => new Erp.Kernel.Infrastructure.ControlPlane.PlatformConsole.PlatformCustomers(options, sp.GetRequiredService<IClock>()));
+        services.AddScoped<Erp.Kernel.Application.ControlPlane.PlatformConsole.IPlatformEntitlements>(sp => new Erp.Kernel.Infrastructure.ControlPlane.PlatformConsole.PlatformEntitlements(options, sp.GetRequiredService<IClock>()));
+        services.AddScoped<Erp.Kernel.Application.ControlPlane.PlatformConsole.IPlatformOperations>(sp => new Erp.Kernel.Infrastructure.ControlPlane.PlatformConsole.PlatformOperations(
+            console, options, secretStore, sp.GetRequiredService<IClock>(), sp.GetRequiredService<Erp.Kernel.Infrastructure.ControlPlane.PlatformConsole.PlatformOperationRegistry>(),
+            sp.GetRequiredService<Erp.Kernel.Application.ControlPlane.PlatformConsole.IPlatformMailer>(), sp.GetRequiredService<Erp.Kernel.Infrastructure.ControlPlane.PlatformConsole.IPlatformHttpProbe>(),
+            packHandlers, sp.GetRequiredService<Microsoft.Extensions.Hosting.IHostApplicationLifetime>().ApplicationStopping));
+        services.AddScoped<Erp.Kernel.Application.ControlPlane.PlatformConsole.IPlatformRequests>(sp =>
+        {
+            var clock = sp.GetRequiredService<IClock>();
+            var migrations = Erp.Kernel.Infrastructure.ControlPlane.Migration.MigrationSet.FromRoot(migrationsRoot);
+            return new Erp.Kernel.Infrastructure.ControlPlane.PlatformConsole.PlatformRequests(options, clock, sp.GetRequiredService<Erp.Kernel.Application.ControlPlane.PlatformConsole.IPlatformUsers>(),
+                new Erp.Kernel.Infrastructure.ControlPlane.Platform.TenantLifecycle(customers, clock),
+                new Erp.Kernel.Infrastructure.ControlPlane.Entitlements.EntitlementApplier(customers, secretStore, clock, migrations));
+        });
     }
 
     /// <summary>

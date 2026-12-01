@@ -74,7 +74,7 @@ test('FR-ADM-PLT-10 sign-in needs the password and the authenticator; a wrong pa
   await context.close();
 });
 
-test('FR-ADM-PLT-10 the admin adds a licensing person, sees the one-time link, disables them, and the audit shows both', async ({ browser }) => {
+test('FR-ADM-PLT-10 the admin adds a provisioning person (the link is e-mailed, never shown), a licensing person waits for a second admin, and the audit shows it', async ({ browser }) => {
   const { context, page } = await freshConsole(browser);
   await page.goto('/sign-in');
   await field(page, 'E-mail').fill(admin.email);
@@ -90,21 +90,34 @@ test('FR-ADM-PLT-10 the admin adds a licensing person, sees the one-time link, d
   await page.getByRole('button', { name: 'Add platform user' }).click();
   const add = page.getByRole('dialog', { name: 'Add platform user' });
   await inside(add, 'E-mail').fill(email);
-  await inside(add, 'Name').fill('Bilal Licensing');
+  await inside(add, 'Name').fill('Bilal Provisioning');
   await add.getByRole('button', { name: /Role$/ }).click();
-  await page.getByRole('option', { name: 'Licensing' }).click();
+  await page.getByRole('option', { name: 'Provisioning' }).click();
   await add.getByRole('button', { name: 'Add' }).click();
-  const link = page.getByRole('dialog', { name: 'Activation link for Bilal Licensing' });
-  await expect(link.getByTestId('activation-link')).toContainText('/activate?token=');
-  await accessible(page, 'console-link');
-  await link.getByRole('button', { name: 'Close' }).click();
+  // S1.17b (S1.17a review finding 4): no link is ever shown. The browser tests have no mail relay, so the console says the e-mail could not be sent.
+  await expect(page.getByText(/the e-mail could not be sent/)).toBeVisible();
+  await expect(page.getByTestId('activation-link')).toHaveCount(0);
 
-  const row = page.getByRole('row', { name: /Bilal Licensing/ });
-  await expect(row).toContainText('Licensing');
+  const row = page.getByRole('row', { name: /Bilal Provisioning/ });
+  await expect(row).toContainText('Provisioning');
   await expect(row).toContainText('Not yet');
-  await row.getByRole('button', { name: 'Actions for Bilal Licensing' }).click();
+  await row.getByRole('button', { name: 'Actions for Bilal Provisioning' }).click();
+  await expect(page.getByRole('menuitem', { name: 'Send the link again' })).toBeVisible();
+  await page.keyboard.press('Escape');
+
+  // A licensing person is held for a second platform admin: no row is added, a request waits.
+  await page.getByRole('button', { name: 'Add platform user' }).click();
+  const held = page.getByRole('dialog', { name: 'Add platform user' });
+  await inside(held, 'E-mail').fill(`held-${Math.random().toString(36).slice(2, 10)}@vendor.test`);
+  await inside(held, 'Name').fill('Held Licensing');
+  await held.getByRole('button', { name: /Role$/ }).click();
+  await page.getByRole('option', { name: 'Licensing' }).click();
+  await held.getByRole('button', { name: 'Add' }).click();
+  await expect(page.getByText(/waits for a second platform administrator/)).toBeVisible();
+  await expect(page.getByRole('row', { name: /Held Licensing/ })).toHaveCount(0);
+  await row.getByRole('button', { name: 'Actions for Bilal Provisioning' }).click();
   await page.getByRole('menuitem', { name: 'Disable' }).click();
-  const disable = page.getByRole('dialog', { name: 'Disable Bilal Licensing' });
+  const disable = page.getByRole('dialog', { name: 'Disable Bilal Provisioning' });
   await inside(disable, 'Reason').fill('Left the licensing team');
   await disable.getByRole('button', { name: 'Save' }).click();
   await expect(row).toContainText('Disabled');
