@@ -1,0 +1,149 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Text;
+using System.Text.Json;
+using Erp.Kernel.Domain.Identity;
+using Erp.Kernel.Infrastructure.Identity;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.TestHost;
+using Npgsql;
+
+namespace Erp.IntegrationTests.Tenancy.Isolation;
+
+/// <summary>
+/// The probe of the vendor platform console's endpoints (slice S1.17a, ruling Q1): no platform endpoint is reachable on a
+/// customer's host (404 with no body, exactly like a path that does not exist), with or without a token; on the console host a
+/// customer token and no token are refused (401) for every endpoint that needs a sign-in, and a sign-in step given a customer's
+/// credentials fails; no answer carries the platform person's data on a customer host; and neither customer's database changes.
+/// Positive control: the same endpoint answers a signed-in platform admin on the console host.
+/// </summary>
+public sealed class PlatformProbe(IsolationFixture fx, WebApplication app)
+{
+    public async Task<IReadOnlyList<string>> RunAsync(ApiEndpoint endpoint, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(endpoint);
+        var failures = new List<string>();
+        var (adminId, email, adminToken) = await AdminAsync(ct);
+        var path = endpoint.Pattern.Replace("{id:guid}", adminId.ToString(), StringComparison.Ordinal);
+        var body = Body(endpoint);
+        var method = new HttpMethod(endpoint.Method);
+        var tokenA = fx.Tenancy.Token(fx.CodeA);
+        var beforeA = await fx.FingerprintAsync(fx.CodeA, ct);
+        var beforeB = await fx.FingerprintAsync(fx.CodeB, ct);
+
+        foreach (var (label, host, token) in new (string, string, string?)[]
+        {
+            ("A host + A token", fx.HostA, tokenA),
+            ("A host + platform token", fx.HostA, adminToken),
+            ("B host + no token", fx.HostB, null),
+        })
+        {
+            var reply = await SendAsync(host, token, method, path, body, ct);
+            if (reply.Status != HttpStatusCode.NotFound || reply.Body.Length != 0)
+            {
+                failures.Add($"{endpoint} [{label}]: expected 404 with no body (a path that does not exist), got {(int)reply.Status}. {Short(reply.Body)}");
+            }
+        }
+
+        var console = TenancyFixture.ConsoleHost;
+        if (endpoint.Kind == EndpointKind.PlatformAnonymous)
+        {
+            // A sign-in step given a customer's token and a customer administrator's login: never a platform session.
+            var reply = await SendAsync(console, tokenA, method, path, new { email = "admin@" + fx.CodeA + ".example.test", password = "x", token = tokenA, refreshToken = tokenA, challengeToken = tokenA, code = "000000" }, ct);
+            if ((int)reply.Status is >= 200 and < 300 or >= 500)
+            {
+                failures.Add($"{endpoint} [console host + customer token and login]: expected a refusal, got {(int)reply.Status}. {Short(reply.Body)}");
+            }
+        }
+        else
+        {
+            foreach (var (label, token) in new (string, string?)[] { ("console host + A token", tokenA), ("console host + no token", null) })
+            {
+                var reply = await SendAsync(console, token, method, path, body, ct);
+                if (reply.Status != HttpStatusCode.Unauthorized)
+                {
+                    failures.Add($"{endpoint} [{label}]: expected 401, got {(int)reply.Status}. {Short(reply.Body)}");
+                }
+            }
+
+            // Positive control: the platform admin on the console host is served (an unknown or own id answers the platform's own refusal).
+            var own = await SendAsync(console, adminToken, method, path, body, ct);
+            if (own.Status is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden || (int)own.Status >= 500 || (own.Status == HttpStatusCode.NotFound && own.Body.Length == 0))
+            {
+                failures.Add($"{endpoint}: positive control failed: the platform admin on the console host got {(int)own.Status}. {Short(own.Body)}");
+            }
+        }
+
+        foreach (var (code, before) in new[] { (fx.CodeA, beforeA), (fx.CodeB, beforeB) })
+        {
+            var after = await fx.FingerprintAsync(code, ct);
+            var changed = before.Where(kv => !after.TryGetValue(kv.Key, out var v) || v != kv.Value).Select(kv => kv.Key).ToList();
+            if (changed.Count > 0)
+            {
+                failures.Add($"{endpoint}: customer {code}'s database changed: {string.Join(", ", changed)}");
+            }
+        }
+
+        _ = email;
+        return failures;
+    }
+
+    /// <summary>A body every platform endpoint accepts in shape (unknown fields are ignored).</summary>
+    private static object? Body(ApiEndpoint endpoint) =>
+        endpoint.Method == "GET" ? null : new { reason = "isolation probe", role = "support", status = "active", email = "x@probe.test", displayName = "Probe" };
+
+    /// <summary>A platform admin of this probe, activated through the console the way production does it, and the access token of that session.</summary>
+    private async Task<(Guid Id, string Email, string Token)> AdminAsync(CancellationToken ct)
+    {
+        var email = "probe-" + Guid.NewGuid().ToString("N")[..10] + "@vendor.test";
+        var now = DateTimeOffset.UtcNow;
+        var id = Guid.CreateVersion7(now);
+        var token = OpaqueTokens.New();
+        await using (var cp = new NpgsqlConnection(fx.Tenancy.Options.ConnectionString))
+        {
+            await cp.OpenAsync(ct);
+            await TenancyFixture.ExecAsync(cp, """
+                insert into cp.platform_users (id, email, display_name, role, mfa_enrolled, status, created_at, created_by, updated_at, updated_by)
+                values ($1, $2, 'Probe', 'platform_admin', false, 'active', $3, $1, $3, $1)
+                """, ct, id, email, now);
+            await TenancyFixture.ExecAsync(cp, """
+                insert into cp.platform_tokens (id, platform_user_id, purpose, token_hash, expires_at, used_at, created_at, created_by, updated_at, updated_by)
+                values ($1, $2, 'activation', $3, $4, null, $5, $2, $5, $2)
+                """, ct, Guid.CreateVersion7(now), id, OpaqueTokens.Hash(token), now.AddHours(1), now);
+        }
+
+        var start = await SendAsync(TenancyFixture.ConsoleHost, null, HttpMethod.Post, "/api/platform/auth/activation", new { token }, ct);
+        using var started = JsonDocument.Parse(start.Body);
+        var secret = Base32.Decode(started.RootElement.GetProperty("secret").GetString()!);
+        var done = await SendAsync(TenancyFixture.ConsoleHost, null, HttpMethod.Post, "/api/platform/auth/activation/complete", new
+        {
+            token,
+            newPassword = "Probe-Password-2026!",
+            deviceId = started.RootElement.GetProperty("deviceId").GetGuid(),
+            code = Totp.Code(secret, Totp.StepAt(DateTimeOffset.UtcNow)),
+        }, ct);
+        using var tokens = JsonDocument.Parse(done.Body);
+        return (id, email, tokens.RootElement.GetProperty("accessToken").GetString()!);
+    }
+
+    private async Task<(HttpStatusCode Status, string Body)> SendAsync(string host, string? token, HttpMethod method, string path, object? body, CancellationToken ct)
+    {
+        using var client = app.GetTestClient();
+        client.BaseAddress = new Uri("http://" + host);
+        using var request = new HttpRequestMessage(method, path);
+        if (token is not null)
+        {
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        }
+
+        if (body is not null)
+        {
+            request.Content = new StringContent(JsonSerializer.Serialize(body), Encoding.UTF8, "application/json");
+        }
+
+        using var response = await client.SendAsync(request, ct);
+        return (response.StatusCode, await response.Content.ReadAsStringAsync(ct));
+    }
+
+    private static string Short(string body) => body.Length <= 300 ? body : body[..300] + "…";
+}

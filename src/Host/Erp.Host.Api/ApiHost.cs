@@ -307,6 +307,14 @@ public static class ApiHost
                 ClockSkew = TimeSpan.Zero,
             };
         });
+
+        // The platform token's life is checked on the injected clock that issued it (CLAUDE.md "Time"), not the machine's.
+        services.AddOptions<JwtBearerOptions>(Erp.Kernel.Api.Platform.PlatformEndpoints.Scheme).Configure<IClock>((o, clock) =>
+            o.TokenValidationParameters.LifetimeValidator = (notBefore, expires, _, _) =>
+            {
+                var now = clock.UtcNow.UtcDateTime;
+                return expires is { } end && now < end && (notBefore is not { } start || start <= now);
+            });
         services.AddAuthorization();
         overrides?.Invoke(services);
 

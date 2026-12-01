@@ -126,10 +126,16 @@ public enum EndpointKind
 
     /// <summary>"Take the pack value" of a pack item (S1.23b): A's item on B's host is 404 and nothing changes in A.</summary>
     PackRecordAction,
+
+    /// <summary>A sign-in step of the vendor platform console (S1.17a): unreachable on customer hosts; a customer's token or login never signs in.</summary>
+    PlatformAnonymous,
+
+    /// <summary>A signed-in platform console endpoint (S1.17a): unreachable on customer hosts, refuses customer tokens on the console host.</summary>
+    PlatformSigned,
 }
 
 /// <summary>One API endpoint as the API host maps it: method, route and the table it serves.</summary>
-public sealed record ApiEndpoint(string Method, string Pattern, string? Resource, bool Anonymous, string? IdentityKind = null, string? AccessKind = null, string? AuditKind = null, string? NumberingKind = null, string? SettingsKind = null, string? LicenceKind = null, string? WorkflowKind = null, string? JobKind = null, string? NotificationKind = null, string? HrmKind = null, string? SetupKind = null, string? PackKind = null)
+public sealed record ApiEndpoint(string Method, string Pattern, string? Resource, bool Anonymous, string? IdentityKind = null, string? AccessKind = null, string? AuditKind = null, string? NumberingKind = null, string? SettingsKind = null, string? LicenceKind = null, string? WorkflowKind = null, string? JobKind = null, string? NotificationKind = null, string? HrmKind = null, string? SetupKind = null, string? PackKind = null, string? PlatformKind = null)
 {
     private const string IdSegment = "/{id:guid}";
 
@@ -143,6 +149,13 @@ public sealed record ApiEndpoint(string Method, string Pattern, string? Resource
     {
         get
         {
+            switch (PlatformKind)
+            {
+                case "anonymous": return EndpointKind.PlatformAnonymous;
+                case "self" or "action": return EndpointKind.PlatformSigned;
+                case not null: return EndpointKind.Unclassified;
+            }
+
             switch (HrmKind)
             {
                 case "create": return EndpointKind.HrmCreate;
@@ -295,6 +308,20 @@ public static class EndpointInventory
         "GET /api/kernel/branding/logo",
     };
 
+    /// <summary>
+    /// Sign-in steps of the vendor platform console (slice S1.17a, ruling Q1). They answer without a login on the console host
+    /// names only, never on a customer's host; the suite probes each from both. Reviewed list: a new anonymous platform endpoint
+    /// fails the suite until it is added here (security decision, noted in the slice report).
+    /// </summary>
+    public static readonly IReadOnlySet<string> PlatformAnonymous = new HashSet<string>(StringComparer.Ordinal)
+    {
+        "POST /api/platform/auth/sign-in",
+        "POST /api/platform/auth/mfa",
+        "POST /api/platform/auth/refresh",
+        "POST /api/platform/auth/activation",
+        "POST /api/platform/auth/activation/complete",
+    };
+
     private static readonly Lazy<IReadOnlyList<ApiEndpoint>> Discovered = new(DiscoverFromHost);
 
     /// <summary>The endpoints of <see cref="ApiHost"/> as built for production (not started, no database needed).</summary>
@@ -333,13 +360,14 @@ public static class EndpointInventory
             var hrm = endpoint.Metadata.GetMetadata<Erp.Hrm.Contracts.HrmEndpointMetadata>();
             var setup = endpoint.Metadata.GetMetadata<SetupEndpointMetadata>();
             var pack = endpoint.Metadata.GetMetadata<PackEndpointMetadata>();
+            var platform = endpoint.Metadata.GetMetadata<PlatformEndpointMetadata>();
             var resource = endpoint.Metadata.GetMetadata<GeneratedEndpointMetadata>()?.Resource ?? access?.Resource ?? audit?.Resource ?? numbering?.Resource ?? settings?.Resource ?? workflow?.Resource ?? job?.Resource ?? notification?.Resource ?? hrm?.Resource ?? setup?.Resource ?? pack?.Resource
-                ?? (licence is null ? null : "cp.entitlements");
+                ?? (licence is null ? null : "cp.entitlements") ?? (platform is null ? null : "cp.platform_users");
             var identity = endpoint.Metadata.GetMetadata<IdentityEndpointMetadata>()?.Kind;
             var anonymous = endpoint.Metadata.GetMetadata<IAllowAnonymous>() is not null || endpoint.Metadata.GetMetadata<IAuthorizeData>() is null;
             foreach (var method in methods is { Count: > 0 } ? methods : ["*"])
             {
-                list.Add(new ApiEndpoint(method, "/" + endpoint.RoutePattern.RawText!.TrimStart('/'), resource, anonymous, identity, access?.Kind, audit?.Kind, numbering?.Kind, settings?.Kind, licence?.Kind, workflow?.Kind, job?.Kind, notification?.Kind, hrm?.Kind, setup?.Kind, pack?.Kind));
+                list.Add(new ApiEndpoint(method, "/" + endpoint.RoutePattern.RawText!.TrimStart('/'), resource, anonymous, identity, access?.Kind, audit?.Kind, numbering?.Kind, settings?.Kind, licence?.Kind, workflow?.Kind, job?.Kind, notification?.Kind, hrm?.Kind, setup?.Kind, pack?.Kind, platform?.Kind));
             }
         }
 

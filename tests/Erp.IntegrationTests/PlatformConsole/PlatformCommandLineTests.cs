@@ -1,0 +1,157 @@
+using Erp.Host.Migrator;
+using Erp.IntegrationTests.Tenancy;
+using Erp.Kernel.Domain.ControlPlane;
+using Erp.Kernel.Domain.Identity;
+using Erp.Kernel.Infrastructure.ControlPlane.PlatformConsole;
+
+namespace Erp.IntegrationTests.PlatformConsole;
+
+/// <summary>
+/// Slice S1.17a, Build item 5 (R-037, ruling Q5): operator commands that change customers or entitlements need <c>--as</c>
+/// and a current authenticator code of a platform user whose role allows the command; every attempt is in the platform audit.
+/// </summary>
+[Collection(TenancyGroup.Name)]
+public sealed class PlatformCommandLineTests(TenancyFixture fx) : IAsyncLifetime
+{
+    private PlatformHarness h = null!;
+
+    public async ValueTask InitializeAsync() => h = await PlatformHarness.StartAsync(fx, TestContext.Current.CancellationToken);
+
+    public async ValueTask DisposeAsync() => await h.App.DisposeAsync();
+
+    [Fact]
+    public async Task FR_ADM_PLT_10_R037_entitlement_apply_without_as_and_a_valid_code_is_refused_and_with_them_it_is_audited()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var licensing = await h.PersonAsync(PlatformRoles.Licensing, ct);
+        var support = await h.PersonAsync(PlatformRoles.Support, ct);
+        await ForgetCodesAsync(ct, licensing.Id, support.Id); // the command line runs on the real clock; the harness clock ran ahead
+        var file = fx.TempFile("cli-" + Guid.NewGuid().ToString("N")[..6] + ".json");
+        await File.WriteAllTextAsync(file, "{}", ct);
+        var code = "zz" + fx.Suffix; // no such customer: the apply itself fails after the identity check, nothing changes
+        var before = await CountAsync("select count(*) from cp.platform_audit where action = 'platform.cli'", ct);
+
+        var (noAs, noAsErrors) = await RunAsync(ct, "entitlement", "apply", "--tenant", code, "--file", file);
+        Assert.Equal(2, noAs);
+        Assert.Contains("--as", noAsErrors, StringComparison.Ordinal);
+
+        var (wrongCode, _) = await RunAsync(ct, "entitlement", "apply", "--tenant", code, "--file", file, "--as", licensing.Email, "--code", "000000");
+        Assert.Equal(2, wrongCode);
+
+        var (wrongRole, roleErrors) = await RunAsync(ct, "entitlement", "apply", "--tenant", code, "--file", file, "--as", support.Email, "--code", Now(support.Secret));
+        Assert.Equal(2, wrongRole);
+        Assert.Contains("support", roleErrors, StringComparison.Ordinal);
+
+        var (allowed, allowedErrors) = await RunAsync(ct, "entitlement", "apply", "--tenant", code, "--file", file, "--as", licensing.Email, "--code", Now(licensing.Secret));
+        Assert.Equal(2, allowed); // the identity passed; the made-up customer and empty file are refused by the applier
+        Assert.DoesNotContain("--as", allowedErrors, StringComparison.Ordinal);
+
+        Assert.Equal(before + 4, await CountAsync("select count(*) from cp.platform_audit where action = 'platform.cli'", ct));
+        var mine = await h.AuditOfAsync(licensing.Id, ct);
+        Assert.Contains(mine, a => a is ("platform.cli", "failed", _, _));
+        Assert.Contains(mine, a => a is ("platform.cli", "success", _, _));
+        Assert.Contains(await h.AuditOfAsync(support.Id, ct), a => a is ("platform.cli", "refused", _, _));
+    }
+
+    [Fact]
+    public async Task FR_ADM_PLT_10_R037_suspend_needs_the_provisioning_role_and_a_code_works_once()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var provisioning = await h.PersonAsync(PlatformRoles.Provisioning, ct);
+        var licensing = await h.PersonAsync(PlatformRoles.Licensing, ct);
+        var authority = new PlatformCommandAuthority(fx.Options, fx.Secrets, h.Clock);
+
+        var code = h.Code(provisioning.Secret);
+        var actor = await authority.AuthorizeAsync(provisioning.Email, code, PlatformPermissions.TenantsLifecycle, "tenant suspend", ct);
+        Assert.Equal(provisioning.Id, actor.Id);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => authority.AuthorizeAsync(provisioning.Email, code, PlatformPermissions.TenantsLifecycle, "tenant suspend", ct));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => authority.AuthorizeAsync(licensing.Email, h.Code(licensing.Secret), PlatformPermissions.TenantsLifecycle, "tenant suspend", ct));
+
+        // Five wrong codes lock the person for the console and the command line alike.
+        for (var i = 0; i < 5; i++)
+        {
+            await Assert.ThrowsAsync<InvalidOperationException>(() => authority.AuthorizeAsync(provisioning.Email, "123456", PlatformPermissions.TenantsLifecycle, "tenant suspend", ct));
+        }
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => authority.AuthorizeAsync(provisioning.Email, h.Code(provisioning.Secret), PlatformPermissions.TenantsLifecycle, "tenant suspend", ct));
+        Assert.Equal(System.Net.HttpStatusCode.Unauthorized, (await h.PostConsoleAsync("/api/platform/auth/sign-in", new { email = provisioning.Email, password = provisioning.Password }, ct: ct)).Status);
+    }
+
+    [Fact]
+    public async Task FR_ADM_PLT_10_the_admin_link_is_issued_only_while_no_platform_admin_can_sign_in()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var admin = await h.PersonAsync(PlatformRoles.PlatformAdmin, ct);
+        var authority = new PlatformCommandAuthority(fx.Options, fx.Secrets, h.Clock);
+        var (id, email, _) = await h.InviteAsync(PlatformRoles.PlatformAdmin, ct);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => authority.IssueAdminLinkAsync(email, ct)); // an admin can sign in
+
+        await using var cp = await h.OpenControlPlaneAsync(ct);
+        var hidden = new List<Guid>();
+        await using (var command = new Npgsql.NpgsqlCommand("select id from cp.platform_users where role = 'platform_admin' and status = 'active' and mfa_enrolled", cp))
+        await using (var reader = await command.ExecuteReaderAsync(ct))
+        {
+            while (await reader.ReadAsync(ct))
+            {
+                hidden.Add(reader.GetGuid(0));
+            }
+        }
+
+        Assert.Contains(admin.Id, hidden);
+        try
+        {
+            await TenancyFixture.ExecAsync(cp, "update cp.platform_users set mfa_enrolled = false where id = any($1)", ct, hidden.ToArray());
+            var link = await authority.IssueAdminLinkAsync(email, ct);
+            Assert.Equal(id, link.UserId);
+            await Assert.ThrowsAsync<InvalidOperationException>(() => authority.IssueAdminLinkAsync("nobody@vendor.test", ct));
+            var person = await h.ActivateAsync(id, email, link.Token, ct);
+            Assert.Equal(System.Net.HttpStatusCode.OK, (await h.GetConsoleAsync("/api/platform/users", person.AccessToken, ct)).Status);
+        }
+        finally
+        {
+            await TenancyFixture.ExecAsync(cp, "update cp.platform_users set mfa_enrolled = true where id = any($1)", ct, hidden.ToArray());
+        }
+
+        Assert.Contains(await h.AuditOfAsync(id, ct), a => a.Action == "platform.admin_link");
+    }
+
+    private static readonly string[] Variables = ["ERP_CONTROL_PLANE", "ERP_SECRETS_FILE", "ERP_SECRETS_KEY", "ERP_MIGRATIONS_ROOT"];
+
+    private static string Now(byte[] secret) => Totp.Code(secret, Totp.StepAt(DateTimeOffset.UtcNow));
+
+    private async Task ForgetCodesAsync(CancellationToken ct, params Guid[] users)
+    {
+        await using var cp = await h.OpenControlPlaneAsync(ct);
+        await TenancyFixture.ExecAsync(cp, "update cp.platform_mfa_devices set last_used_at = null where platform_user_id = any($1)", ct, users);
+    }
+
+    private async Task<long> CountAsync(string sql, CancellationToken ct)
+    {
+        await using var cp = await h.OpenControlPlaneAsync(ct);
+        return await TenancyFixture.CountAsync(cp, sql, ct);
+    }
+
+    /// <summary>Runs the migrator's command line in-process against this fixture's control plane and secret store.</summary>
+    private async Task<(int Exit, string Errors)> RunAsync(CancellationToken ct, params string[] args)
+    {
+        var saved = Variables.ToDictionary(k => k, Environment.GetEnvironmentVariable);
+        Environment.SetEnvironmentVariable("ERP_CONTROL_PLANE", fx.Options.ConnectionString);
+        Environment.SetEnvironmentVariable("ERP_SECRETS_FILE", fx.SecretsFile);
+        Environment.SetEnvironmentVariable("ERP_SECRETS_KEY", fx.SecretsKeyBase64);
+        Environment.SetEnvironmentVariable("ERP_MIGRATIONS_ROOT", Infrastructure.MigratedDatabases.Root);
+        try
+        {
+            using var output = new StringWriter();
+            using var errors = new StringWriter();
+            var exit = await OperatorCommands.RunAsync(args, output, errors, ct);
+            return (exit, errors.ToString());
+        }
+        finally
+        {
+            foreach (var (k, v) in saved)
+            {
+                Environment.SetEnvironmentVariable(k, v);
+            }
+        }
+    }
+}

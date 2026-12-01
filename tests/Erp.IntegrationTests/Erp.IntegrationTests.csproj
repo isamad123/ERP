@@ -16,6 +16,7 @@
     <ProjectReference Include="../../tools/Erp.CodeGen/Erp.CodeGen.csproj" />
     <ProjectReference Include="../../src/Host/Erp.Host.Api/Erp.Host.Api.csproj" />
     <ProjectReference Include="../../src/Host/Erp.Host.Worker/Erp.Host.Worker.csproj" />
+    <ProjectReference Include="../../src/Host/Erp.Host.Migrator/Erp.Host.Migrator.csproj" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="xunit.v3" />

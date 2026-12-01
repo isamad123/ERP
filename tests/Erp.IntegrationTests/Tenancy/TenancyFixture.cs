@@ -83,6 +83,14 @@ public sealed class TenancyFixture : IAsyncLifetime
 
     public static string HostOf(string code) => code + ".erp.test";
 
+    /// <summary>The vendor platform console's host name in every API host the fixture starts (slice S1.17a, <c>Platform:HostNames</c>).</summary>
+    public const string ConsoleHost = "console.erp.test";
+
+    /// <summary>The secret-store file and its key, for the migrator's commands run in-process (slice S1.17a).</summary>
+    public string SecretsFile => Path.Combine(_folder!, "secrets.bin");
+
+    public string SecretsKeyBase64 => Convert.ToBase64String(_secretsKey);
+
     public async ValueTask InitializeAsync()
     {
         var ct = TestContext.Current.CancellationToken;
@@ -93,6 +101,8 @@ public sealed class TenancyFixture : IAsyncLifetime
         _secretsKey = RandomNumberGenerator.GetBytes(32);
         Secrets = new EncryptedFileSecretStore(Path.Combine(_folder, "secrets.bin"), _secretsKey);
         await TokenSigningKeys.EnsureAsync(Secrets, "it-" + Suffix, ct); // as the migrator's `migrate` command does (S1.05)
+        await TokenSigningKeys.EnsureAsync(Secrets, "ck-" + Suffix, TokenSigningKeys.ConsolePrefix, ct); // the platform console's key (S1.17a)
+        await Erp.Kernel.Infrastructure.ControlPlane.PlatformConsole.PlatformFieldKey.EnsureAsync(Secrets, ct);
 
         var admin = new ControlPlaneAdmin(Options, Secrets, Clock);
         Admin = await admin.BootstrapAsync(Migrations, "platform.admin@example.test", "Platform Admin", ct);
@@ -144,6 +154,7 @@ public sealed class TenancyFixture : IAsyncLifetime
         builder.Configuration["Auth:Issuer"] = Issuer;
         builder.Configuration["Auth:Audience"] = Audience;
         builder.Configuration["Auth:SigningPublicKeys:0"] = _tokenKey.ExportSubjectPublicKeyInfoPem();
+        builder.Configuration["Platform:HostNames"] = ConsoleHost; // the vendor console (slice S1.17a)
         foreach (var (key, value) in settings ?? new Dictionary<string, string?>())
         {
             builder.Configuration[key] = value; // further host settings, such as Web:Root (slice S1.12a)
