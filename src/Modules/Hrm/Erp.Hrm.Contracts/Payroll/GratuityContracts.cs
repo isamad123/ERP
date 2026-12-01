@@ -114,4 +114,7 @@ public interface ISettlementCalculator
 public static class GratuityPermissions
 {
     public const string Read = "hrm.pay.gratuity.read";
+
+    /// <summary>The hand-written permission codes of this part (declared in <c>permissions.json</c>).</summary>
+    public static IReadOnlyList<string> HandWritten { get; } = [Read];
 }
