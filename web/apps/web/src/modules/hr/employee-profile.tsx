@@ -18,6 +18,7 @@ import { employeesApi } from '../../api/employees';
 import { companyName, useShell } from '../../shell/context';
 import BankPanel from './employee-bank';
 import { personalSection, personSections, registrationSection, SectionPanel } from './employee-sections';
+import GratuityTab from '../payroll/gratuity-tab';
 import { nameOf } from './employee-pickers';
 import './employee-changes-messages';
 import { EMPLOYEES_PATH, EmploymentStatus, useRefusal } from './employees-common';
@@ -72,6 +73,7 @@ function Profile({ employmentId, personId, companyId }: { employmentId: string; 
     { id: 'bank', permission: 'hrm.employee_bank_accounts.read', title: t('emp.tab.bank'), content: <BankPanel employmentId={employmentId} canWrite={here('hrm.employee_bank_accounts.create')} /> },
     { id: 'previousIncome', permission: 'hrm.previous_employer_income.read', title: t('emp.tab.previousIncome'), content: <Suspense fallback={<Skeleton lines={4} />}><PreviousIncomePanel employmentId={employmentId} companyId={companyId} /></Suspense> },
     { id: 'statutory', permission: 'hrm.employment_statutory_registrations.read', title: t('emp.tab.statutory'), content: <SectionPanel def={statutory} ownerKey={employmentId} canWrite={write('hrm.employment_statutory_registrations')} /> },
+    { id: 'gratuity', permission: 'hrm.pay.gratuity.read', title: t('emp.tab.gratuity'), content: <GratuityTab employmentId={employmentId} companyId={companyId} /> }, // S1.37b
     { id: 'custom', permission: 'hrm.persons.read', title: t('emp.tab.custom'), content: <CustomTab personId={personId} companyId={companyId} canWrite={here('hrm.persons.update')} /> },
     { id: 'history', permission: 'aud.changes.view', title: t('emp.tab.history'), content: <HistoryPanel metadata={personMeta as TableMetadata} id={personId} /> },
     ...profileTabs().map((x) => ({ id: x.id, permission: x.permission, title: x.title(), content: x.render({ employmentId, personId, companyId }) })),

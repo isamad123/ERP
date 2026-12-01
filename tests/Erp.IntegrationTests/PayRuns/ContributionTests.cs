@@ -301,6 +301,75 @@ public sealed class ContributionTests(TenancyFixture fx) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task FR_HRM_PAY_21_GHR_08_the_preview_recalculates_stored_snapshots_with_new_scheme_and_table_versions_and_writes_nothing()
+    {
+        var r = await RigAsync();
+        var tables = await SchemesAsync(r);
+        var hired = r.P1.Start.AddDays(-60);
+        var a = await r.Pay.HireAsync(hired, r.InTa);
+        var b = await r.Pay.HireAsync(hired, r.InTa); // registered for nothing: nothing changes
+        foreach (var e in new[] { a, b })
+        {
+            await r.Pay.PayAsync(e, r.Structure, hired, (r.Basic, 40_000m));
+        }
+
+        await RegisterAsync(r, a, "test_eobi", hired, number: "TEST-" + r.Tag);
+        await RegisterAsync(r, a, "test_pf", hired);
+        var run1 = await CalculateAsync(r, r.P1);
+        var before = await r.Pay.HashesAsync(run1);
+
+        // TEST ONLY new versions: the provident fund rate becomes 12% from period 2 (a new version of its table); a draft of test_eobi takes the employee's share at the employer's 5%.
+        await _h.ExecAsync("update hrm.statutory_tables set valid_to = $2, row_version = row_version + 1 where id = $1", Ct, tables["pf"], r.P2.Start);
+        var pf2 = await TableAsync(r.Pay.Company, $"test.pf_rate_{r.Tag}", "rate", r.P2.Start, (null, 0.12m, null));
+        var eobi = await _h.ScalarAsync<Guid>("select id from hrm.policies where company_id = $1 and code = 'test_eobi'", Ct, r.Pay.Company);
+        var draft = await _h.PostAsync(r.Pay.Hr, $"/api/hrm/policies/{eobi}/versions", new
+        {
+            parameters = new
+            {
+                purpose = "statutory", provincial = false,
+                @base = new { method = "table", table = $"test.eobi_base_{r.Tag}", proRata = "none" },
+                ceiling = new { method = "table", table = $"test.eobi_ceiling_{r.Tag}", proRata = "none" },
+                employee = new { method = "rate", rateTable = $"test.eobi_er_{r.Tag}", component = r.EobiEe.Code },
+                employer = new { method = "rate", rateTable = $"test.eobi_er_{r.Tag}", component = r.EobiEr.Code },
+                rounding = new { unit = 1, mode = "half_up" },
+                registrationNumberRequired = true,
+            },
+        }, Ct);
+        Assert.True(draft.Status == HttpStatusCode.Created, draft.Body);
+        var version = draft.Json.GetProperty("id").GetGuid();
+
+        var viewer = await _h.UserAsync(Ct);
+        await _h.AssignAsync(viewer, await _h.RoleAsync(Ct, ["hrm.pay.results.read", "hrm.pay_runs.read", "hrm.pay_results.read", "hrm.policies.read"], [("*", "all")], [("*", "class:salary", "read_only")]), null, r.Pay.Today.AddDays(-1), null, Ct);
+        var answer = await _h.PostAsync(viewer, "/api/hrm/pay/contributions/preview", new { runId = run1, versionIds = new[] { version, pf2 } }, Ct);
+        Assert.True(answer.Status == HttpStatusCode.OK, answer.Body);
+
+        // By hand (TEST ONLY): test_eobi employee 25,000 x 1% = 250 becomes 25,000 x 5% = 1,250; test_pf 40,000 x 10% = 4,000 becomes 40,000 x 12% = 4,800 for both shares.
+        decimal? Line(Guid employment, string code, string which) => answer.Json.GetProperty("employees").EnumerateArray().Single(x => x.GetProperty("employmentId").GetGuid() == employment)
+            .GetProperty("lines").EnumerateArray().Single(l => l.GetProperty("component").GetString() == code).GetProperty(which) is { ValueKind: JsonValueKind.Number } v ? v.GetDecimal() : null;
+        Assert.Equal((250m, 1_250m), (Line(a, r.EobiEe.Code, "old")!.Value, Line(a, r.EobiEe.Code, "new")!.Value));
+        Assert.Equal((1_250m, 1_250m), (Line(a, r.EobiEr.Code, "old")!.Value, Line(a, r.EobiEr.Code, "new")!.Value));
+        Assert.Equal((4_000m, 4_800m), (Line(a, r.PfEe.Code, "old")!.Value, Line(a, r.PfEe.Code, "new")!.Value));
+        Assert.Equal((4_000m, 4_800m), (Line(a, r.PfEr.Code, "old")!.Value, Line(a, r.PfEr.Code, "new")!.Value));
+        Assert.Equal((0m, 0m), (Line(b, r.PfEe.Code, "old")!.Value, Line(b, r.PfEe.Code, "new")!.Value)); // not registered: still nothing
+        var total = answer.Json.GetProperty("totals").EnumerateArray().Single(t => t.GetProperty("component").GetString() == r.PfEe.Code);
+        Assert.Equal(800m, total.GetProperty("difference").GetDecimal());
+
+        // Nothing is written: the run's snapshots, results and traces are as they were; the answer is in the access log.
+        var after = await r.Pay.HashesAsync(run1);
+        Assert.Equal(before.OrderBy(x => x.Key).Select(x => x.Value), after.OrderBy(x => x.Key).Select(x => x.Value));
+        Assert.Equal(250m, (await LineAsync(run1, a, r.EobiEe.Id)).Amount);
+        Assert.Equal(1L, await _h.ScalarAsync<long>("select count(*) from aud.access_log where entity_type = 'hrm.pay_results' and actor_user_id = $1 and 'contributions' = any(fields)", Ct, viewer));
+
+        // Refusals: an unknown version, a run not calculated, a caller without the right to read policies.
+        var unknown = await _h.PostAsync(viewer, "/api/hrm/pay/contributions/preview", new { runId = run1, versionIds = new[] { Guid.CreateVersion7() } }, Ct);
+        Assert.Equal("errors.hrm.pay.contribution.preview_version_unknown", unknown.Json.GetProperty("errors").GetProperty("versionIds")[0].GetString());
+        var fresh = await r.Pay.RunAsync(r.P2.Id);
+        var notCalculated = await _h.PostAsync(viewer, "/api/hrm/pay/contributions/preview", new { runId = fresh, versionIds = new[] { pf2 } }, Ct);
+        Assert.Equal(HttpStatusCode.Conflict, notCalculated.Status);
+        Assert.Equal(HttpStatusCode.Forbidden, (await _h.PostAsync(r.Pay.Manager, "/api/hrm/pay/contributions/preview", new { runId = run1, versionIds = new[] { pf2 } }, Ct)).Status);
+    }
+
+    [Fact]
     public async Task FR_HRM_PAY_21_FR_XM_05_a_rate_change_is_a_new_table_version_from_its_date_and_the_used_version_refuses_change()
     {
         var r = await RigAsync();

@@ -23,6 +23,10 @@ import '../admin/users.css';
 import '../admin/configure.css';
 import './policies.css';
 
+// Types whose policies are never chosen by assignments (S1.37a review finding 7, R-415): every contribution scheme of the company is read by its code, and who contributes is
+// each employee's registration; an assignment set of the type would be accepted and never read, so the screen does not offer one.
+const NOT_ASSIGNED = new Set(['contribution_scheme']);
+
 export default function AssignmentsPage() {
   const { t } = useText();
   useDocumentTitle(t('pol.assign.title'));
@@ -31,13 +35,14 @@ export default function AssignmentsPage() {
   const companyId = useCompany();
   const { params, patch } = useParamsState();
   const types = useTypes();
-  const typeCode = params.get('type') ?? types.data?.items[0]?.code ?? '';
+  const assignable = (types.data?.items ?? []).filter((x) => !NOT_ASSIGNED.has(x.code));
+  const typeCode = params.get('type') ?? assignable[0]?.code ?? '';
   const asOf = params.get('asOf');
-  const type = types.data?.items.find((x) => x.code === typeCode);
+  const type = assignable.find((x) => x.code === typeCode);
   const set = useQuery({ queryKey: ['hrm', 'policy-set', companyId, typeCode, asOf ?? ''], queryFn: () => policiesApi.set(companyId, typeCode, asOf), enabled: !!companyId && !!typeCode, refetchOnMount: 'always' });
   const [editing, setEditing] = useState(false);
   const canManage = writable && can('hrm.policies.manage', companyId);
-  const typeOptions: Option[] = (types.data?.items ?? []).map((x) => ({ id: x.code, label: nameOf(x.name, locale) || x.code }));
+  const typeOptions: Option[] = assignable.map((x) => ({ id: x.code, label: nameOf(x.name, locale) || x.code }));
   const error = types.error ?? set.error;
   return (
     <div className="erp-page">

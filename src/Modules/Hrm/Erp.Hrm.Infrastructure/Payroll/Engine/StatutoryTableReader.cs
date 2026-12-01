@@ -25,6 +25,13 @@ internal static class StatutoryTableReader
             return null;
         }
 
+        return await VersionAsync(db, head, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>One version of a statutory table with its rows (S1.37b: the impact preview names a version, in force or not).</summary>
+    public static async Task<FrozenStatutoryTable> VersionAsync(HrmDbContext db, StatutoryTable head, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(head);
         var rows = await db.Set<StatutoryTableRow>().AsNoTracking().Where(x => x.TableId == head.Id).OrderBy(x => x.Seq).ToListAsync(ct).ConfigureAwait(false);
         var currencies = rows.Select(x => x.CurrencyCode).Where(c => c is not null).Distinct().ToList();
         return new FrozenStatutoryTable(
