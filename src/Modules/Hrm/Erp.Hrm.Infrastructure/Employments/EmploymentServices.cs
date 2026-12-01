@@ -37,6 +37,7 @@ public static class EmploymentServices
         services.AddScoped<IWorkflowOutcomeHandler, EmploymentEventHandler>();
         services.AddScoped<IApproverDirectory, HrmApproverDirectory>();
         Letters.LetterServices.AddHrmLettersOutcome(services); // S1.24b letter approval end
+        Separations.SeparationServices.AddHrmSeparationsOutcome(services); // S1.25b separation and probation sign-off ends
         Expenses.ExpenseServices.AddHrmExpenses(services); // S1.42 expense claims: approval end, receipt files, payroll input, payment return
         Learning.LearningServices.AddHrmLearning(services); // S1.50a enrolment approval end and learning files
         Performance.PerformanceServices.AddHrmPerformance(services); // S1.49a goal approval end and goal evidence files

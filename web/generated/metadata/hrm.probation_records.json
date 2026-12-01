@@ -30,14 +30,17 @@
     "extendedTo",
     "reviewFormResponseId",
     "decisionDate",
-    "status"
+    "proposedOutcome"
   ],
   "search": [],
   "constraints": {
+    "ck_probation_records_proposed_outcome": "proposedOutcome",
     "ck_probation_records_status": "status",
     "fk_probation_records_company_id": "companyId",
     "fk_probation_records_employment_id": "employmentId",
+    "fk_probation_records_proposed_by": "proposedBy",
     "fk_probation_records_review_form_response_id": "reviewFormResponseId",
+    "fk_probation_records_workflow_instance_id": "workflowInstanceId",
     "uq_probation_records_employment_id": "employmentId"
   },
   "fields": [
@@ -123,6 +126,82 @@
       "system": false,
       "filter": false,
       "labelKey": "fields.hrm.probation_records.decision_date"
+    },
+    {
+      "column": "proposed_outcome",
+      "field": "proposedOutcome",
+      "kind": "Enum",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.probation_records.proposed_outcome",
+      "options": [
+        {
+          "value": "confirm",
+          "labelKey": "options.hrm.probation_records.proposed_outcome.confirm"
+        },
+        {
+          "value": "extend",
+          "labelKey": "options.hrm.probation_records.proposed_outcome.extend"
+        },
+        {
+          "value": "not_confirm",
+          "labelKey": "options.hrm.probation_records.proposed_outcome.not_confirm"
+        }
+      ]
+    },
+    {
+      "column": "proposed_extension_to",
+      "field": "proposedExtensionTo",
+      "kind": "Date",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.probation_records.proposed_extension_to"
+    },
+    {
+      "column": "proposal_comments",
+      "field": "proposalComments",
+      "kind": "Text",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.probation_records.proposal_comments"
+    },
+    {
+      "column": "proposed_by",
+      "field": "proposedBy",
+      "kind": "Uuid",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": true,
+      "labelKey": "fields.hrm.probation_records.proposed_by",
+      "references": "iam.users"
+    },
+    {
+      "column": "proposed_at",
+      "field": "proposedAt",
+      "kind": "Timestamp",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.probation_records.proposed_at"
+    },
+    {
+      "column": "workflow_instance_id",
+      "field": "workflowInstanceId",
+      "kind": "Uuid",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": true,
+      "labelKey": "fields.hrm.probation_records.workflow_instance_id",
+      "references": "wf.workflow_instances"
     },
     {
       "column": "status",

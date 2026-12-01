@@ -2,7 +2,7 @@
 // ruling 2026-11-21: People, Time and Payroll show now and open "not available yet" until their slices build them).
 // Features are D-24 keys of the licence; permissions are the read permission of each area's main table.
 import { lazy } from 'react';
-import { Activity, AlertTriangle, ArrowLeftRight, Banknote, BarChart3, BookOpen, Briefcase, CalendarCheck, CalendarClock, CalendarDays, CalendarRange, ClipboardEdit, Clock, FilePen, FileSearch, GitFork, GraduationCap, Grid3x3, HandCoins, LayoutGrid, ListChecks, ListTree, Lock, Mail, Megaphone, MailCheck, MonitorSmartphone, QrCode, Receipt, Router, ScrollText, Sigma, SunMoon, Tags, Target, Timer, Users, UsersRound, Wallet } from 'lucide-react';
+import { Activity, AlertTriangle, ArrowLeftRight, Banknote, BarChart3, BookOpen, Briefcase, CalendarCheck, CalendarClock, CalendarDays, CalendarRange, ClipboardEdit, Clock, FilePen, FileSearch, GitFork, GraduationCap, Grid3x3, HandCoins, LayoutGrid, ListChecks, ListTree, Lock, Mail, Megaphone, MailCheck, MonitorSmartphone, QrCode, Receipt, Router, ScrollText, Sigma, SunMoon, Tags, Target, Timer, UserCheck, UserMinus, UserRoundX, Users, UsersRound, Wallet } from 'lucide-react';
 import type { ScreenDeclaration } from '../navigation/screens';
 import { registerApprovalCard } from './kernel/approval-cards';
 
@@ -39,6 +39,11 @@ const LeaveReportsScreen = lazy(() => import('./hrm/leave-reports'));
 // S1.25a: the checklist screens (HR's onboarding overview, the templates, and everyone's own tasks), loaded with their routes.
 const OnboardingScreen = lazy(() => import('./hrm/onboarding'));
 const ChecklistTemplatesScreen = lazy(() => import('./hrm/checklist-templates'));
+// S1.25b: separations (the employee's resignation page, HR's list and detail, alumni) and the probation reviews, loaded with their routes.
+const ResignScreen = lazy(() => import('./hrm/resign'));
+const SeparationsScreen = lazy(() => import('./hrm/separations'));
+const AlumniScreen = lazy(() => import('./hrm/alumni'));
+const ProbationsScreen = lazy(() => import('./hrm/probations'));
 const MyTasksScreen = lazy(() => import('./hrm/my-tasks'));
 // S1.33a: the approvals inbox shows this card under the fields of a leave request or a leave cancellation (lazy, so the shell does not grow).
 const LeaveApprovalCard = lazy(() => import('./hrm/leave-approval-card'));
@@ -104,6 +109,11 @@ export const hrmScreens: ScreenDeclaration[] = [
   { id: 'onboarding', path: '/people/onboarding', labelKey: 'nav.onboarding', icon: ListChecks, group: 'people', feature: 'hrm.core', permission: 'hrm.checklists.create', component: OnboardingScreen },
   { id: 'checklist-templates', path: '/people/checklist-templates', labelKey: 'nav.checklistTemplates', icon: ClipboardEdit, group: 'people', feature: 'hrm.core', permission: 'hrm.checklist_templates.read', component: ChecklistTemplatesScreen },
   { id: 'my-tasks', path: '/me/tasks', labelKey: 'nav.myTasks', icon: CalendarCheck, group: 'people', feature: 'hrm.core', permission: 'hrm.checklist_items.read', component: MyTasksScreen },
+  // S1.25b (FR-HRM-ONB-03, -12, -13, -14): the employee's resignation (under Me), HR's separations with the clearance, the alumni and the probation reviews; the detail page is /people/separations/:id.
+  { id: 'resign', path: '/me/resignation', labelKey: 'nav.resign', icon: UserMinus, group: 'people', feature: 'hrm.core', permission: 'hrm.separations.submit', component: ResignScreen },
+  { id: 'separations', path: '/people/separations/*', labelKey: 'nav.separations', icon: UserRoundX, group: 'people', feature: 'hrm.core', permission: 'hrm.separations.read', component: SeparationsScreen },
+  { id: 'alumni', path: '/people/alumni', labelKey: 'nav.alumni', icon: UsersRound, group: 'people', feature: 'hrm.core', permission: 'hrm.separations.exit_data', component: AlumniScreen },
+  { id: 'probations', path: '/people/probations', labelKey: 'nav.probations', icon: UserCheck, group: 'people', feature: 'hrm.core', permission: 'hrm.probation_records.read', component: ProbationsScreen },
   { id: 'my-documents', path: '/me/documents', labelKey: 'nav.myDocuments', icon: FilePen, group: 'people', feature: 'hrm.core', permission: 'hrm.employee_documents.create', component: MyDocumentsScreen },
   // S1.24b (FR-HRM-DOC-04, DOC-05, DOC-07; slice S1.24 Build items 5 to 8): HR's letters and the employee's page of letters to acknowledge.
   { id: 'letters', path: '/people/letters/*', labelKey: 'nav.letters', icon: Mail, group: 'people', feature: 'hrm.core', permission: 'hrm.employee_letters.create', component: LettersScreen },

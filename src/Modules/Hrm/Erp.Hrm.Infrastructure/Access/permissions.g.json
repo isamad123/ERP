@@ -963,24 +963,6 @@
       "sensitive": false
     },
     {
-      "code": "hrm.separations.read",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.separations.read",
-      "sensitive": false
-    },
-    {
-      "code": "hrm.separations.create",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.separations.create",
-      "sensitive": false
-    },
-    {
-      "code": "hrm.separations.update",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.separations.update",
-      "sensitive": false
-    },
-    {
       "code": "hrm.service_requests.read",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.service_requests.read",

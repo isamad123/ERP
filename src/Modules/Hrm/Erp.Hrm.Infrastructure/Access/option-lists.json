@@ -1,5 +1,5 @@
 {
-  "_comment": "System option lists of the HR module (CR-122, kernel OptionListSetup; slice S1.24 ruling Q2). hrm.document_types: the kinds of paper in the employee document vault. Each item's attributes: category (identity, education, employment, medical, other), expires (the paper has an expiry date), reminderDays (days before expiry at which reminders go; absent: the setting hrm.documents.reminder_days), fieldClass (personal or restricted: field security decides who sees papers of the type, ruling Q3) and hrOnly (the employee does not see it). The customer adds types through the option list service; country packs (S1.23c) add country papers (CNIC and others). Urdu texts to be reviewed by a native speaker (R-062). S1.24b (CR-080 detail): hrm.letter_types, the kinds of letter. Attributes: needsApproval (approved through the workflow before it is issued), selfService (an employee may ask for it and it is made at once; never together with needsApproval), fields (merge fields the letter freezes; absent: every general and personal field; a salary-class field makes it a salary letter, FR-HRM-DOC-08), eventKinds (employment event kinds that propose it). The template of a type is the template coded letter_<type> for the company and language (product samples, to be adapted and reviewed by the customer, R-062).",
+  "_comment": "System option lists of the HR module (CR-122, kernel OptionListSetup; slice S1.24 ruling Q2). hrm.document_types: the kinds of paper in the employee document vault. Each item's attributes: category (identity, education, employment, medical, other), expires (the paper has an expiry date), reminderDays (days before expiry at which reminders go; absent: the setting hrm.documents.reminder_days), fieldClass (personal or restricted: field security decides who sees papers of the type, ruling Q3) and hrOnly (the employee does not see it). The customer adds types through the option list service; country packs (S1.23c) add country papers (CNIC and others). Urdu texts to be reviewed by a native speaker (R-062). S1.24b (CR-080 detail): hrm.letter_types, the kinds of letter. Attributes: needsApproval (approved through the workflow before it is issued), selfService (an employee may ask for it and it is made at once; never together with needsApproval), fields (merge fields the letter freezes; absent: every general and personal field; a salary-class field makes it a salary letter, FR-HRM-DOC-08), eventKinds (employment event kinds that propose it). The template of a type is the template coded letter_<type> for the company and language (product samples, to be adapted and reviewed by the customer, R-062). S1.25b (CR-081 S1.25b detail; FR-HRM-ONB-13): hrm.exit_reasons, the exit reason taxonomy of separations; a provisional list a country pack (S1.23c) or the customer adds to; no item has a legal meaning.",
   "module": "hrm",
   "lists": [
     {
@@ -289,6 +289,185 @@
           "attributes": {
             "needsApproval": true,
             "selfService": false,
+            "system": true
+          }
+        }
+      ]
+    },
+    {
+      "code": "hrm.exit_reasons",
+      "name": {
+        "en": "Exit reasons",
+        "ur": "علیحدگی کی وجوہات"
+      },
+      "items": [
+        {
+          "code": "better_opportunity",
+          "label": {
+            "en": "Better opportunity",
+            "ur": "بہتر موقع"
+          },
+          "attributes": {
+            "system": true
+          }
+        },
+        {
+          "code": "career_change",
+          "label": {
+            "en": "Change of career",
+            "ur": "پیشہ بدلنا"
+          },
+          "attributes": {
+            "system": true
+          }
+        },
+        {
+          "code": "relocation",
+          "label": {
+            "en": "Relocation",
+            "ur": "رہائش کی تبدیلی"
+          },
+          "attributes": {
+            "system": true
+          }
+        },
+        {
+          "code": "personal",
+          "label": {
+            "en": "Personal reasons",
+            "ur": "ذاتی وجوہات"
+          },
+          "attributes": {
+            "system": true
+          }
+        },
+        {
+          "code": "study",
+          "label": {
+            "en": "Further study",
+            "ur": "مزید تعلیم"
+          },
+          "attributes": {
+            "system": true
+          }
+        },
+        {
+          "code": "health",
+          "label": {
+            "en": "Health",
+            "ur": "صحت"
+          },
+          "attributes": {
+            "system": true
+          }
+        },
+        {
+          "code": "compensation",
+          "label": {
+            "en": "Compensation",
+            "ur": "معاوضہ"
+          },
+          "attributes": {
+            "system": true
+          }
+        },
+        {
+          "code": "management",
+          "label": {
+            "en": "Management or work environment",
+            "ur": "انتظامیہ یا کام کا ماحول"
+          },
+          "attributes": {
+            "system": true
+          }
+        },
+        {
+          "code": "retirement",
+          "label": {
+            "en": "Retirement",
+            "ur": "ریٹائرمنٹ"
+          },
+          "attributes": {
+            "system": true
+          }
+        },
+        {
+          "code": "end_of_contract",
+          "label": {
+            "en": "End of contract",
+            "ur": "معاہدے کا خاتمہ"
+          },
+          "attributes": {
+            "system": true
+          }
+        },
+        {
+          "code": "performance",
+          "label": {
+            "en": "Performance",
+            "ur": "کارکردگی"
+          },
+          "attributes": {
+            "system": true
+          }
+        },
+        {
+          "code": "probation_not_confirmed",
+          "label": {
+            "en": "Probation not confirmed",
+            "ur": "آزمائشی مدت کی تصدیق نہیں ہوئی"
+          },
+          "attributes": {
+            "system": true
+          }
+        },
+        {
+          "code": "misconduct",
+          "label": {
+            "en": "Misconduct",
+            "ur": "بدسلوکی"
+          },
+          "attributes": {
+            "system": true
+          }
+        },
+        {
+          "code": "redundancy",
+          "label": {
+            "en": "Redundancy",
+            "ur": "اضافی عملہ"
+          },
+          "attributes": {
+            "system": true
+          }
+        },
+        {
+          "code": "absconding",
+          "label": {
+            "en": "Absconding",
+            "ur": "غیر حاضری"
+          },
+          "attributes": {
+            "system": true
+          }
+        },
+        {
+          "code": "death",
+          "label": {
+            "en": "Death",
+            "ur": "وفات"
+          },
+          "attributes": {
+            "system": true
+          }
+        },
+        {
+          "code": "other",
+          "label": {
+            "en": "Other",
+            "ur": "دیگر"
+          },
+          "attributes": {
             "system": true
           }
         }

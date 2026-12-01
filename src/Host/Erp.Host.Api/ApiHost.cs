@@ -10,6 +10,7 @@ using Erp.Hrm.Api.Attendance;
 using Erp.Hrm.Infrastructure.Attendance;
 using Erp.Hrm.Infrastructure.Documents;
 using Erp.Hrm.Infrastructure.Letters;
+using Erp.Hrm.Infrastructure.Separations;
 using Erp.Hrm.Infrastructure.Publications;
 using Erp.Hrm.Infrastructure.Checklists;
 using Erp.Hrm.Api.Forms;
@@ -143,7 +144,9 @@ public static class ApiHost
         services.AddHrmLetters(); // S1.24b letters
         services.AddHrmPublications(); // S1.24c policy publications
         services.AddHrmChecklists(); // S1.25a checklist templates, checklists and tasks
+        services.AddHrmSeparations(); // S1.25b separations, probation outcome, clearance contract
         services.AddScoped<Erp.Kernel.Contracts.Identity.IRoleDirectory, Erp.Kernel.Infrastructure.Identity.RoleDirectory>(); // S1.25a owners by role
+        services.AddScoped<Erp.Kernel.Contracts.Identity.IUserDisabling, Erp.Kernel.Infrastructure.Identity.UserDisabling>(); // S1.25b the user is disabled at separation
         services.AddSingleton<Erp.Kernel.Contracts.Workflow.IWorkflowDocumentTypeSource>(new WorkflowManifestSource(EmploymentServices.WorkflowManifest));
         services.AddSingleton(new NotificationManifestSource(EmploymentServices.NotificationManifest)); // S1.20c reminders
         services.AddScoped<Erp.Kernel.Contracts.Identity.IUserDirectory, Erp.Kernel.Infrastructure.Identity.UserDirectory>();
@@ -327,6 +330,7 @@ public static class ApiHost
         Erp.Hrm.Api.Letters.LetterEndpoints.MapHrmLetterEndpoints(api); // S1.24b letters
         Erp.Hrm.Api.Publications.PublicationEndpoints.MapHrmPublicationEndpoints(api); // S1.24c policy publications
         Erp.Hrm.Api.Checklists.ChecklistEndpoints.MapHrmChecklistEndpoints(api); // S1.25a checklists
+        Erp.Hrm.Api.Separations.SeparationEndpoints.MapHrmSeparationEndpoints(api); // S1.25b separations and probation outcome
         Erp.Hrm.Api.Expenses.ExpenseEndpoints.MapHrmExpenseEndpoints(api); // S1.42 expense claims
         Erp.Hrm.Api.Learning.LearningEndpoints.MapHrmLearningEndpoints(api); // S1.50a learning
         Erp.Hrm.Api.Performance.PerformanceEndpoints.MapHrmPerformanceEndpoints(api); // S1.49a performance

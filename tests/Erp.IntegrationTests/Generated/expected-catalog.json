@@ -30983,12 +30983,77 @@
           "generated": false,
           "sensitive": false,
           "enum_values": []
+        },
+        {
+          "name": "proposed_outcome",
+          "kind": "Enum",
+          "type": "text",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": [
+            "confirm",
+            "extend",
+            "not_confirm"
+          ]
+        },
+        {
+          "name": "proposed_extension_to",
+          "kind": "Date",
+          "type": "date",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "proposal_comments",
+          "kind": "Text",
+          "type": "text",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "proposed_by",
+          "kind": "Uuid",
+          "type": "uuid",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "proposed_at",
+          "kind": "Timestamp",
+          "type": "timestamp with time zone",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "workflow_instance_id",
+          "kind": "Uuid",
+          "type": "uuid",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
         }
       ],
       "uniques": [
         "uq_probation_records_employment_id"
       ],
       "checks": [
+        "ck_probation_records_proposed_outcome",
         "ck_probation_records_status"
       ],
       "exclusions": [],
@@ -31026,12 +31091,36 @@
             "company_id",
             "id"
           ]
+        },
+        {
+          "name": "fk_probation_records_proposed_by",
+          "columns": [
+            "proposed_by"
+          ],
+          "target": "iam.users",
+          "target_columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "fk_probation_records_workflow_instance_id",
+          "columns": [
+            "company_id",
+            "workflow_instance_id"
+          ],
+          "target": "wf.workflow_instances",
+          "target_columns": [
+            "company_id",
+            "id"
+          ]
         }
       ],
       "indexes": [
         "ix_probation_records_company_id",
         "ix_probation_records_company_id_employment_id",
-        "ix_probation_records_company_id_review_form_response_id"
+        "ix_probation_records_company_id_review_form_response_id",
+        "ix_probation_records_proposed_by",
+        "ix_probation_records_company_id_workflow_instance_id"
       ],
       "triggers": [],
       "append_only_updatable": [],
@@ -34168,9 +34257,90 @@
           "generated": false,
           "sensitive": false,
           "enum_values": []
+        },
+        {
+          "name": "reason_note",
+          "kind": "Text",
+          "type": "text",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "rehire_note",
+          "kind": "Text",
+          "type": "text",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "shortfall_waived_reason",
+          "kind": "Text",
+          "type": "text",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "accepted_at",
+          "kind": "Timestamp",
+          "type": "timestamp with time zone",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "completed_at",
+          "kind": "Timestamp",
+          "type": "timestamp with time zone",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "event_id",
+          "kind": "Uuid",
+          "type": "uuid",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "user_disabled_at",
+          "kind": "Timestamp",
+          "type": "timestamp with time zone",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "source_probation_id",
+          "kind": "Uuid",
+          "type": "uuid",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
         }
       ],
       "uniques": [
+        "uq_separations_employment_id",
         "uq_separations_company_id_id"
       ],
       "checks": [
@@ -34213,16 +34383,33 @@
             "company_id",
             "id"
           ]
+        },
+        {
+          "name": "fk_separations_event_id",
+          "columns": [
+            "company_id",
+            "event_id"
+          ],
+          "target": "hrm.employment_events",
+          "target_columns": [
+            "company_id",
+            "id"
+          ]
         }
       ],
       "indexes": [
         "ix_separations_employment_id",
+        "ix_separations_event_id",
+        "ix_separations_source_probation_id",
         "ix_separations_company_id_employment_id",
-        "ix_separations_company_id_workflow_instance_id"
+        "ix_separations_company_id_workflow_instance_id",
+        "ix_separations_company_id_event_id"
       ],
-      "triggers": [],
+      "triggers": [
+        "tg_separations_rules"
+      ],
       "append_only_updatable": [],
-      "has_api": true,
+      "has_api": false,
       "full_name": "hrm.separations"
     },
     {

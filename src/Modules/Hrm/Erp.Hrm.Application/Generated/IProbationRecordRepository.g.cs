@@ -12,6 +12,8 @@ public sealed record ProbationRecordFilter
     public global::System.Guid? CompanyId { get; init; }
     public global::System.Guid? EmploymentId { get; init; }
     public global::System.Guid? ReviewFormResponseId { get; init; }
+    public global::System.Guid? ProposedBy { get; init; }
+    public global::System.Guid? WorkflowInstanceId { get; init; }
     public string? Status { get; init; }
 }
 
@@ -48,6 +50,12 @@ public static class ProbationRecordAccess
         new("extended_to", "ExtendedTo", null),
         new("review_form_response_id", "ReviewFormResponseId", null),
         new("decision_date", "DecisionDate", null),
+        new("proposed_outcome", "ProposedOutcome", null),
+        new("proposed_extension_to", "ProposedExtensionTo", null),
+        new("proposal_comments", "ProposalComments", null),
+        new("proposed_by", "ProposedBy", null),
+        new("proposed_at", "ProposedAt", null),
+        new("workflow_instance_id", "WorkflowInstanceId", null),
         new("status", "Status", null),
         new("created_at", "CreatedAt", null),
         new("created_by", "CreatedBy", null),

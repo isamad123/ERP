@@ -21,6 +21,12 @@ public sealed class ProbationRecordResponse
     public global::System.DateOnly? ExtendedTo { get; init; }
     public global::System.Guid? ReviewFormResponseId { get; init; }
     public global::System.DateOnly? DecisionDate { get; init; }
+    public string? ProposedOutcome { get; init; }
+    public global::System.DateOnly? ProposedExtensionTo { get; init; }
+    public string? ProposalComments { get; init; }
+    public global::System.Guid? ProposedBy { get; init; }
+    public global::System.DateTimeOffset? ProposedAt { get; init; }
+    public global::System.Guid? WorkflowInstanceId { get; init; }
     public string Status { get; init; } = null!;
     public global::System.DateTimeOffset CreatedAt { get; init; }
     public global::System.Guid CreatedBy { get; init; }
@@ -42,6 +48,10 @@ public sealed class ProbationRecordListQuery
 
     public global::System.Guid? ReviewFormResponseId { get; init; }
 
+    public global::System.Guid? ProposedBy { get; init; }
+
+    public global::System.Guid? WorkflowInstanceId { get; init; }
+
     public string? Status { get; init; }
 }
 
@@ -61,7 +71,7 @@ internal static class ProbationRecordEndpoints
         GeneratedEndpointSupport.RunAsync(permissions, "hrm.probation_records.read", async () =>
         {
             var page = global::Erp.BuildingBlocks.Application.Data.PageRequest.Create(query.After, query.Limit);
-            var rows = await repository.ListAsync(new global::Erp.Hrm.Application.Generated.ProbationRecordFilter { CompanyId = query.CompanyId, EmploymentId = query.EmploymentId, ReviewFormResponseId = query.ReviewFormResponseId, Status = query.Status }, page, cancellationToken).ConfigureAwait(false);
+            var rows = await repository.ListAsync(new global::Erp.Hrm.Application.Generated.ProbationRecordFilter { CompanyId = query.CompanyId, EmploymentId = query.EmploymentId, ReviewFormResponseId = query.ReviewFormResponseId, ProposedBy = query.ProposedBy, WorkflowInstanceId = query.WorkflowInstanceId, Status = query.Status }, page, cancellationToken).ConfigureAwait(false);
             var items = await GeneratedEndpointSupport.ShapeAsync(repository, fields, accessLog, global::Erp.Hrm.Application.Generated.ProbationRecordAccess.Fields, rows, ToResponse, cancellationToken).ConfigureAwait(false);
             return TypedResults.Ok(new global::Erp.BuildingBlocks.Contracts.Api.PagedResult<global::System.Text.Json.Nodes.JsonObject>(items, rows.Count == page.Limit ? rows[^1].Id : null));
         }, cancellationToken);
@@ -83,6 +93,12 @@ internal static class ProbationRecordEndpoints
         ExtendedTo = row.ExtendedTo,
         ReviewFormResponseId = row.ReviewFormResponseId,
         DecisionDate = row.DecisionDate,
+        ProposedOutcome = row.ProposedOutcome,
+        ProposedExtensionTo = row.ProposedExtensionTo,
+        ProposalComments = row.ProposalComments,
+        ProposedBy = row.ProposedBy,
+        ProposedAt = row.ProposedAt,
+        WorkflowInstanceId = row.WorkflowInstanceId,
         Status = row.Status,
         CreatedAt = row.CreatedAt,
         CreatedBy = row.CreatedBy,
@@ -111,7 +127,7 @@ internal static class ProbationRecordEndpoints
             var fields = global::Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<global::Erp.BuildingBlocks.Application.Security.IFieldAccess>(services);
             var query = export.Filter.ValueKind == global::System.Text.Json.JsonValueKind.Object ? global::System.Text.Json.JsonSerializer.Deserialize<ProbationRecordListQuery>(export.Filter.GetRawText(), global::System.Text.Json.JsonSerializerOptions.Web) ?? new ProbationRecordListQuery() : new ProbationRecordListQuery();
             var page = global::Erp.BuildingBlocks.Application.Data.PageRequest.Create(after is null ? null : global::System.Guid.Parse(after), limit);
-            var rows = await repository.ListAsync(new global::Erp.Hrm.Application.Generated.ProbationRecordFilter { CompanyId = query.CompanyId, EmploymentId = query.EmploymentId, ReviewFormResponseId = query.ReviewFormResponseId, Status = query.Status }, page, cancellationToken).ConfigureAwait(false);
+            var rows = await repository.ListAsync(new global::Erp.Hrm.Application.Generated.ProbationRecordFilter { CompanyId = query.CompanyId, EmploymentId = query.EmploymentId, ReviewFormResponseId = query.ReviewFormResponseId, ProposedBy = query.ProposedBy, WorkflowInstanceId = query.WorkflowInstanceId, Status = query.Status }, page, cancellationToken).ConfigureAwait(false);
             var maps = await repository.FieldAccessAsync(rows, global::Erp.Hrm.Application.Generated.ProbationRecordAccess.Fields, fields, "read", cancellationToken).ConfigureAwait(false);
             var shaped = new global::System.Collections.Generic.List<global::System.Text.Json.Nodes.JsonObject>(rows.Count);
             for (var i = 0; i < rows.Count; i++)

@@ -1,0 +1,114 @@
+// "Probation reviews" (slice S1.25b Build item 8; FR-HRM-ONB-12, FR-XM-29, FR-XM-32): the probations in the caller's scope. The line manager (or HR) proposes confirm, extend (to a later date) or not confirm
+// (with comments); the proposal waits for HR's sign-off, which happens in the approvals inbox. Nobody proposes the outcome of their own probation (the server refuses it). The server checks everything again.
+import { useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { parseDate } from '@internationalized/date';
+import { useDocumentTitle } from '@erp/engine';
+import { Banner, Button, DateField, Dialog, EmptyState, ErrorPanel, Link, PageHeader, RadioGroupField, ScrollRegion, SelectField, Skeleton, StatusChip, TextAreaField, useToast } from '@erp/ui';
+import { useText, type MessageKey } from '@erp/i18n';
+import { ApiProblem } from '../../api/client';
+import { PROBATION_OUTCOMES, separationsApi, type Probation, type ProbationOutcome } from '../../api/separations';
+import { useShell } from '../../shell/context';
+import { NOTE_MAX, PROBATION_FILTERS, checkProposal, pagesOf, probationQuery, type ProbationFilter } from './separations-model';
+import { Pager, useDay, useGeneral, useRefusal } from './separations-parts';
+import './separations-messages';
+
+const PAGE_SIZE = 25;
+
+export default function ProbationsScreen() {
+  const { t } = useText();
+  const { can, writable } = useShell();
+  const refusal = useRefusal();
+  const day = useDay();
+  useDocumentTitle(t('sep.prob.title'));
+  const [filter, setFilter] = useState<ProbationFilter>('open');
+  const [page, setPage] = useState(1);
+  const [proposing, setProposing] = useState<Probation | null>(null);
+  const allowed = can('hrm.probation_records.read');
+  const list = useQuery({
+    queryKey: ['hrm', 'probations', filter, page],
+    queryFn: ({ signal }) => separationsApi.probations({ ...probationQuery(filter), page, pageSize: PAGE_SIZE }, signal),
+    enabled: allowed,
+  });
+  if (!allowed) return <div className="erp-page"><PageHeader title={t('sep.prob.title')} /><EmptyState title={t('sep.denied')} /></div>;
+  const items = list.data?.items ?? [];
+  const open = (p: Probation) => p.status === 'in_progress' || p.status === 'extended';
+  return (
+    <div className="erp-page">
+      <PageHeader title={t('sep.prob.title')} description={t('sep.prob.description')} />
+      <div className="erp-stack">
+        <SelectField label={t('sep.prob.filter')} options={PROBATION_FILTERS.map((f) => ({ id: f, label: t(`sep.prob.filter.${f}` as MessageKey) }))} value={filter} onChange={(v) => { setFilter(v as ProbationFilter); setPage(1); }} />
+        {list.isPending && <Skeleton />}
+        {list.isError && <ErrorPanel title={t('sep.loadError')} message={refusal(list.error)} />}
+        {list.data && (items.length === 0 ? <EmptyState title={t('sep.prob.empty')}>{t('sep.prob.empty.body')}</EmptyState> : (
+          <>
+            <ScrollRegion label={t('sep.prob.region')}>
+              <table className="erp-pos-table">
+                <thead><tr>
+                  <th scope="col">{t('sep.prob.col.employee')}</th><th scope="col">{t('sep.prob.col.name')}</th><th scope="col">{t('sep.prob.col.start')}</th><th scope="col">{t('sep.prob.col.due')}</th>
+                  <th scope="col">{t('sep.prob.col.status')}</th><th scope="col">{t('sep.prob.col.proposal')}</th><th scope="col">{t('sep.prob.col.actions')}</th>
+                </tr></thead>
+                <tbody>{items.map((p) => (
+                  <tr key={p.id}>
+                    <td><bdi>{p.employeeNo}</bdi></td>
+                    <td><bdi>{p.employeeName ?? ''}</bdi></td>
+                    <td>{day(p.startDate)}</td>
+                    <td>{day(p.due)}</td>
+                    <td>{t(`sep.prob.status.${p.status}` as MessageKey)}</td>
+                    <td>
+                      {p.waiting && <StatusChip status="on_hold" label={t('sep.prob.waiting')} />}
+                      {p.proposedOutcome && <div>{t('sep.prob.proposed', { outcome: t(`sep.prob.outcome.${p.proposedOutcome}` as MessageKey) })}</div>}
+                    </td>
+                    <td>
+                      {p.waiting
+                        ? <Link href="/approvals">{t('sep.prob.inbox')}</Link>
+                        : open(p) && can('hrm.probation_records.propose') && <Button variant="quiet" isDisabled={!writable} aria-label={`${t('sep.prob.propose')} ${p.employeeNo}`} onPress={() => setProposing(p)}>{t('sep.prob.propose')}</Button>}
+                    </td>
+                  </tr>))}</tbody>
+              </table>
+            </ScrollRegion>
+            <Pager page={page} pages={pagesOf(list.data.total, PAGE_SIZE)} onChange={setPage} />
+          </>))}
+      </div>
+      {proposing && <ProposeDialog probation={proposing} onOpenChange={(o) => { if (!o) setProposing(null); }} />}
+    </div>
+  );
+}
+
+/** The outcome of one probation: confirm, extend to a date after the current due date, or not confirm with comments; sent with the version the person saw. */
+function ProposeDialog({ probation: p, onOpenChange }: { probation: Probation; onOpenChange: (open: boolean) => void }) {
+  const { t, server } = useText();
+  const { writable } = useShell();
+  const day = useDay();
+  const toast = useToast();
+  const queryClient = useQueryClient();
+  const [outcome, setOutcome] = useState<ProbationOutcome>('confirm');
+  const [extendTo, setExtendTo] = useState('');
+  const [comments, setComments] = useState('');
+  const [tried, setTried] = useState(false);
+  const [problem, setProblem] = useState<ApiProblem | null>(null);
+  const errors = tried ? checkProposal({ outcome, extendTo, comments }, p.due) : {};
+  const send = useMutation({
+    mutationFn: () => separationsApi.propose(p.id, { outcome, extendTo: outcome === 'extend' ? extendTo : null, comments: comments.trim() || null, rowVersion: p.rowVersion }),
+    onSuccess: async () => { toast.success(t('sep.prob.sent')); await queryClient.invalidateQueries({ queryKey: ['hrm', 'probations'] }); onOpenChange(false); },
+    onError: (e) => setProblem(e instanceof ApiProblem ? e : null),
+  });
+  const submit = () => { setTried(true); if (Object.keys(checkProposal({ outcome, extendTo, comments }, p.due)).length === 0) { setProblem(null); send.mutate(); } };
+  const say = (key: string | undefined) => (key ? t(key as MessageKey) : null);
+  const field = (name: string) => { const e = problem?.fieldErrors[name]?.[0]; return e ? server(e) ?? e : null; };
+  const general = useGeneral()(problem, ['outcome', 'extendTo', 'comments']);
+  return (
+    <Dialog title={t('sep.prob.dialog')} isOpen onOpenChange={onOpenChange}
+      actions={(close) => (<>
+        <Button variant="quiet" onPress={close}>{t('sep.cancel')}</Button>
+        <Button variant="primary" isPending={send.isPending} isDisabled={!writable} onPress={submit}>{t('sep.prob.dialog.send')}</Button>
+      </>)}>
+      <p>{t('sep.prob.dialog.for', { no: p.employeeNo })} {t('sep.prob.col.due')}: {day(p.due)}</p>
+      {general && <Banner tone="danger" title={general}>{null}</Banner>}
+      <RadioGroupField label={t('sep.prob.dialog.outcome')} isRequired value={outcome} onChange={(v) => setOutcome(v as ProbationOutcome)} error={field('outcome')}
+        options={PROBATION_OUTCOMES.map((o) => ({ id: o, label: t(`sep.prob.outcome.${o}` as MessageKey) }))} />
+      {outcome === 'extend' && <DateField label={t('sep.prob.dialog.extendTo')} help={t('sep.prob.dialog.extendTo.help')} isRequired value={extendTo ? parseDate(extendTo) : null} onChange={(v) => setExtendTo(v ? v.toString() : '')} error={say(errors.extendTo) ?? field('extendTo')} />}
+      <TextAreaField label={t('sep.prob.dialog.comments')} isRequired={outcome === 'not_confirm'} maxLength={NOTE_MAX} value={comments} onChange={setComments} error={say(errors.comments) ?? field('comments')} />
+    </Dialog>
+  );
+}

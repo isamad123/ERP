@@ -482,6 +482,220 @@
       "bulk_approval": false,
       "requires_approval": true,
       "default_route": {"steps": [{"key": "manager", "name": {"en": "Line manager", "ur": "لائن مینیجر"}, "approver": {"kind": "manager", "levels": 1}, "fallback": {"kind": "role", "role": "hr_admin"}}]}
+    },
+    {
+      "code": "hrm.separation",
+      "entitlement_key": "hrm.core",
+      "name": {
+        "en": "Separation",
+        "ur": "علیحدگی"
+      },
+      "fields": [
+        {
+          "name": "company",
+          "type": "company",
+          "label": {
+            "en": "Company",
+            "ur": "کمپنی"
+          }
+        },
+        {
+          "name": "kind",
+          "type": "text",
+          "label": {
+            "en": "Kind of exit",
+            "ur": "علیحدگی کی قسم"
+          }
+        },
+        {
+          "name": "employment",
+          "type": "text",
+          "label": {
+            "en": "Employment of the employee",
+            "ur": "ملازم کی ملازمت"
+          }
+        },
+        {
+          "name": "employee",
+          "type": "user",
+          "label": {
+            "en": "Employee",
+            "ur": "ملازم"
+          }
+        },
+        {
+          "name": "line_manager",
+          "type": "user",
+          "label": {
+            "en": "Line manager of the employee",
+            "ur": "ملازم کا لائن مینیجر"
+          }
+        },
+        {
+          "name": "employee_no",
+          "type": "text",
+          "label": {
+            "en": "Employee number",
+            "ur": "ملازم نمبر"
+          }
+        },
+        {
+          "name": "last_working_day",
+          "type": "date",
+          "label": {
+            "en": "Last working day",
+            "ur": "آخری کام کا دن"
+          }
+        },
+        {
+          "name": "manager_step",
+          "type": "bool",
+          "label": {
+            "en": "The line manager decides first",
+            "ur": "پہلے لائن مینیجر فیصلہ کرتا ہے"
+          }
+        },
+        {
+          "name": "recorded_by_hr",
+          "type": "bool",
+          "label": {
+            "en": "Recorded by HR",
+            "ur": "ایچ آر نے درج کیا"
+          }
+        }
+      ],
+      "company_field": "company",
+      "subject_fields": [
+        "employee"
+      ],
+      "subject_employment_field": "employment",
+      "title": {
+        "en": "Exit ({kind}) of {employee_no}, last working day {last_working_day}",
+        "ur": "{employee_no} کی علیحدگی ({kind})، آخری کام کا دن {last_working_day}"
+      },
+      "link": "/people/separations/{document_id}",
+      "bulk_approval": false,
+      "requires_approval": true,
+      "default_route": {
+        "steps": [
+          {
+            "key": "manager",
+            "name": {
+              "en": "Line manager",
+              "ur": "لائن مینیجر"
+            },
+            "condition": {
+              "field": "manager_step",
+              "op": "eq",
+              "value": true
+            },
+            "approver": {
+              "kind": "document_user",
+              "field": "line_manager"
+            },
+            "fallback": {
+              "kind": "role",
+              "role": "hr_admin"
+            }
+          },
+          {
+            "key": "hr",
+            "name": {
+              "en": "HR acceptance",
+              "ur": "ایچ آر کی قبولیت"
+            },
+            "approver": {
+              "kind": "role",
+              "role": "hr_admin"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "code": "hrm.probation_review",
+      "entitlement_key": "hrm.core",
+      "name": {
+        "en": "Probation review",
+        "ur": "آزمائشی مدت کا جائزہ"
+      },
+      "fields": [
+        {
+          "name": "company",
+          "type": "company",
+          "label": {
+            "en": "Company",
+            "ur": "کمپنی"
+          }
+        },
+        {
+          "name": "employment",
+          "type": "text",
+          "label": {
+            "en": "Employment of the employee",
+            "ur": "ملازم کی ملازمت"
+          }
+        },
+        {
+          "name": "employee",
+          "type": "user",
+          "label": {
+            "en": "Employee",
+            "ur": "ملازم"
+          }
+        },
+        {
+          "name": "employee_no",
+          "type": "text",
+          "label": {
+            "en": "Employee number",
+            "ur": "ملازم نمبر"
+          }
+        },
+        {
+          "name": "outcome",
+          "type": "text",
+          "label": {
+            "en": "Proposed outcome",
+            "ur": "مجوزہ نتیجہ"
+          }
+        },
+        {
+          "name": "probation_end",
+          "type": "date",
+          "label": {
+            "en": "Last day of the probation",
+            "ur": "آزمائشی مدت کا آخری دن"
+          }
+        }
+      ],
+      "company_field": "company",
+      "subject_fields": [
+        "employee"
+      ],
+      "subject_employment_field": "employment",
+      "title": {
+        "en": "Probation review of {employee_no}: {outcome}",
+        "ur": "{employee_no} کی آزمائشی مدت کا جائزہ: {outcome}"
+      },
+      "link": "/people/probations",
+      "bulk_approval": false,
+      "requires_approval": true,
+      "default_route": {
+        "steps": [
+          {
+            "key": "hr",
+            "name": {
+              "en": "HR sign-off",
+              "ur": "ایچ آر کی توثیق"
+            },
+            "approver": {
+              "kind": "role",
+              "role": "hr_admin"
+            }
+          }
+        ]
+      }
     }
   ]
 }
