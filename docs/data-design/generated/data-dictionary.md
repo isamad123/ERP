@@ -4440,9 +4440,6 @@ The delivery log of payslips: each hand-over to the notification queue and each 
 | status | text | no |  |  |
 | created_at | timestamp with time zone | no |  |  |
 | created_by | uuid | no |  |  |
-| updated_at | timestamp with time zone | no |  |  |
-| updated_by | uuid | no |  |  |
-| row_version | bigint | no | 1 |  |
 
 Constraints:
 
@@ -4464,7 +4461,8 @@ Indexes:
 
 Triggers:
 
-- `tg_payslip_deliveries_append` CREATE TRIGGER tg_payslip_deliveries_append BEFORE DELETE OR UPDATE ON hrm.payslip_deliveries FOR EACH ROW EXECUTE FUNCTION hrm.tg_payslip_deliveries_append()
+- `tg_payslip_deliveries_append_only` CREATE TRIGGER tg_payslip_deliveries_append_only BEFORE DELETE OR UPDATE ON hrm.payslip_deliveries FOR EACH ROW EXECUTE FUNCTION hrm.tg_refuse_change()
+- `tg_payslip_deliveries_no_truncate` CREATE TRIGGER tg_payslip_deliveries_no_truncate BEFORE TRUNCATE ON hrm.payslip_deliveries FOR EACH STATEMENT EXECUTE FUNCTION hrm.tg_refuse_change()
 
 ### hrm.payslip_passwords
 
@@ -8569,7 +8567,6 @@ Constraints:
 - `hrm.tg_payment_lines_final_run` 
 - `hrm.tg_payment_lines_immutable` 
 - `hrm.tg_payment_lines_sum_equals_net` 
-- `hrm.tg_payslip_deliveries_append` 
 - `hrm.tg_payslips_rules` 
 - `hrm.tg_policy_acknowledgements_rules` 
 - `hrm.tg_policy_assignments_checks` 
