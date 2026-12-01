@@ -18,7 +18,7 @@ public sealed class PlatformCommandLineTests(TenancyFixture fx) : IAsyncLifetime
 
     public async ValueTask InitializeAsync() => h = await PlatformHarness.StartAsync(fx, TestContext.Current.CancellationToken);
 
-    public async ValueTask DisposeAsync() => await h.App.DisposeAsync();
+    public async ValueTask DisposeAsync() => await h.DisposeAsync();
 
     [Fact]
     public async Task FR_ADM_PLT_10_R037_entitlement_apply_without_as_and_a_valid_code_is_refused_and_with_them_it_is_audited()

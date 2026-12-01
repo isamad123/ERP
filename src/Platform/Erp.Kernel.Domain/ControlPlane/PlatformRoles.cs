@@ -18,7 +18,7 @@ public static class PlatformRoles
 
     private static readonly Dictionary<string, string[]> Grants = new(StringComparer.Ordinal)
     {
-        [PlatformAdmin] = [PlatformPermissions.UsersManage, PlatformPermissions.AuditRead, PlatformPermissions.TenantsRead, PlatformPermissions.Approve, PlatformPermissions.TenantAdminRecovery],
+        [PlatformAdmin] = [PlatformPermissions.UsersManage, PlatformPermissions.AuditRead, PlatformPermissions.TenantsRead, PlatformPermissions.Approve, PlatformPermissions.TenantAdminRecovery, PlatformPermissions.TenantsLegalHold],
         [Provisioning] = [PlatformPermissions.TenantsRead, PlatformPermissions.TenantsProvision, PlatformPermissions.TenantsLifecycle, PlatformPermissions.TenantsMail, PlatformPermissions.PacksPublish],
         [Licensing] = [PlatformPermissions.TenantsRead, PlatformPermissions.EntitlementsManage, PlatformPermissions.Approve],
         [Support] = [PlatformPermissions.TenantsRead, PlatformPermissions.AuditRead, PlatformPermissions.Backups],
@@ -46,6 +46,9 @@ public static class PlatformPermissions
     public const string TenantsLifecycle = "platform.tenants.lifecycle";
     public const string TenantsMail = "platform.tenants.mail";
     public const string TenantAdminRecovery = "platform.tenants.admin_recovery";
+
+    /// <summary>Legal hold on or off for a customer (S1.17b, ruling Q8: platform admins only).</summary>
+    public const string TenantsLegalHold = "platform.tenants.legal_hold";
     public const string EntitlementsManage = "platform.entitlements.manage";
     public const string Backups = "platform.backups";
     public const string PacksPublish = "platform.packs.publish";

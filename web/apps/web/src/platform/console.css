@@ -69,3 +69,44 @@
     flex-direction: column;
   }
 }
+
+/* Customers, wizard and requests (slice S1.17b). */
+.erp-console-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+  gap: var(--space-3);
+  margin: 0;
+}
+
+.erp-console-facts dt {
+  color: var(--color-text-muted);
+}
+
+.erp-console-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.erp-console-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.erp-console-step-current {
+  font-weight: var(--font-weight-strong);
+}
+
+.erp-console-json {
+  margin: 0;
+  padding: var(--space-3);
+  background: var(--color-surface-sunken);
+  border: var(--border-width) solid var(--color-border-subtle);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  direction: ltr;
+  text-align: start;
+}

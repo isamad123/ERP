@@ -16,6 +16,7 @@ public sealed class PlatformRolesTests
             [PlatformPermissions.EntitlementsManage] = PlatformRoles.Licensing,
             [PlatformPermissions.Backups] = PlatformRoles.Support,
             [PlatformPermissions.UsersManage] = PlatformRoles.PlatformAdmin,
+            [PlatformPermissions.TenantsLegalHold] = PlatformRoles.PlatformAdmin, // S1.17b, ruling Q8
         };
         foreach (var (permission, only) in duties)
         {

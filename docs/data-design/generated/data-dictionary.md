@@ -2,7 +2,7 @@
      migrations ran (slice S1.02). Do not edit by hand. </auto-generated> -->
 # Data dictionary (generated from the live database)
 
-Release 1.0. Customer database: 234 tables. Control-plane database: 19 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
+Release 1.0. Customer database: 234 tables. Control-plane database: 21 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
 
 | Database | Schema | Tables |
 | --- | --- | --- |
@@ -18,7 +18,7 @@ Release 1.0. Customer database: 234 tables. Control-plane database: 19 tables. E
 | customer | org | 11 |
 | customer | ref | 7 |
 | customer | wf | 7 |
-| control plane | cp | 19 |
+| control plane | cp | 21 |
 
 ## Customer database
 
@@ -8745,6 +8745,78 @@ Constraints:
 Indexes:
 
 - `ix_platform_mfa_devices_platform_user_id` CREATE INDEX ix_platform_mfa_devices_platform_user_id ON cp.platform_mfa_devices USING btree (platform_user_id)
+
+### cp.platform_requests
+
+A change one platform user asks for and another approves before it happens (maker-checker of the console; CR-073 Q7, FR-XM-32 by analogy). Requirements: ADM-PLT-03, ADM-PLT-10, ADM-PLT-11. Source: control-plane.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| kind | text | no |  |  |
+| tenant_id | uuid | yes |  | fk cp.tenants |
+| target_user_id | uuid | yes |  | fk cp.platform_users |
+| reason | text | no |  |  |
+| payload | jsonb | no |  | what is asked, as the executing service reads it; an entitlement change holds the full payload to be signed |
+| requested_by | uuid | no |  | fk cp.platform_users |
+| requested_at | timestamp with time zone | no |  |  |
+| expires_at | timestamp with time zone | no |  | requested_at + 7 days (CR-073 Q7) |
+| decided_by | uuid | yes |  | fk cp.platform_users, never the person who asked |
+| decided_at | timestamp with time zone | yes |  |  |
+| decision_note | text | yes |  |  |
+| applied_by | uuid | yes |  | fk cp.platform_users, a request is applied only after it was decided |
+| applied_at | timestamp with time zone | yes |  |  |
+| result | jsonb | yes |  | what happened when it was applied (no secret) |
+| status | text | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_platform_requests_applied_after_decision` CHECK (((applied_by IS NULL) OR (decided_by IS NOT NULL)))
+- `ck_platform_requests_kind` CHECK ((kind = ANY (ARRAY['platform_user_create'::text, 'platform_user_reset'::text, 'platform_user_role'::text, 'entitlement_change'::text, 'tenant_suspend'::text, 'tenant_resume'::text])))
+- `ck_platform_requests_not_own` CHECK (((decided_by IS NULL) OR (decided_by <> requested_by)))
+- `ck_platform_requests_status` CHECK ((status = ANY (ARRAY['pending'::text, 'approved'::text, 'rejected'::text, 'withdrawn'::text, 'expired'::text, 'applied'::text, 'failed'::text])))
+- `fk_platform_requests_applied_by` FOREIGN KEY (applied_by) REFERENCES cp.platform_users(id)
+- `fk_platform_requests_decided_by` FOREIGN KEY (decided_by) REFERENCES cp.platform_users(id)
+- `fk_platform_requests_requested_by` FOREIGN KEY (requested_by) REFERENCES cp.platform_users(id)
+- `fk_platform_requests_target_user_id` FOREIGN KEY (target_user_id) REFERENCES cp.platform_users(id)
+- `fk_platform_requests_tenant_id` FOREIGN KEY (tenant_id) REFERENCES cp.tenants(id)
+- `pk_platform_requests` PRIMARY KEY (id)
+
+Indexes:
+
+- `ix_platform_requests_applied_by` CREATE INDEX ix_platform_requests_applied_by ON cp.platform_requests USING btree (applied_by)
+- `ix_platform_requests_decided_by` CREATE INDEX ix_platform_requests_decided_by ON cp.platform_requests USING btree (decided_by)
+- `ix_platform_requests_requested_by_requested_at` CREATE INDEX ix_platform_requests_requested_by_requested_at ON cp.platform_requests USING btree (requested_by, requested_at)
+- `ix_platform_requests_status_expires_at` CREATE INDEX ix_platform_requests_status_expires_at ON cp.platform_requests USING btree (status, expires_at)
+- `ix_platform_requests_target_user_id` CREATE INDEX ix_platform_requests_target_user_id ON cp.platform_requests USING btree (target_user_id)
+- `ix_platform_requests_tenant_id_requested_at` CREATE INDEX ix_platform_requests_tenant_id_requested_at ON cp.platform_requests USING btree (tenant_id, requested_at)
+
+### cp.platform_saved_views
+
+A platform user's saved filters of the customer list (FR-ADM-PLT-01). Requirements: ADM-PLT-01. Source: control-plane.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| platform_user_id | uuid | no |  | fk cp.platform_users |
+| name | text | no |  |  |
+| filters | jsonb | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `fk_platform_saved_views_platform_user_id` FOREIGN KEY (platform_user_id) REFERENCES cp.platform_users(id)
+- `pk_platform_saved_views` PRIMARY KEY (id)
+- `uq_platform_saved_views_platform_user_id_name` UNIQUE (platform_user_id, name)
 
 ### cp.platform_sessions
 

@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Erp.BuildingBlocks.Domain.Time;
 using Erp.Kernel.Application.ControlPlane.PlatformConsole;
 using Erp.Kernel.Domain.ControlPlane;
@@ -12,8 +13,11 @@ namespace Erp.Kernel.Infrastructure.ControlPlane.PlatformConsole;
 /// person; nobody changes, disables or resets themselves; the last active platform admin who can sign in is never demoted
 /// or disabled. A new person or a reset one gets a one-time activation link (72 hours) to set a password and an
 /// authenticator. Every action, and every refusal, is in cp.platform_audit.
+/// <para>Slice S1.17b (S1.17a review finding 4, ruled 2026-12-01): the link is e-mailed to the person and never shown to the admin; adding,
+/// resetting or giving the role of a <c>platform_admin</c> or <c>licensing</c> person waits for a second admin's approval
+/// (<see cref="PlatformRequestStore"/>), then runs as the admin who asked.</para>
 /// </summary>
-public sealed class PlatformUsers(ControlPlaneOptions options, IClock clock) : IPlatformUsers
+public sealed class PlatformUsers(ControlPlaneOptions options, IClock clock, IPlatformMailer mailer) : IPlatformUsers
 {
     public async Task<IReadOnlyList<PlatformUserRow>> ListAsync(PlatformCaller caller, PlatformRequestInfo request, CancellationToken cancellationToken)
     {
@@ -25,7 +29,10 @@ public sealed class PlatformUsers(ControlPlaneOptions options, IClock clock) : I
         return rows;
     }
 
-    public async Task<PlatformAdminResult> CreateAsync(PlatformCaller caller, string? email, string? displayName, string? role, PlatformRequestInfo request, CancellationToken cancellationToken)
+    public Task<PlatformAdminResult> CreateAsync(PlatformCaller caller, string? email, string? displayName, string? role, PlatformRequestInfo request, CancellationToken cancellationToken) =>
+        CreateCoreAsync(caller, email, displayName, role, request, hold: true, null, cancellationToken);
+
+    private async Task<PlatformAdminResult> CreateCoreAsync(PlatformCaller caller, string? email, string? displayName, string? role, PlatformRequestInfo request, bool hold, Guid? viaRequest, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(caller);
         ArgumentNullException.ThrowIfNull(request);
@@ -48,6 +55,16 @@ public sealed class PlatformUsers(ControlPlaneOptions options, IClock clock) : I
         }
 
         var now = clock.UtcNow;
+        if (hold && PlatformRequestRules.IsHeldRole(role))
+        {
+            // S1.17a review finding 4: adding a platform admin or licensing person waits for a second admin.
+            var held = await PlatformRequestStore.InsertAsync(connection, tx, now, caller.UserId, PlatformRequestKinds.UserCreate, null, null, $"Add {mail} as {role}",
+                new { email = mail, displayName = name, role }, cancellationToken).ConfigureAwait(false);
+            await PlatformAudit.WriteAsync(connection, tx, clock, caller.UserId, "platform.users.create", null, new { held, email = mail, role }, PlatformAudit.Success, request.IpAddress, request.CorrelationId, cancellationToken).ConfigureAwait(false);
+            await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
+            return new PlatformAdminResult(true, RequestId: held);
+        }
+
         var id = Guid.CreateVersion7(now);
         try
         {
@@ -63,13 +80,72 @@ public sealed class PlatformUsers(ControlPlaneOptions options, IClock clock) : I
         }
 
         var activation = await IssueActivationAsync(connection, tx, id, caller.UserId, now, cancellationToken).ConfigureAwait(false);
-        await PlatformAudit.WriteAsync(connection, tx, clock, caller.UserId, "platform.users.create", null, new { user = id, email = mail, role }, PlatformAudit.Success, request.IpAddress, request.CorrelationId, cancellationToken).ConfigureAwait(false);
+        await PlatformAudit.WriteAsync(connection, tx, clock, caller.UserId, "platform.users.create", null, new { user = id, email = mail, role, request = viaRequest }, PlatformAudit.Success, request.IpAddress, request.CorrelationId, cancellationToken).ConfigureAwait(false);
         var row = (await RowsAsync(connection, tx, id, now, cancellationToken).ConfigureAwait(false))[0];
         await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
-        return new PlatformAdminResult(true, Activation: activation, User: row);
+        return await WithLinkAsync(new PlatformAdminResult(true, Activation: activation, User: row), caller, reset: false, request, cancellationToken).ConfigureAwait(false);
     }
 
-    public Task<PlatformAdminResult> ChangeRoleAsync(PlatformCaller caller, Guid userId, string? role, string? reason, PlatformRequestInfo request, CancellationToken cancellationToken) =>
+    /// <summary>
+    /// E-mails the activation link to the person (never to the admin) and records whether it went out; the token leaves the result here, so no answer
+    /// of the console can carry it (S1.17a review finding 4, option (a)).
+    /// </summary>
+    private async Task<PlatformAdminResult> WithLinkAsync(PlatformAdminResult result, PlatformCaller caller, bool reset, PlatformRequestInfo request, CancellationToken cancellationToken)
+    {
+        if (result.Activation is not { } activation || result.User is not { } user)
+        {
+            return result with { Activation = null };
+        }
+
+        var sent = request.ConsoleHost is { Length: > 0 } host
+            && await mailer.SendActivationAsync(user.Email, user.DisplayName, $"https://{host}/activate?token={Uri.EscapeDataString(activation.Token)}", activation.ExpiresAt, reset, cancellationToken).ConfigureAwait(false);
+        await using var connection = await PlatformDb.OpenAsync(options, cancellationToken).ConfigureAwait(false);
+        await PlatformAudit.WriteAsync(connection, null, clock, caller.UserId, "platform.users.link_mail", null, new { user = user.Id, sent, reset }, sent ? PlatformAudit.Success : PlatformAudit.Failed,
+            request.IpAddress, request.CorrelationId, cancellationToken).ConfigureAwait(false);
+        return result with { Activation = null, LinkSent = sent };
+    }
+
+    /// <summary>Puts a change of a held person (admin or licensing role) into <c>cp.platform_requests</c> for a second admin instead of making it.</summary>
+    private async Task<PlatformAdminResult> HoldAsync(PlatformCaller caller, Guid userId, string? reason, string kind, string action, object payload, PlatformRequestInfo request, CancellationToken cancellationToken)
+    {
+        await using var connection = await PlatformDb.OpenAsync(options, cancellationToken).ConfigureAwait(false);
+        await using var tx = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        var target = await PlatformDb.GetForUpdateAsync(connection, tx, userId, cancellationToken).ConfigureAwait(false);
+        if (target is null)
+        {
+            await tx.RollbackAsync(cancellationToken).ConfigureAwait(false);
+            return PlatformAdminResult.Missing;
+        }
+
+        string? error = string.IsNullOrWhiteSpace(reason) || reason.Length > 500 ? PlatformErrors.ReasonRequired : target.Id == caller.UserId ? PlatformErrors.Self : null;
+        if (error is not null)
+        {
+            return await RefuseAsync(connection, tx, caller, action, target.Id, error, request, cancellationToken).ConfigureAwait(false);
+        }
+
+        var held = await PlatformRequestStore.InsertAsync(connection, tx, clock.UtcNow, caller.UserId, kind, null, target.Id, reason!.Trim(), payload, cancellationToken).ConfigureAwait(false);
+        await PlatformAudit.WriteAsync(connection, tx, clock, caller.UserId, action, null, new { held, target = target.Id, reason = reason.Trim() }, PlatformAudit.Success, request.IpAddress, request.CorrelationId, cancellationToken).ConfigureAwait(false);
+        await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
+        return new PlatformAdminResult(true, RequestId: held);
+    }
+
+    private async Task<string?> RoleOfAsync(Guid userId, CancellationToken cancellationToken)
+    {
+        await using var connection = await PlatformDb.OpenAsync(options, cancellationToken).ConfigureAwait(false);
+        return await PlatformDb.ScalarAsync<string>(connection, null, "select role from cp.platform_users where id = $1 and not is_deleted", cancellationToken, userId).ConfigureAwait(false);
+    }
+
+    public async Task<PlatformAdminResult> ChangeRoleAsync(PlatformCaller caller, Guid userId, string? role, string? reason, PlatformRequestInfo request, CancellationToken cancellationToken)
+    {
+        if (PlatformRoles.IsRole(role) && PlatformRequestRules.IsHeldRole(role) && await RoleOfAsync(userId, cancellationToken).ConfigureAwait(false) is { } current && current != role)
+        {
+            return await HoldAsync(caller, userId, reason, PlatformRequestKinds.UserRole, "platform.users.role", new { user = userId, role }, request, cancellationToken).ConfigureAwait(false);
+        }
+
+        return await ChangeRoleCoreAsync(caller, userId, role, reason, request, cancellationToken).ConfigureAwait(false);
+    }
+
+    private Task<PlatformAdminResult> ChangeRoleCoreAsync(PlatformCaller caller, Guid userId, string? role, string? reason, PlatformRequestInfo request, CancellationToken cancellationToken) =>
         ChangeAsync(caller, userId, reason, "platform.users.role", request, async (connection, tx, target, now) =>
         {
             if (!PlatformRoles.IsRole(role))
@@ -123,11 +199,21 @@ public sealed class PlatformUsers(ControlPlaneOptions options, IClock clock) : I
         }, target => new { user = target.Id, from = target.Status, to = status }, cancellationToken);
 
     /// <summary>
-    /// Lost authenticator or password: the person's password and authenticators are removed, every session and link ends, and
-    /// a new activation link is issued. The last platform admin who can sign in is never reset by another (they could not sign in
-    /// until they use the link); a single admin is recovered by the migrator's <c>platform admin-link</c>.
+    /// Lost authenticator or password: the person's password and authenticators are removed, every session and link ends, and a new activation
+    /// link is e-mailed to the person. A <c>platform_admin</c> or <c>licensing</c> person is reset only after a second admin approves. The last
+    /// platform admin who can sign in is never reset by another; a single admin is recovered by the migrator's <c>platform admin-link</c>.
     /// </summary>
     public async Task<PlatformAdminResult> ResetSignInAsync(PlatformCaller caller, Guid userId, string? reason, PlatformRequestInfo request, CancellationToken cancellationToken)
+    {
+        if (await RoleOfAsync(userId, cancellationToken).ConfigureAwait(false) is { } role && PlatformRequestRules.IsHeldRole(role))
+        {
+            return await HoldAsync(caller, userId, reason, PlatformRequestKinds.UserReset, "platform.users.reset_sign_in", new { user = userId }, request, cancellationToken).ConfigureAwait(false);
+        }
+
+        return await ResetCoreAsync(caller, userId, reason, request, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<PlatformAdminResult> ResetCoreAsync(PlatformCaller caller, Guid userId, string? reason, PlatformRequestInfo request, CancellationToken cancellationToken)
     {
         PlatformActivation? activation = null;
         var result = await ChangeAsync(caller, userId, reason, "platform.users.reset_sign_in", request, async (connection, tx, target, now) =>
@@ -146,10 +232,10 @@ public sealed class PlatformUsers(ControlPlaneOptions options, IClock clock) : I
             activation = await IssueActivationAsync(connection, tx, target.Id, caller.UserId, now, cancellationToken).ConfigureAwait(false);
             return null;
         }, target => new { user = target.Id }, cancellationToken).ConfigureAwait(false);
-        return result.Done ? result with { Activation = activation } : result;
+        return result.Done ? await WithLinkAsync(result with { Activation = activation }, caller, reset: true, request, cancellationToken).ConfigureAwait(false) : result;
     }
 
-    /// <summary>A new activation link for a person who has not activated yet (the earlier link stops working).</summary>
+    /// <summary>A new activation link for a person who has not activated yet (the earlier link stops working); it is e-mailed to them.</summary>
     public async Task<PlatformAdminResult> NewActivationLinkAsync(PlatformCaller caller, Guid userId, PlatformRequestInfo request, CancellationToken cancellationToken)
     {
         PlatformActivation? activation = null;
@@ -163,7 +249,33 @@ public sealed class PlatformUsers(ControlPlaneOptions options, IClock clock) : I
             activation = await IssueActivationAsync(connection, tx, target.Id, caller.UserId, now, cancellationToken).ConfigureAwait(false);
             return null;
         }, target => new { user = target.Id }, cancellationToken).ConfigureAwait(false);
-        return result.Done ? result with { Activation = activation } : result;
+        return result.Done ? await WithLinkAsync(result with { Activation = activation }, caller, reset: false, request, cancellationToken).ConfigureAwait(false) : result;
+    }
+
+    /// <summary>Carries out an approved held request as the admin who asked (S1.17b); the approver is recorded in the request and its audit rows.</summary>
+    public async Task<PlatformAdminResult> ApplyApprovedAsync(Guid requestedBy, string kind, JsonElement payload, Guid requestId, PlatformRequestInfo request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        PlatformCaller? maker;
+        await using (var connection = await PlatformDb.OpenAsync(options, cancellationToken).ConfigureAwait(false))
+        {
+            maker = (await PlatformDb.ReadAsync(connection, null, "select id, email, display_name, role from cp.platform_users where id = $1 and status = 'active' and not is_deleted",
+                r => new PlatformCaller(r.GetGuid(0), Guid.Empty, r.GetString(1), r.GetString(2), r.GetString(3)), cancellationToken, requestedBy).ConfigureAwait(false)).FirstOrDefault();
+        }
+
+        if (maker is null || !PlatformRoles.Allows(maker.Role, PlatformPermissions.UsersManage))
+        {
+            return PlatformAdminResult.Refused(PlatformErrors.Forbidden); // the asker was disabled or lost the role since asking
+        }
+
+        string? Text(string name) => payload.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+        return kind switch
+        {
+            PlatformRequestKinds.UserCreate => await CreateCoreAsync(maker, Text("email"), Text("displayName"), Text("role"), request, hold: false, requestId, cancellationToken).ConfigureAwait(false),
+            PlatformRequestKinds.UserReset when Guid.TryParse(Text("user"), out var user) => await ResetCoreAsync(maker, user, $"approved request {requestId}", request, cancellationToken).ConfigureAwait(false),
+            PlatformRequestKinds.UserRole when Guid.TryParse(Text("user"), out var user) => await ChangeRoleCoreAsync(maker, user, Text("role"), $"approved request {requestId}", request, cancellationToken).ConfigureAwait(false),
+            _ => PlatformAdminResult.Refused(PlatformErrors.InvalidRequest),
+        };
     }
 
     public async Task<PlatformAuditPage> AuditAsync(PlatformCaller caller, PlatformAuditQuery query, PlatformRequestInfo request, CancellationToken cancellationToken)

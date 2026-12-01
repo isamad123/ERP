@@ -36,9 +36,19 @@ public sealed record PlatformAuthResponse(string Outcome, string? AccessToken = 
 
 public sealed record PlatformMeResponse(Guid Id, string Email, string DisplayName, string Role, IReadOnlyList<string> Permissions, int IdleTimeoutMinutes);
 
-public sealed record PlatformActivationLink(string Url, DateTimeOffset ExpiresAt);
+/// <summary>
+/// A platform user's answer: the person, whether the activation link was e-mailed to them (it is never shown; S1.17a review finding 4), or the
+/// request that holds the change for a second admin (<c>User</c> is then empty).
+/// </summary>
+public sealed record PlatformUserResponse(PlatformUserRow? User, bool? LinkSent, Guid? RequestId);
 
-public sealed record PlatformUserResponse(PlatformUserRow User, PlatformActivationLink? ActivationLink);
+public sealed record PlatformViewBody(string? Name, System.Text.Json.JsonElement Filters);
+
+public sealed record PlatformLegalHoldBody(bool Hold, string? Reason);
+
+public sealed record PlatformDecisionBody(string? Note);
+
+public sealed record PlatformApplyBody(string? SignedEntitlement);
 
 /// <summary>
 /// Endpoints of the vendor platform console (slice S1.17a; FR-ADM-PLT-10; rulings Q1 to Q4), under <c>/api/platform</c>.
@@ -89,7 +99,8 @@ public static class PlatformEndpoints
         Signed(api.MapPost("/users", (PlatformUserCreateRequest body, IPlatformUsers s, HttpContext http, CancellationToken ct) => AsCallerAsync(http, Manage, "platform.users.create", ct: ct, run: async caller =>
         {
             var result = await s.CreateAsync(caller, body.Email, body.DisplayName, body.Role, Request(http), ct).ConfigureAwait(false);
-            return result.Done ? Results.Created($"/api/platform/users/{result.User!.Id}", new PlatformUserResponse(result.User, Link(http, result.Activation))) : Refusal(result);
+            return result.Done ? (result.RequestId is not null ? Results.Accepted(null, new PlatformUserResponse(null, null, result.RequestId))
+                : Results.Created($"/api/platform/users/{result.User!.Id}", new PlatformUserResponse(result.User, result.LinkSent, null))) : Refusal(result);
         })), "action", Manage);
         Signed(api.MapPost("/users/{id:guid}/role", (Guid id, PlatformRoleRequest body, IPlatformUsers s, HttpContext http, CancellationToken ct) => AsCallerAsync(http, Manage, "platform.users.role", ct: ct, run: async caller =>
             UserResult(await s.ChangeRoleAsync(caller, id, body.Role, body.Reason, Request(http), ct).ConfigureAwait(false), http))), "action", Manage);
@@ -112,8 +123,113 @@ public static class PlatformEndpoints
 
                 return Results.Ok(await s.AuditAsync(caller, new PlatformAuditQuery(fromAt, toAt, userId, action, outcome, tenant, beforeAt, beforeId, limit ?? 50), Request(http), ct).ConfigureAwait(false));
             })), "action", Audit);
+        MapCustomerEndpoints(api);
+        MapRequestEndpoints(api);
         return app;
     }
+
+    // ------------------------------------------------------------------ customers (slice S1.17b)
+
+    private static void MapCustomerEndpoints(RouteGroupBuilder api)
+    {
+        const string Read = PlatformPermissions.TenantsRead;
+        const string Provision = PlatformPermissions.TenantsProvision;
+        const string Lifecycle = PlatformPermissions.TenantsLifecycle;
+        const string Backups = PlatformPermissions.Backups;
+        const string Licensing = PlatformPermissions.EntitlementsManage;
+
+        Signed(api.MapGet("/customers", (string? q, string? status, string? region, string? cluster, string? edition, string? module, string? licence, string? health, string? sort, bool? desc, int? offset, int? limit,
+            IPlatformCustomers s, HttpContext http, CancellationToken ct) => AsCallerAsync(http, Read, "platform.customers.list", ct: ct, run: async caller =>
+            Results.Ok(await s.ListAsync(caller, new PlatformCustomerQuery(q, status, region, cluster, edition, module, licence, health, sort, desc ?? false, offset ?? 0, limit ?? 50), Request(http), ct).ConfigureAwait(false)))), "action", Read);
+        Signed(api.MapGet("/customers/export", (string? q, string? status, string? region, string? cluster, string? edition, string? module, string? licence, string? health, string? sort, bool? desc,
+            IPlatformCustomers s, HttpContext http, CancellationToken ct) => AsCallerAsync(http, Read, "platform.customers.export", ct: ct, run: async caller =>
+            Results.Text(await s.ExportCsvAsync(caller, new PlatformCustomerQuery(q, status, region, cluster, edition, module, licence, health, sort, desc ?? false, 0, int.MaxValue), Request(http), ct).ConfigureAwait(false), "text/csv", System.Text.Encoding.UTF8))), "action", Read);
+        Signed(api.MapGet("/customers/{code}", (string code, IPlatformCustomers s, HttpContext http, CancellationToken ct) => AsCallerAsync(http, Read, "platform.customers.view", ct: ct, run: async caller =>
+            await s.GetAsync(caller, code, Request(http), ct).ConfigureAwait(false) is { } detail ? Results.Ok(detail) : Problem(StatusCodes.Status404NotFound, PlatformErrors.NotFound))), "action", Read);
+        Signed(api.MapGet("/customers/{code}/entitlements", (string code, IPlatformCustomers s, HttpContext http, CancellationToken ct) => AsCallerAsync(http, Read, "platform.customers.entitlements", ct: ct, run: async caller =>
+            Results.Ok(await s.EntitlementsAsync(caller, code, ct).ConfigureAwait(false)))), "action", Read);
+        Signed(api.MapGet("/customers/{code}/backups", (string code, IPlatformCustomers s, HttpContext http, CancellationToken ct) => AsCallerAsync(http, Read, "platform.customers.backups", ct: ct, run: async caller =>
+            Results.Ok(await s.BackupsAsync(caller, code, ct).ConfigureAwait(false)))), "action", Read);
+
+        Signed(api.MapGet("/customer-views", (IPlatformCustomers s, HttpContext http, CancellationToken ct) => AsCallerAsync(http, Read, "platform.customer_views.list", ct: ct, run: async caller =>
+            Results.Ok(await s.ViewsAsync(caller, ct).ConfigureAwait(false)))), "action", Read);
+        Signed(api.MapPost("/customer-views", (PlatformViewBody body, IPlatformCustomers s, HttpContext http, CancellationToken ct) => AsCallerAsync(http, Read, "platform.customer_views.save", ct: ct, run: async caller =>
+            await s.SaveViewAsync(caller, body.Name, body.Filters, Request(http), ct).ConfigureAwait(false) is { } view ? Results.Ok(view) : Problem(StatusCodes.Status400BadRequest, PlatformErrors.ViewInvalid))), "action", Read);
+        Signed(api.MapDelete("/customer-views/{id:guid}", (Guid id, IPlatformCustomers s, HttpContext http, CancellationToken ct) => AsCallerAsync(http, Read, "platform.customer_views.delete", ct: ct, run: async caller =>
+            await s.DeleteViewAsync(caller, id, ct).ConfigureAwait(false) ? Results.NoContent() : Problem(StatusCodes.Status404NotFound, PlatformErrors.NotFound))), "action", Read);
+
+        // The wizard (FR-ADM-PLT-02): clusters, edition drafts, start (the same call retries), progress and the smoke test.
+        Signed(api.MapGet("/clusters", (IPlatformOperations s, HttpContext http, CancellationToken ct) => AsCallerAsync(http, Provision, "platform.clusters.list", ct: ct, run: async caller =>
+            Results.Ok(await s.ClustersAsync(caller, ct).ConfigureAwait(false)))), "action", Provision);
+        Signed(api.MapGet("/edition-drafts", (string? code, IPlatformOperations s, HttpContext http, CancellationToken ct) => AsCallerAsync(http, Provision, "platform.edition_drafts", ct: ct, run: async caller =>
+            Results.Ok(await s.EditionDraftsAsync(caller, code, ct).ConfigureAwait(false)))), "action", Provision);
+        Signed(api.MapPost("/customers", (PlatformProvisionRequest body, IPlatformOperations s, HttpContext http, CancellationToken ct) => AsCallerAsync(http, Provision, "platform.provision.start", ct: ct, run: async caller =>
+            OperationResult(await s.StartProvisioningAsync(caller, body, Request(http), ct).ConfigureAwait(false), StatusCodes.Status202Accepted))), "action", Provision);
+        Signed(api.MapGet("/customers/{code}/provisioning", (string code, IPlatformOperations s, HttpContext http, CancellationToken ct) => AsCallerAsync(http, Provision, "platform.provision.state", ct: ct, run: async caller =>
+            await s.ProvisioningStateAsync(caller, code, ct).ConfigureAwait(false) is { } state ? Results.Ok(state) : Problem(StatusCodes.Status404NotFound, PlatformErrors.NotFound))), "action", Provision);
+        Signed(api.MapPost("/customers/{code}/smoke-test", (string code, IPlatformOperations s, HttpContext http, CancellationToken ct) => AsCallerAsync(http, Provision, "platform.smoke_test", ct: ct, run: async caller =>
+            await s.SmokeTestAsync(caller, code, Request(http), ct).ConfigureAwait(false) is { } result ? Results.Ok(result) : Problem(StatusCodes.Status404NotFound, PlatformErrors.NotFound))), "action", Provision);
+
+        // Lifecycle (FR-ADM-PLT-11): suspend and resume are asked for and approved by another person; legal hold is a platform admin's; backup now.
+        Signed(api.MapPost("/customers/{code}/suspend-request", (string code, PlatformReasonRequest body, IPlatformRequests s, HttpContext http, CancellationToken ct) => AsCallerAsync(http, Lifecycle, "platform.request.ask", ct: ct, run: async caller =>
+            RequestResult(await s.AskLifecycleAsync(caller, PlatformRequestKinds.TenantSuspend, code, body.Reason, Request(http), ct).ConfigureAwait(false), StatusCodes.Status201Created))), "action", Lifecycle);
+        Signed(api.MapPost("/customers/{code}/resume-request", (string code, PlatformReasonRequest body, IPlatformRequests s, HttpContext http, CancellationToken ct) => AsCallerAsync(http, Lifecycle, "platform.request.ask", ct: ct, run: async caller =>
+            RequestResult(await s.AskLifecycleAsync(caller, PlatformRequestKinds.TenantResume, code, body.Reason, Request(http), ct).ConfigureAwait(false), StatusCodes.Status201Created))), "action", Lifecycle);
+        Signed(api.MapPost("/customers/{code}/legal-hold", (string code, PlatformLegalHoldBody body, IPlatformOperations s, HttpContext http, CancellationToken ct) => AsCallerAsync(http, PlatformPermissions.TenantsLegalHold, "platform.legal_hold", ct: ct, run: async caller =>
+            OperationResult(await s.SetLegalHoldAsync(caller, code, body.Hold, body.Reason, Request(http), ct).ConfigureAwait(false), StatusCodes.Status200OK))), "action", PlatformPermissions.TenantsLegalHold);
+        Signed(api.MapPost("/customers/{code}/backup", (string code, IPlatformOperations s, HttpContext http, CancellationToken ct) => AsCallerAsync(http, Backups, "platform.backup.start", ct: ct, run: async caller =>
+            OperationResult(await s.StartBackupAsync(caller, code, Request(http), ct).ConfigureAwait(false), StatusCodes.Status202Accepted))), "action", Backups);
+        Signed(api.MapGet("/customers/{code}/backup", (string code, IPlatformOperations s, HttpContext http, CancellationToken ct) => AsCallerAsync(http, Backups, "platform.backup.state", ct: ct, run: async caller =>
+            await s.BackupStateAsync(caller, code, ct).ConfigureAwait(false) is { } state ? Results.Ok(state) : Problem(StatusCodes.Status404NotFound, PlatformErrors.NotFound))), "action", Backups);
+
+        // Entitlement changes (FR-ADM-PLT-03): preview the difference, then ask; the request is decided on the requests page.
+        Signed(api.MapPost("/customers/{code}/entitlement-changes/preview", (string code, PlatformEntitlementChange body, IPlatformEntitlements s, HttpContext http, CancellationToken ct) => AsCallerAsync(http, Licensing, "platform.entitlements.preview", ct: ct, run: async caller =>
+            DraftResult(await s.PreviewAsync(caller, body with { Code = code }, Request(http), ct).ConfigureAwait(false), StatusCodes.Status200OK))), "action", Licensing);
+        Signed(api.MapPost("/customers/{code}/entitlement-changes", (string code, PlatformEntitlementChange body, IPlatformEntitlements s, HttpContext http, CancellationToken ct) => AsCallerAsync(http, Licensing, "platform.entitlements.ask", ct: ct, run: async caller =>
+            DraftResult(await s.AskAsync(caller, body with { Code = code }, Request(http), ct).ConfigureAwait(false), StatusCodes.Status201Created))), "action", Licensing);
+    }
+
+    private static void MapRequestEndpoints(RouteGroupBuilder api)
+    {
+        const string Read = PlatformPermissions.TenantsRead;
+        const string Approve = PlatformPermissions.Approve;
+        Signed(api.MapGet("/requests", (string? view, string? tenant, IPlatformRequests s, HttpContext http, CancellationToken ct) => AsCallerAsync(http, Read, "platform.requests.list", ct: ct, run: async caller =>
+            Results.Ok(await s.ListAsync(caller, view, tenant, Request(http), ct).ConfigureAwait(false)))), "action", Read);
+        Signed(api.MapGet("/requests/{id:guid}", (Guid id, IPlatformRequests s, HttpContext http, CancellationToken ct) => AsCallerAsync(http, Read, "platform.requests.view", ct: ct, run: async caller =>
+            await s.GetAsync(caller, id, Request(http), ct).ConfigureAwait(false) is { } row ? Results.Ok(row) : Problem(StatusCodes.Status404NotFound, PlatformErrors.NotFound))), "action", Read);
+        Signed(api.MapPost("/requests/{id:guid}/approve", (Guid id, PlatformDecisionBody body, IPlatformRequests s, HttpContext http, CancellationToken ct) => AsCallerAsync(http, Approve, "platform.request.approve", ct: ct, run: async caller =>
+            RequestResult(await s.ApproveAsync(caller, id, body.Note, Request(http), ct).ConfigureAwait(false), StatusCodes.Status200OK))), "action", Approve);
+        Signed(api.MapPost("/requests/{id:guid}/reject", (Guid id, PlatformDecisionBody body, IPlatformRequests s, HttpContext http, CancellationToken ct) => AsCallerAsync(http, Approve, "platform.request.reject", ct: ct, run: async caller =>
+            RequestResult(await s.RejectAsync(caller, id, body.Note, Request(http), ct).ConfigureAwait(false), StatusCodes.Status200OK))), "action", Approve);
+        Signed(api.MapPost("/requests/{id:guid}/withdraw", (Guid id, IPlatformRequests s, HttpContext http, CancellationToken ct) => AsCallerAsync(http, Read, "platform.request.withdraw", ct: ct, run: async caller =>
+            RequestResult(await s.WithdrawAsync(caller, id, Request(http), ct).ConfigureAwait(false), StatusCodes.Status200OK))), "action", Read);
+        Signed(api.MapPost("/requests/{id:guid}/apply", (Guid id, PlatformApplyBody body, IPlatformRequests s, HttpContext http, CancellationToken ct) => AsCallerAsync(http, Read, "platform.request.apply", ct: ct, run: async caller =>
+            RequestResult(await s.ApplyAsync(caller, id, body.SignedEntitlement, Request(http), ct).ConfigureAwait(false), StatusCodes.Status200OK))), "action", Read);
+    }
+
+    private static IResult RequestResult(PlatformRequestResult result, int okStatus) =>
+        result.Done ? Results.Json(result.Request, statusCode: okStatus)
+        : result.NotFound ? Problem(StatusCodes.Status404NotFound, PlatformErrors.NotFound)
+        : Problem(ErrorStatus(result.Error), result.Error ?? PlatformErrors.InvalidRequest, null, result.Request);
+
+    private static IResult OperationResult(PlatformOperationResult result, int okStatus) =>
+        result.Done ? Results.Json(result.State is null ? new { } : (object)result.State, statusCode: okStatus)
+        : result.NotFound ? Problem(StatusCodes.Status404NotFound, PlatformErrors.NotFound)
+        : Problem(ErrorStatus(result.Error), result.Error ?? PlatformErrors.InvalidRequest, result.Errors);
+
+    private static IResult DraftResult(PlatformEntitlementDraftResult result, int okStatus) =>
+        result.Done ? Results.Json(result, statusCode: okStatus) : Problem(ErrorStatus(result.Error), result.Error ?? PlatformErrors.InvalidRequest, result.Errors);
+
+    /// <summary>Refusals that conflict with the state of things are 409; a person who may not decide is 403; everything else the caller can fix is 400.</summary>
+    private static int ErrorStatus(string? error) => error switch
+    {
+        PlatformErrors.Forbidden or PlatformRequestErrors.OwnRequest or PlatformRequestErrors.MayNotApprove or PlatformRequestErrors.AskerMadeApprover => StatusCodes.Status403Forbidden,
+        PlatformErrors.TenantState or PlatformErrors.BackupBusy or PlatformRequestErrors.NotPending or PlatformRequestErrors.Expired or PlatformRequestErrors.AlreadyOpen or PlatformRequestErrors.NotApproved => StatusCodes.Status409Conflict,
+        PlatformErrors.BackupNotConfigured => StatusCodes.Status503ServiceUnavailable,
+        PlatformErrors.TenantUnknown => StatusCodes.Status404NotFound,
+        _ => StatusCodes.Status400BadRequest,
+    };
+
 
     /// <summary>The caller's address, the request's correlation id (S1.07 middleware) and browser, for the platform audit.</summary>
     public static PlatformRequestInfo Request(HttpContext http)
@@ -121,7 +237,7 @@ public static class PlatformEndpoints
         ArgumentNullException.ThrowIfNull(http);
         var info = AuditCorrelation.Of(http);
         var agent = http.Request.Headers.UserAgent.ToString();
-        return new PlatformRequestInfo(info?.IpAddress ?? http.Connection.RemoteIpAddress?.ToString(), info?.CorrelationId, agent.Length == 0 ? null : agent);
+        return new PlatformRequestInfo(info?.IpAddress ?? http.Connection.RemoteIpAddress?.ToString(), info?.CorrelationId, agent.Length == 0 ? null : agent, http.Request.Host.Host);
     }
 
     private static void Anonymous(RouteHandlerBuilder endpoint) =>
@@ -182,20 +298,19 @@ public static class PlatformEndpoints
     }
 
     private static IResult UserResult(PlatformAdminResult result, HttpContext http) =>
-        result.Done ? Results.Ok(new PlatformUserResponse(result.User!, Link(http, result.Activation))) : Refusal(result);
+        !result.Done ? Refusal(result)
+        : result.RequestId is not null ? Results.Accepted(null, new PlatformUserResponse(null, null, result.RequestId))
+        : Results.Ok(new PlatformUserResponse(result.User, result.LinkSent, null));
 
     private static IResult Refusal(PlatformAdminResult result) =>
         result.NotFound ? Problem(StatusCodes.Status404NotFound, PlatformErrors.NotFound)
         : Problem(result.Error is PlatformErrors.LastAdmin or PlatformErrors.Self or PlatformErrors.EmailTaken ? StatusCodes.Status409Conflict : StatusCodes.Status400BadRequest, result.Error ?? PlatformErrors.InvalidRequest);
 
-    /// <summary>The activation link on the platform host this request came to (routing allows no other host here).</summary>
-    private static PlatformActivationLink? Link(HttpContext http, PlatformActivation? activation) =>
-        activation is null ? null : new PlatformActivationLink($"https://{http.Request.Host.Host}/activate?token={Uri.EscapeDataString(activation.Token)}", activation.ExpiresAt);
-
     private static IResult Failed() => Problem(StatusCodes.Status401Unauthorized, PlatformErrors.SignInFailed);
 
-    private static IResult Problem(int status, string title, IReadOnlyList<string>? errors = null) =>
-        Results.Problem(statusCode: status, title: title, extensions: errors is null ? null : new Dictionary<string, object?> { ["errors"] = errors });
+    private static IResult Problem(int status, string title, IReadOnlyList<string>? errors = null, PlatformRequestRow? request = null) =>
+        Results.Problem(statusCode: status, title: title, extensions: errors is null && request is null ? null
+            : new Dictionary<string, object?> { ["errors"] = errors, ["request"] = request });
 
     private static bool IsBrowser(HttpContext http) =>
         http.Request.Headers.TryGetValue("X-Erp-Client", out var value) && value.Count == 1 && string.Equals(value[0], "web", StringComparison.Ordinal);

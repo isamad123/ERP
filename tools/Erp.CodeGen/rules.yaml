@@ -1330,6 +1330,16 @@ tables:
       - text: "Not strictly append-only: last_seen_at, revoked_* and the refresh hashes are updatable by the platform session service only."
         append_only_updatable: [last_seen_at, revoked_at, revoked_reason, refresh_token_hash, previous_refresh_hash]
 
+  # S1.17b (CR-073 S1.17b detail): nobody decides their own request (FR-XM-32 by analogy); the service checks it too, this is the backstop.
+  cp.platform_requests:
+    column_checks:
+      - column: decided_by
+        text: "fk cp.platform_users, never the person who asked"
+        check: { name: ck_platform_requests_not_own, sql: "decided_by is null or decided_by <> requested_by" }
+      - column: applied_by
+        text: "fk cp.platform_users, a request is applied only after it was decided"
+        check: { name: ck_platform_requests_applied_after_decision, sql: "applied_by is null or decided_by is not null" }
+
   cp.platform_users:
     column_checks:
       - column: email

@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
+using Erp.Kernel.Domain.ControlPlane;
 using Erp.Kernel.Domain.Identity;
 using Erp.Kernel.Infrastructure.Identity;
 using Microsoft.AspNetCore.Builder;
@@ -23,7 +24,9 @@ public sealed class PlatformProbe(IsolationFixture fx, WebApplication app)
     {
         ArgumentNullException.ThrowIfNull(endpoint);
         var failures = new List<string>();
-        var (adminId, email, adminToken) = await AdminAsync(ct);
+        // S1.17b: the positive control signs in as a person whose role holds the endpoint's permission (provisioning, licensing and support have their own endpoints).
+        var role = endpoint.PlatformPermission is { } needed ? PlatformRoles.All.First(r => PlatformRoles.Allows(r, needed)) : PlatformRoles.PlatformAdmin;
+        var (adminId, email, adminToken) = await AdminAsync(ct, role);
         var path = endpoint.Pattern.Replace("{id:guid}", adminId.ToString(), StringComparison.Ordinal);
         var body = Body(endpoint);
         var method = new HttpMethod(endpoint.Method);
@@ -151,7 +154,7 @@ public sealed class PlatformProbe(IsolationFixture fx, WebApplication app)
         endpoint.Method == "GET" ? null : new { reason = "isolation probe", role = "support", status = "active", email = "x@probe.test", displayName = "Probe" };
 
     /// <summary>A platform admin of this probe, activated through the console the way production does it, and the access token of that session.</summary>
-    private async Task<(Guid Id, string Email, string Token)> AdminAsync(CancellationToken ct)
+    private async Task<(Guid Id, string Email, string Token)> AdminAsync(CancellationToken ct, string role = PlatformRoles.PlatformAdmin)
     {
         var email = "probe-" + Guid.NewGuid().ToString("N")[..10] + "@vendor.test";
         var now = DateTimeOffset.UtcNow;
@@ -162,8 +165,8 @@ public sealed class PlatformProbe(IsolationFixture fx, WebApplication app)
             await cp.OpenAsync(ct);
             await TenancyFixture.ExecAsync(cp, """
                 insert into cp.platform_users (id, email, display_name, role, mfa_enrolled, status, created_at, created_by, updated_at, updated_by)
-                values ($1, $2, 'Probe', 'platform_admin', false, 'active', $3, $1, $3, $1)
-                """, ct, id, email, now);
+                values ($1, $2, 'Probe', $4, false, 'active', $3, $1, $3, $1)
+                """, ct, id, email, now, role);
             await TenancyFixture.ExecAsync(cp, """
                 insert into cp.platform_tokens (id, platform_user_id, purpose, token_hash, expires_at, used_at, created_at, created_by, updated_at, updated_by)
                 values ($1, $2, 'activation', $3, $4, null, $5, $2, $5, $2)

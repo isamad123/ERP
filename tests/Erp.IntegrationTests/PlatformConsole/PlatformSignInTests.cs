@@ -19,7 +19,7 @@ public sealed class PlatformSignInTests(TenancyFixture fx) : IAsyncLifetime
 
     public async ValueTask InitializeAsync() => h = await PlatformHarness.StartAsync(fx, TestContext.Current.CancellationToken);
 
-    public async ValueTask DisposeAsync() => await h.App.DisposeAsync();
+    public async ValueTask DisposeAsync() => await h.DisposeAsync();
 
     [Fact]
     public async Task FR_ADM_PLT_10_an_admin_activates_from_the_link_enrols_an_authenticator_and_signs_in_on_the_console_host_only()
