@@ -39,6 +39,7 @@
     "fk_review_participants_cycle_id": "cycleId",
     "fk_review_participants_employment_id": "employmentId",
     "fk_review_participants_manager_employment_id": "managerEmploymentId",
+    "fk_review_participants_signoff_instance_id": "signoffInstanceId",
     "uq_review_participants_company_id_id": "id"
   },
   "fields": [
@@ -157,6 +158,37 @@
       "system": false,
       "filter": false,
       "labelKey": "fields.hrm.review_participants.reason"
+    },
+    {
+      "column": "signoff_requested_at",
+      "field": "signoffRequestedAt",
+      "kind": "Timestamp",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.review_participants.signoff_requested_at"
+    },
+    {
+      "column": "signoff_instance_id",
+      "field": "signoffInstanceId",
+      "kind": "Uuid",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": true,
+      "labelKey": "fields.hrm.review_participants.signoff_instance_id",
+      "references": "wf.workflow_instances"
+    },
+    {
+      "column": "acknowledgement_comment",
+      "field": "acknowledgementComment",
+      "kind": "Text",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.review_participants.acknowledgement_comment"
     },
     {
       "column": "status",

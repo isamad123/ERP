@@ -193,6 +193,16 @@
       "labelKey": "fields.hrm.review_cycles.phase_reminders"
     },
     {
+      "column": "outcome_rules",
+      "field": "outcomeRules",
+      "kind": "Json",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.review_cycles.outcome_rules"
+    },
+    {
       "column": "status",
       "field": "status",
       "kind": "Enum",
