@@ -79,6 +79,14 @@ tables:
             create trigger tg_retro_adjustments_closed_period before insert or update on hrm.retro_adjustments
                 for each row execute function hrm.tg_pay_periods_closed_period_guard();
 
+  hrm.compliance_tasks:
+    checks:
+      # S1.46a (CR-102 S1.46a detail; FR-HRM-CPL-01): completion needs a proof file; a task that does not apply says why.
+      - text: "a filed task has its filing date, its proof file and the person who filed it"
+        check: { name: ck_compliance_tasks_filed_proof, sql: "status <> 'filed' or (filed_on is not null and evidence_file_id is not null and closed_by is not null)" }
+      - text: "a task that is not applicable has a reason and the person who decided"
+        check: { name: ck_compliance_tasks_not_applicable_reason, sql: "status <> 'not_applicable' or (note is not null and closed_by is not null)" }
+
   hrm.statutory_tables:
     notes:
       - text: "Pack updates create new versions with a future valid_from."

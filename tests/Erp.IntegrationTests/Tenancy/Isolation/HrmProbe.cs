@@ -58,7 +58,8 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
         Guid CkTemplate, long CkTemplateVersion, Guid CkRetire, Guid CkChecklist, Guid CkCancel, Guid CkClaim, Guid CkDone, Guid CkNa, Guid CkWaive, Guid CkEmployment,
         Guid PubRead, Guid PubWithdraw, Guid PubNewVersion, Guid PubAck, Guid PubUpdate, Guid PubPublish,
         Guid SepNew, Guid SepRead, Guid SepReverse, long SepReverseVersion, Guid SepExit, long SepExitVersion, Guid SepProbation,
-        Guid SvcHandle, Guid SvcCancel);
+        Guid SvcHandle, Guid SvcCancel,
+        Guid CplObligation, long CplObligationVersion, Guid CplRetire, Guid CplFile, long CplFileVersion, Guid CplFileProof, Guid CplNa, long CplNaVersion, Guid CplAssign, long CplAssignVersion, Guid CplTemplate, long CplTemplateVersion, Guid CplTemplateRetire);
 
     /// <summary>Where the probe hires (slice S1.20b): an org unit of a company and that company's branch.</summary>
     private sealed record Hire(Guid Company, Guid OrgUnit, Guid Branch);
@@ -71,7 +72,7 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
         var tokenB = fx.Tenancy.Token(fx.CodeB);
         var a = await MaterialAsync(fx.HostA, tokenA, ct);
         await MaterialAsync(fx.HostB, tokenB, ct); // B's own records, so B's calls have real rows of their own to hit
-        var markers = new[] { a.Person, a.Into, a.Identifier, a.Contact, a.Address, a.Relation, a.Qualification, a.Case, a.Employment, a.Unlinked, a.Former, a.Contract, a.To.Company, a.BankAccount, a.Registration, a.Position, a.Policy, a.DraftPolicy, a.Draft, a.PayGroup, a.Period, a.Punching, a.Location, a.Shift, a.Roster, a.PushDevice, a.PullDevice, a.Map, a.RemovalMap, a.Unmapped, a.LeaveType, a.LeaveEntry, a.LeaveDraft, a.LeaveApproved, a.YearEndRun, a.ToLeaveType, a.Mover, a.Component, a.Structure, a.Overtime, a.Penalty, a.LockedPeriod, a.LockRun, a.Adjustment, a.LockedEmployment, a.OneTime, a.PayRun, a.PayInput, a.LoanType, a.LoanEmployment, a.LoanApproved, a.LoanActive, a.Category, a.Claim, a.WaitingClaim, a.WaitingLine, a.Course, a.Session, a.Enrolment, a.LearningRecord, a.PlannedSession, a.HeldSession, a.HeldEnrolment, a.PubRead, a.PubWithdraw, a.PubNewVersion, a.PubAck, a.PubUpdate, a.PubPublish, a.CkTemplate, a.CkChecklist, a.CkEmployment, a.Cycle, a.DraftCycle, a.Participant, a.Goal, a.AgreedGoal, a.PerfEmployment, a.ExcludedParticipant, a.LateEmployment, a.SvcHandle, a.SvcCancel }.Select(g => g.ToString()).ToList(); // person numbers repeat across customers, so ids only
+        var markers = new[] { a.Person, a.Into, a.Identifier, a.Contact, a.Address, a.Relation, a.Qualification, a.Case, a.Employment, a.Unlinked, a.Former, a.Contract, a.To.Company, a.BankAccount, a.Registration, a.Position, a.Policy, a.DraftPolicy, a.Draft, a.PayGroup, a.Period, a.Punching, a.Location, a.Shift, a.Roster, a.PushDevice, a.PullDevice, a.Map, a.RemovalMap, a.Unmapped, a.LeaveType, a.LeaveEntry, a.LeaveDraft, a.LeaveApproved, a.YearEndRun, a.ToLeaveType, a.Mover, a.Component, a.Structure, a.Overtime, a.Penalty, a.LockedPeriod, a.LockRun, a.Adjustment, a.LockedEmployment, a.OneTime, a.PayRun, a.PayInput, a.LoanType, a.LoanEmployment, a.LoanApproved, a.LoanActive, a.Category, a.Claim, a.WaitingClaim, a.WaitingLine, a.Course, a.Session, a.Enrolment, a.LearningRecord, a.PlannedSession, a.HeldSession, a.HeldEnrolment, a.PubRead, a.PubWithdraw, a.PubNewVersion, a.PubAck, a.PubUpdate, a.PubPublish, a.CkTemplate, a.CkChecklist, a.CkEmployment, a.Cycle, a.DraftCycle, a.Participant, a.Goal, a.AgreedGoal, a.PerfEmployment, a.ExcludedParticipant, a.LateEmployment, a.SvcHandle, a.SvcCancel, a.CplObligation, a.CplRetire, a.CplFile, a.CplNa, a.CplAssign, a.CplTemplate, a.CplTemplateRetire }.Select(g => g.ToString()).ToList(); // person numbers repeat across customers, so ids only
         var method = new HttpMethod(endpoint.Method);
         var (path, body) = Target(endpoint, a);
         if (endpoint.Pattern == "/api/hrm/pay-runs/{id:guid}/cancel-calculation")
@@ -799,6 +800,25 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             "GET /api/hrm/me/change-requests" => ("/api/hrm/me/change-requests", null),
             "POST /api/hrm/me/change-requests" => ("/api/hrm/me/change-requests", Json(new { kind = "contact", proposed = new { kind = "mobile", value = "0300" + Guid.NewGuid().ToString("N")[..7] } })),
             "GET /api/hrm/me/service-kinds" => ("/api/hrm/me/service-kinds", null),
+            // S1.46a: obligations, tasks (list, summary, file with proof, not applicable, give to a person), register templates and the generic register run.
+            "GET /api/hrm/compliance/obligations" => ("/api/hrm/compliance/obligations", null),
+            "GET /api/hrm/compliance/obligations/{id:guid}" => ($"/api/hrm/compliance/obligations/{m.CplObligation}", null),
+            "POST /api/hrm/compliance/obligations" => ("/api/hrm/compliance/obligations", Json(CplObligationBody(m, "CPL" + Guid.NewGuid().ToString("N")[..8], null))),
+            "PUT /api/hrm/compliance/obligations/{id:guid}" => ($"/api/hrm/compliance/obligations/{m.CplObligation}", Json(CplObligationBody(m, null, m.CplObligationVersion))),
+            "DELETE /api/hrm/compliance/obligations/{id:guid}" => ($"/api/hrm/compliance/obligations/{m.CplRetire}", null),
+            "POST /api/hrm/compliance/obligations/{id:guid}/generate" => ($"/api/hrm/compliance/obligations/{m.CplObligation}/generate", null),
+            "GET /api/hrm/compliance/tasks" => ("/api/hrm/compliance/tasks", null),
+            "GET /api/hrm/compliance/summary" => ("/api/hrm/compliance/summary", null),
+            "POST /api/hrm/compliance/tasks/{id:guid}/file" => ($"/api/hrm/compliance/tasks/{m.CplFile}/file", Json(new { fileId = m.CplFileProof, note = "Probe filing", rowVersion = m.CplFileVersion })),
+            "POST /api/hrm/compliance/tasks/{id:guid}/not-applicable" => ($"/api/hrm/compliance/tasks/{m.CplNa}/not-applicable", Json(new { reason = "Probe: does not apply", rowVersion = m.CplNaVersion })),
+            "POST /api/hrm/compliance/tasks/{id:guid}/assign" => ($"/api/hrm/compliance/tasks/{m.CplAssign}/assign", Json(new { ownerUserId = (Guid?)null, rowVersion = m.CplAssignVersion })),
+            "GET /api/hrm/compliance/templates" => ("/api/hrm/compliance/templates", null),
+            "GET /api/hrm/compliance/templates/{id:guid}" => ($"/api/hrm/compliance/templates/{m.CplTemplate}", null),
+            "POST /api/hrm/compliance/templates" => ("/api/hrm/compliance/templates", Json(CplTemplateBody(m, "CPL" + Guid.NewGuid().ToString("N")[..8], null))),
+            "PUT /api/hrm/compliance/templates/{id:guid}" => ($"/api/hrm/compliance/templates/{m.CplTemplate}", Json(CplTemplateBody(m, null, m.CplTemplateVersion))),
+            "DELETE /api/hrm/compliance/templates/{id:guid}" => ($"/api/hrm/compliance/templates/{m.CplTemplateRetire}", null),
+            "GET /api/hrm/compliance/registers/catalogue" => ("/api/hrm/compliance/registers/catalogue", null),
+            "GET /api/hrm/compliance/registers/{templateId:guid}/run" => ($"/api/hrm/compliance/registers/{m.CplTemplate}/run?from=2025-01-01&to=2025-01-31", null),
             "GET /api/hrm/me/service-requests" => ("/api/hrm/me/service-requests", null),
             "POST /api/hrm/me/service-requests" => ("/api/hrm/me/service-requests", Json(new { kind = "other", note = "Probe request" })),
             "POST /api/hrm/me/service-requests/{id:guid}/cancel" => ($"/api/hrm/me/service-requests/{m.SvcCancel}/cancel", null),
@@ -1698,6 +1718,27 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             }
         }
 
+        // S1.46a: two obligations (one to change, one to retire; the first has tasks from the moment it is made), a clean proof file for the first task and two register templates.
+        var cplObligation = await PostAsync(host, token, "/api/hrm/compliance/obligations", CplObligationBody(org.Company, "CPL" + Guid.NewGuid().ToString("N")[..8], null), ct);
+        var cplRetire = await PostAsync(host, token, "/api/hrm/compliance/obligations", CplObligationBody(org.Company, "CPL" + Guid.NewGuid().ToString("N")[..8], null), ct);
+        var cplTasks = (await GetAsync(host, token, $"/api/hrm/compliance/tasks?obligationId={cplObligation.GetProperty("id").GetGuid()}", ct)).GetProperty("items").EnumerateArray().Take(3).Select(t => t.Clone()).ToList();
+        var cplTemplate = await PostAsync(host, token, "/api/hrm/compliance/templates", CplTemplateBody(org.Company, "CPL" + Guid.NewGuid().ToString("N")[..8], null), ct);
+        var cplTemplateRetire = await PostAsync(host, token, "/api/hrm/compliance/templates", CplTemplateBody(org.Company, "CPL" + Guid.NewGuid().ToString("N")[..8], null), ct);
+        var cplProof = Guid.CreateVersion7();
+        await using (var c = await fx.OpenAdminAsync(code, ct))
+        {
+            await using var command = new NpgsqlCommand("""
+                insert into doc.files (id, company_id, owner_type, owner_id, file_name, content_type, size_bytes, checksum, storage_key, version_no, is_sensitive, status, created_at, created_by, updated_at, updated_by, row_version)
+                values ($1, $2, 'hrm.compliance_tasks', $3, 'probe.pdf', 'application/pdf', 100, 'probe', 'probe/' || $1::text, 1, true, 'clean', now(), $4, now(), $4, 1)
+                """, c);
+            foreach (var value in new object[] { cplProof, org.Company, cplTasks[0].GetProperty("id").GetGuid(), BaselineSeed.SystemUserId })
+            {
+                command.Parameters.Add(new NpgsqlParameter { Value = value });
+            }
+
+            await command.ExecuteNonQueryAsync(ct);
+        }
+
         var docTypeCode = "probe" + Guid.NewGuid().ToString("N")[..10];
         var docType = (await PostAsync(host, token, "/api/hrm/document-types", new { code = docTypeCode, labelEn = "Probe own type", category = "other", expires = false, fieldClass = "personal", hrOnly = false }, ct))
             .GetProperty("items").EnumerateArray().Single(t => t.GetProperty("code").GetString() == docTypeCode);
@@ -1817,7 +1858,10 @@ cycleId, cycle.GetProperty("rowVersion").GetInt64(), draftCycleId, draftCycle.Ge
 ckTemplate.GetProperty("id").GetGuid(), ckTemplate.GetProperty("rowVersion").GetInt64(), ckRetire.GetProperty("id").GetGuid(), ckChecklist, ckCancel, ckClaim, ckDone, ckNa, ckWaive, ckEmployment,
             pubs[0], pubs[1], pubs[2], pubs[3], pubs[4], pubs[5],
             sepNew, sepRead, sepReverse, 1, sepExit, 1, sepProbation,
-            svcHandle, svcCancel);
+            svcHandle, svcCancel,
+            cplObligation.GetProperty("id").GetGuid(), cplObligation.GetProperty("rowVersion").GetInt64(), cplRetire.GetProperty("id").GetGuid(), cplTasks[0].GetProperty("id").GetGuid(), cplTasks[0].GetProperty("rowVersion").GetInt64(), cplProof,
+            cplTasks[1].GetProperty("id").GetGuid(), cplTasks[1].GetProperty("rowVersion").GetInt64(), cplTasks[2].GetProperty("id").GetGuid(), cplTasks[2].GetProperty("rowVersion").GetInt64(),
+            cplTemplate.GetProperty("id").GetGuid(), cplTemplate.GetProperty("rowVersion").GetInt64(), cplTemplateRetire.GetProperty("id").GetGuid());
     }
 
     private static object ClaimLine(Material m) =>
@@ -1944,6 +1988,24 @@ ckTemplate.GetProperty("id").GetGuid(), ckTemplate.GetProperty("rowVersion").Get
     {
         companyId = m.Org.Company, code, kind = "onboarding", name = new { en = "Probe checklist" }, appliesRule = new { conditions = Array.Empty<object>() }, rowVersion,
         items = new[] { new { title = new { en = "Sign the joining form" }, ownerKind = "employee", dueOffsetDays = 0, isClearance = false } },
+    };
+
+    /// <summary>A valid obligation body (S1.46a): monthly, due on the 15th of the next month, one reminder lead; a code makes a new one, a row version changes the existing one.</summary>
+    private static object CplObligationBody(Material m, string? code, long? rowVersion) => CplObligationBody(m.Org.Company, code, rowVersion);
+
+    private static object CplObligationBody(Guid company, string? code, long? rowVersion) => new
+    {
+        companyId = company, code, name = new { en = "Probe obligation" }, authority = "Probe authority", recurrence = new { frequency = "monthly", anchorMonth = 1, dueMonthsAfter = 1, dueDay = 15 },
+        leadDays = new[] { 7 }, rowVersion,
+    };
+
+    /// <summary>A valid register template body (S1.46a): the muster roll with two columns.</summary>
+    private static object CplTemplateBody(Material m, string? code, long? rowVersion) => CplTemplateBody(m.Org.Company, code, rowVersion);
+
+    private static object CplTemplateBody(Guid company, string? code, long? rowVersion) => new
+    {
+        companyId = company, code, name = new { en = "Probe register" }, registerKind = "muster_roll", fileType = "csv", rowVersion,
+        layout = new { columns = new[] { new { field = "employeeNo", label = new { en = "Employee no" } }, new { field = "presentDays", label = new { en = "Present" } } } },
     };
 
     private static string Json(object value) => JsonSerializer.Serialize(value, JsonSerializerOptions.Web);

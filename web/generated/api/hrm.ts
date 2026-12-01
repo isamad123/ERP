@@ -686,24 +686,18 @@ export interface ComplianceObligation
     recurrence: unknown;
     ownerRoleId: string | null;
     returnTemplateId: string | null;
+    leadDays: unknown | null;
+    source: 'pack' | 'tenant' | null;
+    templateCode: string | null;
+    startsOn: string | null;
+    endsOn: string | null;
+    description: string | null;
     isActive: boolean;
     createdAt: string;
     createdBy: string;
     updatedAt: string;
     updatedBy: string;
     rowVersion: number;
-}
-
-export interface ComplianceObligationWrite
-{
-    companyId: string;
-    code: string;
-    nameI18n: Record<string, string>;
-    authority: string;
-    recurrence: unknown;
-    ownerRoleId?: string | null;
-    returnTemplateId?: string | null;
-    isActive?: boolean;
 }
 
 export interface ComplianceObligationListQuery
@@ -723,8 +717,6 @@ export const complianceObligations =
 {
     list: (query: ComplianceObligationListQuery = {}) => request<PagedResult<ComplianceObligation>>('GET', '/api/hrm/compliance-obligations', { query }),
     get: (id: string) => request<ComplianceObligation>('GET', `/api/hrm/compliance-obligations/${id}`),
-    create: (body: ComplianceObligationWrite) => request<ComplianceObligation>('POST', '/api/hrm/compliance-obligations', { body }),
-    update: (id: string, body: ComplianceObligationWrite & { rowVersion: number }) => request<ComplianceObligation>('PUT', `/api/hrm/compliance-obligations/${id}`, { body }),
 };
 
 /** hrm.compliance_tasks: ComplianceTask. Field rules (S1.06) may leave a field out or mask it as text. */
@@ -738,24 +730,18 @@ export interface ComplianceTask
     ownerUserId: string | null;
     filedOn: string | null;
     evidenceFileId: string | null;
+    periodStart: string | null;
+    periodEnd: string | null;
+    reminderStage: string | null;
+    remindedOn: string | null;
+    note: string | null;
+    closedBy: string | null;
     status: 'upcoming' | 'due' | 'filed' | 'overdue' | 'not_applicable';
     createdAt: string;
     createdBy: string;
     updatedAt: string;
     updatedBy: string;
     rowVersion: number;
-}
-
-export interface ComplianceTaskWrite
-{
-    companyId: string;
-    obligationId: string;
-    periodLabel: string;
-    dueDate: string;
-    ownerUserId?: string | null;
-    filedOn?: string | null;
-    evidenceFileId?: string | null;
-    status: 'upcoming' | 'due' | 'filed' | 'overdue' | 'not_applicable';
 }
 
 export interface ComplianceTaskListQuery
@@ -767,16 +753,14 @@ export interface ComplianceTaskListQuery
     ownerUserId?: string;
     evidenceFileId?: string;
     status?: 'upcoming' | 'due' | 'filed' | 'overdue' | 'not_applicable';
-    /** periodLabel; a leading minus sorts descending. */
-    sort?: 'periodLabel' | '-periodLabel';
+    /** periodLabel, dueDate, status; a leading minus sorts descending. */
+    sort?: 'periodLabel' | '-periodLabel' | 'dueDate' | '-dueDate' | 'status' | '-status';
 }
 
 export const complianceTasks =
 {
     list: (query: ComplianceTaskListQuery = {}) => request<PagedResult<ComplianceTask>>('GET', '/api/hrm/compliance-tasks', { query }),
     get: (id: string) => request<ComplianceTask>('GET', `/api/hrm/compliance-tasks/${id}`),
-    create: (body: ComplianceTaskWrite) => request<ComplianceTask>('POST', '/api/hrm/compliance-tasks', { body }),
-    update: (id: string, body: ComplianceTaskWrite & { rowVersion: number }) => request<ComplianceTask>('PUT', `/api/hrm/compliance-tasks/${id}`, { body }),
 };
 
 /** hrm.contracts: Contract. Field rules (S1.06) may leave a field out or mask it as text. */
@@ -4342,6 +4326,46 @@ export const shifts =
 {
     list: (query: ShiftListQuery = {}) => request<PagedResult<Shift>>('GET', '/api/hrm/shifts', { query }),
     get: (id: string) => request<Shift>('GET', `/api/hrm/shifts/${id}`),
+};
+
+/** hrm.statutory_return_templates: Register and return templates: which columns a register shows, or (part b) the field sources, layout and file type of a statutory return (CPL-02, CPL-04). Field rules (S1.06) may leave a field out or mask it as text. */
+export interface StatutoryReturnTemplate
+{
+    id: string;
+    companyId: string;
+    code: string;
+    nameI18n: Record<string, string>;
+    kind: 'register' | 'return' | 'certificate';
+    registerKind: 'muster_roll' | 'wage_register' | null;
+    authority: string | null;
+    fileType: 'csv' | 'xlsx' | 'pdf';
+    layout: unknown;
+    fieldSources: unknown | null;
+    source: 'pack' | 'tenant';
+    versionNo: number;
+    isActive: boolean;
+    createdAt: string;
+    createdBy: string;
+    updatedAt: string;
+    updatedBy: string;
+    rowVersion: number;
+}
+
+export interface StatutoryReturnTemplateListQuery
+{
+    after?: string;
+    limit?: number;
+    companyId?: string;
+    isActive?: boolean;
+    /** code; a leading minus sorts descending. */
+    sort?: 'code' | '-code';
+    search?: string;
+}
+
+export const statutoryReturnTemplates =
+{
+    list: (query: StatutoryReturnTemplateListQuery = {}) => request<PagedResult<StatutoryReturnTemplate>>('GET', '/api/hrm/statutory-return-templates', { query }),
+    get: (id: string) => request<StatutoryReturnTemplate>('GET', `/api/hrm/statutory-return-templates/${id}`),
 };
 
 /** hrm.statutory_returns: Generated registers and returns (EOBI, social security, withholding statements, tax certificates). Field rules (S1.06) may leave a field out or mask it as text. */

@@ -52,6 +52,7 @@ const MyRequestsScreen = lazy(() => import('./hrm/me-requests'));
 const MyDelegationScreen = lazy(() => import('./hrm/me-delegation'));
 registerHomeWidget({ id: 'my-requests', permission: 'hrm.service_requests.read', component: lazy(() => import('./hrm/me-widgets').then((m) => ({ default: m.MyRequestsWidget }))) });
 registerHomeWidget({ id: 'team-contract-ends', permission: 'hrm.employments.read', component: lazy(() => import('./hrm/me-widgets').then((m) => ({ default: m.TeamEndsWidget }))) });
+registerHomeWidget({ id: 'compliance', permission: 'hrm.compliance_tasks.read', component: lazy(() => import('./payroll/compliance-widget').then((m) => ({ default: m.ComplianceWidget }))) }); // S1.46a
 // S1.33a: the approvals inbox shows this card under the fields of a leave request or a leave cancellation (lazy, so the shell does not grow).
 const LeaveApprovalCard = lazy(() => import('./hrm/leave-approval-card'));
 registerApprovalCard('hrm.leave_request', LeaveApprovalCard);
@@ -92,6 +93,8 @@ const MyPayslipsScreen = lazy(() => import('./payroll/my-payslips'));
 const RunPayslipsScreen = lazy(() => import('./payroll/run-payslips'));
 const PayrollReportsScreen = lazy(() => import('./payroll/payroll-reports'));
 registerHomeWidget({ id: 'my-payslips', permission: 'hrm.pay_results.read', component: lazy(() => import('./payroll/payslip-widget').then((m) => ({ default: m.MyPayslipsWidget }))) });
+// S1.46a: the compliance calendar, obligations, registers and pack release preview (one screen with tabs), loaded with its route.
+const ComplianceScreen = lazy(() => import('./payroll/compliance'));
 const LoansScreen = lazy(() => import('./payroll/loans'));
 const LoanTypesScreen = lazy(() => import('./payroll/loan-types'));
 const LoanReportsScreen = lazy(() => import('./payroll/loan-reports'));
@@ -209,6 +212,7 @@ export const hrmScreens: ScreenDeclaration[] = [
   // S1.48b (FR-HRM-PRF-03, FR-HRM-ONB-12): a person's reviews, and HR's forms with the builder.
   { id: 'forms', path: '/people/forms/*', labelKey: 'nav.forms', icon: ClipboardEdit, group: 'people', feature: 'hrm.performance', permission: 'hrm.form_responses.respond', component: FormsScreen },
   // S1.41 (FR-HRM-LON-01 to -03, -05, -07): the more specific routes win over the placeholder below.
+  { id: 'compliance', path: '/payroll/compliance/*', labelKey: 'nav.compliance', icon: CalendarClock, group: 'payroll', feature: 'hrm.payroll', permission: 'hrm.compliance_tasks.read', component: ComplianceScreen },
   { id: 'loans', path: '/payroll/loans/*', labelKey: 'nav.loans', icon: HandCoins, group: 'payroll', feature: 'hrm.payroll', permission: 'hrm.loans.read', component: LoansScreen, tables: ['hrm.loans'] },
   { id: 'loan-types', path: '/payroll/loan-types/*', labelKey: 'nav.loanTypes', icon: ListChecks, group: 'payroll', feature: 'hrm.payroll', permission: 'hrm.loan_types.update', component: LoanTypesScreen, tables: ['hrm.loan_types'] },
   { id: 'loan-reports', path: '/payroll/loan-reports', labelKey: 'nav.loanReports', icon: BarChart3, group: 'payroll', feature: 'hrm.payroll', permission: 'hrm.loan_reports.read', component: LoanReportsScreen },

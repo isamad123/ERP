@@ -141,33 +141,9 @@
       "sensitive": false
     },
     {
-      "code": "hrm.compliance_obligations.create",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.compliance_obligations.create",
-      "sensitive": false
-    },
-    {
-      "code": "hrm.compliance_obligations.update",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.compliance_obligations.update",
-      "sensitive": false
-    },
-    {
       "code": "hrm.compliance_tasks.read",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.compliance_tasks.read",
-      "sensitive": false
-    },
-    {
-      "code": "hrm.compliance_tasks.create",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.compliance_tasks.create",
-      "sensitive": false
-    },
-    {
-      "code": "hrm.compliance_tasks.update",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.compliance_tasks.update",
       "sensitive": false
     },
     {
@@ -954,6 +930,12 @@
       "code": "hrm.shifts.read",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.shifts.read",
+      "sensitive": false
+    },
+    {
+      "code": "hrm.statutory_return_templates.read",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.statutory_return_templates.read",
       "sensitive": false
     },
     {

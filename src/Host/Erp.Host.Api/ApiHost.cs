@@ -14,6 +14,7 @@ using Erp.Hrm.Infrastructure.SelfService;
 using Erp.Hrm.Infrastructure.Separations;
 using Erp.Hrm.Infrastructure.Publications;
 using Erp.Hrm.Infrastructure.Checklists;
+using Erp.Hrm.Infrastructure.Compliance;
 using Erp.Hrm.Api.Forms;
 using Erp.Hrm.Api.Payroll;
 using Erp.Hrm.Api.People;
@@ -147,6 +148,7 @@ public static class ApiHost
         services.AddHrmSelfService(); // S1.26a employee portal
         services.AddHrmPublications(); // S1.24c policy publications
         services.AddHrmChecklists(); // S1.25a checklist templates, checklists and tasks
+        services.AddHrmCompliance(); // S1.46a compliance calendar, return templates and registers
         services.AddHrmSeparations(); // S1.25b separations, probation outcome, clearance contract
         services.AddScoped<Erp.Kernel.Contracts.Identity.IRoleDirectory, Erp.Kernel.Infrastructure.Identity.RoleDirectory>(); // S1.25a owners by role
         services.AddScoped<Erp.Kernel.Contracts.Identity.IUserDisabling, Erp.Kernel.Infrastructure.Identity.UserDisabling>(); // S1.25b the user is disabled at separation
@@ -391,6 +393,7 @@ public static class ApiHost
         Erp.Hrm.Api.SelfService.MeEndpoints.MapHrmMeEndpoints(api); // S1.26a employee portal
         Erp.Hrm.Api.Publications.PublicationEndpoints.MapHrmPublicationEndpoints(api); // S1.24c policy publications
         Erp.Hrm.Api.Checklists.ChecklistEndpoints.MapHrmChecklistEndpoints(api); // S1.25a checklists
+        Erp.Hrm.Api.Compliance.ComplianceEndpoints.MapHrmComplianceEndpoints(api); // S1.46a compliance calendar and registers
         Erp.Hrm.Api.Separations.SeparationEndpoints.MapHrmSeparationEndpoints(api); // S1.25b separations and probation outcome
         Erp.Hrm.Api.Expenses.ExpenseEndpoints.MapHrmExpenseEndpoints(api); // S1.42 expense claims
         Erp.Hrm.Api.Learning.LearningEndpoints.MapHrmLearningEndpoints(api); // S1.50a learning

@@ -1,5 +1,5 @@
 {
- "_comment": "Notifiable events of the HR module (slice S1.11b1 format). S1.20c (CR-076 S1.20c detail; slice S1.20 Build item 13, FR-HRM-EMP-09, FR-HRM-EMP-10): reminders before a contract or a probation ends, raised by the daily job hrm.employment_terms_due, for the line manager (through the manager's user link) and the company's HR administrators. S1.28a (CR-085; FR-HRM-ATT-07): hrm.roster.published, one per rostered employee when a roster is published or a day of it changes after publication, for the employee and the line manager (through their user links). S1.34a (CR-087; FR-HRM-PAY-38): the reminder before a pay period's cut-off, raised by the daily job hrm.pay_cutoff_reminders for the company's payroll officers. Seeded into ntf.templates by migrate and provisioning (NotificationSetup); registered in both hosts. Urdu texts to be reviewed by a native speaker (R-062). S1.24a (CR-122 detail; FR-HRM-DOC-02, DOC-03): the employee document vault: a request for a paper, a hand-in (for HR), verification and rejection with HR's reason (for the employee), overdue requests (for the employee and HR) and papers or identifiers about to expire (for the employee and line manager, and for HR) at the days of the paper's type; raised by the vault service and the daily jobs hrm.document_requests_due and hrm.document_expiry_reminders. S1.38a (CR-111 S1.38a detail; slice S1.38 ruling Q9): hrm.pay_run.validated (for payroll officers and approvers) and hrm.pay_run.approved (for payroll officers and managers), counts only, never an amount. S1.25a (CR-081 S1.25a detail; FR-HRM-ONB-01): checklist tasks given to their owners (hrm.checklist.task_assigned, one per owner or role at creation; a role's holders are named by the event's role_codes), reminders before and on a task's due date for its owner (hrm.checklist.reminder), overdue tasks for HR (hrm.checklist.overdue) and a finished checklist for HR (hrm.checklist.completed); raised by the checklist services and the daily job hrm.checklist_reminders. S1.38b (CR-111 S1.38b detail, ruling Q9): hrm.pay_run.finalized and hrm.pay_run.reopened (with its reason) for payroll officers, managers and approvers; the finalized event carries totals for S1.40, S1.44b and S1.45, which no notification shows. S1.25b (CR-081 S1.25b detail; FR-HRM-ONB-03, -04, -12): hrm.separation.submitted (for HR), .accepted and .closed (for the employee and HR), .handover_needed (mandatory, for HR: the leaver still holds open approval tasks), .completed (for HR) and hrm.probation.proposed (for HR); raised by the separation services, the approval end and the daily job hrm.separation_complete.",
+ "_comment": "Notifiable events of the HR module (slice S1.11b1 format). S1.46a (CR-102 S1.46a detail; FR-HRM-CPL-01): hrm.compliance.due (a reminder at each lead day of an obligation and on the due date, for the person the task is given to or the holders of the obligation's owner role) and hrm.compliance.overdue (once when the due date has passed, for them and for HR); raised by the daily job hrm.compliance_daily. S1.20c (CR-076 S1.20c detail; slice S1.20 Build item 13, FR-HRM-EMP-09, FR-HRM-EMP-10): reminders before a contract or a probation ends, raised by the daily job hrm.employment_terms_due, for the line manager (through the manager's user link) and the company's HR administrators. S1.28a (CR-085; FR-HRM-ATT-07): hrm.roster.published, one per rostered employee when a roster is published or a day of it changes after publication, for the employee and the line manager (through their user links). S1.34a (CR-087; FR-HRM-PAY-38): the reminder before a pay period's cut-off, raised by the daily job hrm.pay_cutoff_reminders for the company's payroll officers. Seeded into ntf.templates by migrate and provisioning (NotificationSetup); registered in both hosts. Urdu texts to be reviewed by a native speaker (R-062). S1.24a (CR-122 detail; FR-HRM-DOC-02, DOC-03): the employee document vault: a request for a paper, a hand-in (for HR), verification and rejection with HR's reason (for the employee), overdue requests (for the employee and HR) and papers or identifiers about to expire (for the employee and line manager, and for HR) at the days of the paper's type; raised by the vault service and the daily jobs hrm.document_requests_due and hrm.document_expiry_reminders. S1.38a (CR-111 S1.38a detail; slice S1.38 ruling Q9): hrm.pay_run.validated (for payroll officers and approvers) and hrm.pay_run.approved (for payroll officers and managers), counts only, never an amount. S1.25a (CR-081 S1.25a detail; FR-HRM-ONB-01): checklist tasks given to their owners (hrm.checklist.task_assigned, one per owner or role at creation; a role's holders are named by the event's role_codes), reminders before and on a task's due date for its owner (hrm.checklist.reminder), overdue tasks for HR (hrm.checklist.overdue) and a finished checklist for HR (hrm.checklist.completed); raised by the checklist services and the daily job hrm.checklist_reminders. S1.38b (CR-111 S1.38b detail, ruling Q9): hrm.pay_run.finalized and hrm.pay_run.reopened (with its reason) for payroll officers, managers and approvers; the finalized event carries totals for S1.40, S1.44b and S1.45, which no notification shows. S1.25b (CR-081 S1.25b detail; FR-HRM-ONB-03, -04, -12): hrm.separation.submitted (for HR), .accepted and .closed (for the employee and HR), .handover_needed (mandatory, for HR: the leaver still holds open approval tasks), .completed (for HR) and hrm.probation.proposed (for HR); raised by the separation services, the approval end and the daily job hrm.separation_complete.",
  "module": "hrm",
  "events": [
   {
@@ -722,6 +722,113 @@
          "body": "آپ کی درخواست {request_no} ({kind}) اب {status} ہے۔"
        }
      }
+   },
+  {
+   "code": "hrm.compliance.due",
+   "source": "hrm.compliance.due",
+   "group": "system",
+   "mandatory": false,
+   "audited": true,
+   "link": "link",
+   "company": "company_id",
+   "fields": [
+    {
+     "name": "obligation_name",
+     "type": "text",
+     "class": "general"
+    },
+    {
+     "name": "authority",
+     "type": "text",
+     "class": "general"
+    },
+    {
+     "name": "period_label",
+     "type": "text",
+     "class": "general"
+    },
+    {
+     "name": "due_date",
+     "type": "date",
+     "class": "general"
+    },
+    {
+     "name": "company_id",
+     "type": "company",
+     "class": "general"
+    }
+   ],
+   "audience": {
+    "users": [
+     "owner_user_id"
+    ],
+    "role_property": "role_codes"
+   },
+   "texts": {
+    "en": {
+     "title": "Compliance due {due_date}: {obligation_name}",
+     "body": "{obligation_name} for {authority} ({period_label}) is due on {due_date}. Open the compliance calendar to file it with its proof."
+    },
+    "ur": {
+     "title": "تعمیل کی آخری تاریخ {due_date}: {obligation_name}",
+     "body": "{authority} کے لیے {obligation_name} ({period_label}) کی آخری تاریخ {due_date} ہے۔ ثبوت کے ساتھ جمع کرانے کے لیے تعمیلی کیلنڈر کھولیں۔"
+    }
    }
+  },
+  {
+   "code": "hrm.compliance.overdue",
+   "source": "hrm.compliance.overdue",
+   "group": "system",
+   "mandatory": false,
+   "audited": true,
+   "link": "link",
+   "company": "company_id",
+   "fields": [
+    {
+     "name": "obligation_name",
+     "type": "text",
+     "class": "general"
+    },
+    {
+     "name": "authority",
+     "type": "text",
+     "class": "general"
+    },
+    {
+     "name": "period_label",
+     "type": "text",
+     "class": "general"
+    },
+    {
+     "name": "due_date",
+     "type": "date",
+     "class": "general"
+    },
+    {
+     "name": "company_id",
+     "type": "company",
+     "class": "general"
+    }
+   ],
+   "audience": {
+    "users": [
+     "owner_user_id"
+    ],
+    "role_property": "role_codes",
+    "roles": [
+     "hr_admin"
+    ]
+   },
+   "texts": {
+    "en": {
+     "title": "Compliance overdue: {obligation_name}",
+     "body": "{obligation_name} for {authority} ({period_label}) was due on {due_date} and is not filed."
+    },
+    "ur": {
+     "title": "تعمیل میں تاخیر: {obligation_name}",
+     "body": "{authority} کے لیے {obligation_name} ({period_label}) کی آخری تاریخ {due_date} تھی اور یہ ابھی جمع نہیں ہوا۔"
+    }
+   }
+  }
  ]
 }

@@ -75,6 +75,16 @@ public sealed record PackItemView(
 public sealed record PackItemsView(string PackId, string Version, int Total, bool Truncated, IReadOnlyList<PackItemView> Items);
 
 /// <summary>Install or upgrade: the version (the latest compatible one when empty) and the reason shown to an approver.</summary>
+/// <summary>
+/// One object of a staged pack release as an install or upgrade would treat it (slice S1.46a Build item 3, CR-102; FR-HRM-CPL-04, GHR-08, FR-HRM-POL-06): <see cref="Effect"/> is
+/// <c>add</c> (a new object), <c>update</c> (the pack's value replaces the unchanged one), <c>keep</c> (the customer changed the object: theirs stays and the pack's value is offered),
+/// <c>unchanged</c>, <c>retire</c> (the pack no longer holds it) or <c>keep_retired</c> (the customer changed an object the pack no longer holds).
+/// </summary>
+public sealed record PackImpactItem(string Type, string Key, Guid? CompanyId, string? CompanyCode, string Effect, JsonObject? CustomerValue, JsonObject? PackValue);
+
+/// <summary>The preview of a staged release: what an upgrade (or first install) would do, object by object, with nothing written.</summary>
+public sealed record PackImpactView(string PackId, string? FromVersion, string ToVersion, IReadOnlyDictionary<string, int> Counts, int Total, bool Truncated, IReadOnlyList<PackImpactItem> Items);
+
 public sealed record PackInstallRequest(string? PackId, string? Version, string? Reason);
 
 /// <summary>"Take the pack value" of one object, with the reason shown to an approver.</summary>
@@ -90,6 +100,9 @@ public interface IPackManager
 
     /// <summary>The objects of an installed pack (null when it is not installed); <paramref name="changedOnly"/> keeps the changed ones and the conflicts.</summary>
     Task<PackItemsView?> ItemsAsync(string packId, bool changedOnly, CancellationToken cancellationToken);
+
+    /// <summary>What installing or upgrading to <paramref name="version"/> (the latest when empty) would change, object by object, without writing anything (S1.46a, CR-102).</summary>
+    Task<PackActionResult> ImpactAsync(string packId, string? version, string? objectType, CancellationToken cancellationToken);
 
     Task<PackActionResult> InstallAsync(PackInstallRequest request, CancellationToken cancellationToken);
 

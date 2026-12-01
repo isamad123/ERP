@@ -14,7 +14,7 @@ public sealed record ComplianceTaskFilter
     public global::System.Guid? OwnerUserId { get; init; }
     public global::System.Guid? EvidenceFileId { get; init; }
     public string? Status { get; init; }
-    /// <summary>Sort key: periodLabel; a leading minus sorts descending. Empty: by id (creation order).</summary>
+    /// <summary>Sort key: periodLabel, dueDate, status; a leading minus sorts descending. Empty: by id (creation order).</summary>
     public string? Sort { get; init; }
 }
 
@@ -51,6 +51,12 @@ public static class ComplianceTaskAccess
         new("owner_user_id", "OwnerUserId", null),
         new("filed_on", "FiledOn", null),
         new("evidence_file_id", "EvidenceFileId", null),
+        new("period_start", "PeriodStart", null),
+        new("period_end", "PeriodEnd", null),
+        new("reminder_stage", "ReminderStage", null),
+        new("reminded_on", "RemindedOn", null),
+        new("note", "Note", null),
+        new("closed_by", "ClosedBy", null),
         new("status", "Status", null),
         new("created_at", "CreatedAt", null),
         new("created_by", "CreatedBy", null),
