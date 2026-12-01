@@ -149,10 +149,15 @@ public sealed class TaxUnitTests
             new StatutoryLine(Guid.CreateVersion7(), "MEAL", "earning", 5_000m, new Dictionary<string, bool> { ["taxable"] = true, ["exempt"] = true }),
             new StatutoryLine(Guid.CreateVersion7(), "TRAVEL", "reimbursement", 7_000m, new Dictionary<string, bool>()),
             new StatutoryLine(Guid.CreateVersion7(), "OTHER", "earning", 3_000m, new Dictionary<string, bool> { ["taxable"] = false }),
+            new StatutoryLine(Guid.CreateVersion7(), "LEVY", "deduction", 4_000m, new Dictionary<string, bool> { ["statutory"] = true, ["test_contribution"] = true }),
         };
         var outcome = TaxCalculation.Calculate(Frozen(Rule(), 1, 0m, 0m), lines);
         Assert.Equal(90_000m, outcome.Facts[TaxCalculation.TaxableIncomeYtd]);
-        Assert.Contains(outcome.Steps, s => s.Contains("+ BASIC 100000", StringComparison.Ordinal) && s.Contains("- PENSION 10000", StringComparison.Ordinal) && !s.Contains("MEAL", StringComparison.Ordinal));
+        Assert.Contains(outcome.Steps, s => s.Contains("+ BASIC 100000", StringComparison.Ordinal) && s.Contains("- PENSION 10000", StringComparison.Ordinal) && !s.Contains("MEAL", StringComparison.Ordinal) && !s.Contains("LEVY", StringComparison.Ordinal));
+
+        // Tax deducted earlier counts only from deduction lines flagged income_tax (review finding 7): an earning flagged income_tax is not tax withheld.
+        var frozen = Frozen(Rule(), 2, 100_000m, 2_500m) with { YearToDate = [new TaxYearToDateLine("earning", ["taxable"], 100_000m), new TaxYearToDateLine("deduction", ["income_tax", "statutory"], 2_500m), new TaxYearToDateLine("earning", ["income_tax"], 9_999m)] };
+        Assert.Equal(2_500m, TaxCalculation.Calculate(frozen, [Basic(100_000m)]).Amount);
     }
 
     [Fact]
@@ -220,6 +225,10 @@ public sealed class TaxUnitTests
         Assert.Equal((null, TaxCalculation.TableMissing), (missing.Amount, missing.Problem));
         Assert.Equal(TaxCalculation.NoRule, TaxCalculation.Calculate(TaxFrozen.Failed(TaxCalculation.NoRule, "no tax rule for tax year 2027", 2027), [Basic(1m)]).Problem);
         Assert.Equal(TaxCalculation.NotFrozen, TaxCalculation.Calculate(null, [Basic(1m)]).Problem);
+
+        // A second income tax component of the same employee is refused, not charged twice (review finding 8).
+        var levy = new StatutoryLine(Guid.CreateVersion7(), "TAX1", "deduction", 2_500m, new Dictionary<string, bool> { ["statutory"] = true, ["income_tax"] = true });
+        Assert.Equal(TaxCalculation.SecondComponent, TaxCalculation.Calculate(Frozen(Rule(), 1, 0m, 0m), [Basic(100_000m), levy]).Problem);
     }
 
     [Theory]

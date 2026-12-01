@@ -351,9 +351,10 @@ public static class TaxCalculation
     public const string TableRowMissing = P + "table_row_missing";
     public const string TableCurrency = P + "table_currency";
     public const string NotFrozen = P + "not_frozen";
+    public const string SecondComponent = P + "second_component";
 
     /// <summary>Every problem key of the tax calculator (kept in step with the localization files by a unit test).</summary>
-    public static IReadOnlyList<string> ProblemKeys { get; } = [NoRule, RuleInvalid, YearMismatch, PeriodMissing, TableMissing, TableKind, TableRowMissing, TableCurrency, NotFrozen];
+    public static IReadOnlyList<string> ProblemKeys { get; } = [NoRule, RuleInvalid, YearMismatch, PeriodMissing, TableMissing, TableKind, TableRowMissing, TableCurrency, NotFrozen, SecondComponent];
 
     public const string TaxableIncomeYtd = "taxable_income_ytd";
     public const string TaxYtd = "tax_ytd";
@@ -377,6 +378,12 @@ public static class TaxCalculation
             return Fail(frozenProblem, f.ProblemDetail);
         }
 
+        // One income tax component per employee: a second one would take the year's tax again (review S1.36a finding 8).
+        if (lines.FirstOrDefault(l => l.Flags.TryGetValue(IncomeTaxFlag, out var on) && on) is { } earlierTax)
+        {
+            return Fail(SecondComponent, earlierTax.Code + " already took the income tax of this period");
+        }
+
         var rule = f.Rule!;
         var tables = f.Tables.ToDictionary(t => t.Code, StringComparer.Ordinal);
         steps.Add(Invariant($"rule {f.PolicyCode} (policy version {f.PolicyVersionId}), tax year {f.TaxYear}, projection {rule.Projection}, tables in force at {rule.TableDate}"));
@@ -396,7 +403,8 @@ public static class TaxCalculation
 
         steps.Add(Invariant($"taxable this period: {(parts.Count == 0 ? "none" : string.Join(" ", parts))} = {thisPeriod}"));
         var earlier = f.YearToDate.Sum(y => Sign(rule, y.Flags) * y.Amount);
-        var taxDeducted = f.YearToDate.Where(y => y.Flags.Contains(IncomeTaxFlag, StringComparer.Ordinal)).Sum(y => y.Kind == "deduction" ? y.Amount : -y.Amount);
+        // Tax deducted: deduction lines of components flagged income_tax (a component of another kind is not tax withheld; review S1.36a finding 7).
+        var taxDeducted = f.YearToDate.Where(y => y.Kind == "deduction" && y.Flags.Contains(IncomeTaxFlag, StringComparer.Ordinal)).Sum(y => y.Amount);
         steps.Add(Invariant($"year to date of this employer ({f.PeriodsPaid} earlier periods): taxable {earlier}, tax deducted {taxDeducted}"));
         steps.Add(Invariant($"previous employers this tax year: taxable {f.PreviousIncome}, tax deducted {f.PreviousTax}"));
 

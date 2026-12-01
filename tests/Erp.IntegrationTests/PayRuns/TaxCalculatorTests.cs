@@ -68,24 +68,30 @@ public sealed class TaxCalculatorTests(TenancyFixture fx) : IAsyncLifetime
         return new TaxRig(rig, taxYear, periods, basic.Id, tax.Id, structure);
     }
 
-    /// <summary>TEST ONLY, fictional slab table in force from the date: 0 to 600,000 nothing; 5% of the excess to 1,200,000; then 30,000 plus 15% of the excess.</summary>
+    /// <summary>
+    /// TEST ONLY, fictional slab table in force from the date, written whole in one transaction (a version dated on or before today is fixed at once and takes
+    /// rows only with itself): 0 to 600,000 nothing; 5% of the excess to 1,200,000; then 30,000 plus 15% of the excess.
+    /// </summary>
     private async Task<(Guid Id, string Code)> SlabAsync(Guid company, DateOnly from, string? code = null, decimal topRate = 0.15m)
     {
         code ??= "test.slab_" + Guid.NewGuid().ToString("N")[..8];
         var id = Guid.CreateVersion7();
-        await _h.ExecAsync("""
+        await using var c = await _h.OwnerAsync(null, Ct);
+        await using var tx = await c.BeginTransactionAsync(Ct);
+        await AccessHarness.ExecAsync(c, """
             insert into hrm.statutory_tables (id, code, company_id, source, kind, description_i18n, valid_from, created_at, created_by, updated_at, updated_by)
             values ($1, $2, $3, 'tenant', 'slab', '{"en": "TEST ONLY fictional slabs"}'::jsonb, $4, now(), $1, now(), $1)
             """, Ct, id, code, company, from);
         var rows = new (int Seq, decimal Lower, decimal? Upper, decimal Fixed, decimal Rate)[] { (1, 0m, 600_000m, 0m, 0m), (2, 600_000m, 1_200_000m, 0m, 0.05m), (3, 1_200_000m, null, 30_000m, topRate) };
         foreach (var row in rows)
         {
-            await _h.ExecAsync("""
+            await AccessHarness.ExecAsync(c, """
                 insert into hrm.statutory_table_rows (id, table_id, seq, lower_bound, upper_bound, fixed_amount, currency_code, rate, attributes, created_at, created_by, updated_at, updated_by)
                 values ($1, $2, $3, $4, $5, $6, null, $7, '{}'::jsonb, now(), $2, now(), $2)
                 """, Ct, Guid.CreateVersion7(), id, row.Seq, row.Lower, row.Upper, row.Fixed, row.Rate);
         }
 
+        await tx.CommitAsync(Ct);
         return (id, code);
     }
 
@@ -153,8 +159,19 @@ public sealed class TaxCalculatorTests(TenancyFixture fx) : IAsyncLifetime
         {
             if (p.No == 9)
             {
-                // The leaver's last day is the end of month 9, known when month 9 is paid.
-                await _h.ExecAsync("update hrm.employments set separation_date = $2, row_version = row_version + 1 where id = $1", Ct, leaver, p.End);
+                // The leaver's exit is recorded by HR in month 9 (accepted at once) with the end of month 9 as last working day: the employment's own
+                // separation date is written only by the separation job the day after, so the true-up must come from the accepted separation (review finding 1).
+                await rig.SettingAsync("hrm.sep.recorded_exit_needs_approval", false);
+                var exit = await _h.PostAsync(rig.Hr, "/api/hrm/separations", new { employmentId = leaver, kind = "termination", lastWorkingDay = Iso(p.End), note = "TEST leaver" }, Ct);
+                Assert.True(exit.Status is HttpStatusCode.Created or HttpStatusCode.Accepted, exit.Body);
+                Assert.Equal("accepted", exit.Json.GetProperty("status").GetString());
+                Assert.Equal(0L, await _h.ScalarAsync<long>("select count(*) from hrm.employments where id = $1 and separation_date is not null", Ct, leaver));
+            }
+
+            if (p.No == 10)
+            {
+                // The separation job's work, the day after the last working day: the leaver is no longer in later runs.
+                await _h.ExecAsync("update hrm.employments set separation_date = $2, row_version = row_version + 1 where id = $1", Ct, leaver, t.Periods[8].End);
             }
 
             last = await CalculateAsync(t, p);
@@ -191,6 +208,40 @@ public sealed class TaxCalculatorTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Contains(steps, s => s.StartsWith(TaxCalculation.YearEndAdjustment + ": year_end", StringComparison.Ordinal));
         Assert.Contains(steps, s => s.Contains(slab + " (version ", StringComparison.Ordinal) && s.Contains(" row 3 ", StringComparison.Ordinal));
         Assert.Contains(steps, s => s.StartsWith("rule test_tax_rule_", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task FR_HRM_PAY_17_a_person_rehired_in_the_same_company_and_tax_year_keeps_the_earlier_employments_year_to_date()
+    {
+        var t = await RigAsync();
+        var rig = t.Rig;
+        var (_, slab) = await SlabAsync(rig.Company, t.Periods[0].Start);
+        await RuleAsync(rig, slab);
+        var hired = t.Periods[0].Start.AddDays(-30);
+        var first = await rig.HireAsync(hired);
+        await rig.PayAsync(first, t.Structure, hired, (t.Basic, 100_000m));
+        foreach (var p in t.Periods.Take(3))
+        {
+            Assert.Equal(2_500m, await TaxOfAsync(t, await CalculateAsync(t, p), first));
+        }
+
+        // The person leaves at the end of month 3 and is hired again from month 4 (a new employment of the same person in the same company).
+        await _h.ExecAsync("update hrm.employments set status = 'separated', separation_date = $2, row_version = row_version + 1 where id = $1", Ct, first, t.Periods[2].End);
+        var person = await _h.ScalarAsync<Guid>("select person_id from hrm.employments where id = $1", Ct, first);
+        var again = await _h.PostAsync(rig.Hr, "/api/hrm/employments", new
+        {
+            personId = person, companyId = rig.Company, employeeType = "permanent", joiningDate = Iso(t.Periods[3].Start),
+            assignment = new { orgUnitId = rig.Place.OrgUnit, branchId = rig.Place.Branch, title = "Officer", payGroupId = rig.Group },
+        }, Ct);
+        Assert.True(again.Status == HttpStatusCode.Created, again.Body);
+        var second = again.Json.GetProperty("id").GetGuid();
+        await rig.PayAsync(second, t.Structure, t.Periods[3].Start, (t.Basic, 100_000m));
+
+        // By hand (TEST ONLY): 300,000 earned and 7,500 taken in the first employment; 300,000 + 100,000 + 100,000 x 8 = 1,200,000: 30,000;
+        // (30,000 - 7,500) / 9 = 2,500. Without the earlier employment it would be 900,000: 15,000 / 9 = 1,667.
+        var run = await CalculateAsync(t, t.Periods[3]);
+        Assert.Equal(2_500m, await TaxOfAsync(t, run, second));
+        Assert.Equal(400_000m, await _h.ScalarAsync<decimal>("select taxable_income_ytd from hrm.pay_results where pay_run_id = $1 and employment_id = $2", Ct, run, second));
     }
 
     [Fact]
@@ -231,6 +282,14 @@ public sealed class TaxCalculatorTests(TenancyFixture fx) : IAsyncLifetime
             await RefusedAsync(login, "update hrm.statutory_tables set valid_from = valid_from + 1 where id = $1", v1);
             await RefusedAsync(login, "delete from hrm.statutory_tables where id = $1", v1);
             await RefusedAsync(login, "update hrm.statutory_tables set valid_to = $2 where id = $1", v1, t.Periods[1].Start); // a run of period 2 used it
+            await RefusedAsync(login, """
+                insert into hrm.statutory_table_rows (id, table_id, seq, lower_bound, upper_bound, fixed_amount, rate, attributes, created_at, created_by, updated_at, updated_by)
+                values (gen_random_uuid(), $1, 9, -1000, 0, 0, 0, '{}'::jsonb, now(), $1, now(), $1)
+                """, v1); // a row only with the version itself
+            await RefusedAsync(login, """
+                insert into hrm.statutory_tables (id, code, company_id, source, kind, description_i18n, valid_from, created_at, created_by, updated_at, updated_by)
+                values (gen_random_uuid(), 'test.other', $1, 'tenant', 'slab', '{"en": "x"}'::jsonb, $2, now(), $1, now(), $1)
+                """, rig.Company, t.Periods[1].End); // a new version never starts inside a calculated period
         }
 
         // A changed law from period 3 (TEST ONLY: the top rate becomes 20%) is a new version from that date: the old one ends there.

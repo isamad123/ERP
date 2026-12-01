@@ -106,9 +106,10 @@ tables:
         # has a period in its validity (company scope respected; the run may have frozen it). A fixed version's rows are never changed or deleted and
         # never moved to another version; its header is never deleted and keeps its code, kind, scope, source and start: only its end (valid_to) and
         # description may change, and the end never before the end of a period a run of it has (so a law changed back to a past date is a new version
-        # from that date while no run has used the old one there); a correction is a new version. A new row may
-        # still be added to a fixed version: it can only fill a gap (the exclusion constraint forbids an overlap), and a calculation that met the gap
-        # was incomplete (never a finished amount). One function serves both tables; refused with constraint ck_statutory_table_fixed.
+        # from that date while no run has used the old one there); a correction is a new version. A row is added to a fixed version only in the
+        # transaction that created the version (a version entered on or after its start is written whole), and a new version never starts inside a
+        # period a run has already calculated in its scope (review S1.36a findings 4 and 5). One function serves both tables; refused with constraint
+        # ck_statutory_table_fixed.
         implemented:
           slice: S1.36a
           triggers:
@@ -140,7 +141,14 @@ tables:
                 end if;
                 if tg_table_name = 'statutory_table_rows' then
                     if tg_op = 'INSERT' then
-                        return new; -- a new row only fills a gap (see the rule above)
+                        -- A fixed version takes a new row only in the transaction that created it (a version entered on or after its start is
+                        -- written whole in one transaction; review S1.36a finding 4).
+                        v_reason := hrm.statutory_table_fixed_reason(new.table_id);
+                        if v_reason is not null and not exists (select 1 from hrm.statutory_tables t where t.id = new.table_id and t.xmin = pg_current_xact_id()::xid) then
+                            raise exception 'statutory table %: the version is fixed (%); a row is added only with the version itself; a correction is a new version (FR-XM-05, BR-11)', new.table_id, v_reason
+                                using errcode = '23514', constraint = 'ck_statutory_table_fixed';
+                        end if;
+                        return new;
                     end if;
                     v_reason := hrm.statutory_table_fixed_reason(old.table_id);
                     if v_reason is null and tg_op = 'UPDATE' and new.table_id is distinct from old.table_id then
@@ -154,6 +162,14 @@ tables:
                 end if;
                 -- hrm.statutory_tables
                 if tg_op = 'INSERT' then
+                    -- A new version never starts inside a period a run has already calculated in its scope: that run's results came from another version
+                    -- and a recalculation would switch it (review S1.36a finding 5). A run still waiting (created, its employees incomplete) does not block.
+                    if exists (select 1 from hrm.pay_runs r join hrm.pay_periods p on p.id = r.pay_period_id
+                               where r.status not in ('created', 'inputs_imported', 'cancelled') and (new.company_id is null or r.company_id = new.company_id)
+                                 and p.end_date >= new.valid_from and (new.valid_to is null or p.start_date < new.valid_to)) then
+                        raise exception 'statutory table %: a new version may not start inside a period a pay run has calculated; date it after that period (FR-XM-05, BR-11)', new.code
+                            using errcode = '23514', constraint = 'ck_statutory_table_fixed';
+                    end if;
                     return new;
                 end if;
                 v_reason := hrm.statutory_table_fixed_reason(old.id);

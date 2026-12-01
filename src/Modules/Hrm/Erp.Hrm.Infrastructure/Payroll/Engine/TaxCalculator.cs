@@ -14,7 +14,7 @@ namespace Erp.Hrm.Infrastructure.Payroll.Engine;
 /// <para>When a batch's snapshot is taken it freezes, per employee: the <c>tax_rule</c> policy in force on the period's last day (or the separation date
 /// when earlier) through <see cref="IPolicyResolver"/>; the tables the rule names in the version its table date picks (the company's own before the
 /// tenant-wide one); the pay group's periods of the tax year (left from this one, up to the separation date); the true-up reason (the year's last period
-/// or the leaver's); the year to date of this employer computed from the lines of earlier results of the tax year in runs not cancelled (ruling Q2: never
+/// or the leaver's); the year to date of this employer (every employment of the person in the company) computed from the lines of earlier results of the tax year in runs not cancelled (ruling Q2: never
 /// a stored running total; a run of the same period counts once locked); the previous employers' income and tax of the tax year; the verified amounts of
 /// declared credits. The calculation itself is the pure <see cref="TaxCalculation"/>. Without a rule the employee is incomplete ("no tax rule"), never
 /// zero. No tax value is in this code (AS-4, R-235).</para>
@@ -44,8 +44,18 @@ internal sealed class TaxCalculator(HrmDbContext db, IPolicyResolver policies) :
         var currency = await db.Set<PayRun>().AsNoTracking().Where(r => r.Id == request.PayRunId).Select(r => r.CurrencyCode).FirstAsync(ct).ConfigureAwait(false);
         var periods = await db.Set<PayPeriod>().AsNoTracking().Where(p => p.PayGroupId == period.PayGroupId && p.TaxYear == request.TaxYear)
             .Select(p => new { p.PeriodNo, p.StartDate, p.EndDate }).ToListAsync(ct).ConfigureAwait(false);
+        // The leaving date: the employment's separation date, or the last working day of an accepted separation that is not yet completed (the separation
+        // job writes the employment's date only the day after the last working day, after the last run has been calculated; review S1.36a finding 1).
         var separations = await db.Set<Employment>().AsNoTracking().Where(e => ids.Contains(e.Id)).Select(e => new { e.Id, e.SeparationDate })
             .ToDictionaryAsync(e => e.Id, e => e.SeparationDate, ct).ConfigureAwait(false);
+        var accepted = await db.Set<Separation>().AsNoTracking()
+            .Where(x => ids.Contains(x.EmploymentId) && (x.Status == "accepted" || x.Status == "completed") && x.LastWorkingDay != null)
+            .Select(x => new { x.EmploymentId, Day = x.LastWorkingDay!.Value }).ToListAsync(ct).ConfigureAwait(false);
+        foreach (var x in accepted)
+        {
+            var known = separations.GetValueOrDefault(x.EmploymentId);
+            separations[x.EmploymentId] = known is { } d && d <= x.Day ? d : x.Day;
+        }
 
         var yearToDate = await YearToDateAsync(request, ids, ct).ConfigureAwait(false);
         var previous = await db.Set<PreviousEmployerIncome>().AsNoTracking().Where(p => ids.Contains(p.EmploymentId) && p.TaxYear == request.TaxYear)
@@ -53,7 +63,7 @@ internal sealed class TaxCalculator(HrmDbContext db, IPolicyResolver policies) :
             .ToDictionaryAsync(p => p.Id, ct).ConfigureAwait(false);
         var credits = await (from d in db.Set<TaxDeclaration>().AsNoTracking()
                              join l in db.Set<TaxDeclarationLine>().AsNoTracking() on d.Id equals l.DeclarationId
-                             where ids.Contains(d.EmploymentId) && d.TaxYear == request.TaxYear && d.Status != "draft" && l.VerifiedAmount != null
+                             where ids.Contains(d.EmploymentId) && d.TaxYear == request.TaxYear && d.Status != "draft" && d.Status != "rejected" && l.VerifiedAmount != null
                              select new { d.EmploymentId, l.Kind, Amount = l.VerifiedAmount!.Value }).ToListAsync(ct).ConfigureAwait(false);
 
         var tableCache = new Dictionary<(string Code, DateOnly On), FrozenTable?>();
@@ -156,8 +166,16 @@ internal sealed class TaxCalculator(HrmDbContext db, IPolicyResolver policies) :
     /// day (ruling Q2): results of runs not cancelled and not this one, of earlier periods, or of this period once locked (an off-cycle run of the same period);
     /// and the number of earlier periods with a result.
     /// </summary>
-    private async Task<Dictionary<Guid, (IReadOnlyList<TaxYearToDateLine> Lines, int Paid)>> YearToDateAsync(StatutoryFreezeRequest r, List<Guid> ids, CancellationToken ct)
+    private async Task<Dictionary<Guid, (IReadOnlyList<TaxYearToDateLine> Lines, int Paid)>> YearToDateAsync(StatutoryFreezeRequest r, List<Guid> asked, CancellationToken ct)
     {
+        // The same employer is the company: a person rehired in the same company and tax year keeps the earlier employment's year to date (review S1.36a
+        // finding 2); another company is a previous employer (S1.36b records it).
+        var persons = await db.Set<Employment>().AsNoTracking().Where(e => asked.Contains(e.Id)).Select(e => new { e.Id, e.PersonId }).ToListAsync(ct).ConfigureAwait(false);
+        var personIds = persons.Select(p => p.PersonId).Distinct().ToList();
+        var related = await db.Set<Employment>().AsNoTracking().Where(e => personIds.Contains(e.PersonId) && e.CompanyId == r.CompanyId)
+            .Select(e => new { e.Id, e.PersonId }).ToListAsync(ct).ConfigureAwait(false);
+        var ids = related.Select(e => e.Id).ToList();
+        var personOf = related.ToDictionary(e => e.Id, e => e.PersonId);
         var rows = await (from res in db.Set<PayResult>().AsNoTracking()
                           join run in db.Set<PayRun>().AsNoTracking() on res.PayRunId equals run.Id
                           join p in db.Set<PayPeriod>().AsNoTracking() on res.PayPeriodId equals p.Id
@@ -180,13 +198,19 @@ internal sealed class TaxCalculator(HrmDbContext db, IPolicyResolver policies) :
             return v is null ? [] : [.. v.StatutoryFlags.RootElement.EnumerateObject().Where(f => f.Value.ValueKind == JsonValueKind.True).Select(f => f.Name).Order(StringComparer.Ordinal)];
         }
 
-        return rows.GroupBy(x => x.EmploymentId).ToDictionary(
-            g => g.Key,
-            g => ((IReadOnlyList<TaxYearToDateLine>)[.. g.Select(x => (x.Kind, Flags: FlagsOn(x.ComponentId, x.EndDate), x.Amount))
-                    .GroupBy(x => (x.Kind, Key: string.Join(',', x.Flags)))
-                    .OrderBy(x => x.Key.Kind, StringComparer.Ordinal).ThenBy(x => x.Key.Key, StringComparer.Ordinal)
-                    .Select(x => new TaxYearToDateLine(x.Key.Kind, x.First().Flags, x.Sum(y => y.Amount)))],
-                  g.Where(x => x.StartDate < r.PeriodStart).Select(x => x.PayPeriodId).Distinct().Count()));
+        var byPerson = rows.GroupBy(x => personOf[x.EmploymentId]).ToDictionary(g => g.Key, g => g.ToList());
+        var answer = new Dictionary<Guid, (IReadOnlyList<TaxYearToDateLine> Lines, int Paid)>();
+        foreach (var p in persons.Where(p => byPerson.ContainsKey(p.PersonId)))
+        {
+            var g = byPerson[p.PersonId];
+            IReadOnlyList<TaxYearToDateLine> lines = [.. g.Select(x => (x.Kind, Flags: FlagsOn(x.ComponentId, x.EndDate), x.Amount))
+                .GroupBy(x => (x.Kind, Key: string.Join(',', x.Flags)))
+                .OrderBy(x => x.Key.Kind, StringComparer.Ordinal).ThenBy(x => x.Key.Key, StringComparer.Ordinal)
+                .Select(x => new TaxYearToDateLine(x.Key.Kind, x.First().Flags, x.Sum(y => y.Amount)))];
+            answer[p.Id] = (lines, g.Where(x => x.StartDate < r.PeriodStart).Select(x => x.PayPeriodId).Distinct().Count());
+        }
+
+        return answer;
     }
 
     private sealed record FrozenTable(SnapshotTable Table, string? Currency);

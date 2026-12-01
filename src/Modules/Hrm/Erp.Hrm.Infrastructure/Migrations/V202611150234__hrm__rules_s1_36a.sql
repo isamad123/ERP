@@ -29,7 +29,14 @@ begin
     end if;
     if tg_table_name = 'statutory_table_rows' then
         if tg_op = 'INSERT' then
-            return new; -- a new row only fills a gap (see the rule above)
+            -- A fixed version takes a new row only in the transaction that created it (a version entered on or after its start is
+            -- written whole in one transaction; review S1.36a finding 4).
+            v_reason := hrm.statutory_table_fixed_reason(new.table_id);
+            if v_reason is not null and not exists (select 1 from hrm.statutory_tables t where t.id = new.table_id and t.xmin = pg_current_xact_id()::xid) then
+                raise exception 'statutory table %: the version is fixed (%); a row is added only with the version itself; a correction is a new version (FR-XM-05, BR-11)', new.table_id, v_reason
+                    using errcode = '23514', constraint = 'ck_statutory_table_fixed';
+            end if;
+            return new;
         end if;
         v_reason := hrm.statutory_table_fixed_reason(old.table_id);
         if v_reason is null and tg_op = 'UPDATE' and new.table_id is distinct from old.table_id then
@@ -43,6 +50,14 @@ begin
     end if;
     -- hrm.statutory_tables
     if tg_op = 'INSERT' then
+        -- A new version never starts inside a period a run has already calculated in its scope: that run's results came from another version
+        -- and a recalculation would switch it (review S1.36a finding 5). A run still waiting (created, its employees incomplete) does not block.
+        if exists (select 1 from hrm.pay_runs r join hrm.pay_periods p on p.id = r.pay_period_id
+                   where r.status not in ('created', 'inputs_imported', 'cancelled') and (new.company_id is null or r.company_id = new.company_id)
+                     and p.end_date >= new.valid_from and (new.valid_to is null or p.start_date < new.valid_to)) then
+            raise exception 'statutory table %: a new version may not start inside a period a pay run has calculated; date it after that period (FR-XM-05, BR-11)', new.code
+                using errcode = '23514', constraint = 'ck_statutory_table_fixed';
+        end if;
         return new;
     end if;
     v_reason := hrm.statutory_table_fixed_reason(old.id);
