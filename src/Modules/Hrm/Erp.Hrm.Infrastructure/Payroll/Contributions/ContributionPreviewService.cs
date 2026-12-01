@@ -121,7 +121,7 @@ internal sealed class ContributionPreviewService(
         var plan = await fields.PlanAsync(PayResultAccess.Fields, PayResultAccess.Scope, "read", Source, ct).ConfigureAwait(false);
         var resolved = await plan.ResolveAsync(visible, Source, ct).ConfigureAwait(false);
         var allowed = visible.Where((r, i) => resolved[i].Of("employer_cost") >= FieldAccessLevel.ReadOnly).Select(r => r.EmploymentId).Distinct().ToList();
-        var employees = db.Set<PayRunEmployee>().AsNoTracking().Where(e => e.PayRunId == run.Id && allowed.Contains(e.EmploymentId));
+        var employees = db.Set<PayRunEmployee>().AsNoTracking().Where(e => e.PayRunId == run.Id && e.Status == "calculated" && allowed.Contains(e.EmploymentId)); // as the tax preview: only rows with a calculated result
         if (input.EmploymentIds is { Count: > 0 } chosen)
         {
             employees = employees.Where(e => chosen.Contains(e.EmploymentId));
