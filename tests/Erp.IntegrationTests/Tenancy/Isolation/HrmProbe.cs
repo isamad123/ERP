@@ -57,7 +57,8 @@ public sealed class HrmProbe(IsolationFixture fx, WebApplication app)
 Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Participant, long ParticipantVersion, Guid Goal, long GoalVersion, Guid AgreedGoal, long AgreedGoalVersion, Guid LateEmployment, Guid PerfEmployment, Guid ExcludedParticipant, Guid AppraisalForm,
         Guid CkTemplate, long CkTemplateVersion, Guid CkRetire, Guid CkChecklist, Guid CkCancel, Guid CkClaim, Guid CkDone, Guid CkNa, Guid CkWaive, Guid CkEmployment,
         Guid PubRead, Guid PubWithdraw, Guid PubNewVersion, Guid PubAck, Guid PubUpdate, Guid PubPublish,
-        Guid SepNew, Guid SepRead, Guid SepReverse, long SepReverseVersion, Guid SepExit, long SepExitVersion, Guid SepProbation);
+        Guid SepNew, Guid SepRead, Guid SepReverse, long SepReverseVersion, Guid SepExit, long SepExitVersion, Guid SepProbation,
+        Guid SvcHandle, Guid SvcCancel);
 
     /// <summary>Where the probe hires (slice S1.20b): an org unit of a company and that company's branch.</summary>
     private sealed record Hire(Guid Company, Guid OrgUnit, Guid Branch);
@@ -70,7 +71,7 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
         var tokenB = fx.Tenancy.Token(fx.CodeB);
         var a = await MaterialAsync(fx.HostA, tokenA, ct);
         await MaterialAsync(fx.HostB, tokenB, ct); // B's own records, so B's calls have real rows of their own to hit
-        var markers = new[] { a.Person, a.Into, a.Identifier, a.Contact, a.Address, a.Relation, a.Qualification, a.Case, a.Employment, a.Unlinked, a.Former, a.Contract, a.To.Company, a.BankAccount, a.Registration, a.Position, a.Policy, a.DraftPolicy, a.Draft, a.PayGroup, a.Period, a.Punching, a.Location, a.Shift, a.Roster, a.PushDevice, a.PullDevice, a.Map, a.RemovalMap, a.Unmapped, a.LeaveType, a.LeaveEntry, a.LeaveDraft, a.LeaveApproved, a.YearEndRun, a.ToLeaveType, a.Mover, a.Component, a.Structure, a.Overtime, a.Penalty, a.LockedPeriod, a.LockRun, a.Adjustment, a.LockedEmployment, a.OneTime, a.PayRun, a.PayInput, a.LoanType, a.LoanEmployment, a.LoanApproved, a.LoanActive, a.Category, a.Claim, a.WaitingClaim, a.WaitingLine, a.Course, a.Session, a.Enrolment, a.LearningRecord, a.PlannedSession, a.HeldSession, a.HeldEnrolment, a.PubRead, a.PubWithdraw, a.PubNewVersion, a.PubAck, a.PubUpdate, a.PubPublish, a.CkTemplate, a.CkChecklist, a.CkEmployment, a.Cycle, a.DraftCycle, a.Participant, a.Goal, a.AgreedGoal, a.PerfEmployment, a.ExcludedParticipant, a.LateEmployment }.Select(g => g.ToString()).ToList(); // person numbers repeat across customers, so ids only
+        var markers = new[] { a.Person, a.Into, a.Identifier, a.Contact, a.Address, a.Relation, a.Qualification, a.Case, a.Employment, a.Unlinked, a.Former, a.Contract, a.To.Company, a.BankAccount, a.Registration, a.Position, a.Policy, a.DraftPolicy, a.Draft, a.PayGroup, a.Period, a.Punching, a.Location, a.Shift, a.Roster, a.PushDevice, a.PullDevice, a.Map, a.RemovalMap, a.Unmapped, a.LeaveType, a.LeaveEntry, a.LeaveDraft, a.LeaveApproved, a.YearEndRun, a.ToLeaveType, a.Mover, a.Component, a.Structure, a.Overtime, a.Penalty, a.LockedPeriod, a.LockRun, a.Adjustment, a.LockedEmployment, a.OneTime, a.PayRun, a.PayInput, a.LoanType, a.LoanEmployment, a.LoanApproved, a.LoanActive, a.Category, a.Claim, a.WaitingClaim, a.WaitingLine, a.Course, a.Session, a.Enrolment, a.LearningRecord, a.PlannedSession, a.HeldSession, a.HeldEnrolment, a.PubRead, a.PubWithdraw, a.PubNewVersion, a.PubAck, a.PubUpdate, a.PubPublish, a.CkTemplate, a.CkChecklist, a.CkEmployment, a.Cycle, a.DraftCycle, a.Participant, a.Goal, a.AgreedGoal, a.PerfEmployment, a.ExcludedParticipant, a.LateEmployment, a.SvcHandle, a.SvcCancel }.Select(g => g.ToString()).ToList(); // person numbers repeat across customers, so ids only
         var method = new HttpMethod(endpoint.Method);
         var (path, body) = Target(endpoint, a);
         if (endpoint.Pattern == "/api/hrm/pay-runs/{id:guid}/cancel-calculation")
@@ -552,6 +553,19 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             "POST /api/hrm/letters" => ("/api/hrm/letters", Json(new { employmentId = m.Employment, letterType = "experience" })),
             "POST /api/hrm/letters/from-event/{eventId:guid}" => ($"/api/hrm/letters/from-event/{m.LetterEvent}", Json(new { language = "en" })),
             "POST /api/hrm/letters/requests" => ("/api/hrm/letters/requests", Json(new { letterType = "experience" })),
+            // S1.26a: the employee portal (the probe's token user is linked to its own employment), HR's queue of service requests.
+            "GET /api/hrm/me/employments" => ("/api/hrm/me/employments", null),
+            "GET /api/hrm/me/profile" => ("/api/hrm/me/profile", null),
+            "GET /api/hrm/me/home" => ("/api/hrm/me/home", null),
+            "GET /api/hrm/me/change-rules" => ("/api/hrm/me/change-rules", null),
+            "GET /api/hrm/me/change-requests" => ("/api/hrm/me/change-requests", null),
+            "POST /api/hrm/me/change-requests" => ("/api/hrm/me/change-requests", Json(new { kind = "contact", proposed = new { kind = "mobile", value = "0300" + Guid.NewGuid().ToString("N")[..7] } })),
+            "GET /api/hrm/me/service-kinds" => ("/api/hrm/me/service-kinds", null),
+            "GET /api/hrm/me/service-requests" => ("/api/hrm/me/service-requests", null),
+            "POST /api/hrm/me/service-requests" => ("/api/hrm/me/service-requests", Json(new { kind = "other", note = "Probe request" })),
+            "POST /api/hrm/me/service-requests/{id:guid}/cancel" => ($"/api/hrm/me/service-requests/{m.SvcCancel}/cancel", null),
+            "GET /api/hrm/service-requests/queue" => ("/api/hrm/service-requests/queue", null),
+            "POST /api/hrm/service-requests/{id:guid}/status" => ($"/api/hrm/service-requests/{m.SvcHandle}/status", Json(new { status = "in_progress", rowVersion = 1 })),
             "POST /api/hrm/letters/{id:guid}/submit" => ($"/api/hrm/letters/{m.LetterSubmit}/submit", Json(new { rowVersion = 1 })),
             "POST /api/hrm/letters/{id:guid}/issue" => ($"/api/hrm/letters/{m.LetterIssue}/issue", Json(new { rowVersion = 1 })),
             "POST /api/hrm/letters/{id:guid}/cancel" => ($"/api/hrm/letters/{m.LetterCancel}/cancel", Json(new { reason = "Probe", reissue = false, rowVersion = 1 })),
@@ -1281,6 +1295,8 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
         // S1.24a: five vault entries (read, submit, verify, reject, remove; the first has no file, the others a clean sensitive PDF where the action needs one) and a type of the customer's own.
         var docs = Enumerable.Range(0, 5).Select(_ => Guid.CreateVersion7()).ToArray();
         // S1.24b: letters written directly (making one needs the template service), one for each action that changes a letter.
+        // S1.26a: two service requests written directly: one of another employment for HR's queue to take up, one of the probe user's own employment for them to cancel.
+        Guid svcHandle = Guid.CreateVersion7(), svcCancel = Guid.CreateVersion7();
         var letters = Enumerable.Range(0, 5).Select(_ => Guid.CreateVersion7()).ToArray();
         await using (var c = await fx.OpenAdminAsync(code, ct))
         {
@@ -1332,6 +1348,14 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
                 {
                     await Exec("update hrm.employee_letters set status = 'issued', issued_at = now() where id = $1", letters[i]);
                 }
+            }
+
+            foreach (var (svc, svcEmployment) in new[] { (svcHandle, employment), (svcCancel, punching.GetProperty("id").GetGuid()) })
+            {
+                await Exec("""
+                    insert into hrm.service_requests (id, company_id, request_no, employment_id, kind, details, status, created_at, created_by, updated_at, updated_by, row_version)
+                    values ($1, $2, 'PROBE-' || $1::text, $3, 'other', '{"note":"Probe request"}'::jsonb, 'submitted', now(), $4, now(), $4, 1)
+                    """, svc, org.Company, svcEmployment, by);
             }
         }
 
@@ -1554,7 +1578,8 @@ cycleId, cycle.GetProperty("rowVersion").GetInt64(), draftCycleId, draftCycle.Ge
             draftGoal.GetProperty("id").GetGuid(), draftGoal.GetProperty("rowVersion").GetInt64(), agreedGoal.GetProperty("id").GetGuid(), agreedGoal.GetProperty("rowVersion").GetInt64(), lateEmployment, perfEmployment, excludedParticipant, appraisalId,
 ckTemplate.GetProperty("id").GetGuid(), ckTemplate.GetProperty("rowVersion").GetInt64(), ckRetire.GetProperty("id").GetGuid(), ckChecklist, ckCancel, ckClaim, ckDone, ckNa, ckWaive, ckEmployment,
             pubs[0], pubs[1], pubs[2], pubs[3], pubs[4], pubs[5],
-            sepNew, sepRead, sepReverse, 1, sepExit, 1, sepProbation);
+            sepNew, sepRead, sepReverse, 1, sepExit, 1, sepProbation,
+            svcHandle, svcCancel);
     }
 
     private static object ClaimLine(Material m) =>

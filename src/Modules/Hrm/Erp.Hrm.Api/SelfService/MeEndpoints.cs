@@ -1,0 +1,60 @@
+using Erp.BuildingBlocks.Contracts.Api;
+using Erp.Hrm.Api.People;
+using Erp.Hrm.Application.SelfService;
+using Erp.Hrm.Contracts;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
+
+namespace Erp.Hrm.Api.SelfService;
+
+/// <summary>
+/// The employee portal endpoints of slice S1.26a (FR-HRM-SSP-01, -12, FR-HRM-EMP-08, GHR-09, GHR-12; one set of services for every client). Under <c>/api/hrm/me</c> the employment is
+/// the caller's own, found from the token; an <c>employmentId</c> only chooses among the caller's own employments. A request is made by the person it is for, so the acting user
+/// and the person are the same and nobody approves their own request (FR-XM-32). HR's queue of requests that are not letters is under <c>/api/hrm/service-requests</c>.
+/// </summary>
+public static class MeEndpoints
+{
+    private static readonly EntitlementMetadata Core = new("hrm.core", "hrm");
+
+    public static IEndpointRouteBuilder MapHrmMeEndpoints(this IEndpointRouteBuilder app)
+    {
+        ArgumentNullException.ThrowIfNull(app);
+
+        // Reads of the caller's own record; the section permissions below decide what each part shows.
+        Tag(app.MapGet("/api/hrm/me/employments", async (IMeService s, CancellationToken ct) => PersonEndpoints.Answer(await s.EmploymentsAsync(ct).ConfigureAwait(false))),
+            "catalog", "hrm.employments", "hrm.employments.read");
+        Tag(app.MapGet("/api/hrm/me/profile", async (Guid? employmentId, IMeService s, CancellationToken ct) => PersonEndpoints.Answer(await s.ProfileAsync(employmentId, ct).ConfigureAwait(false))),
+            "catalog", "hrm.persons", "hrm.persons.read");
+        Tag(app.MapGet("/api/hrm/me/home", async (Guid? employmentId, IMeService s, CancellationToken ct) => PersonEndpoints.Answer(await s.HomeAsync(employmentId, ct).ConfigureAwait(false))),
+            "catalog", "hrm.employments", "hrm.employments.read");
+
+        // Change requests (EMP-08, SSP-12): the rules, my requests, ask. Withdrawing a waiting one is the kernel's /api/wf/instances/{id}/withdraw.
+        Tag(app.MapGet("/api/hrm/me/change-rules", async (Guid? employmentId, IMeService s, CancellationToken ct) => PersonEndpoints.Answer(await s.ChangeRulesAsync(employmentId, ct).ConfigureAwait(false))),
+            "catalog", "hrm.change_requests", "hrm.change_requests.read");
+        Tag(app.MapGet("/api/hrm/me/change-requests", async (Guid? employmentId, IMeService s, CancellationToken ct) => PersonEndpoints.Answer(await s.ChangeRequestsAsync(employmentId, ct).ConfigureAwait(false))),
+            "catalog", "hrm.change_requests", "hrm.change_requests.read");
+        Tag(app.MapPost("/api/hrm/me/change-requests", async (ChangeRequestInput body, IMeService s, CancellationToken ct) => PersonEndpoints.Answer(await s.RequestChangeAsync(body, ct).ConfigureAwait(false))),
+            "create", "hrm.change_requests", SelfServicePermissions.ChangeCreate);
+
+        // Service requests (SSP-12, DOC-07).
+        Tag(app.MapGet("/api/hrm/me/service-kinds", async (IMeService s, CancellationToken ct) => PersonEndpoints.Answer(await s.ServiceKindsAsync(ct).ConfigureAwait(false))),
+            "catalog", "hrm.service_requests", "hrm.service_requests.read");
+        Tag(app.MapGet("/api/hrm/me/service-requests", async (Guid? employmentId, IMeService s, CancellationToken ct) => PersonEndpoints.Answer(await s.ServiceRequestsAsync(employmentId, ct).ConfigureAwait(false))),
+            "catalog", "hrm.service_requests", "hrm.service_requests.read");
+        Tag(app.MapPost("/api/hrm/me/service-requests", async (ServiceRequestInput body, IMeService s, CancellationToken ct) => PersonEndpoints.Answer(await s.RequestServiceAsync(body, ct).ConfigureAwait(false))),
+            "create", "hrm.service_requests", SelfServicePermissions.ServiceCreate);
+        Tag(app.MapPost("/api/hrm/me/service-requests/{id:guid}/cancel", async (Guid id, IMeService s, CancellationToken ct) => PersonEndpoints.Answer(await s.CancelServiceAsync(id, ct).ConfigureAwait(false))),
+            "record_action", "hrm.service_requests", SelfServicePermissions.ServiceCancel);
+
+        // HR's queue of requests that are not letters.
+        Tag(app.MapGet("/api/hrm/service-requests/queue", async (string? status, IMeService s, CancellationToken ct) => PersonEndpoints.Answer(await s.ServiceQueueAsync(status, ct).ConfigureAwait(false))),
+            "catalog", "hrm.service_requests", SelfServicePermissions.ServiceHandle);
+        Tag(app.MapPost("/api/hrm/service-requests/{id:guid}/status", async (Guid id, ServiceStatusInput body, IMeService s, CancellationToken ct) => PersonEndpoints.Answer(await s.HandleServiceAsync(id, body, ct).ConfigureAwait(false))),
+            "record_action", "hrm.service_requests", SelfServicePermissions.ServiceHandle);
+        return app;
+    }
+
+    private static void Tag(RouteHandlerBuilder endpoint, string kind, string resource, string permission) =>
+        endpoint.WithTags(resource).WithMetadata(new HrmEndpointMetadata(kind, resource, permission), Core);
+}

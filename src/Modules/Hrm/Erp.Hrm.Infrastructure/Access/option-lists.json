@@ -472,6 +472,67 @@
           }
         }
       ]
+    },
+    {
+      "code": "hrm.service_kinds",
+      "name": {
+        "en": "Service request kinds",
+        "ur": "سروس درخواست کی اقسام"
+      },
+      "items": [
+        {
+          "code": "salary_certificate",
+          "label": {
+            "en": "Salary certificate",
+            "ur": "تنخواہ کا سرٹیفکیٹ"
+          },
+          "attributes": {
+            "system": true,
+            "letterType": "salary_certificate"
+          }
+        },
+        {
+          "code": "experience_letter",
+          "label": {
+            "en": "Experience letter",
+            "ur": "تجربے کا خط"
+          },
+          "attributes": {
+            "system": true,
+            "letterType": "experience"
+          }
+        },
+        {
+          "code": "employment_letter",
+          "label": {
+            "en": "Employment letter",
+            "ur": "ملازمت کا خط"
+          },
+          "attributes": {
+            "system": true
+          }
+        },
+        {
+          "code": "address_proof",
+          "label": {
+            "en": "Address proof",
+            "ur": "رہائش کا ثبوت"
+          },
+          "attributes": {
+            "system": true
+          }
+        },
+        {
+          "code": "other",
+          "label": {
+            "en": "Other request",
+            "ur": "دیگر درخواست"
+          },
+          "attributes": {
+            "system": true
+          }
+        }
+      ]
     }
   ]
 }
