@@ -13,11 +13,11 @@ const grant = (code: string, companies: string[] | null = null) => ({ code, comp
 
 describe('FR-KRN-ENT-03 screens of unlicensed modules do not exist', () => {
   it('a customer without hrm.payroll gets "not found" on payroll addresses, the same answer as an unknown screen', () => {
-    const facts = accessFacts(['hrm.core'], [grant('hrm.pay_runs.read'), grant('hrm.persons.read')], 'active');
+    const facts = accessFacts(['hrm.core'], [grant('hrm.pay_runs.read'), grant('hrm.employments.read')], 'active');
     const payroll = screens.find((s) => s.id === 'payroll')!;
     expect(decide(payroll, facts)).toBe('notFound');
     expect(menuFor(screens, facts).flatMap((s) => s.entries.map((e) => e.id))).not.toContain('payroll');
-    expect(menuFor(screens, facts).flatMap((s) => s.entries.map((e) => e.id))).toContain('people');
+    expect(menuFor(screens, facts).flatMap((s) => s.entries.map((e) => e.id))).toContain('employees');
   });
 
   it('licence comes before the locked state and the permission, so nothing tells an unlicensed screen apart', () => {
@@ -29,20 +29,20 @@ describe('FR-KRN-ENT-03 screens of unlicensed modules do not exist', () => {
 
 describe('FR-KRN-IAM-10 menus follow the permissions (the server still decides)', () => {
   it('an entry shows only with its permission; the address answers "permission denied" without it', () => {
-    const without = accessFacts(everything, [grant('hrm.persons.read')], 'active');
-    const people = screens.find((s) => s.id === 'people')!;
+    const without = accessFacts(everything, [grant('hrm.employments.read')], 'active');
+    const people = screens.find((s) => s.id === 'employees')!;
     const payroll = screens.find((s) => s.id === 'payroll')!;
-    expect(decide(people, without)).toBe('notYet');
+    expect(decide(people, without)).toBe('show');
     expect(decide(payroll, without)).toBe('denied');
     const ids = menuFor(screens, without).flatMap((s) => s.entries.map((e) => e.id));
-    expect(ids).toContain('people');
+    expect(ids).toContain('employees');
     expect(ids).not.toContain('payroll');
     expect(ids).not.toContain('licence');
     expect(ids).toContain('home'); // the home page needs no permission
   });
 
   it('groups come in the fixed product order and each holds its own entries', () => {
-    const all = accessFacts(everything, ['ntf.in_app_items.read', 'wf.workflow_tasks.read', 'hrm.persons.read', 'hrm.attendance_days.read',
+    const all = accessFacts(everything, ['ntf.in_app_items.read', 'wf.workflow_tasks.read', 'hrm.employments.read', 'hrm.attendance_days.read',
       'hrm.leave_requests.read', 'hrm.pay_runs.read', 'cfg.licence.read', 'job.runs.read', 'aud.changes.view'].map((c) => grant(c)), 'active');
     const menu = menuFor(screens, all);
     expect(menu.map((s) => s.group)).toEqual(['home', 'approvals', 'people', 'time', 'payroll', 'administration']);
