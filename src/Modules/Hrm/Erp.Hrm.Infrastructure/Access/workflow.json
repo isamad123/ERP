@@ -696,6 +696,99 @@
           }
         ]
       }
+    },
+    {
+      "code": "hrm.change_request",
+      "entitlement_key": "hrm.core",
+      "name": {
+        "en": "Change of personal data",
+        "ur": "ذاتی معلومات کی تبدیلی"
+      },
+      "fields": [
+        {
+          "name": "company",
+          "type": "company",
+          "label": {
+            "en": "Company",
+            "ur": "کمپنی"
+          }
+        },
+        {
+          "name": "kind",
+          "type": "text",
+          "label": {
+            "en": "Kind of change",
+            "ur": "تبدیلی کی قسم"
+          }
+        },
+        {
+          "name": "summary",
+          "type": "text",
+          "label": {
+            "en": "New values",
+            "ur": "نئی قدریں"
+          }
+        },
+        {
+          "name": "current",
+          "type": "text",
+          "label": {
+            "en": "Current values",
+            "ur": "موجودہ قدریں"
+          }
+        },
+        {
+          "name": "employee",
+          "type": "user",
+          "label": {
+            "en": "Employee",
+            "ur": "ملازم"
+          }
+        },
+        {
+          "name": "employment",
+          "type": "text",
+          "label": {
+            "en": "Employment of the employee",
+            "ur": "ملازم کی ملازمت"
+          }
+        },
+        {
+          "name": "employee_no",
+          "type": "text",
+          "label": {
+            "en": "Employee number",
+            "ur": "ملازم نمبر"
+          }
+        }
+      ],
+      "company_field": "company",
+      "subject_fields": [
+        "employee"
+      ],
+      "subject_employment_field": "employment",
+      "title": {
+        "en": "Change of {kind} for {employee_no}",
+        "ur": "{employee_no} کے لیے {kind} کی تبدیلی"
+      },
+      "link": "/approvals",
+      "bulk_approval": false,
+      "requires_approval": true,
+      "default_route": {
+        "steps": [
+          {
+            "key": "hr",
+            "name": {
+              "en": "HR",
+              "ur": "ایچ آر"
+            },
+            "approver": {
+              "kind": "role",
+              "role": "hr_admin"
+            }
+          }
+        ]
+      }
     }
   ]
 }

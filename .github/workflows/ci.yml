@@ -444,7 +444,7 @@ jobs:
       matrix:
         shard:
           - name: 1
-            files: "access attendance-periods documents exports letters loans publications notify-templates sign-in"
+            files: "access attendance-periods documents exports letters loans portal publications notify-templates sign-in"
           - name: 2
             files: "checklists custom-fields employee-changes employees leave-admin separations setup shell users"
           - name: 3

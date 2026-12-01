@@ -1,0 +1,18 @@
+{
+  "errors.hrm.me.no_employment": "آپ کے سائن اِن سے کوئی موجودہ ملازمت منسلک نہیں۔",
+  "errors.hrm.ssp.kind_not_allowed": "آپ اسے خود نہیں بدل سکتے۔ ایچ آر سے کہیں۔",
+  "errors.hrm.ssp.kind_unknown": "تبدیلی کی یہ قسم معلوم نہیں۔",
+  "errors.hrm.ssp.proposed_invalid": "نئی قدریں درست نہیں۔",
+  "errors.hrm.ssp.not_pending": "یہ درخواست اب انتظار میں نہیں، اس لیے اسے بدلا یا منسوخ نہیں کیا جا سکتا۔",
+  "errors.hrm.ssp.not_returned": "یہ درخواست درستی کے لیے واپس نہیں آئی تھی۔",
+  "errors.hrm.ssp.row_gone": "جس ریکارڈ کو آپ بدلنا چاہتے ہیں وہ اب موجود نہیں۔ اپنی پروفائل دیکھیں اور دوبارہ درخواست دیں۔",
+  "errors.hrm.ssp.service_kind_unknown": "درخواست کی یہ قسم معلوم نہیں۔",
+  "errors.hrm.ssp.service_status_invalid": "درخواست موجودہ حالت سے اس حالت میں نہیں جا سکتی۔",
+  "errors.hrm.ssp.reason_required": "درخواست مسترد کرنے کی وجہ لکھیں۔",
+  "errors.hrm.ssp.own_request": "آپ اپنی درخواست خود نہیں نمٹا سکتے۔ کوئی دوسرا ایچ آر صارف نمٹائے۔",
+  "errors.hrm.ssp.too_long": "یہ متن بہت لمبا ہے۔",
+  "permissions.hrm.change_requests.create": "اپنی تفصیلات بدلنے کی درخواست دینا",
+  "permissions.hrm.service_requests.create": "سروس درخواست دینا",
+  "permissions.hrm.service_requests.cancel": "اپنی سروس درخواست منسوخ کرنا",
+  "permissions.hrm.service_requests.handle": "سروس درخواستوں کی قطار نمٹانا"
+}

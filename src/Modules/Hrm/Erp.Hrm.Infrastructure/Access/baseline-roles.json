@@ -87,7 +87,15 @@
         "hrm.checklist_items.read",
         "hrm.checklist_items.update",
         "hrm.separations.read",
-        "hrm.separations.submit"
+        "hrm.separations.submit",
+        "hrm.change_requests.read",
+        "hrm.change_requests.create",
+        "hrm.service_requests.create",
+        "hrm.service_requests.cancel",
+        "hrm.person_relations.read",
+        "iam.delegations.read",
+        "iam.delegations.create",
+        "iam.delegations.update"
       ],
       "scopes": {
         "*": "own",
@@ -415,7 +423,11 @@
         "hrm.separations.exit_data",
         "hrm.separations.reverse",
         "hrm.separations.reverse_approve",
-        "hrm.probation_records.propose"
+        "hrm.probation_records.propose",
+        "hrm.service_requests.handle",
+        "hrm.change_requests.create",
+        "hrm.service_requests.create",
+        "hrm.service_requests.cancel"
       ],
       "scopes": {
         "*": "all",

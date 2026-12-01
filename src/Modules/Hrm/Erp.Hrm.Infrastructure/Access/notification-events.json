@@ -629,6 +629,98 @@
   {"code": "hrm.separation.closed", "source": "hrm.separation.closed", "group": "system", "mandatory": false, "audited": true, "link": "link", "company": "company_id", "fields": [{"name": "employee_no", "type": "text", "class": "general"}, {"name": "company_id", "type": "company", "class": "general"}, {"name": "last_working_day", "type": "text", "class": "general"}, {"name": "outcome", "type": "text", "class": "general"}], "audience": {"users": ["employee_user_id"], "roles": ["hr_admin"]}, "texts": {"en": {"title": "Separation of {employee_no}: {outcome}", "body": "The separation of employee {employee_no} ended as {outcome}. The employment continues."}, "ur": {"title": "{employee_no} کی علیحدگی: {outcome}", "body": "ملازم {employee_no} کی علیحدگی {outcome} پر ختم ہوئی۔ ملازمت جاری ہے۔"}}},
   {"code": "hrm.separation.handover_needed", "source": "hrm.separation.handover_needed", "group": "system", "mandatory": true, "audited": true, "link": "link", "company": "company_id", "fields": [{"name": "employee_no", "type": "text", "class": "general"}, {"name": "company_id", "type": "company", "class": "general"}, {"name": "last_working_day", "type": "text", "class": "general"}, {"name": "open_tasks", "type": "text", "class": "general"}], "audience": {"roles": ["hr_admin"]}, "texts": {"en": {"title": "Hand over the approval tasks of {employee_no}", "body": "{open_tasks} approval task(s) of employee {employee_no} are still open. Reassign them before the user is disabled; nothing is approved for them."}, "ur": {"title": "{employee_no} کے منظوری کے کام منتقل کریں", "body": "ملازم {employee_no} کے {open_tasks} منظوری کے کام ابھی کھلے ہیں۔ صارف کو غیر فعال کرنے سے پہلے انہیں کسی اور کو سونپیں؛ ان کی طرف سے کچھ منظور نہیں ہوتا۔"}}},
   {"code": "hrm.separation.completed", "source": "hrm.separation.completed", "group": "system", "mandatory": false, "audited": true, "link": "link", "company": "company_id", "fields": [{"name": "employee_no", "type": "text", "class": "general"}, {"name": "company_id", "type": "company", "class": "general"}, {"name": "last_working_day", "type": "text", "class": "general"}], "audience": {"roles": ["hr_admin"]}, "texts": {"en": {"title": "{employee_no} has left", "body": "The last working day of employee {employee_no} was {last_working_day}. The employment is separated. Offboarding items stay open until they are done."}, "ur": {"title": "{employee_no} رخصت ہو گئے", "body": "ملازم {employee_no} کا آخری کام کا دن {last_working_day} تھا۔ ملازمت ختم ہو چکی ہے۔ آف بورڈنگ کے کام مکمل ہونے تک کھلے رہتے ہیں۔"}}},
-  {"code": "hrm.probation.proposed", "source": "hrm.probation.proposed", "group": "system", "mandatory": false, "audited": true, "link": "link", "company": "company_id", "fields": [{"name": "employee_no", "type": "text", "class": "general"}, {"name": "company_id", "type": "company", "class": "general"}, {"name": "outcome", "type": "text", "class": "general"}], "audience": {"roles": ["hr_admin"]}, "texts": {"en": {"title": "Probation outcome proposed for {employee_no}", "body": "A proposal ({outcome}) for the probation of employee {employee_no} waits for HR's sign-off."}, "ur": {"title": "{employee_no} کی آزمائشی مدت کا نتیجہ تجویز ہوا", "body": "ملازم {employee_no} کی آزمائشی مدت کی تجویز ({outcome}) ایچ آر کی توثیق کی منتظر ہے۔"}}}
+  {"code": "hrm.probation.proposed", "source": "hrm.probation.proposed", "group": "system", "mandatory": false, "audited": true, "link": "link", "company": "company_id", "fields": [{"name": "employee_no", "type": "text", "class": "general"}, {"name": "company_id", "type": "company", "class": "general"}, {"name": "outcome", "type": "text", "class": "general"}], "audience": {"roles": ["hr_admin"]}, "texts": {"en": {"title": "Probation outcome proposed for {employee_no}", "body": "A proposal ({outcome}) for the probation of employee {employee_no} waits for HR's sign-off."}, "ur": {"title": "{employee_no} کی آزمائشی مدت کا نتیجہ تجویز ہوا", "body": "ملازم {employee_no} کی آزمائشی مدت کی تجویز ({outcome}) ایچ آر کی توثیق کی منتظر ہے۔"}}},
+   {
+     "code": "hrm.change_request.decided",
+     "source": "hrm.change_request.decided",
+     "group": "system",
+     "mandatory": false,
+     "audited": true,
+     "link": "link",
+     "company": "company_id",
+     "fields": [
+       {
+         "name": "employee_no",
+         "type": "text",
+         "class": "general"
+       },
+       {
+         "name": "kind",
+         "type": "text",
+         "class": "general"
+       },
+       {
+         "name": "decision",
+         "type": "text",
+         "class": "general"
+       },
+       {
+         "name": "company_id",
+         "type": "company",
+         "class": "general"
+       }
+     ],
+     "audience": {
+       "users": [
+         "requested_by_user_id"
+       ]
+     },
+     "texts": {
+       "en": {
+         "title": "Your change request was answered",
+         "body": "Your request to change {kind} was {decision}."
+       },
+       "ur": {
+         "title": "آپ کی تبدیلی کی درخواست کا جواب آ گیا",
+         "body": "{kind} بدلنے کی آپ کی درخواست کا نتیجہ: {decision}۔"
+       }
+     }
+   },
+   {
+     "code": "hrm.service_request.updated",
+     "source": "hrm.service_request.updated",
+     "group": "system",
+     "mandatory": false,
+     "audited": true,
+     "link": "link",
+     "company": "company_id",
+     "fields": [
+       {
+         "name": "request_no",
+         "type": "text",
+         "class": "general"
+       },
+       {
+         "name": "kind",
+         "type": "text",
+         "class": "general"
+       },
+       {
+         "name": "status",
+         "type": "text",
+         "class": "general"
+       },
+       {
+         "name": "company_id",
+         "type": "company",
+         "class": "general"
+       }
+     ],
+     "audience": {
+       "users": [
+         "requested_by_user_id"
+       ]
+     },
+     "texts": {
+       "en": {
+         "title": "Your request was updated",
+         "body": "Your request {request_no} ({kind}) is now {status}."
+       },
+       "ur": {
+         "title": "آپ کی درخواست اپ ڈیٹ ہوئی",
+         "body": "آپ کی درخواست {request_no} ({kind}) اب {status} ہے۔"
+       }
+     }
+   }
  ]
 }

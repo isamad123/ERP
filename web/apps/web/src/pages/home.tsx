@@ -1,6 +1,6 @@
 // The home page "Waiting for you" (slice S1.12b Build item 11, S1.12 ruling Q8): approvals waiting for the person and
 // unread notifications, and nothing else until the role home pages (FR-HRM-SSP-06, release 1.1).
-import { useEffect } from 'react';
+import { Suspense, useEffect } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Bell, ClipboardCheck, ListChecks } from 'lucide-react';
 import { ErrorPanel, Link, PageHeader, Skeleton } from '@erp/ui';
@@ -11,6 +11,7 @@ import { setupApi, stepsOpen, untouched } from '../api/setup';
 import { useNavigate } from 'react-router';
 import { useShell } from '../shell/context';
 import { unreadKey } from '../shell/TopBar';
+import { homeWidgets } from '../modules/home-widgets';
 import { usePageTitle } from './errors';
 
 /** The guide is offered once per page load (a person who leaves it is not sent back at every visit to the home page). */
@@ -29,6 +30,8 @@ export function HomePage() {
   const setup = can('cfg.setup_tasks.update');
   const guide = useQuery({ queryKey: ['cfg', 'readiness', me.defaultCompanyId ?? ''], queryFn: () => setupApi.overview(me.defaultCompanyId ?? me.companies[0]?.id ?? null), enabled: setup, retry: false });
   const navigate = useNavigate();
+  // S1.26a: the tiles other modules registered, for the permissions the person holds.
+  const widgets = homeWidgets().filter((w) => !w.permission || can(w.permission));
   const waiting = guide.data ? stepsOpen(guide.data.steps) : 0;
   useEffect(() => {
     if (guide.data && untouched(guide.data.steps) && !offered.done) { offered.done = true; void navigate('/setup'); }
@@ -54,7 +57,8 @@ export function HomePage() {
           {setup && waiting > 0 && (
             <Tile icon={<ListChecks size={24} aria-hidden="true" />} count={waiting} labelKey="home.setup.body" emptyKey="home.setup.title" href="/setup" linkKey="home.setup.open" />
           )}
-          {!approvals && !notices && !(setup && waiting > 0) && <li className="erp-tile erp-muted">{t('home.nothing')}</li>}
+          {widgets.map((w) => (<Suspense key={w.id} fallback={null}><w.component /></Suspense>))}
+          {!approvals && !notices && !(setup && waiting > 0) && widgets.length === 0 && <li className="erp-tile erp-muted">{t('home.nothing')}</li>}
         </ul>
       )}
     </div>

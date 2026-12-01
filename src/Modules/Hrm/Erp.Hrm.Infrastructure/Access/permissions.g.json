@@ -111,18 +111,6 @@
       "sensitive": false
     },
     {
-      "code": "hrm.change_requests.create",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.change_requests.create",
-      "sensitive": false
-    },
-    {
-      "code": "hrm.change_requests.update",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.change_requests.update",
-      "sensitive": false
-    },
-    {
       "code": "hrm.checklist_templates.read",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.checklist_templates.read",
@@ -966,18 +954,6 @@
       "code": "hrm.service_requests.read",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.service_requests.read",
-      "sensitive": false
-    },
-    {
-      "code": "hrm.service_requests.create",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.service_requests.create",
-      "sensitive": false
-    },
-    {
-      "code": "hrm.service_requests.update",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.service_requests.update",
       "sensitive": false
     },
     {

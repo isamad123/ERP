@@ -950,6 +950,30 @@
       "module": "hrm",
       "descriptionKey": "permissions.hrm.probation_records.propose",
       "sensitive": false
+    },
+    {
+      "code": "hrm.change_requests.create",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.change_requests.create",
+      "sensitive": false
+    },
+    {
+      "code": "hrm.service_requests.create",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.service_requests.create",
+      "sensitive": false
+    },
+    {
+      "code": "hrm.service_requests.cancel",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.service_requests.cancel",
+      "sensitive": false
+    },
+    {
+      "code": "hrm.service_requests.handle",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.service_requests.handle",
+      "sensitive": false
     }
   ]
 }
