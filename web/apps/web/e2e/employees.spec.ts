@@ -78,8 +78,9 @@ test('FR-ADM-UXA-05 a hire left in the middle is offered again at the same step 
   await page.goto('/people/employees/new');
   await expect(step(page, 'Person')).toBeVisible();
   await personAndIdentifier(page, 'Zainab', 'Tester', CNIC);
+  const saved = page.waitForResponse((r) => r.url().includes('/api/cfg/drafts') && r.request().method() === 'PUT' && (r.request().postData() ?? '').includes('Analyst'), { timeout: 20_000 });
   await employment(page);
-  await expect(page.getByText('Saved as an unfinished hire.')).toBeVisible({ timeout: 15_000 });
+  await saved; // the draft holds the last entry (it is saved a few seconds after the last change)
   await hr.context.close(); // the browser is closed in the middle of the hire
 
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
