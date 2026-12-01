@@ -164,5 +164,8 @@
   "cpl.templateKind.certificate": "سرٹیفکیٹ",
   "cpl.templateKind.register": "رجسٹر",
   "cpl.templateKind.return": "گوشوارہ",
-  "cpl.title": "تعمیل"
+  "cpl.title": "تعمیل",
+  "cpl.widget.dueSoon": "{n, plural, one {{count} تعمیلی کام جلد واجب ہے} other {{count} تعمیلی کام جلد واجب ہیں}}",
+  "cpl.widget.open": "تعمیلی کیلنڈر کھولیں",
+  "cpl.widget.overdue": "{n, plural, one {{count} تعمیلی کام تاخیر کا شکار ہے} other {{count} تعمیلی کام تاخیر کا شکار ہیں}}"
 }

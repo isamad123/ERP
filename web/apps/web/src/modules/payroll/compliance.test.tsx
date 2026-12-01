@@ -8,6 +8,7 @@ import ur from '@erp/i18n/messages/compliance.ur.json';
 import { json, problem, sent, serve, shell, show } from '../hrm/leave-test-kit';
 import { todayIn } from '../hr/policies-model';
 import ComplianceScreen from './compliance';
+import { ComplianceWidget } from './compliance-widget';
 
 const THIS_MONTH = todayIn('Asia/Karachi').slice(0, 7);
 const task = (o: Record<string, unknown> = {}) => ({
@@ -308,6 +309,21 @@ describe('FR-HRM-CPL-04 the preview of a staged pack release', () => {
     expect(within(rows[1]!).getByText('3 columns, csv')).toBeTruthy();
     expect(sent.some((c) => c.url.includes('objectType=statutory_return_template'))).toBe(true);
     expect(sent.every((c) => c.method === 'GET')).toBe(true); // looking writes nothing
+  });
+});
+
+describe('FR-HRM-CPL-01 the home tile', () => {
+  it('shows how many tasks are overdue and due soon with a way in, and nothing when nothing is late', async () => {
+    serve((_method, url) => (url.includes('/compliance/summary') ? json({ open: 5, dueSoon: 2, overdue: 1 }) : json({})));
+    show(<ul><ComplianceWidget /></ul>, shell(READ));
+    expect(await screen.findByText('1 compliance task is overdue')).toBeTruthy();
+    expect(screen.getByText('2 compliance tasks are due soon')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Open the compliance calendar' }).getAttribute('href')).toBe('/payroll/compliance');
+    cleanup();
+    serve((_method, url) => (url.includes('/compliance/summary') ? json({ open: 3, dueSoon: 0, overdue: 0 }) : json({})));
+    show(<ul><ComplianceWidget /></ul>, shell(READ));
+    await vi.waitFor(() => expect(sent.some((c) => c.url.includes('/compliance/summary'))).toBe(true));
+    expect(screen.queryByRole('link')).toBeNull();
   });
 });
 

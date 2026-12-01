@@ -164,5 +164,8 @@
   "cpl.templateKind.certificate": "Certificate",
   "cpl.templateKind.register": "Register",
   "cpl.templateKind.return": "Return",
-  "cpl.title": "Compliance"
+  "cpl.title": "Compliance",
+  "cpl.widget.dueSoon": "{n, plural, one {{count} compliance task is due soon} other {{count} compliance tasks are due soon}}",
+  "cpl.widget.open": "Open the compliance calendar",
+  "cpl.widget.overdue": "{n, plural, one {{count} compliance task is overdue} other {{count} compliance tasks are overdue}}"
 }
