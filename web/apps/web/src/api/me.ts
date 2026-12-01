@@ -1,0 +1,63 @@
+// Hand-written client of the employee portal (slice S1.26a; FR-HRM-SSP-01, -07, -12, FR-HRM-EMP-08, GHR-09). Every answer is the signed-in person's own: the server finds the
+// employment from the token, so nothing here names a person. Withdrawing a waiting change is the kernel's withdraw endpoint. Texts in answers are server keys, shown through
+// `useText().server(key)`.
+import { requestJson } from './client';
+
+export type ChangeKind = 'contact' | 'emergency_contact' | 'address' | 'dependent' | 'marital_status';
+export type ChangeMode = 'direct' | 'approval' | 'not_allowed';
+
+export interface MeEmployment { id: string; employeeNo: string; companyId: string; status: string; isPrimary: boolean }
+export interface Contact { id: string; kind: string; value: string; isPrimary: boolean }
+export interface AddressRow { id: string; kind: string; address: Record<string, string>; validFrom: string }
+export interface Relation { id: string; relation: string; fullName: string; phone: string | null; dateOfBirth: string | null; isDependent: boolean; isEmergencyContact: boolean }
+export interface IdentifierRow { id: string; kind: string; countryCode: string; last4: string | null; expiryDate: string | null }
+export interface Profile {
+  employmentId: string; employeeNo: string; companyId: string; status: string; employeeType: string; joiningDate: string; confirmationDate: string | null; expectedEndDate: string | null;
+  person: { id: string; personNo: string; firstName: string; middleName: string | null; lastName: string | null; nameLocal: string | null; gender: string; dateOfBirth: string | null; maritalStatus: string | null; nationalityCode: string | null };
+  contacts: Contact[]; addresses: AddressRow[]; relations: Relation[]; identifiers: IdentifierRow[];
+}
+export interface CodeName { code: string; name: Record<string, string> }
+export interface ChangeRules {
+  kinds: { kind: ChangeKind; mode: ChangeMode }[]; contactKinds: string[]; addressKinds: string[]; relations: CodeName[]; maritalStatuses: CodeName[];
+}
+export interface ChangeRequest {
+  id: string; kind: ChangeKind; entityId: string | null; status: 'submitted' | 'approved' | 'rejected' | 'applied' | 'cancelled'; proposed: Record<string, unknown>; summary: string;
+  createdAt: string; instanceId: string | null; returned: boolean; returnReason: string | null; rowVersion: number;
+}
+export interface ServiceKind { code: string; label: Record<string, string>; isLetter: boolean }
+export interface ServiceRequest {
+  id: string; requestNo: string; kind: string; status: 'submitted' | 'in_progress' | 'fulfilled' | 'rejected' | 'cancelled'; note: string | null; reason: string | null; letterId: string | null;
+  createdAt: string; canCancel: boolean; rowVersion: number;
+}
+export interface Home {
+  employmentId: string; employeeNo: string; firstName: string; today: string; openChangeRequests: number; openServiceRequests: number; ownBirthday: string | null; ownContractEnd: string | null;
+  teamContractEnds: { employmentId: string; employeeNo: string; name: string; date: string }[];
+}
+export interface QueueItem { id: string; requestNo: string; kind: string; status: string; employmentId: string; employeeNo: string; note: string | null; createdAt: string; rowVersion: number }
+export interface Delegation {
+  id: string; fromUserId: string; toUserId: string; from: string; to: string; validFrom: string; validTo: string; documentTypes: string[]; companyIds: string[]; reason: string | null; status: string; inForce: boolean; rowVersion: number;
+}
+export interface MyDelegations { given: Delegation[]; received: Delegation[] }
+
+const own = (employmentId?: string) => (employmentId ? `?employmentId=${encodeURIComponent(employmentId)}` : '');
+
+export const meApi = {
+  employments: async (signal?: AbortSignal) => (await requestJson<{ items: MeEmployment[] }>('GET', '/api/hrm/me/employments', { signal })).items,
+  profile: (employmentId?: string, signal?: AbortSignal) => requestJson<Profile>('GET', '/api/hrm/me/profile' + own(employmentId), { signal }),
+  home: (employmentId?: string, signal?: AbortSignal) => requestJson<Home>('GET', '/api/hrm/me/home' + own(employmentId), { signal }),
+  changeRules: (employmentId?: string, signal?: AbortSignal) => requestJson<ChangeRules>('GET', '/api/hrm/me/change-rules' + own(employmentId), { signal }),
+  changes: async (employmentId?: string, signal?: AbortSignal) => (await requestJson<{ items: ChangeRequest[] }>('GET', '/api/hrm/me/change-requests' + own(employmentId), { signal })).items,
+  requestChange: (body: { kind: ChangeKind; entityId?: string; proposed: Record<string, unknown>; employmentId?: string }) =>
+    requestJson<{ id: string; status: string; instanceId: string | null }>('POST', '/api/hrm/me/change-requests', { body }),
+  /** A waiting or returned change is withdrawn through the kernel; its end cancels the request. */
+  withdraw: (instanceId: string, reason: string) => requestJson<unknown>('POST', `/api/wf/instances/${instanceId}/withdraw`, { body: { reason } }),
+  serviceKinds: async (signal?: AbortSignal) => (await requestJson<{ items: ServiceKind[] }>('GET', '/api/hrm/me/service-kinds', { signal })).items,
+  services: async (employmentId?: string, signal?: AbortSignal) => (await requestJson<{ items: ServiceRequest[] }>('GET', '/api/hrm/me/service-requests' + own(employmentId), { signal })).items,
+  requestService: (body: { kind: string; note?: string; language?: string; employmentId?: string }) => requestJson<{ id: string; requestNo: string; status: string }>('POST', '/api/hrm/me/service-requests', { body }),
+  cancelService: (id: string) => requestJson<unknown>('POST', `/api/hrm/me/service-requests/${id}/cancel`, { body: {} }),
+  queue: async (status?: string, signal?: AbortSignal) => (await requestJson<{ items: QueueItem[] }>('GET', '/api/hrm/service-requests/queue' + (status ? `?status=${encodeURIComponent(status)}` : ''), { signal })).items,
+  handle: (id: string, body: { status: string; reason?: string; rowVersion: number }) => requestJson<{ id: string; status: string; rowVersion: number }>('POST', `/api/hrm/service-requests/${id}/status`, { body }),
+  delegations: (signal?: AbortSignal) => requestJson<MyDelegations>('GET', '/api/iam/me/delegations/', { signal }),
+  delegate: (body: { toUserId: string; from: string; to: string; reason?: string; documentTypes?: string[]; companyIds?: string[] }) => requestJson<Delegation>('POST', '/api/iam/me/delegations/', { body }),
+  revoke: (id: string, reason: string) => requestJson<Delegation>('POST', `/api/iam/me/delegations/${id}/revoke`, { body: { reason } }),
+};

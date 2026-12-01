@@ -92,7 +92,10 @@
         "hrm.change_requests.create",
         "hrm.service_requests.create",
         "hrm.service_requests.cancel",
-        "hrm.person_relations.read"
+        "hrm.person_relations.read",
+        "iam.delegations.read",
+        "iam.delegations.create",
+        "iam.delegations.update"
       ],
       "scopes": {
         "*": "own",

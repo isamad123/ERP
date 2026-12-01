@@ -2,9 +2,10 @@
 // ruling 2026-11-21: People, Time and Payroll show now and open "not available yet" until their slices build them).
 // Features are D-24 keys of the licence; permissions are the read permission of each area's main table.
 import { lazy } from 'react';
-import { Activity, AlertTriangle, ArrowLeftRight, Banknote, BarChart3, BookOpen, Briefcase, CalendarCheck, CalendarClock, CalendarDays, CalendarRange, ClipboardEdit, Clock, Copy, FilePen, FileSearch, GitFork, GraduationCap, Grid3x3, HandCoins, LayoutGrid, ListChecks, ListTree, Lock, Mail, Megaphone, MailCheck, MonitorSmartphone, QrCode, Receipt, Router, ScrollText, Sigma, SunMoon, Tags, Target, Timer, Upload, UserCheck, UserMinus, UserRoundX, Users, UsersRound, Wallet } from 'lucide-react';
+import { Activity, AlertTriangle, ArrowLeftRight, Banknote, BarChart3, BookOpen, Briefcase, CalendarCheck, CalendarClock, CalendarDays, CalendarRange, ClipboardEdit, ClipboardList, Clock, Copy, FilePen, FileSearch, GitFork, GraduationCap, Grid3x3, HandCoins, LayoutGrid, ListChecks, ListTree, Lock, Mail, MailCheck, Megaphone, MonitorSmartphone, QrCode, Receipt, Router, ScrollText, Sigma, SunMoon, Tags, Target, Timer, Upload, UserCheck, UserCog, UserMinus, UserRound, UserRoundX, Users, UsersRound, Wallet } from 'lucide-react';
 import type { ScreenDeclaration } from '../navigation/screens';
 import { registerApprovalCard } from './kernel/approval-cards';
+import { registerHomeWidget } from './home-widgets';
 
 // S1.23a: the policy framework's screens (policies with versions and assignments; "Which policy applies?"), loaded with their routes.
 const PoliciesScreen = lazy(() => import('./hr/policies'));
@@ -45,6 +46,12 @@ const SeparationsScreen = lazy(() => import('./hrm/separations'));
 const AlumniScreen = lazy(() => import('./hrm/alumni'));
 const ProbationsScreen = lazy(() => import('./hrm/probations'));
 const MyTasksScreen = lazy(() => import('./hrm/my-tasks'));
+// S1.26a (FR-HRM-SSP-01, -07, -12, FR-HRM-EMP-08; slice S1.26 Build items 1 to 5): the employee portal (my profile with change requests, my requests, out of office) and its home page tiles, loaded with their routes.
+const MyProfileScreen = lazy(() => import('./hrm/me-profile'));
+const MyRequestsScreen = lazy(() => import('./hrm/me-requests'));
+const MyDelegationScreen = lazy(() => import('./hrm/me-delegation'));
+registerHomeWidget({ id: 'my-requests', permission: 'hrm.service_requests.read', component: lazy(() => import('./hrm/me-widgets').then((m) => ({ default: m.MyRequestsWidget }))) });
+registerHomeWidget({ id: 'team-contract-ends', permission: 'hrm.employments.read', component: lazy(() => import('./hrm/me-widgets').then((m) => ({ default: m.TeamEndsWidget }))) });
 // S1.33a: the approvals inbox shows this card under the fields of a leave request or a leave cancellation (lazy, so the shell does not grow).
 const LeaveApprovalCard = lazy(() => import('./hrm/leave-approval-card'));
 registerApprovalCard('hrm.leave_request', LeaveApprovalCard);
@@ -125,6 +132,10 @@ export const hrmScreens: ScreenDeclaration[] = [
   { id: 'separations', path: '/people/separations/*', labelKey: 'nav.separations', icon: UserRoundX, group: 'people', feature: 'hrm.core', permission: 'hrm.separations.read', component: SeparationsScreen },
   { id: 'alumni', path: '/people/alumni', labelKey: 'nav.alumni', icon: UsersRound, group: 'people', feature: 'hrm.core', permission: 'hrm.separations.exit_data', component: AlumniScreen },
   { id: 'probations', path: '/people/probations', labelKey: 'nav.probations', icon: UserCheck, group: 'people', feature: 'hrm.core', permission: 'hrm.probation_records.read', component: ProbationsScreen },
+  // S1.26a: the employee portal under Me.
+  { id: 'my-profile', path: '/me/profile', labelKey: 'nav.myProfile', icon: UserRound, group: 'people', feature: 'hrm.core', permission: 'hrm.persons.read', component: MyProfileScreen },
+  { id: 'my-requests', path: '/me/requests', labelKey: 'nav.myRequests', icon: ClipboardList, group: 'people', feature: 'hrm.core', permission: 'hrm.service_requests.read', component: MyRequestsScreen },
+  { id: 'my-delegation', path: '/me/delegation', labelKey: 'nav.myDelegation', icon: UserCog, group: 'people', feature: 'hrm.core', permission: 'iam.delegations.create', component: MyDelegationScreen },
   { id: 'my-documents', path: '/me/documents', labelKey: 'nav.myDocuments', icon: FilePen, group: 'people', feature: 'hrm.core', permission: 'hrm.employee_documents.create', component: MyDocumentsScreen },
   // S1.24b (FR-HRM-DOC-04, DOC-05, DOC-07; slice S1.24 Build items 5 to 8): HR's letters and the employee's page of letters to acknowledge.
   { id: 'letters', path: '/people/letters/*', labelKey: 'nav.letters', icon: Mail, group: 'people', feature: 'hrm.core', permission: 'hrm.employee_letters.create', component: LettersScreen },
