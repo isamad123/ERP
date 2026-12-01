@@ -1324,6 +1324,12 @@ tables:
         text: "{search, filters, sort, columns [{field, width}]}; at most 8 KB"
         check: { name: ck_saved_views_definition, sql: "jsonb_typeof(definition) = 'object' and octet_length(definition::text) <= 8192" }
 
+  # S1.17a (CR-073 Q2): the platform session service updates the last use, the end and the rotated refresh hashes; nothing else.
+  cp.platform_sessions:
+    notes:
+      - text: "Not strictly append-only: last_seen_at, revoked_* and the refresh hashes are updatable by the platform session service only."
+        append_only_updatable: [last_seen_at, revoked_at, revoked_reason, refresh_token_hash, previous_refresh_hash]
+
   cp.platform_users:
     column_checks:
       - column: email

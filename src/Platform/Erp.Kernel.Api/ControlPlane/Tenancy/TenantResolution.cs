@@ -24,6 +24,13 @@ public sealed class TenantResolutionOptions
     /// and shows the locked or read-only state itself. Unknown hosts still answer 404; <c>/api</c> paths never qualify.
     /// </summary>
     public Func<HttpContext, bool>? IsWebApplicationRequest { get; init; }
+
+    /// <summary>
+    /// Host names of the vendor platform console (slice S1.17a, ruling Q1; setting <c>Platform:HostNames</c>, normalized). On
+    /// these hosts only platform endpoints and the console's web pages answer, no customer is ever bound, and everything else
+    /// is 404; on every other host a platform endpoint answers exactly like a path that does not exist.
+    /// </summary>
+    public IReadOnlySet<string> PlatformHosts { get; init; } = new HashSet<string>(StringComparer.Ordinal);
 }
 
 /// <summary>
@@ -57,6 +64,22 @@ public static class TenantResolution
             }
 
             var host = HostNames.Normalize(context.Request.Host.Value);
+            if (host is not null && settings.PlatformHosts.Contains(host))
+            {
+                // The platform console (slice S1.17a): no customer, only platform endpoints and the console's pages.
+                var platformEndpoint = context.GetEndpoint();
+                if (platformEndpoint?.Metadata.GetMetadata<PlatformEndpointMetadata>() is not null
+                    || (platformEndpoint is null && !context.Request.Path.StartsWithSegments("/api", StringComparison.OrdinalIgnoreCase)
+                        && settings.IsWebApplicationRequest?.Invoke(context) == true && MarkConsole(context)))
+                {
+                    await next(context).ConfigureAwait(false);
+                    return;
+                }
+
+                await ProblemAsync(context, StatusCodes.Status404NotFound, NotFound).ConfigureAwait(false);
+                return;
+            }
+
             var services = context.RequestServices;
             var directory = (ITenantDirectory)services.GetService(typeof(ITenantDirectory))!;
             var tenant = host is null ? null : await directory.FindByHostAsync(host, context.RequestAborted).ConfigureAwait(false);
@@ -125,6 +148,11 @@ public static class TenantResolution
         ArgumentNullException.ThrowIfNull(endpoint);
         ArgumentNullException.ThrowIfNull(tenant);
         ArgumentNullException.ThrowIfNull(licence);
+        if (endpoint.Metadata.GetMetadata<PlatformEndpointMetadata>() is not null)
+        {
+            return false; // a platform endpoint never answers on a customer's host (slice S1.17a)
+        }
+
         var key = endpoint.Metadata.GetMetadata<EntitlementMetadata>() ?? EntitlementMetadata.Kernel;
         if (key.Module != EntitlementMetadata.KernelModule && !tenant.InstalledModules.Contains(key.Module))
         {
@@ -153,6 +181,19 @@ public static class TenantResolution
 
             await next(context).ConfigureAwait(false);
         });
+    }
+
+    /// <summary>Set on a console page request of a platform host, so the web application answers the console's page (slice S1.17a).</summary>
+    public const string ConsoleRequestItem = "erp.platform-console";
+
+    /// <summary>True when the request was marked as a console page request of a platform host.</summary>
+    public static bool IsConsoleRequest(HttpContext context) =>
+        context is not null && context.Items.TryGetValue(ConsoleRequestItem, out var value) && value is true;
+
+    private static bool MarkConsole(HttpContext context)
+    {
+        context.Items[ConsoleRequestItem] = true;
+        return true;
     }
 
     /// <summary>Sign-in steps (S1.05) still work in read-only mode, so users can reach the data the mode keeps visible.</summary>

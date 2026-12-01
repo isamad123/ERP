@@ -1,0 +1,71 @@
+/* The platform console's frame (slice S1.17a): top bar, side menu and page. Tokens and logical properties only. */
+.erp-console {
+  min-block-size: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--color-surface-sunken);
+}
+
+.erp-console-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  padding-block: var(--space-2);
+  padding-inline: var(--space-4);
+  border-block-end: var(--border-width) solid var(--color-border-subtle);
+  background: var(--color-surface);
+}
+
+.erp-console-product {
+  font-weight: var(--font-weight-strong);
+  margin-inline-end: auto;
+}
+
+.erp-console-who {
+  color: var(--color-text-muted);
+}
+
+.erp-console-body {
+  display: flex;
+  flex: 1;
+  min-block-size: 0;
+}
+
+.erp-console-main {
+  flex: 1;
+  min-inline-size: 0;
+  padding: var(--space-4);
+}
+
+.erp-console-loading {
+  display: flex;
+  justify-content: center;
+  padding: var(--space-7);
+}
+
+.erp-console-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3);
+}
+
+.erp-console-filter-actions {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.erp-console-details {
+  overflow-wrap: anywhere;
+}
+
+.erp-console-link {
+  overflow-wrap: anywhere;
+}
+
+@media (width < 600px) {
+  .erp-console-body {
+    flex-direction: column;
+  }
+}

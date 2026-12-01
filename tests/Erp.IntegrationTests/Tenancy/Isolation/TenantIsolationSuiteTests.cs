@@ -51,7 +51,8 @@ public sealed class TenantIsolationSuiteTests(IsolationFixture fx)
                 continue;
             }
 
-            if (endpoint.Anonymous && !(EndpointInventory.AnonymousSignIn.Contains(endpoint.Key) && endpoint.Kind == EndpointKind.IdentityAnonymous))
+            if (endpoint.Anonymous && !(EndpointInventory.AnonymousSignIn.Contains(endpoint.Key) && endpoint.Kind == EndpointKind.IdentityAnonymous)
+                && !(EndpointInventory.PlatformAnonymous.Contains(endpoint.Key) && endpoint.Kind == EndpointKind.PlatformAnonymous))
             {
                 problems.Add($"{endpoint}: answers without a login. Every customer endpoint needs authorization (or a reviewed entry in TenantFree or AnonymousSignIn).");
             }
@@ -70,6 +71,9 @@ public sealed class TenantIsolationSuiteTests(IsolationFixture fx)
 
         Assert.True(problems.Count == 0, string.Join(Environment.NewLine, problems));
         Assert.Equal(EndpointInventory.AnonymousSignIn.Count, EndpointInventory.All.Count(e => e.Kind == EndpointKind.IdentityAnonymous));
+        Assert.Equal(EndpointInventory.PlatformAnonymous.Count, EndpointInventory.All.Count(e => e.Kind == EndpointKind.PlatformAnonymous));
+        Assert.All(EndpointInventory.All.Where(e => e.Pattern.StartsWith("/api/platform", StringComparison.Ordinal)),
+            e => Assert.True(e.Kind is EndpointKind.PlatformAnonymous or EndpointKind.PlatformSigned, $"{e}: a /api/platform endpoint without PlatformEndpointMetadata"));
     }
 
     [Fact]

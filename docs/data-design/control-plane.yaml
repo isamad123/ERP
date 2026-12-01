@@ -172,9 +172,69 @@
   columns:
     - [email, text, req, lower-case unique]
     - [display_name, text, req]
-    - [role, "enum(platform_admin,provisioning,support,read_only)", req]
+    - [role, "enum(platform_admin,provisioning,licensing,support,read_only)", req]
     - [mfa_enrolled, bool, req]
   unique: [[email]]
+  # S1.17a (CR-073 Q3): role licensing (entitlements) separates licensing from provisioning and support; one role per person.
+  enum_added_in: {S1.17a: {role: [licensing]}}
+  reqs: [ADM-PLT-10]
+
+- table: cp.platform_credentials
+  purpose: Password hash of a platform user, kept apart from the user row (same shape and rules as iam.user_credentials, CR-073 Q2)
+  key: [platform_user_id]
+  columns:
+    - [platform_user_id, uuid, req, "pk, fk cp.platform_users"]
+    - [password_hash, text, req]
+    - [hash_algorithm, code, req]
+    - [password_changed_at, ts, req]
+    - [failed_attempts, int, req, default 0]
+    - [locked_until, ts, opt]
+  added_in: S1.17a
+  reqs: [ADM-PLT-10]
+
+- table: cp.platform_mfa_devices
+  purpose: Authenticator apps of platform users; the secret is encrypted with the platform field key (CR-073 Q2)
+  traits: [std]
+  status: [pending, active, revoked]
+  columns:
+    - [platform_user_id, uuid, req, fk cp.platform_users]
+    - [kind, "enum(totp)", req]
+    - [secret, enc, opt]
+    - [label, text, opt]
+    - [last_used_at, ts, opt]
+  added_in: S1.17a
+  reqs: [ADM-PLT-10]
+
+- table: cp.platform_sessions
+  purpose: Sign-in sessions of platform users (idle 15 minutes, absolute 8 hours, CR-073 Q4)
+  traits: [app]
+  columns:
+    - [platform_user_id, uuid, req, fk cp.platform_users]
+    - [issued_at, ts, req]
+    - [last_seen_at, ts, req]
+    - [expires_at, ts, req]
+    - [ip_address, inet, opt]
+    - [user_agent, text, opt]
+    - [revoked_at, ts, opt]
+    - [revoked_reason, text, opt]
+    - [refresh_token_hash, text, opt]
+    - [previous_refresh_hash, text, opt]
+  indexes: [[platform_user_id, issued_at]]
+  notes: "Not strictly append-only: last_seen_at, revoked_* and the refresh hashes are updatable by the platform session service only."
+  added_in: S1.17a
+  reqs: [ADM-PLT-10]
+
+- table: cp.platform_tokens
+  purpose: Single-use, expiring tokens of platform sign-in (activation link, second-factor step); only the hash is stored
+  traits: [std]
+  columns:
+    - [platform_user_id, uuid, req, fk cp.platform_users]
+    - [purpose, "enum(activation,mfa_challenge)", req]
+    - [token_hash, text, req]
+    - [expires_at, ts, req]
+    - [used_at, ts, opt]
+  unique: [[token_hash]]
+  added_in: S1.17a
   reqs: [ADM-PLT-10]
 
 - table: cp.platform_audit
@@ -186,7 +246,15 @@
     - [tenant_id, uuid, opt, fk cp.tenants]
     - [occurred_at, ts, req]
     - [details, json, req]
+    - [ip_address, inet, opt, "S1.17a: the caller's address (console requests); none for the command line"]
+    - [correlation_id, uuid, opt, "S1.17a: the request's correlation id (console requests)"]
+    - [outcome, "enum(success,refused,failed)", opt, "S1.17a: success, refused (role or rule) or failed (sign-in failure)"]
   indexes: [[tenant_id, occurred_at], [platform_user_id, occurred_at]]
+  # S1.17a (CR-073 S1.17a detail): every sign-in, failure and action with the person, address and correlation id; a failed
+  # sign-in with an e-mail that is no platform user has no person (the e-mail typed is in details).
+  added_in: {S1.17a: [ip_address, correlation_id, outcome]}
+  optional_added_in: {S1.17a: [platform_user_id]}
+  indexes_added_in: {S1.17a: [[occurred_at]]}
   reqs: [ADM-PLT-10, ADM-PLT-11]
 
 - table: cp.audit_anchors

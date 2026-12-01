@@ -1,0 +1,138 @@
+/* The employee screens (slice S1.21a): list, hire form, unfinished hires and profile. Tokens and logical properties only (spec 13 section 24.1). */
+.erp-emp-filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: var(--space-3);
+  align-items: end;
+}
+
+.erp-emp-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: var(--space-3);
+}
+
+.erp-emp-table {
+  inline-size: 100%;
+  border-collapse: collapse;
+}
+
+.erp-emp-table th,
+.erp-emp-table td {
+  padding-block: var(--space-2);
+  padding-inline: var(--space-2);
+  text-align: start;
+  vertical-align: top;
+  border-block-end: var(--border-width) solid var(--color-border-subtle);
+}
+
+.erp-emp-table tbody th {
+  font-weight: var(--font-weight-strong);
+}
+
+.erp-emp-h3 {
+  margin-block: 0;
+  font-size: var(--font-size-lg);
+}
+
+.erp-emp-local {
+  margin-block: 0;
+  color: var(--color-text-muted);
+}
+
+.erp-emp-local-title {
+  font-size: var(--font-size-lg);
+}
+
+.erp-emp-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-block: 0;
+  padding-inline-start: 0;
+  list-style: none;
+  counter-reset: erp-emp-step;
+}
+
+.erp-emp-steps li {
+  counter-increment: erp-emp-step;
+  padding-block: var(--space-1);
+  padding-inline: var(--space-3);
+  border: var(--border-width) solid var(--color-border-subtle);
+  border-radius: var(--radius-control);
+  color: var(--color-text-muted);
+}
+
+.erp-emp-steps li::before {
+  content: counter(erp-emp-step) '. ';
+}
+
+.erp-emp-steps li[data-done='true'] {
+  color: var(--color-text);
+}
+
+.erp-emp-steps li[aria-current='step'] {
+  border-color: var(--color-focus);
+  color: var(--color-text);
+  font-weight: var(--font-weight-strong);
+}
+
+.erp-emp-saved {
+  margin-block: 0;
+  color: var(--color-text-muted);
+}
+
+.erp-emp-step {
+  max-inline-size: 60rem;
+}
+
+.erp-emp-review,
+.erp-emp-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: var(--space-3);
+  margin-block: 0;
+}
+
+.erp-emp-review dt,
+.erp-emp-facts dt {
+  color: var(--color-text-muted);
+}
+
+.erp-emp-review dd,
+.erp-emp-facts dd {
+  margin-inline: 0;
+  font-weight: var(--font-weight-strong);
+}
+
+.erp-emp-matches {
+  margin-block: var(--space-2);
+  padding-inline-start: var(--space-4);
+}
+
+.erp-emp-matches li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+/* Twelve tabs do not fit a phone in one row: they wrap, and the panel may shrink. */
+.erp-emp-profile .erp-tab-list {
+  flex-wrap: wrap;
+}
+
+.erp-emp-profile .erp-tabs {
+  min-inline-size: 0;
+}
+
+.erp-emp-profile .erp-tabs > [role='tabpanel'],
+.erp-emp-profile .erp-stack {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
+/* A hidden column heading is positioned absolutely; its box must be the scroll region, or it widens the page. */
+.erp-emp-profile .erp-scroll-region {
+  position: relative;
+}
