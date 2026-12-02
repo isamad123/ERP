@@ -18,7 +18,7 @@ declare
     v_original_end date;
 begin
     if tg_op = 'DELETE' then
-        raise exception 'retro adjustment %: an adjustment is never removed (FR-XM-05)', old.id
+        raise exception 'retro adjustment %: an adjustment is never deleted (FR-XM-05)', old.id
             using errcode = '23514', constraint = 'ck_retro_adjustments_apply_once';
     end if;
     if tg_op = 'INSERT' then
