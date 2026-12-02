@@ -430,6 +430,8 @@
         "hrm.course_sessions.manage",
         "hrm.mandatory_training_rules.manage",
         "hrm.training_requirements.waive",
+        "hrm.training_bonds.manage",
+        "hrm.training_bonds.waive",
         "hrm.session_enrollments.request",
         "hrm.learning_records.record",
         "hrm.review_cycles.manage",

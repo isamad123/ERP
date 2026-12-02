@@ -321,6 +321,27 @@
       "default_route": {"steps": [{"key": "manager", "name": {"en": "Line manager", "ur": "لائن مینیجر"}, "approver": {"kind": "manager", "levels": 1}, "fallback": {"kind": "role", "role": "hr_admin"}}, {"key": "hr_budget", "name": {"en": "HR budget override", "ur": "ایچ آر بجٹ کی استثنائی منظوری"}, "condition": {"field": "over_budget", "op": "eq", "value": true}, "approver": {"kind": "role", "role": "hr_admin"}}]}
     },
     {
+      "code": "hrm.bond_waiver",
+      "entitlement_key": "hrm.learning",
+      "name": {"en": "Training bond waiver", "ur": "تربیتی بانڈ کی معافی"},
+      "fields": [
+        {"name": "company", "type": "company", "label": {"en": "Company", "ur": "کمپنی"}},
+        {"name": "employee", "type": "user", "label": {"en": "Employee", "ur": "ملازم"}},
+        {"name": "employment", "type": "text", "label": {"en": "Employment of the employee", "ur": "ملازم کی ملازمت"}},
+        {"name": "employee_no", "type": "text", "label": {"en": "Employee number", "ur": "ملازم نمبر"}},
+        {"name": "obligation_until", "type": "text", "label": {"en": "Obligation until", "ur": "ذمہ داری کی آخری تاریخ"}},
+        {"name": "reason", "type": "text", "label": {"en": "Reason", "ur": "وجہ"}}
+      ],
+      "company_field": "company",
+      "subject_fields": ["employee"],
+      "subject_employment_field": "employment",
+      "title": {"en": "Bond waiver for {employee_no}", "ur": "{employee_no} کے بانڈ کی معافی"},
+      "link": "/people/learning/bonds",
+      "bulk_approval": false,
+      "requires_approval": true,
+      "default_route": {"steps": [{"key": "hr", "name": {"en": "HR approval", "ur": "ایچ آر کی منظوری"}, "approver": {"kind": "role", "role": "hr_admin"}}]}
+    },
+    {
       "code": "hrm.increment_proposal",
       "entitlement_key": "hrm.core",
       "name": {"en": "Salary increment", "ur": "تنخواہ میں اضافہ"},

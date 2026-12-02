@@ -27,6 +27,8 @@ public static class SettlementServices
         services.AddScoped<ISettlementCalculator>(sp => new NoticeCalculator(sp.GetRequiredService<SettlementFacts>(), sp.GetRequiredService<HrmDbContext>(), "notice_pay"));
         services.AddScoped<ISettlementCalculator>(sp => new NoticeCalculator(sp.GetRequiredService<SettlementFacts>(), sp.GetRequiredService<HrmDbContext>(), "notice_recovery"));
         services.AddScoped<ISettlementCalculator, LeaveEncashmentCalculator>();
+        services.AddScoped<ISettlementCalculator, Learning.Bonds.BondRecoveryCalculator>(); // S1.50b item 7: the bond_recovery line (R-404)
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IWorkflowOutcomeHandler, Learning.Bonds.BondWaiverHandler>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IPayInputProvider, SettlementInputProvider>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IWorkflowOutcomeHandler, SettlementApprovalHandler>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IWorkflowOutcomeHandler, SettlementWriteOffHandler>());

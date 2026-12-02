@@ -36,6 +36,33 @@ public sealed partial class TrainingBond : global::Erp.BuildingBlocks.Domain.Ent
     /// <summary>recovery_rule</summary>
     public string RecoveryRule { get; set; } = null!;
 
+    /// <summary>obligation_from: the day the obligation begins: the whole months of the obligation are counted from here, so pro_rata can count the months not served (S1.50b2, CR-113 Q4)</summary>
+    public global::System.DateOnly? ObligationFrom { get; set; }
+
+    /// <summary>note: HR's note on the bond (S1.50b2)</summary>
+    public string? Note { get; set; }
+
+    /// <summary>waiver_reason: why a waiver was asked for; the request waits while waiver_instance_id is set (S1.50b2)</summary>
+    public string? WaiverReason { get; set; }
+
+    /// <summary>waiver_requested_by: the user who asked for the waiver (S1.50b2)</summary>
+    public global::System.Guid? WaiverRequestedBy { get; set; }
+
+    /// <summary>waiver_instance_id: the approval request of a waiver that is waiting; empty when none waits (S1.50b2)</summary>
+    public global::System.Guid? WaiverInstanceId { get; set; }
+
+    /// <summary>waived_by: the user whose approval waived the bond (S1.50b2)</summary>
+    public global::System.Guid? WaivedBy { get; set; }
+
+    /// <summary>waived_at: when the waiver was approved (S1.50b2)</summary>
+    public global::System.DateTimeOffset? WaivedAt { get; set; }
+
+    /// <summary>recovered_amount: what the final settlement recovered when the bond was closed by it; zero for a bond fulfilled in the settlement (S1.50b2)</summary>
+    public decimal? RecoveredAmount { get; set; }
+
+    /// <summary>recovered_on: the payment date of the settlement that recovered or fulfilled the bond (S1.50b2)</summary>
+    public global::System.DateOnly? RecoveredOn { get; set; }
+
     /// <summary>status</summary>
     public string Status { get; set; } = null!;
 
