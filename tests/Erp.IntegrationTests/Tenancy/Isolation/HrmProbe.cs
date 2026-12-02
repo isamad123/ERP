@@ -738,7 +738,13 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
                     },
                 }, ct);
                 var v1 = rule.GetProperty("versions")[0];
-                await OkAsync(fx.HostA, tokenA, $"/api/hrm/policy-versions/{v1.GetProperty("id").GetGuid()}/activate", new { effectiveFrom = "2020-01-01", rowVersion = v1.GetProperty("rowVersion").GetInt64() }, ct);
+                // CR-125: a tax rule version never starts inside a period a run of the company has calculated (other probes of this shared company may have
+                // calculated one), so the rule starts the day after the last such period, or in 2020 when there is none.
+                var ruleFrom = await AccessScalarAsync<string>(c, """
+                    select to_char(coalesce(max(p.end_date) + 1, date '2020-01-01'), 'YYYY-MM-DD') from hrm.pay_runs r join hrm.pay_periods p on p.id = r.pay_period_id
+                    where r.company_id = $1 and r.status not in ('created', 'inputs_imported', 'cancelled')
+                    """, ct, m.Org.Company);
+                await OkAsync(fx.HostA, tokenA, $"/api/hrm/policy-versions/{v1.GetProperty("id").GetGuid()}/activate", new { effectiveFrom = ruleFrom, rowVersion = v1.GetProperty("rowVersion").GetInt64() }, ct);
                 var sets = await GetAsync(fx.HostA, tokenA, $"/api/hrm/policy-assignment-sets?companyId={m.Org.Company}&policyType=tax_rule", ct);
                 DateOnly? latest = sets.GetProperty("latestFrom").ValueKind == JsonValueKind.String ? DateOnly.Parse(sets.GetProperty("latestFrom").GetString()!, System.Globalization.CultureInfo.InvariantCulture) : null;
                 await OkAsync(fx.HostA, tokenA, "/api/hrm/policy-assignment-sets/activate", new
