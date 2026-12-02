@@ -35,6 +35,8 @@ export interface ReversalView {
 export interface RunResult { id: string; employmentId: string; employeeNo: string | null; correctsResultId: string | null; net?: number }
 export interface ComponentOption { id: string; code: string; kind: string; isActive?: boolean }
 export interface Pending { requestId: string }
+export interface RetroDifference { componentId: string; code: string; kind: string; paid: number; shouldBe: number; adjusted: number; difference: number }
+export interface RetroPeriod { payPeriodId: string; runId: string; runNo: string; start: string; end: string; problems: { key: string; subject: string | null }[]; differences: RetroDifference[]; steps: { component: string; step: string; text: string }[] }
 export interface RunRow { id: string; runNo: string; kind: string; status: string; payGroupId: string; payPeriodId: string }
 
 export const offCycleApi = {
@@ -53,6 +55,8 @@ export const offCycleApi = {
   release: (holdId: string, reason: string) => requestJson<Pending>('POST', `/api/hrm/salary-holds/${enc(holdId)}/release`, { body: { reason } }),
   reverse: (resultId: string, reason: string) => requestJson<Pending>('POST', `/api/hrm/pay-results/${enc(resultId)}/reverse`, { body: { reason } }),
   reversals: (runId: string, signal?: AbortSignal) => requestJson<{ items: ReversalView[] }>('GET', `/api/hrm/pay-result-reversal-views?runId=${enc(runId)}`, { signal }),
+  workedOut: (employmentId: string, from: string, signal?: AbortSignal) =>
+    requestJson<{ periods: RetroPeriod[] }>('POST', '/api/hrm/pay/retro/preview', { body: { employmentId, from }, signal }),
   results: (runId: string, signal?: AbortSignal) => requestJson<{ items: RunResult[] }>('GET', `/api/hrm/pay-runs/${enc(runId)}/results`, { signal }),
   cancelRun: (runId: string, reason: string) => requestJson<{ status: string }>('POST', `/api/hrm/pay-runs/${enc(runId)}/cancel`, { body: { reason } }),
   createRun: (body: { payGroupId: string; payPeriodId: string; kind?: string; advanceComponentId?: string }) =>

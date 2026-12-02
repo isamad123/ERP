@@ -2,7 +2,7 @@
 // and the two decisions payroll may ask for: defer an adjustment past a run, or cancel it. Both wait for a second person; the server checks everything again when it is approved.
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Button, EmptyState, ErrorPanel, ScrollRegion, SelectField, Skeleton, StatusChip, useToast, type Option } from '@erp/ui';
+import { Button, Dialog, EmptyState, ErrorPanel, ScrollRegion, SelectField, Skeleton, StatusChip, useToast, type Option } from '@erp/ui';
 import { formatDateTime, useLocaleSettings, useText } from '@erp/i18n';
 import { ApiProblem } from '../../api/client';
 import { offCycleApi, type RetroView } from '../../api/offcycle';
@@ -22,9 +22,10 @@ export function RetroTab({ groupId }: { groupId: string }) {
   const codes = useOffCycleCodes();
   const { locale, timeZone, numbers } = useLocaleSettings();
   const [status, setStatus] = useState('pending');
-  const [acting, setActing] = useState<{ row: RetroView; action: 'defer' | 'cancel' } | null>(null);
+  const [acting, setActing] = useState<{ row: RetroView; action: 'defer' | 'cancel' | 'explain' } | null>(null);
   const list = useQuery({ queryKey: ['hrm', 'offcycle', 'retro', groupId, status], queryFn: ({ signal }) => offCycleApi.retro(groupId, status, signal) });
   const canAct = writable && can('hrm.pay.retro.adjust');
+  const canExplain = can('hrm.pay.results.read');
   const statuses: Option[] = ['pending', 'applied', 'cancelled'].map((s) => ({ id: s, label: t(`ofc.retro.status.${s}` as 'ofc.retro.status.pending') }));
 
   if (list.isPending) return <><Skeleton lines={5} /><span className="erp-visually-hidden" role="status">{t('ofc.loading')}</span></>;
@@ -60,12 +61,13 @@ export function RetroTab({ groupId }: { groupId: string }) {
                   <td>{formatDateTime(r.workedOutAt, locale === 'ur' ? 'ur' : 'en', timeZone, numbers)}</td>
                   <td><StatusChip status={r.status === 'pending' ? 'pending' : r.status === 'applied' ? 'active' : 'inactive'} label={t(`ofc.retro.status.${r.status}` as 'ofc.retro.status.pending')} />{r.appliedInRunNo && <><br /><bdi>{r.appliedInRunNo}</bdi></>}</td>
                   <td>
-                    {canAct && r.status === 'pending' && (
-                      <div className="erp-row erp-wrap">
+                    <div className="erp-row erp-wrap">
+                      {canExplain && <Button variant="secondary" aria-label={t('ofc.retro.explain.aria', { employee: r.employeeNo, component: r.componentCode })} onPress={() => setActing({ row: r, action: 'explain' })}>{t('ofc.retro.explain')}</Button>}
+                      {canAct && r.status === 'pending' && (<>
                         <Button variant="secondary" aria-label={t('ofc.retro.defer.aria', { employee: r.employeeNo, component: r.componentCode })} onPress={() => setActing({ row: r, action: 'defer' })}>{t('ofc.retro.defer')}</Button>
                         <Button variant="secondary" aria-label={t('ofc.retro.cancel.aria', { employee: r.employeeNo, component: r.componentCode })} onPress={() => setActing({ row: r, action: 'cancel' })}>{t('ofc.retro.cancel')}</Button>
-                      </div>
-                    )}
+                      </>)}
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -78,6 +80,7 @@ export function RetroTab({ groupId }: { groupId: string }) {
           send={(reason) => offCycleApi.cancelAdjustment(acting.row.id, reason)}
           onDone={async () => { setActing(null); toast.success(t('ofc.sentForApproval')); await queryClient.invalidateQueries({ queryKey: ['hrm', 'offcycle', 'retro'] }); }} />
       )}
+      {acting?.action === 'explain' && <ExplainDialog row={acting.row} onClose={() => setActing(null)} />}
       {acting?.action === 'defer' && <DeferDialog row={acting.row} groupId={groupId} onClose={() => setActing(null)}
         onDone={async () => { setActing(null); toast.success(t('ofc.sentForApproval')); await queryClient.invalidateQueries({ queryKey: ['hrm', 'offcycle', 'retro'] }); }} />}
     </div>
@@ -97,5 +100,52 @@ function DeferDialog({ row, groupId, onClose, onDone }: { row: RetroView; groupI
       {runs.isSuccess && options.length === 0 && <p className="erp-muted" role="status">{t('ofc.retro.defer.noRun')}</p>}
       {options.length > 0 && <SelectField label={t('ofc.retro.defer.run')} options={options} {...(run ? { value: run } : {})} onChange={setRun} isRequired />}
     </ReasonDialog>
+  );
+}
+
+/**
+ * How an adjustment was found: the S1.39a preview works the adjustment's period out again with today's facts (nothing is written) and shows, for its component, what was paid, what
+ * it should be, what earlier adjustments already carry and the working steps. When facts changed since the adjustment was written, the figures can differ; the dialog says so.
+ */
+function ExplainDialog({ row, onClose }: { row: RetroView; onClose: () => void }) {
+  const { t, server } = useText();
+  const amount = useAmount();
+  const day = useDay();
+  const answer = useQuery({ queryKey: ['hrm', 'offcycle', 'explain', row.id], queryFn: ({ signal }) => offCycleApi.workedOut(row.employmentId, row.periodStart.slice(0, 10), signal) });
+  const period = answer.data?.periods.find((p) => p.start.slice(0, 10) === row.periodStart.slice(0, 10));
+  const differences = period?.differences.filter((d) => d.componentId === row.componentId) ?? [];
+  const steps = period?.steps.filter((s) => s.component === row.componentCode) ?? [];
+  const money = (v: number) => amount(v, row.currencyCode);
+  return (
+    <Dialog title={t('ofc.retro.explain.title', { employee: row.employeeNo, component: row.componentCode })} isOpen onOpenChange={(open) => { if (!open) onClose(); }}
+      actions={() => <Button variant="secondary" onPress={onClose}>{t('ofc.cancel')}</Button>}>
+      <div className="erp-stack">
+        <p className="erp-muted">{t('ofc.retro.explain.help', { start: day(row.periodStart), end: day(row.periodEnd) })}</p>
+        {answer.isPending && <><Skeleton lines={4} /><span className="erp-visually-hidden" role="status">{t('ofc.loading')}</span></>}
+        {answer.isError && <ErrorPanel message={answer.error instanceof ApiProblem && answer.error.status === 403 ? t('ofc.denied') : t('ofc.error')} reference={answer.error instanceof ApiProblem ? answer.error.reference : null} />}
+        {answer.isSuccess && !period && <p role="status">{t('ofc.retro.explain.none')}</p>}
+        {period && period.problems.length > 0 && <ul>{period.problems.map((p) => <li key={`${p.key}|${p.subject ?? ''}`}>{server(p.key) ?? p.key}</li>)}</ul>}
+        {period && (
+          <dl className="erp-run-facts">
+            {differences.map((d) => (
+              <div key={d.componentId}>
+                <dt>{t('ofc.retro.explain.paid')}</dt><dd>{money(d.paid)}</dd>
+                <dt>{t('ofc.retro.explain.shouldBe')}</dt><dd>{money(d.shouldBe)}</dd>
+                <dt>{t('ofc.retro.explain.adjusted')}</dt><dd>{money(d.adjusted)}</dd>
+                <dt>{t('ofc.retro.explain.difference')}</dt><dd>{money(d.difference)}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
+        {period && differences.length === 0 && <p role="status">{t('ofc.retro.explain.noDifference')}</p>}
+        {steps.length > 0 && (
+          <section aria-label={t('ofc.retro.explain.steps')} className="erp-stack">
+            <h3 className="erp-h4">{t('ofc.retro.explain.steps')}</h3>
+            <ol>{steps.map((s, i) => <li key={`${s.step}-${String(i)}`}><bdi>{s.text}</bdi></li>)}</ol>
+          </section>
+        )}
+        {differences.length > 0 && row.amount !== undefined && differences.every((d) => d.difference !== row.amount) && <p className="erp-muted" role="status">{t('ofc.retro.explain.changed')}</p>}
+      </div>
+    </Dialog>
   );
 }

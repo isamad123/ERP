@@ -47,6 +47,8 @@ function serveAll(over: { retro?: unknown; holds?: unknown; preview?: (b: Body) 
     if (url.includes('/api/hrm/pay-calendar')) return json(CALENDAR);
     if (url.includes('/api/hrm/retro-adjustment-views')) return json(over.retro ?? { items: [RETRO()] });
     if (url.includes('/api/hrm/retro-adjustments/') && method === 'POST') return json({ id: 'a1', requestId: 'q1' }, 202);
+    if (url.endsWith('/api/hrm/pay/retro/preview')) return json({ employmentId: 'e1', periods: [{ payPeriodId: 'p9', runId: 'r0', runNo: 'PR-2026-09-001', start: '2026-09-01', end: '2026-09-30', problems: [],
+      differences: [{ componentId: 'k1', code: 'BASIC', kind: 'earning', paid: 100000, shouldBe: 112500.5, adjusted: 0, difference: 12500.5 }], steps: [{ component: 'BASIC', step: 'fixed', text: 'Fixed amount 112500.5' }] }], totals: [] });
     if (url.includes('/api/hrm/salary-hold-views')) return json(over.holds ?? { items: [HOLD()] });
     if (url.includes('/api/hrm/salary-holds/') && method === 'POST') return json({ requestId: 'q2' }, 202);
     if (url.includes('/api/hrm/policies')) return json({ items: [{ id: 'pol1', companyId: COMPANY, code: 'ANNUAL', nameI18n: { en: 'Annual bonus' }, policyType: 'bonus', source: 'customer', isActive: true, rowVersion: 1 }] });
@@ -118,6 +120,20 @@ describe('FR-HRM-PAY-16 retroactive adjustments waiting for a run', () => {
     const table = await screen.findByRole('table', { name: 'Retroactive adjustments' });
     expect(within(table).getByText('Not shown (salary information)')).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Defer the adjustment/ })).toBeNull();
+  });
+});
+
+describe('FR-HRM-PAY-16 how an adjustment was worked out', () => {
+  it('shows paid, should be and the difference of the period with the working, from the preview', async () => {
+    serveAll();
+    show(<OffCycleScreen />, shell(ALL));
+    await userEvent.click(await screen.findByRole('button', { name: 'How the adjustment of E-1, BASIC was worked out' }));
+    const dialog = await screen.findByRole('dialog', { name: 'E-1: BASIC' });
+    expect(await within(dialog).findByText('Fixed amount 112500.5')).toBeTruthy();
+    expect(within(dialog).getByText(/112,500\.50/)).toBeTruthy();
+    expect(within(dialog).getByText('Difference').nextElementSibling?.textContent).toMatch(/(^|[^\d,])12,500\.50/);
+    expect(within(dialog).queryByText(/Facts changed/)).toBeNull();
+    expect(post('/pay/retro/preview')?.body).toEqual({ employmentId: 'e1', from: '2026-09-01' });
   });
 });
 

@@ -133,5 +133,17 @@
   "ofc.new.component": "پیشگی کا جزو",
   "ofc.new.component.help": "کمائی یا واپسی کا ایسا جزو جو قانونی نہ ہو۔",
   "ofc.new.component.none": "اس کمپنی کا کوئی کمائی کا جزو پیشگی کے لیے موزوں نہیں۔",
-  "ofc.new.done": "رَن {run} {count} افراد کے ساتھ شروع ہو گئی۔"
+  "ofc.new.done": "رَن {run} {count} افراد کے ساتھ شروع ہو گئی۔",
+  "ofc.retro.explain": "حساب کیسے ہوا",
+  "ofc.retro.explain.aria": "{employee}، {component} کی ایڈجسٹمنٹ کا حساب کیسے ہوا",
+  "ofc.retro.explain.title": "{employee}: {component}",
+  "ofc.retro.explain.help": "مدت {start} – {end} کا آج کے حقائق کے مطابق دوبارہ حساب۔ کچھ تبدیل نہیں ہوتا۔",
+  "ofc.retro.explain.none": "یہ مدت اب ان لاک شدہ مدتوں میں نہیں جن کا پیش نظارہ حساب کرتا ہے۔",
+  "ofc.retro.explain.paid": "اس وقت ادا شدہ",
+  "ofc.retro.explain.shouldBe": "ہونا چاہیے",
+  "ofc.retro.explain.adjusted": "پہلے ہی ایڈجسٹ شدہ",
+  "ofc.retro.explain.difference": "فرق",
+  "ofc.retro.explain.noDifference": "آج کے حساب سے اس جزو میں کوئی فرق نہیں۔",
+  "ofc.retro.explain.steps": "حساب کے مراحل",
+  "ofc.retro.explain.changed": "اس ایڈجسٹمنٹ کے بعد حقائق بدل گئے ہیں، اس لیے آج کا عدد مختلف ہے۔ تبدیلی پر کارروائی کے وقت فرق کا دوبارہ حساب ہو گا۔"
 }
