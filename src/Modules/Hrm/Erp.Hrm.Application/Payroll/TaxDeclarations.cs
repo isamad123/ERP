@@ -2,14 +2,20 @@ using Erp.Hrm.Application.People;
 
 namespace Erp.Hrm.Application.Payroll;
 
-/// <summary>A line of the employee's declaration as saved: an existing pending line (<paramref name="Id"/>) or a new one; kind, declared amount and proof files.</summary>
-public sealed record TaxDeclarationLineInput(Guid? Id, string? Kind, decimal? DeclaredAmount, IReadOnlyList<Guid>? FileIds);
+/// <summary>
+/// A line of the employee's declaration as saved: an existing pending line (<paramref name="Id"/>) or a new one; kind, declared amount and proof files. S1.54c G3:
+/// <paramref name="Units"/> is the count the claim is for (children, for example), needed exactly when the kind's credit caps per unit.
+/// </summary>
+public sealed record TaxDeclarationLineInput(Guid? Id, string? Kind, decimal? DeclaredAmount, IReadOnlyList<Guid>? FileIds, int? Units = null);
 
 /// <summary>The employee's declaration of a tax year as saved (the pending lines; decided lines stay as they are and are not sent).</summary>
 public sealed record TaxDeclarationInput(Guid? EmploymentId, IReadOnlyList<TaxDeclarationLineInput>? Lines);
 
-/// <summary>A verifier's decision of one line: <c>verify</c> with the verified amount (never above the declared amount) or <c>reject</c>; a reason when rejected or verified below the declared amount.</summary>
-public sealed record TaxLineDecision(string? Decision, decimal? VerifiedAmount, string? Reason);
+/// <summary>
+/// A verifier's decision of one line: <c>verify</c> with the verified amount (never above the declared amount) or <c>reject</c>; a reason when rejected or verified below
+/// the declared amount. S1.54c G3: a line that declared a count is verified with a count (<paramref name="VerifiedUnits"/>, never above the declared one; a reason when below).
+/// </summary>
+public sealed record TaxLineDecision(string? Decision, decimal? VerifiedAmount, string? Reason, int? VerifiedUnits = null);
 
 /// <summary>Previous-employer income of a tax year (slice S1.36b Build item 9): <c>add</c>, <c>change</c> or <c>remove</c> (the last two name the row).</summary>
 public sealed record PreviousEmployerInput(string? Action, Guid? Id, int? TaxYear, string? EmployerName, decimal? TaxableIncome, decimal? TaxDeducted, Guid? FileId, long? RowVersion);
@@ -99,13 +105,30 @@ public static class TaxDeclarationRules
     public const string Duplicate = K + "previous_duplicate";
     public const string Changed = K + "previous_changed";
     public const string AmountsHidden = K + "amounts_hidden";
+    public const string UnitsRequired = K + "units_required";
+    public const string UnitsNotAllowed = K + "units_not_allowed";
+    public const string UnitsInvalid = K + "units_invalid";
+    public const string VerifiedUnitsAboveDeclared = K + "verified_units_above_declared";
+
+    /// <summary>The largest count a line may declare (S1.54c G3; the database refuses more).</summary>
+    public const int MostUnits = 99;
 
     /// <summary>Every key the declaration and previous-employer services answer with (kept in step with the localization files by a unit test).</summary>
     public static IReadOnlyList<string> Keys { get; } =
     [
         AmountInvalid, KindNotAllowed, ProofRequired, ProofUnknown, TooManyLines, LineDecided, NoRule, NotCurrentYear, Waiting, NothingToSubmit, NotWaiting, OwnDeclaration,
         DecisionInvalid, VerifiedAboveDeclared, ReasonRequired, ReasonTooLong, LinesPending, NoEmployment, ActionInvalid, EmployerNameInvalid, YearInvalid, Duplicate, Changed, AmountsHidden,
+        UnitsRequired, UnitsNotAllowed, UnitsInvalid, VerifiedUnitsAboveDeclared,
     ];
+
+    /// <summary>S1.54c G3: a declared count, needed exactly when the kind's credit caps per unit, from 1 to <see cref="MostUnits"/>; null when valid.</summary>
+    public static string? CheckUnits(int? units, bool needed) => (units, needed) switch
+    {
+        (null, true) => UnitsRequired,
+        ({ }, false) => UnitsNotAllowed,
+        ({ } u, true) when u < 1 || u > MostUnits => UnitsInvalid,
+        _ => null,
+    };
 
     /// <summary>The tax year a date falls in, by the tax year's start month: the calendar year in which that tax year starts.</summary>
     public static int TaxYearOf(DateOnly day, int startMonth) => day.Month >= startMonth ? day.Year : day.Year - 1;
@@ -114,8 +137,8 @@ public static class TaxDeclarationRules
     public static string? CheckAmount(decimal? amount, bool zeroAllowed) =>
         amount is not { } a ? Required : a < 0m || (!zeroAllowed && a == 0m) || a > MostAmount || decimal.Round(a, 2) != a ? AmountInvalid : null;
 
-    /// <summary>A verifier's decision, or null when valid.</summary>
-    public static (string Field, string Key)? CheckDecision(TaxLineDecision d, decimal declared)
+    /// <summary>A verifier's decision, or null when valid (S1.54c G3: with the count of a line that declared one).</summary>
+    public static (string Field, string Key)? CheckDecision(TaxLineDecision d, decimal declared, int? declaredUnits = null)
     {
         ArgumentNullException.ThrowIfNull(d);
         if (d.Reason is { Length: > ReasonLength })
@@ -136,9 +159,21 @@ public static class TaxDeclarationRules
                     return ("verifiedAmount", VerifiedAboveDeclared);
                 }
 
-                return d.VerifiedAmount < declared && string.IsNullOrWhiteSpace(d.Reason) ? ("reason", ReasonRequired) : null;
+                switch (declaredUnits, d.VerifiedUnits)
+                {
+                    case (null, { }):
+                        return ("verifiedUnits", UnitsNotAllowed);
+                    case ({ }, null):
+                        return ("verifiedUnits", UnitsRequired);
+                    case ({ }, { } v) when v < 0:
+                        return ("verifiedUnits", UnitsInvalid);
+                    case ({ } most, { } v) when v > most:
+                        return ("verifiedUnits", VerifiedUnitsAboveDeclared);
+                }
+
+                return (d.VerifiedAmount < declared || d.VerifiedUnits < declaredUnits) && string.IsNullOrWhiteSpace(d.Reason) ? ("reason", ReasonRequired) : null;
             case "reject":
-                return string.IsNullOrWhiteSpace(d.Reason) ? ("reason", ReasonRequired) : null;
+                return d.VerifiedUnits is not null ? ("verifiedUnits", UnitsNotAllowed) : string.IsNullOrWhiteSpace(d.Reason) ? ("reason", ReasonRequired) : null;
             default:
                 return ("decision", DecisionInvalid);
         }

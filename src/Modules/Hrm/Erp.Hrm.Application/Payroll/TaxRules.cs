@@ -43,14 +43,69 @@ public sealed record TaxRule(
     bool RefundAtTrueUp,
     TaxIrregularRule? Irregular = null)
 {
-    /// <summary>Every table code the rule names (slab, caps, surcharge, minimum, irregular-payment rates), in ordinal order.</summary>
+    /// <summary>
+    /// S1.54c G2 (CR-126 S1.54c detail a, b): the partly exempt amounts, each an item (a component flag or an irregular kind) exempt up to the least of its limits over
+    /// the tax year. Null (not written, so a rule without it keeps its stored form byte for byte) when the rule has none.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<TaxExemptionRule>? Exemptions { get; init; }
+
+    /// <summary>Every table code the rule names (slab, caps, surcharge, minimum, irregular-payment rates, exemption and credit limits), in ordinal order.</summary>
     public IReadOnlyList<string> TableCodes() =>
     [
         .. new[] { SlabTable, Surcharge.RateTable, Surcharge.ThresholdTable, MinimumTaxTable }
             .Concat(Credits.Select(c => c.CapTable))
+            .Concat(Credits.SelectMany(c => (c.Limits ?? []).Select(l => (string?)l.Table)))
+            .Concat(Credits.Select(c => c.IncomeLimit?.Table))
+            .Concat((Exemptions ?? []).SelectMany(e => e.ExemptUpTo.Select(l => (string?)l.Table)))
             .Concat(Irregular is null ? [] : Irregular.Kinds.Select(k => k.RateTable).Append(Irregular.ArrearsOfEarlierYear.RateTable))
             .Where(c => c is not null).Select(c => c!).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal),
     ];
+}
+
+/// <summary>
+/// One limit of a partly exempt amount or of a credit (slice S1.54 part c, gaps G2 and G3; CR-126 S1.54c detail a, c). Every value is read from a table, never from the
+/// rule itself, so an admin changes it by a new table version:
+/// <list type="bullet">
+/// <item><c>fixed</c>: the amount of a table of kind <c>ceiling</c>;</item>
+/// <item><c>percent_of_base</c> (exemptions): a table of kind <c>rate</c> times the base, the lines of components carrying a flag of <see cref="Base"/> (earnings and
+/// reimbursements added, deductions taken off, other kinds not counted);</item>
+/// <item><c>percent_of_item</c> (exemptions) and <c>percent_of_claim</c> (credits): a <c>rate</c> table times the item itself, or the verified amount claimed;</item>
+/// <item><c>percent_of_income</c> (credits): a <c>rate</c> table times the annual taxable income before credits;</item>
+/// <item><c>per_unit</c> (credits): a <c>ceiling</c> table times the verified count of the declaration (children, for example).</item>
+/// </list>
+/// </summary>
+public sealed record TaxLimit(string Method, string Table)
+{
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? Base { get; init; }
+}
+
+/// <summary>The methods of <see cref="TaxLimit"/>.</summary>
+public static class TaxLimits
+{
+    public const string Fixed = "fixed";
+    public const string PercentOfBase = "percent_of_base";
+    public const string PercentOfItem = "percent_of_item";
+    public const string PercentOfClaim = "percent_of_claim";
+    public const string PercentOfIncome = "percent_of_income";
+    public const string PerUnit = "per_unit";
+
+    public static readonly string[] ExemptionMethods = [Fixed, PercentOfBase, PercentOfItem];
+    public static readonly string[] CreditMethods = [Fixed, PercentOfClaim, PercentOfIncome, PerUnit];
+}
+
+/// <summary>
+/// A partly exempt amount (slice S1.54 part c, gap G2): the item is the lines of components carrying <see cref="Flag"/>, or of irregular kind
+/// <see cref="IrregularKind"/> (exactly one is set), that are in the slab income; the exempt part is the least of the item and every limit of <see cref="ExemptUpTo"/>.
+/// </summary>
+public sealed record TaxExemptionRule(string Code, string? Flag, string? IrregularKind, IReadOnlyList<TaxLimit> ExemptUpTo);
+
+/// <summary>A credit's income condition (gap G3): the credit counts only when the annual income before credits is <c>below</c> (or <c>at_most</c>) the ceiling table's amount.</summary>
+public sealed record TaxIncomeLimit(string Table, string Comparison)
+{
+    public const string Below = "below";
+    public const string AtMost = "at_most";
 }
 
 /// <summary>
@@ -96,8 +151,21 @@ public static class TaxIrregular
     public static readonly string[] Treatments = [Regular, InMonth, Averaged, SeparateRate, Exempt];
 }
 
-/// <summary>A credit kind the rule allows: its code (the declaration line's kind), its effect and its cap table (none: no cap).</summary>
-public sealed record TaxCreditRule(string Kind, string Effect, string? CapTable);
+/// <summary>
+/// A credit kind the rule allows: its code (the declaration line's kind), its effect and its cap table (none: no cap). S1.54c G3 (CR-126 S1.54c detail c): optional
+/// further <see cref="Limits"/> (the allowed credit is the least of the verified amount, the cap table and every limit) and an <see cref="IncomeLimit"/>.
+/// </summary>
+public sealed record TaxCreditRule(string Kind, string Effect, string? CapTable)
+{
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<TaxLimit>? Limits { get; init; }
+
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public TaxIncomeLimit? IncomeLimit { get; init; }
+
+    /// <summary>Whether a declaration of this kind needs a count (a <c>per_unit</c> limit).</summary>
+    public bool NeedsUnits => Limits?.Any(l => l.Method == TaxLimits.PerUnit) == true;
+}
 
 /// <summary>The surcharge of a rule: method <c>none</c>, or <c>rate_above_threshold</c> with its two tables and its base (<c>tax</c> or <c>income_above_threshold</c>).</summary>
 public sealed record TaxSurchargeRule(string Method, string? RateTable, string? ThresholdTable, string? Base);
@@ -134,12 +202,16 @@ public static class TaxRulePolicy
     public const string IrregularRateTableMissing = K + "irregular_rate_table_missing";
     public const string IrregularRateTableNotAllowed = K + "irregular_rate_table_not_allowed";
     public const string IrregularKindRepeated = K + "irregular_kind_repeated";
+    public const string ExemptionItem = K + "exemption_item";
+    public const string ExemptionRepeated = K + "exemption_repeated";
+    public const string ExemptionKindTreatment = K + "exemption_kind_treatment";
+    public const string LimitBase = K + "limit_base";
 
     /// <summary>Every key <see cref="Check"/> answers with (kept in step with the localization files by a unit test).</summary>
     public static IReadOnlyList<string> CheckKeys { get; } =
         [
             SurchargeTablesMissing, SurchargeTablesNotAllowed, MinimumTableMissing, MinimumTableNotAllowed, CreditKindRepeated, FlagInTwoLists, RoundingUnitNotPositive,
-            IrregularRateTableMissing, IrregularRateTableNotAllowed, IrregularKindRepeated,
+            IrregularRateTableMissing, IrregularRateTableNotAllowed, IrregularKindRepeated, ExemptionItem, ExemptionRepeated, ExemptionKindTreatment, LimitBase,
         ];
 
     /// <summary>The rule of a parameter object that passed the schema and <see cref="Check"/>.</summary>
@@ -154,7 +226,12 @@ public static class TaxRulePolicy
         var m = p.GetProperty("minimumTax");
         var r = p.GetProperty("rounding");
         var credits = p.GetProperty("credits").EnumerateArray()
-            .Select(c => new TaxCreditRule(c.GetProperty("kind").GetString()!, c.GetProperty("effect").GetString()!, Text(c, "capTable"))).ToList();
+            .Select(c => new TaxCreditRule(c.GetProperty("kind").GetString()!, c.GetProperty("effect").GetString()!, Text(c, "capTable"))
+            {
+                Limits = c.TryGetProperty("limits", out var limits) && limits.ValueKind == JsonValueKind.Array ? ReadLimits(limits) : null,
+                IncomeLimit = c.TryGetProperty("incomeLimit", out var il) && il.ValueKind == JsonValueKind.Object
+                    ? new TaxIncomeLimit(il.GetProperty("table").GetString()!, il.GetProperty("comparison").GetString()!) : null,
+            }).ToList();
         return new TaxRule(
             p.GetProperty("taxYearStartMonth").GetInt32(),
             p.GetProperty("tableDate").GetString()!,
@@ -168,8 +245,19 @@ public static class TaxRulePolicy
             r.GetProperty("mode").GetString()!,
             p.GetProperty("refundsInMonth").GetBoolean(),
             p.GetProperty("refundAtTrueUp").GetBoolean(),
-            p.TryGetProperty("irregularPayments", out var ir) && ir.ValueKind == JsonValueKind.Object ? ReadIrregular(ir) : null);
+            p.TryGetProperty("irregularPayments", out var ir) && ir.ValueKind == JsonValueKind.Object ? ReadIrregular(ir) : null)
+        {
+            Exemptions = p.TryGetProperty("exemptions", out var ex) && ex.ValueKind == JsonValueKind.Array
+                ? [.. ex.EnumerateArray().Select(e => new TaxExemptionRule(e.GetProperty("code").GetString()!, Text(e, "flag"), Text(e, "irregularKind"), ReadLimits(e.GetProperty("exemptUpTo"))))]
+                : null,
+        };
     }
+
+    private static List<TaxLimit> ReadLimits(JsonElement list) =>
+        [.. list.EnumerateArray().Select(l => new TaxLimit(l.GetProperty("method").GetString()!, l.GetProperty("table").GetString()!)
+        {
+            Base = l.TryGetProperty("base", out var b) && b.ValueKind == JsonValueKind.Array ? [.. b.EnumerateArray().Select(x => x.GetString()!)] : null,
+        })];
 
     private static TaxIrregularRule ReadIrregular(JsonElement ir)
     {
@@ -252,6 +340,7 @@ public static class TaxRulePolicy
             errors["rounding.unit"] = [RoundingUnitNotPositive];
         }
 
+        CheckExemptions(p, errors);
         if (p.TryGetProperty("irregularPayments", out var ir) && ir.ValueKind == JsonValueKind.Object)
         {
             // A rate table with separate_rate and only then; each kind once (slice S1.36 Build item 7).
@@ -298,6 +387,79 @@ public static class TaxRulePolicy
 
         return errors;
     }
+
+    /// <summary>
+    /// S1.54c G2 (CR-126 S1.54c detail a): each exemption names exactly one item (a flag or an irregular kind), a code, a flag and a kind once across the rule; an
+    /// irregular kind it names is mapped by <c>irregularPayments</c> to <c>regular</c> or <c>in_month</c> (only the slab income is exempted); a limit has a base exactly
+    /// when its method is <c>percent_of_base</c>.
+    /// </summary>
+    private static void CheckExemptions(JsonElement p, Dictionary<string, string[]> errors)
+    {
+        if (!p.TryGetProperty("exemptions", out var ex) || ex.ValueKind != JsonValueKind.Array)
+        {
+            return;
+        }
+
+        static string? Text(JsonElement o, string name) => o.ValueKind == JsonValueKind.Object && o.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+        var treatments = new Dictionary<string, string?>(StringComparer.Ordinal);
+        if (p.TryGetProperty("irregularPayments", out var ir) && ir.ValueKind == JsonValueKind.Object && ir.TryGetProperty("kinds", out var kinds) && kinds.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var k in kinds.EnumerateArray())
+            {
+                if (Text(k, "kind") is { } kind)
+                {
+                    treatments.TryAdd(kind, Text(k, "treatment"));
+                }
+            }
+        }
+
+        var codes = new HashSet<string>(StringComparer.Ordinal);
+        var items = new HashSet<string>(StringComparer.Ordinal);
+        var i = 0;
+        foreach (var e in ex.EnumerateArray())
+        {
+            var path = string.Create(CultureInfo.InvariantCulture, $"exemptions[{i++}]");
+            if (e.ValueKind != JsonValueKind.Object)
+            {
+                continue;
+            }
+
+            if (Text(e, "code") is { } code && !codes.Add(code))
+            {
+                errors[path + ".code"] = [ExemptionRepeated];
+            }
+
+            var flag = Text(e, "flag");
+            var kind = Text(e, "irregularKind");
+            if ((flag is null) == (kind is null))
+            {
+                errors[path] = [ExemptionItem];
+            }
+            else if (!items.Add(flag is null ? "kind:" + kind : "flag:" + flag))
+            {
+                errors[path + (flag is null ? ".irregularKind" : ".flag")] = [ExemptionRepeated];
+            }
+            else if (kind is not null && (!treatments.TryGetValue(kind, out var treatment) || treatment is not (TaxIrregular.Regular or TaxIrregular.InMonth)))
+            {
+                errors[path + ".irregularKind"] = [ExemptionKindTreatment];
+            }
+
+            if (e.TryGetProperty("exemptUpTo", out var limits) && limits.ValueKind == JsonValueKind.Array)
+            {
+                var n = 0;
+                foreach (var l in limits.EnumerateArray())
+                {
+                    var hasBase = l.ValueKind == JsonValueKind.Object && l.TryGetProperty("base", out _);
+                    if (Text(l, "method") is { } method && (method == TaxLimits.PercentOfBase) != hasBase)
+                    {
+                        errors[string.Create(CultureInfo.InvariantCulture, $"{path}.exemptUpTo[{n}].base")] = [LimitBase];
+                    }
+
+                    n++;
+                }
+            }
+        }
+    }
 }
 
 /// <summary>The <c>tax_rule</c> check beyond the schema, registered beside the HR policy types.</summary>
@@ -315,7 +477,12 @@ public sealed class TaxRuleCheck : IPolicyParameterCheck
 public sealed record TaxYearToDateLine(string Kind, IReadOnlyList<string> Flags, decimal Amount, string? IrregularKind = null, bool EarlierYear = false, bool Arrears = false);
 
 /// <summary>The verified amount of one declared credit kind for the tax year (only amounts HR verified, ruling of S1.36 Build item 8).</summary>
-public sealed record TaxCreditAmount(string Kind, decimal Verified);
+public sealed record TaxCreditAmount(string Kind, decimal Verified)
+{
+    /// <summary>S1.54c G3: the verified count of the kind's lines (null when no line carries one; not written then).</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public int? Units { get; init; }
+}
 
 /// <summary>
 /// What the tax calculator froze for one employee when the snapshot was taken (FR-HRM-PAY-31): the rule (policy version and parameters), the tables it
@@ -458,7 +625,8 @@ public sealed record TaxBreakdown(
     decimal SeparateTax,
     decimal Amount,
     string? TrueUp,
-    bool Refund);
+    bool Refund,
+    decimal ExemptByCap = 0m);
 
 /// <summary>
 /// Income tax of one employee for one period (slice S1.36 Build items 3, 4 and 7; FR-HRM-PAY-17, -18, -21, -22), a pure function of the frozen data and the
@@ -478,6 +646,9 @@ public sealed record TaxBreakdown(
 /// a negative amount is a refund only when the rule allows it (in an ordinary period or at the true-up), else zero and the difference waits; plus the
 /// separate-rate tax of this period's lines; rounded by the rule's unit and mode.</item>
 /// </list>
+/// S1.54c (CR-126 S1.54c detail a to d; gaps G2, G3): the partly exempt items of the rule's <c>exemptions</c> are worked out over the tax year (item and base to date plus
+/// the projection of their regular pay) and the exempt part is taken off the annual income (the figures to date off <c>taxable_income_ytd</c>); a credit's further limits
+/// and income condition cap it at the least of them.
 /// Facts for the result row: <c>taxable_income_ytd</c> (this employer, every taxable treatment, this period included), <c>tax_ytd</c> (this employer, this
 /// period's tax included), <c>separate_taxed_income</c> and <c>separate_tax</c> (this period's income taxed at a separate rate and the tax on it).
 /// </summary>
@@ -555,6 +726,13 @@ public static class TaxCalculation
         var yearStart = PayPeriodRules.TaxYearStart(f.TaxYear, rule.TaxYearStartMonth);
         steps.Add(Invariant($"rule {f.PolicyCode} (policy version {f.PolicyVersionId}), tax year {f.TaxYear}, projection {rule.Projection}, tables in force at {rule.TableDate}"));
 
+        // S1.54c G2: the partly exempt items (by flag or irregular kind), this period's and earlier, and the regular part of each for its projection.
+        var exemptions = rule.Exemptions ?? [];
+        var itemThis = new decimal[exemptions.Count];
+        var itemThisRegular = new decimal[exemptions.Count];
+        var itemEarlier = new decimal[exemptions.Count];
+        var itemEarlierRegular = new decimal[exemptions.Count];
+
         // 1. This period's base, by treatment.
         decimal regular = 0m, inMonth = 0m, averaged = 0m, separateIncome = 0m, exempt = 0m, separateTax = 0m;
         var parts = new List<string>();
@@ -580,6 +758,12 @@ public static class TaxCalculation
             {
                 problemKey = OffCycleTreatment;
                 return Fail(OffCycleTreatment, Invariant($"{line.Code} {line.Amount} ({treatment}) is paid off-cycle: only a separate-rate or exempt treatment is worked out without the period's pay"));
+            }
+
+            if (sign > 0 && treatment is (TaxIrregular.Regular or TaxIrregular.InMonth) && Item(line.Flags.Where(kv => kv.Value).Select(kv => kv.Key), line.TaxTreatment) is { } item)
+            {
+                itemThis[item] += amount;
+                itemThisRegular[item] += treatment == TaxIrregular.Regular ? amount : 0m;
             }
 
             parts.Add(Invariant($"{(sign > 0 ? "+" : "-")} {line.Code} {line.Amount}{(treatment == TaxIrregular.Regular ? string.Empty : " (" + treatment + ")")}"));
@@ -646,6 +830,13 @@ public static class TaxCalculation
             {
                 earlierRegular += sign * y.Amount;
             }
+
+            var ytdTreatment = treated.Treatment == TaxIrregular.Regular && (y.EarlierYear || y.Arrears) ? TaxIrregular.InMonth : treated.Treatment;
+            if (sign > 0 && ytdTreatment is (TaxIrregular.Regular or TaxIrregular.InMonth) && Item(y.Flags, y.IrregularKind) is { } item)
+            {
+                itemEarlier[item] += sign * y.Amount;
+                itemEarlierRegular[item] += ytdTreatment == TaxIrregular.Regular ? sign * y.Amount : 0m;
+            }
         }
 
         var earlier = earlierTaxable - f.SeparateIncomeEarlier;
@@ -655,6 +846,21 @@ public static class TaxCalculation
         var slabDeducted = taxDeducted - f.SeparateTaxEarlier;
         steps.Add(Invariant($"year to date of this employer ({f.PeriodsPaid} earlier periods): taxable {earlierTaxable}, of which at a separate rate {f.SeparateIncomeEarlier}; tax deducted {taxDeducted}, of which at a separate rate {f.SeparateTaxEarlier}"));
         steps.Add(Invariant($"previous employers this tax year: taxable {f.PreviousIncome}, tax deducted {f.PreviousTax}"));
+
+        // S1.54c G2: the exempt part of each item over the tax year (projected) and to date; every period works it out again, so the true-up settles it.
+        var left = f.TrueUp is null ? f.PeriodsLeft : 1;
+        decimal exemptAnnual = 0m, exemptToDate = 0m;
+        for (var item = 0; item < exemptions.Count; item++)
+        {
+            if (Exempt(item) is not { } part)
+            {
+                return Done(null);
+            }
+
+            exemptAnnual += part.Annual;
+            exemptToDate += part.ToDate;
+        }
+
         if (offCycle)
         {
             // S1.39b: an off-cycle run takes only the tax of its own separate-rate lines; the slab share stays with the period's regular run.
@@ -667,25 +873,26 @@ public static class TaxCalculation
 
             var ownRounded = Round(own, rule.RoundingUnit, rule.RoundingMode);
             steps.Add(Invariant($"off-cycle: the tax of this run's separate-rate lines only: {ownRounded}"));
-            facts[TaxableIncomeYtd] = earlierTaxable + separateIncome;
+            facts[TaxableIncomeYtd] = earlierTaxable + separateIncome - exemptToDate;
             facts[TaxYtd] = taxDeducted + ownRounded;
             facts[SeparateTaxedIncome] = separateIncome;
             facts[SeparateTax] = separateTax;
             return new TaxOutcome(ownRounded, null, steps, facts, ownRounded < 0m, new TaxBreakdown(
                 0m, 0m, 0m, separateIncome, exempt, earlierTaxable, f.SeparateIncomeEarlier, f.PreviousIncome, f.PreviousTax, 0m, f.PeriodsLeft,
-                0m, 0m, 0m, 0m, 0m, slabDeducted + f.PreviousTax, separateTax, ownRounded, null, ownRounded < 0m));
+                0m, 0m, 0m, 0m, 0m, slabDeducted + f.PreviousTax, separateTax, ownRounded, null, ownRounded < 0m, exemptToDate));
         }
 
         // 3. Projection of regular income (none at a true-up).
-        var left = f.TrueUp is null ? f.PeriodsLeft : 1;
         var projected = TaxProjection.Projected(rule.Projection, regular, earlierRegular, f.PeriodsPaid, left);
         steps.Add(f.TrueUp is null
             ? Invariant($"projected by {rule.Projection}: {f.PeriodsLeft - 1} periods after this one = {projected}")
             : Invariant($"true-up ({f.TrueUp}): nothing projected"));
 
         // 4 and 5. Annual income and tax without the averaged payments, then with them.
-        var gross = PayRounding.Internal(earlier + thisPeriod + f.PreviousIncome + projected);
-        steps.Add(Invariant($"annual taxable income: {earlier} + {thisPeriod} + {f.PreviousIncome} + {projected} = {gross}"));
+        var gross = PayRounding.Internal(earlier + thisPeriod + f.PreviousIncome + projected - exemptAnnual);
+        steps.Add(exemptAnnual == 0m
+            ? Invariant($"annual taxable income: {earlier} + {thisPeriod} + {f.PreviousIncome} + {projected} = {gross}")
+            : Invariant($"annual taxable income: {earlier} + {thisPeriod} + {f.PreviousIncome} + {projected} - exempt {exemptAnnual} = {gross}"));
         if (Annual(gross, string.Empty) is not { } year)
         {
             return Done(null);
@@ -740,14 +947,14 @@ public static class TaxCalculation
             steps.Add(Invariant($"{YearEndAdjustment}: {f.TrueUp}: {rounded}"));
         }
 
-        facts[TaxableIncomeYtd] = earlierTaxable + thisPeriod + averaged + separateIncome;
+        facts[TaxableIncomeYtd] = earlierTaxable + thisPeriod + averaged + separateIncome - exemptToDate;
         facts[TaxYtd] = taxDeducted + rounded;
         facts[SeparateTaxedIncome] = separateIncome;
         facts[SeparateTax] = separateTax;
         var refund = rounded < 0m;
         var breakdown = new TaxBreakdown(
             regular, inMonth, averaged, separateIncome, exempt, earlierTaxable, f.SeparateIncomeEarlier, f.PreviousIncome, f.PreviousTax, projected, left,
-            withAveraged.IncomeCredits, withAveraged.Income, withAveraged.TaxCredits, withAveraged.Tax, extra, deducted, separateTax, rounded, f.TrueUp, refund);
+            withAveraged.IncomeCredits, withAveraged.Income, withAveraged.TaxCredits, withAveraged.Tax, extra, deducted, separateTax, rounded, f.TrueUp, refund, exemptAnnual);
         return new TaxOutcome(rounded, null, steps, facts, refund, breakdown);
 
         TaxOutcome Fail(string problem, string? detail)
@@ -893,28 +1100,186 @@ public static class TaxCalculation
             return value;
         }
 
+        // S1.54c G3 (CR-126 S1.54c detail c, d): the least of the verified amount, the cap table and every limit, when the income condition is met.
         decimal? Allowed(TaxCreditRule credit, decimal at)
         {
-            var verified = f.Credits.Where(c => c.Kind == credit.Kind).Sum(c => c.Verified);
+            var kinds = f.Credits.Where(c => c.Kind == credit.Kind).ToList();
+            var verified = kinds.Sum(c => c.Verified);
             if (verified <= 0m)
             {
                 return 0m;
             }
 
-            if (credit.CapTable is null)
+            if (credit.IncomeLimit is { } condition)
+            {
+                if (Table(condition.Table, at, StatutoryTableValues.Ceiling) is not { } limit)
+                {
+                    return null;
+                }
+
+                var met = condition.Comparison == TaxIncomeLimit.AtMost ? at <= limit : at < limit;
+                if (!met)
+                {
+                    steps.Add(Invariant($"credit {credit.Kind}: income {at} not {(condition.Comparison == TaxIncomeLimit.AtMost ? "at most" : "below")} {limit}: nil"));
+                    return 0m;
+                }
+            }
+
+            if (credit.CapTable is null && credit.Limits is not { Count: > 0 })
             {
                 steps.Add(Invariant($"credit {credit.Kind}: verified {verified}, no cap"));
                 return verified;
             }
 
-            if (Table(credit.CapTable, at, StatutoryTableValues.Slab, StatutoryTableValues.Ceiling) is not { } cap)
+            var allowed = verified;
+            var why = new List<string>();
+            if (credit.CapTable is { } capTable)
+            {
+                if (Table(capTable, at, StatutoryTableValues.Slab, StatutoryTableValues.Ceiling) is not { } cap)
+                {
+                    return null;
+                }
+
+                allowed = Math.Min(allowed, Math.Max(0m, cap));
+                why.Add(Invariant($"cap {cap}"));
+            }
+
+            var units = kinds.Any(c => c.Units is not null) ? kinds.Sum(c => c.Units ?? 0) : (int?)null;
+            foreach (var limit in credit.Limits ?? [])
+            {
+                decimal value;
+                switch (limit.Method)
+                {
+                    case TaxLimits.Fixed:
+                        if (Table(limit.Table, at, StatutoryTableValues.Ceiling) is not { } amount)
+                        {
+                            return null;
+                        }
+
+                        value = amount;
+                        why.Add(Invariant($"fixed {amount}"));
+                        break;
+                    case TaxLimits.PerUnit:
+                        if (Table(limit.Table, at, StatutoryTableValues.Ceiling) is not { } each)
+                        {
+                            return null;
+                        }
+
+                        value = PayRounding.Internal(each * (units ?? 0));
+                        why.Add(units is null ? Invariant($"per unit {each} x no count declared = 0") : Invariant($"per unit {each} x {units} = {value}"));
+                        break;
+                    default:
+                        if (Table(limit.Table, at, StatutoryTableValues.Rate) is not { } rate)
+                        {
+                            return null;
+                        }
+
+                        var of = limit.Method == TaxLimits.PercentOfIncome ? at : verified;
+                        value = PayRounding.Internal(rate * of);
+                        why.Add(Invariant($"{rate} x {(limit.Method == TaxLimits.PercentOfIncome ? "income" : "claim")} {of} = {value}"));
+                        break;
+                }
+
+                allowed = Math.Min(allowed, Math.Max(0m, value));
+            }
+
+            steps.Add(Invariant($"credit {credit.Kind}: verified {verified}, least of {string.Join(", ", why)}: {allowed}"));
+            return allowed;
+        }
+
+        // S1.54c G2: the first exemption whose item a line belongs to (a flag it carries, or its irregular kind).
+        int? Item(IEnumerable<string> flags, string? kind)
+        {
+            if (exemptions.Count == 0)
             {
                 return null;
             }
 
-            var allowed = Math.Min(verified, Math.Max(0m, cap));
-            steps.Add(Invariant($"credit {credit.Kind}: verified {verified}, cap {cap}: {allowed}"));
-            return allowed;
+            var set = flags as IReadOnlyCollection<string> ?? flags.ToList();
+            for (var i = 0; i < exemptions.Count; i++)
+            {
+                var e = exemptions[i];
+                if ((e.Flag is { } flag && set.Contains(flag, StringComparer.Ordinal)) || (e.IrregularKind is { } k && k == kind))
+                {
+                    return i;
+                }
+            }
+
+            return null;
+        }
+
+        // S1.54c G2: the exempt part of one item for the year (with the projection of its regular pay) and to date: the least of the item and every limit, never below zero.
+        (decimal Annual, decimal ToDate)? Exempt(int i)
+        {
+            var e = exemptions[i];
+            var toDate = itemEarlier[i] + itemThis[i];
+            var annual = toDate + (offCycle ? 0m : TaxProjection.Projected(rule.Projection, itemThisRegular[i], itemEarlierRegular[i], f.PeriodsPaid, left));
+            if (toDate == 0m && annual == 0m)
+            {
+                return (0m, 0m); // nothing of the item this year: no table is read
+            }
+
+            decimal leastAnnual = annual, leastToDate = toDate;
+            var why = new List<string>();
+            foreach (var limit in e.ExemptUpTo)
+            {
+                decimal a, t;
+                if (limit.Method == TaxLimits.Fixed)
+                {
+                    if (Table(limit.Table, annual, StatutoryTableValues.Ceiling) is not { } amount)
+                    {
+                        return null;
+                    }
+
+                    (a, t) = (amount, amount);
+                    why.Add(Invariant($"fixed {amount}"));
+                }
+                else
+                {
+                    if (Table(limit.Table, annual, StatutoryTableValues.Rate) is not { } rate)
+                    {
+                        return null;
+                    }
+
+                    var (ofAnnual, ofToDate) = limit.Method == TaxLimits.PercentOfBase ? BaseOf(limit.Base ?? []) : (annual, toDate);
+                    (a, t) = (PayRounding.Internal(rate * ofAnnual), PayRounding.Internal(rate * ofToDate));
+                    why.Add(limit.Method == TaxLimits.PercentOfBase
+                        ? Invariant($"{rate} x base ({string.Join(", ", limit.Base ?? [])}) {ofAnnual} = {a} (to date {ofToDate}: {t})")
+                        : Invariant($"{rate} x item {annual} = {a} (to date {t})"));
+                }
+
+                leastAnnual = Math.Min(leastAnnual, a);
+                leastToDate = Math.Min(leastToDate, t);
+            }
+
+            var exemptYear = Math.Max(0m, leastAnnual);
+            var exemptNow = Math.Max(0m, leastToDate);
+            steps.Add(Invariant($"exemption {e.Code} ({(e.Flag is null ? "irregular kind " + e.IrregularKind : "flag " + e.Flag)}): item to date {toDate}, for the year {annual}; least of item, {string.Join(", ", why)}: exempt {exemptYear} for the year, {exemptNow} to date"));
+            return (exemptYear, exemptNow);
+        }
+
+        // S1.54c G2: a base by flags, for the year (with the projection of its regular pay) and to date: earnings and reimbursements added, deductions taken off.
+        (decimal Annual, decimal ToDate) BaseOf(IReadOnlyList<string> baseFlags)
+        {
+            static decimal KindSign(string kind) => kind is "earning" or "reimbursement" ? 1m : kind == "deduction" ? -1m : 0m;
+            decimal now = 0m, nowRegular = 0m, before = 0m, beforeRegular = 0m;
+            foreach (var line in lines.Where(l => baseFlags.Any(b => l.Flags.TryGetValue(b, out var on) && on)))
+            {
+                var v = KindSign(line.Kind) * line.Amount;
+                now += v;
+                var arrears = line.PeriodStart is { } ps && (ps < yearStart || (periodStart is { } start && ps < start));
+                nowRegular += line.TaxTreatment is null && !arrears ? v : 0m;
+            }
+
+            foreach (var y in f.YearToDate.Where(y => baseFlags.Any(b => y.Flags.Contains(b, StringComparer.Ordinal))))
+            {
+                var v = KindSign(y.Kind) * y.Amount;
+                before += v;
+                beforeRegular += y.IrregularKind is null && !y.EarlierYear && !y.Arrears ? v : 0m;
+            }
+
+            var toDate = before + now;
+            return (toDate + (offCycle ? 0m : TaxProjection.Projected(rule.Projection, nowRegular, beforeRegular, f.PeriodsPaid, left)), toDate);
         }
     }
 

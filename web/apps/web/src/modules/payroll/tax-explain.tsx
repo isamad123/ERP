@@ -13,7 +13,7 @@ import './tax.css';
 // The figures in the order a person reads the working; `always` figures show even when zero, the others only when they carry an amount.
 const FIGURES: { key: keyof TaxBreakdown; always?: true }[] = [
   { key: 'thisPeriodRegular', always: true }, { key: 'thisPeriodInMonth' }, { key: 'thisPeriodAveraged' }, { key: 'thisPeriodSeparate' }, { key: 'thisPeriodExempt' },
-  { key: 'earlierTaxable', always: true }, { key: 'earlierSeparateIncome' }, { key: 'previousIncome' }, { key: 'projected', always: true }, { key: 'creditsAgainstIncome' },
+  { key: 'earlierTaxable', always: true }, { key: 'earlierSeparateIncome' }, { key: 'previousIncome' }, { key: 'projected', always: true }, { key: 'exemptByCap' }, { key: 'creditsAgainstIncome' },
   { key: 'annualIncome', always: true }, { key: 'annualTax', always: true }, { key: 'creditsAgainstTax' }, { key: 'previousTax' }, { key: 'taxDeducted', always: true },
   { key: 'averagedExtraTax' }, { key: 'separateTax' }, { key: 'amount', always: true },
 ];

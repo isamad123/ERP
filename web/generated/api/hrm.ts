@@ -4401,6 +4401,8 @@ export interface TaxDeclarationLine
     decisionReason: string | null;
     decidedBy: string | null;
     decidedAt: string | null;
+    declaredUnits?: number | string | null;
+    verifiedUnits?: number | string | null;
     createdAt: string;
     createdBy: string;
     updatedAt: string;

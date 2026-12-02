@@ -53,7 +53,7 @@ export interface RunOption { id: string; runNo: string; companyId: string; statu
 
 export interface TaxBreakdown {
   thisPeriodRegular: string | null; thisPeriodInMonth: string | null; thisPeriodAveraged: string | null; thisPeriodSeparate: string | null; thisPeriodExempt: string | null;
-  earlierTaxable: string | null; earlierSeparateIncome: string | null; previousIncome: string | null; previousTax: string | null; projected: string | null; periodsLeft: number | null;
+  earlierTaxable: string | null; earlierSeparateIncome: string | null; previousIncome: string | null; previousTax: string | null; projected: string | null; periodsLeft: number | null; exemptByCap?: string | null;
   creditsAgainstIncome: string | null; annualIncome: string | null; creditsAgainstTax: string | null; annualTax: string | null; averagedExtraTax: string | null; taxDeducted: string | null;
   separateTax: string | null; amount: string | null; trueUp: null | 'year_end' | 'leaver' | string; refund: boolean;
 }

@@ -503,5 +503,13 @@
   "errors.hrm.pay.run.reopen_reversed": "A result of this run was reversed. The correction run pays the period again; this run is not reopened.",
   "errors.hrm.pay.hold.own_pay": "Nobody holds or releases their own pay; somebody else must do it.",
   "errors.hrm.pay.reversal.own_pay": "Nobody reverses their own result; somebody else must ask for it and approve it.",
-  "errors.hrm.pay.retro.own_pay": "Nobody defers or cancels their own retroactive adjustment; somebody else must do it."
+  "errors.hrm.pay.retro.own_pay": "Nobody defers or cancels their own retroactive adjustment; somebody else must do it.",
+  "errors.hrm.pay.tax.rule.exemption_item": "An exemption names exactly one item: a component flag or an irregular kind.",
+  "errors.hrm.pay.tax.rule.exemption_repeated": "Each exemption code, flag and irregular kind may appear once.",
+  "errors.hrm.pay.tax.rule.exemption_kind_treatment": "An exempt irregular kind must be listed under irregular payments as regular or in the month.",
+  "errors.hrm.pay.tax.rule.limit_base": "A limit takes base flags exactly when it is a percentage of a base.",
+  "errors.hrm.tax.units_required": "This credit is limited per unit: give the number it is for (for example the number of children).",
+  "errors.hrm.tax.units_not_allowed": "Only a credit limited per unit takes a number.",
+  "errors.hrm.tax.units_invalid": "The number must be a whole number from 1 to 99.",
+  "errors.hrm.tax.verified_units_above_declared": "The verified number cannot be more than the number declared."
 }

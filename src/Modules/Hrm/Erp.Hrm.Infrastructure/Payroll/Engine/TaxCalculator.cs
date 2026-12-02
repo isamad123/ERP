@@ -65,7 +65,7 @@ internal sealed class TaxCalculator(HrmDbContext db, IPolicyResolver policies) :
         var credits = await (from d in db.Set<TaxDeclaration>().AsNoTracking()
                              join l in db.Set<TaxDeclarationLine>().AsNoTracking() on d.Id equals l.DeclarationId
                              where ids.Contains(d.EmploymentId) && d.TaxYear == request.TaxYear && l.Status == "verified" && l.VerifiedAmount != null
-                             select new { d.EmploymentId, l.Kind, Amount = l.VerifiedAmount!.Value }).ToListAsync(ct).ConfigureAwait(false);
+                             select new { d.EmploymentId, l.Kind, Amount = l.VerifiedAmount!.Value, Units = l.VerifiedUnits }).ToListAsync(ct).ConfigureAwait(false);
 
         var tableCache = new Dictionary<(string Code, DateOnly On), FrozenStatutoryTable?>();
         foreach (var id in ids)
@@ -138,7 +138,7 @@ internal sealed class TaxCalculator(HrmDbContext db, IPolicyResolver policies) :
                 return new TaxFrozen(
                     null, null, match.VersionId, match.PolicyCode, rule, request.TaxYear, periods.Count, left, paid, trueUp, ytd,
                     prev?.Income ?? 0m, prev?.Tax ?? 0m,
-                    [.. credits.Where(c => c.EmploymentId == employmentId).GroupBy(c => c.Kind, StringComparer.Ordinal).OrderBy(g => g.Key, StringComparer.Ordinal).Select(g => new TaxCreditAmount(g.Key, g.Sum(c => c.Amount)))],
+                    [.. credits.Where(c => c.EmploymentId == employmentId).GroupBy(c => c.Kind, StringComparer.Ordinal).OrderBy(g => g.Key, StringComparer.Ordinal).Select(g => new TaxCreditAmount(g.Key, g.Sum(c => c.Amount)) { Units = g.Any(c => c.Units is not null) ? g.Sum(c => c.Units ?? 0) : null })],
                     tables,
                     sepIncome,
                     sepTax);

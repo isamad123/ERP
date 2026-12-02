@@ -427,11 +427,14 @@
     - [decision_reason, text, opt, "S1.36b: why a line was rejected or verified below the declared amount"]
     - [decided_by, uuid, opt, fk iam.users]
     - [decided_at, ts, opt]
-  added_in: {S1.36b: [status, decision_reason, decided_by, decided_at]}
+    - [declared_units, int, opt, "S1.54c: the count the claim is for when the credit caps per unit (children for an education credit, gap G3); 1 to 99"]
+    - [verified_units, int, opt, "S1.54c: the count the verifier accepted, never above the declared one; only on a verified line"]
+  added_in: {S1.36b: [status, decision_reason, decided_by, decided_at], S1.54c: [declared_units, verified_units]}
   # S1.36b (CR-109 S1.36b detail, R-406): generated writes closed (the declaration service writes lines; the verifier decides them).
+  # S1.54c (CR-126 S1.54c detail d): the counts are salary class like the amounts (shown and decided with them).
   api_actions: [read]
   # S1.06 access keys: scope locators and field classes (CR-018), generated writes closed (CR-020, CR-021).
-  field_class: {declared_amount: salary, verified_amount: salary}
+  field_class: {declared_amount: salary, verified_amount: salary, declared_units: salary, verified_units: salary}
   # CR-025 (S1.06 review finding 1): lines are located through their declaration (own, team, company ... of its employment).
   scope: {via: declaration_id}
   reqs: [PAY-19]

@@ -23,6 +23,8 @@ public sealed class TaxDeclarationLineResponse
     public string? DecisionReason { get; init; }
     public global::System.Guid? DecidedBy { get; init; }
     public global::System.DateTimeOffset? DecidedAt { get; init; }
+    public int? DeclaredUnits { get; init; }
+    public int? VerifiedUnits { get; init; }
     public global::System.DateTimeOffset CreatedAt { get; init; }
     public global::System.Guid CreatedBy { get; init; }
     public global::System.DateTimeOffset UpdatedAt { get; init; }
@@ -84,6 +86,8 @@ internal static class TaxDeclarationLineEndpoints
         DecisionReason = row.DecisionReason,
         DecidedBy = row.DecidedBy,
         DecidedAt = row.DecidedAt,
+        DeclaredUnits = row.DeclaredUnits,
+        VerifiedUnits = row.VerifiedUnits,
         CreatedAt = row.CreatedAt,
         CreatedBy = row.CreatedBy,
         UpdatedAt = row.UpdatedAt,

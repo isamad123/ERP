@@ -329,5 +329,17 @@
   "hrm.policy.param.final_settlement.wage": "اجرت",
   "hrm.policy.param.final_settlement.wage_exclude": "سوائے نشان زدہ اجزاء کے",
   "hrm.policy.param.final_settlement.wage_include": "نشان زدہ اجزاء",
-  "hrm.policy.type.final_settlement": "حتمی تصفیہ"
+  "hrm.policy.type.final_settlement": "حتمی تصفیہ",
+  "hrm.policy.param.tax_rule.credit_limits": "مزید حدیں (کریڈٹ ان میں سب سے کم ہوگا)",
+  "hrm.policy.param.tax_rule.credit_income_limit": "صرف اس وقت جب سالانہ آمدنی حد کے اندر ہو",
+  "hrm.policy.param.tax_rule.credit_income_limit_table": "آمدنی کی حد کے جدول کا کوڈ (زیادہ سے زیادہ)",
+  "hrm.policy.param.tax_rule.credit_income_limit_comparison": "آمدنی حد سے (کم، یا زیادہ سے زیادہ برابر) ہو",
+  "hrm.policy.param.tax_rule.limit_method": "حد کا حساب",
+  "hrm.policy.param.tax_rule.limit_table": "حد کی قدر کے جدول کا کوڈ",
+  "hrm.policy.param.tax_rule.limit_base": "بنیاد بنانے والے اجزاء کے نشان",
+  "hrm.policy.param.tax_rule.exemptions": "جزوی طور پر مستثنیٰ رقوم",
+  "hrm.policy.param.tax_rule.exemption_code": "استثنا کا کوڈ",
+  "hrm.policy.param.tax_rule.exemption_flag": "مستثنیٰ مد کے جزو کا نشان",
+  "hrm.policy.param.tax_rule.exemption_irregular_kind": "مستثنیٰ مد کی بے قاعدہ قسم",
+  "hrm.policy.param.tax_rule.exemption_limits": "ان میں سب سے کم تک مستثنیٰ"
 }

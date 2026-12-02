@@ -267,5 +267,6 @@
  "tax.explain.periodsLeft": "Spread over {count, plural, one {# period} other {# periods}} including this one.",
  "tax.explain.trueUp.year_end": "Year-end adjustment: the tax still due for the year is settled in this period.",
  "tax.explain.trueUp.leaver": "Leaver adjustment: the tax still due up to the last working day is settled in this period.",
- "tax.explain.refund": "More tax was deducted than is due, so the tax rule returns the difference in this period."
+ "tax.explain.refund": "More tax was deducted than is due, so the tax rule returns the difference in this period.",
+ "tax.explain.exemptByCap": "Exempt up to its limits this tax year (partly exempt pay): {amount}"
 }
