@@ -11,14 +11,6 @@
     {
       "action": "read",
       "permission": "hrm.benefit_enrollments.read"
-    },
-    {
-      "action": "create",
-      "permission": "hrm.benefit_enrollments.create"
-    },
-    {
-      "action": "update",
-      "permission": "hrm.benefit_enrollments.update"
     }
   ],
   "companyScoped": true,
@@ -120,7 +112,8 @@
       "readOnly": false,
       "system": false,
       "filter": false,
-      "labelKey": "fields.hrm.benefit_enrollments.employee_premium"
+      "labelKey": "fields.hrm.benefit_enrollments.employee_premium",
+      "fieldClass": "salary"
     },
     {
       "column": "employer_premium",
@@ -130,7 +123,8 @@
       "readOnly": false,
       "system": false,
       "filter": false,
-      "labelKey": "fields.hrm.benefit_enrollments.employer_premium"
+      "labelKey": "fields.hrm.benefit_enrollments.employer_premium",
+      "fieldClass": "salary"
     },
     {
       "column": "policy_number",

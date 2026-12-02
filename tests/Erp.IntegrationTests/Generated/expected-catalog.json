@@ -20950,6 +20950,46 @@
           "generated": false,
           "sensitive": false,
           "enum_values": []
+        },
+        {
+          "name": "basis_component_id",
+          "kind": "Uuid",
+          "type": "uuid",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "exception_reason",
+          "kind": "Text",
+          "type": "text",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "exception_approved_by",
+          "kind": "Uuid",
+          "type": "uuid",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "exception_approved_at",
+          "kind": "Timestamp",
+          "type": "timestamp with time zone",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
         }
       ],
       "uniques": [
@@ -20981,10 +21021,23 @@
             "company_id",
             "id"
           ]
+        },
+        {
+          "name": "fk_increment_cycles_basis_component_id",
+          "columns": [
+            "company_id",
+            "basis_component_id"
+          ],
+          "target": "hrm.pay_components",
+          "target_columns": [
+            "company_id",
+            "id"
+          ]
         }
       ],
       "indexes": [
-        "ix_increment_cycles_company_id_review_cycle_id"
+        "ix_increment_cycles_company_id_review_cycle_id",
+        "ix_increment_cycles_company_id_basis_component_id"
       ],
       "triggers": [],
       "append_only_updatable": [],
@@ -21195,6 +21248,56 @@
           "generated": false,
           "sensitive": false,
           "enum_values": []
+        },
+        {
+          "name": "suggested_percent",
+          "kind": "Pct",
+          "type": "numeric(9,6)",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "hr_reviewed_by",
+          "kind": "Uuid",
+          "type": "uuid",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "hr_reviewed_at",
+          "kind": "Timestamp",
+          "type": "timestamp with time zone",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "applied_assignment_id",
+          "kind": "Uuid",
+          "type": "uuid",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "applied_at",
+          "kind": "Timestamp",
+          "type": "timestamp with time zone",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
         }
       ],
       "uniques": [
@@ -21251,12 +21354,25 @@
             "company_id",
             "id"
           ]
+        },
+        {
+          "name": "fk_increment_proposals_applied_assignment_id",
+          "columns": [
+            "company_id",
+            "applied_assignment_id"
+          ],
+          "target": "hrm.compensation_assignments",
+          "target_columns": [
+            "company_id",
+            "id"
+          ]
         }
       ],
       "indexes": [
         "ix_increment_proposals_company_id_cycle_id",
         "ix_increment_proposals_company_id_employment_id",
-        "ix_increment_proposals_company_id_promotion_grade_id"
+        "ix_increment_proposals_company_id_promotion_grade_id",
+        "ix_increment_proposals_company_id_applied_assignment_id"
       ],
       "triggers": [],
       "append_only_updatable": [],

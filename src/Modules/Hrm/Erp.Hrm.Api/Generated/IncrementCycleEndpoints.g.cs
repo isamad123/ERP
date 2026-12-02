@@ -22,29 +22,16 @@ public sealed class IncrementCycleResponse
     public global::System.Text.Json.JsonElement EligibilityRule { get; init; }
     public global::System.Text.Json.JsonElement Guidelines { get; init; }
     public global::System.Guid? ReviewCycleId { get; init; }
+    public global::System.Guid? BasisComponentId { get; init; }
+    public string? ExceptionReason { get; init; }
+    public global::System.Guid? ExceptionApprovedBy { get; init; }
+    public global::System.DateTimeOffset? ExceptionApprovedAt { get; init; }
     public string Status { get; init; } = null!;
     public global::System.DateTimeOffset CreatedAt { get; init; }
     public global::System.Guid CreatedBy { get; init; }
     public global::System.DateTimeOffset UpdatedAt { get; init; }
     public global::System.Guid UpdatedBy { get; init; }
     public long RowVersion { get; init; }
-}
-
-/// <summary>Body of create and update calls for hrm.increment_cycles. Server-owned columns (id, audit, row version, generated) are not accepted.</summary>
-public sealed class IncrementCycleWriteRequest
-{
-    public global::System.Guid? CompanyId { get; init; }
-    public string? Name { get; init; }
-    public global::System.DateOnly? EffectiveDate { get; init; }
-    public decimal? BudgetAmount { get; init; }
-    public string? CurrencyCode { get; init; }
-    public global::System.Text.Json.JsonElement? EligibilityRule { get; init; }
-    public global::System.Text.Json.JsonElement? Guidelines { get; init; }
-    public global::System.Guid? ReviewCycleId { get; init; }
-    public string? Status { get; init; }
-
-    /// <summary>Required on update: the row_version the client read (optimistic concurrency).</summary>
-    public long? RowVersion { get; init; }
 }
 
 /// <summary>Query string of the list endpoint for hrm.increment_cycles.</summary>
@@ -58,13 +45,15 @@ public sealed class IncrementCycleListQuery
 
     public global::System.Guid? ReviewCycleId { get; init; }
 
+    public global::System.Guid? BasisComponentId { get; init; }
+
     public string? Status { get; init; }
 
     /// <summary>Case-insensitive text found in name.</summary>
     public string? Search { get; init; }
 }
 
-/// <summary>Generated endpoints of hrm.increment_cycles: read, create, update. Answers pass through field security (S1.06).</summary>
+/// <summary>Generated endpoints of hrm.increment_cycles: read. Answers pass through field security (S1.06).</summary>
 internal static class IncrementCycleEndpoints
 {
     private const string Resource = "hrm.increment_cycles";
@@ -74,15 +63,13 @@ internal static class IncrementCycleEndpoints
         var group = app.MapGroup("/api/hrm/increment-cycles").WithTags(Resource);
         group.MapGet("/", ListAsync).WithName("hrm.increment_cycles.list").WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.GeneratedEndpointMetadata(Resource, "read", "hrm.increment_cycles.read"), new global::Erp.BuildingBlocks.Contracts.Api.EntitlementMetadata("hrm.payroll", "hrm"));
         group.MapGet("/{id:guid}", GetAsync).WithName("hrm.increment_cycles.get").WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.GeneratedEndpointMetadata(Resource, "read", "hrm.increment_cycles.read"), new global::Erp.BuildingBlocks.Contracts.Api.EntitlementMetadata("hrm.payroll", "hrm"));
-        group.MapPost("/", CreateAsync).WithName("hrm.increment_cycles.create").WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.GeneratedEndpointMetadata(Resource, "create", "hrm.increment_cycles.create"), new global::Erp.BuildingBlocks.Contracts.Api.EntitlementMetadata("hrm.payroll", "hrm"));
-        group.MapPut("/{id:guid}", UpdateAsync).WithName("hrm.increment_cycles.update").WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.GeneratedEndpointMetadata(Resource, "update", "hrm.increment_cycles.update"), new global::Erp.BuildingBlocks.Contracts.Api.EntitlementMetadata("hrm.payroll", "hrm"));
     }
 
     private static global::System.Threading.Tasks.Task<IResult> ListAsync([global::Microsoft.AspNetCore.Http.AsParameters] IncrementCycleListQuery query, global::Erp.Hrm.Application.Generated.IIncrementCycleRepository repository, global::Erp.BuildingBlocks.Application.Security.IPermissionChecker permissions, global::Erp.BuildingBlocks.Application.Security.IFieldAccess fields, global::Erp.BuildingBlocks.Application.Security.ISensitiveAccessLog accessLog, global::System.Threading.CancellationToken cancellationToken) =>
         GeneratedEndpointSupport.RunAsync(permissions, "hrm.increment_cycles.read", async () =>
         {
             var page = global::Erp.BuildingBlocks.Application.Data.PageRequest.Create(query.After, query.Limit);
-            var rows = await repository.ListAsync(new global::Erp.Hrm.Application.Generated.IncrementCycleFilter { CompanyId = query.CompanyId, ReviewCycleId = query.ReviewCycleId, Status = query.Status, Search = query.Search }, page, cancellationToken).ConfigureAwait(false);
+            var rows = await repository.ListAsync(new global::Erp.Hrm.Application.Generated.IncrementCycleFilter { CompanyId = query.CompanyId, ReviewCycleId = query.ReviewCycleId, BasisComponentId = query.BasisComponentId, Status = query.Status, Search = query.Search }, page, cancellationToken).ConfigureAwait(false);
             var items = await GeneratedEndpointSupport.ShapeAsync(repository, fields, accessLog, global::Erp.Hrm.Application.Generated.IncrementCycleAccess.Fields, rows, ToResponse, cancellationToken).ConfigureAwait(false);
             return TypedResults.Ok(new global::Erp.BuildingBlocks.Contracts.Api.PagedResult<global::System.Text.Json.Nodes.JsonObject>(items, rows.Count == page.Limit ? rows[^1].Id : null));
         }, cancellationToken);
@@ -92,53 +79,6 @@ internal static class IncrementCycleEndpoints
         {
             var row = await repository.GetByIdAsync(id, cancellationToken).ConfigureAwait(false);
             return row is null ? GeneratedEndpointSupport.NotFound() : TypedResults.Ok(await GeneratedEndpointSupport.ShapeOneAsync(repository, fields, accessLog, global::Erp.Hrm.Application.Generated.IncrementCycleAccess.Fields, row, ToResponse, cancellationToken).ConfigureAwait(false));
-        }, cancellationToken);
-
-    private static global::System.Threading.Tasks.Task<IResult> CreateAsync(IncrementCycleWriteRequest request, global::Erp.Hrm.Application.Generated.IIncrementCycleRepository repository, global::Erp.BuildingBlocks.Application.Security.IPermissionChecker permissions, global::Erp.BuildingBlocks.Application.Security.IFieldAccess fields, global::Erp.BuildingBlocks.Application.Security.ISensitiveAccessLog accessLog, global::System.Threading.CancellationToken cancellationToken) =>
-        GeneratedEndpointSupport.RunAsync(permissions, "hrm.increment_cycles.create", async () =>
-        {
-            var access = await fields.ForAsync(global::Erp.Hrm.Application.Generated.IncrementCycleAccess.Fields, "create", request.CompanyId, cancellationToken).ConfigureAwait(false);
-            var errors = Validate(request, update: false, access);
-            if (errors.Count > 0)
-            {
-                return GeneratedEndpointSupport.Invalid(errors);
-            }
-
-            var row = new global::Erp.Hrm.Domain.Generated.IncrementCycle();
-            var denied = Apply(request, row, update: false, access);
-            if (denied.Count > 0)
-            {
-                return GeneratedEndpointSupport.NotEditable(denied);
-            }
-
-            await repository.AddAsync(row, cancellationToken).ConfigureAwait(false);
-            return TypedResults.Created("/api/hrm/increment-cycles/" + row.Id.ToString(), await GeneratedEndpointSupport.ShapeOneAsync(repository, fields, accessLog, global::Erp.Hrm.Application.Generated.IncrementCycleAccess.Fields, row, ToResponse, cancellationToken).ConfigureAwait(false));
-        }, cancellationToken);
-
-    private static global::System.Threading.Tasks.Task<IResult> UpdateAsync(global::System.Guid id, IncrementCycleWriteRequest request, global::Erp.Hrm.Application.Generated.IIncrementCycleRepository repository, global::Erp.BuildingBlocks.Application.Security.IPermissionChecker permissions, global::Erp.BuildingBlocks.Application.Security.IFieldAccess fields, global::Erp.BuildingBlocks.Application.Security.ISensitiveAccessLog accessLog, global::System.Threading.CancellationToken cancellationToken) =>
-        GeneratedEndpointSupport.RunAsync(permissions, "hrm.increment_cycles.update", async () =>
-        {
-            var row = await repository.GetForUpdateAsync(id, cancellationToken).ConfigureAwait(false);
-            if (row is null)
-            {
-                return GeneratedEndpointSupport.NotFound();
-            }
-
-            var access = (await repository.FieldAccessAsync([row], global::Erp.Hrm.Application.Generated.IncrementCycleAccess.Fields, fields, "update", cancellationToken).ConfigureAwait(false))[0];
-            var errors = Validate(request, update: true, access);
-            if (errors.Count > 0)
-            {
-                return GeneratedEndpointSupport.Invalid(errors);
-            }
-
-            var denied = Apply(request, row, update: true, access);
-            if (denied.Count > 0)
-            {
-                return GeneratedEndpointSupport.NotEditable(denied);
-            }
-
-            await repository.UpdateAsync(row, request.RowVersion!.Value, cancellationToken).ConfigureAwait(false);
-            return TypedResults.Ok(await GeneratedEndpointSupport.ShapeOneAsync(repository, fields, accessLog, global::Erp.Hrm.Application.Generated.IncrementCycleAccess.Fields, row, ToResponse, cancellationToken).ConfigureAwait(false));
         }, cancellationToken);
 
     private static IncrementCycleResponse ToResponse(global::Erp.Hrm.Domain.Generated.IncrementCycle row) => new()
@@ -152,6 +92,10 @@ internal static class IncrementCycleEndpoints
         EligibilityRule = row.EligibilityRule.RootElement.Clone(),
         Guidelines = row.Guidelines.RootElement.Clone(),
         ReviewCycleId = row.ReviewCycleId,
+        BasisComponentId = row.BasisComponentId,
+        ExceptionReason = row.ExceptionReason,
+        ExceptionApprovedBy = row.ExceptionApprovedBy,
+        ExceptionApprovedAt = row.ExceptionApprovedAt,
         Status = row.Status,
         CreatedAt = row.CreatedAt,
         CreatedBy = row.CreatedBy,
@@ -159,127 +103,6 @@ internal static class IncrementCycleEndpoints
         UpdatedBy = row.UpdatedBy,
         RowVersion = row.RowVersion,
     };
-
-    /// <summary>Missing required values. A field the caller may not edit is not required on update: its stored value stays.</summary>
-    private static global::System.Collections.Generic.List<string> Validate(IncrementCycleWriteRequest request, bool update, global::Erp.BuildingBlocks.Application.Security.FieldAccessMap access)
-    {
-        var errors = new global::System.Collections.Generic.List<string>();
-        if (!update && request.CompanyId is null)
-        {
-            errors.Add("companyId");
-        }
-        if (request.Name is null && (!update || access.CanEdit("name")))
-        {
-            errors.Add("name");
-        }
-        if (request.EffectiveDate is null && (!update || access.CanEdit("effective_date")))
-        {
-            errors.Add("effectiveDate");
-        }
-        if (request.CurrencyCode is null && (!update || access.CanEdit("currency_code")))
-        {
-            errors.Add("currencyCode");
-        }
-        if (request.EligibilityRule is null && (!update || access.CanEdit("eligibility_rule")))
-        {
-            errors.Add("eligibilityRule");
-        }
-        if (request.Guidelines is null && (!update || access.CanEdit("guidelines")))
-        {
-            errors.Add("guidelines");
-        }
-        if (request.Status is null && (!update || access.CanEdit("status")))
-        {
-            errors.Add("status");
-        }
-        if (update && request.RowVersion is null)
-        {
-            errors.Add("rowVersion");
-        }
-        return errors;
-    }
-
-    /// <summary>Copies the request onto the row. Returns the fields the caller tried to change without the right to edit them (FR-KRN-IAM-13).</summary>
-    private static global::System.Collections.Generic.List<string> Apply(IncrementCycleWriteRequest request, global::Erp.Hrm.Domain.Generated.IncrementCycle row, bool update, global::Erp.BuildingBlocks.Application.Security.FieldAccessMap access)
-    {
-        var denied = new global::System.Collections.Generic.List<string>();
-        if (!update)
-        {
-            if (access.CanEdit("company_id"))
-            {
-                row.CompanyId = request.CompanyId!.Value;
-            }
-            else if (request.CompanyId is not null)
-            {
-                denied.Add("companyId");
-            }
-        }
-        if (access.CanEdit("name"))
-        {
-            row.Name = request.Name!;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.Name, row.Name, update))
-        {
-            denied.Add("name");
-        }
-        if (access.CanEdit("effective_date"))
-        {
-            row.EffectiveDate = request.EffectiveDate!.Value;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.EffectiveDate, row.EffectiveDate, update))
-        {
-            denied.Add("effectiveDate");
-        }
-        if (access.CanEdit("budget_amount"))
-        {
-            row.BudgetAmount = request.BudgetAmount;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.BudgetAmount, row.BudgetAmount, update))
-        {
-            denied.Add("budgetAmount");
-        }
-        if (access.CanEdit("currency_code"))
-        {
-            row.CurrencyCode = request.CurrencyCode!;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.CurrencyCode, row.CurrencyCode, update))
-        {
-            denied.Add("currencyCode");
-        }
-        if (access.CanEdit("eligibility_rule"))
-        {
-            row.EligibilityRule = GeneratedEndpointSupport.ToDocument(request.EligibilityRule)!;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.EligibilityRule, row.EligibilityRule, update))
-        {
-            denied.Add("eligibilityRule");
-        }
-        if (access.CanEdit("guidelines"))
-        {
-            row.Guidelines = GeneratedEndpointSupport.ToDocument(request.Guidelines)!;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.Guidelines, row.Guidelines, update))
-        {
-            denied.Add("guidelines");
-        }
-        if (access.CanEdit("review_cycle_id"))
-        {
-            row.ReviewCycleId = request.ReviewCycleId;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.ReviewCycleId, row.ReviewCycleId, update))
-        {
-            denied.Add("reviewCycleId");
-        }
-        if (access.CanEdit("status"))
-        {
-            row.Status = request.Status!;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.Status, row.Status, update))
-        {
-            denied.Add("status");
-        }
-        return denied;
-    }
 
     /// <summary>Reads pages of hrm.increment_cycles for an export through the list's own rules (S1.16b).</summary>
     internal sealed class ExportReader(global::System.IServiceProvider services) : global::Erp.Kernel.Contracts.Itg.IExportRowReader
@@ -301,7 +124,7 @@ internal static class IncrementCycleEndpoints
             var fields = global::Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<global::Erp.BuildingBlocks.Application.Security.IFieldAccess>(services);
             var query = export.Filter.ValueKind == global::System.Text.Json.JsonValueKind.Object ? global::System.Text.Json.JsonSerializer.Deserialize<IncrementCycleListQuery>(export.Filter.GetRawText(), global::System.Text.Json.JsonSerializerOptions.Web) ?? new IncrementCycleListQuery() : new IncrementCycleListQuery();
             var page = global::Erp.BuildingBlocks.Application.Data.PageRequest.Create(after is null ? null : global::System.Guid.Parse(after), limit);
-            var rows = await repository.ListAsync(new global::Erp.Hrm.Application.Generated.IncrementCycleFilter { CompanyId = query.CompanyId, ReviewCycleId = query.ReviewCycleId, Status = query.Status, Search = export.Search ?? query.Search }, page, cancellationToken).ConfigureAwait(false);
+            var rows = await repository.ListAsync(new global::Erp.Hrm.Application.Generated.IncrementCycleFilter { CompanyId = query.CompanyId, ReviewCycleId = query.ReviewCycleId, BasisComponentId = query.BasisComponentId, Status = query.Status, Search = export.Search ?? query.Search }, page, cancellationToken).ConfigureAwait(false);
             var maps = await repository.FieldAccessAsync(rows, global::Erp.Hrm.Application.Generated.IncrementCycleAccess.Fields, fields, "read", cancellationToken).ConfigureAwait(false);
             var shaped = new global::System.Collections.Generic.List<global::System.Text.Json.Nodes.JsonObject>(rows.Count);
             for (var i = 0; i < rows.Count; i++)

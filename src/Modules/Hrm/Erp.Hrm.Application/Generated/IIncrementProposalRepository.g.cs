@@ -13,6 +13,7 @@ public sealed record IncrementProposalFilter
     public global::System.Guid? CycleId { get; init; }
     public global::System.Guid? EmploymentId { get; init; }
     public global::System.Guid? PromotionGradeId { get; init; }
+    public global::System.Guid? AppliedAssignmentId { get; init; }
     public string? Status { get; init; }
 }
 
@@ -47,12 +48,17 @@ public static class IncrementProposalAccess
         new("employment_id", "EmploymentId", null),
         new("current_amount", "CurrentAmount", "salary"),
         new("proposed_amount", "ProposedAmount", "salary"),
-        new("proposed_percent", "ProposedPercent", null),
+        new("proposed_percent", "ProposedPercent", "salary"),
         new("promotion_grade_id", "PromotionGradeId", null),
         new("rating", "Rating", null),
-        new("compa_ratio", "CompaRatio", null),
+        new("compa_ratio", "CompaRatio", "salary"),
         new("recommended_by", "RecommendedBy", null),
         new("notes", "Notes", null),
+        new("suggested_percent", "SuggestedPercent", "salary"),
+        new("hr_reviewed_by", "HrReviewedBy", null),
+        new("hr_reviewed_at", "HrReviewedAt", null),
+        new("applied_assignment_id", "AppliedAssignmentId", null),
+        new("applied_at", "AppliedAt", null),
         new("status", "Status", null),
         new("created_at", "CreatedAt", null),
         new("created_by", "CreatedBy", null),

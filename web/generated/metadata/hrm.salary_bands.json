@@ -12,14 +12,6 @@
     {
       "action": "read",
       "permission": "hrm.salary_bands.read"
-    },
-    {
-      "action": "create",
-      "permission": "hrm.salary_bands.create"
-    },
-    {
-      "action": "update",
-      "permission": "hrm.salary_bands.update"
     }
   ],
   "companyScoped": true,
@@ -95,7 +87,8 @@
       "readOnly": false,
       "system": false,
       "filter": false,
-      "labelKey": "fields.hrm.salary_bands.minimum"
+      "labelKey": "fields.hrm.salary_bands.minimum",
+      "fieldClass": "salary"
     },
     {
       "column": "midpoint",
@@ -105,7 +98,8 @@
       "readOnly": false,
       "system": false,
       "filter": false,
-      "labelKey": "fields.hrm.salary_bands.midpoint"
+      "labelKey": "fields.hrm.salary_bands.midpoint",
+      "fieldClass": "salary"
     },
     {
       "column": "maximum",
@@ -115,7 +109,8 @@
       "readOnly": false,
       "system": false,
       "filter": false,
-      "labelKey": "fields.hrm.salary_bands.maximum"
+      "labelKey": "fields.hrm.salary_bands.maximum",
+      "fieldClass": "salary"
     },
     {
       "column": "valid_from",

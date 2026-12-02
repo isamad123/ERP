@@ -46,6 +46,25 @@
       "format": "uuid",
       "nullable": true
     },
+    "basisComponentId": {
+      "type": "string",
+      "format": "uuid",
+      "nullable": true
+    },
+    "exceptionReason": {
+      "type": "string",
+      "nullable": true
+    },
+    "exceptionApprovedBy": {
+      "type": "string",
+      "format": "uuid",
+      "nullable": true
+    },
+    "exceptionApprovedAt": {
+      "type": "string",
+      "format": "date-time",
+      "nullable": true
+    },
     "status": {
       "type": "string",
       "enum": [

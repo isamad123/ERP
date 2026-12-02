@@ -28,6 +28,11 @@ internal sealed class IncrementProposalConfiguration : IEntityTypeConfiguration<
         builder.Property(e => e.CompaRatio).HasColumnName("compa_ratio").HasColumnType("numeric(19,10)");
         builder.Property(e => e.RecommendedBy).HasColumnName("recommended_by").HasColumnType("uuid");
         builder.Property(e => e.Notes).HasColumnName("notes").HasColumnType("text");
+        builder.Property(e => e.SuggestedPercent).HasColumnName("suggested_percent").HasColumnType("numeric(9,6)");
+        builder.Property(e => e.HrReviewedBy).HasColumnName("hr_reviewed_by").HasColumnType("uuid");
+        builder.Property(e => e.HrReviewedAt).HasColumnName("hr_reviewed_at").HasColumnType("timestamptz");
+        builder.Property(e => e.AppliedAssignmentId).HasColumnName("applied_assignment_id").HasColumnType("uuid");
+        builder.Property(e => e.AppliedAt).HasColumnName("applied_at").HasColumnType("timestamptz");
         builder.Property(e => e.Status).HasColumnName("status").HasColumnType("text").IsRequired();
         builder.Property(e => e.CreatedAt).HasColumnName("created_at").HasColumnType("timestamptz");
         builder.Property(e => e.CreatedBy).HasColumnName("created_by").HasColumnType("uuid");
@@ -65,6 +70,10 @@ internal sealed class IncrementProposalRepository(
         if (filter.PromotionGradeId is { } promotionGradeIdFilter)
         {
             query = query.Where(e => e.PromotionGradeId == promotionGradeIdFilter);
+        }
+        if (filter.AppliedAssignmentId is { } appliedAssignmentIdFilter)
+        {
+            query = query.Where(e => e.AppliedAssignmentId == appliedAssignmentIdFilter);
         }
         if (filter.Status is { } statusFilter)
         {

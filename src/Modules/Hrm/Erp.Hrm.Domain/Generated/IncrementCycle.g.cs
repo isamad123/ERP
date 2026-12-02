@@ -39,6 +39,18 @@ public sealed partial class IncrementCycle : global::Erp.BuildingBlocks.Domain.E
     /// <summary>review_cycle_id: fk hrm.review_cycles (PRF-09)</summary>
     public global::System.Guid? ReviewCycleId { get; set; }
 
+    /// <summary>basis_component_id: fk hrm.pay_components; S1.44a: the fixed-amount component the cycle raises and bands compare</summary>
+    public global::System.Guid? BasisComponentId { get; set; }
+
+    /// <summary>exception_reason: S1.44a Q1: why approval beyond the budget was allowed</summary>
+    public string? ExceptionReason { get; set; }
+
+    /// <summary>exception_approved_by</summary>
+    public global::System.Guid? ExceptionApprovedBy { get; set; }
+
+    /// <summary>exception_approved_at</summary>
+    public global::System.DateTimeOffset? ExceptionApprovedAt { get; set; }
+
     /// <summary>status</summary>
     public string Status { get; set; } = null!;
 

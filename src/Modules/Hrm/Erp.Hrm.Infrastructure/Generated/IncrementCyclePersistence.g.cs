@@ -25,6 +25,10 @@ internal sealed class IncrementCycleConfiguration : IEntityTypeConfiguration<glo
         builder.Property(e => e.EligibilityRule).HasColumnName("eligibility_rule").HasColumnType("jsonb").IsRequired();
         builder.Property(e => e.Guidelines).HasColumnName("guidelines").HasColumnType("jsonb").IsRequired();
         builder.Property(e => e.ReviewCycleId).HasColumnName("review_cycle_id").HasColumnType("uuid");
+        builder.Property(e => e.BasisComponentId).HasColumnName("basis_component_id").HasColumnType("uuid");
+        builder.Property(e => e.ExceptionReason).HasColumnName("exception_reason").HasColumnType("text");
+        builder.Property(e => e.ExceptionApprovedBy).HasColumnName("exception_approved_by").HasColumnType("uuid");
+        builder.Property(e => e.ExceptionApprovedAt).HasColumnName("exception_approved_at").HasColumnType("timestamptz");
         builder.Property(e => e.Status).HasColumnName("status").HasColumnType("text").IsRequired();
         builder.Property(e => e.CreatedAt).HasColumnName("created_at").HasColumnType("timestamptz");
         builder.Property(e => e.CreatedBy).HasColumnName("created_by").HasColumnType("uuid");
@@ -54,6 +58,10 @@ internal sealed class IncrementCycleRepository(
         if (filter.ReviewCycleId is { } reviewCycleIdFilter)
         {
             query = query.Where(e => e.ReviewCycleId == reviewCycleIdFilter);
+        }
+        if (filter.BasisComponentId is { } basisComponentIdFilter)
+        {
+            query = query.Where(e => e.BasisComponentId == basisComponentIdFilter);
         }
         if (filter.Status is { } statusFilter)
         {
