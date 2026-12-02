@@ -10,8 +10,8 @@
     "ur": "\u067E\u0627\u06A9\u0633\u062A\u0627\u0646 \u06A9\u0646\u0679\u0631\u06CC \u067E\u06CC\u06A9"
   },
   "releaseNotes": {
-    "en": "Adds the Pakistan statutory draft as data (S1.54a): salary tax slabs 2025-26 and 2026-27, surcharge, minimum wages, EOBI, provincial social security, income tax rule, contribution schemes and provincial gratuity templates. From the filled reviewer form, unvalidated (R-460); every value is editable data and cells marked UNSURE say \u0027confirm\u0027. Nothing is assigned to employees until an admin assigns the policies.",
-    "ur": "\u067E\u0627\u06A9\u0633\u062A\u0627\u0646 \u06A9\u06D2 \u0642\u0627\u0646\u0648\u0646\u06CC \u0645\u0633\u0648\u062F\u06D2 \u06A9\u0648 \u0688\u06CC\u0679\u0627 \u06A9\u06D2 \u0637\u0648\u0631 \u067E\u0631 \u0634\u0627\u0645\u0644 \u06A9\u0631\u062A\u0627 \u06C1\u06D2 (S1.54a): \u062A\u0646\u062E\u0648\u0627\u06C1 \u0679\u06CC\u06A9\u0633 \u0633\u0644\u06CC\u0628\u0632\u060C \u0633\u0631\u0686\u0627\u0631\u062C\u060C \u06A9\u0645 \u0627\u0632 \u06A9\u0645 \u0627\u062C\u0631\u062A\u060C \u0627\u06CC \u0627\u0648 \u0628\u06CC \u0622\u0626\u06CC\u060C \u0635\u0648\u0628\u0627\u0626\u06CC \u0633\u0648\u0634\u0644 \u0633\u06CC\u06A9\u06CC\u0648\u0631\u0679\u06CC\u060C \u0627\u0646\u06A9\u0645 \u0679\u06CC\u06A9\u0633 \u0627\u0635\u0648\u0644\u060C \u0634\u0631\u0627\u06A9\u062A\u06CC \u0627\u0633\u06A9\u06CC\u0645\u06CC\u06BA \u0627\u0648\u0631 \u0635\u0648\u0628\u0627\u0626\u06CC \u06AF\u0631\u06CC\u062C\u0648\u06CC\u0679\u06CC\u06D4 \u062A\u0635\u062F\u06CC\u0642 \u0634\u062F\u06C1 \u0646\u06C1\u06CC\u06BA (R-460)\u061B \u06C1\u0631 \u0642\u062F\u0631 \u0642\u0627\u0628\u0644 \u062A\u0631\u0645\u06CC\u0645 \u06C1\u06D2\u06D4"
+    "en": "Adds the Pakistan statutory draft as data (S1.54a): salary tax slabs 2025-26 and 2026-27, surcharge, minimum wages, EOBI, provincial social security, income tax rule, contribution schemes and provincial gratuity templates. From the filled reviewer form, unvalidated (R-460); every value is editable data and cells marked UNSURE say \u0027confirm\u0027. Nothing is assigned to employees until an admin assigns the policies. S1.54c adds, from the same form, the education credit with its limits, the partly exempt medical allowance, employer provident fund and gratuity, piece-rate gratuity templates (highest month of the last 12) and provident-fund periods left out of gratuity; flags medical_allowance, employer_pf, basic and pf_salary must be set on the company\u0027s components.",
+    "ur": "\u067E\u0627\u06A9\u0633\u062A\u0627\u0646 \u06A9\u06D2 \u0642\u0627\u0646\u0648\u0646\u06CC \u0645\u0633\u0648\u062F\u06D2 \u06A9\u0648 \u0688\u06CC\u0679\u0627 \u06A9\u06D2 \u0637\u0648\u0631 \u067E\u0631 \u0634\u0627\u0645\u0644 \u06A9\u0631\u062A\u0627 \u06C1\u06D2 (S1.54a): \u062A\u0646\u062E\u0648\u0627\u06C1 \u0679\u06CC\u06A9\u0633 \u0633\u0644\u06CC\u0628\u0632\u060C \u0633\u0631\u0686\u0627\u0631\u062C\u060C \u06A9\u0645 \u0627\u0632 \u06A9\u0645 \u0627\u062C\u0631\u062A\u060C \u0627\u06CC \u0627\u0648 \u0628\u06CC \u0622\u0626\u06CC\u060C \u0635\u0648\u0628\u0627\u0626\u06CC \u0633\u0648\u0634\u0644 \u0633\u06CC\u06A9\u06CC\u0648\u0631\u0679\u06CC\u060C \u0627\u0646\u06A9\u0645 \u0679\u06CC\u06A9\u0633 \u0627\u0635\u0648\u0644\u060C \u0634\u0631\u0627\u06A9\u062A\u06CC \u0627\u0633\u06A9\u06CC\u0645\u06CC\u06BA \u0627\u0648\u0631 \u0635\u0648\u0628\u0627\u0626\u06CC \u06AF\u0631\u06CC\u062C\u0648\u06CC\u0679\u06CC\u06D4 \u062A\u0635\u062F\u06CC\u0642 \u0634\u062F\u06C1 \u0646\u06C1\u06CC\u06BA (R-460)\u061B \u06C1\u0631 \u0642\u062F\u0631 \u0642\u0627\u0628\u0644 \u062A\u0631\u0645\u06CC\u0645 \u06C1\u06D2\u06D4 S1.54c: \u062A\u0639\u0644\u06CC\u0645\u06CC \u06A9\u0631\u06CC\u0688\u0679\u060C \u062C\u0632\u0648\u06CC \u0637\u0648\u0631 \u067E\u0631 \u0645\u0633\u062A\u062B\u0646\u06CC\u0670 \u0645\u06CC\u0688\u06CC\u06A9\u0644 \u0627\u0644\u0627\u0624\u0646\u0633\u060C \u067E\u0631\u0627\u0648\u06CC\u0688\u0646\u0679 \u0641\u0646\u0688 \u0627\u0648\u0631 \u06AF\u0631\u06CC\u062C\u0648\u06CC\u0679\u06CC\u060C \u0641\u06CC \u06A9\u0627\u0645 \u0627\u062C\u0631\u062A \u0648\u0627\u0644\u0648\u06BA \u06A9\u06CC \u06AF\u0631\u06CC\u062C\u0648\u06CC\u0679\u06CC\u060C \u0627\u0648\u0631 \u067E\u0631\u0627\u0648\u06CC\u0688\u0646\u0679 \u0641\u0646\u0688 \u06A9\u06D2 \u0627\u062F\u0648\u0627\u0631\u06D4"
   },
   "compatible": {
     "from": "1.0",
@@ -405,43 +405,121 @@
       "type": "policy",
       "key": "gratuity:pk_gratuity_balochistan",
       "file": "objects/policy/gratuity__pk_gratuity_balochistan.json",
-      "sha256": "63ed1858409c8073e96b36716cde2d1a7f7ca61e99043a3e418488cee4ba410a"
+      "sha256": "52c9bfd2a2c357b8d4447e6be6003497c10a14ebb550d505e1e56906da7b0429"
+    },
+    {
+      "type": "policy",
+      "key": "gratuity:pk_gratuity_balochistan_piece_rate",
+      "file": "objects/policy/gratuity__pk_gratuity_balochistan_piece_rate.json",
+      "sha256": "d7c45195ebbab6f5c59966c1a16d3da88c700efeb8213ea770c6ead0c16b70b1"
     },
     {
       "type": "policy",
       "key": "gratuity:pk_gratuity_ict",
       "file": "objects/policy/gratuity__pk_gratuity_ict.json",
-      "sha256": "0eea5f156d536234f92dbc2fad0bdd751bf708a1d51d5e9ad566b1482c55c1c8"
+      "sha256": "aa49f91223a9cf2ac7ee84c27d5ccaad69f7b76167879520f515dafd2e88a379"
+    },
+    {
+      "type": "policy",
+      "key": "gratuity:pk_gratuity_ict_piece_rate",
+      "file": "objects/policy/gratuity__pk_gratuity_ict_piece_rate.json",
+      "sha256": "a1044176dc86184a4da12681ef8b70a82989552ea1f8afa84172acce4da1a2c4"
     },
     {
       "type": "policy",
       "key": "gratuity:pk_gratuity_kp",
       "file": "objects/policy/gratuity__pk_gratuity_kp.json",
-      "sha256": "3dc45ee8832c91259e4d2ec7f1e72a661cb4a58ee6488d90db5a491e22bb1adb"
+      "sha256": "2667211ef1c8e9e8fae41209b305e17df86d2f94453c4009db0e658334ef7d42"
+    },
+    {
+      "type": "policy",
+      "key": "gratuity:pk_gratuity_kp_piece_rate",
+      "file": "objects/policy/gratuity__pk_gratuity_kp_piece_rate.json",
+      "sha256": "b84db5745ab899cdb1fe0a67932570aa758e77233d97fda2e820a15064ec9fc8"
     },
     {
       "type": "policy",
       "key": "gratuity:pk_gratuity_punjab",
       "file": "objects/policy/gratuity__pk_gratuity_punjab.json",
-      "sha256": "c5af54c49504efff25df2bc282c38ac4b97eb1678d10c65a08c1a61fec6547fe"
+      "sha256": "e7af2603afa5b02198deff2e20c9cef3be81e04f5bf807a9e86c202ddcdb3a54"
+    },
+    {
+      "type": "policy",
+      "key": "gratuity:pk_gratuity_punjab_piece_rate",
+      "file": "objects/policy/gratuity__pk_gratuity_punjab_piece_rate.json",
+      "sha256": "91087ea3010a633945b65631e3dc0d65e2531eff73f28e74209968b605c9b64e"
     },
     {
       "type": "policy",
       "key": "gratuity:pk_gratuity_sindh",
       "file": "objects/policy/gratuity__pk_gratuity_sindh.json",
-      "sha256": "ed29bceac4984bb089c04d598665955cec922c1642c7f18fecd46f9390c014e1"
+      "sha256": "5f0aa38be6961e111dc60bd312eceb72062345561371c0703d4d068de035bd1c"
+    },
+    {
+      "type": "policy",
+      "key": "gratuity:pk_gratuity_sindh_piece_rate",
+      "file": "objects/policy/gratuity__pk_gratuity_sindh_piece_rate.json",
+      "sha256": "9e94046d201820cff072f4a271fa6e89b7ba63c387a1138ead34c80e533ab71b"
     },
     {
       "type": "policy",
       "key": "tax_rule:pk_salaried",
       "file": "objects/policy/tax_rule__pk_salaried.json",
-      "sha256": "2bfe18d2a8c30af2885c5b3f1d69d0a37fb8dda47cffc9986ace947dd50925d5"
+      "sha256": "7306602e1af1cc45ca47ba64e6c8f30d4a7459b6e45f2e341f7b98d34dd38c82"
     },
     {
       "type": "setting",
       "key": "org.time_zone",
       "file": "objects/setting/org.time_zone.json",
       "sha256": "c041f6cf6a357efb20fae99f3456899005e4d34b7adf3c4f558bbf7348dfd615"
+    },
+    {
+      "type": "statutory_table",
+      "key": "pk.education_fee_rate/2025-07-01",
+      "file": "objects/statutory_table/pk.education_fee_rate__2025-07-01.json",
+      "sha256": "c949fa22d3dcc42de254ecf941c6eb1a06f9600a876e40b138bf329e42456e8c"
+    },
+    {
+      "type": "statutory_table",
+      "key": "pk.education_fee_rate/2026-07-01",
+      "file": "objects/statutory_table/pk.education_fee_rate__2026-07-01.json",
+      "sha256": "27f4368cb742d2e408bc605ed29696d3fab609ef074fec607d2736708689b9f5"
+    },
+    {
+      "type": "statutory_table",
+      "key": "pk.education_income_limit/2025-07-01",
+      "file": "objects/statutory_table/pk.education_income_limit__2025-07-01.json",
+      "sha256": "8395605cd84f5df0e66aab2212ba5a1af21db6eecb1de85bcefe83c168f3a3f4"
+    },
+    {
+      "type": "statutory_table",
+      "key": "pk.education_income_limit/2026-07-01",
+      "file": "objects/statutory_table/pk.education_income_limit__2026-07-01.json",
+      "sha256": "de8f32c8ff7ecc5b27158e760757658278983e446908e45ce93aa57b7d6ce7ec"
+    },
+    {
+      "type": "statutory_table",
+      "key": "pk.education_income_rate/2025-07-01",
+      "file": "objects/statutory_table/pk.education_income_rate__2025-07-01.json",
+      "sha256": "a30a2866f93bb74b090c62154475675a7fd927decedea0ad5ac5953592e87dba"
+    },
+    {
+      "type": "statutory_table",
+      "key": "pk.education_income_rate/2026-07-01",
+      "file": "objects/statutory_table/pk.education_income_rate__2026-07-01.json",
+      "sha256": "1462fb15b0761364c87ec17389e3f9f70dc416b998e3249b91bad0bb720251d1"
+    },
+    {
+      "type": "statutory_table",
+      "key": "pk.education_per_child/2025-07-01",
+      "file": "objects/statutory_table/pk.education_per_child__2025-07-01.json",
+      "sha256": "5dc45aa2b1df0e61df1585a16cc9244bd905adae46317cdda99a24908ab30545"
+    },
+    {
+      "type": "statutory_table",
+      "key": "pk.education_per_child/2026-07-01",
+      "file": "objects/statutory_table/pk.education_per_child__2026-07-01.json",
+      "sha256": "24fa0428ec7ce8bbcf35dad1f39108eb40b2b620521e9f42268089fd3e03a0e6"
     },
     {
       "type": "statutory_table",
@@ -487,9 +565,45 @@
     },
     {
       "type": "statutory_table",
+      "key": "pk.gratuity_exempt_cap/2026-07-01",
+      "file": "objects/statutory_table/pk.gratuity_exempt_cap__2026-07-01.json",
+      "sha256": "54b662bac72d2ca2c76d0c86a6884c6a64b2fedb9117c7d5cbba6c2379307311"
+    },
+    {
+      "type": "statutory_table",
+      "key": "pk.gratuity_exempt_cap_board_scheme/2026-07-01",
+      "file": "objects/statutory_table/pk.gratuity_exempt_cap_board_scheme__2026-07-01.json",
+      "sha256": "3481a38ebd2fb2aa0562aa276ec77f0c83cac3a15b2cdbfd777b407ef567b8ab"
+    },
+    {
+      "type": "statutory_table",
+      "key": "pk.gratuity_exempt_share/2026-07-01",
+      "file": "objects/statutory_table/pk.gratuity_exempt_share__2026-07-01.json",
+      "sha256": "ff0dc58c2771fe1dac6d13699c644307e91dff78f5ff6050f6d9c5958ea1953a"
+    },
+    {
+      "type": "statutory_table",
+      "key": "pk.medical_exempt_rate/2026-07-01",
+      "file": "objects/statutory_table/pk.medical_exempt_rate__2026-07-01.json",
+      "sha256": "6a632ca809c00640e6c43f3dea3bd76d3d03aecee55279be010d7a1fd9a53078"
+    },
+    {
+      "type": "statutory_table",
       "key": "pk.minimum_wage/2026-07-01",
       "file": "objects/statutory_table/pk.minimum_wage__2026-07-01.json",
       "sha256": "d2366e1c26dc7b48e80c51d7838703de48149f030dd70765e8514eef3935ee67"
+    },
+    {
+      "type": "statutory_table",
+      "key": "pk.pf_exempt_cap/2026-07-01",
+      "file": "objects/statutory_table/pk.pf_exempt_cap__2026-07-01.json",
+      "sha256": "5ec9e437caea14d2788baab704562a303a43e58cda7b7e9178af2df1ed44f3c4"
+    },
+    {
+      "type": "statutory_table",
+      "key": "pk.pf_exempt_rate/2026-07-01",
+      "file": "objects/statutory_table/pk.pf_exempt_rate__2026-07-01.json",
+      "sha256": "86a688f29f11d1f6de51319f995a6eb09fce6fc64569f56edbde15b6d0f703ed"
     },
     {
       "type": "statutory_table",

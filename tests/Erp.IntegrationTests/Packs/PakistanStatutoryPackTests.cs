@@ -79,7 +79,7 @@ public sealed class PakistanStatutoryPackTests(TenancyFixture fx) : IAsyncLifeti
     public void FR_HRM_PAY_21_every_statutory_object_names_its_form_cell_says_verify_and_every_UNSURE_value_says_confirm()
     {
         var all = Objects("statutory_table").Concat(Objects("policy")).ToList();
-        Assert.Equal(28, all.Count); // 20 table versions and 8 policies
+        Assert.Equal(47, all.Count); // 20 table versions and 8 policies (S1.54a); 14 table versions and 5 piece-rate gratuity templates the S1.54c mechanisms take
         foreach (var (file, root) in all)
         {
             var source = root.GetProperty("source").GetString()!;
@@ -91,7 +91,7 @@ public sealed class PakistanStatutoryPackTests(TenancyFixture fx) : IAsyncLifeti
 
         // Cells the form marks UNSURE carry the word "confirm" in what an admin sees: a table version's description, a policy's name.
         string Shown(JsonElement root) => root.GetProperty("type").GetString() == "policy" ? root.GetProperty("value").GetProperty("name").GetProperty("en").GetString()! : root.GetProperty("value").GetProperty("description").GetProperty("en").GetString()!;
-        string[] unsure = ["pk.eobi_base", "pk.eobi_base_provincial", "pk.pss_wage_ceiling", "pk.pss_employer_rate", "pk.pss_max_contribution", "pk.minimum_wage"];
+        string[] unsure = ["pk.eobi_base", "pk.eobi_base_provincial", "pk.pss_wage_ceiling", "pk.pss_employer_rate", "pk.pss_max_contribution", "pk.minimum_wage", "pk.pf_exempt_rate", "pk.pf_exempt_cap", "pk.medical_exempt_rate", "pk.gratuity_exempt_cap"];
         foreach (var (file, root) in all)
         {
             var key = root.GetProperty("key").GetString()!;
@@ -112,15 +112,38 @@ public sealed class PakistanStatutoryPackTests(TenancyFixture fx) : IAsyncLifeti
             Assert.All(t.Value.GetProperty("rows").EnumerateArray().Where(r => r.TryGetProperty("fixedAmount", out _)), r => Assert.Equal("PKR", r.GetProperty("currencyCode").GetString()));
         }
 
-        // No cell left empty by the form is filled: Islamabad has no social security row and no EOBI alternative; no education, donation, pension, housing, medical or PF credit and no gratuity kind.
+        // No cell left empty by the form is filled: Islamabad has no social security row and no EOBI alternative; no donation, pension or housing credit (no mechanism or no value).
+        // S1.54c loads the cells its mechanisms take: the education credit (sheet 4 row 6), the medical allowance, employer PF and gratuity exemptions (sheet 4 rows 10 and 11,
+        // sheet 5 row 9; the gratuity kind is in the month), the provident-fund periods of every gratuity template (sheet 8 B5) and the piece-rate templates (sheet 8 B9).
         foreach (var t in Tables().Where(t => t.Code.StartsWith("pk.pss_", StringComparison.Ordinal)))
         {
             Assert.DoesNotContain(t.Value.GetProperty("rows").EnumerateArray(), r => r.GetProperty("key").GetString() == "ICT");
         }
 
         var tax = Objects("policy").Single(o => o.Root.GetProperty("key").GetString() == "tax_rule:pk_salaried").Root.GetProperty("value").GetProperty("parameters");
-        Assert.Equal(["zakat"], tax.GetProperty("credits").EnumerateArray().Select(c => c.GetProperty("kind").GetString()!).ToArray());
-        Assert.DoesNotContain(tax.GetProperty("irregularPayments").GetProperty("kinds").EnumerateArray(), k => k.GetProperty("kind").GetString() == "gratuity");
+        Assert.Equal(["zakat", "education"], tax.GetProperty("credits").EnumerateArray().Select(c => c.GetProperty("kind").GetString()!).ToArray());
+        var education = TaxRulePolicy.Read(tax).Credits.Single(c => c.Kind == "education");
+        Assert.True(education.NeedsUnits);
+        Assert.Equal(("pk.education_income_limit", "below"), (education.IncomeLimit!.Table, education.IncomeLimit.Comparison));
+        Assert.Equal("in_month", tax.GetProperty("irregularPayments").GetProperty("kinds").EnumerateArray().Single(k => k.GetProperty("kind").GetString() == "gratuity").GetProperty("treatment").GetString());
+        Assert.Equal(["medical_allowance", "employer_pf", "gratuity"], TaxRulePolicy.Read(tax).Exemptions!.Select(e => e.Code).ToArray());
+        foreach (var (file, root) in Objects("policy").Where(o => o.Root.GetProperty("key").GetString()!.StartsWith("gratuity:", StringComparison.Ordinal)))
+        {
+            var rule = GratuityPolicy.Read(root.GetProperty("value").GetProperty("parameters"));
+            Assert.True(rule.Service!.ExcludeFundPeriods!.Purposes.SequenceEqual(["provident_fund"]), file);
+            Assert.Equal(root.GetProperty("key").GetString()!.EndsWith("_piece_rate", StringComparison.Ordinal) ? GratuityPolicy.HighestOfLastN : GratuityPolicy.Compensation, rule.Wage!.Source);
+        }
+
+        // The worked examples of the new cells, by hand from the form (TEST arithmetic of the mechanism, not of the law): education, 1,200,000 a year, fee 2,000,000,
+        // two children: least of 5% x 2,000,000 = 100,000, 25% x 1,200,000 = 300,000, 60,000 x 2 = 120,000: 100,000 (sheet 4 row 6); medical 10% of a basic of 1,080,000
+        // = 108,000 (row 10); PF least of 150,000 and 10% x 1,800,000 = 180,000: 150,000 (row 11); gratuity of 200,000 least of 75,000 and 50%: 75,000 (sheet 5 row 9).
+        var y27 = new DateOnly(2026, 7, 1);
+        decimal One(string code, string field) => Tables().Single(t => t.Code == code && t.From == y27).Value.GetProperty("rows")[0].GetProperty(field).GetDecimal();
+        Assert.Equal(100_000m, new[] { One("pk.education_fee_rate", "rate") * 2_000_000m, One("pk.education_income_rate", "rate") * 1_200_000m, One("pk.education_per_child", "fixedAmount") * 2 }.Min());
+        Assert.Equal(108_000m, One("pk.medical_exempt_rate", "rate") * 1_080_000m);
+        Assert.Equal(150_000m, Math.Min(One("pk.pf_exempt_cap", "fixedAmount"), One("pk.pf_exempt_rate", "rate") * 1_800_000m));
+        Assert.Equal(75_000m, Math.Min(One("pk.gratuity_exempt_cap", "fixedAmount"), One("pk.gratuity_exempt_share", "rate") * 200_000m));
+        Assert.Equal(1_500_000m, One("pk.education_income_limit", "fixedAmount"));
         Assert.False(tax.GetProperty("refundsInMonth").GetBoolean()); // sheet 11 row 5: no refunds through payroll
         Assert.False(tax.GetProperty("refundAtTrueUp").GetBoolean());
     }
@@ -319,14 +342,14 @@ public sealed class PakistanStatutoryPackTests(TenancyFixture fx) : IAsyncLifeti
         Assert.Equal(allObjects - Objects("policy").Count() + (Objects("policy").Count() * companies), added); // a policy is made for every company of the pack's country
 
         // Tenant-wide table versions with all their rows; the 2026 version of each table ends the 2025 one at its start.
-        Assert.Equal(20L, await ScalarAsync<long>(code, "select count(*) from hrm.statutory_tables where source = 'pack' and company_id is null and code like 'pk.%'"));
+        Assert.Equal(34L, await ScalarAsync<long>(code, "select count(*) from hrm.statutory_tables where source = 'pack' and company_id is null and code like 'pk.%'")); // 20 of S1.54a, 14 of S1.54c
         var rows = Tables().Sum(t => t.Value.GetProperty("rows").GetArrayLength());
         Assert.Equal((long)rows, await ScalarAsync<long>(code, "select count(*) from hrm.statutory_table_rows r join hrm.statutory_tables t on t.id = r.table_id where t.source = 'pack' and t.code like 'pk.%'"));
         Assert.Equal(new DateOnly(2026, 7, 1), await ScalarAsync<DateOnly>(code, "select valid_to from hrm.statutory_tables where code = 'pk.salary_slabs' and valid_from = '2025-07-01'"));
         Assert.True(await ScalarAsync<bool>(code, "select valid_to is null from hrm.statutory_tables where code = 'pk.salary_slabs' and valid_from = '2026-07-01'")); // the newest version stays open ended
 
-        // Eight policies per company: one tax rule, two contribution schemes, five gratuity templates; each has its first version in force and none is assigned to anybody (it is off until an admin assigns it).
-        Assert.Equal(8 * companies, await ScalarAsync<long>(code, "select count(*) from hrm.policies where source = 'pack' and policy_type in ('tax_rule', 'contribution_scheme', 'gratuity')"));
+        // Thirteen policies per company: one tax rule, two contribution schemes, five gratuity templates and five piece-rate gratuity templates (S1.54c); each has its first version in force and none is assigned to anybody (it is off until an admin assigns it).
+        Assert.Equal(13 * companies, await ScalarAsync<long>(code, "select count(*) from hrm.policies where source = 'pack' and policy_type in ('tax_rule', 'contribution_scheme', 'gratuity')"));
         Assert.Equal(0L, await ScalarAsync<long>(code, "select count(*) from hrm.policy_assignments a join hrm.policies p on p.id = a.policy_id where p.source = 'pack' and p.policy_type in ('tax_rule', 'contribution_scheme', 'gratuity')"));
         Assert.Equal(0L, await ScalarAsync<long>(code, "select count(*) from hrm.compliance_obligations")); // no pack object type carries an obligation (recorded for the product owner)
         Assert.Equal(Objects("policy").Count(), (int)await ScalarAsync<long>(code, "select count(distinct code) from hrm.policies where source = 'pack' and policy_type in ('tax_rule', 'contribution_scheme', 'gratuity')"));
@@ -351,15 +374,15 @@ public sealed class PakistanStatutoryPackTests(TenancyFixture fx) : IAsyncLifeti
         Assert.True(tablesImpact.Status == HttpStatusCode.OK, tablesImpact.Body);
         Assert.Equal("1.0.0", tablesImpact.Json.GetProperty("fromVersion").GetString());
         Assert.Equal("1.1.0", tablesImpact.Json.GetProperty("toVersion").GetString());
-        Assert.Equal(20, tablesImpact.Json.GetProperty("total").GetInt32());
+        Assert.Equal(34, tablesImpact.Json.GetProperty("total").GetInt32());
         Assert.All(tablesImpact.Json.GetProperty("items").EnumerateArray(), i => Assert.Equal("add", i.GetProperty("effect").GetString()));
         var policiesImpact = await _h.GetAsync(admin, $"{Packs}/{id}/impact?objectType=policy", Ct, code);
-        Assert.Equal(8 * companies, policiesImpact.Json.GetProperty("total").GetInt64());
+        Assert.Equal(13 * companies, policiesImpact.Json.GetProperty("total").GetInt64());
         Assert.Equal(0L, await ScalarAsync<long>(code, "select count(*) from hrm.statutory_tables where code like 'pk.%'"));
 
         var upgraded = await _h.PostAsync(admin, $"{Packs}/{id}/upgrade", new { version = "1.1.0" }, Ct, code);
         Assert.True(upgraded.Status == HttpStatusCode.OK, upgraded.Body);
-        Assert.Equal(20L, await ScalarAsync<long>(code, "select count(*) from hrm.statutory_tables where source = 'pack' and code like 'pk.%'"));
+        Assert.Equal(34L, await ScalarAsync<long>(code, "select count(*) from hrm.statutory_tables where source = 'pack' and code like 'pk.%'"));
 
         // An admin-role user changes a policy (a new version of the KP gratuity template, rounding to 10) and a table (an own version of the slabs from 2027-07-01).
         var hr = await _h.UserAsync(Ct, code, "hr_admin");

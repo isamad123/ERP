@@ -1,0 +1,48 @@
+{
+  "type": "policy",
+  "key": "gratuity:pk_gratuity_punjab_piece_rate",
+  "source": "Reviewer form docs/handoff/2026-12-02-pakistan-reviewer-form-filled.xlsx: sheet '8 Gratuity' rows 5-16; sheet '10 Recollections' rows 9-10; sheet '11 Safe defaults' row 6. Standing Orders Ordinance as adapted by Punjab (2012 amendment); S1.54c (mechanism G7): sheet '8 Gratuity' B5 'NOT payable for periods covered by a contributory provident fund where employer contributes at least as much as the worker'; S1.54c (mechanism G6): sheet '8 Gratuity' B9 'piece-rate: highest monthly pay in preceding 12 months'",
+  "verify": "verify before go-live",
+  "value": {
+    "name": {
+      "en": "Statutory gratuity: Punjab, piece-rate workers (wage: the highest month of the last 12). Draft, confirm: minimum service, wage definition, provident fund periods",
+      "ur": "قانونی گریجویٹی: پنجاب، فی کام اجرت والے کارکن۔ مسودہ، تصدیق کریں"
+    },
+    "parameters": {
+      "entitlement": {
+        "method": "service",
+        "minimumServiceMonths": 6,
+        "excludedSeparationKinds": []
+      },
+      "service": {
+        "partYear": "threshold",
+        "thresholdMonths": 6,
+        "comparison": "more_than",
+        "excludeFundPeriods": {
+          "purposes": [
+            "provident_fund"
+          ]
+        }
+      },
+      "wage": {
+        "source": "highest_of_last_n",
+        "include": [
+          "gratuity_wage"
+        ],
+        "periods": 12,
+        "shortHistory": "average_available"
+      },
+      "amount": {
+        "method": "formula",
+        "formula": "$wage * $counted_years"
+      },
+      "cap": {
+        "method": "none"
+      },
+      "rounding": {
+        "unit": 1,
+        "mode": "half_up"
+      }
+    }
+  }
+}

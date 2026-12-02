@@ -1,0 +1,19 @@
+{
+  "type": "statutory_table",
+  "key": "pk.gratuity_exempt_cap/2026-07-01",
+  "source": "Reviewer form docs/handoff/2026-12-02-pakistan-reviewer-form-filled.xlsx, sheet '5 Surcharge & separate' row 9 (gratuity on retirement or leaving, ITO 2001 Second Schedule Part I clause (13)): column H 'whole amount from Commissioner-approved gratuity fund; up to Rs300,000 under Board-approved scheme; otherwise lesser of Rs75,000 or 50%. Balance taxed as salary at slab rates'; sheet '8 Gratuity' row 14; column J 2026-07-01. Loaded by S1.54c (mechanism G2/G3). Not validated by a professional; risk accepted by the product owner (R-460).",
+  "verify": "verify before go-live",
+  "value": {
+    "kind": "ceiling",
+    "description": {
+      "en": "Gratuity exempt up to this amount (lesser with the share) when the scheme is neither an approved fund nor Board-approved, 2026-27 (PKR). Confirm the scheme kind."
+    },
+    "rows": [
+      {
+        "seq": 1,
+        "fixedAmount": 75000,
+        "currencyCode": "PKR"
+      }
+    ]
+  }
+}

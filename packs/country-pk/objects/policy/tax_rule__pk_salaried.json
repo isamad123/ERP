@@ -1,11 +1,11 @@
 {
   "type": "policy",
   "key": "tax_rule:pk_salaried",
-  "source": "Reviewer form docs/handoff/2026-12-02-pakistan-reviewer-form-filled.xlsx: sheet '2 Tax years' (July start), '10 Recollections' rows 5-6, '11 Safe defaults' row 5, '3 Slabs', '4 Credit caps' row 5 (zakat), '5 Surcharge & separate' rows 5-8 and 11",
+  "source": "Reviewer form docs/handoff/2026-12-02-pakistan-reviewer-form-filled.xlsx: sheet '2 Tax years' (July start), '10 Recollections' rows 5-6, '11 Safe defaults' row 5, '3 Slabs', '4 Credit caps' row 5 (zakat), '5 Surcharge & separate' rows 5-8 and 11; S1.54c (mechanisms G2, G3): '4 Credit caps' rows 6, 10, 11 and '5 Surcharge & separate' row 9",
   "verify": "verify before go-live",
   "value": {
     "name": {
-      "en": "Pakistan salaried individuals: income tax withholding (s149). Draft, confirm: non-filer doubling, section for in-year adjustment",
+      "en": "Pakistan salaried: income tax withholding (s149). Draft, confirm: non-filer doubling, in-year section, medical allowance, PF paragraph, kind of gratuity scheme",
       "ur": "پاکستان: تنخواہ دار افراد کی انکم ٹیکس کٹوتی (دفعہ 149)۔ مسودہ، تصدیق کریں"
     },
     "parameters": {
@@ -22,6 +22,28 @@
         {
           "kind": "zakat",
           "effect": "reduce_income"
+        },
+        {
+          "kind": "education",
+          "effect": "reduce_income",
+          "limits": [
+            {
+              "method": "percent_of_claim",
+              "table": "pk.education_fee_rate"
+            },
+            {
+              "method": "percent_of_income",
+              "table": "pk.education_income_rate"
+            },
+            {
+              "method": "per_unit",
+              "table": "pk.education_per_child"
+            }
+          ],
+          "incomeLimit": {
+            "table": "pk.education_income_limit",
+            "comparison": "below"
+          }
         }
       ],
       "surcharge": {
@@ -52,12 +74,62 @@
           {
             "kind": "golden_handshake",
             "treatment": "regular"
+          },
+          {
+            "kind": "gratuity",
+            "treatment": "in_month"
           }
         ],
         "arrearsOfEarlierYear": {
           "treatment": "regular"
         }
-      }
+      },
+      "exemptions": [
+        {
+          "code": "medical_allowance",
+          "flag": "medical_allowance",
+          "exemptUpTo": [
+            {
+              "method": "percent_of_base",
+              "table": "pk.medical_exempt_rate",
+              "base": [
+                "basic"
+              ]
+            }
+          ]
+        },
+        {
+          "code": "employer_pf",
+          "flag": "employer_pf",
+          "exemptUpTo": [
+            {
+              "method": "fixed",
+              "table": "pk.pf_exempt_cap"
+            },
+            {
+              "method": "percent_of_base",
+              "table": "pk.pf_exempt_rate",
+              "base": [
+                "pf_salary"
+              ]
+            }
+          ]
+        },
+        {
+          "code": "gratuity",
+          "irregularKind": "gratuity",
+          "exemptUpTo": [
+            {
+              "method": "fixed",
+              "table": "pk.gratuity_exempt_cap"
+            },
+            {
+              "method": "percent_of_item",
+              "table": "pk.gratuity_exempt_share"
+            }
+          ]
+        }
+      ]
     }
   }
 }
