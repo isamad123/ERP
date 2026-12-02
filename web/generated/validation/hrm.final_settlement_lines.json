@@ -33,7 +33,8 @@
         "bonus",
         "tax_adjustment",
         "pf_payout",
-        "other"
+        "other",
+        "asset_recovery"
       ]
     },
     "componentId": {
@@ -48,6 +49,52 @@
     },
     "basis": {
       "readOnly": true
+    },
+    "source": {
+      "type": "string",
+      "enum": [
+        "calculator",
+        "resolution",
+        "manual"
+      ],
+      "nullable": true
+    },
+    "lineStatus": {
+      "type": "string",
+      "enum": [
+        "calculated",
+        "not_applicable",
+        "rule_missing",
+        "incomplete"
+      ],
+      "nullable": true
+    },
+    "reasonKey": {
+      "type": "string",
+      "nullable": true
+    },
+    "note": {
+      "type": "string",
+      "nullable": true
+    },
+    "itemId": {
+      "type": "string",
+      "format": "uuid",
+      "nullable": true
+    },
+    "sourceId": {
+      "type": "string",
+      "format": "uuid",
+      "nullable": true
+    },
+    "resultLineId": {
+      "type": "string",
+      "format": "uuid",
+      "nullable": true
+    },
+    "steps": {
+      "readOnly": true,
+      "nullable": true
     }
   }
 }

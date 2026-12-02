@@ -23,6 +23,14 @@ internal sealed class FinalSettlementLineConfiguration : IEntityTypeConfiguratio
         builder.Property(e => e.ComponentId).HasColumnName("component_id").HasColumnType("uuid");
         builder.Property(e => e.Amount).HasColumnName("amount").HasColumnType("numeric(19,4)");
         builder.Property(e => e.Basis).HasColumnName("basis").HasColumnType("jsonb").IsRequired();
+        builder.Property(e => e.Source).HasColumnName("source").HasColumnType("text");
+        builder.Property(e => e.LineStatus).HasColumnName("line_status").HasColumnType("text");
+        builder.Property(e => e.ReasonKey).HasColumnName("reason_key").HasColumnType("text");
+        builder.Property(e => e.Note).HasColumnName("note").HasColumnType("text");
+        builder.Property(e => e.ItemId).HasColumnName("item_id").HasColumnType("uuid");
+        builder.Property(e => e.SourceId).HasColumnName("source_id").HasColumnType("uuid");
+        builder.Property(e => e.ResultLineId).HasColumnName("result_line_id").HasColumnType("uuid");
+        builder.Property(e => e.Steps).HasColumnName("steps").HasColumnType("jsonb");
         builder.Property(e => e.CreatedAt).HasColumnName("created_at").HasColumnType("timestamptz");
         builder.Property(e => e.CreatedBy).HasColumnName("created_by").HasColumnType("uuid");
         builder.Property(e => e.UpdatedAt).HasColumnName("updated_at").HasColumnType("timestamptz");

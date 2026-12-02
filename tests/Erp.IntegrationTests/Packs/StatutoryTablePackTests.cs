@@ -106,11 +106,12 @@ public sealed class StatutoryTablePackTests(TenancyFixture fx) : IAsyncLifetime
     {
         // AS-4, R-235: the shipped packs carry no statutory_table object (only tests publish fictional test.* ones) until the professional validates the content.
         var root = Erp.CodeGen.RepositoryRoot.Find(AppContext.BaseDirectory);
-        var files = Directory.GetFiles(Path.Combine(root, "packs"), "*.*", SearchOption.AllDirectories).Where(f => f.EndsWith(".json", StringComparison.Ordinal) || f.EndsWith(".yaml", StringComparison.Ordinal)).ToList();
-        Assert.NotEmpty(files);
+        // The one exception is the Pakistan pack (S1.54a, product owner ruling R-460): its sourced statutory objects are checked by PakistanStatutoryPackTests.
+        var files = Directory.GetFiles(Path.Combine(root, "packs"), "*.*", SearchOption.AllDirectories).Where(f => !f.Replace('\\', '/').Contains("/packs/country-pk/", StringComparison.Ordinal))
+            .Where(f => f.EndsWith(".json", StringComparison.Ordinal) || f.EndsWith(".yaml", StringComparison.Ordinal)).ToList();
         Assert.All(files, f => Assert.False(Regex.IsMatch(File.ReadAllText(f), "\"statutory_table\"|\"tax_rule:"), f));
         // In a pack source the object type is the folder name (packs/<id>/objects/<type>/): no such folder either (review S1.36b finding 12).
-        var folders = Directory.GetDirectories(Path.Combine(root, "packs"), "*", SearchOption.AllDirectories).Select(Path.GetFileName).ToList();
+        var folders = Directory.GetDirectories(Path.Combine(root, "packs"), "*", SearchOption.AllDirectories).Where(f => !f.Replace('\\', '/').Contains("/packs/country-pk/", StringComparison.Ordinal)).Select(Path.GetFileName).ToList();
         Assert.DoesNotContain("statutory_table", folders);
         Assert.DoesNotContain("tax_rule", folders);
     }

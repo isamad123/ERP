@@ -135,6 +135,11 @@ internal sealed class ResultReversalService(
     internal static async Task<string?> RefusalAsync(HrmDbContext db, PayResult result, CancellationToken ct)
     {
         var run = await db.Set<PayRun>().AsNoTracking().FirstAsync(r => r.Id == result.PayRunId, ct).ConfigureAwait(false);
+        if (run.Kind == PayRunKinds.FinalSettlement)
+        {
+            return Settlements.SettlementLocking.ReversalRefused; // S1.43 (ruling Q6): the settlement's lock settled loans and paid out leave; a mistake is an adjustment (FR-XM-27)
+        }
+
         if (await db.Set<PayResultReversal>().AsNoTracking().AnyAsync(v => v.ResultId == result.Id, ct).ConfigureAwait(false))
         {
             return AlreadyReversed;

@@ -22,6 +22,7 @@ public static class WorkflowRegistration
         services.AddScoped<IWorkflowInbox>(sp => sp.GetRequiredService<WorkflowEngine>());
         services.AddScoped<IWorkflowMonitor>(sp => sp.GetRequiredService<WorkflowEngine>());
         services.AddScoped<IWorkflowQueries>(sp => sp.GetRequiredService<WorkflowEngine>());
+        services.AddScoped<IWorkflowTaskHandover, WorkflowTaskHandover>();
         services.AddScoped<DelegationService>();
         services.AddScoped<IDelegationService>(sp => sp.GetRequiredService<DelegationService>());
         services.AddScoped<WorkflowAdministrationService>();

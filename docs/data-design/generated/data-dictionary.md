@@ -2,14 +2,14 @@
      migrations ran (slice S1.02). Do not edit by hand. </auto-generated> -->
 # Data dictionary (generated from the live database)
 
-Release 1.0. Customer database: 239 tables. Control-plane database: 21 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
+Release 1.0. Customer database: 240 tables. Control-plane database: 21 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
 
 | Database | Schema | Tables |
 | --- | --- | --- |
 | customer | aud | 7 |
 | customer | cfg | 20 |
 | customer | doc | 7 |
-| customer | hrm | 126 |
+| customer | hrm | 127 |
 | customer | iam | 26 |
 | customer | itg | 12 |
 | customer | job | 5 |
@@ -2650,6 +2650,58 @@ Triggers:
 - `tg_expiry_reminders_append_only` CREATE TRIGGER tg_expiry_reminders_append_only BEFORE DELETE OR UPDATE ON hrm.expiry_reminders FOR EACH ROW EXECUTE FUNCTION hrm.tg_refuse_change()
 - `tg_expiry_reminders_no_truncate` CREATE TRIGGER tg_expiry_reminders_no_truncate BEFORE TRUNCATE ON hrm.expiry_reminders FOR EACH STATEMENT EXECUTE FUNCTION hrm.tg_refuse_change()
 
+### hrm.final_settlement_items
+
+The open items of a leaver seen by the final settlement and their recorded resolution (S1.43, FR-XM-29). Requirements: FR-XM-29, PAY-26, LON-05. Source: hrm-pay.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| settlement_id | uuid | no |  | fk hrm.final_settlements |
+| source | text | no |  | clearance, approval, loans, expenses or assets (the clearance contract's source) |
+| item_key | text | no |  | the item's key inside its source (a checklist item, task, request, loan or claim id; a generated key for a manual asset) |
+| title_key | text | yes |  | localization key of the item's text |
+| title | jsonb | yes |  | the customer's own words: a checklist item's title or the asset HR described, by language |
+| detail | text | yes |  | short code or number the text shows (document type, loan or claim number) |
+| manual | boolean | no | false | an unreturned asset recorded by HR (ruling Q4) |
+| amount | numeric(19,4) | yes |  | the value of an asset, or the amount written off |
+| currency_code | character(3) | yes |  |  |
+| resolution | text | yes |  |  |
+| reason | text | yes |  | why: required for a write-off and a reassignment |
+| reassigned_to | uuid | yes |  | the user an item was handed to (no foreign key across the module line) |
+| line_id | uuid | yes |  | the settlement line of a recovery (no foreign key: lines are replaced while the settlement is drafted) |
+| workflow_instance_id | uuid | yes |  | fk wf.workflow_instances |
+| resolved_at | timestamp with time zone | yes |  |  |
+| resolved_by | uuid | yes |  |  |
+| status | text | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_final_settlement_items_resolution` CHECK ((resolution = ANY (ARRAY['recovered'::text, 'written_off'::text, 'reassigned'::text])))
+- `ck_final_settlement_items_status` CHECK ((status = ANY (ARRAY['open'::text, 'pending'::text, 'resolved'::text, 'closed'::text])))
+- `fk_final_settlement_items_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `fk_final_settlement_items_settlement_id` FOREIGN KEY (company_id, settlement_id) REFERENCES hrm.final_settlements(company_id, id)
+- `fk_final_settlement_items_workflow_instance_id` FOREIGN KEY (company_id, workflow_instance_id) REFERENCES wf.workflow_instances(company_id, id)
+- `pk_final_settlement_items` PRIMARY KEY (id)
+- `uq_final_settlement_items_settlement_id_source_item_key` UNIQUE (settlement_id, source, item_key)
+
+Indexes:
+
+- `ix_final_settlement_items_company_id` CREATE INDEX ix_final_settlement_items_company_id ON hrm.final_settlement_items USING btree (company_id)
+- `ix_final_settlement_items_company_id_settlement_id` CREATE INDEX ix_final_settlement_items_company_id_settlement_id ON hrm.final_settlement_items USING btree (company_id, settlement_id)
+- `ix_final_settlement_items_company_id_workflow_instance_id` CREATE INDEX ix_final_settlement_items_company_id_workflow_instance_id ON hrm.final_settlement_items USING btree (company_id, workflow_instance_id)
+- `ix_final_settlement_items_settlement_id` CREATE INDEX ix_final_settlement_items_settlement_id ON hrm.final_settlement_items USING btree (settlement_id)
+
+Triggers:
+
+- `tg_final_settlement_items_frozen` CREATE TRIGGER tg_final_settlement_items_frozen BEFORE INSERT OR DELETE OR UPDATE ON hrm.final_settlement_items FOR EACH ROW EXECUTE FUNCTION hrm.tg_final_settlement_items_frozen()
+
 ### hrm.final_settlement_lines
 
 Requirements: PAY-26, LND-06, CMP-04. Source: hrm-pay.yaml.
@@ -2668,10 +2720,20 @@ Requirements: PAY-26, LND-06, CMP-04. Source: hrm-pay.yaml.
 | updated_at | timestamp with time zone | no |  |  |
 | updated_by | uuid | no |  |  |
 | row_version | bigint | no | 1 |  |
+| source | text | yes |  | where the line came from (S1.43): a settlement calculator, a recovered open item, or HR's own line with a note |
+| line_status | text | yes |  | the calculator's answer (S1.43); rule_missing and incomplete never complete (ruling Q1) |
+| reason_key | text | yes |  | localization key of why a line is not applicable, missing its rule or incomplete (S1.43) |
+| note | text | yes |  | HR's reason for a manual line (S1.43, ruling Q4) |
+| item_id | uuid | yes |  | the hrm.final_settlement_items row a recovery line settles (S1.43; no foreign key from a first-migration table to a later one) |
+| source_id | uuid | yes |  | the loan or other record the line is about (S1.43) |
+| result_line_id | uuid | yes |  | the pay_result_lines row of the final-settlement run that paid the line; cleared when the run's results are replaced (S1.43) |
+| steps | jsonb | yes |  | the calculator's trace: every step with its numbers (S1.43; salary class) |
 
 Constraints:
 
-- `ck_final_settlement_lines_kind` CHECK ((kind = ANY (ARRAY['pending_salary'::text, 'leave_encashment'::text, 'gratuity'::text, 'notice_pay'::text, 'notice_recovery'::text, 'loan_recovery'::text, 'advance_recovery'::text, 'bond_recovery'::text, 'bonus'::text, 'tax_adjustment'::text, 'pf_payout'::text, 'other'::text])))
+- `ck_final_settlement_lines_kind` CHECK ((kind = ANY (ARRAY['pending_salary'::text, 'leave_encashment'::text, 'gratuity'::text, 'notice_pay'::text, 'notice_recovery'::text, 'loan_recovery'::text, 'advance_recovery'::text, 'bond_recovery'::text, 'bonus'::text, 'tax_adjustment'::text, 'pf_payout'::text, 'other'::text, 'asset_recovery'::text])))
+- `ck_final_settlement_lines_line_status` CHECK ((line_status = ANY (ARRAY['calculated'::text, 'not_applicable'::text, 'rule_missing'::text, 'incomplete'::text])))
+- `ck_final_settlement_lines_source` CHECK ((source = ANY (ARRAY['calculator'::text, 'resolution'::text, 'manual'::text])))
 - `fk_final_settlement_lines_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
 - `fk_final_settlement_lines_component_id` FOREIGN KEY (company_id, component_id) REFERENCES hrm.pay_components(company_id, id)
 - `fk_final_settlement_lines_settlement_id` FOREIGN KEY (company_id, settlement_id) REFERENCES hrm.final_settlements(company_id, id)
@@ -2683,9 +2745,13 @@ Indexes:
 - `ix_final_settlement_lines_company_id_component_id` CREATE INDEX ix_final_settlement_lines_company_id_component_id ON hrm.final_settlement_lines USING btree (company_id, component_id)
 - `ix_final_settlement_lines_company_id_settlement_id` CREATE INDEX ix_final_settlement_lines_company_id_settlement_id ON hrm.final_settlement_lines USING btree (company_id, settlement_id)
 
+Triggers:
+
+- `tg_final_settlement_lines_frozen` CREATE TRIGGER tg_final_settlement_lines_frozen BEFORE INSERT OR DELETE OR UPDATE ON hrm.final_settlement_lines FOR EACH ROW EXECUTE FUNCTION hrm.tg_final_settlement_lines_frozen()
+
 ### hrm.final_settlements
 
-Requirements: PAY-26, PAY-27, ONB-17, FR-XM-29. Pending rule (S1.43, placeholder hrm.todo_final_settlements_approval_needs_clearance): status may become approved only when clearance_status in (cleared, waived) (FR-XM-29) Pending rule (S1.43, placeholder hrm.todo_final_settlements_lock): Header and lines locked by trigger from approved onward; correction by cancel and reissue (FR-XM-05). Source: hrm-pay.yaml.
+Requirements: PAY-26, PAY-27, ONB-17, FR-XM-29. Rule (implemented in S1.43): status may become approved only when clearance_status in (cleared, waived) (FR-XM-29) Rule (implemented in S1.43): Header and lines locked by trigger from approved onward; correction by cancel and reissue (FR-XM-05). Source: hrm-pay.yaml.
 
 | Column | Type | Null | Default | Notes |
 | --- | --- | --- | --- | --- |
@@ -2707,14 +2773,28 @@ Requirements: PAY-26, PAY-27, ONB-17, FR-XM-29. Pending rule (S1.43, placeholder
 | updated_at | timestamp with time zone | no |  |  |
 | updated_by | uuid | no |  |  |
 | row_version | bigint | no | 1 |  |
+| pay_period_id | uuid | yes |  | fk hrm.pay_periods; the period of the final-settlement run (S1.43) |
+| last_working_day | date | yes |  | the separation's last working day when the settlement was opened or calculated (S1.43) |
+| separation_kind | text | yes |  | the separation's kind, copied (S1.43) |
+| calculated_at | timestamp with time zone | yes |  | (S1.43) |
+| submitted_at | timestamp with time zone | yes |  | (S1.43) |
+| submitted_by | uuid | yes |  | (S1.43) |
+| approved_at | timestamp with time zone | yes |  | (S1.43) |
+| paid_at | timestamp with time zone | yes |  | (S1.43) |
+| cancelled_at | timestamp with time zone | yes |  | (S1.43) |
+| cancel_reason | text | yes |  | (S1.43) |
+| acknowledged_by | uuid | yes |  | the employee's user who acknowledged the statement and letter (S1.43) |
+| statement_letter_id | uuid | yes |  | the hrm.employee_letters row of the settlement statement, issued as a letter of type settlement_statement (S1.43; no foreign key: letters carry no company-and-id key) |
+| final_letter_id | uuid | yes |  | the hrm.employee_letters row of the full-and-final letter, type full_final_letter (S1.43, ruling Q5; no foreign key, as the statement) |
 
 Constraints:
 
 - `ck_final_settlements_clearance_status` CHECK ((clearance_status = ANY (ARRAY['pending'::text, 'cleared'::text, 'waived'::text])))
 - `ck_final_settlements_paid_needs_run` CHECK (((status <> 'paid'::text) OR (pay_run_id IS NOT NULL)))
-- `ck_final_settlements_status` CHECK ((status = ANY (ARRAY['draft'::text, 'calculated'::text, 'blocked'::text, 'approved'::text, 'paid'::text, 'cancelled'::text])))
+- `ck_final_settlements_status` CHECK ((status = ANY (ARRAY['draft'::text, 'calculated'::text, 'blocked'::text, 'submitted'::text, 'approved'::text, 'paid'::text, 'cancelled'::text])))
 - `fk_final_settlements_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
 - `fk_final_settlements_employment_id` FOREIGN KEY (company_id, employment_id) REFERENCES hrm.employments(company_id, id)
+- `fk_final_settlements_pay_period_id` FOREIGN KEY (company_id, pay_period_id) REFERENCES hrm.pay_periods(company_id, id)
 - `fk_final_settlements_pay_run_id` FOREIGN KEY (company_id, pay_run_id) REFERENCES hrm.pay_runs(company_id, id)
 - `fk_final_settlements_separation_id` FOREIGN KEY (company_id, separation_id) REFERENCES hrm.separations(company_id, id)
 - `fk_final_settlements_statement_document_id` FOREIGN KEY (company_id, statement_document_id) REFERENCES doc.generated_documents(company_id, id)
@@ -2725,11 +2805,18 @@ Constraints:
 Indexes:
 
 - `ix_final_settlements_company_id_employment_id` CREATE INDEX ix_final_settlements_company_id_employment_id ON hrm.final_settlements USING btree (company_id, employment_id)
+- `ix_final_settlements_company_id_pay_period_id` CREATE INDEX ix_final_settlements_company_id_pay_period_id ON hrm.final_settlements USING btree (company_id, pay_period_id)
 - `ix_final_settlements_company_id_pay_run_id` CREATE INDEX ix_final_settlements_company_id_pay_run_id ON hrm.final_settlements USING btree (company_id, pay_run_id)
 - `ix_final_settlements_company_id_separation_id` CREATE INDEX ix_final_settlements_company_id_separation_id ON hrm.final_settlements USING btree (company_id, separation_id)
 - `ix_final_settlements_company_id_statement_document_id` CREATE INDEX ix_final_settlements_company_id_statement_document_id ON hrm.final_settlements USING btree (company_id, statement_document_id)
 - `ix_final_settlements_company_id_workflow_instance_id` CREATE INDEX ix_final_settlements_company_id_workflow_instance_id ON hrm.final_settlements USING btree (company_id, workflow_instance_id)
 - `uq_final_settlements_employment_id` CREATE UNIQUE INDEX uq_final_settlements_employment_id ON hrm.final_settlements USING btree (employment_id) WHERE (status <> 'cancelled'::text)
+
+Triggers:
+
+- `tg_final_settlements_bond_recovery` CREATE TRIGGER tg_final_settlements_bond_recovery BEFORE UPDATE OF status ON hrm.final_settlements FOR EACH ROW EXECUTE FUNCTION hrm.tg_final_settlements_bond_recovery()
+- `tg_final_settlements_clearance` CREATE TRIGGER tg_final_settlements_clearance BEFORE INSERT OR UPDATE ON hrm.final_settlements FOR EACH ROW EXECUTE FUNCTION hrm.tg_final_settlements_approval_needs_clearance()
+- `tg_final_settlements_lock` CREATE TRIGGER tg_final_settlements_lock BEFORE DELETE OR UPDATE ON hrm.final_settlements FOR EACH ROW EXECUTE FUNCTION hrm.tg_final_settlements_lock()
 
 ### hrm.form_definitions
 
@@ -6239,7 +6326,7 @@ Indexes:
 
 ### hrm.training_bonds
 
-Requirements: LND-06. Pending rule (S1.43, placeholder hrm.todo_training_bonds_final_settlement_recovery): Active bonds appear in final settlement as bond_recovery (LND-06). Source: hrm-talent.yaml.
+Requirements: LND-06. Rule (implemented in S1.43): Active bonds appear in final settlement as bond_recovery (LND-06). Source: hrm-talent.yaml.
 
 | Column | Type | Null | Default | Notes |
 | --- | --- | --- | --- | --- |
@@ -8711,6 +8798,11 @@ Constraints:
 - `hrm.tg_employment_assignments_cost_allocation_sum` 
 - `hrm.tg_employment_assignments_manager_cycle` 
 - `hrm.tg_employment_events_fixed` 
+- `hrm.tg_final_settlement_items_frozen` 
+- `hrm.tg_final_settlement_lines_frozen` 
+- `hrm.tg_final_settlements_approval_needs_clearance` 
+- `hrm.tg_final_settlements_bond_recovery` 
+- `hrm.tg_final_settlements_lock` 
 - `hrm.tg_form_responses_rules` 
 - `hrm.tg_form_versions_rules` 
 - `hrm.tg_goal_updates_cycle_closed` 
@@ -8758,11 +8850,8 @@ Constraints:
 - `hrm.tg_separations_rules` 
 - `hrm.tg_statutory_table_rows_lock` 
 - `hrm.tg_tax_declaration_lines_decided` 
-- `hrm.todo_final_settlements_approval_needs_clearance` Pending rule for hrm.final_settlements, owned by S1.43: status may become approved only when clearance_status in (cleared, waived) (FR-XM-29)
-- `hrm.todo_final_settlements_lock` Pending rule for hrm.final_settlements, owned by S1.43: Header and lines locked by trigger from approved onward; correction by cancel and reissue (FR-XM-05).
 - `hrm.todo_nominations_shares_sum_to_one` Pending rule for hrm.nominations, owned by S1.20: deferred: shares per (person_id, scheme) on any date sum to 1
 - `hrm.todo_provident_fund_accounts_transfer` Pending rule for hrm.provident_fund_accounts, owned by S1.44: On intra-group transfer the old account closes with a transfer entry and the new account opens with the balance (employment_events.carry_over).
-- `hrm.todo_training_bonds_final_settlement_recovery` Pending rule for hrm.training_bonds, owned by S1.43: Active bonds appear in final settlement as bond_recovery (LND-06).
 - `iam.tg_refuse_change` 
 - `iam.tg_users_username_email_clash` 
 - `itg.tg_refuse_change` 

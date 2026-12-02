@@ -23,7 +23,7 @@ public static class HrmPackHandlers
     public static IReadOnlyList<IPackObjectHandler> Create(PolicyTypeCatalog types) => [new Leave.LeaveTypePackHandler(), new PolicyPackHandler(types), new Compliance.ReturnTemplatePackHandler(), new Payroll.Tax.StatutoryTablePackHandler()]; // S1.32b: leave types before policies; S1.46a return templates; S1.36b statutory table versions (R-405)
 
     /// <summary>The handlers with the HR module's own policy-type manifest (the migrator and provisioning, which have no service container).</summary>
-    public static IReadOnlyList<IPackObjectHandler> Default { get; } = Create(new PolicyTypeCatalog([new PolicyTypeSource(PolicyServices.TypeManifest)], [new Erp.Hrm.Application.Leave.LeavePolicyCheck(), new Erp.Hrm.Application.Payroll.TaxRuleCheck(), new Erp.Hrm.Application.Payroll.ContributionSchemeCheck(), new Erp.Hrm.Application.Payroll.GratuityCheck()])); // S1.36a, S1.37a, S1.37b: a pack's tax_rule, contribution_scheme and gratuity policies are checked like a customer's
+    public static IReadOnlyList<IPackObjectHandler> Default { get; } = Create(new PolicyTypeCatalog([new PolicyTypeSource(PolicyServices.TypeManifest)], [new Erp.Hrm.Application.Leave.LeavePolicyCheck(), new Erp.Hrm.Application.Payroll.TaxRuleCheck(), new Erp.Hrm.Application.Payroll.ContributionSchemeCheck(), new Erp.Hrm.Application.Payroll.GratuityCheck(), new Erp.Hrm.Application.Payroll.FinalSettlementCheck()])); // S1.36a, S1.37a, S1.37b: a pack's tax_rule, contribution_scheme and gratuity policies are checked like a customer's
 }
 
 /// <summary>

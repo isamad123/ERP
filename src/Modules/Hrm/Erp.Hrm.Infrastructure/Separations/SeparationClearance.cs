@@ -51,6 +51,8 @@ internal sealed class SeparationClearance(HrmDbContext db, IWorkflowQueries appr
             items.AddRange(open.TasksToDecide.Select(t => new SeparationOpenItem(ApprovalSource, t.TaskId.ToString(), TaskTitleKey, null, t.DocumentType, "/approvals", true, t.DueAt is { } due ? DateOnly.FromDateTime(due.UtcDateTime) : null)));
             items.AddRange(open.OpenRequests
                 .Where(r => !(r.DocumentType == SeparationEvents.DocumentType && separation is not null && r.DocumentId == separation.Id))
+                // S1.43 (review of this contract): the final settlement's own approval and its write-offs are about the leaver but are the settlement's process, not open items of theirs.
+                .Where(r => r.DocumentType is not (SettlementEvents.DocumentType or SettlementEvents.WriteOffDocumentType))
                 .Select(r => new SeparationOpenItem(ApprovalSource, r.InstanceId.ToString(), RequestTitleKey, null, r.DocumentType, "/approvals", true)));
         }
 
@@ -81,4 +83,87 @@ internal sealed class ExpenseOpenItemSource(IExpenseOpenClaims claims) : ISepara
     public async Task<IReadOnlyList<SeparationOpenItem>> OpenItemsAsync(Guid employmentId, CancellationToken cancellationToken) =>
         [.. (await claims.OpenForAsync(employmentId, cancellationToken).ConfigureAwait(false))
             .Select(c => new SeparationOpenItem(Code, c.ClaimId.ToString(), "hrm.separation.open.expense_claim", null, c.ClaimNo, "/me/expenses", true))];
+}
+
+/// <summary>
+/// Unreturned assets as an open-item source (slice S1.43, ruling Q4; FR-XM-29): the assets HR recorded on the leaver's settlement (not cancelled) that are not yet resolved. No
+/// asset module exists in 1.0; this source answers for it until the asset module of release 1.1 registers its own. No amount is shown.
+/// </summary>
+internal sealed class AssetOpenItemSource(HrmDbContext db) : ISeparationOpenItemSource
+{
+    public string Code => "assets";
+
+    public async Task<IReadOnlyList<SeparationOpenItem>> OpenItemsAsync(Guid employmentId, CancellationToken cancellationToken)
+    {
+        // Review S1.43 finding 9: between a cancel and its redo, the assets of the cancelled settlement that were not written off (open, or recovered on it) are still owed.
+        var live = await db.Set<FinalSettlement>().AsNoTracking().AnyAsync(s => s.EmploymentId == employmentId && s.Status != SettlementStatuses.Cancelled, cancellationToken).ConfigureAwait(false);
+        var cancelled = live ? null : await db.Set<FinalSettlement>().AsNoTracking().Where(s => s.EmploymentId == employmentId && s.Status == SettlementStatuses.Cancelled)
+            .OrderByDescending(s => s.CancelledAt).Select(s => (Guid?)s.Id).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
+        var rows = await (from i in db.Set<FinalSettlementItem>().AsNoTracking()
+                          join s in db.Set<FinalSettlement>().AsNoTracking() on i.SettlementId equals s.Id
+                          where s.EmploymentId == employmentId && i.Manual
+                                && ((s.Status != SettlementStatuses.Cancelled && (i.Status == "open" || i.Status == "pending"))
+                                    || (s.Id == cancelled && (i.Status == "open" || i.Resolution == SettlementStatuses.Recovered)))
+                          orderby i.CreatedAt, i.Id
+                          select new { i.ItemKey, i.TitleKey, i.Title }).ToListAsync(cancellationToken).ConfigureAwait(false);
+        return [.. rows.Select(r => new SeparationOpenItem(Code, r.ItemKey, r.TitleKey ?? "hrm.settlement.open.asset",
+            r.Title?.RootElement.EnumerateObject().Where(p => p.Value.ValueKind == System.Text.Json.JsonValueKind.String).ToDictionary(p => p.Name, p => p.Value.GetString()!), null, "/payroll/settlements", true))];
+    }
+}
+
+/// <summary>
+/// The leaver's handover tasks outside their own offboarding clearance items, as an open-item source (slice S1.43, review finding 11 of the S1.25b contract; FR-XM-29 "open tasks
+/// requiring handover"): every pending checklist item the leaver owns or has claimed on any checklist that is not cancelled (another person's onboarding or offboarding, a team
+/// member's item), except the clearance items of their own separation (listed by the clearance itself). Closed by handing it to a named person or written off with approval.
+/// </summary>
+internal sealed class TaskOpenItemSource(HrmDbContext db) : ISeparationOpenItemSource
+{
+    public const string SourceCode = "tasks";
+    public const string TitleKey = "hrm.settlement.open.task";
+
+    public string Code => SourceCode;
+
+    public async Task<IReadOnlyList<SeparationOpenItem>> OpenItemsAsync(Guid employmentId, CancellationToken cancellationToken)
+    {
+        var user = await db.Set<Employment>().AsNoTracking().Where(e => e.Id == employmentId).Select(e => e.UserRef).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
+        if (user is not { } leaver)
+        {
+            return [];
+        }
+
+        var own = await db.Set<Separation>().AsNoTracking().Where(s => s.EmploymentId == employmentId).Select(s => s.Id).ToListAsync(cancellationToken).ConfigureAwait(false);
+        var rows = await (from i in db.Set<ChecklistItem>().AsNoTracking()
+                          join c in db.Set<Checklist>().AsNoTracking() on i.ChecklistId equals c.Id
+                          where i.OwnerUserId == leaver && i.Status == ChecklistStatuses.Pending && c.Status != ChecklistStatuses.Cancelled
+                                && !(i.IsClearance && c.SeparationId != null && own.Contains(c.SeparationId.Value))
+                          orderby i.DueDate, i.Id
+                          select new { i.Id, i.TitleI18n, i.DueDate }).ToListAsync(cancellationToken).ConfigureAwait(false);
+        return [.. rows.Select(r => new SeparationOpenItem(SourceCode, r.Id.ToString(), TitleKey, ChecklistTemplateService.TextFrom(r.TitleI18n), null, "/me/tasks", true, r.DueDate))];
+    }
+}
+
+/// <summary>
+/// The leaver's open compliance tasks (S1.46a) as an open-item source (slice S1.43, review finding 11): a task they own that is not filed or not applicable. Closed by handing it
+/// to a named person or written off with approval.
+/// </summary>
+internal sealed class ComplianceOpenItemSource(HrmDbContext db) : ISeparationOpenItemSource
+{
+    public const string SourceCode = "compliance";
+    public const string TitleKey = "hrm.settlement.open.compliance";
+
+    public string Code => SourceCode;
+
+    public async Task<IReadOnlyList<SeparationOpenItem>> OpenItemsAsync(Guid employmentId, CancellationToken cancellationToken)
+    {
+        var user = await db.Set<Employment>().AsNoTracking().Where(e => e.Id == employmentId).Select(e => e.UserRef).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
+        if (user is not { } leaver)
+        {
+            return [];
+        }
+
+        var rows = await db.Set<ComplianceTask>().AsNoTracking()
+            .Where(t => t.OwnerUserId == leaver && (t.Status == "upcoming" || t.Status == "due" || t.Status == "overdue"))
+            .OrderBy(t => t.DueDate).ThenBy(t => t.Id).Select(t => new { t.Id, t.PeriodLabel, t.DueDate }).ToListAsync(cancellationToken).ConfigureAwait(false);
+        return [.. rows.Select(r => new SeparationOpenItem(SourceCode, r.Id.ToString(), TitleKey, null, r.PeriodLabel, "/payroll/compliance", true, r.DueDate))];
+    }
 }

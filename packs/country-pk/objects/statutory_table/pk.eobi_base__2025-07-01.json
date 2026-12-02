@@ -1,0 +1,19 @@
+{
+  "type": "statutory_table",
+  "key": "pk.eobi_base/2025-07-01",
+  "source": "Reviewer form docs/handoff/2026-12-02-pakistan-reviewer-form-filled.xlsx, sheet '6 EOBI' row 6, columns A-K. EOBI Act 1976 s9, s9B. Not validated by a professional; risk accepted by the product owner (R-460).",
+  "verify": "verify before go-live",
+  "value": {
+    "kind": "ceiling",
+    "description": {
+      "en": "EOBI contribution base per person per month, 2025-26: federal minimum wage 37,000 (PKR). Some regions billed 40,000: confirm."
+    },
+    "rows": [
+      {
+        "seq": 1,
+        "fixedAmount": 37000,
+        "currencyCode": "PKR"
+      }
+    ]
+  }
+}

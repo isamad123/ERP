@@ -62,6 +62,8 @@ internal sealed class PayRunStages(HrmDbContext db, IClock clock, IExpensePaymen
                 await expenses.RecordAsync(new ExpensePaymentReturn(claim, "paid", run.RunNo, now, user), tx, ct).ConfigureAwait(false);
             }
 
+            // S1.43 (FR-XM-05): the settlements a final-settlement run paid are paid and final from now on.
+            await Settlements.SettlementLocking.PaidAsync(db, run, now, user, ct).ConfigureAwait(false);
             await db.SaveChangesAsync(ct).ConfigureAwait(false);
             return new PayRunStageAnswer(true, null, run.Status);
         }, cancellationToken);

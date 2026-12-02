@@ -291,6 +291,68 @@
             "selfService": false,
             "system": true
           }
+        },
+        {
+          "code": "settlement_statement",
+          "label": {
+            "en": "Final settlement statement",
+            "ur": "حتمی تصفیے کا گوشوارہ"
+          },
+          "attributes": {
+            "needsApproval": false,
+            "selfService": false,
+            "system": true,
+            "fields": [
+              "company.name",
+              "letter.number",
+              "letter.date",
+              "employee.full_name",
+              "employee.employee_no",
+              "employee.designation",
+              "employee.joining_date",
+              "employee.separation_date",
+              "settlement.last_working_day",
+              "settlement.separation_kind",
+              "settlement.run_no",
+              "settlement.currency",
+              "settlement.gross",
+              "settlement.deductions",
+              "settlement.net_amount",
+              "settlement.gratuity",
+              "settlement.leave_encashment",
+              "settlement.notice_pay",
+              "settlement.notice_recovery",
+              "settlement.loan_recovery",
+              "settlement.asset_recovery",
+              "settlement.other_payments",
+              "settlement.other_recoveries"
+            ]
+          }
+        },
+        {
+          "code": "full_final_letter",
+          "label": {
+            "en": "Full and final settlement letter",
+            "ur": "مکمل اور حتمی تصفیے کا خط"
+          },
+          "attributes": {
+            "needsApproval": false,
+            "selfService": false,
+            "system": true,
+            "fields": [
+              "company.name",
+              "letter.number",
+              "letter.date",
+              "employee.full_name",
+              "employee.employee_no",
+              "employee.designation",
+              "employee.joining_date",
+              "employee.separation_date",
+              "settlement.last_working_day",
+              "settlement.currency",
+              "settlement.net_amount"
+            ]
+          }
         }
       ]
     },

@@ -1,0 +1,19 @@
+{
+  "type": "statutory_table",
+  "key": "pk.surcharge_threshold/2026-07-01",
+  "source": "Reviewer form docs/handoff/2026-12-02-pakistan-reviewer-form-filled.xlsx, sheet '5 Surcharge & separate' row 6, column D",
+  "verify": "verify before go-live",
+  "value": {
+    "kind": "ceiling",
+    "description": {
+      "en": "Taxable income above which the surcharge applies, tax year 2026-27 (PKR); the rate is nil."
+    },
+    "rows": [
+      {
+        "seq": 1,
+        "fixedAmount": 10000000,
+        "currencyCode": "PKR"
+      }
+    ]
+  }
+}

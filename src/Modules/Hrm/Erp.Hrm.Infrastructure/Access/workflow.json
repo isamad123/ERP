@@ -970,6 +970,220 @@
           }
         ]
       }
+    },
+    {
+      "code": "hrm.final_settlement",
+      "entitlement_key": "hrm.payroll",
+      "name": {
+        "en": "Final settlement",
+        "ur": "حتمی تصفیہ"
+      },
+      "fields": [
+        {
+          "name": "company",
+          "type": "company",
+          "label": {
+            "en": "Company",
+            "ur": "کمپنی"
+          }
+        },
+        {
+          "name": "employee",
+          "type": "user",
+          "label": {
+            "en": "Employee who leaves",
+            "ur": "ملازمت چھوڑنے والا ملازم"
+          }
+        },
+        {
+          "name": "employee_no",
+          "type": "text",
+          "label": {
+            "en": "Employee number",
+            "ur": "ملازم نمبر"
+          }
+        },
+        {
+          "name": "run_no",
+          "type": "text",
+          "label": {
+            "en": "Final settlement run",
+            "ur": "حتمی تصفیہ رن"
+          }
+        },
+        {
+          "name": "last_working_day",
+          "type": "date",
+          "label": {
+            "en": "Last working day",
+            "ur": "آخری کام کا دن"
+          }
+        },
+        {
+          "name": "clearance",
+          "type": "text",
+          "label": {
+            "en": "Clearance",
+            "ur": "کلیئرنس"
+          }
+        }
+      ],
+      "company_field": "company",
+      "subject_fields": [
+        "employee"
+      ],
+      "title": {
+        "en": "Final settlement of {employee_no}, last working day {last_working_day} (run {run_no})",
+        "ur": "{employee_no} کا حتمی تصفیہ، آخری کام کا دن {last_working_day} (رن {run_no})"
+      },
+      "link": "/payroll/settlements/{document_id}",
+      "bulk_approval": false,
+      "requires_approval": true,
+      "decide_permission": "hrm.settlement.approve",
+      "default_route": {
+        "steps": [
+          {
+            "key": "payroll",
+            "name": {
+              "en": "Payroll approval",
+              "ur": "پے رول کی منظوری"
+            },
+            "approver": {
+              "kind": "role",
+              "role": "payroll_manager"
+            },
+            "fallback": {
+              "kind": "role",
+              "role": "finance_approver"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "code": "hrm.settlement_writeoff",
+      "entitlement_key": "hrm.payroll",
+      "name": {
+        "en": "Settlement write-off",
+        "ur": "تصفیہ میں معافی"
+      },
+      "fields": [
+        {
+          "name": "company",
+          "type": "company",
+          "label": {
+            "en": "Company",
+            "ur": "کمپنی"
+          }
+        },
+        {
+          "name": "employee",
+          "type": "user",
+          "label": {
+            "en": "Employee who leaves",
+            "ur": "ملازمت چھوڑنے والا ملازم"
+          }
+        },
+        {
+          "name": "employee_no",
+          "type": "text",
+          "label": {
+            "en": "Employee number",
+            "ur": "ملازم نمبر"
+          }
+        },
+        {
+          "name": "source",
+          "type": "text",
+          "label": {
+            "en": "Kind of open item",
+            "ur": "کھلی مد کی قسم"
+          }
+        },
+        {
+          "name": "detail",
+          "type": "text",
+          "label": {
+            "en": "Open item",
+            "ur": "کھلی مد"
+          }
+        },
+        {
+          "name": "amount",
+          "type": "money",
+          "label": {
+            "en": "Amount written off",
+            "ur": "معاف کی گئی رقم"
+          }
+        },
+        {
+          "name": "currency",
+          "type": "text",
+          "label": {
+            "en": "Currency",
+            "ur": "کرنسی"
+          }
+        },
+        {
+          "name": "above_threshold",
+          "type": "bool",
+          "label": {
+            "en": "At or above the second-approval amount",
+            "ur": "دوسری منظوری کی رقم یا اس سے زیادہ"
+          }
+        }
+      ],
+      "company_field": "company",
+      "subject_fields": [
+        "employee"
+      ],
+      "title": {
+        "en": "Write-off in the final settlement of {employee_no}: {source} {detail}, {amount} {currency}",
+        "ur": "{employee_no} کے حتمی تصفیہ میں معافی: {source} {detail}، {amount} {currency}"
+      },
+      "link": "/payroll/settlements",
+      "bulk_approval": false,
+      "requires_approval": true,
+      "decide_permission": "hrm.settlement.approve",
+      "default_route": {
+        "steps": [
+          {
+            "key": "payroll",
+            "name": {
+              "en": "Payroll approval",
+              "ur": "پے رول کی منظوری"
+            },
+            "approver": {
+              "kind": "role",
+              "role": "payroll_manager"
+            },
+            "fallback": {
+              "kind": "role",
+              "role": "finance_approver"
+            }
+          },
+          {
+            "key": "second",
+            "name": {
+              "en": "Second approval (above the amount)",
+              "ur": "دوسری منظوری (رقم سے زیادہ)"
+            },
+            "condition": {
+              "field": "above_threshold",
+              "op": "eq",
+              "value": true
+            },
+            "approver": {
+              "kind": "role",
+              "role": "finance_approver"
+            },
+            "fallback": {
+              "kind": "role",
+              "role": "payroll_manager"
+            }
+          }
+        ]
+      }
     }
   ]
 }

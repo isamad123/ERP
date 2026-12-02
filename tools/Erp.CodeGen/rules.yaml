@@ -544,11 +544,88 @@ tables:
     checks:
       - text: "status may become approved only when clearance_status in (cleared, waived) (FR-XM-29)"
         stub: { name: final_settlements_approval_needs_clearance, owner: S1.43 }
+        # S1.43 (CR-099 S1.43 detail; slice S1.43 Build items 1 and 5, FR-XM-29): a settlement is approved (or paid) only with its clearance cleared or waived, which the
+        # settlement service sets only when every open item of the leaver has a recorded resolution. Refused with constraint ck_final_settlements_approval_needs_clearance.
+        implemented:
+          slice: S1.43
+          triggers:
+            - [hrm.final_settlements, tg_final_settlements_clearance]
+          sql: |
+            create or replace function hrm.tg_final_settlements_approval_needs_clearance() returns trigger
+            language plpgsql as $fn$
+            begin
+                if new.status in ('approved', 'paid') and new.clearance_status not in ('cleared', 'waived') then
+                    raise exception 'final settlement %: approved only when clearance is cleared or waived (FR-XM-29)', new.id
+                        using errcode = '23514', constraint = 'ck_final_settlements_approval_needs_clearance';
+                end if;
+                return new;
+            end
+            $fn$;
+            drop trigger if exists tg_final_settlements_clearance on hrm.final_settlements;
+            create trigger tg_final_settlements_clearance before insert or update on hrm.final_settlements
+                for each row execute function hrm.tg_final_settlements_approval_needs_clearance();
       - text: "pay_run_id required before status = paid"
         check: { name: ck_final_settlements_paid_needs_run, sql: "status <> 'paid' or pay_run_id is not null" }
     notes:
       - text: "Header and lines locked by trigger from approved onward; correction by cancel and reissue (FR-XM-05)."
         stub: { name: final_settlements_lock, owner: S1.43 }
+        # S1.43 (CR-099 S1.43 detail; slice S1.43 Build item 5, FR-XM-05, FR-XM-06, ruling Q6): a settlement is never deleted. From approved onward its facts never change:
+        # an approved settlement only moves to paid (when its run is paid) or to cancelled (before its run is locked, the service checks), and takes its statement and
+        # letter once; a paid settlement only takes the employee's acknowledgement once and its documents once; a cancelled one never changes. Lines and items are frozen
+        # by hrm.tg_final_settlement_lines_frozen and hrm.tg_final_settlement_items_frozen (functions, S1.43). Refused with constraint ck_final_settlements_lock.
+        implemented:
+          slice: S1.43
+          triggers:
+            - [hrm.final_settlements, tg_final_settlements_lock]
+          sql: |
+            create or replace function hrm.tg_final_settlements_lock() returns trigger
+            language plpgsql as $fn$
+            declare
+                v_free text[] := array['updated_at', 'updated_by', 'row_version'];
+                v_once text[] := array['statement_letter_id', 'final_letter_id', 'statement_document_id', 'acknowledged_at', 'acknowledged_by'];
+                v_col text;
+            begin
+                if tg_op = 'DELETE' then
+                    raise exception 'final settlement %: a settlement is never deleted; it is cancelled (FR-XM-05)', old.id
+                        using errcode = '23514', constraint = 'ck_final_settlements_lock';
+                end if;
+                if old.status not in ('approved', 'paid', 'cancelled') then
+                    return new;
+                end if;
+                if old.status = 'cancelled' then
+                    raise exception 'final settlement %: a cancelled settlement never changes (FR-XM-05)', old.id
+                        using errcode = '23514', constraint = 'ck_final_settlements_lock';
+                end if;
+                -- documents and the acknowledgement are taken once, never replaced
+                foreach v_col in array v_once loop
+                    if (to_jsonb(old) ->> v_col) is not null and (to_jsonb(new) ->> v_col) is distinct from (to_jsonb(old) ->> v_col) then
+                        raise exception 'final settlement %: % is set once (FR-XM-05)', old.id, v_col
+                            using errcode = '23514', constraint = 'ck_final_settlements_lock';
+                    end if;
+                end loop;
+                if old.status = 'paid' then
+                    if (to_jsonb(new) - v_free - v_once) <> (to_jsonb(old) - v_free - v_once) then
+                        raise exception 'final settlement %: a paid settlement never changes; a mistake is corrected by an adjustment (FR-XM-05, FR-XM-27)', old.id
+                            using errcode = '23514', constraint = 'ck_final_settlements_lock';
+                    end if;
+                    return new;
+                end if;
+                -- approved: only to paid (with the time) or to cancelled (with time and reason), and the documents
+                if new.status not in ('approved', 'paid', 'cancelled')
+                   or (to_jsonb(new) - v_free - v_once - array['status', 'paid_at', 'cancelled_at', 'cancel_reason'])
+                      <> (to_jsonb(old) - v_free - v_once - array['status', 'paid_at', 'cancelled_at', 'cancel_reason'])
+                   or (new.status = 'paid' and new.paid_at is null)
+                   or (new.status = 'cancelled' and (new.cancelled_at is null or new.cancel_reason is null))
+                   or (new.status = 'approved' and (new.paid_at is distinct from old.paid_at or new.cancelled_at is distinct from old.cancelled_at)) then
+                    raise exception 'final settlement %: an approved settlement only becomes paid or cancelled (FR-XM-05)', old.id
+                        using errcode = '23514', constraint = 'ck_final_settlements_lock';
+                end if;
+                return new;
+            end
+            $fn$;
+            drop trigger if exists tg_final_settlements_lock on hrm.final_settlements;
+            create trigger tg_final_settlements_lock before update or delete on hrm.final_settlements
+                for each row execute function hrm.tg_final_settlements_lock();
 
   hrm.loan_installments:
     notes:
@@ -966,6 +1043,35 @@ tables:
     notes:
       - text: "Active bonds appear in final settlement as bond_recovery (LND-06)."
         stub: { name: training_bonds_final_settlement_recovery, owner: S1.43 }
+        # S1.43 (CR-099 S1.43 detail k; FR-HRM-LND-06 with FR-XM-29): the settlement side of the rule. A final settlement is not sent for approval or approved while the leaver
+        # has an active bond whose obligation runs past the last working day and the settlement has no bond_recovery line worked out (calculated, or not applicable with
+        # its reason). The amount itself comes from the bond part's ISettlementCalculator (code bond_recovery, R-404); until bonds are built no bond is active, so the rule
+        # waits. Refused with constraint ck_final_settlements_bond_recovery.
+        implemented:
+          slice: S1.43
+          triggers:
+            - [hrm.final_settlements, tg_final_settlements_bond_recovery]
+          sql: |
+            create or replace function hrm.tg_final_settlements_bond_recovery() returns trigger
+            language plpgsql as $fn$
+            begin
+                if new.status in ('submitted', 'approved') and new.status is distinct from old.status
+                   and exists (
+                       select 1 from hrm.training_bonds b
+                        where b.company_id = new.company_id and b.employment_id = new.employment_id and b.status = 'active'
+                          and (new.last_working_day is null or b.obligation_until > new.last_working_day))
+                   and not exists (
+                       select 1 from hrm.final_settlement_lines l
+                        where l.settlement_id = new.id and l.kind = 'bond_recovery' and l.line_status in ('calculated', 'not_applicable')) then
+                    raise exception 'final settlement %: an active training bond of the leaver is not in the settlement as bond_recovery (LND-06, FR-XM-29)', new.id
+                        using errcode = '23514', constraint = 'ck_final_settlements_bond_recovery';
+                end if;
+                return new;
+            end
+            $fn$;
+            drop trigger if exists tg_final_settlements_bond_recovery on hrm.final_settlements;
+            create trigger tg_final_settlements_bond_recovery before update of status on hrm.final_settlements
+                for each row execute function hrm.tg_final_settlements_bond_recovery();
 
   hrm.device_user_maps:
     notes:
@@ -4209,3 +4315,76 @@ functions:
           where e.status in ('active', 'on_notice') and r.status in ('in_progress', 'extended')) s
       left join hrm.employment_assignments a on a.employment_id = s.employment_id and a.valid_to is null;
       grant select on hrm.rpt_hr_expiries to app_rw, app_ro, backup;
+
+  # S1.43 (CR-099 S1.43 detail; slice S1.43 Build items 3 and 5, FR-XM-05, FR-XM-32): the lines of a settlement change only while it is being drafted (draft, calculated or
+  # blocked): once sent for approval the approvers decide on exactly these lines, and from approval onward they are final. The one exception is the link to the run's result
+  # line, which the payroll engine sets and clears while the final-settlement run is calculated again before it is paid. The settlement row is read with a share lock so a
+  # line change and the submission never pass each other. Refused with constraint ck_final_settlement_lines_frozen.
+  - slice: S1.43
+    name: hrm.tg_final_settlement_lines_frozen
+    purpose: "Settlement lines change only while the settlement is drafted; from submission they are frozen, except the result line link the engine keeps until payment (FR-XM-05); refused with constraint ck_final_settlement_lines_frozen."
+    triggers:
+      - [hrm.final_settlement_lines, tg_final_settlement_lines_frozen]
+    sql: |
+      create or replace function hrm.tg_final_settlement_lines_frozen() returns trigger
+      language plpgsql as $fn$
+      declare
+          v_status text;
+          v_id uuid := coalesce(new.settlement_id, old.settlement_id);
+      begin
+          if tg_op = 'UPDATE' and new.settlement_id is distinct from old.settlement_id then
+              raise exception 'settlement line %: a line never moves to another settlement', old.id
+                  using errcode = '23514', constraint = 'ck_final_settlement_lines_frozen';
+          end if;
+          select s.status into v_status from hrm.final_settlements s where s.id = v_id for share;
+          if v_status is null or v_status in ('draft', 'calculated', 'blocked') then
+              return coalesce(new, old);
+          end if;
+          if tg_op = 'UPDATE' and v_status in ('submitted', 'approved')
+             and (to_jsonb(new) - array['result_line_id', 'updated_at', 'updated_by', 'row_version'])
+                 = (to_jsonb(old) - array['result_line_id', 'updated_at', 'updated_by', 'row_version']) then
+              return new;
+          end if;
+          raise exception 'settlement line %: the lines of a % settlement never change (FR-XM-05)', coalesce(new.id, old.id), v_status
+              using errcode = '23514', constraint = 'ck_final_settlement_lines_frozen';
+      end
+      $fn$;
+      drop trigger if exists tg_final_settlement_lines_frozen on hrm.final_settlement_lines;
+      create trigger tg_final_settlement_lines_frozen before insert or update or delete on hrm.final_settlement_lines
+          for each row execute function hrm.tg_final_settlement_lines_frozen();
+
+  # S1.43 (CR-099 S1.43 detail b; slice S1.43 Build items 1 and 2, FR-XM-29, FR-XM-05): an open item of a settlement and its resolution are never deleted; they change only while
+  # the settlement is drafted (a write-off's approval arrives then too: the settlement cannot be sent while a write-off waits); once sent, approved, paid or cancelled the record
+  # of how each item was closed never changes. A resolution once recorded is never replaced, except a write-off the approvers rejected. Refused with constraint
+  # ck_final_settlement_items_frozen.
+  - slice: S1.43
+    name: hrm.tg_final_settlement_items_frozen
+    purpose: "Open items of a settlement are never deleted and change only while it is drafted; a recorded resolution is never replaced except a rejected write-off (FR-XM-29, FR-XM-05); refused with constraint ck_final_settlement_items_frozen."
+    triggers:
+      - [hrm.final_settlement_items, tg_final_settlement_items_frozen]
+    sql: |
+      create or replace function hrm.tg_final_settlement_items_frozen() returns trigger
+      language plpgsql as $fn$
+      declare
+          v_status text;
+      begin
+          if tg_op = 'DELETE' then
+              raise exception 'settlement item %: the record of an open item is never deleted (FR-XM-29)', old.id
+                  using errcode = '23514', constraint = 'ck_final_settlement_items_frozen';
+          end if;
+          select s.status into v_status from hrm.final_settlements s where s.id = new.settlement_id for share;
+          if v_status is null or v_status not in ('draft', 'calculated', 'blocked') then
+              raise exception 'settlement item %: the open items of a % settlement never change (FR-XM-29, FR-XM-05)', new.id, v_status
+                  using errcode = '23514', constraint = 'ck_final_settlement_items_frozen';
+          end if;
+          if tg_op = 'UPDATE' and (new.settlement_id is distinct from old.settlement_id or new.source is distinct from old.source or new.item_key is distinct from old.item_key
+             or (old.status = 'resolved' and (new.resolution is distinct from old.resolution or new.status <> 'resolved'))) then
+              raise exception 'settlement item %: an item and its recorded resolution are never replaced (FR-XM-29)', old.id
+                  using errcode = '23514', constraint = 'ck_final_settlement_items_frozen';
+          end if;
+          return new;
+      end
+      $fn$;
+      drop trigger if exists tg_final_settlement_items_frozen on hrm.final_settlement_items;
+      create trigger tg_final_settlement_items_frozen before insert or update or delete on hrm.final_settlement_items
+          for each row execute function hrm.tg_final_settlement_items_frozen();

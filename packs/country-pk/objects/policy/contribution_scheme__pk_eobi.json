@@ -1,0 +1,39 @@
+{
+  "type": "policy",
+  "key": "contribution_scheme:pk_eobi",
+  "source": "Reviewer form docs/handoff/2026-12-02-pakistan-reviewer-form-filled.xlsx: sheet '6 EOBI' rows 5-6",
+  "verify": "verify before go-live",
+  "value": {
+    "name": {
+      "en": "EOBI old-age benefits. Draft, confirm: billing basis (federal or provincial minimum wage), joiners and leavers",
+      "ur": "ای او بی آئی (بڑھاپے کے فوائد)۔ مسودہ، تصدیق کریں"
+    },
+    "parameters": {
+      "purpose": "statutory",
+      "provincial": false,
+      "base": {
+        "method": "table",
+        "table": "pk.eobi_base",
+        "proRata": "none"
+      },
+      "ceiling": {
+        "method": "none"
+      },
+      "employee": {
+        "method": "rate",
+        "rateTable": "pk.eobi_employee_rate",
+        "component": "eobi_employee"
+      },
+      "employer": {
+        "method": "rate",
+        "rateTable": "pk.eobi_employer_rate",
+        "component": "eobi_employer"
+      },
+      "rounding": {
+        "unit": 1,
+        "mode": "half_up"
+      },
+      "registrationNumberRequired": false
+    }
+  }
+}

@@ -469,6 +469,7 @@ public sealed class ContributionTests(TenancyFixture fx) : IAsyncLifetime
         var files = Scanned.SelectMany(d => Directory.GetFiles(Path.Combine(root, d), "*.*", SearchOption.AllDirectories))
             .Where(f => f.EndsWith(".sql", StringComparison.Ordinal) || f.EndsWith(".json", StringComparison.Ordinal) || f.EndsWith(".yaml", StringComparison.Ordinal))
             .Where(f => !f.Contains("/bin/", StringComparison.Ordinal) && !f.Contains("/obj/", StringComparison.Ordinal) && !f.Contains("node_modules", StringComparison.Ordinal))
+            .Where(f => !f.Contains("/packs/country-pk/", StringComparison.Ordinal)) // the Pakistan pack's sourced draft (S1.54a, R-460) is checked by PakistanStatutoryPackTests; the product owner ruled it final for this build
             .ToList();
         Assert.NotEmpty(files);
         foreach (var file in files)

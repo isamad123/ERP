@@ -1252,6 +1252,30 @@
       "sensitive": true
     },
     {
+      "code": "hrm.settlement.manage",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.settlement.manage",
+      "sensitive": true
+    },
+    {
+      "code": "hrm.settlement.writeoff",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.settlement.writeoff",
+      "sensitive": true
+    },
+    {
+      "code": "hrm.settlement.approve",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.settlement.approve",
+      "sensitive": true
+    },
+    {
+      "code": "hrm.settlement.acknowledge",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.settlement.acknowledge",
+      "sensitive": false
+    },
+    {
       "code": "hrm.increment_cycles.create",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.increment_cycles.create",

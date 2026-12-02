@@ -15,6 +15,7 @@ public sealed record FinalSettlementFilter
     public global::System.Guid? PayRunId { get; init; }
     public global::System.Guid? StatementDocumentId { get; init; }
     public global::System.Guid? WorkflowInstanceId { get; init; }
+    public global::System.Guid? PayPeriodId { get; init; }
     public string? Status { get; init; }
 }
 
@@ -55,6 +56,19 @@ public static class FinalSettlementAccess
         new("statement_document_id", "StatementDocumentId", null),
         new("acknowledged_at", "AcknowledgedAt", null),
         new("workflow_instance_id", "WorkflowInstanceId", null),
+        new("pay_period_id", "PayPeriodId", null),
+        new("last_working_day", "LastWorkingDay", null),
+        new("separation_kind", "SeparationKind", null),
+        new("calculated_at", "CalculatedAt", null),
+        new("submitted_at", "SubmittedAt", null),
+        new("submitted_by", "SubmittedBy", null),
+        new("approved_at", "ApprovedAt", null),
+        new("paid_at", "PaidAt", null),
+        new("cancelled_at", "CancelledAt", null),
+        new("cancel_reason", "CancelReason", null),
+        new("acknowledged_by", "AcknowledgedBy", null),
+        new("statement_letter_id", "StatementLetterId", null),
+        new("final_letter_id", "FinalLetterId", null),
         new("status", "Status", null),
         new("created_at", "CreatedAt", null),
         new("created_by", "CreatedBy", null),

@@ -1,0 +1,63 @@
+{
+  "type": "policy",
+  "key": "tax_rule:pk_salaried",
+  "source": "Reviewer form docs/handoff/2026-12-02-pakistan-reviewer-form-filled.xlsx: sheet '2 Tax years' (July start), '10 Recollections' rows 5-6, '11 Safe defaults' row 5, '3 Slabs', '4 Credit caps' row 5 (zakat), '5 Surcharge & separate' rows 5-8 and 11",
+  "verify": "verify before go-live",
+  "value": {
+    "name": {
+      "en": "Pakistan salaried individuals: income tax withholding (s149). Draft, confirm: non-filer doubling, section for in-year adjustment",
+      "ur": "پاکستان: تنخواہ دار افراد کی انکم ٹیکس کٹوتی (دفعہ 149)۔ مسودہ، تصدیق کریں"
+    },
+    "parameters": {
+      "taxYearStartMonth": 7,
+      "tableDate": "tax_year_start",
+      "slabTable": "pk.salary_slabs",
+      "base": {
+        "include": [
+          "taxable"
+        ]
+      },
+      "projection": "remaining_months_equal",
+      "credits": [
+        {
+          "kind": "zakat",
+          "effect": "reduce_income"
+        }
+      ],
+      "surcharge": {
+        "method": "rate_above_threshold",
+        "rateTable": "pk.surcharge_rate",
+        "thresholdTable": "pk.surcharge_threshold",
+        "base": "tax"
+      },
+      "minimumTax": {
+        "method": "none"
+      },
+      "rounding": {
+        "unit": 1,
+        "mode": "half_up"
+      },
+      "refundsInMonth": false,
+      "refundAtTrueUp": false,
+      "irregularPayments": {
+        "kinds": [
+          {
+            "kind": "bonus",
+            "treatment": "regular"
+          },
+          {
+            "kind": "leave_encashment",
+            "treatment": "regular"
+          },
+          {
+            "kind": "golden_handshake",
+            "treatment": "regular"
+          }
+        ],
+        "arrearsOfEarlierYear": {
+          "treatment": "regular"
+        }
+      }
+    }
+  }
+}
