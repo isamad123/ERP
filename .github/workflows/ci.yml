@@ -328,7 +328,9 @@ jobs:
           - name: 3 (HR, talent, compliance, checklists, separations)
             args: --filter-display-name "*/api/hrm/performance*" "*/api/hrm/learning*" "*/api/hrm/compliance*" "*/api/hrm/form*" "*/api/hrm/checklist*" "*/api/hrm/onboarding*" "*/api/hrm/separation*" "*/api/hrm/probations*" "*/api/hrm/journals*"
           - name: 5 (HR, other areas)
-            args: --filter-display-name "*/api/hrm/*" --filter-not-display-name "*/api/hrm/attendance*" "*/api/hrm/employments*" "*/api/hrm/persons*" "*/api/hrm/leave*" "*/api/hrm/pay*" "*/api/hrm/policy*" "*/api/hrm/policies*" "*/api/hrm/rosters*" "*/api/hrm/shifts*" "*/api/hrm/positions*" "*/api/hrm/salary*" "*/api/hrm/loan*" "*/api/hrm/performance*" "*/api/hrm/learning*" "*/api/hrm/compliance*" "*/api/hrm/form*" "*/api/hrm/checklist*" "*/api/hrm/onboarding*" "*/api/hrm/separation*" "*/api/hrm/probations*" "*/api/hrm/journals*"
+            args: --filter-display-name "*/api/hrm/*" --filter-not-display-name "*/api/hrm/attendance*" "*/api/hrm/employments*" "*/api/hrm/persons*" "*/api/hrm/leave*" "*/api/hrm/pay*" "*/api/hrm/policy*" "*/api/hrm/policies*" "*/api/hrm/rosters*" "*/api/hrm/shifts*" "*/api/hrm/positions*" "*/api/hrm/salary*" "*/api/hrm/loan*" "*/api/hrm/performance*" "*/api/hrm/learning*" "*/api/hrm/compliance*" "*/api/hrm/form*" "*/api/hrm/checklist*" "*/api/hrm/onboarding*" "*/api/hrm/separation*" "*/api/hrm/probations*" "*/api/hrm/journals*" "*/api/hrm/comp/*" "*/api/hrm/benefit*" "*/api/hrm/fund*" "*/api/hrm/provident*" "*/api/hrm/hr-dashboard*" "*/api/hrm/hr-reports*" "*/api/hrm/report-catalogue*" "*/api/hrm/documents*" "*/api/hrm/document-*" "*/api/hrm/letter*"
+          - name: 6 (HR, compensation, benefits, funds, reports, documents, letters)
+            args: --filter-display-name "*/api/hrm/comp/*" "*/api/hrm/benefit*" "*/api/hrm/fund*" "*/api/hrm/provident*" "*/api/hrm/hr-dashboard*" "*/api/hrm/hr-reports*" "*/api/hrm/report-catalogue*" "*/api/hrm/documents*" "*/api/hrm/document-*" "*/api/hrm/letter*"
           - name: 4 (the rest)
             args: --filter-not-display-name "*/api/hrm/*"
     name: tenant-isolation (shard ${{ matrix.shard.name }})
