@@ -66,6 +66,9 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
     /// <summary>Where the probe hires (slice S1.20b): an org unit of a company and that company's branch.</summary>
     private sealed record Hire(Guid Company, Guid OrgUnit, Guid Branch);
 
+    /// <summary>A required-training rule for the people of the probe's own unit only (a customer's cases share one company, so a rule for everyone would make an item per person of every case: millions of rows).</summary>
+    private static object UnitRule(Guid unit) => new { conditions = new[] { new { attribute = "unit", @operator = "equals", values = new[] { unit } } } };
+
     public async Task<IReadOnlyList<string>> RunAsync(ApiEndpoint endpoint, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(endpoint);
@@ -1024,8 +1027,8 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             // S1.50a: the catalogue and sessions (reads, schedule, open, change, cancel, results), the enrolment check, request and withdrawal, a person's and the team's learning, the records.
             // S1.50b: required-training rules (read, make, change, switch off, apply), requirements (read, waive), certifications and the three reports.
             "GET /api/hrm/learning/training-rules" => ("/api/hrm/learning/training-rules", null),
-            "POST /api/hrm/learning/training-rules" => ("/api/hrm/learning/training-rules", Json(new { companyId = m.Org.Company, courseId = m.Course, appliesRule = new { conditions = Array.Empty<object>() }, dueWithinDays = 30 })),
-            "PUT /api/hrm/learning/training-rules/{id:guid}" => ($"/api/hrm/learning/training-rules/{m.TrainingRule}", Json(new { appliesRule = new { conditions = Array.Empty<object>() }, dueWithinDays = 45, rowVersion = m.TrainingRuleVersion })),
+            "POST /api/hrm/learning/training-rules" => ("/api/hrm/learning/training-rules", Json(new { companyId = m.Org.Company, courseId = m.Course, appliesRule = UnitRule(m.Org.OrgUnit), dueWithinDays = 30 })),
+            "PUT /api/hrm/learning/training-rules/{id:guid}" => ($"/api/hrm/learning/training-rules/{m.TrainingRule}", Json(new { appliesRule = UnitRule(m.Org.OrgUnit), dueWithinDays = 45, rowVersion = m.TrainingRuleVersion })),
             "POST /api/hrm/learning/training-rules/{id:guid}/deactivate" => ($"/api/hrm/learning/training-rules/{m.TrainingRuleOff}/deactivate", null),
             "POST /api/hrm/learning/training-rules/{id:guid}/apply" => ($"/api/hrm/learning/training-rules/{m.TrainingRule}/apply", null),
             "GET /api/hrm/learning/requirements" => ($"/api/hrm/learning/requirements?ruleId={m.TrainingRule}", null),
@@ -2029,8 +2032,8 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
         var cplTasks = (await GetAsync(host, token, $"/api/hrm/compliance/tasks?obligationId={cplObligation.GetProperty("id").GetGuid()}", ct)).GetProperty("items").EnumerateArray().Take(3).Select(t => t.Clone()).ToList();
         var cplTemplate = await PostAsync(host, token, "/api/hrm/compliance/templates", CplTemplateBody(org.Company, "CPL" + Guid.NewGuid().ToString("N")[..8], null), ct);
         // S1.50b: a rule that matches everyone (it makes a required-training item per current employee at once), a second rule to switch off, and two items (one to read, one to waive).
-        var trainingRule = await PostAsync(host, token, "/api/hrm/learning/training-rules", new { companyId = org.Company, courseId = course, appliesRule = new { conditions = Array.Empty<object>() }, dueWithinDays = 30 }, ct);
-        var trainingRuleOff = await PostAsync(host, token, "/api/hrm/learning/training-rules", new { companyId = org.Company, courseId = course, appliesRule = new { conditions = Array.Empty<object>() }, dueWithinDays = 60 }, ct);
+        var trainingRule = await PostAsync(host, token, "/api/hrm/learning/training-rules", new { companyId = org.Company, courseId = course, appliesRule = UnitRule(org.OrgUnit), dueWithinDays = 30 }, ct);
+        var trainingRuleOff = await PostAsync(host, token, "/api/hrm/learning/training-rules", new { companyId = org.Company, courseId = course, appliesRule = UnitRule(org.OrgUnit), dueWithinDays = 60 }, ct);
         var trainingItems = (await GetAsync(host, token, $"/api/hrm/learning/requirements?ruleId={trainingRule.GetProperty("id").GetGuid()}", ct)).GetProperty("requirements");
         var trainingPair = new[] { trainingItems[0].GetProperty("id").GetGuid(), trainingItems[1].GetProperty("id").GetGuid() };
         var cplTemplateRetire = await PostAsync(host, token, "/api/hrm/compliance/templates", CplTemplateBody(org.Company, "CPL" + Guid.NewGuid().ToString("N")[..8], null), ct);
