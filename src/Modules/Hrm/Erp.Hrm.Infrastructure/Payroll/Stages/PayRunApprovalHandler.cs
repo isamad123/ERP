@@ -88,7 +88,7 @@ internal sealed class PayRunApprovalHandler(IServiceProvider services, IClock cl
 
         var flags = await db.Set<PayRunEmployee>().AsNoTracking().Where(e => e.PayRunId == run.Id && e.Status != "excluded" && e.Status != "held")
             .Select(e => e.ValidationFlags).ToListAsync(cancellationToken).ConfigureAwait(false);
-        if (flags.Any(f => PayFlags.Open(f).Any(PayFlags.IsBlocking)))
+        if (flags.Any(f => PayFlags.Open(f).Any(PayFlags.Stops)))
         {
             throw new WorkflowException(BlockingOpen);
         }

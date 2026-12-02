@@ -39,8 +39,13 @@ internal sealed class LoanInputProvider(HrmDbContext db, IClock clock, ICurrentA
                          where ids.Contains(l.EmploymentId) && l.Status == "active" && (i.Status == "scheduled" || i.Status == "skipped")
                                && (i.PayPeriodId == request.PayPeriodId || p.EndDate < request.PeriodStart)
                          orderby i.Id
-                         select new { i.Id, l.EmploymentId, t.DeductionComponentId, i.PrincipalAmount, i.InterestAmount }).ToListAsync(cancellationToken).ConfigureAwait(false);
-        return [.. due.Select(d => new PayInputItem(d.EmploymentId, ProviderCode, Source, d.Id, ComponentId: d.DeductionComponentId, Amount: d.PrincipalAmount + d.InterestAmount))];
+                         select new { i.Id, l.EmploymentId, t.DeductionComponentId, i.PrincipalAmount, i.InterestAmount, p.EndDate, LoanCreated = l.CreatedAt, LoanId = l.Id, i.Seq })
+                         .ToListAsync(cancellationToken).ConfigureAwait(false);
+        // S1.54b G8: each employee's installments ranked in due order (period, then the older loan, then the installment's place), so a recovery cap takes the oldest first.
+        var rank = due.GroupBy(d => d.EmploymentId)
+            .SelectMany(g => g.OrderBy(d => d.EndDate).ThenBy(d => d.LoanCreated).ThenBy(d => d.LoanId).ThenBy(d => d.Seq).Select((d, n) => (d.Id, Rank: n + 1)))
+            .ToDictionary(x => x.Id, x => x.Rank);
+        return [.. due.Select(d => new PayInputItem(d.EmploymentId, ProviderCode, Source, d.Id, ComponentId: d.DeductionComponentId, Amount: d.PrincipalAmount + d.InterestAmount, Rank: rank[d.Id]))];
     }
 
     /// <summary>

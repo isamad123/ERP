@@ -379,7 +379,18 @@
                   "compOffDayMinutes": { "type": "integer", "minimum": 1, "maximum": 1440, "title": "hrm.policy.param.attendance.overtime.comp_off_day_minutes" },
                   "compOffLeaveTypeCode": { "type": "string", "minLength": 1, "maxLength": 50, "title": "hrm.policy.param.attendance.overtime.comp_off_leave_type_code" }
                 }
-              }
+              },
+              "annualCapMinutes": { "type": "integer", "minimum": 1, "maximum": 527040, "title": "hrm.policy.param.attendance.overtime.annual_cap_minutes" },
+              "yearStartMonth": { "type": "integer", "minimum": 1, "maximum": 12, "title": "hrm.policy.param.attendance.overtime.year_start_month" }
+            }
+          },
+          "absentDays": {
+            "type": "object", "additionalProperties": false, "required": ["unpaid"], "title": "hrm.policy.param.attendance.absent_days",
+            "properties": {
+              "unpaid": { "type": "boolean", "title": "hrm.policy.param.attendance.absent_days.unpaid" },
+              "from": { "type": "string", "minLength": 10, "maxLength": 10, "title": "hrm.policy.param.attendance.absent_days.from" },
+              "divisor": { "type": "number", "minimum": 1, "maximum": 31, "title": "hrm.policy.param.attendance.absent_days.divisor" },
+              "kinds": { "type": "array", "minItems": 1, "maxItems": 1, "items": { "type": "string", "enum": ["no_punch"] }, "title": "hrm.policy.param.attendance.absent_days.kinds" }
             }
           }
         }

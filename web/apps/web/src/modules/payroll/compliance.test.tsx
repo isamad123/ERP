@@ -187,6 +187,25 @@ describe('FR-HRM-CPL-01 the obligations', () => {
     expect(body).toMatchObject({ code: 'MY1', name: { en: 'My return' }, authority: 'My authority', leadDays: [30, 7], recurrence: { frequency: 'monthly', anchorMonth: 1, dueMonthsAfter: 1, dueDay: 15 }, ownerRoleId: null });
   });
 
+  it('S1.54b G5: a weekly obligation asks for the last day of the week and the days after it, and sends only those', async () => {
+    serveAll((method, url) => (url.endsWith('/api/hrm/compliance/obligations') && method === 'POST' ? json(obligation({ recurrence: { frequency: 'weekly', weekEndsOn: 7, dueDaysAfter: 7 } }), 201) : null));
+    show(<ComplianceScreen />, shell(ADMIN));
+    await userEvent.click(await screen.findByRole('tab', { name: 'Obligations' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Add an obligation' }));
+    const dialog = await screen.findByRole('dialog', { name: 'New obligation' });
+    await userEvent.type(within(dialog).getByRole('textbox', { name: /^Code/ }), 'WK1');
+    await userEvent.type(within(dialog).getByRole('textbox', { name: /Name in English/ }), 'Weekly deposit');
+    await userEvent.type(within(dialog).getByRole('textbox', { name: /^Authority/ }), 'Test authority');
+    await userEvent.click(within(dialog).getByRole('button', { name: /How often/ }));
+    await userEvent.click(await screen.findByRole('option', { name: 'Weekly' }));
+    expect(within(dialog).queryByText('Months after the period ends')).toBeNull();
+    expect(within(dialog).getByText('0 to 60 days after the week\'s last day.')).toBeTruthy();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await vi.waitFor(() => expect(sent.some((c) => c.method === 'POST' && c.url.endsWith('/api/hrm/compliance/obligations'))).toBe(true));
+    const body = sent.find((c) => c.method === 'POST' && c.url.endsWith('/api/hrm/compliance/obligations'))!.body as { recurrence: Record<string, unknown> };
+    expect(body.recurrence).toEqual({ frequency: 'weekly', weekEndsOn: 7, dueDaysAfter: 7 });
+  });
+
   it('shows the server\'s refusal under the field it names', async () => {
     serveAll((method, url) => (url.endsWith('/api/hrm/compliance/obligations') && method === 'POST' ? problem('errors.data.invalid_request', 400, { code: ['errors.hrm.compliance.code_taken'] }) : null));
     show(<ComplianceScreen />, shell(ADMIN));

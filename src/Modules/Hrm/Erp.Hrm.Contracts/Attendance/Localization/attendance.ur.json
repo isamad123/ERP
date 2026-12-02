@@ -168,6 +168,7 @@
   "errors.hrm.attendance.overtime.not_pending": "یہ اوور ٹائم فیصلے کا منتظر نہیں۔",
   "errors.hrm.attendance.overtime.no_rule": "حاضری کی پالیسی میں اب اس قسم کے دن کا اوور ٹائم نہیں؛ درخواست مسترد کریں۔",
   "errors.hrm.attendance.overtime.cap_reached": "اس مہینے کے لیے حاضری کی پالیسی کی اوور ٹائم کی حد پوری ہو چکی؛ درخواست مسترد کریں۔",
+  "errors.hrm.attendance.overtime.annual_cap_reached": "اس سال کے لیے حاضری کی پالیسی کی سالانہ اوور ٹائم کی حد پوری ہو چکی؛ درخواست مسترد کریں۔",
   "errors.hrm.attendance.overtime.nothing_to_approve": "دن پر اب کوئی اوور ٹائم نہیں؛ دعویٰ مسترد کریں۔",
   "errors.hrm.attendance.penalty.not_waivable": "صرف نافذ سزا معاف کی جا سکتی ہے۔",
   "errors.hrm.attendance.penalty.waiver_pending": "اس سزا کی معافی پہلے سے فیصلے کی منتظر ہے۔",

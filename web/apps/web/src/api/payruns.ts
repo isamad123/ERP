@@ -19,7 +19,7 @@ export interface RunSummary {
   employees: Record<string, number>; incomplete?: IncompleteEmployee[]; notEligible?: { employmentId: string }[]; calculation?: Calculation;
 }
 
-export interface FlagItem { employmentId: string; employeeNo: string | null; status: string; flags: string[]; open: string[]; accepted: string[]; blocking: boolean; excludedAs: string | null }
+export interface FlagItem { employmentId: string; employeeNo: string | null; status: string; flags: string[]; open: string[]; accepted: string[]; approved?: string[]; blocking: boolean; excludedAs: string | null }
 export interface FlagsAnswer { runId: string; runNo: string; status: RunStatus; counts: Record<string, { raised: number; accepted: number }>; blocking: number; excluded: number; total: number; items: FlagItem[] }
 export interface ValidateAnswer { id: string; status: RunStatus; passed: boolean; employees: number; blocking: number; warningsOpen: number; accepted: number; flags: Record<string, { raised: number; accepted: number }> }
 
@@ -38,6 +38,8 @@ export interface ReviewAnswer { runId: string; status: RunStatus; instanceId: st
 export interface TraceAnswer { resultId: string; payRunId: string; employmentId: string; engineVersion: string; traceHash: string; trace: unknown }
 
 export type FlagAction = 'exclude' | 'include' | 'accept';
+/** What a person does on the flags table: the three server actions, and approve (S1.54b), which the server receives as accept of an approval flag. */
+export type FlagChoice = FlagAction | 'approve';
 export interface ResolveBody { action: FlagAction; employmentIds: string[]; flag?: string; reason?: string }
 
 export const payRunApi = {

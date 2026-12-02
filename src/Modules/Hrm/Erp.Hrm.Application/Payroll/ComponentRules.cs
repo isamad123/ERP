@@ -219,7 +219,7 @@ public static partial class ComponentRules
     [
         "employed_days", "paid_days", "worked_days", "absent_days", "worked_hours", "unpaid_leave_days", "unpaid_leave_hours", "leave_encashment_days",
         "leave_encashment_hours", "overtime_hours", "overtime_minutes", "late_deductions", "late_deduction_minutes", "adjustment_paid_days", "adjustment_worked_days",
-        "adjustment_overtime_minutes",
+        "adjustment_overtime_minutes", "unpaid_absent_days", "absent_day_divisor",
     ];
 
     /// <summary>

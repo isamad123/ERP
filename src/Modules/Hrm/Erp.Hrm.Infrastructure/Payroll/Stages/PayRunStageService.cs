@@ -18,6 +18,7 @@ using Erp.Hrm.Infrastructure.Payroll.Engine;
 using Erp.Hrm.Infrastructure.People;
 using Erp.Kernel.Contracts.Audit;
 using Erp.Kernel.Contracts.Jobs;
+using Erp.Kernel.Contracts.Org;
 using Erp.Kernel.Contracts.Settings;
 using Erp.Kernel.Contracts.Workflow;
 using Microsoft.EntityFrameworkCore;
@@ -46,7 +47,8 @@ internal sealed class PayRunStageService(
     IWorkflowService workflow,
     PaySnapshotBuilder builder,
     PayVarianceReader variance,
-    IEnumerable<IPayInputProvider> providers) : IPayRunStageService
+    IEnumerable<IPayInputProvider> providers,
+    IOrgStructure org) : IPayRunStageService
 {
     public const string NotValidatable = "errors.hrm.pay.run.not_validatable";
     public const string NotResolvable = "errors.hrm.pay.run.not_resolvable";
@@ -61,6 +63,7 @@ internal sealed class PayRunStageService(
     public const string AlreadyExcluded = "errors.hrm.pay.flags.already_excluded";
     public const string NotExcluded = "errors.hrm.pay.flags.not_excluded";
     public const string NotEligible = "errors.hrm.pay.flags.not_eligible";
+    public const string OwnPay = "errors.hrm.pay.flags.own_pay";
     public const string VarianceSalaryClass = "errors.hrm.pay.variance.salary_class";
     public const string CompareToInvalid = "errors.hrm.pay.variance.compare_to";
     public const string WithdrawReturnedFirst = "errors.hrm.pay.run.withdraw_returned_first";
@@ -121,7 +124,7 @@ internal sealed class PayRunStageService(
         }
 
         var counts = Counts(rows.Select(r => r.ValidationFlags));
-        var blocking = rows.Count(r => PayFlags.Open(r.ValidationFlags).Any(PayFlags.IsBlocking));
+        var blocking = rows.Count(r => PayFlags.Open(r.ValidationFlags).Any(PayFlags.Stops));
         var passed = blocking == 0;
         var stage = passed ? "validated" : "validation_failed";
         var facts = new Dictionary<string, object?>
@@ -366,7 +369,115 @@ internal sealed class PayRunStageService(
             flags[id].RemoveAll(f => f is PayFlags.ContributionComponentMissing or PayFlags.ContributionNotRegistered);
         }
 
+        await LimitFlagsAsync(run, rows, flags, lastDay, snapshots, ct).ConfigureAwait(false);
         return flags;
+    }
+
+    /// <summary>
+    /// S1.54b (CR-126 S1.54b detail; gaps G1, G8, G9; FR-HRM-PAY-11): the flags read from the saved results and their snapshots. <b>G1</b>: unpaid absent days in the
+    /// result's inputs ask for the payroll officer's approval (<see cref="PayFlags.AbsentDeduction"/>). <b>G8</b>: counted deductions above the company's share of gross
+    /// earnings (<c>hrm.pay.max_deduction_*</c>). <b>G9</b>: a wage below the minimum of the work location's region on the employee's last day in the run, read from the
+    /// statutory table the company names (<c>hrm.pay.minimum_wage_*</c>). G8 and G9 are a warning or a blocking flag as each setting says; off or unset checks nothing.
+    /// </summary>
+    private async Task LimitFlagsAsync(PayRun run, List<PayRunEmployee> rows, Dictionary<Guid, List<string>> flags, Dictionary<Guid, DateOnly> lastDay, Dictionary<Guid, PaySnapshot> decoded, CancellationToken ct)
+    {
+        var withResult = rows.Where(r => r.Status is "calculated" or "held" && r.SnapshotHash.Length > 0).ToList();
+        if (withResult.Count == 0)
+        {
+            return;
+        }
+
+        // Review S1.54b finding 9: the calculated rows' snapshots were decoded once already; only held rows are decoded here.
+        var snapshots = withResult.ToDictionary(r => r.EmploymentId, r => decoded.TryGetValue(r.EmploymentId, out var s) ? s : PaySnapshotCodec.Read(PaySnapshotCodec.Unpack(r.Snapshot)));
+        foreach (var (id, snapshot) in snapshots)
+        {
+            if (snapshot.Inputs.Where(i => i.Name == PayInputNames.UnpaidAbsentDays && i.Value is not null).Sum(i => i.Value!.Value) > 0m)
+            {
+                flags[id].Add(PayFlags.AbsentDeduction);
+            }
+        }
+
+        // Review S1.54b finding 3 (ruling: the recommendation recorded in CR-126 S1.54b detail h): the deduction limit and the minimum wage check a regular run only, as the
+        // recovery cap applies to regular runs; a final settlement recovers what the leaver owes and an off-cycle or correction run pays part of a month.
+        if (!PayLimitRules.AppliesTo(run.Kind))
+        {
+            return;
+        }
+
+        var deductionCheck = await TextSettingAsync(HrmSettingKeys.HrmPayMaxDeductionCheck, run.CompanyId, ct).ConfigureAwait(false);
+        var wageCheck = await TextSettingAsync(HrmSettingKeys.HrmPayMinimumWageCheck, run.CompanyId, ct).ConfigureAwait(false);
+        var deductionOn = deductionCheck is PayLimitRules.Warn or PayLimitRules.Block;
+        var wageOn = wageCheck is PayLimitRules.Warn or PayLimitRules.Block;
+        if (!deductionOn && !wageOn)
+        {
+            return;
+        }
+
+        var ids = snapshots.Keys.ToList();
+        var lineRows = await (from l in db.Set<PayResultLine>().AsNoTracking()
+                              join r in db.Set<PayResult>().AsNoTracking() on l.ResultId equals r.Id
+                              join c in db.Set<PayComponent>().AsNoTracking() on l.ComponentId equals c.Id
+                              where r.PayRunId == run.Id && ids.Contains(r.EmploymentId)
+                              select new { r.EmploymentId, l.ComponentId, c.Code, c.Kind, l.Amount, l.PeriodStart }).ToListAsync(ct).ConfigureAwait(false);
+        var paidDays = await db.Set<PayResult>().AsNoTracking().Where(r => r.PayRunId == run.Id && ids.Contains(r.EmploymentId))
+            .ToDictionaryAsync(r => r.EmploymentId, r => r.PaidDays, ct).ConfigureAwait(false);
+        Dictionary<Guid, List<LimitLine>> linesOf = [];
+        foreach (var group in lineRows.GroupBy(l => l.EmploymentId))
+        {
+            var snapshot = snapshots[group.Key];
+            var versions = snapshot.Components.ToDictionary(c => c.ComponentId, c => c.Versions.LastOrDefault(v => v.ValidFrom <= snapshot.Run.PeriodEnd)?.Flags ?? new Dictionary<string, bool>());
+            linesOf[group.Key] = [.. group.Select(l => new LimitLine(l.Code, l.Kind, l.Amount, l.PeriodStart is not null, versions.GetValueOrDefault(l.ComponentId) ?? new Dictionary<string, bool>()))];
+        }
+
+        if (deductionOn)
+        {
+            var percent = await DecimalSettingAsync(HrmSettingKeys.HrmPayMaxDeductionPercent, run.CompanyId, ct).ConfigureAwait(false);
+            var higherPercent = await DecimalSettingAsync(HrmSettingKeys.HrmPayMaxDeductionHigherPercent, run.CompanyId, ct).ConfigureAwait(false);
+            var higher = await ListSettingAsync(HrmSettingKeys.HrmPayMaxDeductionHigherComponents, run.CompanyId, ct).ConfigureAwait(false);
+            var excluded = await ListSettingAsync(HrmSettingKeys.HrmPayMaxDeductionExcludedComponents, run.CompanyId, ct).ConfigureAwait(false);
+            foreach (var (id, lines) in linesOf.Where(x => !snapshots[x.Key].InputsOnly))
+            {
+                if (PayLimitRules.DeductionLimit(lines, excluded, higher, percent, higherPercent) is { Above: true })
+                {
+                    flags[id].Add(deductionCheck == PayLimitRules.Block ? PayFlags.DeductionAboveLimitBlocking : PayFlags.DeductionAboveLimit);
+                }
+            }
+        }
+
+        if (wageOn)
+        {
+            var tableCode = await TextSettingAsync(HrmSettingKeys.HrmPayMinimumWageTable, run.CompanyId, ct).ConfigureAwait(false);
+            var componentFlag = await TextSettingAsync(HrmSettingKeys.HrmPayMinimumWageComponentFlag, run.CompanyId, ct).ConfigureAwait(false);
+            var proration = await TextSettingAsync(HrmSettingKeys.HrmPayMinimumWageProration, run.CompanyId, ct).ConfigureAwait(false) ?? PayLimitRules.ProrationPaidDays;
+            var full = snapshots.Where(x => !x.Value.InputsOnly).ToList();
+            var locationOf = full.ToDictionary(x => x.Key, x => x.Value.Assignments
+                .Where(a => a.ValidFrom <= lastDay[x.Key] && (a.ValidTo is null || a.ValidTo > lastDay[x.Key])).OrderByDescending(a => a.ValidFrom).Select(a => a.LocationId).FirstOrDefault());
+            var regions = await org.RegionsAsync([.. locationOf.Values.Where(l => l is not null).Select(l => l!.Value).Distinct()], ct).ConfigureAwait(false);
+            var tables = new Dictionary<DateOnly, FrozenStatutoryTable?>();
+            foreach (var (id, snapshot) in full)
+            {
+                var day = lastDay[id];
+                if (!tables.TryGetValue(day, out var table))
+                {
+                    table = string.IsNullOrWhiteSpace(tableCode) ? null : await StatutoryTableReader.InForceAsync(db, run.CompanyId, tableCode.Trim(), day, ct).ConfigureAwait(false);
+                    tables[day] = table;
+                }
+
+                var region = locationOf[id] is { } location && regions.TryGetValue(location, out var code) && !string.IsNullOrWhiteSpace(code) ? code : null;
+                var (minimum, _, problem) = table is null ? (null, string.Empty, "missing") : ContributionTables.At(table.Table, region, rate: false);
+                if (problem is not null || minimum is not { } monthly)
+                {
+                    flags[id].Add(PayFlags.MinimumWageUnknown);
+                    continue;
+                }
+
+                var periodDays = snapshot.Run.PeriodEnd.DayNumber - snapshot.Run.PeriodStart.DayNumber + 1;
+                if (PayLimitRules.MinimumWage(linesOf.GetValueOrDefault(id) ?? [], componentFlag, monthly, proration, paidDays.GetValueOrDefault(id), periodDays) is { Below: true })
+                {
+                    flags[id].Add(wageCheck == PayLimitRules.Block ? PayFlags.BelowMinimumWageBlocking : PayFlags.BelowMinimumWage);
+                }
+            }
+        }
     }
 
     // ================================================================== flags list and resolution (Build item 2)
@@ -396,7 +507,7 @@ internal sealed class PayRunStageService(
             ["runNo"] = run.RunNo,
             ["status"] = run.Status,
             ["counts"] = Counts(rows.Where(r => r.Status != "excluded").Select(r => r.ValidationFlags)),
-            ["blocking"] = rows.Count(r => r.Status != "excluded" && PayFlags.Open(r.ValidationFlags).Any(PayFlags.IsBlocking)),
+            ["blocking"] = rows.Count(r => r.Status != "excluded" && PayFlags.Open(r.ValidationFlags).Any(PayFlags.Stops)),
             ["excluded"] = rows.Count(r => r.Status == "excluded"),
             ["total"] = listed.Count,
             ["items"] = listed.Take(FlagsShown).Select(r => new Dictionary<string, object?>
@@ -407,7 +518,8 @@ internal sealed class PayRunStageService(
                 ["flags"] = PayFlags.Raised(r.ValidationFlags),
                 ["open"] = PayFlags.Open(r.ValidationFlags),
                 ["accepted"] = PayFlags.AcceptedOf(r.ValidationFlags),
-                ["blocking"] = PayFlags.Open(r.ValidationFlags).Any(PayFlags.IsBlocking),
+                ["approved"] = PayFlags.ApprovedOf(r.ValidationFlags),
+                ["blocking"] = PayFlags.Open(r.ValidationFlags).Any(PayFlags.Stops),
                 ["excludedAs"] = r.Status == "excluded" ? r.ValidationFlags.FirstOrDefault(f => f is PayFlags.Excluded or PayFlags.NotEligible) : null,
             }).ToList(),
         });
@@ -422,7 +534,9 @@ internal sealed class PayRunStageService(
             return PeopleResult.Fields(new Dictionary<string, string[]> { ["action"] = [action is null ? PersonService.Required : ActionUnknown] });
         }
 
-        var (probe, refusal) = await RunAsync(runId, action == PayFlagActions.Accept ? PayRunPermissions.FlagsAccept : PayRunPermissions.Run, cancellationToken).ConfigureAwait(false);
+        // S1.54b: an approval flag is approved with its own permission (the payroll officer's monthly approval of absent-day deductions), never with the override's.
+        var permission = action != PayFlagActions.Accept ? PayRunPermissions.Run : PayFlags.ApprovalPermission(request.Flag?.Trim() ?? string.Empty) ?? PayRunPermissions.FlagsAccept;
+        var (probe, refusal) = await RunAsync(runId, permission, cancellationToken).ConfigureAwait(false);
         if (refusal is not null)
         {
             return refusal;
@@ -621,14 +735,25 @@ internal sealed class PayRunStageService(
             return PeopleResult.Conflict(FlagNotRaised, new Dictionary<string, object?> { ["employmentId"] = notRaised.EmploymentId, ["flag"] = flag });
         }
 
+        // S1.54b: an approval is never given for one's own pay (FR-XM-32).
+        var approval = PayFlags.ApprovalPermission(flag);
+        if (approval is not null)
+        {
+            var ids = rows.Select(r => r.EmploymentId).ToList();
+            if (await db.Set<Employment>().AsNoTracking().Where(e => ids.Contains(e.Id) && e.UserRef == user).Select(e => (Guid?)e.Id).FirstOrDefaultAsync(ct).ConfigureAwait(false) is { } own)
+            {
+                return PeopleResult.Conflict(OwnPay, new Dictionary<string, object?> { ["employmentId"] = own, ["flag"] = flag });
+            }
+        }
+
         foreach (var row in rows)
         {
             row.ValidationFlags = [.. row.ValidationFlags, PayFlags.AcceptedPrefix + flag];
             EmploymentApplier.Bump(row, now, user);
-            await audit.RecordAsync("hrm.pay_run.flag_accepted", "hrm.pay_run_employee", row.Id, new
+            await audit.RecordAsync(approval is null ? "hrm.pay_run.flag_accepted" : "hrm.pay_run.flag_approved", "hrm.pay_run_employee", row.Id, new
             {
-                kind = "override",
-                permission = PayRunPermissions.FlagsAccept,
+                kind = approval is null ? "override" : "approval",
+                permission = approval ?? PayRunPermissions.FlagsAccept,
                 pay_run_id = run.Id,
                 run_no = run.RunNo,
                 employment_id = row.EmploymentId,
@@ -1143,6 +1268,12 @@ internal sealed class PayRunStageService(
     {
         var value = (await settings.GetAsync(key, new SettingContext(companyId, null), ct).ConfigureAwait(false)).Value;
         return value.ValueKind == JsonValueKind.Number && value.TryGetDecimal(out var d) && d > 0m ? d : 0m;
+    }
+
+    private async Task<string?> TextSettingAsync(string key, Guid companyId, CancellationToken ct)
+    {
+        var value = (await settings.GetAsync(key, new SettingContext(companyId, null), ct).ConfigureAwait(false)).Value;
+        return value.ValueKind == JsonValueKind.String && value.GetString() is { Length: > 0 } text ? text.Trim() : null;
     }
 
     private async Task<List<string>> ListSettingAsync(string key, Guid companyId, CancellationToken ct)

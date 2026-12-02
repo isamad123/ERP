@@ -101,6 +101,36 @@ public static class HrmSettingKeys
     /// <summary>The most, in percent of an employee's pay for a period, that loan installments may take; 0 means not set.</summary>
     public const string HrmLoanMaxRecoveryPercent = "hrm.loan.max_recovery_percent";
 
+    /// <summary>Whether validation checks an employee's deductions against the largest share of gross earnings below: off, a warning, or a blocking flag.</summary>
+    public const string HrmPayMaxDeductionCheck = "hrm.pay.max_deduction_check";
+
+    /// <summary>The most, in percent of an employee's gross earnings of the run, that their counted deductions may add up to; 0 means not set (no check).</summary>
+    public const string HrmPayMaxDeductionPercent = "hrm.pay.max_deduction_percent";
+
+    /// <summary>The larger share that applies instead when the employee's pay holds a line of one of the components listed below (for example a co-operative society); 0 means none.</summary>
+    public const string HrmPayMaxDeductionHigherPercent = "hrm.pay.max_deduction_higher_percent";
+
+    /// <summary>Codes of pay components; when the employee's pay holds a line of one of them, the higher share applies.</summary>
+    public const string HrmPayMaxDeductionHigherComponents = "hrm.pay.max_deduction_higher_components";
+
+    /// <summary>Codes of deduction components the limit does not count (for example income tax, if your adviser says so).</summary>
+    public const string HrmPayMaxDeductionExcludedComponents = "hrm.pay.max_deduction_excluded_components";
+
+    /// <summary>The most, in percent of the employee's gross earnings of a regular run, that loan installments may take; installments beyond it are carried forward to the next run; 0 means not set (every due installment is recovered).</summary>
+    public const string HrmLoanRecoveryCapPercent = "hrm.loan.recovery_cap_percent";
+
+    /// <summary>Whether validation compares each employee's wage with the minimum wage of their work location's region: off, a warning, or a blocking flag.</summary>
+    public const string HrmPayMinimumWageCheck = "hrm.pay.minimum_wage_check";
+
+    /// <summary>Code of the statutory table (kind ceiling or lookup) that holds the monthly minimum wage, one row per region code or one row for everyone.</summary>
+    public const string HrmPayMinimumWageTable = "hrm.pay.minimum_wage_table";
+
+    /// <summary>A component flag; only earning lines of components whose version carries it count as the wage; empty means every earning line.</summary>
+    public const string HrmPayMinimumWageComponentFlag = "hrm.pay.minimum_wage_component_flag";
+
+    /// <summary>Paid days: the monthly minimum is scaled by the employee's paid days over the period's calendar days; none: the full monthly minimum is compared.</summary>
+    public const string HrmPayMinimumWageProration = "hrm.pay.minimum_wage_proration";
+
     /// <summary>Allow this company to use biometric attendance devices; mapping a device user then needs the person's consent.</summary>
     public const string HrmAttBiometricEnabled = "hrm.att.biometric_enabled";
 

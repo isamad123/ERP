@@ -22,8 +22,14 @@ public sealed class PayRunStageUnitTests
     [Fact]
     public void FR_HRM_PAY_11_BR_10_negative_net_missing_bank_duplicate_and_incomplete_block_and_the_other_flags_are_warnings()
     {
-        Assert.Equal([PayFlags.NegativeNet, PayFlags.Incomplete, PayFlags.MissingBank, PayFlags.Duplicate], PayFlags.Blocking);
-        Assert.Equal([PayFlags.VarianceAboveThreshold, PayFlags.NoAttendance, PayFlags.MissingTaxId, PayFlags.MissingStatutoryId, PayFlags.ContributionComponentMissing, PayFlags.ContributionNotRegistered, PayFlags.RetroWaiting], PayFlags.Warnings); // S1.39b: retro_waiting
+        // S1.54b: the deduction limit and the minimum wage block when the company's setting says block.
+        Assert.Equal([PayFlags.NegativeNet, PayFlags.Incomplete, PayFlags.MissingBank, PayFlags.Duplicate, PayFlags.DeductionAboveLimitBlocking, PayFlags.BelowMinimumWageBlocking], PayFlags.Blocking);
+        Assert.Equal(
+            [PayFlags.VarianceAboveThreshold, PayFlags.NoAttendance, PayFlags.MissingTaxId, PayFlags.MissingStatutoryId, PayFlags.ContributionComponentMissing, PayFlags.ContributionNotRegistered, PayFlags.RetroWaiting,
+                PayFlags.DeductionAboveLimit, PayFlags.BelowMinimumWage, PayFlags.MinimumWageUnknown],
+            PayFlags.Warnings); // S1.39b: retro_waiting; S1.54b: the limits' warnings
+        Assert.Equal([PayFlags.AbsentDeduction], PayFlags.Approvals); // S1.54b G1
+        Assert.Empty(PayFlags.Approvals.Intersect(PayFlags.Blocking.Concat(PayFlags.Warnings)));
         Assert.Empty(PayFlags.Blocking.Intersect(PayFlags.Warnings));
         Assert.All(PayFlags.Blocking, f => Assert.True(PayFlags.IsBlocking(f)));
         Assert.All(PayFlags.Warnings, f => Assert.True(PayFlags.IsWarning(f) && !PayFlags.IsBlocking(f)));

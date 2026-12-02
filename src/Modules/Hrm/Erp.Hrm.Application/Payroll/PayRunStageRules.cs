@@ -7,6 +7,9 @@ namespace Erp.Hrm.Application.Payroll;
 /// A blocking flag stops validation until the data is fixed and the employee recalculated, or the employee is excluded (or held, S1.39); a warning never
 /// stops it and may be accepted with a reason (an override, <see cref="PayRunPermissions.FlagsAccept"/>), which is stored next to it as
 /// <c>accepted:&lt;flag&gt;</c>. <see cref="NotEligible"/> (S1.35b) and <see cref="Excluded"/> mark an excluded employee and are not validation flags.
+/// S1.54b (CR-126): an <b>approval</b> flag (<see cref="Approvals"/>: the month's deduction for unpaid absent days) stops validation like a blocking one until a person with
+/// its own permission approves it (stored like an acceptance, <c>accepted:absent_deduction</c>); a recalculation of the employee asks for it again. The deduction limit and
+/// the minimum-wage check raise a warning or, when the company's setting says so, a blocking flag of their own.
 /// </summary>
 public static class PayFlags
 {
@@ -28,6 +31,24 @@ public static class PayFlags
     public const string RetroWaiting = "retro_waiting";
     public const string Incomplete = "incomplete";
 
+    /// <summary>S1.54b G1: the employee's pay holds unpaid absent days; the payroll officer approves the deduction each month (never automatic).</summary>
+    public const string AbsentDeduction = "absent_deduction";
+
+    /// <summary>S1.54b G8: the employee's counted deductions are above the company's limit in percent of gross earnings (warning: setting <c>warn</c>).</summary>
+    public const string DeductionAboveLimit = "deduction_above_limit";
+
+    /// <summary>S1.54b G8: the same, when the company's setting says <c>block</c>.</summary>
+    public const string DeductionAboveLimitBlocking = "deduction_above_limit_blocking";
+
+    /// <summary>S1.54b G9: the employee's wage is below the minimum wage of their work location's region in the company's table (warning: setting <c>warn</c>).</summary>
+    public const string BelowMinimumWage = "below_minimum_wage";
+
+    /// <summary>S1.54b G9: the same, when the company's setting says <c>block</c>.</summary>
+    public const string BelowMinimumWageBlocking = "below_minimum_wage_blocking";
+
+    /// <summary>S1.54b G9: the check is on but the minimum of the employee's region cannot be read (no table in force, no row for the region, no work location).</summary>
+    public const string MinimumWageUnknown = "minimum_wage_unknown";
+
     /// <summary>An employee the run excluded because they left its eligibility after a calculation (S1.35b).</summary>
     public const string NotEligible = "not_eligible";
 
@@ -38,27 +59,46 @@ public static class PayFlags
     public const string AcceptedPrefix = "accepted:";
 
     /// <summary>Blocking flags, in display order: never accepted (BR-10 for a negative net).</summary>
-    public static IReadOnlyList<string> Blocking { get; } = [NegativeNet, Incomplete, MissingBank, Duplicate];
+    public static IReadOnlyList<string> Blocking { get; } = [NegativeNet, Incomplete, MissingBank, Duplicate, DeductionAboveLimitBlocking, BelowMinimumWageBlocking];
+
+    /// <summary>Approvals (S1.54b): they stop validation until approved by a person with the flag's own permission (<see cref="ApprovalPermission"/>).</summary>
+    public static IReadOnlyList<string> Approvals { get; } = [AbsentDeduction];
 
     /// <summary>Warnings, in display order: each may be accepted with a reason.</summary>
-    public static IReadOnlyList<string> Warnings { get; } = [VarianceAboveThreshold, NoAttendance, MissingTaxId, MissingStatutoryId, ContributionComponentMissing, ContributionNotRegistered, RetroWaiting];
+    public static IReadOnlyList<string> Warnings { get; } =
+        [VarianceAboveThreshold, NoAttendance, MissingTaxId, MissingStatutoryId, ContributionComponentMissing, ContributionNotRegistered, RetroWaiting, DeductionAboveLimit, BelowMinimumWage, MinimumWageUnknown];
 
-    /// <summary>Every validation flag, blocking first.</summary>
-    public static IReadOnlyList<string> All { get; } = [.. Blocking, .. Warnings];
+    /// <summary>Every validation flag, blocking first, then approvals, then warnings.</summary>
+    public static IReadOnlyList<string> All { get; } = [.. Blocking, .. Approvals, .. Warnings];
 
     public static bool IsBlocking(string flag) => Blocking.Contains(flag, StringComparer.Ordinal);
 
     public static bool IsWarning(string flag) => Warnings.Contains(flag, StringComparer.Ordinal);
 
+    public static bool IsApproval(string flag) => Approvals.Contains(flag, StringComparer.Ordinal);
+
+    /// <summary>Whether an open flag stops validation, the review and the lock: a blocking flag, or an approval not yet given (S1.54b).</summary>
+    public static bool Stops(string flag) => IsBlocking(flag) || IsApproval(flag);
+
+    /// <summary>The permission that approves an approval flag (S1.54b); null for any other flag (a warning is accepted with <see cref="PayRunPermissions.FlagsAccept"/>).</summary>
+    public static string? ApprovalPermission(string flag) => flag == AbsentDeduction ? PayRunPermissions.AbsentDeductionApprove : null;
+
     /// <summary>The validation flags an employee carries (accepted or not), in display order.</summary>
     public static IReadOnlyList<string> Raised(IEnumerable<string> stored) =>
         [.. All.Where(f => (stored ?? []).Contains(f, StringComparer.Ordinal))];
 
-    /// <summary>The flags not accepted: blocking ones always, warnings without their <c>accepted:</c> marker.</summary>
+    /// <summary>The flags not accepted: blocking ones always, warnings and approvals without their <c>accepted:</c> marker.</summary>
     public static IReadOnlyList<string> Open(IEnumerable<string> stored)
     {
         var list = (stored ?? []).ToList();
         return [.. Raised(list).Where(f => IsBlocking(f) || !list.Contains(AcceptedPrefix + f, StringComparer.Ordinal))];
+    }
+
+    /// <summary>The approvals given (S1.54b).</summary>
+    public static IReadOnlyList<string> ApprovedOf(IEnumerable<string> stored)
+    {
+        var list = (stored ?? []).ToList();
+        return [.. Approvals.Where(f => list.Contains(f, StringComparer.Ordinal) && list.Contains(AcceptedPrefix + f, StringComparer.Ordinal))];
     }
 
     /// <summary>The warnings accepted.</summary>
@@ -76,7 +116,7 @@ public static class PayFlags
     {
         var found = Raised(computed);
         var before = (stored ?? []).ToList();
-        var kept = found.Where(f => IsWarning(f) && before.Contains(AcceptedPrefix + f, StringComparer.Ordinal)).Select(f => AcceptedPrefix + f);
+        var kept = found.Where(f => (IsWarning(f) || IsApproval(f)) && before.Contains(AcceptedPrefix + f, StringComparer.Ordinal)).Select(f => AcceptedPrefix + f);
         return [.. found, .. kept];
     }
 }
