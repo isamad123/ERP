@@ -515,6 +515,25 @@ settings:
     name: {en: "Minimum respondents for anonymous results", ur: "گمنام نتائج کے لیے کم از کم جواب دہندگان"}
     description: {en: "How many peers (or 360 raters) must have answered before their combined results are shown; 0 means anonymous results are never shown", ur: "ساتھیوں (یا 360 درجہ بندی کرنے والوں) میں سے کتنے جواب دے چکے ہوں تو ان کے مشترکہ نتائج دکھائے جائیں؛ 0 کا مطلب گمنام نتائج کبھی نہیں دکھائے جاتے"}
     help: {en: "No number is filled in for you: until you set one, the answers of peers and 360 raters are not shown to anybody, not even as averages. When fewer people than this number have answered, neither their scores nor their comments are shown, and nothing says who answered. Peers and 360 raters are counted separately.", ur: "کوئی عدد خود سے نہیں بھرا جاتا: جب تک آپ مقرر نہ کریں، ساتھیوں اور 360 درجہ بندی کرنے والوں کے جوابات کسی کو نہیں دکھائے جاتے، اوسط کی صورت میں بھی نہیں۔ جب اس عدد سے کم لوگ جواب دیں تو ان کے اسکور اور تبصرے دونوں نہیں دکھائے جاتے اور کوئی یہ نہیں بتاتا کہ کس نے جواب دیا۔ ساتھی اور 360 درجہ بندی کرنے والے الگ گنے جاتے ہیں۔"}
+  # S1.50b (CR-105 S1.50b detail b; slice S1.50 Q5, FR-HRM-LND-04, LND-05): lead times of the training and certification reminders. Urdu texts to be reviewed by a native speaker (R-062).
+  - key: hrm.lnd.reminder_days
+    type: list
+    default: ["14", "7"]
+    validation: {max_items: 6}
+    layers: [tenant, company]
+    area: hr.learning
+    name: {en: "Required training reminders (days before due)", ur: "لازمی تربیت کی یاد دہانیاں (واجب الادا سے دن پہلے)"}
+    description: {en: "How many days before the due date of required training the employee and the line manager are reminded; they are also reminded on the day, and HR is told once when it is overdue", ur: "لازمی تربیت کی مقررہ تاریخ سے کتنے دن پہلے ملازم اور لائن مینیجر کو یاد دلایا جائے؛ اسی دن بھی یاد دلایا جاتا ہے اور تاخیر پر ایچ آر کو ایک بار بتایا جاتا ہے"}
+    help: {en: "For example 14 and 7. Each reminder goes once for a requirement.", ur: "مثلاً 14 اور 7۔ ہر یاد دہانی ہر ضرورت کے لیے ایک بار جاتی ہے۔"}
+  - key: hrm.lnd.certification_reminder_days
+    type: list
+    default: ["60", "30", "7"]
+    validation: {max_items: 6}
+    layers: [tenant, company]
+    area: hr.learning
+    name: {en: "Certification expiry reminders (days before expiry)", ur: "سند کی میعاد کی یاد دہانیاں (میعاد ختم ہونے سے دن پہلے)"}
+    description: {en: "How many days before a certification or licence expires the employee and the line manager are reminded; the largest number is also how soon a certification counts as expiring in the lists and reports", ur: "سند یا لائسنس کی میعاد ختم ہونے سے کتنے دن پہلے ملازم اور لائن مینیجر کو یاد دلایا جائے؛ سب سے بڑا عدد یہ بھی طے کرتا ہے کہ فہرستوں اور رپورٹوں میں سند کب جلد ختم ہونے والی شمار ہو"}
+    help: {en: "For example 60, 30 and 7. Each reminder goes once for a certification; a renewed one starts again.", ur: "مثلاً 60، 30 اور 7۔ ہر یاد دہانی ہر سند کے لیے ایک بار جاتی ہے؛ تجدید شدہ سند نئے سرے سے شروع ہوتی ہے۔"}
   # S1.24b (CR-080 detail; slice S1.24 Build item 6, Q8). Issued letters are e-mailed as a link to sign in and download, never as an attachment: the kernel e-mail channel
   # sends to the employee's sign-in address and has no attachments (R-128), so the ruling's attachment setting is not offered. Urdu texts to be reviewed by a native speaker (R-062).
   - key: hrm.letters.email_on_issue

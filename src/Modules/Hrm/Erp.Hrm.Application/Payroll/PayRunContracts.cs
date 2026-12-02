@@ -2,8 +2,12 @@ using Erp.Hrm.Application.People;
 
 namespace Erp.Hrm.Application.Payroll;
 
-/// <summary>Body of <c>POST /api/hrm/pay-runs</c>: the pay group and the period of a regular run.</summary>
-public sealed record PayRunCreateRequest(Guid? PayGroupId, Guid? PayPeriodId);
+/// <summary>
+/// Body of <c>POST /api/hrm/pay-runs</c>: the pay group and the period of a run. S1.39b (Build item 6): <paramref name="Kind"/> (default <c>regular</c>) may be an
+/// off-cycle kind (<c>correction</c>, <c>advance</c>, <c>final_settlement</c>; a <c>bonus</c> run is made by its released bonus batch) with its employees
+/// (<paramref name="EmploymentIds"/>, or the kind's rule when empty) and, for an advance run, the component that pays the advances.
+/// </summary>
+public sealed record PayRunCreateRequest(Guid? PayGroupId, Guid? PayPeriodId, string? Kind = null, IReadOnlyList<Guid>? EmploymentIds = null, Guid? AdvanceComponentId = null);
 
 /// <summary>
 /// Body of <c>POST /api/hrm/pay-runs/{id}/calculate</c>: whether the attendance lock may accept days not processed and open exceptions (FR-XM-26; the

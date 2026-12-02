@@ -36,6 +36,7 @@ public static class PayServices
         services.AddScoped<IPayReadinessCheck, StructuresAssignedCheck>();
         services.AddScoped<IPayReadinessCheck, Attendance.AttendanceLockedCheck>(); // S1.31 (FR-XM-26)
         services.AddScoped<IPayReadinessCheck, Stages.PayChecksConfiguredCheck>(); // S1.38a the payroll checks' settings (ruling Q2, R-243)
+        Compensation.CompensationServices.AddHrmCompensation(services); // S1.44a bands, increment cycles, benefits
         services.AddHrmLoans(); // S1.41 loan types, applications, recovery and reports
         services.AddHrmJournal(); // S1.45 journal export
         services.AddHrmPayments(); // S1.40a payment batches, bank files, status and failed payments
@@ -48,6 +49,17 @@ public static class PayServices
         services.AddScoped<Stages.PayRunFinalizeService>();
         services.AddScoped<IPayRunFinalizeService>(sp => sp.GetRequiredService<Stages.PayRunFinalizeService>());
         services.AddScoped<IHeldChangeHandler, Stages.PayRunReopenHandler>();
+
+        // S1.39b: holds and their release, reversal before payment, bonus batches, deferral or cancellation of an adjustment (each decided by a second person), off-cycle cancel.
+        services.AddScoped<ISalaryHoldService, OffCycle.SalaryHoldService>();
+        services.AddScoped<IResultReversalService, OffCycle.ResultReversalService>();
+        services.AddScoped<IBonusBatchService, OffCycle.BonusBatchService>();
+        services.AddScoped<IRetroAdjustmentService, Retro.RetroAdjustmentService>();
+        services.AddScoped<IOffCycleRunService, OffCycle.OffCycleRunService>();
+        services.AddScoped<IHeldChangeHandler, OffCycle.SalaryHoldReleaseHandler>();
+        services.AddScoped<IHeldChangeHandler, OffCycle.ResultReversalHandler>();
+        services.AddScoped<IHeldChangeHandler, OffCycle.BonusBatchHandler>();
+        services.AddScoped<IHeldChangeHandler, Retro.RetroAdjustmentChangeHandler>();
         Tax.TaxServices.AddHrmTaxApi(services); // S1.36b declarations, previous employers, preview, table versions
         return services;
     }

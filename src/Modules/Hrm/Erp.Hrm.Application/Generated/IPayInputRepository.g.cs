@@ -15,6 +15,7 @@ public sealed record PayInputFilter
     public global::System.Guid? ComponentId { get; init; }
     public global::System.Guid? ConsumedByRunId { get; init; }
     public global::System.Guid? ImportBatchId { get; init; }
+    public global::System.Guid? ForRunId { get; init; }
     public string? Status { get; init; }
     /// <summary>Sort key: sourceType; a leading minus sorts descending. Empty: by id (creation order).</summary>
     public string? Sort { get; init; }
@@ -60,6 +61,8 @@ public static class PayInputAccess
         new("source_id", "SourceId", null),
         new("consumed_by_run_id", "ConsumedByRunId", null),
         new("import_batch_id", "ImportBatchId", null),
+        new("batch_id", "BatchId", null),
+        new("for_run_id", "ForRunId", null),
         new("status", "Status", null),
         new("created_at", "CreatedAt", null),
         new("created_by", "CreatedBy", null),

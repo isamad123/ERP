@@ -152,7 +152,7 @@ internal sealed class TaxCalculator(HrmDbContext db, IPolicyResolver policies) :
     {
         ArgumentNullException.ThrowIfNull(context);
         var frozen = context.Frozen is { ValueKind: JsonValueKind.Object } element ? element.Deserialize<TaxFrozen>(PaySnapshotCodec.Options) : null;
-        var outcome = TaxCalculation.Calculate(frozen, context.Lines, context.PeriodStart);
+        var outcome = TaxCalculation.Calculate(frozen, context.Lines, context.PeriodStart, context.OffCycle);
         return new StatutoryOutcome(outcome.Amount, outcome.Problem, outcome.Steps, outcome.Facts, outcome.Refund);
     }
 
@@ -186,6 +186,7 @@ internal sealed class TaxCalculator(HrmDbContext db, IPolicyResolver policies) :
                           join c in db.Set<PayComponent>().AsNoTracking() on l.ComponentId equals c.Id
                           where ids.Contains(res.EmploymentId) && res.TaxYear == r.TaxYear && run.Id != r.PayRunId && run.Status != "cancelled"
                                 && (p.StartDate < r.PeriodStart || (p.Id == r.PayPeriodId && Final.Contains(run.Status)))
+                                && !db.Set<PayResultReversal>().Any(v => v.ResultId == res.Id) // S1.39b: a reversed result paid nothing (FR-XM-27; R-238)
                           select new { res.EmploymentId, ResultId = res.Id, res.PayPeriodId, p.StartDate, p.EndDate, l.ComponentId, c.Kind, l.Amount, l.PeriodStart, res.SeparateTaxedIncome, res.SeparateTax })
             .ToListAsync(ct).ConfigureAwait(false);
         if (rows.Count == 0)

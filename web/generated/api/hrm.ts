@@ -335,8 +335,8 @@ export interface BenefitClaim
     enrollmentId: string;
     claimDate: string;
     patientRelationId: string | null;
-    amountClaimed: number;
-    amountApproved: number | null;
+    amountClaimed?: number | string;
+    amountApproved?: number | string | null;
     fileIds: string[];
     status: 'submitted' | 'approved' | 'rejected' | 'paid';
     createdAt: string;
@@ -344,18 +344,6 @@ export interface BenefitClaim
     updatedAt: string;
     updatedBy: string;
     rowVersion: number;
-}
-
-export interface BenefitClaimWrite
-{
-    companyId: string;
-    enrollmentId: string;
-    claimDate: string;
-    patientRelationId?: string | null;
-    amountClaimed: number;
-    amountApproved?: number | null;
-    fileIds?: string[];
-    status: 'submitted' | 'approved' | 'rejected' | 'paid';
 }
 
 export interface BenefitClaimListQuery
@@ -372,8 +360,6 @@ export const benefitClaims =
 {
     list: (query: BenefitClaimListQuery = {}) => request<PagedResult<BenefitClaim>>('GET', '/api/hrm/benefit-claims', { query }),
     get: (id: string) => request<BenefitClaim>('GET', `/api/hrm/benefit-claims/${id}`),
-    create: (body: BenefitClaimWrite) => request<BenefitClaim>('POST', '/api/hrm/benefit-claims', { body }),
-    update: (id: string, body: BenefitClaimWrite & { rowVersion: number }) => request<BenefitClaim>('PUT', `/api/hrm/benefit-claims/${id}`, { body }),
 };
 
 /** hrm.benefit_enrollments: BenefitEnrollment. Field rules (S1.06) may leave a field out or mask it as text. */
@@ -385,8 +371,8 @@ export interface BenefitEnrollment
     employmentId: string;
     coverageLevel: string | null;
     coveredRelationIds: string[];
-    employeePremium: number | null;
-    employerPremium: number | null;
+    employeePremium?: number | string | null;
+    employerPremium?: number | string | null;
     policyNumber: string | null;
     validFrom: string;
     validTo: string | null;
@@ -395,20 +381,6 @@ export interface BenefitEnrollment
     updatedAt: string;
     updatedBy: string;
     rowVersion: number;
-}
-
-export interface BenefitEnrollmentWrite
-{
-    companyId: string;
-    planId: string;
-    employmentId: string;
-    coverageLevel?: string | null;
-    coveredRelationIds?: string[];
-    employeePremium?: number | null;
-    employerPremium?: number | null;
-    policyNumber?: string | null;
-    validFrom: string;
-    validTo?: string | null;
 }
 
 export interface BenefitEnrollmentListQuery
@@ -426,8 +398,6 @@ export const benefitEnrollments =
 {
     list: (query: BenefitEnrollmentListQuery = {}) => request<PagedResult<BenefitEnrollment>>('GET', '/api/hrm/benefit-enrollments', { query }),
     get: (id: string) => request<BenefitEnrollment>('GET', `/api/hrm/benefit-enrollments/${id}`),
-    create: (body: BenefitEnrollmentWrite) => request<BenefitEnrollment>('POST', '/api/hrm/benefit-enrollments', { body }),
-    update: (id: string, body: BenefitEnrollmentWrite & { rowVersion: number }) => request<BenefitEnrollment>('PUT', `/api/hrm/benefit-enrollments/${id}`, { body }),
 };
 
 /** hrm.benefit_plans: BenefitPlan. Field rules (S1.06) may leave a field out or mask it as text. */
@@ -455,21 +425,6 @@ export interface BenefitPlan
     rowVersion: number;
 }
 
-export interface BenefitPlanWrite
-{
-    companyId: string;
-    code: string;
-    nameI18n: Record<string, string>;
-    kind: 'medical' | 'life_insurance' | 'other_insurance' | 'other';
-    provider?: string | null;
-    eligibilityRule: unknown;
-    coverage: unknown;
-    employeePremiumComponentId?: string | null;
-    employerPremiumComponentId?: string | null;
-    currencyCode: string;
-    isActive?: boolean;
-}
-
 export interface BenefitPlanListQuery
 {
     after?: string;
@@ -487,9 +442,35 @@ export const benefitPlans =
 {
     list: (query: BenefitPlanListQuery = {}) => request<PagedResult<BenefitPlan>>('GET', '/api/hrm/benefit-plans', { query }),
     get: (id: string) => request<BenefitPlan>('GET', `/api/hrm/benefit-plans/${id}`),
-    create: (body: BenefitPlanWrite) => request<BenefitPlan>('POST', '/api/hrm/benefit-plans', { body }),
-    update: (id: string, body: BenefitPlanWrite & { rowVersion: number }) => request<BenefitPlan>('PUT', `/api/hrm/benefit-plans/${id}`, { body }),
-    remove: (id: string, rowVersion: number) => request<void>('DELETE', `/api/hrm/benefit-plans/${id}`, { query: { rowVersion } }),
+};
+
+/** hrm.certification_reminders: Expiry reminders already sent for a certification or licence. Field rules (S1.06) may leave a field out or mask it as text. */
+export interface CertificationReminder
+{
+    id: string;
+    companyId: string;
+    learningRecordId: string;
+    expiryDate: string;
+    stage: string;
+    sentOn: string;
+    createdAt: string;
+    createdBy: string;
+}
+
+export interface CertificationReminderListQuery
+{
+    after?: string;
+    limit?: number;
+    companyId?: string;
+    learningRecordId?: string;
+    /** stage; a leading minus sorts descending. */
+    sort?: 'stage' | '-stage';
+}
+
+export const certificationReminders =
+{
+    list: (query: CertificationReminderListQuery = {}) => request<PagedResult<CertificationReminder>>('GET', '/api/hrm/certification-reminders', { query }),
+    get: (id: string) => request<CertificationReminder>('GET', `/api/hrm/certification-reminders/${id}`),
 };
 
 /** hrm.change_requests: Employee self-service changes to their own data, approved before applying (EMP-08). Field rules (S1.06) may leave a field out or mask it as text. */
@@ -1763,11 +1744,15 @@ export interface IncrementCycle
     companyId: string;
     name: string;
     effectiveDate: string;
-    budgetAmount: number | null;
+    budgetAmount?: number | string | null;
     currencyCode: string;
     eligibilityRule: unknown;
     guidelines: unknown;
     reviewCycleId: string | null;
+    basisComponentId: string | null;
+    exceptionReason: string | null;
+    exceptionApprovedBy: string | null;
+    exceptionApprovedAt: string | null;
     status: 'draft' | 'open' | 'in_review' | 'approved' | 'applied' | 'closed';
     createdAt: string;
     createdBy: string;
@@ -1776,25 +1761,13 @@ export interface IncrementCycle
     rowVersion: number;
 }
 
-export interface IncrementCycleWrite
-{
-    companyId: string;
-    name: string;
-    effectiveDate: string;
-    budgetAmount?: number | null;
-    currencyCode: string;
-    eligibilityRule: unknown;
-    guidelines: unknown;
-    reviewCycleId?: string | null;
-    status: 'draft' | 'open' | 'in_review' | 'approved' | 'applied' | 'closed';
-}
-
 export interface IncrementCycleListQuery
 {
     after?: string;
     limit?: number;
     companyId?: string;
     reviewCycleId?: string;
+    basisComponentId?: string;
     status?: 'draft' | 'open' | 'in_review' | 'approved' | 'applied' | 'closed';
     search?: string;
 }
@@ -1803,8 +1776,6 @@ export const incrementCycles =
 {
     list: (query: IncrementCycleListQuery = {}) => request<PagedResult<IncrementCycle>>('GET', '/api/hrm/increment-cycles', { query }),
     get: (id: string) => request<IncrementCycle>('GET', `/api/hrm/increment-cycles/${id}`),
-    create: (body: IncrementCycleWrite) => request<IncrementCycle>('POST', '/api/hrm/increment-cycles', { body }),
-    update: (id: string, body: IncrementCycleWrite & { rowVersion: number }) => request<IncrementCycle>('PUT', `/api/hrm/increment-cycles/${id}`, { body }),
 };
 
 /** hrm.increment_proposals: IncrementProposal. Field rules (S1.06) may leave a field out or mask it as text. */
@@ -1816,34 +1787,23 @@ export interface IncrementProposal
     employmentId: string;
     currentAmount?: number | string;
     proposedAmount?: number | string;
-    proposedPercent: number | null;
+    proposedPercent?: number | string | null;
     promotionGradeId: string | null;
     rating: string | null;
-    compaRatio: number | null;
+    compaRatio?: number | string | null;
     recommendedBy: string | null;
     notes: string | null;
+    suggestedPercent?: number | string | null;
+    hrReviewedBy: string | null;
+    hrReviewedAt: string | null;
+    appliedAssignmentId: string | null;
+    appliedAt: string | null;
     status: 'proposed' | 'recommended' | 'hr_reviewed' | 'approved' | 'rejected' | 'applied';
     createdAt: string;
     createdBy: string;
     updatedAt: string;
     updatedBy: string;
     rowVersion: number;
-}
-
-export interface IncrementProposalWrite
-{
-    companyId: string;
-    cycleId: string;
-    employmentId: string;
-    currentAmount: number;
-    proposedAmount: number;
-    proposedPercent?: number | null;
-    promotionGradeId?: string | null;
-    rating?: string | null;
-    compaRatio?: number | null;
-    recommendedBy?: string | null;
-    notes?: string | null;
-    status: 'proposed' | 'recommended' | 'hr_reviewed' | 'approved' | 'rejected' | 'applied';
 }
 
 export interface IncrementProposalListQuery
@@ -1854,6 +1814,7 @@ export interface IncrementProposalListQuery
     cycleId?: string;
     employmentId?: string;
     promotionGradeId?: string;
+    appliedAssignmentId?: string;
     status?: 'proposed' | 'recommended' | 'hr_reviewed' | 'approved' | 'rejected' | 'applied';
 }
 
@@ -1861,8 +1822,6 @@ export const incrementProposals =
 {
     list: (query: IncrementProposalListQuery = {}) => request<PagedResult<IncrementProposal>>('GET', '/api/hrm/increment-proposals', { query }),
     get: (id: string) => request<IncrementProposal>('GET', `/api/hrm/increment-proposals/${id}`),
-    create: (body: IncrementProposalWrite) => request<IncrementProposal>('POST', '/api/hrm/increment-proposals', { body }),
-    update: (id: string, body: IncrementProposalWrite & { rowVersion: number }) => request<IncrementProposal>('PUT', `/api/hrm/increment-proposals/${id}`, { body }),
 };
 
 /** hrm.learning_records: Completed learning per employee, including external training and certificates. Field rules (S1.06) may leave a field out or mask it as text. */
@@ -2333,22 +2292,13 @@ export interface MandatoryTrainingRule
     appliesRule: unknown;
     dueWithinDays: number;
     recurrenceMonths: number | null;
+    startsOn: string | null;
     status: 'active' | 'inactive';
     createdAt: string;
     createdBy: string;
     updatedAt: string;
     updatedBy: string;
     rowVersion: number;
-}
-
-export interface MandatoryTrainingRuleWrite
-{
-    companyId: string;
-    courseId: string;
-    appliesRule: unknown;
-    dueWithinDays: number;
-    recurrenceMonths?: number | null;
-    status: 'active' | 'inactive';
 }
 
 export interface MandatoryTrainingRuleListQuery
@@ -2364,8 +2314,6 @@ export const mandatoryTrainingRules =
 {
     list: (query: MandatoryTrainingRuleListQuery = {}) => request<PagedResult<MandatoryTrainingRule>>('GET', '/api/hrm/mandatory-training-rules', { query }),
     get: (id: string) => request<MandatoryTrainingRule>('GET', `/api/hrm/mandatory-training-rules/${id}`),
-    create: (body: MandatoryTrainingRuleWrite) => request<MandatoryTrainingRule>('POST', '/api/hrm/mandatory-training-rules', { body }),
-    update: (id: string, body: MandatoryTrainingRuleWrite & { rowVersion: number }) => request<MandatoryTrainingRule>('PUT', `/api/hrm/mandatory-training-rules/${id}`, { body }),
 };
 
 /** hrm.nominations: Nominees per scheme (provident fund, gratuity, insurance plan). Field rules (S1.06) may leave a field out or mask it as text. */
@@ -2719,6 +2667,8 @@ export interface PayInput
     sourceId: string | null;
     consumedByRunId: string | null;
     importBatchId: string | null;
+    batchId: string | null;
+    forRunId: string | null;
     status: 'pending' | 'consumed' | 'cancelled';
     createdAt: string;
     createdBy: string;
@@ -2737,6 +2687,7 @@ export interface PayInputListQuery
     componentId?: string;
     consumedByRunId?: string;
     importBatchId?: string;
+    forRunId?: string;
     status?: 'pending' | 'consumed' | 'cancelled';
     /** sourceType; a leading minus sorts descending. */
     sort?: 'sourceType' | '-sourceType';
@@ -3928,18 +3879,6 @@ export interface SalaryBand
     rowVersion: number;
 }
 
-export interface SalaryBandWrite
-{
-    companyId: string;
-    gradeId: string;
-    currencyCode: string;
-    minimum: number;
-    midpoint: number;
-    maximum: number;
-    validFrom: string;
-    validTo?: string | null;
-}
-
 export interface SalaryBandListQuery
 {
     after?: string;
@@ -3954,8 +3893,6 @@ export const salaryBands =
 {
     list: (query: SalaryBandListQuery = {}) => request<PagedResult<SalaryBand>>('GET', '/api/hrm/salary-bands', { query }),
     get: (id: string) => request<SalaryBand>('GET', `/api/hrm/salary-bands/${id}`),
-    create: (body: SalaryBandWrite) => request<SalaryBand>('POST', '/api/hrm/salary-bands', { body }),
-    update: (id: string, body: SalaryBandWrite & { rowVersion: number }) => request<SalaryBand>('PUT', `/api/hrm/salary-bands/${id}`, { body }),
 };
 
 /** hrm.salary_holds: SalaryHold. Field rules (S1.06) may leave a field out or mask it as text. */
@@ -4542,22 +4479,18 @@ export interface TrainingRequirement
     employmentId: string;
     dueDate: string;
     learningRecordId: string | null;
+    anchorDate: string | null;
+    completedOn: string | null;
+    waivedReason: string | null;
+    waivedBy: string | null;
+    reminderStage: string | null;
+    remindedOn: string | null;
     status: 'due' | 'overdue' | 'completed' | 'waived';
     createdAt: string;
     createdBy: string;
     updatedAt: string;
     updatedBy: string;
     rowVersion: number;
-}
-
-export interface TrainingRequirementWrite
-{
-    companyId: string;
-    ruleId: string;
-    employmentId: string;
-    dueDate: string;
-    learningRecordId?: string | null;
-    status: 'due' | 'overdue' | 'completed' | 'waived';
 }
 
 export interface TrainingRequirementListQuery
@@ -4577,8 +4510,6 @@ export const trainingRequirements =
 {
     list: (query: TrainingRequirementListQuery = {}) => request<PagedResult<TrainingRequirement>>('GET', '/api/hrm/training-requirements', { query }),
     get: (id: string) => request<TrainingRequirement>('GET', `/api/hrm/training-requirements/${id}`),
-    create: (body: TrainingRequirementWrite) => request<TrainingRequirement>('POST', '/api/hrm/training-requirements', { body }),
-    update: (id: string, body: TrainingRequirementWrite & { rowVersion: number }) => request<TrainingRequirement>('PUT', `/api/hrm/training-requirements/${id}`, { body }),
 };
 
 /** hrm.unmapped_punches: Device punches whose user number maps to no employment yet, kept until mapped or discarded (ATT-03). Field rules (S1.06) may leave a field out or mask it as text. */

@@ -55,9 +55,21 @@ internal sealed class PayRunFinalizeService(
 
     /// <summary>S1.39a: a retroactive adjustment the results used was applied by another run or cancelled since the calculation; the run is calculated again.</summary>
     public const string RetroChanged = "errors.hrm.pay.run.retro_changed";
+
+    /// <summary>S1.39b: an advance the run's results pay was paid out or cancelled since the calculation; the run is calculated again to leave it out.</summary>
+    public const string AdvanceChanged = "errors.hrm.pay.run.advance_changed";
+
+    /// <summary>S1.39b (FR-XM-27): the period has a reversed result that no correction run has paid again yet; it closes once the correction run is closed.</summary>
+    public const string ReversalUncorrected = "errors.hrm.pay.run.reversal_uncorrected";
     public const string NotReopenable = "errors.hrm.pay.run.not_reopenable";
     public const string ReopenAfterPayment = "errors.hrm.pay.run.reopen_after_payment";
     public const string ReopenLoansRecovered = "errors.hrm.pay.run.reopen_loans_recovered";
+
+    /// <summary>S1.39b (review finding 4): an advance run whose lock paid advances out is final: the payout never changes, so a correction is an adjustment or a correction run.</summary>
+    public const string ReopenAdvancesPaid = "errors.hrm.pay.run.reopen_advances_paid";
+
+    /// <summary>S1.39b (review finding 9, FR-XM-27): a run with a reversed result is final; the reversal's correction run pays the period again.</summary>
+    public const string ReopenReversed = "errors.hrm.pay.run.reopen_reversed";
     public const string ReopenWaiting = "errors.hrm.pay.run.reopen_waiting";
     public const string ReasonLong = "errors.hrm.pay.run.reason_long";
     public const string NotClosable = "errors.hrm.pay.run.not_closable";
@@ -102,7 +114,8 @@ internal sealed class PayRunFinalizeService(
         // appeared since validation (review S1.38a finding 4: an account ended, a payment by another run, a negative net; BR-10).
         var approved = PayRunStageService.LastEntry(run.StageLog, "approved")?["resultsFingerprint"]?.GetValue<string>();
         var fingerprint = await PayRunStageService.FingerprintAsync(db, run.Id, cancellationToken).ConfigureAwait(false);
-        var rows = await db.Set<PayRunEmployee>().Where(e => e.PayRunId == runId && e.Status != "excluded" && e.Status != "held").ToListAsync(cancellationToken).ConfigureAwait(false);
+        // Review S1.39b finding 7: a held employee is validated with the run (the result is paid unchanged after the release), so a blocking flag of theirs blocks it too.
+        var rows = await db.Set<PayRunEmployee>().Where(e => e.PayRunId == runId && e.Status != "excluded").ToListAsync(cancellationToken).ConfigureAwait(false);
         var computed = await stages.FlagsOfAsync(run, rows, cancellationToken).ConfigureAwait(false);
         var blocked = new List<(PayRunEmployee Row, string[] Merged)>();
         foreach (var row in rows)
@@ -116,19 +129,26 @@ internal sealed class PayRunFinalizeService(
 
         // A one-time input (a bonus, an expense claim paid through payroll) that reached the period after the calculation is not in the results; once the run is
         // locked no run could pay it (review S1.38b finding 1), so the run is calculated again to take it.
-        var pending = await db.Set<PayInput>().AsNoTracking()
-            .CountAsync(i => i.PayPeriodId == run.PayPeriodId && i.Status == "pending"
-                             && db.Set<PayRunEmployee>().Any(e => e.PayRunId == run.Id && e.EmploymentId == i.EmploymentId && e.Status != "excluded" && e.Status != "held"), cancellationToken)
-            .ConfigureAwait(false);
+        // S1.39b: an input reserved for another run is that run's; an off-cycle run waits only for its own (a bonus run never for the regular run's inputs). Every source counts,
+        // expense claims included (review S1.39b finding 1: a claim approved after the calculation must send the run back, never be stranded in a final period).
+        var periodInputs = db.Set<PayInput>().AsNoTracking().Where(i => i.PayPeriodId == run.PayPeriodId && i.Status == "pending"
+                             && db.Set<PayRunEmployee>().Any(e => e.PayRunId == run.Id && e.EmploymentId == i.EmploymentId && e.Status != "excluded" && e.Status != "held"));
+        var pending = await Engine.PayInputRowsProvider.Takeable(periodInputs, run.Id, PayRunKinds.PaysPeriod(run.Kind)).CountAsync(cancellationToken).ConfigureAwait(false);
+        // S1.39b: an advance this run pays must still be approved and unpaid (another run or a payout by hand took it): the run is calculated again to leave it out.
+        var advanceChanged = run.Kind == PayRunKinds.Advance ? await OffCycle.AdvanceInputProvider.ChangedAsync(db, run.Id, cancellationToken).ConfigureAwait(false) : 0;
         // S1.39a: the retroactive adjustments the results used must all still be pending (taken for update): one applied by another run since, or cancelled, would be
         // paid twice or paid while withdrawn (FR-HRM-PAY-16), so the run is calculated again to leave it out.
         var retroUsed = await Retro.RetroLocking.UsedAsync(db, run.Id, cancellationToken).ConfigureAwait(false);
         var retroChanged = await Retro.RetroLocking.ChangedAsync(db, retroUsed, cancellationToken).ConfigureAwait(false);
-        if (approved is null || approved != fingerprint || pending > 0 || retroChanged > 0 || blocked.Count > 0)
+        // S1.39b (review finding 5): an adjustment the results used but that was deferred from this run since its calculation is changed too: the lock never pays it.
+        var deferred = Retro.RetroInputProvider.Deferred(run.StageLog);
+        retroChanged += retroUsed.Count(deferred.Contains);
+        if (approved is null || approved != fingerprint || pending > 0 || retroChanged > 0 || advanceChanged > 0 || blocked.Count > 0)
         {
             // The run cannot be finalized as approved: it goes back to calculated with the new flags and its approval let go, so it is fixed (or recalculated),
             // validated and approved again (nothing is approved by itself, FR-XM-32). The refusal is recorded in the stage log.
-            var cause = approved is null || approved != fingerprint ? ChangedSinceApproval : pending > 0 ? InputsSinceCalculation : retroChanged > 0 ? RetroChanged : BlockingAtLock;
+            var cause = approved is null || approved != fingerprint ? ChangedSinceApproval : pending > 0 ? InputsSinceCalculation : retroChanged > 0 ? RetroChanged
+                : advanceChanged > 0 ? AdvanceChanged : BlockingAtLock;
             foreach (var (row, merged) in blocked)
             {
                 row.ValidationFlags = merged;
@@ -177,13 +197,20 @@ internal sealed class PayRunFinalizeService(
         await Retro.RetroLocking.ApplyAsync(db, run.Id, retroUsed, now, user, cancellationToken).ConfigureAwait(false);
 
         // Review S1.39a findings 1 and 2: the period is worked out again for employees whose facts changed after the snapshot or whose period already carries
-        // adjustments, so a cause that came while the run was open is never lost and a difference the run now pays itself is taken back.
-        await Retro.RetroLocking.TrueUpAtLockAsync(db, run, [.. calculators.OrderBy(c => c.Code, StringComparer.Ordinal)], now, user, cancellationToken).ConfigureAwait(false);
+        // adjustments, so a cause that came while the run was open is never lost and a difference the run now pays itself is taken back. Only a regular run pays the
+        // period that the adjustments compare with (S1.39b).
+        if (run.Kind == PayRunKinds.Regular)
+        {
+            await Retro.RetroLocking.TrueUpAtLockAsync(db, run, [.. calculators.OrderBy(c => c.Code, StringComparer.Ordinal)], now, user, cancellationToken).ConfigureAwait(false);
+        }
 
         // S1.41: the loan ledger gets the recoveries of the installments the run took, in this transaction (they never change afterwards).
         var posted = await loans.PostRunAsync(run.Id, cancellationToken).ConfigureAwait(false);
         var totals = await FinalizedTotalsAsync(run, cancellationToken).ConfigureAwait(false);
         var period = await db.Set<PayPeriod>().AsNoTracking().FirstAsync(p => p.Id == run.PayPeriodId, cancellationToken).ConfigureAwait(false);
+
+        // S1.39b: the advances an advance run paid are paid out (S1.41's disbursement), dated by the period's payment date, in this transaction.
+        var advances = run.Kind == PayRunKinds.Advance ? await OffCycle.AdvanceInputProvider.PayOutAsync(db, run, period.PaymentDate, now, user, cancellationToken).ConfigureAwait(false) : 0;
         var extra = new Dictionary<string, object?>(totals)
         {
             ["kind"] = run.Kind,
@@ -193,6 +220,7 @@ internal sealed class PayRunFinalizeService(
             ["payment_date"] = Iso(period.PaymentDate),
             ["locked_by"] = user,
             ["loans"] = new Dictionary<string, object?> { ["recovered"] = posted.Recovered, ["skipped"] = posted.Skipped, ["settled"] = posted.Settled },
+            ["advances_paid_out"] = advances,
         };
         await PayRunStageService.PublishAsync(db, run, PayRunEvents.Finalized, now, user, extra, cancellationToken).ConfigureAwait(false);
         await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
@@ -212,16 +240,19 @@ internal sealed class PayRunFinalizeService(
     /// The totals of the finalized event (FR-HRM-PAY-30): the run's totals, each component's total and each component's total by department, cost centre and project
     /// of the lines' cost allocation. The database sums the lines by component and allocation; the split by shares is <see cref="PayAllocationRules"/>.
     /// </summary>
-    private async Task<Dictionary<string, object?>> FinalizedTotalsAsync(PayRun run, CancellationToken ct)
+    private Task<Dictionary<string, object?>> FinalizedTotalsAsync(PayRun run, CancellationToken ct) => TotalsOfAsync(db, run, null, ct);
+
+    /// <summary>The totals of a run's results, or of one result (S1.39b: the reversal of one result before payment books the same figures back, FR-XM-27).</summary>
+    internal static async Task<Dictionary<string, object?>> TotalsOfAsync(HrmDbContext db, PayRun run, Guid? resultId, CancellationToken ct)
     {
         var sums = await db.Database.SqlQuery<AllocatedSumRow>($"""
             select l.component_id as "ComponentId", l.cost_allocation::text as "Allocation", sum(l.amount) as "Amount"
             from hrm.pay_result_lines l
             join hrm.pay_results r on r.company_id = l.company_id and r.id = l.result_id
-            where r.company_id = {run.CompanyId} and r.pay_run_id = {run.Id}
+            where r.company_id = {run.CompanyId} and r.pay_run_id = {run.Id} and ({resultId}::uuid is null or r.id = {resultId})
             group by l.component_id, l.cost_allocation::text
             """).ToListAsync(ct).ConfigureAwait(false);
-        var results = await db.Set<PayResult>().AsNoTracking().Where(r => r.PayRunId == run.Id).GroupBy(_ => 1)
+        var results = await db.Set<PayResult>().AsNoTracking().Where(r => r.PayRunId == run.Id && (resultId == null || r.Id == resultId)).GroupBy(_ => 1)
             .Select(g => new { Gross = g.Sum(r => r.Gross), Deductions = g.Sum(r => r.Deductions), Net = g.Sum(r => r.Net), Employer = g.Sum(r => r.EmployerCost), Count = g.Count() })
             .FirstOrDefaultAsync(ct).ConfigureAwait(false);
         var componentIds = sums.Select(s => s.ComponentId).Distinct().ToList();
@@ -339,7 +370,23 @@ internal sealed class PayRunFinalizeService(
                                join i in db.Set<LoanInstallment>().AsNoTracking() on new { l.CompanyId, Line = (Guid?)l.Id } equals new { i.CompanyId, Line = i.PayResultLineId }
                                where x.CompanyId == run.CompanyId && x.PayRunId == run.Id && i.Status == "deducted"
                                select i.Id).CountAsync(ct).ConfigureAwait(false);
-        return recovered > 0 ? PeopleResult.Conflict(ReopenLoansRecovered, new Dictionary<string, object?> { ["installments"] = recovered }) : null;
+        if (recovered > 0)
+        {
+            return PeopleResult.Conflict(ReopenLoansRecovered, new Dictionary<string, object?> { ["installments"] = recovered });
+        }
+
+        // S1.39b (review finding 4): the lock of an advance run paid its advances out (S1.41's ledger, never changed), so the run is never calculated again.
+        if (run.Kind == PayRunKinds.Advance && (await OffCycle.AdvanceInputProvider.PaidByAsync(db, run.Id, ct).ConfigureAwait(false)).Count is > 0 and var paidOut)
+        {
+            return PeopleResult.Conflict(ReopenAdvancesPaid, new Dictionary<string, object?> { ["advances"] = paidOut });
+        }
+
+        // S1.39b (review finding 9): a reversed result keeps its reversal; recalculating the run would book new figures over the reversal's negated ones.
+        var reversed = await (from v in db.Set<PayResultReversal>().AsNoTracking()
+                              join x in db.Set<PayResult>().AsNoTracking() on v.ResultId equals x.Id
+                              where x.CompanyId == run.CompanyId && x.PayRunId == run.Id
+                              select v.Id).CountAsync(ct).ConfigureAwait(false);
+        return reversed > 0 ? PeopleResult.Conflict(ReopenReversed, new Dictionary<string, object?> { ["results"] = reversed }) : null;
     }
 
     // ================================================================== close (Build item 8)
@@ -366,6 +413,27 @@ internal sealed class PayRunFinalizeService(
             });
         }
 
+        // S1.39b: an off-cycle run closes by itself (nothing of its own left waiting); only the regular run closes the pay period.
+        if (run.Kind != PayRunKinds.Regular)
+        {
+            var own = await db.Set<PayInput>().AsNoTracking().CountAsync(i => i.ForRunId == run.Id && i.Status == "pending", cancellationToken).ConfigureAwait(false);
+            if (own > 0)
+            {
+                return PeopleResult.Conflict(PendingInputs, new Dictionary<string, object?> { ["pendingInputs"] = own });
+            }
+
+            run.Status = "closed";
+            run.StageLog = PayCalculator.Stage(run.StageLog, "closed", now, user, new Dictionary<string, object?> { ["journalRequired"] = journalRequired });
+            EmploymentApplier.Bump(run, now, user);
+            await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+            await PayRunStageService.MirrorAsync(db, run, now, user, cancellationToken).ConfigureAwait(false);
+            await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
+            return new PeopleResult(PeopleOutcome.Done, Body: new Dictionary<string, object?>
+            {
+                ["id"] = run.Id, ["status"] = run.Status, ["payPeriodId"] = run.PayPeriodId, ["periodStatus"] = null, ["openedPeriodId"] = null, ["rowVersion"] = run.RowVersion,
+            });
+        }
+
         // The regular run closes its pay period, which then takes nothing new (the database guard): every other run of the period must be finished first.
         var others = await db.Set<PayRun>().AsNoTracking()
             .Where(r => r.PayPeriodId == run.PayPeriodId && r.PayGroupId == run.PayGroupId && r.Id != run.Id && r.Status != "closed" && r.Status != "cancelled")
@@ -381,6 +449,17 @@ internal sealed class PayRunFinalizeService(
         if (waiting > 0)
         {
             return PeopleResult.Conflict(PendingInputs, new Dictionary<string, object?> { ["pendingInputs"] = waiting });
+        }
+
+        // S1.39b (FR-XM-27): a reversed result of the period must be paid again by a correction run first (a closed period takes no new run).
+        var uncorrected = await (from v in db.Set<PayResultReversal>().AsNoTracking()
+                                 join x in db.Set<PayResult>().AsNoTracking() on v.ResultId equals x.Id
+                                 where x.PayPeriodId == run.PayPeriodId
+                                       && !db.Set<PayResult>().Any(c => c.CorrectsResultId == x.Id && db.Set<PayRun>().Any(cr => cr.Id == c.PayRunId && cr.Status == "closed"))
+                                 select v.Id).CountAsync(cancellationToken).ConfigureAwait(false);
+        if (uncorrected > 0)
+        {
+            return PeopleResult.Conflict(ReversalUncorrected, new Dictionary<string, object?> { ["reversals"] = uncorrected });
         }
 
         run.Status = "closed";
@@ -428,7 +507,7 @@ internal sealed class PayRunFinalizeService(
         return value.ValueKind != JsonValueKind.False; // on unless the company switched it off
     }
 
-    /// <summary>The run (permission, then the caller's data scope; regular runs only until S1.39); a refusal otherwise.</summary>
+    /// <summary>The run (permission, then the caller's data scope); a refusal otherwise.</summary>
     private async Task<(PayRun? Run, PeopleResult? Refusal)> RunAsync(Guid runId, string permission, CancellationToken ct)
     {
         if (!await permissions.HasPermissionAsync(permission, ct).ConfigureAwait(false))
@@ -442,7 +521,7 @@ internal sealed class PayRunFinalizeService(
             return (null, PeopleResult.NotFound);
         }
 
-        return run.Kind != "regular" ? (null, PeopleResult.Conflict(PayRunStageService.NotResolvable, new Dictionary<string, object?> { ["kind"] = run.Kind })) : (run, null);
+        return (run, null); // S1.39b: every kind of run is locked, reopened and closed the same way (FR-HRM-PAY-15)
     }
 
     /// <summary>The run row held for this transaction.</summary>

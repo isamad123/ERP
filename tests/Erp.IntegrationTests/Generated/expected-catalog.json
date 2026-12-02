@@ -11585,6 +11585,145 @@
     {
       "database": "tenant",
       "schema": "hrm",
+      "name": "certification_reminders",
+      "module": "hrm",
+      "traits": [
+        "app",
+        "co"
+      ],
+      "requirements": [
+        "LND-05"
+      ],
+      "partition_column": null,
+      "primary_key": [
+        "id"
+      ],
+      "columns": [
+        {
+          "name": "id",
+          "kind": "Uuid",
+          "type": "uuid",
+          "not_null": true,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "company_id",
+          "kind": "Uuid",
+          "type": "uuid",
+          "not_null": true,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "learning_record_id",
+          "kind": "Uuid",
+          "type": "uuid",
+          "not_null": true,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "expiry_date",
+          "kind": "Date",
+          "type": "date",
+          "not_null": true,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "stage",
+          "kind": "Text",
+          "type": "text",
+          "not_null": true,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "sent_on",
+          "kind": "Date",
+          "type": "date",
+          "not_null": true,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "created_at",
+          "kind": "Timestamp",
+          "type": "timestamp with time zone",
+          "not_null": true,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "created_by",
+          "kind": "Uuid",
+          "type": "uuid",
+          "not_null": true,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        }
+      ],
+      "uniques": [
+        "uq_certification_reminders_learning_record_id_stage"
+      ],
+      "checks": [],
+      "exclusions": [],
+      "foreign_keys": [
+        {
+          "name": "fk_certification_reminders_company_id",
+          "columns": [
+            "company_id"
+          ],
+          "target": "org.companies",
+          "target_columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "fk_certification_reminders_learning_record_id",
+          "columns": [
+            "company_id",
+            "learning_record_id"
+          ],
+          "target": "hrm.learning_records",
+          "target_columns": [
+            "company_id",
+            "id"
+          ]
+        }
+      ],
+      "indexes": [
+        "ix_certification_reminders_company_id",
+        "ix_certification_reminders_company_id_learning_record_id"
+      ],
+      "triggers": [
+        "tg_certification_reminders_append_only",
+        "tg_certification_reminders_no_truncate"
+      ],
+      "append_only_updatable": [],
+      "has_api": true,
+      "full_name": "hrm.certification_reminders"
+    },
+    {
+      "database": "tenant",
+      "schema": "hrm",
       "name": "change_requests",
       "module": "hrm",
       "traits": [
@@ -20811,6 +20950,46 @@
           "generated": false,
           "sensitive": false,
           "enum_values": []
+        },
+        {
+          "name": "basis_component_id",
+          "kind": "Uuid",
+          "type": "uuid",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "exception_reason",
+          "kind": "Text",
+          "type": "text",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "exception_approved_by",
+          "kind": "Uuid",
+          "type": "uuid",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "exception_approved_at",
+          "kind": "Timestamp",
+          "type": "timestamp with time zone",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
         }
       ],
       "uniques": [
@@ -20842,10 +21021,23 @@
             "company_id",
             "id"
           ]
+        },
+        {
+          "name": "fk_increment_cycles_basis_component_id",
+          "columns": [
+            "company_id",
+            "basis_component_id"
+          ],
+          "target": "hrm.pay_components",
+          "target_columns": [
+            "company_id",
+            "id"
+          ]
         }
       ],
       "indexes": [
-        "ix_increment_cycles_company_id_review_cycle_id"
+        "ix_increment_cycles_company_id_review_cycle_id",
+        "ix_increment_cycles_company_id_basis_component_id"
       ],
       "triggers": [],
       "append_only_updatable": [],
@@ -21056,6 +21248,56 @@
           "generated": false,
           "sensitive": false,
           "enum_values": []
+        },
+        {
+          "name": "suggested_percent",
+          "kind": "Pct",
+          "type": "numeric(9,6)",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "hr_reviewed_by",
+          "kind": "Uuid",
+          "type": "uuid",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "hr_reviewed_at",
+          "kind": "Timestamp",
+          "type": "timestamp with time zone",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "applied_assignment_id",
+          "kind": "Uuid",
+          "type": "uuid",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "applied_at",
+          "kind": "Timestamp",
+          "type": "timestamp with time zone",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
         }
       ],
       "uniques": [
@@ -21112,12 +21354,25 @@
             "company_id",
             "id"
           ]
+        },
+        {
+          "name": "fk_increment_proposals_applied_assignment_id",
+          "columns": [
+            "company_id",
+            "applied_assignment_id"
+          ],
+          "target": "hrm.compensation_assignments",
+          "target_columns": [
+            "company_id",
+            "id"
+          ]
         }
       ],
       "indexes": [
         "ix_increment_proposals_company_id_cycle_id",
         "ix_increment_proposals_company_id_employment_id",
-        "ix_increment_proposals_company_id_promotion_grade_id"
+        "ix_increment_proposals_company_id_promotion_grade_id",
+        "ix_increment_proposals_company_id_applied_assignment_id"
       ],
       "triggers": [],
       "append_only_updatable": [],
@@ -24164,6 +24419,16 @@
           "generated": false,
           "sensitive": false,
           "enum_values": []
+        },
+        {
+          "name": "starts_on",
+          "kind": "Date",
+          "type": "date",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
         }
       ],
       "uniques": [
@@ -26456,6 +26721,26 @@
           "generated": false,
           "sensitive": false,
           "enum_values": []
+        },
+        {
+          "name": "batch_id",
+          "kind": "Uuid",
+          "type": "uuid",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "for_run_id",
+          "kind": "Uuid",
+          "type": "uuid",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
         }
       ],
       "uniques": [
@@ -26536,15 +26821,29 @@
             "company_id",
             "id"
           ]
+        },
+        {
+          "name": "fk_pay_inputs_for_run_id",
+          "columns": [
+            "company_id",
+            "for_run_id"
+          ],
+          "target": "hrm.pay_runs",
+          "target_columns": [
+            "company_id",
+            "id"
+          ]
         }
       ],
       "indexes": [
         "ix_pay_inputs_employment_id_pay_period_id",
+        "ix_pay_inputs_batch_id",
         "ix_pay_inputs_company_id_employment_id",
         "ix_pay_inputs_company_id_pay_period_id",
         "ix_pay_inputs_company_id_component_id",
         "ix_pay_inputs_company_id_consumed_by_run_id",
-        "ix_pay_inputs_company_id_import_batch_id"
+        "ix_pay_inputs_company_id_import_batch_id",
+        "ix_pay_inputs_company_id_for_run_id"
       ],
       "triggers": [
         "tg_pay_inputs_closed_period"
@@ -27152,7 +27451,8 @@
       ],
       "triggers": [
         "tg_pay_result_reversals_append_only",
-        "tg_pay_result_reversals_no_truncate"
+        "tg_pay_result_reversals_no_truncate",
+        "tg_pay_result_reversals_before_payment"
       ],
       "append_only_updatable": [],
       "has_api": true,
@@ -28978,6 +29278,7 @@
       "triggers": [
         "tg_payment_lines_sum_equals_net",
         "tg_payment_lines_final_run",
+        "tg_payment_lines_payable",
         "tg_payment_lines_immutable"
       ],
       "append_only_updatable": [],
@@ -35799,7 +36100,9 @@
         "ix_salary_holds_company_id_employment_id",
         "ix_salary_holds_company_id_held_from_run_id"
       ],
-      "triggers": [],
+      "triggers": [
+        "tg_salary_holds_rules"
+      ],
       "append_only_updatable": [],
       "has_api": true,
       "full_name": "hrm.salary_holds"
@@ -39399,6 +39702,66 @@
           "type": "bigint",
           "not_null": true,
           "has_default": true,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "anchor_date",
+          "kind": "Date",
+          "type": "date",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "completed_on",
+          "kind": "Date",
+          "type": "date",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "waived_reason",
+          "kind": "Text",
+          "type": "text",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "waived_by",
+          "kind": "Uuid",
+          "type": "uuid",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "reminder_stage",
+          "kind": "Text",
+          "type": "text",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "reminded_on",
+          "kind": "Date",
+          "type": "date",
+          "not_null": false,
+          "has_default": false,
           "generated": false,
           "sensitive": false,
           "enum_values": []
@@ -52319,13 +52682,6 @@
       "table": "hrm.nominations",
       "owner": "S1.20",
       "rule": "deferred: shares per (person_id, scheme) on any date sum to 1"
-    },
-    {
-      "schema": "hrm",
-      "function": "todo_pay_result_reversals_before_payment",
-      "table": "hrm.pay_result_reversals",
-      "owner": "S1.39",
-      "rule": "allowed only while no non-failed payment line exists for the result"
     },
     {
       "schema": "hrm",

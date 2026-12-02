@@ -236,7 +236,9 @@ internal sealed class PaymentStatusService(
             return PeopleResult.Forbidden();
         }
 
-        var query = db.Set<PaymentLine>().AsNoTracking().Where(l => l.Status == "failed" && l.ReissuedInLineId == null && l.BatchStatus != "cancelled");
+        // A failed line of a reversed result is never paid again (review S1.39b finding 13: the correction run pays the period).
+        var query = db.Set<PaymentLine>().AsNoTracking().Where(l => l.Status == "failed" && l.ReissuedInLineId == null && l.BatchStatus != "cancelled"
+                                                                   && !db.Set<PayResultReversal>().Any(v => v.ResultId == l.ResultId));
         if (runId is { } id)
         {
             query = query.Where(l => l.SourceRunId == id);
@@ -301,7 +303,8 @@ internal sealed class PaymentStatusService(
             return PeopleResult.Conflict(RunClosed, new Dictionary<string, object?> { ["status"] = run.Status });
         }
 
-        var failedQuery = db.Set<PaymentLine>().Where(l => l.BatchId == batchId && l.Status == "failed" && l.ReissuedInLineId == null);
+        var failedQuery = db.Set<PaymentLine>().Where(l => l.BatchId == batchId && l.Status == "failed" && l.ReissuedInLineId == null
+                                                          && !db.Set<PayResultReversal>().Any(v => v.ResultId == l.ResultId)); // never a reversed result's (review S1.39b finding 13)
         if (request.LineIds is { Count: > 0 } wanted)
         {
             failedQuery = failedQuery.Where(l => wanted.Contains(l.Id));
@@ -419,9 +422,12 @@ internal sealed class PaymentStatusService(
     /// </summary>
     private async Task<bool> AfterChangeAsync(PaymentBatch batch, DateTimeOffset now, Guid user, CancellationToken ct)
     {
-        if (batch.PayRunId is { } locked)
+        // The runs whose lines this batch carries: its own and, for a released hold paid by a later run's batch, the held run (S1.39b, review finding 3). Their rows are
+        // taken in id order before the lines are read, so two changes on two batches of one run follow each other and the later one sees the earlier one's lines (review S1.40a M1).
+        var sourceRuns = await db.Set<PaymentLine>().AsNoTracking().Where(l => l.BatchId == batch.Id).Select(l => l.SourceRunId).Distinct().ToListAsync(ct).ConfigureAwait(false);
+        var runs = sourceRuns.Concat(batch.PayRunId is { } own ? [own] : []).Distinct().Order().ToList();
+        foreach (var locked in runs)
         {
-            // The run row is taken before the lines are read, so two changes on two batches of one run follow each other and the later one sees the earlier one's lines (review S1.40a M1).
             await db.Database.ExecuteSqlInterpolatedAsync($"select 1 from hrm.pay_runs where id = {locked} for update", ct).ConfigureAwait(false);
         }
 
@@ -436,12 +442,20 @@ internal sealed class PaymentStatusService(
             await db.SaveChangesAsync(ct).ConfigureAwait(false);
         }
 
-        if (batch.PayRunId is not { } runId)
+        var changed = false;
+        foreach (var runId in runs)
         {
-            return false;
+            changed |= await RunPaidAsync(runId, user, ct).ConfigureAwait(false);
         }
 
-        var lines = db.Set<PaymentLine>().AsNoTracking().Where(l => l.SourceRunId == runId && l.BatchStatus != "cancelled");
+        return changed;
+    }
+
+    /// <summary>Marks a run paid when no line of it is waiting, issued or failed and the lines that are paid add up to the net of its payable results.</summary>
+    private async Task<bool> RunPaidAsync(Guid runId, Guid user, CancellationToken ct)
+    {
+        // A reversed result's failed line is settled by the reversal (its net is out of the run's payable net), never left open.
+        var lines = db.Set<PaymentLine>().AsNoTracking().Where(l => l.SourceRunId == runId && l.BatchStatus != "cancelled" && !db.Set<PayResultReversal>().Any(v => v.ResultId == l.ResultId));
         var open = await lines.AnyAsync(l => l.Status == "pending" || l.Status == "issued" || l.Status == "failed", ct).ConfigureAwait(false);
         if (open)
         {
@@ -449,10 +463,7 @@ internal sealed class PaymentStatusService(
         }
 
         var paid = await lines.Where(l => l.Status == "paid").SumAsync(l => (decimal?)l.Amount, ct).ConfigureAwait(false) ?? 0m;
-        var net = await (from r in db.Set<PayResult>().AsNoTracking()
-                         join e in db.Set<PayRunEmployee>().AsNoTracking() on new { r.PayRunId, r.EmploymentId } equals new { e.PayRunId, e.EmploymentId }
-                         where r.PayRunId == runId && r.Net > 0m && e.Status != "excluded" && e.Status != "held" && e.Status != "cancelled"
-                         select r.Net).SumAsync(n => (decimal?)n, ct).ConfigureAwait(false) ?? 0m;
+        var net = await PaymentBatchService.PayableNetAsync(db, runId, ct).ConfigureAwait(false);
         if (paid != net || net == 0m)
         {
             return false;

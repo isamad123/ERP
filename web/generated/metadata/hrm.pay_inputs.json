@@ -39,6 +39,7 @@
     "fk_pay_inputs_component_id": "componentId",
     "fk_pay_inputs_consumed_by_run_id": "consumedByRunId",
     "fk_pay_inputs_employment_id": "employmentId",
+    "fk_pay_inputs_for_run_id": "forRunId",
     "fk_pay_inputs_import_batch_id": "importBatchId",
     "fk_pay_inputs_pay_period_id": "payPeriodId",
     "uq_pay_inputs_company_id_id": "id"
@@ -171,6 +172,27 @@
       "filter": true,
       "labelKey": "fields.hrm.pay_inputs.import_batch_id",
       "references": "itg.import_batches"
+    },
+    {
+      "column": "batch_id",
+      "field": "batchId",
+      "kind": "Uuid",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.pay_inputs.batch_id"
+    },
+    {
+      "column": "for_run_id",
+      "field": "forRunId",
+      "kind": "Uuid",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": true,
+      "labelKey": "fields.hrm.pay_inputs.for_run_id",
+      "references": "hrm.pay_runs"
     },
     {
       "column": "status",

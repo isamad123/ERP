@@ -122,7 +122,8 @@ internal sealed class CompensationService(
             request.ReasonCode!.Trim(),
             string.IsNullOrWhiteSpace(request.Notes) ? null : request.Notes.Trim(),
             currency,
-            [.. request.Lines!.Select(l => new CompensationLineDto(l.ComponentId ?? Guid.Empty, l.Amount is { } a ? ComponentRules.Money(a) : null, l.Percent, l.Units))]);
+            [.. request.Lines!.Select(l => new CompensationLineDto(l.ComponentId ?? Guid.Empty, l.Amount is { } a ? ComponentRules.Money(a) : null, l.Percent, l.Units))],
+            request.IncrementProposalId);
 
         try
         {

@@ -23,6 +23,9 @@ internal static class PolicyErrors
     public const string NotDraft = "errors.hrm.policy.not_draft";
     public const string DraftExists = "errors.hrm.policy.draft_exists";
     public const string ActivateAfter = "errors.hrm.policy.activate_after";
+
+    /// <summary>CR-125 (R-415 (1)): a pay policy version may not start inside (or before) a period a pay run of its company has already calculated.</summary>
+    public const string InsideCalculatedPeriod = "errors.hrm.policy.inside_calculated_period";
     public const string RetireAfter = "errors.hrm.policy.retire_after";
     public const string StillAssigned = "errors.hrm.policy.still_assigned";
     public const string TooManyAssignments = "errors.hrm.policy.assignment.too_many";
@@ -80,6 +83,22 @@ internal sealed class PolicyWriter(HrmDbContext db, PolicyTypeCatalog types, IOr
         if (types.Check(type, version.Parameters.RootElement) is { Count: > 0 } errors)
         {
             return PeopleResult.Fields(errors);
+        }
+
+        // CR-125 (R-415 (1), product owner 2026-12-01): a tax rule or a contribution scheme decides what a run calculates; a version starting inside a period a run of the
+        // company has already calculated would change that run's recalculation silently (S1.36a closed the same gap for statutory tables). It starts after that period.
+        if (policy.PolicyType is "tax_rule" or "contribution_scheme")
+        {
+            var companyId = policy.CompanyId;
+            var calculatedEnd = await (from r in db.Set<PayRun>().AsNoTracking()
+                                       join p in db.Set<PayPeriod>().AsNoTracking() on r.PayPeriodId equals p.Id
+                                       where r.CompanyId == companyId && r.Status != "created" && r.Status != "inputs_imported" && r.Status != "cancelled" && p.EndDate >= @from
+                                       select (DateOnly?)p.EndDate).MaxAsync(ct).ConfigureAwait(false);
+            if (calculatedEnd is { } end)
+            {
+                return new PeopleResult(PeopleOutcome.Invalid, "errors.data.invalid_request", FieldErrors: new Dictionary<string, string[]> { ["effectiveFrom"] = [PolicyErrors.InsideCalculatedPeriod] },
+                    Extensions: new Dictionary<string, object?> { ["after"] = end });
+            }
         }
 
         var latest = await LatestAsync(policy.Id, ct).ConfigureAwait(false);

@@ -25,32 +25,17 @@ public sealed class IncrementProposalResponse
     public decimal? CompaRatio { get; init; }
     public global::System.Guid? RecommendedBy { get; init; }
     public string? Notes { get; init; }
+    public decimal? SuggestedPercent { get; init; }
+    public global::System.Guid? HrReviewedBy { get; init; }
+    public global::System.DateTimeOffset? HrReviewedAt { get; init; }
+    public global::System.Guid? AppliedAssignmentId { get; init; }
+    public global::System.DateTimeOffset? AppliedAt { get; init; }
     public string Status { get; init; } = null!;
     public global::System.DateTimeOffset CreatedAt { get; init; }
     public global::System.Guid CreatedBy { get; init; }
     public global::System.DateTimeOffset UpdatedAt { get; init; }
     public global::System.Guid UpdatedBy { get; init; }
     public long RowVersion { get; init; }
-}
-
-/// <summary>Body of create and update calls for hrm.increment_proposals. Server-owned columns (id, audit, row version, generated) are not accepted.</summary>
-public sealed class IncrementProposalWriteRequest
-{
-    public global::System.Guid? CompanyId { get; init; }
-    public global::System.Guid? CycleId { get; init; }
-    public global::System.Guid? EmploymentId { get; init; }
-    public decimal? CurrentAmount { get; init; }
-    public decimal? ProposedAmount { get; init; }
-    public decimal? ProposedPercent { get; init; }
-    public global::System.Guid? PromotionGradeId { get; init; }
-    public string? Rating { get; init; }
-    public decimal? CompaRatio { get; init; }
-    public global::System.Guid? RecommendedBy { get; init; }
-    public string? Notes { get; init; }
-    public string? Status { get; init; }
-
-    /// <summary>Required on update: the row_version the client read (optimistic concurrency).</summary>
-    public long? RowVersion { get; init; }
 }
 
 /// <summary>Query string of the list endpoint for hrm.increment_proposals.</summary>
@@ -68,10 +53,12 @@ public sealed class IncrementProposalListQuery
 
     public global::System.Guid? PromotionGradeId { get; init; }
 
+    public global::System.Guid? AppliedAssignmentId { get; init; }
+
     public string? Status { get; init; }
 }
 
-/// <summary>Generated endpoints of hrm.increment_proposals: read, create, update. Answers pass through field security (S1.06).</summary>
+/// <summary>Generated endpoints of hrm.increment_proposals: read. Answers pass through field security (S1.06).</summary>
 internal static class IncrementProposalEndpoints
 {
     private const string Resource = "hrm.increment_proposals";
@@ -81,15 +68,13 @@ internal static class IncrementProposalEndpoints
         var group = app.MapGroup("/api/hrm/increment-proposals").WithTags(Resource);
         group.MapGet("/", ListAsync).WithName("hrm.increment_proposals.list").WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.GeneratedEndpointMetadata(Resource, "read", "hrm.increment_proposals.read"), new global::Erp.BuildingBlocks.Contracts.Api.EntitlementMetadata("hrm.payroll", "hrm"));
         group.MapGet("/{id:guid}", GetAsync).WithName("hrm.increment_proposals.get").WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.GeneratedEndpointMetadata(Resource, "read", "hrm.increment_proposals.read"), new global::Erp.BuildingBlocks.Contracts.Api.EntitlementMetadata("hrm.payroll", "hrm"));
-        group.MapPost("/", CreateAsync).WithName("hrm.increment_proposals.create").WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.GeneratedEndpointMetadata(Resource, "create", "hrm.increment_proposals.create"), new global::Erp.BuildingBlocks.Contracts.Api.EntitlementMetadata("hrm.payroll", "hrm"));
-        group.MapPut("/{id:guid}", UpdateAsync).WithName("hrm.increment_proposals.update").WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.GeneratedEndpointMetadata(Resource, "update", "hrm.increment_proposals.update"), new global::Erp.BuildingBlocks.Contracts.Api.EntitlementMetadata("hrm.payroll", "hrm"));
     }
 
     private static global::System.Threading.Tasks.Task<IResult> ListAsync([global::Microsoft.AspNetCore.Http.AsParameters] IncrementProposalListQuery query, global::Erp.Hrm.Application.Generated.IIncrementProposalRepository repository, global::Erp.BuildingBlocks.Application.Security.IPermissionChecker permissions, global::Erp.BuildingBlocks.Application.Security.IFieldAccess fields, global::Erp.BuildingBlocks.Application.Security.ISensitiveAccessLog accessLog, global::System.Threading.CancellationToken cancellationToken) =>
         GeneratedEndpointSupport.RunAsync(permissions, "hrm.increment_proposals.read", async () =>
         {
             var page = global::Erp.BuildingBlocks.Application.Data.PageRequest.Create(query.After, query.Limit);
-            var rows = await repository.ListAsync(new global::Erp.Hrm.Application.Generated.IncrementProposalFilter { CompanyId = query.CompanyId, CycleId = query.CycleId, EmploymentId = query.EmploymentId, PromotionGradeId = query.PromotionGradeId, Status = query.Status }, page, cancellationToken).ConfigureAwait(false);
+            var rows = await repository.ListAsync(new global::Erp.Hrm.Application.Generated.IncrementProposalFilter { CompanyId = query.CompanyId, CycleId = query.CycleId, EmploymentId = query.EmploymentId, PromotionGradeId = query.PromotionGradeId, AppliedAssignmentId = query.AppliedAssignmentId, Status = query.Status }, page, cancellationToken).ConfigureAwait(false);
             var items = await GeneratedEndpointSupport.ShapeAsync(repository, fields, accessLog, global::Erp.Hrm.Application.Generated.IncrementProposalAccess.Fields, rows, ToResponse, cancellationToken).ConfigureAwait(false);
             return TypedResults.Ok(new global::Erp.BuildingBlocks.Contracts.Api.PagedResult<global::System.Text.Json.Nodes.JsonObject>(items, rows.Count == page.Limit ? rows[^1].Id : null));
         }, cancellationToken);
@@ -99,53 +84,6 @@ internal static class IncrementProposalEndpoints
         {
             var row = await repository.GetByIdAsync(id, cancellationToken).ConfigureAwait(false);
             return row is null ? GeneratedEndpointSupport.NotFound() : TypedResults.Ok(await GeneratedEndpointSupport.ShapeOneAsync(repository, fields, accessLog, global::Erp.Hrm.Application.Generated.IncrementProposalAccess.Fields, row, ToResponse, cancellationToken).ConfigureAwait(false));
-        }, cancellationToken);
-
-    private static global::System.Threading.Tasks.Task<IResult> CreateAsync(IncrementProposalWriteRequest request, global::Erp.Hrm.Application.Generated.IIncrementProposalRepository repository, global::Erp.BuildingBlocks.Application.Security.IPermissionChecker permissions, global::Erp.BuildingBlocks.Application.Security.IFieldAccess fields, global::Erp.BuildingBlocks.Application.Security.ISensitiveAccessLog accessLog, global::System.Threading.CancellationToken cancellationToken) =>
-        GeneratedEndpointSupport.RunAsync(permissions, "hrm.increment_proposals.create", async () =>
-        {
-            var access = await fields.ForAsync(global::Erp.Hrm.Application.Generated.IncrementProposalAccess.Fields, "create", request.CompanyId, cancellationToken).ConfigureAwait(false);
-            var errors = Validate(request, update: false, access);
-            if (errors.Count > 0)
-            {
-                return GeneratedEndpointSupport.Invalid(errors);
-            }
-
-            var row = new global::Erp.Hrm.Domain.Generated.IncrementProposal();
-            var denied = Apply(request, row, update: false, access);
-            if (denied.Count > 0)
-            {
-                return GeneratedEndpointSupport.NotEditable(denied);
-            }
-
-            await repository.AddAsync(row, cancellationToken).ConfigureAwait(false);
-            return TypedResults.Created("/api/hrm/increment-proposals/" + row.Id.ToString(), await GeneratedEndpointSupport.ShapeOneAsync(repository, fields, accessLog, global::Erp.Hrm.Application.Generated.IncrementProposalAccess.Fields, row, ToResponse, cancellationToken).ConfigureAwait(false));
-        }, cancellationToken);
-
-    private static global::System.Threading.Tasks.Task<IResult> UpdateAsync(global::System.Guid id, IncrementProposalWriteRequest request, global::Erp.Hrm.Application.Generated.IIncrementProposalRepository repository, global::Erp.BuildingBlocks.Application.Security.IPermissionChecker permissions, global::Erp.BuildingBlocks.Application.Security.IFieldAccess fields, global::Erp.BuildingBlocks.Application.Security.ISensitiveAccessLog accessLog, global::System.Threading.CancellationToken cancellationToken) =>
-        GeneratedEndpointSupport.RunAsync(permissions, "hrm.increment_proposals.update", async () =>
-        {
-            var row = await repository.GetForUpdateAsync(id, cancellationToken).ConfigureAwait(false);
-            if (row is null)
-            {
-                return GeneratedEndpointSupport.NotFound();
-            }
-
-            var access = (await repository.FieldAccessAsync([row], global::Erp.Hrm.Application.Generated.IncrementProposalAccess.Fields, fields, "update", cancellationToken).ConfigureAwait(false))[0];
-            var errors = Validate(request, update: true, access);
-            if (errors.Count > 0)
-            {
-                return GeneratedEndpointSupport.Invalid(errors);
-            }
-
-            var denied = Apply(request, row, update: true, access);
-            if (denied.Count > 0)
-            {
-                return GeneratedEndpointSupport.NotEditable(denied);
-            }
-
-            await repository.UpdateAsync(row, request.RowVersion!.Value, cancellationToken).ConfigureAwait(false);
-            return TypedResults.Ok(await GeneratedEndpointSupport.ShapeOneAsync(repository, fields, accessLog, global::Erp.Hrm.Application.Generated.IncrementProposalAccess.Fields, row, ToResponse, cancellationToken).ConfigureAwait(false));
         }, cancellationToken);
 
     private static IncrementProposalResponse ToResponse(global::Erp.Hrm.Domain.Generated.IncrementProposal row) => new()
@@ -162,6 +100,11 @@ internal static class IncrementProposalEndpoints
         CompaRatio = row.CompaRatio,
         RecommendedBy = row.RecommendedBy,
         Notes = row.Notes,
+        SuggestedPercent = row.SuggestedPercent,
+        HrReviewedBy = row.HrReviewedBy,
+        HrReviewedAt = row.HrReviewedAt,
+        AppliedAssignmentId = row.AppliedAssignmentId,
+        AppliedAt = row.AppliedAt,
         Status = row.Status,
         CreatedAt = row.CreatedAt,
         CreatedBy = row.CreatedBy,
@@ -169,147 +112,6 @@ internal static class IncrementProposalEndpoints
         UpdatedBy = row.UpdatedBy,
         RowVersion = row.RowVersion,
     };
-
-    /// <summary>Missing required values. A field the caller may not edit is not required on update: its stored value stays.</summary>
-    private static global::System.Collections.Generic.List<string> Validate(IncrementProposalWriteRequest request, bool update, global::Erp.BuildingBlocks.Application.Security.FieldAccessMap access)
-    {
-        var errors = new global::System.Collections.Generic.List<string>();
-        if (!update && request.CompanyId is null)
-        {
-            errors.Add("companyId");
-        }
-        if (request.CycleId is null && (!update || access.CanEdit("cycle_id")))
-        {
-            errors.Add("cycleId");
-        }
-        if (request.EmploymentId is null && (!update || access.CanEdit("employment_id")))
-        {
-            errors.Add("employmentId");
-        }
-        if (request.CurrentAmount is null && (!update || access.CanEdit("current_amount")))
-        {
-            errors.Add("currentAmount");
-        }
-        if (request.ProposedAmount is null && (!update || access.CanEdit("proposed_amount")))
-        {
-            errors.Add("proposedAmount");
-        }
-        if (request.Status is null && (!update || access.CanEdit("status")))
-        {
-            errors.Add("status");
-        }
-        if (update && request.RowVersion is null)
-        {
-            errors.Add("rowVersion");
-        }
-        return errors;
-    }
-
-    /// <summary>Copies the request onto the row. Returns the fields the caller tried to change without the right to edit them (FR-KRN-IAM-13).</summary>
-    private static global::System.Collections.Generic.List<string> Apply(IncrementProposalWriteRequest request, global::Erp.Hrm.Domain.Generated.IncrementProposal row, bool update, global::Erp.BuildingBlocks.Application.Security.FieldAccessMap access)
-    {
-        var denied = new global::System.Collections.Generic.List<string>();
-        if (!update)
-        {
-            if (access.CanEdit("company_id"))
-            {
-                row.CompanyId = request.CompanyId!.Value;
-            }
-            else if (request.CompanyId is not null)
-            {
-                denied.Add("companyId");
-            }
-        }
-        if (access.CanEdit("cycle_id"))
-        {
-            row.CycleId = request.CycleId!.Value;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.CycleId, row.CycleId, update))
-        {
-            denied.Add("cycleId");
-        }
-        if (access.CanEdit("employment_id"))
-        {
-            row.EmploymentId = request.EmploymentId!.Value;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.EmploymentId, row.EmploymentId, update))
-        {
-            denied.Add("employmentId");
-        }
-        if (access.CanEdit("current_amount"))
-        {
-            row.CurrentAmount = request.CurrentAmount!.Value;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.CurrentAmount, row.CurrentAmount, update))
-        {
-            denied.Add("currentAmount");
-        }
-        if (access.CanEdit("proposed_amount"))
-        {
-            row.ProposedAmount = request.ProposedAmount!.Value;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.ProposedAmount, row.ProposedAmount, update))
-        {
-            denied.Add("proposedAmount");
-        }
-        if (access.CanEdit("proposed_percent"))
-        {
-            row.ProposedPercent = request.ProposedPercent;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.ProposedPercent, row.ProposedPercent, update))
-        {
-            denied.Add("proposedPercent");
-        }
-        if (access.CanEdit("promotion_grade_id"))
-        {
-            row.PromotionGradeId = request.PromotionGradeId;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.PromotionGradeId, row.PromotionGradeId, update))
-        {
-            denied.Add("promotionGradeId");
-        }
-        if (access.CanEdit("rating"))
-        {
-            row.Rating = request.Rating;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.Rating, row.Rating, update))
-        {
-            denied.Add("rating");
-        }
-        if (access.CanEdit("compa_ratio"))
-        {
-            row.CompaRatio = request.CompaRatio;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.CompaRatio, row.CompaRatio, update))
-        {
-            denied.Add("compaRatio");
-        }
-        if (access.CanEdit("recommended_by"))
-        {
-            row.RecommendedBy = request.RecommendedBy;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.RecommendedBy, row.RecommendedBy, update))
-        {
-            denied.Add("recommendedBy");
-        }
-        if (access.CanEdit("notes"))
-        {
-            row.Notes = request.Notes;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.Notes, row.Notes, update))
-        {
-            denied.Add("notes");
-        }
-        if (access.CanEdit("status"))
-        {
-            row.Status = request.Status!;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.Status, row.Status, update))
-        {
-            denied.Add("status");
-        }
-        return denied;
-    }
 
     /// <summary>Reads pages of hrm.increment_proposals for an export through the list's own rules (S1.16b).</summary>
     internal sealed class ExportReader(global::System.IServiceProvider services) : global::Erp.Kernel.Contracts.Itg.IExportRowReader
@@ -331,7 +133,7 @@ internal static class IncrementProposalEndpoints
             var fields = global::Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<global::Erp.BuildingBlocks.Application.Security.IFieldAccess>(services);
             var query = export.Filter.ValueKind == global::System.Text.Json.JsonValueKind.Object ? global::System.Text.Json.JsonSerializer.Deserialize<IncrementProposalListQuery>(export.Filter.GetRawText(), global::System.Text.Json.JsonSerializerOptions.Web) ?? new IncrementProposalListQuery() : new IncrementProposalListQuery();
             var page = global::Erp.BuildingBlocks.Application.Data.PageRequest.Create(after is null ? null : global::System.Guid.Parse(after), limit);
-            var rows = await repository.ListAsync(new global::Erp.Hrm.Application.Generated.IncrementProposalFilter { CompanyId = query.CompanyId, CycleId = query.CycleId, EmploymentId = query.EmploymentId, PromotionGradeId = query.PromotionGradeId, Status = query.Status }, page, cancellationToken).ConfigureAwait(false);
+            var rows = await repository.ListAsync(new global::Erp.Hrm.Application.Generated.IncrementProposalFilter { CompanyId = query.CompanyId, CycleId = query.CycleId, EmploymentId = query.EmploymentId, PromotionGradeId = query.PromotionGradeId, AppliedAssignmentId = query.AppliedAssignmentId, Status = query.Status }, page, cancellationToken).ConfigureAwait(false);
             var maps = await repository.FieldAccessAsync(rows, global::Erp.Hrm.Application.Generated.IncrementProposalAccess.Fields, fields, "read", cancellationToken).ConfigureAwait(false);
             var shaped = new global::System.Collections.Generic.List<global::System.Text.Json.Nodes.JsonObject>(rows.Count);
             for (var i = 0; i < rows.Count; i++)

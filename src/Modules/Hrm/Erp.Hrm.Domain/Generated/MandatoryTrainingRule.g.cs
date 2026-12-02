@@ -30,6 +30,9 @@ public sealed partial class MandatoryTrainingRule : global::Erp.BuildingBlocks.D
     /// <summary>recurrence_months</summary>
     public int? RecurrenceMonths { get; set; }
 
+    /// <summary>starts_on: the rule's start: people already employed are due from here, new joiners from their joining date (S1.50b, LND-04); empty means the day the rule was made</summary>
+    public global::System.DateOnly? StartsOn { get; set; }
+
     /// <summary>status</summary>
     public string Status { get; set; } = null!;
 

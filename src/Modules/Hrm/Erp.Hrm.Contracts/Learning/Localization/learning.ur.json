@@ -34,5 +34,20 @@
   "errors.hrm.learning.already_corrected": "اس ریکارڈ کی پہلے ہی درستی ہو چکی ہے۔ تازہ ترین کو درست کریں۔",
   "errors.hrm.learning.not_on_roster": "یہ شخص فہرست میں نہیں۔",
   "errors.hrm.learning.enrolment_not_found": "اندراج نہیں ملا۔",
-  "errors.hrm.learning.record_append_only": "سیکھنے کا ریکارڈ کبھی تبدیل یا حذف نہیں ہوتا۔ درستی شامل کریں۔"
+  "errors.hrm.learning.record_append_only": "سیکھنے کا ریکارڈ کبھی تبدیل یا حذف نہیں ہوتا۔ درستی شامل کریں۔",
+  "permissions.hrm.mandatory_training_rules.manage": "لازمی تربیت کے قواعد بنانا، تبدیل کرنا اور بند کرنا",
+  "permissions.hrm.training_requirements.waive": "وجہ کے ساتھ کسی شخص کی لازمی تربیت معاف کرنا",
+  "errors.hrm.training.required": "یہ ضروری ہے۔",
+  "errors.hrm.training.rule_invalid": "قاعدہ سمجھ نہیں آیا یا اس میں ایسی چیز ہے جو موجود نہیں۔",
+  "errors.hrm.training.due_days_invalid": "مکمل کرنے کے دن 0 اور 3650 کے درمیان ہونے چاہییں۔",
+  "errors.hrm.training.recurrence_invalid": "دہرانے کی مدت کم از کم 1 ماہ ہو، یا دہرانے کے بغیر خالی چھوڑیں۔",
+  "errors.hrm.training.course_unknown": "یہ کورس کمپنی میں موجود نہیں۔",
+  "errors.hrm.training.rule_unknown": "یہ قاعدہ موجود نہیں۔",
+  "errors.hrm.training.requirement_unknown": "یہ لازمی تربیت موجود نہیں۔",
+  "errors.hrm.training.rule_not_active": "قاعدہ بند ہے۔",
+  "errors.hrm.training.already_closed": "یہ لازمی تربیت پہلے ہی مکمل یا معاف ہو چکی ہے۔",
+  "errors.hrm.training.reason_required": "معافی کی وجہ لکھیں۔",
+  "errors.hrm.training.own_requirement": "آپ اپنی لازمی تربیت معاف نہیں کر سکتے۔",
+  "errors.hrm.training.starts_invalid": "آغاز کی تاریخ درست نہیں۔",
+  "errors.hrm.training.range_invalid": "اختتامی تاریخ آغاز سے پہلے نہیں ہو سکتی۔"
 }

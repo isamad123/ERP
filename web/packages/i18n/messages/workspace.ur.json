@@ -30,6 +30,7 @@
   "ws.source.pay_runs": "پے رن",
   "ws.source.failed_payments": "ناکام ادائیگی",
   "ws.source.compliance": "تعمیل کی آخری تاریخ",
+  "ws.source.training": "لازمی تربیت میں تاخیر",
   "ws.kind.expiring": "جلد ختم ہو رہا ہے",
   "ws.kind.requested_overdue": "طلب کیا گیا کاغذ تاخیر کا شکار ہے",
   "ws.owner.hr": "ایچ آر",

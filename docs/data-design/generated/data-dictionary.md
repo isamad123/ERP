@@ -2,14 +2,14 @@
      migrations ran (slice S1.02). Do not edit by hand. </auto-generated> -->
 # Data dictionary (generated from the live database)
 
-Release 1.0. Customer database: 238 tables. Control-plane database: 21 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
+Release 1.0. Customer database: 239 tables. Control-plane database: 21 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
 
 | Database | Schema | Tables |
 | --- | --- | --- |
 | customer | aud | 7 |
 | customer | cfg | 20 |
 | customer | doc | 7 |
-| customer | hrm | 125 |
+| customer | hrm | 126 |
 | customer | iam | 26 |
 | customer | itg | 12 |
 | customer | job | 5 |
@@ -1473,6 +1473,38 @@ Indexes:
 - `ix_benefit_plans_company_id_employee_premium_component_id` CREATE INDEX ix_benefit_plans_company_id_employee_premium_component_id ON hrm.benefit_plans USING btree (company_id, employee_premium_component_id)
 - `ix_benefit_plans_company_id_employer_premium_component_id` CREATE INDEX ix_benefit_plans_company_id_employer_premium_component_id ON hrm.benefit_plans USING btree (company_id, employer_premium_component_id)
 - `uq_benefit_plans_company_id_code` CREATE UNIQUE INDEX uq_benefit_plans_company_id_code ON hrm.benefit_plans USING btree (company_id, lower(code)) WHERE (NOT is_deleted)
+
+### hrm.certification_reminders
+
+Expiry reminders already sent for a certification or licence. Requirements: LND-05. Source: hrm-talent.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| learning_record_id | uuid | no |  | fk hrm.learning_records |
+| expiry_date | date | no |  |  |
+| stage | text | no |  | before:N, due or expired |
+| sent_on | date | no |  | company date |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+
+Constraints:
+
+- `fk_certification_reminders_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `fk_certification_reminders_learning_record_id` FOREIGN KEY (company_id, learning_record_id) REFERENCES hrm.learning_records(company_id, id)
+- `pk_certification_reminders` PRIMARY KEY (id)
+- `uq_certification_reminders_learning_record_id_stage` UNIQUE (learning_record_id, stage)
+
+Indexes:
+
+- `ix_certification_reminders_company_id` CREATE INDEX ix_certification_reminders_company_id ON hrm.certification_reminders USING btree (company_id)
+- `ix_certification_reminders_company_id_learning_record_id` CREATE INDEX ix_certification_reminders_company_id_learning_record_id ON hrm.certification_reminders USING btree (company_id, learning_record_id)
+
+Triggers:
+
+- `tg_certification_reminders_append_only` CREATE TRIGGER tg_certification_reminders_append_only BEFORE DELETE OR UPDATE ON hrm.certification_reminders FOR EACH ROW EXECUTE FUNCTION hrm.tg_refuse_change()
+- `tg_certification_reminders_no_truncate` CREATE TRIGGER tg_certification_reminders_no_truncate BEFORE TRUNCATE ON hrm.certification_reminders FOR EACH STATEMENT EXECUTE FUNCTION hrm.tg_refuse_change()
 
 ### hrm.change_requests
 
@@ -3022,10 +3054,15 @@ Requirements: CMP-02, PRF-09. Source: hrm-pay.yaml.
 | updated_at | timestamp with time zone | no |  |  |
 | updated_by | uuid | no |  |  |
 | row_version | bigint | no | 1 |  |
+| basis_component_id | uuid | yes |  | fk hrm.pay_components; S1.44a: the fixed-amount component the cycle raises and bands compare |
+| exception_reason | text | yes |  | S1.44a Q1: why approval beyond the budget was allowed |
+| exception_approved_by | uuid | yes |  |  |
+| exception_approved_at | timestamp with time zone | yes |  |  |
 
 Constraints:
 
 - `ck_increment_cycles_status` CHECK ((status = ANY (ARRAY['draft'::text, 'open'::text, 'in_review'::text, 'approved'::text, 'applied'::text, 'closed'::text])))
+- `fk_increment_cycles_basis_component_id` FOREIGN KEY (company_id, basis_component_id) REFERENCES hrm.pay_components(company_id, id)
 - `fk_increment_cycles_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
 - `fk_increment_cycles_review_cycle_id` FOREIGN KEY (company_id, review_cycle_id) REFERENCES hrm.review_cycles(company_id, id)
 - `pk_increment_cycles` PRIMARY KEY (id)
@@ -3033,6 +3070,7 @@ Constraints:
 
 Indexes:
 
+- `ix_increment_cycles_company_id_basis_component_id` CREATE INDEX ix_increment_cycles_company_id_basis_component_id ON hrm.increment_cycles USING btree (company_id, basis_component_id)
 - `ix_increment_cycles_company_id_review_cycle_id` CREATE INDEX ix_increment_cycles_company_id_review_cycle_id ON hrm.increment_cycles USING btree (company_id, review_cycle_id)
 
 ### hrm.increment_proposals
@@ -3059,10 +3097,16 @@ Requirements: CMP-01, CMP-02. Source: hrm-pay.yaml.
 | updated_at | timestamp with time zone | no |  |  |
 | updated_by | uuid | no |  |  |
 | row_version | bigint | no | 1 |  |
+| suggested_percent | numeric(9,6) | yes |  | S1.44a: from the review outcome (S1.49), a suggestion only |
+| hr_reviewed_by | uuid | yes |  |  |
+| hr_reviewed_at | timestamp with time zone | yes |  |  |
+| applied_assignment_id | uuid | yes |  | fk hrm.compensation_assignments |
+| applied_at | timestamp with time zone | yes |  |  |
 
 Constraints:
 
 - `ck_increment_proposals_status` CHECK ((status = ANY (ARRAY['proposed'::text, 'recommended'::text, 'hr_reviewed'::text, 'approved'::text, 'rejected'::text, 'applied'::text])))
+- `fk_increment_proposals_applied_assignment_id` FOREIGN KEY (company_id, applied_assignment_id) REFERENCES hrm.compensation_assignments(company_id, id)
 - `fk_increment_proposals_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
 - `fk_increment_proposals_cycle_id` FOREIGN KEY (company_id, cycle_id) REFERENCES hrm.increment_cycles(company_id, id)
 - `fk_increment_proposals_employment_id` FOREIGN KEY (company_id, employment_id) REFERENCES hrm.employments(company_id, id)
@@ -3073,6 +3117,7 @@ Constraints:
 
 Indexes:
 
+- `ix_increment_proposals_company_id_applied_assignment_id` CREATE INDEX ix_increment_proposals_company_id_applied_assignment_id ON hrm.increment_proposals USING btree (company_id, applied_assignment_id)
 - `ix_increment_proposals_company_id_cycle_id` CREATE INDEX ix_increment_proposals_company_id_cycle_id ON hrm.increment_proposals USING btree (company_id, cycle_id)
 - `ix_increment_proposals_company_id_employment_id` CREATE INDEX ix_increment_proposals_company_id_employment_id ON hrm.increment_proposals USING btree (company_id, employment_id)
 - `ix_increment_proposals_company_id_promotion_grade_id` CREATE INDEX ix_increment_proposals_company_id_promotion_grade_id ON hrm.increment_proposals USING btree (company_id, promotion_grade_id)
@@ -3601,6 +3646,7 @@ Requirements: LND-04. Source: hrm-talent.yaml.
 | updated_at | timestamp with time zone | no |  |  |
 | updated_by | uuid | no |  |  |
 | row_version | bigint | no | 1 |  |
+| starts_on | date | yes |  | the rule's start: people already employed are due from here, new joiners from their joining date (S1.50b, LND-04); empty means the day the rule was made |
 
 Constraints:
 
@@ -3991,6 +4037,8 @@ One-time inputs to a period (bonus, incentive, deduction, adjustment, imported f
 | updated_at | timestamp with time zone | no |  |  |
 | updated_by | uuid | no |  |  |
 | row_version | bigint | no | 1 |  |
+| batch_id | uuid | yes |  | S1.39b: the bonus batch the input belongs to (Q8: the batch is its inputs and a stage-log entry, no table of its own); null for other inputs |
+| for_run_id | uuid | yes |  | fk hrm.pay_runs; S1.39b: an input only this off-cycle run takes (a bonus run's batch, an advance run's payout); null: the period's regular, final-settlement or correction run takes it |
 
 Constraints:
 
@@ -3999,6 +4047,7 @@ Constraints:
 - `fk_pay_inputs_component_id` FOREIGN KEY (company_id, component_id) REFERENCES hrm.pay_components(company_id, id)
 - `fk_pay_inputs_consumed_by_run_id` FOREIGN KEY (company_id, consumed_by_run_id) REFERENCES hrm.pay_runs(company_id, id)
 - `fk_pay_inputs_employment_id` FOREIGN KEY (company_id, employment_id) REFERENCES hrm.employments(company_id, id)
+- `fk_pay_inputs_for_run_id` FOREIGN KEY (company_id, for_run_id) REFERENCES hrm.pay_runs(company_id, id)
 - `fk_pay_inputs_import_batch_id` FOREIGN KEY (company_id, import_batch_id) REFERENCES itg.import_batches(company_id, id)
 - `fk_pay_inputs_pay_period_id` FOREIGN KEY (company_id, pay_period_id) REFERENCES hrm.pay_periods(company_id, id)
 - `pk_pay_inputs` PRIMARY KEY (id)
@@ -4006,9 +4055,11 @@ Constraints:
 
 Indexes:
 
+- `ix_pay_inputs_batch_id` CREATE INDEX ix_pay_inputs_batch_id ON hrm.pay_inputs USING btree (batch_id)
 - `ix_pay_inputs_company_id_component_id` CREATE INDEX ix_pay_inputs_company_id_component_id ON hrm.pay_inputs USING btree (company_id, component_id)
 - `ix_pay_inputs_company_id_consumed_by_run_id` CREATE INDEX ix_pay_inputs_company_id_consumed_by_run_id ON hrm.pay_inputs USING btree (company_id, consumed_by_run_id)
 - `ix_pay_inputs_company_id_employment_id` CREATE INDEX ix_pay_inputs_company_id_employment_id ON hrm.pay_inputs USING btree (company_id, employment_id)
+- `ix_pay_inputs_company_id_for_run_id` CREATE INDEX ix_pay_inputs_company_id_for_run_id ON hrm.pay_inputs USING btree (company_id, for_run_id)
 - `ix_pay_inputs_company_id_import_batch_id` CREATE INDEX ix_pay_inputs_company_id_import_batch_id ON hrm.pay_inputs USING btree (company_id, import_batch_id)
 - `ix_pay_inputs_company_id_pay_period_id` CREATE INDEX ix_pay_inputs_company_id_pay_period_id ON hrm.pay_inputs USING btree (company_id, pay_period_id)
 - `ix_pay_inputs_employment_id_pay_period_id` CREATE INDEX ix_pay_inputs_employment_id_pay_period_id ON hrm.pay_inputs USING btree (employment_id, pay_period_id)
@@ -4104,7 +4155,7 @@ Triggers:
 
 ### hrm.pay_result_reversals
 
-Reversal of a single payslip after approval and before payment (FR-XM-27); after payment correct by adjustment or off-cycle run. Requirements: FR-XM-27, PAY-14. Pending rule (S1.39, placeholder hrm.todo_pay_result_reversals_before_payment): allowed only while no non-failed payment line exists for the result Source: hrm-pay.yaml.
+Reversal of a single payslip after approval and before payment (FR-XM-27); after payment correct by adjustment or off-cycle run. Requirements: FR-XM-27, PAY-14. Rule (implemented in S1.39b): allowed only while no non-failed payment line exists for the result Source: hrm-pay.yaml.
 
 | Column | Type | Null | Default | Notes |
 | --- | --- | --- | --- | --- |
@@ -4134,6 +4185,7 @@ Indexes:
 Triggers:
 
 - `tg_pay_result_reversals_append_only` CREATE TRIGGER tg_pay_result_reversals_append_only BEFORE DELETE OR UPDATE ON hrm.pay_result_reversals FOR EACH ROW EXECUTE FUNCTION hrm.tg_refuse_change()
+- `tg_pay_result_reversals_before_payment` CREATE TRIGGER tg_pay_result_reversals_before_payment BEFORE INSERT ON hrm.pay_result_reversals FOR EACH ROW EXECUTE FUNCTION hrm.tg_pay_result_reversals_before_payment()
 - `tg_pay_result_reversals_no_truncate` CREATE TRIGGER tg_pay_result_reversals_no_truncate BEFORE TRUNCATE ON hrm.pay_result_reversals FOR EACH STATEMENT EXECUTE FUNCTION hrm.tg_refuse_change()
 
 ### hrm.pay_results
@@ -4439,6 +4491,7 @@ Triggers:
 
 - `tg_payment_lines_final_run` CREATE TRIGGER tg_payment_lines_final_run BEFORE INSERT OR UPDATE ON hrm.payment_lines FOR EACH ROW EXECUTE FUNCTION hrm.tg_payment_lines_final_run()
 - `tg_payment_lines_immutable` CREATE TRIGGER tg_payment_lines_immutable BEFORE DELETE OR UPDATE ON hrm.payment_lines FOR EACH ROW EXECUTE FUNCTION hrm.tg_payment_lines_immutable()
+- `tg_payment_lines_payable` CREATE TRIGGER tg_payment_lines_payable BEFORE INSERT OR UPDATE ON hrm.payment_lines FOR EACH ROW EXECUTE FUNCTION hrm.tg_payment_lines_payable()
 - `tg_payment_lines_sum_equals_net` CREATE CONSTRAINT TRIGGER tg_payment_lines_sum_equals_net AFTER INSERT OR UPDATE ON hrm.payment_lines DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION hrm.tg_payment_lines_sum_equals_net()
 
 ### hrm.payslip_deliveries
@@ -5636,6 +5689,10 @@ Indexes:
 - `ix_salary_holds_company_id_held_from_run_id` CREATE INDEX ix_salary_holds_company_id_held_from_run_id ON hrm.salary_holds USING btree (company_id, held_from_run_id)
 - `ix_salary_holds_employment_id_status` CREATE INDEX ix_salary_holds_employment_id_status ON hrm.salary_holds USING btree (employment_id, status) WHERE (status = 'active'::text)
 
+Triggers:
+
+- `tg_salary_holds_rules` CREATE TRIGGER tg_salary_holds_rules BEFORE INSERT OR DELETE OR UPDATE ON hrm.salary_holds FOR EACH ROW EXECUTE FUNCTION hrm.tg_salary_holds_rules()
+
 ### hrm.salary_structure_components
 
 Requirements: PAY-04. Source: hrm-pay.yaml.
@@ -6234,6 +6291,12 @@ Materialized due items per employee for compliance reporting and reminders. Requ
 | updated_at | timestamp with time zone | no |  |  |
 | updated_by | uuid | no |  |  |
 | row_version | bigint | no | 1 |  |
+| anchor_date | date | yes |  | the day the due date was counted from: joining date, rule start, or the completion of the previous round (S1.50b) |
+| completed_on | date | yes |  | the completion date of the learning record that met it (S1.50b) |
+| waived_reason | text | yes |  | why HR waived it, or rule_deactivated (S1.50b) |
+| waived_by | uuid | yes |  | the user who waived it; empty for rule_deactivated (S1.50b) |
+| reminder_stage | text | yes |  | the last reminder stage sent: before:N, due or overdue (S1.50b) |
+| reminded_on | date | yes |  | company date of the last reminder (S1.50b) |
 
 Constraints:
 
@@ -8669,12 +8732,14 @@ Constraints:
 - `hrm.tg_pay_groups_rules` 
 - `hrm.tg_pay_periods_closed_period_guard` 
 - `hrm.tg_pay_periods_fixed` 
+- `hrm.tg_pay_result_reversals_before_payment` 
 - `hrm.tg_pay_run_no_truncate` 
 - `hrm.tg_pay_run_results_lock` 
 - `hrm.tg_pay_runs_lock` 
 - `hrm.tg_payment_batches_guard` 
 - `hrm.tg_payment_lines_final_run` 
 - `hrm.tg_payment_lines_immutable` 
+- `hrm.tg_payment_lines_payable` 
 - `hrm.tg_payment_lines_sum_equals_net` 
 - `hrm.tg_payslips_rules` 
 - `hrm.tg_policy_acknowledgements_rules` 
@@ -8689,13 +8754,13 @@ Constraints:
 - `hrm.tg_review_cycle_closed` 
 - `hrm.tg_review_participants_signoff` 
 - `hrm.tg_roster_lines_published` 
+- `hrm.tg_salary_holds_rules` 
 - `hrm.tg_separations_rules` 
 - `hrm.tg_statutory_table_rows_lock` 
 - `hrm.tg_tax_declaration_lines_decided` 
 - `hrm.todo_final_settlements_approval_needs_clearance` Pending rule for hrm.final_settlements, owned by S1.43: status may become approved only when clearance_status in (cleared, waived) (FR-XM-29)
 - `hrm.todo_final_settlements_lock` Pending rule for hrm.final_settlements, owned by S1.43: Header and lines locked by trigger from approved onward; correction by cancel and reissue (FR-XM-05).
 - `hrm.todo_nominations_shares_sum_to_one` Pending rule for hrm.nominations, owned by S1.20: deferred: shares per (person_id, scheme) on any date sum to 1
-- `hrm.todo_pay_result_reversals_before_payment` Pending rule for hrm.pay_result_reversals, owned by S1.39: allowed only while no non-failed payment line exists for the result
 - `hrm.todo_provident_fund_accounts_transfer` Pending rule for hrm.provident_fund_accounts, owned by S1.44: On intra-group transfer the old account closes with a transfer entry and the new account opens with the balance (employment_events.carry_over).
 - `hrm.todo_training_bonds_final_settlement_recovery` Pending rule for hrm.training_bonds, owned by S1.43: Active bonds appear in final settlement as bond_recovery (LND-06).
 - `iam.tg_refuse_change` 

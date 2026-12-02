@@ -139,6 +139,12 @@ public sealed class CompensationRequest
     /// <summary>The requester's reason for the second person (maker-checker).</summary>
     public string? Reason { get; init; }
 
+    /// <summary>
+    /// The approved increment proposal this revision applies (slice S1.44a). Set only by the increment service in code: a request body can never carry it (<see cref="System.Text.Json.Serialization.JsonIgnoreAttribute"/>).
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public Guid? IncrementProposalId { get; init; }
+
     public static CompensationRequest Parse(JsonElement body) =>
         body.ValueKind == JsonValueKind.Object ? body.Deserialize<CompensationRequest>(JsonSerializerOptions.Web) ?? new CompensationRequest() : new CompensationRequest();
 }

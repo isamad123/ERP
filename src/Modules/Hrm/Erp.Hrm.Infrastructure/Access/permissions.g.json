@@ -51,33 +51,9 @@
       "sensitive": true
     },
     {
-      "code": "hrm.benefit_claims.create",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.benefit_claims.create",
-      "sensitive": true
-    },
-    {
-      "code": "hrm.benefit_claims.update",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.benefit_claims.update",
-      "sensitive": true
-    },
-    {
       "code": "hrm.benefit_enrollments.read",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.benefit_enrollments.read",
-      "sensitive": true
-    },
-    {
-      "code": "hrm.benefit_enrollments.create",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.benefit_enrollments.create",
-      "sensitive": true
-    },
-    {
-      "code": "hrm.benefit_enrollments.update",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.benefit_enrollments.update",
       "sensitive": true
     },
     {
@@ -87,21 +63,9 @@
       "sensitive": false
     },
     {
-      "code": "hrm.benefit_plans.create",
+      "code": "hrm.certification_reminders.read",
       "module": "hrm",
-      "descriptionKey": "permissions.hrm.benefit_plans.create",
-      "sensitive": false
-    },
-    {
-      "code": "hrm.benefit_plans.update",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.benefit_plans.update",
-      "sensitive": false
-    },
-    {
-      "code": "hrm.benefit_plans.delete",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.benefit_plans.delete",
+      "descriptionKey": "permissions.hrm.certification_reminders.read",
       "sensitive": false
     },
     {
@@ -411,33 +375,9 @@
       "sensitive": true
     },
     {
-      "code": "hrm.increment_cycles.create",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.increment_cycles.create",
-      "sensitive": true
-    },
-    {
-      "code": "hrm.increment_cycles.update",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.increment_cycles.update",
-      "sensitive": true
-    },
-    {
       "code": "hrm.increment_proposals.read",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.increment_proposals.read",
-      "sensitive": true
-    },
-    {
-      "code": "hrm.increment_proposals.create",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.increment_proposals.create",
-      "sensitive": true
-    },
-    {
-      "code": "hrm.increment_proposals.update",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.increment_proposals.update",
       "sensitive": true
     },
     {
@@ -516,18 +456,6 @@
       "code": "hrm.mandatory_training_rules.read",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.mandatory_training_rules.read",
-      "sensitive": false
-    },
-    {
-      "code": "hrm.mandatory_training_rules.create",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.mandatory_training_rules.create",
-      "sensitive": false
-    },
-    {
-      "code": "hrm.mandatory_training_rules.update",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.mandatory_training_rules.update",
       "sensitive": false
     },
     {
@@ -825,18 +753,6 @@
       "sensitive": true
     },
     {
-      "code": "hrm.salary_bands.create",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.salary_bands.create",
-      "sensitive": true
-    },
-    {
-      "code": "hrm.salary_bands.update",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.salary_bands.update",
-      "sensitive": true
-    },
-    {
       "code": "hrm.salary_holds.read",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.salary_holds.read",
@@ -954,18 +870,6 @@
       "code": "hrm.training_requirements.read",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.training_requirements.read",
-      "sensitive": false
-    },
-    {
-      "code": "hrm.training_requirements.create",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.training_requirements.create",
-      "sensitive": false
-    },
-    {
-      "code": "hrm.training_requirements.update",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.training_requirements.update",
       "sensitive": false
     },
     {

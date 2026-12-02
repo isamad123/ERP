@@ -60,6 +60,7 @@
         "hrm.policy_acknowledgements.create",
         "hrm.goals.read",
         "hrm.learning_records.read",
+        "hrm.training_requirements.read",
         "hrm.leave_types.read",
         "hrm.shifts.read",
         "aud.history.view",
@@ -100,7 +101,10 @@
         "hrm.review_assignments.manage",
         "hrm.review_assignments.respond",
         "hrm.review_participants.acknowledge",
-        "hrm.tax_declarations.declare"
+        "hrm.tax_declarations.declare",
+        "hrm.benefit_enrollments.read",
+        "hrm.benefit_claims.read",
+        "hrm.benefit_claims.create"
       ],
       "scopes": {
         "*": "own",
@@ -172,6 +176,7 @@
         "hrm.course_sessions.read",
         "hrm.session_enrollments.read",
         "hrm.learning_records.read",
+        "hrm.training_requirements.read",
         "hrm.session_enrollments.request",
         "hrm.learning_records.record",
         "hrm.goals.read",
@@ -187,7 +192,10 @@
         "hrm.probation_records.propose",
         "hrm.review_assignments.manage",
         "hrm.review_assignments.respond",
-        "hrm.review_participants.signoff"
+        "hrm.review_participants.signoff",
+        "hrm.increment_cycles.read",
+        "hrm.increment_proposals.read",
+        "hrm.increment_proposals.update"
       ],
       "scopes": {
         "*": "direct_team",
@@ -209,6 +217,11 @@
           "resource": "hrm.separations",
           "field": "class:restricted",
           "access": "hidden"
+        },
+        {
+          "resource": "hrm.increment_proposals",
+          "field": "class:salary",
+          "access": "editable"
         }
       ]
     },
@@ -410,6 +423,8 @@
         "hrm.courses.update",
         "hrm.courses.delete",
         "hrm.course_sessions.manage",
+        "hrm.mandatory_training_rules.manage",
+        "hrm.training_requirements.waive",
         "hrm.session_enrollments.request",
         "hrm.learning_records.record",
         "hrm.review_cycles.manage",
@@ -455,13 +470,52 @@
         "hrm.review_assignments.manage",
         "hrm.review_assignments.respond",
         "hrm.review_participants.signoff",
-        "hrm.review_participants.outcomes"
+        "hrm.review_participants.outcomes",
+        "hrm.pay.bonus.approve",
+        "hrm.increment_cycles.read",
+        "hrm.increment_proposals.read",
+        "hrm.increment_cycles.create",
+        "hrm.increment_cycles.update",
+        "hrm.increment_proposals.update",
+        "hrm.increment_proposals.review",
+        "hrm.benefit_plans.read",
+        "hrm.benefit_plans.create",
+        "hrm.benefit_plans.update",
+        "hrm.benefit_enrollments.read",
+        "hrm.benefit_enrollments.create",
+        "hrm.benefit_enrollments.update",
+        "hrm.benefit_claims.read",
+        "hrm.benefit_claims.create",
+        "hrm.benefit_claims.update",
+        "hrm.benefit_claims.decide",
+        "hrm.comp.allowances.read"
       ],
       "scopes": {
         "*": "all",
         "wf.workflow_tasks": "own"
       },
-      "fields": []
+      "fields": [
+        {
+          "resource": "hrm.increment_proposals",
+          "field": "class:salary",
+          "access": "editable"
+        },
+        {
+          "resource": "hrm.increment_cycles",
+          "field": "class:salary",
+          "access": "editable"
+        },
+        {
+          "resource": "hrm.benefit_enrollments",
+          "field": "class:salary",
+          "access": "editable"
+        },
+        {
+          "resource": "hrm.benefit_claims",
+          "field": "class:salary",
+          "access": "editable"
+        }
+      ]
     },
     {
       "code": "payroll_officer",
@@ -510,9 +564,6 @@
         "hrm.salary_bands.read",
         "hrm.increment_cycles.read",
         "hrm.increment_proposals.read",
-        "hrm.benefit_plans.read",
-        "hrm.benefit_enrollments.read",
-        "hrm.benefit_claims.read",
         "hrm.provident_fund_accounts.read",
         "hrm.provident_fund_ledger.read",
         "hrm.liability_accruals.read",
@@ -575,7 +626,16 @@
         "hrm.previous_employer_income.update",
         "hrm.previous_employer_income.delete",
         "wf.workflow_tasks.read",
-        "wf.workflow_tasks.update"
+        "wf.workflow_tasks.update",
+        "hrm.pay.hold.manage",
+        "hrm.pay.result.reverse",
+        "hrm.pay.bonus.manage",
+        "hrm.pay.retro.adjust",
+        "hrm.comp.bands.read",
+        "hrm.benefit_plans.read",
+        "hrm.benefit_enrollments.read",
+        "hrm.benefit_claims.read",
+        "hrm.comp.allowances.read"
       ],
       "scopes": {
         "*": "all",
@@ -646,9 +706,6 @@
         "hrm.salary_bands.read",
         "hrm.increment_cycles.read",
         "hrm.increment_proposals.read",
-        "hrm.benefit_plans.read",
-        "hrm.benefit_enrollments.read",
-        "hrm.benefit_claims.read",
         "hrm.provident_fund_accounts.read",
         "hrm.provident_fund_ledger.read",
         "hrm.liability_accruals.read",
@@ -731,7 +788,22 @@
         "hrm.previous_employer_income.create",
         "hrm.previous_employer_income.update",
         "hrm.previous_employer_income.delete",
-        "hrm.statutory_tables.create"
+        "hrm.statutory_tables.create",
+        "hrm.pay.hold.manage",
+        "hrm.pay.hold.approve",
+        "hrm.pay.result.reverse",
+        "hrm.pay.bonus.manage",
+        "hrm.pay.bonus.approve",
+        "hrm.pay.retro.adjust",
+        "hrm.increment_cycles.exception",
+        "hrm.increment_cycles.apply",
+        "hrm.comp.bands.read",
+        "hrm.salary_bands.create",
+        "hrm.benefit_plans.read",
+        "hrm.benefit_enrollments.read",
+        "hrm.benefit_claims.read",
+        "hrm.benefit_claims.update",
+        "hrm.comp.allowances.read"
       ],
       "scopes": {
         "*": "all",

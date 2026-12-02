@@ -27,13 +27,14 @@ internal sealed class PayslipGenerator(HrmDbContext db, IClock clock, ICurrentAc
 
     /// <summary>
     /// The next result ids of a run after the cursor <paramref name="after"/> in id order (at most <paramref name="take"/>): those without a current payslip, or every one when regenerating. Excluded and
-    /// cancelled employees have none. The order and the comparison are the database's, so a cursor never skips or repeats a result.
+    /// cancelled employees have none, nor has a reversed result (review S1.39b finding 9: its payslip was withdrawn; the correction run's result gets one). The order and the comparison are the database's, so a cursor never skips or repeats a result.
     /// </summary>
     public async Task<List<Guid>> NextAsync(Guid runId, Guid? employmentId, bool regenerate, Guid after, int take, CancellationToken ct) =>
         await db.Database.SqlQuery<Guid>($"""
             select r.id as "Value" from hrm.pay_results r
             join hrm.pay_run_employees e on e.pay_run_id = r.pay_run_id and e.employment_id = r.employment_id
             where r.pay_run_id = {runId} and e.status not in ('excluded', 'cancelled')
+              and not exists (select 1 from hrm.pay_result_reversals v where v.result_id = r.id)
               and ({employmentId}::uuid is null or r.employment_id = {employmentId})
               and r.id > {after}
               and ({regenerate} or not exists (select 1 from hrm.payslips p where p.result_id = r.id and p.status = 'generated'))

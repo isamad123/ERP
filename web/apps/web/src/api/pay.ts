@@ -9,7 +9,7 @@ const enc = encodeURIComponent;
 export type PeriodStatus = 'future' | 'open' | 'processing' | 'closed';
 export type ReadinessStatus = 'passed' | 'failed' | 'not_available';
 
-export interface GroupOption { id: string; code: string; nameI18n: Record<string, string>; frequency: 'monthly' | 'semi_monthly' | 'bi_weekly' | 'weekly'; isActive: boolean }
+export interface GroupOption { id: string; companyId?: string; currencyCode?: string; code: string; nameI18n: Record<string, string>; frequency: 'monthly' | 'semi_monthly' | 'bi_weekly' | 'weekly'; isActive: boolean }
 
 export interface CalendarPeriod {
   id: string;

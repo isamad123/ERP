@@ -22,6 +22,7 @@ internal sealed class MandatoryTrainingRuleConfiguration : IEntityTypeConfigurat
         builder.Property(e => e.AppliesRule).HasColumnName("applies_rule").HasColumnType("jsonb").IsRequired();
         builder.Property(e => e.DueWithinDays).HasColumnName("due_within_days").HasColumnType("integer");
         builder.Property(e => e.RecurrenceMonths).HasColumnName("recurrence_months").HasColumnType("integer");
+        builder.Property(e => e.StartsOn).HasColumnName("starts_on").HasColumnType("date");
         builder.Property(e => e.Status).HasColumnName("status").HasColumnType("text").IsRequired();
         builder.Property(e => e.CreatedAt).HasColumnName("created_at").HasColumnType("timestamptz");
         builder.Property(e => e.CreatedBy).HasColumnName("created_by").HasColumnType("uuid");

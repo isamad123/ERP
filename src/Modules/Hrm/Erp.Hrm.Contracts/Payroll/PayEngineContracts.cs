@@ -6,7 +6,14 @@ namespace Erp.Hrm.Contracts.Payroll;
 /// What an input provider is asked for (slice S1.35 Build item 1, FR-HRM-PAY-07): the run, its pay period and the days it pays, and a batch of employments
 /// (the engine asks per batch, so a provider answers many employees with a few queries; S1.35b chunks the same way).
 /// </summary>
-public sealed record PayInputRequest(Guid CompanyId, Guid PayRunId, Guid PayPeriodId, Guid PayGroupId, DateOnly PeriodStart, DateOnly PeriodEnd, IReadOnlyCollection<Guid> EmploymentIds);
+/// <remarks>
+/// S1.39b (contract version 2, additive): <paramref name="RunKind"/> is the run's kind (<see cref="PayRunKinds"/>) and <paramref name="Full"/> says whether the employees asked
+/// are paid their period in full (a regular or final-settlement run, a correction run's employee whose result was reversed) or only the run's own inputs (a bonus,
+/// advance or correction run). The engine asks only the providers that serve the kind and scope (<see cref="IPayInputProvider.Serves"/>).
+/// </remarks>
+public sealed record PayInputRequest(
+    Guid CompanyId, Guid PayRunId, Guid PayPeriodId, Guid PayGroupId, DateOnly PeriodStart, DateOnly PeriodEnd, IReadOnlyCollection<Guid> EmploymentIds,
+    string RunKind = PayRunKinds.Regular, bool Full = true);
 
 /// <summary>
 /// One typed input of an employee for a run (FR-HRM-PAY-07). Either a <b>named quantity</b> (<see cref="Name"/> and <see cref="Value"/>, optionally
@@ -58,6 +65,14 @@ public interface IPayInputProvider
     /// (the one-time inputs become <c>consumed</c>; S1.41 stores the result line on the installment). Nothing to do for read-only sources.
     /// </summary>
     Task ConsumedAsync(PayInputsConsumed consumed, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// S1.39b (additive, default kept by every earlier provider): whether the provider gives inputs to the employees of a run of <paramref name="runKind"/> that are
+    /// paid their period in full (<paramref name="full"/>) or only the run's own inputs. The default serves employees paid in full only, so attendance, leave, overtime,
+    /// lateness, loans and expense claims never reach a bonus or advance run. An off-cycle source (bonus inputs, approved advances, a final settlement's lines, S1.43)
+    /// answers for its own kinds.
+    /// </summary>
+    bool Serves(string runKind, bool full) => full;
 }
 
 /// <summary>
@@ -169,7 +184,9 @@ public sealed record StatutoryFreezeRequest(Guid CompanyId, Guid PayRunId, Guid 
 /// <summary>
 /// Everything a calculator may use for one component of one employee: the component, the calculator's own frozen data of the employee (null when
 /// it froze none), the lines worked out before it in the order of evaluation, the named inputs, the period and the currency's minor unit. It must
-/// compute from these only, so the same snapshot gives the same amount (FR-HRM-PAY-31).
+/// compute from these only, so the same snapshot gives the same amount (FR-HRM-PAY-31). <c>OffCycle</c> (S1.39b, contract version 4, additive): the employee is paid
+/// only the run's own inputs (a bonus, advance or correction run), not the period's pay; a calculator whose rule needs the period's pay (a projection, a monthly
+/// ceiling) must not guess: it answers a problem key unless its rule names a treatment that stands alone (AS-4).
 /// </summary>
 public sealed record StatutoryContext(
     StatutoryComponent Component,
@@ -182,7 +199,8 @@ public sealed record StatutoryContext(
     DateOnly PeriodStart,
     DateOnly PeriodEnd,
     string CurrencyCode,
-    int CurrencyDecimals);
+    int CurrencyDecimals,
+    bool OffCycle = false);
 
 /// <summary>
 /// A calculator's answer: the amount (positive; the component's kind says whether it is a deduction or an employer cost) or, when it cannot work it
