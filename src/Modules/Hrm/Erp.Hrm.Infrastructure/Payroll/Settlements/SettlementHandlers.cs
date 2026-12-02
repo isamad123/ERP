@@ -63,6 +63,14 @@ internal sealed class SettlementApprovalHandler(IServiceProvider services, ICloc
             throw new WorkflowException(SettlementRules.ItemsOpen, unresolved);
         }
 
+        // Review S1.43 findings 2, 4 and 5: the run's result must still be what was sent (the same lines both ways, loans unchanged, the same net, not negative).
+        var result = await db.Set<PayResult>().AsNoTracking().FirstOrDefaultAsync(r => r.PayRunId == row.PayRunId && r.EmploymentId == row.EmploymentId, ct).ConfigureAwait(false)
+            ?? throw new WorkflowException(SettlementReadiness.RunStale);
+        if (await SettlementReadiness.CheckAsync(db, row, result, sent: true, ct).ConfigureAwait(false) is { } refused)
+        {
+            throw new WorkflowException(refused.Key);
+        }
+
         row.Status = SettlementStatuses.Approved;
         row.ApprovedAt = now;
         EmploymentApplier.Bump(row, now, by);

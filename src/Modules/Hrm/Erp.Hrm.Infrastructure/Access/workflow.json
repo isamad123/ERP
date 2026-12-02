@@ -1031,7 +1031,7 @@
             },
             "fallback": {
               "kind": "role",
-              "role": "hr_admin"
+              "role": "finance_approver"
             }
           }
         ]
@@ -1136,7 +1136,7 @@
             },
             "fallback": {
               "kind": "role",
-              "role": "hr_admin"
+              "role": "finance_approver"
             }
           },
           {

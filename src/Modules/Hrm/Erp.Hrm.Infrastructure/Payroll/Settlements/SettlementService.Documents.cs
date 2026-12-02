@@ -111,7 +111,7 @@ internal sealed partial class SettlementService
             .ToDictionaryAsync(c => c.Id, c => new { c.Code, c.Kind, Name = c.NameI18n.RootElement.Clone(), c.PayslipOrder }, ct).ConfigureAwait(false);
         var drafting = SettlementStatuses.Drafting.Contains(row.Status);
         var problems = drafting ? (await ProblemsAsync(row, ct).ConfigureAwait(false)).Problems : [];
-        if (drafting && run is not null && row.CalculatedAt is not null && problems.Count == 0 && (await RunResultAsync(row, lines, ct).ConfigureAwait(false)).Problem is { } runProblem)
+        if (drafting && run is not null && row.CalculatedAt is not null && problems.Count == 0 && (await RunResultAsync(row, ct).ConfigureAwait(false)).Problem is { } runProblem)
         {
             problems.Add(runProblem);
         }

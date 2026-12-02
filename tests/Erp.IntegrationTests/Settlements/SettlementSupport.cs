@@ -313,6 +313,19 @@ internal sealed class SettlementRig
         Assert.Equal("calculated", await _h.ScalarAsync<string>("select status from hrm.pay_runs where id = $1", Ct, run));
     }
 
+    /// <summary>The settlement's run calculated again with fresh snapshots (the answer is returned; the jobs run only when it was accepted).</summary>
+    public async Task<Answer> RecalculateRunAsync(Guid run)
+    {
+        var asked = await _h.PostAsync(Hr, $"/api/hrm/pay-runs/{run}/recalculate", new { freshSnapshot = true, acceptOpenItems = true }, Ct);
+        if (asked.Status == HttpStatusCode.Accepted)
+        {
+            await using var jobs = await JobRig.ForExistingAsync(_fx, _h.Code, _h.Clock, Ct);
+            await jobs.RunUntilIdleAsync(jobs.Worker(), Ct);
+        }
+
+        return asked;
+    }
+
     /// <summary>Validated and sent for review by HR, approved by a payroll approver (who prepared nothing), then locked after the company's go-live.</summary>
     public async Task<Answer> LockRunAsync(Guid run)
     {

@@ -324,7 +324,8 @@
               "settlement.notice_recovery",
               "settlement.loan_recovery",
               "settlement.asset_recovery",
-              "settlement.other_lines"
+              "settlement.other_payments",
+              "settlement.other_recoveries"
             ]
           }
         },

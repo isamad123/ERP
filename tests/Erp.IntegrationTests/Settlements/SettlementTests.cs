@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.Json;
 using Erp.Hrm.Contracts.Payroll;
+using Erp.Hrm.Contracts.Separations;
 using Erp.IntegrationTests.Access;
 using Erp.IntegrationTests.Policies;
 using Erp.IntegrationTests.Tenancy;
@@ -195,8 +196,9 @@ public sealed class SettlementTests(TenancyFixture fx) : IAsyncLifetime
         await r.SettingAsync("hrm.sep.recorded_exit_needs_approval", false);
 
         // The leaver manages someone whose resignation waits for their decision (an approval task in their queue).
-        var (leaver, leaverUser) = await r.HireAsync(r.Today.AddYears(-2), 50_000m, role: "line_manager");
+        var (leaver, leaverUser) = await r.HireAsync(r.Today.AddYears(-2), 150_000m, role: "line_manager"); // a pay that covers what is recovered (review finding 6)
         var (_, reportUser) = await r.HireAsync(r.Today.AddYears(-1), 30_000m, manager: leaver);
+        var (_, colleague) = await r.HireAsync(r.Today.AddYears(-3), 45_000m); // who takes the leaver's tasks
         Assert.Equal(HttpStatusCode.Accepted, (await _h.PostAsync(reportUser, "/api/hrm/separations", new { }, Ct)).Status);
         var exit = await _h.PostAsync(r.Hr, "/api/hrm/separations", new { employmentId = leaver, kind = "termination", lastWorkingDay = Iso(r.Today.AddDays(6)), note = "TEST leaver" }, Ct);
         Assert.True(exit.Status is HttpStatusCode.Accepted or HttpStatusCode.Created, exit.Body);
@@ -226,20 +228,30 @@ public sealed class SettlementTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Conflict, (await r.ResolveAsync(id, SettlementRig.Item(d, "clearance"), "recovered")).Status);
         Assert.Equal(HttpStatusCode.BadRequest, (await r.ResolveAsync(id, SettlementRig.Item(d, "assets"), "written_off")).Status);
 
+        // Review S1.43 finding 8: a task is never handed to the leaver, nor to someone without a current employment in the company.
+        var toLeaver = await r.ResolveAsync(id, SettlementRig.Item(d, "clearance", 0), "reassigned", "TEST hand over", leaverUser);
+        Assert.True(toLeaver.Status == HttpStatusCode.BadRequest && toLeaver.Body.Contains("errors.hrm.settlement.handover_to_leaver", StringComparison.Ordinal), toLeaver.Body);
+        var toStranger = await r.ResolveAsync(id, SettlementRig.Item(d, "clearance", 0), "reassigned", "TEST hand over", r.O.Approver);
+        Assert.True(toStranger.Status == HttpStatusCode.BadRequest && toStranger.Body.Contains("errors.hrm.settlement.handover_not_colleague", StringComparison.Ordinal), toStranger.Body);
+
         // Reassigned: a clearance task to a named person, and the approval task handed over in the approval engine (it leaves the leaver's queue).
-        Assert.Equal(HttpStatusCode.OK, (await r.ResolveAsync(id, SettlementRig.Item(d, "clearance", 0), "reassigned", "TEST hand over", r.O.Approver)).Status);
-        var handed = await r.ResolveAsync(id, SettlementRig.Item(d, "approval"), "reassigned", "TEST leaving", r.O.Approver);
+        Assert.Equal(HttpStatusCode.OK, (await r.ResolveAsync(id, SettlementRig.Item(d, "clearance", 0), "reassigned", "TEST hand over", colleague)).Status);
+        Assert.Equal(colleague, await _h.ScalarAsync<Guid>("select owner_user_id from hrm.checklist_items where id = $1", Ct,
+            Guid.Parse(d.GetProperty("items").EnumerateArray().Single(i => i.GetProperty("id").GetGuid() == SettlementRig.Item(d, "clearance", 0)).GetProperty("key").GetString()!)));
+        var handed = await r.ResolveAsync(id, SettlementRig.Item(d, "approval"), "reassigned", "TEST leaving", colleague);
         Assert.True(handed.Status == HttpStatusCode.OK, handed.Body);
         Assert.Equal(0L, await _h.ScalarAsync<long>("select count(*) from wf.workflow_tasks where assignee_user_id = $1 and status = 'pending'", Ct, leaverUser));
 
-        // Recovered: the loan and the asset become recovery lines; the unsubmitted claim is settled with the leaver.
+        // Recovered: the loan and the asset become recovery lines. An unsubmitted claim is not paid by the settlement run, so "recovered" is refused for it (review S1.43
+        // finding 3): it is finished at its source or written off with approval (below).
         var loanItem = d.GetProperty("items").EnumerateArray().Single(i => i.GetProperty("key").GetString() == loan.ToString()).GetProperty("id").GetGuid();
         var advanceItem = d.GetProperty("items").EnumerateArray().Single(i => i.GetProperty("key").GetString() == advance.ToString()).GetProperty("id").GetGuid();
         Assert.Equal(HttpStatusCode.OK, (await r.ResolveAsync(id, loanItem, "recovered")).Status);
         Assert.Equal(HttpStatusCode.OK, (await r.ResolveAsync(id, SettlementRig.Item(d, "assets"), "recovered")).Status);
-        Assert.Equal(HttpStatusCode.OK, (await r.ResolveAsync(id, SettlementRig.Item(d, "expenses"), "recovered", "TEST nothing to claim")).Status);
+        var claimRecovered = await r.ResolveAsync(id, SettlementRig.Item(d, "expenses"), "recovered", "TEST nothing to claim");
+        Assert.True(claimRecovered.Status == HttpStatusCode.Conflict && claimRecovered.Body.Contains("errors.hrm.settlement.claim_not_in_run", StringComparison.Ordinal), claimRecovered.Body);
 
-        // Written off with approval: the other clearance task and the advance. The asker never approves their own (FR-XM-32); a write-off waiting blocks completion.
+        // Written off with approval: the other clearance task, the advance and the draft claim. The asker never approves their own (FR-XM-32); a write-off waiting blocks completion.
         var writer = await _h.UserAsync(Ct, null, "payroll_manager");
         var w1 = await r.ResolveAsync(id, SettlementRig.Item(d, "clearance", 1), "written_off", "TEST files lost with the leaver", user: writer);
         Assert.True(w1.Status == HttpStatusCode.Accepted, w1.Body);
@@ -249,6 +261,9 @@ public sealed class SettlementTests(TenancyFixture fx) : IAsyncLifetime
         Assert.NotEqual(HttpStatusCode.OK, (await r.DecideAsync(SettlementEvents.WriteOffDocumentType, SettlementRig.Item(d, "clearance", 1), writer)).Status);
         Assert.Equal(HttpStatusCode.OK, (await r.DecideAsync(SettlementEvents.WriteOffDocumentType, SettlementRig.Item(d, "clearance", 1), r.Approver)).Status);
         Assert.Equal(HttpStatusCode.OK, (await r.DecideAsync(SettlementEvents.WriteOffDocumentType, advanceItem, r.Approver)).Status);
+        var w3 = await r.ResolveAsync(id, SettlementRig.Item(d, "expenses"), "written_off", "TEST claim abandoned by the leaver");
+        Assert.True(w3.Status == HttpStatusCode.Accepted, w3.Body);
+        Assert.Equal(HttpStatusCode.OK, (await r.DecideAsync(SettlementEvents.WriteOffDocumentType, SettlementRig.Item(d, "expenses"), r.Approver)).Status);
         Assert.Equal("written_off|0.0000", await _h.ScalarAsync<string>("select l.status || '|' || (select sum(amount) from hrm.loan_transactions t where t.loan_id = l.id) from hrm.loans l where l.id = $1", Ct, advance));
 
         // With a gratuity rule that grants none and the separation in effect, every line can complete; only the run is left to work the lines out.
@@ -297,7 +312,7 @@ public sealed class SettlementTests(TenancyFixture fx) : IAsyncLifetime
         await _h.ExecAsync("update hrm.employments set user_ref = $1 where id = $2", Ct, user, e);
         var id = await r.OpenAsync(separation);
         var (_, colleague) = await r.HireAsync(r.LastMonth.AddYears(-1), 30_000m);
-        Assert.Equal(HttpStatusCode.NotFound, (await _h.GetAsync(colleague, $"{S}/{id}", Ct)).Status); // another employee's settlement is not theirs to see
+        Assert.Equal(HttpStatusCode.Forbidden, (await _h.GetAsync(colleague, $"{S}/{id}", Ct)).Status); // an employee has no read of HR's settlements (review finding 7)
         Assert.Equal(HttpStatusCode.Forbidden, (await _h.PostAsync(user, $"{S}/{id}/calculate", new { }, Ct)).Status);
 
         // GHR-06: a reader without the salary class sees the settlement but no amount and no step.
@@ -306,6 +321,15 @@ public sealed class SettlementTests(TenancyFixture fx) : IAsyncLifetime
         var line = await _h.PostAsync(r.Maker, $"{S}/{id}/lines", new { kind = "other", componentId = r.Components["bonus"].Id, amount = 1_234m, note = "TEST" }, Ct);
         Assert.True(line.Status == HttpStatusCode.Created, line.Body);
         var seen = await r.DetailAsync(id, blind);
+
+        // Review S1.43 finding 7 (FR-HRM-ONB-17): even with HR's read right, the leaver never reads their own settlement through HR's endpoints (their own page shows it once
+        // approved, without HR's working); the employee role reads only through /api/hrm/me/settlement.
+        await _h.AssignAsync(user, await _h.RoleAsync(Ct, [SettlementPermissions.Read], [("*", "all")], [("*", "class:salary", "read_only")]), null, r.Today.AddDays(-1), null, Ct);
+        Assert.Equal(HttpStatusCode.NotFound, (await _h.GetAsync(user, $"{S}/{id}", Ct)).Status);
+        Assert.Equal(0, (await _h.GetAsync(user, $"{S}?employmentId={e}", Ct)).Json.GetProperty("total").GetInt32());
+        var mine = await _h.GetAsync(user, "/api/hrm/me/settlement", Ct);
+        Assert.True(mine.Status == HttpStatusCode.OK, mine.Body);
+        Assert.Equal(JsonValueKind.Null, mine.Json.GetProperty("items")[0].GetProperty("netAmount").ValueKind); // a draft shows no amount to the leaver
         Assert.False(seen.GetProperty("amountsShown").GetBoolean());
         Assert.All(seen.GetProperty("lines").EnumerateArray(), l => Assert.Equal(JsonValueKind.Null, l.GetProperty("amount").ValueKind));
         Assert.Equal(1_234m, SettlementRig.Line(await r.DetailAsync(id), "other").GetProperty("amount").GetDecimal());
@@ -383,5 +407,66 @@ public sealed class SettlementTests(TenancyFixture fx) : IAsyncLifetime
         }
 
         Assert.Equal("submitted", await StatusAsync(third));
+    }
+
+    [Fact]
+    public async Task S143_review_FR_XM_05_FR_XM_29_the_run_pays_exactly_the_lines_a_sent_settlement_fixes_its_run_a_changed_loan_stops_the_lock_and_an_approved_one_is_undone_by_a_checker()
+    {
+        var r = await SettlementRig.CreateAsync(_h, fx);
+        await r.SettlementPolicyAsync();
+        await r.GratuityPolicyAsync(grantsNone: true);
+        var (e, _) = await r.HireAsync(r.LastMonth.AddYears(-2), 40_000m);
+        var loan = await r.LoanAsync(e, 6_000m);
+        var separation = await r.SeparationAsync(e, "retirement", r.LastMonth, 0, r.LastMonth.AddDays(9), completed: true);
+        var id = await r.OpenAsync(separation);
+        var run = await RunOfAsync(id);
+        Assert.Equal(HttpStatusCode.OK, (await r.ResolveAsync(id, SettlementRig.Item(await r.DetailAsync(id), "loans"), "recovered")).Status);
+        var asset = await _h.PostAsync(r.Maker, $"{S}/{id}/assets", new { title = "TEST tablet", amount = 1_000m }, Ct);
+        Assert.True(asset.Status == HttpStatusCode.Created, asset.Body);
+        Assert.Equal(HttpStatusCode.OK, (await r.ResolveAsync(id, asset.Json.GetProperty("id").GetGuid(), "recovered")).Status);
+        var bonus = await _h.PostAsync(r.Maker, $"{S}/{id}/lines", new { kind = "bonus", amount = 10_000m, note = "TEST bonus" }, Ct);
+        Assert.True(bonus.Status == HttpStatusCode.Created, bonus.Body);
+        await r.CalculateAsync(id);
+        await r.CalculateRunAsync(run);
+
+        // Finding 2: a line removed after the run was calculated is still in the run's result, so the settlement is stale until the run is calculated again.
+        var bonusLine = SettlementRig.Line(await r.DetailAsync(id), "bonus").GetProperty("id").GetGuid();
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(r.Maker, $"{S}/{id}/lines/{bonusLine}/remove", new { }, Ct)).Status);
+        var stale = await _h.PostAsync(r.Maker, $"{S}/{id}/submit", new { }, Ct);
+        Assert.True(stale.Status == HttpStatusCode.Conflict && stale.Body.Contains("errors.hrm.settlement.run_stale", StringComparison.Ordinal), stale.Body);
+        Assert.Equal(HttpStatusCode.Accepted, (await r.RecalculateRunAsync(run)).Status);
+        var days = DateTime.DaysInMonth(r.LastMonth.Year, r.LastMonth.Month);
+        var expected = decimal.Round(40_000m * 10m / days, 4, MidpointRounding.AwayFromZero) - 6_000m - 1_000m; // TEST ONLY: ten days' basic less the loan and the tablet
+        Assert.Equal(expected, (await r.DetailAsync(id)).GetProperty("result").GetProperty("net").GetDecimal());
+
+        // Finding 4: once sent, the leaver's result is fixed: the run is not calculated again for them.
+        var sent = await _h.PostAsync(r.Maker, $"{S}/{id}/submit", new { }, Ct);
+        Assert.True(sent.Status == HttpStatusCode.Accepted, sent.Body);
+        var frozen = await r.RecalculateRunAsync(run);
+        Assert.True(frozen.Status == HttpStatusCode.Conflict && frozen.Body.Contains("errors.hrm.settlement.run_frozen", StringComparison.Ordinal), frozen.Body);
+        Assert.Equal(HttpStatusCode.OK, (await r.DecideAsync(SettlementEvents.DocumentType, id, r.Approver)).Status);
+
+        // Finding 5: a repayment after the approval changes the loan; the lock is refused in words (no server error) and nothing is posted.
+        await _h.ExecAsync("""
+            insert into hrm.loan_transactions (id, company_id, loan_id, kind, amount, txn_date, source_type, created_at, created_by)
+            values ($1, $2, $3, 'early_settlement', -1000, $4, 'test', now(), $5)
+            """, Ct, Guid.CreateVersion7(), r.Company, loan, r.LastMonth.AddDays(5), r.Hr);
+        var locked = await r.LockRunAsync(run);
+        Assert.True(locked.Status == HttpStatusCode.Conflict && locked.Body.Contains("errors.hrm.settlement.loan_changed", StringComparison.Ordinal), locked.Body);
+        Assert.Equal(0L, await _h.ScalarAsync<long>("select count(*) from hrm.loan_transactions where loan_id = $1 and kind = 'settlement_recovery'", Ct, loan));
+
+        // Finding 10: the maker cannot undo the approval; a checker who did not work on it can (before the lock), holding the run row.
+        var byMaker = await _h.PostAsync(r.Maker, $"{S}/{id}/cancel", new { reason = "TEST loan repaid" }, Ct);
+        Assert.True(byMaker.Status == HttpStatusCode.Forbidden && byMaker.Body.Contains("errors.hrm.settlement.cancel_needs_checker", StringComparison.Ordinal), byMaker.Body);
+        var checker = await _h.UserAsync(Ct, null, "payroll_manager");
+        var cancelled = await _h.PostAsync(checker, $"{S}/{id}/cancel", new { reason = "TEST loan repaid" }, Ct);
+        Assert.True(cancelled.Status == HttpStatusCode.OK, cancelled.Body);
+
+        // Finding 9: the tablet recovered on the cancelled settlement is still owed: an open item until the redo, which carries it as open.
+        var between = await r.InCustomerScopeAsync(sp => sp.GetRequiredService<ISeparationClearance>().OpenItemsAsync(e, Ct));
+        Assert.Contains(between.Items, i => i.Source == "assets");
+        var redo = await r.OpenAsync(separation);
+        var carried = (await r.DetailAsync(redo)).GetProperty("items").EnumerateArray().Where(i => i.GetProperty("source").GetString() == "assets").ToList();
+        Assert.Equal(("open", 1_000m), (Assert.Single(carried).GetProperty("status").GetString(), carried[0].GetProperty("amount").GetDecimal()));
     }
 }

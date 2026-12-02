@@ -17,9 +17,9 @@ internal sealed class WorkflowTaskHandover(IWorkflowInbox inbox) : IWorkflowTask
         {
             return e.ErrorKey;
         }
-        catch (KeyNotFoundException e)
+        catch (KeyNotFoundException)
         {
-            return e.Message; // the task (or the person) is not found for the acting user
+            return "errors.data.not_found"; // the task (or the person) is not found for the acting user (a key, never an English message: review S1.43 finding 18)
         }
     }
 }

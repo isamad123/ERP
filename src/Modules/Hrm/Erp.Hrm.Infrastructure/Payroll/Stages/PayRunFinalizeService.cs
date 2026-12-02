@@ -113,7 +113,9 @@ internal sealed class PayRunFinalizeService(
         // S1.43 (FR-XM-29): a final-settlement run locks only when every leaver's settlement is approved and the run worked out exactly its lines.
         if (await Settlements.SettlementLocking.NotReadyAsync(db, run, cancellationToken).ConfigureAwait(false) is { Count: > 0 } notReady)
         {
-            return PeopleResult.Conflict(Settlements.SettlementLocking.NotApproved, new Dictionary<string, object?> { ["employmentIds"] = notReady.Take(100).ToList() });
+            // Review S1.43 findings 4 and 5: the first reason in the server's words (not approved, run stale, a loan changed, the net changed), with every leaver concerned.
+            var facts = new Dictionary<string, object?>(notReady[0].Facts) { ["employmentIds"] = notReady.Select(n => n.EmploymentId).Take(100).ToList() };
+            return PeopleResult.Conflict(notReady[0].Key, facts);
         }
 
         // The results must be those the approvers saw (fingerprint of every result id and row version in the approved stage), and no blocking flag may have

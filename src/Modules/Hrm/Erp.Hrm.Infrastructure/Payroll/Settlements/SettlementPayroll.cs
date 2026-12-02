@@ -78,9 +78,13 @@ internal static class SettlementLocking
     public const string NotApproved = "errors.hrm.settlement.run_settlement_not_approved";
     public const string ReopenRefused = "errors.hrm.settlement.run_reopen";
     public const string ReversalRefused = "errors.hrm.settlement.result_reversal";
+    public const string RecalculationRefused = "errors.hrm.settlement.run_frozen";
 
-    /// <summary>The employees of a final-settlement run whose settlement is not approved or not what the run worked out (empty: the run may lock).</summary>
-    public static async Task<IReadOnlyList<Guid>> NotReadyAsync(HrmDbContext db, PayRun run, CancellationToken ct)
+    /// <summary>
+    /// The employees of a final-settlement run whose settlement is not approved, or does not agree with the run's result (<see cref="SettlementReadiness"/>, including the net the
+    /// approver saw), with the reason of each (empty: the run may lock).
+    /// </summary>
+    public static async Task<IReadOnlyList<(Guid EmploymentId, string Key, Dictionary<string, object?> Facts)>> NotReadyAsync(HrmDbContext db, PayRun run, CancellationToken ct)
     {
         if (run.Kind != PayRunKinds.FinalSettlement)
         {
@@ -89,17 +93,17 @@ internal static class SettlementLocking
 
         var members = await db.Set<PayRunEmployee>().AsNoTracking().Where(e => e.PayRunId == run.Id && e.Status != "excluded").Select(e => e.EmploymentId).ToListAsync(ct).ConfigureAwait(false);
         var settlements = await db.Set<FinalSettlement>().AsNoTracking().Where(s => s.PayRunId == run.Id && s.Status == SettlementStatuses.Approved).ToListAsync(ct).ConfigureAwait(false);
-        var notReady = members.Where(m => settlements.All(s => s.EmploymentId != m)).ToList();
+        var notReady = members.Where(m => settlements.All(s => s.EmploymentId != m)).Select(m => (m, NotApproved, new Dictionary<string, object?>())).ToList();
         foreach (var s in settlements.Where(s => members.Contains(s.EmploymentId)))
         {
-            var lines = await db.Set<FinalSettlementLine>().AsNoTracking().Where(l => l.SettlementId == s.Id && l.ComponentId != null && l.Amount != 0m).ToListAsync(ct).ConfigureAwait(false);
-            var resultLines = await (from l in db.Set<PayResultLine>().AsNoTracking()
-                                     join r in db.Set<PayResult>().AsNoTracking() on l.ResultId equals r.Id
-                                     where r.PayRunId == run.Id && r.EmploymentId == s.EmploymentId
-                                     select l.Id).ToListAsync(ct).ConfigureAwait(false);
-            if (lines.Any(l => l.ResultLineId is not { } id || !resultLines.Contains(id)))
+            var result = await db.Set<PayResult>().AsNoTracking().FirstOrDefaultAsync(r => r.PayRunId == run.Id && r.EmploymentId == s.EmploymentId, ct).ConfigureAwait(false);
+            if (result is null)
             {
-                notReady.Add(s.EmploymentId);
+                notReady.Add((s.EmploymentId, SettlementReadiness.RunStale, new Dictionary<string, object?>()));
+            }
+            else if (await SettlementReadiness.CheckAsync(db, s, result, sent: true, ct).ConfigureAwait(false) is { } refused)
+            {
+                notReady.Add((s.EmploymentId, refused.Key, refused.Facts));
             }
         }
 

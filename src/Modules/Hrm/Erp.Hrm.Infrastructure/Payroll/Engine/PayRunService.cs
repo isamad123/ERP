@@ -331,6 +331,19 @@ internal sealed class PayRunService(
             return PeopleResult.Conflict(run.RowVersion != probe.RowVersion ? Calculating : NotCalculable, new Dictionary<string, object?> { ["status"] = run.Status });
         }
 
+        // S1.43 (review finding 4, FR-XM-05): a settlement sent for approval or approved fixes its leaver's result; it is withdrawn or cancelled before the leaver is calculated again.
+        if (run.Kind == PayRunKinds.FinalSettlement && recalculate is not null)
+        {
+            var frozen = await db.Set<FinalSettlement>().AsNoTracking()
+                .Where(s => s.PayRunId == run.Id && (s.Status == SettlementStatuses.Submitted || s.Status == SettlementStatuses.Approved)
+                            && (recalculate.Count == 0 || recalculate.Contains(s.EmploymentId)))
+                .Select(s => s.EmploymentId).ToListAsync(ct).ConfigureAwait(false);
+            if (frozen.Count > 0)
+            {
+                return PeopleResult.Conflict(Settlements.SettlementLocking.RecalculationRefused, new Dictionary<string, object?> { ["employmentIds"] = frozen });
+            }
+        }
+
         // The employees this request calculates are marked included: a recalculation's (all of the run's when none is listed) and every incomplete one.
         var rows = await db.Set<PayRunEmployee>().Where(e => e.PayRunId == run.Id).ToListAsync(ct).ConfigureAwait(false);
         var marked = 0;

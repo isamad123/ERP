@@ -631,6 +631,8 @@
   # leaver, paid through its final-settlement run (S1.39b) and from then on never changes (rules.yaml S1.43). Expand only; generated writes stay closed.
   added_in: {S1.43: [pay_period_id, last_working_day, separation_kind, calculated_at, submitted_at, submitted_by, approved_at, paid_at, cancelled_at, cancel_reason, acknowledged_by, statement_letter_id, final_letter_id]}
   enum_added_in: {S1.43: {status: [submitted]}}
+  # S1.43: a settlement is never deleted; it is cancelled (hrm.tg_final_settlements_lock, rules.yaml S1.43).
+  never_deleted: true
 
 - table: hrm.final_settlement_lines
   traits: [std, co]

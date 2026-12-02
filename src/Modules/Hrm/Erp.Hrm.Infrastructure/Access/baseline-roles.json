@@ -102,7 +102,6 @@
         "hrm.review_assignments.respond",
         "hrm.review_participants.acknowledge",
         "hrm.tax_declarations.declare",
-        "hrm.final_settlements.read",
         "hrm.settlement.acknowledge"
       ],
       "scopes": {

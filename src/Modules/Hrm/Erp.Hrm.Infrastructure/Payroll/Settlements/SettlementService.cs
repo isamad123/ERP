@@ -44,7 +44,8 @@ internal sealed partial class SettlementService(
     IWorkflowTaskHandover handover,
     ISettings settings,
     SettlementFacts facts,
-    ILetterService letters) : ISettlementService
+    ILetterService letters,
+    Erp.Kernel.Contracts.Identity.IUserDirectory users) : ISettlementService
 {
     private const string P = "errors.hrm.settlement.";
     public const string SeparationNotAccepted = P + "separation_not_accepted";
@@ -71,7 +72,9 @@ internal sealed partial class SettlementService(
     public const string NothingToRecover = P + "nothing_to_recover";
     public const string ValueRequired = P + "value_required";
     public const string RunNotCalculated = P + "run_not_calculated";
-    public const string RunStale = P + "run_stale";
+    public const string RunStale = SettlementReadiness.RunStale;
+    public const string CancelNeedsChecker = P + "cancel_needs_checker";
+    public const string CancelLettersFirst = P + "cancel_letters_first";
     public const string RunLocked = P + "run_locked";
     public const string NotApproved = P + "not_approved";
     public const string DocumentsIssued = P + "documents_issued";
@@ -108,6 +111,10 @@ internal sealed partial class SettlementService(
         {
             rows = rows.Where(s => s.EmploymentId == employment);
         }
+
+        // Review S1.43 finding 7 (FR-HRM-ONB-17, GHR-06): HR's list never shows a person their own settlement; they see it through /api/hrm/me/settlement only.
+        var caller = actor.UserId;
+        rows = rows.Where(s => !db.Set<Employment>().Any(e => e.Id == s.EmploymentId && e.UserRef == caller));
 
         var joined = from s in rows
                      join e in db.Set<Employment>().AsNoTracking() on s.EmploymentId equals e.Id
@@ -146,9 +153,9 @@ internal sealed partial class SettlementService(
         }
 
         var row = await db.Set<FinalSettlement>().AsNoTracking().FirstOrDefaultAsync(s => s.Id == id, ct).ConfigureAwait(false);
-        if (row is null || !await scope.AllowsAsync(row, FinalSettlementAccess.Scope, "read", Source, ct).ConfigureAwait(false))
+        if (row is null || await OwnAsync(row.EmploymentId, ct).ConfigureAwait(false) || !await scope.AllowsAsync(row, FinalSettlementAccess.Scope, "read", Source, ct).ConfigureAwait(false))
         {
-            return PeopleResult.NotFound;
+            return PeopleResult.NotFound; // review S1.43 finding 7: a person's own settlement is read through /api/hrm/me/settlement only
         }
 
         return new PeopleResult(PeopleOutcome.Done, Body: await DetailAsync(row, (await SalaryOfAsync([row], ct).ConfigureAwait(false)).Contains(row.Id), ct).ConfigureAwait(false));
@@ -252,16 +259,20 @@ internal sealed partial class SettlementService(
                     runId = created;
                 }
 
-                var open = await clearance.OpenItemsAsync(employment.Id, ct).ConfigureAwait(false);
+                var before = await clearance.OpenItemsAsync(employment.Id, ct).ConfigureAwait(false);
                 var row = new FinalSettlement
                 {
                     Id = Guid.CreateVersion7(now), CompanyId = employment.CompanyId, EmploymentId = employment.Id, SeparationId = separation.Id, PayRunId = runId, PayPeriodId = period.Id,
-                    ClearanceStatus = "pending", OpenItems = OpenItemsJson(open), CurrencyCode = group.CurrencyCode, LastWorkingDay = lastDay, SeparationKind = separation.Kind,
+                    ClearanceStatus = "pending", OpenItems = OpenItemsJson(before), CurrencyCode = group.CurrencyCode, LastWorkingDay = lastDay, SeparationKind = separation.Kind,
                     Status = SettlementStatuses.Draft, CreatedAt = now, CreatedBy = user, UpdatedAt = now, UpdatedBy = user, RowVersion = 1,
                 };
                 db.Add(row);
                 await db.SaveChangesAsync(ct).ConfigureAwait(false);
                 await CarryAssetsAsync(row, now, user, ct).ConfigureAwait(false);
+                await db.SaveChangesAsync(ct).ConfigureAwait(false);
+                // Read again now the settlement and its carried assets exist (review S1.43 finding 9: a cancelled settlement's assets are owed only until the redo carries them).
+                var open = await clearance.OpenItemsAsync(employment.Id, ct).ConfigureAwait(false);
+                row.OpenItems = OpenItemsJson(open);
                 await SyncItemsAsync(row, open, now, user, ct).ConfigureAwait(false);
                 await db.SaveChangesAsync(ct).ConfigureAwait(false);
                 await tx.CommitAsync(ct).ConfigureAwait(false);
@@ -297,10 +308,38 @@ internal sealed partial class SettlementService(
 
         return await WriteAsync(id, request.RowVersion, SettlementPermissions.Manage, async (row, now, user, ct) =>
         {
+            // Review S1.43 finding 10: the run row is held, so a cancel never races the run's lock (which holds it too).
+            if (row.PayRunId is { } held)
+            {
+                await db.Database.ExecuteSqlInterpolatedAsync($"select 1 from hrm.pay_runs where id = {held} for update", ct).ConfigureAwait(false);
+            }
+
             var run = row.PayRunId is { } r ? await db.Set<PayRun>().FirstOrDefaultAsync(x => x.Id == r, ct).ConfigureAwait(false) : null;
             if (row.Status == SettlementStatuses.Submitted)
             {
                 return PeopleResult.Conflict(WaitsForWithdrawal);
+            }
+
+            // Review S1.43 finding 10 (FR-XM-32, ruling of CR-099 S1.43 detail i): an approved settlement is undone only by a checker (the approve right) who did not shape it,
+            // and only once its statement and letter are cancelled (S1.24b), so no issued document keeps figures that no longer hold.
+            if (row.Status == SettlementStatuses.Approved)
+            {
+                if (!await permissions.HasPermissionAsync(SettlementPermissions.Approve, ct).ConfigureAwait(false) || (await SubjectsAsync(row, ct).ConfigureAwait(false)).Contains(user))
+                {
+                    return PeopleResult.Forbidden(CancelNeedsChecker);
+                }
+
+                var letterIds = new[] { row.StatementLetterId, row.FinalLetterId }.OfType<Guid>().ToList();
+                if (await db.Set<EmployeeLetter>().AsNoTracking().AnyAsync(l => letterIds.Contains(l.Id) && l.Status != "cancelled", ct).ConfigureAwait(false))
+                {
+                    return PeopleResult.Conflict(CancelLettersFirst, new Dictionary<string, object?> { ["letterIds"] = letterIds });
+                }
+            }
+
+            // A write-off waiting for its decision is decided or withdrawn first (its item is carried to a redo as open).
+            if (await db.Set<FinalSettlementItem>().AsNoTracking().AnyAsync(i => i.SettlementId == row.Id && i.Status == "pending", ct).ConfigureAwait(false))
+            {
+                return PeopleResult.Conflict(SettlementRules.WriteOffWaiting);
             }
 
             if (row.Status is SettlementStatuses.Paid or SettlementStatuses.Cancelled || (run is not null && FinalRun.Contains(run.Status)))
@@ -332,7 +371,8 @@ internal sealed partial class SettlementService(
     public async Task<PeopleResult> MineAsync(CancellationToken cancellationToken)
     {
         var ct = cancellationToken;
-        if (!await permissions.HasPermissionAsync(SettlementPermissions.Read, ct).ConfigureAwait(false))
+        // Review S1.43 finding 7: the employee's right is the acknowledgement's, not HR's read of the table (which would show a draft with its amounts).
+        if (!await permissions.HasPermissionAsync(SettlementPermissions.Acknowledge, ct).ConfigureAwait(false))
         {
             return PeopleResult.Forbidden();
         }
@@ -361,9 +401,9 @@ internal sealed partial class SettlementService(
                 rowVersion = x.S.RowVersion,
             };
         }).ToList();
-        if (items.Any(i => i.netAmount is not null))
+        foreach (var shown in items.Where(i => i.netAmount is not null))
         {
-            await accessLog.RecordAsync("hrm.final_settlements", items[0].id, ["net_amount"], "view", items.Count, ct).ConfigureAwait(false);
+            await accessLog.RecordAsync("hrm.final_settlements", shown.id, ["net_amount"], "view", 1, ct).ConfigureAwait(false); // review finding 19: one entry per settlement shown
         }
 
         return new PeopleResult(PeopleOutcome.Done, Body: new { items });

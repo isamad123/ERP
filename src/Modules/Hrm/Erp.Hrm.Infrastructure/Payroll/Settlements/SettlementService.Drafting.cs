@@ -23,6 +23,23 @@ internal sealed partial class SettlementService
     public const string LineManual = "manual";
     public const string AssetSource = "assets";
     public const string AssetTitleKey = "hrm.settlement.open.asset";
+    public const string ExpenseSource = "expenses";
+    public const string HandoverToLeaver = "errors.hrm.settlement.handover_to_leaver";
+    public const string HandoverNotColleague = "errors.hrm.settlement.handover_not_colleague";
+
+    /// <summary>Why a task cannot be handed to the person (review S1.43 finding 8), or null.</summary>
+    private async Task<string?> HandoverRefusalAsync(Guid settlementId, Guid toUserId, CancellationToken ct)
+    {
+        var settlement = await db.Set<FinalSettlement>().AsNoTracking().FirstAsync(s => s.Id == settlementId, ct).ConfigureAwait(false);
+        if (await db.Set<Employment>().AsNoTracking().AnyAsync(e => e.Id == settlement.EmploymentId && e.UserRef == toUserId, ct).ConfigureAwait(false))
+        {
+            return HandoverToLeaver;
+        }
+
+        var colleague = await db.Set<Employment>().AsNoTracking()
+            .AnyAsync(e => e.UserRef == toUserId && e.CompanyId == settlement.CompanyId && (e.Status == "active" || e.Status == "on_notice"), ct).ConfigureAwait(false);
+        return colleague && await users.IsLinkableAsync(toUserId, null, ct).ConfigureAwait(false) ? null : HandoverNotColleague;
+    }
 
     /// <summary>
     /// Build item 3 (FR-HRM-PAY-26): every registered settlement calculator answers for the last working day (gratuity S1.37b, notice pay and recovery, leave encashment;
@@ -144,7 +161,7 @@ internal sealed partial class SettlementService
                 }
             }
 
-            if (await ComponentProblemAsync(row.CompanyId, component.Value, request.Kind == "asset_recovery" ? true : (bool?)null, periodEnd, ct).ConfigureAwait(false) is { } problem)
+            if (await ComponentProblemAsync(row.CompanyId, component.Value, request.Kind switch { "asset_recovery" => true, "bonus" or "pf_payout" => false, _ => (bool?)null }, periodEnd, ct).ConfigureAwait(false) is { } problem)
             {
                 return PeopleResult.Fields(new Dictionary<string, string[]> { ["componentId"] = [problem] });
             }
@@ -293,6 +310,11 @@ internal sealed partial class SettlementService
                 return gate;
             }
 
+            if (await HandoverRefusalAsync(id, request.ToUserId!.Value, ct).ConfigureAwait(false) is { } refusal)
+            {
+                return PeopleResult.Fields(new Dictionary<string, string[]> { ["toUserId"] = [refusal] });
+            }
+
             if (!Guid.TryParse(probe.ItemKey, out var taskId))
             {
                 return PeopleResult.Conflict(ResolutionNotAllowedKey);
@@ -343,11 +365,35 @@ internal sealed partial class SettlementService
                         return PeopleResult.Fields(new Dictionary<string, string[]> { ["amount"] = [ValueRequired] });
                     }
 
+                    // Review S1.43 finding 3 (FR-XM-29): a claim is "recovered" only when the settlement's run pays it (approved, its payroll input in the run's period); any
+                    // other claim is finished at its source (submitted and decided, or cancelled) or written off with approval.
+                    if (item.Source == ExpenseSource && (!Guid.TryParse(item.ItemKey, out var claimId) || row.PayRunId is not { } claimRun
+                        || !await SettlementReadiness.ClaimInRunAsync(db, claimId, row, claimRun, consumed: false, ct2).ConfigureAwait(false)))
+                    {
+                        return PeopleResult.Conflict(SettlementReadiness.ClaimNotInRun, new Dictionary<string, object?> { ["claimIds"] = new[] { item.ItemKey } });
+                    }
+
                     item.Status = "resolved";
                     item.LineId = await RecoveryLineAsync(row, item, outstanding, policy, periodEnd, now, user, ct2).ConfigureAwait(false);
                     break;
                 case SettlementStatuses.Reassigned:
-                    if (item.Source == SeparationClearance.ClearanceSource && Guid.TryParse(item.ItemKey, out var checklistItemId))
+                    // Review S1.43 finding 8: never the leaver; a user who exists and is not a system user, with a live employment in the company.
+                    if (await HandoverRefusalAsync(row.Id, request.ToUserId!.Value, ct2).ConfigureAwait(false) is { } handoverRefusal)
+                    {
+                        return PeopleResult.Fields(new Dictionary<string, string[]> { ["toUserId"] = [handoverRefusal] });
+                    }
+
+                    if (item.Source == ComplianceOpenItemSource.SourceCode && Guid.TryParse(item.ItemKey, out var complianceTaskId))
+                    {
+                        var compliance = await db.Set<ComplianceTask>().FirstOrDefaultAsync(c => c.Id == complianceTaskId, ct2).ConfigureAwait(false);
+                        if (compliance is not null)
+                        {
+                            compliance.OwnerUserId = request.ToUserId;
+                            EmploymentApplier.Bump(compliance, now, user);
+                        }
+                    }
+
+                    if (item.Source is SeparationClearance.ClearanceSource or TaskOpenItemSource.SourceCode && Guid.TryParse(item.ItemKey, out var checklistItemId))
                     {
                         var task = await db.Set<ChecklistItem>().FirstOrDefaultAsync(c => c.Id == checklistItemId, ct2).ConfigureAwait(false);
                         if (task is not null)
@@ -426,21 +472,15 @@ internal sealed partial class SettlementService
                 return PeopleResult.Conflict(problems[0], new Dictionary<string, object?> { ["problems"] = problems });
             }
 
-            var (result, runProblem) = await RunResultAsync(row, lines, ct).ConfigureAwait(false);
+            var (result, runProblem, runFacts) = await RunResultAsync(row, ct).ConfigureAwait(false);
             if (runProblem is not null)
             {
-                return PeopleResult.Conflict(runProblem);
+                return PeopleResult.Conflict(runProblem, runFacts);
             }
 
             var employment = await db.Set<Employment>().AsNoTracking().FirstAsync(e => e.Id == row.EmploymentId, ct).ConfigureAwait(false);
             var run = await db.Set<PayRun>().AsNoTracking().FirstAsync(r => r.Id == row.PayRunId, ct).ConfigureAwait(false);
-            var subjects = new HashSet<Guid> { row.CreatedBy };
-            subjects.UnionWith(items.Select(i => i.ResolvedBy).OfType<Guid>());
-            subjects.UnionWith(await db.Set<FinalSettlementLine>().AsNoTracking().Where(l => l.SettlementId == row.Id && l.Source == LineManual).Select(l => l.CreatedBy).ToListAsync(ct).ConfigureAwait(false));
-            if (employment.UserRef is { } leaver)
-            {
-                subjects.Add(leaver);
-            }
+            var subjects = await SubjectsAsync(row, ct).ConfigureAwait(false);
 
             subjects.Remove(user); // the asker is the requester (never an approver of their own request)
             row.ClearanceStatus = SettlementRules.Clearance(items.Select(State).ToList());
@@ -472,6 +512,24 @@ internal sealed partial class SettlementService
 
     public const string ResolutionNotAllowedKey = SettlementRules.ResolutionNotAllowed;
 
+    /// <summary>
+    /// Everyone who shaped the settlement (FR-XM-32; review S1.43 finding 14): the person who opened it, whoever resolved an item, recorded an asset, added or calculated a line,
+    /// and the leaver. None of them approves it or undoes its approval.
+    /// </summary>
+    internal async Task<HashSet<Guid>> SubjectsAsync(FinalSettlement row, CancellationToken ct)
+    {
+        var subjects = new HashSet<Guid> { row.CreatedBy };
+        subjects.UnionWith(await db.Set<FinalSettlementItem>().AsNoTracking().Where(i => i.SettlementId == row.Id && i.ResolvedBy != null).Select(i => i.ResolvedBy!.Value).ToListAsync(ct).ConfigureAwait(false));
+        subjects.UnionWith(await db.Set<FinalSettlementItem>().AsNoTracking().Where(i => i.SettlementId == row.Id && i.Manual).Select(i => i.CreatedBy).ToListAsync(ct).ConfigureAwait(false));
+        subjects.UnionWith(await db.Set<FinalSettlementLine>().AsNoTracking().Where(l => l.SettlementId == row.Id).Select(l => l.CreatedBy).ToListAsync(ct).ConfigureAwait(false));
+        if (await db.Set<Employment>().AsNoTracking().Where(e => e.Id == row.EmploymentId).Select(e => e.UserRef).FirstOrDefaultAsync(ct).ConfigureAwait(false) is { } leaver)
+        {
+            subjects.Add(leaver);
+        }
+
+        return subjects;
+    }
+
     /// <summary>The problems that stop completion now, with the items and lines read.</summary>
     internal async Task<(List<string> Problems, List<FinalSettlementItem> Items, List<FinalSettlementLine> Lines)> ProblemsAsync(FinalSettlement row, CancellationToken ct)
     {
@@ -483,24 +541,25 @@ internal sealed partial class SettlementService
 
     internal static SettlementItemState State(FinalSettlementItem i) => new(i.Source, i.ItemKey, true, i.Resolution, i.Status);
 
-    /// <summary>The run's current result of the leaver when it has worked out exactly the payable lines (each names a line of that result), or why not.</summary>
-    internal async Task<(PayResult? Result, string? Problem)> RunResultAsync(FinalSettlement row, IReadOnlyList<FinalSettlementLine> lines, CancellationToken ct)
+    /// <summary>
+    /// The run's current result of the leaver when it agrees with the settlement (<see cref="SettlementReadiness"/>: exactly the payable lines both ways, loans unchanged, claims in
+    /// the run, net not negative), or why not with its facts.
+    /// </summary>
+    internal async Task<(PayResult? Result, string? Problem, Dictionary<string, object?>? Facts)> RunResultAsync(FinalSettlement row, CancellationToken ct)
     {
         var run = row.PayRunId is { } r ? await db.Set<PayRun>().AsNoTracking().FirstOrDefaultAsync(x => x.Id == r, ct).ConfigureAwait(false) : null;
         if (run is null || !CalculatedRun.Contains(run.Status))
         {
-            return (null, run is not null && FinalRun.Contains(run.Status) ? RunLocked : RunNotCalculated);
+            return (null, run is not null && FinalRun.Contains(run.Status) ? RunLocked : RunNotCalculated, null);
         }
 
         var result = await db.Set<PayResult>().AsNoTracking().FirstOrDefaultAsync(x => x.PayRunId == run.Id && x.EmploymentId == row.EmploymentId, ct).ConfigureAwait(false);
         if (result is null)
         {
-            return (null, RunNotCalculated);
+            return (null, RunNotCalculated, null);
         }
 
-        var resultLines = await db.Set<PayResultLine>().AsNoTracking().Where(l => l.ResultId == result.Id).Select(l => l.Id).ToListAsync(ct).ConfigureAwait(false);
-        var stale = lines.Any(l => l.ComponentId is not null && l.Amount != 0m && (l.ResultLineId is not { } line || !resultLines.Contains(line)));
-        return stale ? (null, RunStale) : (result, null);
+        return await SettlementReadiness.CheckAsync(db, row, result, sent: false, ct).ConfigureAwait(false) is { } refused ? (null, refused.Key, refused.Facts) : (result, null, null);
     }
 
     /// <summary>The status a drafted settlement shows: draft until calculated, then calculated when nothing stops completion, blocked otherwise.</summary>
@@ -556,7 +615,7 @@ internal sealed partial class SettlementService
             return;
         }
 
-        foreach (var asset in await db.Set<FinalSettlementItem>().AsNoTracking().Where(i => i.SettlementId == from && i.Manual && i.Status == "open").ToListAsync(ct).ConfigureAwait(false))
+        foreach (var asset in await db.Set<FinalSettlementItem>().AsNoTracking().Where(i => i.SettlementId == from && i.Manual && (i.Status == "open" || i.Resolution == SettlementStatuses.Recovered)).ToListAsync(ct).ConfigureAwait(false))
         {
             var id = Guid.CreateVersion7(now);
             db.Add(new FinalSettlementItem

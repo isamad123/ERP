@@ -7,7 +7,7 @@ import { Link, Route, Routes, useNavigate, useParams } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useDocumentTitle } from '@erp/engine';
 import { Banner, Button, Dialog, EmptyState, ErrorPanel, PageHeader, ScrollRegion, SelectField, Skeleton, StatusChip, TextAreaField, TextField, useToast, type Option, type Status } from '@erp/ui';
-import { useText, type MessageKey } from '@erp/i18n';
+import { useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
 import { ApiProblem } from '../../api/client';
 import { settlementApi, type SettlementDetail, type SettlementItem } from '../../api/settlements';
 import { useShell } from '../../shell/context';
@@ -23,7 +23,7 @@ const CHIP: Record<string, Status> = { draft: 'draft', calculated: 'info', block
 const STATUSES = ['draft', 'calculated', 'blocked', 'submitted', 'approved', 'paid', 'cancelled'];
 const KINDS = ['pending_salary', 'leave_encashment', 'gratuity', 'notice_pay', 'notice_recovery', 'loan_recovery', 'advance_recovery', 'bond_recovery', 'bonus', 'tax_adjustment', 'pf_payout', 'other', 'asset_recovery'];
 const MANUAL = ['asset_recovery', 'bonus', 'tax_adjustment', 'pf_payout', 'other'];
-const SOURCES = ['clearance', 'approval', 'loans', 'expenses', 'assets'];
+const SOURCES = ['clearance', 'approval', 'loans', 'expenses', 'assets', 'tasks', 'compliance'];
 
 export default function SettlementsScreen() {
   return (
@@ -140,6 +140,7 @@ function OpenDialog({ onClose, onDone }: { onClose: () => void; onDone: (id: str
 function SettlementPage() {
   const { id = '' } = useParams();
   const { t } = useText();
+  const { locale } = useLocaleSettings();
   const navigate = useNavigate();
   const toast = useToast();
   const queryClient = useQueryClient();
@@ -236,11 +237,11 @@ function SettlementPage() {
                 {s.items.map((i) => (
                   <tr key={i.id}>
                     <td>{codes.source(i.source)}</td>
-                    <td><bdi>{i.title?.en ?? codes.key(i.titleKey)}</bdi>{i.detail && <> <bdi className="erp-muted">{i.detail}</bdi></>}{i.amount !== null && s.amountsShown && <> ({money(i.amount)})</>}</td>
+                    <td><bdi>{(i.title?.[locale] ?? i.title?.en) ?? codes.key(i.titleKey)}</bdi>{i.detail && <> <bdi className="erp-muted">{i.detail}</bdi></>}{i.amount !== null && s.amountsShown && <> ({money(i.amount)})</>}</td>
                     <td>{t(`stl.item.${i.status}` as MessageKey)}</td>
                     <td>{i.resolution ? t(`stl.resolution.${i.resolution}` as MessageKey) : ''}{i.reason && <><br /><span className="erp-muted"><bdi>{i.reason}</bdi></span></>}</td>
                     <td>{manage && drafting && i.status === 'open' && (
-                      <Button variant="secondary" aria-label={t('stl.resolve.aria', { item: i.title?.en ?? i.detail ?? codes.source(i.source) })} onPress={() => setResolving(i)}>{t('stl.resolve')}</Button>
+                      <Button variant="secondary" aria-label={t('stl.resolve.aria', { item: i.title?.[locale] ?? i.title?.en ?? i.detail ?? codes.source(i.source) })} onPress={() => setResolving(i)}>{t('stl.resolve')}</Button>
                     )}</td>
                   </tr>
                 ))}
@@ -326,7 +327,7 @@ function CancelDialog({ id, onClose, onDone }: { id: string; onClose: () => void
 function waysOf(item: SettlementItem): string[] {
   switch (item.source) {
     case 'loans': case 'assets': case 'expenses': return ['recovered', 'written_off'];
-    case 'clearance': return ['reassigned', 'written_off'];
+    case 'clearance': case 'tasks': case 'compliance': return ['reassigned', 'written_off'];
     case 'approval': return item.titleKey === 'hrm.separation.open.approval_request' ? ['written_off'] : ['reassigned', 'written_off'];
     default: return ['written_off'];
   }

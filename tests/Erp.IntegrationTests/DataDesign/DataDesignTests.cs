@@ -34,8 +34,8 @@ public sealed partial class DataDesignTests(MigratedDatabases db)
         // duplicate-person review queue of CR-076 (slice S1.20a detail b), the strength exceptions of CR-078 (slice S1.22a detail d)
         // the form drafts of CR-077 (slice S1.21a), the import batch rows of CR-072 (slice S1.16a, rollback check) the unmapped device punches of CR-088 (slice S1.27b) and the optional holiday choices of CR-085 (slice S1.28b) and the lateness penalties of CR-089 (slice S1.29b detail c) and the attendance adjustments of CR-091 (slice S1.31 detail a). and the API client usage days and rate windows of CR-095 (slice S1.27c).
         // and the customer's exchange rates of CR-098 (slice S1.42 detail a) and the expiry reminders log of CR-122 (slice S1.24a) and the policy publication audience of CR-080 (slice S1.24c) and the payslips, their delivery log and slip passwords of CR-094 (slice S1.40b detail a).
-        // S1.17a (CR-073 S1.17a detail): the four platform sign-in tables of the control plane; S1.17b (CR-073 S1.17b detail): the held requests and the saved customer views; S1.46a (CR-102 S1.46a detail): the register and return templates.
-        Assert.Equal(236, design.Count);
+        // S1.17a (CR-073 S1.17a detail): the four platform sign-in tables of the control plane; S1.17b (CR-073 S1.17b detail): the held requests and the saved customer views; S1.46a (CR-102 S1.46a detail): the register and return templates; S1.43 (CR-099 S1.43 detail a): the settlement's open items.
+        Assert.Equal(237, design.Count);
         Assert.Contains(design, t => t.Schema == "cp" && t.Name == "platform_credentials");
         Assert.Contains(design, t => t.Schema == "cp" && t.Name == "platform_mfa_devices");
         Assert.Contains(design, t => t.Schema == "cp" && t.Name == "platform_sessions");

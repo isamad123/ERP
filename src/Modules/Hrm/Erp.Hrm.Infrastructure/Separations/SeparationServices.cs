@@ -22,6 +22,8 @@ public static class SeparationServices
         services.AddScoped<ISeparationOpenItemSource, LoanOpenItemSource>();
         services.AddScoped<ISeparationOpenItemSource, ExpenseOpenItemSource>();
         services.AddScoped<ISeparationOpenItemSource, AssetOpenItemSource>(); // S1.43 unreturned assets recorded on the settlement (ruling Q4)
+        services.AddScoped<ISeparationOpenItemSource, TaskOpenItemSource>(); // S1.43 review finding 11: the leaver's tasks on other checklists
+        services.AddScoped<ISeparationOpenItemSource, ComplianceOpenItemSource>(); // S1.43 review finding 11: the leaver's compliance tasks
         services.AddScoped<IHeldChangeHandler, SeparationReverseHandler>();
         return services;
     }

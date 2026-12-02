@@ -37,7 +37,10 @@ internal sealed class SettlementLetterFields(HrmDbContext db) : ILetterFieldSour
 
         var run = row.PayRunId is { } r ? await db.Set<PayRun>().AsNoTracking().FirstOrDefaultAsync(x => x.Id == r, cancellationToken).ConfigureAwait(false) : null;
         var result = run is null ? null : await db.Set<PayResult>().AsNoTracking().FirstOrDefaultAsync(x => x.PayRunId == run.Id && x.EmploymentId == employmentId, cancellationToken).ConfigureAwait(false);
-        var lines = await db.Set<FinalSettlementLine>().AsNoTracking().Where(l => l.SettlementId == row.Id).Select(l => new { l.Kind, l.Amount }).ToListAsync(cancellationToken).ConfigureAwait(false);
+        // Review S1.43 finding 12: a line recovers when its component is a deduction (a bonus pays, a bond recovers; a tax adjustment or "other" line goes either way).
+        var lines = await (from l in db.Set<FinalSettlementLine>().AsNoTracking()
+                           where l.SettlementId == row.Id
+                           select new { l.Kind, l.Amount, Recovers = db.Set<PayComponent>().Any(c => c.Id == l.ComponentId && c.Kind == "deduction") }).ToListAsync(cancellationToken).ConfigureAwait(false);
         decimal Sum(params string[] kinds) => lines.Where(l => kinds.Contains(l.Kind)).Sum(l => l.Amount);
 
         values[Prefix + "last_working_day"] = row.LastWorkingDay?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
@@ -53,7 +56,9 @@ internal sealed class SettlementLetterFields(HrmDbContext db) : ILetterFieldSour
         values[Prefix + "notice_recovery"] = Text(Sum("notice_recovery"));
         values[Prefix + "loan_recovery"] = Text(Sum("loan_recovery", "advance_recovery"));
         values[Prefix + "asset_recovery"] = Text(Sum("asset_recovery"));
-        values[Prefix + "other_lines"] = Text(Sum("bonus", "tax_adjustment", "pf_payout", "other", "bond_recovery"));
+        string[] others = ["bonus", "tax_adjustment", "pf_payout", "other", "bond_recovery"];
+        values[Prefix + "other_payments"] = Text(lines.Where(l => others.Contains(l.Kind) && !l.Recovers).Sum(l => l.Amount));
+        values[Prefix + "other_recoveries"] = Text(lines.Where(l => others.Contains(l.Kind) && l.Recovers).Sum(l => l.Amount));
         return values.Where(v => paths.Contains(v.Key)).ToDictionary(v => v.Key, v => v.Value, StringComparer.Ordinal);
     }
 
