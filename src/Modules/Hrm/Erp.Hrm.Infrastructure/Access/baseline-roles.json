@@ -101,7 +101,9 @@
         "hrm.review_assignments.manage",
         "hrm.review_assignments.respond",
         "hrm.review_participants.acknowledge",
-        "hrm.tax_declarations.declare"
+        "hrm.tax_declarations.declare",
+        "hrm.final_settlements.read",
+        "hrm.settlement.acknowledge"
       ],
       "scopes": {
         "*": "own",
@@ -460,7 +462,9 @@
         "hrm.review_assignments.respond",
         "hrm.review_participants.signoff",
         "hrm.review_participants.outcomes",
-        "hrm.pay.bonus.approve"
+        "hrm.pay.bonus.approve",
+        "hrm.final_settlements.read",
+        "hrm.final_settlement_items.read"
       ],
       "scopes": {
         "*": "all",
@@ -584,7 +588,10 @@
         "hrm.pay.hold.manage",
         "hrm.pay.result.reverse",
         "hrm.pay.bonus.manage",
-        "hrm.pay.retro.adjust"
+        "hrm.pay.retro.adjust",
+        "hrm.final_settlement_items.read",
+        "hrm.settlement.manage",
+        "hrm.settlement.writeoff"
       ],
       "scopes": {
         "*": "all",
@@ -746,7 +753,11 @@
         "hrm.pay.result.reverse",
         "hrm.pay.bonus.manage",
         "hrm.pay.bonus.approve",
-        "hrm.pay.retro.adjust"
+        "hrm.pay.retro.adjust",
+        "hrm.final_settlement_items.read",
+        "hrm.settlement.manage",
+        "hrm.settlement.writeoff",
+        "hrm.settlement.approve"
       ],
       "scopes": {
         "*": "all",
@@ -814,7 +825,11 @@
         "hrm.loans.receipt_approve",
         "wf.workflow_tasks.read",
         "wf.workflow_tasks.update",
-        "wf.workflow_instances.read"
+        "wf.workflow_instances.read",
+        "hrm.final_settlements.read",
+        "hrm.final_settlement_lines.read",
+        "hrm.final_settlement_items.read",
+        "hrm.settlement.approve"
       ],
       "scopes": {
         "*": "all",

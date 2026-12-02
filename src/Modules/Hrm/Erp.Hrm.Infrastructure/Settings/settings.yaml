@@ -495,6 +495,16 @@ settings:
     name: {en: "Expense claim total that needs finance approval", ur: "وہ دعوے کی کل رقم جس پر مالیات کی منظوری درکار ہے"}
     description: {en: "A claim whose total reaches this amount, in the claim currency, goes to the finance step after the manager; 0 means no finance step", ur: "جس دعوے کی کل رقم دعوے کی کرنسی میں اس تک پہنچے وہ مینیجر کے بعد مالیات کے مرحلے میں جاتا ہے؛ 0 کا مطلب مالیات کا مرحلہ نہیں"}
     help: {en: "The decision is taken when the claim is submitted: a claim below the amount is approved by the manager alone. The amount is compared with the claimed total, not the approved one. Who the finance step goes to is set in the approval route of expense claims.", ur: "فیصلہ دعویٰ جمع کرتے وقت ہوتا ہے: اس رقم سے کم دعویٰ صرف مینیجر منظور کرتا ہے۔ رقم کا موازنہ دعوے کی کل رقم سے ہوتا ہے، منظور شدہ سے نہیں۔ مالیات کا مرحلہ کس کے پاس جائے یہ اخراجات کے دعووں کے منظوری راستے میں طے ہوتا ہے۔"}
+  # S1.43 (CR-099 S1.43 detail; ruling Q2; FR-XM-29, FR-XM-32). No number is filled in for you. Urdu texts to be reviewed by a native speaker (R-062).
+  - key: hrm.settlement.writeoff_threshold
+    type: decimal
+    default: 0
+    validation: {min: 0, max: 1000000000}
+    layers: [tenant, company]
+    area: hr.payroll
+    name: {en: "Write-off amount that needs a second approval", ur: "معافی کی وہ رقم جس پر دوسری منظوری درکار ہے"}
+    description: {en: "When the amount of an open item written off in a final settlement reaches this amount, a second approval step is added after payroll's; 0 means no second step", ur: "جب حتمی تصفیے میں معاف کی جانے والی کھلی مد کی رقم اس تک پہنچے تو پے رول کے بعد دوسرا منظوری مرحلہ شامل ہوتا ہے؛ 0 کا مطلب دوسرا مرحلہ نہیں"}
+    help: {en: "Every write-off needs a reason and an approval by someone other than the person who asked. The amount is the one written off (a loan's outstanding balance, an asset's value). Who decides each step is set in the approval route of settlement write-offs.", ur: "ہر معافی کے لیے وجہ اور درخواست دینے والے کے علاوہ کسی اور کی منظوری درکار ہے۔ رقم وہی ہے جو معاف کی گئی (قرض کا باقی بیلنس، اثاثے کی قیمت)۔ ہر مرحلے کا فیصلہ کون کرے یہ تصفیہ معافی کے منظوری راستے میں طے ہوتا ہے۔"}
   # S1.50a (CR-105 S1.50a detail b; FR-HRM-LND-02, Q3). No number is filled in for you. Urdu texts to be reviewed by a native speaker (R-062).
   - key: hrm.lnd.budget_per_unit
     type: decimal

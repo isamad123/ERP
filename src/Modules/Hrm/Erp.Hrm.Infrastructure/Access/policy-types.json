@@ -1740,6 +1740,279 @@
           }
         }
       }
+    },
+    {
+      "code": "final_settlement",
+      "name": {
+        "en": "Final settlement",
+        "ur": "حتمی تصفیہ"
+      },
+      "description": {
+        "en": "How a leaver's final settlement is worked out beyond pay for the last period: which pay component pays or recovers each kind of settlement line, the wage the notice and leave formulas read (the compensation's fixed amounts on the last working day, from flagged components), whether the notice not given is paid or recovered for each kind of leaving and its formula, the formula of leave paid out, and rounding. Nothing is filled in for you: every value comes from your country pack after a payroll professional validates it, or from your own version",
+        "ur": "آخری مدت کی تنخواہ کے علاوہ چھوڑنے والے کا حتمی تصفیہ کیسے نکالا جاتا ہے: تصفیے کی ہر قسم کی سطر کون سا تنخواہ جزو ادا یا وصول کرتا ہے، نوٹس اور چھٹی کے فارمولے کون سی اجرت پڑھتے ہیں (آخری کام کے دن معاوضے کی مقررہ رقوم، نشان زدہ اجزاء سے)، ملازمت چھوڑنے کی ہر قسم کے لیے نہ دیا گیا نوٹس ادا ہوتا ہے یا وصول اور اس کا فارمولا، ادا کی جانے والی چھٹی کا فارمولا، اور گول کرنا۔ کچھ بھی خود سے نہیں بھرا جاتا: ہر قدر پے رول ماہر کی تصدیق کے بعد آپ کے ملکی پیک سے یا آپ کے اپنے نسخے سے آتی ہے"
+      },
+      "cardinality": "one",
+      "required": false,
+      "attributes": [
+        "location",
+        "branch",
+        "grade",
+        "employee_type",
+        "unit",
+        "custom"
+      ],
+      "schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "components",
+          "rounding"
+        ],
+        "properties": {
+          "components": {
+            "type": "object",
+            "title": "hrm.policy.param.final_settlement.components",
+            "additionalProperties": false,
+            "minProperties": 1,
+            "properties": {
+              "leave_encashment": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 40,
+                "title": "hrm.policy.param.final_settlement.component.leave_encashment"
+              },
+              "gratuity": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 40,
+                "title": "hrm.policy.param.final_settlement.component.gratuity"
+              },
+              "notice_pay": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 40,
+                "title": "hrm.policy.param.final_settlement.component.notice_pay"
+              },
+              "notice_recovery": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 40,
+                "title": "hrm.policy.param.final_settlement.component.notice_recovery"
+              },
+              "loan_recovery": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 40,
+                "title": "hrm.policy.param.final_settlement.component.loan_recovery"
+              },
+              "advance_recovery": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 40,
+                "title": "hrm.policy.param.final_settlement.component.advance_recovery"
+              },
+              "bond_recovery": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 40,
+                "title": "hrm.policy.param.final_settlement.component.bond_recovery"
+              },
+              "bonus": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 40,
+                "title": "hrm.policy.param.final_settlement.component.bonus"
+              },
+              "tax_adjustment": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 40,
+                "title": "hrm.policy.param.final_settlement.component.tax_adjustment"
+              },
+              "pf_payout": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 40,
+                "title": "hrm.policy.param.final_settlement.component.pf_payout"
+              },
+              "other": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 40,
+                "title": "hrm.policy.param.final_settlement.component.other"
+              },
+              "asset_recovery": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 40,
+                "title": "hrm.policy.param.final_settlement.component.asset_recovery"
+              }
+            }
+          },
+          "wage": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "include"
+            ],
+            "title": "hrm.policy.param.final_settlement.wage",
+            "properties": {
+              "include": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 50,
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 40
+                },
+                "title": "hrm.policy.param.final_settlement.wage_include"
+              },
+              "exclude": {
+                "type": "array",
+                "maxItems": 50,
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 40
+                },
+                "title": "hrm.policy.param.final_settlement.wage_exclude"
+              }
+            }
+          },
+          "notice": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "byKind",
+              "formula"
+            ],
+            "title": "hrm.policy.param.final_settlement.notice",
+            "properties": {
+              "byKind": {
+                "type": "object",
+                "additionalProperties": false,
+                "minProperties": 1,
+                "title": "hrm.policy.param.final_settlement.notice_by_kind",
+                "properties": {
+                  "resignation": {
+                    "type": "string",
+                    "enum": [
+                      "pay",
+                      "recover",
+                      "none"
+                    ],
+                    "title": "hrm.policy.param.final_settlement.notice_kind.resignation"
+                  },
+                  "termination": {
+                    "type": "string",
+                    "enum": [
+                      "pay",
+                      "recover",
+                      "none"
+                    ],
+                    "title": "hrm.policy.param.final_settlement.notice_kind.termination"
+                  },
+                  "end_of_contract": {
+                    "type": "string",
+                    "enum": [
+                      "pay",
+                      "recover",
+                      "none"
+                    ],
+                    "title": "hrm.policy.param.final_settlement.notice_kind.end_of_contract"
+                  },
+                  "retirement": {
+                    "type": "string",
+                    "enum": [
+                      "pay",
+                      "recover",
+                      "none"
+                    ],
+                    "title": "hrm.policy.param.final_settlement.notice_kind.retirement"
+                  },
+                  "death": {
+                    "type": "string",
+                    "enum": [
+                      "pay",
+                      "recover",
+                      "none"
+                    ],
+                    "title": "hrm.policy.param.final_settlement.notice_kind.death"
+                  },
+                  "absconding": {
+                    "type": "string",
+                    "enum": [
+                      "pay",
+                      "recover",
+                      "none"
+                    ],
+                    "title": "hrm.policy.param.final_settlement.notice_kind.absconding"
+                  },
+                  "other": {
+                    "type": "string",
+                    "enum": [
+                      "pay",
+                      "recover",
+                      "none"
+                    ],
+                    "title": "hrm.policy.param.final_settlement.notice_kind.other"
+                  }
+                }
+              },
+              "formula": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 500,
+                "title": "hrm.policy.param.final_settlement.notice_formula"
+              }
+            }
+          },
+          "leaveEncashment": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "formula"
+            ],
+            "title": "hrm.policy.param.final_settlement.leave_encashment",
+            "properties": {
+              "formula": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 500,
+                "title": "hrm.policy.param.final_settlement.leave_formula"
+              }
+            }
+          },
+          "rounding": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "unit",
+              "mode"
+            ],
+            "title": "hrm.policy.param.final_settlement.rounding",
+            "properties": {
+              "unit": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1000000,
+                "title": "hrm.policy.param.final_settlement.rounding_unit"
+              },
+              "mode": {
+                "type": "string",
+                "enum": [
+                  "half_up",
+                  "half_even",
+                  "up",
+                  "down"
+                ],
+                "title": "hrm.policy.param.final_settlement.rounding_mode"
+              }
+            }
+          }
+        }
+      }
     }
   ]
 }

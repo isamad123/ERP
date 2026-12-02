@@ -60,6 +60,7 @@ public static class PayServices
         services.AddScoped<IHeldChangeHandler, OffCycle.BonusBatchHandler>();
         services.AddScoped<IHeldChangeHandler, Retro.RetroAdjustmentChangeHandler>();
         Tax.TaxServices.AddHrmTaxApi(services); // S1.36b declarations, previous employers, preview, table versions
+        Settlements.SettlementServices.AddHrmSettlements(services); // S1.43 final settlement, its letters' merge fields
         return services;
     }
 

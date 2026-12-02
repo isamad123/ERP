@@ -1630,6 +1630,39 @@
       }
     },
     {
+      "key": "hrm.settlement.writeoff_threshold",
+      "module": "hrm",
+      "type": "decimal",
+      "default": 0,
+      "validation": {
+        "min": 0,
+        "max": 1000000000
+      },
+      "layers": [
+        "tenant",
+        "company"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "hr.payroll",
+      "unit": null,
+      "name": {
+        "en": "Write-off amount that needs a second approval",
+        "ur": "معافی کی وہ رقم جس پر دوسری منظوری درکار ہے"
+      },
+      "description": {
+        "en": "When the amount of an open item written off in a final settlement reaches this amount, a second approval step is added after payroll's; 0 means no second step",
+        "ur": "جب حتمی تصفیے میں معاف کی جانے والی کھلی مد کی رقم اس تک پہنچے تو پے رول کے بعد دوسرا منظوری مرحلہ شامل ہوتا ہے؛ 0 کا مطلب دوسرا مرحلہ نہیں"
+      },
+      "help": {
+        "en": "Every write-off needs a reason and an approval by someone other than the person who asked. The amount is the one written off (a loan's outstanding balance, an asset's value). Who decides each step is set in the approval route of settlement write-offs.",
+        "ur": "ہر معافی کے لیے وجہ اور درخواست دینے والے کے علاوہ کسی اور کی منظوری درکار ہے۔ رقم وہی ہے جو معاف کی گئی (قرض کا باقی بیلنس، اثاثے کی قیمت)۔ ہر مرحلے کا فیصلہ کون کرے یہ تصفیہ معافی کے منظوری راستے میں طے ہوتا ہے۔"
+      }
+    },
+    {
       "key": "hrm.lnd.budget_per_unit",
       "module": "hrm",
       "type": "decimal",

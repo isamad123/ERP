@@ -110,6 +110,12 @@ internal sealed class PayRunFinalizeService(
             return PeopleResult.Conflict(NotLockable, new Dictionary<string, object?> { ["status"] = run.Status });
         }
 
+        // S1.43 (FR-XM-29): a final-settlement run locks only when every leaver's settlement is approved and the run worked out exactly its lines.
+        if (await Settlements.SettlementLocking.NotReadyAsync(db, run, cancellationToken).ConfigureAwait(false) is { Count: > 0 } notReady)
+        {
+            return PeopleResult.Conflict(Settlements.SettlementLocking.NotApproved, new Dictionary<string, object?> { ["employmentIds"] = notReady.Take(100).ToList() });
+        }
+
         // The results must be those the approvers saw (fingerprint of every result id and row version in the approved stage), and no blocking flag may have
         // appeared since validation (review S1.38a finding 4: an account ended, a payment by another run, a negative net; BR-10).
         var approved = PayRunStageService.LastEntry(run.StageLog, "approved")?["resultsFingerprint"]?.GetValue<string>();
@@ -208,6 +214,14 @@ internal sealed class PayRunFinalizeService(
         var posted = await loans.PostRunAsync(run.Id, cancellationToken).ConfigureAwait(false);
         var totals = await FinalizedTotalsAsync(run, cancellationToken).ConfigureAwait(false);
         var period = await db.Set<PayPeriod>().AsNoTracking().FirstAsync(p => p.Id == run.PayPeriodId, cancellationToken).ConfigureAwait(false);
+
+        // S1.43: what the settlements of a final-settlement run recovered (loans and advances settled) and paid out (leave), in this transaction.
+        var settled = await Settlements.SettlementLocking.PostAsync(db, run, period.PaymentDate, now, user, cancellationToken).ConfigureAwait(false);
+        if (settled.Count > 0)
+        {
+            run.StageLog = PayCalculator.Stage(run.StageLog, "settlement_posted", now, user, settled);
+            await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        }
 
         // S1.39b: the advances an advance run paid are paid out (S1.41's disbursement), dated by the period's payment date, in this transaction.
         var advances = run.Kind == PayRunKinds.Advance ? await OffCycle.AdvanceInputProvider.PayOutAsync(db, run, period.PaymentDate, now, user, cancellationToken).ConfigureAwait(false) : 0;
@@ -376,6 +390,12 @@ internal sealed class PayRunFinalizeService(
         }
 
         // S1.39b (review finding 4): the lock of an advance run paid its advances out (S1.41's ledger, never changed), so the run is never calculated again.
+        // S1.43 (ruling Q6): a final-settlement run's lock settled loans and paid out leave; its correction is an adjustment, never a reopen (FR-XM-27).
+        if (run.Kind == PayRunKinds.FinalSettlement)
+        {
+            return PeopleResult.Conflict(Settlements.SettlementLocking.ReopenRefused);
+        }
+
         if (run.Kind == PayRunKinds.Advance && (await OffCycle.AdvanceInputProvider.PaidByAsync(db, run.Id, ct).ConfigureAwait(false)).Count is > 0 and var paidOut)
         {
             return PeopleResult.Conflict(ReopenAdvancesPaid, new Dictionary<string, object?> { ["advances"] = paidOut });

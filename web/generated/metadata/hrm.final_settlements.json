@@ -14,14 +14,6 @@
     {
       "action": "read",
       "permission": "hrm.final_settlements.read"
-    },
-    {
-      "action": "create",
-      "permission": "hrm.final_settlements.create"
-    },
-    {
-      "action": "update",
-      "permission": "hrm.final_settlements.update"
     }
   ],
   "companyScoped": true,

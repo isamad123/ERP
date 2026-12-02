@@ -32,6 +32,7 @@ public static class PolicyServices
         services.AddSingleton<IPolicyParameterCheck, Erp.Hrm.Application.Payroll.TaxRuleCheck>(); // S1.36a: the tables each surcharge and minimum-tax method needs, one entry per credit kind
         services.AddSingleton<IPolicyParameterCheck, Erp.Hrm.Application.Payroll.ContributionSchemeCheck>(); // S1.37a: each base, ceiling and share method's fields, two different components, the eligibility rule
         services.AddSingleton<IPolicyParameterCheck, Erp.Hrm.Application.Payroll.GratuityCheck>(); // S1.37b: each section and method's fields, the formula's names, the entitlement rule
+        services.AddSingleton<IPolicyParameterCheck, Erp.Hrm.Application.Payroll.FinalSettlementCheck>(); // S1.43: components by kind, formulas name only their inputs, notice kinds
         services.AddSingleton(sp => new PolicyTypeCatalog(sp.GetServices<PolicyTypeSource>(), sp.GetServices<IPolicyParameterCheck>()));
         services.AddScoped<PolicyResolver>();
         services.TryAddScoped<IPolicyResolver>(sp => sp.GetRequiredService<PolicyResolver>());

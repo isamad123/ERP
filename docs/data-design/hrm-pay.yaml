@@ -621,6 +621,8 @@
   # S1.06 access keys: scope locators and field classes (CR-018), generated writes closed (CR-020, CR-021).
   scope: {company: company_id, employment: employment_id}
   field_class: {net_amount: salary}
+  # S1.43 (CR-099 S1.43 detail): the generated writes are closed; the settlement service writes settlements and their lines (hand-written permissions in permissions.json).
+  api_actions: [read]
   reqs: [PAY-26, PAY-27, ONB-17, FR-XM-29]
   notes: Header and lines locked by trigger from approved onward; correction by cancel and reissue (FR-XM-05).
   # S1.43 (CR-099 S1.43 detail; slice S1.43 Build items 1 to 6, FR-HRM-PAY-26, -27, FR-XM-29, FR-XM-05, FR-XM-32): the settlement of one accepted separation. It is opened
@@ -651,6 +653,7 @@
   # S1.06 access keys: scope locators and field classes (CR-018), generated writes closed (CR-020, CR-021).
   scope: {company: company_id}
   field_class: {amount: salary, steps: salary}
+  api_actions: [read]
   reqs: [PAY-26, LND-06, CMP-04]
 
 # S1.43 (CR-099 S1.43 detail b; slice S1.43 Build items 1 and 2, FR-XM-29): every open item of a leaver the settlement has seen, and how it was closed: recovered (a settlement

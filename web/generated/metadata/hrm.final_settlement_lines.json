@@ -13,14 +13,6 @@
     {
       "action": "read",
       "permission": "hrm.final_settlement_lines.read"
-    },
-    {
-      "action": "create",
-      "permission": "hrm.final_settlement_lines.create"
-    },
-    {
-      "action": "update",
-      "permission": "hrm.final_settlement_lines.update"
     }
   ],
   "companyScoped": true,

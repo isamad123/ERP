@@ -315,6 +315,54 @@
    "body": "<div><p>{{ letter.number }}<br>{{ letter.date | date.to_string '%d %B %Y' }}</p><p>{{ employee.full_name }}<br>ملازم نمبر {{ employee.employee_no }}</p><p><strong>فارغ کرنے کا خط</strong></p><p>آپ کو {{ employee.separation_date | date.to_string '%d %B %Y' }} سے {{ employee.designation }} کی ذمہ داریوں سے فارغ کیا جاتا ہے۔</p><p>مخلص،<br>{{ company.name }}</p></div>"
   },
   {
+   "code": "letter_settlement_statement",
+   "kind": "letter",
+   "entityType": "hrm.employee_letters",
+   "language": "en",
+   "name": {
+    "en": "(sample) Final settlement statement",
+    "ur": "(نمونہ) حتمی تصفیے کا گوشوارہ"
+   },
+   "outputFormat": "pdf",
+   "body": "<div><p>{{ letter.number }}<br>{{ letter.date | date.to_string '%d %B %Y' }}</p><p>{{ employee.full_name }}<br>Employee no. {{ employee.employee_no }}</p><p><strong>Final settlement statement</strong></p><p>Last working day {{ settlement.last_working_day }}; settlement run {{ settlement.run_no }}.</p><table><tr><td>Gratuity</td><td>{{ settlement.gratuity }} {{ settlement.currency }}</td></tr><tr><td>Leave encashment</td><td>{{ settlement.leave_encashment }} {{ settlement.currency }}</td></tr><tr><td>Notice pay</td><td>{{ settlement.notice_pay }} {{ settlement.currency }}</td></tr><tr><td>Notice recovery</td><td>{{ settlement.notice_recovery }} {{ settlement.currency }}</td></tr><tr><td>Loan and advance recovery</td><td>{{ settlement.loan_recovery }} {{ settlement.currency }}</td></tr><tr><td>Asset recovery</td><td>{{ settlement.asset_recovery }} {{ settlement.currency }}</td></tr><tr><td>Other lines</td><td>{{ settlement.other_lines }} {{ settlement.currency }}</td></tr><tr><td>Total earnings</td><td>{{ settlement.gross }} {{ settlement.currency }}</td></tr><tr><td>Total deductions</td><td>{{ settlement.deductions }} {{ settlement.currency }}</td></tr><tr><td>Net amount</td><td>{{ settlement.net_amount }} {{ settlement.currency }}</td></tr></table><p>The pay of the last period is in the total earnings and deductions; the payslip of the settlement run lists every line.</p><p>{{ company.name }}</p></div>"
+  },
+  {
+   "code": "letter_settlement_statement",
+   "kind": "letter",
+   "entityType": "hrm.employee_letters",
+   "language": "ur",
+   "name": {
+    "en": "(sample) Final settlement statement",
+    "ur": "(نمونہ) حتمی تصفیے کا گوشوارہ"
+   },
+   "outputFormat": "pdf",
+   "body": "<div><p>{{ letter.number }}<br>{{ letter.date | date.to_string '%d %B %Y' }}</p><p>{{ employee.full_name }}<br>ملازم نمبر {{ employee.employee_no }}</p><p><strong>حتمی تصفیے کا گوشوارہ</strong></p><p>آخری کام کا دن {{ settlement.last_working_day }}؛ تصفیہ رن {{ settlement.run_no }}۔</p><table><tr><td>گریجویٹی</td><td>{{ settlement.gratuity }} {{ settlement.currency }}</td></tr><tr><td>رخصت کی نقد ادائیگی</td><td>{{ settlement.leave_encashment }} {{ settlement.currency }}</td></tr><tr><td>نوٹس کی ادائیگی</td><td>{{ settlement.notice_pay }} {{ settlement.currency }}</td></tr><tr><td>نوٹس کی وصولی</td><td>{{ settlement.notice_recovery }} {{ settlement.currency }}</td></tr><tr><td>قرض اور پیشگی کی وصولی</td><td>{{ settlement.loan_recovery }} {{ settlement.currency }}</td></tr><tr><td>اثاثے کی وصولی</td><td>{{ settlement.asset_recovery }} {{ settlement.currency }}</td></tr><tr><td>دیگر سطریں</td><td>{{ settlement.other_lines }} {{ settlement.currency }}</td></tr><tr><td>کل آمدنی</td><td>{{ settlement.gross }} {{ settlement.currency }}</td></tr><tr><td>کل کٹوتیاں</td><td>{{ settlement.deductions }} {{ settlement.currency }}</td></tr><tr><td>خالص رقم</td><td>{{ settlement.net_amount }} {{ settlement.currency }}</td></tr></table><p>آخری مدت کی تنخواہ کل آمدنی اور کٹوتیوں میں شامل ہے؛ تصفیہ رن کی تنخواہ پرچی ہر سطر دکھاتی ہے۔</p><p>{{ company.name }}</p></div>"
+  },
+  {
+   "code": "letter_full_final_letter",
+   "kind": "letter",
+   "entityType": "hrm.employee_letters",
+   "language": "en",
+   "name": {
+    "en": "(sample) Full and final settlement letter",
+    "ur": "(نمونہ) مکمل اور حتمی تصفیے کا خط"
+   },
+   "outputFormat": "pdf",
+   "body": "<div><p>{{ letter.number }}<br>{{ letter.date | date.to_string '%d %B %Y' }}</p><p>{{ employee.full_name }}<br>Employee no. {{ employee.employee_no }}</p><p><strong>Full and final settlement</strong></p><p>Your employment as {{ employee.designation }} ended on {{ settlement.last_working_day }}. Your final settlement of {{ settlement.net_amount }} {{ settlement.currency }}, as shown in the settlement statement, is paid in full and final settlement of all amounts between you and {{ company.name }}.</p><p>Please acknowledge this letter.</p><p>Sincerely,<br>{{ company.name }}</p></div>"
+  },
+  {
+   "code": "letter_full_final_letter",
+   "kind": "letter",
+   "entityType": "hrm.employee_letters",
+   "language": "ur",
+   "name": {
+    "en": "(sample) Full and final settlement letter",
+    "ur": "(نمونہ) مکمل اور حتمی تصفیے کا خط"
+   },
+   "outputFormat": "pdf",
+   "body": "<div><p>{{ letter.number }}<br>{{ letter.date | date.to_string '%d %B %Y' }}</p><p>{{ employee.full_name }}<br>ملازم نمبر {{ employee.employee_no }}</p><p><strong>مکمل اور حتمی تصفیہ</strong></p><p>{{ employee.designation }} کے طور پر آپ کی ملازمت {{ settlement.last_working_day }} کو ختم ہوئی۔ آپ کا حتمی تصفیہ {{ settlement.net_amount }} {{ settlement.currency }}، جیسا کہ تصفیے کے گوشوارے میں درج ہے، آپ اور {{ company.name }} کے درمیان تمام رقوم کے مکمل اور حتمی تصفیے کے طور پر ادا کیا جاتا ہے۔</p><p>براہ کرم اس خط کی وصولی کی تصدیق کریں۔</p><p>مخلص،<br>{{ company.name }}</p></div>"
+  },
+  {
    "code": "bank_file_example_csv",
    "kind": "bank_file",
    "entityType": "hrm.payment_batches",
