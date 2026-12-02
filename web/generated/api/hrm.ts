@@ -3748,21 +3748,6 @@ export interface RetroAdjustment
     rowVersion: number;
 }
 
-export interface RetroAdjustmentWrite
-{
-    companyId: string;
-    employmentId: string;
-    originalRunId: string;
-    originalPayPeriodId: string;
-    causeType: string;
-    causeId?: string | null;
-    componentId: string;
-    amount: number;
-    currencyCode: string;
-    appliedInRunId?: string | null;
-    status: 'pending' | 'applied' | 'cancelled';
-}
-
 export interface RetroAdjustmentListQuery
 {
     after?: string;
@@ -3782,8 +3767,6 @@ export const retroAdjustments =
 {
     list: (query: RetroAdjustmentListQuery = {}) => request<PagedResult<RetroAdjustment>>('GET', '/api/hrm/retro-adjustments', { query }),
     get: (id: string) => request<RetroAdjustment>('GET', `/api/hrm/retro-adjustments/${id}`),
-    create: (body: RetroAdjustmentWrite) => request<RetroAdjustment>('POST', '/api/hrm/retro-adjustments', { body }),
-    update: (id: string, body: RetroAdjustmentWrite & { rowVersion: number }) => request<RetroAdjustment>('PUT', `/api/hrm/retro-adjustments/${id}`, { body }),
 };
 
 /** hrm.review_cycles: ReviewCycle. Field rules (S1.06) may leave a field out or mask it as text. */

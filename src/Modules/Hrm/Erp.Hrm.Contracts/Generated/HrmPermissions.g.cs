@@ -142,8 +142,6 @@ public static class HrmPermissions
         new("hrm.provident_fund_ledger.create", "hrm", "permissions.hrm.provident_fund_ledger.create", true),
         new("hrm.regularization_requests.read", "hrm", "permissions.hrm.regularization_requests.read", false),
         new("hrm.retro_adjustments.read", "hrm", "permissions.hrm.retro_adjustments.read", true),
-        new("hrm.retro_adjustments.create", "hrm", "permissions.hrm.retro_adjustments.create", true),
-        new("hrm.retro_adjustments.update", "hrm", "permissions.hrm.retro_adjustments.update", true),
         new("hrm.review_cycles.read", "hrm", "permissions.hrm.review_cycles.read", false),
         new("hrm.review_participants.read", "hrm", "permissions.hrm.review_participants.read", false),
         new("hrm.roster_lines.read", "hrm", "permissions.hrm.roster_lines.read", false),

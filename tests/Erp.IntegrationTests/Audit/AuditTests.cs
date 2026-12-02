@@ -564,34 +564,34 @@ public sealed class AuditTests(TenancyFixture fx) : IAsyncLifetime
     public async Task FR_KRN_AUD_07_history_shows_values_through_the_viewers_field_security()
     {
         var company = await _h.DefaultCompanyAsync(Ct);
-        // S1.35a closed the generated writes of pay results and S1.36b those of previous-employer income; another salary-class record with a generated update serves.
-        var result = await _h.RowAsync("hrm.retro_adjustments", company, null, Ct);
+        // S1.35a closed the generated writes of pay results, S1.36b those of previous-employer income and S1.39a those of retroactive adjustments; another salary-class record with a generated update serves.
+        var result = await _h.RowAsync("hrm.increment_proposals", company, null, Ct);
         var id = (Guid)result["id"]!;
-        var editorRole = await _h.RoleAsync(Ct, ["hrm.retro_adjustments.read", "hrm.retro_adjustments.update"], [("hrm.retro_adjustments", "all")], [("hrm.retro_adjustments", "class:salary", "editable")]);
+        var editorRole = await _h.RoleAsync(Ct, ["hrm.increment_proposals.read", "hrm.increment_proposals.update"], [("hrm.increment_proposals", "all")], [("hrm.increment_proposals", "class:salary", "editable")]);
         var editor = await _h.UserAsync(Ct);
         await _h.AssignAsync(editor, editorRole, null, _h.Today.AddDays(-1), null, Ct);
-        var current = await SendAsync(HttpMethod.Get, editor, $"/api/hrm/retro-adjustments/{id}", null);
+        var current = await SendAsync(HttpMethod.Get, editor, $"/api/hrm/increment-proposals/{id}", null);
         var body = System.Text.Json.Nodes.JsonNode.Parse(current.Body)!.AsObject();
-        var gross = body["amount"]!.GetValue<decimal>();
-        body["amount"] = gross + 1000m;
-        var put = await SendAsync(HttpMethod.Put, editor, $"/api/hrm/retro-adjustments/{id}", body.ToJsonString());
+        var gross = body["proposedAmount"]!.GetValue<decimal>();
+        body["proposedAmount"] = gross + 1000m;
+        var put = await SendAsync(HttpMethod.Put, editor, $"/api/hrm/increment-proposals/{id}", body.ToJsonString());
         Assert.Equal(HttpStatusCode.OK, put.Status);
 
         // The salary value is stored encrypted with the customer key (not readable in the raw table).
-        var raw = await _h.ScalarAsync<string>("select changes::text from aud.change_log where entity_type = 'hrm.retro_adjustments' and entity_id = $1 and action = 'update'", Ct, id);
+        var raw = await _h.ScalarAsync<string>("select changes::text from aud.change_log where entity_type = 'hrm.increment_proposals' and entity_id = $1 and action = 'update'", Ct, id);
         Assert.Contains("\"customer\"", raw, StringComparison.Ordinal);
 
         var payroll = await _h.UserAsync(Ct, null, "payroll_officer");
-        var seen = await SendAsync(HttpMethod.Get, payroll, $"/api/aud/history/hrm.retro_adjustments/{id}", null);
+        var seen = await SendAsync(HttpMethod.Get, payroll, $"/api/aud/history/hrm.increment_proposals/{id}", null);
         Assert.Equal(HttpStatusCode.OK, seen.Status);
-        Assert.Equal(gross + 1000m, Field(seen.Json[0], "amount").GetProperty("after").GetDecimal());
+        Assert.Equal(gross + 1000m, Field(seen.Json[0], "proposed_amount").GetProperty("after").GetDecimal());
 
-        var noSalaryRole = await _h.RoleAsync(Ct, ["hrm.retro_adjustments.read", "aud.history.view"], [("hrm.retro_adjustments", "all")]);
+        var noSalaryRole = await _h.RoleAsync(Ct, ["hrm.increment_proposals.read", "aud.history.view"], [("hrm.increment_proposals", "all")]);
         var manager = await _h.UserAsync(Ct);
         await _h.AssignAsync(manager, noSalaryRole, null, _h.Today.AddDays(-1), null, Ct);
-        var hidden = await SendAsync(HttpMethod.Get, manager, $"/api/aud/history/hrm.retro_adjustments/{id}", null);
+        var hidden = await SendAsync(HttpMethod.Get, manager, $"/api/aud/history/hrm.increment_proposals/{id}", null);
         Assert.Equal(HttpStatusCode.OK, hidden.Status);
-        var grossChange = Field(hidden.Json[0], "amount");
+        var grossChange = Field(hidden.Json[0], "proposed_amount");
         Assert.True(grossChange.GetProperty("hidden").GetBoolean());
         Assert.False(grossChange.TryGetProperty("after", out _));
         Assert.DoesNotContain((gross + 1000m).ToString(System.Globalization.CultureInfo.InvariantCulture), hidden.Body, StringComparison.Ordinal);
@@ -599,7 +599,7 @@ public sealed class AuditTests(TenancyFixture fx) : IAsyncLifetime
         // Without read access to the record there is no history at all.
         var outsider = await _h.UserAsync(Ct);
         await _h.AssignAsync(outsider, await _h.RoleAsync(Ct, ["aud.history.view"]), null, _h.Today.AddDays(-1), null, Ct);
-        Assert.Equal(HttpStatusCode.NotFound, (await SendAsync(HttpMethod.Get, outsider, $"/api/aud/history/hrm.retro_adjustments/{id}", null)).Status);
+        Assert.Equal(HttpStatusCode.NotFound, (await SendAsync(HttpMethod.Get, outsider, $"/api/aud/history/hrm.increment_proposals/{id}", null)).Status);
     }
 
     // ------------------------------------------------------------------ helpers

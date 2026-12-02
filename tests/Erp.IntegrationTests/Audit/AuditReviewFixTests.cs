@@ -39,15 +39,15 @@ public sealed class AuditReviewFixTests(TenancyFixture fx) : IAsyncLifetime
     {
         // A salary change and a personal value (date of birth) in the change log.
         var company = await _h.DefaultCompanyAsync(Ct);
-        // S1.35a closed the generated writes of pay results and S1.36b those of previous-employer income; another salary-class record with a generated update serves.
-        var id = (Guid)(await _h.RowAsync("hrm.retro_adjustments", company, null, Ct))["id"]!;
+        // S1.35a closed the generated writes of pay results, S1.36b those of previous-employer income and S1.39a those of retroactive adjustments; another salary-class record with a generated update serves.
+        var id = (Guid)(await _h.RowAsync("hrm.increment_proposals", company, null, Ct))["id"]!;
         var editor = await _h.UserAsync(Ct);
-        await _h.AssignAsync(editor, await _h.RoleAsync(Ct, ["hrm.retro_adjustments.read", "hrm.retro_adjustments.update", "hrm.persons.create", "hrm.persons.read"],
-            [("hrm.retro_adjustments", "all"), ("hrm.persons", "all")], [("hrm.retro_adjustments", "class:salary", "editable")]), null, _h.Today.AddDays(-1), null, Ct);
-        var current = JsonNode.Parse((await _h.GetAsync(editor, $"/api/hrm/retro-adjustments/{id}", Ct)).Body)!.AsObject();
-        var newGross = current["amount"]!.GetValue<decimal>() + 1234.5m;
-        current["amount"] = newGross;
-        Assert.Equal(HttpStatusCode.OK, (await _h.PutAsync(editor, $"/api/hrm/retro-adjustments/{id}", current.ToJsonString(), Ct)).Status);
+        await _h.AssignAsync(editor, await _h.RoleAsync(Ct, ["hrm.increment_proposals.read", "hrm.increment_proposals.update", "hrm.persons.create", "hrm.persons.read"],
+            [("hrm.increment_proposals", "all"), ("hrm.persons", "all")], [("hrm.increment_proposals", "class:salary", "editable")]), null, _h.Today.AddDays(-1), null, Ct);
+        var current = JsonNode.Parse((await _h.GetAsync(editor, $"/api/hrm/increment-proposals/{id}", Ct)).Body)!.AsObject();
+        var newGross = current["proposedAmount"]!.GetValue<decimal>() + 1234.5m;
+        current["proposedAmount"] = newGross;
+        Assert.Equal(HttpStatusCode.OK, (await _h.PutAsync(editor, $"/api/hrm/increment-proposals/{id}", current.ToJsonString(), Ct)).Status);
         var person = await _h.PostAsync(editor, "/api/hrm/persons", new { personNo = "R" + Guid.NewGuid().ToString("N")[..8], firstName = "Review", gender = "female", dateOfBirth = "1977-03-29" }, Ct);
         Assert.Equal(HttpStatusCode.Created, person.Status);
         var personId = person.Json.GetProperty("id").GetGuid();
@@ -57,7 +57,7 @@ public sealed class AuditReviewFixTests(TenancyFixture fx) : IAsyncLifetime
         var adminEmployee = await _h.UserAsync(Ct, null, "tenant_admin", "employee");
         var pay = await _h.GetAsync(adminEmployee, $"/api/aud/changes?entityId={id}&action=update", Ct);
         Assert.Equal(HttpStatusCode.OK, pay.Status);
-        Assert.True(Field(pay.Json.GetProperty("items")[0], "amount").TryGetProperty("hidden", out var hidden) && hidden.GetBoolean(), pay.Body);
+        Assert.True(Field(pay.Json.GetProperty("items")[0], "proposed_amount").TryGetProperty("hidden", out var hidden) && hidden.GetBoolean(), pay.Body);
         Assert.DoesNotContain(newGross.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture), pay.Body, StringComparison.Ordinal);
         var who = await _h.GetAsync(adminEmployee, $"/api/aud/changes?entityId={personId}", Ct);
         Assert.Equal(HttpStatusCode.OK, who.Status);
@@ -69,7 +69,7 @@ public sealed class AuditReviewFixTests(TenancyFixture fx) : IAsyncLifetime
         // Control: the Auditor sees every record with salary read-only, so the search shows the value.
         var auditor = await _h.UserAsync(Ct, null, "auditor");
         var audited = await _h.GetAsync(auditor, $"/api/aud/changes?entityId={id}&action=update", Ct);
-        Assert.Equal(newGross, Field(audited.Json.GetProperty("items")[0], "amount").GetProperty("after").GetDecimal());
+        Assert.Equal(newGross, Field(audited.Json.GetProperty("items")[0], "proposed_amount").GetProperty("after").GetDecimal());
     }
 
     // ------------------------------------------------------------------ finding 2
