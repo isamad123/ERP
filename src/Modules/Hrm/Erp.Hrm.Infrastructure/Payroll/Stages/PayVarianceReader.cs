@@ -28,14 +28,14 @@ internal sealed class PayVarianceReader(HrmDbContext db)
     /// <summary>The statuses of a run whose results are final: a comparison run is one of these (ruling Q8).</summary>
     public static readonly string[] Final = ["locked", "paid", "posted", "closed"];
 
-    /// <summary>The previous regular run of the run's pay group whose period ends before this period starts and whose results are final; null when none.</summary>
+    /// <summary>The previous run of the same kind (S1.39b: an off-cycle run is compared with one of its own kind) of the run's pay group whose period ends before this period starts and whose results are final; null when none.</summary>
     public async Task<PayRun?> BaselineAsync(PayRun run, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(run);
         var start = await db.Set<PayPeriod>().AsNoTracking().Where(p => p.Id == run.PayPeriodId).Select(p => p.StartDate).FirstAsync(ct).ConfigureAwait(false);
         return await (from r in db.Set<PayRun>().AsNoTracking()
                       join p in db.Set<PayPeriod>().AsNoTracking() on r.PayPeriodId equals p.Id
-                      where r.PayGroupId == run.PayGroupId && r.Kind == "regular" && r.Id != run.Id && Final.Contains(r.Status) && p.EndDate < start
+                      where r.PayGroupId == run.PayGroupId && r.Kind == run.Kind && r.Id != run.Id && Final.Contains(r.Status) && p.EndDate < start
                       orderby p.EndDate descending, r.Id descending
                       select r).FirstOrDefaultAsync(ct).ConfigureAwait(false);
     }

@@ -49,6 +49,17 @@ public static class PayServices
         services.AddScoped<Stages.PayRunFinalizeService>();
         services.AddScoped<IPayRunFinalizeService>(sp => sp.GetRequiredService<Stages.PayRunFinalizeService>());
         services.AddScoped<IHeldChangeHandler, Stages.PayRunReopenHandler>();
+
+        // S1.39b: holds and their release, reversal before payment, bonus batches, deferral or cancellation of an adjustment (each decided by a second person), off-cycle cancel.
+        services.AddScoped<ISalaryHoldService, OffCycle.SalaryHoldService>();
+        services.AddScoped<IResultReversalService, OffCycle.ResultReversalService>();
+        services.AddScoped<IBonusBatchService, OffCycle.BonusBatchService>();
+        services.AddScoped<IRetroAdjustmentService, Retro.RetroAdjustmentService>();
+        services.AddScoped<IOffCycleRunService, OffCycle.OffCycleRunService>();
+        services.AddScoped<IHeldChangeHandler, OffCycle.SalaryHoldReleaseHandler>();
+        services.AddScoped<IHeldChangeHandler, OffCycle.ResultReversalHandler>();
+        services.AddScoped<IHeldChangeHandler, OffCycle.BonusBatchHandler>();
+        services.AddScoped<IHeldChangeHandler, Retro.RetroAdjustmentChangeHandler>();
         Tax.TaxServices.AddHrmTaxApi(services); // S1.36b declarations, previous employers, preview, table versions
         return services;
     }

@@ -100,8 +100,35 @@ public static class JournalFactRules
         return new JournalEventDraft("hrm.pay_run", runId.Value, "PAY-" + runNo, date.Value, currency, company.Value, facts);
     }
 
+    /// <summary>
+    /// The reversal of one result before payment (S1.39b, FR-XM-27): the result's totals by component and cost allocation, as the run's journal booked them, booked back
+    /// (every fact negated), with the reversal as source so it is one event of its own; the corrected amount is the correction run's own journal.
+    /// </summary>
+    public static JournalEventDraft? FromResultReversed(JsonElement p, IReadOnlyDictionary<Guid, string> departmentCodes)
+    {
+        var reversal = Guid(p, "reversal_id");
+        if (reversal is null || FromRunFinalized(p, departmentCodes, out _) is not { } draft)
+        {
+            return null;
+        }
+
+        return draft with
+        {
+            SourceType = "hrm.pay_result_reversal",
+            SourceId = reversal.Value,
+            Reference = draft.Reference + "-REV-" + reversal.Value.ToString("N")[..8],
+            Facts = [.. draft.Facts.Select(f => f with { Amount = -f.Amount })],
+        };
+    }
+
+    /// <summary>A loan paid out by hand; null for an advance an advance run paid (S1.39b: the payout is in that run's journal, <c>payRunId</c> names it).</summary>
     public static JournalEventDraft? FromLoanDisbursed(JsonElement p)
     {
+        if (Guid(p, "payRunId") is not null)
+        {
+            return null;
+        }
+
         var loan = Guid(p, "loanId");
         var company = Guid(p, "companyId");
         var date = Date(p, "disbursedOn");

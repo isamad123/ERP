@@ -64,6 +64,16 @@
       "format": "uuid",
       "nullable": true
     },
+    "batchId": {
+      "type": "string",
+      "format": "uuid",
+      "nullable": true
+    },
+    "forRunId": {
+      "type": "string",
+      "format": "uuid",
+      "nullable": true
+    },
     "status": {
       "type": "string",
       "enum": [

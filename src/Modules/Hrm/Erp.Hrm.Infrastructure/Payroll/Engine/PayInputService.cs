@@ -83,7 +83,8 @@ internal sealed class PayInputService(
         var groups = await db.Set<PayGroup>().AsNoTracking().Where(g => groupIds.Contains(g.Id)).ToDictionaryAsync(g => g.Id, cancellationToken).ConfigureAwait(false);
         var components = await db.Set<PayComponent>().AsNoTracking().Where(c => componentIds.Contains(c.Id) && !c.IsDeleted).ToDictionaryAsync(c => c.Id, cancellationToken).ConfigureAwait(false);
         var versions = await db.Set<PayComponentVersion>().AsNoTracking().Where(v => componentIds.Contains(v.ComponentId)).ToListAsync(cancellationToken).ConfigureAwait(false);
-        var lockedRuns = (await db.Set<PayRun>().AsNoTracking().Where(r => periodIds.Contains(r.PayPeriodId) && Final.Contains(r.Status)).Select(r => r.PayPeriodId).ToListAsync(cancellationToken).ConfigureAwait(false)).ToHashSet();
+        // S1.39b: only the period's regular run closes it to inputs (an off-cycle run of the period does not).
+        var lockedRuns = (await db.Set<PayRun>().AsNoTracking().Where(r => periodIds.Contains(r.PayPeriodId) && r.Kind == "regular" && Final.Contains(r.Status)).Select(r => r.PayPeriodId).ToListAsync(cancellationToken).ConfigureAwait(false)).ToHashSet();
         for (var n = 0; n < items.Count; n++)
         {
             var item = items[n];

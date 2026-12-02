@@ -89,7 +89,8 @@ internal sealed class PayslipService(
             return PeopleResult.NotFound;
         }
 
-        var results = await scope.ApplyAsync(db.Set<PayResult>().AsNoTracking().Where(r => r.PayRunId == runId), PayResultAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false);
+        // A reversed result has no payslip (review S1.39b finding 9): the run's status counts the others.
+        var results = await scope.ApplyAsync(db.Set<PayResult>().AsNoTracking().Where(r => r.PayRunId == runId && !db.Set<PayResultReversal>().Any(v => v.ResultId == r.Id)), PayResultAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false);
         var total = await results.CountAsync(cancellationToken).ConfigureAwait(false);
         var made = await results.CountAsync(r => db.Set<Payslip>().Any(p => p.ResultId == r.Id && p.Status == "generated"), cancellationToken).ConfigureAwait(false);
         var page = await (from r in results

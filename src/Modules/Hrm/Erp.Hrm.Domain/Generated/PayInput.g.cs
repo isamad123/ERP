@@ -48,6 +48,12 @@ public sealed partial class PayInput : global::Erp.BuildingBlocks.Domain.Entitie
     /// <summary>import_batch_id: fk itg.import_batches</summary>
     public global::System.Guid? ImportBatchId { get; set; }
 
+    /// <summary>batch_id: S1.39b: the bonus batch the input belongs to (Q8: the batch is its inputs and a stage-log entry, no table of its own); null for other inputs</summary>
+    public global::System.Guid? BatchId { get; set; }
+
+    /// <summary>for_run_id: fk hrm.pay_runs; S1.39b: an input only this off-cycle run takes (a bonus run's batch, an advance run's payout); null: the period's regular, final-settlement or correction run takes it</summary>
+    public global::System.Guid? ForRunId { get; set; }
+
     /// <summary>status</summary>
     public string Status { get; set; } = null!;
 

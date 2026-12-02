@@ -118,6 +118,15 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             // call names A's employee and must find nothing.
             await TraceRowAsync(a, ct);
         }
+        else if (OffCycleEndpoints.Contains(endpoint.Method + " " + endpoint.Pattern))
+        {
+            // S1.39b: A's material for the off-cycle endpoint (a calculated or locked run with a result of A's employee, a hold, a reversal, a pending adjustment, a bonus
+            // policy covering A's employees, an off-cycle run), made by SQL and A's own API calls; the other customer's calls name A's ids.
+            var off = await OffCycleSetupAsync(a, endpoint, tokenA, ct);
+            markers.AddRange(off.Markers);
+            path = off.Path;
+            body = off.Body;
+        }
         else if (TaxEndpoints.Contains(endpoint.Method + " " + endpoint.Pattern))
         {
             // S1.36b: A's tax material made for the endpoint (a tax rule for the first employment, declarations, a calculated run, a table version, a result); the other
@@ -543,6 +552,177 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
         Assert.Equal(1, await command.ExecuteNonQueryAsync(ct));
     }
 
+    /// <summary>The S1.39b off-cycle endpoints, whose material <see cref="OffCycleSetupAsync"/> makes.</summary>
+    private static readonly HashSet<string> OffCycleEndpoints = new(StringComparer.Ordinal)
+    {
+        "POST /api/hrm/pay-runs/{id:guid}/holds", "POST /api/hrm/salary-holds/{id:guid}/release", "GET /api/hrm/salary-hold-views", "POST /api/hrm/pay-results/{id:guid}/reverse",
+        "GET /api/hrm/pay-result-reversal-views", "POST /api/hrm/bonus-batches/preview", "POST /api/hrm/bonus-batches", "GET /api/hrm/bonus-batches", "GET /api/hrm/retro-adjustment-views",
+        "POST /api/hrm/retro-adjustments/{id:guid}/defer", "POST /api/hrm/retro-adjustments/{id:guid}/cancel", "POST /api/hrm/pay-runs/{id:guid}/cancel",
+    };
+
+    /// <summary>
+    /// S1.39b: what each off-cycle endpoint needs for its positive control (TEST ONLY amounts). A's run of the probe is calculated or locked by SQL (the suite runs no worker) with a
+    /// result of A's S1.31 employee; a hold, a reversal, a pending adjustment and a bonus input are rows of A's own; the bonus policy is made through A's API.
+    /// </summary>
+    private async Task<(string Path, string? Body, List<string> Markers)> OffCycleSetupAsync(Material m, ApiEndpoint endpoint, string tokenA, CancellationToken ct)
+    {
+        var markers = new List<string>();
+        await using var c = await fx.OpenAdminAsync(fx.CodeA, ct);
+        async Task ExecAsync(string sql, params object?[] values)
+        {
+            await using var command = new NpgsqlCommand(sql, c);
+            foreach (var v in values)
+            {
+                command.Parameters.Add(new NpgsqlParameter { Value = v ?? DBNull.Value });
+            }
+
+            await command.ExecuteNonQueryAsync(ct);
+        }
+
+        async Task<T> ScalarAsync<T>(string sql, params object?[] values)
+        {
+            await using var command = new NpgsqlCommand(sql, c);
+            foreach (var v in values)
+            {
+                command.Parameters.Add(new NpgsqlParameter { Value = v ?? DBNull.Value });
+            }
+
+            return (T)(await command.ExecuteScalarAsync(ct))!;
+        }
+
+        // A result of A's employee in A's run, then the run finalized (a result is written before the lock; the lock refuses one after it).
+        async Task<Guid> LockedResultAsync()
+        {
+            var result = await TraceRowAsync(m, ct);
+            await PayRunStageAsync(m, "locked", ct);
+            markers.Add(result.ToString());
+            return result;
+        }
+
+        async Task<Guid> AdjustmentAsync()
+        {
+            await LockedResultAsync();
+            var id = Guid.CreateVersion7();
+            await ExecAsync("""
+                insert into hrm.retro_adjustments (id, company_id, employment_id, original_run_id, original_pay_period_id, cause_type, component_id, amount, currency_code, status,
+                    created_at, created_by, updated_at, updated_by, row_version)
+                select $1, r.company_id, $2, r.id, r.pay_period_id, 'probe', $3, 100, r.currency_code, 'pending', now(), r.created_by, now(), r.created_by, 1 from hrm.pay_runs r where r.id = $4
+                """, id, m.LockedEmployment, m.OneTime, m.PayRun);
+            markers.Add(id.ToString());
+            return id;
+        }
+
+        async Task<Guid> HoldAsync()
+        {
+            var id = Guid.CreateVersion7();
+            await ExecAsync("""
+                insert into hrm.salary_holds (id, company_id, employment_id, reason, held_from_run_id, status, created_at, created_by, updated_at, updated_by, row_version)
+                select $1, r.company_id, $2, 'probe hold', r.id, 'active', now(), $3, now(), $3, 1 from hrm.pay_runs r where r.id = $4
+                """, id, m.LockedEmployment, Guid.CreateVersion7(), m.PayRun);
+            markers.Add(id.ToString());
+            return id;
+        }
+
+        var period = await ScalarAsync<Guid>("select pay_period_id from hrm.pay_runs where id = $1", m.PayRun);
+        switch (endpoint.Method + " " + endpoint.Pattern)
+        {
+            case "POST /api/hrm/pay-runs/{id:guid}/holds":
+                await TraceRowAsync(m, ct);
+                await PayRunStageAsync(m, "calculated", ct);
+                await ExecAsync("""
+                    insert into hrm.pay_run_employees (id, company_id, pay_run_id, employment_id, period_start, period_end, run_kind, run_status, snapshot, snapshot_hash, validation_flags,
+                        status, created_at, created_by, updated_at, updated_by, row_version)
+                    select gen_random_uuid(), r.company_id, r.id, $2, p.start_date, p.end_date, r.kind, 'calculated', '{}'::jsonb, '\x00'::bytea, array[]::text[], 'calculated', now(), r.created_by, now(), r.created_by, 1
+                    from hrm.pay_runs r join hrm.pay_periods p on p.id = r.pay_period_id where r.id = $1
+                    """, m.PayRun, m.LockedEmployment);
+                return ($"/api/hrm/pay-runs/{m.PayRun}/holds", Json(new { employmentId = m.LockedEmployment, reason = "probe" }), markers);
+            case "POST /api/hrm/salary-holds/{id:guid}/release":
+                return ($"/api/hrm/salary-holds/{await HoldAsync()}/release", Json(new { reason = "probe" }), markers);
+            case "GET /api/hrm/salary-hold-views":
+                await HoldAsync();
+                return ("/api/hrm/salary-hold-views", null, markers);
+            case "POST /api/hrm/pay-results/{id:guid}/reverse":
+                return ($"/api/hrm/pay-results/{await LockedResultAsync()}/reverse", Json(new { reason = "probe" }), markers);
+            case "GET /api/hrm/pay-result-reversal-views":
+            {
+                var result = await LockedResultAsync();
+                var reversal = Guid.CreateVersion7();
+                await ExecAsync("""
+                    insert into hrm.pay_result_reversals (id, company_id, result_id, reason, approved_by, reversed_at, created_at, created_by)
+                    select $1, x.company_id, x.id, 'probe', x.created_by, now(), now(), x.created_by from hrm.pay_results x where x.id = $2
+                    """, reversal, result);
+                markers.Add(reversal.ToString());
+                return ("/api/hrm/pay-result-reversal-views", null, markers);
+            }
+
+            case "POST /api/hrm/bonus-batches/preview" or "POST /api/hrm/bonus-batches":
+            {
+                // A TEST bonus policy (a fixed 100 on the probe's one-time component, off-cycle) covering A's permanent employees.
+                var code = await ScalarAsync<string>("select code from hrm.pay_components where id = $1", m.OneTime);
+                var policy = await PostAsync(fx.HostA, tokenA, "/api/hrm/policies", new
+                {
+                    companyId = m.Org.Company, policyType = "bonus", code = "BN" + Guid.NewGuid().ToString("N")[..8], name = new { en = "Probe TEST bonus" },
+                    parameters = new { bonusKind = "ad_hoc", componentCode = code, basis = "fixed_amount", amount = 100, runKind = "off_cycle" },
+                }, ct);
+                var v1 = policy.GetProperty("versions")[0];
+                await OkAsync(fx.HostA, tokenA, $"/api/hrm/policy-versions/{v1.GetProperty("id").GetGuid()}/activate", new { effectiveFrom = "2020-01-01", rowVersion = v1.GetProperty("rowVersion").GetInt64() }, ct);
+                var sets = await GetAsync(fx.HostA, tokenA, $"/api/hrm/policy-assignment-sets?companyId={m.Org.Company}&policyType=bonus", ct);
+                DateOnly? latest = sets.GetProperty("latestFrom").ValueKind == JsonValueKind.String ? DateOnly.Parse(sets.GetProperty("latestFrom").GetString()!, System.Globalization.CultureInfo.InvariantCulture) : null;
+                await OkAsync(fx.HostA, tokenA, "/api/hrm/policy-assignment-sets/activate", new
+                {
+                    companyId = m.Org.Company, policyType = "bonus", effectiveFrom = (latest ?? new DateOnly(2019, 12, 31)).AddDays(1), basedOn = latest,
+                    assignments = new[] { new { policyId = policy.GetProperty("id").GetGuid(), precedence = 1, rule = new { conditions = new[] { new { attribute = "employee_type", @operator = "in", values = Permanent } } } } },
+                }, ct);
+                markers.Add(policy.GetProperty("id").GetGuid().ToString());
+                var end = await ScalarAsync<DateTime>("select end_date::timestamp from hrm.pay_periods where id = $1", period);
+                return (endpoint.Pattern, Json(new { policyId = policy.GetProperty("id").GetGuid(), payPeriodId = period, asOf = DateOnly.FromDateTime(end) }), markers);
+            }
+
+            case "GET /api/hrm/bonus-batches":
+            {
+                var batch = Guid.CreateVersion7();
+                await ExecAsync("""
+                    insert into hrm.pay_inputs (id, company_id, employment_id, pay_period_id, component_id, amount, currency_code, source_type, source_id, batch_id, status,
+                        created_at, created_by, updated_at, updated_by, row_version)
+                    select gen_random_uuid(), r.company_id, $2, r.pay_period_id, $3, 100, r.currency_code, 'bonus', gen_random_uuid(), $4, 'pending', now(), r.created_by, now(), r.created_by, 1
+                    from hrm.pay_runs r where r.id = $1
+                    """, m.PayRun, m.LockedEmployment, m.OneTime, batch);
+                markers.Add(batch.ToString());
+                return ($"/api/hrm/bonus-batches?payPeriodId={period}", null, markers);
+            }
+
+            case "GET /api/hrm/retro-adjustment-views":
+                await AdjustmentAsync();
+                return ("/api/hrm/retro-adjustment-views", null, markers);
+            case "POST /api/hrm/retro-adjustments/{id:guid}/defer":
+            {
+                var adjustment = await AdjustmentAsync();
+                var next = await ScalarAsync<Guid>("""
+                    select n.id from hrm.pay_periods n join hrm.pay_periods p on p.pay_group_id = n.pay_group_id
+                    where p.id = $1 and n.start_date > p.end_date and not exists (select 1 from hrm.pay_runs r where r.pay_period_id = n.id) order by n.start_date limit 1
+                    """, period);
+                var group = await ScalarAsync<Guid>("select pay_group_id from hrm.pay_periods where id = $1", period);
+                var open = (await PostAsync(fx.HostA, tokenA, "/api/hrm/pay-runs", new { payGroupId = group, payPeriodId = next }, ct)).GetProperty("id").GetGuid();
+                markers.Add(open.ToString());
+                return ($"/api/hrm/retro-adjustments/{adjustment}/defer", Json(new { payRunId = open, reason = "probe" }), markers);
+            }
+
+            case "POST /api/hrm/retro-adjustments/{id:guid}/cancel":
+                return ($"/api/hrm/retro-adjustments/{await AdjustmentAsync()}/cancel", Json(new { reason = "probe" }), markers);
+            default: // POST /api/hrm/pay-runs/{id:guid}/cancel: an off-cycle run of A's, made before its review
+            {
+                var run = Guid.CreateVersion7();
+                await ExecAsync("""
+                    insert into hrm.pay_runs (id, company_id, run_no, pay_group_id, pay_period_id, kind, currency_code, stage_log, status, created_at, created_by, updated_at, updated_by, row_version)
+                    select $1, r.company_id, 'PROBE-' || substr(md5(random()::text), 1, 8), r.pay_group_id, r.pay_period_id, 'bonus', r.currency_code, '[]'::jsonb, 'created', now(), r.created_by, now(), r.created_by, 1
+                    from hrm.pay_runs r where r.id = $2
+                    """, run, m.PayRun);
+                markers.Add(run.ToString());
+                return ($"/api/hrm/pay-runs/{run}/cancel", Json(new { reason = "probe" }), markers);
+            }
+        }
+    }
+
     private static readonly string[] TaxableFlag = ["taxable"];
 
     /// <summary>The S1.36b tax endpoints, whose material <see cref="TaxSetupAsync"/> makes.</summary>
@@ -616,7 +796,13 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
                     },
                 }, ct);
                 var v1 = rule.GetProperty("versions")[0];
-                await OkAsync(fx.HostA, tokenA, $"/api/hrm/policy-versions/{v1.GetProperty("id").GetGuid()}/activate", new { effectiveFrom = "2020-01-01", rowVersion = v1.GetProperty("rowVersion").GetInt64() }, ct);
+                // CR-125: a tax rule version never starts inside a period a run of the company has calculated (other probes of this shared company may have
+                // calculated one), so the rule starts the day after the last such period, or in 2020 when there is none.
+                var ruleFrom = await AccessScalarAsync<string>(c, """
+                    select to_char(coalesce(max(p.end_date) + 1, date '2020-01-01'), 'YYYY-MM-DD') from hrm.pay_runs r join hrm.pay_periods p on p.id = r.pay_period_id
+                    where r.company_id = $1 and r.status not in ('created', 'inputs_imported', 'cancelled')
+                    """, ct, m.Org.Company);
+                await OkAsync(fx.HostA, tokenA, $"/api/hrm/policy-versions/{v1.GetProperty("id").GetGuid()}/activate", new { effectiveFrom = ruleFrom, rowVersion = v1.GetProperty("rowVersion").GetInt64() }, ct);
                 var sets = await GetAsync(fx.HostA, tokenA, $"/api/hrm/policy-assignment-sets?companyId={m.Org.Company}&policyType=tax_rule", ct);
                 DateOnly? latest = sets.GetProperty("latestFrom").ValueKind == JsonValueKind.String ? DateOnly.Parse(sets.GetProperty("latestFrom").GetString()!, System.Globalization.CultureInfo.InvariantCulture) : null;
                 await OkAsync(fx.HostA, tokenA, "/api/hrm/policy-assignment-sets/activate", new
@@ -766,6 +952,11 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
         if (TaxEndpoints.Contains(endpoint.Method + " " + endpoint.Pattern))
         {
             return (endpoint.Pattern, null); // S1.36b: TaxSetupAsync makes the real target
+        }
+
+        if (OffCycleEndpoints.Contains(endpoint.Method + " " + endpoint.Pattern))
+        {
+            return (endpoint.Pattern, null); // S1.39b: OffCycleSetupAsync makes the real target
         }
 
         var p = $"/api/hrm/persons/{m.Person}";

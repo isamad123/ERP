@@ -28,6 +28,8 @@ internal sealed class PayInputConfiguration : IEntityTypeConfiguration<global::E
         builder.Property(e => e.SourceId).HasColumnName("source_id").HasColumnType("uuid");
         builder.Property(e => e.ConsumedByRunId).HasColumnName("consumed_by_run_id").HasColumnType("uuid");
         builder.Property(e => e.ImportBatchId).HasColumnName("import_batch_id").HasColumnType("uuid");
+        builder.Property(e => e.BatchId).HasColumnName("batch_id").HasColumnType("uuid");
+        builder.Property(e => e.ForRunId).HasColumnName("for_run_id").HasColumnType("uuid");
         builder.Property(e => e.Status).HasColumnName("status").HasColumnType("text").IsRequired();
         builder.Property(e => e.CreatedAt).HasColumnName("created_at").HasColumnType("timestamptz");
         builder.Property(e => e.CreatedBy).HasColumnName("created_by").HasColumnType("uuid");
@@ -73,6 +75,10 @@ internal sealed class PayInputRepository(
         if (filter.ImportBatchId is { } importBatchIdFilter)
         {
             query = query.Where(e => e.ImportBatchId == importBatchIdFilter);
+        }
+        if (filter.ForRunId is { } forRunIdFilter)
+        {
+            query = query.Where(e => e.ForRunId == forRunIdFilter);
         }
         if (filter.Status is { } statusFilter)
         {

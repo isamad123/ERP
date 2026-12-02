@@ -33,6 +33,13 @@ public sealed class AuditCoverageTests(MigratedDatabases db)
         ["hrm.payslips"] = "update hrm.payslips set status = 'superseded', superseded_at = now() where id = $1", // S1.40b: one current payslip per result
     };
 
+    // A table whose rules accept no single-column change: the one update they allow, made through EF so its change-log entry is written (S1.39b: a hold is only
+    // released, with who and when, by somebody other than its holder).
+    private static readonly Dictionary<string, (string Column, Func<object?, object?> Value)[]> AllowedUpdate = new(StringComparer.Ordinal)
+    {
+        ["hrm.salary_holds"] = [("status", _ => "released"), ("released_at", _ => new DateTimeOffset(2026, 1, 15, 0, 0, 0, TimeSpan.Zero)), ("released_by", _ => Guid.CreateVersion7())],
+    };
+
     public static TheoryData<string> AuditedTables()
     {
         var data = new TheoryData<string>();
@@ -161,6 +168,19 @@ public sealed class AuditCoverageTests(MigratedDatabases db)
     {
         string[] skipped = ["id", "created_at", "created_by", "updated_at", "updated_by", "row_version", "deleted_at", "deleted_by", "is_deleted", "company_id"];
         context.ChangeTracker.Clear();
+        if (AllowedUpdate.TryGetValue(audited.Table, out var together))
+        {
+            var held = await Find(context, audited, id, ct);
+            foreach (var (columnName, value) in together)
+            {
+                var property = context.Entry(held).Properties.Single(p => p.Metadata.GetColumnName() == columnName);
+                property.CurrentValue = value(property.CurrentValue);
+            }
+
+            await context.SaveChangesAsync(ct);
+            return together[0].Column;
+        }
+
         var probe = await Find(context, audited, id, ct);
         var candidates = context.Entry(probe).Properties
             .Where(p => !skipped.Contains(p.Metadata.GetColumnName()) && !p.Metadata.IsPrimaryKey() && !p.Metadata.IsForeignKey() && p.Metadata.ValueGenerated == Microsoft.EntityFrameworkCore.Metadata.ValueGenerated.Never)

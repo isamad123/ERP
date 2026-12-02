@@ -20,6 +20,7 @@ internal sealed class PayslipYtd(HrmDbContext db)
                           join run in db.Set<PayRun>().AsNoTracking() on r.PayRunId equals run.Id
                           join p in db.Set<PayPeriod>().AsNoTracking() on r.PayPeriodId equals p.Id
                           where r.EmploymentId == slip.EmploymentId && r.TaxYear == slip.TaxYear && Final.Contains(run.Status) && p.StartDate <= period.StartDate
+                                && !db.Set<PayResultReversal>().Any(v => v.ResultId == r.Id) // S1.39b: a reversed result paid nothing
                           select new YtdResult(p.StartDate, r.Gross, r.Deductions, r.Net, r.EmployerCost, r.TaxableIncomeYtd, r.TaxYtd)).ToListAsync(ct).ConfigureAwait(false);
         return PayslipRules.Ytd(rows, period.StartDate);
     }
@@ -31,6 +32,7 @@ internal sealed class PayslipYtd(HrmDbContext db)
                           join run in db.Set<PayRun>().AsNoTracking() on r.PayRunId equals run.Id
                           join p in db.Set<PayPeriod>().AsNoTracking() on r.PayPeriodId equals p.Id
                           where r.EmploymentId == slip.EmploymentId && r.TaxYear == slip.TaxYear && Final.Contains(run.Status) && p.StartDate <= period.StartDate
+                                && !db.Set<PayResultReversal>().Any(v => v.ResultId == r.Id) // S1.39b: a reversed result paid nothing
                           group l.Amount by l.ComponentId into g
                           select new { Component = g.Key, Total = g.Sum() }).ToListAsync(ct).ConfigureAwait(false);
         return rows.ToDictionary(x => x.Component, x => x.Total);

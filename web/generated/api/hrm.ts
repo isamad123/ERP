@@ -2667,6 +2667,8 @@ export interface PayInput
     sourceId: string | null;
     consumedByRunId: string | null;
     importBatchId: string | null;
+    batchId: string | null;
+    forRunId: string | null;
     status: 'pending' | 'consumed' | 'cancelled';
     createdAt: string;
     createdBy: string;
@@ -2685,6 +2687,7 @@ export interface PayInputListQuery
     componentId?: string;
     consumedByRunId?: string;
     importBatchId?: string;
+    forRunId?: string;
     status?: 'pending' | 'consumed' | 'cancelled';
     /** sourceType; a leading minus sorts descending. */
     sort?: 'sourceType' | '-sourceType';

@@ -9,9 +9,10 @@ import { formatDate, useLocaleSettings, useText } from '@erp/i18n';
 import metadataJson from '@erp/generated/metadata/hrm.pay_runs.json';
 import { sendText } from '../../api/client';
 import { payApi } from '../../api/pay';
-import { payRunApi } from '../../api/payruns';
+import { offCycleApi } from '../../api/offcycle';
 import { companyName, useShell } from '../../shell/context';
 import { RUNS_PATH, useRefusal } from './run-support';
+import { useOffCycleCodes } from './offcycle-support';
 import './pay-messages';
 import './runs-messages';
 
@@ -52,13 +53,20 @@ function RunList() {
   );
 }
 
-/** Start a run: a pay group and one of its periods that is open or being processed (the server checks everything again, including one regular run per period). */
+/**
+ * Start a run: a pay group and one of its periods that is open or being processed, and its kind (S1.39b): a regular run, a correction run (the people whose result was reversed and those
+ * with retroactive adjustments waiting) or an advance run (approved salary advances paid out as the chosen component). The server checks everything again and picks the people itself;
+ * bonus runs come from an approved bonus batch and final-settlement runs from the separation, not from here.
+ */
 function StartDialog({ onClose, onStarted }: { onClose: () => void; onStarted: (id: string) => void }) {
   const { t } = useText();
   const toast = useToast();
   const refusal = useRefusal();
   const [group, setGroup] = useState<string | null>(null);
   const [period, setPeriod] = useState<string | null>(null);
+  const [kind, setKind] = useState('regular');
+  const [component, setComponent] = useState<string | null>(null);
+  const kinds = useOffCycleCodes();
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const groups = useQuery({ queryKey: ['hrm', 'pay', 'groups'], queryFn: () => payApi.groups() });
@@ -66,15 +74,19 @@ function StartDialog({ onClose, onStarted }: { onClose: () => void; onStarted: (
   const { locale, timeZone, numbers } = useLocaleSettings();
   const day = (d: string) => formatDate(`${d}T12:00:00Z`, locale === 'ur' ? 'ur' : 'en', timeZone, numbers);
   const groupOptions: Option[] = (groups.data?.items ?? []).filter((g) => g.isActive).map((g) => ({ id: g.id, label: g.code }));
+  const companyId = groups.data?.items.find((g) => g.id === group)?.companyId ?? null;
+  const components = useQuery({ queryKey: ['hrm', 'pay', 'components', companyId], queryFn: () => offCycleApi.components(companyId ?? ''), enabled: kind === 'advance' && companyId !== null });
+  const componentOptions: Option[] = (components.data?.items ?? []).filter((c) => c.isActive !== false && (c.kind === 'earning' || c.kind === 'reimbursement')).map((c) => ({ id: c.id, label: c.code }));
+  const kindOptions: Option[] = ['regular', 'correction', 'advance'].map((k) => ({ id: k, label: kinds.kind(k) }));
   const periods = (calendar.data?.items ?? []).filter((p) => p.status === 'open' || p.status === 'processing');
   const periodOptions: Option[] = periods.map((p) => ({ id: p.id, label: `${p.periodNo} · ${day(p.startDate)} – ${day(p.endDate)}` }));
   const start = async () => {
-    if (!group || !period) return;
+    if (!group || !period || (kind === 'advance' && !component)) return;
     setBusy(true);
     setProblem(null);
     try {
-      const run = await payRunApi.create(group, period);
-      toast.success(t('run.new.done', { run: run.runNo ?? '' }));
+      const run = await offCycleApi.createRun({ payGroupId: group, payPeriodId: period, ...(kind === 'regular' ? {} : { kind }), ...(kind === 'advance' && component ? { advanceComponentId: component } : {}) });
+      toast.success(kind === 'regular' ? t('run.new.done', { run: run.runNo ?? '' }) : t('ofc.new.done', { run: run.runNo ?? '', count: String(run.members ?? 0) }));
       onStarted(run.id);
     } catch (e) {
       setProblem(refusal(e));
@@ -86,14 +98,18 @@ function StartDialog({ onClose, onStarted }: { onClose: () => void; onStarted: (
       actions={() => (
         <>
           <Button variant="secondary" onPress={onClose}>{t('run.cancel')}</Button>
-          <Button variant="primary" isPending={busy} isDisabled={!group || !period} onPress={() => { void start(); }}>{t('run.new.start')}</Button>
+          <Button variant="primary" isPending={busy} isDisabled={!group || !period || (kind === 'advance' && !component)} onPress={() => { void start(); }}>{t('run.new.start')}</Button>
         </>
       )}>
       <div className="erp-stack">
         {problem && <Banner tone="danger">{problem}</Banner>}
+        <SelectField label={t('ofc.new.kind')} options={kindOptions} value={kind} onChange={(v) => { setKind(v); setComponent(null); }} />
+        {kind !== 'regular' && <p className="erp-muted">{t(`ofc.new.kind.help.${kind}` as 'ofc.new.kind.help.correction')}</p>}
         <SelectField label={t('run.new.group')} options={groupOptions} {...(group ? { value: group } : {})} onChange={(v) => { setGroup(v); setPeriod(null); }} />
         {group && !calendar.isPending && periodOptions.length === 0 && <p className="erp-muted" role="status">{t('run.new.period.none')}</p>}
         {group && periodOptions.length > 0 && <SelectField label={t('run.new.period')} options={periodOptions} {...(period ? { value: period } : {})} onChange={setPeriod} />}
+        {kind === 'advance' && group && components.isSuccess && componentOptions.length === 0 && <p className="erp-muted" role="status">{t('ofc.new.component.none')}</p>}
+        {kind === 'advance' && componentOptions.length > 0 && <SelectField label={t('ofc.new.component')} help={t('ofc.new.component.help')} options={componentOptions} {...(component ? { value: component } : {})} onChange={setComponent} isRequired />}
       </div>
     </Dialog>
   );

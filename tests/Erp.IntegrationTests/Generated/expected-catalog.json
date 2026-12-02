@@ -26721,6 +26721,26 @@
           "generated": false,
           "sensitive": false,
           "enum_values": []
+        },
+        {
+          "name": "batch_id",
+          "kind": "Uuid",
+          "type": "uuid",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "for_run_id",
+          "kind": "Uuid",
+          "type": "uuid",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
         }
       ],
       "uniques": [
@@ -26801,15 +26821,29 @@
             "company_id",
             "id"
           ]
+        },
+        {
+          "name": "fk_pay_inputs_for_run_id",
+          "columns": [
+            "company_id",
+            "for_run_id"
+          ],
+          "target": "hrm.pay_runs",
+          "target_columns": [
+            "company_id",
+            "id"
+          ]
         }
       ],
       "indexes": [
         "ix_pay_inputs_employment_id_pay_period_id",
+        "ix_pay_inputs_batch_id",
         "ix_pay_inputs_company_id_employment_id",
         "ix_pay_inputs_company_id_pay_period_id",
         "ix_pay_inputs_company_id_component_id",
         "ix_pay_inputs_company_id_consumed_by_run_id",
-        "ix_pay_inputs_company_id_import_batch_id"
+        "ix_pay_inputs_company_id_import_batch_id",
+        "ix_pay_inputs_company_id_for_run_id"
       ],
       "triggers": [
         "tg_pay_inputs_closed_period"
@@ -27417,7 +27451,8 @@
       ],
       "triggers": [
         "tg_pay_result_reversals_append_only",
-        "tg_pay_result_reversals_no_truncate"
+        "tg_pay_result_reversals_no_truncate",
+        "tg_pay_result_reversals_before_payment"
       ],
       "append_only_updatable": [],
       "has_api": true,
@@ -29243,6 +29278,7 @@
       "triggers": [
         "tg_payment_lines_sum_equals_net",
         "tg_payment_lines_final_run",
+        "tg_payment_lines_payable",
         "tg_payment_lines_immutable"
       ],
       "append_only_updatable": [],
@@ -36064,7 +36100,9 @@
         "ix_salary_holds_company_id_employment_id",
         "ix_salary_holds_company_id_held_from_run_id"
       ],
-      "triggers": [],
+      "triggers": [
+        "tg_salary_holds_rules"
+      ],
       "append_only_updatable": [],
       "has_api": true,
       "full_name": "hrm.salary_holds"
@@ -52644,13 +52682,6 @@
       "table": "hrm.nominations",
       "owner": "S1.20",
       "rule": "deferred: shares per (person_id, scheme) on any date sum to 1"
-    },
-    {
-      "schema": "hrm",
-      "function": "todo_pay_result_reversals_before_payment",
-      "table": "hrm.pay_result_reversals",
-      "owner": "S1.39",
-      "rule": "allowed only while no non-failed payment line exists for the result"
     },
     {
       "schema": "hrm",

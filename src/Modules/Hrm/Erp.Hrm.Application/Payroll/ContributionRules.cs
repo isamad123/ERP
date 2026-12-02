@@ -297,18 +297,30 @@ public static class ContributionCalculation
     /// </summary>
     public const string ArrearsInBase = P + "arrears_in_base";
 
+    /// <summary>
+    /// S1.39b (AS-4): an off-cycle payment (a bonus, advance or correction run that pays no period) would count in the scheme's base. How such a payment counts against
+    /// the month's base and ceiling is the law's choice; the employee is incomplete until the professional gives it as scheme data (R-446). Pay it with the regular run.
+    /// </summary>
+    public const string OffCycleBase = P + "off_cycle_base";
+
     /// <summary>Every problem key of the contribution calculator (kept in step with the localization files by a unit test).</summary>
     public const string RunRequired = P + "run_required";
     public const string CompanyRequired = P + "company_required";
 
     /// <summary>Every problem key of the contribution calculator and its endpoints (kept in step with the localization files by a unit test).</summary>
     public static IReadOnlyList<string> ProblemKeys { get; } =
-        [RunRequired, CompanyRequired, NotFrozen, NoScheme, SchemeInvalid, ComponentShared, ComponentKind, NoRegion, TableMissing, TableKind, TableRowMissing, TableKeyed, TableCurrency, RateAboveLimit, ArrearsInBase];
+        [RunRequired, CompanyRequired, NotFrozen, NoScheme, SchemeInvalid, ComponentShared, ComponentKind, NoRegion, TableMissing, TableKind, TableRowMissing, TableKeyed, TableCurrency, RateAboveLimit, ArrearsInBase, OffCycleBase];
 
     public const string EmployeeShare = "employee";
     public const string EmployerShare = "employer";
 
-    public static ContributionOutcome Calculate(ContributionFrozen? f, StatutoryComponent component, IReadOnlyList<StatutoryLine> lines, IReadOnlyDictionary<string, decimal> inputs)
+    /// <param name="f">The frozen data of the employee.</param>
+    /// <param name="component">The component worked out.</param>
+    /// <param name="lines">The lines worked out before it.</param>
+    /// <param name="inputs">The named inputs.</param>
+    /// <param name="offCycle">S1.39b: the employee is paid only an off-cycle run's own inputs: a base of components that stays zero gives zero, any other base is refused
+    /// (<see cref="OffCycleBase"/>); a table base is the period's and is never taken again (zero).</param>
+    public static ContributionOutcome Calculate(ContributionFrozen? f, StatutoryComponent component, IReadOnlyList<StatutoryLine> lines, IReadOnlyDictionary<string, decimal> inputs, bool offCycle = false)
     {
         ArgumentNullException.ThrowIfNull(component);
         ArgumentNullException.ThrowIfNull(lines);
@@ -406,11 +418,20 @@ public static class ContributionCalculation
             }
 
             steps.Add(Invariant($"base from components flagged {string.Join(", ", scheme.Base.Include)}: {(parts.Count == 0 ? "none" : string.Join(" ", parts))} = {@base}"));
+            if (offCycle && @base != 0m)
+            {
+                return Fail(OffCycleBase, Invariant($"an off-cycle payment of {@base} would count in the base; the scheme does not say how it counts against the month's base and ceiling (R-446)"), frozen.Code, shareName);
+            }
             if (@base < 0m)
             {
                 steps.Add(Invariant($"base below zero ({@base}): 0"));
                 @base = 0m;
             }
+        }
+        else if (offCycle)
+        {
+            steps.Add("off-cycle: a base from a table is the period's, taken by the regular run: 0");
+            return new ContributionOutcome(0m, null, steps, null, null, frozen.Code, shareName);
         }
         else
         {

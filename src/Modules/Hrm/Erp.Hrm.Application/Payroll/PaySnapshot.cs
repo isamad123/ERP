@@ -11,6 +11,8 @@ namespace Erp.Hrm.Application.Payroll;
 /// compensation rows with their lines, the salary structure rows, the components with their versions, the tables a lookup reads, the inputs of every
 /// provider, the attendance policy versions behind the attendance results and each statutory calculator's own frozen data. Ids, dates, codes and
 /// amounts only: never an identifier, a name or a bank number. A calculation reads nothing else, so the same snapshot gives the same result.
+/// <para>S1.39b: <see cref="Scope"/> is null for an employee paid the period in full (every regular and final-settlement snapshot, so their stored form is unchanged)
+/// and <see cref="PayMemberScopes.Inputs"/> for an employee of an off-cycle run paid only the run's own inputs (<see cref="PayEngine"/> then works out no recurring pay).</para>
 /// </summary>
 public sealed record PaySnapshot(
     string EngineVersion,
@@ -24,7 +26,21 @@ public sealed record PaySnapshot(
     IReadOnlyList<SnapshotTable> Tables,
     IReadOnlyList<PayInputItem> Inputs,
     IReadOnlyList<SnapshotPolicy> Policies,
-    IReadOnlyDictionary<string, JsonElement> Statutory);
+    IReadOnlyDictionary<string, JsonElement> Statutory)
+{
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? Scope { get; init; }
+
+    /// <summary>Whether the employee is paid only the run's own inputs (an off-cycle run's employee, S1.39b).</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool InputsOnly => Scope == PayMemberScopes.Inputs;
+}
+
+/// <summary>The scope of an employee in a run (S1.39b): paid the period in full (null in the snapshot) or only the run's own inputs.</summary>
+public static class PayMemberScopes
+{
+    public const string Inputs = "inputs";
+}
 
 /// <summary>The run: its kind, company, pay group, period (dates, tax year, number), currency with its minor unit, and the rounding mode.</summary>
 public sealed record SnapshotRun(

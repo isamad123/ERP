@@ -90,12 +90,18 @@ internal sealed class PaymentBatchService(
 
         var period = await db.Set<PayPeriod>().AsNoTracking().FirstAsync(p => p.Id == probe.PayPeriodId, cancellationToken).ConfigureAwait(false);
         var decimals = await DecimalsAsync(probe.CurrencyCode, cancellationToken).ConfigureAwait(false);
-        var results = await (from r in db.Set<PayResult>().AsNoTracking()
-                             join e in db.Set<PayRunEmployee>().AsNoTracking() on new { r.PayRunId, r.EmploymentId } equals new { e.PayRunId, e.EmploymentId }
-                             join m in db.Set<Employment>().AsNoTracking() on r.EmploymentId equals m.Id
-                             where r.PayRunId == runId && e.Status != "excluded" && e.Status != "held" && e.Status != "cancelled"
-                             orderby m.EmployeeNo, r.Id
-                             select new { Result = r, m.EmployeeNo }).ToListAsync(cancellationToken).ConfigureAwait(false);
+        // S1.39b: a reversed result is never paid (FR-XM-27, its correction run pays it); a held one waits for its release (FR-HRM-PAY-09), then the next regular run of the
+        // pay group pays the original result with its own batches (R-179 ruling of 2026-12-01: through the normal run), never recalculated.
+        var own = await (from r in db.Set<PayResult>().AsNoTracking()
+                         join e in db.Set<PayRunEmployee>().AsNoTracking() on new { r.PayRunId, r.EmploymentId } equals new { e.PayRunId, e.EmploymentId }
+                         where r.PayRunId == runId && e.Status != "excluded" && e.Status != "held" && e.Status != "cancelled"
+                               && !db.Set<PayResultReversal>().Any(v => v.ResultId == r.Id)
+                         select r).ToListAsync(cancellationToken).ConfigureAwait(false);
+        var released = probe.Kind == PayRunKinds.Regular ? await OffCycle.SalaryHoldService.ReleasedToPayAsync(db, probe, cancellationToken).ConfigureAwait(false) : [];
+        var employeeIds = own.Concat(released).Select(r => r.EmploymentId).Distinct().ToList();
+        var numbers = await db.Set<Employment>().AsNoTracking().Where(m => employeeIds.Contains(m.Id)).ToDictionaryAsync(m => m.Id, m => m.EmployeeNo, cancellationToken).ConfigureAwait(false);
+        var results = own.Concat(released.Where(x => own.All(o => o.Id != x.Id))).Select(r => new { Result = r, EmployeeNo = numbers.GetValueOrDefault(r.EmploymentId) ?? string.Empty })
+            .OrderBy(x => x.EmployeeNo, StringComparer.Ordinal).ThenBy(x => x.Result.Id).ToList();
         var accounts = await db.Set<EmployeeBankAccount>().AsNoTracking()
             .Where(a => results.Select(x => x.Result.EmploymentId).Contains(a.EmploymentId) && a.ValidFrom <= period.PaymentDate && (a.ValidTo == null || a.ValidTo > period.PaymentDate))
             .ToListAsync(cancellationToken).ConfigureAwait(false);
@@ -235,6 +241,21 @@ internal sealed class PaymentBatchService(
         return found?.Id;
     }
 
+    /// <summary>
+    /// The net a run's own payment lines must cover (S1.40a; S1.39b): its results with a net, of employees not excluded, not reversed (FR-XM-27), and a held employee's only once
+    /// a payment line carries it (a released result's lines name this run as their source, whichever run's batch carries them), so a release after the lock never stops the
+    /// run's own batch or its paid move (review S1.39b finding 3).
+    /// </summary>
+    internal static async Task<decimal> PayableNetAsync(HrmDbContext db, Guid runId, CancellationToken ct) =>
+        await (from r in db.Set<PayResult>().AsNoTracking()
+               join e in db.Set<PayRunEmployee>().AsNoTracking() on new { r.PayRunId, r.EmploymentId } equals new { e.PayRunId, e.EmploymentId }
+               where r.PayRunId == runId && r.Net > 0m && e.Status != "excluded" && e.Status != "cancelled"
+                     // A held result counts only once a payment line carries it (its release paid by this run's or a later run's batch, S1.39b review finding 3):
+                     // an active hold is never lined (database rule), and a release after the lock waits for the next regular run without holding this run back.
+                     && (e.Status != "held" || db.Set<PaymentLine>().Any(l => l.ResultId == r.Id && l.BatchStatus != "cancelled"))
+                     && !db.Set<PayResultReversal>().Any(v => v.ResultId == r.Id)
+               select r.Net).SumAsync(n => (decimal?)n, ct).ConfigureAwait(false) ?? 0m;
+
     // ================================================================== reads
 
     public async Task<PeopleResult> CoverageAsync(Guid runId, CancellationToken cancellationToken)
@@ -246,9 +267,7 @@ internal sealed class PaymentBatchService(
         }
 
         var lines = db.Set<PaymentLine>().AsNoTracking().Where(l => l.SourceRunId == runId && l.BatchStatus != "cancelled");
-        var net = await db.Set<PayResult>().AsNoTracking().Where(r => r.PayRunId == runId && r.Net > 0m)
-            .Join(db.Set<PayRunEmployee>().AsNoTracking().Where(e => e.PayRunId == runId && e.Status != "excluded" && e.Status != "held" && e.Status != "cancelled"), r => r.EmploymentId, e => e.EmploymentId, (r, _) => r.Net)
-            .SumAsync(n => (decimal?)n, cancellationToken).ConfigureAwait(false) ?? 0m;
+        var net = await PayableNetAsync(db, runId, cancellationToken).ConfigureAwait(false);
         var by = await lines.GroupBy(l => l.Status).Select(g => new { Status = g.Key, Count = g.Count(), Total = g.Sum(x => x.Amount) }).ToListAsync(cancellationToken).ConfigureAwait(false);
         var active = by.Where(s => s.Status is not ("failed" or "reissued")).Sum(s => s.Total);
         var sample = await db.Set<PaymentBatch>().AsNoTracking().FirstOrDefaultAsync(b => b.PayRunId == runId, cancellationToken).ConfigureAwait(false);
@@ -486,10 +505,7 @@ internal sealed class PaymentBatchService(
 
             if (batch.BatchKind == "regular")
             {
-                var net = await (from r in db.Set<PayResult>().AsNoTracking()
-                                 join e in db.Set<PayRunEmployee>().AsNoTracking() on new { r.PayRunId, r.EmploymentId } equals new { e.PayRunId, e.EmploymentId }
-                                 where r.PayRunId == runId && r.Net > 0m && e.Status != "excluded" && e.Status != "held" && e.Status != "cancelled"
-                                 select r.Net).SumAsync(n => (decimal?)n, ct).ConfigureAwait(false) ?? 0m;
+                var net = await PayableNetAsync(db, runId, ct).ConfigureAwait(false);
                 var active = await db.Set<PaymentLine>().AsNoTracking().Where(l => l.SourceRunId == runId && l.BatchStatus != "cancelled" && l.Status != "failed" && l.Status != "reissued")
                     .SumAsync(l => (decimal?)l.Amount, ct).ConfigureAwait(false) ?? 0m;
                 if (PaymentChecks.RunTotal(net, active) is { } mismatch)

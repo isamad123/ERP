@@ -30,6 +30,10 @@ public static class PayEngineServices
         services.AddSingleton(LatenessInputProvider.Names);
         services.AddSingleton(AdjustmentInputProvider.Names);
         services.TryAddScoped<IPayRunService, PayRunService>();
+        // S1.39b: off-cycle runs (the S1.43 hook), approved advances into an advance run.
+        services.TryAddScoped<OffCycle.OffCycleRunCreator>();
+        services.TryAddScoped<IOffCycleRuns>(sp => sp.GetRequiredService<OffCycle.OffCycleRunCreator>());
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IPayInputProvider, OffCycle.AdvanceInputProvider>());
         services.TryAddScoped<IPayInputService, PayInputService>();
         services.TryAddScoped<IContributionLines, Contributions.ContributionLines>(); // S1.37a: a run's contribution shares (summary, S1.44b, S1.46b)
         services.TryAddScoped<IContributionService, Contributions.ContributionService>(); // S1.37a: the summary and the who-may-be-missing list
