@@ -105,6 +105,65 @@ describe('FR-HRM-PAY-19 my tax declarations', () => {
   });
 });
 
+describe('FR-HRM-PAY-19 S1.54c G3 the count of a per-unit credit', () => {
+  const EDU = (o: Record<string, unknown> = {}) => LINE({ kind: 'test_education', declaredAmount: '2000000.00', declaredUnits: 2, ...o });
+
+  it('asks for the count only for a kind of a per-unit credit, checks it and sends it', async () => {
+    serveTax((m, u) => {
+      if (u.endsWith('/api/hrm/me/tax-declarations') && m === 'GET') return json(MINE({ creditKinds: ['zakat', 'test_education'], unitKinds: ['test_education'], declarations: [DECL({ lines: [EDU()] })] }));
+      if (u.endsWith('/api/hrm/me/tax-declarations/2026') && m === 'PUT') return json(DECL({ lines: [EDU()] }));
+      return undefined;
+    });
+    show(<MyTaxPage />, shell(['hrm.tax_declarations.declare']));
+    const count = await screen.findByRole('textbox', { name: /Number \(for example of children\)/ });
+    expect((count as HTMLInputElement).value).toBe('2');
+    await userEvent.clear(count);
+    await userEvent.type(count, '0');
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText('Type a whole number from 1 to 99.')).toBeTruthy();
+    expect(sent.some((c) => c.method === 'PUT')).toBe(false);
+    await userEvent.clear(count);
+    await userEvent.type(count, '3');
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(sent.some((c) => c.method === 'PUT')).toBe(true));
+    expect(sent.find((c) => c.method === 'PUT')?.body).toEqual({ employmentId: 'e1', lines: [{ id: 'l1', kind: 'test_education', declaredAmount: 2000000, fileIds: ['f1'], units: 3 }] });
+  });
+
+  it('a kind without a per-unit credit has no count field', async () => {
+    serveTax((_m, u) => (u.endsWith('/api/hrm/me/tax-declarations') ? json(MINE({ unitKinds: ['test_education'] })) : undefined));
+    show(<MyTaxPage />, shell(['hrm.tax_declarations.declare']));
+    expect(await screen.findByRole('textbox', { name: /Declared amount/ })).toBeTruthy();
+    expect(screen.queryByRole('textbox', { name: /Number \(for example of children\)/ })).toBeNull();
+  });
+
+  it('the verifier verifies a count not above the declared one, with a reason when fewer, and sees the count beside the kind', async () => {
+    serveTax((_m, u) => {
+      if (u.includes('/api/hrm/tax-declaration-views/')) return json(DECL({ status: 'submitted', canDecide: true, lines: [EDU()] }));
+      if (u.includes('/decide')) return json(DECL({ status: 'submitted', canDecide: true, lines: [EDU({ status: 'verified', verifiedAmount: '2000000.00', verifiedUnits: 1, reason: 'One child left school' })] }));
+      return undefined;
+    });
+    show(<TaxScreen />, shell(['hrm.tax_declarations.read', 'hrm.pay.tax.verify']), `/declarations/${D}`);
+    expect(await screen.findByText('(2 declared)')).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'Verify the line test_education' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Verify test_education' });
+    const count = within(dialog).getByRole('textbox', { name: /Verified number/ });
+    await userEvent.clear(count);
+    await userEvent.type(count, '3');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Verify' }));
+    expect(await within(dialog).findByText('Type a whole number from 0 to 2.')).toBeTruthy();
+    await userEvent.clear(count);
+    await userEvent.type(count, '1');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Verify' }));
+    expect(await within(dialog).findByText('Give a reason.')).toBeTruthy();
+    expect(posts().some((p) => p.url.includes('/decide'))).toBe(false);
+    await userEvent.type(within(dialog).getByRole('textbox', { name: /Reason/ }), 'One child left school');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Verify' }));
+    await waitFor(() => expect(posts().some((p) => p.url.includes('/decide'))).toBe(true));
+    expect(posts().find((p) => p.url.includes('/decide'))?.body).toEqual({ decision: 'verify', verifiedAmount: 2000000, verifiedUnits: 1, reason: 'One child left school' });
+    expect(await screen.findByText('(1 of 2 verified)')).toBeTruthy();
+  });
+});
+
 describe('FR-HRM-PAY-19 FR-XM-32 the verifier', () => {
   const QUEUE = { total: 1, page: 1, pageSize: 50, items: [{ id: D, companyId: 'c', employmentId: 'e1', employeeNo: 'E-001', taxYear: 2026, status: 'submitted', submittedAt: '2026-11-20T05:00:00Z', decidedAt: null, pending: 1, verified: 0, rejected: 0 }] };
 

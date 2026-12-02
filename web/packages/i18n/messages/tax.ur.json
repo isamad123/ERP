@@ -268,5 +268,13 @@
  "tax.explain.trueUp.year_end": "سال کے آخر کی ایڈجسٹمنٹ: سال کا باقی واجب ٹیکس اسی دور میں طے ہوتا ہے۔",
  "tax.explain.trueUp.leaver": "ملازمت چھوڑنے کی ایڈجسٹمنٹ: آخری ورکنگ ڈے تک کا باقی واجب ٹیکس اسی دور میں طے ہوتا ہے۔",
  "tax.explain.refund": "واجب سے زیادہ ٹیکس کٹا، اس لیے ٹیکس قاعدہ اس دور میں فرق واپس کرتا ہے۔",
- "tax.explain.exemptByCap": "اس ٹیکس سال اپنی حدوں تک مستثنیٰ (جزوی طور پر مستثنیٰ تنخواہ): {amount}"
+ "tax.explain.exemptByCap": "اس ٹیکس سال اپنی حدوں تک مستثنیٰ (جزوی طور پر مستثنیٰ تنخواہ): {amount}",
+ "tax.col.units": "تعداد (مثلاً بچوں کی)",
+ "tax.my.units.help": "یہ کریڈٹ ہر فرد کے حساب سے محدود ہے: بتائیں کتنے، 1 سے 99 تک۔",
+ "tax.my.err.units": "1 سے 99 تک کا مکمل عدد لکھیں۔",
+ "tax.units.declared": "({declared} اعلان شدہ)",
+ "tax.units.verified": "({declared} میں سے {verified} تصدیق شدہ)",
+ "tax.decide.units": "تصدیق شدہ تعداد",
+ "tax.decide.units.help": "ملازم نے {declared} کا اعلان کیا۔ کم کی تصدیق پر وجہ لکھیں۔",
+ "tax.decide.err.units": "0 سے {declared} تک کا مکمل عدد لکھیں۔"
 }

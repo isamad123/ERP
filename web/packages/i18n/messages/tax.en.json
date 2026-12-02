@@ -268,5 +268,13 @@
  "tax.explain.trueUp.year_end": "Year-end adjustment: the tax still due for the year is settled in this period.",
  "tax.explain.trueUp.leaver": "Leaver adjustment: the tax still due up to the last working day is settled in this period.",
  "tax.explain.refund": "More tax was deducted than is due, so the tax rule returns the difference in this period.",
- "tax.explain.exemptByCap": "Exempt up to its limits this tax year (partly exempt pay): {amount}"
+ "tax.explain.exemptByCap": "Exempt up to its limits this tax year (partly exempt pay): {amount}",
+ "tax.col.units": "Number (for example of children)",
+ "tax.my.units.help": "This credit is limited per person it is for: give how many, from 1 to 99.",
+ "tax.my.err.units": "Type a whole number from 1 to 99.",
+ "tax.units.declared": "({declared} declared)",
+ "tax.units.verified": "({verified} of {declared} verified)",
+ "tax.decide.units": "Verified number",
+ "tax.decide.units.help": "The employee declared {declared}. Give a reason if you verify fewer.",
+ "tax.decide.err.units": "Type a whole number from 0 to {declared}."
 }
