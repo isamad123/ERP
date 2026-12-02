@@ -1,0 +1,38 @@
+{
+  "type": "policy",
+  "key": "contribution_scheme:pk_provincial_ss",
+  "source": "Reviewer form docs/handoff/2026-12-02-pakistan-reviewer-form-filled.xlsx: sheet '7 Provincial SS' rows 5-10",
+  "verify": "verify before go-live",
+  "value": {
+    "name": {
+      "en": "Provincial social security (PESSI, SESSI, KPESSI, BESSI). Draft, confirm: wage ceilings, rates, coverage; Islamabad not loaded",
+      "ur": "صوبائی سوشل سیکیورٹی۔ مسودہ، تصدیق کریں"
+    },
+    "parameters": {
+      "purpose": "statutory",
+      "provincial": true,
+      "base": {
+        "method": "table",
+        "table": "pk.pss_wage_ceiling",
+        "proRata": "none"
+      },
+      "ceiling": {
+        "method": "none"
+      },
+      "employee": {
+        "method": "none"
+      },
+      "employer": {
+        "method": "rate",
+        "rateTable": "pk.pss_employer_rate",
+        "component": "pss_employer",
+        "limitTable": "pk.pss_max_contribution"
+      },
+      "rounding": {
+        "unit": 1,
+        "mode": "half_up"
+      },
+      "registrationNumberRequired": true
+    }
+  }
+}
