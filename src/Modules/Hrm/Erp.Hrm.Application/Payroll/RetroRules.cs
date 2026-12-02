@@ -75,7 +75,13 @@ public static class RetroRules
         /// <summary>A run of the job <c>hrm.retro_calculate</c> asked by payroll: the cause id is the job run.</summary>
         public const string Job = "hrm.retro_calculate";
 
-        public static IReadOnlyList<string> All { get; } = [Compensation, AttendanceAdjustment, EmploymentEvent, Job];
+        /// <summary>
+        /// The lock of a run worked its own period out again (review S1.39a findings 1 and 2): a fact changed after its snapshot, or the period already carried
+        /// adjustments when it was reopened and calculated again; the cause id is the run.
+        /// </summary>
+        public const string Lock = "hrm.pay_runs";
+
+        public static IReadOnlyList<string> All { get; } = [Compensation, AttendanceAdjustment, EmploymentEvent, Job, Lock];
     }
 
     /// <summary>The input items a corrected day replaces: the attendance provider's day and leave quantities and every overtime item of the date.</summary>

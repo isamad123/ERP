@@ -19,8 +19,8 @@ internal sealed class RetroInputProvider(HrmDbContext db) : IPayInputProvider
     public async Task<IReadOnlyList<PayInputItem>> ForAsync(PayInputRequest request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
-        var kind = await db.Set<PayRun>().AsNoTracking().Where(r => r.Id == request.PayRunId).Select(r => r.Kind).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
-        if (kind != "regular")
+        var run = await db.Set<PayRun>().AsNoTracking().Where(r => r.Id == request.PayRunId).Select(r => new { r.Kind, r.CurrencyCode }).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
+        if (run?.Kind != "regular")
         {
             return [];
         }
@@ -28,7 +28,8 @@ internal sealed class RetroInputProvider(HrmDbContext db) : IPayInputProvider
         var ids = request.EmploymentIds.ToList();
         var rows = await (from a in db.Set<RetroAdjustment>().AsNoTracking()
                           join p in db.Set<PayPeriod>().AsNoTracking() on a.OriginalPayPeriodId equals p.Id
-                          where ids.Contains(a.EmploymentId) && a.CompanyId == request.CompanyId && a.Status == "pending" && p.EndDate < request.PeriodStart
+                          // An adjustment in another currency than the run's waits (review S1.39a finding 8): an amount is never paid as another currency.
+                          where ids.Contains(a.EmploymentId) && a.CompanyId == request.CompanyId && a.Status == "pending" && p.EndDate < request.PeriodStart && a.CurrencyCode == run.CurrencyCode
                           orderby a.EmploymentId, p.StartDate, a.ComponentId, a.Id
                           select new { a.Id, a.EmploymentId, a.ComponentId, a.Amount, p.StartDate })
             .ToListAsync(cancellationToken).ConfigureAwait(false);

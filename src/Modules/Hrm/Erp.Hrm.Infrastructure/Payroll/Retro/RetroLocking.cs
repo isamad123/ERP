@@ -22,10 +22,15 @@ internal static class RetroLocking
     public static async Task<List<Guid>> UsedAsync(HrmDbContext db, Guid runId, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(db);
-        var employees = await (from l in db.Set<PayResultLine>().AsNoTracking()
+        // The employees with an arrears line, and those with a pending adjustment (review S1.39a finding 7: adjustments that cancel out leave no line, yet were read).
+        var withLines = await (from l in db.Set<PayResultLine>().AsNoTracking()
                                join r in db.Set<PayResult>().AsNoTracking() on l.ResultId equals r.Id
                                where r.PayRunId == runId && l.PeriodStart != null
                                select r.EmploymentId).Distinct().ToListAsync(ct).ConfigureAwait(false);
+        var withPending = await (from e in db.Set<PayRunEmployee>().AsNoTracking()
+                                 where e.PayRunId == runId && db.Set<RetroAdjustment>().Any(a => a.EmploymentId == e.EmploymentId && a.Status == "pending")
+                                 select e.EmploymentId).ToListAsync(ct).ConfigureAwait(false);
+        var employees = withLines.Union(withPending).ToList();
         if (employees.Count == 0)
         {
             return [];
@@ -95,6 +100,45 @@ internal static class RetroLocking
         }
 
         await db.SaveChangesAsync(ct).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// The lock works its own period out again for the employees whose facts may differ from what the run paid (review S1.39a findings 1 and 2), in the lock's
+    /// transaction after the run is locked: those whose compensation, employment events or decided attendance adjustments of the period were recorded after the run's
+    /// first snapshot (a cause that came while the run was open: the consumer left the period to the run), and those whose period already carries adjustments of an
+    /// earlier lock of this run (reopened and calculated again with a fresh snapshot, it may pay a difference itself). The true-up writes only what is still owed
+    /// (cause: the run), so an unchanged employee costs two calculations and writes nothing. Answers how many adjustments it wrote.
+    /// </summary>
+    public static async Task<int> TrueUpAtLockAsync(HrmDbContext db, PayRun run, IReadOnlyList<IStatutoryCalculator> calculators, DateTimeOffset now, Guid by, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        ArgumentNullException.ThrowIfNull(run);
+        var paid = db.Set<PayResult>().AsNoTracking().Where(r => r.PayRunId == run.Id).Select(r => r.EmploymentId);
+        var carried = await db.Set<RetroAdjustment>().AsNoTracking().Where(a => a.OriginalRunId == run.Id && a.Status != "cancelled")
+            .Select(a => a.EmploymentId).Distinct().ToListAsync(ct).ConfigureAwait(false);
+        var changed = new List<Guid>();
+        if (run.SnapshotTakenAt is { } taken)
+        {
+            changed.AddRange(await db.Set<CompensationAssignment>().AsNoTracking().Where(c => c.CreatedAt > taken && paid.Contains(c.EmploymentId))
+                .Select(c => c.EmploymentId).ToListAsync(ct).ConfigureAwait(false));
+            changed.AddRange(await db.Set<EmploymentEvent>().AsNoTracking().Where(x => x.UpdatedAt > taken && paid.Contains(x.EmploymentId))
+                .Select(x => x.EmploymentId).ToListAsync(ct).ConfigureAwait(false));
+            changed.AddRange(await (from a in db.Set<AttendanceAdjustment>().AsNoTracking()
+                                    join ap in db.Set<AttendancePeriod>().AsNoTracking() on a.PeriodId equals ap.Id
+                                    where ap.PayPeriodId == run.PayPeriodId && a.UpdatedAt > taken && (a.Status == "approved" || a.Status == "applied") && paid.Contains(a.EmploymentId)
+                                    select a.EmploymentId).ToListAsync(ct).ConfigureAwait(false));
+        }
+
+        var trueUp = new RetroTrueUp(db, calculators);
+        var written = 0;
+        foreach (var employment in carried.Union(changed).Distinct().Order())
+        {
+            var outcome = await trueUp.RunAsync(employment, DateOnly.MinValue, run.PayPeriodId, new RetroCause(RetroRules.Causes.Lock, run.Id), by, now, write: true, adjust: null, ct,
+                onlyRuns: [run.Id]).ConfigureAwait(false);
+            written += outcome.Written;
+        }
+
+        return written;
     }
 
     /// <summary>The reopen of a run lets its adjustments go (pending again), after the run left <c>locked</c>, in the reopen's transaction. Answers how many.</summary>

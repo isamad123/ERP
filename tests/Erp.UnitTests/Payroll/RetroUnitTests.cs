@@ -294,7 +294,7 @@ public sealed class RetroUnitTests
         var (en, ur) = (Read(Path.Combine(pay, "pay.en.json")), Read(Path.Combine(pay, "pay.ur.json")));
         string[] lockKeys = ["errors.hrm.pay.run.retro_changed", "errors.hrm.pay.retro.from_required", "errors.hrm.pay.retro.company_required"];
         Assert.All([.. RetroRules.ProblemKeys, .. RetroService.Keys, .. lockKeys], k => Assert.True(en.ContainsKey(k) && ur.ContainsKey(k) && en[k] != ur[k], k));
-        Assert.Equal(["hrm.attendance_adjustments", "hrm.compensation_assignments", "hrm.employment_events", "hrm.retro_calculate"], RetroRules.Causes.All.Order(StringComparer.Ordinal).ToList());
+        Assert.Equal(["hrm.attendance_adjustments", "hrm.compensation_assignments", "hrm.employment_events", "hrm.pay_runs", "hrm.retro_calculate"], RetroRules.Causes.All.Order(StringComparer.Ordinal).ToList());
     }
 
     /// <summary>A test-only calculator: 10% of the earnings it is shown, with each arrears line named in its steps. Not a statutory rule of any country.</summary>

@@ -37,7 +37,8 @@ internal sealed class PayRunFinalizeService(
     IGoLiveGate goLive,
     IHeldChanges held,
     ILoanRecoveryPosting loans,
-    PayRunStageService stages) : IPayRunFinalizeService
+    PayRunStageService stages,
+    IEnumerable<IStatutoryCalculator> calculators) : IPayRunFinalizeService
 {
     /// <summary>The module whose go-live milestone allows payroll finalization (S1.18 ruling Q4; the HR set-up manifest names the action).</summary>
     public const string GoLiveModule = "hrm";
@@ -174,6 +175,10 @@ internal sealed class PayRunFinalizeService(
 
         // S1.39a: the retroactive adjustments the results paid become applied in this run, once (FR-HRM-PAY-16; database rule hrm.tg_retro_adjustments_apply_once).
         await Retro.RetroLocking.ApplyAsync(db, run.Id, retroUsed, now, user, cancellationToken).ConfigureAwait(false);
+
+        // Review S1.39a findings 1 and 2: the period is worked out again for employees whose facts changed after the snapshot or whose period already carries
+        // adjustments, so a cause that came while the run was open is never lost and a difference the run now pays itself is taken back.
+        await Retro.RetroLocking.TrueUpAtLockAsync(db, run, [.. calculators.OrderBy(c => c.Code, StringComparer.Ordinal)], now, user, cancellationToken).ConfigureAwait(false);
 
         // S1.41: the loan ledger gets the recoveries of the installments the run took, in this transaction (they never change afterwards).
         var posted = await loans.PostRunAsync(run.Id, cancellationToken).ConfigureAwait(false);

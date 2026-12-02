@@ -29,5 +29,12 @@ public static class RetroEvents
     /// </summary>
     public const string Calculated = "hrm.pay.retro_calculated";
 
+    /// <summary>
+    /// A locked period of an employee could not be worked out again (review S1.39a finding 3: an overtime rate missing, an incomplete calculation, no stored
+    /// snapshot); payroll is told so the cause is fixed and the job <c>hrm.retro_calculate</c> run again: {employment_id, employee_no, company_id, cause_type,
+    /// periods (how many), problems (keys), link}. Never an amount.
+    /// </summary>
+    public const string Incomplete = "hrm.pay.retro_incomplete";
+
     public const string AggregateType = "hrm.employment";
 }

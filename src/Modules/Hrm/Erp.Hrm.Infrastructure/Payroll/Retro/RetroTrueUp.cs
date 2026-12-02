@@ -44,9 +44,10 @@ internal sealed class RetroTrueUp(HrmDbContext db, IReadOnlyList<IStatutoryCalcu
     /// </summary>
     public async Task<RetroOutcome> RunAsync(
         Guid employmentId, DateOnly fromDate, Guid? onlyPeriodId, RetroCause cause, Guid actor, DateTimeOffset now, bool write,
-        Func<PayPeriod, RetroFacts, RetroFacts>? adjust, CancellationToken ct)
+        Func<PayPeriod, RetroFacts, RetroFacts>? adjust, CancellationToken ct, IReadOnlyCollection<Guid>? onlyRuns = null)
     {
         ArgumentNullException.ThrowIfNull(cause);
+        var runFilter = onlyRuns?.ToList();
         if (write)
         {
             var key = "hrm.retro:" + employmentId.ToString("D");
@@ -59,6 +60,7 @@ internal sealed class RetroTrueUp(HrmDbContext db, IReadOnlyList<IStatutoryCalcu
                                join e in db.Set<PayRunEmployee>().AsNoTracking() on new { Run = r.Id, Employment = x.EmploymentId } equals new { Run = e.PayRunId, Employment = e.EmploymentId }
                                where x.EmploymentId == employmentId && r.Kind == "regular" && Final.Contains(r.Status)
                                      && (onlyPeriodId == null ? p.EndDate >= fromDate : p.Id == onlyPeriodId)
+                                     && (runFilter == null || runFilter.Contains(r.Id))
                                orderby p.StartDate, r.Id
                                select new { Period = p, Run = r, Employee = e })
             .ToListAsync(ct).ConfigureAwait(false);
@@ -119,6 +121,32 @@ internal sealed class RetroTrueUp(HrmDbContext db, IReadOnlyList<IStatutoryCalcu
                     ["adjustments"] = written,
                     ["incomplete"] = periods.Count(p => p.Problems.Count > 0),
                 }, JsonSerializerOptions.Web),
+                Headers = JsonSerializer.SerializeToDocument(new { actor }, JsonSerializerOptions.Web),
+            });
+        }
+
+        // Review S1.39a finding 3: a period that could not be worked out is told to payroll (keys and counts only), so the cause is fixed and the job run again.
+        if (write && periods.Any(p => p.Problems.Count > 0))
+        {
+            var employeeNo = await db.Set<Employment>().AsNoTracking().Where(e => e.Id == employmentId).Select(e => e.EmployeeNo).FirstOrDefaultAsync(ct).ConfigureAwait(false);
+            var failed = periods.Where(p => p.Problems.Count > 0).ToList();
+            db.Add(new OutboxMessage
+            {
+                Id = Guid.CreateVersion7(now),
+                OccurredAt = now,
+                EventType = RetroEvents.Incomplete,
+                AggregateType = RetroEvents.AggregateType,
+                AggregateId = employmentId,
+                Payload = JsonSerializer.SerializeToDocument(new Dictionary<string, object?>
+                {
+                    ["employment_id"] = employmentId,
+                    ["employee_no"] = employeeNo,
+                    ["company_id"] = originals[0].Run.CompanyId,
+                    ["cause_type"] = cause.Type,
+                    ["periods"] = failed.Count.ToString(CultureInfo.InvariantCulture),
+                    ["problems"] = string.Join(", ", failed.SelectMany(p => p.Problems).Select(x => x.Key).Distinct()),
+                    ["link"] = $"/hrm/employments/{employmentId}",
+                }),
                 Headers = JsonSerializer.SerializeToDocument(new { actor }, JsonSerializerOptions.Web),
             });
         }

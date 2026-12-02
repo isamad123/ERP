@@ -233,6 +233,101 @@ public sealed class RetroTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(2L, await CountAsync("select count(*) from hrm.retro_adjustments where employment_id = $1 and applied_in_run_id = $2", employment, third));
     }
 
+    // ------------------------------------------------------------------ review S1.39a findings 1 to 3 (regressions)
+
+    [Fact]
+    public async Task FR_HRM_PAY_16_FR_XM_06_review_1_a_reopened_original_recalculated_with_the_raise_takes_its_arrears_back_so_nothing_is_paid_twice()
+    {
+        var s = await StageAsync();
+        await GoLiveAsync(s);
+        var employment = await EmployeeAsync(s, 100_000m, s.Periods[0].Start.AddDays(-60));
+        await LockedBySqlAsync(s, s.Periods[0].Id);
+        await LockedBySqlAsync(s, s.Periods[1].Id);
+        var third = await LockedBySqlAsync(s, s.Periods[2].Id);
+        await DrainAsync(employment);
+        await ReviseAsync(s, employment, s.Periods[0].Start, 110_000m);
+        await DrainAsync(employment);
+        Assert.Equal(3, (await RetroRowsAsync(employment)).Count);
+
+        // Month 3 is reopened by two payroll managers and calculated again with fresh data: it now pays 110,000 itself, and months 1 and 2 as arrears.
+        var maker = await _h.UserAsync(Ct, null, "payroll_manager");
+        var checker = await _h.UserAsync(Ct, null, "payroll_manager");
+        var reopen = await _h.PostAsync(maker, $"{Runs}/{third}/reopen", new { reason = "A raise was approved late" }, Ct);
+        Assert.True(reopen.Status == HttpStatusCode.Accepted, reopen.Body);
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(checker, $"/api/iam/maker-checker-requests/{reopen.Json.GetProperty("requestId").GetGuid()}/approve", new { reason = "agreed" }, Ct)).Status);
+        await s.Rig.AskAsync(third, "recalculate", new { freshSnapshot = true });
+        await s.Rig.RunJobsAsync();
+        await ApprovedAsync(s, third);
+        var locked = await _h.PostAsync(s.Rig.Manager, $"{Runs}/{third}/lock", null, Ct);
+        Assert.True(locked.Status == HttpStatusCode.OK, locked.Body);
+        var lines = await LinesAsync(third, employment);
+        Assert.Equal(110_000m, lines.Single(l => l.Component == s.Basic.Id && l.PeriodStart is null).Amount);
+        Assert.Equal([s.Periods[0].Start, s.Periods[1].Start], lines.Where(l => l.PeriodStart is not null).Select(l => l.PeriodStart!.Value).ToList());
+
+        // The lock worked month 3 out again: its +10,000 adjustment is now taken back by -10,000 (cause: the run), so the next run pays nothing more for month 3.
+        var rows = await RetroRowsAsync(employment);
+        Assert.Equal([(10_000m, "pending"), (-10_000m, "pending")], rows.Where(r => r.Period == s.Periods[2].Id).OrderByDescending(r => r.Amount).Select(r => (r.Amount, r.Status)).ToList());
+        Assert.Equal(RetroCause("hrm.pay_runs", third), rows.Single(r => r.Amount < 0).Cause);
+        Assert.All(rows.Where(r => r.Period != s.Periods[2].Id), r => Assert.Equal("applied", r.Status));
+        var fourth = await CalculatedAsync(s, s.Periods[3].Id);
+        Assert.DoesNotContain(await LinesAsync(fourth, employment), l => l.PeriodStart is not null);
+        Assert.Equal(110_000m, await BasicOfAsync(fourth, employment));
+
+        // Review finding 7: the two that cancel out leave no line, yet the lock applies both, so the pending list empties.
+        await ApprovedAsync(s, fourth);
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(s.Rig.Manager, $"{Runs}/{fourth}/lock", null, Ct)).Status);
+        Assert.Equal(2L, await CountAsync("select count(*) from hrm.retro_adjustments where employment_id = $1 and applied_in_run_id = $2", employment, fourth));
+        Assert.Equal(0L, await CountAsync("select count(*) from hrm.retro_adjustments where employment_id = $1 and status = 'pending'", employment));
+    }
+
+    [Fact]
+    public async Task FR_HRM_PAY_06_review_2_a_raise_approved_while_the_months_run_is_open_is_worked_out_at_its_lock_and_paid_in_the_next_run()
+    {
+        var s = await StageAsync();
+        await GoLiveAsync(s);
+        var employment = await EmployeeAsync(s, 100_000m, s.Periods[0].Start.AddDays(-60));
+        await LockedBySqlAsync(s, s.Periods[0].Id);
+        await LockedBySqlAsync(s, s.Periods[1].Id);
+        var third = await CalculatedAsync(s, s.Periods[2].Id);
+        await DrainAsync(employment);
+        _h.Clock.Advance(TimeSpan.FromMinutes(1));
+        await ReviseAsync(s, employment, s.Periods[0].Start, 110_000m);
+        await DrainAsync(employment);
+        Assert.Equal(2, (await RetroRowsAsync(employment)).Count); // months 1 and 2 are locked; month 3's run is still open
+
+        // Month 3 is approved and locked as calculated (100,000): the lock works it out again and writes its 10,000 (cause: the run).
+        await ApprovedAsync(s, third);
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(s.Rig.Manager, $"{Runs}/{third}/lock", null, Ct)).Status);
+        Assert.Equal(100_000m, await BasicOfAsync(third, employment));
+        var rows = await RetroRowsAsync(employment);
+        Assert.Equal((10_000m, "pending", RetroCause("hrm.pay_runs", third)), rows.Where(r => r.Period == s.Periods[2].Id).Select(r => (r.Amount, r.Status, r.Cause)).Single());
+
+        // The next run pays the three months, one line each.
+        var fourth = await CalculatedAsync(s, s.Periods[3].Id);
+        Assert.Equal(s.Periods.Take(3).Select(p => ((DateOnly?)p.Start, 10_000m)).ToList(),
+            (await LinesAsync(fourth, employment)).Where(l => l.PeriodStart is not null).OrderBy(l => l.PeriodStart).Select(l => (l.PeriodStart, l.Amount)).ToList());
+    }
+
+    [Fact]
+    public async Task FR_HRM_PAY_06_review_3_a_locked_period_that_cannot_be_worked_out_is_told_to_payroll_and_never_written()
+    {
+        var s = await StageAsync();
+        var employment = await EmployeeAsync(s, 90_000m, s.Periods[0].Start.AddDays(-60));
+        var run = await CalculatedAsync(s, s.Periods[1].Id);
+        // A run whose stored snapshot of the employee is missing (as a run calculated before snapshots were kept would be).
+        await _h.ExecAsync("update hrm.pay_run_employees set snapshot = 'null'::jsonb where pay_run_id = $1 and employment_id = $2", Ct, run, employment);
+        await _h.ExecAsync("update hrm.pay_runs set status = 'locked', stage_log = stage_log || jsonb_build_array(jsonb_build_object('stage', 'locked', 'at', now(), 'by', created_by)) where id = $1", Ct, run);
+        var officer = await _h.UserAsync(Ct, null, "payroll_officer");
+        await DrainAsync(employment);
+        await ReviseAsync(s, employment, s.Periods[1].Start, 95_000m);
+        await DrainAsync(employment);
+        Assert.Empty(await RetroRowsAsync(employment));
+        var payload = await _h.ScalarAsync<string>("select payload::text from hrm.outbox_messages where event_type = $1 and aggregate_id = $2", Ct, RetroEvents.Incomplete, employment);
+        Assert.Contains("errors.hrm.pay.retro.no_snapshot", payload, StringComparison.Ordinal);
+        Assert.DoesNotContain("95000", payload, StringComparison.Ordinal);
+        await DispatchAsync(async () => await CountAsync("select count(*) from ntf.in_app_items where user_id = $1 and event_code = $2 and link like '%' || $3::text || '%'", officer, RetroEvents.Incomplete, employment) > 0);
+    }
+
     // ------------------------------------------------------------------ GHR-04, GHR-06: impact and preview; the job
 
     [Fact]

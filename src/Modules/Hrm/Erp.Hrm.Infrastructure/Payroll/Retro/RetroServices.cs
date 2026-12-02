@@ -191,11 +191,21 @@ internal sealed class RetroPreviewService(
             };
         }
 
-        var from = input.From ?? input.Proposal?.ValidFrom ?? DateOnly.MinValue;
+        // Only the runs whose results the caller may read, and at most the latest MostPeriods final periods of them (review S1.39a finding 6).
+        var visibleRuns = visible.Select(r => r.PayRunId).Distinct().ToList();
+        var final = new[] { "locked", "paid", "posted", "closed" };
+        var latest = await (from r in db.Set<PayRun>().AsNoTracking()
+                            join p in db.Set<PayPeriod>().AsNoTracking() on r.PayPeriodId equals p.Id
+                            where visibleRuns.Contains(r.Id) && r.Kind == "regular" && final.Contains(r.Status)
+                            orderby p.StartDate descending
+                            select p.StartDate).Take(RetroService.MostPeriods).ToListAsync(ct).ConfigureAwait(false);
+        var earliest = latest.Count == RetroService.MostPeriods ? latest[^1] : DateOnly.MinValue;
+        var asked = input.From ?? input.Proposal?.ValidFrom ?? DateOnly.MinValue;
+        var from = asked > earliest ? asked : earliest;
         var trueUp = new RetroTrueUp(db, [.. calculators.OrderBy(c => c.Code, StringComparer.Ordinal)]);
-        var outcome = await trueUp.RunAsync(employmentId, from, null, new RetroCause(RetroRules.Causes.Job, null), actor.UserId, clock.UtcNow, write: false, adjust, ct).ConfigureAwait(false);
-        var periods = outcome.Periods.Count > RetroService.MostPeriods ? outcome.Periods.Skip(outcome.Periods.Count - RetroService.MostPeriods).ToList() : outcome.Periods.ToList();
-        await accessLog.RecordAsync("hrm.pay_results", null, ["retro"], "view", periods.Count, ct).ConfigureAwait(false); // salary figures of the employee (FR-KRN-AUD-02)
+        var outcome = await trueUp.RunAsync(employmentId, from, null, new RetroCause(RetroRules.Causes.Job, null), actor.UserId, clock.UtcNow, write: false, adjust, ct, onlyRuns: visibleRuns).ConfigureAwait(false);
+        var periods = outcome.Periods.ToList();
+        await accessLog.RecordAsync("hrm.pay_results", employmentId, ["retro"], "view", periods.Count, ct).ConfigureAwait(false); // salary figures of the employee (FR-KRN-AUD-02, review finding 5)
         return new PeopleResult(PeopleOutcome.Done, Body: new
         {
             employmentId,
