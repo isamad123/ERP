@@ -626,6 +626,86 @@ public sealed class PayEngineUnitTests
         }
     }
 
+    // ------------------------------------------------------------------ S1.54b (CR-126 S1.54b detail): gaps G1 and G8
+
+    [Fact]
+    public void FR_HRM_PAY_07_G1_unpaid_absent_days_and_the_policys_divisor_are_named_inputs_a_deduction_formula_turns_into_money()
+    {
+        // TEST: 30,000 a month, divisor 30, two unpaid absent days -> 2,000.00; the formula guards the division when there is no absent day.
+        const string Formula = "if($unpaid_absent_days > 0, BASIC / $absent_day_divisor * $unpaid_absent_days, 0)";
+        PayCalculation Run(decimal? divisor, params DateOnly[] days)
+        {
+            var b = new Snap();
+            b.Component("BASIC", "earning", 1, "fixed", amount: 30_000m);
+            b.Component("ABSENT", "deduction", 2, "formula", formula: Formula);
+            foreach (var day in days)
+            {
+                b.Dated(PayInputNames.UnpaidAbsentDays, 1m, day);
+            }
+
+            if (divisor is { } d)
+            {
+                b.Named(PayInputNames.AbsentDayDivisor, d);
+            }
+
+            return PayEngine.Calculate(b.Build(), []);
+        }
+
+        var two = Run(30m, new DateOnly(2027, 1, 5), new DateOnly(2027, 1, 6));
+        Assert.True(two.Complete);
+        Assert.Equal(2_000m, two.Lines.Single(l => l.Code == "ABSENT").Amount);
+        Assert.Equal(28_000m, two.Net);
+        Assert.Equal(2m, two.Inputs[PayInputNames.UnpaidAbsentDays]);
+
+        // An admin changes the divisor (a new attendance policy version): the next calculation uses it. 30,000 / 26 x 2 = 2,307.6923 -> 2,307.69.
+        Assert.Equal(2_307.69m, Run(26m, new DateOnly(2027, 1, 5), new DateOnly(2027, 1, 6)).Lines.Single(l => l.Code == "ABSENT").Amount);
+
+        // No unpaid day (the rule is off by default): no line, no division by zero.
+        var none = Run(null);
+        Assert.True(none.Complete);
+        Assert.DoesNotContain(none.Lines, l => l.Code == "ABSENT");
+        Assert.Equal(0m, none.Inputs[PayInputNames.UnpaidAbsentDays]);
+        Assert.Contains(PayInputNames.UnpaidAbsentDays, PayInputNames.BuiltIn);
+        Assert.Contains(PayInputNames.AbsentDayDivisor, PayInputNames.BuiltIn);
+    }
+
+    [Fact]
+    public void FR_HRM_PAY_11_G8_a_recovery_cap_takes_whole_installments_oldest_first_while_they_fit_and_carries_the_rest_forward()
+    {
+        // TEST: gross 30,000; three installments of 6,000 ranked in due order by the loan provider (ids in any order); cap 50% -> 15,000 room: the two oldest taken, the third carried forward.
+        var b = new Snap();
+        b.Component("BASIC", "earning", 1, "fixed", amount: 30_000m);
+        var loan = b.Component("LOAN", "deduction", 5, "manual");
+        var ids = new[] { Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7() }.OrderDescending().ToArray(); // the id order is the opposite of the due order
+        for (var n = 0; n < ids.Length; n++)
+        {
+            b.Recovery(loan, 6_000m, ids[n], n + 1);
+        }
+
+        var plain = b.Build();
+        Assert.Equal(18_000m, PayEngine.Calculate(plain, []).Lines.Single(l => l.Code == "LOAN").Amount); // no cap: everything due is recovered
+        Assert.DoesNotContain("ecoveryCap", System.Text.Encoding.UTF8.GetString(PaySnapshotCodec.Canonical(plain)), StringComparison.OrdinalIgnoreCase); // stored form unchanged
+
+        var capped = PayEngine.Calculate(plain with { RecoveryCapPercent = 50m }, []);
+        Assert.True(capped.Complete);
+        Assert.Equal(12_000m, capped.Lines.Single(l => l.Code == "LOAN").Amount);
+        Assert.Equal([ids[2]], capped.Deferred.Select(i => i.SourceId!.Value));
+        Assert.Contains(capped.Trace, t => t.Step == "recovery_cap" && t.Component == "LOAN");
+
+        // An admin raises the cap to 70% (21,000): the next calculation takes all three.
+        var raised = PayEngine.Calculate(plain with { RecoveryCapPercent = 70m }, []);
+        Assert.Equal(18_000m, raised.Lines.Single(l => l.Code == "LOAN").Amount);
+        Assert.Empty(raised.Deferred);
+
+        // A cap smaller than the oldest installment takes none: no line, everything carried forward.
+        var tiny = PayEngine.Calculate(plain with { RecoveryCapPercent = 10m }, []);
+        Assert.DoesNotContain(tiny.Lines, l => l.Code == "LOAN");
+        Assert.Equal(3, tiny.Deferred.Count);
+
+        // A retroactive what-if leaves the cap out on both sides (installments follow the run, never a retro difference).
+        Assert.Null(RetroRules.Current(plain with { RecoveryCapPercent = 50m }).RecoveryCapPercent);
+    }
+
     /// <summary>Builds a snapshot by hand: one company, January 2027 in PKR (two places), one employee employed all month on one structure.</summary>
     private sealed class Snap
     {
@@ -706,6 +786,9 @@ public sealed class PayEngineUnitTests
             _inputs.Add(new PayInputItem(Employment, "test", "test", Guid.CreateVersion7(), name, value, day));
             return this;
         }
+
+        /// <summary>A loan installment (provider <c>loans</c>, S1.41) of the component, its id ordering it (oldest first).</summary>
+        public void Recovery(Guid component, decimal amount, Guid installment, int rank) => _inputs.Add(new PayInputItem(Employment, PayEngine.RecoveryProvider, "hrm.loan_installments", installment, ComponentId: component, Amount: amount, Rank: rank));
 
         public void Amount(Guid component, decimal amount) => _inputs.Add(new PayInputItem(Employment, "pay_inputs", "manual", Guid.CreateVersion7(), ComponentId: component, Amount: amount));
 

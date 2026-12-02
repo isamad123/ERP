@@ -1,5 +1,6 @@
 using Erp.BuildingBlocks.Application.Security;
 using Erp.BuildingBlocks.Domain.Time;
+using Erp.Hrm.Application.Attendance;
 using Erp.Hrm.Application.Payroll;
 using Erp.Hrm.Contracts.Attendance;
 using Erp.Hrm.Contracts.Leave;
@@ -81,6 +82,64 @@ internal sealed class AttendanceLeaveInputProvider(HrmDbContext db, ILeaveDeduct
         "half_day" => 0.5m,
         _ => 0m,
     };
+}
+
+/// <summary>
+/// Absent days the attendance policy makes unpaid (slice S1.54 part b, gap G1; CR-126 S1.54b detail; FR-HRM-PAY-07): each current day result of the period that its
+/// own policy version (the one that processed it) counts under <c>absentDays</c> (<see cref="AbsentDayRule.Counts"/>: on, on or after the start date, no punch, no
+/// approved leave or duty) is one dated <c>unpaid_absent_days</c>; the divisor of the last such day is <c>absent_day_divisor</c> (undated, once). Nothing is given
+/// while no policy turns the rule on (absent days are not unpaid by default). The money is a deduction component's formula; the run's review asks the payroll
+/// officer to approve it each month (flag <c>absent_deduction</c>).
+/// </summary>
+internal sealed class AbsenceInputProvider(HrmDbContext db) : IPayInputProvider
+{
+    public const string ProviderCode = "absence";
+
+    public static PayInputNameSet Names { get; } = new(ProviderCode, [PayInputNames.UnpaidAbsentDays, PayInputNames.AbsentDayDivisor]);
+
+    public string Code => ProviderCode;
+
+    public async Task<IReadOnlyList<PayInputItem>> ForAsync(PayInputRequest request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var ids = request.EmploymentIds.ToList();
+        var days = await db.Set<AttendanceDay>().AsNoTracking()
+            .Where(d => ids.Contains(d.EmploymentId) && d.WorkDate >= request.PeriodStart && d.WorkDate <= request.PeriodEnd && d.SupersededAt == null
+                        && d.Result == "absent" && d.PolicyVersionId != null)
+            .Select(d => new { d.Id, d.EmploymentId, d.WorkDate, d.Result, d.FirstIn, d.LastOut, d.LeaveRequestId, d.DutyRequestId, d.PolicyVersionId })
+            .ToListAsync(cancellationToken).ConfigureAwait(false);
+        if (days.Count == 0)
+        {
+            return [];
+        }
+
+        var versionIds = days.Select(d => d.PolicyVersionId!.Value).Distinct().ToList();
+        var rules = (await db.Set<PolicyVersion>().AsNoTracking().Where(v => versionIds.Contains(v.Id)).Select(v => new { v.Id, v.Parameters }).ToListAsync(cancellationToken).ConfigureAwait(false))
+            .ToDictionary(v => v.Id, v => AbsentDayRule.Read(v.Parameters.RootElement));
+        var items = new List<PayInputItem>();
+        foreach (var employee in days.GroupBy(d => d.EmploymentId).OrderBy(g => g.Key))
+        {
+            decimal? divisor = null;
+            foreach (var d in employee.OrderBy(d => d.WorkDate))
+            {
+                if (rules.GetValueOrDefault(d.PolicyVersionId!.Value) is { } rule
+                    && rule.Counts(d.WorkDate, d.Result, d.FirstIn is not null || d.LastOut is not null, d.LeaveRequestId is not null || d.DutyRequestId is not null))
+                {
+                    items.Add(new PayInputItem(d.EmploymentId, ProviderCode, "hrm.attendance_days", d.Id, PayInputNames.UnpaidAbsentDays, 1m, d.WorkDate));
+                    divisor = rule.Divisor;
+                }
+            }
+
+            if (divisor is { } value)
+            {
+                items.Add(new PayInputItem(employee.Key, ProviderCode, "hrm.policy_versions", null, PayInputNames.AbsentDayDivisor, value));
+            }
+        }
+
+        return items;
+    }
+
+    public Task ConsumedAsync(PayInputsConsumed consumed, CancellationToken cancellationToken) => Task.CompletedTask;
 }
 
 /// <summary>Approved payable overtime (<see cref="IOvertimeInputs"/>, S1.29b): hours weighted by the policy's multiplier, and the minutes.</summary>

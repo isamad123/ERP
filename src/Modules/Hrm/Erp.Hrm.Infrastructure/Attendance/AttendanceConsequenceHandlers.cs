@@ -28,6 +28,7 @@ internal sealed class OvertimeHandler(IServiceProvider services, IClock clock, I
     public const string NotPending = "errors.hrm.attendance.overtime.not_pending";
     public const string NoRule = "errors.hrm.attendance.overtime.no_rule";
     public const string CapReached = "errors.hrm.attendance.overtime.cap_reached";
+    public const string AnnualCapReached = "errors.hrm.attendance.overtime.annual_cap_reached";
     public const string NothingToApprove = "errors.hrm.attendance.overtime.nothing_to_approve";
 
     public string DocumentType => AttendanceConsequenceEvents.OvertimeDocumentType;
@@ -67,10 +68,21 @@ internal sealed class OvertimeHandler(IServiceProvider services, IClock clock, I
                     && (x.Status == "approved" || x.Status == "paid" || x.Status == "converted_to_comp_off"))
                 // What each other entry really uses (review S1.29b finding 3): once its day is processed the smaller of worked and approved, before that the approval.
                 .SumAsync(x => x.AttendanceDayId != null && x.Minutes < (x.ApprovedMinutes ?? 0) ? x.Minutes : x.ApprovedMinutes ?? 0, cancellationToken).ConfigureAwait(false);
-            var allowed = LatenessAndOvertime.Approvable(row.Minutes, row.RequestedMinutes, rule, approved);
+            // S1.54b G4: the policy's yearly cap counts every day type of the cap's year the same way.
+            var yearly = 0;
+            if (policy!.OvertimeAnnualCap is { } annual)
+            {
+                var (yearFirst, yearLast) = annual.Year(row.WorkDate);
+                yearly = await db.Set<OvertimeEntry>().AsNoTracking()
+                    .Where(x => x.EmploymentId == row.EmploymentId && x.Id != row.Id && x.WorkDate >= yearFirst && x.WorkDate <= yearLast
+                        && (x.Status == "approved" || x.Status == "paid" || x.Status == "converted_to_comp_off"))
+                    .SumAsync(x => x.AttendanceDayId != null && x.Minutes < (x.ApprovedMinutes ?? 0) ? x.Minutes : x.ApprovedMinutes ?? 0, cancellationToken).ConfigureAwait(false);
+            }
+
+            var allowed = LatenessAndOvertime.Approvable(row.Minutes, row.RequestedMinutes, rule, approved, policy.OvertimeAnnualCap, yearly);
             if (allowed.Minutes <= 0)
             {
-                throw new WorkflowException(CapReached);
+                throw new WorkflowException(allowed.CappedBy == LatenessAndOvertime.CappedAnnual ? AnnualCapReached : CapReached);
             }
 
             row.ApprovedMinutes = allowed.Minutes;

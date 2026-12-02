@@ -5,9 +5,9 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { Banner, Button, Dialog, EmptyState, ErrorPanel, ScrollRegion, SelectField, Skeleton, StatusChip, TextAreaField, useToast } from '@erp/ui';
 import { formatDateTime, formatInteger, formatDecimal, useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
 import { ApiProblem } from '../../api/client';
-import { payRunApi, type FlagAction, type FlagItem, type RunSummary, type VarianceEmployee } from '../../api/payruns';
+import { payRunApi, type FlagChoice, type FlagItem, type RunSummary, type VarianceEmployee } from '../../api/payruns';
 import { useShell } from '../../shell/context';
-import { isBlockingFlag, useCodeText, useMoney, useRefusal } from './run-support';
+import { approvalPermission, isApprovalFlag, isBlockingFlag, isWarningFlag, useCodeText, useMoney, useRefusal } from './run-support';
 import './runs-messages';
 import './runs.css';
 
@@ -34,7 +34,7 @@ export function FlagsPart({ run, onChanged }: { run: RunSummary; onChanged: () =
   const { can, writable } = useShell();
   const { numbers } = useLocaleSettings();
   const [flag, setFlag] = useState(ALL);
-  const [acting, setActing] = useState<{ action: FlagAction; item: FlagItem } | null>(null);
+  const [acting, setActing] = useState<{ action: FlagChoice; item: FlagItem } | null>(null);
   const flags = useQuery({ queryKey: ['hrm', 'payrun', run.id, 'flags', flag, run.rowVersion, run.status], queryFn: ({ signal }) => payRunApi.flags(run.id, flag === ALL ? null : flag, signal) });
   const mayResolve = writable && can('hrm.pay.run') && ['calculated', 'validated'].includes(run.status);
   const mayAccept = mayResolve && can('hrm.pay.flags.accept');
@@ -59,7 +59,8 @@ export function FlagsPart({ run, onChanged }: { run: RunSummary; onChanged: () =
                   <td>
                     <ul className="erp-row erp-wrap">
                       {item.excludedAs && <li><StatusChip status="on_hold" label={`${codes.flag(item.excludedAs)} · ${t('run.flags.excluded')}`} /></li>}
-                      {item.open.map((f) => <li key={f}><StatusChip status={isBlockingFlag(f) ? 'blocked' : 'pending'} label={`${codes.flag(f)} · ${isBlockingFlag(f) ? t('run.flags.blocking') : t('run.flags.warning')}`} /></li>)}
+                      {item.open.map((f) => <li key={f}><StatusChip status={isBlockingFlag(f) ? 'blocked' : 'pending'} label={`${codes.flag(f)} · ${isBlockingFlag(f) ? t('run.flags.blocking') : isApprovalFlag(f) ? t('run.flags.approval') : t('run.flags.warning')}`} /></li>)}
+                      {(item.approved ?? []).map((f) => <li key={`p-${f}`}><StatusChip status="approved" label={`${codes.flag(f)} · ${t('run.flags.approved')}`} /></li>)}
                       {item.accepted.map((f) => <li key={`a-${f}`}><StatusChip status="approved" label={`${codes.flag(f)} · ${t('run.flags.accepted')}`} /></li>)}
                     </ul>
                   </td>
@@ -67,7 +68,8 @@ export function FlagsPart({ run, onChanged }: { run: RunSummary; onChanged: () =
                     <div className="erp-row erp-wrap">
                       {mayResolve && item.status !== 'excluded' && <Button variant="secondary" aria-label={t('run.flags.act.aria', { action: t('run.flags.act.exclude'), employee: item.employeeNo ?? '' })} onPress={() => setActing({ action: 'exclude', item })}>{t('run.flags.act.exclude')}</Button>}
                       {mayResolve && item.status === 'excluded' && <Button variant="secondary" aria-label={t('run.flags.act.aria', { action: t('run.flags.act.include'), employee: item.employeeNo ?? '' })} onPress={() => setActing({ action: 'include', item })}>{t('run.flags.act.include')}</Button>}
-                      {mayAccept && item.open.some((f) => !isBlockingFlag(f)) && <Button variant="secondary" aria-label={t('run.flags.act.aria', { action: t('run.flags.act.accept'), employee: item.employeeNo ?? '' })} onPress={() => setActing({ action: 'accept', item })}>{t('run.flags.act.accept')}</Button>}
+                      {mayResolve && item.open.some((f) => isApprovalFlag(f) && can(approvalPermission(f) ?? '')) && <Button variant="secondary" aria-label={t('run.flags.act.aria', { action: t('run.flags.act.approve'), employee: item.employeeNo ?? '' })} onPress={() => setActing({ action: 'approve', item })}>{t('run.flags.act.approve')}</Button>}
+                      {mayAccept && item.open.some(isWarningFlag) && <Button variant="secondary" aria-label={t('run.flags.act.aria', { action: t('run.flags.act.accept'), employee: item.employeeNo ?? '' })} onPress={() => setActing({ action: 'accept', item })}>{t('run.flags.act.accept')}</Button>}
                     </div>
                   </td>
                 </tr>
@@ -81,18 +83,20 @@ export function FlagsPart({ run, onChanged }: { run: RunSummary; onChanged: () =
   );
 }
 
-function ResolveDialog({ run, action, item, onClose, onDone }: { run: RunSummary; action: FlagAction; item: FlagItem; onClose: () => void; onDone: () => Promise<void> }) {
+function ResolveDialog({ run, action, item, onClose, onDone }: { run: RunSummary; action: FlagChoice; item: FlagItem; onClose: () => void; onDone: () => Promise<void> }) {
   const { t } = useText();
   const toast = useToast();
   const codes = useCodeText();
   const refusal = useRefusal();
   const { numbers } = useLocaleSettings();
-  const warnings = item.open.filter((f) => !isBlockingFlag(f));
+  // S1.54b: approve picks among the approval flags and is sent as accept of that flag; accept picks among the warnings.
+  const picking = action === 'accept' || action === 'approve';
+  const warnings = item.open.filter(action === 'approve' ? isApprovalFlag : isWarningFlag);
   const [reason, setReason] = useState('');
   const [picked, setPicked] = useState<string>(warnings[0] ?? '');
   const [problem, setProblem] = useState<string | null>(null);
   const send = useMutation({
-    mutationFn: () => payRunApi.resolve(run.id, { action, employmentIds: [item.employmentId], reason: reason.trim(), ...(action === 'accept' ? { flag: picked } : {}) }),
+    mutationFn: () => payRunApi.resolve(run.id, { action: action === 'approve' ? 'accept' : action, employmentIds: [item.employmentId], reason: reason.trim(), ...(picking ? { flag: picked } : {}) }),
     onSuccess: async (answer) => { toast.success(t('run.flags.done', { count: formatInteger((answer as { employeeCount?: number }).employeeCount ?? 0, numbers) })); await onDone(); },
     onError: (e) => setProblem(refusal(e)),
   });
@@ -102,13 +106,13 @@ function ResolveDialog({ run, action, item, onClose, onDone }: { run: RunSummary
       actions={() => (
         <>
           <Button variant="secondary" onPress={onClose}>{t('run.cancel')}</Button>
-          <Button variant="primary" isPending={send.isPending} isDisabled={reason.trim().length === 0 || (action === 'accept' && !picked)} onPress={() => send.mutate()}>{t('run.flags.confirm')}</Button>
+          <Button variant="primary" isPending={send.isPending} isDisabled={reason.trim().length === 0 || (picking && !picked)} onPress={() => send.mutate()}>{t('run.flags.confirm')}</Button>
         </>
       )}>
       <div className="erp-stack">
         {problem && <Banner tone="danger">{problem}</Banner>}
         <p>{t(`run.flags.reason.${action}` as MessageKey)}</p>
-        {action === 'accept' && <SelectField label={t('run.flags.flagPick')} options={warnings.map((f) => ({ id: f, label: codes.flag(f) }))} value={picked} onChange={setPicked} />}
+        {picking && <SelectField label={t(action === 'approve' ? 'run.flags.approvalPick' : 'run.flags.flagPick')} options={warnings.map((f) => ({ id: f, label: codes.flag(f) }))} value={picked} onChange={setPicked} />}
         <TextAreaField label={t('run.flags.reason')} help={t('run.flags.reason.help')} value={reason} onChange={setReason} maxLength={500} isRequired />
       </div>
     </Dialog>

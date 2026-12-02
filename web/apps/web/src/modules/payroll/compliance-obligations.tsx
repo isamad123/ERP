@@ -45,7 +45,9 @@ export default function ObligationsTab() {
                 <td><bdi>{x.code}</bdi></td>
                 <td><bdi>{textIn(x.name, text.lang)}</bdi>{x.source === 'pack' ? <> <StatusChip status="pending" label={t('cpl.obl.pack')} /></> : null}{!x.isActive ? <> <StatusChip status="inactive" label={t('cpl.obl.inactive')} /></> : null}</td>
                 <td><bdi>{x.authority}</bdi></td>
-                <td>{t(`cpl.freq.${x.recurrence.frequency}` as MessageKey)} · {t('cpl.obl.recurrence', { after: x.recurrence.dueMonthsAfter, day: x.recurrence.dueDay })}</td>
+                <td>{t(`cpl.freq.${x.recurrence.frequency}` as MessageKey)} · {x.recurrence.frequency === 'weekly'
+                  ? t('cpl.obl.recurrenceWeekly', { day: t(`cpl.weekday.${x.recurrence.weekEndsOn ?? 7}` as MessageKey), after: x.recurrence.dueDaysAfter ?? 0 })
+                  : t('cpl.obl.recurrence', { after: x.recurrence.dueMonthsAfter ?? 0, day: x.recurrence.dueDay ?? 31 })}</td>
                 <td><bdi>{x.leadDays.length ? leadText(x.leadDays) : t('cpl.obl.noLeads')}</bdi></td>
                 <td><bdi>{x.ownerRoleCode ?? t('cpl.obl.noRole')}</bdi></td>
                 <td>{x.openTasks}</td>
@@ -81,6 +83,9 @@ function ObligationDialog({ row, onOpenChange }: { row: Obligation | null; onOpe
   const [anchor, setAnchor] = useState(row?.recurrence.anchorMonth ?? 1);
   const [after, setAfter] = useState(row?.recurrence.dueMonthsAfter ?? 1);
   const [day, setDay] = useState(row?.recurrence.dueDay ?? 15);
+  const [weekEnds, setWeekEnds] = useState(String(row?.recurrence.weekEndsOn ?? 7));
+  const [daysAfter, setDaysAfter] = useState(row?.recurrence.dueDaysAfter ?? 7);
+  const weekly = frequency === 'weekly';
   const [leads, setLeads] = useState(leadText(row?.leadDays ?? []));
   const [role, setRole] = useState(row?.ownerRoleId ?? '');
   const [template, setTemplate] = useState(row?.templateCode ?? '');
@@ -92,7 +97,7 @@ function ObligationDialog({ row, onOpenChange }: { row: Obligation | null; onOpe
   const save = useMutation({
     mutationFn: () => {
       const body = {
-        name: { en: nameEn.trim(), ...(nameUr.trim() ? { ur: nameUr.trim() } : {}) }, authority: authority.trim(), recurrence: { frequency, anchorMonth: anchor, dueMonthsAfter: after, dueDay: day },
+        name: { en: nameEn.trim(), ...(nameUr.trim() ? { ur: nameUr.trim() } : {}) }, authority: authority.trim(), recurrence: weekly ? { frequency, weekEndsOn: Number(weekEnds), dueDaysAfter: daysAfter } : { frequency, anchorMonth: anchor, dueMonthsAfter: after, dueDay: day },
         leadDays: parsedLeads ?? [], ownerRoleId: role || null, templateCode: template || null, startsOn: starts?.toString() ?? null, endsOn: ends?.toString() ?? null, description: description.trim() || null,
       };
       return row ? complianceApi.changeObligation(row.id, { ...body, rowVersion: row.rowVersion }) : complianceApi.createObligation({ ...body, companyId: company, code: code.trim() });
@@ -117,9 +122,14 @@ function ObligationDialog({ row, onOpenChange }: { row: Obligation | null; onOpe
       <TextField label={t('cpl.obl.form.nameUr')} value={nameUr} onChange={setNameUr} maxLength={200} />
       <TextField label={t('cpl.obl.form.authority')} isRequired value={authority} onChange={setAuthority} maxLength={200} error={field('authority')} />
       <SelectField label={t('cpl.obl.form.frequency')} options={FREQUENCIES.map((f) => ({ id: f, label: t(`cpl.freq.${f}` as MessageKey) }))} value={frequency} onChange={(v) => setFrequency(v as Frequency)} error={field('recurrence')} />
-      <NumberField label={t('cpl.obl.form.anchor')} help={t('cpl.obl.form.anchor.help')} value={anchor} onChange={setAnchor} minValue={1} maxValue={12} />
-      <NumberField label={t('cpl.obl.form.after')} help={t('cpl.obl.form.after.help')} value={after} onChange={setAfter} minValue={0} maxValue={12} />
-      <NumberField label={t('cpl.obl.form.day')} help={t('cpl.obl.form.day.help')} value={day} onChange={setDay} minValue={1} maxValue={31} />
+      {weekly ? (<>
+        <SelectField label={t('cpl.obl.form.weekEnds')} help={t('cpl.obl.form.weekEnds.help')} options={[1, 2, 3, 4, 5, 6, 7].map((d) => ({ id: String(d), label: t(`cpl.weekday.${d}` as MessageKey) }))} value={weekEnds} onChange={setWeekEnds} />
+        <NumberField label={t('cpl.obl.form.daysAfter')} help={t('cpl.obl.form.daysAfter.help')} value={daysAfter} onChange={setDaysAfter} minValue={0} maxValue={60} />
+      </>) : (<>
+        <NumberField label={t('cpl.obl.form.anchor')} help={t('cpl.obl.form.anchor.help')} value={anchor} onChange={setAnchor} minValue={1} maxValue={12} />
+        <NumberField label={t('cpl.obl.form.after')} help={t('cpl.obl.form.after.help')} value={after} onChange={setAfter} minValue={0} maxValue={12} />
+        <NumberField label={t('cpl.obl.form.day')} help={t('cpl.obl.form.day.help')} value={day} onChange={setDay} minValue={1} maxValue={31} />
+      </>)}
       <TextField label={t('cpl.obl.form.leads')} help={t('cpl.obl.form.leads.help')} value={leads} onChange={setLeads} error={parsedLeads === null ? t('cpl.obl.form.leads.bad') : field('leadDays')} />
       <SelectField label={t('cpl.obl.form.role')} options={roleOptions} value={role} onChange={setRole} error={field('ownerRoleId')} />
       <SelectField label={t('cpl.obl.form.template')} options={templateOptions} value={template} onChange={setTemplate} error={field('templateCode')} />

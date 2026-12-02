@@ -26,6 +26,7 @@ internal static class PolicyErrors
 
     /// <summary>CR-125 (R-415 (1)): a pay policy version may not start inside (or before) a period a pay run of its company has already calculated.</summary>
     public const string InsideCalculatedPeriod = "errors.hrm.policy.inside_calculated_period";
+    public const string AbsentFromInClosedPeriod = "errors.hrm.policy.attendance.absent_days_from_in_closed_period";
     public const string RetireAfter = "errors.hrm.policy.retire_after";
     public const string StillAssigned = "errors.hrm.policy.still_assigned";
     public const string TooManyAssignments = "errors.hrm.policy.assignment.too_many";
@@ -97,6 +98,24 @@ internal sealed class PolicyWriter(HrmDbContext db, PolicyTypeCatalog types, IOr
             if (calculatedEnd is { } end)
             {
                 return new PeopleResult(PeopleOutcome.Invalid, "errors.data.invalid_request", FieldErrors: new Dictionary<string, string[]> { ["effectiveFrom"] = [PolicyErrors.InsideCalculatedPeriod] },
+                    Extensions: new Dictionary<string, object?> { ["after"] = end });
+            }
+        }
+
+        // S1.54b G1 (CR-126, product owner ruling 2026-12-02): absent days become unpaid from a start date and never change a closed period: the start lies after every
+        // pay period of the company whose run is locked or later.
+        if (policy.PolicyType == Erp.Hrm.Application.Attendance.AttendancePolicy.PolicyType
+            && Erp.Hrm.Application.Attendance.AbsentDayRule.Read(version.Parameters.RootElement) is { Active: true, From: { } absentFrom })
+        {
+            var companyId = policy.CompanyId;
+            var lockedEnd = await (from r in db.Set<PayRun>().AsNoTracking()
+                                   join p in db.Set<PayPeriod>().AsNoTracking() on r.PayPeriodId equals p.Id
+                                   where r.CompanyId == companyId && (r.Status == "locked" || r.Status == "paid" || r.Status == "posted" || r.Status == "closed") && p.EndDate >= absentFrom
+                                   select (DateOnly?)p.EndDate).MaxAsync(ct).ConfigureAwait(false);
+            if (lockedEnd is { } end)
+            {
+                return new PeopleResult(PeopleOutcome.Invalid, "errors.data.invalid_request",
+                    FieldErrors: new Dictionary<string, string[]> { [Erp.Hrm.Application.Attendance.AbsentDayRule.Property + ".from"] = [PolicyErrors.AbsentFromInClosedPeriod] },
                     Extensions: new Dictionary<string, object?> { ["after"] = end });
             }
         }

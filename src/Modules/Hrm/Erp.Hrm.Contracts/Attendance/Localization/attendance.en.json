@@ -168,6 +168,7 @@
   "errors.hrm.attendance.overtime.not_pending": "This overtime is not waiting for a decision.",
   "errors.hrm.attendance.overtime.no_rule": "The attendance policy no longer has overtime for this day type; reject the request.",
   "errors.hrm.attendance.overtime.cap_reached": "The overtime cap of the attendance policy is used up for this month; reject the request.",
+  "errors.hrm.attendance.overtime.annual_cap_reached": "The yearly overtime cap of the attendance policy is used up for this year; reject the request.",
   "errors.hrm.attendance.overtime.nothing_to_approve": "The day no longer shows overtime; reject the claim.",
   "errors.hrm.attendance.penalty.not_waivable": "Only a penalty in force can be waived.",
   "errors.hrm.attendance.penalty.waiver_pending": "A waiver of this penalty is already waiting for a decision.",
