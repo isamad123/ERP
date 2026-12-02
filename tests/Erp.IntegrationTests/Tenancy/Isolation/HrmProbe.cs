@@ -114,6 +114,14 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             path = tax.Path;
             body = tax.Body;
         }
+        else if (endpoint.Pattern == "/api/hrm/pay/contributions/preview")
+        {
+            // S1.37b: A's run is calculated (by SQL: the suite runs no worker) and A has a TEST ONLY statutory table version to name; the preview of A's run then answers for A only.
+            await PayRunStageAsync(a, "calculated", ct);
+            var table = await ProbeTableAsync(a, ct);
+            markers.Add(table.ToString());
+            body = Json(new { runId = a.PayRun, versionIds = new[] { table } });
+        }
         else if (StageStates.TryGetValue(endpoint.Method + " " + endpoint.Pattern, out var stage))
         {
             // S1.38a: A's run is put in the stage the action needs (the suite runs no worker, so nothing is calculated): validate a calculated run, review a
@@ -244,6 +252,22 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
         Assert.Equal(1, await insert.ExecuteNonQueryAsync(ct));
         var markers = new List<string>(staged.Markers) { slip.ToString() };
         return (slip, markers);
+    }
+
+    /// <summary>S1.37b: a TEST ONLY (fictional) statutory table version of the company of A's run, far in the future, for the contribution preview to name.</summary>
+    private async Task<Guid> ProbeTableAsync(Material m, CancellationToken ct)
+    {
+        await using var c = await fx.OpenAdminAsync(fx.CodeA, ct);
+        var id = Guid.CreateVersion7();
+        await using var insert = new NpgsqlCommand("""
+            insert into hrm.statutory_tables (id, code, company_id, source, kind, description_i18n, valid_from, created_at, created_by, updated_at, updated_by)
+            select $1, 'test.probe_' || right(replace($1::text, '-', ''), 24), company_id, 'tenant', 'rate', '{"en": "TEST ONLY fictional probe table"}'::jsonb, date '2091-01-01', now(), created_by, now(), created_by
+            from hrm.pay_runs where id = $2
+            """, c);
+        insert.Parameters.Add(new NpgsqlParameter { Value = id });
+        insert.Parameters.Add(new NpgsqlParameter { Value = m.PayRun });
+        Assert.Equal(1, await insert.ExecuteNonQueryAsync(ct));
+        return id;
     }
 
     /// <summary>The stage each S1.38a action needs A's run in for its positive control.</summary>
@@ -878,6 +902,9 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             "GET /api/hrm/attendance/dashboard/people" => ($"/api/hrm/attendance/dashboard/people?companyId={m.Org.Company}&status=present", null),
             "GET /api/hrm/attendance/reports" => ("/api/hrm/attendance/reports", null),
             "GET /api/hrm/attendance/reports/{code}" => ($"/api/hrm/attendance/reports/muster_daily?companyId={m.Org.Company}&from=2024-06-01&to=2024-06-30", null),
+            "GET /api/hrm/report-catalogue" => ("/api/hrm/report-catalogue", null),
+            "GET /api/hrm/hr-reports/{code}" => ($"/api/hrm/hr-reports/employee_master?companyId={m.Org.Company}", null),
+            "GET /api/hrm/hr-dashboard" => ($"/api/hrm/hr-dashboard?companyId={m.Org.Company}", null),
             // S1.30a: requests for a date long past; the probe's company has no policy or lock, so a request that got through would be created.
             "POST /api/hrm/attendance/regularization-requests" => ("/api/hrm/attendance/regularization-requests", Json(new { employmentId = m.Employment, workDate = "2024-06-03", requestedIn = "2024-06-03T09:00:00+05:00", reason = "Probe correction" })),
             "POST /api/hrm/attendance/duty-requests" => ("/api/hrm/attendance/duty-requests", Json(new { employmentId = m.Employment, kind = "field_duty", startDate = "2024-06-03", endDate = "2024-06-04", purpose = "Probe duty" })),
@@ -945,6 +972,9 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             // S1.37a: a run's contribution summary (A's created run: no shares yet, the answer names the run) and who may be missing a registration in A's company.
             "GET /api/hrm/pay/contributions" => ($"/api/hrm/pay/contributions?run={m.PayRun}", null),
             "GET /api/hrm/pay/contributions/missing" => ($"/api/hrm/pay/contributions/missing?companyId={m.Org.Company}", null),
+            // S1.37b: the gratuity A's employee has earned today (no gratuity policy in A's company: "rule missing", never zero).
+            "GET /api/hrm/employments/{id:guid}/gratuity" => ($"/api/hrm/employments/{m.LockedEmployment}/gratuity", null),
+            "POST /api/hrm/pay/contributions/preview" => ("/api/hrm/pay/contributions/preview", Json(new { runId = m.PayRun, versionIds = new[] { m.PayRun } })),
             "POST /api/hrm/pay-inputs" => ("/api/hrm/pay-inputs", Json(new { items = new[] { new { employmentId = m.LockedEmployment, payPeriodId = m.PayRunPeriod, componentId = m.OneTime, amount = 250m } } })),
             "POST /api/hrm/pay-inputs/{id:guid}/cancel" => ($"/api/hrm/pay-inputs/{m.PayInput}/cancel", null),
             "POST /api/hrm/expense-claims" => ("/api/hrm/expense-claims", Json(new { employmentId = m.LockedEmployment, reimburseVia = "payment_batch", lines = new[] { ClaimLine(m) } })),

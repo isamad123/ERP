@@ -291,7 +291,7 @@ public static class ContributionCalculation
     public const string RateAboveLimit = P + "rate_above_limit";
 
     /// <summary>
-    /// S1.39a (R-430, AS-4): an arrears line (a retroactive difference of an earlier period) would count in this month's base. Whether arrears count in the base of the
+    /// S1.39a (R-441, AS-4): an arrears line (a retroactive difference of an earlier period) would count in this month's base. Whether arrears count in the base of the
     /// month paid, of the month earned, or not at all (and under which month's ceiling) is the law's choice; until the payroll and tax professional gives it as scheme
     /// data the employee is incomplete, never guessed.
     /// </summary>
@@ -397,7 +397,7 @@ public static class ContributionCalculation
 
                 if (line.PeriodStart is { } earlier)
                 {
-                    return Fail(ArrearsInBase, Invariant($"{line.Code} {line.Amount} is arrears of the period from {earlier:yyyy-MM-dd}; the scheme does not say how arrears count in its base (R-430)"), frozen.Code, shareName);
+                    return Fail(ArrearsInBase, Invariant($"{line.Code} {line.Amount} is arrears of the period from {earlier:yyyy-MM-dd}; the scheme does not say how arrears count in its base (R-441)"), frozen.Code, shareName);
                 }
 
                 var sign = line.Kind == "deduction" ? -1m : 1m;

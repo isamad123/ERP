@@ -1497,6 +1497,249 @@
           }
         }
       }
+    },
+    {
+      "code": "gratuity",
+      "name": {
+        "en": "Gratuity",
+        "ur": "گریجویٹی"
+      },
+      "description": {
+        "en": "How the gratuity a person has earned is worked out on any date: for the final settlement, the monthly liability and the figure HR sees today. It says who is entitled (or that this policy grants no gratuity), the minimum service, the leaving kinds that earn nothing, how a part year counts, the wage (the compensation's fixed amounts or the average of the last payroll results, from flagged components), the amount per year of service (a formula or a table), any cap and rounding. Nothing is filled in for you: every value comes from your country pack after a payroll professional validates it, or from your own version",
+        "ur": "کسی بھی تاریخ پر کسی شخص کی کمائی ہوئی گریجویٹی کیسے نکالی جاتی ہے: حتمی تصفیے، ماہانہ واجب الادا رقم اور آج کی رقم کے لیے جو ایچ آر دیکھتا ہے۔ یہ بتاتی ہے کہ کون حقدار ہے (یا یہ پالیسی کوئی گریجویٹی نہیں دیتی)، کم از کم ملازمت، ملازمت چھوڑنے کی وہ اقسام جن پر کچھ نہیں ملتا، سال کا حصہ کیسے گنا جاتا ہے، اجرت (معاوضے کی مقررہ رقوم یا آخری پے رول نتائج کی اوسط، نشان زدہ اجزاء سے)، ملازمت کے ہر سال کی رقم (فارمولا یا جدول)، کوئی حد اور گول کرنا۔ کچھ بھی خود سے نہیں بھرا جاتا: ہر قدر پے رول ماہر کی تصدیق کے بعد آپ کے ملکی پیک سے یا آپ کے اپنے نسخے سے آتی ہے"
+      },
+      "cardinality": "one",
+      "required": false,
+      "attributes": [
+        "location",
+        "branch",
+        "grade",
+        "employee_type",
+        "unit",
+        "custom"
+      ],
+      "schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "entitlement"
+        ],
+        "properties": {
+          "entitlement": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "method"
+            ],
+            "title": "hrm.policy.param.gratuity.entitlement",
+            "properties": {
+              "method": {
+                "type": "string",
+                "enum": [
+                  "none",
+                  "service"
+                ],
+                "title": "hrm.policy.param.gratuity.entitlement_method"
+              },
+              "minimumServiceMonths": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 1200,
+                "title": "hrm.policy.param.gratuity.minimum_service_months"
+              },
+              "excludedSeparationKinds": {
+                "type": "array",
+                "maxItems": 10,
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "resignation",
+                    "termination",
+                    "end_of_contract",
+                    "retirement",
+                    "death",
+                    "absconding",
+                    "other"
+                  ]
+                },
+                "title": "hrm.policy.param.gratuity.excluded_separation_kinds"
+              },
+              "rule": {
+                "type": "object",
+                "additionalProperties": true,
+                "title": "hrm.policy.param.gratuity.entitlement_rule"
+              }
+            }
+          },
+          "service": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "partYear"
+            ],
+            "title": "hrm.policy.param.gratuity.service",
+            "properties": {
+              "partYear": {
+                "type": "string",
+                "enum": [
+                  "whole_years",
+                  "threshold",
+                  "months_fraction"
+                ],
+                "title": "hrm.policy.param.gratuity.part_year"
+              },
+              "thresholdMonths": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 11,
+                "title": "hrm.policy.param.gratuity.threshold_months"
+              },
+              "comparison": {
+                "type": "string",
+                "enum": [
+                  "at_least",
+                  "more_than"
+                ],
+                "title": "hrm.policy.param.gratuity.comparison"
+              }
+            }
+          },
+          "wage": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "source"
+            ],
+            "title": "hrm.policy.param.gratuity.wage",
+            "properties": {
+              "source": {
+                "type": "string",
+                "enum": [
+                  "compensation",
+                  "results"
+                ],
+                "title": "hrm.policy.param.gratuity.wage_source"
+              },
+              "include": {
+                "type": "array",
+                "maxItems": 50,
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 40
+                },
+                "minItems": 1,
+                "title": "hrm.policy.param.gratuity.wage_include"
+              },
+              "exclude": {
+                "type": "array",
+                "maxItems": 50,
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 40
+                },
+                "title": "hrm.policy.param.gratuity.wage_exclude"
+              },
+              "periods": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 60,
+                "title": "hrm.policy.param.gratuity.wage_periods"
+              },
+              "shortHistory": {
+                "type": "string",
+                "enum": [
+                  "average_available",
+                  "incomplete"
+                ],
+                "title": "hrm.policy.param.gratuity.wage_short_history"
+              }
+            }
+          },
+          "amount": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "method"
+            ],
+            "title": "hrm.policy.param.gratuity.amount",
+            "properties": {
+              "method": {
+                "type": "string",
+                "enum": [
+                  "formula",
+                  "table"
+                ],
+                "title": "hrm.policy.param.gratuity.amount_method"
+              },
+              "formula": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 500,
+                "title": "hrm.policy.param.gratuity.amount_formula"
+              },
+              "table": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 60,
+                "title": "hrm.policy.param.gratuity.amount_table"
+              }
+            }
+          },
+          "cap": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "method"
+            ],
+            "title": "hrm.policy.param.gratuity.cap",
+            "properties": {
+              "method": {
+                "type": "string",
+                "enum": [
+                  "none",
+                  "table"
+                ],
+                "title": "hrm.policy.param.gratuity.cap_method"
+              },
+              "table": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 60,
+                "title": "hrm.policy.param.gratuity.cap_table"
+              }
+            }
+          },
+          "rounding": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "unit",
+              "mode"
+            ],
+            "title": "hrm.policy.param.gratuity.rounding",
+            "properties": {
+              "unit": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1000000,
+                "title": "hrm.policy.param.gratuity.rounding_unit"
+              },
+              "mode": {
+                "type": "string",
+                "enum": [
+                  "half_up",
+                  "half_even",
+                  "up",
+                  "down"
+                ],
+                "title": "hrm.policy.param.gratuity.rounding_mode"
+              }
+            }
+          }
+        }
+      }
     }
   ]
 }

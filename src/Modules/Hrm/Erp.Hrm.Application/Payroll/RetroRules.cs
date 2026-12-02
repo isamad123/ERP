@@ -41,7 +41,7 @@ public sealed record RetroDifference(Guid ComponentId, string Code, string Kind,
 /// original run's stored snapshot, by today's engine, twice: as frozen (what the period paid) and with the facts that changed put in place (what it should have paid).
 /// The difference per component, less what earlier adjustments of the period already carry, is what is still owed: a true-up, so working a period out again after
 /// any number of causes gives each difference exactly once and nothing when nothing changed. Only this period's own pay counts: statutory lines are worked out
-/// again by their calculators in the run that pays the arrears (S1.36 decides the tax of arrears from the line's period, R-247; contributions wait for R-430),
+/// again by their calculators in the run that pays the arrears (S1.36 decides the tax of arrears from the line's period, R-247; contributions wait for R-441),
 /// lines that were themselves arrears of an earlier period are not compared, and informational lines carry no money. Pure: no database, no clock.
 /// </summary>
 public static class RetroRules
