@@ -127,7 +127,16 @@
   font-variant-numeric: tabular-nums;
   font-weight: var(--font-weight-strong);
   text-align: end;
-  min-inline-size: 2rem;
+  min-inline-size: var(--space-6);
+}
+
+/* A count that is a link is a target of at least 24 by 24 CSS pixels (WCAG 2.2, 2.5.8), however short its number. */
+.erp-link:has(> .erp-hrd-count) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  min-inline-size: var(--space-6);
+  min-block-size: var(--space-6);
 }
 
 .erp-hrd-legend {
