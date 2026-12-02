@@ -46,6 +46,7 @@ internal sealed class BonusBatchService(
     public const string NobodyToPay = P + "nobody";
     public const string SalaryClass = P + "salary_class";
     public const string ApproverInBatch = P + "approver_in_batch";
+    public const string TooMany = P + "too_many";
     public const string Kind = "hrm.bonus_batch.release";
     public const string StageEntry = "bonus_batch";
 
@@ -255,7 +256,12 @@ internal sealed class BonusBatchService(
         var employments = db.Set<Employment>().AsNoTracking().Where(e => e.CompanyId == payGroup.CompanyId && e.Status != "cancelled" && e.JoiningDate <= asOf && (e.SeparationDate == null || e.SeparationDate >= asOf)
             && db.Set<EmploymentAssignment>().Any(a => a.EmploymentId == e.Id && a.PayGroupId == payGroup.Id && a.ValidFrom <= period.EndDate && (a.ValidTo == null || a.ValidTo > period.StartDate)));
         employments = await scope.ApplyAsync(employments, EmploymentAccess.Scope, "read", Source, ct).ConfigureAwait(false);
-        var people = await employments.OrderBy(e => e.EmployeeNo).Take(MaxLines).ToListAsync(ct).ConfigureAwait(false);
+        var people = await employments.OrderBy(e => e.EmployeeNo).Take(MaxLines + 1).ToListAsync(ct).ConfigureAwait(false);
+        if (people.Count > MaxLines)
+        {
+            // Never a silent cut: a batch larger than one request can carry is refused with the limit (split it by policy rule or pay group).
+            return (null, PeopleResult.Conflict(TooMany, new Dictionary<string, object?> { ["max"] = MaxLines }));
+        }
 
         // Amounts are salary-class data (GHR-06): the caller must read them on one-time inputs.
         if (people.Count > 0)

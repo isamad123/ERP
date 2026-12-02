@@ -457,6 +457,7 @@
   "errors.hrm.pay.bonus.nobody": "Nobody in this batch has a bonus to pay.",
   "errors.hrm.pay.bonus.salary_class": "You cannot see salary amounts, which a bonus batch shows.",
   "errors.hrm.pay.bonus.approver_in_batch": "You are paid by this batch; somebody else must approve it.",
+  "errors.hrm.pay.bonus.too_many": "The batch would pay more people than one request can carry. Narrow the policy's rule or split the pay group.",
   "errors.hrm.pay.bonus.policy_invalid": "The bonus policy lacks a value its basis needs.",
   "errors.hrm.pay.bonus.not_covered": "The policy's rules do not cover this employee on the day.",
   "errors.hrm.pay.bonus.service_short": "Not enough months of service on the day.",

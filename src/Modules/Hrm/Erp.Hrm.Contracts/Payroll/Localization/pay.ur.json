@@ -457,6 +457,7 @@
   "errors.hrm.pay.bonus.nobody": "اس بیچ میں کسی کا بونس قابل ادائیگی نہیں۔",
   "errors.hrm.pay.bonus.salary_class": "آپ تنخواہ کی رقوم نہیں دیکھ سکتے جو بونس بیچ دکھاتا ہے۔",
   "errors.hrm.pay.bonus.approver_in_batch": "اس بیچ سے آپ کو ادائیگی ہوتی ہے؛ کسی اور کو اسے منظور کرنا ہوگا۔",
+  "errors.hrm.pay.bonus.too_many": "یہ بیچ اتنے زیادہ افراد کو ادائیگی کرے گا جو ایک درخواست میں ممکن نہیں۔ پالیسی کا قاعدہ محدود کریں یا پے گروپ تقسیم کریں۔",
   "errors.hrm.pay.bonus.policy_invalid": "بونس پالیسی میں اس کی بنیاد کے لیے ضروری قدر موجود نہیں۔",
   "errors.hrm.pay.bonus.not_covered": "پالیسی کے اصول اس دن اس ملازم پر لاگو نہیں ہوتے۔",
   "errors.hrm.pay.bonus.service_short": "اس دن تک ملازمت کے مہینے کافی نہیں۔",
