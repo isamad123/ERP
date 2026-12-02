@@ -159,4 +159,17 @@ public sealed class CompanyFundUnitTests
         var (en, ur) = (Read(Path.Combine(pay, "pay.en.json")), Read(Path.Combine(pay, "pay.ur.json")));
         Assert.All([.. CompanyFundRules.Keys, .. CompanyFundPermissions.HandWritten.Select(p => "permissions." + p)], k => Assert.True(en.ContainsKey(k) && ur.ContainsKey(k), k));
     }
+
+    [Fact]
+    public void FR_HRM_PAY_20_G10_review_finding_7_no_regional_share_goes_below_zero_when_the_rounding_mode_rounds_up()
+    {
+        // TEST ONLY: a liability of 1 (rate 1 on a base of 1), rounding up to the unit, three regions 0.34, 0.33, 0.33. Rounded up, the first share is 1; the others
+        // get what is left: 0 and 0, never -1; the shares still add up to the liability.
+        var policy = Policy(allocation: "test.fund_allocation") with { RoundingMode = "up" };
+        var outcome = CompanyFundRules.Calculate(policy, "f", 1m, Tables(Rate("test.fund_rate", 1m), Allocation(("TA", 0.34m), ("TB", 0.33m), ("TC", 0.33m))), []);
+        Assert.True(outcome.Problem is null, string.Join("\n", outcome.Steps));
+        Assert.Equal(1m, outcome.Liability);
+        Assert.Equal([1m, 0m, 0m], outcome.Shares.Select(x => x.Amount));
+        Assert.All(outcome.Shares, x => Assert.True(x.Amount >= 0m));
+    }
 }

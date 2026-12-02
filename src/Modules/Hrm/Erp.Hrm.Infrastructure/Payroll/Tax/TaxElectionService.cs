@@ -697,44 +697,43 @@ internal sealed class TaxpayerClassEvaluator(HrmDbContext db, IPolicyResolver po
     }
 
     /// <summary>
-    /// The taxable salary of one period: the lines of the latest final regular result that ended by the day (what was really paid, percentage lines included), counted by
-    /// the rule's taxable base with the flags the component versions had on that period's last day; for a person without one, the fixed amounts of the compensation in force
-    /// on the day (null when a taxable line of it has no fixed amount: it cannot be known before a run).
+    /// The expected taxable salary of one period (CR-126 S1.54d detail d, R-505; review S1.54d finding 3): the components of the compensation in force on the day, each
+    /// at its fixed amount, counted by the rule's taxable base with the flags the component versions have on the day. A component of the compensation without a fixed
+    /// amount (a percentage or formula) takes its own line of the latest final regular result that ended by the day; nothing else of that result counts (no bonus,
+    /// one-time input, overtime or deduction is projected). Null when there is no compensation, or a taxable component has neither a fixed amount nor a paid line yet.
     /// </summary>
     private async Task<decimal?> SalaryPerPeriodAsync(Employment employment, TaxRule rule, DateOnly day, CancellationToken ct)
     {
-        string[] final = ["locked", "paid", "posted", "closed"];
-        var latest = await (from r in db.Set<PayResult>().AsNoTracking()
-                            join run in db.Set<PayRun>().AsNoTracking() on r.PayRunId equals run.Id
-                            join p in db.Set<PayPeriod>().AsNoTracking() on r.PayPeriodId equals p.Id
-                            where r.EmploymentId == employment.Id && final.Contains(run.Status) && run.Kind == PayRunKinds.Regular && p.EndDate <= day
-                                  && !db.Set<PayResultReversal>().Any(v => v.ResultId == r.Id)
-                            orderby p.EndDate descending
-                            select new { r.Id, p.StartDate, p.EndDate }).FirstOrDefaultAsync(ct).ConfigureAwait(false);
-        List<(Guid Component, decimal? Amount)> lines;
-        DateOnly on;
-        if (latest is not null)
+        var assignment = await db.Set<CompensationAssignment>().AsNoTracking()
+            .Where(a => a.EmploymentId == employment.Id && a.ValidFrom <= day && (a.ValidTo == null || a.ValidTo > day))
+            .OrderByDescending(a => a.ValidFrom).FirstOrDefaultAsync(ct).ConfigureAwait(false);
+        if (assignment is null)
         {
-            lines = [.. (await db.Set<PayResultLine>().AsNoTracking().Where(l => l.ResultId == latest.Id).Select(l => new { l.ComponentId, l.Amount, l.PeriodStart }).ToListAsync(ct).ConfigureAwait(false))
+            return null;
+        }
+
+        List<(Guid Component, decimal? Amount)> lines = [.. (await db.Set<CompensationLine>().AsNoTracking().Where(l => l.AssignmentId == assignment.Id)
+                .Select(l => new { l.ComponentId, l.Amount }).ToListAsync(ct).ConfigureAwait(false))
+            .Select(l => (l.ComponentId, l.Amount))];
+        if (lines.Any(l => l.Amount is null))
+        {
+            string[] final = ["locked", "paid", "posted", "closed"];
+            var latest = await (from r in db.Set<PayResult>().AsNoTracking()
+                                join run in db.Set<PayRun>().AsNoTracking() on r.PayRunId equals run.Id
+                                join pp in db.Set<PayPeriod>().AsNoTracking() on r.PayPeriodId equals pp.Id
+                                where r.EmploymentId == employment.Id && final.Contains(run.Status) && run.Kind == PayRunKinds.Regular && pp.EndDate <= day
+                                      && !db.Set<PayResultReversal>().Any(v => v.ResultId == r.Id)
+                                orderby pp.EndDate descending
+                                select new { r.Id, pp.StartDate }).FirstOrDefaultAsync(ct).ConfigureAwait(false);
+            var open = lines.Where(l => l.Amount is null).Select(l => l.Component).ToList();
+            var paid = latest is null ? [] : (await db.Set<PayResultLine>().AsNoTracking()
+                    .Where(l => l.ResultId == latest.Id && open.Contains(l.ComponentId)).Select(l => new { l.ComponentId, l.Amount, l.PeriodStart }).ToListAsync(ct).ConfigureAwait(false))
                 .Where(l => l.PeriodStart is null || l.PeriodStart >= latest.StartDate) // arrears do not recur
-                .Select(l => (l.ComponentId, (decimal?)l.Amount))];
-            on = latest.EndDate;
-        }
-        else
-        {
-            var assignment = await db.Set<CompensationAssignment>().AsNoTracking()
-                .Where(a => a.EmploymentId == employment.Id && a.ValidFrom <= day && (a.ValidTo == null || a.ValidTo > day))
-                .OrderByDescending(a => a.ValidFrom).FirstOrDefaultAsync(ct).ConfigureAwait(false);
-            if (assignment is null)
-            {
-                return null;
-            }
-
-            lines = [.. (await db.Set<CompensationLine>().AsNoTracking().Where(l => l.AssignmentId == assignment.Id).Select(l => new { l.ComponentId, l.Amount }).ToListAsync(ct).ConfigureAwait(false))
-                .Select(l => (l.ComponentId, l.Amount))];
-            on = day;
+                .GroupBy(l => l.ComponentId).ToDictionary(g => g.Key, g => g.Sum(l => l.Amount));
+            lines = [.. lines.Select(l => l.Amount is null && paid.TryGetValue(l.Component, out var amount) ? (l.Component, (decimal?)amount) : l)];
         }
 
+        var on = day;
         var components = lines.Select(l => l.Component).Distinct().ToList();
         var versions = await db.Set<PayComponentVersion>().AsNoTracking()
             .Where(v => components.Contains(v.ComponentId) && v.ValidFrom <= on && (v.ValidTo == null || v.ValidTo > on))

@@ -153,7 +153,8 @@ public static class TaxElections
 
     /// <summary>
     /// What the schema cannot say: a loss-of-employment kind once and named by the rule's irregular payments; each class's slab table once; the salaried and the other
-    /// class differ and both have a slab table; an other-income kind is not a credit kind (it never reduces the tax).
+    /// class differ and the salaried class has a slab table (the other class may wait for its table, R-506: a person recorded in it is then stopped at calculation with
+    /// <c>class_no_table</c>, never taxed by a guess; review S1.54d finding 9); an other-income kind is not a credit kind (it never reduces the tax).
     /// </summary>
     public static void Check(JsonElement p, Dictionary<string, string[]> errors)
     {

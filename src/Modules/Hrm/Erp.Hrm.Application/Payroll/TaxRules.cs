@@ -488,7 +488,15 @@ public sealed class TaxRuleCheck : IPolicyParameterCheck
 /// <para>S1.36b: <paramref name="IrregularKind"/> is the component version's <c>tax_treatment</c> code then; <paramref name="EarlierYear"/> marks arrears of an earlier
 /// tax year (the line's <c>period_start</c> before the tax year's first day); <paramref name="Arrears"/> marks arrears of any earlier period (the line's <c>period_start</c>
 /// before its own result's period start; review S1.36b finding 2): never recurring pay.</para>
-public sealed record TaxYearToDateLine(string Kind, IReadOnlyList<string> Flags, decimal Amount, string? IrregularKind = null, bool EarlierYear = false, bool Arrears = false);
+public sealed record TaxYearToDateLine(string Kind, IReadOnlyList<string> Flags, decimal Amount, string? IrregularKind = null, bool EarlierYear = false, bool Arrears = false)
+{
+    /// <summary>
+    /// S1.54d G11 (review S1.54d finding 1): the earlier tax year an arrears line relates to, written only for an employee with a verified arrears election (null, not
+    /// written, otherwise, so a snapshot without an election keeps its stored form).
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public int? RelatesTo { get; init; }
+}
 
 /// <summary>The verified amount of one declared credit kind for the tax year (only amounts HR verified, ruling of S1.36 Build item 8).</summary>
 public sealed record TaxCreditAmount(string Kind, decimal Verified)
@@ -899,8 +907,11 @@ public static class TaxCalculation
                 return Fail(ElectionYearMissing, Invariant($"election {arrearsElection.ElectionId}: {string.Join(" + ", codes)} relate to tax year {arrearsYear}, {(figures is null ? "for which the election records no figures" : "for which no slab table version was in force")}"));
             }
 
-            var (before, beforeText, beforeProblem) = StatutoryTableValues.At(slab, figures.TaxableIncome, StatutoryTableValues.Slab);
-            var (after, afterText, afterProblem) = StatutoryTableValues.At(slab, figures.TaxableIncome + amount, StatutoryTableValues.Slab);
+            // Review S1.54d finding 1: arrears of the same earlier year already paid in this tax year are part of that year's income below this batch.
+            var paidBefore = f.YearToDate.Where(y => y.RelatesTo == arrearsYear).Sum(y => Sign(rule, y.Flags) * y.Amount);
+            var below = figures.TaxableIncome + paidBefore;
+            var (before, beforeText, beforeProblem) = StatutoryTableValues.At(slab, below, StatutoryTableValues.Slab);
+            var (after, afterText, afterProblem) = StatutoryTableValues.At(slab, below + amount, StatutoryTableValues.Slab);
             if (before is not { } without || after is not { } with)
             {
                 problemKey = beforeProblem ?? afterProblem ?? TableRowMissing;
@@ -910,7 +921,7 @@ public static class TaxCalculation
             var tax = PayRounding.Internal(with - without);
             separateIncome += amount;
             separateTax += tax;
-            steps.Add(Invariant($"election {arrearsElection.ElectionId}: arrears of tax year {arrearsYear} ({string.Join(" + ", codes)}) {amount} at that year's slabs ({slab.Code} from {slab.ValidFrom:yyyy-MM-dd}): tax on {figures.TaxableIncome + amount} {with} - tax on {figures.TaxableIncome} {without} = {tax}"));
+            steps.Add(Invariant($"election {arrearsElection.ElectionId}: arrears of tax year {arrearsYear} ({string.Join(" + ", codes)}) {amount} at that year's slabs ({slab.Code} from {slab.ValidFrom:yyyy-MM-dd}): recorded {figures.TaxableIncome}{(paidBefore == 0m ? string.Empty : Invariant($" + paid earlier this tax year {paidBefore}"))}; tax on {below + amount} {with} - tax on {below} {without} = {tax}"));
         }
 
         if (lossCodes.Count > 0)
@@ -948,6 +959,8 @@ public static class TaxCalculation
             }
 
             // S1.54d G11: a payment an election covers counts as taxable income to date; the separate income stored on its result takes it out of the slab figures.
+            // Review S1.54d finding 2: a covered line is never a partly exempt item of this year (the paying month left it out too). Its income counts here and the
+            // separate income stored on its result takes it out again (a payment made before the election was verified stays in this year's slab income, R-503).
             var covered = (y.EarlierYear && arrearsElection is not null) || (y.IrregularKind is { } yk && lossKinds.Contains(yk, StringComparer.Ordinal));
             if ((covered ? new TaxIrregularTreatment(TaxIrregular.InMonth, null) : Treat(y.IrregularKind, y.EarlierYear, "year to date " + y.Kind)) is not { } treated)
             {
@@ -965,7 +978,7 @@ public static class TaxCalculation
             }
 
             var ytdTreatment = treated.Treatment == TaxIrregular.Regular && (y.EarlierYear || y.Arrears) ? TaxIrregular.InMonth : treated.Treatment;
-            if (sign > 0 && ytdTreatment is (TaxIrregular.Regular or TaxIrregular.InMonth) && Item(y.Flags, y.IrregularKind) is { } item)
+            if (!covered && sign > 0 && ytdTreatment is (TaxIrregular.Regular or TaxIrregular.InMonth) && Item(y.Flags, y.IrregularKind) is { } item)
             {
                 itemEarlier[item] += sign * y.Amount;
                 itemEarlierRegular[item] += ytdTreatment == TaxIrregular.Regular ? sign * y.Amount : 0m;

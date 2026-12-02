@@ -304,7 +304,8 @@ public static class CompanyFundRules
             var given = 0m;
             for (var i = 0; i < rows.Count; i++)
             {
-                var amount = i == rows.Count - 1 ? liability - given : Round(liability * rows[i].Rate!.Value);
+                // Review S1.54d finding 7: a rounded share never takes more than is left, so no region (the last included) goes below zero when the mode rounds up.
+                var amount = i == rows.Count - 1 ? liability - given : Math.Min(Round(liability * rows[i].Rate!.Value), liability - given);
                 given += amount;
                 shares.Add(new CompanyFundShare(rows[i].Key!, rows[i].Rate!.Value, amount));
             }
