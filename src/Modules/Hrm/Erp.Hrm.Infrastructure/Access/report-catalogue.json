@@ -797,6 +797,31 @@
       "exportFormats": [],
       "requirement": "FR-HRM-RPT-01",
       "slice": "S1.51b"
+    },
+    {
+      "code": "comp.allowances",
+      "module": "hrm",
+      "kind": "report",
+      "nameKey": "reports.hr.comp_allowances.name",
+      "descriptionKey": "reports.hr.comp_allowances.description",
+      "permission": "hrm.comp.allowances.read",
+      "api": "/api/hrm/comp/allowance-report",
+      "source": "hrm.compensation_lines",
+      "filters": [
+        "companyId",
+        "asOf",
+        "componentId",
+        "kind"
+      ],
+      "exportType": "hrm.rpt_comp_allowances",
+      "exportFormats": [
+        "csv",
+        "xlsx"
+      ],
+      "requirement": "FR-HRM-CMP-03",
+      "slice": "S1.44a",
+      "listedBy": "S1.44a",
+      "needs": "companyId"
     }
   ]
 }

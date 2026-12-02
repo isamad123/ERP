@@ -11,6 +11,7 @@ public sealed record IncrementCycleFilter
 {
     public global::System.Guid? CompanyId { get; init; }
     public global::System.Guid? ReviewCycleId { get; init; }
+    public global::System.Guid? BasisComponentId { get; init; }
     public string? Status { get; init; }
     /// <summary>Case-insensitive text found in name.</summary>
     public string? Search { get; init; }
@@ -41,11 +42,15 @@ public static class IncrementCycleAccess
         new("company_id", "CompanyId", null),
         new("name", "Name", null),
         new("effective_date", "EffectiveDate", null),
-        new("budget_amount", "BudgetAmount", null),
+        new("budget_amount", "BudgetAmount", "salary"),
         new("currency_code", "CurrencyCode", null),
         new("eligibility_rule", "EligibilityRule", null),
         new("guidelines", "Guidelines", null),
         new("review_cycle_id", "ReviewCycleId", null),
+        new("basis_component_id", "BasisComponentId", null),
+        new("exception_reason", "ExceptionReason", null),
+        new("exception_approved_by", "ExceptionApprovedBy", null),
+        new("exception_approved_at", "ExceptionApprovedAt", null),
         new("status", "Status", null),
         new("created_at", "CreatedAt", null),
         new("created_by", "CreatedBy", null),

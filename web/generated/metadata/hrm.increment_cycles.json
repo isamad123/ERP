@@ -12,14 +12,6 @@
     {
       "action": "read",
       "permission": "hrm.increment_cycles.read"
-    },
-    {
-      "action": "create",
-      "permission": "hrm.increment_cycles.create"
-    },
-    {
-      "action": "update",
-      "permission": "hrm.increment_cycles.update"
     }
   ],
   "companyScoped": true,
@@ -36,13 +28,15 @@
     "budgetAmount",
     "currencyCode",
     "reviewCycleId",
-    "status"
+    "basisComponentId",
+    "exceptionReason"
   ],
   "search": [
     "name"
   ],
   "constraints": {
     "ck_increment_cycles_status": "status",
+    "fk_increment_cycles_basis_component_id": "basisComponentId",
     "fk_increment_cycles_company_id": "companyId",
     "fk_increment_cycles_review_cycle_id": "reviewCycleId",
     "uq_increment_cycles_company_id_id": "id"
@@ -97,7 +91,8 @@
       "readOnly": false,
       "system": false,
       "filter": false,
-      "labelKey": "fields.hrm.increment_cycles.budget_amount"
+      "labelKey": "fields.hrm.increment_cycles.budget_amount",
+      "fieldClass": "salary"
     },
     {
       "column": "currency_code",
@@ -139,6 +134,47 @@
       "filter": true,
       "labelKey": "fields.hrm.increment_cycles.review_cycle_id",
       "references": "hrm.review_cycles"
+    },
+    {
+      "column": "basis_component_id",
+      "field": "basisComponentId",
+      "kind": "Uuid",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": true,
+      "labelKey": "fields.hrm.increment_cycles.basis_component_id",
+      "references": "hrm.pay_components"
+    },
+    {
+      "column": "exception_reason",
+      "field": "exceptionReason",
+      "kind": "Text",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.increment_cycles.exception_reason"
+    },
+    {
+      "column": "exception_approved_by",
+      "field": "exceptionApprovedBy",
+      "kind": "Uuid",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.increment_cycles.exception_approved_by"
+    },
+    {
+      "column": "exception_approved_at",
+      "field": "exceptionApprovedAt",
+      "kind": "Timestamp",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.increment_cycles.exception_approved_at"
     },
     {
       "column": "status",

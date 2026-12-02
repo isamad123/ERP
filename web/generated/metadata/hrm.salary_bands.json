@@ -12,14 +12,6 @@
     {
       "action": "read",
       "permission": "hrm.salary_bands.read"
-    },
-    {
-      "action": "create",
-      "permission": "hrm.salary_bands.create"
-    },
-    {
-      "action": "update",
-      "permission": "hrm.salary_bands.update"
     }
   ],
   "companyScoped": true,

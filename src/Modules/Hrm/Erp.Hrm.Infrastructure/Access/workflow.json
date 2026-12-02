@@ -321,6 +321,29 @@
       "default_route": {"steps": [{"key": "manager", "name": {"en": "Line manager", "ur": "لائن مینیجر"}, "approver": {"kind": "manager", "levels": 1}, "fallback": {"kind": "role", "role": "hr_admin"}}, {"key": "hr_budget", "name": {"en": "HR budget override", "ur": "ایچ آر بجٹ کی استثنائی منظوری"}, "condition": {"field": "over_budget", "op": "eq", "value": true}, "approver": {"kind": "role", "role": "hr_admin"}}]}
     },
     {
+      "code": "hrm.increment_proposal",
+      "entitlement_key": "hrm.core",
+      "name": {"en": "Salary increment", "ur": "تنخواہ میں اضافہ"},
+      "fields": [
+        {"name": "company", "type": "company", "label": {"en": "Company", "ur": "کمپنی"}},
+        {"name": "employee", "type": "user", "label": {"en": "Employee", "ur": "ملازم"}},
+        {"name": "recommender", "type": "user", "label": {"en": "Person who recommended the increment", "ur": "اضافے کی سفارش کرنے والا"}},
+        {"name": "reviewer", "type": "user", "label": {"en": "HR reviewer", "ur": "ایچ آر کا جائزہ لینے والا"}},
+        {"name": "employment", "type": "text", "label": {"en": "Employment of the employee", "ur": "ملازم کی ملازمت"}},
+        {"name": "employee_no", "type": "text", "label": {"en": "Employee number", "ur": "ملازم نمبر"}},
+        {"name": "cycle", "type": "text", "label": {"en": "Increment cycle", "ur": "اضافے کا دور"}},
+        {"name": "over_budget", "type": "bool", "label": {"en": "Beyond the cycle's budget", "ur": "دور کے بجٹ سے زائد"}}
+      ],
+      "company_field": "company",
+      "subject_fields": ["employee", "recommender", "reviewer"],
+      "subject_employment_field": "employment",
+      "title": {"en": "Increment of {employee_no} ({cycle})", "ur": "{employee_no} کا اضافہ ({cycle})"},
+      "link": "/comp/increments/{document_id}",
+      "bulk_approval": false,
+      "requires_approval": true,
+      "default_route": {"steps": [{"key": "pay_approval", "name": {"en": "Payroll manager approval", "ur": "پے رول مینیجر کی منظوری"}, "approver": {"kind": "role", "role": "payroll_manager"}}]}
+    },
+    {
       "code": "hrm.form_response",
       "entitlement_key": "hrm.performance",
       "name": {"en": "Form response sign-off", "ur": "فارم کے جواب کی منظوری"},
