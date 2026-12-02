@@ -915,18 +915,6 @@
       "sensitive": true
     },
     {
-      "code": "hrm.training_bonds.create",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.training_bonds.create",
-      "sensitive": true
-    },
-    {
-      "code": "hrm.training_bonds.update",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.training_bonds.update",
-      "sensitive": true
-    },
-    {
       "code": "hrm.training_requirements.read",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.training_requirements.read",

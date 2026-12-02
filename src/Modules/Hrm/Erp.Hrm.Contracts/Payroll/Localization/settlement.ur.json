@@ -3,6 +3,7 @@
   "errors.hrm.settlement.already_open": "اس ملازمت کا ایک حتمی تصفیہ پہلے سے موجود ہے جو منسوخ نہیں ہوا۔",
   "errors.hrm.settlement.already_settled": "چھوڑنے والے کا حتمی تصفیہ رن پہلے ہی مقفل ہے: اصلاح ایڈجسٹمنٹ رن سے ہوتی ہے۔",
   "errors.hrm.settlement.amount_positive": "صفر سے زیادہ رقم درج کریں، زیادہ سے زیادہ چار اعشاریہ مقامات کے ساتھ۔",
+  "errors.hrm.settlement.bond_missing": "چھوڑنے والے کا ایک فعال تربیتی بانڈ ہے جس کی وصولی تصفیے میں ابھی نہیں: بانڈ کی وصولی کی سطر موجود نہیں۔",
   "errors.hrm.settlement.cancel_letters_first": "پہلے جاری شدہ گوشوارہ اور حتمی تصفیے کا خط منسوخ کریں۔",
   "errors.hrm.settlement.cancel_needs_checker": "منظور شدہ تصفیہ صرف وہ منظور کنندہ منسوخ کر سکتا ہے جس نے اس پر کام نہیں کیا۔",
   "errors.hrm.settlement.claim_not_in_run": "یہ اخراجاتی دعویٰ تصفیے کے رن میں ادا نہیں ہوتا: اسے اس کی جگہ مکمل کریں (جمع اور فیصلہ، یا منسوخ) یا منظوری سے معاف کریں۔",

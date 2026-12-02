@@ -163,8 +163,6 @@ public static class HrmPermissions
         new("hrm.tax_declaration_lines.read", "hrm", "permissions.hrm.tax_declaration_lines.read", true),
         new("hrm.tax_declarations.read", "hrm", "permissions.hrm.tax_declarations.read", false),
         new("hrm.training_bonds.read", "hrm", "permissions.hrm.training_bonds.read", true),
-        new("hrm.training_bonds.create", "hrm", "permissions.hrm.training_bonds.create", true),
-        new("hrm.training_bonds.update", "hrm", "permissions.hrm.training_bonds.update", true),
         new("hrm.training_requirements.read", "hrm", "permissions.hrm.training_requirements.read", false),
         new("hrm.unmapped_punches.read", "hrm", "permissions.hrm.unmapped_punches.read", false),
     ];

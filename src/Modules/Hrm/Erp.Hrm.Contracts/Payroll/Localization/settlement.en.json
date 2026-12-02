@@ -3,6 +3,7 @@
   "errors.hrm.settlement.already_open": "This employment already has a final settlement that is not cancelled.",
   "errors.hrm.settlement.already_settled": "The leaver's final settlement run is already locked: a correction is an adjustment run.",
   "errors.hrm.settlement.amount_positive": "Enter an amount above zero with at most four decimal places.",
+  "errors.hrm.settlement.bond_missing": "The leaver has an active training bond that the settlement does not recover yet: the bond's recovery line is missing.",
   "errors.hrm.settlement.cancel_letters_first": "Cancel the issued statement and full-and-final letter first.",
   "errors.hrm.settlement.cancel_needs_checker": "An approved settlement is cancelled only by an approver who did not work on it.",
   "errors.hrm.settlement.claim_not_in_run": "This expense claim is not paid by the settlement run: finish it at its source (submit and decide, or cancel) or write it off with approval.",

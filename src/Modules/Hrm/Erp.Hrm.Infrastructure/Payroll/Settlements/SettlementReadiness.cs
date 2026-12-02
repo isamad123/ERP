@@ -27,6 +27,20 @@ internal static class SettlementReadiness
     public const string ClaimNotInRun = P + "claim_not_in_run";
     public const string NetNegative = P + "net_negative";
     public const string NetChanged = P + "net_changed";
+    public const string BondMissing = P + "bond_missing";
+
+    /// <summary>
+    /// Review S1.43 finding 20 (LND-06, FR-XM-29): true when the leaver has an active training bond whose obligation runs past the last working day and the settlement has no
+    /// <c>bond_recovery</c> line worked out (the database refuses the same at submission and approval, <c>ck_final_settlements_bond_recovery</c>; this gives the key first).
+    /// </summary>
+    public static async Task<bool> BondMissingAsync(HrmDbContext db, FinalSettlement settlement, CancellationToken ct)
+    {
+        var lastDay = settlement.LastWorkingDay;
+        var active = await db.Set<TrainingBond>().AsNoTracking().AnyAsync(b => b.CompanyId == settlement.CompanyId && b.EmploymentId == settlement.EmploymentId && b.Status == "active"
+            && (lastDay == null || b.ObligationUntil > lastDay), ct).ConfigureAwait(false);
+        return active && !await db.Set<FinalSettlementLine>().AsNoTracking().AnyAsync(l => l.SettlementId == settlement.Id && l.Kind == "bond_recovery"
+            && (l.LineStatus == "calculated" || l.LineStatus == "not_applicable"), ct).ConfigureAwait(false);
+    }
 
     /// <summary>The first disagreement between the settlement and its run's result, with its facts, or null when they agree.</summary>
     public static async Task<(string Key, Dictionary<string, object?> Facts)?> CheckAsync(HrmDbContext db, FinalSettlement settlement, PayResult result, bool sent, CancellationToken ct)

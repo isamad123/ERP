@@ -4563,18 +4563,6 @@ export interface TrainingBond
     rowVersion: number;
 }
 
-export interface TrainingBondWrite
-{
-    companyId: string;
-    employmentId: string;
-    enrollmentId?: string | null;
-    bondAmount: number;
-    currencyCode: string;
-    obligationUntil: string;
-    recoveryRule: 'full' | 'pro_rata';
-    status: 'active' | 'fulfilled' | 'recovered' | 'waived';
-}
-
 export interface TrainingBondListQuery
 {
     after?: string;
@@ -4589,8 +4577,6 @@ export const trainingBonds =
 {
     list: (query: TrainingBondListQuery = {}) => request<PagedResult<TrainingBond>>('GET', '/api/hrm/training-bonds', { query }),
     get: (id: string) => request<TrainingBond>('GET', `/api/hrm/training-bonds/${id}`),
-    create: (body: TrainingBondWrite) => request<TrainingBond>('POST', '/api/hrm/training-bonds', { body }),
-    update: (id: string, body: TrainingBondWrite & { rowVersion: number }) => request<TrainingBond>('PUT', `/api/hrm/training-bonds/${id}`, { body }),
 };
 
 /** hrm.training_requirements: Materialized due items per employee for compliance reporting and reminders. Field rules (S1.06) may leave a field out or mask it as text. */

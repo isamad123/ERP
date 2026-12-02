@@ -535,8 +535,13 @@ internal sealed partial class SettlementService
     {
         var items = await db.Set<FinalSettlementItem>().AsNoTracking().Where(i => i.SettlementId == row.Id).ToListAsync(ct).ConfigureAwait(false);
         var lines = await db.Set<FinalSettlementLine>().AsNoTracking().Where(l => l.SettlementId == row.Id).ToListAsync(ct).ConfigureAwait(false);
-        var problems = SettlementRules.Problems([.. lines.Select(l => new SettlementLineState(l.Id, l.Kind, l.LineStatus, l.ComponentId, l.Amount))], [.. items.Select(State)], row.CalculatedAt is not null);
-        return ([.. problems], items, lines);
+        var problems = SettlementRules.Problems([.. lines.Select(l => new SettlementLineState(l.Id, l.Kind, l.LineStatus, l.ComponentId, l.Amount))], [.. items.Select(State)], row.CalculatedAt is not null).ToList();
+        if (await SettlementReadiness.BondMissingAsync(db, row, ct).ConfigureAwait(false))
+        {
+            problems.Add(SettlementReadiness.BondMissing);
+        }
+
+        return (problems, items, lines);
     }
 
     internal static SettlementItemState State(FinalSettlementItem i) => new(i.Source, i.ItemKey, true, i.Resolution, i.Status);

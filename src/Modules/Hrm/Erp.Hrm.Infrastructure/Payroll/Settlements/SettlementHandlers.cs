@@ -63,6 +63,12 @@ internal sealed class SettlementApprovalHandler(IServiceProvider services, ICloc
             throw new WorkflowException(SettlementRules.ItemsOpen, unresolved);
         }
 
+        // Review S1.43 finding 20: a bond that became active while the request waited stops the approval in words.
+        if (await SettlementReadiness.BondMissingAsync(db, row, ct).ConfigureAwait(false))
+        {
+            throw new WorkflowException(SettlementReadiness.BondMissing);
+        }
+
         // Review S1.43 findings 2, 4 and 5: the run's result must still be what was sent (the same lines both ways, loans unchanged, the same net, not negative).
         var result = await db.Set<PayResult>().AsNoTracking().FirstOrDefaultAsync(r => r.PayRunId == row.PayRunId && r.EmploymentId == row.EmploymentId, ct).ConfigureAwait(false)
             ?? throw new WorkflowException(SettlementReadiness.RunStale);

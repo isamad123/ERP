@@ -399,6 +399,8 @@ public sealed class SettlementTests(TenancyFixture fx) : IAsyncLifetime
                 """, Ct, bond, third);
         }
 
+        var withBond = await _h.PostAsync(r.Maker, $"{S}/{third}/submit", new { }, Ct); // review finding 20: the service names it first
+        Assert.True(withBond.Status == HttpStatusCode.Conflict && withBond.Body.Contains("errors.hrm.settlement.bond_missing", StringComparison.Ordinal), withBond.Body);
         await RefusedAsync("ck_final_settlements_bond_recovery", "update hrm.final_settlements set status = 'submitted' where id = $1", third);
         await using (var c = await _h.OwnerAsync(null, Ct))
         {
