@@ -25,6 +25,19 @@ public sealed class FinalSettlementResponse
     public global::System.Guid? StatementDocumentId { get; init; }
     public global::System.DateTimeOffset? AcknowledgedAt { get; init; }
     public global::System.Guid? WorkflowInstanceId { get; init; }
+    public global::System.Guid? PayPeriodId { get; init; }
+    public global::System.DateOnly? LastWorkingDay { get; init; }
+    public string? SeparationKind { get; init; }
+    public global::System.DateTimeOffset? CalculatedAt { get; init; }
+    public global::System.DateTimeOffset? SubmittedAt { get; init; }
+    public global::System.Guid? SubmittedBy { get; init; }
+    public global::System.DateTimeOffset? ApprovedAt { get; init; }
+    public global::System.DateTimeOffset? PaidAt { get; init; }
+    public global::System.DateTimeOffset? CancelledAt { get; init; }
+    public string? CancelReason { get; init; }
+    public global::System.Guid? AcknowledgedBy { get; init; }
+    public global::System.Guid? StatementLetterId { get; init; }
+    public global::System.Guid? FinalLetterId { get; init; }
     public string Status { get; init; } = null!;
     public global::System.DateTimeOffset CreatedAt { get; init; }
     public global::System.Guid CreatedBy { get; init; }
@@ -47,6 +60,19 @@ public sealed class FinalSettlementWriteRequest
     public global::System.Guid? StatementDocumentId { get; init; }
     public global::System.DateTimeOffset? AcknowledgedAt { get; init; }
     public global::System.Guid? WorkflowInstanceId { get; init; }
+    public global::System.Guid? PayPeriodId { get; init; }
+    public global::System.DateOnly? LastWorkingDay { get; init; }
+    public string? SeparationKind { get; init; }
+    public global::System.DateTimeOffset? CalculatedAt { get; init; }
+    public global::System.DateTimeOffset? SubmittedAt { get; init; }
+    public global::System.Guid? SubmittedBy { get; init; }
+    public global::System.DateTimeOffset? ApprovedAt { get; init; }
+    public global::System.DateTimeOffset? PaidAt { get; init; }
+    public global::System.DateTimeOffset? CancelledAt { get; init; }
+    public string? CancelReason { get; init; }
+    public global::System.Guid? AcknowledgedBy { get; init; }
+    public global::System.Guid? StatementLetterId { get; init; }
+    public global::System.Guid? FinalLetterId { get; init; }
     public string? Status { get; init; }
 
     /// <summary>Required on update: the row_version the client read (optimistic concurrency).</summary>
@@ -72,6 +98,8 @@ public sealed class FinalSettlementListQuery
 
     public global::System.Guid? WorkflowInstanceId { get; init; }
 
+    public global::System.Guid? PayPeriodId { get; init; }
+
     public string? Status { get; init; }
 }
 
@@ -93,7 +121,7 @@ internal static class FinalSettlementEndpoints
         GeneratedEndpointSupport.RunAsync(permissions, "hrm.final_settlements.read", async () =>
         {
             var page = global::Erp.BuildingBlocks.Application.Data.PageRequest.Create(query.After, query.Limit);
-            var rows = await repository.ListAsync(new global::Erp.Hrm.Application.Generated.FinalSettlementFilter { CompanyId = query.CompanyId, EmploymentId = query.EmploymentId, SeparationId = query.SeparationId, PayRunId = query.PayRunId, StatementDocumentId = query.StatementDocumentId, WorkflowInstanceId = query.WorkflowInstanceId, Status = query.Status }, page, cancellationToken).ConfigureAwait(false);
+            var rows = await repository.ListAsync(new global::Erp.Hrm.Application.Generated.FinalSettlementFilter { CompanyId = query.CompanyId, EmploymentId = query.EmploymentId, SeparationId = query.SeparationId, PayRunId = query.PayRunId, StatementDocumentId = query.StatementDocumentId, WorkflowInstanceId = query.WorkflowInstanceId, PayPeriodId = query.PayPeriodId, Status = query.Status }, page, cancellationToken).ConfigureAwait(false);
             var items = await GeneratedEndpointSupport.ShapeAsync(repository, fields, accessLog, global::Erp.Hrm.Application.Generated.FinalSettlementAccess.Fields, rows, ToResponse, cancellationToken).ConfigureAwait(false);
             return TypedResults.Ok(new global::Erp.BuildingBlocks.Contracts.Api.PagedResult<global::System.Text.Json.Nodes.JsonObject>(items, rows.Count == page.Limit ? rows[^1].Id : null));
         }, cancellationToken);
@@ -166,6 +194,19 @@ internal static class FinalSettlementEndpoints
         StatementDocumentId = row.StatementDocumentId,
         AcknowledgedAt = row.AcknowledgedAt,
         WorkflowInstanceId = row.WorkflowInstanceId,
+        PayPeriodId = row.PayPeriodId,
+        LastWorkingDay = row.LastWorkingDay,
+        SeparationKind = row.SeparationKind,
+        CalculatedAt = row.CalculatedAt,
+        SubmittedAt = row.SubmittedAt,
+        SubmittedBy = row.SubmittedBy,
+        ApprovedAt = row.ApprovedAt,
+        PaidAt = row.PaidAt,
+        CancelledAt = row.CancelledAt,
+        CancelReason = row.CancelReason,
+        AcknowledgedBy = row.AcknowledgedBy,
+        StatementLetterId = row.StatementLetterId,
+        FinalLetterId = row.FinalLetterId,
         Status = row.Status,
         CreatedAt = row.CreatedAt,
         CreatedBy = row.CreatedBy,
@@ -308,6 +349,110 @@ internal static class FinalSettlementEndpoints
         {
             denied.Add("workflowInstanceId");
         }
+        if (access.CanEdit("pay_period_id"))
+        {
+            row.PayPeriodId = request.PayPeriodId;
+        }
+        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.PayPeriodId, row.PayPeriodId, update))
+        {
+            denied.Add("payPeriodId");
+        }
+        if (access.CanEdit("last_working_day"))
+        {
+            row.LastWorkingDay = request.LastWorkingDay;
+        }
+        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.LastWorkingDay, row.LastWorkingDay, update))
+        {
+            denied.Add("lastWorkingDay");
+        }
+        if (access.CanEdit("separation_kind"))
+        {
+            row.SeparationKind = request.SeparationKind;
+        }
+        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.SeparationKind, row.SeparationKind, update))
+        {
+            denied.Add("separationKind");
+        }
+        if (access.CanEdit("calculated_at"))
+        {
+            row.CalculatedAt = request.CalculatedAt;
+        }
+        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.CalculatedAt, row.CalculatedAt, update))
+        {
+            denied.Add("calculatedAt");
+        }
+        if (access.CanEdit("submitted_at"))
+        {
+            row.SubmittedAt = request.SubmittedAt;
+        }
+        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.SubmittedAt, row.SubmittedAt, update))
+        {
+            denied.Add("submittedAt");
+        }
+        if (access.CanEdit("submitted_by"))
+        {
+            row.SubmittedBy = request.SubmittedBy;
+        }
+        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.SubmittedBy, row.SubmittedBy, update))
+        {
+            denied.Add("submittedBy");
+        }
+        if (access.CanEdit("approved_at"))
+        {
+            row.ApprovedAt = request.ApprovedAt;
+        }
+        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.ApprovedAt, row.ApprovedAt, update))
+        {
+            denied.Add("approvedAt");
+        }
+        if (access.CanEdit("paid_at"))
+        {
+            row.PaidAt = request.PaidAt;
+        }
+        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.PaidAt, row.PaidAt, update))
+        {
+            denied.Add("paidAt");
+        }
+        if (access.CanEdit("cancelled_at"))
+        {
+            row.CancelledAt = request.CancelledAt;
+        }
+        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.CancelledAt, row.CancelledAt, update))
+        {
+            denied.Add("cancelledAt");
+        }
+        if (access.CanEdit("cancel_reason"))
+        {
+            row.CancelReason = request.CancelReason;
+        }
+        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.CancelReason, row.CancelReason, update))
+        {
+            denied.Add("cancelReason");
+        }
+        if (access.CanEdit("acknowledged_by"))
+        {
+            row.AcknowledgedBy = request.AcknowledgedBy;
+        }
+        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.AcknowledgedBy, row.AcknowledgedBy, update))
+        {
+            denied.Add("acknowledgedBy");
+        }
+        if (access.CanEdit("statement_letter_id"))
+        {
+            row.StatementLetterId = request.StatementLetterId;
+        }
+        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.StatementLetterId, row.StatementLetterId, update))
+        {
+            denied.Add("statementLetterId");
+        }
+        if (access.CanEdit("final_letter_id"))
+        {
+            row.FinalLetterId = request.FinalLetterId;
+        }
+        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.FinalLetterId, row.FinalLetterId, update))
+        {
+            denied.Add("finalLetterId");
+        }
         if (access.CanEdit("status"))
         {
             row.Status = request.Status!;
@@ -339,7 +484,7 @@ internal static class FinalSettlementEndpoints
             var fields = global::Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<global::Erp.BuildingBlocks.Application.Security.IFieldAccess>(services);
             var query = export.Filter.ValueKind == global::System.Text.Json.JsonValueKind.Object ? global::System.Text.Json.JsonSerializer.Deserialize<FinalSettlementListQuery>(export.Filter.GetRawText(), global::System.Text.Json.JsonSerializerOptions.Web) ?? new FinalSettlementListQuery() : new FinalSettlementListQuery();
             var page = global::Erp.BuildingBlocks.Application.Data.PageRequest.Create(after is null ? null : global::System.Guid.Parse(after), limit);
-            var rows = await repository.ListAsync(new global::Erp.Hrm.Application.Generated.FinalSettlementFilter { CompanyId = query.CompanyId, EmploymentId = query.EmploymentId, SeparationId = query.SeparationId, PayRunId = query.PayRunId, StatementDocumentId = query.StatementDocumentId, WorkflowInstanceId = query.WorkflowInstanceId, Status = query.Status }, page, cancellationToken).ConfigureAwait(false);
+            var rows = await repository.ListAsync(new global::Erp.Hrm.Application.Generated.FinalSettlementFilter { CompanyId = query.CompanyId, EmploymentId = query.EmploymentId, SeparationId = query.SeparationId, PayRunId = query.PayRunId, StatementDocumentId = query.StatementDocumentId, WorkflowInstanceId = query.WorkflowInstanceId, PayPeriodId = query.PayPeriodId, Status = query.Status }, page, cancellationToken).ConfigureAwait(false);
             var maps = await repository.FieldAccessAsync(rows, global::Erp.Hrm.Application.Generated.FinalSettlementAccess.Fields, fields, "read", cancellationToken).ConfigureAwait(false);
             var shaped = new global::System.Collections.Generic.List<global::System.Text.Json.Nodes.JsonObject>(rows.Count);
             for (var i = 0; i < rows.Count; i++)

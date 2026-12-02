@@ -20,6 +20,14 @@ public sealed class FinalSettlementLineResponse
     public global::System.Guid? ComponentId { get; init; }
     public decimal Amount { get; init; }
     public global::System.Text.Json.JsonElement Basis { get; init; }
+    public string? Source { get; init; }
+    public string? LineStatus { get; init; }
+    public string? ReasonKey { get; init; }
+    public string? Note { get; init; }
+    public global::System.Guid? ItemId { get; init; }
+    public global::System.Guid? SourceId { get; init; }
+    public global::System.Guid? ResultLineId { get; init; }
+    public global::System.Text.Json.JsonElement? Steps { get; init; }
     public global::System.DateTimeOffset CreatedAt { get; init; }
     public global::System.Guid CreatedBy { get; init; }
     public global::System.DateTimeOffset UpdatedAt { get; init; }
@@ -36,6 +44,14 @@ public sealed class FinalSettlementLineWriteRequest
     public global::System.Guid? ComponentId { get; init; }
     public decimal? Amount { get; init; }
     public global::System.Text.Json.JsonElement? Basis { get; init; }
+    public string? Source { get; init; }
+    public string? LineStatus { get; init; }
+    public string? ReasonKey { get; init; }
+    public string? Note { get; init; }
+    public global::System.Guid? ItemId { get; init; }
+    public global::System.Guid? SourceId { get; init; }
+    public global::System.Guid? ResultLineId { get; init; }
+    public global::System.Text.Json.JsonElement? Steps { get; init; }
 
     /// <summary>Required on update: the row_version the client read (optimistic concurrency).</summary>
     public long? RowVersion { get; init; }
@@ -141,6 +157,14 @@ internal static class FinalSettlementLineEndpoints
         ComponentId = row.ComponentId,
         Amount = row.Amount,
         Basis = row.Basis.RootElement.Clone(),
+        Source = row.Source,
+        LineStatus = row.LineStatus,
+        ReasonKey = row.ReasonKey,
+        Note = row.Note,
+        ItemId = row.ItemId,
+        SourceId = row.SourceId,
+        ResultLineId = row.ResultLineId,
+        Steps = row.Steps?.RootElement.Clone(),
         CreatedAt = row.CreatedAt,
         CreatedBy = row.CreatedBy,
         UpdatedAt = row.UpdatedAt,
@@ -233,6 +257,70 @@ internal static class FinalSettlementLineEndpoints
         else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.Basis, row.Basis, update))
         {
             denied.Add("basis");
+        }
+        if (access.CanEdit("source"))
+        {
+            row.Source = request.Source;
+        }
+        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.Source, row.Source, update))
+        {
+            denied.Add("source");
+        }
+        if (access.CanEdit("line_status"))
+        {
+            row.LineStatus = request.LineStatus;
+        }
+        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.LineStatus, row.LineStatus, update))
+        {
+            denied.Add("lineStatus");
+        }
+        if (access.CanEdit("reason_key"))
+        {
+            row.ReasonKey = request.ReasonKey;
+        }
+        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.ReasonKey, row.ReasonKey, update))
+        {
+            denied.Add("reasonKey");
+        }
+        if (access.CanEdit("note"))
+        {
+            row.Note = request.Note;
+        }
+        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.Note, row.Note, update))
+        {
+            denied.Add("note");
+        }
+        if (access.CanEdit("item_id"))
+        {
+            row.ItemId = request.ItemId;
+        }
+        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.ItemId, row.ItemId, update))
+        {
+            denied.Add("itemId");
+        }
+        if (access.CanEdit("source_id"))
+        {
+            row.SourceId = request.SourceId;
+        }
+        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.SourceId, row.SourceId, update))
+        {
+            denied.Add("sourceId");
+        }
+        if (access.CanEdit("result_line_id"))
+        {
+            row.ResultLineId = request.ResultLineId;
+        }
+        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.ResultLineId, row.ResultLineId, update))
+        {
+            denied.Add("resultLineId");
+        }
+        if (access.CanEdit("steps"))
+        {
+            row.Steps = GeneratedEndpointSupport.ToDocument(request.Steps);
+        }
+        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.Steps, row.Steps, update))
+        {
+            denied.Add("steps");
         }
         return denied;
     }

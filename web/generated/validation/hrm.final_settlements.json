@@ -67,12 +67,76 @@
       "format": "uuid",
       "nullable": true
     },
+    "payPeriodId": {
+      "type": "string",
+      "format": "uuid",
+      "nullable": true
+    },
+    "lastWorkingDay": {
+      "type": "string",
+      "format": "date",
+      "nullable": true
+    },
+    "separationKind": {
+      "type": "string",
+      "nullable": true
+    },
+    "calculatedAt": {
+      "type": "string",
+      "format": "date-time",
+      "nullable": true
+    },
+    "submittedAt": {
+      "type": "string",
+      "format": "date-time",
+      "nullable": true
+    },
+    "submittedBy": {
+      "type": "string",
+      "format": "uuid",
+      "nullable": true
+    },
+    "approvedAt": {
+      "type": "string",
+      "format": "date-time",
+      "nullable": true
+    },
+    "paidAt": {
+      "type": "string",
+      "format": "date-time",
+      "nullable": true
+    },
+    "cancelledAt": {
+      "type": "string",
+      "format": "date-time",
+      "nullable": true
+    },
+    "cancelReason": {
+      "type": "string",
+      "nullable": true
+    },
+    "acknowledgedBy": {
+      "type": "string",
+      "format": "uuid",
+      "nullable": true
+    },
+    "statementLetterId": {
+      "type": "string",
+      "format": "uuid",
+      "nullable": true
+    },
+    "finalLetterId": {
+      "type": "string",
+      "format": "uuid",
+      "nullable": true
+    },
     "status": {
       "type": "string",
       "enum": [
         "draft",
         "calculated",
         "blocked",
+        "submitted",
         "approved",
         "paid",
         "cancelled"

@@ -309,6 +309,12 @@
       "sensitive": true
     },
     {
+      "code": "hrm.final_settlement_items.read",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.final_settlement_items.read",
+      "sensitive": true
+    },
+    {
       "code": "hrm.final_settlement_lines.read",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.final_settlement_lines.read",

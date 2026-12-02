@@ -62,6 +62,7 @@ public static class HrmPermissions
         new("hrm.expense_categories.delete", "hrm", "permissions.hrm.expense_categories.delete", false),
         new("hrm.expense_claim_lines.read", "hrm", "permissions.hrm.expense_claim_lines.read", true),
         new("hrm.expense_claims.read", "hrm", "permissions.hrm.expense_claims.read", true),
+        new("hrm.final_settlement_items.read", "hrm", "permissions.hrm.final_settlement_items.read", true),
         new("hrm.final_settlement_lines.read", "hrm", "permissions.hrm.final_settlement_lines.read", true),
         new("hrm.final_settlement_lines.create", "hrm", "permissions.hrm.final_settlement_lines.create", true),
         new("hrm.final_settlement_lines.update", "hrm", "permissions.hrm.final_settlement_lines.update", true),

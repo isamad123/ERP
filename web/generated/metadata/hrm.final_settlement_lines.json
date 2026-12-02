@@ -35,11 +35,16 @@
     "settlementId",
     "kind",
     "componentId",
-    "amount"
+    "amount",
+    "source",
+    "lineStatus",
+    "reasonKey"
   ],
   "search": [],
   "constraints": {
     "ck_final_settlement_lines_kind": "kind",
+    "ck_final_settlement_lines_line_status": "lineStatus",
+    "ck_final_settlement_lines_source": "source",
     "fk_final_settlement_lines_company_id": "companyId",
     "fk_final_settlement_lines_component_id": "componentId",
     "fk_final_settlement_lines_settlement_id": "settlementId"
@@ -134,6 +139,10 @@
         {
           "value": "other",
           "labelKey": "options.hrm.final_settlement_lines.kind.other"
+        },
+        {
+          "value": "asset_recovery",
+          "labelKey": "options.hrm.final_settlement_lines.kind.asset_recovery"
         }
       ]
     },
@@ -168,6 +177,119 @@
       "system": false,
       "filter": false,
       "labelKey": "fields.hrm.final_settlement_lines.basis"
+    },
+    {
+      "column": "source",
+      "field": "source",
+      "kind": "Enum",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.final_settlement_lines.source",
+      "options": [
+        {
+          "value": "calculator",
+          "labelKey": "options.hrm.final_settlement_lines.source.calculator"
+        },
+        {
+          "value": "resolution",
+          "labelKey": "options.hrm.final_settlement_lines.source.resolution"
+        },
+        {
+          "value": "manual",
+          "labelKey": "options.hrm.final_settlement_lines.source.manual"
+        }
+      ]
+    },
+    {
+      "column": "line_status",
+      "field": "lineStatus",
+      "kind": "Enum",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.final_settlement_lines.line_status",
+      "options": [
+        {
+          "value": "calculated",
+          "labelKey": "options.hrm.final_settlement_lines.line_status.calculated"
+        },
+        {
+          "value": "not_applicable",
+          "labelKey": "options.hrm.final_settlement_lines.line_status.not_applicable"
+        },
+        {
+          "value": "rule_missing",
+          "labelKey": "options.hrm.final_settlement_lines.line_status.rule_missing"
+        },
+        {
+          "value": "incomplete",
+          "labelKey": "options.hrm.final_settlement_lines.line_status.incomplete"
+        }
+      ]
+    },
+    {
+      "column": "reason_key",
+      "field": "reasonKey",
+      "kind": "Text",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.final_settlement_lines.reason_key"
+    },
+    {
+      "column": "note",
+      "field": "note",
+      "kind": "Text",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.final_settlement_lines.note"
+    },
+    {
+      "column": "item_id",
+      "field": "itemId",
+      "kind": "Uuid",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.final_settlement_lines.item_id"
+    },
+    {
+      "column": "source_id",
+      "field": "sourceId",
+      "kind": "Uuid",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.final_settlement_lines.source_id"
+    },
+    {
+      "column": "result_line_id",
+      "field": "resultLineId",
+      "kind": "Uuid",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.final_settlement_lines.result_line_id"
+    },
+    {
+      "column": "steps",
+      "field": "steps",
+      "kind": "Json",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.final_settlement_lines.steps",
+      "fieldClass": "salary"
     },
     {
       "column": "created_at",

@@ -1432,16 +1432,71 @@ export const expenseClaims =
     get: (id: string) => request<ExpenseClaim>('GET', `/api/hrm/expense-claims/${id}`),
 };
 
+/** hrm.final_settlement_items: The open items of a leaver seen by the final settlement and their recorded resolution (S1.43, FR-XM-29). Field rules (S1.06) may leave a field out or mask it as text. */
+export interface FinalSettlementItem
+{
+    id: string;
+    companyId: string;
+    settlementId: string;
+    source: string;
+    itemKey: string;
+    titleKey: string | null;
+    title: unknown | null;
+    detail: string | null;
+    manual: boolean;
+    amount?: number | string | null;
+    currencyCode: string | null;
+    resolution: 'recovered' | 'written_off' | 'reassigned' | null;
+    reason: string | null;
+    reassignedTo: string | null;
+    lineId: string | null;
+    workflowInstanceId: string | null;
+    resolvedAt: string | null;
+    resolvedBy: string | null;
+    status: 'open' | 'pending' | 'resolved' | 'closed';
+    createdAt: string;
+    createdBy: string;
+    updatedAt: string;
+    updatedBy: string;
+    rowVersion: number;
+}
+
+export interface FinalSettlementItemListQuery
+{
+    after?: string;
+    limit?: number;
+    companyId?: string;
+    settlementId?: string;
+    workflowInstanceId?: string;
+    status?: 'open' | 'pending' | 'resolved' | 'closed';
+    /** source, itemKey; a leading minus sorts descending. */
+    sort?: 'source' | '-source' | 'itemKey' | '-itemKey';
+}
+
+export const finalSettlementItems =
+{
+    list: (query: FinalSettlementItemListQuery = {}) => request<PagedResult<FinalSettlementItem>>('GET', '/api/hrm/final-settlement-items', { query }),
+    get: (id: string) => request<FinalSettlementItem>('GET', `/api/hrm/final-settlement-items/${id}`),
+};
+
 /** hrm.final_settlement_lines: FinalSettlementLine. Field rules (S1.06) may leave a field out or mask it as text. */
 export interface FinalSettlementLine
 {
     id: string;
     companyId: string;
     settlementId: string;
-    kind: 'pending_salary' | 'leave_encashment' | 'gratuity' | 'notice_pay' | 'notice_recovery' | 'loan_recovery' | 'advance_recovery' | 'bond_recovery' | 'bonus' | 'tax_adjustment' | 'pf_payout' | 'other';
+    kind: 'pending_salary' | 'leave_encashment' | 'gratuity' | 'notice_pay' | 'notice_recovery' | 'loan_recovery' | 'advance_recovery' | 'bond_recovery' | 'bonus' | 'tax_adjustment' | 'pf_payout' | 'other' | 'asset_recovery';
     componentId: string | null;
     amount?: number | string;
     basis: unknown;
+    source: 'calculator' | 'resolution' | 'manual' | null;
+    lineStatus: 'calculated' | 'not_applicable' | 'rule_missing' | 'incomplete' | null;
+    reasonKey: string | null;
+    note: string | null;
+    itemId: string | null;
+    sourceId: string | null;
+    resultLineId: string | null;
+    steps?: unknown | string | null;
     createdAt: string;
     createdBy: string;
     updatedAt: string;
@@ -1453,10 +1508,18 @@ export interface FinalSettlementLineWrite
 {
     companyId: string;
     settlementId: string;
-    kind: 'pending_salary' | 'leave_encashment' | 'gratuity' | 'notice_pay' | 'notice_recovery' | 'loan_recovery' | 'advance_recovery' | 'bond_recovery' | 'bonus' | 'tax_adjustment' | 'pf_payout' | 'other';
+    kind: 'pending_salary' | 'leave_encashment' | 'gratuity' | 'notice_pay' | 'notice_recovery' | 'loan_recovery' | 'advance_recovery' | 'bond_recovery' | 'bonus' | 'tax_adjustment' | 'pf_payout' | 'other' | 'asset_recovery';
     componentId?: string | null;
     amount: number;
     basis: unknown;
+    source?: 'calculator' | 'resolution' | 'manual' | null;
+    lineStatus?: 'calculated' | 'not_applicable' | 'rule_missing' | 'incomplete' | null;
+    reasonKey?: string | null;
+    note?: string | null;
+    itemId?: string | null;
+    sourceId?: string | null;
+    resultLineId?: string | null;
+    steps?: unknown | null;
 }
 
 export interface FinalSettlementLineListQuery
@@ -1491,7 +1554,20 @@ export interface FinalSettlement
     statementDocumentId: string | null;
     acknowledgedAt: string | null;
     workflowInstanceId: string | null;
-    status: 'draft' | 'calculated' | 'blocked' | 'approved' | 'paid' | 'cancelled';
+    payPeriodId: string | null;
+    lastWorkingDay: string | null;
+    separationKind: string | null;
+    calculatedAt: string | null;
+    submittedAt: string | null;
+    submittedBy: string | null;
+    approvedAt: string | null;
+    paidAt: string | null;
+    cancelledAt: string | null;
+    cancelReason: string | null;
+    acknowledgedBy: string | null;
+    statementLetterId: string | null;
+    finalLetterId: string | null;
+    status: 'draft' | 'calculated' | 'blocked' | 'submitted' | 'approved' | 'paid' | 'cancelled';
     createdAt: string;
     createdBy: string;
     updatedAt: string;
@@ -1512,7 +1588,20 @@ export interface FinalSettlementWrite
     statementDocumentId?: string | null;
     acknowledgedAt?: string | null;
     workflowInstanceId?: string | null;
-    status: 'draft' | 'calculated' | 'blocked' | 'approved' | 'paid' | 'cancelled';
+    payPeriodId?: string | null;
+    lastWorkingDay?: string | null;
+    separationKind?: string | null;
+    calculatedAt?: string | null;
+    submittedAt?: string | null;
+    submittedBy?: string | null;
+    approvedAt?: string | null;
+    paidAt?: string | null;
+    cancelledAt?: string | null;
+    cancelReason?: string | null;
+    acknowledgedBy?: string | null;
+    statementLetterId?: string | null;
+    finalLetterId?: string | null;
+    status: 'draft' | 'calculated' | 'blocked' | 'submitted' | 'approved' | 'paid' | 'cancelled';
 }
 
 export interface FinalSettlementListQuery
@@ -1525,7 +1614,8 @@ export interface FinalSettlementListQuery
     payRunId?: string;
     statementDocumentId?: string;
     workflowInstanceId?: string;
-    status?: 'draft' | 'calculated' | 'blocked' | 'approved' | 'paid' | 'cancelled';
+    payPeriodId?: string;
+    status?: 'draft' | 'calculated' | 'blocked' | 'submitted' | 'approved' | 'paid' | 'cancelled';
 }
 
 export const finalSettlements =

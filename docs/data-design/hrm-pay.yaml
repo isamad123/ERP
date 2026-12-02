@@ -591,7 +591,7 @@
 
 - table: hrm.final_settlements
   traits: [std, co]
-  status: [draft, calculated, blocked, approved, paid, cancelled]
+  status: [draft, calculated, blocked, submitted, approved, paid, cancelled]
   columns:
     - [employment_id, uuid, req, fk hrm.employments]
     - [separation_id, uuid, req, fk hrm.separations]
@@ -603,6 +603,19 @@
     - [statement_document_id, uuid, opt, fk doc.generated_documents]
     - [acknowledged_at, ts, opt]
     - [workflow_instance_id, uuid, opt, fk wf.workflow_instances]
+    - [pay_period_id, uuid, opt, "fk hrm.pay_periods; the period of the final-settlement run (S1.43)"]
+    - [last_working_day, date, opt, "the separation's last working day when the settlement was opened or calculated (S1.43)"]
+    - [separation_kind, text, opt, "the separation's kind, copied (S1.43)"]
+    - [calculated_at, ts, opt, "(S1.43)"]
+    - [submitted_at, ts, opt, "(S1.43)"]
+    - [submitted_by, uuid, opt, "(S1.43)"]
+    - [approved_at, ts, opt, "(S1.43)"]
+    - [paid_at, ts, opt, "(S1.43)"]
+    - [cancelled_at, ts, opt, "(S1.43)"]
+    - [cancel_reason, text, opt, "(S1.43)"]
+    - [acknowledged_by, uuid, opt, "the employee's user who acknowledged the statement and letter (S1.43)"]
+    - [statement_letter_id, uuid, opt, "the hrm.employee_letters row of the settlement statement, issued as a letter of type settlement_statement (S1.43; no foreign key: letters carry no company-and-id key)"]
+    - [final_letter_id, uuid, opt, "the hrm.employee_letters row of the full-and-final letter, type full_final_letter (S1.43, ruling Q5; no foreign key, as the statement)"]
   unique: [[employment_id, "where status <> 'cancelled'"]]
   checks: ["status may become approved only when clearance_status in (cleared, waived) (FR-XM-29)", pay_run_id required before status = paid]
   # S1.06 access keys: scope locators and field classes (CR-018), generated writes closed (CR-020, CR-021).
@@ -610,19 +623,68 @@
   field_class: {net_amount: salary}
   reqs: [PAY-26, PAY-27, ONB-17, FR-XM-29]
   notes: Header and lines locked by trigger from approved onward; correction by cancel and reissue (FR-XM-05).
+  # S1.43 (CR-099 S1.43 detail; slice S1.43 Build items 1 to 6, FR-HRM-PAY-26, -27, FR-XM-29, FR-XM-05, FR-XM-32): the settlement of one accepted separation. It is opened
+  # by HR (never before the separation is accepted), drafted before the last working day, calculated (lines from the settlement calculators, the recovered open items and HR's
+  # manual lines), sent for approval (submitted) only when every open item is resolved and every line allows completion, approved by a person other than its maker and the
+  # leaver, paid through its final-settlement run (S1.39b) and from then on never changes (rules.yaml S1.43). Expand only; generated writes stay closed.
+  added_in: {S1.43: [pay_period_id, last_working_day, separation_kind, calculated_at, submitted_at, submitted_by, approved_at, paid_at, cancelled_at, cancel_reason, acknowledged_by, statement_letter_id, final_letter_id]}
+  enum_added_in: {S1.43: {status: [submitted]}}
 
 - table: hrm.final_settlement_lines
   traits: [std, co]
   columns:
     - [settlement_id, uuid, req, fk hrm.final_settlements]
-    - [kind, "enum(pending_salary,leave_encashment,gratuity,notice_pay,notice_recovery,loan_recovery,advance_recovery,bond_recovery,bonus,tax_adjustment,pf_payout,other)", req]
+    - [kind, "enum(pending_salary,leave_encashment,gratuity,notice_pay,notice_recovery,loan_recovery,advance_recovery,bond_recovery,bonus,tax_adjustment,pf_payout,other,asset_recovery)", req]
     - [component_id, uuid, opt, fk hrm.pay_components]
     - [amount, money, req]
     - [basis, json, req]
+    - [source, "enum(calculator,resolution,manual)", opt, "where the line came from (S1.43): a settlement calculator, a recovered open item, or HR's own line with a note"]
+    - [line_status, "enum(calculated,not_applicable,rule_missing,incomplete)", opt, "the calculator's answer (S1.43); rule_missing and incomplete never complete (ruling Q1)"]
+    - [reason_key, text, opt, "localization key of why a line is not applicable, missing its rule or incomplete (S1.43)"]
+    - [note, text, opt, "HR's reason for a manual line (S1.43, ruling Q4)"]
+    - [item_id, uuid, opt, "the hrm.final_settlement_items row a recovery line settles (S1.43; no foreign key from a first-migration table to a later one)"]
+    - [source_id, uuid, opt, "the loan or other record the line is about (S1.43)"]
+    - [result_line_id, uuid, opt, "the pay_result_lines row of the final-settlement run that paid the line; cleared when the run's results are replaced (S1.43)"]
+    - [steps, json, opt, "the calculator's trace: every step with its numbers (S1.43; salary class)"]
+  added_in: {S1.43: [source, line_status, reason_key, note, item_id, source_id, result_line_id, steps]}
+  enum_added_in: {S1.43: {kind: [asset_recovery]}}
   # S1.06 access keys: scope locators and field classes (CR-018), generated writes closed (CR-020, CR-021).
   scope: {company: company_id}
-  field_class: {amount: salary}
+  field_class: {amount: salary, steps: salary}
   reqs: [PAY-26, LND-06, CMP-04]
+
+# S1.43 (CR-099 S1.43 detail b; slice S1.43 Build items 1 and 2, FR-XM-29): every open item of a leaver the settlement has seen, and how it was closed: recovered (a settlement
+# line takes it), written off (with a reason, approved through document type hrm.settlement_writeoff) or reassigned (a clearance task or an approval task handed to a named
+# person). HR records an unreturned asset here (manual, ruling Q4: no asset module in 1.0). Kept with the settlement; never deleted. Expand only.
+- table: hrm.final_settlement_items
+  purpose: "The open items of a leaver seen by the final settlement and their recorded resolution (S1.43, FR-XM-29)"
+  traits: [std, co]
+  added_in: S1.43
+  status: [open, pending, resolved, closed]
+  columns:
+    - [settlement_id, uuid, req, fk hrm.final_settlements]
+    - [source, text, req, "clearance, approval, loans, expenses or assets (the clearance contract's source)"]
+    - [item_key, text, req, "the item's key inside its source (a checklist item, task, request, loan or claim id; a generated key for a manual asset)"]
+    - [title_key, text, opt, "localization key of the item's text"]
+    - [title, json, opt, "the customer's own words: a checklist item's title or the asset HR described, by language"]
+    - [detail, text, opt, "short code or number the text shows (document type, loan or claim number)"]
+    - [manual, bool, req, "an unreturned asset recorded by HR (ruling Q4)"]
+    - [amount, money, opt, "the value of an asset, or the amount written off"]
+    - [currency_code, char(3), opt]
+    - [resolution, "enum(recovered,written_off,reassigned)", opt]
+    - [reason, text, opt, "why: required for a write-off and a reassignment"]
+    - [reassigned_to, uuid, opt, "the user an item was handed to (no foreign key across the module line)"]
+    - [line_id, uuid, opt, "the settlement line of a recovery (no foreign key: lines are replaced while the settlement is drafted)"]
+    - [workflow_instance_id, uuid, opt, fk wf.workflow_instances]
+    - [resolved_at, ts, opt]
+    - [resolved_by, uuid, opt]
+  unique: [[settlement_id, source, item_key]]
+  indexes: [[settlement_id]]
+  scope: {company: company_id}
+  field_class: {amount: salary}
+  never_deleted: true
+  api_actions: [read]
+  reqs: [FR-XM-29, PAY-26, LON-05]
 
 - table: hrm.loan_types
   traits: [std, co, soft, name]
