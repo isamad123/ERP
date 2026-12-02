@@ -201,12 +201,13 @@ internal sealed class PayInputRowsProvider(HrmDbContext db, IClock clock, ICurre
         var pending = Takeable(period.Where(i => i.Status == "pending"), request.PayRunId, request.Full);
         if (request.RunKind == PayRunKinds.Correction && !request.Full)
         {
-            // A correction run also pays an employee's inputs that no regular run of the period can pay any more (its run is final; an input a reversal gave back).
-            var open = db.Set<PayRunEmployee>().AsNoTracking()
+            // A correction run also pays an employee's inputs that no regular run of the period can pay any more: their regular run of the period is final (an input
+            // a reversal gave back). Never while that run is open or not yet made (review S1.39b finding 8: the month's own inputs stay the regular run's).
+            var final = db.Set<PayRunEmployee>().AsNoTracking()
                 .Join(db.Set<PayRun>().AsNoTracking().Where(r => r.Kind == PayRunKinds.Regular && r.PayPeriodId == request.PayPeriodId
-                                                                  && r.Status != "cancelled" && r.Status != "locked" && r.Status != "paid" && r.Status != "posted" && r.Status != "closed"),
+                                                                  && (r.Status == "locked" || r.Status == "paid" || r.Status == "posted" || r.Status == "closed")),
                     e => e.PayRunId, r => r.Id, (e, _) => e.EmploymentId);
-            pending = pending.Concat(period.Where(i => i.Status == "pending" && i.ForRunId == null && !open.Contains(i.EmploymentId)));
+            pending = pending.Concat(period.Where(i => i.Status == "pending" && i.ForRunId == null && final.Contains(i.EmploymentId)));
         }
 
         var rows = await pending.Concat(period.Where(i => i.Status == "consumed" && i.ConsumedByRunId == request.PayRunId))

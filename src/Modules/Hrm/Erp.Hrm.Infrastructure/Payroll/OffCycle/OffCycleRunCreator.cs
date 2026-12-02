@@ -29,6 +29,8 @@ internal sealed class OffCycleRunCreator(HrmDbContext db, IClock clock, ICurrent
     public const string AdvanceComponent = P + "advance_component";
     public const string TooManyMembers = P + "too_many_members";
 
+    private const string Savepoint = "off_cycle_run";
+
     /// <summary>The most employees one off-cycle run may name.</summary>
     public const int MaxMembers = 50_000;
 
@@ -117,6 +119,12 @@ internal sealed class OffCycleRunCreator(HrmDbContext db, IClock clock, ICurrent
         var user = actor.UserId;
         var own = db.Database.CurrentTransaction is null;
         var tx = own ? await db.Database.BeginTransactionAsync(ct).ConfigureAwait(false) : db.Database.CurrentTransaction!;
+        if (!own)
+        {
+            // Review S1.39b finding 12: on the caller's transaction a refusal takes back the run and its number too, never leaving an empty run behind.
+            await tx.CreateSavepointAsync(Savepoint, ct).ConfigureAwait(false);
+        }
+
         try
         {
             var run = new PayRun
@@ -180,6 +188,10 @@ internal sealed class OffCycleRunCreator(HrmDbContext db, IClock clock, ICurrent
             if (own)
             {
                 await tx.RollbackAsync(ct).ConfigureAwait(false);
+            }
+            else
+            {
+                await tx.RollbackToSavepointAsync(Savepoint, ct).ConfigureAwait(false);
             }
 
             return Refused(PayRunService.EmployeeConflict); // a leaver already in the period's regular run or another settlement run

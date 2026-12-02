@@ -24,9 +24,13 @@ internal sealed class ResultReversalService(
     HrmDbContext db,
     IPermissionChecker permissions,
     IDataScopeFilter scope,
-    IHeldChanges held) : IResultReversalService
+    IHeldChanges held,
+    ICurrentActor actor) : IResultReversalService
 {
     private const string P = "errors.hrm.pay.reversal.";
+
+    /// <summary>Review S1.39b finding 6 (FR-XM-32): nobody asks for or approves the reversal of their own result.</summary>
+    public const string OwnPay = P + "own_pay";
     public const string RunNotFinal = P + "run_not_final";
     public const string Paid = P + "paid";
     public const string AlreadyReversed = P + "already_reversed";
@@ -66,6 +70,11 @@ internal sealed class ResultReversalService(
         if (result is null || !await scope.AllowsAsync(result, PayResultAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
+        }
+
+        if (await SalaryHoldService.OwnPayAsync(db, result.EmploymentId, actor.UserId, cancellationToken).ConfigureAwait(false))
+        {
+            return PeopleResult.Forbidden(OwnPay);
         }
 
         if (await RefusalAsync(db, result, cancellationToken).ConfigureAwait(false) is { } refused)
@@ -189,6 +198,11 @@ internal sealed class ResultReversalService(
         if (result is null)
         {
             return new HeldChangeProblem("errors.data.not_found");
+        }
+
+        if (await SalaryHoldService.OwnPayAsync(db, result.EmploymentId, approver, ct).ConfigureAwait(false))
+        {
+            return new HeldChangeProblem(OwnPay, Forbidden: true);
         }
 
         if (await RefusalAsync(db, result, ct).ConfigureAwait(false) is { } refused)

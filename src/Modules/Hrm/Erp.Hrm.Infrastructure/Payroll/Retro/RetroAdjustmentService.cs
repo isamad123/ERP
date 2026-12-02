@@ -24,9 +24,13 @@ internal sealed class RetroAdjustmentService(
     IDataScopeFilter scope,
     IFieldAccess fields,
     IHeldChanges held,
-    ISensitiveAccessLog accessLog) : IRetroAdjustmentService
+    ISensitiveAccessLog accessLog,
+    ICurrentActor actor) : IRetroAdjustmentService
 {
     private const string P = "errors.hrm.pay.retro.";
+
+    /// <summary>Review S1.39b finding 6 (FR-XM-32): nobody asks for or approves the deferral or cancellation of their own adjustment.</summary>
+    public const string OwnPay = P + "own_pay";
     public const string NotPending = P + "not_pending";
     public const string RunRequired = P + "run_required";
     public const string RunNotOpen = P + "run_not_open";
@@ -144,6 +148,11 @@ internal sealed class RetroAdjustmentService(
             return PeopleResult.NotFound;
         }
 
+        if (await OffCycle.SalaryHoldService.OwnPayAsync(db, adjustment.EmploymentId, actor.UserId, ct).ConfigureAwait(false))
+        {
+            return PeopleResult.Forbidden(OwnPay);
+        }
+
         var plan = new RetroChangePlan(adjustment.Id, adjustment.CompanyId, action, action == Defer ? request.PayRunId : null);
         if (await ProblemAsync(db, plan, ct).ConfigureAwait(false) is { } problem)
         {
@@ -205,6 +214,12 @@ internal sealed class RetroAdjustmentService(
         if (await ProblemAsync(db, plan, ct).ConfigureAwait(false) is { } problem)
         {
             return new HeldChangeProblem(problem);
+        }
+
+        var subject = await db.Set<RetroAdjustment>().AsNoTracking().Where(a => a.Id == plan.AdjustmentId).Select(a => a.EmploymentId).FirstAsync(ct).ConfigureAwait(false);
+        if (await OffCycle.SalaryHoldService.OwnPayAsync(db, subject, approver, ct).ConfigureAwait(false))
+        {
+            return new HeldChangeProblem(OwnPay, Forbidden: true);
         }
 
         if (!apply)

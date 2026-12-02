@@ -36,6 +36,9 @@ internal sealed class SalaryHoldService(
     public const string NotActive = P + "not_active";
     public const string ReleaseWaiting = P + "release_waiting";
     public const string ReleaseByHolder = P + "release_by_holder";
+
+    /// <summary>Review S1.39b finding 6 (FR-XM-32): nobody places, asks for or approves the release of a hold on their own pay.</summary>
+    public const string OwnPay = P + "own_pay";
     public const string ResultReversed = P + "result_reversed";
     public const string ReasonLong = P + "reason_long";
     public const string ReleaseKind = "hrm.salary_hold.release";
@@ -90,6 +93,11 @@ internal sealed class SalaryHoldService(
 
         var now = clock.UtcNow;
         var user = actor.UserId;
+        if (await OwnPayAsync(db, request.EmploymentId!.Value, user, cancellationToken).ConfigureAwait(false))
+        {
+            return PeopleResult.Forbidden(OwnPay);
+        }
+
         await using var tx = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         await db.Database.ExecuteSqlInterpolatedAsync($"select 1 from hrm.pay_runs where id = {runId} for update", cancellationToken).ConfigureAwait(false);
         var run = await db.Set<PayRun>().AsNoTracking().FirstAsync(r => r.Id == runId, cancellationToken).ConfigureAwait(false);
@@ -168,6 +176,11 @@ internal sealed class SalaryHoldService(
         if (hold.Status != "active")
         {
             return PeopleResult.Conflict(NotActive);
+        }
+
+        if (await OwnPayAsync(db, hold.EmploymentId, actor.UserId, cancellationToken).ConfigureAwait(false))
+        {
+            return PeopleResult.Forbidden(OwnPay);
         }
 
         if ((await held.PendingAsync(ReleaseKind, holdId, cancellationToken).ConfigureAwait(false)).Count > 0)
@@ -274,6 +287,10 @@ internal sealed class SalaryHoldService(
     /// it too) and the held result must not be reversed. Before the run locks the employee goes back to the run; after it the hold is released and the original result
     /// waits for the payment batches of the next regular run of the pay group.
     /// </summary>
+    /// <summary>Whether the employment is the user's own (review S1.39b finding 6: the subject of a pay change is neither its maker nor its checker, FR-XM-32).</summary>
+    internal static Task<bool> OwnPayAsync(HrmDbContext db, Guid employmentId, Guid user, CancellationToken ct) =>
+        db.Set<Employment>().AsNoTracking().AnyAsync(e => e.Id == employmentId && e.UserRef == user, ct);
+
     internal static async Task<HeldChangeProblem?> ApplyReleaseAsync(HrmDbContext db, HoldReleasePlan plan, HeldChange change, Guid approver, DateTimeOffset now, bool apply, CancellationToken ct)
     {
         if (apply)
@@ -295,6 +312,11 @@ internal sealed class SalaryHoldService(
         if (hold.CreatedBy == approver)
         {
             return new HeldChangeProblem(ReleaseByHolder, Forbidden: true);
+        }
+
+        if (await OwnPayAsync(db, hold.EmploymentId, approver, ct).ConfigureAwait(false))
+        {
+            return new HeldChangeProblem(OwnPay, Forbidden: true);
         }
 
         var reversed = await (from x in db.Set<PayResult>().AsNoTracking()

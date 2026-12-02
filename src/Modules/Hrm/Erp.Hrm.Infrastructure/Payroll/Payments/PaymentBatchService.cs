@@ -242,14 +242,17 @@ internal sealed class PaymentBatchService(
     }
 
     /// <summary>
-    /// The net a run's own payment lines must cover (S1.40a; S1.39b): its results with a net, of employees not excluded, not reversed (FR-XM-27), and not held unless the hold was
-    /// released (a released result's lines name this run as their source, whichever run's batch carries them).
+    /// The net a run's own payment lines must cover (S1.40a; S1.39b): its results with a net, of employees not excluded, not reversed (FR-XM-27), and a held employee's only once
+    /// a payment line carries it (a released result's lines name this run as their source, whichever run's batch carries them), so a release after the lock never stops the
+    /// run's own batch or its paid move (review S1.39b finding 3).
     /// </summary>
     internal static async Task<decimal> PayableNetAsync(HrmDbContext db, Guid runId, CancellationToken ct) =>
         await (from r in db.Set<PayResult>().AsNoTracking()
                join e in db.Set<PayRunEmployee>().AsNoTracking() on new { r.PayRunId, r.EmploymentId } equals new { e.PayRunId, e.EmploymentId }
                where r.PayRunId == runId && r.Net > 0m && e.Status != "excluded" && e.Status != "cancelled"
-                     && (e.Status != "held" || db.Set<SalaryHold>().Any(h => h.Id == e.HoldId && h.Status == "released"))
+                     // A held result counts only once a payment line carries it (its release paid by this run's or a later run's batch, S1.39b review finding 3):
+                     // an active hold is never lined (database rule), and a release after the lock waits for the next regular run without holding this run back.
+                     && (e.Status != "held" || db.Set<PaymentLine>().Any(l => l.ResultId == r.Id && l.BatchStatus != "cancelled"))
                      && !db.Set<PayResultReversal>().Any(v => v.ResultId == r.Id)
                select r.Net).SumAsync(n => (decimal?)n, ct).ConfigureAwait(false) ?? 0m;
 

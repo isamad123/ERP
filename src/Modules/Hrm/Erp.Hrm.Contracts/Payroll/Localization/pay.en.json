@@ -494,5 +494,10 @@
   "permissions.hrm.pay.result.reverse": "Ask for the reversal of one payslip before payment, and approve somebody else's request",
   "permissions.hrm.pay.bonus.manage": "Work out a bonus batch from a bonus policy and ask for its release",
   "permissions.hrm.pay.bonus.approve": "Review and release somebody else's bonus batch",
-  "permissions.hrm.pay.retro.adjust": "Ask to defer a retroactive adjustment from a run or to cancel it, and approve somebody else's request"
+  "permissions.hrm.pay.retro.adjust": "Ask to defer a retroactive adjustment from a run or to cancel it, and approve somebody else's request",
+  "errors.hrm.pay.run.reopen_advances_paid": "Locking this run paid salary advances out, which never changes. Use an adjustment or a correction run.",
+  "errors.hrm.pay.run.reopen_reversed": "A result of this run was reversed. The correction run pays the period again; this run is not reopened.",
+  "errors.hrm.pay.hold.own_pay": "Nobody holds or releases their own pay; somebody else must do it.",
+  "errors.hrm.pay.reversal.own_pay": "Nobody reverses their own result; somebody else must ask for it and approve it.",
+  "errors.hrm.pay.retro.own_pay": "Nobody defers or cancels their own retroactive adjustment; somebody else must do it."
 }

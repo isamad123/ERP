@@ -39,7 +39,8 @@ internal sealed class PaySnapshotBuilder(
     /// The employments the run pays: assigned to the run's pay group on some day of the period, joined by its end, not separated before its start and
     /// not cancelled; in id order.
     /// </summary>
-    /// <remarks>S1.39b: an off-cycle run pays the employees chosen when it was created (its rows that are not excluded), never the pay group alone.</remarks>
+    /// <remarks>S1.39b: an off-cycle run pays the employees chosen when it was created (its rows that are not excluded), never the pay group alone; a regular run leaves
+    /// out a leaver whom a final-settlement run of the period pays.</remarks>
     public async Task<List<Guid>> EligibleAsync(PayRunContext ctx, CancellationToken ct)
     {
         if (ctx.Run.Kind != PayRunKinds.Regular)
@@ -54,6 +55,10 @@ internal sealed class PaySnapshotBuilder(
                       join e in db.Set<Employment>().AsNoTracking() on a.EmploymentId equals e.Id
                       where a.PayGroupId == groupId && a.ValidFrom <= end && (a.ValidTo == null || a.ValidTo > start)
                             && e.CompanyId == ctx.Run.CompanyId && e.Status != "cancelled" && e.JoiningDate <= end && (e.SeparationDate == null || e.SeparationDate >= start)
+                            // S1.39b (review finding 2): a leaver in a final-settlement run of an overlapping period is that run's (the predicate of the exclusion constraint
+                            // ex_pay_run_employees_employment_id_period), so the regular run leaves them out instead of failing on the constraint for everybody.
+                            && !db.Set<PayRunEmployee>().Any(x => x.EmploymentId == e.Id && x.RunKind == PayRunKinds.FinalSettlement && x.RunStatus != "cancelled"
+                                                                 && x.PeriodStart <= end && x.PeriodEnd >= start)
                       select e.Id).Distinct().OrderBy(id => id).ToListAsync(ct).ConfigureAwait(false);
     }
 

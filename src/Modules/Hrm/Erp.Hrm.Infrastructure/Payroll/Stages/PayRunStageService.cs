@@ -105,7 +105,8 @@ internal sealed class PayRunStageService(
             return PeopleResult.Conflict(NotValidatable, new Dictionary<string, object?> { ["status"] = run.Status });
         }
 
-        var rows = await db.Set<PayRunEmployee>().Where(e => e.PayRunId == runId && e.Status != "excluded" && e.Status != "held").ToListAsync(cancellationToken).ConfigureAwait(false);
+        // Review S1.39b finding 7: a held employee is validated with the run (the result is paid unchanged after the release), so a blocking flag of theirs blocks it too.
+        var rows = await db.Set<PayRunEmployee>().Where(e => e.PayRunId == runId && e.Status != "excluded").ToListAsync(cancellationToken).ConfigureAwait(false);
         var computed = await FlagsOfAsync(run, rows, cancellationToken).ConfigureAwait(false);
         var changed = 0;
         foreach (var row in rows)
