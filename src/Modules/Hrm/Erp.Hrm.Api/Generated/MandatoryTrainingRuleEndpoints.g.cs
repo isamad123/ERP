@@ -19,26 +19,13 @@ public sealed class MandatoryTrainingRuleResponse
     public global::System.Text.Json.JsonElement AppliesRule { get; init; }
     public int DueWithinDays { get; init; }
     public int? RecurrenceMonths { get; init; }
+    public global::System.DateOnly? StartsOn { get; init; }
     public string Status { get; init; } = null!;
     public global::System.DateTimeOffset CreatedAt { get; init; }
     public global::System.Guid CreatedBy { get; init; }
     public global::System.DateTimeOffset UpdatedAt { get; init; }
     public global::System.Guid UpdatedBy { get; init; }
     public long RowVersion { get; init; }
-}
-
-/// <summary>Body of create and update calls for hrm.mandatory_training_rules. Server-owned columns (id, audit, row version, generated) are not accepted.</summary>
-public sealed class MandatoryTrainingRuleWriteRequest
-{
-    public global::System.Guid? CompanyId { get; init; }
-    public global::System.Guid? CourseId { get; init; }
-    public global::System.Text.Json.JsonElement? AppliesRule { get; init; }
-    public int? DueWithinDays { get; init; }
-    public int? RecurrenceMonths { get; init; }
-    public string? Status { get; init; }
-
-    /// <summary>Required on update: the row_version the client read (optimistic concurrency).</summary>
-    public long? RowVersion { get; init; }
 }
 
 /// <summary>Query string of the list endpoint for hrm.mandatory_training_rules.</summary>
@@ -55,7 +42,7 @@ public sealed class MandatoryTrainingRuleListQuery
     public string? Status { get; init; }
 }
 
-/// <summary>Generated endpoints of hrm.mandatory_training_rules: read, create, update. Answers pass through field security (S1.06).</summary>
+/// <summary>Generated endpoints of hrm.mandatory_training_rules: read. Answers pass through field security (S1.06).</summary>
 internal static class MandatoryTrainingRuleEndpoints
 {
     private const string Resource = "hrm.mandatory_training_rules";
@@ -65,8 +52,6 @@ internal static class MandatoryTrainingRuleEndpoints
         var group = app.MapGroup("/api/hrm/mandatory-training-rules").WithTags(Resource);
         group.MapGet("/", ListAsync).WithName("hrm.mandatory_training_rules.list").WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.GeneratedEndpointMetadata(Resource, "read", "hrm.mandatory_training_rules.read"), new global::Erp.BuildingBlocks.Contracts.Api.EntitlementMetadata("hrm.learning", "hrm"));
         group.MapGet("/{id:guid}", GetAsync).WithName("hrm.mandatory_training_rules.get").WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.GeneratedEndpointMetadata(Resource, "read", "hrm.mandatory_training_rules.read"), new global::Erp.BuildingBlocks.Contracts.Api.EntitlementMetadata("hrm.learning", "hrm"));
-        group.MapPost("/", CreateAsync).WithName("hrm.mandatory_training_rules.create").WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.GeneratedEndpointMetadata(Resource, "create", "hrm.mandatory_training_rules.create"), new global::Erp.BuildingBlocks.Contracts.Api.EntitlementMetadata("hrm.learning", "hrm"));
-        group.MapPut("/{id:guid}", UpdateAsync).WithName("hrm.mandatory_training_rules.update").WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.GeneratedEndpointMetadata(Resource, "update", "hrm.mandatory_training_rules.update"), new global::Erp.BuildingBlocks.Contracts.Api.EntitlementMetadata("hrm.learning", "hrm"));
     }
 
     private static global::System.Threading.Tasks.Task<IResult> ListAsync([global::Microsoft.AspNetCore.Http.AsParameters] MandatoryTrainingRuleListQuery query, global::Erp.Hrm.Application.Generated.IMandatoryTrainingRuleRepository repository, global::Erp.BuildingBlocks.Application.Security.IPermissionChecker permissions, global::Erp.BuildingBlocks.Application.Security.IFieldAccess fields, global::Erp.BuildingBlocks.Application.Security.ISensitiveAccessLog accessLog, global::System.Threading.CancellationToken cancellationToken) =>
@@ -85,53 +70,6 @@ internal static class MandatoryTrainingRuleEndpoints
             return row is null ? GeneratedEndpointSupport.NotFound() : TypedResults.Ok(await GeneratedEndpointSupport.ShapeOneAsync(repository, fields, accessLog, global::Erp.Hrm.Application.Generated.MandatoryTrainingRuleAccess.Fields, row, ToResponse, cancellationToken).ConfigureAwait(false));
         }, cancellationToken);
 
-    private static global::System.Threading.Tasks.Task<IResult> CreateAsync(MandatoryTrainingRuleWriteRequest request, global::Erp.Hrm.Application.Generated.IMandatoryTrainingRuleRepository repository, global::Erp.BuildingBlocks.Application.Security.IPermissionChecker permissions, global::Erp.BuildingBlocks.Application.Security.IFieldAccess fields, global::Erp.BuildingBlocks.Application.Security.ISensitiveAccessLog accessLog, global::System.Threading.CancellationToken cancellationToken) =>
-        GeneratedEndpointSupport.RunAsync(permissions, "hrm.mandatory_training_rules.create", async () =>
-        {
-            var access = await fields.ForAsync(global::Erp.Hrm.Application.Generated.MandatoryTrainingRuleAccess.Fields, "create", request.CompanyId, cancellationToken).ConfigureAwait(false);
-            var errors = Validate(request, update: false, access);
-            if (errors.Count > 0)
-            {
-                return GeneratedEndpointSupport.Invalid(errors);
-            }
-
-            var row = new global::Erp.Hrm.Domain.Generated.MandatoryTrainingRule();
-            var denied = Apply(request, row, update: false, access);
-            if (denied.Count > 0)
-            {
-                return GeneratedEndpointSupport.NotEditable(denied);
-            }
-
-            await repository.AddAsync(row, cancellationToken).ConfigureAwait(false);
-            return TypedResults.Created("/api/hrm/mandatory-training-rules/" + row.Id.ToString(), await GeneratedEndpointSupport.ShapeOneAsync(repository, fields, accessLog, global::Erp.Hrm.Application.Generated.MandatoryTrainingRuleAccess.Fields, row, ToResponse, cancellationToken).ConfigureAwait(false));
-        }, cancellationToken);
-
-    private static global::System.Threading.Tasks.Task<IResult> UpdateAsync(global::System.Guid id, MandatoryTrainingRuleWriteRequest request, global::Erp.Hrm.Application.Generated.IMandatoryTrainingRuleRepository repository, global::Erp.BuildingBlocks.Application.Security.IPermissionChecker permissions, global::Erp.BuildingBlocks.Application.Security.IFieldAccess fields, global::Erp.BuildingBlocks.Application.Security.ISensitiveAccessLog accessLog, global::System.Threading.CancellationToken cancellationToken) =>
-        GeneratedEndpointSupport.RunAsync(permissions, "hrm.mandatory_training_rules.update", async () =>
-        {
-            var row = await repository.GetForUpdateAsync(id, cancellationToken).ConfigureAwait(false);
-            if (row is null)
-            {
-                return GeneratedEndpointSupport.NotFound();
-            }
-
-            var access = (await repository.FieldAccessAsync([row], global::Erp.Hrm.Application.Generated.MandatoryTrainingRuleAccess.Fields, fields, "update", cancellationToken).ConfigureAwait(false))[0];
-            var errors = Validate(request, update: true, access);
-            if (errors.Count > 0)
-            {
-                return GeneratedEndpointSupport.Invalid(errors);
-            }
-
-            var denied = Apply(request, row, update: true, access);
-            if (denied.Count > 0)
-            {
-                return GeneratedEndpointSupport.NotEditable(denied);
-            }
-
-            await repository.UpdateAsync(row, request.RowVersion!.Value, cancellationToken).ConfigureAwait(false);
-            return TypedResults.Ok(await GeneratedEndpointSupport.ShapeOneAsync(repository, fields, accessLog, global::Erp.Hrm.Application.Generated.MandatoryTrainingRuleAccess.Fields, row, ToResponse, cancellationToken).ConfigureAwait(false));
-        }, cancellationToken);
-
     private static MandatoryTrainingRuleResponse ToResponse(global::Erp.Hrm.Domain.Generated.MandatoryTrainingRule row) => new()
     {
         Id = row.Id,
@@ -140,6 +78,7 @@ internal static class MandatoryTrainingRuleEndpoints
         AppliesRule = row.AppliesRule.RootElement.Clone(),
         DueWithinDays = row.DueWithinDays,
         RecurrenceMonths = row.RecurrenceMonths,
+        StartsOn = row.StartsOn,
         Status = row.Status,
         CreatedAt = row.CreatedAt,
         CreatedBy = row.CreatedBy,
@@ -147,95 +86,6 @@ internal static class MandatoryTrainingRuleEndpoints
         UpdatedBy = row.UpdatedBy,
         RowVersion = row.RowVersion,
     };
-
-    /// <summary>Missing required values. A field the caller may not edit is not required on update: its stored value stays.</summary>
-    private static global::System.Collections.Generic.List<string> Validate(MandatoryTrainingRuleWriteRequest request, bool update, global::Erp.BuildingBlocks.Application.Security.FieldAccessMap access)
-    {
-        var errors = new global::System.Collections.Generic.List<string>();
-        if (!update && request.CompanyId is null)
-        {
-            errors.Add("companyId");
-        }
-        if (request.CourseId is null && (!update || access.CanEdit("course_id")))
-        {
-            errors.Add("courseId");
-        }
-        if (request.AppliesRule is null && (!update || access.CanEdit("applies_rule")))
-        {
-            errors.Add("appliesRule");
-        }
-        if (request.DueWithinDays is null && (!update || access.CanEdit("due_within_days")))
-        {
-            errors.Add("dueWithinDays");
-        }
-        if (request.Status is null && (!update || access.CanEdit("status")))
-        {
-            errors.Add("status");
-        }
-        if (update && request.RowVersion is null)
-        {
-            errors.Add("rowVersion");
-        }
-        return errors;
-    }
-
-    /// <summary>Copies the request onto the row. Returns the fields the caller tried to change without the right to edit them (FR-KRN-IAM-13).</summary>
-    private static global::System.Collections.Generic.List<string> Apply(MandatoryTrainingRuleWriteRequest request, global::Erp.Hrm.Domain.Generated.MandatoryTrainingRule row, bool update, global::Erp.BuildingBlocks.Application.Security.FieldAccessMap access)
-    {
-        var denied = new global::System.Collections.Generic.List<string>();
-        if (!update)
-        {
-            if (access.CanEdit("company_id"))
-            {
-                row.CompanyId = request.CompanyId!.Value;
-            }
-            else if (request.CompanyId is not null)
-            {
-                denied.Add("companyId");
-            }
-        }
-        if (access.CanEdit("course_id"))
-        {
-            row.CourseId = request.CourseId!.Value;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.CourseId, row.CourseId, update))
-        {
-            denied.Add("courseId");
-        }
-        if (access.CanEdit("applies_rule"))
-        {
-            row.AppliesRule = GeneratedEndpointSupport.ToDocument(request.AppliesRule)!;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.AppliesRule, row.AppliesRule, update))
-        {
-            denied.Add("appliesRule");
-        }
-        if (access.CanEdit("due_within_days"))
-        {
-            row.DueWithinDays = request.DueWithinDays!.Value;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.DueWithinDays, row.DueWithinDays, update))
-        {
-            denied.Add("dueWithinDays");
-        }
-        if (access.CanEdit("recurrence_months"))
-        {
-            row.RecurrenceMonths = request.RecurrenceMonths;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.RecurrenceMonths, row.RecurrenceMonths, update))
-        {
-            denied.Add("recurrenceMonths");
-        }
-        if (access.CanEdit("status"))
-        {
-            row.Status = request.Status!;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.Status, row.Status, update))
-        {
-            denied.Add("status");
-        }
-        return denied;
-    }
 
     /// <summary>Reads pages of hrm.mandatory_training_rules for an export through the list's own rules (S1.16b).</summary>
     internal sealed class ExportReader(global::System.IServiceProvider services) : global::Erp.Kernel.Contracts.Itg.IExportRowReader

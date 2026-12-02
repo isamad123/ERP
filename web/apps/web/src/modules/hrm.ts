@@ -2,7 +2,7 @@
 // ruling 2026-11-21: People, Time and Payroll show now and open "not available yet" until their slices build them).
 // Features are D-24 keys of the licence; permissions are the read permission of each area's main table.
 import { lazy } from 'react';
-import { Activity, AlertTriangle, ArrowLeftRight, Banknote, BarChart3, BookOpen, Briefcase, CalendarCheck, CalendarClock, CalendarDays, CalendarRange, ClipboardCheck, ClipboardEdit, ClipboardList, Clock, Copy, FilePen, FileSearch, FileText, GitFork, GraduationCap, Grid3x3, HandCoins, Landmark, LayoutGrid, ListChecks, ListTree, Lock, Mail, MailCheck, Megaphone, MonitorSmartphone, QrCode, Receipt, Router, ScrollText, Sigma, SunMoon, Tags, Target, Timer, Upload, UserCheck, UserCog, UserMinus, UserRound, UserRoundX, Users, UsersRound, Wallet } from 'lucide-react';
+import { Activity, AlertTriangle, ArrowLeftRight, Banknote, BarChart3, BookOpen, Briefcase, CalendarCheck, CalendarClock, CalendarDays, CalendarRange, ClipboardCheck, ClipboardEdit, ClipboardList, Clock, Copy, FilePen, FileSearch, FileText, GitFork, GraduationCap, Grid3x3, HandCoins, Landmark, LayoutGrid, ListChecks, ListTree, Lock, Mail, MailCheck, Megaphone, MonitorSmartphone, QrCode, Receipt, Router, ScrollText, ShieldCheck, Sigma, SunMoon, Tags, Target, Timer, Upload, UserCheck, UserCog, UserMinus, UserRound, UserRoundX, Users, UsersRound, Wallet } from 'lucide-react';
 import type { ScreenDeclaration } from '../navigation/screens';
 import { registerApprovalCard } from './kernel/approval-cards';
 import { registerHomeWidget } from './home-widgets';
@@ -89,6 +89,8 @@ const MyLearningScreen = lazy(() => import('./hrm/learning-my'));
 const LearningSessionsScreen = lazy(() => import('./hrm/learning-sessions'));
 const LearningTeamScreen = lazy(() => import('./hrm/learning-team'));
 const LearningCoursesScreen = lazy(() => import('./hrm/learning-courses'));
+// S1.50b: required training, rules, certifications and learning reports, loaded with the route.
+const TrainingComplianceScreen = lazy(() => import('./hrm/training'));
 // S1.49a: performance (review cycles, my goals with the goal detail, team goals and the goal tree), loaded with their routes.
 const PerformanceCyclesScreen = lazy(() => import('./hrm/performance-cycles'));
 const PerformanceGoalsScreen = lazy(() => import('./hrm/performance-goals'));
@@ -225,6 +227,8 @@ export const hrmScreens: ScreenDeclaration[] = [
   { id: 'learning-my', path: '/learning/my', labelKey: 'nav.myLearning', icon: BookOpen, group: 'people', feature: 'hrm.learning', permission: 'hrm.learning_records.read', component: MyLearningScreen },
   { id: 'learning-team', path: '/learning/team', labelKey: 'nav.learningTeam', icon: UsersRound, group: 'people', feature: 'hrm.learning', permission: 'hrm.session_enrollments.read', component: LearningTeamScreen },
   { id: 'learning-sessions', path: '/learning/sessions/*', labelKey: 'nav.learningSessions', icon: CalendarRange, group: 'people', feature: 'hrm.learning', permission: 'hrm.course_sessions.read', component: LearningSessionsScreen },
+  // S1.50b (FR-HRM-LND-04 to LND-07): required training, certifications and learning reports.
+  { id: 'learning-compliance', path: '/learning/compliance', labelKey: 'nav.learningCompliance', icon: ShieldCheck, group: 'people', feature: 'hrm.learning', permission: 'hrm.training_requirements.read', component: TrainingComplianceScreen },
   // The approvals inbox links an enrolment to /learning/enrolments/<id>: it opens the person's learning (a link target only, not in the menu).
   { id: 'learning-enrolment', path: '/learning/enrolments/*', labelKey: 'nav.myLearning', icon: GraduationCap, feature: 'hrm.learning', permission: 'hrm.learning_records.read', component: MyLearningScreen },
   { id: 'learning-courses', path: '/learning/courses/*', labelKey: 'nav.courses', icon: ListChecks, group: 'people', feature: 'hrm.learning', permission: 'hrm.courses.create', component: LearningCoursesScreen },

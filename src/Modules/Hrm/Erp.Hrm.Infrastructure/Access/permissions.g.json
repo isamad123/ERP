@@ -105,6 +105,12 @@
       "sensitive": false
     },
     {
+      "code": "hrm.certification_reminders.read",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.certification_reminders.read",
+      "sensitive": false
+    },
+    {
       "code": "hrm.change_requests.read",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.change_requests.read",
@@ -516,18 +522,6 @@
       "code": "hrm.mandatory_training_rules.read",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.mandatory_training_rules.read",
-      "sensitive": false
-    },
-    {
-      "code": "hrm.mandatory_training_rules.create",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.mandatory_training_rules.create",
-      "sensitive": false
-    },
-    {
-      "code": "hrm.mandatory_training_rules.update",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.mandatory_training_rules.update",
       "sensitive": false
     },
     {
@@ -954,18 +948,6 @@
       "code": "hrm.training_requirements.read",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.training_requirements.read",
-      "sensitive": false
-    },
-    {
-      "code": "hrm.training_requirements.create",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.training_requirements.create",
-      "sensitive": false
-    },
-    {
-      "code": "hrm.training_requirements.update",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.training_requirements.update",
       "sensitive": false
     },
     {

@@ -27,6 +27,7 @@ public static class SelfServiceServices
         services.AddScoped<IWorkspaceSource, PayRunSource>();
         services.AddScoped<IWorkspaceSource, FailedPaymentSource>();
         services.AddScoped<IWorkspaceSource, ComplianceSource>();
+        services.AddScoped<IWorkspaceSource, TrainingSource>(); // S1.50b overdue required training
         services.AddScoped<IWorkspaceService, WorkspaceService>();
         return services;
     }

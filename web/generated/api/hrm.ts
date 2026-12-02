@@ -492,6 +492,35 @@ export const benefitPlans =
     remove: (id: string, rowVersion: number) => request<void>('DELETE', `/api/hrm/benefit-plans/${id}`, { query: { rowVersion } }),
 };
 
+/** hrm.certification_reminders: Expiry reminders already sent for a certification or licence. Field rules (S1.06) may leave a field out or mask it as text. */
+export interface CertificationReminder
+{
+    id: string;
+    companyId: string;
+    learningRecordId: string;
+    expiryDate: string;
+    stage: string;
+    sentOn: string;
+    createdAt: string;
+    createdBy: string;
+}
+
+export interface CertificationReminderListQuery
+{
+    after?: string;
+    limit?: number;
+    companyId?: string;
+    learningRecordId?: string;
+    /** stage; a leading minus sorts descending. */
+    sort?: 'stage' | '-stage';
+}
+
+export const certificationReminders =
+{
+    list: (query: CertificationReminderListQuery = {}) => request<PagedResult<CertificationReminder>>('GET', '/api/hrm/certification-reminders', { query }),
+    get: (id: string) => request<CertificationReminder>('GET', `/api/hrm/certification-reminders/${id}`),
+};
+
 /** hrm.change_requests: Employee self-service changes to their own data, approved before applying (EMP-08). Field rules (S1.06) may leave a field out or mask it as text. */
 export interface ChangeRequest
 {
@@ -2333,22 +2362,13 @@ export interface MandatoryTrainingRule
     appliesRule: unknown;
     dueWithinDays: number;
     recurrenceMonths: number | null;
+    startsOn: string | null;
     status: 'active' | 'inactive';
     createdAt: string;
     createdBy: string;
     updatedAt: string;
     updatedBy: string;
     rowVersion: number;
-}
-
-export interface MandatoryTrainingRuleWrite
-{
-    companyId: string;
-    courseId: string;
-    appliesRule: unknown;
-    dueWithinDays: number;
-    recurrenceMonths?: number | null;
-    status: 'active' | 'inactive';
 }
 
 export interface MandatoryTrainingRuleListQuery
@@ -2364,8 +2384,6 @@ export const mandatoryTrainingRules =
 {
     list: (query: MandatoryTrainingRuleListQuery = {}) => request<PagedResult<MandatoryTrainingRule>>('GET', '/api/hrm/mandatory-training-rules', { query }),
     get: (id: string) => request<MandatoryTrainingRule>('GET', `/api/hrm/mandatory-training-rules/${id}`),
-    create: (body: MandatoryTrainingRuleWrite) => request<MandatoryTrainingRule>('POST', '/api/hrm/mandatory-training-rules', { body }),
-    update: (id: string, body: MandatoryTrainingRuleWrite & { rowVersion: number }) => request<MandatoryTrainingRule>('PUT', `/api/hrm/mandatory-training-rules/${id}`, { body }),
 };
 
 /** hrm.nominations: Nominees per scheme (provident fund, gratuity, insurance plan). Field rules (S1.06) may leave a field out or mask it as text. */
@@ -4542,22 +4560,18 @@ export interface TrainingRequirement
     employmentId: string;
     dueDate: string;
     learningRecordId: string | null;
+    anchorDate: string | null;
+    completedOn: string | null;
+    waivedReason: string | null;
+    waivedBy: string | null;
+    reminderStage: string | null;
+    remindedOn: string | null;
     status: 'due' | 'overdue' | 'completed' | 'waived';
     createdAt: string;
     createdBy: string;
     updatedAt: string;
     updatedBy: string;
     rowVersion: number;
-}
-
-export interface TrainingRequirementWrite
-{
-    companyId: string;
-    ruleId: string;
-    employmentId: string;
-    dueDate: string;
-    learningRecordId?: string | null;
-    status: 'due' | 'overdue' | 'completed' | 'waived';
 }
 
 export interface TrainingRequirementListQuery
@@ -4577,8 +4591,6 @@ export const trainingRequirements =
 {
     list: (query: TrainingRequirementListQuery = {}) => request<PagedResult<TrainingRequirement>>('GET', '/api/hrm/training-requirements', { query }),
     get: (id: string) => request<TrainingRequirement>('GET', `/api/hrm/training-requirements/${id}`),
-    create: (body: TrainingRequirementWrite) => request<TrainingRequirement>('POST', '/api/hrm/training-requirements', { body }),
-    update: (id: string, body: TrainingRequirementWrite & { rowVersion: number }) => request<TrainingRequirement>('PUT', `/api/hrm/training-requirements/${id}`, { body }),
 };
 
 /** hrm.unmapped_punches: Device punches whose user number maps to no employment yet, kept until mapped or discarded (ATT-03). Field rules (S1.06) may leave a field out or mask it as text. */
