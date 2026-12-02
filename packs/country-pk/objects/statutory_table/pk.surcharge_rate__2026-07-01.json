@@ -1,0 +1,18 @@
+{
+  "type": "statutory_table",
+  "key": "pk.surcharge_rate/2026-07-01",
+  "source": "Reviewer form docs/handoff/2026-12-02-pakistan-reviewer-form-filled.xlsx, sheet '5 Surcharge & separate' row 6, column F. The row is kept so 2026-27 computes a nil surcharge. ITO 2001 s4AB as amended by Finance Act 2026.",
+  "verify": "verify before go-live",
+  "value": {
+    "kind": "rate",
+    "description": {
+      "en": "Surcharge rate, tax year 2026-27: nil (withdrawn for salary income)."
+    },
+    "rows": [
+      {
+        "seq": 1,
+        "rate": 0
+      }
+    ]
+  }
+}

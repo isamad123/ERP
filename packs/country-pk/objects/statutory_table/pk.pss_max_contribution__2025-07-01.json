@@ -1,0 +1,32 @@
+{
+  "type": "statutory_table",
+  "key": "pk.pss_max_contribution/2025-07-01",
+  "source": "Reviewer form docs/handoff/2026-12-02-pakistan-reviewer-form-filled.xlsx, sheet '7 Provincial SS' rows 5, 7 and 9 (Punjab, Sindh and KP of the previous year), columns A-L. UNSURE items in the form: Punjab ordinance coverage limit and notification number; Sindh upper limit and 6% vs 7%; KP rate 6% vs 7% and the 45,000 notification; Balochistan lower wage limit under s75. Islamabad (ICT): institution, wage definition and rates are UNSURE with no value, so no ICT row is loaded; an admin enters it. Not validated by a professional; risk accepted by the product owner (R-460).",
+  "verify": "verify before go-live",
+  "value": {
+    "kind": "ceiling",
+    "description": {
+      "en": "Provincial social security maximum employer contribution per worker per month by region (PKR). Confirm."
+    },
+    "rows": [
+      {
+        "seq": 1,
+        "key": "PB",
+        "fixedAmount": 2400,
+        "currencyCode": "PKR"
+      },
+      {
+        "seq": 2,
+        "key": "SD",
+        "fixedAmount": 2400,
+        "currencyCode": "PKR"
+      },
+      {
+        "seq": 3,
+        "key": "KP",
+        "fixedAmount": 2400,
+        "currencyCode": "PKR"
+      }
+    ]
+  }
+}

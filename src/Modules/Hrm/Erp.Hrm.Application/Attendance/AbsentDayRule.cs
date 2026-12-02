@@ -7,7 +7,7 @@ namespace Erp.Hrm.Application.Attendance;
 /// Whether absent days are unpaid (slice S1.54 part b, gap G1; CR-126 S1.54b detail; FR-HRM-PAY-07, FR-HRM-ATT-09), the optional <c>absentDays</c> parameter of the
 /// <c>attendance</c> policy: <c>unpaid</c> (off unless the customer turns it on: absent days are not unpaid by default, product owner ruling 2026-12-02), <c>from</c>
 /// (the first day that counts; a day before it is never unpaid, and the policy writer refuses a date inside a pay period whose run is locked or later, so a closed
-/// period never changes), <c>divisor</c> (the days one month's wage is divided by: the customer's value, no product number, open for the accountant, R-470) and
+/// period never changes), <c>divisor</c> (the days one month's wage is divided by: the customer's value, no product number, open for the accountant, R-487) and
 /// <c>kinds</c> (which absences count; the ruling allows only <c>no_punch</c>: a day with no punch and no approved leave or duty). Payroll reads the counted days as
 /// the named input <c>unpaid_absent_days</c> with the divisor as <c>absent_day_divisor</c>; a deduction component's formula turns them into money, and the payroll
 /// officer approves each month's deductions in the run's review (<c>absent_deduction</c> flag), never automatically.
@@ -19,7 +19,7 @@ public sealed record AbsentDayRule(bool Unpaid, DateOnly? From, decimal? Divisor
     /// <summary>A day with no punch at all and no approved leave or duty on it (the only kind the ruling of 2026-12-02 allows).</summary>
     public const string NoPunch = "no_punch";
 
-    /// <summary>The kinds a policy may list (closed list; another kind needs a ruling, R-470).</summary>
+    /// <summary>The kinds a policy may list (closed list; another kind needs a ruling, R-487).</summary>
     public static IReadOnlyList<string> KindsAllowed { get; } = [NoPunch];
 
     /// <summary>The rule of a policy's parameters, or null when the policy has none (absent days are then never unpaid).</summary>

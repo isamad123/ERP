@@ -1,0 +1,44 @@
+{
+  "type": "statutory_table",
+  "key": "pk.minimum_wage/2026-07-01",
+  "source": "Reviewer form docs/handoff/2026-12-02-pakistan-reviewer-form-filled.xlsx, sheet '0 Use case' rows 30-34, column B; sources sheet '17 Sources' rows 9-12. Punjab and Balochistan 40,000 (no increase notified), Sindh 43,000 (notified 17-08-2026), KP 45,000 (KP budget 2026-27), ICT 40,700 (notified 19-08-2026). Keys are the region codes of work locations (PB, SD, KP, BA, ICT). Not validated by a professional; risk accepted by the product owner (R-460).",
+  "verify": "verify before go-live",
+  "value": {
+    "kind": "lookup",
+    "description": {
+      "en": "Monthly minimum wage 2026-27 by region code (PKR). KP 45,000 is a budget figure, notification not traced: confirm."
+    },
+    "rows": [
+      {
+        "seq": 1,
+        "key": "PB",
+        "fixedAmount": 40000,
+        "currencyCode": "PKR"
+      },
+      {
+        "seq": 2,
+        "key": "SD",
+        "fixedAmount": 43000,
+        "currencyCode": "PKR"
+      },
+      {
+        "seq": 3,
+        "key": "KP",
+        "fixedAmount": 45000,
+        "currencyCode": "PKR"
+      },
+      {
+        "seq": 4,
+        "key": "BA",
+        "fixedAmount": 40000,
+        "currencyCode": "PKR"
+      },
+      {
+        "seq": 5,
+        "key": "ICT",
+        "fixedAmount": 40700,
+        "currencyCode": "PKR"
+      }
+    ]
+  }
+}

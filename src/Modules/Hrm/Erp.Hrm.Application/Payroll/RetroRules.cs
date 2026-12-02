@@ -110,7 +110,7 @@ public static class RetroRules
     public static PaySnapshot Current(PaySnapshot snapshot)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
-        // S1.54b G8: the recovery cap is left out on both sides of a what-if, so a loan installment never becomes a retroactive difference (installments follow the run, R-473).
+        // S1.54b G8: the recovery cap is left out on both sides of a what-if, so a loan installment never becomes a retroactive difference (installments follow the run, R-490).
         return snapshot with { EngineVersion = PayEngine.Version, RecoveryCapPercent = null };
     }
 

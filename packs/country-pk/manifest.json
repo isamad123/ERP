@@ -2,7 +2,7 @@
   "format": 1,
   "id": "country-pk",
   "kind": "country",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "country": "PK",
   "entitlement": "pack.country.pk",
   "title": {
@@ -10,8 +10,8 @@
     "ur": "\u067E\u0627\u06A9\u0633\u062A\u0627\u0646 \u06A9\u0646\u0679\u0631\u06CC \u067E\u06CC\u06A9"
   },
   "releaseNotes": {
-    "en": "First content: provinces and territories, banks, person option lists, document types, federal holidays of 2027 (all tentative), time zone. No statutory rule, rate or form (AS-4).",
-    "ur": "\u0627\u0628\u062A\u062F\u0627\u0626\u06CC \u0645\u0648\u0627\u062F: \u0635\u0648\u0628\u06D2 \u0627\u0648\u0631 \u0639\u0644\u0627\u0642\u06D2\u060C \u0628\u06CC\u0646\u06A9\u060C \u0627\u0641\u0631\u0627\u062F \u06A9\u06CC \u0641\u06C1\u0631\u0633\u062A\u06CC\u06BA\u060C \u062F\u0633\u062A\u0627\u0648\u06CC\u0632\u0627\u062A \u06A9\u06CC \u0627\u0642\u0633\u0627\u0645\u060C 2027 \u06A9\u06CC \u0648\u0641\u0627\u0642\u06CC \u0686\u06BE\u0679\u06CC\u0627\u06BA (\u0633\u0628 \u0639\u0627\u0631\u0636\u06CC)\u060C \u0679\u0627\u0626\u0645 \u0632\u0648\u0646\u06D4 \u06A9\u0648\u0626\u06CC \u0642\u0627\u0646\u0648\u0646\u06CC \u0627\u0635\u0648\u0644\u060C \u0634\u0631\u062D \u06CC\u0627 \u0641\u0627\u0631\u0645 \u0646\u06C1\u06CC\u06BA\u06D4"
+    "en": "Adds the Pakistan statutory draft as data (S1.54a): salary tax slabs 2025-26 and 2026-27, surcharge, minimum wages, EOBI, provincial social security, income tax rule, contribution schemes and provincial gratuity templates. From the filled reviewer form, unvalidated (R-460); every value is editable data and cells marked UNSURE say \u0027confirm\u0027. Nothing is assigned to employees until an admin assigns the policies.",
+    "ur": "\u067E\u0627\u06A9\u0633\u062A\u0627\u0646 \u06A9\u06D2 \u0642\u0627\u0646\u0648\u0646\u06CC \u0645\u0633\u0648\u062F\u06D2 \u06A9\u0648 \u0688\u06CC\u0679\u0627 \u06A9\u06D2 \u0637\u0648\u0631 \u067E\u0631 \u0634\u0627\u0645\u0644 \u06A9\u0631\u062A\u0627 \u06C1\u06D2 (S1.54a): \u062A\u0646\u062E\u0648\u0627\u06C1 \u0679\u06CC\u06A9\u0633 \u0633\u0644\u06CC\u0628\u0632\u060C \u0633\u0631\u0686\u0627\u0631\u062C\u060C \u06A9\u0645 \u0627\u0632 \u06A9\u0645 \u0627\u062C\u0631\u062A\u060C \u0627\u06CC \u0627\u0648 \u0628\u06CC \u0622\u0626\u06CC\u060C \u0635\u0648\u0628\u0627\u0626\u06CC \u0633\u0648\u0634\u0644 \u0633\u06CC\u06A9\u06CC\u0648\u0631\u0679\u06CC\u060C \u0627\u0646\u06A9\u0645 \u0679\u06CC\u06A9\u0633 \u0627\u0635\u0648\u0644\u060C \u0634\u0631\u0627\u06A9\u062A\u06CC \u0627\u0633\u06A9\u06CC\u0645\u06CC\u06BA \u0627\u0648\u0631 \u0635\u0648\u0628\u0627\u0626\u06CC \u06AF\u0631\u06CC\u062C\u0648\u06CC\u0679\u06CC\u06D4 \u062A\u0635\u062F\u06CC\u0642 \u0634\u062F\u06C1 \u0646\u06C1\u06CC\u06BA (R-460)\u061B \u06C1\u0631 \u0642\u062F\u0631 \u0642\u0627\u0628\u0644 \u062A\u0631\u0645\u06CC\u0645 \u06C1\u06D2\u06D4"
   },
   "compatible": {
     "from": "1.0",
@@ -24,7 +24,9 @@
     "holiday_calendar": "keep_tenant",
     "option_list": "keep_tenant",
     "option_list_item": "keep_tenant",
-    "setting": "keep_tenant"
+    "policy": "keep_tenant",
+    "setting": "keep_tenant",
+    "statutory_table": "keep_tenant"
   },
   "objects": [
     {
@@ -388,10 +390,178 @@
       "sha256": "4b6d9a65018e7bf33ba1d9f2dee02045089a81fe65c1325f2f8c31598c520676"
     },
     {
+      "type": "policy",
+      "key": "contribution_scheme:pk_eobi",
+      "file": "objects/policy/contribution_scheme__pk_eobi.json",
+      "sha256": "8cbb10eabc15cadc295216b936610e1089b4b2088b6b578851218411c34bbd97"
+    },
+    {
+      "type": "policy",
+      "key": "contribution_scheme:pk_provincial_ss",
+      "file": "objects/policy/contribution_scheme__pk_provincial_ss.json",
+      "sha256": "712440d65a43f461d029ad0c1d2ae84081a7c99af0b22030b4a46773c43dbe0d"
+    },
+    {
+      "type": "policy",
+      "key": "gratuity:pk_gratuity_balochistan",
+      "file": "objects/policy/gratuity__pk_gratuity_balochistan.json",
+      "sha256": "63ed1858409c8073e96b36716cde2d1a7f7ca61e99043a3e418488cee4ba410a"
+    },
+    {
+      "type": "policy",
+      "key": "gratuity:pk_gratuity_ict",
+      "file": "objects/policy/gratuity__pk_gratuity_ict.json",
+      "sha256": "0eea5f156d536234f92dbc2fad0bdd751bf708a1d51d5e9ad566b1482c55c1c8"
+    },
+    {
+      "type": "policy",
+      "key": "gratuity:pk_gratuity_kp",
+      "file": "objects/policy/gratuity__pk_gratuity_kp.json",
+      "sha256": "3dc45ee8832c91259e4d2ec7f1e72a661cb4a58ee6488d90db5a491e22bb1adb"
+    },
+    {
+      "type": "policy",
+      "key": "gratuity:pk_gratuity_punjab",
+      "file": "objects/policy/gratuity__pk_gratuity_punjab.json",
+      "sha256": "c5af54c49504efff25df2bc282c38ac4b97eb1678d10c65a08c1a61fec6547fe"
+    },
+    {
+      "type": "policy",
+      "key": "gratuity:pk_gratuity_sindh",
+      "file": "objects/policy/gratuity__pk_gratuity_sindh.json",
+      "sha256": "ed29bceac4984bb089c04d598665955cec922c1642c7f18fecd46f9390c014e1"
+    },
+    {
+      "type": "policy",
+      "key": "tax_rule:pk_salaried",
+      "file": "objects/policy/tax_rule__pk_salaried.json",
+      "sha256": "2bfe18d2a8c30af2885c5b3f1d69d0a37fb8dda47cffc9986ace947dd50925d5"
+    },
+    {
       "type": "setting",
       "key": "org.time_zone",
       "file": "objects/setting/org.time_zone.json",
       "sha256": "c041f6cf6a357efb20fae99f3456899005e4d34b7adf3c4f558bbf7348dfd615"
+    },
+    {
+      "type": "statutory_table",
+      "key": "pk.eobi_base/2025-07-01",
+      "file": "objects/statutory_table/pk.eobi_base__2025-07-01.json",
+      "sha256": "e95916118effa5df4c1080cf70fb3d786f129db8e93e2e80192a7dfe85dc6468"
+    },
+    {
+      "type": "statutory_table",
+      "key": "pk.eobi_base/2026-07-01",
+      "file": "objects/statutory_table/pk.eobi_base__2026-07-01.json",
+      "sha256": "6d25c908e00dc51ea08fcc27618b04217f7136df66090582c6443d6c0f129b17"
+    },
+    {
+      "type": "statutory_table",
+      "key": "pk.eobi_base_provincial/2026-07-01",
+      "file": "objects/statutory_table/pk.eobi_base_provincial__2026-07-01.json",
+      "sha256": "475aaddd6d7be532e116c78cd415c662a104cbbc0b4c5114179d592ae2b5b477"
+    },
+    {
+      "type": "statutory_table",
+      "key": "pk.eobi_employee_rate/2025-07-01",
+      "file": "objects/statutory_table/pk.eobi_employee_rate__2025-07-01.json",
+      "sha256": "3723c9613704e2a1e9213f0567224a62332a758d9130f9428a5c66c35060de65"
+    },
+    {
+      "type": "statutory_table",
+      "key": "pk.eobi_employee_rate/2026-07-01",
+      "file": "objects/statutory_table/pk.eobi_employee_rate__2026-07-01.json",
+      "sha256": "b481f9f2c0e1dc0037e52a109f910d3e0c6298b5a127c97b02ef0510c636b007"
+    },
+    {
+      "type": "statutory_table",
+      "key": "pk.eobi_employer_rate/2025-07-01",
+      "file": "objects/statutory_table/pk.eobi_employer_rate__2025-07-01.json",
+      "sha256": "d445eb4676d29d28aaa9395d517038f241441765fc92474a125c771db617bd13"
+    },
+    {
+      "type": "statutory_table",
+      "key": "pk.eobi_employer_rate/2026-07-01",
+      "file": "objects/statutory_table/pk.eobi_employer_rate__2026-07-01.json",
+      "sha256": "2621d6ad1385043d9b9aa7fe04195c6ed9e3c6668116c1fefd16b546cb83ea5f"
+    },
+    {
+      "type": "statutory_table",
+      "key": "pk.minimum_wage/2026-07-01",
+      "file": "objects/statutory_table/pk.minimum_wage__2026-07-01.json",
+      "sha256": "d2366e1c26dc7b48e80c51d7838703de48149f030dd70765e8514eef3935ee67"
+    },
+    {
+      "type": "statutory_table",
+      "key": "pk.pss_employer_rate/2025-07-01",
+      "file": "objects/statutory_table/pk.pss_employer_rate__2025-07-01.json",
+      "sha256": "f61071c449d92d487c7ce8085fa5935ec2346a88610bae695a3f606342f703e6"
+    },
+    {
+      "type": "statutory_table",
+      "key": "pk.pss_employer_rate/2026-07-01",
+      "file": "objects/statutory_table/pk.pss_employer_rate__2026-07-01.json",
+      "sha256": "7a2cc17b8258220acea03211c06deb4860d6ae05e3f03abdc164dbc514de7f08"
+    },
+    {
+      "type": "statutory_table",
+      "key": "pk.pss_max_contribution/2025-07-01",
+      "file": "objects/statutory_table/pk.pss_max_contribution__2025-07-01.json",
+      "sha256": "d15e22e0088e094e32ee1eed988346ff9af8231f93c8f61848205ef01ee6fec2"
+    },
+    {
+      "type": "statutory_table",
+      "key": "pk.pss_max_contribution/2026-07-01",
+      "file": "objects/statutory_table/pk.pss_max_contribution__2026-07-01.json",
+      "sha256": "92f49a6b2557f2f670e1e05de17d62b809254f5012001674aac28cea058a811a"
+    },
+    {
+      "type": "statutory_table",
+      "key": "pk.pss_wage_ceiling/2025-07-01",
+      "file": "objects/statutory_table/pk.pss_wage_ceiling__2025-07-01.json",
+      "sha256": "67ee8d45eb4000644c76cca8214a31e7e802ff04d06ba2de4884799f19878c89"
+    },
+    {
+      "type": "statutory_table",
+      "key": "pk.pss_wage_ceiling/2026-07-01",
+      "file": "objects/statutory_table/pk.pss_wage_ceiling__2026-07-01.json",
+      "sha256": "701f472ad63dc89b36075b7b6c05986fdf5cbd859bc04d2527c1bfde660c624e"
+    },
+    {
+      "type": "statutory_table",
+      "key": "pk.salary_slabs/2025-07-01",
+      "file": "objects/statutory_table/pk.salary_slabs__2025-07-01.json",
+      "sha256": "741a996341788c6233184838b4c9859d03f7a8cacd7fcc61eaebed082658c6c8"
+    },
+    {
+      "type": "statutory_table",
+      "key": "pk.salary_slabs/2026-07-01",
+      "file": "objects/statutory_table/pk.salary_slabs__2026-07-01.json",
+      "sha256": "40ab3a0a6b4872d601de0ee4db0c8d6d24cb7e014ba0f12296132ff8d920ffe8"
+    },
+    {
+      "type": "statutory_table",
+      "key": "pk.surcharge_rate/2025-07-01",
+      "file": "objects/statutory_table/pk.surcharge_rate__2025-07-01.json",
+      "sha256": "7cbf384bedc98185a305893f6293f88d485076bd3d5ddbff464b0a7be037cd47"
+    },
+    {
+      "type": "statutory_table",
+      "key": "pk.surcharge_rate/2026-07-01",
+      "file": "objects/statutory_table/pk.surcharge_rate__2026-07-01.json",
+      "sha256": "1390a214692af6fb26ba5e702d7d0c7f857e74a5f488343abb0ce4ebe1c37881"
+    },
+    {
+      "type": "statutory_table",
+      "key": "pk.surcharge_threshold/2025-07-01",
+      "file": "objects/statutory_table/pk.surcharge_threshold__2025-07-01.json",
+      "sha256": "0895b6f199a3c7fbfa13479208555ce8cabee77cc7ceea82d0bcc79cb0baf199"
+    },
+    {
+      "type": "statutory_table",
+      "key": "pk.surcharge_threshold/2026-07-01",
+      "file": "objects/statutory_table/pk.surcharge_threshold__2026-07-01.json",
+      "sha256": "cc555aa1e99c7e56e188ce623038dc04818c67a5c43316cb6f4f605796f48785"
     }
   ]
 }
