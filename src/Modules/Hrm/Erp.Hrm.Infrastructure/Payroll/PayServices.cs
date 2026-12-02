@@ -133,6 +133,7 @@ public static class PayServices
         services.AddHrmPayslips(); // S1.40b the generator and its template data and file owner
         services.AddSingleton<IJobHandler, Payslips.PayslipGenerateJob>(); // S1.40b payslip PDFs of a locked run
         services.AddSingleton<IJobHandler, Payslips.PayslipEmailJob>(); // S1.40b notices
+        Compensation.CompensationServices.AddHrmCompensationWorker(services); // S1.44b the daily liability accrual
         Engine.PayEngineServices.AddHrmPayrollEngineWorker(services); // S1.35b the calculation's job (lanes, chunks, checkpoints)
         Tax.TaxServices.AddHrmTax(services); // S1.36b the declaration request's end (escalation) and its file owners
         return services;

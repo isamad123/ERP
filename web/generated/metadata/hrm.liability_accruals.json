@@ -12,10 +12,6 @@
     {
       "action": "read",
       "permission": "hrm.liability_accruals.read"
-    },
-    {
-      "action": "create",
-      "permission": "hrm.liability_accruals.create"
     }
   ],
   "companyScoped": true,
@@ -134,7 +130,8 @@
       "readOnly": false,
       "system": false,
       "filter": false,
-      "labelKey": "fields.hrm.liability_accruals.balance"
+      "labelKey": "fields.hrm.liability_accruals.balance",
+      "fieldClass": "salary"
     },
     {
       "column": "movement",
@@ -144,7 +141,8 @@
       "readOnly": false,
       "system": false,
       "filter": false,
-      "labelKey": "fields.hrm.liability_accruals.movement"
+      "labelKey": "fields.hrm.liability_accruals.movement",
+      "fieldClass": "salary"
     },
     {
       "column": "currency_code",
@@ -164,7 +162,8 @@
       "readOnly": false,
       "system": false,
       "filter": false,
-      "labelKey": "fields.hrm.liability_accruals.basis"
+      "labelKey": "fields.hrm.liability_accruals.basis",
+      "fieldClass": "salary"
     },
     {
       "column": "accounting_event_id",

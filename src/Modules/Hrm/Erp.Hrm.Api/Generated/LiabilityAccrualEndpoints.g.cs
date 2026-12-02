@@ -29,22 +29,6 @@ public sealed class LiabilityAccrualResponse
     public global::System.Guid CreatedBy { get; init; }
 }
 
-/// <summary>Body of create and update calls for hrm.liability_accruals. Server-owned columns (id, audit, row version, generated) are not accepted.</summary>
-public sealed class LiabilityAccrualWriteRequest
-{
-    public global::System.Guid? CompanyId { get; init; }
-    public global::System.Guid? EmploymentId { get; init; }
-    public global::System.Guid? PayPeriodId { get; init; }
-    public string? Kind { get; init; }
-    public int? Seq { get; init; }
-    public decimal? Balance { get; init; }
-    public decimal? Movement { get; init; }
-    public string? CurrencyCode { get; init; }
-    public global::System.Text.Json.JsonElement? Basis { get; init; }
-    public global::System.Guid? AccountingEventId { get; init; }
-    public global::System.Guid? ReversesAccrualId { get; init; }
-}
-
 /// <summary>Query string of the list endpoint for hrm.liability_accruals.</summary>
 public sealed class LiabilityAccrualListQuery
 {
@@ -66,7 +50,7 @@ public sealed class LiabilityAccrualListQuery
     public string? Sort { get; init; }
 }
 
-/// <summary>Generated endpoints of hrm.liability_accruals: read, create. Answers pass through field security (S1.06).</summary>
+/// <summary>Generated endpoints of hrm.liability_accruals: read. Answers pass through field security (S1.06).</summary>
 internal static class LiabilityAccrualEndpoints
 {
     private const string Resource = "hrm.liability_accruals";
@@ -76,7 +60,6 @@ internal static class LiabilityAccrualEndpoints
         var group = app.MapGroup("/api/hrm/liability-accruals").WithTags(Resource);
         group.MapGet("/", ListAsync).WithName("hrm.liability_accruals.list").WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.GeneratedEndpointMetadata(Resource, "read", "hrm.liability_accruals.read"), new global::Erp.BuildingBlocks.Contracts.Api.EntitlementMetadata("hrm.payroll", "hrm"));
         group.MapGet("/{id:guid}", GetAsync).WithName("hrm.liability_accruals.get").WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.GeneratedEndpointMetadata(Resource, "read", "hrm.liability_accruals.read"), new global::Erp.BuildingBlocks.Contracts.Api.EntitlementMetadata("hrm.payroll", "hrm"));
-        group.MapPost("/", CreateAsync).WithName("hrm.liability_accruals.create").WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.GeneratedEndpointMetadata(Resource, "create", "hrm.liability_accruals.create"), new global::Erp.BuildingBlocks.Contracts.Api.EntitlementMetadata("hrm.payroll", "hrm"));
     }
 
     private static global::System.Threading.Tasks.Task<IResult> ListAsync([global::Microsoft.AspNetCore.Http.AsParameters] LiabilityAccrualListQuery query, global::Erp.Hrm.Application.Generated.ILiabilityAccrualRepository repository, global::Erp.BuildingBlocks.Application.Security.IPermissionChecker permissions, global::Erp.BuildingBlocks.Application.Security.IFieldAccess fields, global::Erp.BuildingBlocks.Application.Security.ISensitiveAccessLog accessLog, global::System.Threading.CancellationToken cancellationToken) =>
@@ -93,27 +76,6 @@ internal static class LiabilityAccrualEndpoints
         {
             var row = await repository.GetByIdAsync(id, cancellationToken).ConfigureAwait(false);
             return row is null ? GeneratedEndpointSupport.NotFound() : TypedResults.Ok(await GeneratedEndpointSupport.ShapeOneAsync(repository, fields, accessLog, global::Erp.Hrm.Application.Generated.LiabilityAccrualAccess.Fields, row, ToResponse, cancellationToken).ConfigureAwait(false));
-        }, cancellationToken);
-
-    private static global::System.Threading.Tasks.Task<IResult> CreateAsync(LiabilityAccrualWriteRequest request, global::Erp.Hrm.Application.Generated.ILiabilityAccrualRepository repository, global::Erp.BuildingBlocks.Application.Security.IPermissionChecker permissions, global::Erp.BuildingBlocks.Application.Security.IFieldAccess fields, global::Erp.BuildingBlocks.Application.Security.ISensitiveAccessLog accessLog, global::System.Threading.CancellationToken cancellationToken) =>
-        GeneratedEndpointSupport.RunAsync(permissions, "hrm.liability_accruals.create", async () =>
-        {
-            var access = await fields.ForAsync(global::Erp.Hrm.Application.Generated.LiabilityAccrualAccess.Fields, "create", request.CompanyId, cancellationToken).ConfigureAwait(false);
-            var errors = Validate(request, update: false, access);
-            if (errors.Count > 0)
-            {
-                return GeneratedEndpointSupport.Invalid(errors);
-            }
-
-            var row = new global::Erp.Hrm.Domain.Generated.LiabilityAccrual();
-            var denied = Apply(request, row, update: false, access);
-            if (denied.Count > 0)
-            {
-                return GeneratedEndpointSupport.NotEditable(denied);
-            }
-
-            await repository.AddAsync(row, cancellationToken).ConfigureAwait(false);
-            return TypedResults.Created("/api/hrm/liability-accruals/" + row.Id.ToString(), await GeneratedEndpointSupport.ShapeOneAsync(repository, fields, accessLog, global::Erp.Hrm.Application.Generated.LiabilityAccrualAccess.Fields, row, ToResponse, cancellationToken).ConfigureAwait(false));
         }, cancellationToken);
 
     private static LiabilityAccrualResponse ToResponse(global::Erp.Hrm.Domain.Generated.LiabilityAccrual row) => new()
@@ -133,147 +95,6 @@ internal static class LiabilityAccrualEndpoints
         CreatedAt = row.CreatedAt,
         CreatedBy = row.CreatedBy,
     };
-
-    /// <summary>Missing required values. A field the caller may not edit is not required on update: its stored value stays.</summary>
-    private static global::System.Collections.Generic.List<string> Validate(LiabilityAccrualWriteRequest request, bool update, global::Erp.BuildingBlocks.Application.Security.FieldAccessMap access)
-    {
-        var errors = new global::System.Collections.Generic.List<string>();
-        if (!update && request.CompanyId is null)
-        {
-            errors.Add("companyId");
-        }
-        if (request.EmploymentId is null && (!update || access.CanEdit("employment_id")))
-        {
-            errors.Add("employmentId");
-        }
-        if (request.PayPeriodId is null && (!update || access.CanEdit("pay_period_id")))
-        {
-            errors.Add("payPeriodId");
-        }
-        if (request.Kind is null && (!update || access.CanEdit("kind")))
-        {
-            errors.Add("kind");
-        }
-        if (request.Seq is null && (!update || access.CanEdit("seq")))
-        {
-            errors.Add("seq");
-        }
-        if (request.Balance is null && (!update || access.CanEdit("balance")))
-        {
-            errors.Add("balance");
-        }
-        if (request.Movement is null && (!update || access.CanEdit("movement")))
-        {
-            errors.Add("movement");
-        }
-        if (request.CurrencyCode is null && (!update || access.CanEdit("currency_code")))
-        {
-            errors.Add("currencyCode");
-        }
-        if (request.Basis is null && (!update || access.CanEdit("basis")))
-        {
-            errors.Add("basis");
-        }
-        return errors;
-    }
-
-    /// <summary>Copies the request onto the row. Returns the fields the caller tried to change without the right to edit them (FR-KRN-IAM-13).</summary>
-    private static global::System.Collections.Generic.List<string> Apply(LiabilityAccrualWriteRequest request, global::Erp.Hrm.Domain.Generated.LiabilityAccrual row, bool update, global::Erp.BuildingBlocks.Application.Security.FieldAccessMap access)
-    {
-        var denied = new global::System.Collections.Generic.List<string>();
-        if (!update)
-        {
-            if (access.CanEdit("company_id"))
-            {
-                row.CompanyId = request.CompanyId!.Value;
-            }
-            else if (request.CompanyId is not null)
-            {
-                denied.Add("companyId");
-            }
-        }
-        if (access.CanEdit("employment_id"))
-        {
-            row.EmploymentId = request.EmploymentId!.Value;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.EmploymentId, row.EmploymentId, update))
-        {
-            denied.Add("employmentId");
-        }
-        if (access.CanEdit("pay_period_id"))
-        {
-            row.PayPeriodId = request.PayPeriodId!.Value;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.PayPeriodId, row.PayPeriodId, update))
-        {
-            denied.Add("payPeriodId");
-        }
-        if (access.CanEdit("kind"))
-        {
-            row.Kind = request.Kind!;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.Kind, row.Kind, update))
-        {
-            denied.Add("kind");
-        }
-        if (access.CanEdit("seq"))
-        {
-            row.Seq = request.Seq!.Value;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.Seq, row.Seq, update))
-        {
-            denied.Add("seq");
-        }
-        if (access.CanEdit("balance"))
-        {
-            row.Balance = request.Balance!.Value;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.Balance, row.Balance, update))
-        {
-            denied.Add("balance");
-        }
-        if (access.CanEdit("movement"))
-        {
-            row.Movement = request.Movement!.Value;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.Movement, row.Movement, update))
-        {
-            denied.Add("movement");
-        }
-        if (access.CanEdit("currency_code"))
-        {
-            row.CurrencyCode = request.CurrencyCode!;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.CurrencyCode, row.CurrencyCode, update))
-        {
-            denied.Add("currencyCode");
-        }
-        if (access.CanEdit("basis"))
-        {
-            row.Basis = GeneratedEndpointSupport.ToDocument(request.Basis)!;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.Basis, row.Basis, update))
-        {
-            denied.Add("basis");
-        }
-        if (access.CanEdit("accounting_event_id"))
-        {
-            row.AccountingEventId = request.AccountingEventId;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.AccountingEventId, row.AccountingEventId, update))
-        {
-            denied.Add("accountingEventId");
-        }
-        if (access.CanEdit("reverses_accrual_id"))
-        {
-            row.ReversesAccrualId = request.ReversesAccrualId;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.ReversesAccrualId, row.ReversesAccrualId, update))
-        {
-            denied.Add("reversesAccrualId");
-        }
-        return denied;
-    }
 
     /// <summary>Reads pages of hrm.liability_accruals for an export through the list's own rules (S1.16b).</summary>
     internal sealed class ExportReader(global::System.IServiceProvider services) : global::Erp.Kernel.Contracts.Itg.IExportRowReader

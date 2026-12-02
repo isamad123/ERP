@@ -249,6 +249,17 @@ internal sealed class ResultReversalService(
         }
 
         await db.SaveChangesAsync(ct).ConfigureAwait(false);
+
+        // S1.44b (review H1): the provident fund entries of the reversed result are taken back, so the correction run's lock does not credit them a second time.
+        try
+        {
+            await Compensation.ProvidentFundPosting.ReverseResultAsync(db, run, result.Id, now, approver, ct).ConfigureAwait(false);
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is Npgsql.PostgresException { ConstraintName: "ck_provident_fund_ledger_balance" })
+        {
+            return new HeldChangeProblem("errors.hrm.fund.reversal_withdrawn");
+        }
+
         var period = await db.Set<PayPeriod>().AsNoTracking().FirstAsync(p => p.Id == run.PayPeriodId, ct).ConfigureAwait(false);
         var totals = await Stages.PayRunFinalizeService.TotalsOfAsync(db, run, result.Id, ct).ConfigureAwait(false);
         var payload = new Dictionary<string, object?>(totals, StringComparer.Ordinal)

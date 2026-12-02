@@ -3539,6 +3539,7 @@ Triggers:
 
 - `tg_liability_accruals_append_only` CREATE TRIGGER tg_liability_accruals_append_only BEFORE DELETE OR UPDATE ON hrm.liability_accruals FOR EACH ROW EXECUTE FUNCTION hrm.tg_refuse_change()
 - `tg_liability_accruals_no_truncate` CREATE TRIGGER tg_liability_accruals_no_truncate BEFORE TRUNCATE ON hrm.liability_accruals FOR EACH STATEMENT EXECUTE FUNCTION hrm.tg_refuse_change()
+- `tg_liability_accruals_rules` CREATE TRIGGER tg_liability_accruals_rules BEFORE INSERT ON hrm.liability_accruals FOR EACH ROW EXECUTE FUNCTION hrm.tg_liability_accruals_rules()
 
 ### hrm.loan_installments
 
@@ -5368,6 +5369,7 @@ Requirements: CMP-04. Source: hrm-pay.yaml.
 | source_id | uuid | yes |  |  |
 | created_at | timestamp with time zone | no |  |  |
 | created_by | uuid | no |  |  |
+| reference | text | yes |  | S1.44b: the withdrawal's or adjustment's reason, or the profit allocation's rate and date as text |
 
 Constraints:
 
@@ -5385,6 +5387,7 @@ Indexes:
 Triggers:
 
 - `tg_provident_fund_ledger_append_only` CREATE TRIGGER tg_provident_fund_ledger_append_only BEFORE DELETE OR UPDATE ON hrm.provident_fund_ledger FOR EACH ROW EXECUTE FUNCTION hrm.tg_refuse_change()
+- `tg_provident_fund_ledger_balance` CREATE TRIGGER tg_provident_fund_ledger_balance BEFORE INSERT ON hrm.provident_fund_ledger FOR EACH ROW EXECUTE FUNCTION hrm.tg_provident_fund_ledger_balance()
 - `tg_provident_fund_ledger_no_truncate` CREATE TRIGGER tg_provident_fund_ledger_no_truncate BEFORE TRUNCATE ON hrm.provident_fund_ledger FOR EACH STATEMENT EXECUTE FUNCTION hrm.tg_refuse_change()
 
 ### hrm.regularization_requests
@@ -8818,6 +8821,7 @@ Constraints:
 - `hrm.tg_leave_ledger_transfer` 
 - `hrm.tg_leave_request_days_daily_total` 
 - `hrm.tg_leave_types_rules` 
+- `hrm.tg_liability_accruals_rules` 
 - `hrm.tg_loan_installments_freeze` 
 - `hrm.tg_loan_transactions_recovery_within_balance` 
 - `hrm.tg_loans_rules` 
@@ -8842,6 +8846,7 @@ Constraints:
 - `hrm.tg_policy_versions_fixed` 
 - `hrm.tg_positions_reporting_cycle` 
 - `hrm.tg_positions_value_checks` 
+- `hrm.tg_provident_fund_ledger_balance` 
 - `hrm.tg_refuse_change` 
 - `hrm.tg_retro_adjustments_apply_once` 
 - `hrm.tg_review_assignments_rules` 

@@ -1723,6 +1723,7 @@
   "fields.hrm.provident_fund_ledger.entry_date": "Entry date",
   "fields.hrm.provident_fund_ledger.id": "ID",
   "fields.hrm.provident_fund_ledger.kind": "Kind",
+  "fields.hrm.provident_fund_ledger.reference": "Reference",
   "fields.hrm.provident_fund_ledger.source_id": "Source",
   "fields.hrm.provident_fund_ledger.source_type": "Source type",
   "fields.hrm.regularization_requests.company_id": "Company",

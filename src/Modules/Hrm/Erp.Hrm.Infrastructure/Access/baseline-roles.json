@@ -105,7 +105,11 @@
         "hrm.settlement.acknowledge",
         "hrm.benefit_enrollments.read",
         "hrm.benefit_claims.read",
-        "hrm.benefit_claims.create"
+        "hrm.benefit_claims.create",
+        "hrm.provident_fund_accounts.read",
+        "hrm.provident_fund_ledger.read",
+        "hrm.comp.rewards.read",
+        "doc.templates.generate_salary"
       ],
       "scopes": {
         "*": "own",
@@ -491,7 +495,10 @@
         "hrm.benefit_claims.create",
         "hrm.benefit_claims.update",
         "hrm.benefit_claims.decide",
-        "hrm.comp.allowances.read"
+        "hrm.comp.allowances.read",
+        "hrm.provident_fund_accounts.read",
+        "hrm.provident_fund_accounts.create",
+        "hrm.provident_fund_accounts.update"
       ],
       "scopes": {
         "*": "all",
@@ -642,7 +649,8 @@
         "hrm.benefit_plans.read",
         "hrm.benefit_enrollments.read",
         "hrm.benefit_claims.read",
-        "hrm.comp.allowances.read"
+        "hrm.comp.allowances.read",
+        "hrm.comp.rewards.read"
       ],
       "scopes": {
         "*": "all",
@@ -815,7 +823,14 @@
         "hrm.benefit_enrollments.read",
         "hrm.benefit_claims.read",
         "hrm.benefit_claims.update",
-        "hrm.comp.allowances.read"
+        "hrm.comp.allowances.read",
+        "hrm.provident_fund_accounts.create",
+        "hrm.provident_fund_accounts.update",
+        "hrm.provident_fund_ledger.create",
+        "hrm.provident_fund_ledger.allocate",
+        "hrm.provident_fund_ledger.approve",
+        "hrm.liability_accruals.create",
+        "hrm.comp.rewards.read"
       ],
       "scopes": {
         "*": "all",
@@ -824,6 +839,16 @@
       "fields": [
         {
           "resource": "*",
+          "field": "class:salary",
+          "access": "editable"
+        },
+        {
+          "resource": "hrm.provident_fund_ledger",
+          "field": "class:salary",
+          "access": "editable"
+        },
+        {
+          "resource": "hrm.liability_accruals",
           "field": "class:salary",
           "access": "editable"
         }

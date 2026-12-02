@@ -25,6 +25,7 @@ public static class PayEngineServices
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IPayInputProvider, LoanInputProvider>()); // S1.41: due loan installments become deductions (any host that calculates a run)
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IPayInputProvider, Compensation.BenefitPremiumInputProvider>()); // S1.44a: benefit premiums become deductions (regular runs)
         services.TryAddScoped<ILoanRecoveryPosting, LoanRecoveryPosting>(); // S1.41: the ledger entries when a run locks
+        services.TryAddScoped<Erp.Hrm.Contracts.Compensation.IProvidentFundPosting, Compensation.ProvidentFundPosting>(); // S1.44b: the provident fund's entries when a run locks
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IStatutoryCalculator, TaxCalculator>()); // S1.36a: income tax of components flagged income_tax (rules from the tax_rule policy)
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IStatutoryCalculator, ContributionCalculator>()); // S1.37a: contribution shares of components flagged contribution (schemes from the contribution_scheme policies)
         services.AddSingleton(AttendanceLeaveInputProvider.Names);
@@ -42,6 +43,9 @@ public static class PayEngineServices
         services.TryAddScoped<IContributionService, Contributions.ContributionService>(); // S1.37a: the summary and the who-may-be-missing list
         services.TryAddScoped<Gratuity.GratuityCalculator>(); // S1.37b: the gratuity of a person on a date (settlement S1.43, accrual S1.44b, HR's figure)
         services.TryAddScoped<IGratuityCalculator>(sp => sp.GetRequiredService<Gratuity.GratuityCalculator>());
+        // S1.44b: the liability accrual (the job in the worker, the endpoints in the API) and the gratuity as its first calculator; a kind without a calculator is reported as rule not configured.
+        services.TryAddScoped<Erp.Hrm.Application.Compensation.ILiabilityService, Compensation.LiabilityService>();
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<Erp.Hrm.Contracts.Compensation.ILiabilityCalculator, Compensation.GratuityLiabilityCalculator>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<ISettlementCalculator, Gratuity.GratuityCalculator>(sp => sp.GetRequiredService<Gratuity.GratuityCalculator>()));
         services.TryAddScoped<IGratuityService, Gratuity.GratuityService>();
         services.TryAddScoped<IContributionPreviewService, Contributions.ContributionPreviewService>(); // S1.37b: the impact preview of new scheme and table versions

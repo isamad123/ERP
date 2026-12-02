@@ -79,6 +79,12 @@ const IncrementsScreen = lazy(() => import('./payroll/increments'));
 const BenefitsScreen = lazy(() => import('./payroll/benefits'));
 const MyBenefitsScreen = lazy(() => import('./payroll/my-benefits'));
 const AllowancesScreen = lazy(() => import('./payroll/allowances'));
+// S1.44b: the provident fund, the liability accruals and the total rewards statements, loaded with their routes.
+const FundScreen = lazy(() => import('./payroll/fund'));
+const MyFundScreen = lazy(() => import('./payroll/my-fund'));
+const LiabilitiesScreen = lazy(() => import('./payroll/liabilities'));
+const RewardsScreen = lazy(() => import('./payroll/rewards'));
+const MyRewardsScreen = lazy(() => import('./payroll/my-rewards'));
 // S1.39b: off-cycle pay (retroactive adjustments waiting, bonus batches, salary holds), loaded with its route.
 const OffCycleScreen = lazy(() => import('./payroll/offcycle'));
 // S1.43: final settlements (list, settlement page) and the employee's own settlement, loaded with their routes.
@@ -272,6 +278,12 @@ export const hrmScreens: ScreenDeclaration[] = [
   { id: 'benefits', path: '/payroll/benefits', labelKey: 'nav.benefits', icon: HeartPulse, group: 'payroll', feature: 'hrm.core', permission: 'hrm.benefit_plans.read', component: BenefitsScreen },
   { id: 'allowances', path: '/payroll/allowances', labelKey: 'nav.allowances', icon: Gift, group: 'payroll', feature: 'hrm.core', permission: 'hrm.comp.allowances.read', component: AllowancesScreen },
   { id: 'my-benefits', path: '/me/benefits', labelKey: 'nav.myBenefits', icon: HeartPulse, group: 'people', feature: 'hrm.core', permission: 'hrm.benefit_enrollments.read', component: MyBenefitsScreen },
+  // S1.44b (FR-HRM-CMP-04, CMP-06, CMP-07): the provident fund, liabilities and total rewards, and a person's own fund and rewards.
+  { id: 'fund', path: '/payroll/fund', labelKey: 'nav.fund', icon: Landmark, group: 'payroll', feature: 'hrm.core', permission: 'hrm.provident_fund_accounts.read', component: FundScreen },
+  { id: 'liabilities', path: '/payroll/liabilities', labelKey: 'nav.liabilities', icon: Sigma, group: 'payroll', feature: 'hrm.core', permission: 'hrm.liability_accruals.read', component: LiabilitiesScreen },
+  { id: 'rewards', path: '/payroll/rewards', labelKey: 'nav.rewards', icon: Gift, group: 'payroll', feature: 'hrm.core', permission: 'hrm.comp.rewards.read', component: RewardsScreen },
+  { id: 'my-fund', path: '/me/fund', labelKey: 'nav.myFund', icon: Landmark, group: 'people', feature: 'hrm.core', permission: 'hrm.provident_fund_accounts.read', component: MyFundScreen },
+  { id: 'my-rewards', path: '/me/rewards', labelKey: 'nav.myRewards', icon: Gift, group: 'people', feature: 'hrm.core', permission: 'hrm.comp.rewards.read', component: MyRewardsScreen },
   { id: 'off-cycle', path: '/payroll/off-cycle', labelKey: 'nav.offCycle', icon: Wallet, group: 'payroll', feature: 'hrm.payroll', permission: 'hrm.pay_runs.read', component: OffCycleScreen }, // S1.39b
   { id: 'settlements', path: '/payroll/settlements/*', labelKey: 'nav.settlements', icon: Wallet, group: 'payroll', feature: 'hrm.payroll', permission: 'hrm.settlement.manage', component: SettlementsScreen }, // S1.43
   { id: 'my-settlement', path: '/me/settlement', labelKey: 'nav.mySettlement', icon: FileText, group: 'people', feature: 'hrm.payroll', permission: 'hrm.settlement.acknowledge', component: MySettlementScreen }, // S1.43

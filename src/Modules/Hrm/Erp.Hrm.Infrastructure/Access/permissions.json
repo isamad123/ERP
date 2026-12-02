@@ -1376,6 +1376,48 @@
       "module": "hrm",
       "descriptionKey": "permissions.hrm.comp.allowances.read",
       "sensitive": true
+    },
+    {
+      "code": "hrm.provident_fund_accounts.create",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.provident_fund_accounts.create",
+      "sensitive": true
+    },
+    {
+      "code": "hrm.provident_fund_accounts.update",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.provident_fund_accounts.update",
+      "sensitive": true
+    },
+    {
+      "code": "hrm.provident_fund_ledger.create",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.provident_fund_ledger.create",
+      "sensitive": true
+    },
+    {
+      "code": "hrm.provident_fund_ledger.allocate",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.provident_fund_ledger.allocate",
+      "sensitive": true
+    },
+    {
+      "code": "hrm.provident_fund_ledger.approve",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.provident_fund_ledger.approve",
+      "sensitive": true
+    },
+    {
+      "code": "hrm.liability_accruals.create",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.liability_accruals.create",
+      "sensitive": true
+    },
+    {
+      "code": "hrm.comp.rewards.read",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.comp.rewards.read",
+      "sensitive": true
     }
   ]
 }

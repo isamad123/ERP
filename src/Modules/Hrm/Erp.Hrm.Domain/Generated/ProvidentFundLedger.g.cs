@@ -36,6 +36,9 @@ public sealed partial class ProvidentFundLedger : global::Erp.BuildingBlocks.Dom
     /// <summary>source_id</summary>
     public global::System.Guid? SourceId { get; set; }
 
+    /// <summary>reference: S1.44b: the withdrawal's or adjustment's reason, or the profit allocation's rate and date as text</summary>
+    public string? Reference { get; set; }
+
     /// <summary>created_at</summary>
     public global::System.DateTimeOffset CreatedAt { get; set; }
 

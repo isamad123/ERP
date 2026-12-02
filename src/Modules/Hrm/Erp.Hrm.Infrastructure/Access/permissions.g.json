@@ -405,12 +405,6 @@
       "sensitive": true
     },
     {
-      "code": "hrm.liability_accruals.create",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.liability_accruals.create",
-      "sensitive": true
-    },
-    {
       "code": "hrm.loan_installments.read",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.loan_installments.read",
@@ -669,27 +663,9 @@
       "sensitive": false
     },
     {
-      "code": "hrm.provident_fund_accounts.create",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.provident_fund_accounts.create",
-      "sensitive": false
-    },
-    {
-      "code": "hrm.provident_fund_accounts.update",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.provident_fund_accounts.update",
-      "sensitive": false
-    },
-    {
       "code": "hrm.provident_fund_ledger.read",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.provident_fund_ledger.read",
-      "sensitive": true
-    },
-    {
-      "code": "hrm.provident_fund_ledger.create",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.provident_fund_ledger.create",
       "sensitive": true
     },
     {

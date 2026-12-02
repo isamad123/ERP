@@ -47,6 +47,7 @@ public static class ProvidentFundLedgerAccess
         new("amount", "Amount", "salary"),
         new("source_type", "SourceType", null),
         new("source_id", "SourceId", null),
+        new("reference", "Reference", null),
         new("created_at", "CreatedAt", null),
         new("created_by", "CreatedBy", null),
     ]);

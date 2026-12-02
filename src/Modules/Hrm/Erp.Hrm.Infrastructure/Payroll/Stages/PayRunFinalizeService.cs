@@ -37,6 +37,7 @@ internal sealed class PayRunFinalizeService(
     IGoLiveGate goLive,
     IHeldChanges held,
     ILoanRecoveryPosting loans,
+    Erp.Hrm.Contracts.Compensation.IProvidentFundPosting providentFund,
     PayRunStageService stages,
     IEnumerable<IStatutoryCalculator> calculators) : IPayRunFinalizeService
 {
@@ -214,6 +215,8 @@ internal sealed class PayRunFinalizeService(
 
         // S1.41: the loan ledger gets the recoveries of the installments the run took, in this transaction (they never change afterwards).
         var posted = await loans.PostRunAsync(run.Id, cancellationToken).ConfigureAwait(false);
+        // S1.44b: the provident fund's ledger gets the run's employee and employer shares in the same transaction (a correction is a later entry, never a change).
+        var fund = await providentFund.PostRunAsync(run.Id, cancellationToken).ConfigureAwait(false);
         var totals = await FinalizedTotalsAsync(run, cancellationToken).ConfigureAwait(false);
         var period = await db.Set<PayPeriod>().AsNoTracking().FirstAsync(p => p.Id == run.PayPeriodId, cancellationToken).ConfigureAwait(false);
 
@@ -230,6 +233,7 @@ internal sealed class PayRunFinalizeService(
         var extra = new Dictionary<string, object?>(totals)
         {
             ["kind"] = run.Kind,
+            ["provident_fund"] = new { entries = fund.Entries, opened = fund.Opened, unplaced = fund.Unplaced }, // review M4: contributions of a closed account were not posted
             ["currency_code"] = run.CurrencyCode,
             ["period_start"] = Iso(period.StartDate),
             ["period_end"] = Iso(period.EndDate),
