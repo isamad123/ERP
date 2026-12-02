@@ -13,6 +13,13 @@ import { accessFacts, holds, type AccessFacts } from '../navigation/screens';
 import { isWritable } from './licence';
 import { activeCompanyOf, rememberCompany } from './memory';
 
+/** The language to show: the wanted one when the customer has it enabled, else the customer's default (English when that is off too). */
+function allowedLanguage(person: Me, wanted: string): 'en' | 'ur' {
+  const enabled = person.languages?.enabled ?? ['en', 'ur'];
+  const pick = enabled.includes(wanted) ? wanted : enabled.includes(person.languages?.default ?? 'en') ? person.languages?.default : 'en';
+  return pick === 'ur' ? 'ur' : 'en';
+}
+
 export interface ShellValue {
   me: Me;
   capabilities: Capabilities;
@@ -94,7 +101,14 @@ export function ShellDataProvider({ children }: { children: ReactNode }) {
   // ruling 2026-11-21).
   useEffect(() => {
     if (!person || !takeFreshSignIn()) return;
-    const language = person.language === 'ur' ? 'ur' : 'en';
+    const language = allowedLanguage(person, person.language);
+    if (language !== display.language) setDisplay({ ...display, language });
+  }, [person, display, setDisplay]);
+
+  // A customer that switched Urdu off shows English only (S1.19a, ruling Q5): a language that is not enabled is never in use.
+  useEffect(() => {
+    if (!person) return;
+    const language = allowedLanguage(person, display.language);
     if (language !== display.language) setDisplay({ ...display, language });
   }, [person, display, setDisplay]);
 

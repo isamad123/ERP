@@ -1,0 +1,5 @@
+{
+  "errors.cfg.language.english_required": "English cannot be switched off: it is the language every text exists in.",
+  "errors.cfg.language.not_enabled": "The default and fallback languages must be among the enabled languages. Enable the language first.",
+  "errors.cfg.language.in_use": "This language is the default or fallback of the customer or of a company. Change those first."
+}

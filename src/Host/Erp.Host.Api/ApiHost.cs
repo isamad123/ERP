@@ -229,6 +229,7 @@ public static class ApiHost
         services.AddScoped<ISettings>(sp => sp.GetRequiredService<SettingsService>());
         services.AddScoped<IFeatureFlags>(sp => sp.GetRequiredService<SettingsService>());
         services.AddScoped<ISettingsAdministration, SettingsAdministrationService>();
+        Erp.Kernel.Infrastructure.Settings.LanguageSettingGuards.AddLanguageSettingGuards(services); // S1.19a
         services.AddScoped<Erp.Kernel.Contracts.Settings.IBrandingService, Erp.Kernel.Infrastructure.Settings.BrandingService>(); // S1.15a
 
         // Workflow engine (S1.10): modules register their document types (IWorkflowDocumentTypeSource), outcome handlers
