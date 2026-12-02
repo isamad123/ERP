@@ -39712,7 +39712,6 @@
         "ix_tax_declaration_lines_decided_by"
       ],
       "triggers": [
-        "tg_tax_declaration_lines_decided",
         "tg_tax_declaration_lines_decided"
       ],
       "append_only_updatable": [],

@@ -77,6 +77,7 @@ public static class CatalogEmitter
             (t.IsAppendOnly ? [$"tg_{t.Name}_append_only", $"tg_{t.Name}_no_truncate"] : new List<string>())
                 .Concat(model.ImplementedStubs.SelectMany(st => st.Implementation!.Triggers).Where(tr => tr.Table == t.FullName).Select(tr => tr.Trigger))
                 .Concat(model.Functions.SelectMany(f => f.Triggers).Where(tr => tr.Table == t.FullName).Select(tr => tr.Trigger))
+                .Distinct(StringComparer.Ordinal) // a later slice that replaces a function names its trigger again (S1.54c); the table has it once
                 .ToList(),
             t.AppendOnlyUpdatable,
             CSharpEmitter.HasApi(model, t))).ToList();
