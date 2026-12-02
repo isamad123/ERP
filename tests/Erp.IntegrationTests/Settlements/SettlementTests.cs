@@ -329,7 +329,7 @@ public sealed class SettlementTests(TenancyFixture fx) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Q6_FR_XM_06_a_settlement_is_cancelled_and_redone_on_the_same_run_before_the_lock_and_a_run_never_calculated_is_cancelled_with_it()
+    public async Task Q6_FR_XM_06_FR_HRM_LND_06_a_settlement_is_cancelled_and_redone_before_the_lock_a_run_never_calculated_is_cancelled_with_it_and_an_active_bond_must_be_in_it()
     {
         var r = await SettlementRig.CreateAsync(_h, fx);
         await r.SettlementPolicyAsync();
@@ -363,5 +363,25 @@ public sealed class SettlementTests(TenancyFixture fx) : IAsyncLifetime
         // The run cannot lock while its leaver's settlement is not approved (FR-XM-29).
         var locked = await r.LockRunAsync(run);
         Assert.True(locked.Status == HttpStatusCode.Conflict && locked.Body.Contains("errors.hrm.settlement.run_settlement_not_approved", StringComparison.Ordinal), locked.Body);
+
+        // LND-06 with FR-XM-29 (rule training_bonds_final_settlement_recovery): an active bond whose obligation runs past the last day must be in the settlement as
+        // bond_recovery before it is sent for approval; a waived bond no longer stops it. TEST bond, written by SQL (bonds are the later bond part, R-404).
+        var bond = Guid.CreateVersion7();
+        await using (var c = await _h.OwnerAsync(null, Ct))
+        {
+            await AccessHarness.ExecAsync(c, """
+                insert into hrm.training_bonds (id, company_id, employment_id, bond_amount, currency_code, obligation_until, recovery_rule, status, created_at, created_by, updated_at, updated_by)
+                select $1, company_id, employment_id, 50000, currency_code, last_working_day + 200, 'full', 'active', now(), created_by, now(), created_by from hrm.final_settlements where id = $2
+                """, Ct, bond, third);
+        }
+
+        await RefusedAsync("ck_final_settlements_bond_recovery", "update hrm.final_settlements set status = 'submitted' where id = $1", third);
+        await using (var c = await _h.OwnerAsync(null, Ct))
+        {
+            await AccessHarness.ExecAsync(c, "update hrm.training_bonds set status = 'waived' where id = $1", Ct, bond);
+            await AccessHarness.ExecAsync(c, "update hrm.final_settlements set status = 'submitted' where id = $1", Ct, third);
+        }
+
+        Assert.Equal("submitted", await StatusAsync(third));
     }
 }

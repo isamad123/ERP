@@ -19698,7 +19698,8 @@
       ],
       "triggers": [
         "tg_final_settlements_clearance",
-        "tg_final_settlements_lock"
+        "tg_final_settlements_lock",
+        "tg_final_settlements_bond_recovery"
       ],
       "append_only_updatable": [],
       "has_api": true,
@@ -53126,13 +53127,6 @@
       "table": "hrm.provident_fund_accounts",
       "owner": "S1.44",
       "rule": "On intra-group transfer the old account closes with a transfer entry and the new account opens with the balance (employment_events.carry_over)."
-    },
-    {
-      "schema": "hrm",
-      "function": "todo_training_bonds_final_settlement_recovery",
-      "table": "hrm.training_bonds",
-      "owner": "S1.43",
-      "rule": "Active bonds appear in final settlement as bond_recovery (LND-06)."
     }
   ]
 }
