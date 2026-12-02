@@ -9,7 +9,7 @@
   },
   "scripts": {
     "tokens": "node packages/ui/scripts/tokens.mjs",
-    "catalogues": "node packages/i18n/scripts/collect-server.mjs",
+    "catalogues": "node packages/i18n/scripts/collect-server.mjs && python3 ../build/i18n-gate.py --report packages/i18n/src/generated/completeness.json --report-only --quiet",
     "prepare-sources": "pnpm run tokens && pnpm run catalogues",
     "lint": "pnpm run prepare-sources && eslint --max-warnings 0 . && stylelint --max-warnings 0 \"apps/*/src/**/*.css\" \"packages/*/src/**/*.css\"",
     "typecheck": "pnpm run prepare-sources && tsc -p tsconfig.json && tsc -p generated/tsconfig.json",

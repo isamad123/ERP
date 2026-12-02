@@ -84,8 +84,8 @@
     },
     {
       "code": "hrm.leave_accrual",
-      "name": {"en": "Leave grants and accruals", "ur": "رخصت کی عطا اور جمع"},
-      "description": {"en": "Gives each employee the leave their leave policy grants or accrues (yearly grants, monthly accruals, accruals by days or hours worked once attendance is locked, tenure and grade tiers, with joiner and leaver pro-rata). Each employee, leave type and period is credited once, so a run can be repeated or resumed.", "ur": "ہر ملازم کو وہ رخصت دیتا ہے جو اس کی رخصت کی پالیسی عطا یا جمع کرتی ہے (سالانہ عطا، ماہانہ جمع، حاضری بند ہونے کے بعد کام کے دنوں یا گھنٹوں کے حساب سے جمع، مدتِ ملازمت اور گریڈ کے درجے، نئے اور جانے والے ملازمین کے لیے تناسب)۔ ہر ملازم، رخصت کی قسم اور مدت کے لیے ایک ہی بار جمع ہوتا ہے، اس لیے کام دہرایا یا دوبارہ شروع کیا جا سکتا ہے۔"},
+      "name": {"en": "Leave grants and accruals", "ur": "چھٹی کی عطا اور جمع"},
+      "description": {"en": "Gives each employee the leave their leave policy grants or accrues (yearly grants, monthly accruals, accruals by days or hours worked once attendance is locked, tenure and grade tiers, with joiner and leaver pro-rata). Each employee, leave type and period is credited once, so a run can be repeated or resumed.", "ur": "ہر ملازم کو وہ چھٹی دیتا ہے جو اس کی چھٹی کی پالیسی عطا یا جمع کرتی ہے (سالانہ عطا، ماہانہ جمع، حاضری بند ہونے کے بعد کام کے دنوں یا گھنٹوں کے حساب سے جمع، مدتِ ملازمت اور گریڈ کے درجے، نئے اور جانے والے ملازمین کے لیے تناسب)۔ ہر ملازم، چھٹی کی قسم اور مدت کے لیے ایک ہی بار جمع ہوتا ہے، اس لیے کام دہرایا یا دوبارہ شروع کیا جا سکتا ہے۔"},
       "schedule": {"monthly": {"day": 1, "at": "01:30"}},
       "parameters": [{"name": "employment_id", "type": "uuid", "required": false}],
       "permissions": [],
@@ -101,8 +101,8 @@
     },
     {
       "code": "hrm.leave_recompute",
-      "name": {"en": "Leave balance check", "ur": "رخصت کے بقایا کی جانچ"},
-      "description": {"en": "Works out again from the ledger and the leave policies what each employee should have been granted and accrued, and logs every difference with the entry that explains it. Nothing is changed: HR posts an adjustment where one is needed.", "ur": "لیجر اور رخصت کی پالیسیوں سے دوبارہ حساب لگاتا ہے کہ ہر ملازم کو کتنی رخصت عطا اور جمع ہونی چاہیے تھی، اور ہر فرق اس اندراج کے ساتھ درج کرتا ہے جو اس کی وضاحت کرتا ہے۔ کچھ تبدیل نہیں ہوتا: جہاں ضرورت ہو ایچ آر تصحیحی اندراج کرتا ہے۔"},
+      "name": {"en": "Leave balance check", "ur": "چھٹی کے بیلنس کی جانچ"},
+      "description": {"en": "Works out again from the ledger and the leave policies what each employee should have been granted and accrued, and logs every difference with the entry that explains it. Nothing is changed: HR posts an adjustment where one is needed.", "ur": "لیجر اور چھٹی کی پالیسیوں سے دوبارہ حساب لگاتا ہے کہ ہر ملازم کو کتنی چھٹی عطا اور جمع ہونی چاہیے تھی، اور ہر فرق اس اندراج کے ساتھ درج کرتا ہے جو اس کی وضاحت کرتا ہے۔ کچھ تبدیل نہیں ہوتا: جہاں ضرورت ہو ایچ آر تصحیحی اندراج کرتا ہے۔"},
       "schedule": {"monthly": {"day": 2, "at": "02:10"}},
       "parameters": [{"name": "employment_id", "type": "uuid", "required": false}],
       "permissions": [],
@@ -119,7 +119,7 @@
     {
       "code": "hrm.attendance_process",
       "name": {"en": "Attendance processing", "ur": "حاضری کی پراسیسنگ"},
-      "description": {"en": "Turns each employee's punches, shift, holidays, leave and duty into one result per day with an explanation, and puts missing or odd punches in the exception queue. Each night it works out the last two days (a day whose shift and its window have not ended, such as a night shift still running, waits for the next night); on demand, the days you name for the company, a unit or one employee. A day already worked out is written again only when something changed, and a day in a locked attendance period is never changed. Days of employees with no attendance policy stay unprocessed.", "ur": "ہر ملازم کے اندراجات، شفٹ، تعطیلات، رخصت اور ڈیوٹی سے ہر دن کا ایک نتیجہ وضاحت کے ساتھ بناتا ہے، اور غائب یا بے ترتیب اندراجات استثنائی قطار میں ڈالتا ہے۔ ہر رات پچھلے دو دن پراسیس کرتا ہے (جس دن کی شفٹ اور گنجائش ابھی ختم نہ ہوئی ہو، جیسے جاری رات کی شفٹ، وہ اگلی رات تک انتظار کرتا ہے)؛ ضرورت پر کمپنی، کسی یونٹ یا ایک ملازم کے آپ کے بتائے ہوئے دن۔ پراسیس شدہ دن صرف کچھ بدلنے پر دوبارہ لکھا جاتا ہے، اور حاضری کے بند دور کا دن کبھی نہیں بدلتا۔ جن ملازمین کی کوئی حاضری پالیسی نہیں ان کے دن پراسیس نہیں ہوتے۔"},
+      "description": {"en": "Turns each employee's punches, shift, holidays, leave and duty into one result per day with an explanation, and puts missing or odd punches in the exception queue. Each night it works out the last two days (a day whose shift and its window have not ended, such as a night shift still running, waits for the next night); on demand, the days you name for the company, a unit or one employee. A day already worked out is written again only when something changed, and a day in a locked attendance period is never changed. Days of employees with no attendance policy stay unprocessed.", "ur": "ہر ملازم کے اندراجات، شفٹ، تعطیلات، چھٹی اور ڈیوٹی سے ہر دن کا ایک نتیجہ وضاحت کے ساتھ بناتا ہے، اور غائب یا بے ترتیب اندراجات استثنائی قطار میں ڈالتا ہے۔ ہر رات پچھلے دو دن پراسیس کرتا ہے (جس دن کی شفٹ اور گنجائش ابھی ختم نہ ہوئی ہو، جیسے جاری رات کی شفٹ، وہ اگلی رات تک انتظار کرتا ہے)؛ ضرورت پر کمپنی، کسی یونٹ یا ایک ملازم کے آپ کے بتائے ہوئے دن۔ پراسیس شدہ دن صرف کچھ بدلنے پر دوبارہ لکھا جاتا ہے، اور حاضری کے بند دور کا دن کبھی نہیں بدلتا۔ جن ملازمین کی کوئی حاضری پالیسی نہیں ان کے دن پراسیس نہیں ہوتے۔"},
       "schedule": {"daily": {"at": "02:00"}},
       "parameters": [{"name": "from", "type": "date", "required": false}, {"name": "to", "type": "date", "required": false}, {"name": "org_unit_id", "type": "uuid", "required": false}, {"name": "sub_units", "type": "bool", "required": false}, {"name": "employment_id", "type": "uuid", "required": false}],
       "permissions": [],
@@ -135,8 +135,8 @@
     },
     {
       "code": "hrm.leave_year_end",
-      "name": {"en": "Leave year-end preview", "ur": "رخصت کے سال کے اختتام کا پیش نظارہ"},
-      "description": {"en": "Works out, for one company and leave year, what each employee's leave balance carries forward, pays out and lapses at the end of the year by the leave policy, and keeps it as a preview. Nothing is posted until HR confirms the preview (with a second person's approval when the setting says so); a preview can be rolled back. Run it for a company and give the leave year.", "ur": "ایک کمپنی اور رخصتی سال کے لیے حساب لگاتا ہے کہ سال کے اختتام پر ہر ملازم کی رخصت کا بقایا پالیسی کے مطابق کتنا آگے منتقل، ادا اور ختم ہوگا، اور اسے پیش نظارہ کے طور پر رکھتا ہے۔ جب تک ایچ آر پیش نظارہ کی تصدیق نہ کرے (جب ترتیب کہے تو دوسرے شخص کی منظوری کے ساتھ) کچھ درج نہیں ہوتا؛ پیش نظارہ واپس لیا جا سکتا ہے۔ اسے کسی کمپنی کے لیے چلائیں اور رخصتی سال بتائیں۔"},
+      "name": {"en": "Leave year-end preview", "ur": "چھٹی کے سال کے اختتام کا پیش نظارہ"},
+      "description": {"en": "Works out, for one company and leave year, what each employee's leave balance carries forward, pays out and lapses at the end of the year by the leave policy, and keeps it as a preview. Nothing is posted until HR confirms the preview (with a second person's approval when the setting says so); a preview can be rolled back. Run it for a company and give the leave year.", "ur": "ایک کمپنی اور چھٹی کے سال کے لیے حساب لگاتا ہے کہ سال کے اختتام پر ہر ملازم کی چھٹی کا بیلنس پالیسی کے مطابق کتنا آگے منتقل، ادا اور ختم ہوگا، اور اسے پیش نظارہ کے طور پر رکھتا ہے۔ جب تک ایچ آر پیش نظارہ کی تصدیق نہ کرے (جب ترتیب کہے تو دوسرے شخص کی منظوری کے ساتھ) کچھ درج نہیں ہوتا؛ پیش نظارہ واپس لیا جا سکتا ہے۔ اسے کسی کمپنی کے لیے چلائیں اور چھٹی کا سال بتائیں۔"},
       "parameters": [{"name": "leave_year", "type": "int", "required": true}],
       "permissions": [],
       "retry": {"max_attempts": 2, "backoff_seconds": [600]},
@@ -151,8 +151,8 @@
     },
     {
       "code": "hrm.leave_expiry",
-      "name": {"en": "Leave expiry", "ur": "رخصت کی میعاد کا اختتام"},
-      "description": {"en": "Each day, takes off what is left of leave that has expired: carried-forward leave and compensatory off past the expiry the leave policy set. Each piece of leave expires once; leave expiring after its leave year's end is left to the year-end.", "ur": "ہر روز میعاد گزر جانے والی رخصت کا بچا ہوا حصہ ختم کرتا ہے: آگے منتقل شدہ رخصت اور متبادل چھٹی جن کی میعاد پالیسی کے مطابق گزر گئی ہو۔ ہر رخصت ایک ہی بار ختم ہوتی ہے؛ جو رخصت اپنے رخصتی سال کے بعد ختم ہو وہ سال کے اختتام پر طے ہوتی ہے۔"},
+      "name": {"en": "Leave expiry", "ur": "چھٹی کی میعاد کا اختتام"},
+      "description": {"en": "Each day, takes off what is left of leave that has expired: carried-forward leave and compensatory off past the expiry the leave policy set. Each piece of leave expires once; leave expiring after its leave year's end is left to the year-end.", "ur": "ہر روز میعاد گزر جانے والی چھٹی کا بچا ہوا حصہ ختم کرتا ہے: آگے منتقل شدہ چھٹی اور متبادل چھٹی جن کی میعاد پالیسی کے مطابق گزر گئی ہو۔ ہر چھٹی ایک ہی بار ختم ہوتی ہے؛ جو چھٹی اپنے چھٹی کے سال کے بعد ختم ہو وہ سال کے اختتام پر طے ہوتی ہے۔"},
       "schedule": {"daily": {"at": "00:40"}},
       "permissions": [],
       "retry": {"max_attempts": 3, "backoff_seconds": [300, 1800]},

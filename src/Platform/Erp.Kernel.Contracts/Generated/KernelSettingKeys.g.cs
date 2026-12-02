@@ -92,6 +92,21 @@ public static class KernelSettingKeys
     /// <summary>How large numbers are grouped on screens: international (1,234,567) or lakh and crore (12,34,567).</summary>
     public const string LocNumberGrouping = "loc.number.grouping";
 
+    /// <summary>The languages people can choose on screens: English and Urdu.</summary>
+    public const string LocLanguagesEnabled = "loc.languages.enabled";
+
+    /// <summary>The language shown to a person who has not chosen one.</summary>
+    public const string LocLanguageDefault = "loc.language.default";
+
+    /// <summary>The language used when a text does not exist in the person's language.</summary>
+    public const string LocLanguageFallback = "loc.language.fallback";
+
+    /// <summary>The day calendars and weekly views start on.</summary>
+    public const string LocWeekFirstDay = "loc.week.first_day";
+
+    /// <summary>How dates are written on screens: for example 5 Mar 2027 or 05/03/2027.</summary>
+    public const string LocDateStyle = "loc.date.style";
+
     /// <summary>Percentage of a licence limit at which administrators are warned.</summary>
     public const string CfgLimitsWarningPercent = "cfg.limits.warning_percent";
 

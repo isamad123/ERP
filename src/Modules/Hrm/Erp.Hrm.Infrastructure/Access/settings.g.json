@@ -171,15 +171,15 @@
       "unit": null,
       "name": {
         "en": "Leave balances on transfer",
-        "ur": "تبادلے پر رخصت کا بقایا"
+        "ur": "تبادلے پر چھٹی کا بیلنس"
       },
       "description": {
         "en": "Whether leave balances move to the new company, are paid out or lapse on a transfer",
-        "ur": "تبادلے پر رخصت کا بقایا نئی کمپنی میں منتقل ہوتا ہے، ادا کیا جاتا ہے یا ختم ہو جاتا ہے"
+        "ur": "تبادلے پر چھٹی کا بیلنس نئی کمپنی میں منتقل ہوتا ہے، ادا کیا جاتا ہے یا ختم ہو جاتا ہے"
       },
       "help": {
         "en": "The choice offered first on a transfer between companies. The leave module applies the recorded choice.",
-        "ur": "کمپنیوں کے درمیان تبادلے پر پہلے پیش کیا جانے والا انتخاب۔ رخصت کا ماڈیول درج شدہ انتخاب لاگو کرتا ہے۔"
+        "ur": "کمپنیوں کے درمیان تبادلے پر پہلے پیش کیا جانے والا انتخاب۔ چھٹی کا ماڈیول درج شدہ انتخاب لاگو کرتا ہے۔"
       }
     },
     {
@@ -210,7 +210,7 @@
       },
       "description": {
         "en": "Whether loan and advance balances move to the new company or are settled on a transfer",
-        "ur": "تبادلے پر قرض اور پیشگی کا بقایا نئی کمپنی میں منتقل ہوتا ہے یا طے کیا جاتا ہے"
+        "ur": "تبادلے پر قرض اور پیشگی کا بیلنس نئی کمپنی میں منتقل ہوتا ہے یا طے کیا جاتا ہے"
       },
       "help": {
         "en": "The choice offered first on a transfer between companies. The loans module applies the recorded choice.",
@@ -1489,15 +1489,15 @@
       "unit": null,
       "name": {
         "en": "Leave year starts in month",
-        "ur": "رخصت کا سال اس مہینے سے شروع"
+        "ur": "چھٹی کا سال اس مہینے سے شروع"
       },
       "description": {
         "en": "The month (1 = January to 12 = December) in which the leave year starts",
-        "ur": "وہ مہینہ (1 = جنوری سے 12 = دسمبر) جس سے رخصت کا سال شروع ہوتا ہے"
+        "ur": "وہ مہینہ (1 = جنوری سے 12 = دسمبر) جس سے چھٹی کا سال شروع ہوتا ہے"
       },
       "help": {
         "en": "Leave balances are counted per leave year. A yearly grant is given at the start of the leave year (or on joining), and the year-end carries forward, lapses or pays out what is left. A leave policy can give one leave type a different start month. Choose it before the first leave is granted: once a company has leave entries the month can no longer change, because past balances would move to other years.",
-        "ur": "رخصت کا بقایا ہر رخصتی سال کے حساب سے گنا جاتا ہے۔ سالانہ عطا رخصتی سال کے آغاز پر (یا شمولیت پر) دی جاتی ہے، اور سال کے اختتام پر بچی ہوئی رخصت آگے منتقل، ختم یا ادا کی جاتی ہے۔ رخصت کی پالیسی کسی ایک قسم کے لیے آغاز کا دوسرا مہینہ مقرر کر سکتی ہے۔ پہلی رخصت عطا ہونے سے پہلے اسے منتخب کریں: کمپنی میں رخصت کے اندراجات ہونے کے بعد مہینہ نہیں بدلا جا سکتا، کیونکہ پچھلا بقایا دوسرے سالوں میں چلا جائے گا۔"
+        "ur": "چھٹی کا بیلنس ہر چھٹی کے سال کے حساب سے گنا جاتا ہے۔ سالانہ عطا چھٹی کے سال کے آغاز پر (یا شمولیت پر) دی جاتی ہے، اور سال کے اختتام پر بچی ہوئی چھٹی آگے منتقل، ختم یا ادا کی جاتی ہے۔ چھٹی کی پالیسی کسی ایک قسم کے لیے آغاز کا دوسرا مہینہ مقرر کر سکتی ہے۔ پہلی چھٹی عطا ہونے سے پہلے اسے منتخب کریں: کمپنی میں چھٹی کے اندراجات ہونے کے بعد مہینہ نہیں بدلا جا سکتا، کیونکہ پچھلا بیلنس دوسرے سالوں میں چلا جائے گا۔"
       }
     },
     {
@@ -1522,15 +1522,15 @@
       "unit": null,
       "name": {
         "en": "Hours of a working day (hourly leave)",
-        "ur": "کام کے دن کے گھنٹے (گھنٹہ وار رخصت)"
+        "ur": "کام کے دن کے گھنٹے (گھنٹہ وار چھٹی)"
       },
       "description": {
         "en": "How many hours of work a day has for hourly leave on a day no shift plans; 0 means not set",
-        "ur": "جس دن کوئی شفٹ مقرر نہ ہو اس دن گھنٹہ وار رخصت کے لیے کام کے کتنے گھنٹے ہیں؛ 0 کا مطلب ہے مقرر نہیں"
+        "ur": "جس دن کوئی شفٹ مقرر نہ ہو اس دن گھنٹہ وار چھٹی کے لیے کام کے کتنے گھنٹے ہیں؛ 0 کا مطلب ہے مقرر نہیں"
       },
       "help": {
         "en": "Hourly leave takes at most the hours of work of its day. They come from the employee's shift on that day; this number is used only when no shift names the day. Until you set it, hourly leave is possible only on days a shift plans.",
-        "ur": "گھنٹہ وار رخصت اپنے دن کے کام کے گھنٹوں سے زیادہ نہیں ہو سکتی۔ یہ گھنٹے اس دن ملازم کی شفٹ سے آتے ہیں؛ یہ عدد صرف تب استعمال ہوتا ہے جب کوئی شفٹ اس دن کو مقرر نہ کرے۔ جب تک آپ اسے مقرر نہ کریں، گھنٹہ وار رخصت صرف انہی دنوں ممکن ہے جو کسی شفٹ میں مقرر ہوں۔"
+        "ur": "گھنٹہ وار چھٹی اپنے دن کے کام کے گھنٹوں سے زیادہ نہیں ہو سکتی۔ یہ گھنٹے اس دن ملازم کی شفٹ سے آتے ہیں؛ یہ عدد صرف تب استعمال ہوتا ہے جب کوئی شفٹ اس دن کو مقرر نہ کرے۔ جب تک آپ اسے مقرر نہ کریں، گھنٹہ وار چھٹی صرف انہی دنوں ممکن ہے جو کسی شفٹ میں مقرر ہوں۔"
       }
     },
     {
@@ -1559,11 +1559,11 @@
       },
       "description": {
         "en": "Warn the approver and the team calendar when this share of a team is away on one day; 0 turns the warning off",
-        "ur": "جب ایک دن ٹیم کا اتنا حصہ رخصت پر ہو تو منظور کنندہ اور ٹیم کیلنڈر کو تنبیہ دکھائیں؛ 0 تنبیہ بند کر دیتا ہے"
+        "ur": "جب ایک دن ٹیم کا اتنا حصہ چھٹی پر ہو تو منظور کنندہ اور ٹیم کیلنڈر کو تنبیہ دکھائیں؛ 0 تنبیہ بند کر دیتا ہے"
       },
       "help": {
         "en": "The share is the people of the line manager's team (direct and indirect reports) who have approved or waiting leave on that day, out of the team's members at work that period. The warning is shown on the approval card and on the team calendar; it never blocks an approval. Urdu text to be reviewed (R-062).",
-        "ur": "حصہ لائن مینیجر کی ٹیم (براہ راست اور بالواسطہ ماتحت) کے ان افراد کا ہے جن کی اس دن رخصت منظور شدہ یا منظوری کی منتظر ہے، ٹیم کے کل ارکان میں سے۔ تنبیہ منظوری کے کارڈ اور ٹیم کیلنڈر پر دکھائی جاتی ہے اور منظوری کو کبھی نہیں روکتی۔"
+        "ur": "حصہ لائن مینیجر کی ٹیم (براہ راست اور بالواسطہ ماتحت) کے ان افراد کا ہے جن کی اس دن چھٹی منظور شدہ یا منظوری کی منتظر ہے، ٹیم کے کل ارکان میں سے۔ تنبیہ منظوری کے کارڈ اور ٹیم کیلنڈر پر دکھائی جاتی ہے اور منظوری کو کبھی نہیں روکتی۔"
       }
     },
     {
@@ -1585,15 +1585,15 @@
       "unit": null,
       "name": {
         "en": "Approval of the leave year-end",
-        "ur": "رخصت کے سال کے اختتام کی منظوری"
+        "ur": "چھٹی کے سال کے اختتام کی منظوری"
       },
       "description": {
         "en": "Confirming the leave year-end needs a second person's approval",
-        "ur": "رخصت کے سال کے اختتام کی تصدیق کے لیے دوسرے شخص کی منظوری درکار"
+        "ur": "چھٹی کے سال کے اختتام کی تصدیق کے لیے دوسرے شخص کی منظوری درکار"
       },
       "help": {
         "en": "The carry-forward, payout and lapse of a leave year are posted only after another person with the approval permission approves the confirmation. The person who confirmed can never approve it. Until then the preview can still be rolled back.",
-        "ur": "رخصت کے سال کی آگے منتقلی، ادائیگی اور اختتام اسی وقت درج ہوتے ہیں جب منظوری کی اجازت والا کوئی دوسرا شخص تصدیق منظور کرے۔ تصدیق کرنے والا اسے کبھی منظور نہیں کر سکتا۔ تب تک پیش نظارہ واپس لیا جا سکتا ہے۔"
+        "ur": "چھٹی کے سال کی آگے منتقلی، ادائیگی اور اختتام اسی وقت درج ہوتے ہیں جب منظوری کی اجازت والا کوئی دوسرا شخص تصدیق منظور کرے۔ تصدیق کرنے والا اسے کبھی منظور نہیں کر سکتا۔ تب تک پیش نظارہ واپس لیا جا سکتا ہے۔"
       }
     },
     {

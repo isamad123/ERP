@@ -26,6 +26,8 @@ export interface Me {
   permissions: PermissionGrant[];
   mfa: { required: boolean; methods: string[]; enrolBy: string | null };
   numbers: { digits: Digits; grouping: Grouping };
+  /** The customer's enabled languages, default and fallback (S1.19a). Absent in old test fixtures: both languages are on. */
+  languages?: { enabled: string[]; default: string; fallback: string };
 }
 
 export type LicenceState = 'active' | 'warning' | 'grace' | 'read_only' | 'locked';

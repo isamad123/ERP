@@ -131,7 +131,7 @@ describe('FR-HRM-LVE-03 the rules of the version in force', () => {
 
   it('writes the title in Urdu when the language is Urdu', async () => {
     open({ versions: [version({})] }, MANAGE, 'ur');
-    expect(await screen.findByRole('heading', { name: 'رخصت کے اصول' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'چھٹی کے اصول' })).toBeTruthy();
     expect(await screen.findByRole('link', { name: 'پالیسیاں میں فعال کریں' })).toBeTruthy();
   });
 });

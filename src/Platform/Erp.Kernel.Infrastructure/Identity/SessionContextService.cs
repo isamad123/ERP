@@ -61,7 +61,13 @@ public sealed class SessionContextService(ITenantConnectionProvider tenant, ICur
         var digits = (await settings.GetAsync(KernelSettingKeys.LocNumberDigits, context, cancellationToken).ConfigureAwait(false)).Value.GetString() ?? "western";
         var grouping = (await settings.GetAsync(KernelSettingKeys.LocNumberGrouping, context, cancellationToken).ConfigureAwait(false)).Value.GetString() ?? "international";
 
-        return new SessionContextView(userId, user.Name, user.Language, user.TimeZone, defaultCompany, companies, grants, mfa, new NumberFormatView(digits, grouping));
+        var enabled = (await settings.GetAsync(KernelSettingKeys.LocLanguagesEnabled, context, cancellationToken).ConfigureAwait(false)).Value;
+        var enabledList = enabled.ValueKind == JsonValueKind.Array ? enabled.EnumerateArray().Select(x => x.GetString() ?? "en").ToList() : ["en", "ur"];
+        var defaultLanguage = (await settings.GetAsync(KernelSettingKeys.LocLanguageDefault, context, cancellationToken).ConfigureAwait(false)).Value.GetString() ?? "en";
+        var fallbackLanguage = (await settings.GetAsync(KernelSettingKeys.LocLanguageFallback, context, cancellationToken).ConfigureAwait(false)).Value.GetString() ?? "en";
+
+        return new SessionContextView(userId, user.Name, user.Language, user.TimeZone, defaultCompany, companies, grants, mfa, new NumberFormatView(digits, grouping),
+            new LanguageView(enabledList, defaultLanguage, fallbackLanguage));
     }
 
     /// <summary>The second-factor state as sign-in works it out (<c>AuthenticationService.ContinueAsync</c>).</summary>

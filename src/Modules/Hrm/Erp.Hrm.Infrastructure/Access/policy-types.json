@@ -292,7 +292,7 @@
       "name": { "en": "Attendance rules", "ur": "حاضری کے اصول" },
       "description": {
         "en": "How punches become a day's result for the employees it covers: grace minutes for coming late and leaving early, lateness or early leaving that makes a half day, the minutes worked below which a day is a half day or an absence, how breaks are taken off, how worked minutes are rounded, how far from the shift a punch still belongs to it, and whether work on a weekly off or a holiday is recorded. No number is filled in for you; until a policy applies, days are not processed. Optionally: how many late arrivals and early departures a month are allowed and what follows each further one (leave deducted, a pay deduction for payroll, or a warning), and for each day type whether overtime counts, at which multiplier, within which daily and monthly caps, approved before or after the day, and paid or given as compensatory off. No working-time limit or overtime rate of any law is filled in; enter your own",
-        "ur": "متعلقہ ملازمین کے اندراجات سے دن کا نتیجہ کیسے بنتا ہے: دیر سے آنے اور جلد جانے کے رعایتی منٹ، کتنی دیر یا کتنا جلد جانا آدھا دن بناتا ہے، کام کے کتنے منٹ سے کم پر دن آدھا یا غیر حاضری ہے، وقفہ کیسے منہا ہوتا ہے، کام کے منٹ کیسے گول ہوتے ہیں، شفٹ سے کتنے فاصلے تک اندراج اسی کا ہے، اور ہفتہ وار چھٹی یا تعطیل پر کام درج ہوتا ہے یا نہیں۔ کوئی عدد خود سے نہیں بھرا جاتا؛ جب تک کوئی پالیسی لاگو نہ ہو، دن پراسیس نہیں ہوتے۔ اختیاری طور پر: مہینے میں کتنی بار دیر سے آنا اور جلد جانا معاف ہے اور اس کے بعد ہر بار کیا ہوتا ہے (رخصت کی کٹوتی، پے رول کے لیے تنخواہ کی کٹوتی، یا صرف تنبیہ)، اور ہر قسم کے دن کے لیے اوور ٹائم شمار ہوتا ہے یا نہیں، کس شرح سے، روزانہ اور ماہانہ کس حد تک، دن سے پہلے یا بعد منظوری، اور ادائیگی یا متبادل چھٹی۔ کسی قانون کی اوقاتِ کار کی حد یا اوور ٹائم کی شرح خود سے نہیں بھری جاتی؛ اپنی درج کریں"
+        "ur": "متعلقہ ملازمین کے اندراجات سے دن کا نتیجہ کیسے بنتا ہے: دیر سے آنے اور جلد جانے کے رعایتی منٹ، کتنی دیر یا کتنا جلد جانا آدھا دن بناتا ہے، کام کے کتنے منٹ سے کم پر دن آدھا یا غیر حاضری ہے، وقفہ کیسے منہا ہوتا ہے، کام کے منٹ کیسے گول ہوتے ہیں، شفٹ سے کتنے فاصلے تک اندراج اسی کا ہے، اور ہفتہ وار چھٹی یا تعطیل پر کام درج ہوتا ہے یا نہیں۔ کوئی عدد خود سے نہیں بھرا جاتا؛ جب تک کوئی پالیسی لاگو نہ ہو، دن پراسیس نہیں ہوتے۔ اختیاری طور پر: مہینے میں کتنی بار دیر سے آنا اور جلد جانا معاف ہے اور اس کے بعد ہر بار کیا ہوتا ہے (چھٹی کی کٹوتی، پے رول کے لیے تنخواہ کی کٹوتی، یا صرف تنبیہ)، اور ہر قسم کے دن کے لیے اوور ٹائم شمار ہوتا ہے یا نہیں، کس شرح سے، روزانہ اور ماہانہ کس حد تک، دن سے پہلے یا بعد منظوری، اور ادائیگی یا متبادل چھٹی۔ کسی قانون کی اوقاتِ کار کی حد یا اوور ٹائم کی شرح خود سے نہیں بھری جاتی؛ اپنی درج کریں"
       },
       "cardinality": "one",
       "required": true,
@@ -400,11 +400,11 @@
       "code": "leave",
       "name": {
         "en": "Leave",
-        "ur": "رخصت"
+        "ur": "چھٹی"
       },
       "description": {
         "en": "The rules of each leave type for the employees it covers: how leave is granted or accrued, pro-rata for joiners and leavers, carry-forward, encashment, negative balance, notice, longest leave, who may take it, sandwich days and types that cannot be combined. A leave type the policy does not list cannot be taken by them. No number is filled in for you",
-        "ur": "متعلقہ ملازمین کے لیے رخصت کی ہر قسم کے اصول: رخصت کیسے عطا یا جمع ہوتی ہے، نئے اور جانے والے ملازمین کا تناسب، آگے منتقلی، نقد ادائیگی، منفی بقایا، پیشگی اطلاع، طویل ترین رخصت، کون لے سکتا ہے، درمیانی چھٹیاں اور وہ اقسام جو ساتھ نہیں لی جا سکتیں۔ جو قسم پالیسی میں درج نہ ہو وہ یہ ملازمین نہیں لے سکتے۔ کوئی عدد خود سے نہیں بھرا جاتا"
+        "ur": "متعلقہ ملازمین کے لیے چھٹی کی ہر قسم کے اصول: چھٹی کیسے عطا یا جمع ہوتی ہے، نئے اور جانے والے ملازمین کا تناسب، آگے منتقلی، نقد ادائیگی، منفی بیلنس، پیشگی اطلاع، طویل ترین چھٹی، کون لے سکتا ہے، درمیانی چھٹیاں اور وہ اقسام جو ساتھ نہیں لی جا سکتیں۔ جو قسم پالیسی میں درج نہ ہو وہ یہ ملازمین نہیں لے سکتے۔ کوئی عدد خود سے نہیں بھرا جاتا"
       },
       "cardinality": "one",
       "required": false,
@@ -787,7 +787,7 @@
       },
       "description": {
         "en": "The rules of one loan or advance type: who may have it (service, grade, loans already open), the most that may be lent (a fixed amount or a multiple of monthly pay), the interest (none, flat or reducing balance, as an annual percentage you enter), the longest repayment and whether a guarantor must agree. No number is filled in for you",
-        "ur": "قرض یا پیشگی کی ایک قسم کے اصول: کون لے سکتا ہے (ملازمت کی مدت، گریڈ، پہلے سے کھلے قرض)، زیادہ سے زیادہ رقم (مقررہ رقم یا ماہانہ تنخواہ کا ضرب)، سود (کوئی نہیں، فلیٹ یا گھٹتا ہوا بقایا، سالانہ فیصد جو آپ درج کرتے ہیں)، طویل ترین واپسی کی مدت اور کیا ضامن کی رضامندی لازم ہے۔ کوئی عدد خود سے نہیں بھرا جاتا"
+        "ur": "قرض یا پیشگی کی ایک قسم کے اصول: کون لے سکتا ہے (ملازمت کی مدت، گریڈ، پہلے سے کھلے قرض)، زیادہ سے زیادہ رقم (مقررہ رقم یا ماہانہ تنخواہ کا ضرب)، سود (کوئی نہیں، فلیٹ یا گھٹتا ہوا بیلنس، سالانہ فیصد جو آپ درج کرتے ہیں)، طویل ترین واپسی کی مدت اور کیا ضامن کی رضامندی لازم ہے۔ کوئی عدد خود سے نہیں بھرا جاتا"
       },
       "cardinality": "many",
       "required": false,
