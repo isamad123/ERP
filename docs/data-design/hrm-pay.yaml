@@ -390,6 +390,8 @@
     - [released_by, uuid, opt]
   # S1.06 access keys: scope locators and field classes (CR-018), generated writes closed (CR-020, CR-021).
   scope: {company: company_id, employment: employment_id}
+  # S1.39b: never deleted, facts fixed, released once and never by the holder (rules.yaml function hrm.tg_salary_holds_rules).
+  never_deleted: true
   reqs: [PAY-09]
   notes: A release pays the original result of the held run through a payment batch; the salary is never recalculated. Each result is paid once (hrm.payment_lines unique key).
   indexes: [[employment_id, status, "partial where status='active'"]]
