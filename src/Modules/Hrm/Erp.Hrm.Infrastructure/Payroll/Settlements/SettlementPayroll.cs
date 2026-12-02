@@ -176,7 +176,7 @@ internal static class SettlementLocking
             }
 
             // The leave paid out: one encashment entry per leave type, dated in the next open period when the last day is locked (S1.31); a refusal leaves the ledger as it was
-            // and is recorded in the run's stage log (the money is in the run; the payout entry is posted by hand, R-461).
+            // and is recorded in the run's stage log (the money is in the run; the payout entry is posted by hand, R-483).
             foreach (var line in lines.Where(l => l.Kind == "leave_encashment"))
             {
                 if (!line.Basis.RootElement.TryGetProperty("payouts", out var payouts) || payouts.ValueKind != JsonValueKind.Array)
