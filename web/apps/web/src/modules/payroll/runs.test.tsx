@@ -131,6 +131,29 @@ describe('FR-HRM-PAY-11 flags and their resolution', () => {
     expect(within(again).queryByRole('button', { name: /Accept/ })).toBeNull();
   });
 
+  it('S1.54b G1: the absent-day deduction waits for an approval with its own permission, sent as accept of that flag; the override permission alone does not approve it', async () => {
+    const ABSENT = {
+      ...FLAGS, counts: { absent_deduction: { raised: 1, accepted: 0 }, deduction_above_limit: { raised: 1, accepted: 0 } },
+      items: [{ employmentId: 'e4', employeeNo: 'E-4', status: 'calculated', flags: ['absent_deduction', 'deduction_above_limit'], open: ['absent_deduction', 'deduction_above_limit'], accepted: [], approved: [], blocking: true, excludedAs: null }],
+    };
+    const withAbsent = (m: string, url: string) => (url.includes('/flags') && m === 'GET' ? json(ABSENT) : undefined);
+    await open('calculated', {}, [...HR, 'hrm.pay.absent_deduction.approve'], withAbsent);
+    const table = await screen.findByRole('region', { name: 'Employees with flags' });
+    expect(within(table).getByText(/Unpaid absent days: deduction to approve · approval needed/)).toBeTruthy();
+    expect(within(table).getByText(/Deductions above the limit · warning/)).toBeTruthy();
+    await userEvent.click(within(table).getByRole('button', { name: 'Approve: E-4' }));
+    expect(screen.getByText(/Nothing is deducted until a payroll officer approves it/)).toBeTruthy();
+    await userEvent.type(screen.getByRole('textbox', { name: /Reason/ }), 'Checked against the muster roll');
+    await userEvent.click(button('Confirm'));
+    await vi.waitFor(() => expect(sent.some((c) => c.url.endsWith('/flags/resolve'))).toBe(true));
+    expect(sent.find((c) => c.url.endsWith('/flags/resolve'))!.body).toMatchObject({ action: 'accept', flag: 'absent_deduction', employmentIds: ['e4'] });
+    cleanup();
+    await open('calculated', {}, HR, withAbsent);
+    const again = await screen.findByRole('region', { name: 'Employees with flags' });
+    expect(within(again).queryByRole('button', { name: 'Approve: E-4' })).toBeNull();
+    expect(within(again).getByRole('button', { name: 'Accept: E-4' })).toBeTruthy(); // the warning only
+  });
+
   it('validate that finds blocking flags says so instead of "passed"', async () => {
     await open('calculated', {}, HR, (m, url) => (m === 'POST' && url.endsWith('/validate') ? json({ id: 'r1', status: 'calculated', passed: false, employees: 3, blocking: 1, warningsOpen: 1, accepted: 0, flags: {} }) : undefined));
     await userEvent.click(button('Validate'));

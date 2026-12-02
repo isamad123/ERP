@@ -23,6 +23,9 @@ public static class LatenessAndOvertime
 
     public const string CappedDaily = "daily";
     public const string CappedMonthly = "monthly";
+
+    /// <summary>The yearly cap of the policy took the approval down (S1.54b G4).</summary>
+    public const string CappedAnnual = "annual";
     public const string CappedRequested = "requested";
 
     // Explanation keys of a penalty (stored as keys and values, translated at display; ruling Q7).
@@ -132,9 +135,10 @@ public static class LatenessAndOvertime
 
     /// <summary>
     /// The minutes an approval may approve (Build item 9, caps enforced on approval): the minutes asked for before the day (pre-approval) or worked
-    /// (post-approval), within the daily cap and what the monthly cap of the day type leaves after the minutes already approved in the month.
+    /// (post-approval), within the daily cap and what the monthly cap of the day type leaves after the minutes already approved in the month. S1.54b G4: then
+    /// within what the policy's yearly cap (<paramref name="annual"/>, every day type together) leaves after <paramref name="approvedThisYear"/>.
     /// </summary>
-    public static OvertimeApproval Approvable(int minutes, int? requestedMinutes, OvertimeRule rule, int approvedThisMonth)
+    public static OvertimeApproval Approvable(int minutes, int? requestedMinutes, OvertimeRule rule, int approvedThisMonth, OvertimeYearCap? annual = null, int approvedThisYear = 0)
     {
         ArgumentNullException.ThrowIfNull(rule);
         var asked = requestedMinutes ?? minutes;
@@ -150,6 +154,12 @@ public static class LatenessAndOvertime
         {
             allowed = Math.Max(0, monthly - approvedThisMonth);
             capped = CappedMonthly;
+        }
+
+        if (annual is { } year && year.CapMinutes - approvedThisYear < allowed)
+        {
+            allowed = Math.Max(0, year.CapMinutes - approvedThisYear);
+            capped = CappedAnnual;
         }
 
         return new OvertimeApproval(Math.Max(0, allowed), capped);

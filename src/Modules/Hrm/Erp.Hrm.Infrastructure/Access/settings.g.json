@@ -1029,6 +1029,350 @@
       }
     },
     {
+      "key": "hrm.pay.max_deduction_check",
+      "module": "hrm",
+      "type": "choice",
+      "default": "off",
+      "validation": {
+        "choices": [
+          "off",
+          "warn",
+          "block"
+        ]
+      },
+      "layers": [
+        "pack",
+        "tenant",
+        "company"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "hr.payroll",
+      "unit": null,
+      "name": {
+        "en": "Check of total deductions",
+        "ur": "کل کٹوتیوں کی جانچ"
+      },
+      "description": {
+        "en": "Whether validation checks an employee's deductions against the largest share of gross earnings below: off, a warning, or a blocking flag",
+        "ur": "کیا جانچ ملازم کی کٹوتیوں کو نیچے دیے گئے مجموعی آمدن کے سب سے بڑے حصے سے پرکھتی ہے: بند، تنبیہ، یا روکنے والا نشان"
+      },
+      "help": {
+        "en": "Off by default. Warn raises a warning a payroll manager may accept with a reason; block stops validation until the pay is corrected or the employee is excluded or held.",
+        "ur": "پہلے سے بند۔ تنبیہ ایک ایسا نشان دیتی ہے جسے پے رول مینیجر وجہ کے ساتھ قبول کر سکتا ہے؛ روکنا جانچ کو اس وقت تک روکتا ہے جب تک تنخواہ درست نہ ہو یا ملازم کو نکالا یا روکا نہ جائے۔"
+      }
+    },
+    {
+      "key": "hrm.pay.max_deduction_percent",
+      "module": "hrm",
+      "type": "decimal",
+      "default": 0,
+      "validation": {
+        "min": 0,
+        "max": 100
+      },
+      "layers": [
+        "pack",
+        "tenant",
+        "company"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "hr.payroll",
+      "unit": "percent",
+      "name": {
+        "en": "Largest share of gross earnings that deductions may take",
+        "ur": "مجموعی آمدن کا وہ سب سے بڑا حصہ جو کٹوتیاں لے سکتی ہیں"
+      },
+      "description": {
+        "en": "The most, in percent of an employee's gross earnings of the run, that their counted deductions may add up to; 0 means not set (no check)",
+        "ur": "رن میں ملازم کی مجموعی آمدن کا زیادہ سے زیادہ فیصد جتنی اس کی شمار شدہ کٹوتیاں ہو سکتی ہیں؛ 0 کا مطلب مقرر نہیں (کوئی جانچ نہیں)"
+      },
+      "help": {
+        "en": "Set by the customer or the country pack, never by the product. Deductions are the lines of deduction components, less the components listed as not counted; gross earnings are the earning lines of the run.",
+        "ur": "یہ قدر صارف یا ملکی پیک طے کرتا ہے، پروڈکٹ نہیں۔ کٹوتیاں کٹوتی والے اجزا کی سطریں ہیں، سوائے ان اجزا کے جو شمار نہ ہونے والے درج ہیں؛ مجموعی آمدن رن کی آمدنی والی سطریں ہیں۔"
+      }
+    },
+    {
+      "key": "hrm.pay.max_deduction_higher_percent",
+      "module": "hrm",
+      "type": "decimal",
+      "default": 0,
+      "validation": {
+        "min": 0,
+        "max": 100
+      },
+      "layers": [
+        "pack",
+        "tenant",
+        "company"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "hr.payroll",
+      "unit": "percent",
+      "name": {
+        "en": "Higher share when a listed deduction is taken",
+        "ur": "زیادہ حصہ جب کوئی درج کٹوتی لی جائے"
+      },
+      "description": {
+        "en": "The larger share that applies instead when the employee's pay holds a line of one of the components listed below (for example a co-operative society); 0 means none",
+        "ur": "وہ بڑا حصہ جو اس وقت لاگو ہوتا ہے جب ملازم کی تنخواہ میں نیچے درج اجزا میں سے کسی کی سطر ہو (مثلاً کوآپریٹو سوسائٹی)؛ 0 کا مطلب کوئی نہیں"
+      },
+      "help": {
+        "en": "Set by the customer or the country pack. Used only with the list of components that allow it.",
+        "ur": "یہ قدر صارف یا ملکی پیک طے کرتا ہے۔ صرف ان اجزا کی فہرست کے ساتھ استعمال ہوتی ہے جو اس کی اجازت دیتے ہیں۔"
+      }
+    },
+    {
+      "key": "hrm.pay.max_deduction_higher_components",
+      "module": "hrm",
+      "type": "list",
+      "default": [],
+      "validation": {
+        "max_items": 50
+      },
+      "layers": [
+        "pack",
+        "tenant",
+        "company"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "hr.payroll",
+      "unit": null,
+      "name": {
+        "en": "Components that allow the higher share",
+        "ur": "اجزا جو زیادہ حصے کی اجازت دیتے ہیں"
+      },
+      "description": {
+        "en": "Codes of pay components; when the employee's pay holds a line of one of them, the higher share applies",
+        "ur": "تنخواہ کے اجزا کے کوڈ؛ جب ملازم کی تنخواہ میں ان میں سے کسی کی سطر ہو تو زیادہ حصہ لاگو ہوتا ہے"
+      },
+      "help": {
+        "en": "Leave empty when no deduction allows a higher share.",
+        "ur": "جب کوئی کٹوتی زیادہ حصے کی اجازت نہ دے تو خالی چھوڑیں۔"
+      }
+    },
+    {
+      "key": "hrm.pay.max_deduction_excluded_components",
+      "module": "hrm",
+      "type": "list",
+      "default": [],
+      "validation": {
+        "max_items": 50
+      },
+      "layers": [
+        "pack",
+        "tenant",
+        "company"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "hr.payroll",
+      "unit": null,
+      "name": {
+        "en": "Deductions not counted in the limit",
+        "ur": "کٹوتیاں جو حد میں شمار نہیں ہوتیں"
+      },
+      "description": {
+        "en": "Codes of deduction components the limit does not count (for example income tax, if your adviser says so)",
+        "ur": "کٹوتی کے اجزا کے کوڈ جنہیں حد شمار نہیں کرتی (مثلاً انکم ٹیکس، اگر آپ کا مشیر کہے)"
+      },
+      "help": {
+        "en": "Which deductions count is a legal question for your adviser; the product counts every deduction line that is not listed here.",
+        "ur": "کون سی کٹوتیاں شمار ہوں یہ آپ کے مشیر کا قانونی سوال ہے؛ پروڈکٹ ہر اس کٹوتی کی سطر کو شمار کرتا ہے جو یہاں درج نہیں۔"
+      }
+    },
+    {
+      "key": "hrm.loan.recovery_cap_percent",
+      "module": "hrm",
+      "type": "decimal",
+      "default": 0,
+      "validation": {
+        "min": 0,
+        "max": 100
+      },
+      "layers": [
+        "pack",
+        "tenant",
+        "company"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "hr.payroll",
+      "unit": "percent",
+      "name": {
+        "en": "Most of gross earnings loan recovery may take in a run",
+        "ur": "رن میں قرض کی وصولی مجموعی آمدن کا زیادہ سے زیادہ کتنا حصہ لے سکتی ہے"
+      },
+      "description": {
+        "en": "The most, in percent of the employee's gross earnings of a regular run, that loan installments may take; installments beyond it are carried forward to the next run; 0 means not set (every due installment is recovered)",
+        "ur": "باقاعدہ رن میں ملازم کی مجموعی آمدن کا زیادہ سے زیادہ فیصد جو قرض کی قسطیں لے سکتی ہیں؛ اس سے زائد قسطیں اگلے رن تک آگے جاتی ہیں؛ 0 کا مطلب مقرر نہیں (ہر واجب قسط وصول ہوتی ہے)"
+      },
+      "help": {
+        "en": "Set by the customer or the country pack. Whole installments are taken, oldest first, while they fit; the rest are recovered by a later run. A changed value is used by the next calculation from fresh data (a new run, or a recalculation asked with fresh data).",
+        "ur": "یہ قدر صارف یا ملکی پیک طے کرتا ہے۔ پوری قسطیں، پرانی پہلے، جب تک گنجائش ہو لی جاتی ہیں؛ باقی بعد کا رن وصول کرتا ہے۔ بدلی ہوئی قدر تازہ ڈیٹا سے اگلا حساب استعمال کرتا ہے (نیا رن، یا تازہ ڈیٹا کے ساتھ دوبارہ حساب)۔"
+      }
+    },
+    {
+      "key": "hrm.pay.minimum_wage_check",
+      "module": "hrm",
+      "type": "choice",
+      "default": "off",
+      "validation": {
+        "choices": [
+          "off",
+          "warn",
+          "block"
+        ]
+      },
+      "layers": [
+        "pack",
+        "tenant",
+        "company"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "hr.payroll",
+      "unit": null,
+      "name": {
+        "en": "Minimum wage check",
+        "ur": "کم از کم اجرت کی جانچ"
+      },
+      "description": {
+        "en": "Whether validation compares each employee's wage with the minimum wage of their work location's region: off, a warning, or a blocking flag",
+        "ur": "کیا جانچ ہر ملازم کی اجرت کا اس کے کام کی جگہ کے علاقے کی کم از کم اجرت سے موازنہ کرتی ہے: بند، تنبیہ، یا روکنے والا نشان"
+      },
+      "help": {
+        "en": "Off by default. The minimum comes from the statutory table named below, read on the employee's last day in the run by the region code of their work location.",
+        "ur": "پہلے سے بند۔ کم از کم اجرت نیچے دیے گئے قانونی جدول سے آتی ہے، جو رن میں ملازم کے آخری دن اس کے کام کی جگہ کے علاقے کے کوڈ سے پڑھی جاتی ہے۔"
+      }
+    },
+    {
+      "key": "hrm.pay.minimum_wage_table",
+      "module": "hrm",
+      "type": "text",
+      "default": "",
+      "validation": {
+        "max_length": 60
+      },
+      "layers": [
+        "pack",
+        "tenant",
+        "company"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "hr.payroll",
+      "unit": null,
+      "name": {
+        "en": "Minimum wage table",
+        "ur": "کم از کم اجرت کا جدول"
+      },
+      "description": {
+        "en": "Code of the statutory table (kind ceiling or lookup) that holds the monthly minimum wage, one row per region code or one row for everyone",
+        "ur": "قانونی جدول کا کوڈ (قسم ceiling یا lookup) جس میں ماہانہ کم از کم اجرت ہے، ہر علاقے کے کوڈ کی ایک سطر یا سب کے لیے ایک سطر"
+      },
+      "help": {
+        "en": "A new version of the table from a date is used by the next check after it; the figures are yours or the country pack's.",
+        "ur": "کسی تاریخ سے جدول کا نیا ورژن اس کے بعد کی اگلی جانچ استعمال کرتی ہے؛ اعداد آپ کے یا ملکی پیک کے ہیں۔"
+      }
+    },
+    {
+      "key": "hrm.pay.minimum_wage_component_flag",
+      "module": "hrm",
+      "type": "text",
+      "default": "",
+      "validation": {
+        "max_length": 40
+      },
+      "layers": [
+        "pack",
+        "tenant",
+        "company"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "hr.payroll",
+      "unit": null,
+      "name": {
+        "en": "Earnings that count as the wage",
+        "ur": "آمدن جو اجرت شمار ہوتی ہے"
+      },
+      "description": {
+        "en": "A component flag; only earning lines of components whose version carries it count as the wage; empty means every earning line",
+        "ur": "جزو کا ایک نشان؛ صرف ان اجزا کی آمدنی والی سطریں اجرت شمار ہوتی ہیں جن کے ورژن پر یہ ہو؛ خالی کا مطلب ہر آمدنی والی سطر"
+      },
+      "help": {
+        "en": "Which allowances count towards the minimum wage is a legal question for your adviser.",
+        "ur": "کون سے الاؤنس کم از کم اجرت میں شمار ہوں یہ آپ کے مشیر کا قانونی سوال ہے۔"
+      }
+    },
+    {
+      "key": "hrm.pay.minimum_wage_proration",
+      "module": "hrm",
+      "type": "choice",
+      "default": "paid_days",
+      "validation": {
+        "choices": [
+          "paid_days",
+          "none"
+        ]
+      },
+      "layers": [
+        "pack",
+        "tenant",
+        "company"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "hr.payroll",
+      "unit": null,
+      "name": {
+        "en": "Minimum wage for a part month",
+        "ur": "جزوی مہینے کے لیے کم از کم اجرت"
+      },
+      "description": {
+        "en": "Paid days: the monthly minimum is scaled by the employee's paid days over the period's calendar days; none: the full monthly minimum is compared",
+        "ur": "ادا شدہ دن: ماہانہ کم از کم اجرت کو ملازم کے ادا شدہ دنوں اور مدت کے کیلنڈر دنوں کے تناسب سے کم کیا جاتا ہے؛ کوئی نہیں: پوری ماہانہ کم از کم اجرت سے موازنہ ہوتا ہے"
+      },
+      "help": {
+        "en": "A convention to confirm with your adviser; change it at any time, the next check uses it.",
+        "ur": "ایک طریقہ جس کی تصدیق اپنے مشیر سے کریں؛ اسے کسی بھی وقت بدلیں، اگلی جانچ اسے استعمال کرتی ہے۔"
+      }
+    },
+    {
       "key": "hrm.att.biometric_enabled",
       "module": "hrm",
       "type": "bool",

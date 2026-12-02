@@ -331,4 +331,42 @@ public sealed class ComplianceTests(TenancyFixture fx) : IAsyncLifetime
         var stale = await _h.PutAsync(o.Hr, $"{Root}/obligations/{id}", Body(o.Company, null!, rowVersion: made.GetProperty("rowVersion").GetInt64()), Ct);
         Assert.Equal(HttpStatusCode.Conflict, stale.Status);
     }
+
+    // ------------------------------------------------------------------ S1.54b gap G5 (CR-126): a weekly recurrence
+
+    [Fact]
+    public async Task S154b_FR_HRM_CPL_01_G5_a_weekly_obligation_makes_one_task_per_week_and_an_admins_change_of_the_week_is_used_by_the_next_generation()
+    {
+        // TEST recurrence: weeks ending on Sunday (7), due 7 days later (the customer's values; a pack may carry the same as data).
+        var o = await ReportOrg.CreateAsync(_h, withPolicy: false);
+        var made = await CreateAsync(o.Hr, Body(o.Company, Code(), new { frequency = "weekly", weekEndsOn = 7, dueDaysAfter = 7 }, leads: [2]));
+        var id = made.GetProperty("id").GetGuid();
+        Assert.Equal("weekly", made.GetProperty("recurrence").GetProperty("frequency").GetString());
+        Assert.Equal(7, made.GetProperty("recurrence").GetProperty("weekEndsOn").GetInt32());
+        var tasks = await TasksAsync(o.Hr, id);
+        static DateOnly D(JsonElement t, string name) => DateOnly.Parse(t.GetProperty(name).GetString()!, System.Globalization.CultureInfo.InvariantCulture);
+        var expected = Enumerable.Range(0, 91).Select(i => o.Today.AddDays(i)).Where(d => d.DayOfWeek == DayOfWeek.Sunday).ToList(); // due dates from today to today + 90
+        Assert.Equal(expected, tasks.Select(t => D(t, "dueDate")));
+        Assert.All(tasks, t => Assert.Equal(DayOfWeek.Sunday, D(t, "periodEnd").DayOfWeek));
+        Assert.All(tasks, t => Assert.Equal(D(t, "periodEnd").AddDays(7), D(t, "dueDate")));
+        Assert.All(tasks, t => Assert.Equal("W" + t.GetProperty("periodEnd").GetString(), t.GetProperty("periodLabel").GetString()));
+
+        // An HR administrator changes the week to end on Friday with 3 days to file: the tasks made already stay, the next generation follows the new recurrence.
+        var changed = await _h.PutAsync(o.Hr, $"{Root}/obligations/{id}", Body(o.Company, null!, new { frequency = "weekly", weekEndsOn = 5, dueDaysAfter = 3 }, leads: [2], rowVersion: made.GetProperty("rowVersion").GetInt64()), Ct);
+        Assert.True(changed.Status == HttpStatusCode.OK, changed.Body);
+        Assert.Equal(5, changed.Json.GetProperty("recurrence").GetProperty("weekEndsOn").GetInt32());
+        var after = await TasksAsync(o.Hr, id);
+        var fridays = after.Where(t => D(t, "periodEnd").DayOfWeek == DayOfWeek.Friday).ToList();
+        Assert.NotEmpty(fridays);
+        Assert.All(fridays, t => Assert.Equal(D(t, "periodEnd").AddDays(3), D(t, "dueDate")));
+        Assert.Equal(tasks.Count, after.Count(t => D(t, "periodEnd").DayOfWeek == DayOfWeek.Sunday));
+
+        // A weekly recurrence with a monthly field, or a day outside 1 to 7, is refused with the field.
+        foreach (var bad in new object[] { new { frequency = "weekly", weekEndsOn = 8, dueDaysAfter = 7 }, new { frequency = "weekly", weekEndsOn = 7, dueDaysAfter = 7, dueDay = 15 } })
+        {
+            var refused = await _h.PostAsync(o.Hr, Root + "/obligations", Body(o.Company, Code(), bad), Ct);
+            Assert.Equal(HttpStatusCode.BadRequest, refused.Status);
+            Assert.Contains("errors.hrm.compliance.recurrence_invalid", refused.Body, StringComparison.Ordinal);
+        }
+    }
 }

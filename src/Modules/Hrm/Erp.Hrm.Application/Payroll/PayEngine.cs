@@ -34,7 +34,11 @@ public sealed record PayCalculation(
     IReadOnlyDictionary<string, decimal> Inputs,
     IReadOnlyDictionary<string, decimal> Facts,
     IReadOnlyList<PayTraceStep> Trace,
-    string EngineVersion);
+    string EngineVersion)
+{
+    /// <summary>S1.54b G8: the input items the recovery cap carried forward (left out of the lines; their providers must not mark them as used).</summary>
+    public IReadOnlyList<PayInputItem> Deferred { get; init; } = [];
+}
 
 /// <summary>
 /// The payroll calculation (slice S1.35 Build items 4 to 6; FR-HRM-PAY-03, -05, -31): a pure function of a <see cref="PaySnapshot"/> and the registered
@@ -55,6 +59,8 @@ public sealed record PayCalculation(
 /// component and period, never merged with this period's pay; every amount is rounded to the currency's minor unit by the run's mode.</item>
 /// <item>Statutory components, in order, are asked of the one calculator that handles each; with none the employee is incomplete (never zero).</item>
 /// </list>
+/// S1.54b (version <c>S1.54b.1</c>, CR-126): the named inputs <c>unpaid_absent_days</c> and <c>absent_day_divisor</c> (gap G1) and the loan recovery cap (gap G8:
+/// <see cref="PaySnapshot.RecoveryCapPercent"/>, installments taken whole and oldest first while they fit, the rest in <see cref="PayCalculation.Deferred"/>).
 /// S1.39b (version <c>S1.39b.1</c>): an employee of an off-cycle run paid only the run's own inputs (<see cref="PaySnapshot.InputsOnly"/>: a bonus, an advance, a
 /// correction of arrears) gets no recurring pay: step 2 keeps only the statutory rows, nothing is pro-rated, the inputs are the lines, worked and paid days are zero, and
 /// the calculators are told (<see cref="StatutoryContext.OffCycle"/>); having no compensation row is then not a problem (the statutory rows come from the last one there is).
@@ -62,7 +68,10 @@ public sealed record PayCalculation(
 public static class PayEngine
 {
     /// <summary>The engine and grammar version stored in every snapshot (ruling Q1); a change of the calculation rules is a new version.</summary>
-    public const string Version = "S1.39b.1";
+    public const string Version = "S1.54b.1";
+
+    /// <summary>The provider whose component amounts a recovery cap limits (S1.54b G8: the loan installments of S1.41).</summary>
+    public const string RecoveryProvider = "loans";
 
     private const string P = "errors.hrm.pay.calc.";
     public const string EngineVersionDiffers = P + "engine_version";
@@ -122,6 +131,7 @@ public static class PayEngine
         var problems = new List<PayProblem>();
         var trace = new List<PayTraceStep>();
         var lines = new List<PayLine>();
+        var deferred = new List<PayInputItem>();
         var facts = new SortedDictionary<string, decimal>(StringComparer.Ordinal);
         var mode = PayRounding.Mode(s.Run.RoundingMode);
         var run = s.Run;
@@ -291,19 +301,54 @@ public static class PayEngine
         // 4. Amounts from inputs (one-time inputs, provider amounts), then rounding to the currency's minor unit. An item for an earlier period (arrears, S1.39a)
         // keeps its own line per component and period: it is never added to this period's amount of the component.
         var arrears = new Dictionary<(Guid Id, DateOnly Period), decimal>();
-        foreach (var item in s.Inputs.Where(i => i.ComponentId is not null).OrderBy(i => i.Provider, StringComparer.Ordinal).ThenBy(i => i.SourceId))
+        var componentInputs = s.Inputs.Where(i => i.ComponentId is not null).OrderBy(i => i.Provider, StringComparer.Ordinal).ThenBy(i => i.SourceId).ToList();
+
+        // S1.54b G8 (CR-126): with a recovery cap, loan installments are taken after every other amount, whole and oldest first, while they fit in the cap's share of
+        // gross earnings; the rest are carried forward (left out of the result, so their installments stay due for the next run).
+        var capped = s.RecoveryCapPercent is > 0m && !s.InputsOnly
+            ? componentInputs.Where(i => i.Provider == RecoveryProvider && i.PeriodStart is null && i.Amount is not null).OrderBy(i => i.Rank ?? int.MaxValue).ThenBy(i => i.SourceId).ToList()
+            : [];
+        foreach (var item in componentInputs.Where(i => !capped.Contains(i)))
+        {
+            AddInput(item);
+        }
+
+        if (capped.Count > 0)
+        {
+            var earnings = amounts.Where(a => components[a.Key].Kind == "earning").Sum(a => a.Value)
+                           + arrears.Where(a => components[a.Key.Id].Kind == "earning").Sum(a => a.Value);
+            var room = PayRounding.Internal(Math.Max(0m, earnings) * s.RecoveryCapPercent!.Value / 100m);
+            var taken = 0m;
+            var stopped = false;
+            foreach (var item in capped)
+            {
+                if (!stopped && taken + item.Amount!.Value <= room)
+                {
+                    taken += item.Amount.Value;
+                    AddInput(item);
+                    continue;
+                }
+
+                stopped = true;
+                deferred.Add(item);
+                trace.Add(new PayTraceStep(components.GetValueOrDefault(item.ComponentId!.Value)?.Code, "recovery_cap",
+                    Invariant($"{item.Provider}/{item.Source}: {item.Amount} carried forward (cap {s.RecoveryCapPercent}% of earnings {earnings} = {room}; taken {taken})")));
+            }
+        }
+
+        void AddInput(PayInputItem item)
         {
             var id = item.ComponentId!.Value;
             if (!components.TryGetValue(id, out var c) || c.Versions.LastOrDefault(v => v.ValidFrom <= last) is not { } version || version.ValidTo is { } to && to <= first)
             {
                 Add(new PayProblem(ComponentIncomplete, components.GetValueOrDefault(id)?.Code ?? id.ToString()));
-                continue;
+                return;
             }
 
             if (version.IsStatutory)
             {
                 Add(new PayProblem(InputOnStatutory, c.Code));
-                continue;
+                return;
             }
 
             decimal amount;
@@ -318,14 +363,14 @@ public static class PayEngine
             else
             {
                 Add(new PayProblem(InputRateMissing, c.Code));
-                continue;
+                return;
             }
 
             if (item.PeriodStart is { } earlier)
             {
                 arrears[(id, earlier)] = arrears.GetValueOrDefault((id, earlier)) + amount;
                 trace.Add(new PayTraceStep(c.Code, "input", Invariant($"{item.Provider}/{item.Source}: {amount} for the period from {earlier:yyyy-MM-dd}")));
-                continue;
+                return;
             }
 
             amounts[id] = amounts.GetValueOrDefault(id) + amount;
@@ -426,7 +471,10 @@ public static class PayEngine
             var offCycle = s.InputsOnly;
             return new PayCalculation(
                 distinct.Count == 0, distinct, ordered, gross, reimbursements, deductions, gross + reimbursements - deductions, Sum("employer_contribution"),
-                offCycle ? 0m : inputs.GetValueOrDefault(PayInputNames.WorkedDays), offCycle ? 0m : inputs.GetValueOrDefault(PayInputNames.PaidDays), inputs, facts, trace, s.EngineVersion);
+                offCycle ? 0m : inputs.GetValueOrDefault(PayInputNames.WorkedDays), offCycle ? 0m : inputs.GetValueOrDefault(PayInputNames.PaidDays), inputs, facts, trace, s.EngineVersion)
+            {
+                Deferred = deferred,
+            };
         }
 
         void Add(PayProblem p) => problems.Add(p);

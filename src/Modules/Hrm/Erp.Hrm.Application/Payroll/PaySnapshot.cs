@@ -31,6 +31,14 @@ public sealed record PaySnapshot(
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public string? Scope { get; init; }
 
+    /// <summary>
+    /// S1.54b G8 (CR-126): the most, in percent of the employee's gross earnings, that loan installments (provider <c>loans</c>) may take in this run; whole installments,
+    /// oldest first, while they fit, the rest carried forward (<see cref="PayCalculation.Deferred"/>). Null (not written, so earlier snapshots keep their stored form) when
+    /// the company sets no cap.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public decimal? RecoveryCapPercent { get; init; }
+
     /// <summary>Whether the employee is paid only the run's own inputs (an off-cycle run's employee, S1.39b).</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public bool InputsOnly => Scope == PayMemberScopes.Inputs;
