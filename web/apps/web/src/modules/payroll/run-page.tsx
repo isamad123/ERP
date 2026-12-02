@@ -14,6 +14,8 @@ import { payRunApi, type RunSummary } from '../../api/payruns';
 import { useShell } from '../../shell/context';
 import { RunJournal, JOURNAL_STATUSES } from './run-journal';
 import { FlagsPart, LogPart, ReviewPart, VariancePart } from './run-parts';
+import { CancelRunButton, HoldsReversalsPart } from './run-offcycle';
+import { useOffCycleCodes } from './offcycle-support';
 import { RUNS_PATH, RUN_CHIP, STAGES, useCodeText, useMoney, useRefusal } from './run-support';
 import './pay-messages';
 import './runs-messages';
@@ -55,6 +57,7 @@ function Run({ run, refresh }: { run: RunSummary; refresh: () => Promise<unknown
   const refusal = useRefusal();
   const money = useMoney(run.currencyCode);
   const codes = useCodeText();
+  const offCycle = useOffCycleCodes();
   const { numbers } = useLocaleSettings();
   const { can, writable } = useShell();
   const [dialogue, setDialogue] = useState<Dialogue>(null);
@@ -128,6 +131,7 @@ function Run({ run, refresh }: { run: RunSummary; refresh: () => Promise<unknown
     if (status === 'validated') actions.push(<Button key="review" variant="primary" onPress={() => setDialogue('review')}>{t('run.action.review')}</Button>);
     if (status === 'approved') actions.push(press('lock', t('run.action.lock')));
   }
+  if (run.kind !== 'regular') actions.push(<CancelRunButton key="cancelRun" run={run} onDone={refresh} />);
   if (writable && can('hrm.pay.run.reopen') && ['locked'].includes(status)) actions.push(<Button key="reopen" variant="secondary" onPress={() => setDialogue('reopen')}>{t('run.action.reopen')}</Button>);
   if (writable && can('hrm.pay.run.close') && ['locked', 'paid', 'posted'].includes(status)) actions.push(<Button key="close" variant="secondary" onPress={() => setDialogue('close')}>{t('run.action.close')}</Button>);
 
@@ -138,6 +142,7 @@ function Run({ run, refresh }: { run: RunSummary; refresh: () => Promise<unknown
         actions={<>{['locked', 'paid', 'posted', 'closed'].includes(status) && can('hrm.payment_batches.read') && <Link className="erp-link" to={`${RUNS_PATH}/${run.id}/payments`}>{t('run.payments.link')}</Link>}{['locked', 'paid', 'posted', 'closed'].includes(status) && can('hrm.pay.payslip.read_all') && <Link className="erp-link" to={`${RUNS_PATH}/${run.id}/payslips`}>{t('run.payslips.link')}</Link>}<Link className="erp-link" to={RUNS_PATH}>{t('run.back')}</Link></>} />
       <div className="erp-row erp-wrap">
         <StatusChip status={RUN_CHIP[status] ?? 'info'} label={t('run.status.label', { status: codes.stage(status) })} />
+        <StatusChip status={run.kind === 'regular' ? 'draft' : 'info'} label={t('ofc.run.kind', { kind: offCycle.kind(run.kind) })} />
         <span className="erp-muted">{t('run.currency')}: <bdi>{run.currencyCode}</bdi></span>
         {lastLog && ['lock_refused', 'reopen_requested', 'reopened'].includes(lastLog.stage) && <span className="erp-muted">{codes.stage(lastLog.stage)}</span>}
       </div>
@@ -216,6 +221,7 @@ function Run({ run, refresh }: { run: RunSummary; refresh: () => Promise<unknown
         { id: 'flags', title: t('run.tab.flags'), content: <FlagsPart run={run} onChanged={refresh} /> },
         { id: 'variance', title: t('run.tab.variance'), content: <VariancePart run={run} /> },
         { id: 'review', title: t('run.tab.review'), content: <ReviewPart run={run} /> },
+        { id: 'holds', title: t('ofc.run.tab'), content: <HoldsReversalsPart run={run} onChanged={refresh} /> },
         { id: 'log', title: t('run.tab.log'), content: <LogPart run={run} /> },
       ]} />
 

@@ -129,6 +129,7 @@ internal sealed class BonusBatchService(
                 ["payRunId"] = g.First().ForRunId ?? entry.Run?.Id,
                 ["runNo"] = runs.FirstOrDefault(r => r.Id == (g.First().ForRunId ?? entry.Run?.Id))?.RunNo,
                 ["componentCode"] = codes.GetValueOrDefault(g.First().ComponentId),
+                ["currencyCode"] = g.First().CurrencyCode,
                 ["employees"] = g.Count(),
                 ["pending"] = g.Count(i => i.Status == "pending"),
                 ["consumed"] = g.Count(i => i.Status == "consumed"),
