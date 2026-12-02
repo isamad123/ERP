@@ -155,6 +155,9 @@ public static class HrmSettingKeys
     /// <summary>A claim whose total reaches this amount, in the claim currency, goes to the finance step after the manager; 0 means no finance step.</summary>
     public const string HrmExpFinanceThreshold = "hrm.exp.finance_threshold";
 
+    /// <summary>When the amount of an open item written off in a final settlement reaches this amount, a second approval step is added after payroll's; 0 means no second step.</summary>
+    public const string HrmSettlementWriteoffThreshold = "hrm.settlement.writeoff_threshold";
+
     /// <summary>The training cost one unit may commit in a calendar year before an enrolment needs the extra HR approval; 0 means no budget check.</summary>
     public const string HrmLndBudgetPerUnit = "hrm.lnd.budget_per_unit";
 

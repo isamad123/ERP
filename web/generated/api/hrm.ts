@@ -1384,16 +1384,28 @@ export const expenseClaims =
     get: (id: string) => request<ExpenseClaim>('GET', `/api/hrm/expense-claims/${id}`),
 };
 
-/** hrm.final_settlement_lines: FinalSettlementLine. Field rules (S1.06) may leave a field out or mask it as text. */
-export interface FinalSettlementLine
+/** hrm.final_settlement_items: The open items of a leaver seen by the final settlement and their recorded resolution (S1.43, FR-XM-29). Field rules (S1.06) may leave a field out or mask it as text. */
+export interface FinalSettlementItem
 {
     id: string;
     companyId: string;
     settlementId: string;
-    kind: 'pending_salary' | 'leave_encashment' | 'gratuity' | 'notice_pay' | 'notice_recovery' | 'loan_recovery' | 'advance_recovery' | 'bond_recovery' | 'bonus' | 'tax_adjustment' | 'pf_payout' | 'other';
-    componentId: string | null;
-    amount?: number | string;
-    basis: unknown;
+    source: string;
+    itemKey: string;
+    titleKey: string | null;
+    title: unknown | null;
+    detail: string | null;
+    manual: boolean;
+    amount?: number | string | null;
+    currencyCode: string | null;
+    resolution: 'recovered' | 'written_off' | 'reassigned' | null;
+    reason: string | null;
+    reassignedTo: string | null;
+    lineId: string | null;
+    workflowInstanceId: string | null;
+    resolvedAt: string | null;
+    resolvedBy: string | null;
+    status: 'open' | 'pending' | 'resolved' | 'closed';
     createdAt: string;
     createdBy: string;
     updatedAt: string;
@@ -1401,14 +1413,47 @@ export interface FinalSettlementLine
     rowVersion: number;
 }
 
-export interface FinalSettlementLineWrite
+export interface FinalSettlementItemListQuery
 {
+    after?: string;
+    limit?: number;
+    companyId?: string;
+    settlementId?: string;
+    workflowInstanceId?: string;
+    status?: 'open' | 'pending' | 'resolved' | 'closed';
+    /** source, itemKey; a leading minus sorts descending. */
+    sort?: 'source' | '-source' | 'itemKey' | '-itemKey';
+}
+
+export const finalSettlementItems =
+{
+    list: (query: FinalSettlementItemListQuery = {}) => request<PagedResult<FinalSettlementItem>>('GET', '/api/hrm/final-settlement-items', { query }),
+    get: (id: string) => request<FinalSettlementItem>('GET', `/api/hrm/final-settlement-items/${id}`),
+};
+
+/** hrm.final_settlement_lines: FinalSettlementLine. Field rules (S1.06) may leave a field out or mask it as text. */
+export interface FinalSettlementLine
+{
+    id: string;
     companyId: string;
     settlementId: string;
-    kind: 'pending_salary' | 'leave_encashment' | 'gratuity' | 'notice_pay' | 'notice_recovery' | 'loan_recovery' | 'advance_recovery' | 'bond_recovery' | 'bonus' | 'tax_adjustment' | 'pf_payout' | 'other';
-    componentId?: string | null;
-    amount: number;
+    kind: 'pending_salary' | 'leave_encashment' | 'gratuity' | 'notice_pay' | 'notice_recovery' | 'loan_recovery' | 'advance_recovery' | 'bond_recovery' | 'bonus' | 'tax_adjustment' | 'pf_payout' | 'other' | 'asset_recovery';
+    componentId: string | null;
+    amount?: number | string;
     basis: unknown;
+    source: 'calculator' | 'resolution' | 'manual' | null;
+    lineStatus: 'calculated' | 'not_applicable' | 'rule_missing' | 'incomplete' | null;
+    reasonKey: string | null;
+    note: string | null;
+    itemId: string | null;
+    sourceId: string | null;
+    resultLineId: string | null;
+    steps?: unknown | string | null;
+    createdAt: string;
+    createdBy: string;
+    updatedAt: string;
+    updatedBy: string;
+    rowVersion: number;
 }
 
 export interface FinalSettlementLineListQuery
@@ -1424,8 +1469,6 @@ export const finalSettlementLines =
 {
     list: (query: FinalSettlementLineListQuery = {}) => request<PagedResult<FinalSettlementLine>>('GET', '/api/hrm/final-settlement-lines', { query }),
     get: (id: string) => request<FinalSettlementLine>('GET', `/api/hrm/final-settlement-lines/${id}`),
-    create: (body: FinalSettlementLineWrite) => request<FinalSettlementLine>('POST', '/api/hrm/final-settlement-lines', { body }),
-    update: (id: string, body: FinalSettlementLineWrite & { rowVersion: number }) => request<FinalSettlementLine>('PUT', `/api/hrm/final-settlement-lines/${id}`, { body }),
 };
 
 /** hrm.final_settlements: FinalSettlement. Field rules (S1.06) may leave a field out or mask it as text. */
@@ -1443,28 +1486,25 @@ export interface FinalSettlement
     statementDocumentId: string | null;
     acknowledgedAt: string | null;
     workflowInstanceId: string | null;
-    status: 'draft' | 'calculated' | 'blocked' | 'approved' | 'paid' | 'cancelled';
+    payPeriodId: string | null;
+    lastWorkingDay: string | null;
+    separationKind: string | null;
+    calculatedAt: string | null;
+    submittedAt: string | null;
+    submittedBy: string | null;
+    approvedAt: string | null;
+    paidAt: string | null;
+    cancelledAt: string | null;
+    cancelReason: string | null;
+    acknowledgedBy: string | null;
+    statementLetterId: string | null;
+    finalLetterId: string | null;
+    status: 'draft' | 'calculated' | 'blocked' | 'submitted' | 'approved' | 'paid' | 'cancelled';
     createdAt: string;
     createdBy: string;
     updatedAt: string;
     updatedBy: string;
     rowVersion: number;
-}
-
-export interface FinalSettlementWrite
-{
-    companyId: string;
-    employmentId: string;
-    separationId: string;
-    payRunId?: string | null;
-    clearanceStatus: 'pending' | 'cleared' | 'waived';
-    openItems: unknown;
-    netAmount?: number | null;
-    currencyCode: string;
-    statementDocumentId?: string | null;
-    acknowledgedAt?: string | null;
-    workflowInstanceId?: string | null;
-    status: 'draft' | 'calculated' | 'blocked' | 'approved' | 'paid' | 'cancelled';
 }
 
 export interface FinalSettlementListQuery
@@ -1477,15 +1517,14 @@ export interface FinalSettlementListQuery
     payRunId?: string;
     statementDocumentId?: string;
     workflowInstanceId?: string;
-    status?: 'draft' | 'calculated' | 'blocked' | 'approved' | 'paid' | 'cancelled';
+    payPeriodId?: string;
+    status?: 'draft' | 'calculated' | 'blocked' | 'submitted' | 'approved' | 'paid' | 'cancelled';
 }
 
 export const finalSettlements =
 {
     list: (query: FinalSettlementListQuery = {}) => request<PagedResult<FinalSettlement>>('GET', '/api/hrm/final-settlements', { query }),
     get: (id: string) => request<FinalSettlement>('GET', `/api/hrm/final-settlements/${id}`),
-    create: (body: FinalSettlementWrite) => request<FinalSettlement>('POST', '/api/hrm/final-settlements', { body }),
-    update: (id: string, body: FinalSettlementWrite & { rowVersion: number }) => request<FinalSettlement>('PUT', `/api/hrm/final-settlements/${id}`, { body }),
 };
 
 /** hrm.form_definitions: Configurable forms for appraisals and probation reviews (PRF-03, ONB-12). Field rules (S1.06) may leave a field out or mask it as text. */
@@ -4440,18 +4479,6 @@ export interface TrainingBond
     rowVersion: number;
 }
 
-export interface TrainingBondWrite
-{
-    companyId: string;
-    employmentId: string;
-    enrollmentId?: string | null;
-    bondAmount: number;
-    currencyCode: string;
-    obligationUntil: string;
-    recoveryRule: 'full' | 'pro_rata';
-    status: 'active' | 'fulfilled' | 'recovered' | 'waived';
-}
-
 export interface TrainingBondListQuery
 {
     after?: string;
@@ -4466,8 +4493,6 @@ export const trainingBonds =
 {
     list: (query: TrainingBondListQuery = {}) => request<PagedResult<TrainingBond>>('GET', '/api/hrm/training-bonds', { query }),
     get: (id: string) => request<TrainingBond>('GET', `/api/hrm/training-bonds/${id}`),
-    create: (body: TrainingBondWrite) => request<TrainingBond>('POST', '/api/hrm/training-bonds', { body }),
-    update: (id: string, body: TrainingBondWrite & { rowVersion: number }) => request<TrainingBond>('PUT', `/api/hrm/training-bonds/${id}`, { body }),
 };
 
 /** hrm.training_requirements: Materialized due items per employee for compliance reporting and reminders. Field rules (S1.06) may leave a field out or mask it as text. */

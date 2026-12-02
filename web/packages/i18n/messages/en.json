@@ -1431,6 +1431,8 @@
   "nav.allowances": "Allowances and perquisites",
   "nav.myBenefits": "My benefits",
   "nav.offCycle": "Off-cycle pay",
+  "nav.settlements": "Final settlements",
+  "nav.mySettlement": "My final settlement",
   "nav.myTax": "My tax declarations",
   "nav.tax": "Income tax",
   "nav.grades": "Grades",

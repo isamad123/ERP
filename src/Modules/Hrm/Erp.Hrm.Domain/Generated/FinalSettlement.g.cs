@@ -48,6 +48,45 @@ public sealed partial class FinalSettlement : global::Erp.BuildingBlocks.Domain.
     /// <summary>workflow_instance_id: fk wf.workflow_instances</summary>
     public global::System.Guid? WorkflowInstanceId { get; set; }
 
+    /// <summary>pay_period_id: fk hrm.pay_periods; the period of the final-settlement run (S1.43)</summary>
+    public global::System.Guid? PayPeriodId { get; set; }
+
+    /// <summary>last_working_day: the separation's last working day when the settlement was opened or calculated (S1.43)</summary>
+    public global::System.DateOnly? LastWorkingDay { get; set; }
+
+    /// <summary>separation_kind: the separation's kind, copied (S1.43)</summary>
+    public string? SeparationKind { get; set; }
+
+    /// <summary>calculated_at: (S1.43)</summary>
+    public global::System.DateTimeOffset? CalculatedAt { get; set; }
+
+    /// <summary>submitted_at: (S1.43)</summary>
+    public global::System.DateTimeOffset? SubmittedAt { get; set; }
+
+    /// <summary>submitted_by: (S1.43)</summary>
+    public global::System.Guid? SubmittedBy { get; set; }
+
+    /// <summary>approved_at: (S1.43)</summary>
+    public global::System.DateTimeOffset? ApprovedAt { get; set; }
+
+    /// <summary>paid_at: (S1.43)</summary>
+    public global::System.DateTimeOffset? PaidAt { get; set; }
+
+    /// <summary>cancelled_at: (S1.43)</summary>
+    public global::System.DateTimeOffset? CancelledAt { get; set; }
+
+    /// <summary>cancel_reason: (S1.43)</summary>
+    public string? CancelReason { get; set; }
+
+    /// <summary>acknowledged_by: the employee's user who acknowledged the statement and letter (S1.43)</summary>
+    public global::System.Guid? AcknowledgedBy { get; set; }
+
+    /// <summary>statement_letter_id: the hrm.employee_letters row of the settlement statement, issued as a letter of type settlement_statement (S1.43; no foreign key: letters carry no company-and-id key)</summary>
+    public global::System.Guid? StatementLetterId { get; set; }
+
+    /// <summary>final_letter_id: the hrm.employee_letters row of the full-and-final letter, type full_final_letter (S1.43, ruling Q5; no foreign key, as the statement)</summary>
+    public global::System.Guid? FinalLetterId { get; set; }
+
     /// <summary>status</summary>
     public string Status { get; set; } = null!;
 

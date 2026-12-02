@@ -28,6 +28,19 @@ internal sealed class FinalSettlementConfiguration : IEntityTypeConfiguration<gl
         builder.Property(e => e.StatementDocumentId).HasColumnName("statement_document_id").HasColumnType("uuid");
         builder.Property(e => e.AcknowledgedAt).HasColumnName("acknowledged_at").HasColumnType("timestamptz");
         builder.Property(e => e.WorkflowInstanceId).HasColumnName("workflow_instance_id").HasColumnType("uuid");
+        builder.Property(e => e.PayPeriodId).HasColumnName("pay_period_id").HasColumnType("uuid");
+        builder.Property(e => e.LastWorkingDay).HasColumnName("last_working_day").HasColumnType("date");
+        builder.Property(e => e.SeparationKind).HasColumnName("separation_kind").HasColumnType("text");
+        builder.Property(e => e.CalculatedAt).HasColumnName("calculated_at").HasColumnType("timestamptz");
+        builder.Property(e => e.SubmittedAt).HasColumnName("submitted_at").HasColumnType("timestamptz");
+        builder.Property(e => e.SubmittedBy).HasColumnName("submitted_by").HasColumnType("uuid");
+        builder.Property(e => e.ApprovedAt).HasColumnName("approved_at").HasColumnType("timestamptz");
+        builder.Property(e => e.PaidAt).HasColumnName("paid_at").HasColumnType("timestamptz");
+        builder.Property(e => e.CancelledAt).HasColumnName("cancelled_at").HasColumnType("timestamptz");
+        builder.Property(e => e.CancelReason).HasColumnName("cancel_reason").HasColumnType("text");
+        builder.Property(e => e.AcknowledgedBy).HasColumnName("acknowledged_by").HasColumnType("uuid");
+        builder.Property(e => e.StatementLetterId).HasColumnName("statement_letter_id").HasColumnType("uuid");
+        builder.Property(e => e.FinalLetterId).HasColumnName("final_letter_id").HasColumnType("uuid");
         builder.Property(e => e.Status).HasColumnName("status").HasColumnType("text").IsRequired();
         builder.Property(e => e.CreatedAt).HasColumnName("created_at").HasColumnType("timestamptz");
         builder.Property(e => e.CreatedBy).HasColumnName("created_by").HasColumnType("uuid");
@@ -73,6 +86,10 @@ internal sealed class FinalSettlementRepository(
         if (filter.WorkflowInstanceId is { } workflowInstanceIdFilter)
         {
             query = query.Where(e => e.WorkflowInstanceId == workflowInstanceIdFilter);
+        }
+        if (filter.PayPeriodId is { } payPeriodIdFilter)
+        {
+            query = query.Where(e => e.PayPeriodId == payPeriodIdFilter);
         }
         if (filter.Status is { } statusFilter)
         {

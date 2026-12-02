@@ -25,32 +25,25 @@ public sealed class FinalSettlementResponse
     public global::System.Guid? StatementDocumentId { get; init; }
     public global::System.DateTimeOffset? AcknowledgedAt { get; init; }
     public global::System.Guid? WorkflowInstanceId { get; init; }
+    public global::System.Guid? PayPeriodId { get; init; }
+    public global::System.DateOnly? LastWorkingDay { get; init; }
+    public string? SeparationKind { get; init; }
+    public global::System.DateTimeOffset? CalculatedAt { get; init; }
+    public global::System.DateTimeOffset? SubmittedAt { get; init; }
+    public global::System.Guid? SubmittedBy { get; init; }
+    public global::System.DateTimeOffset? ApprovedAt { get; init; }
+    public global::System.DateTimeOffset? PaidAt { get; init; }
+    public global::System.DateTimeOffset? CancelledAt { get; init; }
+    public string? CancelReason { get; init; }
+    public global::System.Guid? AcknowledgedBy { get; init; }
+    public global::System.Guid? StatementLetterId { get; init; }
+    public global::System.Guid? FinalLetterId { get; init; }
     public string Status { get; init; } = null!;
     public global::System.DateTimeOffset CreatedAt { get; init; }
     public global::System.Guid CreatedBy { get; init; }
     public global::System.DateTimeOffset UpdatedAt { get; init; }
     public global::System.Guid UpdatedBy { get; init; }
     public long RowVersion { get; init; }
-}
-
-/// <summary>Body of create and update calls for hrm.final_settlements. Server-owned columns (id, audit, row version, generated) are not accepted.</summary>
-public sealed class FinalSettlementWriteRequest
-{
-    public global::System.Guid? CompanyId { get; init; }
-    public global::System.Guid? EmploymentId { get; init; }
-    public global::System.Guid? SeparationId { get; init; }
-    public global::System.Guid? PayRunId { get; init; }
-    public string? ClearanceStatus { get; init; }
-    public global::System.Text.Json.JsonElement? OpenItems { get; init; }
-    public decimal? NetAmount { get; init; }
-    public string? CurrencyCode { get; init; }
-    public global::System.Guid? StatementDocumentId { get; init; }
-    public global::System.DateTimeOffset? AcknowledgedAt { get; init; }
-    public global::System.Guid? WorkflowInstanceId { get; init; }
-    public string? Status { get; init; }
-
-    /// <summary>Required on update: the row_version the client read (optimistic concurrency).</summary>
-    public long? RowVersion { get; init; }
 }
 
 /// <summary>Query string of the list endpoint for hrm.final_settlements.</summary>
@@ -72,10 +65,12 @@ public sealed class FinalSettlementListQuery
 
     public global::System.Guid? WorkflowInstanceId { get; init; }
 
+    public global::System.Guid? PayPeriodId { get; init; }
+
     public string? Status { get; init; }
 }
 
-/// <summary>Generated endpoints of hrm.final_settlements: read, create, update. Answers pass through field security (S1.06).</summary>
+/// <summary>Generated endpoints of hrm.final_settlements: read. Answers pass through field security (S1.06).</summary>
 internal static class FinalSettlementEndpoints
 {
     private const string Resource = "hrm.final_settlements";
@@ -85,15 +80,13 @@ internal static class FinalSettlementEndpoints
         var group = app.MapGroup("/api/hrm/final-settlements").WithTags(Resource);
         group.MapGet("/", ListAsync).WithName("hrm.final_settlements.list").WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.GeneratedEndpointMetadata(Resource, "read", "hrm.final_settlements.read"), new global::Erp.BuildingBlocks.Contracts.Api.EntitlementMetadata("hrm.payroll", "hrm"));
         group.MapGet("/{id:guid}", GetAsync).WithName("hrm.final_settlements.get").WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.GeneratedEndpointMetadata(Resource, "read", "hrm.final_settlements.read"), new global::Erp.BuildingBlocks.Contracts.Api.EntitlementMetadata("hrm.payroll", "hrm"));
-        group.MapPost("/", CreateAsync).WithName("hrm.final_settlements.create").WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.GeneratedEndpointMetadata(Resource, "create", "hrm.final_settlements.create"), new global::Erp.BuildingBlocks.Contracts.Api.EntitlementMetadata("hrm.payroll", "hrm"));
-        group.MapPut("/{id:guid}", UpdateAsync).WithName("hrm.final_settlements.update").WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.GeneratedEndpointMetadata(Resource, "update", "hrm.final_settlements.update"), new global::Erp.BuildingBlocks.Contracts.Api.EntitlementMetadata("hrm.payroll", "hrm"));
     }
 
     private static global::System.Threading.Tasks.Task<IResult> ListAsync([global::Microsoft.AspNetCore.Http.AsParameters] FinalSettlementListQuery query, global::Erp.Hrm.Application.Generated.IFinalSettlementRepository repository, global::Erp.BuildingBlocks.Application.Security.IPermissionChecker permissions, global::Erp.BuildingBlocks.Application.Security.IFieldAccess fields, global::Erp.BuildingBlocks.Application.Security.ISensitiveAccessLog accessLog, global::System.Threading.CancellationToken cancellationToken) =>
         GeneratedEndpointSupport.RunAsync(permissions, "hrm.final_settlements.read", async () =>
         {
             var page = global::Erp.BuildingBlocks.Application.Data.PageRequest.Create(query.After, query.Limit);
-            var rows = await repository.ListAsync(new global::Erp.Hrm.Application.Generated.FinalSettlementFilter { CompanyId = query.CompanyId, EmploymentId = query.EmploymentId, SeparationId = query.SeparationId, PayRunId = query.PayRunId, StatementDocumentId = query.StatementDocumentId, WorkflowInstanceId = query.WorkflowInstanceId, Status = query.Status }, page, cancellationToken).ConfigureAwait(false);
+            var rows = await repository.ListAsync(new global::Erp.Hrm.Application.Generated.FinalSettlementFilter { CompanyId = query.CompanyId, EmploymentId = query.EmploymentId, SeparationId = query.SeparationId, PayRunId = query.PayRunId, StatementDocumentId = query.StatementDocumentId, WorkflowInstanceId = query.WorkflowInstanceId, PayPeriodId = query.PayPeriodId, Status = query.Status }, page, cancellationToken).ConfigureAwait(false);
             var items = await GeneratedEndpointSupport.ShapeAsync(repository, fields, accessLog, global::Erp.Hrm.Application.Generated.FinalSettlementAccess.Fields, rows, ToResponse, cancellationToken).ConfigureAwait(false);
             return TypedResults.Ok(new global::Erp.BuildingBlocks.Contracts.Api.PagedResult<global::System.Text.Json.Nodes.JsonObject>(items, rows.Count == page.Limit ? rows[^1].Id : null));
         }, cancellationToken);
@@ -103,53 +96,6 @@ internal static class FinalSettlementEndpoints
         {
             var row = await repository.GetByIdAsync(id, cancellationToken).ConfigureAwait(false);
             return row is null ? GeneratedEndpointSupport.NotFound() : TypedResults.Ok(await GeneratedEndpointSupport.ShapeOneAsync(repository, fields, accessLog, global::Erp.Hrm.Application.Generated.FinalSettlementAccess.Fields, row, ToResponse, cancellationToken).ConfigureAwait(false));
-        }, cancellationToken);
-
-    private static global::System.Threading.Tasks.Task<IResult> CreateAsync(FinalSettlementWriteRequest request, global::Erp.Hrm.Application.Generated.IFinalSettlementRepository repository, global::Erp.BuildingBlocks.Application.Security.IPermissionChecker permissions, global::Erp.BuildingBlocks.Application.Security.IFieldAccess fields, global::Erp.BuildingBlocks.Application.Security.ISensitiveAccessLog accessLog, global::System.Threading.CancellationToken cancellationToken) =>
-        GeneratedEndpointSupport.RunAsync(permissions, "hrm.final_settlements.create", async () =>
-        {
-            var access = await fields.ForAsync(global::Erp.Hrm.Application.Generated.FinalSettlementAccess.Fields, "create", request.CompanyId, cancellationToken).ConfigureAwait(false);
-            var errors = Validate(request, update: false, access);
-            if (errors.Count > 0)
-            {
-                return GeneratedEndpointSupport.Invalid(errors);
-            }
-
-            var row = new global::Erp.Hrm.Domain.Generated.FinalSettlement();
-            var denied = Apply(request, row, update: false, access);
-            if (denied.Count > 0)
-            {
-                return GeneratedEndpointSupport.NotEditable(denied);
-            }
-
-            await repository.AddAsync(row, cancellationToken).ConfigureAwait(false);
-            return TypedResults.Created("/api/hrm/final-settlements/" + row.Id.ToString(), await GeneratedEndpointSupport.ShapeOneAsync(repository, fields, accessLog, global::Erp.Hrm.Application.Generated.FinalSettlementAccess.Fields, row, ToResponse, cancellationToken).ConfigureAwait(false));
-        }, cancellationToken);
-
-    private static global::System.Threading.Tasks.Task<IResult> UpdateAsync(global::System.Guid id, FinalSettlementWriteRequest request, global::Erp.Hrm.Application.Generated.IFinalSettlementRepository repository, global::Erp.BuildingBlocks.Application.Security.IPermissionChecker permissions, global::Erp.BuildingBlocks.Application.Security.IFieldAccess fields, global::Erp.BuildingBlocks.Application.Security.ISensitiveAccessLog accessLog, global::System.Threading.CancellationToken cancellationToken) =>
-        GeneratedEndpointSupport.RunAsync(permissions, "hrm.final_settlements.update", async () =>
-        {
-            var row = await repository.GetForUpdateAsync(id, cancellationToken).ConfigureAwait(false);
-            if (row is null)
-            {
-                return GeneratedEndpointSupport.NotFound();
-            }
-
-            var access = (await repository.FieldAccessAsync([row], global::Erp.Hrm.Application.Generated.FinalSettlementAccess.Fields, fields, "update", cancellationToken).ConfigureAwait(false))[0];
-            var errors = Validate(request, update: true, access);
-            if (errors.Count > 0)
-            {
-                return GeneratedEndpointSupport.Invalid(errors);
-            }
-
-            var denied = Apply(request, row, update: true, access);
-            if (denied.Count > 0)
-            {
-                return GeneratedEndpointSupport.NotEditable(denied);
-            }
-
-            await repository.UpdateAsync(row, request.RowVersion!.Value, cancellationToken).ConfigureAwait(false);
-            return TypedResults.Ok(await GeneratedEndpointSupport.ShapeOneAsync(repository, fields, accessLog, global::Erp.Hrm.Application.Generated.FinalSettlementAccess.Fields, row, ToResponse, cancellationToken).ConfigureAwait(false));
         }, cancellationToken);
 
     private static FinalSettlementResponse ToResponse(global::Erp.Hrm.Domain.Generated.FinalSettlement row) => new()
@@ -166,6 +112,19 @@ internal static class FinalSettlementEndpoints
         StatementDocumentId = row.StatementDocumentId,
         AcknowledgedAt = row.AcknowledgedAt,
         WorkflowInstanceId = row.WorkflowInstanceId,
+        PayPeriodId = row.PayPeriodId,
+        LastWorkingDay = row.LastWorkingDay,
+        SeparationKind = row.SeparationKind,
+        CalculatedAt = row.CalculatedAt,
+        SubmittedAt = row.SubmittedAt,
+        SubmittedBy = row.SubmittedBy,
+        ApprovedAt = row.ApprovedAt,
+        PaidAt = row.PaidAt,
+        CancelledAt = row.CancelledAt,
+        CancelReason = row.CancelReason,
+        AcknowledgedBy = row.AcknowledgedBy,
+        StatementLetterId = row.StatementLetterId,
+        FinalLetterId = row.FinalLetterId,
         Status = row.Status,
         CreatedAt = row.CreatedAt,
         CreatedBy = row.CreatedBy,
@@ -173,151 +132,6 @@ internal static class FinalSettlementEndpoints
         UpdatedBy = row.UpdatedBy,
         RowVersion = row.RowVersion,
     };
-
-    /// <summary>Missing required values. A field the caller may not edit is not required on update: its stored value stays.</summary>
-    private static global::System.Collections.Generic.List<string> Validate(FinalSettlementWriteRequest request, bool update, global::Erp.BuildingBlocks.Application.Security.FieldAccessMap access)
-    {
-        var errors = new global::System.Collections.Generic.List<string>();
-        if (!update && request.CompanyId is null)
-        {
-            errors.Add("companyId");
-        }
-        if (request.EmploymentId is null && (!update || access.CanEdit("employment_id")))
-        {
-            errors.Add("employmentId");
-        }
-        if (request.SeparationId is null && (!update || access.CanEdit("separation_id")))
-        {
-            errors.Add("separationId");
-        }
-        if (request.ClearanceStatus is null && (!update || access.CanEdit("clearance_status")))
-        {
-            errors.Add("clearanceStatus");
-        }
-        if (request.OpenItems is null && (!update || access.CanEdit("open_items")))
-        {
-            errors.Add("openItems");
-        }
-        if (request.CurrencyCode is null && (!update || access.CanEdit("currency_code")))
-        {
-            errors.Add("currencyCode");
-        }
-        if (request.Status is null && (!update || access.CanEdit("status")))
-        {
-            errors.Add("status");
-        }
-        if (update && request.RowVersion is null)
-        {
-            errors.Add("rowVersion");
-        }
-        return errors;
-    }
-
-    /// <summary>Copies the request onto the row. Returns the fields the caller tried to change without the right to edit them (FR-KRN-IAM-13).</summary>
-    private static global::System.Collections.Generic.List<string> Apply(FinalSettlementWriteRequest request, global::Erp.Hrm.Domain.Generated.FinalSettlement row, bool update, global::Erp.BuildingBlocks.Application.Security.FieldAccessMap access)
-    {
-        var denied = new global::System.Collections.Generic.List<string>();
-        if (!update)
-        {
-            if (access.CanEdit("company_id"))
-            {
-                row.CompanyId = request.CompanyId!.Value;
-            }
-            else if (request.CompanyId is not null)
-            {
-                denied.Add("companyId");
-            }
-        }
-        if (access.CanEdit("employment_id"))
-        {
-            row.EmploymentId = request.EmploymentId!.Value;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.EmploymentId, row.EmploymentId, update))
-        {
-            denied.Add("employmentId");
-        }
-        if (access.CanEdit("separation_id"))
-        {
-            row.SeparationId = request.SeparationId!.Value;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.SeparationId, row.SeparationId, update))
-        {
-            denied.Add("separationId");
-        }
-        if (access.CanEdit("pay_run_id"))
-        {
-            row.PayRunId = request.PayRunId;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.PayRunId, row.PayRunId, update))
-        {
-            denied.Add("payRunId");
-        }
-        if (access.CanEdit("clearance_status"))
-        {
-            row.ClearanceStatus = request.ClearanceStatus!;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.ClearanceStatus, row.ClearanceStatus, update))
-        {
-            denied.Add("clearanceStatus");
-        }
-        if (access.CanEdit("open_items"))
-        {
-            row.OpenItems = GeneratedEndpointSupport.ToDocument(request.OpenItems)!;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.OpenItems, row.OpenItems, update))
-        {
-            denied.Add("openItems");
-        }
-        if (access.CanEdit("net_amount"))
-        {
-            row.NetAmount = request.NetAmount;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.NetAmount, row.NetAmount, update))
-        {
-            denied.Add("netAmount");
-        }
-        if (access.CanEdit("currency_code"))
-        {
-            row.CurrencyCode = request.CurrencyCode!;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.CurrencyCode, row.CurrencyCode, update))
-        {
-            denied.Add("currencyCode");
-        }
-        if (access.CanEdit("statement_document_id"))
-        {
-            row.StatementDocumentId = request.StatementDocumentId;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.StatementDocumentId, row.StatementDocumentId, update))
-        {
-            denied.Add("statementDocumentId");
-        }
-        if (access.CanEdit("acknowledged_at"))
-        {
-            row.AcknowledgedAt = request.AcknowledgedAt;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.AcknowledgedAt, row.AcknowledgedAt, update))
-        {
-            denied.Add("acknowledgedAt");
-        }
-        if (access.CanEdit("workflow_instance_id"))
-        {
-            row.WorkflowInstanceId = request.WorkflowInstanceId;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.WorkflowInstanceId, row.WorkflowInstanceId, update))
-        {
-            denied.Add("workflowInstanceId");
-        }
-        if (access.CanEdit("status"))
-        {
-            row.Status = request.Status!;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.Status, row.Status, update))
-        {
-            denied.Add("status");
-        }
-        return denied;
-    }
 
     /// <summary>Reads pages of hrm.final_settlements for an export through the list's own rules (S1.16b).</summary>
     internal sealed class ExportReader(global::System.IServiceProvider services) : global::Erp.Kernel.Contracts.Itg.IExportRowReader
@@ -339,7 +153,7 @@ internal static class FinalSettlementEndpoints
             var fields = global::Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<global::Erp.BuildingBlocks.Application.Security.IFieldAccess>(services);
             var query = export.Filter.ValueKind == global::System.Text.Json.JsonValueKind.Object ? global::System.Text.Json.JsonSerializer.Deserialize<FinalSettlementListQuery>(export.Filter.GetRawText(), global::System.Text.Json.JsonSerializerOptions.Web) ?? new FinalSettlementListQuery() : new FinalSettlementListQuery();
             var page = global::Erp.BuildingBlocks.Application.Data.PageRequest.Create(after is null ? null : global::System.Guid.Parse(after), limit);
-            var rows = await repository.ListAsync(new global::Erp.Hrm.Application.Generated.FinalSettlementFilter { CompanyId = query.CompanyId, EmploymentId = query.EmploymentId, SeparationId = query.SeparationId, PayRunId = query.PayRunId, StatementDocumentId = query.StatementDocumentId, WorkflowInstanceId = query.WorkflowInstanceId, Status = query.Status }, page, cancellationToken).ConfigureAwait(false);
+            var rows = await repository.ListAsync(new global::Erp.Hrm.Application.Generated.FinalSettlementFilter { CompanyId = query.CompanyId, EmploymentId = query.EmploymentId, SeparationId = query.SeparationId, PayRunId = query.PayRunId, StatementDocumentId = query.StatementDocumentId, WorkflowInstanceId = query.WorkflowInstanceId, PayPeriodId = query.PayPeriodId, Status = query.Status }, page, cancellationToken).ConfigureAwait(false);
             var maps = await repository.FieldAccessAsync(rows, global::Erp.Hrm.Application.Generated.FinalSettlementAccess.Fields, fields, "read", cancellationToken).ConfigureAwait(false);
             var shaped = new global::System.Collections.Generic.List<global::System.Text.Json.Nodes.JsonObject>(rows.Count);
             for (var i = 0; i < rows.Count; i++)

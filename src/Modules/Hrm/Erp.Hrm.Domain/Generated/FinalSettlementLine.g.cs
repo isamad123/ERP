@@ -33,6 +33,30 @@ public sealed partial class FinalSettlementLine : global::Erp.BuildingBlocks.Dom
     /// <summary>basis</summary>
     public global::System.Text.Json.JsonDocument Basis { get; set; } = null!;
 
+    /// <summary>source: where the line came from (S1.43): a settlement calculator, a recovered open item, or HR's own line with a note</summary>
+    public string? Source { get; set; }
+
+    /// <summary>line_status: the calculator's answer (S1.43); rule_missing and incomplete never complete (ruling Q1)</summary>
+    public string? LineStatus { get; set; }
+
+    /// <summary>reason_key: localization key of why a line is not applicable, missing its rule or incomplete (S1.43)</summary>
+    public string? ReasonKey { get; set; }
+
+    /// <summary>note: HR's reason for a manual line (S1.43, ruling Q4)</summary>
+    public string? Note { get; set; }
+
+    /// <summary>item_id: the hrm.final_settlement_items row a recovery line settles (S1.43; no foreign key from a first-migration table to a later one)</summary>
+    public global::System.Guid? ItemId { get; set; }
+
+    /// <summary>source_id: the loan or other record the line is about (S1.43)</summary>
+    public global::System.Guid? SourceId { get; set; }
+
+    /// <summary>result_line_id: the pay_result_lines row of the final-settlement run that paid the line; cleared when the run's results are replaced (S1.43)</summary>
+    public global::System.Guid? ResultLineId { get; set; }
+
+    /// <summary>steps: the calculator's trace: every step with its numbers (S1.43; salary class)</summary>
+    public global::System.Text.Json.JsonDocument? Steps { get; set; }
+
     /// <summary>created_at</summary>
     public global::System.DateTimeOffset CreatedAt { get; set; }
 

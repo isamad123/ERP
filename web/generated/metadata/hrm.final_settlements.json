@@ -14,14 +14,6 @@
     {
       "action": "read",
       "permission": "hrm.final_settlements.read"
-    },
-    {
-      "action": "create",
-      "permission": "hrm.final_settlements.create"
-    },
-    {
-      "action": "update",
-      "permission": "hrm.final_settlements.update"
     }
   ],
   "companyScoped": true,
@@ -48,6 +40,7 @@
     "ck_final_settlements_status": "status",
     "fk_final_settlements_company_id": "companyId",
     "fk_final_settlements_employment_id": "employmentId",
+    "fk_final_settlements_pay_period_id": "payPeriodId",
     "fk_final_settlements_pay_run_id": "payRunId",
     "fk_final_settlements_separation_id": "separationId",
     "fk_final_settlements_statement_document_id": "statementDocumentId",
@@ -198,6 +191,137 @@
       "references": "wf.workflow_instances"
     },
     {
+      "column": "pay_period_id",
+      "field": "payPeriodId",
+      "kind": "Uuid",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": true,
+      "labelKey": "fields.hrm.final_settlements.pay_period_id",
+      "references": "hrm.pay_periods"
+    },
+    {
+      "column": "last_working_day",
+      "field": "lastWorkingDay",
+      "kind": "Date",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.final_settlements.last_working_day"
+    },
+    {
+      "column": "separation_kind",
+      "field": "separationKind",
+      "kind": "Text",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.final_settlements.separation_kind"
+    },
+    {
+      "column": "calculated_at",
+      "field": "calculatedAt",
+      "kind": "Timestamp",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.final_settlements.calculated_at"
+    },
+    {
+      "column": "submitted_at",
+      "field": "submittedAt",
+      "kind": "Timestamp",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.final_settlements.submitted_at"
+    },
+    {
+      "column": "submitted_by",
+      "field": "submittedBy",
+      "kind": "Uuid",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.final_settlements.submitted_by"
+    },
+    {
+      "column": "approved_at",
+      "field": "approvedAt",
+      "kind": "Timestamp",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.final_settlements.approved_at"
+    },
+    {
+      "column": "paid_at",
+      "field": "paidAt",
+      "kind": "Timestamp",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.final_settlements.paid_at"
+    },
+    {
+      "column": "cancelled_at",
+      "field": "cancelledAt",
+      "kind": "Timestamp",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.final_settlements.cancelled_at"
+    },
+    {
+      "column": "cancel_reason",
+      "field": "cancelReason",
+      "kind": "Text",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.final_settlements.cancel_reason"
+    },
+    {
+      "column": "acknowledged_by",
+      "field": "acknowledgedBy",
+      "kind": "Uuid",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.final_settlements.acknowledged_by"
+    },
+    {
+      "column": "statement_letter_id",
+      "field": "statementLetterId",
+      "kind": "Uuid",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.final_settlements.statement_letter_id"
+    },
+    {
+      "column": "final_letter_id",
+      "field": "finalLetterId",
+      "kind": "Uuid",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.final_settlements.final_letter_id"
+    },
+    {
       "column": "status",
       "field": "status",
       "kind": "Enum",
@@ -218,6 +342,10 @@
         {
           "value": "blocked",
           "labelKey": "options.hrm.final_settlements.status.blocked"
+        },
+        {
+          "value": "submitted",
+          "labelKey": "options.hrm.final_settlements.status.submitted"
         },
         {
           "value": "approved",
