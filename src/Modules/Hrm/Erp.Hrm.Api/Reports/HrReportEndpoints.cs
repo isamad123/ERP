@@ -26,6 +26,8 @@ public static class HrReportEndpoints
             PersonEndpoints.Answer(await s.CatalogueAsync(ct).ConfigureAwait(false))));
         Tag(app.MapGet("/api/hrm/hr-reports/{code}", async (string code, [AsParameters] HrReportParameters p, IHrReportService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.RunAsync(code, p.ToQuery(), p.Limit, p.Offset, ct).ConfigureAwait(false))));
+        Tag(app.MapGet("/api/hrm/hr-dashboard", async ([AsParameters] HrReportParameters p, IHrDashboardService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.DashboardAsync(p.ToQuery(), ct).ConfigureAwait(false))));
         return app;
     }
 
@@ -63,6 +65,12 @@ public static class HrReportEndpoints
 
         public string? GroupBy { get; init; }
 
+        public string? Gender { get; init; }
+
+        public int? AgeFrom { get; init; }
+
+        public int? AgeTo { get; init; }
+
         public int? Limit { get; init; }
 
         public int? Offset { get; init; }
@@ -70,7 +78,7 @@ public static class HrReportEndpoints
         public HrReportQuery ToQuery() => new()
         {
             CompanyId = CompanyId, AsOf = AsOf, From = From, To = To, Days = Days, UnitId = UnitId, BranchId = BranchId, LocationId = LocationId, GradeId = GradeId, EmploymentId = EmploymentId,
-            Search = Search, Status = Status, Kind = Kind, GroupBy = GroupBy,
+            Search = Search, Status = Status, Kind = Kind, GroupBy = GroupBy, Gender = Gender, AgeFrom = AgeFrom, AgeTo = AgeTo,
         };
     }
 }

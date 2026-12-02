@@ -21,9 +21,10 @@ public static class HrReportCodes
     public const string Movements = "movements";
     public const string Celebrations = "celebrations";
     public const string DocumentExpiry = "document_expiry";
+    public const string Expiries = "expiries";
 
     /// <summary>Every report this part builds. Leave, attendance and payroll reports keep their own codes, listed in the catalogue.</summary>
-    public static IReadOnlyList<string> All { get; } = [EmployeeMaster, Strength, Movements, Celebrations, DocumentExpiry];
+    public static IReadOnlyList<string> All { get; } = [EmployeeMaster, Strength, Movements, Celebrations, DocumentExpiry, Expiries];
 
     /// <summary>The export type of a report (the key the export centre and the export button use).</summary>
     public static string ExportType(string code) => "hrm.rpt_hr_" + code;
@@ -37,6 +38,10 @@ public static class HrReportKinds
     public const string Promotion = "promotion";
     public const string Exit = "exit";
     public const string Other = "other";
+
+    /// <summary>The kinds of the contract and probation expiries report (S1.51b).</summary>
+    public const string ContractEnd = "contract_end";
+    public const string ProbationEnd = "probation_end";
 
     public const string Birthday = "birthday";
     public const string WorkAnniversary = "work_anniversary";

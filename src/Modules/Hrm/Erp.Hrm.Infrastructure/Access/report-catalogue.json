@@ -20,7 +20,10 @@
         "gradeId",
         "status",
         "kind",
-        "search"
+        "search",
+        "gender",
+        "ageFrom",
+        "ageTo"
       ],
       "exportType": "hrm.rpt_hr_employee_master",
       "exportFormats": [
@@ -616,6 +619,184 @@
       "slice": "S1.40b",
       "listedBy": "S1.51a",
       "needs": "runId"
+    },
+    {
+      "code": "hr.expiries",
+      "module": "hrm",
+      "kind": "report",
+      "nameKey": "reports.hr.expiries.name",
+      "descriptionKey": "reports.hr.expiries.description",
+      "permission": "hrm.reports.hr.read",
+      "api": "/api/hrm/hr-reports/expiries",
+      "source": "hrm.rpt_hr_expiries",
+      "filters": [
+        "companyId",
+        "unitId",
+        "branchId",
+        "locationId",
+        "days",
+        "from",
+        "to",
+        "kind",
+        "search"
+      ],
+      "exportType": "hrm.rpt_hr_expiries",
+      "exportFormats": [
+        "csv",
+        "xlsx"
+      ],
+      "requirement": "FR-HRM-RPT-01",
+      "slice": "S1.51b"
+    },
+    {
+      "code": "hr.tile.headcount",
+      "module": "hrm",
+      "kind": "tile",
+      "nameKey": "reports.hr.tile.headcount.name",
+      "descriptionKey": "reports.hr.tile.headcount.description",
+      "permission": "hrm.reports.hr.read",
+      "api": "/api/hrm/hr-dashboard",
+      "source": "hrm.rpt_hr_employees",
+      "filters": [
+        "companyId",
+        "asOf",
+        "from",
+        "to",
+        "days",
+        "unitId",
+        "branchId",
+        "locationId",
+        "gradeId"
+      ],
+      "exportType": "",
+      "exportFormats": [],
+      "requirement": "FR-HRM-RPT-01",
+      "slice": "S1.51b"
+    },
+    {
+      "code": "hr.tile.movements",
+      "module": "hrm",
+      "kind": "tile",
+      "nameKey": "reports.hr.tile.movements.name",
+      "descriptionKey": "reports.hr.tile.movements.description",
+      "permission": "hrm.reports.hr.read",
+      "api": "/api/hrm/hr-dashboard",
+      "source": "hrm.rpt_hr_movements",
+      "filters": [
+        "companyId",
+        "asOf",
+        "from",
+        "to",
+        "days",
+        "unitId",
+        "branchId",
+        "locationId",
+        "gradeId"
+      ],
+      "exportType": "",
+      "exportFormats": [],
+      "requirement": "FR-HRM-RPT-01",
+      "slice": "S1.51b"
+    },
+    {
+      "code": "hr.tile.demographics",
+      "module": "hrm",
+      "kind": "tile",
+      "nameKey": "reports.hr.tile.demographics.name",
+      "descriptionKey": "reports.hr.tile.demographics.description",
+      "permission": "hrm.reports.hr.read",
+      "api": "/api/hrm/hr-dashboard",
+      "source": "hrm.rpt_hr_employees",
+      "filters": [
+        "companyId",
+        "asOf",
+        "from",
+        "to",
+        "days",
+        "unitId",
+        "branchId",
+        "locationId",
+        "gradeId"
+      ],
+      "exportType": "",
+      "exportFormats": [],
+      "requirement": "FR-HRM-RPT-01",
+      "slice": "S1.51b"
+    },
+    {
+      "code": "hr.tile.attrition",
+      "module": "hrm",
+      "kind": "tile",
+      "nameKey": "reports.hr.tile.attrition.name",
+      "descriptionKey": "reports.hr.tile.attrition.description",
+      "permission": "hrm.reports.hr.read",
+      "api": "/api/hrm/hr-dashboard",
+      "source": "hrm.rpt_hr_movements",
+      "filters": [
+        "companyId",
+        "asOf",
+        "from",
+        "to",
+        "days",
+        "unitId",
+        "branchId",
+        "locationId",
+        "gradeId"
+      ],
+      "exportType": "",
+      "exportFormats": [],
+      "requirement": "FR-HRM-RPT-01",
+      "slice": "S1.51b"
+    },
+    {
+      "code": "hr.tile.leave_liability",
+      "module": "hrm",
+      "kind": "tile",
+      "nameKey": "reports.hr.tile.leave_liability.name",
+      "descriptionKey": "reports.hr.tile.leave_liability.description",
+      "permission": "hrm.leave_reports.read",
+      "api": "/api/hrm/hr-dashboard",
+      "source": "hrm.rpt_leave_balances",
+      "filters": [
+        "companyId",
+        "asOf",
+        "from",
+        "to",
+        "days",
+        "unitId",
+        "branchId",
+        "locationId",
+        "gradeId"
+      ],
+      "exportType": "",
+      "exportFormats": [],
+      "requirement": "FR-HRM-RPT-01",
+      "slice": "S1.51b"
+    },
+    {
+      "code": "hr.tile.expiries",
+      "module": "hrm",
+      "kind": "tile",
+      "nameKey": "reports.hr.tile.expiries.name",
+      "descriptionKey": "reports.hr.tile.expiries.description",
+      "permission": "hrm.reports.hr.read",
+      "api": "/api/hrm/hr-dashboard",
+      "source": "hrm.rpt_hr_expiries",
+      "filters": [
+        "companyId",
+        "asOf",
+        "from",
+        "to",
+        "days",
+        "unitId",
+        "branchId",
+        "locationId",
+        "gradeId"
+      ],
+      "exportType": "",
+      "exportFormats": [],
+      "requirement": "FR-HRM-RPT-01",
+      "slice": "S1.51b"
     }
   ]
 }

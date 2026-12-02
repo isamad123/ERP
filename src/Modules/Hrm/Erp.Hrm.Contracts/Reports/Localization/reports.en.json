@@ -51,5 +51,21 @@
   "errors.hrm.report.group_unknown": "Group the strength by unit, grade, location or branch.",
   "errors.hrm.report.range_order": "The end date is before the start date.",
   "errors.hrm.report.range_too_long": "Choose at most three years.",
-  "errors.hrm.report.days_out_of_range": "Choose between 1 and 366 days."
+  "errors.hrm.report.days_out_of_range": "Choose between 1 and 366 days.",
+  "reports.hr.expiries.name": "Contract and probation expiries",
+  "reports.hr.expiries.description": "Contracts and probation periods that end in the coming days.",
+  "reports.hr.tile.headcount.name": "Headcount",
+  "reports.hr.tile.headcount.description": "People employed on the day, by unit and grade.",
+  "reports.hr.tile.movements.name": "Joiners and leavers",
+  "reports.hr.tile.movements.description": "People who joined and left, by month.",
+  "reports.hr.tile.demographics.name": "Gender and age mix",
+  "reports.hr.tile.demographics.description": "Gender and age bands of the people employed on the day.",
+  "reports.hr.tile.attrition.name": "Attrition",
+  "reports.hr.tile.attrition.description": "Leavers in the period over the average of the opening and closing headcount.",
+  "reports.hr.tile.leave_liability.name": "Leave liability",
+  "reports.hr.tile.leave_liability.description": "Leave balances still owed, in days or hours, by leave type.",
+  "reports.hr.tile.expiries.name": "Contract and probation ends",
+  "reports.hr.tile.expiries.description": "Contracts and probation periods ending in the coming days.",
+  "errors.hrm.report.age_order": "The highest age is below the lowest age.",
+  "errors.hrm.report.age_not_permitted": "You may not read the date of birth of everyone in this list, so it cannot be filtered by age."
 }
