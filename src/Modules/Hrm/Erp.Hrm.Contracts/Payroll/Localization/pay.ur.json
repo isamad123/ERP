@@ -511,5 +511,7 @@
   "errors.hrm.tax.units_required": "یہ کریڈٹ فی اکائی محدود ہے: بتائیں یہ کتنوں کے لیے ہے (مثلاً بچوں کی تعداد)۔",
   "errors.hrm.tax.units_not_allowed": "صرف فی اکائی محدود کریڈٹ میں تعداد دی جاتی ہے۔",
   "errors.hrm.tax.units_invalid": "تعداد 1 سے 99 تک کا مکمل عدد ہونی چاہیے۔",
-  "errors.hrm.tax.verified_units_above_declared": "تصدیق شدہ تعداد اعلان کردہ تعداد سے زیادہ نہیں ہو سکتی۔"
+  "errors.hrm.tax.verified_units_above_declared": "تصدیق شدہ تعداد اعلان کردہ تعداد سے زیادہ نہیں ہو سکتی۔",
+  "errors.hrm.pay.gratuity.policy.fund_periods": "کم از کم ایک فنڈ اسکیم یا مقصد بتائیں جس کے ادوار پر گریجویٹی نہیں۔",
+  "errors.hrm.pay.gratuity.fund_covered": "ملازمت کا ہر دن آجر کے فنڈ میں شامل تھا، اس لیے گریجویٹی واجب نہیں۔"
 }

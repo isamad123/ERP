@@ -511,5 +511,7 @@
   "errors.hrm.tax.units_required": "This credit is limited per unit: give the number it is for (for example the number of children).",
   "errors.hrm.tax.units_not_allowed": "Only a credit limited per unit takes a number.",
   "errors.hrm.tax.units_invalid": "The number must be a whole number from 1 to 99.",
-  "errors.hrm.tax.verified_units_above_declared": "The verified number cannot be more than the number declared."
+  "errors.hrm.tax.verified_units_above_declared": "The verified number cannot be more than the number declared.",
+  "errors.hrm.pay.gratuity.policy.fund_periods": "Name at least one fund scheme or purpose whose periods earn no gratuity.",
+  "errors.hrm.pay.gratuity.fund_covered": "Every day of service was covered by an employer fund, so no gratuity is due."
 }

@@ -153,7 +153,41 @@ internal sealed class GratuityCalculator(HrmDbContext db, IPolicyResolver polici
             tables.Add(frozen.Table);
         }
 
-        return (new GratuityFrozen(request.AsOf, employment.ServiceStartDate, end, kind, code, versionId, rule, ruleMet, currency, parts, periods, tables, null, null), employment.CompanyId);
+        var cover = rule.Service?.ExcludeFundPeriods is { } fund ? await FundCoverAsync(employment, fund, end, ct).ConfigureAwait(false) : null;
+        return (new GratuityFrozen(request.AsOf, employment.ServiceStartDate, end, kind, code, versionId, rule, ruleMet, currency, parts, periods, tables, null, null) { FundCover = cover },
+            employment.CompanyId);
+    }
+
+    /// <summary>
+    /// S1.54c G7 (CR-126 S1.54c detail f): the spans of the person's applicable statutory registrations of the schemes the policy names, or whose company
+    /// <c>contribution_scheme</c> policy has one of the purposes it names (the purpose of that policy's version in force on the last day of service, else its latest
+    /// version before it); the registration is the per-period attribute that says an employer fund covered the person.
+    /// </summary>
+    private async Task<IReadOnlyList<GratuityCover>> FundCoverAsync(Employment employment, GratuityFundExclusion fund, DateOnly end, CancellationToken ct)
+    {
+        var registrations = await db.Set<EmploymentStatutoryRegistration>().AsNoTracking()
+            .Where(r => r.EmploymentId == employment.Id && r.IsApplicable && r.ValidFrom <= end)
+            .Select(r => new { r.Scheme, r.ValidFrom, r.ValidTo }).ToListAsync(ct).ConfigureAwait(false);
+        var schemes = new HashSet<string>(fund.Schemes, StringComparer.Ordinal);
+        if (fund.Purposes.Count > 0)
+        {
+            var codes = registrations.Select(r => r.Scheme).Distinct().ToList();
+            var versions = await (from p in db.Set<Policy>().AsNoTracking()
+                                  join v in db.Set<PolicyVersion>().AsNoTracking() on p.Id equals v.PolicyId
+                                  where p.CompanyId == employment.CompanyId && p.PolicyType == ContributionSchemePolicy.PolicyType && codes.Contains(p.Code) && v.Status != "draft" && v.ValidFrom <= end
+                                  select new { p.Code, v.ValidFrom, v.Parameters }).ToListAsync(ct).ConfigureAwait(false);
+            foreach (var latest in versions.GroupBy(v => v.Code).Select(g => g.OrderByDescending(v => v.ValidFrom).First()))
+            {
+                var root = latest.Parameters.RootElement;
+                if (root.ValueKind == JsonValueKind.Object && root.TryGetProperty("purpose", out var purpose) && purpose.ValueKind == JsonValueKind.String
+                    && fund.Purposes.Contains(purpose.GetString()!, StringComparer.Ordinal))
+                {
+                    schemes.Add(latest.Code);
+                }
+            }
+        }
+
+        return [.. registrations.Where(r => schemes.Contains(r.Scheme)).OrderBy(r => r.ValidFrom).Select(r => new GratuityCover(r.Scheme, r.ValidFrom, r.ValidTo))];
     }
 
     private async Task<GratuityAmount?> CalculateAsync(GratuityRequest request, string? separationKind, CancellationToken ct)

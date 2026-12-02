@@ -1744,6 +1744,35 @@
                   "more_than"
                 ],
                 "title": "hrm.policy.param.gratuity.comparison"
+              },
+              "excludeFundPeriods": {
+                "type": "object",
+                "additionalProperties": false,
+                "title": "hrm.policy.param.gratuity.exclude_fund_periods",
+                "properties": {
+                  "schemes": {
+                    "type": "array",
+                    "maxItems": 20,
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 40
+                    },
+                    "title": "hrm.policy.param.gratuity.exclude_fund_schemes"
+                  },
+                  "purposes": {
+                    "type": "array",
+                    "maxItems": 2,
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "statutory",
+                        "provident_fund"
+                      ]
+                    },
+                    "title": "hrm.policy.param.gratuity.exclude_fund_purposes"
+                  }
+                }
               }
             }
           },
@@ -1759,7 +1788,8 @@
                 "type": "string",
                 "enum": [
                   "compensation",
-                  "results"
+                  "results",
+                  "highest_of_last_n"
                 ],
                 "title": "hrm.policy.param.gratuity.wage_source"
               },
