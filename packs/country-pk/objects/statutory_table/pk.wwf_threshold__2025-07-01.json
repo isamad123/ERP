@@ -1,0 +1,20 @@
+{
+  "type": "statutory_table",
+  "key": "pk.wwf_threshold/2025-07-01",
+  "source": "Reviewer form docs/handoff/2026-12-02-pakistan-reviewer-form-filled.xlsx, sheet '13 WWF-WPPF' row 7, column B (federal threshold Rs500,000 of total income). WWF Ordinance 1971 s4. The provincial acts may differ: confirm. Not validated by a professional; risk accepted by the product owner (R-460).",
+  "verify": "verify before go-live",
+  "value": {
+    "kind": "ceiling",
+    "description": {
+      "en": "Workers Welfare Fund: no levy when total income is below 500,000 (PKR), federal threshold. Confirm the provincial threshold.",
+      "ur": "ورکرز ویلفیئر فنڈ: کل آمدنی 500,000 روپے سے کم ہو تو کوئی محصول نہیں (وفاقی حد)۔ صوبائی حد کی تصدیق کریں۔"
+    },
+    "rows": [
+      {
+        "seq": 1,
+        "fixedAmount": 500000,
+        "currencyCode": "PKR"
+      }
+    ]
+  }
+}

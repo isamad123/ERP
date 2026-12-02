@@ -1,0 +1,23 @@
+{
+  "type": "policy",
+  "key": "company_fund:pk_wppf",
+  "source": "Reviewer form docs/handoff/2026-12-02-pakistan-reviewer-form-filled.xlsx: sheet '13 WWF-WPPF' rows 7-11 (base: net profit of the company for the year, entered by finance; rate row 8; payment to eligible workers row 11). Eligible workers (non-managerial, wage limit) and the distribution method are UNSURE in the form (row 11) and not loaded: an admin adds parameters workers and distribution. Rounding is not in the form: whole rupee, confirm.",
+  "verify": "verify before go-live",
+  "value": {
+    "name": {
+      "en": "Workers' Profit Participation Fund (5% of net profit). Draft, confirm: eligible workers, wage limit, distribution, deadline, rounding",
+      "ur": "ورکرز پرافٹ پارٹیسپیشن فنڈ (خالص منافع کا 5%)۔ مسودہ، تصدیق کریں"
+    },
+    "parameters": {
+      "baseKinds": [
+        "net_profit"
+      ],
+      "tableDate": "period_end",
+      "rateTable": "pk.wppf_rate",
+      "rounding": {
+        "unit": 1,
+        "mode": "half_up"
+      }
+    }
+  }
+}
