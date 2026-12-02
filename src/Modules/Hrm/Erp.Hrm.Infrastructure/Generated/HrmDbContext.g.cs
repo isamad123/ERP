@@ -25,6 +25,7 @@ public sealed partial class HrmDbContext(DbContextOptions<HrmDbContext> options)
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.BenefitClaimConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.BenefitEnrollmentConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.BenefitPlanConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.CertificationReminderConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.ChangeRequestConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.ChecklistItemConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.ChecklistTemplateItemConfiguration());
@@ -158,6 +159,7 @@ public static class HrmGeneratedServices
         services.AddScoped<global::Erp.Hrm.Application.Generated.IBenefitClaimRepository, global::Erp.Hrm.Infrastructure.Generated.BenefitClaimRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IBenefitEnrollmentRepository, global::Erp.Hrm.Infrastructure.Generated.BenefitEnrollmentRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IBenefitPlanRepository, global::Erp.Hrm.Infrastructure.Generated.BenefitPlanRepository>();
+        services.AddScoped<global::Erp.Hrm.Application.Generated.ICertificationReminderRepository, global::Erp.Hrm.Infrastructure.Generated.CertificationReminderRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IChangeRequestRepository, global::Erp.Hrm.Infrastructure.Generated.ChangeRequestRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IChecklistItemRepository, global::Erp.Hrm.Infrastructure.Generated.ChecklistItemRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IChecklistTemplateItemRepository, global::Erp.Hrm.Infrastructure.Generated.ChecklistTemplateItemRepository>();

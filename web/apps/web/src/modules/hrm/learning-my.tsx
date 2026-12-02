@@ -11,6 +11,7 @@ import { learningApi, type LearningRecord, type MyLearning } from '../../api/lea
 import { useShell } from '../../shell/context';
 import { END_REASONS, SOURCES, fractionToPct, isOneOf, nameIn } from './learning-model';
 import { RecordDialog } from './learning-record-form';
+import { MyTraining } from './training-my';
 import { CertificateLink, EnrolmentChip, LEARNING, isForbidden, isMissing, useLearningRefusal, useNumber, useWhen } from './learning-parts';
 import './learning.css';
 import './learning-messages';
@@ -36,10 +37,10 @@ export default function MyLearningScreen() {
       </div>);
   }
   const person = other ? `${my.data.employeeNo ?? ''} ${my.data.name ?? ''}`.trim() : undefined;
-  return <div className="erp-page">{heading(person)}<MyBody data={my.data} /></div>;
+  return <div className="erp-page">{heading(person)}<MyBody data={my.data} own={!other} /></div>;
 }
 
-function MyBody({ data }: { data: MyLearning }) {
+function MyBody({ data, own }: { data: MyLearning; own: boolean }) {
   const { t } = useText();
   const { writable } = useShell();
   const { locale } = useLocaleSettings();
@@ -122,6 +123,7 @@ function MyBody({ data }: { data: MyLearning }) {
             </table>
           </ScrollRegion>)}
       </section>
+      {own && <MyTraining />}
       {adding && <RecordDialog employmentId={data.employmentId} onClose={() => setAdding(false)} />}
       {correcting && <RecordDialog employmentId={data.employmentId} correcting={correcting} onClose={() => setCorrecting(null)} />}
     </div>

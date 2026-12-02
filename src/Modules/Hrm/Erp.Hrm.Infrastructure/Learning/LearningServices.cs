@@ -1,4 +1,6 @@
 using Erp.Hrm.Application.Learning;
+using Erp.Hrm.Infrastructure.Learning.Training;
+using Erp.Kernel.Contracts.Jobs;
 using Erp.Kernel.Contracts.Documents;
 using Erp.Kernel.Contracts.Workflow;
 using Microsoft.Extensions.DependencyInjection;
@@ -19,9 +21,17 @@ public static class LearningServices
         return services;
     }
 
+    /// <summary>The daily job of required training and certification reminders (the worker host, S1.50b).</summary>
+    public static IServiceCollection AddHrmLearningWorker(this IServiceCollection services)
+    {
+        services.AddSingleton<IJobHandler, TrainingDailyJob>();
+        return services;
+    }
+
     public static IServiceCollection AddHrmLearningApi(this IServiceCollection services)
     {
         services.TryAddScoped<ILearningService, LearningService>();
+        services.TryAddScoped<ITrainingService, TrainingService>(); // S1.50b
         return services;
     }
 }

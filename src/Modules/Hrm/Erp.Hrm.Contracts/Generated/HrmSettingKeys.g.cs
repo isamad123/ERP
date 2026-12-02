@@ -161,6 +161,12 @@ public static class HrmSettingKeys
     /// <summary>How many peers (or 360 raters) must have answered before their combined results are shown; 0 means anonymous results are never shown.</summary>
     public const string HrmPrfMinRespondents = "hrm.prf.min_respondents";
 
+    /// <summary>How many days before the due date of required training the employee and the line manager are reminded; they are also reminded on the day, and HR is told once when it is overdue.</summary>
+    public const string HrmLndReminderDays = "hrm.lnd.reminder_days";
+
+    /// <summary>How many days before a certification or licence expires the employee and the line manager are reminded; the largest number is also how soon a certification counts as expiring in the lists and reports.</summary>
+    public const string HrmLndCertificationReminderDays = "hrm.lnd.certification_reminder_days";
+
     /// <summary>Tell the employee by e-mail when a letter is issued.</summary>
     public const string HrmLettersEmailOnIssue = "hrm.letters.email_on_issue";
 
