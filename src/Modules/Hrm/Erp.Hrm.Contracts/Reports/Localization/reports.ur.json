@@ -67,5 +67,7 @@
   "reports.hr.tile.expiries.name": "معاہدوں اور آزمائشی مدت کا اختتام",
   "reports.hr.tile.expiries.description": "وہ معاہدے اور آزمائشی مدتیں جو آنے والے دنوں میں ختم ہوں گی۔",
   "errors.hrm.report.age_order": "زیادہ سے زیادہ عمر کم سے کم عمر سے کم ہے۔",
-  "errors.hrm.report.age_not_permitted": "آپ اس فہرست کے ہر فرد کی تاریخِ پیدائش نہیں دیکھ سکتے، اس لیے عمر کے لحاظ سے چھانٹی ممکن نہیں۔"
+  "errors.hrm.report.age_not_permitted": "آپ اس فہرست کے ہر فرد کی تاریخِ پیدائش نہیں دیکھ سکتے، اس لیے عمر کے لحاظ سے چھانٹی ممکن نہیں۔",
+  "reports.hr.comp_allowances.name": "الاؤنسز اور مراعات",
+  "reports.hr.comp_allowances.description": "ہر شخص کے کسی دن نافذ الاؤنسز اور مراعات، قسم کے لحاظ سے کل کے ساتھ۔ تنخواہ کی رقوم دکھاتی ہے، اس لیے تنخواہ کے ڈیٹا تک رسائی درکار ہے۔"
 }

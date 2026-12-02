@@ -12,6 +12,8 @@ public static class CompensationServices
         services.AddScoped<IBandService, BandService>();
         services.AddScoped<IIncrementService, IncrementService>();
         services.AddScoped<Erp.Kernel.Contracts.Workflow.IWorkflowOutcomeHandler, IncrementProposalHandler>(); // the end of the approval of an increment
+        services.AddScoped<IBenefitService, BenefitService>(); // S1.44a item 3 benefits: plans, enrolments, claims
+        services.AddScoped<Erp.Kernel.Contracts.Documents.IAttachmentOwner, BenefitClaimAttachmentOwner>(); // proof files of claims (owner type hrm.benefit_claims)
         return services;
     }
 }

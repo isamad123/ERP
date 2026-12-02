@@ -1,3 +1,4 @@
+using Erp.Hrm.Application.Compensation;
 using Erp.Hrm.Application.Reports;
 using Erp.Hrm.Contracts.Reports;
 using Erp.Hrm.Infrastructure.Documents;
@@ -26,6 +27,8 @@ public static class HrReportServices
             services.AddScoped<IExportRowReader>(sp => new HrReportExportReader(sp, code));
         }
 
+        services.AddScoped<IAllowanceReportService, Compensation.AllowanceReportService>(); // S1.44a item 4: allowances and perquisites report and its export (both hosts)
+        services.AddScoped<IExportRowReader, Compensation.AllowanceExportReader>();
         return services;
     }
 

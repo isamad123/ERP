@@ -37,5 +37,40 @@ public static class CompensationPermissions
     /// <summary>HR's review: adjust, send to approval or send back.</summary>
     public const string ProposalsReview = "hrm.increment_proposals.review";
 
-    public static IReadOnlyList<string> HandWritten { get; } = [BandsRead, BandsManage, CyclesCreate, CyclesUpdate, CyclesException, CyclesApply, ProposalsUpdate, ProposalsReview];
+    // ----- benefits and the allowance report (S1.44a items 3 and 4; CR-100 S1.44a detail f) -----
+
+    /// <summary>Read benefit plans (the generated read's code).</summary>
+    public const string PlansRead = "hrm.benefit_plans.read";
+
+    /// <summary>Make a benefit plan (the code the generated create had).</summary>
+    public const string PlansCreate = "hrm.benefit_plans.create";
+
+    /// <summary>Change or switch off a benefit plan.</summary>
+    public const string PlansUpdate = "hrm.benefit_plans.update";
+
+    /// <summary>Read enrolments (the generated read's code; rows by the data scope, premiums by the salary class).</summary>
+    public const string EnrollmentsRead = "hrm.benefit_enrollments.read";
+
+    /// <summary>Enrol a person, change an enrolment from a date (the code the generated create had).</summary>
+    public const string EnrollmentsCreate = "hrm.benefit_enrollments.create";
+
+    /// <summary>End an enrolment.</summary>
+    public const string EnrollmentsUpdate = "hrm.benefit_enrollments.update";
+
+    /// <summary>Read claims (the generated read's code; nobody sees another person's claims without it and the data scope).</summary>
+    public const string ClaimsRead = "hrm.benefit_claims.read";
+
+    /// <summary>Submit a claim for oneself or, by the data scope, for another.</summary>
+    public const string ClaimsCreate = "hrm.benefit_claims.create";
+
+    /// <summary>Record that an approved claim has been paid.</summary>
+    public const string ClaimsUpdate = "hrm.benefit_claims.update";
+
+    /// <summary>Approve or reject a claim (never the claimant or the person who submitted it: FR-XM-32).</summary>
+    public const string ClaimsDecide = "hrm.benefit_claims.decide";
+
+    /// <summary>Read the allowances and perquisites report (amounts also need the salary class).</summary>
+    public const string AllowancesRead = "hrm.comp.allowances.read";
+
+    public static IReadOnlyList<string> HandWritten { get; } = [BandsRead, BandsManage, CyclesCreate, CyclesUpdate, CyclesException, CyclesApply, ProposalsUpdate, ProposalsReview, PlansCreate, PlansUpdate, EnrollmentsCreate, EnrollmentsUpdate, ClaimsCreate, ClaimsUpdate, ClaimsDecide, AllowancesRead];
 }

@@ -16,3 +16,9 @@ public static class IncrementEvents
     /// <summary>The reason code of the salary revision an increment writes.</summary>
     public const string ReasonCode = "increment";
 }
+
+/// <summary>Benefit claims (slice S1.44a Build item 3, FR-HRM-CMP-05): the owner type of the proof files, read when a claim is decided.</summary>
+public static class BenefitClaimEvents
+{
+    public const string OwnerType = "hrm.benefit_claims";
+}

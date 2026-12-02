@@ -67,5 +67,7 @@
   "reports.hr.tile.expiries.name": "Contract and probation ends",
   "reports.hr.tile.expiries.description": "Contracts and probation periods ending in the coming days.",
   "errors.hrm.report.age_order": "The highest age is below the lowest age.",
-  "errors.hrm.report.age_not_permitted": "You may not read the date of birth of everyone in this list, so it cannot be filtered by age."
+  "errors.hrm.report.age_not_permitted": "You may not read the date of birth of everyone in this list, so it cannot be filtered by age.",
+  "reports.hr.comp_allowances.name": "Allowances and perquisites",
+  "reports.hr.comp_allowances.description": "Each person's allowances and perquisites in force on a day, with totals per type. Shows pay amounts, so it needs access to salary data."
 }
