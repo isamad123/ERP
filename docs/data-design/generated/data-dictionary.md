@@ -3991,6 +3991,8 @@ One-time inputs to a period (bonus, incentive, deduction, adjustment, imported f
 | updated_at | timestamp with time zone | no |  |  |
 | updated_by | uuid | no |  |  |
 | row_version | bigint | no | 1 |  |
+| batch_id | uuid | yes |  | S1.39b: the bonus batch the input belongs to (Q8: the batch is its inputs and a stage-log entry, no table of its own); null for other inputs |
+| for_run_id | uuid | yes |  | fk hrm.pay_runs; S1.39b: an input only this off-cycle run takes (a bonus run's batch, an advance run's payout); null: the period's regular, final-settlement or correction run takes it |
 
 Constraints:
 
@@ -3999,6 +4001,7 @@ Constraints:
 - `fk_pay_inputs_component_id` FOREIGN KEY (company_id, component_id) REFERENCES hrm.pay_components(company_id, id)
 - `fk_pay_inputs_consumed_by_run_id` FOREIGN KEY (company_id, consumed_by_run_id) REFERENCES hrm.pay_runs(company_id, id)
 - `fk_pay_inputs_employment_id` FOREIGN KEY (company_id, employment_id) REFERENCES hrm.employments(company_id, id)
+- `fk_pay_inputs_for_run_id` FOREIGN KEY (company_id, for_run_id) REFERENCES hrm.pay_runs(company_id, id)
 - `fk_pay_inputs_import_batch_id` FOREIGN KEY (company_id, import_batch_id) REFERENCES itg.import_batches(company_id, id)
 - `fk_pay_inputs_pay_period_id` FOREIGN KEY (company_id, pay_period_id) REFERENCES hrm.pay_periods(company_id, id)
 - `pk_pay_inputs` PRIMARY KEY (id)
@@ -4006,9 +4009,11 @@ Constraints:
 
 Indexes:
 
+- `ix_pay_inputs_batch_id` CREATE INDEX ix_pay_inputs_batch_id ON hrm.pay_inputs USING btree (batch_id)
 - `ix_pay_inputs_company_id_component_id` CREATE INDEX ix_pay_inputs_company_id_component_id ON hrm.pay_inputs USING btree (company_id, component_id)
 - `ix_pay_inputs_company_id_consumed_by_run_id` CREATE INDEX ix_pay_inputs_company_id_consumed_by_run_id ON hrm.pay_inputs USING btree (company_id, consumed_by_run_id)
 - `ix_pay_inputs_company_id_employment_id` CREATE INDEX ix_pay_inputs_company_id_employment_id ON hrm.pay_inputs USING btree (company_id, employment_id)
+- `ix_pay_inputs_company_id_for_run_id` CREATE INDEX ix_pay_inputs_company_id_for_run_id ON hrm.pay_inputs USING btree (company_id, for_run_id)
 - `ix_pay_inputs_company_id_import_batch_id` CREATE INDEX ix_pay_inputs_company_id_import_batch_id ON hrm.pay_inputs USING btree (company_id, import_batch_id)
 - `ix_pay_inputs_company_id_pay_period_id` CREATE INDEX ix_pay_inputs_company_id_pay_period_id ON hrm.pay_inputs USING btree (company_id, pay_period_id)
 - `ix_pay_inputs_employment_id_pay_period_id` CREATE INDEX ix_pay_inputs_employment_id_pay_period_id ON hrm.pay_inputs USING btree (employment_id, pay_period_id)
@@ -4104,7 +4109,7 @@ Triggers:
 
 ### hrm.pay_result_reversals
 
-Reversal of a single payslip after approval and before payment (FR-XM-27); after payment correct by adjustment or off-cycle run. Requirements: FR-XM-27, PAY-14. Pending rule (S1.39, placeholder hrm.todo_pay_result_reversals_before_payment): allowed only while no non-failed payment line exists for the result Source: hrm-pay.yaml.
+Reversal of a single payslip after approval and before payment (FR-XM-27); after payment correct by adjustment or off-cycle run. Requirements: FR-XM-27, PAY-14. Rule (implemented in S1.39b): allowed only while no non-failed payment line exists for the result Source: hrm-pay.yaml.
 
 | Column | Type | Null | Default | Notes |
 | --- | --- | --- | --- | --- |
@@ -4134,6 +4139,7 @@ Indexes:
 Triggers:
 
 - `tg_pay_result_reversals_append_only` CREATE TRIGGER tg_pay_result_reversals_append_only BEFORE DELETE OR UPDATE ON hrm.pay_result_reversals FOR EACH ROW EXECUTE FUNCTION hrm.tg_refuse_change()
+- `tg_pay_result_reversals_before_payment` CREATE TRIGGER tg_pay_result_reversals_before_payment BEFORE INSERT ON hrm.pay_result_reversals FOR EACH ROW EXECUTE FUNCTION hrm.tg_pay_result_reversals_before_payment()
 - `tg_pay_result_reversals_no_truncate` CREATE TRIGGER tg_pay_result_reversals_no_truncate BEFORE TRUNCATE ON hrm.pay_result_reversals FOR EACH STATEMENT EXECUTE FUNCTION hrm.tg_refuse_change()
 
 ### hrm.pay_results
@@ -4439,6 +4445,7 @@ Triggers:
 
 - `tg_payment_lines_final_run` CREATE TRIGGER tg_payment_lines_final_run BEFORE INSERT OR UPDATE ON hrm.payment_lines FOR EACH ROW EXECUTE FUNCTION hrm.tg_payment_lines_final_run()
 - `tg_payment_lines_immutable` CREATE TRIGGER tg_payment_lines_immutable BEFORE DELETE OR UPDATE ON hrm.payment_lines FOR EACH ROW EXECUTE FUNCTION hrm.tg_payment_lines_immutable()
+- `tg_payment_lines_payable` CREATE TRIGGER tg_payment_lines_payable BEFORE INSERT OR UPDATE ON hrm.payment_lines FOR EACH ROW EXECUTE FUNCTION hrm.tg_payment_lines_payable()
 - `tg_payment_lines_sum_equals_net` CREATE CONSTRAINT TRIGGER tg_payment_lines_sum_equals_net AFTER INSERT OR UPDATE ON hrm.payment_lines DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION hrm.tg_payment_lines_sum_equals_net()
 
 ### hrm.payslip_deliveries
@@ -5635,6 +5642,10 @@ Indexes:
 - `ix_salary_holds_company_id_employment_id` CREATE INDEX ix_salary_holds_company_id_employment_id ON hrm.salary_holds USING btree (company_id, employment_id)
 - `ix_salary_holds_company_id_held_from_run_id` CREATE INDEX ix_salary_holds_company_id_held_from_run_id ON hrm.salary_holds USING btree (company_id, held_from_run_id)
 - `ix_salary_holds_employment_id_status` CREATE INDEX ix_salary_holds_employment_id_status ON hrm.salary_holds USING btree (employment_id, status) WHERE (status = 'active'::text)
+
+Triggers:
+
+- `tg_salary_holds_rules` CREATE TRIGGER tg_salary_holds_rules BEFORE INSERT OR DELETE OR UPDATE ON hrm.salary_holds FOR EACH ROW EXECUTE FUNCTION hrm.tg_salary_holds_rules()
 
 ### hrm.salary_structure_components
 
@@ -8669,12 +8680,14 @@ Constraints:
 - `hrm.tg_pay_groups_rules` 
 - `hrm.tg_pay_periods_closed_period_guard` 
 - `hrm.tg_pay_periods_fixed` 
+- `hrm.tg_pay_result_reversals_before_payment` 
 - `hrm.tg_pay_run_no_truncate` 
 - `hrm.tg_pay_run_results_lock` 
 - `hrm.tg_pay_runs_lock` 
 - `hrm.tg_payment_batches_guard` 
 - `hrm.tg_payment_lines_final_run` 
 - `hrm.tg_payment_lines_immutable` 
+- `hrm.tg_payment_lines_payable` 
 - `hrm.tg_payment_lines_sum_equals_net` 
 - `hrm.tg_payslips_rules` 
 - `hrm.tg_policy_acknowledgements_rules` 
@@ -8689,13 +8702,13 @@ Constraints:
 - `hrm.tg_review_cycle_closed` 
 - `hrm.tg_review_participants_signoff` 
 - `hrm.tg_roster_lines_published` 
+- `hrm.tg_salary_holds_rules` 
 - `hrm.tg_separations_rules` 
 - `hrm.tg_statutory_table_rows_lock` 
 - `hrm.tg_tax_declaration_lines_decided` 
 - `hrm.todo_final_settlements_approval_needs_clearance` Pending rule for hrm.final_settlements, owned by S1.43: status may become approved only when clearance_status in (cleared, waived) (FR-XM-29)
 - `hrm.todo_final_settlements_lock` Pending rule for hrm.final_settlements, owned by S1.43: Header and lines locked by trigger from approved onward; correction by cancel and reissue (FR-XM-05).
 - `hrm.todo_nominations_shares_sum_to_one` Pending rule for hrm.nominations, owned by S1.20: deferred: shares per (person_id, scheme) on any date sum to 1
-- `hrm.todo_pay_result_reversals_before_payment` Pending rule for hrm.pay_result_reversals, owned by S1.39: allowed only while no non-failed payment line exists for the result
 - `hrm.todo_provident_fund_accounts_transfer` Pending rule for hrm.provident_fund_accounts, owned by S1.44: On intra-group transfer the old account closes with a transfer entry and the new account opens with the balance (employment_events.carry_over).
 - `hrm.todo_training_bonds_final_settlement_recovery` Pending rule for hrm.training_bonds, owned by S1.43: Active bonds appear in final settlement as bond_recovery (LND-06).
 - `iam.tg_refuse_change` 
