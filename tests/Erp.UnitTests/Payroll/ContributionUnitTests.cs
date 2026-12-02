@@ -105,6 +105,25 @@ public sealed class ContributionUnitTests
     }
 
     [Fact]
+    public void FR_HRM_PAY_15_R_446_an_off_cycle_payment_in_a_component_base_stops_the_employee_and_a_base_it_does_not_reach_gives_nothing()
+    {
+        // S1.39b (AS-4): how a bonus or other off-cycle payment counts against the month's base and ceiling is statutory. TEST ONLY scheme and tables.
+        var tables = new[] { RateByRegion("test.prov_rate", ("TA", 0.06m)) };
+        var frozen = Frozen("TA", Applicable("test_pessi", ProvincialScheme(), tables));
+        IReadOnlyList<StatutoryLine> bonus = [Line("BONUS", "earning", 50_000m, "test_base")];
+        var refused = ContributionCalculation.Calculate(frozen, Component("TEST_PROV_ER", "employer_contribution"), bonus, FullMonth, offCycle: true);
+        Assert.Equal((ContributionCalculation.OffCycleBase, (decimal?)null), (refused.Problem, refused.Amount));
+        // A payment outside the base (no flag of it) gives a zero share in the off-cycle run; the regular run takes the month's share as before (6% of 50,000 = 3,000).
+        IReadOnlyList<StatutoryLine> outside = [Line("BONUS", "earning", 50_000m)];
+        Assert.Equal(0m, ContributionCalculation.Calculate(frozen, Component("TEST_PROV_ER", "employer_contribution"), outside, FullMonth, offCycle: true).Amount);
+        Assert.Equal(3_000m, Calc(frozen, "TEST_PROV_ER", "employer_contribution", bonus).Amount);
+        // A base from a table is the period's: an off-cycle run never takes it again (zero), the regular run does (TEST ONLY 1% of the capped 25,000 = 250).
+        var fixedFrozen = Frozen(null, Applicable("test_eobi", FixedScheme(), FixedTables()));
+        Assert.Equal(0m, ContributionCalculation.Calculate(fixedFrozen, Component("TEST_EE", "deduction"), bonus, FullMonth, offCycle: true).Amount);
+        Assert.Equal(250m, Calc(fixedFrozen, "TEST_EE", "deduction").Amount);
+    }
+
+    [Fact]
     public void FR_HRM_PAY_20_a_fixed_base_is_pro_rata_by_paid_days_only_when_the_scheme_says_so()
     {
         // By hand (TEST ONLY): 15 paid days of 30: base 30,000 x 15 / 30 = 15,000, ceiling 25,000 x 15 / 30 = 12,500; employee 1% = 125.

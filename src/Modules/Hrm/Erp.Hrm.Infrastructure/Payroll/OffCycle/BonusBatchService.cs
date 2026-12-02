@@ -191,9 +191,14 @@ internal sealed class BonusBatchService(
         var period = await db.Set<PayPeriod>().AsNoTracking().FirstOrDefaultAsync(x => x.Id == input.PayPeriodId, ct).ConfigureAwait(false);
         var payGroup = period is null ? null : await db.Set<PayGroup>().AsNoTracking().FirstOrDefaultAsync(g => g.Id == period.PayGroupId, ct).ConfigureAwait(false);
         var policy = await db.Set<Policy>().AsNoTracking().FirstOrDefaultAsync(x => x.Id == input.PolicyId && !x.IsDeleted, ct).ConfigureAwait(false);
-        if (period is null || payGroup is null || policy is null || policy.CompanyId != payGroup.CompanyId)
+        if (period is null || payGroup is null)
         {
-            return (null, PeopleResult.NotFound);
+            return (null, PeopleResult.Fields(new Dictionary<string, string[]> { ["payPeriodId"] = ["errors.data.not_found"] }));
+        }
+
+        if (policy is null || policy.CompanyId != payGroup.CompanyId)
+        {
+            return (null, PeopleResult.Fields(new Dictionary<string, string[]> { ["policyId"] = ["errors.data.not_found"] }));
         }
 
         var probe = new PayRun { CompanyId = payGroup.CompanyId, RunNo = string.Empty, Kind = PayRunKinds.Bonus, CurrencyCode = payGroup.CurrencyCode, Status = "created", StageLog = JsonDocument.Parse("[]") };
@@ -496,9 +501,12 @@ internal sealed class BonusBatchHandler(IServiceProvider services, IDataScopeFil
             return false;
         }
 
+        // HR reviews the batch: it is theirs to see when every employee it pays is in their data scope (they need not read pay runs).
         await using var db = await PayHeldChanges.OnAsync(services, transaction, cancellationToken).ConfigureAwait(false);
-        var probe = new PayRun { CompanyId = plan.CompanyId, RunNo = string.Empty, Kind = PayRunKinds.Bonus, CurrencyCode = plan.CurrencyCode, Status = "created", StageLog = JsonDocument.Parse("[]") };
-        return await scope.AllowsAsync(probe, PayRunAccess.Scope, "read", new DbContextScopeSource(db), cancellationToken).ConfigureAwait(false);
+        var ids = plan.Lines.Select(l => l.EmploymentId).Distinct().ToList();
+        var visible = await scope.ApplyAsync(db.Set<Employment>().AsNoTracking().Where(e => ids.Contains(e.Id) && e.CompanyId == plan.CompanyId), EmploymentAccess.Scope, "read",
+            new DbContextScopeSource(db), cancellationToken).ConfigureAwait(false);
+        return ids.Count > 0 && await visible.CountAsync(cancellationToken).ConfigureAwait(false) == ids.Count;
     }
 
     public Task<HeldChangeProblem?> CheckAsync(HeldChange change, DbTransaction transaction, CancellationToken cancellationToken) => RunAsync(change, transaction, false, cancellationToken);
