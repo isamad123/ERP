@@ -45,7 +45,7 @@ public sealed class HrReportUnitTests
     [Fact]
     public void FR_HRM_RPT_02_every_report_has_an_export_type_and_the_codes_are_unique()
     {
-        Assert.Equal(5, HrReportCodes.All.Count);
+        Assert.Equal(6, HrReportCodes.All.Count);
         Assert.Equal(HrReportCodes.All.Count, HrReportCodes.All.Distinct().Count());
         Assert.All(HrReportCodes.All, c => Assert.Equal("hrm.rpt_hr_" + c, HrReportCodes.ExportType(c)));
     }
@@ -79,13 +79,22 @@ public sealed class HrReportUnitTests
                 Assert.True(rules.Contains("create or replace view " + source + " ", StringComparison.Ordinal), source + " is declared in rules.yaml");
             }
 
-            Assert.StartsWith("hrm.rpt_", e.GetProperty("exportType").GetString(), StringComparison.Ordinal);
+            if (e.GetProperty("kind").GetString() == "report")
+            {
+                Assert.StartsWith("hrm.rpt_", e.GetProperty("exportType").GetString(), StringComparison.Ordinal); // a tile is not exported: its drill-down report is
+            }
+            else
+            {
+                Assert.Equal(string.Empty, e.GetProperty("exportType").GetString());
+                Assert.Equal("/api/hrm/hr-dashboard", e.GetProperty("api").GetString());
+            }
+
             Assert.True(en.ContainsKey(e.GetProperty("nameKey").GetString()!) && ur.ContainsKey(e.GetProperty("nameKey").GetString()!), e.GetProperty("nameKey").GetString());
             Assert.True(en.ContainsKey(e.GetProperty("descriptionKey").GetString()!) && ur.ContainsKey(e.GetProperty("descriptionKey").GetString()!), e.GetProperty("descriptionKey").GetString());
         }
 
         Assert.All(ur, p => Assert.Matches(@"\p{IsArabic}", p.Value));
-        foreach (var key in new[] { "errors.hrm.report.group_unknown", "errors.hrm.report.range_order", "errors.hrm.report.range_too_long", "errors.hrm.report.days_out_of_range" })
+        foreach (var key in new[] { "errors.hrm.report.group_unknown", "errors.hrm.report.range_order", "errors.hrm.report.range_too_long", "errors.hrm.report.days_out_of_range", "errors.hrm.report.age_order", "errors.hrm.report.age_not_permitted" })
         {
             Assert.True(en.ContainsKey(key), key);
         }
@@ -116,7 +125,7 @@ public sealed class HrReportUnitTests
         var root = Root();
         var rules = File.ReadAllText(Path.Combine(root, "tools/Erp.CodeGen/rules.yaml"));
         var views = Regex.Matches(rules, @"create or replace view (hrm\.rpt_hr_\w+)", RegexOptions.None, TimeSpan.FromSeconds(5));
-        Assert.Equal(4, views.Count);
+        Assert.Equal(5, views.Count);
         var forbidden = new[] { "salary", "pay_", "wage", "amount", "ctc", "bonus", "allowance", "compensation", "bank", "iban", "tax" };
         var foreign = new[] { "org.", "iam.", "ntf.", "doc.", "wf.", "cfg.", "itg.", "ref." };
         foreach (Match view in views)

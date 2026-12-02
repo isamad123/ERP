@@ -51,5 +51,21 @@
   "errors.hrm.report.group_unknown": "تعداد کو یونٹ، گریڈ، مقام یا برانچ کے لحاظ سے گروپ کریں۔",
   "errors.hrm.report.range_order": "آخری تاریخ ابتدائی تاریخ سے پہلے ہے۔",
   "errors.hrm.report.range_too_long": "زیادہ سے زیادہ تین سال منتخب کریں۔",
-  "errors.hrm.report.days_out_of_range": "1 سے 366 دن کے درمیان منتخب کریں۔"
+  "errors.hrm.report.days_out_of_range": "1 سے 366 دن کے درمیان منتخب کریں۔",
+  "reports.hr.expiries.name": "معاہدوں اور آزمائشی مدت کا اختتام",
+  "reports.hr.expiries.description": "وہ معاہدے اور آزمائشی مدتیں جو آنے والے دنوں میں ختم ہو رہی ہیں۔",
+  "reports.hr.tile.headcount.name": "کل تعداد",
+  "reports.hr.tile.headcount.description": "اس دن ملازم افراد، یونٹ اور گریڈ کے لحاظ سے۔",
+  "reports.hr.tile.movements.name": "شمولیت اور رخصتی",
+  "reports.hr.tile.movements.description": "شامل ہونے اور رخصت ہونے والے افراد، ماہ کے لحاظ سے۔",
+  "reports.hr.tile.demographics.name": "جنس اور عمر کا تناسب",
+  "reports.hr.tile.demographics.description": "اس دن ملازم افراد کی جنس اور عمر کے گروہ۔",
+  "reports.hr.tile.attrition.name": "ملازمت چھوڑنے کی شرح",
+  "reports.hr.tile.attrition.description": "مدت میں رخصت ہونے والے افراد، ابتدائی اور اختتامی تعداد کی اوسط کے مقابلے میں۔",
+  "reports.hr.tile.leave_liability.name": "چھٹیوں کی واجب الادا مقدار",
+  "reports.hr.tile.leave_liability.description": "باقی چھٹیاں، چھٹی کی قسم کے لحاظ سے، دنوں یا گھنٹوں میں۔",
+  "reports.hr.tile.expiries.name": "معاہدوں اور آزمائشی مدت کا اختتام",
+  "reports.hr.tile.expiries.description": "وہ معاہدے اور آزمائشی مدتیں جو آنے والے دنوں میں ختم ہوں گی۔",
+  "errors.hrm.report.age_order": "زیادہ سے زیادہ عمر کم سے کم عمر سے کم ہے۔",
+  "errors.hrm.report.age_not_permitted": "آپ اس فہرست کے ہر فرد کی تاریخِ پیدائش نہیں دیکھ سکتے، اس لیے عمر کے لحاظ سے چھانٹی ممکن نہیں۔"
 }

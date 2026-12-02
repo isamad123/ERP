@@ -38,6 +38,24 @@ public sealed class HrReportQuery
 
     /// <summary>Strength report: unit, grade, location or branch (default unit).</summary>
     public string? GroupBy { get; init; }
+
+    /// <summary>Employee master: <c>male</c>, <c>female</c> or another recorded value (S1.51b: the drill-down of the gender tile).</summary>
+    public string? Gender { get; init; }
+
+    /// <summary>Employee master: age in whole years on the as-of day, from (included). Needs the right to read the date of birth (S1.51b: the age tile's drill-down).</summary>
+    public int? AgeFrom { get; init; }
+
+    /// <summary>Employee master: age in whole years on the as-of day, to (included).</summary>
+    public int? AgeTo { get; init; }
+}
+
+/// <summary>
+/// The HR dashboard (slice S1.51b, FR-HRM-RPT-01): headcount by unit and grade, joiners and leavers by month, gender and age mix, attrition with its formula, leave liability in units, and
+/// contract and probation expiries. Every number comes from the same scoped query as the list behind it, so a tile equals its drill-down; each tile names its drill-down (a report code and its filters).
+/// </summary>
+public interface IHrDashboardService
+{
+    Task<PeopleResult> DashboardAsync(HrReportQuery query, CancellationToken cancellationToken);
 }
 
 /// <summary>

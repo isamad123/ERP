@@ -28,7 +28,7 @@ namespace Erp.Hrm.Infrastructure.Reports;
 /// birthday row is not listed at all), and the names of units, branches and locations (kernel records, batched per page). The permission <c>hrm.reports.hr.read</c> opens the reports. No view or row type has a pay
 /// or salary member. The export engine reads the same pages as the person who asked through <see cref="ReadRowsAsync"/>.
 /// </summary>
-internal sealed class HrReportService(
+internal sealed partial class HrReportService(
     HrmDbContext db,
     IClock clock,
     IPermissionChecker permissions,
@@ -37,12 +37,15 @@ internal sealed class HrReportService(
     IOrgStructure org,
     EmploymentApplier applier,
     VaultAccess vault,
-    ReportCatalogue catalogue) : IHrReportService
+    ReportCatalogue catalogue,
+    IServiceProvider services) : IHrReportService, IHrDashboardService
 {
     public const string UnknownGroup = "errors.hrm.report.group_unknown";
     public const string RangeOrder = "errors.hrm.report.range_order";
     public const string RangeTooLong = "errors.hrm.report.range_too_long";
     public const string DaysOutOfRange = "errors.hrm.report.days_out_of_range";
+    public const string AgeOrder = "errors.hrm.report.age_order";
+    public const string AgeNotPermitted = "errors.hrm.report.age_not_permitted";
     public const int MostRows = 500;
     public const int DefaultRows = 100;
     public const int MostDays = 366;
@@ -63,6 +66,7 @@ internal sealed class HrReportService(
         [HrReportCodes.Movements] = (typeof(MovementRow), null),
         [HrReportCodes.Celebrations] = (typeof(CelebrationRow), null),
         [HrReportCodes.DocumentExpiry] = (typeof(DocumentExpiryRow), VaultPermissions.Read),
+        [HrReportCodes.Expiries] = (typeof(ExpiryRow), null),
     };
 
     public IReadOnlyList<(string Key, string JsonName, string? FieldClass)>? ColumnsOf(string code) =>
@@ -207,8 +211,22 @@ internal sealed class HrReportService(
             return (null, ("groupBy", UnknownGroup));
         }
 
+        if (q.AgeFrom is < 0 || q.AgeTo is < 0 || (q.AgeFrom is { } af && q.AgeTo is { } at && at < af))
+        {
+            return (null, ("ageTo", AgeOrder));
+        }
+
         var basis = new ResolvedFilters(q.CompanyId, q.From, q.To, today, q.UnitId, q.BranchId, q.LocationId, q.EmploymentId, q.Search?.Trim(), q.Status, q.Kind, null);
-        return (new HrFilters(basis, q.AsOf ?? today, q.Days, q.GradeId, group), null);
+        var resolved = new HrFilters(basis, q.AsOf ?? today, q.Days, q.GradeId, group, string.IsNullOrWhiteSpace(q.Gender) ? null : q.Gender.Trim(), q.AgeFrom, q.AgeTo);
+
+        // An age is a date of birth in disguise: a caller may filter by it only where every person in view has a date of birth the role may read (GHR-06).
+        if (code == HrReportCodes.EmployeeMaster && (q.AgeFrom is not null || q.AgeTo is not null)
+            && !await BirthDatesReadableAsync(resolved, ct).ConfigureAwait(false))
+        {
+            return (null, (q.AgeFrom is not null ? "ageFrom" : "ageTo", AgeNotPermitted));
+        }
+
+        return (resolved, null);
     }
 
     private async Task<ReportPage> PageAsync(string code, HrFilters f, int skip, int take, bool summary, CancellationToken ct) => code switch
@@ -217,17 +235,39 @@ internal sealed class HrReportService(
         HrReportCodes.Strength => await StrengthAsync(f, skip, take, ct).ConfigureAwait(false),
         HrReportCodes.Movements => await MovementsAsync(f, skip, take, summary, ct).ConfigureAwait(false),
         HrReportCodes.Celebrations => await CelebrationsAsync(f, skip, take, summary, ct).ConfigureAwait(false),
+        HrReportCodes.Expiries => await ExpiriesAsync(f, skip, take, summary, ct).ConfigureAwait(false),
         _ => await DocumentExpiryAsync(f, skip, take, summary, ct).ConfigureAwait(false),
     };
 
     // ---- the reports ----
 
+    private async Task<IQueryable<EmployeeRow>> ScopedEmployeesAsync(CancellationToken ct)
+    {
+        var all = db.Database.SqlQueryRaw<EmployeeRow>("select * from hrm.rpt_hr_employees").AsNoTracking();
+        return await scope.ApplyAsync(all, Target<EmployeeRow>("hrm.employments", r => r.CompanyId, r => r.EmploymentId, r => r.OrgUnitId, r => r.BranchId), "read", Source, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>Whether the caller may read the date of birth in every company that appears in the employees in view (never a partial answer).</summary>
+    private async Task<bool> BirthDatesReadableAsync(HrFilters f, CancellationToken ct)
+    {
+        var scoped = await ScopedEmployeesAsync(ct).ConfigureAwait(false);
+        var companies = await scoped.Place(f.Base, r => r.CompanyId, r => r.EmploymentId, r => r.OrgUnitId, r => r.BranchId, r => r.LocationId).Select(r => r.CompanyId).Distinct().ToListAsync(ct).ConfigureAwait(false);
+        foreach (var company in companies)
+        {
+            if (!await CanReadBirthDateAsync(company, ct).ConfigureAwait(false))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     private async Task<IQueryable<EmployeeRow>> EmployeesAsync(HrFilters f, CancellationToken ct)
     {
         var b = f.Base;
         var asOf = f.AsOf;
-        var all = db.Database.SqlQueryRaw<EmployeeRow>("select * from hrm.rpt_hr_employees").AsNoTracking();
-        var scoped = await scope.ApplyAsync(all, Target<EmployeeRow>("hrm.employments", r => r.CompanyId, r => r.EmploymentId, r => r.OrgUnitId, r => r.BranchId), "read", Source, ct).ConfigureAwait(false);
+        var scoped = await ScopedEmployeesAsync(ct).ConfigureAwait(false);
 
         // As of a day: employed that day (joined, not yet left) and the assignment span in force that day (GHR-03). The status is today's status.
         var q = scoped.Where(r => r.JoiningDate <= asOf && (r.SeparationDate == null || r.SeparationDate >= asOf) && r.AssignedFrom <= asOf && (r.AssignedTo == null || r.AssignedTo > asOf))
@@ -235,6 +275,9 @@ internal sealed class HrReportService(
             .Maybe(f.GradeId is { } g ? (Expression<Func<EmployeeRow, bool>>)(r => r.GradeId == g) : null)
             .Maybe(b.Status is { Length: > 0 } s ? (Expression<Func<EmployeeRow, bool>>)(r => r.Status == s) : null)
             .Maybe(b.Kind is { Length: > 0 } k ? (Expression<Func<EmployeeRow, bool>>)(r => r.EmployeeType == k) : null)
+            .Maybe(f.Gender is { } gender ? (Expression<Func<EmployeeRow, bool>>)(r => r.Gender == gender) : null)
+            .Maybe(f.AgeFrom is { } ageFrom ? (Expression<Func<EmployeeRow, bool>>)(r => r.DateOfBirth != null && r.DateOfBirth <= DashboardRules.BornOnOrBefore(asOf, ageFrom)) : null)
+            .Maybe(f.AgeTo is { } ageTo ? (Expression<Func<EmployeeRow, bool>>)(r => r.DateOfBirth != null && r.DateOfBirth >= DashboardRules.BornOnOrAfter(asOf, ageTo)) : null)
             .Maybe(Search<EmployeeRow>(b.Search, (r, t) => EF.Functions.ILike(r.EmployeeNo, t) || EF.Functions.ILike(r.FirstName + " " + (r.LastName ?? string.Empty), t)));
         return q;
     }
@@ -290,17 +333,24 @@ internal sealed class HrReportService(
         return new ReportPage([.. page.Cast<object>()], skip + take < ordered.Count, ordered.Count, sums);
     }
 
-    private async Task<ReportPage> MovementsAsync(HrFilters f, int skip, int take, bool summary, CancellationToken ct)
+    /// <summary>The movements in view for a period (the report and the joiners and leavers tiles share it, so a tile equals its list).</summary>
+    private async Task<IQueryable<MovementRow>> MovementsQueryAsync(HrFilters f, DateOnly from, DateOnly to, CancellationToken ct)
     {
         var b = f.Base;
         var all = db.Database.SqlQueryRaw<MovementRow>("select * from hrm.rpt_hr_movements").AsNoTracking();
         var scoped = await scope.ApplyAsync(all, Target<MovementRow>("hrm.employment_events", r => r.CompanyId, r => r.EmploymentId, r => r.OrgUnitId, r => r.BranchId), "read", Source, ct).ConfigureAwait(false);
-        var to = b.To ?? b.Today;
-        var from = b.From ?? to.AddDays(-DefaultMovementDays);
-        var q = scoped.Between(r => r.EffectiveDate, from, to)
+        return scoped.Between(r => r.EffectiveDate, from, to)
             .Place(b, r => r.CompanyId, r => r.EmploymentId, r => r.OrgUnitId, r => r.BranchId, r => r.LocationId)
             .Maybe(b.Kind is { Length: > 0 } k ? (Expression<Func<MovementRow, bool>>)(r => r.Movement == k) : null)
             .Maybe(Search<MovementRow>(b.Search, (r, t) => EF.Functions.ILike(r.EmployeeNo, t) || EF.Functions.ILike(r.FirstName + " " + (r.LastName ?? string.Empty), t)));
+    }
+
+    private async Task<ReportPage> MovementsAsync(HrFilters f, int skip, int take, bool summary, CancellationToken ct)
+    {
+        var b = f.Base;
+        var to = b.To ?? b.Today;
+        var from = b.From ?? to.AddDays(-DefaultMovementDays);
+        var q = await MovementsQueryAsync(f, from, to, ct).ConfigureAwait(false);
         var rows = await q.OrderBy(r => r.EffectiveDate).ThenBy(r => r.EmployeeNo).ThenBy(r => r.EventId).Skip(skip).Take(take + 1).ToListAsync(ct).ConfigureAwait(false);
         var more = rows.Count > take;
         if (more)
@@ -475,4 +525,4 @@ internal sealed class HrReportService(
 }
 
 /// <summary>The query after defaults (see <c>HrReportService.ResolveAsync</c>): the shared filters of the attendance reports, plus the as-of day, the window of days, the grade and the strength grouping.</summary>
-internal sealed record HrFilters(ResolvedFilters Base, DateOnly AsOf, int? Days, Guid? GradeId, string GroupBy);
+internal sealed record HrFilters(ResolvedFilters Base, DateOnly AsOf, int? Days, Guid? GradeId, string GroupBy, string? Gender = null, int? AgeFrom = null, int? AgeTo = null);

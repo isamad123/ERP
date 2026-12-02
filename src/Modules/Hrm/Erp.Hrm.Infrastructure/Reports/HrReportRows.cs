@@ -148,3 +148,25 @@ internal sealed class DocumentExpiryRow : IPlacedRow
     [NotMapped] public string? BranchName { get; set; }
     [NotMapped] public string? LocationName { get; set; }
 }
+
+/// <summary>A contract end or the end of an open probation (view <c>hrm.rpt_hr_expiries</c>, S1.51b).</summary>
+internal sealed class ExpiryRow : IPlacedRow
+{
+    [Column("company_id")] public Guid CompanyId { get; set; }
+    [Column("employment_id")] public Guid EmploymentId { get; set; }
+    [Column("employee_no")] public string EmployeeNo { get; set; } = string.Empty;
+    [Column("first_name")] public string FirstName { get; set; } = string.Empty;
+    [Column("last_name")] public string? LastName { get; set; }
+    [Column("org_unit_id")] public Guid? OrgUnitId { get; set; }
+    [Column("branch_id")] public Guid? BranchId { get; set; }
+    [Column("location_id")] public Guid? LocationId { get; set; }
+    [Column("kind")] public string Kind { get; set; } = string.Empty;
+    [Column("end_date")] public DateOnly EndDate { get; set; }
+
+    /// <summary>Whole days from the company's today to the end date; negative when it has passed (set after reading; not a view column).</summary>
+    [NotMapped] public int DaysToEnd { get; set; }
+
+    [NotMapped] public string? UnitName { get; set; }
+    [NotMapped] public string? BranchName { get; set; }
+    [NotMapped] public string? LocationName { get; set; }
+}

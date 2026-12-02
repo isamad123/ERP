@@ -34,7 +34,7 @@ internal sealed class HrReportExportReader(IServiceProvider services, string rep
         var search = filter.Search is { Length: > 0 } ? filter : new HrReportQuery
         {
             CompanyId = filter.CompanyId, AsOf = filter.AsOf, From = filter.From, To = filter.To, Days = filter.Days, UnitId = filter.UnitId, BranchId = filter.BranchId, LocationId = filter.LocationId,
-            GradeId = filter.GradeId, EmploymentId = filter.EmploymentId, Search = query.Search, Status = filter.Status, Kind = filter.Kind, GroupBy = filter.GroupBy,
+            GradeId = filter.GradeId, EmploymentId = filter.EmploymentId, Search = query.Search, Status = filter.Status, Kind = filter.Kind, GroupBy = filter.GroupBy, Gender = filter.Gender, AgeFrom = filter.AgeFrom, AgeTo = filter.AgeTo,
         };
         var offset = int.TryParse(after, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var o) ? o : 0;
         var page = await services.GetRequiredService<IHrReportService>().ReadRowsAsync(reportCode, search, offset, limit, cancellationToken).ConfigureAwait(false);

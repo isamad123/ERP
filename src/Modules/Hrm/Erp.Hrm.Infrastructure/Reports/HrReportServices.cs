@@ -18,7 +18,9 @@ public static class HrReportServices
         ArgumentNullException.ThrowIfNull(services);
         services.TryAddSingleton(new ReportCatalogue(CatalogueManifest));
         services.TryAddScoped<VaultAccess>(); // the document expiry report asks the vault which papers the caller may see (the API host registers it with the vault; the worker needs it for exports)
-        services.AddScoped<IHrReportService, HrReportService>();
+        services.AddScoped<HrReportService>();
+        services.AddScoped<IHrReportService>(sp => sp.GetRequiredService<HrReportService>());
+        services.AddScoped<IHrDashboardService>(sp => sp.GetRequiredService<HrReportService>());
         foreach (var code in HrReportCodes.All)
         {
             services.AddScoped<IExportRowReader>(sp => new HrReportExportReader(sp, code));
