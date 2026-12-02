@@ -404,6 +404,7 @@ public static class ApiHost
         Erp.Hrm.Api.Separations.SeparationEndpoints.MapHrmSeparationEndpoints(api); // S1.25b separations and probation outcome
         Erp.Hrm.Api.Expenses.ExpenseEndpoints.MapHrmExpenseEndpoints(api); // S1.42 expense claims
         Erp.Hrm.Api.Learning.LearningEndpoints.MapHrmLearningEndpoints(api); // S1.50a learning
+        Erp.Hrm.Api.Compensation.CompensationEndpoints.MapHrmCompensationEndpoints(api); // S1.44a bands, increment cycles, benefits
         Erp.Hrm.Api.Learning.TrainingEndpoints.MapHrmTrainingEndpoints(api); // S1.50b mandatory training, certifications, learning reports
         Erp.Hrm.Api.Performance.PerformanceEndpoints.MapHrmPerformanceEndpoints(api); // S1.49a performance
         Erp.Hrm.Api.Attendance.AttendanceConsequenceEndpoints.MapHrmAttendanceConsequenceEndpoints(api); // S1.29b overtime claims and requests, penalty waivers

@@ -64,6 +64,32 @@
       "type": "string",
       "nullable": true
     },
+    "suggestedPercent": {
+      "type": "string",
+      "format": "decimal",
+      "pattern": "^-?\\d{1,3}(\\.\\d{1,6})?$",
+      "nullable": true
+    },
+    "hrReviewedBy": {
+      "type": "string",
+      "format": "uuid",
+      "nullable": true
+    },
+    "hrReviewedAt": {
+      "type": "string",
+      "format": "date-time",
+      "nullable": true
+    },
+    "appliedAssignmentId": {
+      "type": "string",
+      "format": "uuid",
+      "nullable": true
+    },
+    "appliedAt": {
+      "type": "string",
+      "format": "date-time",
+      "nullable": true
+    },
     "status": {
       "type": "string",
       "enum": [

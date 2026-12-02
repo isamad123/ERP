@@ -48,6 +48,21 @@ public sealed partial class IncrementProposal : global::Erp.BuildingBlocks.Domai
     /// <summary>notes</summary>
     public string? Notes { get; set; }
 
+    /// <summary>suggested_percent: S1.44a: from the review outcome (S1.49), a suggestion only</summary>
+    public decimal? SuggestedPercent { get; set; }
+
+    /// <summary>hr_reviewed_by</summary>
+    public global::System.Guid? HrReviewedBy { get; set; }
+
+    /// <summary>hr_reviewed_at</summary>
+    public global::System.DateTimeOffset? HrReviewedAt { get; set; }
+
+    /// <summary>applied_assignment_id: fk hrm.compensation_assignments</summary>
+    public global::System.Guid? AppliedAssignmentId { get; set; }
+
+    /// <summary>applied_at</summary>
+    public global::System.DateTimeOffset? AppliedAt { get; set; }
+
     /// <summary>status</summary>
     public string Status { get; set; } = null!;
 

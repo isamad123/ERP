@@ -11,18 +11,6 @@
     {
       "action": "read",
       "permission": "hrm.benefit_plans.read"
-    },
-    {
-      "action": "create",
-      "permission": "hrm.benefit_plans.create"
-    },
-    {
-      "action": "update",
-      "permission": "hrm.benefit_plans.update"
-    },
-    {
-      "action": "delete",
-      "permission": "hrm.benefit_plans.delete"
     }
   ],
   "companyScoped": true,

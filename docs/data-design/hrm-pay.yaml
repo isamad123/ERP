@@ -816,6 +816,9 @@
   checks: [minimum <= midpoint and midpoint <= maximum]
   # S1.06 access keys: scope locators and field classes (CR-018), generated writes closed (CR-020, CR-021).
   scope: {company: company_id}
+  # S1.44a (CR-100 S1.44a detail): a pay range of a grade is policy data, not a person's pay (CR-018 ruling kept: no field class); the report that places pay against it is salary-class.
+  # Generated writes closed, the band service versions it.
+  api_actions: [read]
   reqs: [CMP-01, POS-06]
 
 - table: hrm.increment_cycles
@@ -829,8 +832,16 @@
     - [eligibility_rule, json, req]
     - [guidelines, json, req, e.g. percent by rating and compa-ratio]
     - [review_cycle_id, uuid, opt, fk hrm.review_cycles (PRF-09)]
+    - [basis_component_id, uuid, opt, "fk hrm.pay_components; S1.44a: the fixed-amount component the cycle raises and bands compare"]
+    - [exception_reason, text, opt, "S1.44a Q1: why approval beyond the budget was allowed"]
+    - [exception_approved_by, uuid, opt]
+    - [exception_approved_at, ts, opt]
   # S1.06 access keys: scope locators and field classes (CR-018), generated writes closed (CR-020, CR-021).
   scope: {company: company_id}
+  # S1.44a (CR-100 S1.44a detail): the budget is an amount (salary class); generated writes closed, the cycle service moves the cycle.
+  field_class: {budget_amount: salary}
+  api_actions: [read]
+  added_in: {S1.44a: [basis_component_id, exception_reason, exception_approved_by, exception_approved_at]}
   reqs: [CMP-02, PRF-09]
 
 - table: hrm.increment_proposals
@@ -847,10 +858,17 @@
     - [compa_ratio, rate, opt]
     - [recommended_by, uuid, opt]
     - [notes, text, opt]
+    - [suggested_percent, pct, opt, "S1.44a: from the review outcome (S1.49), a suggestion only"]
+    - [hr_reviewed_by, uuid, opt]
+    - [hr_reviewed_at, ts, opt]
+    - [applied_assignment_id, uuid, opt, fk hrm.compensation_assignments]
+    - [applied_at, ts, opt]
   unique: [[cycle_id, employment_id]]
   # S1.06 access keys: scope locators and field classes (CR-018), generated writes closed (CR-020, CR-021).
   scope: {company: company_id, employment: employment_id}
-  field_class: {current_amount: salary, proposed_amount: salary}
+  field_class: {current_amount: salary, proposed_amount: salary, proposed_percent: salary, compa_ratio: salary, suggested_percent: salary}
+  api_actions: [read]
+  added_in: {S1.44a: [suggested_percent, hr_reviewed_by, hr_reviewed_at, applied_assignment_id, applied_at]}
   reqs: [CMP-01, CMP-02]
 
 - table: hrm.benefit_plans
@@ -866,6 +884,7 @@
   unique: [[company_id, lower(code)]]
   # S1.06 access keys: scope locators and field classes (CR-018), generated writes closed (CR-020, CR-021).
   scope: {company: company_id}
+  api_actions: [read]
   reqs: [CMP-05]
 
 - table: hrm.benefit_enrollments
@@ -881,6 +900,8 @@
     - [policy_number, text, opt]
   # S1.06 access keys: scope locators and field classes (CR-018), generated writes closed (CR-020, CR-021).
   scope: {company: company_id, employment: employment_id}
+  field_class: {employee_premium: salary, employer_premium: salary}
+  api_actions: [read]
   reqs: [CMP-05]
 
 - table: hrm.benefit_claims
@@ -895,6 +916,8 @@
     - [file_ids, "uuid[]", req]
   # S1.06 access keys: scope locators and field classes (CR-018), generated writes closed (CR-020, CR-021).
   scope: {company: company_id}
+  field_class: {amount_claimed: salary, amount_approved: salary}
+  api_actions: [read]
   reqs: [CMP-05]
 
 - table: hrm.provident_fund_accounts

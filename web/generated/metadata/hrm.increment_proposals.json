@@ -12,14 +12,6 @@
     {
       "action": "read",
       "permission": "hrm.increment_proposals.read"
-    },
-    {
-      "action": "create",
-      "permission": "hrm.increment_proposals.create"
-    },
-    {
-      "action": "update",
-      "permission": "hrm.increment_proposals.update"
     }
   ],
   "companyScoped": true,
@@ -43,6 +35,7 @@
   "search": [],
   "constraints": {
     "ck_increment_proposals_status": "status",
+    "fk_increment_proposals_applied_assignment_id": "appliedAssignmentId",
     "fk_increment_proposals_company_id": "companyId",
     "fk_increment_proposals_cycle_id": "cycleId",
     "fk_increment_proposals_employment_id": "employmentId",
@@ -123,7 +116,8 @@
       "readOnly": false,
       "system": false,
       "filter": false,
-      "labelKey": "fields.hrm.increment_proposals.proposed_percent"
+      "labelKey": "fields.hrm.increment_proposals.proposed_percent",
+      "fieldClass": "salary"
     },
     {
       "column": "promotion_grade_id",
@@ -154,7 +148,8 @@
       "readOnly": false,
       "system": false,
       "filter": false,
-      "labelKey": "fields.hrm.increment_proposals.compa_ratio"
+      "labelKey": "fields.hrm.increment_proposals.compa_ratio",
+      "fieldClass": "salary"
     },
     {
       "column": "recommended_by",
@@ -175,6 +170,58 @@
       "system": false,
       "filter": false,
       "labelKey": "fields.hrm.increment_proposals.notes"
+    },
+    {
+      "column": "suggested_percent",
+      "field": "suggestedPercent",
+      "kind": "Pct",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.increment_proposals.suggested_percent",
+      "fieldClass": "salary"
+    },
+    {
+      "column": "hr_reviewed_by",
+      "field": "hrReviewedBy",
+      "kind": "Uuid",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.increment_proposals.hr_reviewed_by"
+    },
+    {
+      "column": "hr_reviewed_at",
+      "field": "hrReviewedAt",
+      "kind": "Timestamp",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.increment_proposals.hr_reviewed_at"
+    },
+    {
+      "column": "applied_assignment_id",
+      "field": "appliedAssignmentId",
+      "kind": "Uuid",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": true,
+      "labelKey": "fields.hrm.increment_proposals.applied_assignment_id",
+      "references": "hrm.compensation_assignments"
+    },
+    {
+      "column": "applied_at",
+      "field": "appliedAt",
+      "kind": "Timestamp",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.increment_proposals.applied_at"
     },
     {
       "column": "status",

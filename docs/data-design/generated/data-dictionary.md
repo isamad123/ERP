@@ -3054,10 +3054,15 @@ Requirements: CMP-02, PRF-09. Source: hrm-pay.yaml.
 | updated_at | timestamp with time zone | no |  |  |
 | updated_by | uuid | no |  |  |
 | row_version | bigint | no | 1 |  |
+| basis_component_id | uuid | yes |  | fk hrm.pay_components; S1.44a: the fixed-amount component the cycle raises and bands compare |
+| exception_reason | text | yes |  | S1.44a Q1: why approval beyond the budget was allowed |
+| exception_approved_by | uuid | yes |  |  |
+| exception_approved_at | timestamp with time zone | yes |  |  |
 
 Constraints:
 
 - `ck_increment_cycles_status` CHECK ((status = ANY (ARRAY['draft'::text, 'open'::text, 'in_review'::text, 'approved'::text, 'applied'::text, 'closed'::text])))
+- `fk_increment_cycles_basis_component_id` FOREIGN KEY (company_id, basis_component_id) REFERENCES hrm.pay_components(company_id, id)
 - `fk_increment_cycles_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
 - `fk_increment_cycles_review_cycle_id` FOREIGN KEY (company_id, review_cycle_id) REFERENCES hrm.review_cycles(company_id, id)
 - `pk_increment_cycles` PRIMARY KEY (id)
@@ -3065,6 +3070,7 @@ Constraints:
 
 Indexes:
 
+- `ix_increment_cycles_company_id_basis_component_id` CREATE INDEX ix_increment_cycles_company_id_basis_component_id ON hrm.increment_cycles USING btree (company_id, basis_component_id)
 - `ix_increment_cycles_company_id_review_cycle_id` CREATE INDEX ix_increment_cycles_company_id_review_cycle_id ON hrm.increment_cycles USING btree (company_id, review_cycle_id)
 
 ### hrm.increment_proposals
@@ -3091,10 +3097,16 @@ Requirements: CMP-01, CMP-02. Source: hrm-pay.yaml.
 | updated_at | timestamp with time zone | no |  |  |
 | updated_by | uuid | no |  |  |
 | row_version | bigint | no | 1 |  |
+| suggested_percent | numeric(9,6) | yes |  | S1.44a: from the review outcome (S1.49), a suggestion only |
+| hr_reviewed_by | uuid | yes |  |  |
+| hr_reviewed_at | timestamp with time zone | yes |  |  |
+| applied_assignment_id | uuid | yes |  | fk hrm.compensation_assignments |
+| applied_at | timestamp with time zone | yes |  |  |
 
 Constraints:
 
 - `ck_increment_proposals_status` CHECK ((status = ANY (ARRAY['proposed'::text, 'recommended'::text, 'hr_reviewed'::text, 'approved'::text, 'rejected'::text, 'applied'::text])))
+- `fk_increment_proposals_applied_assignment_id` FOREIGN KEY (company_id, applied_assignment_id) REFERENCES hrm.compensation_assignments(company_id, id)
 - `fk_increment_proposals_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
 - `fk_increment_proposals_cycle_id` FOREIGN KEY (company_id, cycle_id) REFERENCES hrm.increment_cycles(company_id, id)
 - `fk_increment_proposals_employment_id` FOREIGN KEY (company_id, employment_id) REFERENCES hrm.employments(company_id, id)
@@ -3105,6 +3117,7 @@ Constraints:
 
 Indexes:
 
+- `ix_increment_proposals_company_id_applied_assignment_id` CREATE INDEX ix_increment_proposals_company_id_applied_assignment_id ON hrm.increment_proposals USING btree (company_id, applied_assignment_id)
 - `ix_increment_proposals_company_id_cycle_id` CREATE INDEX ix_increment_proposals_company_id_cycle_id ON hrm.increment_proposals USING btree (company_id, cycle_id)
 - `ix_increment_proposals_company_id_employment_id` CREATE INDEX ix_increment_proposals_company_id_employment_id ON hrm.increment_proposals USING btree (company_id, employment_id)
 - `ix_increment_proposals_company_id_promotion_grade_id` CREATE INDEX ix_increment_proposals_company_id_promotion_grade_id ON hrm.increment_proposals USING btree (company_id, promotion_grade_id)
