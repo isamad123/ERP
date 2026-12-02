@@ -3864,9 +3864,9 @@ export interface SalaryBand
     companyId: string;
     gradeId: string;
     currencyCode: string;
-    minimum?: number | string;
-    midpoint?: number | string;
-    maximum?: number | string;
+    minimum: number;
+    midpoint: number;
+    maximum: number;
     validFrom: string;
     validTo: string | null;
     createdAt: string;

@@ -87,8 +87,7 @@
       "readOnly": false,
       "system": false,
       "filter": false,
-      "labelKey": "fields.hrm.salary_bands.minimum",
-      "fieldClass": "salary"
+      "labelKey": "fields.hrm.salary_bands.minimum"
     },
     {
       "column": "midpoint",
@@ -98,8 +97,7 @@
       "readOnly": false,
       "system": false,
       "filter": false,
-      "labelKey": "fields.hrm.salary_bands.midpoint",
-      "fieldClass": "salary"
+      "labelKey": "fields.hrm.salary_bands.midpoint"
     },
     {
       "column": "maximum",
@@ -109,8 +107,7 @@
       "readOnly": false,
       "system": false,
       "filter": false,
-      "labelKey": "fields.hrm.salary_bands.maximum",
-      "fieldClass": "salary"
+      "labelKey": "fields.hrm.salary_bands.maximum"
     },
     {
       "column": "valid_from",

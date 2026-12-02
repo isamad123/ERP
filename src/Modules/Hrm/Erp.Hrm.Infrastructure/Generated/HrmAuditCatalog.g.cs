@@ -119,7 +119,7 @@ public static class HrmAuditCatalog
         new(typeof(global::Erp.Hrm.Domain.Generated.ReviewParticipant), "hrm.review_participants", true, null, "id", "company_id", null, "employment_id", new global::System.Collections.Generic.Dictionary<string, string>(global::System.StringComparer.Ordinal) { ["final_rating"] = "personal", ["final_score"] = "personal" }),
         new(typeof(global::Erp.Hrm.Domain.Generated.RosterLine), "hrm.roster_lines", true, null, "id", "company_id", null, "employment_id", null),
         new(typeof(global::Erp.Hrm.Domain.Generated.Roster), "hrm.rosters", true, null, "id", "company_id", null, null, null),
-        new(typeof(global::Erp.Hrm.Domain.Generated.SalaryBand), "hrm.salary_bands", true, null, "id", "company_id", null, null, new global::System.Collections.Generic.Dictionary<string, string>(global::System.StringComparer.Ordinal) { ["minimum"] = "salary", ["midpoint"] = "salary", ["maximum"] = "salary" }),
+        new(typeof(global::Erp.Hrm.Domain.Generated.SalaryBand), "hrm.salary_bands", true, null, "id", "company_id", null, null, null),
         new(typeof(global::Erp.Hrm.Domain.Generated.SalaryHold), "hrm.salary_holds", true, null, "id", "company_id", null, "employment_id", null),
         new(typeof(global::Erp.Hrm.Domain.Generated.SalaryStructureComponent), "hrm.salary_structure_components", true, null, "id", null, null, null, new global::System.Collections.Generic.Dictionary<string, string>(global::System.StringComparer.Ordinal) { ["default_amount"] = "salary", ["default_percent"] = "salary" }),
         new(typeof(global::Erp.Hrm.Domain.Generated.SalaryStructure), "hrm.salary_structures", true, null, "id", "company_id", null, null, null),

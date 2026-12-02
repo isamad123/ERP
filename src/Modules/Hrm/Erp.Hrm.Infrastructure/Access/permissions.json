@@ -1214,6 +1214,18 @@
       "module": "hrm",
       "descriptionKey": "permissions.hrm.statutory_tables.create",
       "sensitive": true
+    },
+    {
+      "code": "hrm.comp.bands.read",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.comp.bands.read",
+      "sensitive": true
+    },
+    {
+      "code": "hrm.salary_bands.create",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.salary_bands.create",
+      "sensitive": true
     }
   ]
 }

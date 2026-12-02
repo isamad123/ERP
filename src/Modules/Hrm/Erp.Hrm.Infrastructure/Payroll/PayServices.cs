@@ -36,6 +36,7 @@ public static class PayServices
         services.AddScoped<IPayReadinessCheck, StructuresAssignedCheck>();
         services.AddScoped<IPayReadinessCheck, Attendance.AttendanceLockedCheck>(); // S1.31 (FR-XM-26)
         services.AddScoped<IPayReadinessCheck, Stages.PayChecksConfiguredCheck>(); // S1.38a the payroll checks' settings (ruling Q2, R-243)
+        Compensation.CompensationServices.AddHrmCompensation(services); // S1.44a bands, increment cycles, benefits
         services.AddHrmLoans(); // S1.41 loan types, applications, recovery and reports
         services.AddHrmJournal(); // S1.45 journal export
         services.AddHrmPayments(); // S1.40a payment batches, bank files, status and failed payments

@@ -810,8 +810,8 @@
   checks: [minimum <= midpoint and midpoint <= maximum]
   # S1.06 access keys: scope locators and field classes (CR-018), generated writes closed (CR-020, CR-021).
   scope: {company: company_id}
-  # S1.44a (CR-100 S1.44a detail): a band is a pay range, so salary-class data (GHR-06); generated writes closed, the band service versions it.
-  field_class: {minimum: salary, midpoint: salary, maximum: salary}
+  # S1.44a (CR-100 S1.44a detail): a pay range of a grade is policy data, not a person's pay (CR-018 ruling kept: no field class); the report that places pay against it is salary-class.
+  # Generated writes closed, the band service versions it.
   api_actions: [read]
   reqs: [CMP-01, POS-06]
 
