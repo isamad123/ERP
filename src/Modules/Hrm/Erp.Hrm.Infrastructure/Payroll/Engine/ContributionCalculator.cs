@@ -125,7 +125,7 @@ internal sealed class ContributionCalculator(HrmDbContext db, IOrgStructure org)
     {
         ArgumentNullException.ThrowIfNull(context);
         var frozen = context.Frozen is { ValueKind: JsonValueKind.Object } element ? element.Deserialize<ContributionFrozen>(PaySnapshotCodec.Options) : null;
-        var outcome = ContributionCalculation.Calculate(frozen, context.Component, context.Lines, context.Inputs);
+        var outcome = ContributionCalculation.Calculate(frozen, context.Component, context.Lines, context.Inputs, context.OffCycle);
         return new StatutoryOutcome(outcome.Amount, outcome.Problem, outcome.Steps, null, false, outcome.Base, outcome.Rate);
     }
 

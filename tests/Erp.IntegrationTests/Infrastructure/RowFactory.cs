@@ -233,6 +233,14 @@ public sealed class RowFactory(NpgsqlConnection connection, NpgsqlTransaction tr
             values["original_pay_period_id"] = await prepare.ExecuteScalarAsync(ct).ConfigureAwait(false);
         }
 
+        if (table.FullName == "hrm.pay_result_reversals" && values.TryGetValue("result_id", out var reversed))
+        {
+            // S1.39b: only a result of a finalized run is reversed (tg_pay_result_reversals_before_payment); the generated result's run is locked first.
+            await using var lockRun = new NpgsqlCommand("update hrm.pay_runs set status = 'locked' where id = (select pay_run_id from hrm.pay_results where id = @result)", connection, transaction);
+            lockRun.Parameters.Add(new NpgsqlParameter("result", NpgsqlDbType.Uuid) { Value = reversed });
+            await lockRun.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+        }
+
         var columns = values.Keys.ToList();
         var sql = $"insert into {table.FullName} ({string.Join(", ", columns)}) values ({string.Join(", ", columns.Select((_, i) => "@p" + i.ToString(CultureInfo.InvariantCulture)))})";
 #pragma warning disable CA2100 // Table and column names come from the generated catalogue; values are parameters.

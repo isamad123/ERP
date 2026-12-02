@@ -45,7 +45,8 @@ internal sealed class PayRunService(
     EmploymentApplier applier,
     IJobRequests jobs,
     ISensitiveAccessLog accessLog,
-    IEnumerable<IStatutoryCalculator> calculators) : IPayRunService
+    IEnumerable<IStatutoryCalculator> calculators,
+    OffCycle.OffCycleRunCreator offCycle) : IPayRunService
 {
     public const string NumberType = "hrm.pay_run_no";
     public const string RunExists = "errors.hrm.pay.run.exists";
@@ -109,6 +110,24 @@ internal sealed class PayRunService(
         if (!group.IsActive)
         {
             return PeopleResult.Fields(new Dictionary<string, string[]> { ["payGroupId"] = [GroupInactive] });
+        }
+
+        // S1.39b (Build item 6): an off-cycle run; a bonus run is made only by its released bonus batch.
+        var kind = string.IsNullOrWhiteSpace(request.Kind) ? PayRunKinds.Regular : request.Kind.Trim();
+        if (kind != PayRunKinds.Regular)
+        {
+            var made = await offCycle.CreateAsync(new OffCycleRunCreate(group.Id, request.PayPeriodId!.Value, kind, request.EmploymentIds ?? [], request.AdvanceComponentId), allowBonus: false, cancellationToken).ConfigureAwait(false);
+            if (made.ErrorKey is { } refused)
+            {
+                return refused is OffCycle.OffCycleRunCreator.KindUnknown
+                    ? PeopleResult.Fields(new Dictionary<string, string[]> { ["kind"] = [refused] })
+                    : PeopleResult.Conflict(refused, made.Facts);
+            }
+
+            var created = await db.Set<PayRun>().AsNoTracking().FirstAsync(r => r.Id == made.RunId, cancellationToken).ConfigureAwait(false);
+            var body = RunView(created, null);
+            body["members"] = made.Members.Count;
+            return new PeopleResult(PeopleOutcome.Created, Body: body);
         }
 
         var period = await db.Set<PayPeriod>().AsNoTracking().FirstOrDefaultAsync(p => p.Id == request.PayPeriodId, cancellationToken).ConfigureAwait(false);
@@ -243,9 +262,15 @@ internal sealed class PayRunService(
             return (null, PeopleResult.NotFound, null);
         }
 
-        if (run.Kind != "regular" || !statuses.Contains(run.Status))
+        if (!statuses.Contains(run.Status))
         {
             return (null, PeopleResult.Conflict(NotCalculable, new Dictionary<string, object?> { ["status"] = run.Status }), null);
+        }
+
+        // S1.39b ruling Q4: bonus, advance and correction runs pay no attendance: no cut-off wait and no lock (the period's regular run is untouched).
+        if (!PayRunKinds.LocksAttendance(run.Kind))
+        {
+            return (run, null, new Dictionary<string, object?> { ["outcome"] = "not_needed" });
         }
 
         // The lock freezes the period's days, so it waits for the cut-off date as HR's lock does (S1.31; review S1.35a finding 2).
@@ -310,7 +335,8 @@ internal sealed class PayRunService(
         var rows = await db.Set<PayRunEmployee>().Where(e => e.PayRunId == run.Id).ToListAsync(ct).ConfigureAwait(false);
         var marked = 0;
         var listed = recalculate?.ToHashSet();
-        foreach (var row in rows.Where(r => r.Status == "error" || (listed is not null && r.Status == "calculated" && (listed.Count == 0 || listed.Contains(r.EmploymentId)))))
+        // S1.39b: a held employee is calculated again with the others and stays held (the hold is on the row).
+        foreach (var row in rows.Where(r => r.Status == "error" || (listed is not null && r.Status is ("calculated" or "held") && (listed.Count == 0 || listed.Contains(r.EmploymentId)))))
         {
             row.Status = "included";
             EmploymentApplier.Bump(row, now, user);

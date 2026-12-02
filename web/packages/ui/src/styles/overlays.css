@@ -92,6 +92,7 @@
 
 .erp-tab-list {
   display: flex;
+  flex-wrap: wrap; /* S1.39b: a fifth tab on a narrow screen goes to a second line instead of scrolling the page sideways */
   gap: var(--space-1);
   border-block-end: var(--border-width) solid var(--color-border-subtle);
 }

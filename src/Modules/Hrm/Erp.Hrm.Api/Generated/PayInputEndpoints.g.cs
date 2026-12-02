@@ -25,6 +25,8 @@ public sealed class PayInputResponse
     public global::System.Guid? SourceId { get; init; }
     public global::System.Guid? ConsumedByRunId { get; init; }
     public global::System.Guid? ImportBatchId { get; init; }
+    public global::System.Guid? BatchId { get; init; }
+    public global::System.Guid? ForRunId { get; init; }
     public string Status { get; init; } = null!;
     public global::System.DateTimeOffset CreatedAt { get; init; }
     public global::System.Guid CreatedBy { get; init; }
@@ -52,6 +54,8 @@ public sealed class PayInputListQuery
 
     public global::System.Guid? ImportBatchId { get; init; }
 
+    public global::System.Guid? ForRunId { get; init; }
+
     public string? Status { get; init; }
 
     /// <summary>Sort key: sourceType; a leading minus sorts descending. Empty: by id (creation order).</summary>
@@ -74,7 +78,7 @@ internal static class PayInputEndpoints
         GeneratedEndpointSupport.RunAsync(permissions, "hrm.pay_inputs.read", async () =>
         {
             var page = global::Erp.BuildingBlocks.Application.Data.PageRequest.Create(query.After, query.Limit);
-            var rows = await repository.ListAsync(new global::Erp.Hrm.Application.Generated.PayInputFilter { CompanyId = query.CompanyId, EmploymentId = query.EmploymentId, PayPeriodId = query.PayPeriodId, ComponentId = query.ComponentId, ConsumedByRunId = query.ConsumedByRunId, ImportBatchId = query.ImportBatchId, Status = query.Status, Sort = query.Sort }, page, cancellationToken).ConfigureAwait(false);
+            var rows = await repository.ListAsync(new global::Erp.Hrm.Application.Generated.PayInputFilter { CompanyId = query.CompanyId, EmploymentId = query.EmploymentId, PayPeriodId = query.PayPeriodId, ComponentId = query.ComponentId, ConsumedByRunId = query.ConsumedByRunId, ImportBatchId = query.ImportBatchId, ForRunId = query.ForRunId, Status = query.Status, Sort = query.Sort }, page, cancellationToken).ConfigureAwait(false);
             var items = await GeneratedEndpointSupport.ShapeAsync(repository, fields, accessLog, global::Erp.Hrm.Application.Generated.PayInputAccess.Fields, rows, ToResponse, cancellationToken).ConfigureAwait(false);
             return TypedResults.Ok(new global::Erp.BuildingBlocks.Contracts.Api.PagedResult<global::System.Text.Json.Nodes.JsonObject>(items, rows.Count == page.Limit ? rows[^1].Id : null));
         }, cancellationToken);
@@ -100,6 +104,8 @@ internal static class PayInputEndpoints
         SourceId = row.SourceId,
         ConsumedByRunId = row.ConsumedByRunId,
         ImportBatchId = row.ImportBatchId,
+        BatchId = row.BatchId,
+        ForRunId = row.ForRunId,
         Status = row.Status,
         CreatedAt = row.CreatedAt,
         CreatedBy = row.CreatedBy,
@@ -128,7 +134,7 @@ internal static class PayInputEndpoints
             var fields = global::Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<global::Erp.BuildingBlocks.Application.Security.IFieldAccess>(services);
             var query = export.Filter.ValueKind == global::System.Text.Json.JsonValueKind.Object ? global::System.Text.Json.JsonSerializer.Deserialize<PayInputListQuery>(export.Filter.GetRawText(), global::System.Text.Json.JsonSerializerOptions.Web) ?? new PayInputListQuery() : new PayInputListQuery();
             var page = global::Erp.BuildingBlocks.Application.Data.PageRequest.Create(after is null ? null : global::System.Guid.Parse(after), limit);
-            var rows = await repository.ListAsync(new global::Erp.Hrm.Application.Generated.PayInputFilter { CompanyId = query.CompanyId, EmploymentId = query.EmploymentId, PayPeriodId = query.PayPeriodId, ComponentId = query.ComponentId, ConsumedByRunId = query.ConsumedByRunId, ImportBatchId = query.ImportBatchId, Status = query.Status, Sort = export.Sort ?? query.Sort }, page, cancellationToken).ConfigureAwait(false);
+            var rows = await repository.ListAsync(new global::Erp.Hrm.Application.Generated.PayInputFilter { CompanyId = query.CompanyId, EmploymentId = query.EmploymentId, PayPeriodId = query.PayPeriodId, ComponentId = query.ComponentId, ConsumedByRunId = query.ConsumedByRunId, ImportBatchId = query.ImportBatchId, ForRunId = query.ForRunId, Status = query.Status, Sort = export.Sort ?? query.Sort }, page, cancellationToken).ConfigureAwait(false);
             var maps = await repository.FieldAccessAsync(rows, global::Erp.Hrm.Application.Generated.PayInputAccess.Fields, fields, "read", cancellationToken).ConfigureAwait(false);
             var shaped = new global::System.Collections.Generic.List<global::System.Text.Json.Nodes.JsonObject>(rows.Count);
             for (var i = 0; i < rows.Count; i++)

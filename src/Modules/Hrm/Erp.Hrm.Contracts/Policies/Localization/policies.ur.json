@@ -282,5 +282,6 @@
   "hrm.policy.param.gratuity.cap_table": "جدول جو رقم کی زیادہ سے زیادہ حد بتاتا ہے",
   "hrm.policy.param.gratuity.rounding": "گول کرنا",
   "hrm.policy.param.gratuity.rounding_unit": "گول کرنے کی اکائی",
-  "hrm.policy.param.gratuity.rounding_mode": "گول کرنے کا طریقہ"
+  "hrm.policy.param.gratuity.rounding_mode": "گول کرنے کا طریقہ",
+  "errors.hrm.policy.inside_calculated_period": "کمپنی کا ایک پے رول رن اس تاریخ یا اس کے بعد کی مدت کا حساب کر چکا ہے۔ ورژن اس مدت کے بعد سے شروع کریں۔"
 }

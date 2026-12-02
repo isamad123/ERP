@@ -134,9 +134,10 @@ public sealed class GeneratorTests
         // attendance period lock and the lock of its day results (FR-XM-26), S1.35a the five locks of a locked pay run and its results (FR-XM-05, PAY-33), S1.41 the freeze of a recovered
         // loan installment and the loan ledger's balance rule (FR-HRM-LON-03), S1.49 the goal tree's parent cycle check (FR-HRM-PRF-02), S1.38b the closed pay period
         // guard (FR-HRM-PAY-10), S1.40a the payment lines' sum against the net (FR-HRM-PAY-23), S1.36a the statutory table lock (FR-HRM-PAY-21, FR-XM-05), S1.39a the
-        // retroactive adjustment applied once (FR-HRM-PAY-16).
-        Assert.Equal(6, stubs.Count);
+        // retroactive adjustment applied once (FR-HRM-PAY-16), S1.39b the reversal of a result before payment (FR-XM-27).
+        Assert.Equal(5, stubs.Count);
         Assert.Equal(["retro_adjustments_apply_once"], Model.Value.ImplementedStubs.Where(s => s.Implementation!.Slice == "S1.39a").Select(s => s.Name));
+        Assert.Equal(["pay_result_reversals_before_payment"], Model.Value.ImplementedStubs.Where(s => s.Implementation!.Slice == "S1.39b").Select(s => s.Name)); // FR-XM-27
         Assert.Equal(["statutory_table_rows_lock"], Model.Value.ImplementedStubs.Where(s => s.Implementation!.Slice == "S1.36a").Select(s => s.Name));
         Assert.Equal(30, Model.Value.AllStubs.Count());
         Assert.Equal(["pay_periods_closed_period_guard"], Model.Value.ImplementedStubs.Where(s => s.Implementation!.Slice == "S1.38b").Select(s => s.Name));

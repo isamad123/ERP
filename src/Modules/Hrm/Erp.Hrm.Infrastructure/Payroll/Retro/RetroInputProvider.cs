@@ -10,31 +10,64 @@ namespace Erp.Hrm.Infrastructure.Payroll.Retro;
 /// employee whose original period ended before the run's period starts becomes an arrears item of its component, dated by the first day of its original period
 /// (<see cref="PayInputItem.PeriodStart"/>), so the engine pays one line per component and period (<c>pay_result_lines.period_start</c>) and the tax calculator treats it
 /// as arrears (S1.36b). Reading changes nothing: the adjustment is marked applied when the run locks (<see cref="RetroLocking"/>), so a recalculation, an exclusion or a
-/// cancelled run never has to give it back. Only regular runs take them (off-cycle runs are S1.39b, the final settlement S1.43, ruling Q7).
+/// cancelled run never has to give it back.
+/// <para>S1.39b: correction and final-settlement runs take them too (Q2 urgent arrears, Q7 a leaver's); bonus and advance runs never. An adjustment the run cannot pay
+/// waits for a later run instead of stopping the employee (CR-112 S1.39a detail m, review S1.39a finding 4): its component has no version in force at the end of the
+/// run's period or that version is statutory, or it was deferred from this run (a held decision, <see cref="RetroAdjustmentService"/>, kept in the run's stage log as
+/// <c>retro_deferred</c>). Validation shows the employee with the warning <c>retro_waiting</c>.</para>
 /// </summary>
 internal sealed class RetroInputProvider(HrmDbContext db) : IPayInputProvider
 {
     public string Code => RetroCodes.Provider;
 
+    public bool Serves(string runKind, bool full) => runKind is PayRunKinds.Regular or PayRunKinds.Correction or PayRunKinds.FinalSettlement;
+
     public async Task<IReadOnlyList<PayInputItem>> ForAsync(PayInputRequest request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
-        var run = await db.Set<PayRun>().AsNoTracking().Where(r => r.Id == request.PayRunId).Select(r => new { r.Kind, r.CurrencyCode }).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
-        if (run?.Kind != "regular")
+        var run = await db.Set<PayRun>().AsNoTracking().Where(r => r.Id == request.PayRunId).Select(r => new { r.Kind, r.CurrencyCode, r.StageLog }).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
+        if (run is null || !Serves(run.Kind, request.Full))
         {
             return [];
         }
 
-        var ids = request.EmploymentIds.ToList();
-        var rows = await (from a in db.Set<RetroAdjustment>().AsNoTracking()
-                          join p in db.Set<PayPeriod>().AsNoTracking() on a.OriginalPayPeriodId equals p.Id
-                          // An adjustment in another currency than the run's waits (review S1.39a finding 8): an amount is never paid as another currency.
-                          where ids.Contains(a.EmploymentId) && a.CompanyId == request.CompanyId && a.Status == "pending" && p.EndDate < request.PeriodStart && a.CurrencyCode == run.CurrencyCode
-                          orderby a.EmploymentId, p.StartDate, a.ComponentId, a.Id
-                          select new { a.Id, a.EmploymentId, a.ComponentId, a.Amount, p.StartDate })
-            .ToListAsync(cancellationToken).ConfigureAwait(false);
-        return [.. rows.Select(r => new PayInputItem(r.EmploymentId, RetroCodes.Provider, RetroCodes.Source, r.Id, ComponentId: r.ComponentId, Amount: r.Amount, PeriodStart: r.StartDate))];
+        var rows = await PayableAsync(db, request.CompanyId, run.CurrencyCode, request.PeriodStart, request.PeriodEnd, request.EmploymentIds.ToList(), Deferred(run.StageLog), cancellationToken).ConfigureAwait(false);
+        return [.. rows.Select(r => new PayInputItem(r.EmploymentId, RetroCodes.Provider, RetroCodes.Source, r.Id, ComponentId: r.ComponentId, Amount: r.Amount, PeriodStart: r.PeriodStart))];
     }
 
     public Task ConsumedAsync(PayInputsConsumed consumed, CancellationToken cancellationToken) => Task.CompletedTask;
+
+    /// <summary>A pending adjustment as a run reads it.</summary>
+    internal sealed record Pending(Guid Id, Guid EmploymentId, Guid ComponentId, decimal Amount, DateOnly PeriodStart);
+
+    /// <summary>
+    /// The pending adjustments of the employees that a run of the period can pay: original period ended before the run's starts, in the run's currency (review S1.39a
+    /// finding 8), not deferred from the run, and of a component with a version in force at the period's end that is not statutory.
+    /// </summary>
+    internal static async Task<List<Pending>> PayableAsync(HrmDbContext db, Guid companyId, string currency, DateOnly periodStart, DateOnly periodEnd, List<Guid> ids, IReadOnlySet<Guid> deferred, CancellationToken ct)
+    {
+        var all = await WaitingAsync(db, companyId, currency, periodStart, ids, ct).ConfigureAwait(false);
+        var componentIds = all.Select(a => a.ComponentId).Distinct().ToList();
+        var payable = (await db.Set<PayComponentVersion>().AsNoTracking()
+            .Where(v => componentIds.Contains(v.ComponentId) && v.ValidFrom <= periodEnd && (v.ValidTo == null || v.ValidTo > periodEnd))
+            .Select(v => new { v.ComponentId, v.StatutoryFlags }).ToListAsync(ct).ConfigureAwait(false))
+            .Where(v => !(v.StatutoryFlags.RootElement.TryGetProperty("statutory", out var f) && f.ValueKind == System.Text.Json.JsonValueKind.True))
+            .Select(v => v.ComponentId).ToHashSet();
+        return [.. all.Where(a => !deferred.Contains(a.Id) && payable.Contains(a.ComponentId))];
+    }
+
+    /// <summary>Every pending adjustment of the employees whose original period ended before <paramref name="periodStart"/>, in the currency (payable or not).</summary>
+    internal static async Task<List<Pending>> WaitingAsync(HrmDbContext db, Guid companyId, string currency, DateOnly periodStart, List<Guid> ids, CancellationToken ct) =>
+        await (from a in db.Set<RetroAdjustment>().AsNoTracking()
+               join p in db.Set<PayPeriod>().AsNoTracking() on a.OriginalPayPeriodId equals p.Id
+               // An adjustment in another currency than the run's waits (review S1.39a finding 8): an amount is never paid as another currency.
+               where ids.Contains(a.EmploymentId) && a.CompanyId == companyId && a.Status == "pending" && p.EndDate < periodStart && a.CurrencyCode == currency
+               orderby a.EmploymentId, p.StartDate, a.ComponentId, a.Id
+               select new Pending(a.Id, a.EmploymentId, a.ComponentId, a.Amount, p.StartDate)).ToListAsync(ct).ConfigureAwait(false);
+
+    /// <summary>The adjustments deferred from a run: every <c>retro_deferred</c> entry of its stage log (S1.39b).</summary>
+    internal static HashSet<Guid> Deferred(System.Text.Json.JsonDocument stageLog) =>
+        [.. Engine.PayCalculator.Entries(stageLog).Where(e => e["stage"]?.GetValue<string>() == RetroAdjustmentService.DeferredStage)
+            .SelectMany(e => (e["adjustmentIds"] as System.Text.Json.Nodes.JsonArray ?? []).Select(n => Guid.TryParse(n?.GetValue<string>(), out var g) ? g : Guid.Empty))
+            .Where(g => g != Guid.Empty)];
 }

@@ -23,6 +23,9 @@ public static class PayFlags
     public const string VarianceAboveThreshold = "variance_above_threshold";
     public const string Duplicate = "duplicate";
     public const string NoAttendance = "no_attendance";
+
+    /// <summary>A pending retroactive adjustment of the employee is left out of this run: it cannot pay it or it was deferred from it (S1.39b, CR-112 S1.39a detail m); it waits.</summary>
+    public const string RetroWaiting = "retro_waiting";
     public const string Incomplete = "incomplete";
 
     /// <summary>An employee the run excluded because they left its eligibility after a calculation (S1.35b).</summary>
@@ -38,7 +41,7 @@ public static class PayFlags
     public static IReadOnlyList<string> Blocking { get; } = [NegativeNet, Incomplete, MissingBank, Duplicate];
 
     /// <summary>Warnings, in display order: each may be accepted with a reason.</summary>
-    public static IReadOnlyList<string> Warnings { get; } = [VarianceAboveThreshold, NoAttendance, MissingTaxId, MissingStatutoryId, ContributionComponentMissing, ContributionNotRegistered];
+    public static IReadOnlyList<string> Warnings { get; } = [VarianceAboveThreshold, NoAttendance, MissingTaxId, MissingStatutoryId, ContributionComponentMissing, ContributionNotRegistered, RetroWaiting];
 
     /// <summary>Every validation flag, blocking first.</summary>
     public static IReadOnlyList<string> All { get; } = [.. Blocking, .. Warnings];
