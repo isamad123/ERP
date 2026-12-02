@@ -118,6 +118,15 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             path = off.Path;
             body = off.Body;
         }
+        else if (SettlementEndpoints.Contains(endpoint.Method + " " + endpoint.Pattern))
+        {
+            // S1.43: A's leaver (an accepted separation in a period of A's pay group with no regular run) and, for the actions on a settlement, A's own settlement opened through
+            // A's API and taken by SQL to the status the action needs; the other customer's calls name A's ids.
+            var settlement = await SettlementSetupAsync(a, endpoint, tokenA, ct);
+            markers.AddRange(settlement.Markers);
+            path = settlement.Path;
+            body = settlement.Body;
+        }
         else if (TaxEndpoints.Contains(endpoint.Method + " " + endpoint.Pattern))
         {
             // S1.36b: A's tax material made for the endpoint (a tax rule for the first employment, declarations, a calculated run, a table version, a result); the other
@@ -496,6 +505,125 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
         }
 
         Assert.Equal(1, await command.ExecuteNonQueryAsync(ct));
+    }
+
+    /// <summary>The S1.43 settlement endpoints, whose material <see cref="SettlementSetupAsync"/> makes.</summary>
+    private static readonly HashSet<string> SettlementEndpoints = new(StringComparer.Ordinal)
+    {
+        "GET /api/hrm/settlements", "POST /api/hrm/settlements", "GET /api/hrm/settlements/{id:guid}", "POST /api/hrm/settlements/{id:guid}/calculate", "POST /api/hrm/settlements/{id:guid}/lines",
+        "POST /api/hrm/settlements/{id:guid}/lines/{lineId:guid}/remove", "POST /api/hrm/settlements/{id:guid}/assets", "POST /api/hrm/settlements/{id:guid}/items/{itemId:guid}/resolve",
+        "POST /api/hrm/settlements/{id:guid}/submit", "POST /api/hrm/settlements/{id:guid}/cancel", "POST /api/hrm/settlements/{id:guid}/documents", "GET /api/hrm/me/settlement",
+        "POST /api/hrm/me/settlement/{id:guid}/acknowledge",
+    };
+
+    /// <summary>
+    /// S1.43: what each settlement endpoint needs for its positive control. A new employment of A's pay group leaves (an accepted separation written by SQL) on a day of the free
+    /// period (no regular run); A opens its settlement through the API (which makes the final-settlement run); the status an action needs (calculated with its run's result, approved)
+    /// is written by SQL (the suite runs no worker). The acknowledgement works on a settlement of the probe's own employment, approved with the probe's issued letter.
+    /// </summary>
+    private async Task<(string Path, string? Body, List<string> Markers)> SettlementSetupAsync(Material m, ApiEndpoint endpoint, string tokenA, CancellationToken ct)
+    {
+        var markers = new List<string>();
+        await using var c = await fx.OpenAdminAsync(fx.CodeA, ct);
+        async Task ExecAsync(string sql, params object?[] values)
+        {
+            await using var command = new NpgsqlCommand(sql, c);
+            foreach (var v in values)
+            {
+                command.Parameters.Add(new NpgsqlParameter { Value = v ?? DBNull.Value });
+            }
+
+            await command.ExecuteNonQueryAsync(ct);
+        }
+
+        var key = endpoint.Method + " " + endpoint.Pattern;
+        if (key == "POST /api/hrm/me/settlement/{id:guid}/acknowledge")
+        {
+            var own = Guid.CreateVersion7();
+            var settled = Guid.CreateVersion7();
+            await ExecAsync("""
+                insert into hrm.separations (id, company_id, employment_id, kind, submitted_on, notice_period_days, last_working_day, status, accepted_at, created_at, created_by, updated_at, updated_by, row_version)
+                select $1, company_id, id, 'retirement', current_date, 0, current_date + 30, 'accepted', now(), now(), $3, now(), $3, 1 from hrm.employments where id = $2
+                """, own, m.Punching, BaselineSeed.SystemUserId);
+            await ExecAsync("""
+                insert into hrm.final_settlements (id, company_id, employment_id, separation_id, clearance_status, open_items, currency_code, status, approved_at, statement_letter_id, final_letter_id,
+                                                   last_working_day, separation_kind, created_at, created_by, updated_at, updated_by, row_version)
+                select $1, company_id, id, $2, 'cleared', '{}'::jsonb, 'PKR', 'approved', now(), $3, $3, current_date + 30, 'retirement', now(), $4, now(), $4, 1 from hrm.employments where id = $5
+                """, settled, own, m.LetterAck, BaselineSeed.SystemUserId, m.Punching);
+            markers.Add(settled.ToString());
+            return ($"/api/hrm/me/settlement/{settled}/acknowledge", Json(new { }), markers);
+        }
+
+        // A's leaver: hired in A's pay group, leaving on the sixth day of the free period.
+        var hired = await PostAsync(fx.HostA, tokenA, "/api/hrm/employments", new
+        {
+            person = new { firstName = "Leaver" + Guid.NewGuid().ToString("N")[..8], gender = "unspecified" },
+            companyId = m.Org.Company, employeeType = "permanent", joiningDate = "2024-01-01",
+            assignment = new { orgUnitId = m.Org.OrgUnit, branchId = m.Org.Branch, title = "Probe leaver", payGroupId = m.PayGroup },
+        }, ct);
+        var leaver = hired.GetProperty("employment").GetProperty("id").GetGuid();
+        var separation = Guid.CreateVersion7();
+        await ExecAsync("""
+            insert into hrm.separations (id, company_id, employment_id, kind, submitted_on, notice_period_days, last_working_day, status, accepted_at, created_at, created_by, updated_at, updated_by, row_version)
+            select $1, e.company_id, e.id, 'retirement', p.start_date, 0, p.start_date + 5, 'accepted', now(), now(), $3, now(), $3, 1 from hrm.employments e, hrm.pay_periods p where e.id = $2 and p.id = $4
+            """, separation, leaver, BaselineSeed.SystemUserId, m.FreePeriod);
+        markers.Add(leaver.ToString());
+        markers.Add(separation.ToString());
+        if (key == "POST /api/hrm/settlements")
+        {
+            return ("/api/hrm/settlements", Json(new { separationId = separation }), markers);
+        }
+
+        var id = (await PostAsync(fx.HostA, tokenA, "/api/hrm/settlements", new { separationId = separation }, ct)).GetProperty("id").GetGuid();
+        markers.Add(id.ToString());
+        switch (key)
+        {
+            case "GET /api/hrm/settlements":
+                return ("/api/hrm/settlements", null, markers);
+            case "GET /api/hrm/settlements/{id:guid}":
+                return ($"/api/hrm/settlements/{id}", null, markers);
+            case "GET /api/hrm/me/settlement":
+                return ("/api/hrm/me/settlement", null, markers);
+            case "POST /api/hrm/settlements/{id:guid}/calculate":
+                return ($"/api/hrm/settlements/{id}/calculate", Json(new { }), markers);
+            case "POST /api/hrm/settlements/{id:guid}/lines":
+                return ($"/api/hrm/settlements/{id}/lines", Json(new { kind = "other", componentId = m.OneTime, amount = 1m, note = "Probe line" }), markers);
+            case "POST /api/hrm/settlements/{id:guid}/lines/{lineId:guid}/remove":
+            {
+                await PostAsync(fx.HostA, tokenA, $"/api/hrm/settlements/{id}/lines", new { kind = "other", componentId = m.OneTime, amount = 1m, note = "Probe line" }, ct);
+                var line = (await GetAsync(fx.HostA, tokenA, $"/api/hrm/settlements/{id}", ct)).GetProperty("lines")[0].GetProperty("id").GetGuid();
+                markers.Add(line.ToString());
+                return ($"/api/hrm/settlements/{id}/lines/{line}/remove", Json(new { }), markers);
+            }
+
+            case "POST /api/hrm/settlements/{id:guid}/assets":
+                return ($"/api/hrm/settlements/{id}/assets", Json(new { title = "Probe asset", amount = 1m }), markers);
+            case "POST /api/hrm/settlements/{id:guid}/items/{itemId:guid}/resolve":
+            {
+                var item = (await PostAsync(fx.HostA, tokenA, $"/api/hrm/settlements/{id}/assets", new { title = "Probe asset", amount = 1m }, ct)).GetProperty("id").GetGuid();
+                markers.Add(item.ToString());
+                return ($"/api/hrm/settlements/{id}/items/{item}/resolve", Json(new { resolution = "recovered" }), markers);
+            }
+
+            case "POST /api/hrm/settlements/{id:guid}/submit":
+                // Calculated with nothing open and no line, and its run calculated with a result of the leaver (the suite runs no worker).
+                await ExecAsync("update hrm.final_settlements set status = 'calculated', calculated_at = now() where id = $1", id);
+                await ExecAsync("update hrm.pay_runs set status = 'calculated' where id = (select pay_run_id from hrm.final_settlements where id = $1)", id);
+                await ExecAsync("""
+                    insert into hrm.pay_results (id, company_id, pay_run_id, employment_id, tax_year, pay_period_id, gross, deductions, net, employer_cost, taxable_income_ytd, tax_ytd,
+                        worked_days, paid_days, created_at, created_by, updated_at, updated_by, row_version)
+                    select gen_random_uuid(), r.company_id, r.id, $2, p.tax_year, p.id, 1, 0, 1, 0, 0, 0, 0, 0, now(), r.created_by, now(), r.created_by, 1
+                    from hrm.final_settlements s join hrm.pay_runs r on r.id = s.pay_run_id join hrm.pay_periods p on p.id = r.pay_period_id where s.id = $1
+                    """, id, leaver);
+                return ($"/api/hrm/settlements/{id}/submit", Json(new { }), markers);
+            case "POST /api/hrm/settlements/{id:guid}/cancel":
+                return ($"/api/hrm/settlements/{id}/cancel", Json(new { reason = "Probe cancel" }), markers);
+            case "POST /api/hrm/settlements/{id:guid}/documents":
+                await ExecAsync("update hrm.final_settlements set status = 'approved', clearance_status = 'cleared', approved_at = now() where id = $1", id);
+                return ($"/api/hrm/settlements/{id}/documents", Json(new { }), markers);
+            default:
+                throw new InvalidOperationException("no settlement material for " + key);
+        }
     }
 
     /// <summary>The S1.39b off-cycle endpoints, whose material <see cref="OffCycleSetupAsync"/> makes.</summary>
@@ -903,6 +1031,11 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
         if (OffCycleEndpoints.Contains(endpoint.Method + " " + endpoint.Pattern))
         {
             return (endpoint.Pattern, null); // S1.39b: OffCycleSetupAsync makes the real target
+        }
+
+        if (SettlementEndpoints.Contains(endpoint.Method + " " + endpoint.Pattern))
+        {
+            return (endpoint.Pattern, null); // S1.43: SettlementSetupAsync makes the real target
         }
 
         var p = $"/api/hrm/persons/{m.Person}";
