@@ -57,7 +57,8 @@ export function checkDrafts(drafts: LineDraft[], kinds: readonly string[], unitK
     const problems: { kind?: true; amount?: true; units?: true } = {};
     if (!kinds.includes(d.kind)) problems.kind = true;
     if (!isPositive(d.amount)) problems.amount = true;
-    if (unitKinds.includes(d.kind) ? countOf(d.units) === null : d.units.trim() !== '') problems.units = true;
+    // A count is checked only for a kind that takes one; a count left in a line whose kind takes none is never sent (review S1.54c finding 5).
+    if (unitKinds.includes(d.kind) && countOf(d.units) === null) problems.units = true;
     if (problems.kind || problems.amount || problems.units) found.set(d.key, problems);
   }
   return found;

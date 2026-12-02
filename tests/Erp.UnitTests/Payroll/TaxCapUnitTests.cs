@@ -210,6 +210,24 @@ public sealed class TaxCapUnitTests
     }
 
     [Fact]
+    public void FR_HRM_PAY_17_review_findings_2_and_4_a_rule_with_credits_but_no_new_parameter_freezes_and_traces_exactly_as_before()
+    {
+        // The S1.54b form of a frozen credit, byte for byte: no needsUnits, no limits, no incomeLimit (review S1.54c finding 2).
+        var zakat = new TaxCreditRule("zakat", TaxRulePolicy.ReduceIncome, null);
+        var capped = new TaxCreditRule("test_donation", TaxRulePolicy.ReduceIncome, "test.cap");
+        Assert.Equal("{\"kind\":\"zakat\",\"effect\":\"reduce_income\",\"capTable\":null}", JsonSerializer.Serialize(zakat, PaySnapshotCodec.Options));
+        Assert.Equal("{\"kind\":\"test_donation\",\"effect\":\"reduce_income\",\"capTable\":\"test.cap\"}", JsonSerializer.Serialize(capped, PaySnapshotCodec.Options));
+        var rule = Rule(credits: [zakat, capped]);
+        var json = JsonSerializer.Serialize(rule, PaySnapshotCodec.Options);
+        Assert.Equal(json, JsonSerializer.Serialize(JsonSerializer.Deserialize<TaxRule>(json, PaySnapshotCodec.Options), PaySnapshotCodec.Options));
+        Assert.DoesNotContain("needsUnits", json, StringComparison.Ordinal);
+
+        // The trace of a capped credit without further limits reads as before S1.54c (review finding 4): verified 9,000, TEST cap 5,000.
+        var outcome = TaxCalculation.Calculate(Frozen(rule, 1, [], [Ceiling("test.cap", 5_000m)], [new TaxCreditAmount("test_donation", 9_000m)]), [Line("BASIC", 100_000m)], From);
+        Assert.Contains("credit test_donation: verified 9000, cap 5000: 5000", outcome.Steps);
+    }
+
+    [Fact]
     public void FR_HRM_PAY_19_G3_a_declared_count_and_its_verification_follow_the_rules()
     {
         Assert.Null(TaxDeclarationRules.CheckUnits(2, needed: true));

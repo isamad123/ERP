@@ -12,7 +12,7 @@ import MyTaxPage from './my-tax';
 import TaxScreen from './tax';
 import PreviousIncomePanel from './tax-previous';
 import TaxExplained from './tax-explain';
-import { compareDecimal, fieldProblems, rowBodies, emptyRow } from './tax-model';
+import { checkDrafts, compareDecimal, fieldProblems, rowBodies, emptyRow } from './tax-model';
 
 const D = '0190a000-0000-7000-8000-00000000d001';
 const LINE = (o: Record<string, unknown> = {}) => ({ id: 'l1', kind: 'zakat', declaredAmount: '25000.00', verifiedAmount: null, status: 'pending', reason: null, decidedAt: null, fileIds: ['f1'], ...o });
@@ -127,6 +127,12 @@ describe('FR-HRM-PAY-19 S1.54c G3 the count of a per-unit credit', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(sent.some((c) => c.method === 'PUT')).toBe(true));
     expect(sent.find((c) => c.method === 'PUT')?.body).toEqual({ employmentId: 'e1', lines: [{ id: 'l1', kind: 'test_education', declaredAmount: 2000000, fileIds: ['f1'], units: 3 }] });
+  });
+
+  it('a count typed for a per-unit kind never blocks the save after the line moves to another kind (review S1.54c finding 5)', () => {
+    const drafts = [{ key: 'new-0', kind: 'zakat', amount: '1000', fileIds: [], units: '2' }];
+    expect(checkDrafts(drafts, ['zakat', 'education'], ['education']).size).toBe(0);
+    expect(checkDrafts([{ ...drafts[0]!, kind: 'education', units: '' }], ['zakat', 'education'], ['education']).get('new-0')).toEqual({ units: true });
   });
 
   it('a kind without a per-unit credit has no count field', async () => {

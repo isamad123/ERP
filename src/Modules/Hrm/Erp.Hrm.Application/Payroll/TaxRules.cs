@@ -163,7 +163,8 @@ public sealed record TaxCreditRule(string Kind, string Effect, string? CapTable)
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public TaxIncomeLimit? IncomeLimit { get; init; }
 
-    /// <summary>Whether a declaration of this kind needs a count (a <c>per_unit</c> limit).</summary>
+    /// <summary>Whether a declaration of this kind needs a count (a <c>per_unit</c> limit). Never written (review S1.54c finding 2: a frozen rule keeps its stored form).</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
     public bool NeedsUnits => Limits?.Any(l => l.Method == TaxLimits.PerUnit) == true;
 }
 
@@ -879,7 +880,7 @@ public static class TaxCalculation
             facts[SeparateTax] = separateTax;
             return new TaxOutcome(ownRounded, null, steps, facts, ownRounded < 0m, new TaxBreakdown(
                 0m, 0m, 0m, separateIncome, exempt, earlierTaxable, f.SeparateIncomeEarlier, f.PreviousIncome, f.PreviousTax, 0m, f.PeriodsLeft,
-                0m, 0m, 0m, 0m, 0m, slabDeducted + f.PreviousTax, separateTax, ownRounded, null, ownRounded < 0m, exemptToDate));
+                0m, 0m, 0m, 0m, 0m, slabDeducted + f.PreviousTax, separateTax, ownRounded, null, ownRounded < 0m, exemptAnnual)); // off-cycle: nothing projected, so the year's figure is the one to date (review S1.54c finding 7)
         }
 
         // 3. Projection of regular income (none at a true-up).
@@ -1133,6 +1134,7 @@ public static class TaxCalculation
 
             var allowed = verified;
             var why = new List<string>();
+            decimal? capValue = null;
             if (credit.CapTable is { } capTable)
             {
                 if (Table(capTable, at, StatutoryTableValues.Slab, StatutoryTableValues.Ceiling) is not { } cap)
@@ -1140,6 +1142,7 @@ public static class TaxCalculation
                     return null;
                 }
 
+                capValue = cap;
                 allowed = Math.Min(allowed, Math.Max(0m, cap));
                 why.Add(Invariant($"cap {cap}"));
             }
@@ -1183,7 +1186,10 @@ public static class TaxCalculation
                 allowed = Math.Min(allowed, Math.Max(0m, value));
             }
 
-            steps.Add(Invariant($"credit {credit.Kind}: verified {verified}, least of {string.Join(", ", why)}: {allowed}"));
+            // Without further limits the step reads as before S1.54c, so an unchanged snapshot gives the same trace (review S1.54c finding 4).
+            steps.Add(credit.Limits is { Count: > 0 }
+                ? Invariant($"credit {credit.Kind}: verified {verified}, least of {string.Join(", ", why)}: {allowed}")
+                : Invariant($"credit {credit.Kind}: verified {verified}, cap {capValue}: {allowed}"));
             return allowed;
         }
 

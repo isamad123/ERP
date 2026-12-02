@@ -208,5 +208,69 @@ public sealed class GratuityFundTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal((wages, 3m, wages * 3), (highest.GetProperty("wage").GetDecimal(), highest.GetProperty("countedYears").GetDecimal(), highest.GetProperty("amount").GetDecimal()));
         Assert.True(wages > total / 2);
         Assert.Contains(highest.GetProperty("steps").EnumerateArray(), s => s.GetString()!.Contains("the highest of the last 2 final results (of 12: the highest of those found)", StringComparison.Ordinal));
+        // Review S1.54c finding 1: a reversed result paid nothing, so it is never the wage. Reverse the higher month (recorded as the S1.39b reversal records it):
+        // the wage is now the other month's, 1 period found.
+        var higher = await _h.ScalarAsync<Guid>("""
+            select x.id from hrm.pay_results x join hrm.pay_result_lines l on l.result_id = x.id
+            where x.employment_id = $1 and l.component_id in ($2, $3) group by x.id order by sum(l.amount) desc limit 1
+            """, Ct, employment, basic.Id, piece.Id);
+        await _h.ExecAsync("insert into hrm.pay_result_reversals (id, company_id, result_id, reason, approved_by, reversed_at, created_at, created_by) values ($1, $2, $3, 'TEST wrong piece count', $4, now(), now(), $4)",
+            Ct, Guid.CreateVersion7(), rig.Company, higher, rig.Manager);
+        var lower = total - wages;
+        var reversed = await FigureAsync(reader, employment, asOf);
+        Assert.Equal((lower, lower * 3), (reversed.GetProperty("wage").GetDecimal(), reversed.GetProperty("amount").GetDecimal()));
+        Assert.Contains(reversed.GetProperty("steps").EnumerateArray(), s => s.GetString()!.Contains("the highest of the last 1 final results", StringComparison.Ordinal));
     }
+
+    [Fact]
+    public async Task FR_HRM_PAY_26_G7_review_finding_3_the_fund_years_of_an_earlier_company_of_the_same_service_earn_no_gratuity()
+    {
+        // Company A: the person joined 8 years ago and was in A's TEST provident fund throughout; then moved to company B keeping the service start (a transfer:
+        // B's employment names A's as the previous one and carries its service start, S1.20c). B's policy leaves out provident-fund periods by purpose; the purpose is
+        // that of A's scheme policy, in A.
+        var a = await PayRunRig.CreateAsync(_h, fx);
+        var b = await PayRunRig.CreateAsync(_h, fx);
+        var tag = Guid.NewGuid().ToString("N")[..6];
+        var from = a.Today.AddYears(-10);
+        var scheme = "test_pf_" + tag;
+        var joined = a.Today.AddYears(-8);
+        var moved = a.Today.AddYears(-2);
+        var first = await a.HireAsync(joined);
+        var registered = await _h.PostAsync(a.Hr, $"/api/hrm/employments/{first}/statutory-registrations", new { scheme, isApplicable = true, validFrom = Iso(joined) }, Ct);
+        Assert.True(registered.Status == HttpStatusCode.Created, registered.Body);
+        var pfEe = await a.ComponentAsync("deduction", 5, new { validFrom = Iso(from), method = "manual", proRataRule = "none", statutoryFlags = new { statutory = true, contribution = true } });
+        var (_, rate) = await TaxTestSupport.SingleAsync(_h, a.Company, from, "rate", 0.1m);
+        await _h.ActivePolicyAsync(a.Hr, a.Company, "contribution_scheme", new
+        {
+            purpose = "provident_fund", provincial = false,
+            @base = new { method = "components", include = WageFlag },
+            ceiling = new { method = "none" },
+            employee = new { method = "rate", rateTable = rate, component = pfEe.Code },
+            employer = new { method = "none" },
+            rounding = new { unit = 1, mode = "half_up" },
+            registrationNumberRequired = false,
+        }, from, Ct, scheme);
+
+        var basic = await b.ComponentAsync("earning", 1, new { validFrom = Iso(from), method = "fixed", proRataRule = "calendar_days", statutoryFlags = new { test_gratuity_wage = true } });
+        var structure = await b.StructureAsync(from, (basic.Id, 1, null, null));
+        var (policy, _) = await _h.ActivePolicyAsync(b.Hr, b.Company, "gratuity", Parameters(FromCompensation, new { purposes = ProvidentFund }), from, Ct, "test_gratuity_" + tag);
+        var set = await _h.ActivateSetAsync(b.Hr, b.Company, "gratuity", from, Ct, (policy, 1, [new { attribute = "employee_type", @operator = "in", values = Permanent }]));
+        Assert.True(set.Status == HttpStatusCode.OK, set.Body);
+        var reader = await _h.UserAsync(Ct);
+        await _h.AssignAsync(reader, await _h.RoleAsync(Ct, ReaderRights, [("*", "all")], [("*", "class:salary", "read_only")]), null, b.Today.AddDays(-1), null, Ct);
+        var second = await b.HireAsync(moved);
+        await b.PayAsync(second, structure, moved, (basic.Id, 60_000m));
+        await _h.ExecAsync("update hrm.employments set previous_employment_id = $2, service_start_date = $3, row_version = row_version + 1 where id = $1", Ct, second, first, joined);
+
+        // By hand (TEST ONLY): 8 years of service from the first company's start, the 6 in A's fund left out (A's registration still runs, but only service days
+        // count: the fund covers from joining to the asked day, so the gratuity of B's 2 years would also be covered: all covered). End A's registration at the move
+        // so the fund covers exactly the first 6 years: 2 counted years, 120,000 (not 8 x 60,000).
+        var ended = await _h.PutAsync(a.Hr, $"/api/hrm/statutory-registrations/{registered.Json.GetProperty("id").GetGuid()}", new { effectiveFrom = Iso(moved), isApplicable = false, exemptionReason = "TEST moved to company B", rowVersion = registered.Json.GetProperty("rowVersion").GetInt64() }, Ct);
+        Assert.True(ended.Status is HttpStatusCode.OK or HttpStatusCode.Created, ended.Body);
+        var asOf = b.Today.AddDays(-1);
+        var figure = await FigureAsync(reader, second, asOf);
+        Assert.Equal((8, 2m, 120_000m), (figure.GetProperty("serviceYears").GetInt32(), figure.GetProperty("countedYears").GetDecimal(), figure.GetProperty("amount").GetDecimal()));
+        Assert.Contains(figure.GetProperty("steps").EnumerateArray(), s => s.GetString()!.Contains($"{scheme} {Iso(joined)} to {Iso(moved.AddDays(-1))}", StringComparison.Ordinal));
+    }
+
 }
