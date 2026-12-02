@@ -8,6 +8,7 @@ using Erp.Hrm.Infrastructure.Attendance;
 using Erp.Hrm.Infrastructure.Documents;
 using Erp.Hrm.Infrastructure.Publications;
 using Erp.Hrm.Infrastructure.Checklists;
+using Erp.Hrm.Infrastructure.Learning;
 using Erp.Hrm.Infrastructure.Compliance;
 using Erp.Hrm.Infrastructure.Separations;
 using Erp.Hrm.Infrastructure.Performance;
@@ -127,6 +128,7 @@ public static class WorkerHost
         services.AddHrmPublicationsWorker(); // S1.24c daily audience and reminders
         services.AddHrmJournalWorker(); // S1.45 accounting events of finalized runs, loans and claims
         services.AddHrmChecklistsWorker(); // S1.25a onboarding checklist at hire and its reminders
+        services.AddHrmLearningWorker(); // S1.50b required training and certification reminders
         services.AddHrmComplianceWorker(); // S1.46a daily compliance tasks and reminders
         services.AddHrmComplianceExports(); // S1.46a the registers as exportable lists
         services.AddHrmSeparationsWorker(); // S1.25b separations completed on the last working day

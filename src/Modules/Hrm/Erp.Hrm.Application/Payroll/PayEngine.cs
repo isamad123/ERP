@@ -3,8 +3,11 @@ using Erp.Hrm.Contracts.Payroll;
 
 namespace Erp.Hrm.Application.Payroll;
 
-/// <summary>A result line: the component, its amount rounded to the currency's minor unit, and the quantity and rate where the method has them.</summary>
-public sealed record PayLine(Guid ComponentId, string Code, string Kind, int PayslipOrder, decimal Amount, decimal? Units, decimal? Rate, bool Statutory);
+/// <summary>
+/// A result line: the component, its amount rounded to the currency's minor unit, and the quantity and rate where the method has them. <paramref name="PeriodStart"/>
+/// (S1.39a): the first day of the earlier period an arrears line belongs to (a retroactive difference, <c>pay_result_lines.period_start</c>); null for this period's own pay.
+/// </summary>
+public sealed record PayLine(Guid ComponentId, string Code, string Kind, int PayslipOrder, decimal Amount, decimal? Units, decimal? Rate, bool Statutory, DateOnly? PeriodStart = null);
 
 /// <summary>Why an employee could not be calculated: a localization key and the component (or name) it is about.</summary>
 public sealed record PayProblem(string Key, string? Subject = null);
@@ -48,14 +51,15 @@ public sealed record PayCalculation(
 /// segment's value; the other rules weigh each segment by its counted days less the missing ones (days not employed, unpaid leave) against the rule's
 /// divisor: the period's calendar days, its planned working days, 30, or the custom divisor with its day count. A whole period gives the full value
 /// exactly.</item>
-/// <item>One-time and provider amounts are added to their components; every amount is rounded to the currency's minor unit by the run's mode.</item>
+/// <item>One-time and provider amounts are added to their components; an amount for an earlier period (an arrears item, S1.39a) is a line of its own per
+/// component and period, never merged with this period's pay; every amount is rounded to the currency's minor unit by the run's mode.</item>
 /// <item>Statutory components, in order, are asked of the one calculator that handles each; with none the employee is incomplete (never zero).</item>
 /// </list>
 /// </summary>
 public static class PayEngine
 {
     /// <summary>The engine and grammar version stored in every snapshot (ruling Q1); a change of the calculation rules is a new version.</summary>
-    public const string Version = "S1.35b.3";
+    public const string Version = "S1.39a.1";
 
     private const string P = "errors.hrm.pay.calc.";
     public const string EngineVersionDiffers = P + "engine_version";
@@ -270,7 +274,9 @@ public static class PayEngine
             amounts[id] = ProRata(c, version, id);
         }
 
-        // 4. Amounts from inputs (one-time inputs, provider amounts), then rounding to the currency's minor unit.
+        // 4. Amounts from inputs (one-time inputs, provider amounts), then rounding to the currency's minor unit. An item for an earlier period (arrears, S1.39a)
+        // keeps its own line per component and period: it is never added to this period's amount of the component.
+        var arrears = new Dictionary<(Guid Id, DateOnly Period), decimal>();
         foreach (var item in s.Inputs.Where(i => i.ComponentId is not null).OrderBy(i => i.Provider, StringComparer.Ordinal).ThenBy(i => i.SourceId))
         {
             var id = item.ComponentId!.Value;
@@ -301,6 +307,13 @@ public static class PayEngine
                 continue;
             }
 
+            if (item.PeriodStart is { } earlier)
+            {
+                arrears[(id, earlier)] = arrears.GetValueOrDefault((id, earlier)) + amount;
+                trace.Add(new PayTraceStep(c.Code, "input", Invariant($"{item.Provider}/{item.Source}: {amount} for the period from {earlier:yyyy-MM-dd}")));
+                continue;
+            }
+
             amounts[id] = amounts.GetValueOrDefault(id) + amount;
             trace.Add(new PayTraceStep(c.Code, "input", Invariant($"{item.Provider}/{item.Source}: {amount}")));
         }
@@ -321,6 +334,21 @@ public static class PayEngine
             }
         }
 
+        foreach (var ((id, period), amount) in arrears.OrderBy(a => components[a.Key.Id].Code, StringComparer.Ordinal).ThenBy(a => a.Key.Period))
+        {
+            var c = components[id];
+            var rounded = PayRounding.Line(amount, run.CurrencyDecimals, mode);
+            if (rounded != amount)
+            {
+                trace.Add(new PayTraceStep(c.Code, "rounding", Invariant($"arrears from {period:yyyy-MM-dd}: {amount} to {rounded} ({run.RoundingMode}, {run.CurrencyDecimals} places)")));
+            }
+
+            if (rounded != 0m)
+            {
+                lines.Add(new PayLine(id, c.Code, c.Kind, c.PayslipOrder, rounded, null, null, false, period));
+            }
+        }
+
         // 5. Statutory components, in order, by their calculator only.
         foreach (var (row, c, version) in statutoryRows)
         {
@@ -336,7 +364,7 @@ public static class PayEngine
             var context = new StatutoryContext(
                 sc,
                 s.Statutory.TryGetValue(calculator.Code, out var frozen) ? frozen : null,
-                [.. lines.OrderBy(l => l.PayslipOrder).ThenBy(l => l.Code, StringComparer.Ordinal).Select(l => LineFor(l, components[l.ComponentId].Versions.LastOrDefault(v => v.ValidFrom <= last)))],
+                [.. lines.OrderBy(l => l.PayslipOrder).ThenBy(l => l.Code, StringComparer.Ordinal).ThenBy(l => l.PeriodStart).Select(l => LineFor(l, components[l.ComponentId].Versions.LastOrDefault(v => v.ValidFrom <= last)))],
                 inputs,
                 s.Employment.EmploymentId,
                 run.TaxYear,
@@ -374,7 +402,7 @@ public static class PayEngine
 
         PayCalculation Finish()
         {
-            var ordered = lines.OrderBy(l => l.PayslipOrder).ThenBy(l => l.Code, StringComparer.Ordinal).ToList();
+            var ordered = lines.OrderBy(l => l.PayslipOrder).ThenBy(l => l.Code, StringComparer.Ordinal).ThenBy(l => l.PeriodStart).ToList();
             decimal Sum(string kind) => ordered.Where(l => l.Kind == kind).Sum(l => l.Amount);
             var gross = Sum("earning");
             var reimbursements = Sum("reimbursement");
@@ -387,9 +415,10 @@ public static class PayEngine
 
         void Add(PayProblem p) => problems.Add(p);
 
-        // A line as a statutory calculator sees it: the flags and the irregular kind of the component version in force on the period's last day (S1.36b).
+        // A line as a statutory calculator sees it: the flags and the irregular kind of the component version in force on the period's last day (S1.36b), and the
+        // first day of the earlier period of an arrears line (S1.39a: StatutoryLine version 2's PeriodStart).
         static StatutoryLine LineFor(PayLine l, SnapshotVersion? v) =>
-            new(l.ComponentId, l.Code, l.Kind, l.Amount, v?.Flags ?? new Dictionary<string, bool>(), string.IsNullOrEmpty(v?.TaxTreatment) ? null : v.TaxTreatment);
+            new(l.ComponentId, l.Code, l.Kind, l.Amount, v?.Flags ?? new Dictionary<string, bool>(), string.IsNullOrEmpty(v?.TaxTreatment) ? null : v.TaxTreatment, l.PeriodStart);
 
         decimal? RateFor(Guid id)
         {

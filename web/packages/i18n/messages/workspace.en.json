@@ -30,6 +30,7 @@
   "ws.source.pay_runs": "Pay run",
   "ws.source.failed_payments": "Failed payment",
   "ws.source.compliance": "Compliance deadline",
+  "ws.source.training": "Overdue required training",
   "ws.kind.expiring": "expires soon",
   "ws.kind.requested_overdue": "requested paper is overdue",
   "ws.owner.hr": "HR",

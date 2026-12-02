@@ -33,6 +33,11 @@ public static class PayEngineServices
         services.TryAddScoped<IPayInputService, PayInputService>();
         services.TryAddScoped<IContributionLines, Contributions.ContributionLines>(); // S1.37a: a run's contribution shares (summary, S1.44b, S1.46b)
         services.TryAddScoped<IContributionService, Contributions.ContributionService>(); // S1.37a: the summary and the who-may-be-missing list
+        services.TryAddScoped<Gratuity.GratuityCalculator>(); // S1.37b: the gratuity of a person on a date (settlement S1.43, accrual S1.44b, HR's figure)
+        services.TryAddScoped<IGratuityCalculator>(sp => sp.GetRequiredService<Gratuity.GratuityCalculator>());
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<ISettlementCalculator, Gratuity.GratuityCalculator>(sp => sp.GetRequiredService<Gratuity.GratuityCalculator>()));
+        services.TryAddScoped<IGratuityService, Gratuity.GratuityService>();
+        services.TryAddScoped<IContributionPreviewService, Contributions.ContributionPreviewService>(); // S1.37b: the impact preview of new scheme and table versions
 
         // S1.38a: validation and flags, variance, review and the approval of a run (the outcome handler wherever a decision is made).
         services.TryAddScoped<Stages.PayVarianceReader>();
@@ -42,6 +47,9 @@ public static class PayEngineServices
 
         // S1.38b: paid and posted, reported by S1.40 and S1.45 in either host (the lock, reopen and close are the API host's, PayServices.AddHrmPayrollApi).
         services.TryAddScoped<IPayRunStages, Stages.PayRunStages>();
+
+        // S1.39a: pending retroactive adjustments into the next open run, the consumer of the causes, the payroll answer to a backdated change and the preview.
+        Retro.RetroServices.AddHrmRetro(services);
         return services;
     }
 
@@ -50,6 +58,7 @@ public static class PayEngineServices
     {
         services.AddHrmPayrollEngine();
         services.AddSingleton<Erp.Kernel.Contracts.Jobs.IJobHandler, PayrollCalculateJob>();
+        Retro.RetroServices.AddHrmRetroWorker(services); // S1.39a the job hrm.retro_calculate
         return services;
     }
 }

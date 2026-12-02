@@ -365,6 +365,12 @@
   # S1.06 access keys: scope locators and field classes (CR-018), generated writes closed (CR-020, CR-021).
   scope: {company: company_id, employment: employment_id}
   field_class: {amount: salary}
+  # S1.39a (CR-112 S1.39a detail; slice S1.39 Build items 1 and 2, FR-HRM-PAY-06, -16, -33, FR-XM-26): written only by the retro true-up (consumer hrm.retro_causes and
+  # job hrm.retro_calculate) as the difference of a locked period's what-if calculation; taken by the next open regular run as arrears lines (period_start set) and
+  # marked applied when that run locks; released only by that run's reopen. Facts never change, never removed (rules.yaml function hrm.tg_retro_adjustments_apply_once).
+  # Generated writes closed.
+  api_actions: [read]
+  never_deleted: true
   reqs: [PAY-06, PAY-16, FR-XM-26]
   notes: "applied_in_run_id may be set once (trigger); status pending -> applied is one-way."
   indexes: [[employment_id, status, "partial where status='pending'"]]

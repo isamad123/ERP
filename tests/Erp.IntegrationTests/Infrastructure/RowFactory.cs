@@ -216,6 +216,23 @@ public sealed class RowFactory(NpgsqlConnection connection, NpgsqlTransaction tr
             await publish.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
         }
 
+        if (table.FullName == "hrm.retro_adjustments" && values.TryGetValue("original_run_id", out var run) && values.TryGetValue("employment_id", out var employment))
+        {
+            // S1.39a: an adjustment corrects a final result of the employee in its run, of that run's period (tg_retro_adjustments_once); the generated run is
+            // given a result of the employee and locked, and the adjustment names the run's period.
+            await using var prepare = new NpgsqlCommand("""
+                insert into hrm.pay_results (id, company_id, pay_run_id, employment_id, tax_year, pay_period_id, gross, deductions, net, employer_cost, taxable_income_ytd, tax_ytd,
+                    worked_days, paid_days, created_at, created_by, updated_at, updated_by, row_version)
+                select gen_random_uuid(), r.company_id, r.id, @employment, p.tax_year, p.id, 1, 0, 1, 0, 0, 0, 0, 0, now(), r.created_by, now(), r.created_by, 1
+                from hrm.pay_runs r join hrm.pay_periods p on p.id = r.pay_period_id where r.id = @run;
+                update hrm.pay_runs set status = 'locked' where id = @run;
+                select pay_period_id from hrm.pay_runs where id = @run;
+                """, connection, transaction);
+            prepare.Parameters.Add(new NpgsqlParameter("run", NpgsqlDbType.Uuid) { Value = run });
+            prepare.Parameters.Add(new NpgsqlParameter("employment", NpgsqlDbType.Uuid) { Value = employment });
+            values["original_pay_period_id"] = await prepare.ExecuteScalarAsync(ct).ConfigureAwait(false);
+        }
+
         var columns = values.Keys.ToList();
         var sql = $"insert into {table.FullName} ({string.Join(", ", columns)}) values ({string.Join(", ", columns.Select((_, i) => "@p" + i.ToString(CultureInfo.InvariantCulture)))})";
 #pragma warning disable CA2100 // Table and column names come from the generated catalogue; values are parameters.

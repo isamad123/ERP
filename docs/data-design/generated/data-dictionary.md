@@ -2,14 +2,14 @@
      migrations ran (slice S1.02). Do not edit by hand. </auto-generated> -->
 # Data dictionary (generated from the live database)
 
-Release 1.0. Customer database: 238 tables. Control-plane database: 21 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
+Release 1.0. Customer database: 239 tables. Control-plane database: 21 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
 
 | Database | Schema | Tables |
 | --- | --- | --- |
 | customer | aud | 7 |
 | customer | cfg | 20 |
 | customer | doc | 7 |
-| customer | hrm | 125 |
+| customer | hrm | 126 |
 | customer | iam | 26 |
 | customer | itg | 12 |
 | customer | job | 5 |
@@ -1473,6 +1473,38 @@ Indexes:
 - `ix_benefit_plans_company_id_employee_premium_component_id` CREATE INDEX ix_benefit_plans_company_id_employee_premium_component_id ON hrm.benefit_plans USING btree (company_id, employee_premium_component_id)
 - `ix_benefit_plans_company_id_employer_premium_component_id` CREATE INDEX ix_benefit_plans_company_id_employer_premium_component_id ON hrm.benefit_plans USING btree (company_id, employer_premium_component_id)
 - `uq_benefit_plans_company_id_code` CREATE UNIQUE INDEX uq_benefit_plans_company_id_code ON hrm.benefit_plans USING btree (company_id, lower(code)) WHERE (NOT is_deleted)
+
+### hrm.certification_reminders
+
+Expiry reminders already sent for a certification or licence. Requirements: LND-05. Source: hrm-talent.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| learning_record_id | uuid | no |  | fk hrm.learning_records |
+| expiry_date | date | no |  |  |
+| stage | text | no |  | before:N, due or expired |
+| sent_on | date | no |  | company date |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+
+Constraints:
+
+- `fk_certification_reminders_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `fk_certification_reminders_learning_record_id` FOREIGN KEY (company_id, learning_record_id) REFERENCES hrm.learning_records(company_id, id)
+- `pk_certification_reminders` PRIMARY KEY (id)
+- `uq_certification_reminders_learning_record_id_stage` UNIQUE (learning_record_id, stage)
+
+Indexes:
+
+- `ix_certification_reminders_company_id` CREATE INDEX ix_certification_reminders_company_id ON hrm.certification_reminders USING btree (company_id)
+- `ix_certification_reminders_company_id_learning_record_id` CREATE INDEX ix_certification_reminders_company_id_learning_record_id ON hrm.certification_reminders USING btree (company_id, learning_record_id)
+
+Triggers:
+
+- `tg_certification_reminders_append_only` CREATE TRIGGER tg_certification_reminders_append_only BEFORE DELETE OR UPDATE ON hrm.certification_reminders FOR EACH ROW EXECUTE FUNCTION hrm.tg_refuse_change()
+- `tg_certification_reminders_no_truncate` CREATE TRIGGER tg_certification_reminders_no_truncate BEFORE TRUNCATE ON hrm.certification_reminders FOR EACH STATEMENT EXECUTE FUNCTION hrm.tg_refuse_change()
 
 ### hrm.change_requests
 
@@ -3601,6 +3633,7 @@ Requirements: LND-04. Source: hrm-talent.yaml.
 | updated_at | timestamp with time zone | no |  |  |
 | updated_by | uuid | no |  |  |
 | row_version | bigint | no | 1 |  |
+| starts_on | date | yes |  | the rule's start: people already employed are due from here, new joiners from their joining date (S1.50b, LND-04); empty means the day the rule was made |
 
 Constraints:
 
@@ -5292,7 +5325,7 @@ Triggers:
 
 ### hrm.retro_adjustments
 
-Changes discovered after lock (attendance, salary, leave) carried to the next open run (PAY-16, FR-XM-26). Requirements: PAY-06, PAY-16, FR-XM-26. Pending rule (S1.39, placeholder hrm.todo_retro_adjustments_apply_once): applied_in_run_id may be set once (trigger); status pending -> applied is one-way. Source: hrm-pay.yaml.
+Changes discovered after lock (attendance, salary, leave) carried to the next open run (PAY-16, FR-XM-26). Requirements: PAY-06, PAY-16, FR-XM-26. Rule (implemented in S1.39a): applied_in_run_id may be set once (trigger); status pending -> applied is one-way. Source: hrm-pay.yaml.
 
 | Column | Type | Null | Default | Notes |
 | --- | --- | --- | --- | --- |
@@ -5338,6 +5371,7 @@ Indexes:
 Triggers:
 
 - `tg_retro_adjustments_closed_period` CREATE TRIGGER tg_retro_adjustments_closed_period BEFORE INSERT OR UPDATE ON hrm.retro_adjustments FOR EACH ROW EXECUTE FUNCTION hrm.tg_pay_periods_closed_period_guard()
+- `tg_retro_adjustments_once` CREATE TRIGGER tg_retro_adjustments_once BEFORE INSERT OR DELETE OR UPDATE ON hrm.retro_adjustments FOR EACH ROW EXECUTE FUNCTION hrm.tg_retro_adjustments_apply_once()
 
 ### hrm.review_assignments
 
@@ -6233,6 +6267,12 @@ Materialized due items per employee for compliance reporting and reminders. Requ
 | updated_at | timestamp with time zone | no |  |  |
 | updated_by | uuid | no |  |  |
 | row_version | bigint | no | 1 |  |
+| anchor_date | date | yes |  | the day the due date was counted from: joining date, rule start, or the completion of the previous round (S1.50b) |
+| completed_on | date | yes |  | the completion date of the learning record that met it (S1.50b) |
+| waived_reason | text | yes |  | why HR waived it, or rule_deactivated (S1.50b) |
+| waived_by | uuid | yes |  | the user who waived it; empty for rule_deactivated (S1.50b) |
+| reminder_stage | text | yes |  | the last reminder stage sent: before:N, due or overdue (S1.50b) |
+| reminded_on | date | yes |  | company date of the last reminder (S1.50b) |
 
 Constraints:
 
@@ -8683,6 +8723,7 @@ Constraints:
 - `hrm.tg_positions_reporting_cycle` 
 - `hrm.tg_positions_value_checks` 
 - `hrm.tg_refuse_change` 
+- `hrm.tg_retro_adjustments_apply_once` 
 - `hrm.tg_review_assignments_rules` 
 - `hrm.tg_review_cycle_closed` 
 - `hrm.tg_review_participants_signoff` 
@@ -8695,7 +8736,6 @@ Constraints:
 - `hrm.todo_nominations_shares_sum_to_one` Pending rule for hrm.nominations, owned by S1.20: deferred: shares per (person_id, scheme) on any date sum to 1
 - `hrm.todo_pay_result_reversals_before_payment` Pending rule for hrm.pay_result_reversals, owned by S1.39: allowed only while no non-failed payment line exists for the result
 - `hrm.todo_provident_fund_accounts_transfer` Pending rule for hrm.provident_fund_accounts, owned by S1.44: On intra-group transfer the old account closes with a transfer entry and the new account opens with the balance (employment_events.carry_over).
-- `hrm.todo_retro_adjustments_apply_once` Pending rule for hrm.retro_adjustments, owned by S1.39: applied_in_run_id may be set once (trigger); status pending -> applied is one-way.
 - `hrm.todo_training_bonds_final_settlement_recovery` Pending rule for hrm.training_bonds, owned by S1.43: Active bonds appear in final settlement as bond_recovery (LND-06).
 - `iam.tg_refuse_change` 
 - `iam.tg_users_username_email_clash` 

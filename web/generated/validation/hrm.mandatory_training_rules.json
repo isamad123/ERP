@@ -33,6 +33,11 @@
       "maximum": 2147483647,
       "nullable": true
     },
+    "startsOn": {
+      "type": "string",
+      "format": "date",
+      "nullable": true
+    },
     "status": {
       "type": "string",
       "enum": [

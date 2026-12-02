@@ -289,8 +289,12 @@
     - [applies_rule, json, req, "role, location, grade, unit"]
     - [due_within_days, int, req, from joining or rule start]
     - [recurrence_months, int, opt]
+    - [starts_on, date, opt, "the rule's start: people already employed are due from here, new joiners from their joining date (S1.50b, LND-04); empty means the day the rule was made"]
   # S1.06 access keys: scope locators and field classes (CR-018), generated writes closed (CR-020, CR-021).
   scope: {company: company_id}
+  # S1.50b (CR-105 S1.50b detail a): the training service writes rules (generated writes closed); applies_rule is the S1.23 rule language.
+  api_actions: [read]
+  added_in: {S1.50b: [starts_on]}
   reqs: [LND-04]
 
 - table: hrm.training_requirements
@@ -303,10 +307,37 @@
     - [employment_id, uuid, req, fk hrm.employments]
     - [due_date, date, req]
     - [learning_record_id, uuid, opt, fk hrm.learning_records]
+    - [anchor_date, date, opt, "the day the due date was counted from: joining date, rule start, or the completion of the previous round (S1.50b)"]
+    - [completed_on, date, opt, "the completion date of the learning record that met it (S1.50b)"]
+    - [waived_reason, text, opt, "why HR waived it, or rule_deactivated (S1.50b)"]
+    - [waived_by, uuid, opt, "the user who waived it; empty for rule_deactivated (S1.50b)"]
+    - [reminder_stage, text, opt, "the last reminder stage sent: before:N, due or overdue (S1.50b)"]
+    - [reminded_on, date, opt, "company date of the last reminder (S1.50b)"]
   unique: [[rule_id, employment_id, due_date]]
   # S1.06 access keys: scope locators and field classes (CR-018), generated writes closed (CR-020, CR-021).
   scope: {company: company_id, employment: employment_id}
+  # S1.50b (CR-105 S1.50b detail a): the training job and service write requirements; status moves due, overdue, completed or waived; generated writes closed.
+  api_actions: [read]
+  added_in: {S1.50b: [anchor_date, completed_on, waived_reason, waived_by, reminder_stage, reminded_on]}
   reqs: [LND-04]
+
+# S1.50b (CR-105 S1.50b detail a; FR-HRM-LND-05): which expiry reminder stage was sent for which certification (a learning record with an expiry date),
+# so each stage goes once and a renewed certification (a newer record with a new date) reminds again. Written by the job hrm.training_daily only.
+- table: hrm.certification_reminders
+  purpose: "Expiry reminders already sent for a certification or licence"
+  traits: [app, co]
+  added_in: S1.50b
+  columns:
+    - [learning_record_id, uuid, req, fk hrm.learning_records]
+    - [expiry_date, date, req]
+    - [stage, text, req, "before:N, due or expired"]
+    - [sent_on, date, req, "company date"]
+  unique: [[learning_record_id, stage]]
+  scope: {company: company_id}
+  api_actions: [read]
+  audit: false
+  audit_reason: "append-only: the row itself is the record and is never changed (S1.07 Q4)"
+  reqs: [LND-05]
 
 - table: hrm.training_bonds
   entitlement: hrm.learning

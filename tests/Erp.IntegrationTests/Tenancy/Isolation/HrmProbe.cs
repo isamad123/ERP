@@ -60,10 +60,14 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
         Guid SepNew, Guid SepRead, Guid SepReverse, long SepReverseVersion, Guid SepExit, long SepExitVersion, Guid SepProbation,
         Guid SvcHandle, Guid SvcCancel,
         Guid CplObligation, long CplObligationVersion, Guid CplRetire, Guid CplFile, long CplFileVersion, Guid CplFileProof, Guid CplNa, long CplNaVersion, Guid CplAssign, long CplAssignVersion, Guid CplTemplate, long CplTemplateVersion, Guid CplTemplateRetire,
+        Guid TrainingRule, long TrainingRuleVersion, Guid TrainingRequirement, Guid TrainingWaive, Guid TrainingRuleOff,
         Guid RvCycle, Guid RvParticipant, Guid RvRater, Guid RvProposed, Guid RvCancel, Guid RvSignParticipant, Guid RvSigned);
 
     /// <summary>Where the probe hires (slice S1.20b): an org unit of a company and that company's branch.</summary>
     private sealed record Hire(Guid Company, Guid OrgUnit, Guid Branch);
+
+    /// <summary>A required-training rule for the people of the probe's own unit only (a customer's cases share one company, so a rule for everyone would make an item per person of every case: millions of rows).</summary>
+    private static object UnitRule(Guid unit) => new { conditions = new[] { new { attribute = "unit", @operator = "equals", values = new[] { unit } } } };
 
     public async Task<IReadOnlyList<string>> RunAsync(ApiEndpoint endpoint, CancellationToken ct)
     {
@@ -73,7 +77,7 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
         var tokenB = fx.Tenancy.Token(fx.CodeB);
         var a = await MaterialAsync(fx.HostA, tokenA, ct);
         await MaterialAsync(fx.HostB, tokenB, ct); // B's own records, so B's calls have real rows of their own to hit
-        var markers = new[] { a.Person, a.Into, a.Identifier, a.Contact, a.Address, a.Relation, a.Qualification, a.Case, a.Employment, a.Unlinked, a.Former, a.Contract, a.To.Company, a.BankAccount, a.Registration, a.Position, a.Policy, a.DraftPolicy, a.Draft, a.PayGroup, a.Period, a.Punching, a.Location, a.Shift, a.Roster, a.PushDevice, a.PullDevice, a.Map, a.RemovalMap, a.Unmapped, a.LeaveType, a.LeaveEntry, a.LeaveDraft, a.LeaveApproved, a.YearEndRun, a.ToLeaveType, a.Mover, a.Component, a.Structure, a.Overtime, a.Penalty, a.LockedPeriod, a.LockRun, a.Adjustment, a.LockedEmployment, a.OneTime, a.PayRun, a.PayInput, a.LoanType, a.LoanEmployment, a.LoanApproved, a.LoanActive, a.Category, a.Claim, a.WaitingClaim, a.WaitingLine, a.Course, a.Session, a.Enrolment, a.LearningRecord, a.PlannedSession, a.HeldSession, a.HeldEnrolment, a.PubRead, a.PubWithdraw, a.PubNewVersion, a.PubAck, a.PubUpdate, a.PubPublish, a.CkTemplate, a.CkChecklist, a.CkEmployment, a.Cycle, a.DraftCycle, a.Participant, a.Goal, a.AgreedGoal, a.PerfEmployment, a.ExcludedParticipant, a.LateEmployment, a.SvcHandle, a.SvcCancel, a.CplObligation, a.CplRetire, a.CplFile, a.CplNa, a.CplAssign, a.CplTemplate, a.CplTemplateRetire }.Select(g => g.ToString()).ToList(); // person numbers repeat across customers, so ids only
+        var markers = new[] { a.Person, a.Into, a.Identifier, a.Contact, a.Address, a.Relation, a.Qualification, a.Case, a.Employment, a.Unlinked, a.Former, a.Contract, a.To.Company, a.BankAccount, a.Registration, a.Position, a.Policy, a.DraftPolicy, a.Draft, a.PayGroup, a.Period, a.Punching, a.Location, a.Shift, a.Roster, a.PushDevice, a.PullDevice, a.Map, a.RemovalMap, a.Unmapped, a.LeaveType, a.LeaveEntry, a.LeaveDraft, a.LeaveApproved, a.YearEndRun, a.ToLeaveType, a.Mover, a.Component, a.Structure, a.Overtime, a.Penalty, a.LockedPeriod, a.LockRun, a.Adjustment, a.LockedEmployment, a.OneTime, a.PayRun, a.PayInput, a.LoanType, a.LoanEmployment, a.LoanApproved, a.LoanActive, a.Category, a.Claim, a.WaitingClaim, a.WaitingLine, a.Course, a.Session, a.Enrolment, a.LearningRecord, a.PlannedSession, a.HeldSession, a.HeldEnrolment, a.PubRead, a.PubWithdraw, a.PubNewVersion, a.PubAck, a.PubUpdate, a.PubPublish, a.CkTemplate, a.CkChecklist, a.CkEmployment, a.Cycle, a.DraftCycle, a.Participant, a.Goal, a.AgreedGoal, a.PerfEmployment, a.ExcludedParticipant, a.LateEmployment, a.SvcHandle, a.SvcCancel, a.CplObligation, a.CplRetire, a.CplFile, a.CplNa, a.CplAssign, a.CplTemplate, a.CplTemplateRetire, a.TrainingRule, a.TrainingRequirement, a.TrainingWaive, a.TrainingRuleOff }.Select(g => g.ToString()).ToList(); // person numbers repeat across customers, so ids only
         var method = new HttpMethod(endpoint.Method);
         var (path, body) = Target(endpoint, a);
         if (endpoint.Pattern == "/api/hrm/pay-runs/{id:guid}/cancel-calculation")
@@ -99,6 +103,12 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             path = journal.Path;
             body = journal.Body ?? body;
         }
+        else if (endpoint.Pattern == "/api/hrm/pay/retro/preview")
+        {
+            // S1.39a: a result of A's employee (no worker runs here, so A's run is not final: the positive control answers with no locked period); the other customer's
+            // call names A's employee and must find nothing.
+            await TraceRowAsync(a, ct);
+        }
         else if (TaxEndpoints.Contains(endpoint.Method + " " + endpoint.Pattern))
         {
             // S1.36b: A's tax material made for the endpoint (a tax rule for the first employment, declarations, a calculated run, a table version, a result); the other
@@ -107,6 +117,14 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             markers.AddRange(tax.Markers);
             path = tax.Path;
             body = tax.Body;
+        }
+        else if (endpoint.Pattern == "/api/hrm/pay/contributions/preview")
+        {
+            // S1.37b: A's run is calculated (by SQL: the suite runs no worker) and A has a TEST ONLY statutory table version to name; the preview of A's run then answers for A only.
+            await PayRunStageAsync(a, "calculated", ct);
+            var table = await ProbeTableAsync(a, ct);
+            markers.Add(table.ToString());
+            body = Json(new { runId = a.PayRun, versionIds = new[] { table } });
         }
         else if (StageStates.TryGetValue(endpoint.Method + " " + endpoint.Pattern, out var stage))
         {
@@ -238,6 +256,22 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
         Assert.Equal(1, await insert.ExecuteNonQueryAsync(ct));
         var markers = new List<string>(staged.Markers) { slip.ToString() };
         return (slip, markers);
+    }
+
+    /// <summary>S1.37b: a TEST ONLY (fictional) statutory table version of the company of A's run, far in the future, for the contribution preview to name.</summary>
+    private async Task<Guid> ProbeTableAsync(Material m, CancellationToken ct)
+    {
+        await using var c = await fx.OpenAdminAsync(fx.CodeA, ct);
+        var id = Guid.CreateVersion7();
+        await using var insert = new NpgsqlCommand("""
+            insert into hrm.statutory_tables (id, code, company_id, source, kind, description_i18n, valid_from, created_at, created_by, updated_at, updated_by)
+            select $1, 'test.probe_' || right(replace($1::text, '-', ''), 24), company_id, 'tenant', 'rate', '{"en": "TEST ONLY fictional probe table"}'::jsonb, date '2091-01-01', now(), created_by, now(), created_by
+            from hrm.pay_runs where id = $2
+            """, c);
+        insert.Parameters.Add(new NpgsqlParameter { Value = id });
+        insert.Parameters.Add(new NpgsqlParameter { Value = m.PayRun });
+        Assert.Equal(1, await insert.ExecuteNonQueryAsync(ct));
+        return id;
     }
 
     /// <summary>The stage each S1.38a action needs A's run in for its positive control.</summary>
@@ -872,6 +906,9 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             "GET /api/hrm/attendance/dashboard/people" => ($"/api/hrm/attendance/dashboard/people?companyId={m.Org.Company}&status=present", null),
             "GET /api/hrm/attendance/reports" => ("/api/hrm/attendance/reports", null),
             "GET /api/hrm/attendance/reports/{code}" => ($"/api/hrm/attendance/reports/muster_daily?companyId={m.Org.Company}&from=2024-06-01&to=2024-06-30", null),
+            "GET /api/hrm/report-catalogue" => ("/api/hrm/report-catalogue", null),
+            "GET /api/hrm/hr-reports/{code}" => ($"/api/hrm/hr-reports/employee_master?companyId={m.Org.Company}", null),
+            "GET /api/hrm/hr-dashboard" => ($"/api/hrm/hr-dashboard?companyId={m.Org.Company}", null),
             // S1.30a: requests for a date long past; the probe's company has no policy or lock, so a request that got through would be created.
             "POST /api/hrm/attendance/regularization-requests" => ("/api/hrm/attendance/regularization-requests", Json(new { employmentId = m.Employment, workDate = "2024-06-03", requestedIn = "2024-06-03T09:00:00+05:00", reason = "Probe correction" })),
             "POST /api/hrm/attendance/duty-requests" => ("/api/hrm/attendance/duty-requests", Json(new { employmentId = m.Employment, kind = "field_duty", startDate = "2024-06-03", endDate = "2024-06-04", purpose = "Probe duty" })),
@@ -900,6 +937,7 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             "POST /api/hrm/pay-runs/{id:guid}/recalculate" => ($"/api/hrm/pay-runs/{m.PayRun}/recalculate", Json(new { acceptOpenItems = true })),
             "POST /api/hrm/pay-runs/{id:guid}/cancel-calculation" => ($"/api/hrm/pay-runs/{m.PayRun}/cancel-calculation", null),
             "GET /api/hrm/pay-results/{id:guid}/trace" => ($"/api/hrm/pay-results/{m.PayRun}/trace", null),
+            "POST /api/hrm/pay/retro/preview" => ("/api/hrm/pay/retro/preview", Json(new { employmentId = m.LockedEmployment })),
             // S1.38a: validation, the flags and their resolution, the variance report, review and the review document (the stage is set before, StageStates).
             "POST /api/hrm/pay-runs/{id:guid}/validate" => ($"/api/hrm/pay-runs/{m.PayRun}/validate", null),
             "GET /api/hrm/pay-runs/{id:guid}/flags" => ($"/api/hrm/pay-runs/{m.PayRun}/flags", null),
@@ -938,6 +976,9 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             // S1.37a: a run's contribution summary (A's created run: no shares yet, the answer names the run) and who may be missing a registration in A's company.
             "GET /api/hrm/pay/contributions" => ($"/api/hrm/pay/contributions?run={m.PayRun}", null),
             "GET /api/hrm/pay/contributions/missing" => ($"/api/hrm/pay/contributions/missing?companyId={m.Org.Company}", null),
+            // S1.37b: the gratuity A's employee has earned today (no gratuity policy in A's company: "rule missing", never zero).
+            "GET /api/hrm/employments/{id:guid}/gratuity" => ($"/api/hrm/employments/{m.LockedEmployment}/gratuity", null),
+            "POST /api/hrm/pay/contributions/preview" => ("/api/hrm/pay/contributions/preview", Json(new { runId = m.PayRun, versionIds = new[] { m.PayRun } })),
             "POST /api/hrm/pay-inputs" => ("/api/hrm/pay-inputs", Json(new { items = new[] { new { employmentId = m.LockedEmployment, payPeriodId = m.PayRunPeriod, componentId = m.OneTime, amount = 250m } } })),
             "POST /api/hrm/pay-inputs/{id:guid}/cancel" => ($"/api/hrm/pay-inputs/{m.PayInput}/cancel", null),
             "POST /api/hrm/expense-claims" => ("/api/hrm/expense-claims", Json(new { employmentId = m.LockedEmployment, reimburseVia = "payment_batch", lines = new[] { ClaimLine(m) } })),
@@ -991,6 +1032,20 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             "PUT /api/hrm/performance/cycles/{id:guid}/outcome-rules" => ($"/api/hrm/performance/cycles/{m.RvCycle}/outcome-rules", Json(new { rules = Array.Empty<object>() })),
             "GET /api/hrm/performance/cycles/{id:guid}/outcomes" => ($"/api/hrm/performance/cycles/{m.RvCycle}/outcomes", null),
             // S1.50a: the catalogue and sessions (reads, schedule, open, change, cancel, results), the enrolment check, request and withdrawal, a person's and the team's learning, the records.
+            // S1.50b: required-training rules (read, make, change, switch off, apply), requirements (read, waive), certifications and the three reports.
+            "GET /api/hrm/learning/training-rules" => ("/api/hrm/learning/training-rules", null),
+            "POST /api/hrm/learning/training-rules" => ("/api/hrm/learning/training-rules", Json(new { companyId = m.Org.Company, courseId = m.Course, appliesRule = UnitRule(m.Org.OrgUnit), dueWithinDays = 30 })),
+            "PUT /api/hrm/learning/training-rules/{id:guid}" => ($"/api/hrm/learning/training-rules/{m.TrainingRule}", Json(new { appliesRule = UnitRule(m.Org.OrgUnit), dueWithinDays = 45, rowVersion = m.TrainingRuleVersion })),
+            "POST /api/hrm/learning/training-rules/{id:guid}/deactivate" => ($"/api/hrm/learning/training-rules/{m.TrainingRuleOff}/deactivate", null),
+            "POST /api/hrm/learning/training-rules/{id:guid}/apply" => ($"/api/hrm/learning/training-rules/{m.TrainingRule}/apply", null),
+            "GET /api/hrm/learning/requirements" => ($"/api/hrm/learning/requirements?ruleId={m.TrainingRule}", null),
+            "GET /api/hrm/learning/my/requirements" => ($"/api/hrm/learning/my/requirements?employmentId={m.LockedEmployment}", null),
+            "POST /api/hrm/learning/requirements/{id:guid}/waive" => ($"/api/hrm/learning/requirements/{m.TrainingWaive}/waive", Json(new { reason = "probe" })),
+            "GET /api/hrm/learning/certifications" => ("/api/hrm/learning/certifications", null),
+            "GET /api/hrm/learning/my/certifications" => ($"/api/hrm/learning/my/certifications?employmentId={m.LockedEmployment}", null),
+            "GET /api/hrm/learning/reports/hours-cost" => ("/api/hrm/learning/reports/hours-cost", null),
+            "GET /api/hrm/learning/reports/compliance" => ("/api/hrm/learning/reports/compliance", null),
+            "GET /api/hrm/learning/reports/expiring" => ("/api/hrm/learning/reports/expiring", null),
             "GET /api/hrm/learning/catalogue" => ("/api/hrm/learning/catalogue", null),
             "GET /api/hrm/learning/sessions" => ("/api/hrm/learning/sessions", null),
             "GET /api/hrm/learning/sessions/{id:guid}" => ($"/api/hrm/learning/sessions/{m.Session}", null),
@@ -1983,6 +2038,22 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
         var cplRetire = await PostAsync(host, token, "/api/hrm/compliance/obligations", CplObligationBody(org.Company, "CPL" + Guid.NewGuid().ToString("N")[..8], null), ct);
         var cplTasks = (await GetAsync(host, token, $"/api/hrm/compliance/tasks?obligationId={cplObligation.GetProperty("id").GetGuid()}", ct)).GetProperty("items").EnumerateArray().Take(3).Select(t => t.Clone()).ToList();
         var cplTemplate = await PostAsync(host, token, "/api/hrm/compliance/templates", CplTemplateBody(org.Company, "CPL" + Guid.NewGuid().ToString("N")[..8], null), ct);
+        // S1.50b: a rule that matches everyone (it makes a required-training item per current employee at once), a second rule to switch off, and two items (one to read, one to waive).
+        var trainingRule = await PostAsync(host, token, "/api/hrm/learning/training-rules", new { companyId = org.Company, courseId = course, appliesRule = UnitRule(org.OrgUnit), dueWithinDays = 30 }, ct);
+        var trainingRuleOff = await PostAsync(host, token, "/api/hrm/learning/training-rules", new { companyId = org.Company, courseId = course, appliesRule = UnitRule(org.OrgUnit), dueWithinDays = 60 }, ct);
+        var trainingItems = (await GetAsync(host, token, $"/api/hrm/learning/requirements?ruleId={trainingRule.GetProperty("id").GetGuid()}", ct)).GetProperty("requirements");
+        // FR-XM-32: the probe's administrator may not waive their own item, so the pair excludes every item that belongs to the administrator.
+        var ownItems = new HashSet<Guid>();
+        try
+        {
+            ownItems = (await GetAsync(host, token, $"/api/hrm/learning/my/requirements", ct)).GetProperty("requirements").EnumerateArray().Select(i => i.GetProperty("id").GetGuid()).ToHashSet();
+        }
+        catch (Exception)
+        {
+            // the administrator may have no employment of their own: then no item is theirs
+        }
+
+        var trainingPair = trainingItems.EnumerateArray().Select(i => i.GetProperty("id").GetGuid()).Where(id => !ownItems.Contains(id)).Take(2).ToArray();
         var cplTemplateRetire = await PostAsync(host, token, "/api/hrm/compliance/templates", CplTemplateBody(org.Company, "CPL" + Guid.NewGuid().ToString("N")[..8], null), ct);
         var cplProof = Guid.CreateVersion7();
         await using (var c = await fx.OpenAdminAsync(code, ct))
@@ -2197,6 +2268,7 @@ ckTemplate.GetProperty("id").GetGuid(), ckTemplate.GetProperty("rowVersion").Get
             cplObligation.GetProperty("id").GetGuid(), cplObligation.GetProperty("rowVersion").GetInt64(), cplRetire.GetProperty("id").GetGuid(), cplTasks[0].GetProperty("id").GetGuid(), cplTasks[0].GetProperty("rowVersion").GetInt64(), cplProof,
             cplTasks[1].GetProperty("id").GetGuid(), cplTasks[1].GetProperty("rowVersion").GetInt64(), cplTasks[2].GetProperty("id").GetGuid(), cplTasks[2].GetProperty("rowVersion").GetInt64(),
             cplTemplate.GetProperty("id").GetGuid(), cplTemplate.GetProperty("rowVersion").GetInt64(), cplTemplateRetire.GetProperty("id").GetGuid(),
+            trainingRule.GetProperty("id").GetGuid(), trainingRule.GetProperty("rowVersion").GetInt64(), trainingPair[0], trainingPair[1], trainingRuleOff.GetProperty("id").GetGuid(),
             rvCycle, rvParticipant, rvRater, rvProposed, rvCancel, rvSignParticipant, rvSigned);
     }
 

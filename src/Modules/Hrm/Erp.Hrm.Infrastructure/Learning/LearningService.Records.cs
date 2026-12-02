@@ -121,7 +121,7 @@ internal sealed partial class LearningService
                 EmploymentApplier.Bump(enrolment, now, actor.UserId);
                 if (LearningRules.EarnsRecord(r.Outcome!))
                 {
-                    db.Add(NewRecord(session.CompanyId, enrolment.EmploymentId, course.Id, enrolment.Id, EnglishName(course.NameI18n) ?? course.Code, held, course.DurationHours, r.Outcome!, r.Score, r.AttendancePct, Trimmed(r.Result), r.CertificateFileId, r.ExpiresOn, enrolment.Feedback, "session", null, now));
+                    db.Add(NewRecord(session.CompanyId, enrolment.EmploymentId, course.Id, enrolment.Id, EnglishName(course.NameI18n) ?? course.Code, held, course.DurationHours, r.Outcome!, r.Score, r.AttendancePct, Trimmed(r.Result), r.CertificateFileId, r.ExpiresOn ?? LearningRules.DefaultExpiry(held, course.AwardsCertification, course.CertificationValidMonths, r.Outcome!), enrolment.Feedback, "session", null, now));
                 }
             }
 

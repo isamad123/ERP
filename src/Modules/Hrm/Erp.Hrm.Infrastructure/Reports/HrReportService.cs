@@ -1,0 +1,528 @@
+using System.ComponentModel.DataAnnotations.Schema;
+using System.Linq.Expressions;
+using System.Reflection;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
+using Erp.BuildingBlocks.Application.Security;
+using Erp.BuildingBlocks.Domain.Time;
+using Erp.BuildingBlocks.Infrastructure.Persistence;
+using Erp.Hrm.Application.Generated;
+using Erp.Hrm.Application.People;
+using Erp.Hrm.Application.Reports;
+using Erp.Hrm.Contracts.Documents;
+using Erp.Hrm.Contracts.Reports;
+using Erp.Hrm.Domain.Generated;
+using Erp.Hrm.Infrastructure.Attendance.Reports;
+using Erp.Hrm.Infrastructure.Documents;
+using Erp.Hrm.Infrastructure.Employments;
+using Erp.Hrm.Infrastructure.Generated;
+using Erp.Kernel.Contracts.Org;
+using Microsoft.EntityFrameworkCore;
+
+namespace Erp.Hrm.Infrastructure.Reports;
+
+/// <summary>
+/// The standard HR reports (slice S1.51a; FR-HRM-RPT-02, RPT-04, GHR-03, GHR-06). Each report reads one read-only database view (<c>hrm.rpt_hr_*</c>, HR tables only) and applies here, in this order:
+/// the data scope of the caller's read grant on the table behind the report (exactly as the generated lists do), the filters, the personal-field rule (a date of birth the caller may not read is blank, and a
+/// birthday row is not listed at all), and the names of units, branches and locations (kernel records, batched per page). The permission <c>hrm.reports.hr.read</c> opens the reports. No view or row type has a pay
+/// or salary member. The export engine reads the same pages as the person who asked through <see cref="ReadRowsAsync"/>.
+/// </summary>
+internal sealed partial class HrReportService(
+    HrmDbContext db,
+    IClock clock,
+    IPermissionChecker permissions,
+    IDataScopeFilter scope,
+    IFieldAccess fields,
+    IOrgStructure org,
+    EmploymentApplier applier,
+    VaultAccess vault,
+    ReportCatalogue catalogue,
+    IServiceProvider services) : IHrReportService, IHrDashboardService
+{
+    public const string UnknownGroup = "errors.hrm.report.group_unknown";
+    public const string RangeOrder = "errors.hrm.report.range_order";
+    public const string RangeTooLong = "errors.hrm.report.range_too_long";
+    public const string DaysOutOfRange = "errors.hrm.report.days_out_of_range";
+    public const string AgeOrder = "errors.hrm.report.age_order";
+    public const string AgeNotPermitted = "errors.hrm.report.age_not_permitted";
+    public const int MostRows = 500;
+    public const int DefaultRows = 100;
+    public const int MostDays = 366;
+    private const int DefaultMovementDays = 30;
+    private const int DefaultCelebrationDays = 30;
+    private const int DefaultExpiryDays = 60;
+    private const int MostDocumentRows = 20000;
+
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { DefaultIgnoreCondition = JsonIgnoreCondition.Never };
+    private static readonly string[] Groupings = [HrReportKinds.ByUnit, HrReportKinds.ByGrade, HrReportKinds.ByLocation, HrReportKinds.ByBranch];
+
+    private DbContextScopeSource Source => new(db);
+
+    private static readonly Dictionary<string, (Type Row, string? Permission)> Reports = new()
+    {
+        [HrReportCodes.EmployeeMaster] = (typeof(EmployeeRow), null),
+        [HrReportCodes.Strength] = (typeof(StrengthRow), null),
+        [HrReportCodes.Movements] = (typeof(MovementRow), null),
+        [HrReportCodes.Celebrations] = (typeof(CelebrationRow), null),
+        [HrReportCodes.DocumentExpiry] = (typeof(DocumentExpiryRow), VaultPermissions.Read),
+        [HrReportCodes.Expiries] = (typeof(ExpiryRow), null),
+    };
+
+    public IReadOnlyList<(string Key, string JsonName, string? FieldClass)>? ColumnsOf(string code) =>
+        Reports.TryGetValue(code, out var r) ? Columns(r.Row) : null;
+
+    private static List<(string Key, string JsonName, string? FieldClass)> Columns(Type row) =>
+    [
+        .. row.GetProperties(BindingFlags.Public | BindingFlags.Instance)
+            .Where(p => p.GetCustomAttribute<JsonIgnoreAttribute>() is null)
+            .Select(p =>
+            {
+                var key = p.GetCustomAttribute<ColumnAttribute>()?.Name ?? ToSnake(p.Name);
+                return (key, char.ToLowerInvariant(p.Name[0]) + p.Name[1..], key == "date_of_birth" ? "personal" : (string?)null);
+            }),
+    ];
+
+    private static string ToSnake(string name) => string.Concat(name.Select((c, i) => i > 0 && char.IsUpper(c) ? "_" + char.ToLowerInvariant(c) : char.ToLowerInvariant(c).ToString()));
+
+    public async Task<PeopleResult> CatalogueAsync(CancellationToken cancellationToken)
+    {
+        if (!await permissions.HasPermissionAsync(HrReportPermissions.Read, cancellationToken).ConfigureAwait(false))
+        {
+            return PeopleResult.Forbidden();
+        }
+
+        var allowed = new List<ReportCatalogueEntry>();
+        var held = new Dictionary<string, bool>(StringComparer.Ordinal);
+        foreach (var entry in catalogue.Entries)
+        {
+            if (!held.TryGetValue(entry.Permission, out var yes))
+            {
+                yes = await permissions.HasPermissionAsync(entry.Permission, cancellationToken).ConfigureAwait(false);
+                held[entry.Permission] = yes;
+            }
+
+            if (yes)
+            {
+                allowed.Add(entry);
+            }
+        }
+
+        return new PeopleResult(PeopleOutcome.Done, Body: new
+        {
+            entries = allowed.Select(e => new
+            {
+                code = e.Code, module = e.Module, kind = e.Kind, nameKey = e.NameKey, descriptionKey = e.DescriptionKey, permission = e.Permission, api = e.Api, source = e.Source,
+                filters = e.Filters, exportType = e.ExportType, exportFormats = e.ExportFormats, requirement = e.Requirement, slice = e.Slice, listedBy = e.ListedBy, needs = e.Needs,
+                columns = Reports.TryGetValue(e.Code.StartsWith("hr.", StringComparison.Ordinal) ? e.Code[3..] : string.Empty, out var r) ? Columns(r.Row).Select(c => c.JsonName).ToList() : null,
+            }).ToList(),
+        });
+    }
+
+    public async Task<PeopleResult> RunAsync(string code, HrReportQuery query, int? limit, int? offset, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        if (!await MayRunAsync(code, cancellationToken).ConfigureAwait(false))
+        {
+            return Reports.ContainsKey(code) ? PeopleResult.Forbidden() : PeopleResult.NotFound;
+        }
+
+        var resolved = await ResolveAsync(code, query, cancellationToken).ConfigureAwait(false);
+        if (resolved.Error is { } error)
+        {
+            return PeopleResult.Fields(new Dictionary<string, string[]> { [error.Field] = [error.Key] });
+        }
+
+        var take = Math.Clamp(limit ?? DefaultRows, 1, MostRows);
+        var skip = Math.Max(0, offset ?? 0);
+        var page = await PageAsync(code, resolved.Value!, skip, take, summary: true, cancellationToken).ConfigureAwait(false);
+        return new PeopleResult(PeopleOutcome.Done, Body: new
+        {
+            code,
+            asOf = resolved.Value!.AsOf,
+            from = resolved.Value.Base.From,
+            to = resolved.Value.Base.To,
+            items = page.Rows,
+            more = page.More,
+            next = page.More ? skip + take : (int?)null,
+            total = page.Total,
+            summary = page.Summary,
+        });
+    }
+
+    public async Task<(IReadOnlyList<JsonObject> Rows, int? Next)?> ReadRowsAsync(string code, HrReportQuery query, int offset, int limit, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        if (!await MayRunAsync(code, cancellationToken).ConfigureAwait(false))
+        {
+            return null;
+        }
+
+        var resolved = await ResolveAsync(code, query, cancellationToken).ConfigureAwait(false);
+        if (resolved.Value is null)
+        {
+            return null;
+        }
+
+        var take = Math.Clamp(limit, 1, MostRows);
+        var page = await PageAsync(code, resolved.Value, Math.Max(0, offset), take, summary: false, cancellationToken).ConfigureAwait(false);
+        return (page.Rows.Select(r => (JsonObject)JsonSerializer.SerializeToNode(r, Json)!).ToList(), page.More ? offset + take : null);
+    }
+
+    public async Task<bool> CanReadBirthDateAsync(Guid? companyId, CancellationToken cancellationToken) =>
+        (await fields.ForAsync(PersonAccess.Fields, "read", companyId, cancellationToken).ConfigureAwait(false)).Of("date_of_birth") >= FieldAccessLevel.ReadOnly;
+
+    private async Task<bool> MayRunAsync(string code, CancellationToken ct)
+    {
+        if (!Reports.TryGetValue(code, out var report) || !await permissions.HasPermissionAsync(HrReportPermissions.Read, ct).ConfigureAwait(false))
+        {
+            return false;
+        }
+
+        return report.Permission is null || await permissions.HasPermissionAsync(report.Permission, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>The query with its defaults: the company's date, the as-of date, the date range (at most a year) and the window of days.</summary>
+    private async Task<(HrFilters? Value, (string Field, string Key)? Error)> ResolveAsync(string code, HrReportQuery q, CancellationToken ct)
+    {
+        var now = clock.UtcNow;
+        var today = q.CompanyId is { } company ? await applier.TodayAsync(company, now, ct).ConfigureAwait(false) : DateOnly.FromDateTime(now.UtcDateTime);
+        if (q.From is { } from && q.To is { } to)
+        {
+            if (to < from)
+            {
+                return (null, ("to", RangeOrder));
+            }
+
+            if (to.DayNumber - from.DayNumber + 1 > 3 * 366)
+            {
+                return (null, ("to", RangeTooLong));
+            }
+        }
+
+        if (q.Days is { } days && (days < 1 || days > MostDays))
+        {
+            return (null, ("days", DaysOutOfRange));
+        }
+
+        var group = string.IsNullOrWhiteSpace(q.GroupBy) ? HrReportKinds.ByUnit : q.GroupBy!.Trim();
+        if (code == HrReportCodes.Strength && !Groupings.Contains(group))
+        {
+            return (null, ("groupBy", UnknownGroup));
+        }
+
+        if (q.AgeFrom is < 0 || q.AgeTo is < 0 || (q.AgeFrom is { } af && q.AgeTo is { } at && at < af))
+        {
+            return (null, ("ageTo", AgeOrder));
+        }
+
+        var basis = new ResolvedFilters(q.CompanyId, q.From, q.To, today, q.UnitId, q.BranchId, q.LocationId, q.EmploymentId, q.Search?.Trim(), q.Status, q.Kind, null);
+        var resolved = new HrFilters(basis, q.AsOf ?? today, q.Days, q.GradeId, group, string.IsNullOrWhiteSpace(q.Gender) ? null : q.Gender.Trim(), q.AgeFrom, q.AgeTo);
+
+        // An age is a date of birth in disguise: a caller may filter by it only where every person in view has a date of birth the role may read (GHR-06).
+        if (code == HrReportCodes.EmployeeMaster && (q.AgeFrom is not null || q.AgeTo is not null)
+            && !await BirthDatesReadableAsync(resolved, ct).ConfigureAwait(false))
+        {
+            return (null, (q.AgeFrom is not null ? "ageFrom" : "ageTo", AgeNotPermitted));
+        }
+
+        return (resolved, null);
+    }
+
+    private async Task<ReportPage> PageAsync(string code, HrFilters f, int skip, int take, bool summary, CancellationToken ct) => code switch
+    {
+        HrReportCodes.EmployeeMaster => await EmployeeMasterAsync(f, skip, take, summary, ct).ConfigureAwait(false),
+        HrReportCodes.Strength => await StrengthAsync(f, skip, take, ct).ConfigureAwait(false),
+        HrReportCodes.Movements => await MovementsAsync(f, skip, take, summary, ct).ConfigureAwait(false),
+        HrReportCodes.Celebrations => await CelebrationsAsync(f, skip, take, summary, ct).ConfigureAwait(false),
+        HrReportCodes.Expiries => await ExpiriesAsync(f, skip, take, summary, ct).ConfigureAwait(false),
+        _ => await DocumentExpiryAsync(f, skip, take, summary, ct).ConfigureAwait(false),
+    };
+
+    // ---- the reports ----
+
+    private async Task<IQueryable<EmployeeRow>> ScopedEmployeesAsync(CancellationToken ct)
+    {
+        var all = db.Database.SqlQueryRaw<EmployeeRow>("select * from hrm.rpt_hr_employees").AsNoTracking();
+        return await scope.ApplyAsync(all, Target<EmployeeRow>("hrm.employments", r => r.CompanyId, r => r.EmploymentId, r => r.OrgUnitId, r => r.BranchId), "read", Source, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>Whether the caller may read the date of birth in every company that appears in the employees in view (never a partial answer).</summary>
+    private async Task<bool> BirthDatesReadableAsync(HrFilters f, CancellationToken ct)
+    {
+        var scoped = await ScopedEmployeesAsync(ct).ConfigureAwait(false);
+        var companies = await scoped.Place(f.Base, r => r.CompanyId, r => r.EmploymentId, r => r.OrgUnitId, r => r.BranchId, r => r.LocationId).Select(r => r.CompanyId).Distinct().ToListAsync(ct).ConfigureAwait(false);
+        foreach (var company in companies)
+        {
+            if (!await CanReadBirthDateAsync(company, ct).ConfigureAwait(false))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private async Task<IQueryable<EmployeeRow>> EmployeesAsync(HrFilters f, CancellationToken ct)
+    {
+        var b = f.Base;
+        var asOf = f.AsOf;
+        var scoped = await ScopedEmployeesAsync(ct).ConfigureAwait(false);
+
+        // As of a day: employed that day (joined, not yet left) and the assignment span in force that day (GHR-03). The status is today's status.
+        var q = scoped.Where(r => r.JoiningDate <= asOf && (r.SeparationDate == null || r.SeparationDate >= asOf) && r.AssignedFrom <= asOf && (r.AssignedTo == null || r.AssignedTo > asOf))
+            .Place(b, r => r.CompanyId, r => r.EmploymentId, r => r.OrgUnitId, r => r.BranchId, r => r.LocationId)
+            .Maybe(f.GradeId is { } g ? (Expression<Func<EmployeeRow, bool>>)(r => r.GradeId == g) : null)
+            .Maybe(b.Status is { Length: > 0 } s ? (Expression<Func<EmployeeRow, bool>>)(r => r.Status == s) : null)
+            .Maybe(b.Kind is { Length: > 0 } k ? (Expression<Func<EmployeeRow, bool>>)(r => r.EmployeeType == k) : null)
+            .Maybe(f.Gender is { } gender ? (Expression<Func<EmployeeRow, bool>>)(r => r.Gender == gender) : null)
+            .Maybe(f.AgeFrom is { } ageFrom ? (Expression<Func<EmployeeRow, bool>>)(r => r.DateOfBirth != null && r.DateOfBirth <= DashboardRules.BornOnOrBefore(asOf, ageFrom)) : null)
+            .Maybe(f.AgeTo is { } ageTo ? (Expression<Func<EmployeeRow, bool>>)(r => r.DateOfBirth != null && r.DateOfBirth >= DashboardRules.BornOnOrAfter(asOf, ageTo)) : null)
+            .Maybe(Search<EmployeeRow>(b.Search, (r, t) => EF.Functions.ILike(r.EmployeeNo, t) || EF.Functions.ILike(r.FirstName + " " + (r.LastName ?? string.Empty), t)));
+        return q;
+    }
+
+    private async Task<ReportPage> EmployeeMasterAsync(HrFilters f, int skip, int take, bool summary, CancellationToken ct)
+    {
+        var q = await EmployeesAsync(f, ct).ConfigureAwait(false);
+        var rows = await q.OrderBy(r => r.EmployeeNo).ThenBy(r => r.EmploymentId).Skip(skip).Take(take + 1).ToListAsync(ct).ConfigureAwait(false);
+        var more = rows.Count > take;
+        if (more)
+        {
+            rows.RemoveAt(rows.Count - 1);
+        }
+
+        await NamesAsync(rows, ct).ConfigureAwait(false);
+        await BlankBirthDatesAsync(rows, ct).ConfigureAwait(false);
+        long total = 0;
+        Dictionary<string, long>? sums = null;
+        if (summary)
+        {
+            var byType = await q.GroupBy(r => r.EmployeeType).Select(g => new { g.Key, N = g.LongCount() }).ToListAsync(ct).ConfigureAwait(false);
+            sums = byType.ToDictionary(x => "type." + x.Key, x => x.N);
+            total = byType.Sum(x => x.N);
+        }
+
+        return new ReportPage([.. rows.Cast<object>()], more, total, sums);
+    }
+
+    private async Task<ReportPage> StrengthAsync(HrFilters f, int skip, int take, CancellationToken ct)
+    {
+        var q = await EmployeesAsync(f, ct).ConfigureAwait(false);
+        Expression<Func<EmployeeRow, Guid?>> key = f.GroupBy switch
+        {
+            HrReportKinds.ByGrade => r => r.GradeId,
+            HrReportKinds.ByLocation => r => r.LocationId,
+            HrReportKinds.ByBranch => r => r.BranchId,
+            _ => r => r.OrgUnitId,
+        };
+        var groups = await q.GroupBy(key).Select(g => new
+        {
+            Id = g.Key, N = g.LongCount(), Male = g.LongCount(x => x.Gender == "male"), Female = g.LongCount(x => x.Gender == "female"),
+            Code = g.Max(x => x.GradeCode), Name = g.Max(x => x.GradeName),
+        }).ToListAsync(ct).ConfigureAwait(false);
+        var rows = groups.Select(g => new StrengthRow
+        {
+            GroupBy = f.GroupBy, GroupId = g.Id, Code = f.GroupBy == HrReportKinds.ByGrade ? g.Code : null, Name = f.GroupBy == HrReportKinds.ByGrade ? g.Name : null,
+            Headcount = g.N, Male = g.Male, Female = g.Female, Other = g.N - g.Male - g.Female,
+        }).ToList();
+        await NamesAsync(rows, ct).ConfigureAwait(false);
+        var ordered = rows.OrderBy(r => r.Name ?? r.Code ?? "￿", StringComparer.Ordinal).ThenBy(r => r.GroupId).ToList();
+        var page = ordered.Skip(skip).Take(take).ToList();
+        var sums = new Dictionary<string, long> { ["headcount"] = rows.Sum(r => r.Headcount), ["male"] = rows.Sum(r => r.Male), ["female"] = rows.Sum(r => r.Female), ["other"] = rows.Sum(r => r.Other) };
+        return new ReportPage([.. page.Cast<object>()], skip + take < ordered.Count, ordered.Count, sums);
+    }
+
+    /// <summary>The movements in view for a period (the report and the joiners and leavers tiles share it, so a tile equals its list).</summary>
+    private async Task<IQueryable<MovementRow>> MovementsQueryAsync(HrFilters f, DateOnly from, DateOnly to, CancellationToken ct)
+    {
+        var b = f.Base;
+        var all = db.Database.SqlQueryRaw<MovementRow>("select * from hrm.rpt_hr_movements").AsNoTracking();
+        var scoped = await scope.ApplyAsync(all, Target<MovementRow>("hrm.employment_events", r => r.CompanyId, r => r.EmploymentId, r => r.OrgUnitId, r => r.BranchId), "read", Source, ct).ConfigureAwait(false);
+        return scoped.Between(r => r.EffectiveDate, from, to)
+            .Place(b, r => r.CompanyId, r => r.EmploymentId, r => r.OrgUnitId, r => r.BranchId, r => r.LocationId)
+            .Maybe(b.Kind is { Length: > 0 } k ? (Expression<Func<MovementRow, bool>>)(r => r.Movement == k) : null)
+            .Maybe(Search<MovementRow>(b.Search, (r, t) => EF.Functions.ILike(r.EmployeeNo, t) || EF.Functions.ILike(r.FirstName + " " + (r.LastName ?? string.Empty), t)));
+    }
+
+    private async Task<ReportPage> MovementsAsync(HrFilters f, int skip, int take, bool summary, CancellationToken ct)
+    {
+        var b = f.Base;
+        var to = b.To ?? b.Today;
+        var from = b.From ?? to.AddDays(-DefaultMovementDays);
+        var q = await MovementsQueryAsync(f, from, to, ct).ConfigureAwait(false);
+        var rows = await q.OrderBy(r => r.EffectiveDate).ThenBy(r => r.EmployeeNo).ThenBy(r => r.EventId).Skip(skip).Take(take + 1).ToListAsync(ct).ConfigureAwait(false);
+        var more = rows.Count > take;
+        if (more)
+        {
+            rows.RemoveAt(rows.Count - 1);
+        }
+
+        await NamesAsync(rows, ct).ConfigureAwait(false);
+        long total = 0;
+        Dictionary<string, long>? sums = null;
+        if (summary)
+        {
+            var byMovement = await q.GroupBy(r => r.Movement).Select(g => new { g.Key, N = g.LongCount() }).ToListAsync(ct).ConfigureAwait(false);
+            sums = byMovement.ToDictionary(x => "movement." + x.Key, x => x.N);
+            total = byMovement.Sum(x => x.N);
+        }
+
+        return new ReportPage([.. rows.Cast<object>()], more, total, sums);
+    }
+
+    private async Task<ReportPage> CelebrationsAsync(HrFilters f, int skip, int take, bool summary, CancellationToken ct)
+    {
+        var b = f.Base;
+        var start = b.From ?? b.Today;
+        var days = f.Days ?? DefaultCelebrationDays;
+        var window = CelebrationRules.MonthDays(start, days);
+        var canSeeBirthdays = await CanReadBirthDateAsync(b.CompanyId, ct).ConfigureAwait(false);
+        var all = db.Database.SqlQueryRaw<CelebrationRow>("select * from hrm.rpt_hr_celebrations").AsNoTracking();
+        var scoped = await scope.ApplyAsync(all, Target<CelebrationRow>("hrm.employments", r => r.CompanyId, r => r.EmploymentId, r => r.OrgUnitId, r => r.BranchId), "read", Source, ct).ConfigureAwait(false);
+        var q = scoped.Where(r => window.Contains(r.MonthDay))
+            .Place(b, r => r.CompanyId, r => r.EmploymentId, r => r.OrgUnitId, r => r.BranchId, r => r.LocationId)
+            .Maybe(canSeeBirthdays ? null : (Expression<Func<CelebrationRow, bool>>)(r => r.Kind != HrReportKinds.Birthday))
+            .Maybe(b.Kind is { Length: > 0 } k ? (Expression<Func<CelebrationRow, bool>>)(r => r.Kind == k) : null)
+            .Maybe(Search<CelebrationRow>(b.Search, (r, t) => EF.Functions.ILike(r.EmployeeNo, t) || EF.Functions.ILike(r.FirstName + " " + (r.LastName ?? string.Empty), t)));
+
+        // The window is at most a year, so its rows are held in memory to be put in order of the day they fall on (a window across New Year wraps).
+        var found = await q.ToListAsync(ct).ConfigureAwait(false);
+        var end = start.AddDays(days - 1);
+        foreach (var r in found)
+        {
+            r.NextDate = CelebrationRules.NextOccurrence(r.BaseDate, start);
+            r.Years = r.NextDate.Year - r.BaseDate.Year;
+        }
+
+        var ordered = found.Where(r => r.NextDate <= end).OrderBy(r => r.NextDate).ThenBy(r => r.EmployeeNo, StringComparer.Ordinal).ThenBy(r => r.EmploymentId).ThenBy(r => r.Kind, StringComparer.Ordinal).ToList();
+        var page = ordered.Skip(skip).Take(take).ToList();
+        await NamesAsync(page, ct).ConfigureAwait(false);
+        var sums = summary ? ordered.GroupBy(r => r.Kind).ToDictionary(g => "kind." + g.Key, g => (long)g.Count()) : null;
+        return new ReportPage([.. page.Cast<object>()], skip + take < ordered.Count, ordered.Count, sums);
+    }
+
+    private async Task<ReportPage> DocumentExpiryAsync(HrFilters f, int skip, int take, bool summary, CancellationToken ct)
+    {
+        var b = f.Base;
+        var all = db.Database.SqlQueryRaw<DocumentExpiryRow>("select * from hrm.rpt_hr_document_expiry").AsNoTracking();
+        var scoped = await scope.ApplyAsync(all, Target<DocumentExpiryRow>("hrm.employee_documents", r => r.CompanyId, r => r.EmploymentId, r => r.OrgUnitId, r => r.BranchId), "read", Source, ct).ConfigureAwait(false);
+        var to = b.To ?? b.Today.AddDays(f.Days ?? DefaultExpiryDays);
+        var q = scoped.Between(r => r.ExpiryDate, b.From, to)
+            .Place(b, r => r.CompanyId, r => r.EmploymentId, r => r.OrgUnitId, r => r.BranchId, r => r.LocationId)
+            .Maybe(b.Status is { Length: > 0 } s ? (Expression<Func<DocumentExpiryRow, bool>>)(r => r.Status == s) : null)
+            .Maybe(b.Kind is { Length: > 0 } k ? (Expression<Func<DocumentExpiryRow, bool>>)(r => r.DocumentType == k) : null)
+            .Maybe(Search<DocumentExpiryRow>(b.Search, (r, t) => EF.Functions.ILike(r.EmployeeNo, t) || EF.Functions.ILike(r.FirstName + " " + (r.LastName ?? string.Empty), t)));
+
+        // What the caller may see of a paper depends on its type (field class, "HR only"): decided by the vault's own rule on the paper's entry, before the page is cut.
+        var found = await q.OrderBy(r => r.ExpiryDate).ThenBy(r => r.EmployeeNo).ThenBy(r => r.DocumentId).Take(MostDocumentRows).ToListAsync(ct).ConfigureAwait(false);
+        var types = await vault.TypesAsync(ct).ConfigureAwait(false);
+        var seen = new HashSet<Guid>();
+        foreach (var chunk in found.Select(r => r.DocumentId).Chunk(2000))
+        {
+            var ids = chunk.ToList();
+            var entries = await db.Set<EmployeeDocument>().AsNoTracking().Where(d => ids.Contains(d.Id)).ToListAsync(ct).ConfigureAwait(false);
+            foreach (var visible in await vault.VisibleAsync(entries, types, ct).ConfigureAwait(false))
+            {
+                seen.Add(visible.Id);
+            }
+        }
+
+        var shown = found.Where(r => seen.Contains(r.DocumentId)).ToList();
+        foreach (var r in shown)
+        {
+            r.DaysToExpiry = r.ExpiryDate.DayNumber - b.Today.DayNumber;
+        }
+
+        var page = shown.Skip(skip).Take(take).ToList();
+        await NamesAsync(page, ct).ConfigureAwait(false);
+        var sums = summary ? shown.GroupBy(r => r.Status).ToDictionary(g => "status." + g.Key, g => (long)g.Count()) : null;
+        return new ReportPage([.. page.Cast<object>()], skip + take < shown.Count, shown.Count, sums);
+    }
+
+    // ---- shared steps ----
+
+    /// <summary>The names of the units, branches and locations of the rows (English name, else the code), looked up once per kind for the whole page.</summary>
+    private async Task NamesAsync(IReadOnlyCollection<IPlacedRow> rows, CancellationToken ct)
+    {
+        if (rows.Count == 0)
+        {
+            return;
+        }
+
+        var units = await LookupAsync(OrgRecordKind.OrgUnit, rows.Select(r => r.OrgUnitId), ct).ConfigureAwait(false);
+        var branches = await LookupAsync(OrgRecordKind.Branch, rows.Select(r => r.BranchId), ct).ConfigureAwait(false);
+        var locations = await LookupAsync(OrgRecordKind.Location, rows.Select(r => r.LocationId), ct).ConfigureAwait(false);
+        foreach (var r in rows)
+        {
+            if (r.OrgUnitId is { } u && units.TryGetValue(u, out var un))
+            {
+                r.UnitName = un;
+            }
+
+            if (r.BranchId is { } br && branches.TryGetValue(br, out var bn))
+            {
+                r.BranchName = bn;
+            }
+
+            if (r.LocationId is { } l && locations.TryGetValue(l, out var ln))
+            {
+                r.LocationName = ln;
+            }
+        }
+    }
+
+    private async Task<Dictionary<Guid, string>> LookupAsync(OrgRecordKind kind, IEnumerable<Guid?> ids, CancellationToken ct)
+    {
+        var wanted = ids.OfType<Guid>().Distinct().ToList();
+        if (wanted.Count == 0)
+        {
+            return [];
+        }
+
+        return (await org.FindAsync(kind, wanted, ct).ConfigureAwait(false)).ToDictionary(r => r.Id, r => r.Name.TryGetValue("en", out var en) && !string.IsNullOrWhiteSpace(en) ? en : r.Code);
+    }
+
+    /// <summary>A date of birth the caller's role may not read is left blank, company by company (GHR-06).</summary>
+    private async Task BlankBirthDatesAsync(List<EmployeeRow> rows, CancellationToken ct)
+    {
+        foreach (var company in rows.Where(r => r.DateOfBirth is not null).Select(r => r.CompanyId).Distinct().ToList())
+        {
+            if (!await CanReadBirthDateAsync(company, ct).ConfigureAwait(false))
+            {
+                foreach (var r in rows.Where(r => r.CompanyId == company))
+                {
+                    r.DateOfBirth = null;
+                }
+            }
+        }
+    }
+
+    private static ScopeTarget<T> Target<T>(string resource, Expression<Func<T, Guid?>> company, Expression<Func<T, Guid?>> employment, Expression<Func<T, Guid?>> unit, Expression<Func<T, Guid?>> branch)
+        where T : class =>
+        new(resource, new Dictionary<ScopeDimension, Expression<Func<T, Guid?>>>
+        {
+            [ScopeDimension.Company] = company, [ScopeDimension.Employment] = employment, [ScopeDimension.OrgUnit] = unit, [ScopeDimension.Branch] = branch,
+        }, new Dictionary<string, Expression<Func<T, string?>>>());
+
+    /// <summary>A case-insensitive "contains" test (the text is a pattern with % and _ escaped), or null when there is no search text.</summary>
+    private static Expression<Func<T, bool>>? Search<T>(string? text, Expression<Func<T, string, bool>> test)
+    {
+        if (string.IsNullOrEmpty(text))
+        {
+            return null;
+        }
+
+        var pattern = "%" + text.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("%", "\\%", StringComparison.Ordinal).Replace("_", "\\_", StringComparison.Ordinal) + "%";
+        var body = new ReplaceParameter(test.Parameters[1], Expression.Constant(pattern)).Visit(test.Body)!;
+        return Expression.Lambda<Func<T, bool>>(body, test.Parameters[0]);
+    }
+
+    private sealed class ReplaceParameter(ParameterExpression parameter, Expression replacement) : ExpressionVisitor
+    {
+        protected override Expression VisitParameter(ParameterExpression node) => node == parameter ? replacement : node;
+    }
+}
+
+/// <summary>The query after defaults (see <c>HrReportService.ResolveAsync</c>): the shared filters of the attendance reports, plus the as-of day, the window of days, the grade and the strength grouping.</summary>
+internal sealed record HrFilters(ResolvedFilters Base, DateOnly AsOf, int? Days, Guid? GradeId, string GroupBy, string? Gender = null, int? AgeFrom = null, int? AgeTo = null);

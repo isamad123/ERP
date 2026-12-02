@@ -24,8 +24,18 @@ public static class LearningPermissions
 
     public const string ReadRecords = "hrm.learning_records.read";
 
+    /// <summary>Make, change and switch off the rules of mandatory training (S1.50b, LND-04).</summary>
+    public const string ManageRules = "hrm.mandatory_training_rules.manage";
+
+    /// <summary>Waive a person's required training with a reason (S1.50b); never one's own (FR-XM-32).</summary>
+    public const string Waive = "hrm.training_requirements.waive";
+
+    public const string ReadRules = "hrm.mandatory_training_rules.read";
+
+    public const string ReadRequirements = "hrm.training_requirements.read";
+
     /// <summary>The hand-written codes (declared in permissions.json; kept in step by a unit test).</summary>
-    public static IReadOnlyList<string> HandWritten { get; } = [Manage, Request, Record];
+    public static IReadOnlyList<string> HandWritten { get; } = [Manage, Request, Record, ManageRules, Waive];
 }
 
 /// <summary>Events, owner types and document types of learning (slice S1.50a).</summary>
@@ -47,6 +57,34 @@ public static class LearningEvents
 
     /// <summary>One event per person enrolled, waiting or on the waitlist when a session is cancelled.</summary>
     public const string SessionCancelled = "hrm.training.session_cancelled";
+
+    /// <summary>Required training is coming due or is due today (S1.50b, LND-04): for the employee and the line manager.</summary>
+    public const string TrainingDue = "hrm.training.due";
+
+    /// <summary>Required training is past its due date, once per requirement (S1.50b): for HR.</summary>
+    public const string TrainingOverdue = "hrm.training.overdue";
+
+    /// <summary>A certification or licence expires soon (S1.50b, LND-05): for the employee and the line manager.</summary>
+    public const string CertificationExpiring = "hrm.certification.expiring";
+
+    public const string RequirementAggregateType = "hrm.training_requirement";
+
+    public const string CertificationAggregateType = "hrm.learning_record";
+
+    /// <summary>The daily job of S1.50b: makes requirements, marks them done or overdue, reminds.</summary>
+    public const string DailyJob = "hrm.training_daily";
+}
+
+/// <summary>The status values of <c>hrm.training_requirements</c> and <c>hrm.mandatory_training_rules</c> (slice S1.50b).</summary>
+public static class TrainingStatus
+{
+    public const string Due = "due";
+    public const string Overdue = "overdue";
+    public const string Completed = "completed";
+    public const string Waived = "waived";
+    public const string RuleActive = "active";
+    public const string RuleInactive = "inactive";
+    public const string RuleDeactivated = "rule_deactivated";
 }
 
 /// <summary>The status values of <c>hrm.session_enrollments</c> and <c>hrm.course_sessions</c> that the learning service uses.</summary>

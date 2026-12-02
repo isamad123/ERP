@@ -54,7 +54,9 @@ public sealed class ManagerPortalTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(1, list.Json.GetProperty("total").GetInt32());
 
         // HR's scope covers the company, so the stranger is there too; the employee holds no team permission (nor is their scope more than their own record).
-        var hrIds = (await _h.GetAsync(r.Hr, $"{Team}/members?pageSize=100", Ct)).Json.GetProperty("items").EnumerateArray().Select(i => i.GetProperty("employmentId").GetGuid()).ToList();
+        // Looked up by employee number: the shared test database holds every other test's employees, so the stranger need not be on the first page.
+        var strangerNo = await _h.ScalarAsync<string>("select employee_no from hrm.employments where id = $1", Ct, r.Stranger);
+        var hrIds = (await _h.GetAsync(r.Hr, $"{Team}/members?pageSize=100&search={Uri.EscapeDataString(strangerNo)}", Ct)).Json.GetProperty("items").EnumerateArray().Select(i => i.GetProperty("employmentId").GetGuid()).ToList();
         Assert.Contains(r.Stranger, hrIds);
         Assert.Equal(HttpStatusCode.Forbidden, (await _h.GetAsync(r.ReportUser, $"{Team}/members", Ct)).Status);
         Assert.Equal(HttpStatusCode.Forbidden, (await _h.GetAsync(r.ReportUser, $"{Team}/calendar", Ct)).Status);
