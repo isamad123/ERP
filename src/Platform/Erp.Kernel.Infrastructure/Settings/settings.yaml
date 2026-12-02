@@ -321,7 +321,7 @@ settings:
     area: localisation
     name: {en: "First day of the week", ur: "ہفتے کا پہلا دن"}
     description: {en: "The day calendars and weekly views start on", ur: "وہ دن جس سے کیلنڈر اور ہفتہ وار منظر شروع ہوتے ہیں"}
-    help: {en: "Calendars, rosters and weekly views start on this day. It does not change which days are weekly off or working days: those come from shifts and policies.", ur: "کیلنڈر، روسٹر اور ہفتہ وار منظر اسی دن سے شروع ہوتے ہیں۔ اس سے ہفتہ وار چھٹی یا کام کے دن نہیں بدلتے: وہ شفٹوں اور پالیسیوں سے آتے ہیں۔"}
+    help: {en: "Calendars, rosters and weekly views start on this day. It does not change which days are weekly off or working days: those come from shifts and policies.", ur: "کیلنڈر، روسٹر اور ہفتہ وار منظر اسی دن سے شروع ہوتے ہیں۔ اس سے ہفتہ وار تعطیل یا کام کے دن نہیں بدلتے: وہ شفٹوں اور پالیسیوں سے آتے ہیں۔"}
   - key: loc.date.style
     type: choice
     default: "day_month_name_year"
@@ -353,14 +353,14 @@ settings:
     unit: working days
     name: {en: "Approval time limit", ur: "منظوری کی مقررہ مدت"}
     description: {en: "Working days an approver has before a task moves up a level, when the route sets none", ur: "کام کے وہ دن جن کے بعد کام اگلے درجے پر چلا جاتا ہے، جب راستہ کوئی مدت مقرر نہ کرے"}
-    help: {en: "When a route step sets no time limit, a task moves to the next level after this many working days. Weekly off days and company holidays are not counted. Nothing is ever approved automatically.", ur: "جب راستے کا مرحلہ کوئی مدت مقرر نہ کرے تو کام اتنے کام کے دنوں کے بعد اگلے درجے پر چلا جاتا ہے۔ ہفتہ وار چھٹیاں اور کمپنی کی تعطیلات شمار نہیں ہوتیں۔ کوئی چیز کبھی خود بخود منظور نہیں ہوتی۔"}
+    help: {en: "When a route step sets no time limit, a task moves to the next level after this many working days. Weekly off days and company holidays are not counted. Nothing is ever approved automatically.", ur: "جب راستے کا مرحلہ کوئی مدت مقرر نہ کرے تو کام اتنے کام کے دنوں کے بعد اگلے درجے پر چلا جاتا ہے۔ ہفتہ وار تعطیلات اور کمپنی کی تعطیلات شمار نہیں ہوتیں۔ کوئی چیز کبھی خود بخود منظور نہیں ہوتی۔"}
   - key: org.weekly_off_days
     type: list
     default: ["saturday", "sunday"]
     validation: {choices: [monday, tuesday, wednesday, thursday, friday, saturday, sunday], max_items: 6}
     layers: [tenant, company]
     area: organization
-    name: {en: "Weekly off days", ur: "ہفتہ وار چھٹیاں"}
+    name: {en: "Weekly off days", ur: "ہفتہ وار تعطیلات"}
     description: {en: "Days of the week the company does not work (for approval time limits)", ur: "ہفتے کے وہ دن جن میں کمپنی کام نہیں کرتی (منظوری کی مدت کے لیے)"}
     help: {en: "Approval time limits count working days only; these days and the company's holidays are skipped. Employee rosters keep their own patterns.", ur: "منظوری کی مدت میں صرف کام کے دن شمار ہوتے ہیں؛ یہ دن اور کمپنی کی تعطیلات چھوڑ دی جاتی ہیں۔ ملازمین کے روسٹر اپنے الگ نظام رکھتے ہیں۔"}
   - key: wf.delegation.max_days
