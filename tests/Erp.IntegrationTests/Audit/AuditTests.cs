@@ -564,18 +564,11 @@ public sealed class AuditTests(TenancyFixture fx) : IAsyncLifetime
     public async Task FR_KRN_AUD_07_history_shows_values_through_the_viewers_field_security()
     {
         var company = await _h.DefaultCompanyAsync(Ct);
-        // S1.35a closed the generated writes of pay results, S1.36b those of previous-employer income, S1.39a those of retroactive adjustments and S1.44a those of increment proposals; another salary-class record with a generated update serves (the final settlement header, until S1.43 closes it).
+        // The salary-class change is the final settlement header's net, saved as its service saves it (S1.43 closed the generated writes: AuditSalaryChange).
         var result = await _h.RowAsync("hrm.final_settlements", company, null, Ct);
         var id = (Guid)result["id"]!;
-        var editorRole = await _h.RoleAsync(Ct, ["hrm.final_settlements.read", "hrm.final_settlements.update"], [("hrm.final_settlements", "all")], [("hrm.final_settlements", "class:salary", "editable")]);
-        var editor = await _h.UserAsync(Ct);
-        await _h.AssignAsync(editor, editorRole, null, _h.Today.AddDays(-1), null, Ct);
-        var current = await SendAsync(HttpMethod.Get, editor, $"/api/hrm/final-settlements/{id}", null);
-        var body = System.Text.Json.Nodes.JsonNode.Parse(current.Body)!.AsObject();
-        var gross = (body["netAmount"] is { } net ? net.GetValue<decimal>() : 0m);
-        body["netAmount"] = gross + 7654.5m;
-        var put = await SendAsync(HttpMethod.Put, editor, $"/api/hrm/final-settlements/{id}", body.ToJsonString());
-        Assert.Equal(HttpStatusCode.OK, put.Status);
+        var gross = await _h.ScalarAsync<decimal>("select coalesce(net_amount, 0) from hrm.final_settlements where id = $1", Ct, id);
+        await AuditSalaryChange.SetSettlementNetAsync(_h, id, gross + 7654.5m, Ct);
 
         // The salary value is stored encrypted with the customer key (not readable in the raw table).
         var raw = await _h.ScalarAsync<string>("select changes::text from aud.change_log where entity_type = 'hrm.final_settlements' and entity_id = $1 and action = 'update'", Ct, id);
