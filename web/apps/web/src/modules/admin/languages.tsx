@@ -3,7 +3,7 @@
 // check that fails the build on a gap); the settings themselves are changed in the settings centre, whose guard keeps default
 // and fallback among the enabled languages.
 import { useMemo } from 'react';
-import { Banner, Button, EmptyState, Link, PageHeader, StatusChip } from '@erp/ui';
+import { Banner, Button, EmptyState, Link, PageHeader, ScrollRegion, StatusChip } from '@erp/ui';
 import { useDocumentTitle } from '@erp/engine';
 import { formatInteger, useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
 import { useShell } from '../../shell/context';
@@ -68,6 +68,7 @@ function Table({ title, first, lines }: { title: string; first: string; lines: A
   return (
     <div className="erp-stack">
       <h3 className="erp-h4">{title}</h3>
+      <ScrollRegion className="erp-table-scroll" label={title}>
       <table className="erp-table">
         <caption className="erp-visually-hidden">{title}</caption>
         <thead><tr>
@@ -89,6 +90,7 @@ function Table({ title, first, lines }: { title: string; first: string; lines: A
           })}
         </tbody>
       </table>
+      </ScrollRegion>
     </div>
   );
 }
