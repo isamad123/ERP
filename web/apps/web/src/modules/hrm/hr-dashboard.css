@@ -61,7 +61,7 @@
 
 .erp-hrd-bar-row {
   display: grid;
-  grid-template-columns: minmax(5rem, 1fr) minmax(4rem, 2fr) auto;
+  grid-template-columns: minmax(6rem, 3fr) minmax(3rem, 2fr) auto;
   align-items: center;
   gap: var(--space-2);
   min-inline-size: 0;
