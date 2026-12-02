@@ -2042,7 +2042,18 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
         var trainingRule = await PostAsync(host, token, "/api/hrm/learning/training-rules", new { companyId = org.Company, courseId = course, appliesRule = UnitRule(org.OrgUnit), dueWithinDays = 30 }, ct);
         var trainingRuleOff = await PostAsync(host, token, "/api/hrm/learning/training-rules", new { companyId = org.Company, courseId = course, appliesRule = UnitRule(org.OrgUnit), dueWithinDays = 60 }, ct);
         var trainingItems = (await GetAsync(host, token, $"/api/hrm/learning/requirements?ruleId={trainingRule.GetProperty("id").GetGuid()}", ct)).GetProperty("requirements");
-        var trainingPair = new[] { trainingItems[0].GetProperty("id").GetGuid(), trainingItems[1].GetProperty("id").GetGuid() };
+        // FR-XM-32: the probe's administrator may not waive their own item, so the pair excludes every item that belongs to the administrator.
+        var ownItems = new HashSet<Guid>();
+        try
+        {
+            ownItems = (await GetAsync(host, token, $"/api/hrm/learning/my/requirements", ct)).GetProperty("requirements").EnumerateArray().Select(i => i.GetProperty("id").GetGuid()).ToHashSet();
+        }
+        catch (Exception)
+        {
+            // the administrator may have no employment of their own: then no item is theirs
+        }
+
+        var trainingPair = trainingItems.EnumerateArray().Select(i => i.GetProperty("id").GetGuid()).Where(id => !ownItems.Contains(id)).Take(2).ToArray();
         var cplTemplateRetire = await PostAsync(host, token, "/api/hrm/compliance/templates", CplTemplateBody(org.Company, "CPL" + Guid.NewGuid().ToString("N")[..8], null), ct);
         var cplProof = Guid.CreateVersion7();
         await using (var c = await fx.OpenAdminAsync(code, ct))
