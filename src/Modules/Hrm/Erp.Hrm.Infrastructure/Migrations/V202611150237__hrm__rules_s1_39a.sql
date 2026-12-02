@@ -70,8 +70,9 @@ begin
         using errcode = '23514', constraint = 'ck_retro_adjustments_apply_once';
 end
 $fn$;
-drop trigger if exists tg_retro_adjustments_apply_once on hrm.retro_adjustments;
-create trigger tg_retro_adjustments_apply_once before insert or update or delete on hrm.retro_adjustments
+-- Named to fire after tg_retro_adjustments_closed_period (row triggers fire in name order), so a closed period's refusal names its own rule (S1.38b).
+drop trigger if exists tg_retro_adjustments_once on hrm.retro_adjustments;
+create trigger tg_retro_adjustments_once before insert or update or delete on hrm.retro_adjustments
     for each row execute function hrm.tg_retro_adjustments_apply_once();
 comment on table hrm.retro_adjustments is 'Changes discovered after lock (attendance, salary, leave) carried to the next open run (PAY-16, FR-XM-26). Requirements: PAY-06, PAY-16, FR-XM-26. Rule (implemented in S1.39a): applied_in_run_id may be set once (trigger); status pending -> applied is one-way. Source: hrm-pay.yaml.';
 comment on column hrm.retro_adjustments.employment_id is 'fk hrm.employments';

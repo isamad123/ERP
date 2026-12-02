@@ -397,7 +397,7 @@ tables:
         implemented:
           slice: S1.39a
           triggers:
-            - [hrm.retro_adjustments, tg_retro_adjustments_apply_once]
+            - [hrm.retro_adjustments, tg_retro_adjustments_once]
           sql: |
             create or replace function hrm.tg_retro_adjustments_apply_once() returns trigger
             language plpgsql as $fn$
@@ -463,8 +463,9 @@ tables:
                     using errcode = '23514', constraint = 'ck_retro_adjustments_apply_once';
             end
             $fn$;
-            drop trigger if exists tg_retro_adjustments_apply_once on hrm.retro_adjustments;
-            create trigger tg_retro_adjustments_apply_once before insert or update or delete on hrm.retro_adjustments
+            -- Named to fire after tg_retro_adjustments_closed_period (row triggers fire in name order), so a closed period's refusal names its own rule (S1.38b).
+            drop trigger if exists tg_retro_adjustments_once on hrm.retro_adjustments;
+            create trigger tg_retro_adjustments_once before insert or update or delete on hrm.retro_adjustments
                 for each row execute function hrm.tg_retro_adjustments_apply_once();
 
   hrm.salary_holds:

@@ -34072,7 +34072,7 @@
       ],
       "triggers": [
         "tg_retro_adjustments_closed_period",
-        "tg_retro_adjustments_apply_once"
+        "tg_retro_adjustments_once"
       ],
       "append_only_updatable": [],
       "has_api": true,
