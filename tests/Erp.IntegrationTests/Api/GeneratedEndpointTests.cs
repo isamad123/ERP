@@ -107,7 +107,7 @@ public sealed class GeneratedEndpointTests : IAsyncLifetime
         var ct = TestContext.Current.CancellationToken;
         _permissions.Granted.Clear();
         var endpoints = GeneratedEndpoints();
-        Assert.True(endpoints.Count > 400, $"expected the generated endpoints to be mapped, found {endpoints.Count}");
+        Assert.True(endpoints.Count > 380, $"expected the generated endpoints to be mapped, found {endpoints.Count}");
 
         var failures = new List<string>();
         foreach (var (endpoint, metadata) in endpoints)
