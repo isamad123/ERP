@@ -32,6 +32,11 @@ begin
         raise exception 'provident fund ledger: an entry cannot be dated before the account was opened'
             using errcode = '23514', constraint = 'ck_provident_fund_ledger_balance';
     end if;
+    if new.source_id is not null and exists (select 1 from hrm.provident_fund_ledger t
+                                              where t.account_id = new.account_id and t.source_type is not distinct from new.source_type and t.source_id = new.source_id and t.kind = new.kind) then
+        raise exception 'provident fund ledger: this source was posted to the account already'
+            using errcode = '23514', constraint = 'ck_provident_fund_ledger_balance';
+    end if;
     select coalesce(sum(t.amount), 0) into v_balance from hrm.provident_fund_ledger t where t.account_id = new.account_id;
     if v_balance + new.amount < 0 then
         raise exception 'provident fund ledger: an entry cannot take the balance below zero (%)', v_balance
@@ -43,7 +48,6 @@ $fn$;
 drop trigger if exists tg_provident_fund_ledger_balance on hrm.provident_fund_ledger;
 create trigger tg_provident_fund_ledger_balance before insert on hrm.provident_fund_ledger
     for each row execute function hrm.tg_provident_fund_ledger_balance();
-create unique index if not exists uq_provident_fund_ledger_source on hrm.provident_fund_ledger (account_id, source_type, source_id, kind) where source_id is not null;
 
 -- hrm.tg_liability_accruals_rules: An accrual is only added; a correction is a reversal and a new row; the balance of the chain is the sum of the movements and never below zero; refused with constraint ck_liability_accruals_rules.
 create or replace function hrm.tg_liability_accruals_rules() returns trigger
@@ -68,7 +72,8 @@ begin
     if new.reverses_accrual_id is not null then
         select * into r from hrm.liability_accruals a where a.id = new.reverses_accrual_id;
         if r.id is null or r.employment_id <> new.employment_id or r.pay_period_id <> new.pay_period_id or r.kind <> new.kind
-           or r.reverses_accrual_id is not null or new.movement <> -r.movement then
+           or r.reverses_accrual_id is not null or new.movement <> -r.movement
+               or exists (select 1 from hrm.liability_accruals x where x.reverses_accrual_id = new.reverses_accrual_id) then
             raise exception 'liability accrual: a reversal takes back exactly one row of the same employee, period and kind'
                 using errcode = '23514', constraint = 'ck_liability_accruals_rules';
         end if;
@@ -90,4 +95,3 @@ $fn$;
 drop trigger if exists tg_liability_accruals_rules on hrm.liability_accruals;
 create trigger tg_liability_accruals_rules before insert on hrm.liability_accruals
     for each row execute function hrm.tg_liability_accruals_rules();
-create unique index if not exists uq_liability_accruals_reversed_once on hrm.liability_accruals (reverses_accrual_id) where reverses_accrual_id is not null;

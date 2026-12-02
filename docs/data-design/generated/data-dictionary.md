@@ -3447,7 +3447,6 @@ Indexes:
 - `ix_liability_accruals_company_id_employment_id` CREATE INDEX ix_liability_accruals_company_id_employment_id ON hrm.liability_accruals USING btree (company_id, employment_id)
 - `ix_liability_accruals_company_id_pay_period_id` CREATE INDEX ix_liability_accruals_company_id_pay_period_id ON hrm.liability_accruals USING btree (company_id, pay_period_id)
 - `ix_liability_accruals_company_id_reverses_accrual_id` CREATE INDEX ix_liability_accruals_company_id_reverses_accrual_id ON hrm.liability_accruals USING btree (company_id, reverses_accrual_id)
-- `uq_liability_accruals_reversed_once` CREATE UNIQUE INDEX uq_liability_accruals_reversed_once ON hrm.liability_accruals USING btree (reverses_accrual_id) WHERE (reverses_accrual_id IS NOT NULL)
 
 Triggers:
 
@@ -5297,7 +5296,6 @@ Indexes:
 - `ix_provident_fund_ledger_account_id_entry_date` CREATE INDEX ix_provident_fund_ledger_account_id_entry_date ON hrm.provident_fund_ledger USING btree (account_id, entry_date)
 - `ix_provident_fund_ledger_company_id` CREATE INDEX ix_provident_fund_ledger_company_id ON hrm.provident_fund_ledger USING btree (company_id)
 - `ix_provident_fund_ledger_company_id_account_id` CREATE INDEX ix_provident_fund_ledger_company_id_account_id ON hrm.provident_fund_ledger USING btree (company_id, account_id)
-- `uq_provident_fund_ledger_source` CREATE UNIQUE INDEX uq_provident_fund_ledger_source ON hrm.provident_fund_ledger USING btree (account_id, source_type, source_id, kind) WHERE (source_id IS NOT NULL)
 
 Triggers:
 
