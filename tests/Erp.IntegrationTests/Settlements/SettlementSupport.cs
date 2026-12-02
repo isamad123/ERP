@@ -87,7 +87,7 @@ internal sealed class SettlementRig
         var from = rig.Today.AddYears(-10);
         rig.Components["basic"] = await rig.ComponentAsync("earning", 1, new { validFrom = Iso(from), method = "fixed", proRataRule = "calendar_days", statutoryFlags = new { test_settlement_wage = true, test_gratuity_wage = true } });
         var order = 2;
-        foreach (var (key, kind) in new[] { ("gratuity", "earning"), ("leave", "earning"), ("notice_pay", "earning"), ("bonus", "earning"), ("notice_recovery", "deduction"), ("loan", "deduction"), ("advance", "deduction"), ("asset", "deduction"), ("installment", "deduction") })
+        foreach (var (key, kind) in new[] { ("gratuity", "earning"), ("leave", "earning"), ("notice_pay", "earning"), ("bonus", "earning"), ("notice_recovery", "deduction"), ("loan", "deduction"), ("advance", "deduction"), ("asset", "deduction"), ("installment", "deduction"), ("bond", "deduction") })
         {
             rig.Components[key] = await rig.ComponentAsync(kind, order++, new { validFrom = Iso(from), method = "manual", proRataRule = "none", statutoryFlags = new { taxable = true } }, oneTime: true);
         }
@@ -170,7 +170,7 @@ internal sealed class SettlementRig
             {
                 ["gratuity"] = Components["gratuity"].Code, ["leave_encashment"] = Components["leave"].Code, ["notice_pay"] = Components["notice_pay"].Code,
                 ["notice_recovery"] = Components["notice_recovery"].Code, ["loan_recovery"] = Components["loan"].Code, ["advance_recovery"] = Components["advance"].Code,
-                ["asset_recovery"] = Components["asset"].Code, ["bonus"] = Components["bonus"].Code,
+                ["asset_recovery"] = Components["asset"].Code, ["bonus"] = Components["bonus"].Code, ["bond_recovery"] = Components["bond"].Code,
             },
             wage = new { include = new[] { "test_settlement_wage" } },
             notice = new { byKind = new Dictionary<string, string> { ["resignation"] = "recover", ["termination"] = "pay", ["retirement"] = "none" }, formula = "$wage / 30 * $days" },

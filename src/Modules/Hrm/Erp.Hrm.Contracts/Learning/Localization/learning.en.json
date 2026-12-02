@@ -49,5 +49,21 @@
   "errors.hrm.training.reason_required": "Give the reason for the waiver.",
   "errors.hrm.training.own_requirement": "You cannot waive your own required training.",
   "errors.hrm.training.starts_invalid": "The start date is not valid.",
-  "errors.hrm.training.range_invalid": "The end date cannot be before the start date."
+  "errors.hrm.training.range_invalid": "The end date cannot be before the start date.",
+  "permissions.hrm.training_bonds.manage": "Enter a training bond for a person",
+  "permissions.hrm.training_bonds.waive": "Ask for a training bond to be waived",
+  "errors.hrm.bond.amount_positive": "The bond amount must be above zero, with at most four decimal places.",
+  "errors.hrm.bond.period_invalid": "The obligation must have a first day and a last day that is not before it.",
+  "errors.hrm.bond.rule_invalid": "The recovery rule must be full or pro rata.",
+  "errors.hrm.bond.currency_invalid": "The currency must be a three-letter code.",
+  "errors.hrm.bond.employment_not_found": "This employment was not found.",
+  "errors.hrm.bond.enrolment_mismatch": "This enrolment is not this person's.",
+  "errors.hrm.bond.reason_required": "A reason is required.",
+  "errors.hrm.bond.not_active": "Only an active bond can be waived.",
+  "errors.hrm.bond.waiver_pending": "A waiver of this bond is already waiting for a decision.",
+  "errors.hrm.bond.own_bond": "You cannot enter or waive a bond of your own.",
+  "errors.hrm.bond.in_settlement": "This person's final settlement has been sent or approved. Cancel it first, then change the bond and work the settlement out again.",
+  "errors.hrm.bond.currencies_differ": "The person's bonds are in different currencies and cannot be added into one settlement line.",
+  "errors.hrm.bond.note_too_long": "The note is too long.",
+  "errors.hrm.bond.nothing_to_recover": "The whole obligation has been served: nothing to recover."
 }

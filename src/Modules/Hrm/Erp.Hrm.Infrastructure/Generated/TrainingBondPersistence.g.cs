@@ -24,6 +24,15 @@ internal sealed class TrainingBondConfiguration : IEntityTypeConfiguration<globa
         builder.Property(e => e.CurrencyCode).HasColumnName("currency_code").HasColumnType("char(3)").IsRequired();
         builder.Property(e => e.ObligationUntil).HasColumnName("obligation_until").HasColumnType("date");
         builder.Property(e => e.RecoveryRule).HasColumnName("recovery_rule").HasColumnType("text").IsRequired();
+        builder.Property(e => e.ObligationFrom).HasColumnName("obligation_from").HasColumnType("date");
+        builder.Property(e => e.Note).HasColumnName("note").HasColumnType("text");
+        builder.Property(e => e.WaiverReason).HasColumnName("waiver_reason").HasColumnType("text");
+        builder.Property(e => e.WaiverRequestedBy).HasColumnName("waiver_requested_by").HasColumnType("uuid");
+        builder.Property(e => e.WaiverInstanceId).HasColumnName("waiver_instance_id").HasColumnType("uuid");
+        builder.Property(e => e.WaivedBy).HasColumnName("waived_by").HasColumnType("uuid");
+        builder.Property(e => e.WaivedAt).HasColumnName("waived_at").HasColumnType("timestamptz");
+        builder.Property(e => e.RecoveredAmount).HasColumnName("recovered_amount").HasColumnType("numeric(19,4)");
+        builder.Property(e => e.RecoveredOn).HasColumnName("recovered_on").HasColumnType("date");
         builder.Property(e => e.Status).HasColumnName("status").HasColumnType("text").IsRequired();
         builder.Property(e => e.CreatedAt).HasColumnName("created_at").HasColumnType("timestamptz");
         builder.Property(e => e.CreatedBy).HasColumnName("created_by").HasColumnType("uuid");

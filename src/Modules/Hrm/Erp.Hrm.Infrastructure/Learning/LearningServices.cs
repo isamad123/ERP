@@ -32,6 +32,7 @@ public static class LearningServices
     {
         services.TryAddScoped<ILearningService, LearningService>();
         services.TryAddScoped<ITrainingService, TrainingService>(); // S1.50b
+        services.TryAddScoped<IBondService, Bonds.BondService>(); // S1.50b item 7
         return services;
     }
 }

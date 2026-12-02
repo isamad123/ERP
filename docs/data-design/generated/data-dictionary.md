@@ -6349,6 +6349,15 @@ Requirements: LND-06. Rule (implemented in S1.43): Active bonds appear in final 
 | updated_at | timestamp with time zone | no |  |  |
 | updated_by | uuid | no |  |  |
 | row_version | bigint | no | 1 |  |
+| obligation_from | date | yes |  | the day the obligation begins: the whole months of the obligation are counted from here, so pro_rata can count the months not served (S1.50b2, CR-113 Q4) |
+| note | text | yes |  | HR's note on the bond (S1.50b2) |
+| waiver_reason | text | yes |  | why a waiver was asked for; the request waits while waiver_instance_id is set (S1.50b2) |
+| waiver_requested_by | uuid | yes |  | the user who asked for the waiver (S1.50b2) |
+| waiver_instance_id | uuid | yes |  | the approval request of a waiver that is waiting; empty when none waits (S1.50b2) |
+| waived_by | uuid | yes |  | the user whose approval waived the bond (S1.50b2) |
+| waived_at | timestamp with time zone | yes |  | when the waiver was approved (S1.50b2) |
+| recovered_amount | numeric(19,4) | yes |  | what the final settlement recovered when the bond was closed by it; zero for a bond fulfilled in the settlement (S1.50b2) |
+| recovered_on | date | yes |  | the payment date of the settlement that recovered or fulfilled the bond (S1.50b2) |
 
 Constraints:
 

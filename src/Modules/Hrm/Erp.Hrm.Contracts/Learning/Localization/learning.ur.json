@@ -49,5 +49,21 @@
   "errors.hrm.training.reason_required": "معافی کی وجہ لکھیں۔",
   "errors.hrm.training.own_requirement": "آپ اپنی لازمی تربیت معاف نہیں کر سکتے۔",
   "errors.hrm.training.starts_invalid": "آغاز کی تاریخ درست نہیں۔",
-  "errors.hrm.training.range_invalid": "اختتامی تاریخ آغاز سے پہلے نہیں ہو سکتی۔"
+  "errors.hrm.training.range_invalid": "اختتامی تاریخ آغاز سے پہلے نہیں ہو سکتی۔",
+  "permissions.hrm.training_bonds.manage": "کسی شخص کا تربیتی بانڈ درج کرنا",
+  "permissions.hrm.training_bonds.waive": "تربیتی بانڈ کی معافی کی درخواست کرنا",
+  "errors.hrm.bond.amount_positive": "بانڈ کی رقم صفر سے زیادہ اور زیادہ سے زیادہ چار اعشاریہ مقامات تک ہونی چاہیے۔",
+  "errors.hrm.bond.period_invalid": "ذمہ داری کا پہلا دن اور آخری دن ہونا ضروری ہے، اور آخری دن پہلے دن سے پہلے نہ ہو۔",
+  "errors.hrm.bond.rule_invalid": "وصولی کا اصول مکمل یا متناسب ہونا چاہیے۔",
+  "errors.hrm.bond.currency_invalid": "کرنسی تین حرفی کوڈ ہونی چاہیے۔",
+  "errors.hrm.bond.employment_not_found": "یہ ملازمت نہیں ملی۔",
+  "errors.hrm.bond.enrolment_mismatch": "یہ اندراج اس شخص کا نہیں ہے۔",
+  "errors.hrm.bond.reason_required": "وجہ لکھنا ضروری ہے۔",
+  "errors.hrm.bond.not_active": "صرف فعال بانڈ کی معافی ہو سکتی ہے۔",
+  "errors.hrm.bond.waiver_pending": "اس بانڈ کی معافی کی درخواست پہلے ہی فیصلے کی منتظر ہے۔",
+  "errors.hrm.bond.own_bond": "آپ اپنا بانڈ درج یا معاف نہیں کر سکتے۔",
+  "errors.hrm.bond.in_settlement": "اس شخص کا حتمی تصفیہ بھیجا یا منظور ہو چکا ہے۔ پہلے اسے منسوخ کریں، پھر بانڈ بدلیں اور تصفیہ دوبارہ بنائیں۔",
+  "errors.hrm.bond.currencies_differ": "اس شخص کے بانڈ مختلف کرنسیوں میں ہیں اور ایک تصفیہ سطر میں جمع نہیں ہو سکتے۔",
+  "errors.hrm.bond.note_too_long": "نوٹ بہت لمبا ہے۔",
+  "errors.hrm.bond.nothing_to_recover": "پوری ذمہ داری پوری ہو چکی ہے: وصول کرنے کو کچھ نہیں۔"
 }

@@ -21,6 +21,15 @@ public sealed class TrainingBondResponse
     public string CurrencyCode { get; init; } = null!;
     public global::System.DateOnly ObligationUntil { get; init; }
     public string RecoveryRule { get; init; } = null!;
+    public global::System.DateOnly? ObligationFrom { get; init; }
+    public string? Note { get; init; }
+    public string? WaiverReason { get; init; }
+    public global::System.Guid? WaiverRequestedBy { get; init; }
+    public global::System.Guid? WaiverInstanceId { get; init; }
+    public global::System.Guid? WaivedBy { get; init; }
+    public global::System.DateTimeOffset? WaivedAt { get; init; }
+    public decimal? RecoveredAmount { get; init; }
+    public global::System.DateOnly? RecoveredOn { get; init; }
     public string Status { get; init; } = null!;
     public global::System.DateTimeOffset CreatedAt { get; init; }
     public global::System.Guid CreatedBy { get; init; }
@@ -83,6 +92,15 @@ internal static class TrainingBondEndpoints
         CurrencyCode = row.CurrencyCode,
         ObligationUntil = row.ObligationUntil,
         RecoveryRule = row.RecoveryRule,
+        ObligationFrom = row.ObligationFrom,
+        Note = row.Note,
+        WaiverReason = row.WaiverReason,
+        WaiverRequestedBy = row.WaiverRequestedBy,
+        WaiverInstanceId = row.WaiverInstanceId,
+        WaivedBy = row.WaivedBy,
+        WaivedAt = row.WaivedAt,
+        RecoveredAmount = row.RecoveredAmount,
+        RecoveredOn = row.RecoveredOn,
         Status = row.Status,
         CreatedAt = row.CreatedAt,
         CreatedBy = row.CreatedBy,

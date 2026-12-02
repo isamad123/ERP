@@ -47,6 +47,50 @@
         "pro_rata"
       ]
     },
+    "obligationFrom": {
+      "type": "string",
+      "format": "date",
+      "nullable": true
+    },
+    "note": {
+      "type": "string",
+      "nullable": true
+    },
+    "waiverReason": {
+      "type": "string",
+      "nullable": true
+    },
+    "waiverRequestedBy": {
+      "type": "string",
+      "format": "uuid",
+      "nullable": true
+    },
+    "waiverInstanceId": {
+      "type": "string",
+      "format": "uuid",
+      "nullable": true
+    },
+    "waivedBy": {
+      "type": "string",
+      "format": "uuid",
+      "nullable": true
+    },
+    "waivedAt": {
+      "type": "string",
+      "format": "date-time",
+      "nullable": true
+    },
+    "recoveredAmount": {
+      "type": "string",
+      "format": "decimal",
+      "pattern": "^-?\\d{1,15}(\\.\\d{1,4})?$",
+      "nullable": true
+    },
+    "recoveredOn": {
+      "type": "string",
+      "format": "date",
+      "nullable": true
+    },
     "status": {
       "type": "string",
       "enum": [
