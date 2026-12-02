@@ -110,7 +110,7 @@ function Run({ run, refresh }: { run: RunSummary; refresh: () => Promise<unknown
     if (typeof x.blocking === 'number' && x.blocking > 0) lines.push(t('run.lock.blocking', { count: count(x.blocking) }));
     const cause = error.key.replace('errors.hrm.pay.run.', '');
     if (cause === 'not_live') return { tone: 'danger', text, link: { to: '/setup', text: t('run.lock.notLive.link') } };
-    if (['changed_since_approval', 'blocking_at_lock', 'inputs_since_calculation'].includes(cause)) {
+    if (['changed_since_approval', 'blocking_at_lock', 'inputs_since_calculation', 'retro_changed'].includes(cause)) {
       return { tone: 'warning', text: `${t('run.lock.sentBack')} ${text}`, lines: [...lines, t(`run.lock.sentBack.next.${cause}` as MessageKey)] };
     }
     return { tone: 'danger', text, lines };

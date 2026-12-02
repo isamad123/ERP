@@ -795,18 +795,6 @@
       "sensitive": true
     },
     {
-      "code": "hrm.retro_adjustments.create",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.retro_adjustments.create",
-      "sensitive": true
-    },
-    {
-      "code": "hrm.retro_adjustments.update",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.retro_adjustments.update",
-      "sensitive": true
-    },
-    {
       "code": "hrm.review_cycles.read",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.review_cycles.read",

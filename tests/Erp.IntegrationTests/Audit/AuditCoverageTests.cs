@@ -165,13 +165,23 @@ public sealed class AuditCoverageTests(MigratedDatabases db)
         var candidates = context.Entry(probe).Properties
             .Where(p => !skipped.Contains(p.Metadata.GetColumnName()) && !p.Metadata.IsPrimaryKey() && !p.Metadata.IsForeignKey() && p.Metadata.ValueGenerated == Microsoft.EntityFrameworkCore.Metadata.ValueGenerated.Never)
             .Select(p => p.Metadata.Name).ToList();
+        // Each other value of an enum is tried in turn (S1.39a: a retroactive adjustment's rules allow only pending to cancelled), then any other column.
+        var attempts = new List<(string Name, int Choice)>();
         foreach (var name in candidates)
+        {
+            var column = ExpectedColumns(audited).FirstOrDefault(c => c.Name == context.Model.FindEntityType(probe.GetType())!.FindProperty(name)!.GetColumnName());
+            attempts.AddRange(Enumerable.Range(0, Math.Max(1, column?.EnumValues.Count ?? 0)).Select(i => (name, i)));
+        }
+
+        foreach (var (name, choice) in attempts)
         {
             context.ChangeTracker.Clear();
             var entity = await Find(context, audited, id, ct);
             var property = context.Entry(entity).Property(name);
             var column = ExpectedColumns(audited).FirstOrDefault(c => c.Name == property.Metadata.GetColumnName());
-            var next = column is { EnumValues.Count: > 0 } ? column.EnumValues.FirstOrDefault(v => !Equals(v, property.CurrentValue)) : Changed(property.Metadata.ClrType, property.CurrentValue);
+            var next = column is { EnumValues.Count: > 0 }
+                ? column.EnumValues.Where(v => !Equals(v, property.CurrentValue)).Skip(choice).FirstOrDefault()
+                : Changed(property.Metadata.ClrType, property.CurrentValue);
             if (next is null)
             {
                 continue;

@@ -164,6 +164,57 @@ internal sealed class PaySnapshotBuilder(
         return snapshots;
     }
 
+    /// <summary>
+    /// The facts of one employment for a period as they stand now (slice S1.39a, the what-if of a locked period; ruling Q1): the employment's days in the pay group, its
+    /// assignments, the compensation rows with their lines, the rows of their structures and the components they name with every version in force during the period.
+    /// Read the same way as <see cref="BuildAsync"/> reads them; no input provider and no statutory calculator is asked (the period's inputs stay as frozen).
+    /// </summary>
+    public static async Task<RetroFacts> FactsAsync(HrmDbContext db, Guid companyId, Guid payGroupId, Guid employmentId, DateOnly start, DateOnly end, CancellationToken ct)
+    {
+        var e = await db.Set<Employment>().AsNoTracking().FirstAsync(x => x.Id == employmentId, ct).ConfigureAwait(false);
+        var own = await db.Set<EmploymentAssignment>().AsNoTracking()
+            .Where(a => a.EmploymentId == employmentId && a.ValidFrom <= end && (a.ValidTo == null || a.ValidTo > start))
+            .OrderBy(a => a.ValidFrom).ThenBy(a => a.Id).ToListAsync(ct).ConfigureAwait(false);
+        var comp = await db.Set<CompensationAssignment>().AsNoTracking()
+            .Where(c => c.EmploymentId == employmentId && c.ValidFrom <= end && (c.ValidTo == null || c.ValidTo > start))
+            .OrderBy(c => c.ValidFrom).ThenBy(c => c.Id).ToListAsync(ct).ConfigureAwait(false);
+        var compensationIds = comp.Select(c => c.Id).ToList();
+        var lines = await db.Set<CompensationLine>().AsNoTracking().Where(l => compensationIds.Contains(l.AssignmentId)).ToListAsync(ct).ConfigureAwait(false);
+        var structureIds = comp.Select(c => c.StructureId).Distinct().ToList();
+        var rows = await db.Set<SalaryStructureComponent>().AsNoTracking()
+            .Where(r => structureIds.Contains(r.StructureId) && r.ValidFrom <= end && (r.ValidTo == null || r.ValidTo > start))
+            .OrderBy(r => r.StructureId).ThenBy(r => r.ValidFrom).ThenBy(r => r.EvaluationOrder).ThenBy(r => r.Id).ToListAsync(ct).ConfigureAwait(false);
+        var componentIds = rows.Select(r => r.ComponentId).Concat(lines.Select(l => l.ComponentId)).Distinct().ToList();
+        var components = await db.Set<PayComponent>().AsNoTracking().Where(c => componentIds.Contains(c.Id) && c.CompanyId == companyId).ToListAsync(ct).ConfigureAwait(false);
+        var versions = await db.Set<PayComponentVersion>().AsNoTracking()
+            .Where(v => componentIds.Contains(v.ComponentId) && v.ValidFrom <= end && (v.ValidTo == null || v.ValidTo > start))
+            .OrderBy(v => v.ValidFrom).ThenBy(v => v.Id).ToListAsync(ct).ConfigureAwait(false);
+        return new RetroFacts(
+            [.. comp.Select(c => new SnapshotCompensation(c.Id, c.StructureId, c.ValidFrom, c.ValidTo, c.CurrencyCode,
+                [.. lines.Where(l => l.AssignmentId == c.Id).OrderBy(l => l.ComponentId).Select(l => new SnapshotCompensationLine(l.ComponentId, l.Amount, l.Percent, l.Units))]))],
+            [.. rows.Select(r => new SnapshotStructureRow(r.Id, r.StructureId, r.ComponentId, r.EvaluationOrder, r.DefaultAmount, r.DefaultPercent, r.IsMandatory, r.CurrencyCode, r.ValidFrom, r.ValidTo))],
+            [.. components.OrderBy(c => c.Code, StringComparer.Ordinal).Select(c => new SnapshotComponent(c.Id, c.Code, c.Kind, c.PayslipOrder, [.. versions.Where(v => v.ComponentId == c.Id).Select(Version)]))],
+            new SnapshotEmployment(e.Id, e.EmployeeType, e.JoiningDate, e.SeparationDate, Employed(e, own, payGroupId, start, end)),
+            [.. own.Select(a => new SnapshotAssignment(a.Id, a.ValidFrom, a.ValidTo, a.OrgUnitId, a.BranchId, a.PositionId, a.GradeId, a.LocationId, a.PayGroupId, a.CostAllocation.RootElement.Clone()))],
+            []);
+    }
+
+    /// <summary>The rows of one salary structure in force during a period and the components they name with their versions (the preview of a proposed revision, S1.39a).</summary>
+    public static async Task<(List<SnapshotStructureRow> Rows, List<SnapshotComponent> Components)> StructureFactsAsync(HrmDbContext db, Guid companyId, Guid structureId, DateOnly start, DateOnly end, CancellationToken ct)
+    {
+        var rows = await db.Set<SalaryStructureComponent>().AsNoTracking()
+            .Where(r => r.StructureId == structureId && r.ValidFrom <= end && (r.ValidTo == null || r.ValidTo > start))
+            .OrderBy(r => r.ValidFrom).ThenBy(r => r.EvaluationOrder).ThenBy(r => r.Id).ToListAsync(ct).ConfigureAwait(false);
+        var ids = rows.Select(r => r.ComponentId).Distinct().ToList();
+        var components = await db.Set<PayComponent>().AsNoTracking().Where(c => ids.Contains(c.Id) && c.CompanyId == companyId).ToListAsync(ct).ConfigureAwait(false);
+        var versions = await db.Set<PayComponentVersion>().AsNoTracking()
+            .Where(v => ids.Contains(v.ComponentId) && v.ValidFrom <= end && (v.ValidTo == null || v.ValidTo > start))
+            .OrderBy(v => v.ValidFrom).ThenBy(v => v.Id).ToListAsync(ct).ConfigureAwait(false);
+        return (
+            [.. rows.Select(r => new SnapshotStructureRow(r.Id, r.StructureId, r.ComponentId, r.EvaluationOrder, r.DefaultAmount, r.DefaultPercent, r.IsMandatory, r.CurrencyCode, r.ValidFrom, r.ValidTo))],
+            [.. components.OrderBy(c => c.Code, StringComparer.Ordinal).Select(c => new SnapshotComponent(c.Id, c.Code, c.Kind, c.PayslipOrder, [.. versions.Where(v => v.ComponentId == c.Id).Select(Version)]))]);
+    }
+
     /// <summary>The days of the period on which the employment is employed in the pay group, as inclusive ranges.</summary>
     private static List<DateRange> Employed(Employment e, List<EmploymentAssignment> assignments, Guid group, DateOnly start, DateOnly end)
     {

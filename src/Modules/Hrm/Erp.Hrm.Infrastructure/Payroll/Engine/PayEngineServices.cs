@@ -47,6 +47,9 @@ public static class PayEngineServices
 
         // S1.38b: paid and posted, reported by S1.40 and S1.45 in either host (the lock, reopen and close are the API host's, PayServices.AddHrmPayrollApi).
         services.TryAddScoped<IPayRunStages, Stages.PayRunStages>();
+
+        // S1.39a: pending retroactive adjustments into the next open run, the consumer of the causes, the payroll answer to a backdated change and the preview.
+        Retro.RetroServices.AddHrmRetro(services);
         return services;
     }
 
@@ -55,6 +58,7 @@ public static class PayEngineServices
     {
         services.AddHrmPayrollEngine();
         services.AddSingleton<Erp.Kernel.Contracts.Jobs.IJobHandler, PayrollCalculateJob>();
+        Retro.RetroServices.AddHrmRetroWorker(services); // S1.39a the job hrm.retro_calculate
         return services;
     }
 }

@@ -96,6 +96,7 @@
   "run.lock.sentBack.next.changed_since_approval": "Validate it and send it for approval again.",
   "run.lock.sentBack.next.blocking_at_lock": "Fix, exclude or hold the employees named in the flags table, validate and send it for approval again.",
   "run.lock.sentBack.next.inputs_since_calculation": "Recalculate it with fresh data so the new inputs are paid, then validate and send it for approval again.",
+  "run.lock.sentBack.next.retro_changed": "Recalculate it with fresh data so the retroactive adjustments another run took since are left out, then validate and send it for approval again.",
   "run.lock.pending": "{count} one-time inputs of this period are waiting.",
   "run.lock.blocking": "{count} employees have a blocking flag.",
   "run.reopen.title": "Reopen the run",

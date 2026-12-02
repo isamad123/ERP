@@ -251,7 +251,7 @@ internal sealed class PayCalculator(
             calculated++;
 
             var allocation = Allocation(snapshot);
-            var lineIds = new Dictionary<Guid, Guid>();
+            var lineIds = new Dictionary<(Guid Component, DateOnly? Period), Guid>();
             foreach (var line in calc.Lines)
             {
                 var entity = new PayResultLine
@@ -265,13 +265,14 @@ internal sealed class PayCalculator(
                     Amount = line.Amount,
                     Units = line.Units,
                     Rate = line.Rate,
+                    PeriodStart = line.PeriodStart,
                     CostAllocation = JsonDocument.Parse(allocation),
                     CreatedAt = now,
                     CreatedBy = user,
                     UpdatedAt = now,
                     UpdatedBy = user,
                 };
-                lineIds[line.ComponentId] = entity.Id;
+                lineIds[(line.ComponentId, line.PeriodStart)] = entity.Id; // an arrears line has its own (S1.39a)
                 pendingLines.Add(entity);
             }
 
@@ -289,7 +290,7 @@ internal sealed class PayCalculator(
                 if (byCode.TryGetValue(group.Key, out var provider))
                 {
                     consumed.Add((provider, new PayInputsConsumed(run.Id, ctx.Period.Id, id, result.Id,
-                        [.. group.Select(i => new ConsumedPayInput(i, i.ComponentId is { } c && lineIds.TryGetValue(c, out var l) ? l : null))])));
+                        [.. group.Select(i => new ConsumedPayInput(i, i.ComponentId is { } c && lineIds.TryGetValue((c, i.PeriodStart), out var l) ? l : null))])));
                 }
             }
         }

@@ -99,6 +99,12 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             path = journal.Path;
             body = journal.Body ?? body;
         }
+        else if (endpoint.Pattern == "/api/hrm/pay/retro/preview")
+        {
+            // S1.39a: a result of A's employee (no worker runs here, so A's run is not final: the positive control answers with no locked period); the other customer's
+            // call names A's employee and must find nothing.
+            await TraceRowAsync(a, ct);
+        }
         else if (TaxEndpoints.Contains(endpoint.Method + " " + endpoint.Pattern))
         {
             // S1.36b: A's tax material made for the endpoint (a tax rule for the first employment, declarations, a calculated run, a table version, a result); the other
@@ -927,6 +933,7 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             "POST /api/hrm/pay-runs/{id:guid}/recalculate" => ($"/api/hrm/pay-runs/{m.PayRun}/recalculate", Json(new { acceptOpenItems = true })),
             "POST /api/hrm/pay-runs/{id:guid}/cancel-calculation" => ($"/api/hrm/pay-runs/{m.PayRun}/cancel-calculation", null),
             "GET /api/hrm/pay-results/{id:guid}/trace" => ($"/api/hrm/pay-results/{m.PayRun}/trace", null),
+            "POST /api/hrm/pay/retro/preview" => ("/api/hrm/pay/retro/preview", Json(new { employmentId = m.LockedEmployment })),
             // S1.38a: validation, the flags and their resolution, the variance report, review and the review document (the stage is set before, StageStates).
             "POST /api/hrm/pay-runs/{id:guid}/validate" => ($"/api/hrm/pay-runs/{m.PayRun}/validate", null),
             "GET /api/hrm/pay-runs/{id:guid}/flags" => ($"/api/hrm/pay-runs/{m.PayRun}/flags", null),
