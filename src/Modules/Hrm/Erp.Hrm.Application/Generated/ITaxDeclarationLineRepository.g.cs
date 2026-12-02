@@ -41,6 +41,8 @@ public static class TaxDeclarationLineAccess
         new("decision_reason", "DecisionReason", null),
         new("decided_by", "DecidedBy", null),
         new("decided_at", "DecidedAt", null),
+        new("declared_units", "DeclaredUnits", "salary"),
+        new("verified_units", "VerifiedUnits", "salary"),
         new("created_at", "CreatedAt", null),
         new("created_by", "CreatedBy", null),
         new("updated_at", "UpdatedAt", null),

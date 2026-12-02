@@ -1,0 +1,19 @@
+{
+  "type": "statutory_table",
+  "key": "pk.pf_exempt_cap/2026-07-01",
+  "source": "Reviewer form docs/handoff/2026-12-02-pakistan-reviewer-form-filled.xlsx, sheet '4 Credit caps' row 11 (employer contribution to a recognised provident fund, ITO 2001 Sixth Schedule Part I, paragraph UNSURE): columns E and F 'Lesser of 10% of salary or Rs150,000 per year; excess is taxable salary'; column I 2026-07-01. Loaded by S1.54c (mechanism G2/G3). Not validated by a professional; risk accepted by the product owner (R-460).",
+  "verify": "verify before go-live",
+  "value": {
+    "kind": "ceiling",
+    "description": {
+      "en": "Employer provident fund contribution exempt up to this amount a year, 2026-27 (PKR). Confirm: the Sixth Schedule paragraph."
+    },
+    "rows": [
+      {
+        "seq": 1,
+        "fixedAmount": 150000,
+        "currencyCode": "PKR"
+      }
+    ]
+  }
+}

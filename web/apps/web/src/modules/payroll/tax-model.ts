@@ -33,20 +33,33 @@ export function compareDecimal(a: string, b: string): number {
 export const pendingLines = (lines: DeclarationLine[]) => lines.filter((l) => l.status === 'pending');
 export const decidedLines = (lines: DeclarationLine[]) => lines.filter((l) => l.status !== 'pending');
 
-/** A pending line as the employee edits it. */
-export interface LineDraft { key: string; id?: string; kind: string; amount: string; fileIds: string[] }
+/** A pending line as the employee edits it; `units` is the count of a per-unit credit (S1.54c G3), empty for another kind. */
+export interface LineDraft { key: string; id?: string; kind: string; amount: string; fileIds: string[]; units: string }
 
 export const draftsOf = (lines: DeclarationLine[]): LineDraft[] =>
-  pendingLines(lines).map((l) => ({ key: l.id, id: l.id, kind: l.kind, amount: l.declaredAmount ?? '', fileIds: [...l.fileIds] }));
+  pendingLines(lines).map((l) => ({ key: l.id, id: l.id, kind: l.kind, amount: l.declaredAmount ?? '', fileIds: [...l.fileIds], units: l.declaredUnits == null ? '' : String(l.declaredUnits) }));
 
-/** What a draft line lacks, by line key ('kind' or 'amount'); empty when every line can be sent. */
-export function checkDrafts(drafts: LineDraft[], kinds: readonly string[]): Map<string, { kind?: true; amount?: true }> {
-  const found = new Map<string, { kind?: true; amount?: true }>();
+/** The most a declared count may be (the server and the database refuse more). */
+export const MOST_UNITS = 99;
+
+/** A whole count from `least` to the most, or null. */
+export function countOf(value: string, least = 1, most = MOST_UNITS): number | null {
+  const v = value.trim();
+  if (!/^\d{1,3}$/.test(v)) return null;
+  const n = Number(v);
+  return n >= least && n <= most ? n : null;
+}
+
+/** What a draft line lacks, by line key ('kind', 'amount' or 'units': a count is needed exactly for the kinds of a per-unit credit); empty when every line can be sent. */
+export function checkDrafts(drafts: LineDraft[], kinds: readonly string[], unitKinds: readonly string[] = []): Map<string, { kind?: true; amount?: true; units?: true }> {
+  const found = new Map<string, { kind?: true; amount?: true; units?: true }>();
   for (const d of drafts) {
-    const problems: { kind?: true; amount?: true } = {};
+    const problems: { kind?: true; amount?: true; units?: true } = {};
     if (!kinds.includes(d.kind)) problems.kind = true;
     if (!isPositive(d.amount)) problems.amount = true;
-    if (problems.kind || problems.amount) found.set(d.key, problems);
+    // A count is checked only for a kind that takes one; a count left in a line whose kind takes none is never sent (review S1.54c finding 5).
+    if (unitKinds.includes(d.kind) && countOf(d.units) === null) problems.units = true;
+    if (problems.kind || problems.amount || problems.units) found.set(d.key, problems);
   }
   return found;
 }
@@ -57,7 +70,8 @@ export function changed(drafts: LineDraft[], saved: DeclarationLine[]): boolean 
   if (drafts.length !== pending.length) return true;
   return drafts.some((d) => {
     const s = pending.find((p) => p.id === d.id);
-    return !s || s.kind !== d.kind || !isDecimal(d.amount) || compareDecimal(s.declaredAmount ?? '0', d.amount) !== 0 || s.fileIds.join(',') !== d.fileIds.join(',');
+    return !s || s.kind !== d.kind || !isDecimal(d.amount) || compareDecimal(s.declaredAmount ?? '0', d.amount) !== 0 || s.fileIds.join(',') !== d.fileIds.join(',')
+      || (s.declaredUnits == null ? '' : String(s.declaredUnits)) !== d.units.trim();
   });
 }
 

@@ -1,11 +1,11 @@
 {
   "type": "policy",
   "key": "gratuity:pk_gratuity_ict",
-  "source": "Reviewer form docs/handoff/2026-12-02-pakistan-reviewer-form-filled.xlsx: sheet '8 Gratuity' rows 5-16; sheet '10 Recollections' rows 9-10; sheet '11 Safe defaults' row 6. W.P. Industrial & Commercial Employment (Standing Orders) Ordinance 1968, SO 12(6)",
+  "source": "Reviewer form docs/handoff/2026-12-02-pakistan-reviewer-form-filled.xlsx: sheet '8 Gratuity' rows 5-16; sheet '10 Recollections' rows 9-10; sheet '11 Safe defaults' row 6. W.P. Industrial & Commercial Employment (Standing Orders) Ordinance 1968, SO 12(6); S1.54c (mechanism G7): sheet '8 Gratuity' B5 'NOT payable for periods covered by a contributory provident fund where employer contributes at least as much as the worker'",
   "verify": "verify before go-live",
   "value": {
     "name": {
-      "en": "Statutory gratuity: Islamabad (ICT). Draft, confirm: minimum service (6 or 12 months), wage definition",
+      "en": "Statutory gratuity: Islamabad (ICT). Draft, confirm: minimum service (6 or 12 months), wage definition, provident fund periods",
       "ur": "قانونی گریجویٹی: اسلام آباد (آئی سی ٹی)۔ مسودہ، تصدیق کریں"
     },
     "parameters": {
@@ -17,7 +17,12 @@
       "service": {
         "partYear": "threshold",
         "thresholdMonths": 6,
-        "comparison": "more_than"
+        "comparison": "more_than",
+        "excludeFundPeriods": {
+          "purposes": [
+            "provident_fund"
+          ]
+        }
       },
       "wage": {
         "source": "compensation",

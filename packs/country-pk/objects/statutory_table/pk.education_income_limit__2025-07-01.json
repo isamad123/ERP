@@ -1,0 +1,19 @@
+{
+  "type": "statutory_table",
+  "key": "pk.education_income_limit/2025-07-01",
+  "source": "Reviewer form docs/handoff/2026-12-02-pakistan-reviewer-form-filled.xlsx, sheet '4 Credit caps' row 6 (education expenses, ITO 2001 s60D): column F 'Lesser of 5% of tuition fee paid, 25% of taxable income, or Rs60,000 x children; only if taxable income < Rs1,500,000', column E '60,000 per child'; column H 'Same position assumed for 2025-26'. Loaded by S1.54c (mechanism G2/G3). Not validated by a professional; risk accepted by the product owner (R-460).",
+  "verify": "verify before go-live",
+  "value": {
+    "kind": "ceiling",
+    "description": {
+      "en": "Education credit 2025-26: only while taxable income is below this (PKR)."
+    },
+    "rows": [
+      {
+        "seq": 1,
+        "fixedAmount": 1500000,
+        "currencyCode": "PKR"
+      }
+    ]
+  }
+}

@@ -45,7 +45,20 @@ public sealed record GratuityRule(
 public sealed record GratuityEntitlement(string Method, int? MinimumServiceMonths, IReadOnlyList<string> ExcludedSeparationKinds, bool HasRule);
 
 /// <summary>How a part year counts: <c>whole_years</c>, <c>threshold</c> (with its months and comparison <c>at_least</c> or <c>more_than</c>) or <c>months_fraction</c>.</summary>
-public sealed record GratuityService(string PartYear, int? ThresholdMonths, string? Comparison);
+public sealed record GratuityService(string PartYear, int? ThresholdMonths, string? Comparison)
+{
+    /// <summary>
+    /// S1.54c G7 (CR-126 S1.54c detail f): the periods covered by an employer fund that earn no gratuity: the days on which an applicable statutory registration of
+    /// one of these schemes (by code, or by the purpose of the company's <c>contribution_scheme</c> policy of that code) covers the person. Null: every day counts.
+    /// </summary>
+    public GratuityFundExclusion? ExcludeFundPeriods { get; init; }
+}
+
+/// <summary>The schemes (codes) and purposes whose registrations cover periods that earn no gratuity (gap G7); at least one list is not empty.</summary>
+public sealed record GratuityFundExclusion(IReadOnlyList<string> Schemes, IReadOnlyList<string> Purposes);
+
+/// <summary>A span a registration covered (gap G7), as frozen: the scheme and its first day, and the day after its last (null: still running).</summary>
+public sealed record GratuityCover(string Scheme, DateOnly From, DateOnly? To);
 
 /// <summary>The wage: source <c>compensation</c> or <c>results</c>, the flag lists, and for results the number of periods and what a shorter history means.</summary>
 public sealed record GratuityWage(string Source, IReadOnlyList<string> Include, IReadOnlyList<string> Exclude, int? Periods, string? ShortHistory);
@@ -70,6 +83,9 @@ public static class GratuityPolicy
     public const string MoreThan = "more_than";
     public const string Compensation = "compensation";
     public const string Results = "results";
+
+    /// <summary>S1.54c G6 (CR-126 S1.54c detail e): the highest period wage of the last N final regular results (piece-rate workers, for example).</summary>
+    public const string HighestOfLastN = "highest_of_last_n";
     public const string AverageAvailable = "average_available";
     public const string IncompleteHistory = "incomplete";
     public const string Formula = "formula";
@@ -88,9 +104,10 @@ public static class GratuityPolicy
     public const string FlagInTwoLists = K + "flag_in_two_lists";
     public const string FormulaNames = K + "formula_names";
     public const string RoundingUnitNotPositive = K + "rounding_unit_not_positive";
+    public const string FundPeriods = K + "fund_periods";
 
     /// <summary>Every key <see cref="Check"/> answers with besides the S1.23 rule keys and the formula keys (kept in step with the localization files by a unit test).</summary>
-    public static IReadOnlyList<string> CheckKeys { get; } = [Fields, FlagInTwoLists, FormulaNames, RoundingUnitNotPositive];
+    public static IReadOnlyList<string> CheckKeys { get; } = [Fields, FlagInTwoLists, FormulaNames, RoundingUnitNotPositive, FundPeriods];
 
     private static readonly string[] Sections = ["service", "wage", "amount", "cap", "rounding"];
 
@@ -117,7 +134,12 @@ public static class GratuityPolicy
         var r = p.GetProperty("rounding");
         return new GratuityRule(
             entitlement,
-            new GratuityService(s.GetProperty("partYear").GetString()!, Int(s, "thresholdMonths"), Text(s, "comparison")),
+            new GratuityService(s.GetProperty("partYear").GetString()!, Int(s, "thresholdMonths"), Text(s, "comparison"))
+            {
+                ExcludeFundPeriods = s.TryGetProperty("excludeFundPeriods", out var fund) && fund.ValueKind == JsonValueKind.Object
+                    ? new GratuityFundExclusion(List(fund, "schemes"), List(fund, "purposes"))
+                    : null,
+            },
             new GratuityWage(w.GetProperty("source").GetString()!, List(w, "include"), List(w, "exclude"), Int(w, "periods"), Text(w, "shortHistory")),
             new GratuityAmountRule(a.GetProperty("method").GetString()!, Text(a, "formula"), Text(a, "table")),
             new GratuityCap(c.GetProperty("method").GetString()!, Text(c, "table")),
@@ -190,9 +212,16 @@ public static class GratuityPolicy
             Need(s, "service", part == Threshold ? ["thresholdMonths", "comparison"] : [], ["thresholdMonths", "comparison"]);
         }
 
+        // S1.54c G7: an exclusion names at least one scheme or purpose.
+        if (p.TryGetProperty("service", out var sv) && sv.ValueKind == JsonValueKind.Object && sv.TryGetProperty("excludeFundPeriods", out var fund) && fund.ValueKind == JsonValueKind.Object
+            && Strings(fund, "schemes").Count == 0 && Strings(fund, "purposes").Count == 0)
+        {
+            errors["service.excludeFundPeriods"] = [FundPeriods];
+        }
+
         if (p.TryGetProperty("wage", out var w) && Method(w, "source") is { } source)
         {
-            Need(w, "wage", source == Results ? ["include", "periods", "shortHistory"] : ["include"], ["include", "periods", "shortHistory"]);
+            Need(w, "wage", source is Results or HighestOfLastN ? ["include", "periods", "shortHistory"] : ["include"], ["include", "periods", "shortHistory"]);
             var include = Strings(w, "include");
             var exclude = Strings(w, "exclude");
             if (include.Intersect(exclude, StringComparer.Ordinal).Any() || include.Distinct().Count() != include.Count || exclude.Distinct().Count() != exclude.Count)
@@ -273,7 +302,11 @@ public sealed record GratuityFrozen(
     int ResultPeriods,
     IReadOnlyList<SnapshotTable> Tables,
     string? Problem,
-    string? ProblemDetail);
+    string? ProblemDetail)
+{
+    /// <summary>S1.54c G7: the spans covered by an applicable registration of a scheme the policy excludes (null when the policy excludes none).</summary>
+    public IReadOnlyList<GratuityCover>? FundCover { get; init; }
+}
 
 /// <summary>The length of service: completed years, the completed months of the part year, the days left, and the calendar days in all.</summary>
 public sealed record ServiceLength(int Years, int Months, int Days, int TotalDays)
@@ -358,12 +391,13 @@ public static class GratuityCalculation
     public const string TableCurrency = P + "table_currency";
     public const string VersionUnknown = P + "version_unknown";
     public const string SalaryClass = P + "salary_class_required";
+    public const string FundCovered = P + "fund_covered";
 
     /// <summary>Every reason and problem key of the gratuity calculator and its endpoint (kept in step with the localization files by a unit test).</summary>
     public static IReadOnlyList<string> ProblemKeys { get; } =
     [
         NoRule, RuleInvalid, NoScheme, BelowMinimum, RuleNotMet, SeparationExcluded, NoWage, WageNotFixed, WageHistoryShort, FormulaFailed, TableMissing, TableKind,
-        TableRowMissing, TableCurrency, VersionUnknown, SalaryClass,
+        TableRowMissing, TableCurrency, VersionUnknown, SalaryClass, FundCovered,
     ];
 
     public static GratuityOutcome Calculate(GratuityFrozen f)
@@ -412,8 +446,23 @@ public static class GratuityCalculation
 
         steps.Add(Invariant($"entitled: {service.TotalMonths} completed months, minimum {minimum}{(f.EntitlementRuleMet is true ? ", entitlement rule met" : "")}"));
 
-        // 4. The counted years.
-        var counted = Counted(rule.Service!, service);
+        // 4. The counted years (S1.54c G7: of the service no employer fund covered).
+        var countedService = service;
+        if (rule.Service!.ExcludeFundPeriods is { } fund)
+        {
+            var (uncovered, spans) = Uncovered(f.ServiceStart, f.ServiceEnd, f.FundCover ?? []);
+            steps.Add(spans.Count == 0
+                ? Invariant($"no period covered by an employer fund ({Names(fund)})")
+                : Invariant($"periods covered by an employer fund ({Names(fund)}): {string.Join("; ", spans)}; service counted without them: {uncovered.Years} years {uncovered.Months} months {uncovered.Days} days ({uncovered.TotalDays} days)"));
+            if (uncovered.TotalDays == 0)
+            {
+                return Out(GratuityAmount.NotEntitled, 0m, FundCovered, "every day of service was covered by an employer fund: 0", service);
+            }
+
+            countedService = uncovered;
+        }
+
+        var counted = Counted(rule.Service!, countedService);
         steps.Add(Invariant($"counted years ({rule.Service!.PartYear}{(rule.Service.PartYear == GratuityPolicy.Threshold ? Invariant($", part year {rule.Service.Comparison} {rule.Service.ThresholdMonths} months") : "")}): {Shown(counted)}"));
 
         // 5. The wage.
@@ -529,6 +578,54 @@ public static class GratuityCalculation
         }
     }
 
+    /// <summary>
+    /// S1.54c G7 (CR-126 S1.54c detail f): the service from the first to the last day (both included) less the days the cover spans hold (each from its first day to
+    /// the day before its end), as the sum of the uncovered spans: each span's completed months and days by <see cref="ServiceLength.Between"/>, months added up, days
+    /// added up and never made into months (R-496); the covered spans as trace texts.
+    /// </summary>
+    public static (ServiceLength Uncovered, IReadOnlyList<string> Covered) Uncovered(DateOnly start, DateOnly last, IReadOnlyList<GratuityCover> cover)
+    {
+        ArgumentNullException.ThrowIfNull(cover);
+        var end = last.AddDays(1);
+        var clipped = cover
+            .Select(c => (c.Scheme, From: c.From < start ? start : c.From, To: c.To is { } to && to < end ? to : end))
+            .Where(c => c.From < c.To)
+            .OrderBy(c => c.From).ThenBy(c => c.To).ToList();
+        var texts = clipped.Select(c => Invariant($"{c.Scheme} {c.From:yyyy-MM-dd} to {c.To.AddDays(-1):yyyy-MM-dd}")).ToList();
+        int months = 0, days = 0, total = 0;
+        var at = start;
+        foreach (var (_, from, to) in clipped)
+        {
+            if (from > at)
+            {
+                Add(at, from.AddDays(-1));
+            }
+
+            if (to > at)
+            {
+                at = to;
+            }
+        }
+
+        if (at < end)
+        {
+            Add(at, last);
+        }
+
+        return (new ServiceLength(months / 12, months % 12, days, total), texts);
+
+        void Add(DateOnly a, DateOnly b)
+        {
+            var piece = ServiceLength.Between(a, b);
+            months += piece.TotalMonths;
+            days += piece.Days;
+            total += piece.TotalDays;
+        }
+    }
+
+    private static string Names(GratuityFundExclusion fund) =>
+        string.Join(", ", fund.Schemes.Select(x => "scheme " + x).Concat(fund.Purposes.Select(x => "purpose " + x)));
+
     /// <summary>The counted years of a service length by the policy's part-year method.</summary>
     public static decimal Counted(GratuityService rule, ServiceLength service)
     {
@@ -570,6 +667,7 @@ public static class GratuityCalculation
         }
 
         var wanted = rule.Periods ?? 0;
+        var highest = rule.Source == GratuityPolicy.HighestOfLastN;
         if (f.ResultPeriods == 0)
         {
             return (null, NoWage, Invariant($"no final payroll result up to {f.ServiceEnd:yyyy-MM-dd}"));
@@ -583,6 +681,16 @@ public static class GratuityCalculation
         if (parts.Count == 0)
         {
             return (null, NoWage, Invariant($"no line of the last {f.ResultPeriods} final results carries a component flagged {string.Join(", ", rule.Include)}")); // never a silent zero (review S1.37b finding 1)
+        }
+
+        if (highest)
+        {
+            // S1.54c G6: each period's wage from its own lines; the highest of them (the latest on a tie).
+            var byPeriod = parts.GroupBy(p => p.On).OrderByDescending(g => g.Key)
+                .Select(g => (On: g.Key, Label: g.First().Source, Wage: Sum(g))).ToList();
+            var best = byPeriod.MaxBy(x => x.Wage);
+            steps.Add(Invariant($"wage: the highest of the last {f.ResultPeriods} final results{(f.ResultPeriods < wanted ? Invariant($" (of {wanted}: the highest of those found)") : "")} (components flagged {string.Join(", ", rule.Include)}): {string.Join("; ", byPeriod.OrderBy(x => x.On).Select(x => Invariant($"{x.Label} {x.Wage}")))}: {best.Wage} ({best.Label})"));
+            return (Floor(best.Wage), null, null);
         }
 
         var sum = Sum(parts);

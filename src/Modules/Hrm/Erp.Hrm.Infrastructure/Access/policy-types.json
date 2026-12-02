@@ -1087,6 +1087,63 @@
                   "minLength": 1,
                   "maxLength": 60,
                   "title": "hrm.policy.param.tax_rule.credit_cap_table"
+                },
+                "limits": {
+                  "type": "array",
+                  "minItems": 1,
+                  "maxItems": 5,
+                  "title": "hrm.policy.param.tax_rule.credit_limits",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "method",
+                      "table"
+                    ],
+                    "properties": {
+                      "method": {
+                        "type": "string",
+                        "enum": [
+                          "fixed",
+                          "percent_of_claim",
+                          "percent_of_income",
+                          "per_unit"
+                        ],
+                        "title": "hrm.policy.param.tax_rule.limit_method"
+                      },
+                      "table": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 60,
+                        "title": "hrm.policy.param.tax_rule.limit_table"
+                      }
+                    }
+                  }
+                },
+                "incomeLimit": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "table",
+                    "comparison"
+                  ],
+                  "title": "hrm.policy.param.tax_rule.credit_income_limit",
+                  "properties": {
+                    "table": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 60,
+                      "title": "hrm.policy.param.tax_rule.credit_income_limit_table"
+                    },
+                    "comparison": {
+                      "type": "string",
+                      "enum": [
+                        "below",
+                        "at_most"
+                      ],
+                      "title": "hrm.policy.param.tax_rule.credit_income_limit_comparison"
+                    }
+                  }
                 }
               }
             }
@@ -1259,6 +1316,81 @@
                     "minLength": 1,
                     "maxLength": 60,
                     "title": "hrm.policy.param.tax_rule.irregular_rate_table"
+                  }
+                }
+              }
+            }
+          },
+          "exemptions": {
+            "type": "array",
+            "maxItems": 20,
+            "title": "hrm.policy.param.tax_rule.exemptions",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "code",
+                "exemptUpTo"
+              ],
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 40,
+                  "title": "hrm.policy.param.tax_rule.exemption_code"
+                },
+                "flag": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 40,
+                  "title": "hrm.policy.param.tax_rule.exemption_flag"
+                },
+                "irregularKind": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 40,
+                  "title": "hrm.policy.param.tax_rule.exemption_irregular_kind"
+                },
+                "exemptUpTo": {
+                  "type": "array",
+                  "minItems": 1,
+                  "maxItems": 5,
+                  "title": "hrm.policy.param.tax_rule.exemption_limits",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "method",
+                      "table"
+                    ],
+                    "properties": {
+                      "method": {
+                        "type": "string",
+                        "enum": [
+                          "fixed",
+                          "percent_of_base",
+                          "percent_of_item"
+                        ],
+                        "title": "hrm.policy.param.tax_rule.limit_method"
+                      },
+                      "table": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 60,
+                        "title": "hrm.policy.param.tax_rule.limit_table"
+                      },
+                      "base": {
+                        "type": "array",
+                        "minItems": 1,
+                        "maxItems": 20,
+                        "items": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 40
+                        },
+                        "title": "hrm.policy.param.tax_rule.limit_base"
+                      }
+                    }
                   }
                 }
               }
@@ -1612,6 +1744,35 @@
                   "more_than"
                 ],
                 "title": "hrm.policy.param.gratuity.comparison"
+              },
+              "excludeFundPeriods": {
+                "type": "object",
+                "additionalProperties": false,
+                "title": "hrm.policy.param.gratuity.exclude_fund_periods",
+                "properties": {
+                  "schemes": {
+                    "type": "array",
+                    "maxItems": 20,
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 40
+                    },
+                    "title": "hrm.policy.param.gratuity.exclude_fund_schemes"
+                  },
+                  "purposes": {
+                    "type": "array",
+                    "maxItems": 2,
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "statutory",
+                        "provident_fund"
+                      ]
+                    },
+                    "title": "hrm.policy.param.gratuity.exclude_fund_purposes"
+                  }
+                }
               }
             }
           },
@@ -1627,7 +1788,8 @@
                 "type": "string",
                 "enum": [
                   "compensation",
-                  "results"
+                  "results",
+                  "highest_of_last_n"
                 ],
                 "title": "hrm.policy.param.gratuity.wage_source"
               },

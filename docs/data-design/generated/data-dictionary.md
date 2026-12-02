@@ -6270,6 +6270,8 @@ Requirements: PAY-19. Source: hrm-pay.yaml.
 | decision_reason | text | yes |  | S1.36b: why a line was rejected or verified below the declared amount |
 | decided_by | uuid | yes |  | fk iam.users |
 | decided_at | timestamp with time zone | yes |  |  |
+| declared_units | integer | yes |  | S1.54c: the count the claim is for when the credit caps per unit (children for an education credit, gap G3); 1 to 99 |
+| verified_units | integer | yes |  | S1.54c: the count the verifier accepted, never above the declared one; only on a verified line |
 
 Constraints:
 

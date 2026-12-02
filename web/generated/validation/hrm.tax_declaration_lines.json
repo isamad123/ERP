@@ -58,6 +58,18 @@
       "type": "string",
       "format": "date-time",
       "nullable": true
+    },
+    "declaredUnits": {
+      "type": "integer",
+      "minimum": -2147483648,
+      "maximum": 2147483647,
+      "nullable": true
+    },
+    "verifiedUnits": {
+      "type": "integer",
+      "minimum": -2147483648,
+      "maximum": 2147483647,
+      "nullable": true
     }
   }
 }

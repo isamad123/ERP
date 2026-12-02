@@ -286,7 +286,7 @@ public sealed class TaxUnitTests
         var (pen, pur) = (Read(Path.Combine(pol, "policies.en.json")), Read(Path.Combine(pol, "policies.ur.json")));
         var type = new PolicyTypeCatalog([new PolicyTypeSource(PolicyServices.TypeManifest)]).Find(TaxRulePolicy.PolicyType)!;
         var titles = System.Text.RegularExpressions.Regex.Matches(type.Schema.GetRawText(), "\"title\":\\s*\"([^\"]+)\"").Select(m => m.Groups[1].Value).ToList();
-        Assert.Equal(33, titles.Count); // S1.36b adds the irregular-payment titles
+        Assert.Equal(47, titles.Count); // S1.36b adds the irregular-payment titles; S1.54c the exemptions and the credit limits (14)
         Assert.All(titles, k => Assert.True(pen.ContainsKey(k) && pur.ContainsKey(k), k));
     }
 

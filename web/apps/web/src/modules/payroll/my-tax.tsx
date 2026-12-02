@@ -11,8 +11,8 @@ import { ApiProblem } from '../../api/client';
 import { PROOF_ACCEPT, PROOF_OWNER, proofFilesApi } from '../../api/attendance-requests';
 import { taxApi, type Declaration, type MyDeclarations } from '../../api/tax';
 import { useShell } from '../../shell/context';
-import { changed, checkDrafts, decidedLines, draftsOf, pendingLines, type LineDraft } from './tax-model';
-import { FileList, StatusOf, filesKey, isDenied, useAmount, useDates, useOwnerFiles, useTaxRefusal } from './tax-support';
+import { changed, checkDrafts, countOf, decidedLines, draftsOf, pendingLines, type LineDraft } from './tax-model';
+import { FileList, StatusOf, UnitsOf, filesKey, isDenied, useAmount, useDates, useOwnerFiles, useTaxRefusal } from './tax-support';
 import './tax-messages';
 import './tax.css';
 
@@ -67,13 +67,17 @@ function CurrentYear({ data, year, declaration }: { data: MyDeclarations; year: 
   const waiting = declaration?.status === 'submitted';
   const editable = writable && !waiting;
   const kinds = data.creditKinds;
-  const invalid = checkDrafts(drafts, kinds);
+  const unitKinds = data.unitKinds ?? [];
+  const invalid = checkDrafts(drafts, kinds, unitKinds);
   const dirty = changed(drafts, declaration?.lines ?? []);
   const saved = pendingLines(declaration?.lines ?? []);
   const decided = decidedLines(declaration?.lines ?? []);
   const files = useOwnerFiles(PROOF_OWNER.tax, declarationId);
   const refresh = () => queryClient.invalidateQueries({ queryKey: KEY });
-  const body = () => drafts.map((d) => ({ ...(d.id ? { id: d.id } : {}), kind: d.kind, declaredAmount: d.amount.trim(), fileIds: d.fileIds }));
+  const body = () => drafts.map((d) => {
+    const units = unitKinds.includes(d.kind) ? countOf(d.units) : null;
+    return { ...(d.id ? { id: d.id } : {}), kind: d.kind, declaredAmount: d.amount.trim(), fileIds: d.fileIds, ...(units === null ? {} : { units }) };
+  });
 
   const save = useMutation({
     mutationFn: () => taxApi.save(year, body(), data.employmentId),
@@ -109,7 +113,7 @@ function CurrentYear({ data, year, declaration }: { data: MyDeclarations; year: 
   });
 
   const patch = (key: string, change: Partial<LineDraft>) => setDrafts((cur) => cur.map((d) => (d.key === key ? { ...d, ...change } : d)));
-  const addLine = () => { setAdded(added + 1); setDrafts((cur) => [...cur, { key: `new-${added}`, kind: kinds[0] ?? '', amount: '', fileIds: [] }]); };
+  const addLine = () => { setAdded(added + 1); setDrafts((cur) => [...cur, { key: `new-${added}`, kind: kinds[0] ?? '', amount: '', fileIds: [], units: '' }]); };
   const trySave = () => { setShown(true); if (invalid.size === 0) save.mutate(); };
   const busy = save.isPending || submit.isPending || upload.isPending;
   const fileName = (id: string) => files.data?.find((f) => f.id === id)?.fileName ?? t('tax.files.unnamed');
@@ -136,7 +140,7 @@ function CurrentYear({ data, year, declaration }: { data: MyDeclarations; year: 
             <tbody>
               {decided.map((l) => (
                 <tr key={l.id}>
-                  <th scope="row"><bdi>{l.kind}</bdi></th>
+                  <th scope="row"><bdi>{l.kind}</bdi><UnitsOf line={l} /></th>
                   <td className="erp-run-num">{amount(l.declaredAmount)}</td>
                   <td className="erp-run-num">{l.status === 'verified' ? amount(l.verifiedAmount) : '—'}</td>
                   <td><StatusOf status={l.status} /></td>
@@ -158,7 +162,7 @@ function CurrentYear({ data, year, declaration }: { data: MyDeclarations; year: 
               <tbody>
                 {saved.map((l) => (
                   <tr key={l.id}>
-                    <th scope="row"><bdi>{l.kind}</bdi></th>
+                    <th scope="row"><bdi>{l.kind}</bdi><UnitsOf line={l} /></th>
                     <td className="erp-run-num">{amount(l.declaredAmount)}</td>
                     <td>{declarationId && <FileList owner={PROOF_OWNER.tax} ownerId={declarationId} ids={l.fileIds} />}</td>
                   </tr>
@@ -182,6 +186,10 @@ function CurrentYear({ data, year, declaration }: { data: MyDeclarations; year: 
                       error={bad?.kind ? t('tax.my.err.kind') : null} />
                     <TextField label={t('tax.col.declared')} isRequired isCode inputMode="text" maxLength={20} value={d.amount} onChange={(v) => patch(d.key, { amount: v })}
                       error={bad?.amount ? t('tax.my.err.amount') : null} />
+                    {unitKinds.includes(d.kind) && (
+                      <TextField label={t('tax.col.units')} isRequired isCode inputMode="numeric" maxLength={2} value={d.units} onChange={(v) => patch(d.key, { units: v })}
+                        help={t('tax.my.units.help')} error={bad?.units ? t('tax.my.err.units') : null} />
+                    )}
                   </div>
                   <div className="erp-stack">
                     <span>{t('tax.col.proof')}</span>

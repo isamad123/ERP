@@ -42,6 +42,12 @@ public sealed partial class TaxDeclarationLine : global::Erp.BuildingBlocks.Doma
     /// <summary>decided_at</summary>
     public global::System.DateTimeOffset? DecidedAt { get; set; }
 
+    /// <summary>declared_units: S1.54c: the count the claim is for when the credit caps per unit (children for an education credit, gap G3); 1 to 99</summary>
+    public int? DeclaredUnits { get; set; }
+
+    /// <summary>verified_units: S1.54c: the count the verifier accepted, never above the declared one; only on a verified line</summary>
+    public int? VerifiedUnits { get; set; }
+
     /// <summary>created_at</summary>
     public global::System.DateTimeOffset CreatedAt { get; set; }
 

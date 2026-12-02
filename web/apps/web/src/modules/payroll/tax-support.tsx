@@ -19,6 +19,18 @@ const KNOWN_STATUSES = new Set(['draft', 'submitted', 'verified', 'rejected', 'p
 
 export const isDenied = (e: unknown) => e instanceof ApiProblem && e.status === 403;
 
+/** S1.54c G3: the count of a per-unit credit line beside its kind (declared, and verified once decided); nothing for another kind. */
+export function UnitsOf({ line }: { line: { declaredUnits?: number | null; verifiedUnits?: number | null; status: string } }) {
+  const { t } = useText();
+  const dates = useDates();
+  if (line.declaredUnits == null) return null;
+  return (
+    <span className="erp-muted">{' '}{line.status === 'verified' && line.verifiedUnits != null
+      ? t('tax.units.verified', { declared: dates.count(line.declaredUnits), verified: dates.count(line.verifiedUnits) })
+      : t('tax.units.declared', { declared: dates.count(line.declaredUnits) })}</span>
+  );
+}
+
 export function StatusOf({ status }: { status: string }) {
   const { t } = useText();
   return <StatusChip status={STATUS_CHIP[status] ?? 'info'} label={KNOWN_STATUSES.has(status) ? t(`tax.status.${status}` as MessageKey) : status} />;

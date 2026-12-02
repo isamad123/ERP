@@ -263,7 +263,7 @@ public sealed class GratuityUnitTests
         var (pen, pur) = (Read(Path.Combine(pol, "policies.en.json")), Read(Path.Combine(pol, "policies.ur.json")));
         var type = new PolicyTypeCatalog([new PolicyTypeSource(PolicyServices.TypeManifest)]).Find(GratuityPolicy.PolicyType)!;
         var titles = System.Text.RegularExpressions.Regex.Matches(type.Schema.GetRawText(), "\"title\":\\s*\"([^\"]+)\"").Select(m => m.Groups[1].Value).ToList();
-        Assert.Equal(25, titles.Count);
+        Assert.Equal(28, titles.Count); // S1.54c adds the employer-fund exclusion (3)
         Assert.All([.. titles, "hrm.policy.type.gratuity"], k => Assert.True(pen.ContainsKey(k) && pur.ContainsKey(k), k));
     }
 }

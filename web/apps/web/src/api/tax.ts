@@ -11,13 +11,15 @@ export type LineStatus = 'pending' | 'verified' | 'rejected';
 
 export interface DeclarationLine {
   id: string; kind: string; declaredAmount: string | null; verifiedAmount: string | null; status: LineStatus; reason: string | null; decidedAt: string | null; fileIds: string[];
+  /** S1.54c G3: the count a per-unit credit is for (children, for example), declared and verified; null when the kind takes none or amounts are hidden. */
+  declaredUnits?: number | null; verifiedUnits?: number | null;
 }
 export interface Declaration {
   id: string; companyId?: string; employmentId?: string; employeeNo?: string | null; taxYear: number; status: DeclarationStatus; submittedAt: string | null; decidedAt: string | null;
   rejectReason: string | null; instanceId?: string | null; rowVersion: number; amountsShown?: boolean; canDecide?: boolean; lines: DeclarationLine[];
 }
-export interface MyDeclarations { employmentId: string; employeeNo: string | null; companyId: string; currentTaxYear: number | null; creditKinds: string[]; declarations: Declaration[] }
-export interface DeclarationLineBody { id?: string; kind: string; declaredAmount: string; fileIds: string[] }
+export interface MyDeclarations { employmentId: string; employeeNo: string | null; companyId: string; currentTaxYear: number | null; creditKinds: string[]; unitKinds?: string[]; declarations: Declaration[] }
+export interface DeclarationLineBody { id?: string; kind: string; declaredAmount: string; fileIds: string[]; units?: number }
 export interface Submitted { id: string; status: DeclarationStatus; instanceId: string; lines: number; rowVersion: number }
 
 export interface QueueRow {
@@ -25,7 +27,7 @@ export interface QueueRow {
   pending: number; verified: number; rejected: number;
 }
 export interface QueuePage { total: number; page: number; pageSize: number; items: QueueRow[] }
-export interface LineDecisionBody { decision: 'verify' | 'reject'; verifiedAmount?: string; reason?: string }
+export interface LineDecisionBody { decision: 'verify' | 'reject'; verifiedAmount?: string; reason?: string; verifiedUnits?: number }
 
 export interface PreviousIncome { id: string; taxYear: number; employerName: string; taxableIncome: string | null; taxDeducted: string | null; fileId: string | null; rowVersion: number }
 export interface PreviousIncomeView { employmentId: string; amountsShown: boolean; pending: { requestId: string; requestedAt: string; mine: boolean }[]; items: PreviousIncome[] }
@@ -53,7 +55,7 @@ export interface RunOption { id: string; runNo: string; companyId: string; statu
 
 export interface TaxBreakdown {
   thisPeriodRegular: string | null; thisPeriodInMonth: string | null; thisPeriodAveraged: string | null; thisPeriodSeparate: string | null; thisPeriodExempt: string | null;
-  earlierTaxable: string | null; earlierSeparateIncome: string | null; previousIncome: string | null; previousTax: string | null; projected: string | null; periodsLeft: number | null;
+  earlierTaxable: string | null; earlierSeparateIncome: string | null; previousIncome: string | null; previousTax: string | null; projected: string | null; periodsLeft: number | null; exemptByCap?: string | null;
   creditsAgainstIncome: string | null; annualIncome: string | null; creditsAgainstTax: string | null; annualTax: string | null; averagedExtraTax: string | null; taxDeducted: string | null;
   separateTax: string | null; amount: string | null; trueUp: null | 'year_end' | 'leaver' | string; refund: boolean;
 }

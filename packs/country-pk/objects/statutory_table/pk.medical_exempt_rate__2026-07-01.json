@@ -1,0 +1,18 @@
+{
+  "type": "statutory_table",
+  "key": "pk.medical_exempt_rate/2026-07-01",
+  "source": "Reviewer form docs/handoff/2026-12-02-pakistan-reviewer-form-filled.xlsx, sheet '4 Credit caps' row 10 (medical allowance exemption, ITO 2001 Second Schedule Part I clause (139)): columns E and F '10% of BASIC salary'; column I 2026-07-01. Loaded by S1.54c (mechanism G2/G3). Not validated by a professional; risk accepted by the product owner (R-460).",
+  "verify": "verify before go-live",
+  "value": {
+    "kind": "rate",
+    "description": {
+      "en": "Medical allowance exempt up to this share of basic salary, 2026-27, where no reimbursement is given. Confirm: with reimbursement it is fully exempt."
+    },
+    "rows": [
+      {
+        "seq": 1,
+        "rate": 0.1
+      }
+    ]
+  }
+}

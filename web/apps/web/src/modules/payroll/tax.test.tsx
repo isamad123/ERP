@@ -12,7 +12,7 @@ import MyTaxPage from './my-tax';
 import TaxScreen from './tax';
 import PreviousIncomePanel from './tax-previous';
 import TaxExplained from './tax-explain';
-import { compareDecimal, fieldProblems, rowBodies, emptyRow } from './tax-model';
+import { checkDrafts, compareDecimal, fieldProblems, rowBodies, emptyRow } from './tax-model';
 
 const D = '0190a000-0000-7000-8000-00000000d001';
 const LINE = (o: Record<string, unknown> = {}) => ({ id: 'l1', kind: 'zakat', declaredAmount: '25000.00', verifiedAmount: null, status: 'pending', reason: null, decidedAt: null, fileIds: ['f1'], ...o });
@@ -102,6 +102,71 @@ describe('FR-HRM-PAY-19 my tax declarations', () => {
     expect(await screen.findByText(/You can change it once it is decided or returned to you/)).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
     expect(screen.queryByRole('textbox', { name: /Declared amount/ })).toBeNull();
+  });
+});
+
+describe('FR-HRM-PAY-19 S1.54c G3 the count of a per-unit credit', () => {
+  const EDU = (o: Record<string, unknown> = {}) => LINE({ kind: 'test_education', declaredAmount: '2000000.00', declaredUnits: 2, ...o });
+
+  it('asks for the count only for a kind of a per-unit credit, checks it and sends it', async () => {
+    serveTax((m, u) => {
+      if (u.endsWith('/api/hrm/me/tax-declarations') && m === 'GET') return json(MINE({ creditKinds: ['zakat', 'test_education'], unitKinds: ['test_education'], declarations: [DECL({ lines: [EDU()] })] }));
+      if (u.endsWith('/api/hrm/me/tax-declarations/2026') && m === 'PUT') return json(DECL({ lines: [EDU()] }));
+      return undefined;
+    });
+    show(<MyTaxPage />, shell(['hrm.tax_declarations.declare']));
+    const count = await screen.findByRole('textbox', { name: /Number \(for example of children\)/ });
+    expect((count as HTMLInputElement).value).toBe('2');
+    await userEvent.clear(count);
+    await userEvent.type(count, '0');
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText('Type a whole number from 1 to 99.')).toBeTruthy();
+    expect(sent.some((c) => c.method === 'PUT')).toBe(false);
+    await userEvent.clear(count);
+    await userEvent.type(count, '3');
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(sent.some((c) => c.method === 'PUT')).toBe(true));
+    expect(sent.find((c) => c.method === 'PUT')?.body).toEqual({ employmentId: 'e1', lines: [{ id: 'l1', kind: 'test_education', declaredAmount: 2000000, fileIds: ['f1'], units: 3 }] });
+  });
+
+  it('a count typed for a per-unit kind never blocks the save after the line moves to another kind (review S1.54c finding 5)', () => {
+    const drafts = [{ key: 'new-0', kind: 'zakat', amount: '1000', fileIds: [], units: '2' }];
+    expect(checkDrafts(drafts, ['zakat', 'education'], ['education']).size).toBe(0);
+    expect(checkDrafts([{ ...drafts[0]!, kind: 'education', units: '' }], ['zakat', 'education'], ['education']).get('new-0')).toEqual({ units: true });
+  });
+
+  it('a kind without a per-unit credit has no count field', async () => {
+    serveTax((_m, u) => (u.endsWith('/api/hrm/me/tax-declarations') ? json(MINE({ unitKinds: ['test_education'] })) : undefined));
+    show(<MyTaxPage />, shell(['hrm.tax_declarations.declare']));
+    expect(await screen.findByRole('textbox', { name: /Declared amount/ })).toBeTruthy();
+    expect(screen.queryByRole('textbox', { name: /Number \(for example of children\)/ })).toBeNull();
+  });
+
+  it('the verifier verifies a count not above the declared one, with a reason when fewer, and sees the count beside the kind', async () => {
+    serveTax((_m, u) => {
+      if (u.includes('/api/hrm/tax-declaration-views/')) return json(DECL({ status: 'submitted', canDecide: true, lines: [EDU()] }));
+      if (u.includes('/decide')) return json(DECL({ status: 'submitted', canDecide: true, lines: [EDU({ status: 'verified', verifiedAmount: '2000000.00', verifiedUnits: 1, reason: 'One child left school' })] }));
+      return undefined;
+    });
+    show(<TaxScreen />, shell(['hrm.tax_declarations.read', 'hrm.pay.tax.verify']), `/declarations/${D}`);
+    expect(await screen.findByText('(2 declared)')).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'Verify the line test_education' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Verify test_education' });
+    const count = within(dialog).getByRole('textbox', { name: /Verified number/ });
+    await userEvent.clear(count);
+    await userEvent.type(count, '3');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Verify' }));
+    expect(await within(dialog).findByText('Type a whole number from 0 to 2.')).toBeTruthy();
+    await userEvent.clear(count);
+    await userEvent.type(count, '1');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Verify' }));
+    expect(await within(dialog).findByText('Give a reason.')).toBeTruthy();
+    expect(posts().some((p) => p.url.includes('/decide'))).toBe(false);
+    await userEvent.type(within(dialog).getByRole('textbox', { name: /Reason/ }), 'One child left school');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Verify' }));
+    await waitFor(() => expect(posts().some((p) => p.url.includes('/decide'))).toBe(true));
+    expect(posts().find((p) => p.url.includes('/decide'))?.body).toEqual({ decision: 'verify', verifiedAmount: 2000000, verifiedUnits: 1, reason: 'One child left school' });
+    expect(await screen.findByText('(1 of 2 verified)')).toBeTruthy();
   });
 });
 
