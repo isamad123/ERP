@@ -118,12 +118,17 @@ public static class LiabilityRules
     /// <summary>
     /// The step for a liability worked out for a period. <paramref name="liveMovement"/> is the movement of the period's live row (null: none yet) and <paramref name="chainBalance"/> the balance of the
     /// employee's rows of this kind. A movement is the liability less the balance before the period's row, so a period's row always leaves the balance at the liability. Only the newest period of a chain
-    /// can be corrected: an older one is skipped (its figure is a record, FR-XM-05).
+    /// can be accrued or corrected: an older one is skipped (its figure is a record, FR-XM-05).
     /// </summary>
     public static (LiabilityStep Step, decimal Movement) Plan(decimal liability, decimal chainBalance, decimal? liveMovement, bool periodIsNewest)
     {
         if (liveMovement is null)
         {
+            if (!periodIsNewest)
+            {
+                return (LiabilityStep.Skip, 0m); // a later period was accrued first: this one is not measured against its balance (review M2)
+            }
+
             var movement = liability - chainBalance;
             return movement == 0m && chainBalance == 0m && liability == 0m ? (LiabilityStep.Skip, 0m) : (LiabilityStep.Add, movement);
         }

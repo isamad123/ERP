@@ -81,9 +81,14 @@ internal sealed class LiabilityService(
 
     public async Task<int> AccrueDuePeriodsAsync(CancellationToken cancellationToken)
     {
-        var done = db.Set<LiabilityAccrual>().Select(a => a.PayPeriodId);
+        // Periods with a locked regular run that hold no accrual yet, plus the newest such period of each pay group: working a period again writes only what changed, so a period that a failed run left
+        // half done is finished and the newest one follows its inputs (review M1). Oldest first, so a later period is never measured against an earlier one that is still missing.
         var runs = db.Set<PayRun>().Where(r => r.Kind == "regular" && FinalRun.Contains(r.Status)).Select(r => r.PayPeriodId);
-        var periods = await db.Set<PayPeriod>().AsNoTracking().Where(p => runs.Contains(p.Id) && !done.Contains(p.Id)).OrderBy(p => p.EndDate).ThenBy(p => p.Id).ToListAsync(cancellationToken).ConfigureAwait(false);
+        var done = db.Set<LiabilityAccrual>().Select(a => a.PayPeriodId);
+        var candidates = await db.Set<PayPeriod>().AsNoTracking().Where(p => runs.Contains(p.Id)).ToListAsync(cancellationToken).ConfigureAwait(false);
+        var newest = candidates.GroupBy(p => p.PayGroupId).Select(g => g.OrderByDescending(p => p.EndDate).First().Id).ToHashSet();
+        var withRows = (await done.Distinct().ToListAsync(cancellationToken).ConfigureAwait(false)).ToHashSet();
+        var periods = candidates.Where(p => !withRows.Contains(p.Id) || newest.Contains(p.Id)).OrderBy(p => p.EndDate).ThenBy(p => p.Id).ToList();
         foreach (var period in periods)
         {
             await AccruePeriodAsync(period, null, preview: false, cancellationToken).ConfigureAwait(false);
@@ -106,8 +111,6 @@ internal sealed class LiabilityService(
                                    select e.Id).Distinct().ToListAsync(ct).ConfigureAwait(false);
         var kinds = onlyKind is null ? Kinds : [onlyKind];
         var summaries = new List<object>();
-        var movementByKind = new Dictionary<string, decimal>(StringComparer.Ordinal);
-        var written = 0;
         foreach (var kind in kinds)
         {
             var calculator = calculators.FirstOrDefault(c => c.Kind == kind);
@@ -130,35 +133,7 @@ internal sealed class LiabilityService(
                 }
             }
 
-            written += added + corrected;
             summaries.Add(new { kind, hasCalculator = calculator is not null, employees = employmentIds.Count, added, corrected, unchanged, notConfigured = missing, items = items.Take(100).ToList() });
-        }
-
-        if (!preview && written > 0)
-        {
-            await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
-            {
-                db.ChangeTracker.Clear();
-                await using var tx = await db.Database.BeginTransactionAsync(ct).ConfigureAwait(false);
-                var totals = await db.Set<LiabilityAccrual>().AsNoTracking().Where(a => a.PayPeriodId == period.Id).GroupBy(a => new { a.Kind, a.CurrencyCode })
-                    .Select(g => new { g.Key.Kind, g.Key.CurrencyCode, Movement = g.Sum(a => a.Movement) }).ToListAsync(ct).ConfigureAwait(false);
-                movementByKind.Clear();
-                foreach (var t in totals.OrderBy(t => t.Kind, StringComparer.Ordinal)) { movementByKind[t.Kind] = t.Movement; }
-                var now = clock.UtcNow;
-                db.Add(new OutboxMessage
-                {
-                    Id = Guid.CreateVersion7(now), OccurredAt = now, EventType = FundEvents.LiabilityAccrued, AggregateType = FundEvents.LiabilityAggregate, AggregateId = period.Id,
-                    Payload = JsonSerializer.SerializeToDocument(new
-                    {
-                        companyId = period.CompanyId, payPeriodId = period.Id, periodEnd = period.EndDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), taxYear = period.TaxYear, periodNo = period.PeriodNo,
-                        currencyCode = totals.Select(t => t.CurrencyCode).FirstOrDefault(),
-                        byKind = totals.OrderBy(t => t.Kind, StringComparer.Ordinal).Select(t => new { kind = t.Kind, movement = t.Movement }).ToList(),
-                    }, JsonSerializerOptions.Web),
-                    Headers = JsonSerializer.SerializeToDocument(new { actor = actor.UserId }, JsonSerializerOptions.Web),
-                });
-                await db.SaveChangesAsync(ct).ConfigureAwait(false);
-                await tx.CommitAsync(ct).ConfigureAwait(false);
-            }).ConfigureAwait(false);
         }
 
         return new { payPeriodId = period.Id, companyId = period.CompanyId, periodEnd = period.EndDate, preview, kinds = summaries };
@@ -178,6 +153,7 @@ internal sealed class LiabilityService(
         {
             db.ChangeTracker.Clear();
             (added, corrected, unchanged, missing) = (0, 0, 0, 0);
+            var written = new List<(string Currency, decimal Movement)>();
             await using var tx = await db.Database.BeginTransactionAsync(ct).ConfigureAwait(false);
             var now = clock.UtcNow;
             foreach (var id in batch)
@@ -227,6 +203,7 @@ internal sealed class LiabilityService(
                     };
                     db.Add(reversal);
                     await db.SaveChangesAsync(ct).ConfigureAwait(false);
+                    written.Add((currency, reversal.Movement));
                     balance = reversal.Balance;
                     corrected++;
                 }
@@ -239,6 +216,24 @@ internal sealed class LiabilityService(
                 {
                     Id = Guid.CreateVersion7(now), CompanyId = company, EmploymentId = id, PayPeriodId = period.Id, Kind = kind, Seq = ++seq, Movement = amount - balance, Balance = amount,
                     CurrencyCode = currency, Basis = basis, ReversesAccrualId = null, CreatedAt = now, CreatedBy = actor.UserId,
+                });
+                written.Add((currency, amount - balance));
+                await db.SaveChangesAsync(ct).ConfigureAwait(false);
+            }
+
+            if (written.Count > 0)
+            {
+                // One event per batch, in the batch's own transaction (review M1, H2): it carries only the movement written here, so Finance's events add up whatever order or recalculation.
+                var batchId = Guid.CreateVersion7(now);
+                db.Add(new OutboxMessage
+                {
+                    Id = batchId, OccurredAt = now, EventType = FundEvents.LiabilityAccrued, AggregateType = FundEvents.LiabilityAggregate, AggregateId = period.Id,
+                    Payload = JsonSerializer.SerializeToDocument(new
+                    {
+                        companyId = period.CompanyId, payPeriodId = period.Id, batchId, periodEnd = period.EndDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), taxYear = period.TaxYear, periodNo = period.PeriodNo,
+                        currencyCode = written[0].Currency, byKind = new[] { new { kind, movement = written.Sum(w => w.Movement) } },
+                    }, JsonSerializerOptions.Web),
+                    Headers = JsonSerializer.SerializeToDocument(new { actor = actor.UserId }, JsonSerializerOptions.Web),
                 });
                 await db.SaveChangesAsync(ct).ConfigureAwait(false);
             }

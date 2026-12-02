@@ -40,6 +40,7 @@ export interface Rewards {
     benefits: { code: string; name: string; name_ur: string; periods: number; employee_premium: number; employer_premium: number }[];
     provident_fund: { scheme: string; currency: string; opening: number; employee: number; employer: number; profit: number; other: number; closing: number }[];
     liabilities: { kind: string; balance: number; currency: string }[];
+    hidden: string[];
   };
 }
 

@@ -107,7 +107,8 @@
         "hrm.benefit_claims.create",
         "hrm.provident_fund_accounts.read",
         "hrm.provident_fund_ledger.read",
-        "hrm.comp.rewards.read"
+        "hrm.comp.rewards.read",
+        "doc.templates.generate_salary"
       ],
       "scopes": {
         "*": "own",

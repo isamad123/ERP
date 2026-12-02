@@ -111,5 +111,6 @@
  "hrm.fund.kind.withdrawal": "رقم نکلوانا",
  "hrm.fund.kind.payout": "ادائیگی",
  "hrm.fund.kind.adjustment": "ایڈجسٹمنٹ",
- "hrm.fund.kind.profit": "منافع کی تقسیم"
+ "hrm.fund.kind.profit": "منافع کی تقسیم",
+ "errors.hrm.fund.reversal_withdrawn": "نتیجہ واپس نہیں ہو سکتا: اس کا پراویڈنٹ فنڈ حصہ استعمال ہو چکا ہے۔"
 }

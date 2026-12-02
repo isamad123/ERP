@@ -91,6 +91,7 @@ public sealed class FundUnitTests
     [InlineData(1500, 1000, null, true, LiabilityStep.Add, 500)]
     [InlineData(0, 800, null, true, LiabilityStep.Add, -800)]
     [InlineData(0, 0, null, true, LiabilityStep.Skip, 0)]
+    [InlineData(1500, 1000, null, false, LiabilityStep.Skip, 0)] // an older period with no row is not measured against later periods (review M2)
     public void FR_HRM_CMP_07_the_accrual_step_leaves_the_balance_at_the_liability_and_only_the_newest_period_is_corrected(int liability, int chain, int? live, bool newest, LiabilityStep step, int movement)
     {
         var (s, m) = LiabilityRules.Plan((decimal)liability, (decimal)chain, live is null ? null : (decimal)live, newest);
@@ -111,13 +112,15 @@ public sealed class FundUnitTests
     public void FR_HRM_CMP_07_FR_XM_27_the_journal_fact_of_a_liability_period_names_the_period_and_the_kinds_never_an_employee()
     {
         var period = Guid.CreateVersion7();
+        var batch = Guid.CreateVersion7();
         var payload = JsonSerializer.SerializeToElement(new
         {
-            companyId = Guid.CreateVersion7(), payPeriodId = period, periodEnd = "2031-03-31", taxYear = 2031, periodNo = 9, currencyCode = "PKR",
+            companyId = Guid.CreateVersion7(), payPeriodId = period, batchId = batch, periodEnd = "2031-03-31", taxYear = 2031, periodNo = 9, currencyCode = "PKR",
             byKind = new[] { new { kind = "gratuity", movement = 1234.5m }, new { kind = "leave_encashment", movement = 0m } },
         });
         var draft = JournalFactRules.FromLiabilityAccrued(payload)!;
-        Assert.Equal(("hrm.liability_accrual", period, "LIAB-2031-09", new DateOnly(2031, 3, 31), "PKR"), (draft.SourceType, draft.SourceId, draft.Reference, draft.Date, draft.Currency));
+        Assert.Equal((new DateOnly(2031, 3, 31), "PKR"), (draft.Date, draft.Currency));
+        Assert.Equal(("hrm.liability_accrual", batch, "LIAB-2031-09-" + batch.ToString("N")[..6]), (draft.SourceType, draft.SourceId, draft.Reference)); // every accrual batch is its own event (review H2)
         var fact = Assert.Single(draft.Facts);
         Assert.Equal(("liability", "gratuity", 1234.5m), (fact.Kind, fact.Key, fact.Amount));
         Assert.Null(JournalFactRules.FromLiabilityAccrued(JsonSerializer.SerializeToElement(new { payPeriodId = period })));

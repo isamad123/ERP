@@ -19,7 +19,8 @@ begin
             using errcode = '23514', constraint = 'ck_provident_fund_ledger_balance';
     end if;
     if new.amount = 0
-       or (new.kind in ('employee_contribution', 'employer_contribution', 'profit', 'transfer_in', 'loan_repayment') and new.amount < 0)
+       or (new.kind in ('profit', 'transfer_in', 'loan_repayment') and new.amount < 0)
+       or (new.kind in ('employee_contribution', 'employer_contribution') and new.amount < 0 and coalesce(new.source_type, '') !~ '^hrm\.pay_(run|result)_reversal')
        or (new.kind in ('withdrawal', 'payout', 'transfer_out', 'loan') and new.amount > 0) then
         raise exception 'provident fund ledger: the amount of a % entry has the wrong sign or is zero', new.kind
             using errcode = '23514', constraint = 'ck_provident_fund_ledger_balance';

@@ -142,5 +142,9 @@
  "fnd.err.errors.hrm.liability.run_not_locked": "اس مدت کا باقاعدہ تنخواہ رن ابھی مقفل نہیں۔",
  "fnd.err.errors.hrm.liability.rule_not_configured": "اس ذمہ داری کا کوئی اصول مرتب نہیں، اس لیے کچھ جمع نہیں کیا گیا۔",
  "fnd.err.errors.hrm.rewards.template_missing": "اس کمپنی اور زبان کے لیے مکمل مراعات کا سانچہ موجود نہیں۔",
- "fnd.err.errors.access.forbidden": "آپ کو یہ کرنے کی اجازت نہیں۔"
+ "fnd.err.errors.access.forbidden": "آپ کو یہ کرنے کی اجازت نہیں۔",
+ "rew.hidden": "آپ کو نہیں دکھایا گیا (رسائی نہیں)",
+ "rew.section.provident_fund": "پراویڈنٹ فنڈ",
+ "rew.section.liabilities": "ذمہ داریاں",
+ "rew.section.benefits": "مراعات"
 }

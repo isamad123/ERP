@@ -111,5 +111,6 @@
  "hrm.fund.kind.withdrawal": "Withdrawal",
  "hrm.fund.kind.payout": "Payout",
  "hrm.fund.kind.adjustment": "Adjustment",
- "hrm.fund.kind.profit": "Profit allocation"
+ "hrm.fund.kind.profit": "Profit allocation",
+ "errors.hrm.fund.reversal_withdrawn": "The result cannot be reversed: its provident fund contributions have been used already."
 }

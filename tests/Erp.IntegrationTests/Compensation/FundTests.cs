@@ -245,8 +245,11 @@ public sealed class FundTests(TenancyFixture fx) : IAsyncLifetime
         var approved = await _h.PostAsync(checker, $"/api/iam/maker-checker-requests/{asked.Json.GetProperty("requestId").GetGuid()}/approve", new { reason = "agreed" }, Ct);
         Assert.True(approved.Status == HttpStatusCode.OK, approved.Body);
         Assert.Equal((0m, 0m), (await BalanceAsync(accountA), await BalanceAsync(accountB)));
-        Assert.Equal(2L, await _h.ScalarAsync<long>("select count(*) from hrm.provident_fund_ledger where source_id = $1 and source_type = 'hrm.pay_run_reversal:1' and kind = 'adjustment' and amount < 0", Ct, run));
-        Assert.Equal(6L, await _h.ScalarAsync<long>("select count(*) from hrm.provident_fund_ledger where source_id = $1", Ct, run)); // nothing was deleted
+        Assert.Equal(4L, await _h.ScalarAsync<long>("select count(*) from hrm.provident_fund_ledger where source_id = $1 and source_type = 'hrm.pay_run_reversal:1' and kind in ('employee_contribution', 'employer_contribution') and amount < 0", Ct, run)); // the same kinds with the opposite sign (review M3)
+        Assert.Equal(8L, await _h.ScalarAsync<long>("select count(*) from hrm.provident_fund_ledger where source_id = $1", Ct, run)); // nothing was deleted
+        Assert.Equal(0m, await _h.ScalarAsync<decimal>("select coalesce(sum(amount), 0) from hrm.provident_fund_ledger where account_id = $1 and kind = 'employee_contribution'", Ct, accountA)); // totals by kind net out
+        // A negative contribution is allowed only as the reversal of a run or a result.
+        await RefusedAsync(TenantLogins.Owner, "ck_provident_fund_ledger_balance", "insert into hrm.provident_fund_ledger (id, company_id, account_id, entry_date, kind, amount, source_type, source_id, created_at, created_by) select gen_random_uuid(), company_id, id, opened_on, 'employee_contribution', -1, 'manual', gen_random_uuid(), now(), created_by from hrm.provident_fund_accounts where id = $1", accountB);
 
         await ApproveAndLockAsync(s, run);
         Assert.Equal((20_000m, 10_000m), (await BalanceAsync(accountA), await BalanceAsync(accountB)));
@@ -429,8 +432,8 @@ public sealed class FundTests(TenancyFixture fx) : IAsyncLifetime
         var rows = await _h.ScalarAsync<string>("select string_agg(seq || ':' || movement::numeric(19,0) || ':' || balance::numeric(19,0) || ':' || (reverses_accrual_id is not null), ',' order by seq) from hrm.liability_accruals where employment_id = $1 and kind = 'gratuity'", Ct, a);
         Assert.Equal("1:100000:100000:false,2:-100000:0:true,3:120000:120000:false", rows);
         Assert.Equal(2L, await _h.ScalarAsync<long>("select count(*) from hrm.outbox_messages where event_type = 'hrm.liability.accrued' and aggregate_id = $1", Ct, period));
-        // The second event carries the period's net movement after the correction: A 100,000 - 100,000 + 120,000 and B 50,000 (the harness clock is fixed, so the two events are told apart by their amounts).
-        Assert.Equal("150000,170000", await _h.ScalarAsync<string>("select string_agg(((payload -> 'byKind' -> 0 ->> 'movement')::numeric(19,0))::text, ',' order by (payload -> 'byKind' -> 0 ->> 'movement')::numeric) from hrm.outbox_messages where event_type = 'hrm.liability.accrued' and aggregate_id = $1", Ct, period));
+        // Every accrual batch is an event of its own and carries only what it wrote (review H2): the first 150,000, the correction A -100,000 + 120,000 = +20,000; together they add up to the liability, 170,000.
+        Assert.Equal("20000,150000", await _h.ScalarAsync<string>("select string_agg(((payload -> 'byKind' -> 0 ->> 'movement')::numeric(19,0))::text, ',' order by (payload -> 'byKind' -> 0 ->> 'movement')::numeric) from hrm.outbox_messages where event_type = 'hrm.liability.accrued' and aggregate_id = $1", Ct, period));
 
         // FR-XM-05 for every login: rows are never changed or deleted; a wrong balance, a second live row and a second reversal are refused.
         foreach (var login in new[] { TenantLogins.Owner, TenantLogins.ReadWrite })
@@ -477,6 +480,37 @@ public sealed class FundTests(TenancyFixture fx) : IAsyncLifetime
         await using var x = await read.ExecuteReaderAsync(Ct);
         Assert.True(await x.ReadAsync(Ct), "no accrual row");
         return (x.GetDecimal(0), x.GetDecimal(1), x.GetInt32(2));
+    }
+
+    [Fact]
+    public async Task FR_HRM_CMP_04_FR_XM_27_a_result_reversed_after_the_lock_takes_its_fund_shares_back_and_a_balance_that_was_used_refuses_the_reversal()
+    {
+        var s = await StageAsync();
+        var a = await EmployeeAsync(s, 100_000m);
+        var b = await EmployeeAsync(s, 50_000m);
+        var run = await LockedAsync(s);
+        var accountA = await AccountOfAsync(a);
+        var accountB = await AccountOfAsync(b);
+        var result = await _h.ScalarAsync<Guid>("select id from hrm.pay_results where pay_run_id = $1 and employment_id = $2", Ct, run, a);
+        var officer = await _h.UserAsync(Ct, null, "payroll_officer");
+        var manager = await _h.UserAsync(Ct, null, "payroll_manager");
+
+        // Part of A's balance is withdrawn first (as a locked posting leaves it, then used): the reversal needs all of the shares back and is refused, nothing half done.
+        await _h.ExecAsync("insert into hrm.provident_fund_ledger (id, company_id, account_id, entry_date, kind, amount, source_type, source_id, created_at, created_by) select gen_random_uuid(), company_id, id, opened_on, 'withdrawal', -15000, 'test', gen_random_uuid(), now(), created_by from hrm.provident_fund_accounts where id = $1", Ct, accountA);
+        var refused = await _h.PostAsync(officer, $"/api/hrm/pay-results/{result}/reverse", new { reason = "Salary keyed wrong" }, Ct);
+        Assert.True(refused.Status == HttpStatusCode.Accepted, refused.Body);
+        var blocked = await _h.PostAsync(manager, $"/api/iam/maker-checker-requests/{refused.Json.GetProperty("requestId").GetGuid()}/approve", new { reason = "agreed" }, Ct);
+        Assert.NotEqual(HttpStatusCode.OK, blocked.Status);
+        Assert.Equal(0L, await _h.ScalarAsync<long>("select count(*) from hrm.pay_result_reversals where result_id = $1", Ct, result));
+        Assert.Equal(5_000m, await BalanceAsync(accountA));
+
+        // With the money back, the reversal takes A's shares (both kinds) out of the account and leaves B's alone.
+        await _h.ExecAsync("insert into hrm.provident_fund_ledger (id, company_id, account_id, entry_date, kind, amount, source_type, source_id, created_at, created_by) select gen_random_uuid(), company_id, id, opened_on, 'adjustment', 15000, 'test', gen_random_uuid(), now(), created_by from hrm.provident_fund_accounts where id = $1", Ct, accountA);
+        // The refused request is still waiting (a second reversal of the result is refused while it waits); the manager approves it again now that the money is back.
+        var done = await _h.PostAsync(manager, $"/api/iam/maker-checker-requests/{refused.Json.GetProperty("requestId").GetGuid()}/approve", new { reason = "agreed" }, Ct);
+        Assert.True(done.Status == HttpStatusCode.OK, done.Body);
+        Assert.Equal((0m, 10_000m), (await BalanceAsync(accountA), await BalanceAsync(accountB)));
+        Assert.Equal(2L, await _h.ScalarAsync<long>("select count(*) from hrm.provident_fund_ledger where source_type = 'hrm.pay_result_reversal' and source_id = $1 and amount < 0", Ct, result));
     }
 
     // ------------------------------------------------------------------ total rewards

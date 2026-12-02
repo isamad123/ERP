@@ -30,6 +30,7 @@ const REWARDS = {
     benefits: [{ code: 'MED1', name: 'Staff medical', name_ur: 'طبی', periods: 3, employee_premium: 1500, employer_premium: 2100 }],
     provident_fund: [{ scheme: 'test_pf', currency: 'PKR', opening: 0, employee: 10000, employer: 10000, profit: 0, other: 0, closing: 20000 }],
     liabilities: [{ kind: 'gratuity', balance: 100000, currency: 'PKR' }],
+    hidden: [] as string[],
   },
 };
 
@@ -200,6 +201,13 @@ describe('FR-HRM-CMP-06 the total rewards statement', () => {
     expect(screen.getByRole('table', { name: 'Liabilities' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Document in English' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Document in Urdu' })).toBeTruthy();
+  });
+
+  it('GHR-06: a section the reader may not read is named as not shown', async () => {
+    serveFund({}, (_m, u) => (u.includes('/rewards/') ? json({ ...REWARDS, sections: { ...REWARDS.sections, liabilities: [], hidden: ['liabilities'] } }) : undefined));
+    show(<RewardsPanel employmentId="e1" year={2027} />, shell(['hrm.comp.rewards.read']));
+    expect(await screen.findByText(/Not shown to you \(no access\): Liabilities/)).toBeTruthy();
+    expect(screen.queryByRole('table', { name: 'Liabilities' })).toBeNull();
   });
 
   it('GHR-06: a refusal for the salary class is said, and no partial statement is shown', async () => {

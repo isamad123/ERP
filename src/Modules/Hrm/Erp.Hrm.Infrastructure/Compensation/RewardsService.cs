@@ -69,6 +69,28 @@ internal sealed class RewardsStatementReader(
         }
 
         var person = await db.Set<Person>().AsNoTracking().FirstAsync(p => p.Id == employment.PersonId, ct).ConfigureAwait(false);
+        // Review M6: a section shows only what the reader could read on its own table: its read permission, the data scope of the rows and the salary class of its amounts.
+        async Task<bool> MayAsync<T>(string permission, FieldCatalog catalog, ScopeTarget<T> target, T probe, string field)
+            where T : class, Erp.BuildingBlocks.Domain.Entities.IEntity
+        {
+            if (!await permissions.HasPermissionAsync(permission, ct).ConfigureAwait(false) || !await scope.AllowsAsync(probe, target, "read", source, ct).ConfigureAwait(false))
+            {
+                return false;
+            }
+
+            var one = (await (await fields.PlanAsync(catalog, target, "read", source, ct).ConfigureAwait(false)).ResolveAsync([probe], source, ct).ConfigureAwait(false))[0];
+            return one.Of(field) != FieldAccessLevel.Hidden;
+        }
+
+        var fundVisible = await permissions.HasPermissionAsync(FundPermissions.AccountsRead, ct).ConfigureAwait(false)
+            && await MayAsync(FundPermissions.LedgerRead, ProvidentFundLedgerAccess.Fields, ProvidentFundLedgerAccess.Scope, new ProvidentFundLedger { CompanyId = employment.CompanyId }, "amount").ConfigureAwait(false);
+        var liabilitiesVisible = await MayAsync(FundPermissions.AccrualsRead, LiabilityAccrualAccess.Fields, LiabilityAccrualAccess.Scope, new LiabilityAccrual { CompanyId = employment.CompanyId, EmploymentId = employment.Id, CurrencyCode = string.Empty }, "balance").ConfigureAwait(false);
+        var benefitsVisible = await MayAsync(CompensationPermissions.EnrollmentsRead, BenefitEnrollmentAccess.Fields, BenefitEnrollmentAccess.Scope, new BenefitEnrollment { CompanyId = employment.CompanyId, EmploymentId = employment.Id }, "employer_premium").ConfigureAwait(false);
+        var hiddenSections = new List<string>();
+        if (!fundVisible) { hiddenSections.Add("provident_fund"); }
+        if (!liabilitiesVisible) { hiddenSections.Add("liabilities"); }
+        if (!benefitsVisible) { hiddenSections.Add("benefits"); }
+
         var reversed = db.Set<PayResultReversal>().Select(r => r.ResultId);
         var results = await (from r in db.Set<PayResult>().AsNoTracking()
                              join run in db.Set<PayRun>().AsNoTracking() on r.PayRunId equals run.Id
@@ -91,7 +113,7 @@ internal sealed class RewardsStatementReader(
         })];
 
         // Benefits: the employer's and the employee's premium for each pay period the person was enrolled on the period's last day.
-        var enrolments = await (from e in db.Set<BenefitEnrollment>().AsNoTracking()
+        var enrolments = !benefitsVisible ? [] : await (from e in db.Set<BenefitEnrollment>().AsNoTracking()
                                 join p in db.Set<BenefitPlan>().AsNoTracking() on e.PlanId equals p.Id
                                 where e.EmploymentId == employmentId
                                 select new { e.Id, e.ValidFrom, e.ValidTo, e.EmployeePremium, e.EmployerPremium, e.CoveredRelationIds, p.Code, p.Kind, p.Provider, p.NameI18n }).ToListAsync(ct).ConfigureAwait(false);
@@ -114,7 +136,7 @@ internal sealed class RewardsStatementReader(
 
         // Provident fund: contributions and profit dated inside the year's periods, and the balance at its end.
         var funds = new List<object?>();
-        if (to is { } end && from is { } start)
+        if (fundVisible && to is { } end && from is { } start)
         {
             var accounts = await db.Set<ProvidentFundAccount>().AsNoTracking().Where(a => a.EmploymentId == employmentId).OrderBy(a => a.SchemeCode).ToListAsync(ct).ConfigureAwait(false);
             foreach (var a in accounts)
@@ -132,7 +154,7 @@ internal sealed class RewardsStatementReader(
 
         // Liabilities: the chain's balance after the last row of a period that ended by the year's end (what the company owes; shown, never paid out here).
         var liabilities = new List<object?>();
-        if (to is { } yearEnd)
+        if (liabilitiesVisible && to is { } yearEnd)
         {
             var rows = await (from a in db.Set<LiabilityAccrual>().AsNoTracking()
                               join p in db.Set<PayPeriod>().AsNoTracking() on a.PayPeriodId equals p.Id
@@ -154,6 +176,7 @@ internal sealed class RewardsStatementReader(
             ["benefits"] = benefits,
             ["provident_fund"] = funds,
             ["liabilities"] = liabilities,
+            ["hidden"] = hiddenSections,
         };
         if (log)
         {

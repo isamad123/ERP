@@ -4211,7 +4211,7 @@ functions:
       grant select on hrm.rpt_hr_expiries to app_rw, app_ro, backup;
 
   # S1.44b (CR-100 S1.44b detail; slice S1.44 Build item 5, FR-HRM-CMP-04, FR-XM-05, FR-XM-06): the provident fund's ledger only grows (the append-only trigger of the generator). An entry belongs to an account of its own company;
-  # contributions, profit allocations, transfers in and loan repayments add (positive), withdrawals, payouts, transfers out and loans take away (negative), an adjustment is either but never zero; a closed account takes only the entries
+  # contributions (a negative one only as the reversal of a run or of a result, source type hrm.pay_run_reversal or hrm.pay_result_reversal), profit allocations, transfers in and loan repayments add (positive), withdrawals, payouts, transfers out and loans take away (negative), an adjustment is either but never zero; a closed account takes only the entries
   # that empty it; the balance after any entry is never below zero. The account row is locked first, so two entries of one account follow each other. One entry per source and kind (checked here, under the account lock: the database's
   # index list is the design's): a run's share posted twice, or one allocation applied twice, is refused. Refused with constraint ck_provident_fund_ledger_balance.
   - slice: S1.44b
@@ -4234,7 +4234,8 @@ functions:
                   using errcode = '23514', constraint = 'ck_provident_fund_ledger_balance';
           end if;
           if new.amount = 0
-             or (new.kind in ('employee_contribution', 'employer_contribution', 'profit', 'transfer_in', 'loan_repayment') and new.amount < 0)
+             or (new.kind in ('profit', 'transfer_in', 'loan_repayment') and new.amount < 0)
+             or (new.kind in ('employee_contribution', 'employer_contribution') and new.amount < 0 and coalesce(new.source_type, '') !~ '^hrm\.pay_(run|result)_reversal')
              or (new.kind in ('withdrawal', 'payout', 'transfer_out', 'loan') and new.amount > 0) then
               raise exception 'provident fund ledger: the amount of a % entry has the wrong sign or is zero', new.kind
                   using errcode = '23514', constraint = 'ck_provident_fund_ledger_balance';

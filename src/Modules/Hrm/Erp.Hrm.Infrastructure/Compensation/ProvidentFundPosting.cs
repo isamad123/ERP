@@ -166,12 +166,57 @@ internal sealed class ProvidentFundPosting(HrmDbContext db, IContributionLines l
         var postedType = prefix + latest;
         var posted = await db.Set<ProvidentFundLedger>().AsNoTracking().Where(t => t.SourceType == postedType && t.SourceId == runId).ToListAsync(ct).ConfigureAwait(false);
         var count = 0;
-        foreach (var group in posted.GroupBy(t => t.AccountId).OrderBy(g => g.Key))
+        foreach (var account in posted.GroupBy(t => t.AccountId).OrderBy(g => g.Key))
         {
-            await FundLedger.LockAsync(db, group.Key, ct).ConfigureAwait(false);
-            var account = await db.Set<ProvidentFundAccount>().FirstAsync(a => a.Id == group.Key, ct).ConfigureAwait(false);
-            db.Add(FundLedger.Entry(account, FundRules.KindAdjustment, -group.Sum(t => t.Amount), group.Max(t => t.EntryDate), reversalType, runId, "reopen", now, actor));
-            count++;
+            await FundLedger.LockAsync(db, account.Key, ct).ConfigureAwait(false);
+            var row = await db.Set<ProvidentFundAccount>().FirstAsync(a => a.Id == account.Key, ct).ConfigureAwait(false);
+            foreach (var kind in account.GroupBy(t => t.Kind).OrderBy(g => g.Key, StringComparer.Ordinal))
+            {
+                // The same kind with the opposite sign, so a statement's totals by kind net to what the run really left (M3 of the review).
+                db.Add(FundLedger.Entry(row, kind.Key, -kind.Sum(t => t.Amount), kind.Max(t => t.EntryDate), reversalType, runId, "reopen", now, actor));
+                count++;
+            }
+        }
+
+        await db.SaveChangesAsync(ct).ConfigureAwait(false);
+        return count;
+    }
+
+    /// <summary>
+    /// Takes back the shares of one reversed result (S1.39b, review H1): the same kinds with the opposite sign, source type <c>hrm.pay_result_reversal</c> with the result as source, dated as the run's
+    /// posting. Nothing is written when the run posted nothing for the person (no account, or an account closed since). The database refuses it when the balance no longer covers it.
+    /// </summary>
+    internal static async Task<int> ReverseResultAsync(HrmDbContext db, PayRun run, Guid resultId, DateTimeOffset now, Guid actor, CancellationToken ct)
+    {
+        var shares = (await new Payroll.Contributions.ContributionLines(db).ForRunAsync(run.Id, null, ct).ConfigureAwait(false))
+            .Where(l => l.ResultId == resultId && l.Purpose == "provident_fund" && l.Amount != 0m).ToList();
+        if (shares.Count == 0)
+        {
+            return 0;
+        }
+
+        var prefix = FundLedger.PostedType + ":";
+        var date = await db.Set<PayPeriod>().AsNoTracking().Where(p => p.Id == run.PayPeriodId).Select(p => p.PaymentDate).FirstAsync(ct).ConfigureAwait(false);
+        var count = 0;
+        foreach (var group in shares.GroupBy(s => (s.EmploymentId, s.Scheme)).OrderBy(g => g.Key.EmploymentId).ThenBy(g => g.Key.Scheme, StringComparer.Ordinal))
+        {
+            var (employment, scheme) = group.Key;
+            var account = await db.Set<ProvidentFundAccount>().FirstOrDefaultAsync(a => a.EmploymentId == employment && a.SchemeCode == scheme && a.Status == "active", ct).ConfigureAwait(false);
+            if (account is null || !await db.Set<ProvidentFundLedger>().AsNoTracking().AnyAsync(t => t.AccountId == account.Id && t.SourceId == run.Id && t.SourceType!.StartsWith(prefix), ct).ConfigureAwait(false))
+            {
+                continue; // the run posted nothing to an open account for this person
+            }
+
+            await FundLedger.LockAsync(db, account.Id, ct).ConfigureAwait(false);
+            foreach (var (share, kind) in new[] { ("employee", FundRules.KindEmployee), ("employer", FundRules.KindEmployer) })
+            {
+                var amount = group.Where(s => s.Share == share).Sum(s => s.Amount);
+                if (amount > 0m)
+                {
+                    db.Add(FundLedger.Entry(account, kind, -amount, date < account.OpenedOn ? account.OpenedOn : date, "hrm.pay_result_reversal", resultId, "result reversed", now, actor));
+                    count++;
+                }
+            }
         }
 
         await db.SaveChangesAsync(ct).ConfigureAwait(false);

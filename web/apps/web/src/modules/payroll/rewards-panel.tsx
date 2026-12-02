@@ -46,6 +46,7 @@ export function RewardsPanel({ employmentId, year }: { employmentId: string; yea
         <dt>{t('rew.net')}</dt><dd>{money(pay.net)}</dd>
         <dt>{t('rew.employerCost')}</dt><dd>{money(pay.employer_cost)}</dd>
       </dl>
+      {r.sections.hidden.length > 0 && <Banner tone="info">{t('rew.hidden')}: {r.sections.hidden.map((h) => t(`rew.section.${h}` as MessageKey)).join(', ')}</Banner>}
       {lines(t('rew.earnings'), pay.earnings)}
       {lines(t('rew.employerLines'), pay.employer_lines)}
       {r.sections.benefits.length > 0 && (

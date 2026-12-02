@@ -142,5 +142,9 @@
  "fnd.err.errors.hrm.liability.run_not_locked": "The regular pay run of this period is not locked yet.",
  "fnd.err.errors.hrm.liability.rule_not_configured": "No rule is configured for this liability, so nothing is accrued.",
  "fnd.err.errors.hrm.rewards.template_missing": "There is no total rewards template for this company and language.",
- "fnd.err.errors.access.forbidden": "You do not have access to do this."
+ "fnd.err.errors.access.forbidden": "You do not have access to do this.",
+ "rew.hidden": "Not shown to you (no access)",
+ "rew.section.provident_fund": "Provident fund",
+ "rew.section.liabilities": "Liabilities",
+ "rew.section.benefits": "Benefits"
 }
