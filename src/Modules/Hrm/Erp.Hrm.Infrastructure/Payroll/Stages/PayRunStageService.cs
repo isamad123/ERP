@@ -369,7 +369,7 @@ internal sealed class PayRunStageService(
             flags[id].RemoveAll(f => f is PayFlags.ContributionComponentMissing or PayFlags.ContributionNotRegistered);
         }
 
-        await LimitFlagsAsync(run, rows, flags, lastDay, ct).ConfigureAwait(false);
+        await LimitFlagsAsync(run, rows, flags, lastDay, snapshots, ct).ConfigureAwait(false);
         return flags;
     }
 
@@ -379,7 +379,7 @@ internal sealed class PayRunStageService(
     /// earnings (<c>hrm.pay.max_deduction_*</c>). <b>G9</b>: a wage below the minimum of the work location's region on the employee's last day in the run, read from the
     /// statutory table the company names (<c>hrm.pay.minimum_wage_*</c>). G8 and G9 are a warning or a blocking flag as each setting says; off or unset checks nothing.
     /// </summary>
-    private async Task LimitFlagsAsync(PayRun run, List<PayRunEmployee> rows, Dictionary<Guid, List<string>> flags, Dictionary<Guid, DateOnly> lastDay, CancellationToken ct)
+    private async Task LimitFlagsAsync(PayRun run, List<PayRunEmployee> rows, Dictionary<Guid, List<string>> flags, Dictionary<Guid, DateOnly> lastDay, Dictionary<Guid, PaySnapshot> decoded, CancellationToken ct)
     {
         var withResult = rows.Where(r => r.Status is "calculated" or "held" && r.SnapshotHash.Length > 0).ToList();
         if (withResult.Count == 0)
@@ -387,13 +387,21 @@ internal sealed class PayRunStageService(
             return;
         }
 
-        var snapshots = withResult.ToDictionary(r => r.EmploymentId, r => PaySnapshotCodec.Read(PaySnapshotCodec.Unpack(r.Snapshot)));
+        // Review S1.54b finding 9: the calculated rows' snapshots were decoded once already; only held rows are decoded here.
+        var snapshots = withResult.ToDictionary(r => r.EmploymentId, r => decoded.TryGetValue(r.EmploymentId, out var s) ? s : PaySnapshotCodec.Read(PaySnapshotCodec.Unpack(r.Snapshot)));
         foreach (var (id, snapshot) in snapshots)
         {
             if (snapshot.Inputs.Where(i => i.Name == PayInputNames.UnpaidAbsentDays && i.Value is not null).Sum(i => i.Value!.Value) > 0m)
             {
                 flags[id].Add(PayFlags.AbsentDeduction);
             }
+        }
+
+        // Review S1.54b finding 3 (ruling: the recommendation recorded in CR-126 S1.54b detail h): the deduction limit and the minimum wage check a regular run only, as the
+        // recovery cap applies to regular runs; a final settlement recovers what the leaver owes and an off-cycle or correction run pays part of a month.
+        if (!PayLimitRules.AppliesTo(run.Kind))
+        {
+            return;
         }
 
         var deductionCheck = await TextSettingAsync(HrmSettingKeys.HrmPayMaxDeductionCheck, run.CompanyId, ct).ConfigureAwait(false);

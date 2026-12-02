@@ -376,7 +376,7 @@ settings:
     unit: percent
     name: {en: "Most of gross earnings loan recovery may take in a run", ur: "رن میں قرض کی وصولی مجموعی آمدن کا زیادہ سے زیادہ کتنا حصہ لے سکتی ہے"}
     description: {en: "The most, in percent of the employee's gross earnings of a regular run, that loan installments may take; installments beyond it are carried forward to the next run; 0 means not set (every due installment is recovered)", ur: "باقاعدہ رن میں ملازم کی مجموعی آمدن کا زیادہ سے زیادہ فیصد جو قرض کی قسطیں لے سکتی ہیں؛ اس سے زائد قسطیں اگلے رن تک آگے جاتی ہیں؛ 0 کا مطلب مقرر نہیں (ہر واجب قسط وصول ہوتی ہے)"}
-    help: {en: "Set by the customer or the country pack. Whole installments are taken, oldest first, while they fit; the rest are recovered by a later run. The next calculation uses a changed value.", ur: "یہ قدر صارف یا ملکی پیک طے کرتا ہے۔ پوری قسطیں، پرانی پہلے، جب تک گنجائش ہو لی جاتی ہیں؛ باقی بعد کا رن وصول کرتا ہے۔ اگلا حساب بدلی ہوئی قدر استعمال کرتا ہے۔"}
+    help: {en: "Set by the customer or the country pack. Whole installments are taken, oldest first, while they fit; the rest are recovered by a later run. A changed value is used by the next calculation from fresh data (a new run, or a recalculation asked with fresh data).", ur: "یہ قدر صارف یا ملکی پیک طے کرتا ہے۔ پوری قسطیں، پرانی پہلے، جب تک گنجائش ہو لی جاتی ہیں؛ باقی بعد کا رن وصول کرتا ہے۔ بدلی ہوئی قدر تازہ ڈیٹا سے اگلا حساب استعمال کرتا ہے (نیا رن، یا تازہ ڈیٹا کے ساتھ دوبارہ حساب)۔"}
   - key: hrm.pay.minimum_wage_check
     type: choice
     default: "off"

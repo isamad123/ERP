@@ -114,6 +114,17 @@ internal sealed class AbsenceInputProvider(HrmDbContext db) : IPayInputProvider
             return [];
         }
 
+        // Review S1.54b finding 1: a "no punch" day has no punch event of the person on its date at all and no engine exception (punches outside the shift's window leave the
+        // day absent without a first or last punch, but the person did punch: never unpaid).
+        var dayIds = days.Select(d => d.Id).ToList();
+        var first = days.Min(d => d.WorkDate);
+        var last = days.Max(d => d.WorkDate);
+        var punched = (await db.Set<AttendanceEvent>().AsNoTracking()
+                .Where(e => ids.Contains(e.EmploymentId) && e.EventDate >= first && e.EventDate <= last && !e.IsDuplicate)
+                .Select(e => new { e.EmploymentId, e.EventDate }).Distinct().ToListAsync(cancellationToken).ConfigureAwait(false))
+            .Select(e => (e.EmploymentId, e.EventDate)).ToHashSet();
+        var flagged = (await db.Set<AttendanceException>().AsNoTracking().Where(x => dayIds.Contains(x.AttendanceDayId)).Select(x => x.AttendanceDayId).Distinct()
+            .ToListAsync(cancellationToken).ConfigureAwait(false)).ToHashSet();
         var versionIds = days.Select(d => d.PolicyVersionId!.Value).Distinct().ToList();
         var policyOf = await db.Set<PolicyVersion>().AsNoTracking().Where(v => versionIds.Contains(v.Id)).ToDictionaryAsync(v => v.Id, v => v.PolicyId, cancellationToken).ConfigureAwait(false);
         var policyIds = policyOf.Values.Distinct().ToList();
@@ -132,7 +143,8 @@ internal sealed class AbsenceInputProvider(HrmDbContext db) : IPayInputProvider
             foreach (var d in employee.OrderBy(d => d.WorkDate))
             {
                 if (RuleOn(d.PolicyVersionId!.Value, d.WorkDate) is { } rule
-                    && rule.Counts(d.WorkDate, d.Result, d.FirstIn is not null || d.LastOut is not null, d.LeaveRequestId is not null || d.DutyRequestId is not null))
+                    && rule.Counts(d.WorkDate, d.Result, d.FirstIn is not null || d.LastOut is not null || punched.Contains((d.EmploymentId, d.WorkDate)) || flagged.Contains(d.Id),
+                        d.LeaveRequestId is not null || d.DutyRequestId is not null))
                 {
                     items.Add(new PayInputItem(d.EmploymentId, ProviderCode, "hrm.attendance_days", d.Id, PayInputNames.UnpaidAbsentDays, 1m, d.WorkDate));
                     divisor = rule.Divisor;

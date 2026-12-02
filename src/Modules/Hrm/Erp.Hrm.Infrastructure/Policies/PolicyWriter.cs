@@ -102,22 +102,31 @@ internal sealed class PolicyWriter(HrmDbContext db, PolicyTypeCatalog types, IOr
             }
         }
 
-        // S1.54b G1 (CR-126, product owner ruling 2026-12-02): absent days become unpaid from a start date and never change a closed period: the rule's first day under
-        // this version (the later of its activation date and absentDays.from) lies after every pay period of the company whose run is locked or later.
-        if (policy.PolicyType == Erp.Hrm.Application.Attendance.AttendancePolicy.PolicyType
-            && Erp.Hrm.Application.Attendance.AbsentDayRule.Read(version.Parameters.RootElement) is { Active: true, From: { } ruleFrom })
+        // S1.54b G1 (CR-126, product owner ruling 2026-12-02): absent days become unpaid from a start date and never change a closed period. The rule of a day is the
+        // version in force on it, so a version may not change the rule of any day of a pay period whose run is locked or later: refused when its rule starts on or before
+        // the end of such a period (the later of its activation date and absentDays.from), and, review S1.54b finding 2, when it starts there and its rule differs from the
+        // rule of the version in force before it (turning the rule off, or changing its divisor or kinds, inside a locked period).
+        if (policy.PolicyType == Erp.Hrm.Application.Attendance.AttendancePolicy.PolicyType)
         {
-            var absentFrom = ruleFrom > from ? ruleFrom : from;
-            var companyId = policy.CompanyId;
-            var lockedEnd = await (from r in db.Set<PayRun>().AsNoTracking()
-                                   join p in db.Set<PayPeriod>().AsNoTracking() on r.PayPeriodId equals p.Id
-                                   where r.CompanyId == companyId && (r.Status == "locked" || r.Status == "paid" || r.Status == "posted" || r.Status == "closed") && p.EndDate >= absentFrom
-                                   select (DateOnly?)p.EndDate).MaxAsync(ct).ConfigureAwait(false);
-            if (lockedEnd is { } end)
+            var rule = Erp.Hrm.Application.Attendance.AbsentDayRule.Read(version.Parameters.RootElement);
+            var before = await db.Set<PolicyVersion>().AsNoTracking().Where(v => v.PolicyId == policy.Id && v.Status != "draft" && v.ValidFrom <= from && (v.ValidTo == null || v.ValidTo > from))
+                .Select(v => v.Parameters).FirstOrDefaultAsync(ct).ConfigureAwait(false);
+            var prior = before is null ? null : Erp.Hrm.Application.Attendance.AbsentDayRule.Read(before.RootElement);
+            DateOnly? changesFrom = !Erp.Hrm.Application.Attendance.AbsentDayRule.SameEffect(prior, rule) ? from
+                : rule is { Active: true, From: { } ruleFrom } ? (ruleFrom > from ? ruleFrom : from) : null;
+            if (changesFrom is { } absentFrom)
             {
-                return new PeopleResult(PeopleOutcome.Invalid, "errors.data.invalid_request",
-                    FieldErrors: new Dictionary<string, string[]> { [Erp.Hrm.Application.Attendance.AbsentDayRule.Property + ".from"] = [PolicyErrors.AbsentFromInClosedPeriod] },
-                    Extensions: new Dictionary<string, object?> { ["after"] = end });
+                var companyId = policy.CompanyId;
+                var lockedEnd = await (from r in db.Set<PayRun>().AsNoTracking()
+                                       join p in db.Set<PayPeriod>().AsNoTracking() on r.PayPeriodId equals p.Id
+                                       where r.CompanyId == companyId && (r.Status == "locked" || r.Status == "paid" || r.Status == "posted" || r.Status == "closed") && p.EndDate >= absentFrom
+                                       select (DateOnly?)p.EndDate).MaxAsync(ct).ConfigureAwait(false);
+                if (lockedEnd is { } end)
+                {
+                    return new PeopleResult(PeopleOutcome.Invalid, "errors.data.invalid_request",
+                        FieldErrors: new Dictionary<string, string[]> { [Erp.Hrm.Application.Attendance.AbsentDayRule.Property + ".from"] = [PolicyErrors.AbsentFromInClosedPeriod] },
+                        Extensions: new Dictionary<string, object?> { ["after"] = end });
+                }
             }
         }
 

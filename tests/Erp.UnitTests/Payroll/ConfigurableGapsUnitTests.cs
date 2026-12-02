@@ -45,6 +45,18 @@ public sealed class ConfigurableGapsUnitTests
     }
 
     [Fact]
+    public void FR_HRM_ATT_09_G1_review_2_two_rules_have_the_same_effect_only_when_both_are_off_or_both_count_the_same_days_at_the_same_divisor()
+    {
+        AbsentDayRule? R(string json) => AbsentDayRule.Read(J(json));
+        Assert.True(AbsentDayRule.SameEffect(null, R("""{"absentDays":{"unpaid":false}}""")));
+        Assert.True(AbsentDayRule.SameEffect(R("""{"absentDays":{"unpaid":true,"from":"2027-03-02","divisor":30,"kinds":["no_punch"]}}"""), R("""{"absentDays":{"unpaid":true,"from":"2027-03-02","divisor":30,"kinds":["no_punch"]}}""")));
+        Assert.False(AbsentDayRule.SameEffect(R("""{"absentDays":{"unpaid":true,"from":"2027-03-02","divisor":30,"kinds":["no_punch"]}}"""), R("""{"absentDays":{"unpaid":false}}""")));
+        Assert.False(AbsentDayRule.SameEffect(R("""{"absentDays":{"unpaid":true,"from":"2027-03-02","divisor":30,"kinds":["no_punch"]}}"""), R("""{"absentDays":{"unpaid":true,"from":"2027-03-02","divisor":26,"kinds":["no_punch"]}}""")));
+        Assert.False(AbsentDayRule.SameEffect(R("""{"absentDays":{"unpaid":true,"from":"2027-03-02","divisor":30,"kinds":["no_punch"]}}"""), R("""{"absentDays":{"unpaid":true,"from":"2027-04-01","divisor":30,"kinds":["no_punch"]}}""")));
+        Assert.False(AbsentDayRule.SameEffect(null, R("""{"absentDays":{"unpaid":true,"from":"2027-03-02","divisor":30,"kinds":["no_punch"]}}""")));
+    }
+
+    [Fact]
     public void FR_HRM_PAY_11_G1_the_absent_deduction_stops_validation_until_approved_with_its_own_permission_and_a_recalculation_asks_again()
     {
         string[] stored = [PayFlags.AbsentDeduction];
@@ -141,6 +153,10 @@ public sealed class ConfigurableGapsUnitTests
         Assert.Null(PayLimitRules.DeductionLimit(lines, [], [], 0m, 0m)); // not set: no check
         Assert.True(PayLimitRules.DeductionLimit([L("LOAN", "deduction", 1m)], [], [], 50m, 0m)!.Above); // no gross at all
         Assert.False(PayLimitRules.DeductionLimit([L("BASIC", "earning", 100m), L("X", "deduction", 50m)], [], [], 50m, 0m)!.Above); // exactly the share
+
+        // Review S1.54b finding 3 (ruling CR-126 S1.54b detail h): both checks apply to regular runs only.
+        Assert.True(PayLimitRules.AppliesTo(PayRunKinds.Regular));
+        Assert.All([PayRunKinds.FinalSettlement, PayRunKinds.Correction, PayRunKinds.Bonus, PayRunKinds.Advance], k => Assert.False(PayLimitRules.AppliesTo(k)));
     }
 
     // ------------------------------------------------------------------ G9 minimum wage (FR-HRM-PAY-11)

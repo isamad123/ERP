@@ -64,6 +64,21 @@ public sealed record AbsentDayRule(bool Unpaid, DateOnly? From, decimal? Divisor
         }
     }
 
+    /// <summary>
+    /// Whether two versions' rules make the same days unpaid at the same price (review S1.54b finding 2): both inactive (or absent), or both active with the same start,
+    /// divisor and kinds.
+    /// </summary>
+    public static bool SameEffect(AbsentDayRule? a, AbsentDayRule? b)
+    {
+        var on = a is { Active: true };
+        if (on != b is { Active: true })
+        {
+            return false;
+        }
+
+        return !on || (a!.From == b!.From && a.Divisor == b.Divisor && a.Kinds.Order(StringComparer.Ordinal).SequenceEqual(b.Kinds.Order(StringComparer.Ordinal), StringComparer.Ordinal));
+    }
+
     /// <summary>Whether the rule is complete enough to make a day unpaid (an incomplete one never does).</summary>
     public bool Active => Unpaid && From is not null && Divisor is > 0m && Kinds.Count > 0;
 

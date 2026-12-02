@@ -74,6 +74,19 @@ public sealed class ConfigurableGapsTests(TenancyFixture fx) : IAsyncLifetime
         await DayAsync(rig, e1, start.AddDays(3), "absent", v1, period);               // unpaid
         await DayAsync(rig, e1, start.AddDays(4), "present", v1, period);
         await DayAsync(rig, e2, start.AddDays(1), "absent", v1, period);               // unpaid
+        // Review S1.54b finding 1: a person who did punch is never unpaid as a "no punch" day, even when the engine kept no punch on the day row (punches outside the
+        // shift's window leave an exception; a punch of the date that no result counted).
+        var outside = await DayAsync(rig, e1, start.AddDays(5), "absent", v1, period);
+        await _h.ExecAsync("""
+            insert into hrm.attendance_exceptions (id, company_id, employment_id, work_date, kind, attendance_day_id, status, created_at, created_by, updated_at, updated_by)
+            values ($1, $2, $3, $4, 'outside_tolerance', $5, 'open', now(), $6, now(), $6)
+            """, Ct, Guid.CreateVersion7(), rig.Company, e1, start.AddDays(5), outside, BaselineSeed.SystemUserId);
+        await DayAsync(rig, e1, start.AddDays(6), "absent", v1, period);
+        var punch = await _h.PostAsync(rig.Hr, "/api/hrm/attendance/events", new
+        {
+            events = new[] { new { employmentId = e1, eventAt = new DateTimeOffset(start.AddDays(6).ToDateTime(new TimeOnly(4, 0)), TimeSpan.FromHours(5)), direction = "in", source = "hr_entry", idempotencyKey = "t:" + Guid.NewGuid().ToString("N") } },
+        }, Ct);
+        Assert.True(punch.Status == HttpStatusCode.OK, punch.Body);
 
         var run = await CalculatedAsync(rig);
         Assert.Equal(2_000m, await LineAsync(run, e1, absent.Id)); // 30,000 / 30 x 2
@@ -133,7 +146,23 @@ public sealed class ConfigurableGapsTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(HttpStatusCode.BadRequest, inside.Status);
         Assert.Contains("errors.hrm.policy.attendance.absent_days_from_in_closed_period", inside.Body, StringComparison.Ordinal);
         Assert.Contains(PayRunRig.Iso(rig.Period.End), inside.Body, StringComparison.Ordinal);
-        var after = await NewVersionAsync(rig, policy, AttendanceWith(new { unpaid = true, from = PayRunPlan(start.AddDays(2)), divisor = 20, kinds = NoPunch }), rig.Period.End.AddDays(1), reuseDraft: true);
+        // Review S1.54b finding 2: turning the rule off from a day of the locked period is refused too (the period's days would change on a correction run).
+        var draft = await _h.ScalarAsync<Guid>("select id from hrm.policy_versions where policy_id = $1 and status = 'draft'", Ct, policy);
+        var off = await _h.PutAsync(rig.Hr, $"/api/hrm/policy-versions/{draft}/parameters", new
+        {
+            parameters = AttendanceWith(new { unpaid = false }), rowVersion = await _h.ScalarAsync<long>("select row_version from hrm.policy_versions where id = $1", Ct, draft),
+        }, Ct);
+        Assert.True(off.Status == HttpStatusCode.OK, off.Body);
+        var turnedOff = await NewVersionAsync(rig, policy, [], start.AddDays(5), reuseDraft: true);
+        Assert.Equal(HttpStatusCode.BadRequest, turnedOff.Status);
+        Assert.Contains("errors.hrm.policy.attendance.absent_days_from_in_closed_period", turnedOff.Body, StringComparison.Ordinal);
+        var on = await _h.PutAsync(rig.Hr, $"/api/hrm/policy-versions/{draft}/parameters", new
+        {
+            parameters = AttendanceWith(new { unpaid = true, from = PayRunPlan(start.AddDays(2)), divisor = 20, kinds = NoPunch }),
+            rowVersion = await _h.ScalarAsync<long>("select row_version from hrm.policy_versions where id = $1", Ct, draft),
+        }, Ct);
+        Assert.True(on.Status == HttpStatusCode.OK, on.Body);
+        var after = await NewVersionAsync(rig, policy, [], rig.Period.End.AddDays(1), reuseDraft: true);
         Assert.True(after.Status == HttpStatusCode.OK, after.Body); // its rule starts after the locked period: allowed
     }
 
@@ -267,15 +296,17 @@ public sealed class ConfigurableGapsTests(TenancyFixture fx) : IAsyncLifetime
     }
 
     /// <summary>A processed day result as the attendance engine writes it (S1.29a), under the policy version that processed it.</summary>
-    private async Task DayAsync(PayRunRig rig, Guid employment, DateOnly day, string result, Guid policyVersion, Guid period, bool punched = false)
+    private async Task<Guid> DayAsync(PayRunRig rig, Guid employment, DateOnly day, string result, Guid policyVersion, Guid period, bool punched = false)
     {
+        var id = Guid.CreateVersion7();
         var at = new DateTimeOffset(day.ToDateTime(new TimeOnly(9, 0)), TimeSpan.FromHours(5)).ToUniversalTime();
         await _h.ExecAsync("""
             insert into hrm.attendance_days (id, company_id, employment_id, work_date, day_type, result, first_in, last_out, worked_minutes, late_minutes, early_minutes, overtime_minutes,
                                              explanation, policy_version_id, period_id, processed_at, created_at, created_by, updated_at, updated_by)
             values ($1, $2, $3, $4, 'working', $5, $6, $7, $8, 0, 0, 0, '{}'::jsonb, $9, $10, now(), now(), $11, now(), $11)
-            """, Ct, Guid.CreateVersion7(), rig.Company, employment, day, result, punched ? at : null, punched ? at.AddHours(1) : null, result == "present" ? 480 : punched ? 60 : 0,
+            """, Ct, id, rig.Company, employment, day, result, punched ? at : null, punched ? at.AddHours(1) : null, result == "present" ? 480 : punched ? 60 : 0,
             policyVersion, period, BaselineSeed.SystemUserId);
+        return id;
     }
 
     private async Task<Answer> NewVersionAsync(PayRunRig rig, Guid policy, Dictionary<string, object> parameters, DateOnly from, bool reuseDraft = false)

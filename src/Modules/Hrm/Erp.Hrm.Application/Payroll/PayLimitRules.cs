@@ -24,6 +24,9 @@ public static class PayLimitRules
     public const string ProrationPaidDays = "paid_days";
     public const string ProrationNone = "none";
 
+    /// <summary>The run kinds the deduction limit and the minimum-wage check apply to (review S1.54b finding 3): regular runs only.</summary>
+    public static bool AppliesTo(string runKind) => runKind == Erp.Hrm.Contracts.Payroll.PayRunKinds.Regular;
+
     /// <summary>
     /// The deduction limit of one employee's result: deductions are the deduction lines whose component is not excluded; gross is the earning lines (arrears included,
     /// both sides alike); the share is <paramref name="higherPercent"/> when it is set and a line of a listed component is in the pay, else <paramref name="percent"/>.
