@@ -3,6 +3,8 @@ using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
 using Erp.IntegrationTests.Access;
+using Erp.IntegrationTests.Documents;
+using Erp.IntegrationTests.Jobs;
 using Erp.IntegrationTests.PayRuns;
 using Erp.IntegrationTests.Policies;
 using Erp.IntegrationTests.Tenancy;
@@ -197,6 +199,39 @@ public sealed class CompanyFundTests(TenancyFixture fx) : IAsyncLifetime
         Assert.True(payable.Status == HttpStatusCode.OK, payable.Body);
         Assert.Equal(["TA:240000.00", "TB:160000.00"], payable.Json.GetProperty("items").EnumerateArray().Where(p => p.GetProperty("id").GetGuid() == id)
             .Select(p => p.GetProperty("region").GetString() + ":" + p.GetProperty("amount").GetString()));
+
+        // The eligible-worker list (with its shares: the distribution file) and the payable report are exported as the requester through the export centre; the amounts
+        // are in the file only for a person with the salary class, and the export of the shares is access-logged.
+        await _h.AssignAsync(checker, await _h.RoleAsync(Ct, ["itg.exports.run"], [("*", "all")]), null, rig.Today.AddDays(-1), null, Ct);
+        async Task<string> ExportAsync(Guid user, string source, object query, string[] columns)
+        {
+            var asked = await _h.PostAsync(user, "/api/itg/exports", new
+            {
+                source, query, format = "csv", companyId = rig.Company, language = "en", reason = "TEST fund year review (amounts are in the file)",
+                columns = columns.Select(c => new { field = c, label = c }).ToArray(),
+            }, Ct);
+            Assert.True(asked.Status == HttpStatusCode.Accepted, asked.Body);
+            var exportId = asked.Json.GetProperty("id").GetGuid();
+            await using (var job = await JobRig.ForExistingAsync(fx, _h.Code, _h.Clock, Ct))
+            {
+                await job.RunUntilIdleAsync(job.Worker(extra: s => DocumentTestServices.Register(s, _h.FilesRoot)), Ct);
+            }
+
+            Assert.Equal("done", (await _h.GetAsync(user, $"/api/itg/exports/{exportId}", Ct)).Json.GetProperty("status").GetString());
+            using var client = TenancyFixture.Client(_h.App, TenancyFixture.HostOf(_h.Code), _h.Token(user));
+            using var file = await client.GetAsync(new Uri($"/api/itg/exports/{exportId}/download", UriKind.Relative), Ct);
+            return Encoding.UTF8.GetString(await file.Content.ReadAsByteArrayAsync(Ct));
+        }
+
+        var workerFile = await ExportAsync(checker, "hrm.company_fund_workers", new { id = id.ToString() }, ["employeeNo", "region", "serviceDays", "eligible", "reason", "share"]);
+        Assert.Contains("150000", workerFile, StringComparison.Ordinal);
+        Assert.Contains("service", workerFile, StringComparison.Ordinal);
+        Assert.True(await _h.ScalarAsync<long>("select count(*) from aud.access_log where action = 'export' and entity_type = 'hrm.company_fund_workers'", Ct) > 0, "the export of the shares is access-logged");
+        var payableFile = await ExportAsync(checker, "hrm.company_fund_payable", new { companyId = rig.Company.ToString() }, ["fundCode", "region", "amount", "liability"]);
+        Assert.Contains("240000", payableFile, StringComparison.Ordinal);
+        Assert.Contains("160000", payableFile, StringComparison.Ordinal);
+        await _h.AssignAsync(hidden, await _h.RoleAsync(Ct, ["itg.exports.run"], [("*", "all")]), null, rig.Today.AddDays(-1), null, Ct);
+        Assert.DoesNotContain("150000", await ExportAsync(hidden, "hrm.company_fund_workers", new { id = id.ToString() }, ["employeeNo", "region", "share"]), StringComparison.Ordinal);
 
         // A reversal needs a reason; the event not yet exported is voided (its next version has no facts); a new year can then be entered.
         Assert.Equal("errors.hrm.pay.fund.reason_required", (await _h.PostAsync(checker, $"/api/hrm/company-funds/{id}/reverse", new { reason = "" }, Ct)).Json.GetProperty("errors").GetProperty("reason")[0].GetString());
