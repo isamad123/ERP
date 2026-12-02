@@ -104,6 +104,14 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             path = journal.Path;
             body = journal.Body ?? body;
         }
+        else if (endpoint.Pattern.StartsWith("/api/hrm/comp/increment-", StringComparison.Ordinal) && endpoint.Pattern.Contains('{', StringComparison.Ordinal))
+        {
+            // S1.44a: A's increment cycle (made by the system user, so the token user may record an exception on it) and, where the action works on one, a proposal of the unlinked employment.
+            var made = await IncrementSetupAsync(a, endpoint, ct);
+            markers.AddRange(made.Markers);
+            path = made.Path;
+            body = made.Body ?? body;
+        }
         else if (endpoint.Pattern == "/api/hrm/pay/retro/preview")
         {
             // S1.39a: a result of A's employee (no worker runs here, so A's run is not final: the positive control answers with no locked period); the other customer's
@@ -307,6 +315,51 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
     /// instruction through the bank account service; a bank and a company bank account are inserted; the batches are made, and the batch is taken to the stage the action needs
     /// through the API. Returns the path and body of the action on the made batch or line.
     /// </summary>
+    private async Task<(string Path, string? Body, List<string> Markers)> IncrementSetupAsync(Material a, ApiEndpoint endpoint, CancellationToken ct)
+    {
+        var pattern = endpoint.Pattern;
+        var status = pattern.EndsWith("/apply", StringComparison.Ordinal) ? "approved" : pattern.Contains("/increment-proposals/", StringComparison.Ordinal) ? "open" : "draft";
+        var proposalStatus = pattern.EndsWith("/apply", StringComparison.Ordinal) ? "approved" : pattern.EndsWith("/recommend", StringComparison.Ordinal) ? "proposed" : pattern.EndsWith("/review", StringComparison.Ordinal) ? "recommended" : null;
+        var cycle = Guid.CreateVersion7();
+        var proposal = Guid.CreateVersion7();
+        await using var c = await fx.OpenAdminAsync(fx.CodeA, ct);
+        await using (var insert = new NpgsqlCommand("""
+            insert into hrm.increment_cycles (id, company_id, name, effective_date, currency_code, eligibility_rule, guidelines, basis_component_id, status, created_at, created_by, updated_at, updated_by, row_version)
+            select $1, $2, 'Probe cycle ' || right($1::text, 8), date '2031-01-01', base_currency_code, '{"conditions": []}'::jsonb, '{}'::jsonb, $3, $4, now(), $5, now(), $5, 1
+            from org.companies where id = $2
+            """, c))
+        {
+            insert.Parameters.Add(new NpgsqlParameter { Value = cycle });
+            insert.Parameters.Add(new NpgsqlParameter { Value = a.Org.Company });
+            insert.Parameters.Add(new NpgsqlParameter { Value = a.Component });
+            insert.Parameters.Add(new NpgsqlParameter { Value = status });
+            insert.Parameters.Add(new NpgsqlParameter { Value = Guid.CreateVersion7() }); // somebody else than the token user, so the exception is not refused as the maker's own
+            Assert.Equal(1, await insert.ExecuteNonQueryAsync(ct));
+        }
+
+        var markers = new List<string> { cycle.ToString() };
+        if (proposalStatus is not null)
+        {
+            await using var insert = new NpgsqlCommand("""
+                insert into hrm.increment_proposals (id, company_id, cycle_id, employment_id, current_amount, proposed_amount, status, created_at, created_by, updated_at, updated_by, row_version)
+                values ($1, $2, $3, $4, 100000, 100000, $5, now(), $6, now(), $6, 1)
+                """, c);
+            insert.Parameters.Add(new NpgsqlParameter { Value = proposal });
+            insert.Parameters.Add(new NpgsqlParameter { Value = a.Org.Company });
+            insert.Parameters.Add(new NpgsqlParameter { Value = cycle });
+            insert.Parameters.Add(new NpgsqlParameter { Value = a.Unlinked });
+            insert.Parameters.Add(new NpgsqlParameter { Value = proposalStatus });
+            insert.Parameters.Add(new NpgsqlParameter { Value = BaselineSeed.SystemUserId });
+            Assert.Equal(1, await insert.ExecuteNonQueryAsync(ct));
+            markers.Add(proposal.ToString());
+        }
+
+        var path = pattern.Contains("/increment-proposals/", StringComparison.Ordinal)
+            ? pattern.Replace("{id:guid}", proposal.ToString(), StringComparison.Ordinal)
+            : pattern.Replace("{id:guid}", cycle.ToString(), StringComparison.Ordinal);
+        return (path, null, markers);
+    }
+
     private async Task<(string Path, string? Body, List<string> Markers)> PaymentStageAsync(Material a, string stage, string pattern, CancellationToken ct)
     {
         var token = fx.Tenancy.Token(fx.CodeA);
@@ -830,6 +883,22 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             // S1.44a: pay ranges and the compa-ratio report.
             "GET /api/hrm/comp/bands" => ($"/api/hrm/comp/bands?companyId={m.Org.Company}", null),
             "POST /api/hrm/comp/bands" => ("/api/hrm/comp/bands", Json(new { companyId = m.Org.Company, gradeId = m.CompGrade, minimum = 100m, midpoint = 150m, maximum = 200m, validFrom = "2030-01-01" })),
+            // S1.44a: increment cycles; the record routes are re-pointed at A's cycle and proposal by IncrementSetupAsync.
+            "GET /api/hrm/comp/increment-cycles" => ($"/api/hrm/comp/increment-cycles?companyId={m.Org.Company}", null),
+            "POST /api/hrm/comp/increment-cycles" => ("/api/hrm/comp/increment-cycles", Json(new
+            {
+                companyId = m.Org.Company, name = "Probe cycle " + Guid.NewGuid().ToString("N")[..8], effectiveDate = "2031-01-01", basisComponentId = m.Component,
+                eligibilityRule = new { conditions = new[] { new { attribute = "unit", @operator = "equals", values = new[] { m.Org.OrgUnit } } } },
+            })),
+            "GET /api/hrm/comp/increment-cycles/{id:guid}" => ($"/api/hrm/comp/increment-cycles/{Guid.Empty}", null),
+            "PUT /api/hrm/comp/increment-cycles/{id:guid}" => ($"/api/hrm/comp/increment-cycles/{Guid.Empty}", Json(new { name = "Renamed probe cycle" })),
+            "POST /api/hrm/comp/increment-cycles/{id:guid}/move" => ($"/api/hrm/comp/increment-cycles/{Guid.Empty}/move", Json(new { action = "open" })),
+            "POST /api/hrm/comp/increment-cycles/{id:guid}/generate" => ($"/api/hrm/comp/increment-cycles/{Guid.Empty}/generate", Json(new { preview = true })),
+            "GET /api/hrm/comp/increment-cycles/{id:guid}/proposals" => ($"/api/hrm/comp/increment-cycles/{Guid.Empty}/proposals", null),
+            "POST /api/hrm/comp/increment-cycles/{id:guid}/exception" => ($"/api/hrm/comp/increment-cycles/{Guid.Empty}/exception", Json(new { reason = "probe" })),
+            "POST /api/hrm/comp/increment-cycles/{id:guid}/apply" => ($"/api/hrm/comp/increment-cycles/{Guid.Empty}/apply", null),
+            "POST /api/hrm/comp/increment-proposals/{id:guid}/recommend" => ($"/api/hrm/comp/increment-proposals/{Guid.Empty}/recommend", Json(new { proposedPercent = 5m })),
+            "POST /api/hrm/comp/increment-proposals/{id:guid}/review" => ($"/api/hrm/comp/increment-proposals/{Guid.Empty}/review", Json(new { decision = "return" })),
             "GET /api/hrm/comp/band-report" => ($"/api/hrm/comp/band-report?companyId={m.Org.Company}&basisComponentId={m.Component}", null),
             "GET /api/hrm/pay-calendar" => ("/api/hrm/pay-calendar", null),
             "GET /api/hrm/pay-periods/{id:guid}/readiness" => ($"/api/hrm/pay-periods/{m.Period}/readiness", null),

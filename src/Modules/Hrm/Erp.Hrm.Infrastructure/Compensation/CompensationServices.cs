@@ -10,6 +10,8 @@ public static class CompensationServices
     {
         ArgumentNullException.ThrowIfNull(services);
         services.AddScoped<IBandService, BandService>();
+        services.AddScoped<IIncrementService, IncrementService>();
+        services.AddScoped<Erp.Kernel.Contracts.Workflow.IWorkflowOutcomeHandler, IncrementProposalHandler>(); // the end of the approval of an increment
         return services;
     }
 }

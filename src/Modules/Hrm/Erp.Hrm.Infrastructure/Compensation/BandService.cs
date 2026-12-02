@@ -196,7 +196,7 @@ internal sealed class BandService(
         var component = await db.Set<PayComponent>().AsNoTracking().FirstOrDefaultAsync(c => c.Id == basisComponentId && c.CompanyId == companyId, cancellationToken).ConfigureAwait(false);
         if (component is null)
         {
-            return PeopleResult.Fields(new Dictionary<string, string[]> { ["basisComponentId"] = [ComponentUnknown] });
+            return PeopleResult.NotFound; // a component of another customer or company is not found, never described (tenant-isolation suite)
         }
 
         // Salary-class: the report is pay against a range, so the caller needs the field class of the amounts (GHR-06); the ranges themselves are policy data (CR-018).

@@ -1226,6 +1226,42 @@
       "module": "hrm",
       "descriptionKey": "permissions.hrm.salary_bands.create",
       "sensitive": true
+    },
+    {
+      "code": "hrm.increment_cycles.create",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.increment_cycles.create",
+      "sensitive": true
+    },
+    {
+      "code": "hrm.increment_cycles.update",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.increment_cycles.update",
+      "sensitive": true
+    },
+    {
+      "code": "hrm.increment_cycles.exception",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.increment_cycles.exception",
+      "sensitive": true
+    },
+    {
+      "code": "hrm.increment_cycles.apply",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.increment_cycles.apply",
+      "sensitive": true
+    },
+    {
+      "code": "hrm.increment_proposals.update",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.increment_proposals.update",
+      "sensitive": true
+    },
+    {
+      "code": "hrm.increment_proposals.review",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.increment_proposals.review",
+      "sensitive": true
     }
   ]
 }

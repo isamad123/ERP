@@ -23,7 +23,8 @@ public sealed record CompensationPlan(
     string ReasonCode,
     string? Notes,
     string CurrencyCode,
-    IReadOnlyList<CompensationLineDto> Lines);
+    IReadOnlyList<CompensationLineDto> Lines,
+    Guid? IncrementProposalId = null);
 
 /// <summary>What a backdated revision leaves for arrears (S1.39): the period and its state when the revision was recorded.</summary>
 public sealed record AffectedPeriod(Guid PayPeriodId, int PeriodNo, int TaxYear, string Status);
@@ -47,6 +48,7 @@ internal static class CompensationPlanner
     public const string CurrencyMismatch = "errors.hrm.pay.compensation_currency";
     public const string ReasonUnknown = "errors.hrm.pay.compensation_reason";
     public const string AfterEnd = "errors.hrm.pay.compensation_after_end";
+    public const string IncrementProposalNotApproved = "errors.hrm.comp.increment_not_approved";
     public const string NotesTooLong = "errors.hrm.field.too_long";
     public const int NotesLength = 2000;
 
@@ -131,6 +133,13 @@ internal static class CompensationPlanner
             Fail("validFrom", NotLater);
         }
 
+        // A revision that applies an increment proposal needs that proposal approved for this person (slice S1.44a): a stale or foreign one is void.
+        if (plan.IncrementProposalId is { } proposalId
+            && !await db.Set<IncrementProposal>().AsNoTracking().AnyAsync(p => p.Id == proposalId && p.EmploymentId == employment.Id && p.Status == "approved", ct).ConfigureAwait(false))
+        {
+            Fail("incrementProposalId", IncrementProposalNotApproved);
+        }
+
         return (errors, null);
     }
 
@@ -195,6 +204,7 @@ internal static class CompensationPlanner
             StructureId = plan.StructureId,
             EventId = evt.Id,
             CurrencyCode = plan.CurrencyCode,
+            IncrementProposalId = plan.IncrementProposalId,
             GrossAmount = ComponentRules.Money(gross),
             ValidFrom = plan.ValidFrom,
             CreatedAt = now,
@@ -224,6 +234,11 @@ internal static class CompensationPlanner
             });
         }
 
+        if (plan.IncrementProposalId is { } incrementId)
+        {
+            await MarkIncrementAppliedAsync(db, applier, employment, plan, incrementId, assignment, today, affected.Count > 0, now, actor, ct).ConfigureAwait(false);
+        }
+
         applier.RaiseFor(PayEvents.CompensationChanged, "hrm.employment", employment.Id, now, actor, new
         {
             employmentId = employment.Id,
@@ -240,5 +255,36 @@ internal static class CompensationPlanner
             affectedPeriodIds = affected.Select(p => p.PayPeriodId).ToList(),
         });
         return (assignment, affected);
+    }
+
+    /// <summary>
+    /// The proposal the revision applies becomes applied with the new row named (same transaction), the cycle becomes applied when none of its proposals is left to apply, and
+    /// <c>hrm.increment.applied</c> is raised for the person (slice S1.44a). A backdated date reaches S1.39a through <c>hrm.compensation.changed</c>; no arrears are written here.
+    /// </summary>
+    private static async Task MarkIncrementAppliedAsync(
+        HrmDbContext db, EmploymentApplier applier, Employment employment, CompensationPlan plan, Guid proposalId, CompensationAssignment assignment, DateOnly today, bool reachesOpenPeriods, DateTimeOffset now, Guid actor, CancellationToken ct)
+    {
+        var proposal = await db.Set<IncrementProposal>().FirstAsync(p => p.Id == proposalId, ct).ConfigureAwait(false);
+        proposal.Status = "applied";
+        proposal.AppliedAssignmentId = assignment.Id;
+        proposal.AppliedAt = now;
+        EmploymentApplier.Bump(proposal, now, actor);
+        var remaining = await db.Set<IncrementProposal>().AsNoTracking().AnyAsync(p => p.CycleId == proposal.CycleId && p.Status == "approved" && p.Id != proposal.Id, ct).ConfigureAwait(false);
+        if (!remaining && await db.Set<IncrementCycle>().FirstOrDefaultAsync(c => c.Id == proposal.CycleId && c.Status == "approved", ct).ConfigureAwait(false) is { } cycle)
+        {
+            cycle.Status = "applied";
+            EmploymentApplier.Bump(cycle, now, actor);
+        }
+
+        applier.RaiseFor(Contracts.Compensation.IncrementEvents.Applied, Contracts.Compensation.IncrementEvents.AggregateType, proposal.Id, now, actor, new
+        {
+            employmentId = employment.Id,
+            companyId = plan.CompanyId,
+            cycleId = proposal.CycleId,
+            proposalId = proposal.Id,
+            assignmentId = assignment.Id,
+            validFrom = plan.ValidFrom,
+            backdated = plan.ValidFrom < today || reachesOpenPeriods,
+        });
     }
 }

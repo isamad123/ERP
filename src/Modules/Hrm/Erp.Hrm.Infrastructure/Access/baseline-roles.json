@@ -189,7 +189,10 @@
         "hrm.probation_records.propose",
         "hrm.review_assignments.manage",
         "hrm.review_assignments.respond",
-        "hrm.review_participants.signoff"
+        "hrm.review_participants.signoff",
+        "hrm.increment_cycles.read",
+        "hrm.increment_proposals.read",
+        "hrm.increment_proposals.update"
       ],
       "scopes": {
         "*": "direct_team",
@@ -211,6 +214,11 @@
           "resource": "hrm.separations",
           "field": "class:restricted",
           "access": "hidden"
+        },
+        {
+          "resource": "hrm.increment_proposals",
+          "field": "class:salary",
+          "access": "editable"
         }
       ]
     },
@@ -459,13 +467,30 @@
         "hrm.review_assignments.manage",
         "hrm.review_assignments.respond",
         "hrm.review_participants.signoff",
-        "hrm.review_participants.outcomes"
+        "hrm.review_participants.outcomes",
+        "hrm.increment_cycles.read",
+        "hrm.increment_proposals.read",
+        "hrm.increment_cycles.create",
+        "hrm.increment_cycles.update",
+        "hrm.increment_proposals.update",
+        "hrm.increment_proposals.review"
       ],
       "scopes": {
         "*": "all",
         "wf.workflow_tasks": "own"
       },
-      "fields": []
+      "fields": [
+        {
+          "resource": "hrm.increment_proposals",
+          "field": "class:salary",
+          "access": "editable"
+        },
+        {
+          "resource": "hrm.increment_cycles",
+          "field": "class:salary",
+          "access": "editable"
+        }
+      ]
     },
     {
       "code": "payroll_officer",
@@ -576,7 +601,9 @@
         "hrm.previous_employer_income.update",
         "hrm.previous_employer_income.delete",
         "wf.workflow_tasks.read",
-        "wf.workflow_tasks.update"
+        "wf.workflow_tasks.update",
+        "hrm.increment_cycles.read",
+        "hrm.increment_proposals.read"
       ],
       "scopes": {
         "*": "all",
@@ -730,7 +757,11 @@
         "hrm.previous_employer_income.create",
         "hrm.previous_employer_income.update",
         "hrm.previous_employer_income.delete",
-        "hrm.statutory_tables.create"
+        "hrm.statutory_tables.create",
+        "hrm.increment_cycles.read",
+        "hrm.increment_proposals.read",
+        "hrm.increment_cycles.exception",
+        "hrm.increment_cycles.apply"
       ],
       "scopes": {
         "*": "all",
