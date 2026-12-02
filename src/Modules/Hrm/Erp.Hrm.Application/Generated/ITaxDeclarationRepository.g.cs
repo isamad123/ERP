@@ -11,6 +11,7 @@ public sealed record TaxDeclarationFilter
 {
     public global::System.Guid? CompanyId { get; init; }
     public global::System.Guid? EmploymentId { get; init; }
+    public global::System.Guid? WorkflowInstanceId { get; init; }
     public string? Status { get; init; }
     /// <summary>Sort key: taxYear; a leading minus sorts descending. Empty: by id (creation order).</summary>
     public string? Sort { get; init; }
@@ -45,6 +46,10 @@ public static class TaxDeclarationAccess
         new("company_id", "CompanyId", null),
         new("employment_id", "EmploymentId", null),
         new("tax_year", "TaxYear", null),
+        new("submitted_at", "SubmittedAt", null),
+        new("decided_at", "DecidedAt", null),
+        new("reject_reason", "RejectReason", null),
+        new("workflow_instance_id", "WorkflowInstanceId", null),
         new("status", "Status", null),
         new("created_at", "CreatedAt", null),
         new("created_by", "CreatedBy", null),

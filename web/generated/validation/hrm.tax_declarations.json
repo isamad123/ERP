@@ -23,6 +23,25 @@
       "minimum": -2147483648,
       "maximum": 2147483647
     },
+    "submittedAt": {
+      "type": "string",
+      "format": "date-time",
+      "nullable": true
+    },
+    "decidedAt": {
+      "type": "string",
+      "format": "date-time",
+      "nullable": true
+    },
+    "rejectReason": {
+      "type": "string",
+      "nullable": true
+    },
+    "workflowInstanceId": {
+      "type": "string",
+      "format": "uuid",
+      "nullable": true
+    },
     "status": {
       "type": "string",
       "enum": [

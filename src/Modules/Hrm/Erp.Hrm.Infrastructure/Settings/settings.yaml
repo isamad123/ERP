@@ -505,6 +505,16 @@ settings:
     name: {en: "Training budget per unit and year", ur: "فی یونٹ سالانہ تربیتی بجٹ"}
     description: {en: "The training cost one unit may commit in a calendar year before an enrolment needs the extra HR approval; 0 means no budget check", ur: "ایک یونٹ ایک کیلنڈر سال میں تربیت پر کتنی لاگت طے کر سکتا ہے، اس کے بعد اندراج کو اضافی ایچ آر منظوری درکار ہوتی ہے؛ 0 کا مطلب بجٹ کی جانچ نہیں"}
     help: {en: "The amount applies to each unit separately, in the course currency, for the year the session starts in. The cost of every live enrolment of the unit's people counts (waiting, enrolled, attended). An enrolment that would go over it is not refused: it is marked over budget and the approval route adds the HR step. Per-unit amounts and cost centres are not part of this release.", ur: "یہ رقم ہر یونٹ پر الگ لاگو ہوتی ہے، کورس کی کرنسی میں، اس سال کے لیے جس میں سیشن شروع ہوتا ہے۔ یونٹ کے لوگوں کے ہر فعال اندراج کی لاگت شمار ہوتی ہے۔ حد سے بڑھنے والا اندراج مسترد نہیں ہوتا: اسے بجٹ سے زائد نشان زد کیا جاتا ہے اور منظوری کے راستے میں ایچ آر کا مرحلہ شامل ہو جاتا ہے۔"}
+  # S1.49b (CR-104 S1.49b detail c; slice S1.49 Build item 6, Q3, CR-113). No number is filled in for you. Urdu texts to be reviewed by a native speaker (R-062).
+  - key: hrm.prf.min_respondents
+    type: int
+    default: 0
+    validation: {min: 0, max: 50}
+    layers: [tenant, company]
+    area: hr.performance
+    name: {en: "Minimum respondents for anonymous results", ur: "گمنام نتائج کے لیے کم از کم جواب دہندگان"}
+    description: {en: "How many peers (or 360 raters) must have answered before their combined results are shown; 0 means anonymous results are never shown", ur: "ساتھیوں (یا 360 درجہ بندی کرنے والوں) میں سے کتنے جواب دے چکے ہوں تو ان کے مشترکہ نتائج دکھائے جائیں؛ 0 کا مطلب گمنام نتائج کبھی نہیں دکھائے جاتے"}
+    help: {en: "No number is filled in for you: until you set one, the answers of peers and 360 raters are not shown to anybody, not even as averages. When fewer people than this number have answered, neither their scores nor their comments are shown, and nothing says who answered. Peers and 360 raters are counted separately.", ur: "کوئی عدد خود سے نہیں بھرا جاتا: جب تک آپ مقرر نہ کریں، ساتھیوں اور 360 درجہ بندی کرنے والوں کے جوابات کسی کو نہیں دکھائے جاتے، اوسط کی صورت میں بھی نہیں۔ جب اس عدد سے کم لوگ جواب دیں تو ان کے اسکور اور تبصرے دونوں نہیں دکھائے جاتے اور کوئی یہ نہیں بتاتا کہ کس نے جواب دیا۔ ساتھی اور 360 درجہ بندی کرنے والے الگ گنے جاتے ہیں۔"}
   # S1.50b (CR-105 S1.50b detail b; slice S1.50 Q5, FR-HRM-LND-04, LND-05): lead times of the training and certification reminders. Urdu texts to be reviewed by a native speaker (R-062).
   - key: hrm.lnd.reminder_days
     type: list

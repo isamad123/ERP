@@ -128,8 +128,13 @@ public sealed class RowFactory(NpgsqlConnection connection, NpgsqlTransaction tr
         ["hrm.attendance_penalties.action"] = _ => "warning",
         ["hrm.attendance_penalties.occurrence"] = n => (n % 30) + 1,
         ["hrm.attendance_penalties.minutes"] = n => n % 600,
+        // S1.49b: a self review is by the person themself and every other type by someone else, peer and 360 are anonymous and the others not (tg_review_assignments_rules); the generated parents are different people.
+        ["hrm.review_assignments.review_type"] = _ => "manager",
         // S1.31: an adjustment's status history ends with its status (tg_attendance_adjustments_rules).
         ["hrm.attendance_adjustments.status_history"] = _ => new Json("[{\"status\": \"submitted\", \"at\": \"2026-01-15T00:00:00.000000Z\"}]"),
+        // S1.36a: a statutory table version is fixed once effective or used by a run (tg_statutory_table_rows_lock); the generated row is a version far in the
+        // future that no run uses, so its own generated update and delete stay possible.
+        ["hrm.statutory_tables.valid_from"] = _ => new DateOnly(2090, 1, 15),
     };
 
     /// <summary>

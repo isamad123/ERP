@@ -1,0 +1,802 @@
+{
+  "_comment": "Registry of the standard HR reports (slice S1.51a Build item 1, CR-106). A module lists its reports here; a row says which permission opens it, the API address that runs it, the view or table it reads, its filters and the export type the export centre knows it by. Dashboard tiles (S1.51b) are listed in the same file with kind \"tile\". The catalogue endpoint answers only the rows whose permission the caller holds; the permission and the data scope are checked again by the report's own endpoint. Statutory layouts are not listed: they wait for the payroll and tax professional (AS-4).",
+  "version": 1,
+  "entries": [
+    {
+      "code": "hr.employee_master",
+      "module": "hrm",
+      "kind": "report",
+      "nameKey": "reports.hr.employee_master.name",
+      "descriptionKey": "reports.hr.employee_master.description",
+      "permission": "hrm.reports.hr.read",
+      "api": "/api/hrm/hr-reports/employee_master",
+      "source": "hrm.rpt_hr_employees",
+      "filters": [
+        "companyId",
+        "asOf",
+        "unitId",
+        "branchId",
+        "locationId",
+        "gradeId",
+        "status",
+        "kind",
+        "search",
+        "gender",
+        "ageFrom",
+        "ageTo"
+      ],
+      "exportType": "hrm.rpt_hr_employee_master",
+      "exportFormats": [
+        "csv",
+        "xlsx"
+      ],
+      "requirement": "FR-HRM-RPT-02",
+      "slice": "S1.51a",
+      "asOf": true
+    },
+    {
+      "code": "hr.strength",
+      "module": "hrm",
+      "kind": "report",
+      "nameKey": "reports.hr.strength.name",
+      "descriptionKey": "reports.hr.strength.description",
+      "permission": "hrm.reports.hr.read",
+      "api": "/api/hrm/hr-reports/strength",
+      "source": "hrm.rpt_hr_employees",
+      "filters": [
+        "companyId",
+        "asOf",
+        "groupBy",
+        "unitId",
+        "branchId",
+        "locationId",
+        "gradeId"
+      ],
+      "exportType": "hrm.rpt_hr_strength",
+      "exportFormats": [
+        "csv",
+        "xlsx"
+      ],
+      "requirement": "FR-HRM-RPT-02",
+      "slice": "S1.51a",
+      "asOf": true
+    },
+    {
+      "code": "hr.movements",
+      "module": "hrm",
+      "kind": "report",
+      "nameKey": "reports.hr.movements.name",
+      "descriptionKey": "reports.hr.movements.description",
+      "permission": "hrm.reports.hr.read",
+      "api": "/api/hrm/hr-reports/movements",
+      "source": "hrm.rpt_hr_movements",
+      "filters": [
+        "companyId",
+        "from",
+        "to",
+        "unitId",
+        "branchId",
+        "locationId",
+        "kind",
+        "search"
+      ],
+      "exportType": "hrm.rpt_hr_movements",
+      "exportFormats": [
+        "csv",
+        "xlsx"
+      ],
+      "requirement": "FR-HRM-RPT-02",
+      "slice": "S1.51a"
+    },
+    {
+      "code": "hr.celebrations",
+      "module": "hrm",
+      "kind": "report",
+      "nameKey": "reports.hr.celebrations.name",
+      "descriptionKey": "reports.hr.celebrations.description",
+      "permission": "hrm.reports.hr.read",
+      "api": "/api/hrm/hr-reports/celebrations",
+      "source": "hrm.rpt_hr_celebrations",
+      "filters": [
+        "companyId",
+        "from",
+        "days",
+        "unitId",
+        "branchId",
+        "locationId",
+        "kind",
+        "search"
+      ],
+      "exportType": "hrm.rpt_hr_celebrations",
+      "exportFormats": [
+        "csv",
+        "xlsx"
+      ],
+      "requirement": "FR-HRM-RPT-02",
+      "slice": "S1.51a"
+    },
+    {
+      "code": "hr.document_expiry",
+      "module": "hrm",
+      "kind": "report",
+      "nameKey": "reports.hr.document_expiry.name",
+      "descriptionKey": "reports.hr.document_expiry.description",
+      "permission": "hrm.reports.hr.read",
+      "api": "/api/hrm/hr-reports/document_expiry",
+      "source": "hrm.rpt_hr_document_expiry",
+      "filters": [
+        "companyId",
+        "from",
+        "to",
+        "days",
+        "unitId",
+        "branchId",
+        "locationId",
+        "status",
+        "kind",
+        "search"
+      ],
+      "exportType": "hrm.rpt_hr_document_expiry",
+      "exportFormats": [
+        "csv",
+        "xlsx"
+      ],
+      "requirement": "FR-HRM-RPT-02",
+      "slice": "S1.51a"
+    },
+    {
+      "code": "leave.balance_summary",
+      "module": "hrm",
+      "kind": "report",
+      "nameKey": "reports.hr.leave_balance.name",
+      "descriptionKey": "reports.hr.leave_balance.description",
+      "permission": "hrm.leave_reports.read",
+      "api": "/api/hrm/leave/reports/balance_summary",
+      "source": "hrm.rpt_leave_balances",
+      "filters": [
+        "companyId",
+        "unitId",
+        "branchId",
+        "locationId",
+        "search"
+      ],
+      "exportType": "hrm.rpt_leave_balance_summary",
+      "exportFormats": [
+        "csv",
+        "xlsx"
+      ],
+      "requirement": "FR-HRM-RPT-02, FR-HRM-LVE-10",
+      "slice": "S1.33b",
+      "listedBy": "S1.51a"
+    },
+    {
+      "code": "leave.leave_taken",
+      "module": "hrm",
+      "kind": "report",
+      "nameKey": "reports.hr.leave_taken.name",
+      "descriptionKey": "reports.hr.leave_taken.description",
+      "permission": "hrm.leave_reports.read",
+      "api": "/api/hrm/leave/reports/leave_taken",
+      "source": "hrm.rpt_leave_taken",
+      "filters": [
+        "companyId",
+        "unitId",
+        "branchId",
+        "locationId",
+        "search"
+      ],
+      "exportType": "hrm.rpt_leave_leave_taken",
+      "exportFormats": [
+        "csv",
+        "xlsx"
+      ],
+      "requirement": "FR-HRM-RPT-02, FR-HRM-LVE-10",
+      "slice": "S1.33b",
+      "listedBy": "S1.51a"
+    },
+    {
+      "code": "leave.pending_requests",
+      "module": "hrm",
+      "kind": "report",
+      "nameKey": "reports.hr.leave_pending.name",
+      "descriptionKey": "reports.hr.leave_pending.description",
+      "permission": "hrm.leave_reports.read",
+      "api": "/api/hrm/leave/reports/pending_requests",
+      "source": "hrm.rpt_leave_pending",
+      "filters": [
+        "companyId",
+        "unitId",
+        "branchId",
+        "locationId",
+        "search"
+      ],
+      "exportType": "hrm.rpt_leave_pending_requests",
+      "exportFormats": [
+        "csv",
+        "xlsx"
+      ],
+      "requirement": "FR-HRM-RPT-02, FR-HRM-LVE-10",
+      "slice": "S1.33b",
+      "listedBy": "S1.51a"
+    },
+    {
+      "code": "att.muster_daily",
+      "module": "hrm",
+      "kind": "report",
+      "nameKey": "reports.hr.att_muster_daily.name",
+      "descriptionKey": "reports.hr.att_muster_daily.description",
+      "permission": "hrm.attendance_reports.read",
+      "api": "/api/hrm/attendance/reports/muster_daily",
+      "source": "hrm.rpt_att_muster",
+      "filters": [
+        "companyId",
+        "from",
+        "to",
+        "unitId",
+        "branchId",
+        "locationId",
+        "status",
+        "kind",
+        "search"
+      ],
+      "exportType": "hrm.rpt_att_muster_daily",
+      "exportFormats": [
+        "csv",
+        "xlsx"
+      ],
+      "requirement": "FR-HRM-RPT-05, FR-HRM-ATT-19",
+      "slice": "S1.30b",
+      "listedBy": "S1.51a"
+    },
+    {
+      "code": "att.muster_monthly",
+      "module": "hrm",
+      "kind": "report",
+      "nameKey": "reports.hr.att_muster_monthly.name",
+      "descriptionKey": "reports.hr.att_muster_monthly.description",
+      "permission": "hrm.attendance_reports.read",
+      "api": "/api/hrm/attendance/reports/muster_monthly",
+      "source": "hrm.rpt_att_muster_monthly",
+      "filters": [
+        "companyId",
+        "from",
+        "to",
+        "unitId",
+        "branchId",
+        "locationId",
+        "status",
+        "kind",
+        "search"
+      ],
+      "exportType": "hrm.rpt_att_muster_monthly",
+      "exportFormats": [
+        "csv",
+        "xlsx"
+      ],
+      "requirement": "FR-HRM-RPT-05, FR-HRM-ATT-19",
+      "slice": "S1.30b",
+      "listedBy": "S1.51a"
+    },
+    {
+      "code": "att.absenteeism",
+      "module": "hrm",
+      "kind": "report",
+      "nameKey": "reports.hr.att_absenteeism.name",
+      "descriptionKey": "reports.hr.att_absenteeism.description",
+      "permission": "hrm.attendance_reports.read",
+      "api": "/api/hrm/attendance/reports/absenteeism",
+      "source": "hrm.rpt_att_absenteeism",
+      "filters": [
+        "companyId",
+        "from",
+        "to",
+        "unitId",
+        "branchId",
+        "locationId",
+        "status",
+        "kind",
+        "search"
+      ],
+      "exportType": "hrm.rpt_att_absenteeism",
+      "exportFormats": [
+        "csv",
+        "xlsx"
+      ],
+      "requirement": "FR-HRM-RPT-05, FR-HRM-ATT-19",
+      "slice": "S1.30b",
+      "listedBy": "S1.51a"
+    },
+    {
+      "code": "att.late_early",
+      "module": "hrm",
+      "kind": "report",
+      "nameKey": "reports.hr.att_late_early.name",
+      "descriptionKey": "reports.hr.att_late_early.description",
+      "permission": "hrm.attendance_reports.read",
+      "api": "/api/hrm/attendance/reports/late_early",
+      "source": "hrm.rpt_att_late_early",
+      "filters": [
+        "companyId",
+        "from",
+        "to",
+        "unitId",
+        "branchId",
+        "locationId",
+        "status",
+        "kind",
+        "search"
+      ],
+      "exportType": "hrm.rpt_att_late_early",
+      "exportFormats": [
+        "csv",
+        "xlsx"
+      ],
+      "requirement": "FR-HRM-RPT-05, FR-HRM-ATT-19",
+      "slice": "S1.30b",
+      "listedBy": "S1.51a"
+    },
+    {
+      "code": "att.punch_log",
+      "module": "hrm",
+      "kind": "report",
+      "nameKey": "reports.hr.att_punch_log.name",
+      "descriptionKey": "reports.hr.att_punch_log.description",
+      "permission": "hrm.attendance_reports.read",
+      "api": "/api/hrm/attendance/reports/punch_log",
+      "source": "hrm.rpt_att_punch_log",
+      "filters": [
+        "companyId",
+        "from",
+        "to",
+        "unitId",
+        "branchId",
+        "locationId",
+        "status",
+        "kind",
+        "search"
+      ],
+      "exportType": "hrm.rpt_att_punch_log",
+      "exportFormats": [
+        "csv",
+        "xlsx"
+      ],
+      "requirement": "FR-HRM-RPT-05, FR-HRM-ATT-19",
+      "slice": "S1.30b",
+      "listedBy": "S1.51a"
+    },
+    {
+      "code": "att.device_sync",
+      "module": "hrm",
+      "kind": "report",
+      "nameKey": "reports.hr.att_device_sync.name",
+      "descriptionKey": "reports.hr.att_device_sync.description",
+      "permission": "hrm.attendance_reports.read",
+      "api": "/api/hrm/attendance/reports/device_sync",
+      "source": "hrm.rpt_att_device_sync",
+      "filters": [
+        "companyId",
+        "from",
+        "to",
+        "unitId",
+        "branchId",
+        "locationId",
+        "status",
+        "kind",
+        "search"
+      ],
+      "exportType": "hrm.rpt_att_device_sync",
+      "exportFormats": [
+        "csv",
+        "xlsx"
+      ],
+      "requirement": "FR-HRM-RPT-05, FR-HRM-ATT-19",
+      "slice": "S1.30b",
+      "listedBy": "S1.51a"
+    },
+    {
+      "code": "att.exception_ageing",
+      "module": "hrm",
+      "kind": "report",
+      "nameKey": "reports.hr.att_exception_ageing.name",
+      "descriptionKey": "reports.hr.att_exception_ageing.description",
+      "permission": "hrm.attendance_reports.read",
+      "api": "/api/hrm/attendance/reports/exception_ageing",
+      "source": "hrm.rpt_att_exceptions",
+      "filters": [
+        "companyId",
+        "from",
+        "to",
+        "unitId",
+        "branchId",
+        "locationId",
+        "status",
+        "kind",
+        "search"
+      ],
+      "exportType": "hrm.rpt_att_exception_ageing",
+      "exportFormats": [
+        "csv",
+        "xlsx"
+      ],
+      "requirement": "FR-HRM-RPT-05, FR-HRM-ATT-19",
+      "slice": "S1.30b",
+      "listedBy": "S1.51a"
+    },
+    {
+      "code": "pay.register",
+      "module": "hrm",
+      "kind": "report",
+      "nameKey": "reports.hr.pay_register.name",
+      "descriptionKey": "reports.hr.pay_register.description",
+      "permission": "hrm.pay_reports.read",
+      "api": "/api/hrm/payroll-reports/register",
+      "source": "hrm.pay_results",
+      "filters": [
+        "runId"
+      ],
+      "exportType": "hrm.rpt_pay_register",
+      "exportFormats": [
+        "csv",
+        "xlsx"
+      ],
+      "requirement": "FR-HRM-PAY-29",
+      "slice": "S1.40b",
+      "listedBy": "S1.51a",
+      "needs": "runId"
+    },
+    {
+      "code": "pay.component_summary",
+      "module": "hrm",
+      "kind": "report",
+      "nameKey": "reports.hr.pay_component_summary.name",
+      "descriptionKey": "reports.hr.pay_component_summary.description",
+      "permission": "hrm.pay_reports.read",
+      "api": "/api/hrm/payroll-reports/component_summary",
+      "source": "hrm.pay_results",
+      "filters": [
+        "runId"
+      ],
+      "exportType": "hrm.rpt_pay_component_summary",
+      "exportFormats": [
+        "csv",
+        "xlsx"
+      ],
+      "requirement": "FR-HRM-PAY-29",
+      "slice": "S1.40b",
+      "listedBy": "S1.51a",
+      "needs": "runId"
+    },
+    {
+      "code": "pay.bank_advice",
+      "module": "hrm",
+      "kind": "report",
+      "nameKey": "reports.hr.pay_bank_advice.name",
+      "descriptionKey": "reports.hr.pay_bank_advice.description",
+      "permission": "hrm.pay_reports.read",
+      "api": "/api/hrm/payroll-reports/bank_advice",
+      "source": "hrm.pay_results",
+      "filters": [
+        "runId"
+      ],
+      "exportType": "hrm.rpt_pay_bank_advice",
+      "exportFormats": [
+        "csv",
+        "xlsx"
+      ],
+      "requirement": "FR-HRM-PAY-29",
+      "slice": "S1.40b",
+      "listedBy": "S1.51a",
+      "needs": "runId"
+    },
+    {
+      "code": "pay.department_costing",
+      "module": "hrm",
+      "kind": "report",
+      "nameKey": "reports.hr.pay_department_costing.name",
+      "descriptionKey": "reports.hr.pay_department_costing.description",
+      "permission": "hrm.pay_reports.read",
+      "api": "/api/hrm/payroll-reports/department_costing",
+      "source": "hrm.pay_results",
+      "filters": [
+        "runId"
+      ],
+      "exportType": "hrm.rpt_pay_department_costing",
+      "exportFormats": [
+        "csv",
+        "xlsx"
+      ],
+      "requirement": "FR-HRM-PAY-29",
+      "slice": "S1.40b",
+      "listedBy": "S1.51a",
+      "needs": "runId"
+    },
+    {
+      "code": "pay.cost_centre_costing",
+      "module": "hrm",
+      "kind": "report",
+      "nameKey": "reports.hr.pay_cost_centre_costing.name",
+      "descriptionKey": "reports.hr.pay_cost_centre_costing.description",
+      "permission": "hrm.pay_reports.read",
+      "api": "/api/hrm/payroll-reports/cost_centre_costing",
+      "source": "hrm.pay_results",
+      "filters": [
+        "runId"
+      ],
+      "exportType": "hrm.rpt_pay_cost_centre_costing",
+      "exportFormats": [
+        "csv",
+        "xlsx"
+      ],
+      "requirement": "FR-HRM-PAY-29",
+      "slice": "S1.40b",
+      "listedBy": "S1.51a",
+      "needs": "runId"
+    },
+    {
+      "code": "pay.employer_cost",
+      "module": "hrm",
+      "kind": "report",
+      "nameKey": "reports.hr.pay_employer_cost.name",
+      "descriptionKey": "reports.hr.pay_employer_cost.description",
+      "permission": "hrm.pay_reports.read",
+      "api": "/api/hrm/payroll-reports/employer_cost",
+      "source": "hrm.pay_results",
+      "filters": [
+        "runId"
+      ],
+      "exportType": "hrm.rpt_pay_employer_cost",
+      "exportFormats": [
+        "csv",
+        "xlsx"
+      ],
+      "requirement": "FR-HRM-PAY-29",
+      "slice": "S1.40b",
+      "listedBy": "S1.51a",
+      "needs": "runId"
+    },
+    {
+      "code": "pay.headcount_reconciliation",
+      "module": "hrm",
+      "kind": "report",
+      "nameKey": "reports.hr.pay_headcount_reconciliation.name",
+      "descriptionKey": "reports.hr.pay_headcount_reconciliation.description",
+      "permission": "hrm.pay_reports.read",
+      "api": "/api/hrm/payroll-reports/headcount_reconciliation",
+      "source": "hrm.pay_results",
+      "filters": [
+        "runId"
+      ],
+      "exportType": "hrm.rpt_pay_headcount_reconciliation",
+      "exportFormats": [
+        "csv",
+        "xlsx"
+      ],
+      "requirement": "FR-HRM-PAY-29",
+      "slice": "S1.40b",
+      "listedBy": "S1.51a",
+      "needs": "runId"
+    },
+    {
+      "code": "pay.tax_summary",
+      "module": "hrm",
+      "kind": "report",
+      "nameKey": "reports.hr.pay_tax_summary.name",
+      "descriptionKey": "reports.hr.pay_tax_summary.description",
+      "permission": "hrm.pay_reports.read",
+      "api": "/api/hrm/payroll-reports/tax_summary",
+      "source": "hrm.pay_results",
+      "filters": [
+        "runId"
+      ],
+      "exportType": "hrm.rpt_pay_tax_summary",
+      "exportFormats": [
+        "csv",
+        "xlsx"
+      ],
+      "requirement": "FR-HRM-PAY-29",
+      "slice": "S1.40b",
+      "listedBy": "S1.51a",
+      "needs": "runId"
+    },
+    {
+      "code": "pay.statutory_summary",
+      "module": "hrm",
+      "kind": "report",
+      "nameKey": "reports.hr.pay_statutory_summary.name",
+      "descriptionKey": "reports.hr.pay_statutory_summary.description",
+      "permission": "hrm.pay_reports.read",
+      "api": "/api/hrm/payroll-reports/statutory_summary",
+      "source": "hrm.pay_results",
+      "filters": [
+        "runId"
+      ],
+      "exportType": "hrm.rpt_pay_statutory_summary",
+      "exportFormats": [
+        "csv",
+        "xlsx"
+      ],
+      "requirement": "FR-HRM-PAY-29",
+      "slice": "S1.40b",
+      "listedBy": "S1.51a",
+      "needs": "runId"
+    },
+    {
+      "code": "hr.expiries",
+      "module": "hrm",
+      "kind": "report",
+      "nameKey": "reports.hr.expiries.name",
+      "descriptionKey": "reports.hr.expiries.description",
+      "permission": "hrm.reports.hr.read",
+      "api": "/api/hrm/hr-reports/expiries",
+      "source": "hrm.rpt_hr_expiries",
+      "filters": [
+        "companyId",
+        "unitId",
+        "branchId",
+        "locationId",
+        "days",
+        "from",
+        "to",
+        "kind",
+        "search"
+      ],
+      "exportType": "hrm.rpt_hr_expiries",
+      "exportFormats": [
+        "csv",
+        "xlsx"
+      ],
+      "requirement": "FR-HRM-RPT-01",
+      "slice": "S1.51b"
+    },
+    {
+      "code": "hr.tile.headcount",
+      "module": "hrm",
+      "kind": "tile",
+      "nameKey": "reports.hr.tile.headcount.name",
+      "descriptionKey": "reports.hr.tile.headcount.description",
+      "permission": "hrm.reports.hr.read",
+      "api": "/api/hrm/hr-dashboard",
+      "source": "hrm.rpt_hr_employees",
+      "filters": [
+        "companyId",
+        "asOf",
+        "from",
+        "to",
+        "days",
+        "unitId",
+        "branchId",
+        "locationId",
+        "gradeId"
+      ],
+      "exportType": "",
+      "exportFormats": [],
+      "requirement": "FR-HRM-RPT-01",
+      "slice": "S1.51b"
+    },
+    {
+      "code": "hr.tile.movements",
+      "module": "hrm",
+      "kind": "tile",
+      "nameKey": "reports.hr.tile.movements.name",
+      "descriptionKey": "reports.hr.tile.movements.description",
+      "permission": "hrm.reports.hr.read",
+      "api": "/api/hrm/hr-dashboard",
+      "source": "hrm.rpt_hr_movements",
+      "filters": [
+        "companyId",
+        "asOf",
+        "from",
+        "to",
+        "days",
+        "unitId",
+        "branchId",
+        "locationId",
+        "gradeId"
+      ],
+      "exportType": "",
+      "exportFormats": [],
+      "requirement": "FR-HRM-RPT-01",
+      "slice": "S1.51b"
+    },
+    {
+      "code": "hr.tile.demographics",
+      "module": "hrm",
+      "kind": "tile",
+      "nameKey": "reports.hr.tile.demographics.name",
+      "descriptionKey": "reports.hr.tile.demographics.description",
+      "permission": "hrm.reports.hr.read",
+      "api": "/api/hrm/hr-dashboard",
+      "source": "hrm.rpt_hr_employees",
+      "filters": [
+        "companyId",
+        "asOf",
+        "from",
+        "to",
+        "days",
+        "unitId",
+        "branchId",
+        "locationId",
+        "gradeId"
+      ],
+      "exportType": "",
+      "exportFormats": [],
+      "requirement": "FR-HRM-RPT-01",
+      "slice": "S1.51b"
+    },
+    {
+      "code": "hr.tile.attrition",
+      "module": "hrm",
+      "kind": "tile",
+      "nameKey": "reports.hr.tile.attrition.name",
+      "descriptionKey": "reports.hr.tile.attrition.description",
+      "permission": "hrm.reports.hr.read",
+      "api": "/api/hrm/hr-dashboard",
+      "source": "hrm.rpt_hr_movements",
+      "filters": [
+        "companyId",
+        "asOf",
+        "from",
+        "to",
+        "days",
+        "unitId",
+        "branchId",
+        "locationId",
+        "gradeId"
+      ],
+      "exportType": "",
+      "exportFormats": [],
+      "requirement": "FR-HRM-RPT-01",
+      "slice": "S1.51b"
+    },
+    {
+      "code": "hr.tile.leave_liability",
+      "module": "hrm",
+      "kind": "tile",
+      "nameKey": "reports.hr.tile.leave_liability.name",
+      "descriptionKey": "reports.hr.tile.leave_liability.description",
+      "permission": "hrm.leave_reports.read",
+      "api": "/api/hrm/hr-dashboard",
+      "source": "hrm.rpt_leave_balances",
+      "filters": [
+        "companyId",
+        "asOf",
+        "from",
+        "to",
+        "days",
+        "unitId",
+        "branchId",
+        "locationId",
+        "gradeId"
+      ],
+      "exportType": "",
+      "exportFormats": [],
+      "requirement": "FR-HRM-RPT-01",
+      "slice": "S1.51b"
+    },
+    {
+      "code": "hr.tile.expiries",
+      "module": "hrm",
+      "kind": "tile",
+      "nameKey": "reports.hr.tile.expiries.name",
+      "descriptionKey": "reports.hr.tile.expiries.description",
+      "permission": "hrm.reports.hr.read",
+      "api": "/api/hrm/hr-dashboard",
+      "source": "hrm.rpt_hr_expiries",
+      "filters": [
+        "companyId",
+        "asOf",
+        "from",
+        "to",
+        "days",
+        "unitId",
+        "branchId",
+        "locationId",
+        "gradeId"
+      ],
+      "exportType": "",
+      "exportFormats": [],
+      "requirement": "FR-HRM-RPT-01",
+      "slice": "S1.51b"
+    }
+  ]
+}

@@ -24,4 +24,10 @@ public interface IOrgStructure
 
     /// <summary>The records of the given ids that exist (soft-deleted ones are left out); unknown ids are simply missing from the answer.</summary>
     Task<IReadOnlyList<OrgRecord>> FindAsync(OrgRecordKind kind, IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The <c>region_code</c> (province or state) of each location of the given ids (soft-deleted ones included: a past assignment may name one), for the provincial
+    /// tables of statutory contributions (slice S1.37a, contract version 2). Unknown ids are missing from the answer.
+    /// </summary>
+    Task<IReadOnlyDictionary<Guid, string>> RegionsAsync(IReadOnlyCollection<Guid> locationIds, CancellationToken cancellationToken);
 }

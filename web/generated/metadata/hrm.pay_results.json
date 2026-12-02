@@ -207,6 +207,28 @@
       "references": "hrm.pay_results"
     },
     {
+      "column": "separate_taxed_income",
+      "field": "separateTaxedIncome",
+      "kind": "Money",
+      "required": true,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.pay_results.separate_taxed_income",
+      "fieldClass": "salary"
+    },
+    {
+      "column": "separate_tax",
+      "field": "separateTax",
+      "kind": "Money",
+      "required": true,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.pay_results.separate_tax",
+      "fieldClass": "salary"
+    },
+    {
       "column": "created_at",
       "field": "createdAt",
       "kind": "Timestamp",

@@ -60,7 +60,8 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
         Guid SepNew, Guid SepRead, Guid SepReverse, long SepReverseVersion, Guid SepExit, long SepExitVersion, Guid SepProbation,
         Guid SvcHandle, Guid SvcCancel,
         Guid CplObligation, long CplObligationVersion, Guid CplRetire, Guid CplFile, long CplFileVersion, Guid CplFileProof, Guid CplNa, long CplNaVersion, Guid CplAssign, long CplAssignVersion, Guid CplTemplate, long CplTemplateVersion, Guid CplTemplateRetire,
-        Guid TrainingRule, long TrainingRuleVersion, Guid TrainingRequirement, Guid TrainingWaive, Guid TrainingRuleOff);
+        Guid TrainingRule, long TrainingRuleVersion, Guid TrainingRequirement, Guid TrainingWaive, Guid TrainingRuleOff,
+        Guid RvCycle, Guid RvParticipant, Guid RvRater, Guid RvProposed, Guid RvCancel, Guid RvSignParticipant, Guid RvSigned);
 
     /// <summary>Where the probe hires (slice S1.20b): an org unit of a company and that company's branch.</summary>
     private sealed record Hire(Guid Company, Guid OrgUnit, Guid Branch);
@@ -98,6 +99,23 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             markers.AddRange(journal.Markers);
             path = journal.Path;
             body = journal.Body ?? body;
+        }
+        else if (TaxEndpoints.Contains(endpoint.Method + " " + endpoint.Pattern))
+        {
+            // S1.36b: A's tax material made for the endpoint (a tax rule for the first employment, declarations, a calculated run, a table version, a result); the other
+            // customer's calls name A's ids.
+            var tax = await TaxSetupAsync(a, endpoint, tokenA, ct);
+            markers.AddRange(tax.Markers);
+            path = tax.Path;
+            body = tax.Body;
+        }
+        else if (endpoint.Pattern == "/api/hrm/pay/contributions/preview")
+        {
+            // S1.37b: A's run is calculated (by SQL: the suite runs no worker) and A has a TEST ONLY statutory table version to name; the preview of A's run then answers for A only.
+            await PayRunStageAsync(a, "calculated", ct);
+            var table = await ProbeTableAsync(a, ct);
+            markers.Add(table.ToString());
+            body = Json(new { runId = a.PayRun, versionIds = new[] { table } });
         }
         else if (StageStates.TryGetValue(endpoint.Method + " " + endpoint.Pattern, out var stage))
         {
@@ -229,6 +247,22 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
         Assert.Equal(1, await insert.ExecuteNonQueryAsync(ct));
         var markers = new List<string>(staged.Markers) { slip.ToString() };
         return (slip, markers);
+    }
+
+    /// <summary>S1.37b: a TEST ONLY (fictional) statutory table version of the company of A's run, far in the future, for the contribution preview to name.</summary>
+    private async Task<Guid> ProbeTableAsync(Material m, CancellationToken ct)
+    {
+        await using var c = await fx.OpenAdminAsync(fx.CodeA, ct);
+        var id = Guid.CreateVersion7();
+        await using var insert = new NpgsqlCommand("""
+            insert into hrm.statutory_tables (id, code, company_id, source, kind, description_i18n, valid_from, created_at, created_by, updated_at, updated_by)
+            select $1, 'test.probe_' || right(replace($1::text, '-', ''), 24), company_id, 'tenant', 'rate', '{"en": "TEST ONLY fictional probe table"}'::jsonb, date '2091-01-01', now(), created_by, now(), created_by
+            from hrm.pay_runs where id = $2
+            """, c);
+        insert.Parameters.Add(new NpgsqlParameter { Value = id });
+        insert.Parameters.Add(new NpgsqlParameter { Value = m.PayRun });
+        Assert.Equal(1, await insert.ExecuteNonQueryAsync(ct));
+        return id;
     }
 
     /// <summary>The stage each S1.38a action needs A's run in for its positive control.</summary>
@@ -446,6 +480,148 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
         Assert.Equal(1, await command.ExecuteNonQueryAsync(ct));
     }
 
+    private static readonly string[] TaxableFlag = ["taxable"];
+
+    /// <summary>The S1.36b tax endpoints, whose material <see cref="TaxSetupAsync"/> makes.</summary>
+    private static readonly HashSet<string> TaxEndpoints = new(StringComparer.Ordinal)
+    {
+        "GET /api/hrm/me/tax-declarations", "PUT /api/hrm/me/tax-declarations/{taxYear:int}", "POST /api/hrm/me/tax-declarations/{taxYear:int}/submit",
+        "GET /api/hrm/tax-declaration-queue", "GET /api/hrm/tax-declaration-views/{id:guid}", "POST /api/hrm/tax-declarations/{id:guid}/lines/{lineId:guid}/decide",
+        "GET /api/hrm/employments/{id:guid}/previous-employer-income", "POST /api/hrm/employments/{id:guid}/previous-employer-income",
+        "POST /api/hrm/pay/tax/preview", "GET /api/hrm/pay-results/{id:guid}/tax-explanation", "GET /api/hrm/pay/tax/tables", "POST /api/hrm/pay/tax/tables",
+    };
+
+    /// <summary>
+    /// S1.36b: what each tax endpoint needs for its positive control. TEST ONLY, fictional values (codes <c>probe.*</c>, <c>test_*</c>); no statutory value (AS-4).
+    /// </summary>
+    private async Task<(string Path, string? Body, List<string> Markers)> TaxSetupAsync(Material m, ApiEndpoint endpoint, string tokenA, CancellationToken ct)
+    {
+        var key = endpoint.Method + " " + endpoint.Pattern;
+        var markers = new List<string>();
+        var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, TimeZoneInfo.FindSystemTimeZoneById("Asia/Karachi")).DateTime);
+        var year = today.Month >= 7 ? today.Year : today.Year - 1;
+        var by = BaselineSeed.SystemUserId;
+        await using var c = await fx.OpenAdminAsync(fx.CodeA, ct);
+        async Task Exec(string sql, params object[] values)
+        {
+            await using var command = new NpgsqlCommand(sql, c);
+            foreach (var value in values)
+            {
+                command.Parameters.Add(new NpgsqlParameter { Value = value });
+            }
+
+            await command.ExecuteNonQueryAsync(ct);
+        }
+
+        // A declaration of an employment with its line (and a clean proof file), written directly: making one through the API needs the employee's own sign-in.
+        async Task<(Guid Declaration, Guid Line)> DeclarationAsync(Guid employment, string status, Guid creator)
+        {
+            var (declaration, line, file) = (Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7());
+            await Exec("""
+                insert into hrm.tax_declarations (id, company_id, employment_id, tax_year, status, created_at, created_by, updated_at, updated_by, row_version)
+                select $1, company_id, $2, $3, $4, now(), $5, now(), $5, 1 from hrm.employments where id = $2
+                on conflict (employment_id, tax_year) do nothing
+                """, declaration, employment, year, status, creator);
+            declaration = await AccessScalarAsync<Guid>(c, "select id from hrm.tax_declarations where employment_id = $1 and tax_year = $2", ct, employment, year);
+            await Exec("update hrm.tax_declarations set status = $2 where id = $1", declaration, status);
+            await Exec("""
+                insert into doc.files (id, company_id, owner_type, owner_id, file_name, content_type, size_bytes, checksum, storage_key, version_no, is_sensitive, status, created_at, created_by, updated_at, updated_by, row_version)
+                select $1, company_id, 'hrm.tax_declarations', $2, 'probe.pdf', 'application/pdf', 100, 'probe', 'probe/' || $1::text, 1, true, 'clean', now(), $3, now(), $3, 1 from hrm.tax_declarations where id = $2
+                """, file, declaration, by);
+            await Exec("""
+                insert into hrm.tax_declaration_lines (id, declaration_id, kind, declared_amount, file_ids, status, created_at, created_by, updated_at, updated_by, row_version)
+                values ($1, $2, 'test_credit', 100, array[$3]::uuid[], 'pending', now(), $4, now(), $4, 1)
+                """, line, declaration, file, creator);
+            markers.AddRange([declaration.ToString(), line.ToString()]);
+            return (declaration, line);
+        }
+
+        switch (key)
+        {
+            case "PUT /api/hrm/me/tax-declarations/{taxYear:int}":
+            {
+                // A TEST tax rule for the company's permanent employees (the first employment is one), with the credit kind test_credit.
+                var rule = await PostAsync(fx.HostA, tokenA, "/api/hrm/policies", new
+                {
+                    companyId = m.Org.Company, policyType = "tax_rule", code = "TR" + Guid.NewGuid().ToString("N")[..8], name = new { en = "Probe TEST tax rule" },
+                    parameters = new
+                    {
+                        taxYearStartMonth = 7, tableDate = "tax_year_start", slabTable = "probe.slab", @base = new { include = TaxableFlag }, projection = "remaining_months_equal",
+                        credits = new[] { new { kind = "test_credit", effect = "reduce_tax" } }, surcharge = new { method = "none" }, minimumTax = new { method = "none" },
+                        rounding = new { unit = 1, mode = "half_up" }, refundsInMonth = false, refundAtTrueUp = false,
+                        irregularPayments = new { kinds = Array.Empty<object>(), arrearsOfEarlierYear = new { treatment = "in_month" } },
+                    },
+                }, ct);
+                var v1 = rule.GetProperty("versions")[0];
+                await OkAsync(fx.HostA, tokenA, $"/api/hrm/policy-versions/{v1.GetProperty("id").GetGuid()}/activate", new { effectiveFrom = "2020-01-01", rowVersion = v1.GetProperty("rowVersion").GetInt64() }, ct);
+                var sets = await GetAsync(fx.HostA, tokenA, $"/api/hrm/policy-assignment-sets?companyId={m.Org.Company}&policyType=tax_rule", ct);
+                DateOnly? latest = sets.GetProperty("latestFrom").ValueKind == JsonValueKind.String ? DateOnly.Parse(sets.GetProperty("latestFrom").GetString()!, System.Globalization.CultureInfo.InvariantCulture) : null;
+                await OkAsync(fx.HostA, tokenA, "/api/hrm/policy-assignment-sets/activate", new
+                {
+                    companyId = m.Org.Company, policyType = "tax_rule", effectiveFrom = (latest ?? new DateOnly(2019, 12, 31)).AddDays(1), basedOn = latest,
+                    assignments = new[] { new { policyId = rule.GetProperty("id").GetGuid(), precedence = 1, rule = new { conditions = new[] { new { attribute = "employee_type", @operator = "in", values = Permanent } } } } },
+                }, ct);
+                markers.Add(rule.GetProperty("id").GetGuid().ToString());
+                return ($"/api/hrm/me/tax-declarations/{year}", Json(new { employmentId = m.Punching, lines = Array.Empty<object>() }), markers); // the probe's own user's employment
+            }
+
+            case "POST /api/hrm/me/tax-declarations/{taxYear:int}/submit":
+                await DeclarationAsync(m.Punching, "draft", by);
+                return ($"/api/hrm/me/tax-declarations/{year}/submit?employmentId={m.Punching}", null, markers);
+            case "GET /api/hrm/tax-declaration-views/{id:guid}":
+                return ($"/api/hrm/tax-declaration-views/{(await DeclarationAsync(m.Unlinked, "submitted", Guid.CreateVersion7())).Declaration}", null, markers);
+            case "POST /api/hrm/tax-declarations/{id:guid}/lines/{lineId:guid}/decide":
+            {
+                var (declaration, line) = await DeclarationAsync(m.Unlinked, "submitted", Guid.CreateVersion7());
+                return ($"/api/hrm/tax-declarations/{declaration}/lines/{line}/decide", Json(new { decision = "verify", verifiedAmount = 100m }), markers);
+            }
+
+            case "GET /api/hrm/employments/{id:guid}/previous-employer-income":
+                return ($"/api/hrm/employments/{m.Employment}/previous-employer-income", null, markers);
+            case "POST /api/hrm/employments/{id:guid}/previous-employer-income":
+                return ($"/api/hrm/employments/{m.Employment}/previous-employer-income",
+                    Json(new { action = "add", taxYear = year, employerName = "Probe TEST employer " + Guid.NewGuid().ToString("N")[..6], taxableIncome = 1m, taxDeducted = 0m }), markers);
+            case "POST /api/hrm/pay/tax/preview":
+            {
+                await PayRunStageAsync(m, "calculated", ct);
+                var table = Guid.CreateVersion7();
+                await Exec("""
+                    insert into hrm.statutory_tables (id, code, company_id, source, kind, description_i18n, valid_from, created_at, created_by, updated_at, updated_by)
+                    values ($1, $3, null, 'tenant', 'slab', '{"en": "Probe TEST"}'::jsonb, '2090-07-01', now(), $2, now(), $2)
+                    """, table, by, "probe.slab_" + Guid.NewGuid().ToString("N")[..8]);
+                markers.Add(table.ToString());
+                return ("/api/hrm/pay/tax/preview", Json(new { runId = m.PayRun, versionIds = new[] { table } }), markers);
+            }
+
+            case "GET /api/hrm/pay-results/{id:guid}/tax-explanation":
+            {
+                var result = await TraceRowAsync(m, ct);
+                markers.Add(result.ToString());
+                return ($"/api/hrm/pay-results/{result}/tax-explanation", null, markers);
+            }
+
+            case "POST /api/hrm/pay/tax/tables":
+                return ("/api/hrm/pay/tax/tables", Json(new
+                {
+                    code = "probe.rate_" + Guid.NewGuid().ToString("N")[..8], kind = "rate", validFrom = "2090-07-01", description = new { en = "Probe TEST rate" },
+                    rows = new[] { new { seq = 1, rate = 0.1m } },
+                }), markers);
+            default: // the lists: B's own; A's own on its host
+                return (endpoint.Pattern, null, markers);
+        }
+    }
+
+    private static async Task<T> AccessScalarAsync<T>(NpgsqlConnection c, string sql, CancellationToken ct, params object[] values)
+    {
+        await using var command = new NpgsqlCommand(sql, c);
+        foreach (var value in values)
+        {
+            command.Parameters.Add(new NpgsqlParameter { Value = value });
+        }
+
+        return (T)(await command.ExecuteScalarAsync(ct))!;
+    }
+
     /// <summary>A pay result of A's run with a trace, inserted as the engine writes them (S1.35b's trace probe needs a result; the suite runs no worker).</summary>
     /// <summary>
     /// S1.45: an accounting event of A's company (for the run's own export, of A's run, which is locked first) with A's mapping of its one component; for the file and the reversal A
@@ -524,6 +700,11 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
 
     private static (string Path, string? Body) Target(ApiEndpoint endpoint, Material m)
     {
+        if (TaxEndpoints.Contains(endpoint.Method + " " + endpoint.Pattern))
+        {
+            return (endpoint.Pattern, null); // S1.36b: TaxSetupAsync makes the real target
+        }
+
         var p = $"/api/hrm/persons/{m.Person}";
         return (endpoint.Method + " " + endpoint.Pattern) switch
         {
@@ -716,6 +897,9 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             "GET /api/hrm/attendance/dashboard/people" => ($"/api/hrm/attendance/dashboard/people?companyId={m.Org.Company}&status=present", null),
             "GET /api/hrm/attendance/reports" => ("/api/hrm/attendance/reports", null),
             "GET /api/hrm/attendance/reports/{code}" => ($"/api/hrm/attendance/reports/muster_daily?companyId={m.Org.Company}&from=2024-06-01&to=2024-06-30", null),
+            "GET /api/hrm/report-catalogue" => ("/api/hrm/report-catalogue", null),
+            "GET /api/hrm/hr-reports/{code}" => ($"/api/hrm/hr-reports/employee_master?companyId={m.Org.Company}", null),
+            "GET /api/hrm/hr-dashboard" => ($"/api/hrm/hr-dashboard?companyId={m.Org.Company}", null),
             // S1.30a: requests for a date long past; the probe's company has no policy or lock, so a request that got through would be created.
             "POST /api/hrm/attendance/regularization-requests" => ("/api/hrm/attendance/regularization-requests", Json(new { employmentId = m.Employment, workDate = "2024-06-03", requestedIn = "2024-06-03T09:00:00+05:00", reason = "Probe correction" })),
             "POST /api/hrm/attendance/duty-requests" => ("/api/hrm/attendance/duty-requests", Json(new { employmentId = m.Employment, kind = "field_duty", startDate = "2024-06-03", endDate = "2024-06-04", purpose = "Probe duty" })),
@@ -779,6 +963,12 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             "PUT /api/hrm/my/payslip-password" => ("/api/hrm/my/payslip-password", Json(new { password = "probe-probe-1" })),
             "GET /api/hrm/payroll-reports" => ("/api/hrm/payroll-reports", null),
             "GET /api/hrm/payroll-reports/{code}" => ($"/api/hrm/payroll-reports/register?runId={m.PayRun}", null),
+            // S1.37a: a run's contribution summary (A's created run: no shares yet, the answer names the run) and who may be missing a registration in A's company.
+            "GET /api/hrm/pay/contributions" => ($"/api/hrm/pay/contributions?run={m.PayRun}", null),
+            "GET /api/hrm/pay/contributions/missing" => ($"/api/hrm/pay/contributions/missing?companyId={m.Org.Company}", null),
+            // S1.37b: the gratuity A's employee has earned today (no gratuity policy in A's company: "rule missing", never zero).
+            "GET /api/hrm/employments/{id:guid}/gratuity" => ($"/api/hrm/employments/{m.LockedEmployment}/gratuity", null),
+            "POST /api/hrm/pay/contributions/preview" => ("/api/hrm/pay/contributions/preview", Json(new { runId = m.PayRun, versionIds = new[] { m.PayRun } })),
             "POST /api/hrm/pay-inputs" => ("/api/hrm/pay-inputs", Json(new { items = new[] { new { employmentId = m.LockedEmployment, payPeriodId = m.PayRunPeriod, componentId = m.OneTime, amount = 250m } } })),
             "POST /api/hrm/pay-inputs/{id:guid}/cancel" => ($"/api/hrm/pay-inputs/{m.PayInput}/cancel", null),
             "POST /api/hrm/expense-claims" => ("/api/hrm/expense-claims", Json(new { employmentId = m.LockedEmployment, reimburseVia = "payment_batch", lines = new[] { ClaimLine(m) } })),
@@ -814,6 +1004,23 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             "POST /api/hrm/performance/goals/{id:guid}/cancel" => ($"/api/hrm/performance/goals/{m.Goal}/cancel", null),
             "POST /api/hrm/performance/goals/{id:guid}/progress" => ($"/api/hrm/performance/goals/{m.AgreedGoal}/progress", Json(new { actual = 5 })),
             "GET /api/hrm/performance/goals/{id:guid}/progress" => ($"/api/hrm/performance/goals/{m.AgreedGoal}/progress", null),
+            // S1.49b: reviews (the review cycle's material is the probe user's own: they are the reviewer of the pending peer review and the person of the signed-off one).
+            "GET /api/hrm/performance/cycles/{id:guid}/reviews" => ($"/api/hrm/performance/cycles/{m.RvCycle}/reviews", null),
+            "POST /api/hrm/performance/cycles/{id:guid}/assignments/generate" => ($"/api/hrm/performance/cycles/{m.RvCycle}/assignments/generate", null),
+            "GET /api/hrm/performance/participants/{id:guid}/reviews" => ($"/api/hrm/performance/participants/{m.RvParticipant}/reviews", null),
+            "POST /api/hrm/performance/participants/{id:guid}/assignments" => ($"/api/hrm/performance/participants/{m.RvParticipant}/assignments", Json(new { reviewType = "peer", reviewerEmploymentId = m.LateEmployment })),
+            "POST /api/hrm/performance/assignments/{id:guid}/decide" => ($"/api/hrm/performance/assignments/{m.RvProposed}/decide", Json(new { approve = false, reason = "Probe" })),
+            "POST /api/hrm/performance/assignments/{id:guid}/cancel" => ($"/api/hrm/performance/assignments/{m.RvCancel}/cancel", null),
+            "GET /api/hrm/performance/my-reviews" => ("/api/hrm/performance/my-reviews", null),
+            "GET /api/hrm/performance/assignments/{id:guid}/form" => ($"/api/hrm/performance/assignments/{m.RvRater}/form", null),
+            "PUT /api/hrm/performance/assignments/{id:guid}/answers" => ($"/api/hrm/performance/assignments/{m.RvRater}/answers", Json(new { answers = new { note = "Probe" }, rowVersion = 1 })),
+            "POST /api/hrm/performance/assignments/{id:guid}/submit" => ($"/api/hrm/performance/assignments/{m.RvRater}/submit", null),
+            "POST /api/hrm/performance/assignments/{id:guid}/decline" => ($"/api/hrm/performance/assignments/{m.RvRater}/decline", Json(new { reason = "Probe" })),
+            "GET /api/hrm/performance/participants/{id:guid}/results" => ($"/api/hrm/performance/participants/{m.RvSignParticipant}/results", null),
+            "POST /api/hrm/performance/participants/{id:guid}/signoff-request" => ($"/api/hrm/performance/participants/{m.RvSignParticipant}/signoff-request", null),
+            "POST /api/hrm/performance/participants/{id:guid}/acknowledge" => ($"/api/hrm/performance/participants/{m.RvSigned}/acknowledge", Json(new { comment = "Probe" })),
+            "PUT /api/hrm/performance/cycles/{id:guid}/outcome-rules" => ($"/api/hrm/performance/cycles/{m.RvCycle}/outcome-rules", Json(new { rules = Array.Empty<object>() })),
+            "GET /api/hrm/performance/cycles/{id:guid}/outcomes" => ($"/api/hrm/performance/cycles/{m.RvCycle}/outcomes", null),
             // S1.50a: the catalogue and sessions (reads, schedule, open, change, cancel, results), the enrolment check, request and withdrawal, a person's and the team's learning, the records.
             // S1.50b: required-training rules (read, make, change, switch off, apply), requirements (read, waive), certifications and the three reports.
             "GET /api/hrm/learning/training-rules" => ("/api/hrm/learning/training-rules", null),
@@ -1932,6 +2139,81 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             await agree.ExecuteNonQueryAsync(ct);
         }
 
+        // S1.49b: a review cycle in progress with its own form (a note and a weighted competency, nothing mandatory). The probe's own user (linked to the third employment, "punching") is the reviewer of a pending
+        // peer review (its form is opened once so the answer exists) and of a manager review already answered for another person; a second assignment waits to be cancelled and a third is a peer proposed by the
+        // employee (written directly); the probe's user is also the person of a participant whose review is signed off (written directly: the approval route is not waited for), to acknowledge.
+        var rvForm = await PostAsync(host, token, "/api/hrm/forms", new { companyId = org.Company, code = "RV" + Guid.NewGuid().ToString("N")[..8], nameI18n = new { en = "Probe review form" }, purpose = "appraisal" }, ct);
+        var rvFormId = rvForm.GetProperty("id").GetGuid();
+        var rvDraft = (await GetAsync(host, token, $"/api/hrm/forms/{rvFormId}/detail", ct)).GetProperty("versions")[0];
+        var rvVersion = rvDraft.GetProperty("id").GetGuid();
+        await PutAsync(host, token, $"/api/hrm/form-versions/{rvVersion}/schema", new { schema = ReviewFormSchema, rowVersion = rvDraft.GetProperty("rowVersion").GetInt64() }, ct);
+        await OkAsync(host, token, $"/api/hrm/form-versions/{rvVersion}/publish", new { }, ct);
+        var rvCycleMade = await PostAsync(host, token, "/api/hrm/performance/cycles", new
+        {
+            companyId = org.Company, name = "Probe review cycle", cycleType = "annual", periodStart = "2026-01-01", periodEnd = "2026-12-31", formId = rvFormId,
+            eligibilityRule = NobodyRule,
+            phases = new { goal_setting = "2026-01-31", self_review = "2026-11-30", manager_review = "2026-12-10", calibration_input = "2026-12-15", sign_off = "2026-12-31" }, reviewTypes = AllReviewTypes,
+        }, ct);
+        var rvCycle = rvCycleMade.GetProperty("id").GetGuid();
+        var punchingId = punching.GetProperty("id").GetGuid();
+        var rvA = (await PostAsync(host, token, "/api/hrm/employments", HireBody(org, "RvA"), ct)).GetProperty("employment").GetProperty("id").GetGuid();
+        var rvB = (await PostAsync(host, token, "/api/hrm/employments", HireBody(org, "RvB"), ct)).GetProperty("employment").GetProperty("id").GetGuid();
+        var rvSub = (await PostAsync(host, token, "/api/hrm/employments", HireBody(org, "RvSub"), ct)).GetProperty("employment").GetProperty("id").GetGuid();
+        foreach (var named in new[] { perfEmployment, rvSub })
+        {
+            await PostAsync(host, token, $"/api/hrm/performance/cycles/{rvCycle}/participants", new { employmentId = named, reason = "Probe" }, ct);
+        }
+
+        await OkAsync(host, token, $"/api/hrm/performance/cycles/{rvCycle}/open", new { }, ct);
+        await OkAsync(host, token, $"/api/hrm/performance/cycles/{rvCycle}/advance", new { }, ct);
+        var rvParticipants = (await GetAsync(host, token, $"/api/hrm/performance/cycles/{rvCycle}/participants", ct)).GetProperty("items").EnumerateArray().ToList();
+        Guid RvParticipantOf(Guid employmentOf) => rvParticipants.First(x => x.GetProperty("employmentId").GetGuid() == employmentOf).GetProperty("id").GetGuid();
+        var rvParticipant = RvParticipantOf(perfEmployment);
+        var rvSignParticipant = RvParticipantOf(rvSub);
+        var rvRater = (await PostAsync(host, token, $"/api/hrm/performance/participants/{rvParticipant}/assignments", new { reviewType = "peer", reviewerEmploymentId = punchingId }, ct)).GetProperty("id").GetGuid();
+        var rvCancel = (await PostAsync(host, token, $"/api/hrm/performance/participants/{rvParticipant}/assignments", new { reviewType = "peer", reviewerEmploymentId = rvA }, ct)).GetProperty("id").GetGuid();
+        var rvOpened = await SendAsync(host, token, HttpMethod.Get, $"/api/hrm/performance/assignments/{rvRater}/form", null, hints: false, ct);
+        if (rvOpened.Status != HttpStatusCode.OK)
+        {
+            throw new InvalidOperationException($"HR probe material review form: {(int)rvOpened.Status} {Short(rvOpened.Body)}");
+        }
+
+        var rvProposed = Guid.CreateVersion7();
+        var rvSigned = Guid.CreateVersion7();
+        var rvManagerAssignment = Guid.CreateVersion7();
+        var rvResponse = Guid.CreateVersion7();
+        await using (var c = await fx.OpenAdminAsync(code, ct))
+        {
+            async Task RunAsync(string sql, params object[] values)
+            {
+                await using var command = new NpgsqlCommand(sql, c);
+                foreach (var value in values)
+                {
+                    command.Parameters.Add(new NpgsqlParameter { Value = value });
+                }
+
+                await command.ExecuteNonQueryAsync(ct);
+            }
+
+            await RunAsync("""
+                insert into hrm.review_assignments (id, company_id, participant_id, reviewer_employment_id, review_type, is_anonymous, subject_employment_id, source, status, created_at, created_by, updated_at, updated_by, row_version)
+                values ($1, $2, $3, $4, 'peer', true, $5, 'employee', 'proposed', now(), $6, now(), $6, 1)
+                """, rvProposed, org.Company, rvParticipant, rvB, perfEmployment, BaselineSeed.SystemUserId);
+            await RunAsync("""
+                insert into hrm.form_responses (id, company_id, form_version_id, subject_employment_id, respondent_employment_id, context_type, context_id, answers, status, created_at, created_by, updated_at, updated_by, row_version)
+                values ($1, $2, $3, $4, $5, 'review', $6, '{}'::jsonb, 'draft', now(), $7, now(), $7, 1)
+                """, rvResponse, org.Company, rvVersion, rvSub, punchingId, rvManagerAssignment, BaselineSeed.SystemUserId);
+            await RunAsync("update hrm.form_responses set status = 'submitted', score = 4, submitted_at = now(), row_version = 2 where id = $1", rvResponse);
+            await RunAsync("""
+                insert into hrm.review_assignments (id, company_id, participant_id, reviewer_employment_id, review_type, is_anonymous, form_response_id, subject_employment_id, source, status, created_at, created_by, updated_at, updated_by, row_version)
+                values ($1, $2, $3, $4, 'manager', false, $5, $6, 'system', 'submitted', now(), $7, now(), $7, 1)
+                """, rvManagerAssignment, org.Company, rvSignParticipant, punchingId, rvResponse, rvSub, BaselineSeed.SystemUserId);
+            await RunAsync("""
+                insert into hrm.review_participants (id, company_id, cycle_id, employment_id, status, final_rating, final_score, signed_off_at, source, created_at, created_by, updated_at, updated_by, row_version)
+                values ($1, $2, $3, $4, 'signed_off', '4', 4, now(), 'manual', now(), $5, now(), $5, 1)
+                """, rvSigned, org.Company, rvCycle, punchingId, BaselineSeed.SystemUserId);
+        }
+
         return new Material(person, created.GetProperty("rowVersion").GetInt64(), into, identifier.Id, identifier.Version, contact.Id, contact.Version,
             address.Id, address.Version, relation.Id, relation.Version, qualification.Id, qualification.Version,
             match.GetProperty("id").GetGuid(), match.GetProperty("rowVersion").GetInt64(), created.GetProperty("personNo").GetString()!,
@@ -1965,13 +2247,24 @@ ckTemplate.GetProperty("id").GetGuid(), ckTemplate.GetProperty("rowVersion").Get
             cplObligation.GetProperty("id").GetGuid(), cplObligation.GetProperty("rowVersion").GetInt64(), cplRetire.GetProperty("id").GetGuid(), cplTasks[0].GetProperty("id").GetGuid(), cplTasks[0].GetProperty("rowVersion").GetInt64(), cplProof,
             cplTasks[1].GetProperty("id").GetGuid(), cplTasks[1].GetProperty("rowVersion").GetInt64(), cplTasks[2].GetProperty("id").GetGuid(), cplTasks[2].GetProperty("rowVersion").GetInt64(),
             cplTemplate.GetProperty("id").GetGuid(), cplTemplate.GetProperty("rowVersion").GetInt64(), cplTemplateRetire.GetProperty("id").GetGuid(),
-            trainingRule.GetProperty("id").GetGuid(), trainingRule.GetProperty("rowVersion").GetInt64(), trainingPair[0], trainingPair[1], trainingRuleOff.GetProperty("id").GetGuid());
+            trainingRule.GetProperty("id").GetGuid(), trainingRule.GetProperty("rowVersion").GetInt64(), trainingPair[0], trainingPair[1], trainingRuleOff.GetProperty("id").GetGuid(),
+            rvCycle, rvParticipant, rvRater, rvProposed, rvCancel, rvSignParticipant, rvSigned);
     }
 
     private static object ClaimLine(Material m) =>
         new { categoryId = m.Category, expenseDate = Iso(DateOnly.FromDateTime(DateTime.UtcNow).AddDays(-2)), amount = 10m, currencyCode = m.ClaimCurrency, description = "Probe expense" };
 
     private static readonly string[] SelfOnly = ["self"];
+
+    private static readonly object ReviewFormSchema = new
+    {
+        scales = new[] { new { code = "five", name = new { en = "Five" }, min = 1, max = 5 } },
+        blocks = new object[] { new { id = "note", kind = "text", label = new { en = "Note" } }, new { id = "c1", kind = "competency", label = new { en = "Competency" }, scale = "five", weight = 1 } },
+    };
+
+    private static readonly object NobodyRule = new { conditions = new[] { new { attribute = "employee_type", @operator = "equals", values = new[] { "nobody_has_this_type" } } } };
+
+    private static readonly string[] AllReviewTypes = ["self", "manager", "skip_level", "peer"];
 
     private static readonly object FormSchema = new { scales = Array.Empty<object>(), blocks = new object[] { new { id = "note", kind = "text", label = new { en = "Note" } } } };
 

@@ -22,6 +22,10 @@ internal sealed class TaxDeclarationLineConfiguration : IEntityTypeConfiguration
         builder.Property(e => e.DeclaredAmount).HasColumnName("declared_amount").HasColumnType("numeric(19,4)");
         builder.Property(e => e.VerifiedAmount).HasColumnName("verified_amount").HasColumnType("numeric(19,4)");
         builder.Property(e => e.FileIds).HasColumnName("file_ids").HasColumnType("uuid[]").IsRequired();
+        builder.Property(e => e.Status).HasColumnName("status").HasColumnType("text").IsRequired();
+        builder.Property(e => e.DecisionReason).HasColumnName("decision_reason").HasColumnType("text");
+        builder.Property(e => e.DecidedBy).HasColumnName("decided_by").HasColumnType("uuid");
+        builder.Property(e => e.DecidedAt).HasColumnName("decided_at").HasColumnType("timestamptz");
         builder.Property(e => e.CreatedAt).HasColumnName("created_at").HasColumnType("timestamptz");
         builder.Property(e => e.CreatedBy).HasColumnName("created_by").HasColumnType("uuid");
         builder.Property(e => e.UpdatedAt).HasColumnName("updated_at").HasColumnType("timestamptz");
@@ -46,6 +50,14 @@ internal sealed class TaxDeclarationLineRepository(
         if (filter.DeclarationId is { } declarationIdFilter)
         {
             query = query.Where(e => e.DeclarationId == declarationIdFilter);
+        }
+        if (filter.Status is { } statusFilter)
+        {
+            query = query.Where(e => e.Status == statusFilter);
+        }
+        if (filter.DecidedBy is { } decidedByFilter)
+        {
+            query = query.Where(e => e.DecidedBy == decidedByFilter);
         }
         return await PageAsync(query, page, cancellationToken).ConfigureAwait(false);
     }

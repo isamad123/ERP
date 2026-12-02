@@ -55,6 +55,20 @@
       "type": "string",
       "nullable": true
     },
+    "signoffRequestedAt": {
+      "type": "string",
+      "format": "date-time",
+      "nullable": true
+    },
+    "signoffInstanceId": {
+      "type": "string",
+      "format": "uuid",
+      "nullable": true
+    },
+    "acknowledgementComment": {
+      "type": "string",
+      "nullable": true
+    },
     "status": {
       "type": "string",
       "enum": [

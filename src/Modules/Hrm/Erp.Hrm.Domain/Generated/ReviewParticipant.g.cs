@@ -45,6 +45,15 @@ public sealed partial class ReviewParticipant : global::Erp.BuildingBlocks.Domai
     /// <summary>reason: why HR added or excluded the person (S1.49a, PRF-01)</summary>
     public string? Reason { get; set; }
 
+    /// <summary>signoff_requested_at: when the manager asked for the sign-off of the review; with the instance below it is waiting (S1.49b, PRF-09)</summary>
+    public global::System.DateTimeOffset? SignoffRequestedAt { get; set; }
+
+    /// <summary>signoff_instance_id: fk wf.workflow_instances</summary>
+    public global::System.Guid? SignoffInstanceId { get; set; }
+
+    /// <summary>acknowledgement_comment: what the employee wrote when acknowledging the signed-off review (S1.49b)</summary>
+    public string? AcknowledgementComment { get; set; }
+
     /// <summary>status</summary>
     public string Status { get; set; } = null!;
 

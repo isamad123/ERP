@@ -382,6 +382,7 @@ public static class ApiHost
         api.MapHrmHolidayEndpoints(); // S1.28b
         api.MapHrmPayEndpoints(); // S1.34a pay groups, calendar and readiness
         api.MapHrmJournalEndpoints(); // S1.45 journal export
+        Erp.Hrm.Api.Payroll.TaxEndpoints.MapHrmTaxEndpoints(api); // S1.36b declarations, previous employers, preview, tables
         api.MapHrmLoanEndpoints(); // S1.41 loans and advances
         api.MapHrmPaymentEndpoints(); // S1.40a payment batches, bank files, status and failed payments
         api.MapHrmPayslipEndpoints(); // S1.40b payslips, the protected copy, the slip password and the payroll reports
@@ -389,6 +390,7 @@ public static class ApiHost
         Erp.Hrm.Api.Leave.LeaveEndpoints.MapHrmLeaveEndpoints(api); // S1.32a leave types, ledger, balances and recompute
         Erp.Hrm.Api.Attendance.AttendanceDayEndpoints.MapHrmAttendanceDayEndpoints(api); // S1.29a attendance engine: process, days, explanation, exception queue
         Erp.Hrm.Api.Attendance.AttendanceReportEndpoints.MapHrmAttendanceReportEndpoints(api); // S1.30b live dashboard and standard attendance reports
+        Erp.Hrm.Api.Reports.HrReportEndpoints.MapHrmHrReportEndpoints(api); // S1.51a report catalogue and the standard HR reports
         Erp.Hrm.Api.Attendance.AttendanceRequestEndpoints.MapHrmAttendanceRequestEndpoints(api); // S1.30a regularization and duty requests
         Erp.Hrm.Api.Documents.DocumentEndpoints.MapHrmDocumentEndpoints(api); // S1.24a employee document vault
         Erp.Hrm.Api.Letters.LetterEndpoints.MapHrmLetterEndpoints(api); // S1.24b letters

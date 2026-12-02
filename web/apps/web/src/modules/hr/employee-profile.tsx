@@ -2,7 +2,7 @@
 // addresses, family and emergency contacts, qualifications, identifiers (masked, "Show" with the permission), employment, contracts, probation, bank accounts, statutory registrations, additional fields and
 // the history. A tab shows only to a person who may read its table; what is inside is whatever the server sent after its data scope and field security (a hidden field is not there, a masked one stays masked).
 // The timeline, the as-of date, changes, transfers and the user link are part b (S1.21b); later slices add tabs through `registerProfileTab`.
-import { useMemo, useState } from 'react';
+import { lazy, Suspense, useMemo, useState } from 'react';
 import { useParams } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CustomSection, HistoryPanel, customBody, customDefaults, customOf, customProblems, useCustomFields, useDocumentTitle, type FormValues, type TableMetadata } from '@erp/engine';
@@ -18,12 +18,16 @@ import { employeesApi } from '../../api/employees';
 import { companyName, useShell } from '../../shell/context';
 import BankPanel from './employee-bank';
 import { personalSection, personSections, registrationSection, SectionPanel } from './employee-sections';
+import GratuityTab from '../payroll/gratuity-tab';
 import { nameOf } from './employee-pickers';
 import './employee-changes-messages';
 import { EMPLOYEES_PATH, EmploymentStatus, useRefusal } from './employees-common';
 import { profileTabs } from './profile-tabs';
 import './employees-messages';
 import './employees.css';
+
+// S1.36b (FR-HRM-PAY-22): previous-employer income, loaded with its tab (its texts are the tax screens' lazy catalogue).
+const PreviousIncomePanel = lazy(() => import('../payroll/tax-previous'));
 
 export default function ProfileScreen() {
   const { id = '' } = useParams();
@@ -67,7 +71,9 @@ function Profile({ employmentId, personId, companyId }: { employmentId: string; 
     { id: 'contracts', permission: 'hrm.contracts.read', title: t('emp.tab.contracts'), content: <ContractsTab employmentId={employmentId} /> },
     { id: 'probation', permission: 'hrm.probation_records.read', title: t('emp.tab.probation'), content: <ProbationTab employmentId={employmentId} /> },
     { id: 'bank', permission: 'hrm.employee_bank_accounts.read', title: t('emp.tab.bank'), content: <BankPanel employmentId={employmentId} canWrite={here('hrm.employee_bank_accounts.create')} /> },
+    { id: 'previousIncome', permission: 'hrm.previous_employer_income.read', title: t('emp.tab.previousIncome'), content: <Suspense fallback={<Skeleton lines={4} />}><PreviousIncomePanel employmentId={employmentId} companyId={companyId} /></Suspense> },
     { id: 'statutory', permission: 'hrm.employment_statutory_registrations.read', title: t('emp.tab.statutory'), content: <SectionPanel def={statutory} ownerKey={employmentId} canWrite={write('hrm.employment_statutory_registrations')} /> },
+    { id: 'gratuity', permission: 'hrm.pay.gratuity.read', title: t('emp.tab.gratuity'), content: <GratuityTab employmentId={employmentId} companyId={companyId} /> }, // S1.37b
     { id: 'custom', permission: 'hrm.persons.read', title: t('emp.tab.custom'), content: <CustomTab personId={personId} companyId={companyId} canWrite={here('hrm.persons.update')} /> },
     { id: 'history', permission: 'aud.changes.view', title: t('emp.tab.history'), content: <HistoryPanel metadata={personMeta as TableMetadata} id={personId} /> },
     ...profileTabs().map((x) => ({ id: x.id, permission: x.permission, title: x.title(), content: x.render({ employmentId, personId, companyId }) })),

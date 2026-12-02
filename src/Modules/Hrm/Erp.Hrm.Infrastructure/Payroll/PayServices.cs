@@ -48,6 +48,7 @@ public static class PayServices
         services.AddScoped<Stages.PayRunFinalizeService>();
         services.AddScoped<IPayRunFinalizeService>(sp => sp.GetRequiredService<Stages.PayRunFinalizeService>());
         services.AddScoped<IHeldChangeHandler, Stages.PayRunReopenHandler>();
+        Tax.TaxServices.AddHrmTaxApi(services); // S1.36b declarations, previous employers, preview, table versions
         return services;
     }
 
@@ -120,6 +121,7 @@ public static class PayServices
         services.AddSingleton<IJobHandler, Payslips.PayslipGenerateJob>(); // S1.40b payslip PDFs of a locked run
         services.AddSingleton<IJobHandler, Payslips.PayslipEmailJob>(); // S1.40b notices
         Engine.PayEngineServices.AddHrmPayrollEngineWorker(services); // S1.35b the calculation's job (lanes, chunks, checkpoints)
+        Tax.TaxServices.AddHrmTax(services); // S1.36b the declaration request's end (escalation) and its file owners
         return services;
     }
 

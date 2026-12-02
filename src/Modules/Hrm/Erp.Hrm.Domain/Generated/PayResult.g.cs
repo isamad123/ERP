@@ -57,6 +57,12 @@ public sealed partial class PayResult : global::Erp.BuildingBlocks.Domain.Entiti
     /// <summary>corrects_result_id: fk hrm.pay_results</summary>
     public global::System.Guid? CorrectsResultId { get; set; }
 
+    /// <summary>separate_taxed_income: default 0; S1.36b (FR-HRM-PAY-18): this result's taxable income of irregular payments taxed at a separate rate, kept out of the slab income of later periods</summary>
+    public decimal SeparateTaxedIncome { get; set; }
+
+    /// <summary>separate_tax: default 0; S1.36b (FR-HRM-PAY-18): the income tax this result took on that income, kept out of the tax deducted against the slabs in later periods</summary>
+    public decimal SeparateTax { get; set; }
+
     /// <summary>created_at</summary>
     public global::System.DateTimeOffset CreatedAt { get; set; }
 

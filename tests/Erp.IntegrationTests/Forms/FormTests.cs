@@ -213,10 +213,10 @@ public sealed class FormTests(TenancyFixture fx) : IAsyncLifetime
         var mine = await _h.GetAsync(rig.EmployeeUser, $"{Responses}/mine?subjectEmploymentId={rig.Employee}", Ct);
         Assert.DoesNotContain(response.ToString(), mine.Body, StringComparison.Ordinal);
 
-        // The generated reads (every section) belong to HR: an employee or a manager has no grant.
-        Assert.Equal(HttpStatusCode.Forbidden, (await _h.GetAsync(rig.EmployeeUser, "/api/hrm/form-responses", Ct)).Status);
+        // The generated reads of versions (every section) belong to HR: an employee or a manager has no grant. The generated read of responses is closed for everybody (S1.49b, CR-113: it would list who answered a review).
+        Assert.Equal(HttpStatusCode.MethodNotAllowed, (await _h.GetAsync(rig.EmployeeUser, "/api/hrm/form-responses", Ct)).Status);
         Assert.Equal(HttpStatusCode.Forbidden, (await _h.GetAsync(rig.ManagerUser, "/api/hrm/form-versions", Ct)).Status);
-        Assert.Equal(HttpStatusCode.OK, (await _h.GetAsync(rig.Hr, "/api/hrm/form-responses", Ct)).Status);
+        Assert.Equal(HttpStatusCode.MethodNotAllowed, (await _h.GetAsync(rig.Hr, "/api/hrm/form-responses", Ct)).Status);
         // Nor can the employee ask for the manager's view in the designer's preview.
         var asked = await _h.GetAsync(rig.EmployeeUser, $"/api/hrm/form-versions/{form.Version}/preview?roles=manager,hr", Ct);
         Assert.DoesNotContain("c_quality", asked.Body, StringComparison.Ordinal);

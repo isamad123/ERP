@@ -36,6 +36,15 @@ public sealed partial class ReviewAssignment : global::Erp.BuildingBlocks.Domain
     /// <summary>due_date</summary>
     public global::System.DateOnly? DueDate { get; set; }
 
+    /// <summary>source: who put the reviewer on: system (self, manager, skip-level), employee (proposed peer), manager or hr (S1.49b, Q2)</summary>
+    public string? Source { get; set; }
+
+    /// <summary>subject_employment_id: fk hrm.employments; the person being reviewed (the participant's employment), the data subject and scope locator of the row (S1.49b)</summary>
+    public global::System.Guid? SubjectEmploymentId { get; set; }
+
+    /// <summary>decline_reason: why the reviewer declined (S1.49b)</summary>
+    public string? DeclineReason { get; set; }
+
     /// <summary>status</summary>
     public string Status { get; set; } = null!;
 

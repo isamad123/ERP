@@ -13,6 +13,7 @@ public sealed record ReviewParticipantFilter
     public global::System.Guid? CycleId { get; init; }
     public global::System.Guid? EmploymentId { get; init; }
     public global::System.Guid? ManagerEmploymentId { get; init; }
+    public global::System.Guid? SignoffInstanceId { get; init; }
     public string? Status { get; init; }
 }
 
@@ -52,6 +53,9 @@ public static class ReviewParticipantAccess
         new("acknowledged_at", "AcknowledgedAt", null),
         new("source", "Source", null),
         new("reason", "Reason", null),
+        new("signoff_requested_at", "SignoffRequestedAt", null),
+        new("signoff_instance_id", "SignoffInstanceId", null),
+        new("acknowledgement_comment", "AcknowledgementComment", null),
         new("status", "Status", null),
         new("created_at", "CreatedAt", null),
         new("created_by", "CreatedBy", null),

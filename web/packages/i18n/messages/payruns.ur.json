@@ -146,6 +146,8 @@
   "run.flags.flag.no_attendance": "حاضری نہیں",
   "run.flags.flag.missing_tax_id": "ٹیکس شناخت نہیں",
   "run.flags.flag.missing_statutory_id": "قانونی اندراج بغیر نمبر",
+  "run.flags.flag.contribution_component_missing": "کنٹری بیوشن اسکیم لاگو ہے مگر اس کا جزو تنخواہ میں نہیں",
+  "run.flags.flag.contribution_not_registered": "کنٹری بیوشن جزو بغیر رجسٹریشن",
   "run.flags.flag.excluded": "خارج",
   "run.flags.flag.not_eligible": "اہل نہیں",
   "run.flags.act.exclude": "خارج کریں",

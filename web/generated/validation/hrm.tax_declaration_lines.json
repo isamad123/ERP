@@ -36,6 +36,28 @@
         "type": "string",
         "format": "uuid"
       }
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "pending",
+        "verified",
+        "rejected"
+      ]
+    },
+    "decisionReason": {
+      "type": "string",
+      "nullable": true
+    },
+    "decidedBy": {
+      "type": "string",
+      "format": "uuid",
+      "nullable": true
+    },
+    "decidedAt": {
+      "type": "string",
+      "format": "date-time",
+      "nullable": true
     }
   }
 }

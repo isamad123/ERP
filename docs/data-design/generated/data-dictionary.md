@@ -4195,6 +4195,8 @@ Net result per employee per run; append-only once the run is locked (PAY-33). Re
 | updated_at | timestamp with time zone | no |  |  |
 | updated_by | uuid | no |  |  |
 | row_version | bigint | no | 1 |  |
+| separate_taxed_income | numeric(19,4) | no | 0 | default 0; S1.36b (FR-HRM-PAY-18): this result's taxable income of irregular payments taxed at a separate rate, kept out of the slab income of later periods |
+| separate_tax | numeric(19,4) | no | 0 | default 0; S1.36b (FR-HRM-PAY-18): the income tax this result took on that income, kept out of the tax deducted against the slabs in later periods |
 
 Constraints:
 
@@ -5390,15 +5392,19 @@ Who reviews whom in a cycle (self, manager, skip-level, peer, 360). Requirements
 | updated_at | timestamp with time zone | no |  |  |
 | updated_by | uuid | no |  |  |
 | row_version | bigint | no | 1 |  |
+| source | text | yes |  | who put the reviewer on: system (self, manager, skip-level), employee (proposed peer), manager or hr (S1.49b, Q2) |
+| subject_employment_id | uuid | yes |  | fk hrm.employments; the person being reviewed (the participant's employment), the data subject and scope locator of the row (S1.49b) |
+| decline_reason | text | yes |  | why the reviewer declined (S1.49b) |
 
 Constraints:
 
 - `ck_review_assignments_review_type` CHECK ((review_type = ANY (ARRAY['self'::text, 'manager'::text, 'skip_level'::text, 'peer'::text, '360'::text])))
-- `ck_review_assignments_status` CHECK ((status = ANY (ARRAY['pending'::text, 'submitted'::text, 'declined'::text])))
+- `ck_review_assignments_status` CHECK ((status = ANY (ARRAY['pending'::text, 'submitted'::text, 'declined'::text, 'proposed'::text, 'cancelled'::text])))
 - `fk_review_assignments_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
 - `fk_review_assignments_form_response_id` FOREIGN KEY (company_id, form_response_id) REFERENCES hrm.form_responses(company_id, id)
 - `fk_review_assignments_participant_id` FOREIGN KEY (company_id, participant_id) REFERENCES hrm.review_participants(company_id, id)
 - `fk_review_assignments_reviewer_employment_id` FOREIGN KEY (company_id, reviewer_employment_id) REFERENCES hrm.employments(company_id, id)
+- `fk_review_assignments_subject_employment_id` FOREIGN KEY (company_id, subject_employment_id) REFERENCES hrm.employments(company_id, id)
 - `pk_review_assignments` PRIMARY KEY (id)
 - `uq_review_assignments_participant_id_reviewer_employme_13953a0d` UNIQUE (participant_id, reviewer_employment_id, review_type)
 
@@ -5408,6 +5414,11 @@ Indexes:
 - `ix_review_assignments_company_id_form_response_id` CREATE INDEX ix_review_assignments_company_id_form_response_id ON hrm.review_assignments USING btree (company_id, form_response_id)
 - `ix_review_assignments_company_id_participant_id` CREATE INDEX ix_review_assignments_company_id_participant_id ON hrm.review_assignments USING btree (company_id, participant_id)
 - `ix_review_assignments_company_id_reviewer_employment_id` CREATE INDEX ix_review_assignments_company_id_reviewer_employment_id ON hrm.review_assignments USING btree (company_id, reviewer_employment_id)
+- `ix_review_assignments_company_id_subject_employment_id` CREATE INDEX ix_review_assignments_company_id_subject_employment_id ON hrm.review_assignments USING btree (company_id, subject_employment_id)
+
+Triggers:
+
+- `tg_review_assignments_rules` CREATE TRIGGER tg_review_assignments_rules BEFORE INSERT OR UPDATE ON hrm.review_assignments FOR EACH ROW EXECUTE FUNCTION hrm.tg_review_assignments_rules()
 
 ### hrm.review_cycles
 
@@ -5434,6 +5445,7 @@ Requirements: PRF-01, PRF-04. Source: hrm-talent.yaml.
 | opened_at | timestamp with time zone | yes |  | when HR opened the cycle (S1.49a) |
 | closed_at | timestamp with time zone | yes |  | when HR closed the cycle: a closed cycle takes no change to its goals, progress or participants (S1.49a, PRF-01) |
 | phase_reminders | jsonb | yes |  | phase codes already reminded, with the time: each deadline raises hrm.review.phase_due once (S1.49a) |
+| outcome_rules | jsonb | yes |  | the customer's map from a final rating label to a suggestion (increment, bonus, promotion or none); no default: without it no suggestion is made (S1.49b, PRF-09) |
 
 Constraints:
 
@@ -5475,6 +5487,9 @@ Requirements: PRF-01, PRF-09. Source: hrm-talent.yaml.
 | row_version | bigint | no | 1 |  |
 | source | text | yes |  | rule (found by the cycle's eligibility rule) or manual (added by HR), S1.49a |
 | reason | text | yes |  | why HR added or excluded the person (S1.49a, PRF-01) |
+| signoff_requested_at | timestamp with time zone | yes |  | when the manager asked for the sign-off of the review; with the instance below it is waiting (S1.49b, PRF-09) |
+| signoff_instance_id | uuid | yes |  | fk wf.workflow_instances |
+| acknowledgement_comment | text | yes |  | what the employee wrote when acknowledging the signed-off review (S1.49b) |
 
 Constraints:
 
@@ -5483,6 +5498,7 @@ Constraints:
 - `fk_review_participants_cycle_id` FOREIGN KEY (company_id, cycle_id) REFERENCES hrm.review_cycles(company_id, id)
 - `fk_review_participants_employment_id` FOREIGN KEY (company_id, employment_id) REFERENCES hrm.employments(company_id, id)
 - `fk_review_participants_manager_employment_id` FOREIGN KEY (company_id, manager_employment_id) REFERENCES hrm.employments(company_id, id)
+- `fk_review_participants_signoff_instance_id` FOREIGN KEY (company_id, signoff_instance_id) REFERENCES wf.workflow_instances(company_id, id)
 - `pk_review_participants` PRIMARY KEY (id)
 - `uq_review_participants_company_id_id` UNIQUE (company_id, id)
 - `uq_review_participants_cycle_id_employment_id` UNIQUE (cycle_id, employment_id)
@@ -5492,10 +5508,12 @@ Indexes:
 - `ix_review_participants_company_id_cycle_id` CREATE INDEX ix_review_participants_company_id_cycle_id ON hrm.review_participants USING btree (company_id, cycle_id)
 - `ix_review_participants_company_id_employment_id` CREATE INDEX ix_review_participants_company_id_employment_id ON hrm.review_participants USING btree (company_id, employment_id)
 - `ix_review_participants_company_id_manager_employment_id` CREATE INDEX ix_review_participants_company_id_manager_employment_id ON hrm.review_participants USING btree (company_id, manager_employment_id)
+- `ix_review_participants_company_id_signoff_instance_id` CREATE INDEX ix_review_participants_company_id_signoff_instance_id ON hrm.review_participants USING btree (company_id, signoff_instance_id)
 
 Triggers:
 
 - `tg_review_participants_cycle_closed` CREATE TRIGGER tg_review_participants_cycle_closed BEFORE INSERT OR DELETE OR UPDATE ON hrm.review_participants FOR EACH ROW EXECUTE FUNCTION hrm.tg_review_cycle_closed()
+- `tg_review_participants_signoff` CREATE TRIGGER tg_review_participants_signoff BEFORE UPDATE ON hrm.review_participants FOR EACH ROW EXECUTE FUNCTION hrm.tg_review_participants_signoff()
 
 ### hrm.roster_lines
 
@@ -5997,7 +6015,7 @@ Triggers:
 
 ### hrm.statutory_table_rows
 
-Requirements: PAY-17, PAY-20, PAY-21. Pending rule (S1.36, placeholder hrm.todo_statutory_table_rows_lock): Immutable by trigger once the parent version is effective or referenced by any run; change by a new table version. Source: hrm-pay.yaml.
+Requirements: PAY-17, PAY-20, PAY-21. Rule (implemented in S1.36a): Immutable by trigger once the parent version is effective or referenced by any run; change by a new table version. Source: hrm-pay.yaml.
 
 | Column | Type | Null | Default | Notes |
 | --- | --- | --- | --- | --- |
@@ -6025,6 +6043,11 @@ Constraints:
 - `fk_statutory_table_rows_table_id` FOREIGN KEY (table_id) REFERENCES hrm.statutory_tables(id)
 - `pk_statutory_table_rows` PRIMARY KEY (id)
 - `uq_statutory_table_rows_table_id_seq` UNIQUE (table_id, seq)
+
+Triggers:
+
+- `tg_statutory_table_rows_lock` CREATE TRIGGER tg_statutory_table_rows_lock BEFORE INSERT OR DELETE OR UPDATE ON hrm.statutory_table_rows FOR EACH ROW EXECUTE FUNCTION hrm.tg_statutory_table_rows_lock()
+- `tg_statutory_table_rows_lock_truncate` CREATE TRIGGER tg_statutory_table_rows_lock_truncate BEFORE TRUNCATE ON hrm.statutory_table_rows FOR EACH STATEMENT EXECUTE FUNCTION hrm.tg_statutory_table_rows_lock()
 
 ### hrm.statutory_tables
 
@@ -6062,6 +6085,11 @@ Constraints:
 Indexes:
 
 - `ix_statutory_tables_company_id` CREATE INDEX ix_statutory_tables_company_id ON hrm.statutory_tables USING btree (company_id)
+
+Triggers:
+
+- `tg_statutory_tables_lock` CREATE TRIGGER tg_statutory_tables_lock BEFORE INSERT OR DELETE OR UPDATE ON hrm.statutory_tables FOR EACH ROW EXECUTE FUNCTION hrm.tg_statutory_table_rows_lock()
+- `tg_statutory_tables_lock_truncate` CREATE TRIGGER tg_statutory_tables_lock_truncate BEFORE TRUNCATE ON hrm.statutory_tables FOR EACH STATEMENT EXECUTE FUNCTION hrm.tg_statutory_table_rows_lock()
 
 ### hrm.strength_exceptions
 
@@ -6126,16 +6154,27 @@ Requirements: PAY-19. Source: hrm-pay.yaml.
 | updated_at | timestamp with time zone | no |  |  |
 | updated_by | uuid | no |  |  |
 | row_version | bigint | no | 1 |  |
+| status | text | no | 'pending'::text | default pending; S1.36b: a verified line counts in the tax calculation from the next run; a decided line never changes (trigger) |
+| decision_reason | text | yes |  | S1.36b: why a line was rejected or verified below the declared amount |
+| decided_by | uuid | yes |  | fk iam.users |
+| decided_at | timestamp with time zone | yes |  |  |
 
 Constraints:
 
 - `ck_tax_declaration_lines_kind_code` CHECK ((((length(kind) >= 1) AND (length(kind) <= 40)) AND (kind = btrim(kind))))
+- `ck_tax_declaration_lines_status` CHECK ((status = ANY (ARRAY['pending'::text, 'verified'::text, 'rejected'::text])))
+- `fk_tax_declaration_lines_decided_by` FOREIGN KEY (decided_by) REFERENCES iam.users(id)
 - `fk_tax_declaration_lines_declaration_id` FOREIGN KEY (declaration_id) REFERENCES hrm.tax_declarations(id)
 - `pk_tax_declaration_lines` PRIMARY KEY (id)
 
 Indexes:
 
+- `ix_tax_declaration_lines_decided_by` CREATE INDEX ix_tax_declaration_lines_decided_by ON hrm.tax_declaration_lines USING btree (decided_by)
 - `ix_tax_declaration_lines_declaration_id` CREATE INDEX ix_tax_declaration_lines_declaration_id ON hrm.tax_declaration_lines USING btree (declaration_id)
+
+Triggers:
+
+- `tg_tax_declaration_lines_decided` CREATE TRIGGER tg_tax_declaration_lines_decided BEFORE INSERT OR DELETE OR UPDATE ON hrm.tax_declaration_lines FOR EACH ROW EXECUTE FUNCTION hrm.tg_tax_declaration_lines_decided()
 
 ### hrm.tax_declarations
 
@@ -6153,12 +6192,17 @@ Requirements: PAY-19. Source: hrm-pay.yaml.
 | updated_at | timestamp with time zone | no |  |  |
 | updated_by | uuid | no |  |  |
 | row_version | bigint | no | 1 |  |
+| submitted_at | timestamp with time zone | yes |  | S1.36b: when the declaration was last sent for verification |
+| decided_at | timestamp with time zone | yes |  | S1.36b: when its last verification request ended (verified or rejected) |
+| reject_reason | text | yes |  | S1.36b: the verifier's reason when the request was rejected |
+| workflow_instance_id | uuid | yes |  | fk wf.workflow_instances |
 
 Constraints:
 
 - `ck_tax_declarations_status` CHECK ((status = ANY (ARRAY['draft'::text, 'submitted'::text, 'verified'::text, 'rejected'::text])))
 - `fk_tax_declarations_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
 - `fk_tax_declarations_employment_id` FOREIGN KEY (company_id, employment_id) REFERENCES hrm.employments(company_id, id)
+- `fk_tax_declarations_workflow_instance_id` FOREIGN KEY (company_id, workflow_instance_id) REFERENCES wf.workflow_instances(company_id, id)
 - `pk_tax_declarations` PRIMARY KEY (id)
 - `uq_tax_declarations_employment_id_tax_year` UNIQUE (employment_id, tax_year)
 
@@ -6166,6 +6210,7 @@ Indexes:
 
 - `ix_tax_declarations_company_id` CREATE INDEX ix_tax_declarations_company_id ON hrm.tax_declarations USING btree (company_id)
 - `ix_tax_declarations_company_id_employment_id` CREATE INDEX ix_tax_declarations_company_id_employment_id ON hrm.tax_declarations USING btree (company_id, employment_id)
+- `ix_tax_declarations_company_id_workflow_instance_id` CREATE INDEX ix_tax_declarations_company_id_workflow_instance_id ON hrm.tax_declarations USING btree (company_id, workflow_instance_id)
 
 ### hrm.training_bonds
 
@@ -8625,6 +8670,7 @@ Constraints:
 - `doc.tg_refuse_change` 
 - `hrm.drop_expired_attendance_partitions` 
 - `hrm.locked_attendance_period` 
+- `hrm.statutory_table_fixed_reason` 
 - `hrm.tg_attendance_adjustments_rules` 
 - `hrm.tg_attendance_days_lock` 
 - `hrm.tg_attendance_days_versions` 
@@ -8676,16 +8722,19 @@ Constraints:
 - `hrm.tg_positions_reporting_cycle` 
 - `hrm.tg_positions_value_checks` 
 - `hrm.tg_refuse_change` 
+- `hrm.tg_review_assignments_rules` 
 - `hrm.tg_review_cycle_closed` 
+- `hrm.tg_review_participants_signoff` 
 - `hrm.tg_roster_lines_published` 
 - `hrm.tg_separations_rules` 
+- `hrm.tg_statutory_table_rows_lock` 
+- `hrm.tg_tax_declaration_lines_decided` 
 - `hrm.todo_final_settlements_approval_needs_clearance` Pending rule for hrm.final_settlements, owned by S1.43: status may become approved only when clearance_status in (cleared, waived) (FR-XM-29)
 - `hrm.todo_final_settlements_lock` Pending rule for hrm.final_settlements, owned by S1.43: Header and lines locked by trigger from approved onward; correction by cancel and reissue (FR-XM-05).
 - `hrm.todo_nominations_shares_sum_to_one` Pending rule for hrm.nominations, owned by S1.20: deferred: shares per (person_id, scheme) on any date sum to 1
 - `hrm.todo_pay_result_reversals_before_payment` Pending rule for hrm.pay_result_reversals, owned by S1.39: allowed only while no non-failed payment line exists for the result
 - `hrm.todo_provident_fund_accounts_transfer` Pending rule for hrm.provident_fund_accounts, owned by S1.44: On intra-group transfer the old account closes with a transfer entry and the new account opens with the balance (employment_events.carry_over).
 - `hrm.todo_retro_adjustments_apply_once` Pending rule for hrm.retro_adjustments, owned by S1.39: applied_in_run_id may be set once (trigger); status pending -> applied is one-way.
-- `hrm.todo_statutory_table_rows_lock` Pending rule for hrm.statutory_table_rows, owned by S1.36: Immutable by trigger once the parent version is effective or referenced by any run; change by a new table version.
 - `hrm.todo_training_bonds_final_settlement_recovery` Pending rule for hrm.training_bonds, owned by S1.43: Active bonds appear in final settlement as bond_recovery (LND-06).
 - `iam.tg_refuse_change` 
 - `iam.tg_users_username_email_clash` 

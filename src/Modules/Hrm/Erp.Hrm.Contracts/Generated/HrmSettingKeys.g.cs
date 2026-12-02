@@ -158,6 +158,9 @@ public static class HrmSettingKeys
     /// <summary>The training cost one unit may commit in a calendar year before an enrolment needs the extra HR approval; 0 means no budget check.</summary>
     public const string HrmLndBudgetPerUnit = "hrm.lnd.budget_per_unit";
 
+    /// <summary>How many peers (or 360 raters) must have answered before their combined results are shown; 0 means anonymous results are never shown.</summary>
+    public const string HrmPrfMinRespondents = "hrm.prf.min_respondents";
+
     /// <summary>How many days before the due date of required training the employee and the line manager are reminded; they are also reminded on the day, and HR is told once when it is overdue.</summary>
     public const string HrmLndReminderDays = "hrm.lnd.reminder_days";
 

@@ -19603,7 +19603,7 @@
         "tg_form_responses_rules"
       ],
       "append_only_updatable": [],
-      "has_api": true,
+      "has_api": false,
       "full_name": "hrm.form_responses"
     },
     {
@@ -27526,6 +27526,26 @@
           "generated": false,
           "sensitive": false,
           "enum_values": []
+        },
+        {
+          "name": "separate_taxed_income",
+          "kind": "Money",
+          "type": "numeric(19,4)",
+          "not_null": true,
+          "has_default": true,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "separate_tax",
+          "kind": "Money",
+          "type": "numeric(19,4)",
+          "not_null": true,
+          "has_default": true,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
         }
       ],
       "uniques": [
@@ -34320,7 +34340,9 @@
           "enum_values": [
             "pending",
             "submitted",
-            "declined"
+            "declined",
+            "proposed",
+            "cancelled"
           ]
         },
         {
@@ -34369,6 +34391,36 @@
           "type": "bigint",
           "not_null": true,
           "has_default": true,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "source",
+          "kind": "Text",
+          "type": "text",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "subject_employment_id",
+          "kind": "Uuid",
+          "type": "uuid",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "decline_reason",
+          "kind": "Text",
+          "type": "text",
+          "not_null": false,
+          "has_default": false,
           "generated": false,
           "sensitive": false,
           "enum_values": []
@@ -34428,17 +34480,32 @@
             "company_id",
             "id"
           ]
+        },
+        {
+          "name": "fk_review_assignments_subject_employment_id",
+          "columns": [
+            "company_id",
+            "subject_employment_id"
+          ],
+          "target": "hrm.employments",
+          "target_columns": [
+            "company_id",
+            "id"
+          ]
         }
       ],
       "indexes": [
         "ix_review_assignments_company_id",
         "ix_review_assignments_company_id_participant_id",
         "ix_review_assignments_company_id_reviewer_employment_id",
-        "ix_review_assignments_company_id_form_response_id"
+        "ix_review_assignments_company_id_form_response_id",
+        "ix_review_assignments_company_id_subject_employment_id"
       ],
-      "triggers": [],
+      "triggers": [
+        "tg_review_assignments_rules"
+      ],
       "append_only_updatable": [],
-      "has_api": true,
+      "has_api": false,
       "full_name": "hrm.review_assignments"
     },
     {
@@ -34652,6 +34719,16 @@
         },
         {
           "name": "phase_reminders",
+          "kind": "Json",
+          "type": "jsonb",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "outcome_rules",
           "kind": "Json",
           "type": "jsonb",
           "not_null": false,
@@ -34897,6 +34974,36 @@
           "generated": false,
           "sensitive": false,
           "enum_values": []
+        },
+        {
+          "name": "signoff_requested_at",
+          "kind": "Timestamp",
+          "type": "timestamp with time zone",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "signoff_instance_id",
+          "kind": "Uuid",
+          "type": "uuid",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "acknowledgement_comment",
+          "kind": "Text",
+          "type": "text",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
         }
       ],
       "uniques": [
@@ -34953,15 +35060,29 @@
             "company_id",
             "id"
           ]
+        },
+        {
+          "name": "fk_review_participants_signoff_instance_id",
+          "columns": [
+            "company_id",
+            "signoff_instance_id"
+          ],
+          "target": "wf.workflow_instances",
+          "target_columns": [
+            "company_id",
+            "id"
+          ]
         }
       ],
       "indexes": [
         "ix_review_participants_company_id_cycle_id",
         "ix_review_participants_company_id_employment_id",
-        "ix_review_participants_company_id_manager_employment_id"
+        "ix_review_participants_company_id_manager_employment_id",
+        "ix_review_participants_company_id_signoff_instance_id"
       ],
       "triggers": [
-        "tg_review_participants_cycle_closed"
+        "tg_review_participants_cycle_closed",
+        "tg_review_participants_signoff"
       ],
       "append_only_updatable": [],
       "has_api": true,
@@ -38133,7 +38254,10 @@
         }
       ],
       "indexes": [],
-      "triggers": [],
+      "triggers": [
+        "tg_statutory_table_rows_lock",
+        "tg_statutory_table_rows_lock_truncate"
+      ],
       "append_only_updatable": [],
       "has_api": true,
       "full_name": "hrm.statutory_table_rows"
@@ -38344,7 +38468,10 @@
       "indexes": [
         "ix_statutory_tables_company_id"
       ],
-      "triggers": [],
+      "triggers": [
+        "tg_statutory_tables_lock",
+        "tg_statutory_tables_lock_truncate"
+      ],
       "append_only_updatable": [],
       "has_api": true,
       "full_name": "hrm.statutory_tables"
@@ -38763,11 +38890,56 @@
           "generated": false,
           "sensitive": false,
           "enum_values": []
+        },
+        {
+          "name": "status",
+          "kind": "Enum",
+          "type": "text",
+          "not_null": true,
+          "has_default": true,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": [
+            "pending",
+            "verified",
+            "rejected"
+          ]
+        },
+        {
+          "name": "decision_reason",
+          "kind": "Text",
+          "type": "text",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "decided_by",
+          "kind": "Uuid",
+          "type": "uuid",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "decided_at",
+          "kind": "Timestamp",
+          "type": "timestamp with time zone",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
         }
       ],
       "uniques": [],
       "checks": [
-        "ck_tax_declaration_lines_kind_code"
+        "ck_tax_declaration_lines_kind_code",
+        "ck_tax_declaration_lines_status"
       ],
       "exclusions": [],
       "foreign_keys": [
@@ -38780,12 +38952,25 @@
           "target_columns": [
             "id"
           ]
+        },
+        {
+          "name": "fk_tax_declaration_lines_decided_by",
+          "columns": [
+            "decided_by"
+          ],
+          "target": "iam.users",
+          "target_columns": [
+            "id"
+          ]
         }
       ],
       "indexes": [
-        "ix_tax_declaration_lines_declaration_id"
+        "ix_tax_declaration_lines_declaration_id",
+        "ix_tax_declaration_lines_decided_by"
       ],
-      "triggers": [],
+      "triggers": [
+        "tg_tax_declaration_lines_decided"
+      ],
       "append_only_updatable": [],
       "has_api": true,
       "full_name": "hrm.tax_declaration_lines"
@@ -38911,6 +39096,46 @@
           "generated": false,
           "sensitive": false,
           "enum_values": []
+        },
+        {
+          "name": "submitted_at",
+          "kind": "Timestamp",
+          "type": "timestamp with time zone",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "decided_at",
+          "kind": "Timestamp",
+          "type": "timestamp with time zone",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "reject_reason",
+          "kind": "Text",
+          "type": "text",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "workflow_instance_id",
+          "kind": "Uuid",
+          "type": "uuid",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
         }
       ],
       "uniques": [
@@ -38942,11 +39167,24 @@
             "company_id",
             "id"
           ]
+        },
+        {
+          "name": "fk_tax_declarations_workflow_instance_id",
+          "columns": [
+            "company_id",
+            "workflow_instance_id"
+          ],
+          "target": "wf.workflow_instances",
+          "target_columns": [
+            "company_id",
+            "id"
+          ]
         }
       ],
       "indexes": [
         "ix_tax_declarations_company_id",
-        "ix_tax_declarations_company_id_employment_id"
+        "ix_tax_declarations_company_id_employment_id",
+        "ix_tax_declarations_company_id_workflow_instance_id"
       ],
       "triggers": [],
       "append_only_updatable": [],
@@ -52310,13 +52548,6 @@
       "table": "hrm.retro_adjustments",
       "owner": "S1.39",
       "rule": "applied_in_run_id may be set once (trigger); status pending -> applied is one-way."
-    },
-    {
-      "schema": "hrm",
-      "function": "todo_statutory_table_rows_lock",
-      "table": "hrm.statutory_table_rows",
-      "owner": "S1.36",
-      "rule": "Immutable by trigger once the parent version is effective or referenced by any run; change by a new table version."
     },
     {
       "schema": "hrm",
