@@ -615,6 +615,11 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
                     select gen_random_uuid(), r.company_id, r.id, $2, p.tax_year, p.id, 1, 0, 1, 0, 0, 0, 0, 0, now(), r.created_by, now(), r.created_by, 1
                     from hrm.final_settlements s join hrm.pay_runs r on r.id = s.pay_run_id join hrm.pay_periods p on p.id = r.pay_period_id where s.id = $1
                     """, id, leaver);
+                // S1.43 review finding 2: the leaver's stored snapshot says what the run was given (here no settlement line, as the settlement has none).
+                await ExecAsync("""
+                    update hrm.pay_run_employees set status = 'calculated', snapshot = $3::jsonb
+                    where pay_run_id = (select pay_run_id from hrm.final_settlements where id = $1) and employment_id = $2
+                    """, id, leaver, Erp.Hrm.Application.Payroll.PaySnapshotCodec.Pack("{\"inputs\":[]}"u8.ToArray()).RootElement.GetRawText());
                 return ($"/api/hrm/settlements/{id}/submit", Json(new { }), markers);
             case "POST /api/hrm/settlements/{id:guid}/cancel":
                 return ($"/api/hrm/settlements/{id}/cancel", Json(new { reason = "Probe cancel" }), markers);

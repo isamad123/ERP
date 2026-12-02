@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Erp.Hrm.Application.Payroll;
 using Erp.Hrm.Contracts.Payroll;
 using Erp.Hrm.Domain.Generated;
@@ -104,13 +105,24 @@ internal static class SettlementReadiness
             return false;
         }
 
-        var snapshot = PaySnapshotCodec.Read(PaySnapshotCodec.Unpack(stored));
-        var given = snapshot.Inputs.Where(i => i.Provider == SettlementInputProvider.ProviderCode)
-            .Select(i => (Line: i.SourceId, Component: i.ComponentId, Amount: i.Amount ?? 0m)).OrderBy(i => i.Line).ToList();
+        // Only the inputs are read from the canonical JSON (the engine's own record of what it was given), not the whole snapshot.
+        using var snapshot = JsonDocument.Parse(PaySnapshotCodec.Unpack(stored));
+        var given = new List<(Guid? Line, Guid? Component, decimal Amount)>();
+        if (snapshot.RootElement.TryGetProperty("inputs", out var inputs) && inputs.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var i in inputs.EnumerateArray().Where(i => i.TryGetProperty("provider", out var p) && p.GetString() == SettlementInputProvider.ProviderCode))
+            {
+                given.Add((Id(i, "sourceId"), Id(i, "componentId"), i.TryGetProperty("amount", out var a) && a.ValueKind == JsonValueKind.Number ? a.GetDecimal() : 0m));
+            }
+        }
+
+        given = [.. given.OrderBy(i => i.Line)];
         var payable = lines.Where(l => l.ComponentId is not null && l.Amount != 0m)
             .Select(l => (Line: (Guid?)l.Id, Component: l.ComponentId, Amount: l.Amount)).OrderBy(i => i.Line).ToList();
         return given.Count == payable.Count && given.Zip(payable).All(p => p.First.Line == p.Second.Line && p.First.Component == p.Second.Component && p.First.Amount == p.Second.Amount);
     }
+
+    private static Guid? Id(JsonElement e, string name) => e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String && Guid.TryParse(v.GetString(), out var g) ? g : null;
 
     /// <summary>
     /// Whether an approved expense claim is paid by the settlement's run: its payroll input is in the run's period and still waiting for it (<paramref name="consumed"/> false) or
