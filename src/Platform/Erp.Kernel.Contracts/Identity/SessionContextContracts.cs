@@ -14,6 +14,7 @@ namespace Erp.Kernel.Contracts.Identity;
 /// <param name="Permissions">Permission codes held today, each with the companies it covers (null: all companies).</param>
 /// <param name="Mfa">Second-factor state, worked out as sign-in does.</param>
 /// <param name="Numbers">Digits and grouping on screens for the requested company (ruling Q6).</param>
+/// <param name="Languages">The customer's enabled languages, default and fallback (S1.19a, additive).</param>
 public sealed record SessionContextView(
     Guid UserId,
     string DisplayName,
@@ -23,7 +24,8 @@ public sealed record SessionContextView(
     IReadOnlyList<SessionCompanyView> Companies,
     IReadOnlyList<PermissionGrantView> Permissions,
     SessionMfaView Mfa,
-    NumberFormatView Numbers);
+    NumberFormatView Numbers,
+    LanguageView Languages);
 
 /// <summary>A company of the switcher: id, code and name per language (<c>org.companies.name_i18n</c>).</summary>
 public sealed record SessionCompanyView(Guid Id, string Code, IReadOnlyDictionary<string, string> Name);
@@ -36,6 +38,9 @@ public sealed record SessionMfaView(bool Required, IReadOnlyList<string> Methods
 
 /// <summary>Settings <c>loc.number.digits</c> and <c>loc.number.grouping</c> in effect (S1.12 ruling Q6).</summary>
 public sealed record NumberFormatView(string Digits, string Grouping);
+
+/// <summary>Settings <c>loc.languages.enabled</c>, <c>loc.language.default</c> and <c>loc.language.fallback</c> in effect (S1.19a, ruling Q5).</summary>
+public sealed record LanguageView(IReadOnlyList<string> Enabled, string Default, string Fallback);
 
 /// <summary>The session context of the signed-in person (S1.12 ruling Q9).</summary>
 public interface ISessionContextService

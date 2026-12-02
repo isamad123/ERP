@@ -90,3 +90,5 @@ added later under the Q1 approval.
 
 
 S1.27a (2026-11-23, CR-088): `qrcode-generator` 2.0.4, MIT, runtime (browser), zero dependencies. Draws the rotating QR code of a location on the gate screen (`/time/qr`); loaded only with that screen. The npm licence gate passes.
+
+S1.19a (2026-12-02, CR-075): `openpyxl` 3.1.5, MIT, development tool only (not shipped, not in any product build). Reads and writes the reviewer's spreadsheet in `tools/i18n-review/i18n_review.py` (export and import of the Urdu texts) and is installed with pip in the CI step that runs the tool's self-test. Pure Python with one small dependency of its own (`et-xmlfile`, MIT). The gate `build/i18n-gate.py` and `build/i18n_lib.py` use the standard library only.

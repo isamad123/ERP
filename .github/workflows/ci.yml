@@ -164,6 +164,17 @@ jobs:
           python3 build/licence-gate.py | tee logs/licence-report.txt
           exit "${PIPESTATUS[0]}"
 
+      - name: English and Urdu completeness gate (S1.19a, CR-075 Q4; fails on any gap, warns on glossary variants)
+        run: |
+          python3 build/i18n-gate.py --self-test
+          python3 build/i18n-gate.py | tee logs/i18n-gate.txt
+          exit "${PIPESTATUS[0]}"
+
+      - name: Urdu review round trip self-test (S1.19a; export, change texts, import, only those change)
+        run: |
+          python3 -m pip install --quiet openpyxl==3.1.5
+          python3 tools/i18n-review/i18n_review.py --self-test
+
       - name: Upload full logs
         if: always()
         uses: actions/upload-artifact@v4
@@ -466,7 +477,7 @@ jobs:
           - name: 3
             files: "approvals imports leave-screens numbering-routes ops pay-runs platform-console tax"
           - name: 4
-            files: "attendance-screens branches expenses learning manager-portal org-chart organization platform-customers settings"
+            files: "attendance-screens branches expenses languages learning manager-portal org-chart organization platform-customers settings"
     name: web-e2e (shard ${{ matrix.shard.name }})
 
     services:

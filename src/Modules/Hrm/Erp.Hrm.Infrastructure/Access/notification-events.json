@@ -57,7 +57,7 @@
    "audience": {"roles": ["payroll_officer"]},
    "texts": {
     "en": {"title": "Payroll cut-off on {cut_off_date}", "body": "Period {period_no} of pay group {pay_group_code} reaches its cut-off on {cut_off_date}. Check the readiness list and close the inputs."},
-    "ur": {"title": "پے رول کی کٹ آف {cut_off_date} کو", "body": "تنخواہ گروپ {pay_group_code} کا دور {period_no} {cut_off_date} کو کٹ آف پر پہنچ رہا ہے۔ تیاری کی فہرست دیکھیں اور اندراجات بند کریں۔"}
+    "ur": {"title": "پے رول کی کٹ آف {cut_off_date} کو", "body": "پے گروپ {pay_group_code} کا دور {period_no} {cut_off_date} کو کٹ آف پر پہنچ رہا ہے۔ تیاری کی فہرست دیکھیں اور اندراجات بند کریں۔"}
    }
   },
   {

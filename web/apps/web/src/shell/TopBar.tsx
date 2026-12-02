@@ -165,9 +165,11 @@ function UserMenu() {
       )}>
       <div className="erp-stack">
         <h2 className="erp-user-name">{me.displayName}</h2>
-        <SelectField label={t('language.label')} value={display.language}
-          onChange={(v) => setDisplay({ ...display, language: v === 'ur' ? 'ur' : 'en' })}
-          options={[{ id: 'en', label: t('language.en') }, { id: 'ur', label: t('language.ur') }]} />
+        {(me.languages?.enabled ?? ['en', 'ur']).length > 1 && (
+          <SelectField label={t('language.label')} value={display.language}
+            onChange={(v) => setDisplay({ ...display, language: v === 'ur' ? 'ur' : 'en' })}
+            options={[{ id: 'en', label: t('language.en') }, { id: 'ur', label: t('language.ur') }].filter((o) => (me.languages?.enabled ?? ['en', 'ur']).includes(o.id))} />
+        )}
         <SelectField label={t('shell.theme.label')} value={display.theme} onChange={(v) => setDisplay({ ...display, theme: v as Theme })}
           options={(['system', 'light', 'dark', 'contrast'] as const).map((id) => ({ id, label: t(`shell.theme.${id}`) }))} />
         <SelectField label={t('shell.density.label')} value={display.density} onChange={(v) => setDisplay({ ...display, density: v as Density })}
