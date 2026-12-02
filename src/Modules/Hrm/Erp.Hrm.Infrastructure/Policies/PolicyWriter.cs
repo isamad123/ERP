@@ -102,11 +102,12 @@ internal sealed class PolicyWriter(HrmDbContext db, PolicyTypeCatalog types, IOr
             }
         }
 
-        // S1.54b G1 (CR-126, product owner ruling 2026-12-02): absent days become unpaid from a start date and never change a closed period: the start lies after every
-        // pay period of the company whose run is locked or later.
+        // S1.54b G1 (CR-126, product owner ruling 2026-12-02): absent days become unpaid from a start date and never change a closed period: the rule's first day under
+        // this version (the later of its activation date and absentDays.from) lies after every pay period of the company whose run is locked or later.
         if (policy.PolicyType == Erp.Hrm.Application.Attendance.AttendancePolicy.PolicyType
-            && Erp.Hrm.Application.Attendance.AbsentDayRule.Read(version.Parameters.RootElement) is { Active: true, From: { } absentFrom })
+            && Erp.Hrm.Application.Attendance.AbsentDayRule.Read(version.Parameters.RootElement) is { Active: true, From: { } ruleFrom })
         {
+            var absentFrom = ruleFrom > from ? ruleFrom : from;
             var companyId = policy.CompanyId;
             var lockedEnd = await (from r in db.Set<PayRun>().AsNoTracking()
                                    join p in db.Set<PayPeriod>().AsNoTracking() on r.PayPeriodId equals p.Id

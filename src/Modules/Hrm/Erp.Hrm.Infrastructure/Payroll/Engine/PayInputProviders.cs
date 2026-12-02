@@ -85,8 +85,9 @@ internal sealed class AttendanceLeaveInputProvider(HrmDbContext db, ILeaveDeduct
 }
 
 /// <summary>
-/// Absent days the attendance policy makes unpaid (slice S1.54 part b, gap G1; CR-126 S1.54b detail; FR-HRM-PAY-07): each current day result of the period that its
-/// own policy version (the one that processed it) counts under <c>absentDays</c> (<see cref="AbsentDayRule.Counts"/>: on, on or after the start date, no punch, no
+/// Absent days the attendance policy makes unpaid (slice S1.54 part b, gap G1; CR-126 S1.54b detail; FR-HRM-PAY-07): each current day result of the period that the
+/// version in force on the day of the attendance policy that processed it counts under <c>absentDays</c> (so an administrator's new version is used by the next calculation
+/// without processing the days again; the policy writer keeps a version from changing a locked period) (<see cref="AbsentDayRule.Counts"/>: on, on or after the start date, no punch, no
 /// approved leave or duty) is one dated <c>unpaid_absent_days</c>; the divisor of the last such day is <c>absent_day_divisor</c> (undated, once). Nothing is given
 /// while no policy turns the rule on (absent days are not unpaid by default). The money is a deduction component's formula; the run's review asks the payroll
 /// officer to approve it each month (flag <c>absent_deduction</c>).
@@ -114,15 +115,23 @@ internal sealed class AbsenceInputProvider(HrmDbContext db) : IPayInputProvider
         }
 
         var versionIds = days.Select(d => d.PolicyVersionId!.Value).Distinct().ToList();
-        var rules = (await db.Set<PolicyVersion>().AsNoTracking().Where(v => versionIds.Contains(v.Id)).Select(v => new { v.Id, v.Parameters }).ToListAsync(cancellationToken).ConfigureAwait(false))
-            .ToDictionary(v => v.Id, v => AbsentDayRule.Read(v.Parameters.RootElement));
+        var policyOf = await db.Set<PolicyVersion>().AsNoTracking().Where(v => versionIds.Contains(v.Id)).ToDictionaryAsync(v => v.Id, v => v.PolicyId, cancellationToken).ConfigureAwait(false);
+        var policyIds = policyOf.Values.Distinct().ToList();
+        var versions = (await db.Set<PolicyVersion>().AsNoTracking().Where(v => policyIds.Contains(v.PolicyId) && v.Status != "draft")
+                .Select(v => new { v.Id, v.PolicyId, v.ValidFrom, v.ValidTo, v.Parameters }).ToListAsync(cancellationToken).ConfigureAwait(false))
+            .Select(v => (v.Id, v.PolicyId, v.ValidFrom, v.ValidTo, Rule: AbsentDayRule.Read(v.Parameters.RootElement))).ToList();
+        AbsentDayRule? RuleOn(Guid processedBy, DateOnly day) =>
+            policyOf.TryGetValue(processedBy, out var policy)
+                ? versions.Where(v => v.PolicyId == policy && v.ValidFrom <= day && (v.ValidTo is null || v.ValidTo > day)).Select(v => v.Rule).FirstOrDefault()
+                  ?? versions.Where(v => v.Id == processedBy).Select(v => v.Rule).FirstOrDefault()
+                : null;
         var items = new List<PayInputItem>();
         foreach (var employee in days.GroupBy(d => d.EmploymentId).OrderBy(g => g.Key))
         {
             decimal? divisor = null;
             foreach (var d in employee.OrderBy(d => d.WorkDate))
             {
-                if (rules.GetValueOrDefault(d.PolicyVersionId!.Value) is { } rule
+                if (RuleOn(d.PolicyVersionId!.Value, d.WorkDate) is { } rule
                     && rule.Counts(d.WorkDate, d.Result, d.FirstIn is not null || d.LastOut is not null, d.LeaveRequestId is not null || d.DutyRequestId is not null))
                 {
                     items.Add(new PayInputItem(d.EmploymentId, ProviderCode, "hrm.attendance_days", d.Id, PayInputNames.UnpaidAbsentDays, 1m, d.WorkDate));
