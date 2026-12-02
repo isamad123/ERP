@@ -492,26 +492,26 @@ settings:
     layers: [tenant, company]
     area: hr.attendance
     name: {en: "Hijri date correction (days)", ur: "ہجری تاریخ کی تصحیح (دن)"}
-    description: {en: "Moves the Hijri date shown beside each holiday by one day earlier or later, to follow the moon sighting", ur: "ہر چھٹی کے ساتھ دکھائی جانے والی ہجری تاریخ کو چاند دیکھنے کے مطابق ایک دن آگے یا پیچھے کرتا ہے"}
-    help: {en: "Hijri dates are worked out from the Umm al-Qura calendar and shown for information only; they never decide pay or attendance. Where the moon is sighted a day earlier or later, choose -1 or +1. The holiday date itself is never moved.", ur: "ہجری تاریخیں ام القریٰ کیلنڈر سے نکالی جاتی ہیں اور صرف معلومات کے لیے دکھائی جاتی ہیں؛ وہ تنخواہ یا حاضری کا فیصلہ کبھی نہیں کرتیں۔ جہاں چاند ایک دن پہلے یا بعد نظر آئے وہاں -1 یا +1 چنیں۔ چھٹی کی اپنی تاریخ کبھی نہیں بدلتی۔"}
+    description: {en: "Moves the Hijri date shown beside each holiday by one day earlier or later, to follow the moon sighting", ur: "ہر تعطیل کے ساتھ دکھائی جانے والی ہجری تاریخ کو چاند دیکھنے کے مطابق ایک دن آگے یا پیچھے کرتا ہے"}
+    help: {en: "Hijri dates are worked out from the Umm al-Qura calendar and shown for information only; they never decide pay or attendance. Where the moon is sighted a day earlier or later, choose -1 or +1. The holiday date itself is never moved.", ur: "ہجری تاریخیں ام القریٰ کیلنڈر سے نکالی جاتی ہیں اور صرف معلومات کے لیے دکھائی جاتی ہیں؛ وہ تنخواہ یا حاضری کا فیصلہ کبھی نہیں کرتیں۔ جہاں چاند ایک دن پہلے یا بعد نظر آئے وہاں -1 یا +1 چنیں۔ تعطیل کی اپنی تاریخ کبھی نہیں بدلتی۔"}
   - key: hrm.att.optional_holidays_per_year
     type: int
     default: 0
     validation: {min: 0, max: 60}
     layers: [tenant, company]
     area: hr.attendance
-    name: {en: "Optional holidays per year", ur: "سال میں اختیاری چھٹیاں"}
-    description: {en: "How many optional holidays each employee may choose in a year; 0 means employees cannot choose any", ur: "ہر ملازم سال میں کتنی اختیاری چھٹیاں چن سکتا ہے؛ 0 کا مطلب ہے کوئی نہیں چن سکتا"}
-    help: {en: "No number is filled in for you: until you set one, optional holidays on the calendar cannot be chosen. The limit counts the holidays of one calendar year for one employment.", ur: "کوئی عدد خود سے نہیں بھرا جاتا: جب تک آپ مقرر نہ کریں، کیلنڈر کی اختیاری چھٹیاں چنی نہیں جا سکتیں۔ حد ایک ملازمت کے لیے ایک کیلنڈر سال کی چھٹیوں پر گنی جاتی ہے۔"}
+    name: {en: "Optional holidays per year", ur: "سال میں اختیاری تعطیلات"}
+    description: {en: "How many optional holidays each employee may choose in a year; 0 means employees cannot choose any", ur: "ہر ملازم سال میں کتنی اختیاری تعطیلات چن سکتا ہے؛ 0 کا مطلب ہے کوئی نہیں چن سکتا"}
+    help: {en: "No number is filled in for you: until you set one, optional holidays on the calendar cannot be chosen. The limit counts the holidays of one calendar year for one employment.", ur: "کوئی عدد خود سے نہیں بھرا جاتا: جب تک آپ مقرر نہ کریں، کیلنڈر کی اختیاری تعطیلات چنی نہیں جا سکتیں۔ حد ایک ملازمت کے لیے ایک کیلنڈر سال کی تعطیلات پر گنی جاتی ہے۔"}
   - key: hrm.att.optional_holiday_cutoff_days
     type: int
     default: 0
     validation: {min: 0, max: 365}
     layers: [tenant, company]
     area: hr.attendance
-    name: {en: "Optional holiday choice closes (days before)", ur: "اختیاری چھٹی کا انتخاب بند (دن پہلے)"}
-    description: {en: "A choice can be made or changed until this many days before the holiday", ur: "انتخاب چھٹی سے اتنے دن پہلے تک کیا یا بدلا جا سکتا ہے"}
-    help: {en: "With 0 a choice can be changed up to the day of the holiday itself. With 7 it closes seven days before. The rule applies to each holiday on its own.", ur: "0 ہو تو انتخاب چھٹی کے دن تک بدلا جا سکتا ہے۔ 7 ہو تو چھٹی سے سات دن پہلے بند ہو جاتا ہے۔ قاعدہ ہر چھٹی پر الگ لاگو ہوتا ہے۔"}
+    name: {en: "Optional holiday choice closes (days before)", ur: "اختیاری تعطیل کا انتخاب بند (دن پہلے)"}
+    description: {en: "A choice can be made or changed until this many days before the holiday", ur: "انتخاب تعطیل سے اتنے دن پہلے تک کیا یا بدلا جا سکتا ہے"}
+    help: {en: "With 0 a choice can be changed up to the day of the holiday itself. With 7 it closes seven days before. The rule applies to each holiday on its own.", ur: "0 ہو تو انتخاب تعطیل کے دن تک بدلا جا سکتا ہے۔ 7 ہو تو تعطیل سے سات دن پہلے بند ہو جاتا ہے۔ قاعدہ ہر تعطیل پر الگ لاگو ہوتا ہے۔"}
   - key: hrm.att.dashboard_refresh_seconds
     type: int
     default: 60

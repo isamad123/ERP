@@ -5,7 +5,7 @@ One agreed Urdu word for each HR, payroll and administration term, so the produc
 **How this file works**
 - It is a repository file. Changing a term needs the native reviewer's agreement (Q8); later slices may add terms marked `to review`.
 - The first draft below was made on 2026-12-02 from what the catalogues already use most often (the count is in Notes), so the
-  starting point is the product's own habit, not a new vocabulary. **Every row is `to review` until the native reviewer agrees; three rows (leave, pay group, balance) are ruled by the product owner (2026-12-02) and the reviewer is asked to confirm them.**
+  starting point is the product's own habit, not a new vocabulary. **Every row is `to review` until the native reviewer agrees; the rows marked `agreed` were ruled or confirmed by the reviewer Ibrahim Samad on 2026-12-02 (leave, holiday, pay group, balance, export).**
 - `python3 build/i18n-gate.py` reads the table. For each English term it looks at the English texts that contain the term and
   warns (it does not fail the build) when the Urdu text uses a word from the **Avoid** column. Several words in Avoid are
   separated by commas. Rows with nothing to avoid are written `-`.
@@ -13,13 +13,14 @@ One agreed Urdu word for each HR, payroll and administration term, so the produc
 
 | English term | Urdu term | Avoid | Notes | Where used | Status |
 |---|---|---|---|---|---|
-| leave | چھٹی | رخصت | Product owner ruling 2026-12-02. رخصت stays only where it means leaving the company (leavers and exits: رخصت ہونے والے, رخصتی کی تاریخ). چھٹی is also written for a holiday or weekly off in older texts (ہفتہ وار چھٹی); the holiday term is تعطیل, so those texts are to be reviewed for confusion. | leave, attendance, team, workspace | ruled by product owner; reviewer to confirm |
-| holiday | تعطیل | - | Public or company holiday. Plural تعطیلات. Keep apart from leave. | calendars, rosters | to review |
+| leave | چھٹی | رخصت | Agreed by the reviewer Ibrahim Samad, 2026-12-02. رخصت stays only where it means leaving the company (leavers and exits: رخصت ہونے والے, رخصتی کی تاریخ). | leave, attendance, team, workspace | agreed |
+| holiday | تعطیلات | - | Agreed by the reviewer Ibrahim Samad, 2026-12-02: تعطیلات means public holidays (singular تعطیل). Not چھٹی, which is leave. Optional holidays: اختیاری تعطیلات. | calendars, rosters | agreed |
+| weekly off | ہفتہ وار چھٹی | - | Open question for the reviewer: 31 texts write ہفتہ وار چھٹی and others ہفتہ وار تعطیل. Because چھٹی now means leave, consider ہفتہ وار تعطیل everywhere. Not changed. | rosters, attendance | to review |
 | employee | ملازم | ورکر | Plural ملازمین. | everywhere | to review |
 | attendance | حاضری | اٹینڈنس | Present and absent days. | attendance | to review |
 | payroll | پے رول | - | A transliteration, as on the menu. | payroll | to review |
 | pay run | پے رن | تنخواہ رن | One calculation of pay for a period. | payroll | to review |
-| pay group | پے گروپ | تنخواہ گروپ | Product owner ruling 2026-12-02. | payroll set-up | ruled by product owner; reviewer to confirm |
+| pay group | پے گروپ | تنخواہ گروپ | Ruled by Ibrahim Samad, 2026-12-02. | payroll set-up | agreed |
 | payslip | پے سلپ | تنخواہ کی پرچی | | payslips | to review |
 | salary | تنخواہ | - | The adjective is تنخواہی (pay period: تنخواہی مدت). | payroll | to review |
 | allowance | الاؤنس | - | Plural الاؤنسز. | compensation | to review |
@@ -35,7 +36,7 @@ One agreed Urdu word for each HR, payroll and administration term, so the produc
 | installment | قسط | - | Plural اقساط. | loans | to review |
 | payment | ادائیگی | - | Plural ادائیگیاں. | payments | to review |
 | bank account | بینک اکاؤنٹ | بینک کھاتہ | | payments, employee records | to review |
-| balance | بیلنس | بقایا | Product owner ruling 2026-12-02. بقایاجات stays for arrears (pay owed for earlier periods). | leave, loans | ruled by product owner; reviewer to confirm |
+| balance | بیلنس | بقایا | Ruled by Ibrahim Samad, 2026-12-02. بقایاجات stays for arrears (pay owed for earlier periods). | leave, loans | agreed |
 | approval | منظوری | اپروول | Plural منظوریاں. | approvals | to review |
 | approver | منظور کنندہ | - | Plural منظور کنندگان. | approvals | to review |
 | request | درخواست | ریکویسٹ | Plural درخواستیں. | everywhere | to review |
@@ -76,7 +77,7 @@ One agreed Urdu word for each HR, payroll and administration term, so the produc
 | tax | ٹیکس | - | | payroll | to review |
 | password | پاس ورڈ | پاسورڈ | | sign-in | to review |
 | e-mail | ای میل | ایمیل | | everywhere | to review |
-| export | برآمد | ایکسپورٹ | Used 73 times against 6 for the avoided form. | exports | to review |
+| export | برآمد | - | Ruled by Ibrahim Samad, 2026-12-02: ایکسپورٹ stays where it is (7 texts) next to برآمد (the rest); both are accepted. | exports | agreed |
 | import | درآمد | امپورٹ | | imports | to review |
 | delete | حذف | ڈیلیٹ | | everywhere | to review |
 | cancel | منسوخ | کینسل | | everywhere | to review |
