@@ -1,0 +1,18 @@
+{
+  "type": "statutory_table",
+  "key": "pk.eobi_employer_rate/2025-07-01",
+  "source": "Reviewer form docs/handoff/2026-12-02-pakistan-reviewer-form-filled.xlsx, sheet '6 EOBI' row 6, column D. EOBI Act 1976 s9. Not validated by a professional; risk accepted by the product owner (R-460).",
+  "verify": "verify before go-live",
+  "value": {
+    "kind": "rate",
+    "description": {
+      "en": "EOBI employer share of the contribution base (0.05 = 5%)."
+    },
+    "rows": [
+      {
+        "seq": 1,
+        "rate": 0.05
+      }
+    ]
+  }
+}

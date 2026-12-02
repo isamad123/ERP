@@ -1,0 +1,41 @@
+{
+  "type": "policy",
+  "key": "gratuity:pk_gratuity_ict",
+  "source": "Reviewer form docs/handoff/2026-12-02-pakistan-reviewer-form-filled.xlsx: sheet '8 Gratuity' rows 5-16; sheet '10 Recollections' rows 9-10; sheet '11 Safe defaults' row 6. W.P. Industrial & Commercial Employment (Standing Orders) Ordinance 1968, SO 12(6)",
+  "verify": "verify before go-live",
+  "value": {
+    "name": {
+      "en": "Statutory gratuity: Islamabad (ICT). Draft, confirm: minimum service (6 or 12 months), wage definition",
+      "ur": "قانونی گریجویٹی: اسلام آباد (آئی سی ٹی)۔ مسودہ، تصدیق کریں"
+    },
+    "parameters": {
+      "entitlement": {
+        "method": "service",
+        "minimumServiceMonths": 6,
+        "excludedSeparationKinds": []
+      },
+      "service": {
+        "partYear": "threshold",
+        "thresholdMonths": 6,
+        "comparison": "more_than"
+      },
+      "wage": {
+        "source": "compensation",
+        "include": [
+          "gratuity_wage"
+        ]
+      },
+      "amount": {
+        "method": "formula",
+        "formula": "$wage * $counted_years"
+      },
+      "cap": {
+        "method": "none"
+      },
+      "rounding": {
+        "unit": 1,
+        "mode": "half_up"
+      }
+    }
+  }
+}
