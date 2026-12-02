@@ -15,13 +15,13 @@ One agreed Urdu word for each HR, payroll and administration term, so the produc
 |---|---|---|---|---|---|
 | leave | چھٹی | رخصت | Agreed by the reviewer Ibrahim Samad, 2026-12-02. رخصت stays only where it means leaving the company (leavers and exits: رخصت ہونے والے, رخصتی کی تاریخ). | leave, attendance, team, workspace | agreed |
 | holiday | تعطیلات | - | Agreed by the reviewer Ibrahim Samad, 2026-12-02: تعطیلات means public holidays (singular تعطیل). Not چھٹی, which is leave. Optional holidays: اختیاری تعطیلات. | calendars, rosters | agreed |
-| weekly off | ہفتہ وار چھٹی | - | Open question for the reviewer: 31 texts write ہفتہ وار چھٹی and others ہفتہ وار تعطیل. Because چھٹی now means leave, consider ہفتہ وار تعطیل everywhere. Not changed. | rosters, attendance | to review |
+| weekly off | ہفتہ وار تعطیل | ہفتہ وار چھٹی | Ruled by Ibrahim Samad, 2026-12-02: ہفتہ وار تعطیل everywhere (plural ہفتہ وار تعطیلات), because چھٹی means leave. 34 texts changed. | rosters, attendance | agreed |
 | employee | ملازم | ورکر | Plural ملازمین. | everywhere | to review |
 | attendance | حاضری | اٹینڈنس | Present and absent days. | attendance | to review |
 | payroll | پے رول | - | A transliteration, as on the menu. | payroll | to review |
 | pay run | پے رن | تنخواہ رن | One calculation of pay for a period. | payroll | to review |
 | pay group | پے گروپ | تنخواہ گروپ | Ruled by Ibrahim Samad, 2026-12-02. | payroll set-up | agreed |
-| payslip | پے سلپ | تنخواہ کی پرچی | | payslips | to review |
+| payslip | پے سلپ | - | Ruled by Ibrahim Samad, 2026-12-02: پے سلپ stays as it is. One text (`tpl.kind.payslip`) says تنخواہ کی پرچی and was left unchanged. | payslips | agreed |
 | salary | تنخواہ | - | The adjective is تنخواہی (pay period: تنخواہی مدت). | payroll | to review |
 | allowance | الاؤنس | - | Plural الاؤنسز. | compensation | to review |
 | benefit | مراعات | - | Also used for perquisites; the reviewer may want a separate word for each. | compensation, benefits | to review |

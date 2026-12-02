@@ -1041,7 +1041,7 @@
       },
       "help": {
         "en": "Calendars, rosters and weekly views start on this day. It does not change which days are weekly off or working days: those come from shifts and policies.",
-        "ur": "کیلنڈر، روسٹر اور ہفتہ وار منظر اسی دن سے شروع ہوتے ہیں۔ اس سے ہفتہ وار چھٹی یا کام کے دن نہیں بدلتے: وہ شفٹوں اور پالیسیوں سے آتے ہیں۔"
+        "ur": "کیلنڈر، روسٹر اور ہفتہ وار منظر اسی دن سے شروع ہوتے ہیں۔ اس سے ہفتہ وار تعطیل یا کام کے دن نہیں بدلتے: وہ شفٹوں اور پالیسیوں سے آتے ہیں۔"
       }
     },
     {
@@ -1143,7 +1143,7 @@
       },
       "help": {
         "en": "When a route step sets no time limit, a task moves to the next level after this many working days. Weekly off days and company holidays are not counted. Nothing is ever approved automatically.",
-        "ur": "جب راستے کا مرحلہ کوئی مدت مقرر نہ کرے تو کام اتنے کام کے دنوں کے بعد اگلے درجے پر چلا جاتا ہے۔ ہفتہ وار چھٹیاں اور کمپنی کی تعطیلات شمار نہیں ہوتیں۔ کوئی چیز کبھی خود بخود منظور نہیں ہوتی۔"
+        "ur": "جب راستے کا مرحلہ کوئی مدت مقرر نہ کرے تو کام اتنے کام کے دنوں کے بعد اگلے درجے پر چلا جاتا ہے۔ ہفتہ وار تعطیلات اور کمپنی کی تعطیلات شمار نہیں ہوتیں۔ کوئی چیز کبھی خود بخود منظور نہیں ہوتی۔"
       }
     },
     {
@@ -1179,7 +1179,7 @@
       "unit": null,
       "name": {
         "en": "Weekly off days",
-        "ur": "ہفتہ وار چھٹیاں"
+        "ur": "ہفتہ وار تعطیلات"
       },
       "description": {
         "en": "Days of the week the company does not work (for approval time limits)",

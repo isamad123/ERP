@@ -662,11 +662,6 @@
     "reviewer": "Ibrahim Samad",
     "changed": false
    },
-   "hrm.att.explain.weekly_off": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
    "hrm.att.penalty.pay_deduction": {
     "date": "2026-12-02",
     "reviewer": "Ibrahim Samad",
@@ -738,11 +733,6 @@
     "changed": false
    },
    "hrm.att.step.full_day": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "hrm.att.step.holiday_calendar": {
     "date": "2026-12-02",
     "reviewer": "Ibrahim Samad",
     "changed": false
@@ -822,11 +812,6 @@
     "reviewer": "Ibrahim Samad",
     "changed": false
    },
-   "hrm.att.step.weekly_off_pattern": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
    "hrm.att.step.within_grace": {
     "date": "2026-12-02",
     "reviewer": "Ibrahim Samad",
@@ -898,11 +883,6 @@
     "changed": false
    },
    "hrm.att.value.up": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "hrm.att.value.weekly_off": {
     "date": "2026-12-02",
     "reviewer": "Ibrahim Samad",
     "changed": false
@@ -1054,11 +1034,6 @@
     "reviewer": "Ibrahim Samad",
     "changed": false
    },
-   "errors.hrm.roster.day_type_invalid": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
    "errors.hrm.roster.double_booked": {
     "date": "2026-12-02",
     "reviewer": "Ibrahim Samad",
@@ -1105,11 +1080,6 @@
     "changed": false
    },
    "errors.hrm.roster.reason_required": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "errors.hrm.roster.remove_published": {
     "date": "2026-12-02",
     "reviewer": "Ibrahim Samad",
     "changed": false
@@ -1244,11 +1214,6 @@
     "reviewer": "Ibrahim Samad",
     "changed": false
    },
-   "errors.hrm.shift_pattern.kind_invalid": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
    "errors.hrm.shift_pattern.period_too_long": {
     "date": "2026-12-02",
     "reviewer": "Ibrahim Samad",
@@ -1260,11 +1225,6 @@
     "changed": false
    },
    "hrm.roster.check.outside_employment": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "hrm.roster.check.rest_day_work": {
     "date": "2026-12-02",
     "reviewer": "Ibrahim Samad",
     "changed": false
@@ -1294,11 +1254,6 @@
     "reviewer": "Ibrahim Samad",
     "changed": false
    },
-   "hrm.shift.effective.reason.weekly_off_policy": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
    "permissions.hrm.rosters.amend": {
     "date": "2026-12-02",
     "reviewer": "Ibrahim Samad",
@@ -1320,11 +1275,6 @@
     "changed": false
    },
    "permissions.hrm.shift_effective.read": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "permissions.hrm.shift_patterns.read": {
     "date": "2026-12-02",
     "reviewer": "Ibrahim Samad",
     "changed": false
@@ -3597,17 +3547,7 @@
     "reviewer": "Ibrahim Samad",
     "changed": false
    },
-   "hrm.leave.day.calendar_weekly_off": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
    "hrm.leave.day.off_holiday": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "hrm.leave.day.off_weekly_off": {
     "date": "2026-12-02",
     "reviewer": "Ibrahim Samad",
     "changed": false
@@ -8036,11 +7976,6 @@
     "reviewer": "Ibrahim Samad",
     "changed": false
    },
-   "hrm.policy.param.attendance.overtime.weekly_off": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
    "hrm.policy.param.attendance.overtime.working": {
     "date": "2026-12-02",
     "reviewer": "Ibrahim Samad",
@@ -8062,11 +7997,6 @@
     "changed": false
    },
    "hrm.policy.param.attendance.shift_window_minutes": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "hrm.policy.param.attendance.weekly_off_work": {
     "date": "2026-12-02",
     "reviewer": "Ibrahim Samad",
     "changed": false
@@ -8831,11 +8761,6 @@
     "reviewer": "Ibrahim Samad",
     "changed": false
    },
-   "hrm.policy.param.shift.weekly_off_kind": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
    "hrm.policy.param.tax_rule.base": {
     "date": "2026-12-02",
     "reviewer": "Ibrahim Samad",
@@ -9037,11 +8962,6 @@
     "changed": false
    },
    "hrm.policy.type.seasonal_timing": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "hrm.policy.type.shift": {
     "date": "2026-12-02",
     "reviewer": "Ibrahim Samad",
     "changed": false
@@ -11159,16 +11079,6 @@
     "changed": false
    },
    "src/Modules/Hrm/Erp.Hrm.Infrastructure/Access/policy-types.json#types / seasonal_timing / name": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "src/Modules/Hrm/Erp.Hrm.Infrastructure/Access/policy-types.json#types / shift / description": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "src/Modules/Hrm/Erp.Hrm.Infrastructure/Access/policy-types.json#types / shift / name": {
     "date": "2026-12-02",
     "reviewer": "Ibrahim Samad",
     "changed": false
@@ -18634,11 +18544,6 @@
     "reviewer": "Ibrahim Samad",
     "changed": false
    },
-   "src/Platform/Erp.Kernel.Infrastructure/Access/settings.g.json#settings / loc.week.first_day / help": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
    "src/Platform/Erp.Kernel.Infrastructure/Access/settings.g.json#settings / loc.week.first_day / name": {
     "date": "2026-12-02",
     "reviewer": "Ibrahim Samad",
@@ -18729,11 +18634,6 @@
     "reviewer": "Ibrahim Samad",
     "changed": false
    },
-   "src/Platform/Erp.Kernel.Infrastructure/Access/settings.g.json#settings / org.weekly_off_days / name": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
    "src/Platform/Erp.Kernel.Infrastructure/Access/settings.g.json#settings / wf.bulk_approval.max_items / description": {
     "date": "2026-12-02",
     "reviewer": "Ibrahim Samad",
@@ -18765,11 +18665,6 @@
     "changed": false
    },
    "src/Platform/Erp.Kernel.Infrastructure/Access/settings.g.json#settings / wf.escalation.default_working_days / description": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "src/Platform/Erp.Kernel.Infrastructure/Access/settings.g.json#settings / wf.escalation.default_working_days / help": {
     "date": "2026-12-02",
     "reviewer": "Ibrahim Samad",
     "changed": false
@@ -21248,11 +21143,6 @@
     "changed": false
    },
    "arep.col.unitId": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "arep.col.weeklyOffDays": {
     "date": "2026-12-02",
     "reviewer": "Ibrahim Samad",
     "changed": false
@@ -35727,11 +35617,6 @@
     "reviewer": "Ibrahim Samad",
     "changed": false
    },
-   "lcal.cell.off.name": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
    "lcal.cell.sandwich": {
     "date": "2026-12-02",
     "reviewer": "Ibrahim Samad",
@@ -35828,11 +35713,6 @@
     "changed": false
    },
    "lcal.legend.marks": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "lcal.legend.off": {
     "date": "2026-12-02",
     "reviewer": "Ibrahim Samad",
     "changed": false
@@ -48445,11 +48325,6 @@
     "reviewer": "Ibrahim Samad",
     "changed": false
    },
-   "adj.result.weekly_off": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
    "adj.status.applied": {
     "date": "2026-12-02",
     "reviewer": "Ibrahim Samad",
@@ -55700,11 +55575,6 @@
     "reviewer": "Ibrahim Samad",
     "changed": false
    },
-   "ros.check.rest_day_work": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
    "ros.check.short_rest": {
     "date": "2026-12-02",
     "reviewer": "Ibrahim Samad",
@@ -55746,11 +55616,6 @@
     "changed": false
    },
    "ros.dayType.holiday": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "ros.dayType.weekly_off": {
     "date": "2026-12-02",
     "reviewer": "Ibrahim Samad",
     "changed": false
@@ -56141,11 +56006,6 @@
     "changed": false
    },
    "ros.source.roster": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
-   "ros.source.weekly_off_policy": {
     "date": "2026-12-02",
     "reviewer": "Ibrahim Samad",
     "changed": false
