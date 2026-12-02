@@ -132,16 +132,21 @@ internal sealed class TrainingEngine(HrmDbContext db, IOrgStructure org)
 
         var byRule = rules.ToDictionary(r => r.Id);
         var done = await DoneRecordsAsync(open.Select(r => r.EmploymentId).Distinct().ToList(), rules.Select(r => r.CourseId).Distinct().ToList(), ct).ConfigureAwait(false);
+        // A record meets one round only: the round that follows a completion starts on the completion's own date, so the same record must not meet it too.
+        var employmentIds = open.Select(r => r.EmploymentId).Distinct().ToList();
+        var used = (await db.Set<TrainingRequirement>().AsNoTracking().Where(r => ruleIds.Contains(r.RuleId) && employmentIds.Contains(r.EmploymentId) && r.LearningRecordId != null)
+            .Select(r => r.LearningRecordId!.Value).ToListAsync(ct).ConfigureAwait(false)).ToHashSet();
         var count = 0;
         foreach (var req in open)
         {
             var rule = byRule[req.RuleId];
             var anchor = req.AnchorDate ?? DateOnly.MinValue;
-            if (done.TryGetValue((req.EmploymentId, rule.CourseId), out var records) && records.FirstOrDefault(r => r.CompletedOn >= anchor) is { } record)
+            if (done.TryGetValue((req.EmploymentId, rule.CourseId), out var records) && records.FirstOrDefault(r => r.CompletedOn >= anchor && !used.Contains(r.Id)) is { } record)
             {
                 req.Status = TrainingStatus.Completed;
                 req.LearningRecordId = record.Id;
                 req.CompletedOn = record.CompletedOn;
+                used.Add(record.Id);
                 EmploymentApplier.Bump(req, now, actor);
                 count++;
             }

@@ -101,6 +101,8 @@ public sealed class TrainingTests(TenancyFixture fx) : IAsyncLifetime
         var worker = rig.Worker();
         await rig.QueueAsync("hrm.training_daily", ct: Ct);
         await rig.RunUntilIdleAsync(worker, Ct);
+        // The run itself must succeed (a failed run leaves the earlier state in place and would hide a fault from the assertions that follow).
+        Assert.Equal("succeeded", await rig.ScalarAsync<string>("select r.status from job.runs r join job.definitions d on d.id = r.definition_id where d.code = 'hrm.training_daily' order by r.created_at desc limit 1", Ct));
     }
 
     private Task<long> OutboxAsync(string type, Guid aggregate) =>
