@@ -61,6 +61,7 @@ public static class PayServices
         services.AddScoped<IHeldChangeHandler, OffCycle.BonusBatchHandler>();
         services.AddScoped<IHeldChangeHandler, Retro.RetroAdjustmentChangeHandler>();
         Tax.TaxServices.AddHrmTaxApi(services); // S1.36b declarations, previous employers, preview, table versions
+        Funds.CompanyFundServices.AddHrmCompanyFunds(services); // S1.54d company-level funds, their file owner and exports
         Settlements.SettlementServices.AddHrmSettlements(services); // S1.43 final settlement, its letters' merge fields
         return services;
     }
@@ -136,6 +137,8 @@ public static class PayServices
         Compensation.CompensationServices.AddHrmCompensationWorker(services); // S1.44b the daily liability accrual
         Engine.PayEngineServices.AddHrmPayrollEngineWorker(services); // S1.35b the calculation's job (lanes, chunks, checkpoints)
         Tax.TaxServices.AddHrmTax(services); // S1.36b the declaration request's end (escalation) and its file owners
+        Tax.TaxServices.AddHrmTaxWorker(services); // S1.54d the daily taxpayer class job
+        Funds.CompanyFundServices.AddHrmCompanyFunds(services); // S1.54d the fund exports (the worker makes the file)
         return services;
     }
 

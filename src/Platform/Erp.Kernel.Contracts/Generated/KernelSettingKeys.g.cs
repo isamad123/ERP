@@ -211,6 +211,9 @@ public static class KernelSettingKeys
 
     /// <summary>Installing or upgrading a country or industry pack needs a second person's approval.</summary>
     public const string CfgPacksRequiresApproval = "cfg.packs.requires_approval";
+
+    /// <summary>Installing, upgrading or taking the value of pack content without a validation record needs a second person's approval.</summary>
+    public const string CfgPacksRequireValidation = "cfg.packs.require_validation";
 }
 
 /// <summary>Keys of the feature flags declared in the kernel settings manifest (FR-KRN-SET-05).</summary>

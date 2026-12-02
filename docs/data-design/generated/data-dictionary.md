@@ -2,14 +2,14 @@
      migrations ran (slice S1.02). Do not edit by hand. </auto-generated> -->
 # Data dictionary (generated from the live database)
 
-Release 1.0. Customer database: 240 tables. Control-plane database: 21 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
+Release 1.0. Customer database: 246 tables. Control-plane database: 21 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
 
 | Database | Schema | Tables |
 | --- | --- | --- |
 | customer | aud | 7 |
 | customer | cfg | 20 |
 | customer | doc | 7 |
-| customer | hrm | 127 |
+| customer | hrm | 133 |
 | customer | iam | 26 |
 | customer | itg | 12 |
 | customer | job | 5 |
@@ -595,6 +595,7 @@ Every object a pack created, with tenant override flag so upgrades keep override
 | conflict_version | text | yes |  | S1.23b: a later pack version whose value was not applied because the customer had changed the object |
 | conflict_value | jsonb | yes |  | S1.23b: that version's value, offered as 'take the pack value' (ruling Q7) |
 | retired_in | text | yes |  | S1.23b: the pack version that no longer contains the object (retired, never deleted when referenced) |
+| validation | jsonb | yes |  | S1.54d: the object's validation record in the version installed (reviewer, qualification, date, source); null when the pack gives none |
 
 Constraints:
 
@@ -1697,6 +1698,143 @@ Indexes:
 - `ix_checklists_company_id_template_id` CREATE INDEX ix_checklists_company_id_template_id ON hrm.checklists USING btree (company_id, template_id)
 - `uq_checklists_employment_id` CREATE UNIQUE INDEX uq_checklists_employment_id ON hrm.checklists USING btree (employment_id) WHERE ((kind = 'onboarding'::text) AND (status <> 'cancelled'::text))
 - `uq_checklists_separation_id` CREATE UNIQUE INDEX uq_checklists_separation_id ON hrm.checklists USING btree (separation_id) NULLS NOT DISTINCT WHERE ((separation_id IS NOT NULL) AND (status <> 'cancelled'::text))
+
+### hrm.company_contribution_shares
+
+The liability of a company fund shared by region from the policy's allocation table (federal, Sindh, Punjab and so on: a table of shares, not code; S1.54d). Requirements: PAY-20, PAY-21. Source: hrm-pay.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| contribution_id | uuid | no |  | fk hrm.company_contributions |
+| region_code | text | no |  | the key of the allocation table's row |
+| share | numeric(19,10) | no |  |  |
+| amount | numeric(19,4) | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `fk_company_contribution_shares_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `fk_company_contribution_shares_contribution_id` FOREIGN KEY (company_id, contribution_id) REFERENCES hrm.company_contributions(company_id, id)
+- `pk_company_contribution_shares` PRIMARY KEY (id)
+- `uq_company_contribution_shares_contribution_id_region_code` UNIQUE (contribution_id, region_code)
+
+Indexes:
+
+- `ix_company_contribution_shares_company_id` CREATE INDEX ix_company_contribution_shares_company_id ON hrm.company_contribution_shares USING btree (company_id)
+- `ix_company_contribution_shares_company_id_contribution_id` CREATE INDEX ix_company_contribution_shares_company_id_contribution_id ON hrm.company_contribution_shares USING btree (company_id, contribution_id)
+
+Triggers:
+
+- `tg_company_contribution_shares_frozen` CREATE TRIGGER tg_company_contribution_shares_frozen BEFORE INSERT OR DELETE OR UPDATE ON hrm.company_contribution_shares FOR EACH ROW EXECUTE FUNCTION hrm.tg_company_contribution_lines_frozen()
+
+### hrm.company_contribution_workers
+
+Every person employed in a company fund's financial year with whether they are eligible (the policy's rule, wage limit and minimum service), their service and wages, and their share of the distribution (S1.54d). Requirements: PAY-20. Source: hrm-pay.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| contribution_id | uuid | no |  | fk hrm.company_contributions |
+| employment_id | uuid | no |  | fk hrm.employments |
+| region_code | text | yes |  | the work location's region on the last day counted |
+| service_days | integer | no |  | days employed inside the financial year |
+| wages | numeric(19,4) | no |  | the wage of the year from final regular results of the policy's wage flags |
+| eligible | boolean | no | false |  |
+| reason | text | yes |  | why a person is not eligible: rule, wage_limit, service |
+| share_amount | numeric(19,4) | yes |  | the person's share of the distribution |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_company_contribution_workers_reason_code` CHECK ((((length(reason) >= 1) AND (length(reason) <= 40)) AND (reason = btrim(reason))))
+- `fk_company_contribution_workers_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `fk_company_contribution_workers_contribution_id` FOREIGN KEY (company_id, contribution_id) REFERENCES hrm.company_contributions(company_id, id)
+- `fk_company_contribution_workers_employment_id` FOREIGN KEY (company_id, employment_id) REFERENCES hrm.employments(company_id, id)
+- `pk_company_contribution_workers` PRIMARY KEY (id)
+- `uq_company_contribution_workers_contribution_id_employment_id` UNIQUE (contribution_id, employment_id)
+
+Indexes:
+
+- `ix_company_contribution_workers_company_id` CREATE INDEX ix_company_contribution_workers_company_id ON hrm.company_contribution_workers USING btree (company_id)
+- `ix_company_contribution_workers_company_id_contribution_id` CREATE INDEX ix_company_contribution_workers_company_id_contribution_id ON hrm.company_contribution_workers USING btree (company_id, contribution_id)
+- `ix_company_contribution_workers_company_id_employment_id` CREATE INDEX ix_company_contribution_workers_company_id_employment_id ON hrm.company_contribution_workers USING btree (company_id, employment_id)
+- `ix_company_contribution_workers_employment_id` CREATE INDEX ix_company_contribution_workers_employment_id ON hrm.company_contribution_workers USING btree (employment_id)
+
+Triggers:
+
+- `tg_company_contribution_workers_frozen` CREATE TRIGGER tg_company_contribution_workers_frozen BEFORE INSERT OR DELETE OR UPDATE ON hrm.company_contribution_workers FOR EACH ROW EXECUTE FUNCTION hrm.tg_company_contribution_lines_frozen()
+
+### hrm.company_contributions
+
+A company-level fund (Workers Welfare Fund, Workers Profit Participation Fund) of one company and financial year: the base the company's finance enters with its source, the second person's approval, the liability, shares and eligible workers worked out from the company_fund policy and pack tables, and the lock that raises the accounting event; never an employee deduction (S1.54d, gap G10, D-43). Requirements: PAY-20, PAY-21, FR-XM-05, FR-XM-32. Source: hrm-pay.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| fund_code | text | no |  | the code of the company's company_fund policy |
+| period_start | date | no |  | first day of the financial year |
+| period_end | date | no |  | last day of the financial year |
+| base_kind | text | no |  | one of the policy's base kinds (accounting profit, total income) |
+| base_amount | numeric(19,4) | no |  | the figure the company's finance entered |
+| currency_code | character(3) | no |  |  |
+| base_source | text | no |  | where the figure comes from (audited accounts, the return), in the finance person's words |
+| file_ids | uuid[] | no | '{}'::uuid[] | proof files of the base |
+| entered_by | uuid | no |  | the person who last entered or changed the base; never its approver (FR-XM-32) |
+| approved_by | uuid | yes |  |  |
+| approved_at | timestamp with time zone | yes |  |  |
+| policy_version_id | uuid | yes |  | fk hrm.policy_versions; the company_fund version worked out at approval |
+| rate | numeric(19,10) | yes |  | the rate read from the policy's rate table |
+| liability | numeric(19,4) | yes |  | what the company owes the fund (nil below the threshold) |
+| distributed | numeric(19,4) | yes |  | the part paid out to eligible workers (a fund with a distribution) |
+| undistributed | numeric(19,4) | yes |  | the rest after the per-worker cap |
+| eligible_workers | integer | yes |  |  |
+| calculation | jsonb | yes |  | the steps of the calculation in plain figures (the trace) |
+| locked_by | uuid | yes |  |  |
+| locked_at | timestamp with time zone | yes |  |  |
+| accounting_event_id | uuid | yes |  | fk itg.accounting_events |
+| reversed_by | uuid | yes |  |  |
+| reversed_at | timestamp with time zone | yes |  |  |
+| reverse_reason | text | yes |  |  |
+| status | text | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_company_contributions_base_kind_code` CHECK ((((length(base_kind) >= 1) AND (length(base_kind) <= 40)) AND (base_kind = btrim(base_kind))))
+- `ck_company_contributions_fund_code_code` CHECK ((((length(fund_code) >= 1) AND (length(fund_code) <= 40)) AND (fund_code = btrim(fund_code))))
+- `ck_company_contributions_status` CHECK ((status = ANY (ARRAY['draft'::text, 'approved'::text, 'locked'::text, 'reversed'::text, 'cancelled'::text])))
+- `fk_company_contributions_accounting_event_id` FOREIGN KEY (company_id, accounting_event_id) REFERENCES itg.accounting_events(company_id, id)
+- `fk_company_contributions_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `fk_company_contributions_policy_version_id` FOREIGN KEY (policy_version_id) REFERENCES hrm.policy_versions(id)
+- `pk_company_contributions` PRIMARY KEY (id)
+- `uq_company_contributions_company_id_id` UNIQUE (company_id, id)
+
+Indexes:
+
+- `ix_company_contributions_company_id_accounting_event_id` CREATE INDEX ix_company_contributions_company_id_accounting_event_id ON hrm.company_contributions USING btree (company_id, accounting_event_id)
+- `ix_company_contributions_company_id_status_period_end` CREATE INDEX ix_company_contributions_company_id_status_period_end ON hrm.company_contributions USING btree (company_id, status, period_end)
+- `ix_company_contributions_policy_version_id` CREATE INDEX ix_company_contributions_policy_version_id ON hrm.company_contributions USING btree (policy_version_id)
+- `uq_company_contributions_company_id_fund_code_period_start` CREATE UNIQUE INDEX uq_company_contributions_company_id_fund_code_period_start ON hrm.company_contributions USING btree (company_id, fund_code, period_start) WHERE (status <> ALL (ARRAY['cancelled'::text, 'reversed'::text]))
+
+Triggers:
+
+- `tg_company_contributions_rules` CREATE TRIGGER tg_company_contributions_rules BEFORE INSERT OR DELETE OR UPDATE ON hrm.company_contributions FOR EACH ROW EXECUTE FUNCTION hrm.tg_company_contributions_rules()
 
 ### hrm.compensation_assignments
 
@@ -6329,6 +6467,120 @@ Indexes:
 - `ix_tax_declarations_company_id_employment_id` CREATE INDEX ix_tax_declarations_company_id_employment_id ON hrm.tax_declarations USING btree (company_id, employment_id)
 - `ix_tax_declarations_company_id_workflow_instance_id` CREATE INDEX ix_tax_declarations_company_id_workflow_instance_id ON hrm.tax_declarations USING btree (company_id, workflow_instance_id)
 
+### hrm.tax_election_years
+
+The figures of one earlier tax year an election relies on (taxable income, and the tax of the year for the average-rate election), as recorded from the proof and verified with the election (S1.54d). Requirements: PAY-17, PAY-18. Source: hrm-pay.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| election_id | uuid | no |  | fk hrm.tax_elections |
+| tax_year | integer | no |  |  |
+| taxable_income | numeric(19,4) | no |  |  |
+| tax | numeric(19,4) | yes |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `fk_tax_election_years_election_id` FOREIGN KEY (election_id) REFERENCES hrm.tax_elections(id)
+- `pk_tax_election_years` PRIMARY KEY (id)
+- `uq_tax_election_years_election_id_tax_year` UNIQUE (election_id, tax_year)
+
+Triggers:
+
+- `tg_tax_election_years_frozen` CREATE TRIGGER tg_tax_election_years_frozen BEFORE INSERT OR DELETE OR UPDATE ON hrm.tax_election_years FOR EACH ROW EXECUTE FUNCTION hrm.tg_tax_election_years_frozen()
+
+### hrm.tax_elections
+
+An employee's written election for the tax of one payment kind in one tax year (arrears of earlier years at those years' rates, compensation for loss of employment at the average rate of earlier years), recorded with its proof and verified by a second person like a declaration line; no election means current-year slabs (S1.54d, gap G11). Requirements: PAY-17, PAY-18, PAY-19, FR-XM-32. Source: hrm-pay.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| employment_id | uuid | no |  | fk hrm.employments |
+| tax_year | integer | no |  |  |
+| kind | text | no |  |  |
+| currency_code | character(3) | no |  |  |
+| file_ids | uuid[] | no | '{}'::uuid[] | the written election and the proof of the earlier years' figures |
+| note | text | yes |  |  |
+| decided_by | uuid | yes |  |  |
+| decided_at | timestamp with time zone | yes |  |  |
+| decision_reason | text | yes |  |  |
+| status | text | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_tax_elections_kind` CHECK ((kind = ANY (ARRAY['arrears_earlier_years'::text, 'loss_of_employment'::text])))
+- `ck_tax_elections_status` CHECK ((status = ANY (ARRAY['recorded'::text, 'verified'::text, 'rejected'::text, 'withdrawn'::text])))
+- `fk_tax_elections_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `fk_tax_elections_employment_id` FOREIGN KEY (company_id, employment_id) REFERENCES hrm.employments(company_id, id)
+- `pk_tax_elections` PRIMARY KEY (id)
+
+Indexes:
+
+- `ix_tax_elections_company_id_employment_id` CREATE INDEX ix_tax_elections_company_id_employment_id ON hrm.tax_elections USING btree (company_id, employment_id)
+- `ix_tax_elections_company_id_status` CREATE INDEX ix_tax_elections_company_id_status ON hrm.tax_elections USING btree (company_id, status)
+- `uq_tax_elections_employment_id_tax_year_kind` CREATE UNIQUE INDEX uq_tax_elections_employment_id_tax_year_kind ON hrm.tax_elections USING btree (employment_id, tax_year, kind) WHERE (status = ANY (ARRAY['recorded'::text, 'verified'::text]))
+
+Triggers:
+
+- `tg_tax_elections_rules` CREATE TRIGGER tg_tax_elections_rules BEFORE INSERT OR DELETE OR UPDATE ON hrm.tax_elections FOR EACH ROW EXECUTE FUNCTION hrm.tg_tax_elections_rules()
+
+### hrm.taxpayer_class_records
+
+The recorded taxpayer class of an employee for a tax year with the inputs of the test (salary, declared other income, the share and the threshold): evaluated at the start of the tax year and on each declaration change, never silently (S1.54d, gap G12). Requirements: PAY-17. Source: hrm-pay.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| employment_id | uuid | no |  | fk hrm.employments |
+| tax_year | integer | no |  |  |
+| class_code | text | no |  |  |
+| basis | text | no |  |  |
+| salary_income | numeric(19,4) | no |  | the expected annual salary the test used |
+| other_income | numeric(19,4) | no |  | the verified other income of the year's declaration |
+| currency_code | character(3) | no |  |  |
+| salary_share | numeric(19,10) | no |  |  |
+| threshold | numeric(19,10) | no |  |  |
+| comparison | text | no |  |  |
+| policy_version_id | uuid | no |  | fk hrm.policy_versions |
+| declaration_id | uuid | yes |  | the tax declaration whose decision made the evaluation (no foreign key: the declaration table has no company key to pair with) |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+
+Constraints:
+
+- `ck_taxpayer_class_records_basis` CHECK ((basis = ANY (ARRAY['year_start'::text, 'declaration'::text, 'manual'::text])))
+- `ck_taxpayer_class_records_class_code_code` CHECK ((((length(class_code) >= 1) AND (length(class_code) <= 40)) AND (class_code = btrim(class_code))))
+- `ck_taxpayer_class_records_comparison` CHECK ((comparison = ANY (ARRAY['above'::text, 'at_least'::text])))
+- `fk_taxpayer_class_records_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `fk_taxpayer_class_records_employment_id` FOREIGN KEY (company_id, employment_id) REFERENCES hrm.employments(company_id, id)
+- `fk_taxpayer_class_records_policy_version_id` FOREIGN KEY (policy_version_id) REFERENCES hrm.policy_versions(id)
+- `pk_taxpayer_class_records` PRIMARY KEY (id)
+
+Indexes:
+
+- `ix_taxpayer_class_records_company_id` CREATE INDEX ix_taxpayer_class_records_company_id ON hrm.taxpayer_class_records USING btree (company_id)
+- `ix_taxpayer_class_records_company_id_employment_id` CREATE INDEX ix_taxpayer_class_records_company_id_employment_id ON hrm.taxpayer_class_records USING btree (company_id, employment_id)
+- `ix_taxpayer_class_records_employment_id_tax_year_created_at` CREATE INDEX ix_taxpayer_class_records_employment_id_tax_year_created_at ON hrm.taxpayer_class_records USING btree (employment_id, tax_year, created_at)
+- `ix_taxpayer_class_records_policy_version_id` CREATE INDEX ix_taxpayer_class_records_policy_version_id ON hrm.taxpayer_class_records USING btree (policy_version_id)
+
+Triggers:
+
+- `tg_taxpayer_class_records_append_only` CREATE TRIGGER tg_taxpayer_class_records_append_only BEFORE DELETE OR UPDATE ON hrm.taxpayer_class_records FOR EACH ROW EXECUTE FUNCTION hrm.tg_refuse_change()
+- `tg_taxpayer_class_records_no_truncate` CREATE TRIGGER tg_taxpayer_class_records_no_truncate BEFORE TRUNCATE ON hrm.taxpayer_class_records FOR EACH STATEMENT EXECUTE FUNCTION hrm.tg_refuse_change()
+
 ### hrm.training_bonds
 
 Requirements: LND-06. Rule (implemented in S1.43): Active bonds appear in final settlement as bond_recovery (LND-06). Source: hrm-talent.yaml.
@@ -8795,6 +9047,8 @@ Constraints:
 - `hrm.tg_attendance_penalties_lock` 
 - `hrm.tg_attendance_penalties_rules` 
 - `hrm.tg_attendance_periods_lock` 
+- `hrm.tg_company_contribution_lines_frozen` 
+- `hrm.tg_company_contributions_rules` 
 - `hrm.tg_compensation_fixed` 
 - `hrm.tg_compensation_lines_insert` 
 - `hrm.tg_employee_bank_accounts_bank_fields_required` 
@@ -8857,6 +9111,8 @@ Constraints:
 - `hrm.tg_separations_rules` 
 - `hrm.tg_statutory_table_rows_lock` 
 - `hrm.tg_tax_declaration_lines_decided` 
+- `hrm.tg_tax_election_years_frozen` 
+- `hrm.tg_tax_elections_rules` 
 - `hrm.todo_nominations_shares_sum_to_one` Pending rule for hrm.nominations, owned by S1.20: deferred: shares per (person_id, scheme) on any date sum to 1
 - `hrm.todo_provident_fund_accounts_transfer` Pending rule for hrm.provident_fund_accounts, owned by S1.44: On intra-group transfer the old account closes with a transfer entry and the new account opens with the balance (employment_events.carry_over).
 - `iam.tg_refuse_change` 

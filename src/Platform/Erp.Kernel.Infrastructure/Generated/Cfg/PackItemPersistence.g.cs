@@ -28,6 +28,7 @@ internal sealed class PackItemConfiguration : IEntityTypeConfiguration<global::E
         builder.Property(e => e.ConflictVersion).HasColumnName("conflict_version").HasColumnType("text");
         builder.Property(e => e.ConflictValue).HasColumnName("conflict_value").HasColumnType("jsonb");
         builder.Property(e => e.RetiredIn).HasColumnName("retired_in").HasColumnType("text");
+        builder.Property(e => e.Validation).HasColumnName("validation").HasColumnType("jsonb");
         builder.Property(e => e.CreatedAt).HasColumnName("created_at").HasColumnType("timestamptz");
         builder.Property(e => e.CreatedBy).HasColumnName("created_by").HasColumnType("uuid");
         builder.Property(e => e.UpdatedAt).HasColumnName("updated_at").HasColumnType("timestamptz");

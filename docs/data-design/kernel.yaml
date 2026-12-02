@@ -831,10 +831,11 @@
     - [conflict_version, text, opt, "S1.23b: a later pack version whose value was not applied because the customer had changed the object"]
     - [conflict_value, json, opt, "S1.23b: that version's value, offered as 'take the pack value' (ruling Q7)"]
     - [retired_in, text, opt, "S1.23b: the pack version that no longer contains the object (retired, never deleted when referenced)"]
+    - [validation, json, opt, "S1.54d: the object's validation record in the version installed (reviewer, qualification, date, source); null when the pack gives none"]
   unique: [[pack_id, object_type, object_key]]
   # S1.23b (CR-079 S1.23b detail, Build item 10): written only by the pack installer; generated writes closed. object_key is the
   # manifest key; for an object installed per company (ruling Q9) it is the key, '@' and the company id.
-  added_in: {S1.23b: [content_hash, applied_hash, pack_value, conflict_version, conflict_value, retired_in]}
+  added_in: {S1.23b: [content_hash, applied_hash, pack_value, conflict_version, conflict_value, retired_in], S1.54d: [validation]}
   api_actions: [read]
   reqs: [KRN-CFG-02, HRM-POL-06]
 

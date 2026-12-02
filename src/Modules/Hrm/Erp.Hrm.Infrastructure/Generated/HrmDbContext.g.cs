@@ -31,6 +31,9 @@ public sealed partial class HrmDbContext(DbContextOptions<HrmDbContext> options)
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.ChecklistTemplateItemConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.ChecklistTemplateConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.ChecklistConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.CompanyContributionShareConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.CompanyContributionWorkerConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.CompanyContributionConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.CompensationAssignmentConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.CompensationLineConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.ComplianceObligationConfiguration());
@@ -139,6 +142,9 @@ public sealed partial class HrmDbContext(DbContextOptions<HrmDbContext> options)
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.StrengthExceptionConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.TaxDeclarationLineConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.TaxDeclarationConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.TaxElectionYearConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.TaxElectionConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.TaxpayerClassRecordConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.TrainingBondConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.TrainingRequirementConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.UnmappedPunchConfiguration());
@@ -166,6 +172,9 @@ public static class HrmGeneratedServices
         services.AddScoped<global::Erp.Hrm.Application.Generated.IChecklistTemplateItemRepository, global::Erp.Hrm.Infrastructure.Generated.ChecklistTemplateItemRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IChecklistTemplateRepository, global::Erp.Hrm.Infrastructure.Generated.ChecklistTemplateRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IChecklistRepository, global::Erp.Hrm.Infrastructure.Generated.ChecklistRepository>();
+        services.AddScoped<global::Erp.Hrm.Application.Generated.ICompanyContributionShareRepository, global::Erp.Hrm.Infrastructure.Generated.CompanyContributionShareRepository>();
+        services.AddScoped<global::Erp.Hrm.Application.Generated.ICompanyContributionWorkerRepository, global::Erp.Hrm.Infrastructure.Generated.CompanyContributionWorkerRepository>();
+        services.AddScoped<global::Erp.Hrm.Application.Generated.ICompanyContributionRepository, global::Erp.Hrm.Infrastructure.Generated.CompanyContributionRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.ICompensationAssignmentRepository, global::Erp.Hrm.Infrastructure.Generated.CompensationAssignmentRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.ICompensationLineRepository, global::Erp.Hrm.Infrastructure.Generated.CompensationLineRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IComplianceObligationRepository, global::Erp.Hrm.Infrastructure.Generated.ComplianceObligationRepository>();
@@ -271,6 +280,9 @@ public static class HrmGeneratedServices
         services.AddScoped<global::Erp.Hrm.Application.Generated.IStrengthExceptionRepository, global::Erp.Hrm.Infrastructure.Generated.StrengthExceptionRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.ITaxDeclarationLineRepository, global::Erp.Hrm.Infrastructure.Generated.TaxDeclarationLineRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.ITaxDeclarationRepository, global::Erp.Hrm.Infrastructure.Generated.TaxDeclarationRepository>();
+        services.AddScoped<global::Erp.Hrm.Application.Generated.ITaxElectionYearRepository, global::Erp.Hrm.Infrastructure.Generated.TaxElectionYearRepository>();
+        services.AddScoped<global::Erp.Hrm.Application.Generated.ITaxElectionRepository, global::Erp.Hrm.Infrastructure.Generated.TaxElectionRepository>();
+        services.AddScoped<global::Erp.Hrm.Application.Generated.ITaxpayerClassRecordRepository, global::Erp.Hrm.Infrastructure.Generated.TaxpayerClassRecordRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.ITrainingBondRepository, global::Erp.Hrm.Infrastructure.Generated.TrainingBondRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.ITrainingRequirementRepository, global::Erp.Hrm.Infrastructure.Generated.TrainingRequirementRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IUnmappedPunchRepository, global::Erp.Hrm.Infrastructure.Generated.UnmappedPunchRepository>();

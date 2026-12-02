@@ -334,6 +334,59 @@ public sealed class PackTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(1, await CountAsync(code, "select count(*) from aud.change_log where entity_type = 'cfg.installed_packs' and actor_user_id = $1", second));
     }
 
+    // ------------------------------------------------------------------ R-460 (S1.54d): the optional validation gate
+
+    [Fact]
+    public async Task R_460_S1_54d_with_the_optional_gate_on_unvalidated_pack_content_waits_for_a_second_person_and_validated_content_does_not()
+    {
+        // Slice S1.54 Build item 16 (CR-126 S1.54d detail f). TEST ONLY validation records. A pack whose objects all carry one, and one with an unvalidated bank.
+        static void Validate(string folder, Func<string, bool> which)
+        {
+            foreach (var file in Directory.GetFiles(Path.Combine(folder, "objects"), "*.json", SearchOption.AllDirectories).Where(which))
+            {
+                var json = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(file))!.AsObject();
+                json["validation"] = new System.Text.Json.Nodes.JsonObject { ["reviewer"] = "TEST reviewer", ["qualification"] = "TEST qualification", ["date"] = "2026-12-01", ["source"] = "TEST source" };
+                File.WriteAllText(file, json.ToJsonString());
+            }
+        }
+
+        var (partial, whole) = (NewId(), NewId());
+        var partialFolder = Source(fx, partial, "1.0.0", Content(partial));
+        Validate(partialFolder, f => !f.Contains($"{Path.DirectorySeparatorChar}bank{Path.DirectorySeparatorChar}", StringComparison.Ordinal));
+        await PackCatalog.PublishAsync(fx.Options.ConnectionString, fx.Admin, await SignedAsync(fx, partialFolder), fx.Clock, CancellationToken.None);
+        var wholeFolder = Source(fx, whole, "1.0.0", Content(whole));
+        Validate(wholeFolder, _ => true);
+        await PackCatalog.PublishAsync(fx.Options.ConnectionString, fx.Admin, await SignedAsync(fx, wholeFolder), fx.Clock, CancellationToken.None);
+        var (code, admin) = await CustomerAsync("v");
+        var second = await _h.UserAsync(Ct, code, "tenant_admin");
+
+        // Off by default: the impact says one object is unvalidated, but nothing waits.
+        var before = await _h.GetAsync(admin, $"{Packs}/{partial}/impact", Ct, code);
+        Assert.True(before.Status == HttpStatusCode.OK, before.Body);
+        Assert.Equal(1, before.Json.GetProperty("unvalidated").GetInt32());
+        Assert.False(before.Json.GetProperty("needsSecondApprover").GetBoolean());
+
+        // A company that wants the gate turns it on (the setting itself waits for a second person).
+        var on = await _h.PutAsync(admin, "/api/cfg/settings/cfg.packs.require_validation", new { layer = "tenant", value = true, reason = "validated content only" }, Ct, code);
+        Assert.True(on.Status == HttpStatusCode.Accepted, on.Body);
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(second, $"/api/iam/maker-checker-requests/{on.Json.GetProperty("requestId").GetGuid()}/approve", new { reason = "agreed" }, Ct, code)).Status);
+        Assert.True((await _h.GetAsync(admin, $"{Packs}/{partial}/impact", Ct, code)).Json.GetProperty("needsSecondApprover").GetBoolean());
+
+        // Fully validated content is applied at once; content with an unvalidated object waits for a second person who is not the requester.
+        var direct = await _h.PostAsync(admin, Packs + "/install", new { packId = whole, reason = "validated" }, Ct, code);
+        Assert.True(direct.Status == HttpStatusCode.OK, direct.Body);
+        Assert.Equal(8, await CountAsync(code, "select count(*) from cfg.pack_items where pack_id = $1 and validation ->> 'reviewer' = 'TEST reviewer'", whole));
+        var held = await _h.PostAsync(admin, Packs + "/install", new { packId = partial, reason = "draft content" }, Ct, code);
+        Assert.True(held.Status == HttpStatusCode.Accepted, held.Body);
+        Assert.Equal(0, await CountAsync(code, "select count(*) from cfg.installed_packs where pack_id = $1", partial));
+        var request = held.Json.GetProperty("requestId").GetGuid();
+        Assert.NotEqual(HttpStatusCode.OK, (await _h.PostAsync(admin, $"/api/iam/maker-checker-requests/{request}/approve", new { reason = "mine" }, Ct, code)).Status);
+        var approved = await _h.PostAsync(second, $"/api/iam/maker-checker-requests/{request}/approve", new { reason = "agreed" }, Ct, code);
+        Assert.True(approved.Status == HttpStatusCode.OK, approved.Body);
+        Assert.Equal("1.0.0", await TextAsync(code, "select version from cfg.installed_packs where pack_id = $1", partial));
+        Assert.Equal(1, await CountAsync(code, "select count(*) from cfg.pack_items where pack_id = $1 and validation is null", partial));
+    }
+
     // ------------------------------------------------------------------ GHR-07, FR-HRM-POL-04/06: pack policies per company of the country
 
     [Fact]

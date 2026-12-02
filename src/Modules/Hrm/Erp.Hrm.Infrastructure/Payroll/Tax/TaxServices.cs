@@ -23,6 +23,16 @@ public static class TaxServices
         services.AddScoped<IWorkflowOutcomeHandler, TaxDeclarationHandler>();
         services.AddScoped<IAttachmentOwner, TaxDeclarationFileOwner>();
         services.AddScoped<IAttachmentOwner, PreviousEmployerFileOwner>();
+        services.AddScoped<IAttachmentOwner, TaxElectionFileOwner>(); // S1.54d G11 the written election and its proof
+        services.TryAddScoped<TaxpayerClassEvaluator>(); // S1.54d G12 the class record (declaration decisions, the job, on demand)
+        return services;
+    }
+
+    /// <summary>The daily taxpayer class job of the worker host (S1.54d G12).</summary>
+    public static IServiceCollection AddHrmTaxWorker(this IServiceCollection services)
+    {
+        services.AddHrmTax();
+        services.AddSingleton<Kernel.Contracts.Jobs.IJobHandler, TaxpayerClassJob>();
         return services;
     }
 
@@ -32,6 +42,7 @@ public static class TaxServices
         services.TryAddScoped<ITaxDeclarationService, TaxDeclarationService>();
         services.TryAddScoped<IPreviousEmployerService, PreviousEmployerService>();
         services.TryAddScoped<ITaxPreviewService, TaxPreviewService>();
+        services.TryAddScoped<ITaxElectionService, TaxElectionService>(); // S1.54d G11, G12
         services.AddScoped<IHeldChangeHandler, PreviousEmployerChangeHandler>();
         services.AddScoped<IHeldChangeHandler, TaxTableVersionHandler>();
         services.AddSingleton<Kernel.Contracts.Packs.IPackObjectHandler, StatutoryTablePackHandler>(); // R-405: the pack manager installs statutory table versions

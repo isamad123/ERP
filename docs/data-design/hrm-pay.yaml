@@ -1171,3 +1171,138 @@
   # S1.06 access keys: scope locators and field classes (CR-018), generated writes closed (CR-020, CR-021).
   scope: {company: company_id, employment: employment_id}
   reqs: [PAY-35]
+
+# S1.54d (CR-126 S1.54d detail a; slice S1.54 Build items 13 to 15, gaps G10 to G12; data design approved in the change request first, D-35): company-level funds,
+# tax elections and the recorded taxpayer class. Generated writes closed: the fund, election and class services write them (hand-written permissions).
+- table: hrm.company_contributions
+  purpose: "A company-level fund (Workers Welfare Fund, Workers Profit Participation Fund) of one company and financial year: the base the company's finance enters with its source, the second person's approval, the liability, shares and eligible workers worked out from the company_fund policy and pack tables, and the lock that raises the accounting event; never an employee deduction (S1.54d, gap G10, D-43)"
+  traits: [std, co]
+  added_in: S1.54d
+  status: [draft, approved, locked, reversed, cancelled]
+  columns:
+    - [fund_code, code, req, "the code of the company's company_fund policy"]
+    - [period_start, date, req, "first day of the financial year"]
+    - [period_end, date, req, "last day of the financial year"]
+    - [base_kind, code, req, "one of the policy's base kinds (accounting profit, total income)"]
+    - [base_amount, money, req, "the figure the company's finance entered"]
+    - [currency_code, char(3), req]
+    - [base_source, text, req, "where the figure comes from (audited accounts, the return), in the finance person's words"]
+    - [file_ids, "uuid[]", req, "proof files of the base"]
+    - [entered_by, uuid, req, "the person who last entered or changed the base; never its approver (FR-XM-32)"]
+    - [approved_by, uuid, opt]
+    - [approved_at, ts, opt]
+    - [policy_version_id, uuid, opt, "fk hrm.policy_versions; the company_fund version worked out at approval"]
+    - [rate, rate, opt, "the rate read from the policy's rate table"]
+    - [liability, money, opt, "what the company owes the fund (nil below the threshold)"]
+    - [distributed, money, opt, "the part paid out to eligible workers (a fund with a distribution)"]
+    - [undistributed, money, opt, "the rest after the per-worker cap"]
+    - [eligible_workers, int, opt]
+    - [calculation, json, opt, "the steps of the calculation in plain figures (the trace)"]
+    - [locked_by, uuid, opt]
+    - [locked_at, ts, opt]
+    - [accounting_event_id, uuid, opt, fk itg.accounting_events]
+    - [reversed_by, uuid, opt]
+    - [reversed_at, ts, opt]
+    - [reverse_reason, text, opt]
+  unique: [[company_id, fund_code, period_start, "where status not in ('cancelled', 'reversed')"]]
+  indexes: [[company_id, status, period_end]]
+  scope: {company: company_id}
+  never_deleted: true
+  api_actions: [read]
+  reqs: [PAY-20, PAY-21, FR-XM-05, FR-XM-32]
+
+- table: hrm.company_contribution_shares
+  purpose: "The liability of a company fund shared by region from the policy's allocation table (federal, Sindh, Punjab and so on: a table of shares, not code; S1.54d)"
+  traits: [std, co]
+  added_in: S1.54d
+  columns:
+    - [contribution_id, uuid, req, fk hrm.company_contributions]
+    - [region_code, text, req, "the key of the allocation table's row"]
+    - [share, rate, req]
+    - [amount, money, req]
+  unique: [[contribution_id, region_code]]
+  scope: {company: company_id}
+  api_actions: [read]
+  reqs: [PAY-20, PAY-21]
+
+- table: hrm.company_contribution_workers
+  purpose: "Every person employed in a company fund's financial year with whether they are eligible (the policy's rule, wage limit and minimum service), their service and wages, and their share of the distribution (S1.54d)"
+  traits: [std, co]
+  added_in: S1.54d
+  columns:
+    - [contribution_id, uuid, req, fk hrm.company_contributions]
+    - [employment_id, uuid, req, fk hrm.employments]
+    - [region_code, text, opt, "the work location's region on the last day counted"]
+    - [service_days, int, req, "days employed inside the financial year"]
+    - [wages, money, req, "the wage of the year from final regular results of the policy's wage flags"]
+    - [eligible, bool, req]
+    - [reason, code, opt, "why a person is not eligible: rule, wage_limit, service"]
+    - [share_amount, money, opt, "the person's share of the distribution"]
+  unique: [[contribution_id, employment_id]]
+  indexes: [[employment_id]]
+  scope: {company: company_id, employment: employment_id}
+  field_class: {wages: salary, share_amount: salary}
+  api_actions: [read]
+  reqs: [PAY-20]
+
+- table: hrm.tax_elections
+  purpose: "An employee's written election for the tax of one payment kind in one tax year (arrears of earlier years at those years' rates, compensation for loss of employment at the average rate of earlier years), recorded with its proof and verified by a second person like a declaration line; no election means current-year slabs (S1.54d, gap G11)"
+  traits: [std, co]
+  added_in: S1.54d
+  status: [recorded, verified, rejected, withdrawn]
+  columns:
+    - [employment_id, uuid, req, fk hrm.employments]
+    - [tax_year, int, req]
+    - [kind, "enum(arrears_earlier_years,loss_of_employment)", req]
+    - [currency_code, char(3), req]
+    - [file_ids, "uuid[]", req, "the written election and the proof of the earlier years' figures"]
+    - [note, text, opt]
+    - [decided_by, uuid, opt]
+    - [decided_at, ts, opt]
+    - [decision_reason, text, opt]
+  unique: [[employment_id, tax_year, kind, "where status in ('recorded', 'verified')"]]
+  indexes: [[company_id, status]]
+  scope: {company: company_id, employment: employment_id}
+  never_deleted: true
+  api_actions: [read]
+  reqs: [PAY-17, PAY-18, PAY-19, FR-XM-32]
+
+- table: hrm.tax_election_years
+  purpose: "The figures of one earlier tax year an election relies on (taxable income, and the tax of the year for the average-rate election), as recorded from the proof and verified with the election (S1.54d)"
+  traits: [std]
+  added_in: S1.54d
+  columns:
+    - [election_id, uuid, req, fk hrm.tax_elections]
+    - [tax_year, int, req]
+    - [taxable_income, money, req]
+    - [tax, money, opt]
+  unique: [[election_id, tax_year]]
+  scope: {via: election_id}
+  field_class: {taxable_income: salary, tax: salary}
+  api_actions: [read]
+  reqs: [PAY-17, PAY-18]
+
+- table: hrm.taxpayer_class_records
+  purpose: "The recorded taxpayer class of an employee for a tax year with the inputs of the test (salary, declared other income, the share and the threshold): evaluated at the start of the tax year and on each declaration change, never silently (S1.54d, gap G12)"
+  traits: [app, co]
+  added_in: S1.54d
+  columns:
+    - [employment_id, uuid, req, fk hrm.employments]
+    - [tax_year, int, req]
+    - [class_code, code, req]
+    - [basis, "enum(year_start,declaration,manual)", req]
+    - [salary_income, money, req, "the expected annual salary the test used"]
+    - [other_income, money, req, "the verified other income of the year's declaration"]
+    - [currency_code, char(3), req]
+    - [salary_share, rate, req]
+    - [threshold, rate, req]
+    - [comparison, "enum(above,at_least)", req]
+    - [policy_version_id, uuid, req, fk hrm.policy_versions]
+    - [declaration_id, uuid, opt, "the tax declaration whose decision made the evaluation (no foreign key: the declaration table has no company key to pair with)"]
+  indexes: [[employment_id, tax_year, created_at]]
+  scope: {company: company_id, employment: employment_id}
+  field_class: {salary_income: salary, other_income: salary, salary_share: salary}
+  audit: false
+  audit_reason: "append-only: the row itself is the record and is never changed (S1.07 Q4); a new evaluation is a new row"
+  api_actions: [read]
+  reqs: [PAY-17]

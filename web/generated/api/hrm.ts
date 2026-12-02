@@ -583,6 +583,128 @@ export const checklists =
     get: (id: string) => request<Checklist>('GET', `/api/hrm/checklists/${id}`),
 };
 
+/** hrm.company_contribution_shares: The liability of a company fund shared by region from the policy's allocation table (federal, Sindh, Punjab and so on: a table of shares, not code; S1.54d). Field rules (S1.06) may leave a field out or mask it as text. */
+export interface CompanyContributionShare
+{
+    id: string;
+    companyId: string;
+    contributionId: string;
+    regionCode: string;
+    share: number;
+    amount: number;
+    createdAt: string;
+    createdBy: string;
+    updatedAt: string;
+    updatedBy: string;
+    rowVersion: number;
+}
+
+export interface CompanyContributionShareListQuery
+{
+    after?: string;
+    limit?: number;
+    companyId?: string;
+    contributionId?: string;
+    /** regionCode; a leading minus sorts descending. */
+    sort?: 'regionCode' | '-regionCode';
+}
+
+export const companyContributionShares =
+{
+    list: (query: CompanyContributionShareListQuery = {}) => request<PagedResult<CompanyContributionShare>>('GET', '/api/hrm/company-contribution-shares', { query }),
+    get: (id: string) => request<CompanyContributionShare>('GET', `/api/hrm/company-contribution-shares/${id}`),
+};
+
+/** hrm.company_contribution_workers: Every person employed in a company fund's financial year with whether they are eligible (the policy's rule, wage limit and minimum service), their service and wages, and their share of the distribution (S1.54d). Field rules (S1.06) may leave a field out or mask it as text. */
+export interface CompanyContributionWorker
+{
+    id: string;
+    companyId: string;
+    contributionId: string;
+    employmentId: string;
+    regionCode: string | null;
+    serviceDays: number;
+    wages?: number | string;
+    eligible: boolean;
+    reason: string | null;
+    shareAmount?: number | string | null;
+    createdAt: string;
+    createdBy: string;
+    updatedAt: string;
+    updatedBy: string;
+    rowVersion: number;
+}
+
+export interface CompanyContributionWorkerListQuery
+{
+    after?: string;
+    limit?: number;
+    companyId?: string;
+    contributionId?: string;
+    employmentId?: string;
+}
+
+export const companyContributionWorkers =
+{
+    list: (query: CompanyContributionWorkerListQuery = {}) => request<PagedResult<CompanyContributionWorker>>('GET', '/api/hrm/company-contribution-workers', { query }),
+    get: (id: string) => request<CompanyContributionWorker>('GET', `/api/hrm/company-contribution-workers/${id}`),
+};
+
+/** hrm.company_contributions: A company-level fund (Workers Welfare Fund, Workers Profit Participation Fund) of one company and financial year: the base the company's finance enters with its source, the second person's approval, the liability, shares and eligible workers worked out from the company_fund policy and pack tables, and the lock that raises the accounting event; never an employee deduction (S1.54d, gap G10, D-43). Field rules (S1.06) may leave a field out or mask it as text. */
+export interface CompanyContribution
+{
+    id: string;
+    companyId: string;
+    fundCode: string;
+    periodStart: string;
+    periodEnd: string;
+    baseKind: string;
+    baseAmount: number;
+    currencyCode: string;
+    baseSource: string;
+    fileIds: string[];
+    enteredBy: string;
+    approvedBy: string | null;
+    approvedAt: string | null;
+    policyVersionId: string | null;
+    rate: number | null;
+    liability: number | null;
+    distributed: number | null;
+    undistributed: number | null;
+    eligibleWorkers: number | null;
+    calculation: unknown | null;
+    lockedBy: string | null;
+    lockedAt: string | null;
+    accountingEventId: string | null;
+    reversedBy: string | null;
+    reversedAt: string | null;
+    reverseReason: string | null;
+    status: 'draft' | 'approved' | 'locked' | 'reversed' | 'cancelled';
+    createdAt: string;
+    createdBy: string;
+    updatedAt: string;
+    updatedBy: string;
+    rowVersion: number;
+}
+
+export interface CompanyContributionListQuery
+{
+    after?: string;
+    limit?: number;
+    companyId?: string;
+    policyVersionId?: string;
+    accountingEventId?: string;
+    status?: 'draft' | 'approved' | 'locked' | 'reversed' | 'cancelled';
+    /** fundCode, periodStart, periodEnd, status; a leading minus sorts descending. */
+    sort?: 'fundCode' | '-fundCode' | 'periodStart' | '-periodStart' | 'periodEnd' | '-periodEnd' | 'status' | '-status';
+}
+
+export const companyContributions =
+{
+    list: (query: CompanyContributionListQuery = {}) => request<PagedResult<CompanyContribution>>('GET', '/api/hrm/company-contributions', { query }),
+    get: (id: string) => request<CompanyContribution>('GET', `/api/hrm/company-contributions/${id}`),
+};
+
 /** hrm.compensation_assignments: An employee's salary structure, effective-dated; a revision closes one row and opens another (PAY-06). Field rules (S1.06) may leave a field out or mask it as text. */
 export interface CompensationAssignment
 {
@@ -4420,6 +4542,113 @@ export const taxDeclarations =
 {
     list: (query: TaxDeclarationListQuery = {}) => request<PagedResult<TaxDeclaration>>('GET', '/api/hrm/tax-declarations', { query }),
     get: (id: string) => request<TaxDeclaration>('GET', `/api/hrm/tax-declarations/${id}`),
+};
+
+/** hrm.tax_election_years: The figures of one earlier tax year an election relies on (taxable income, and the tax of the year for the average-rate election), as recorded from the proof and verified with the election (S1.54d). Field rules (S1.06) may leave a field out or mask it as text. */
+export interface TaxElectionYear
+{
+    id: string;
+    electionId: string;
+    taxYear: number;
+    taxableIncome?: number | string;
+    tax?: number | string | null;
+    createdAt: string;
+    createdBy: string;
+    updatedAt: string;
+    updatedBy: string;
+    rowVersion: number;
+}
+
+export interface TaxElectionYearListQuery
+{
+    after?: string;
+    limit?: number;
+    electionId?: string;
+    /** taxYear; a leading minus sorts descending. */
+    sort?: 'taxYear' | '-taxYear';
+}
+
+export const taxElectionYears =
+{
+    list: (query: TaxElectionYearListQuery = {}) => request<PagedResult<TaxElectionYear>>('GET', '/api/hrm/tax-election-years', { query }),
+    get: (id: string) => request<TaxElectionYear>('GET', `/api/hrm/tax-election-years/${id}`),
+};
+
+/** hrm.tax_elections: An employee's written election for the tax of one payment kind in one tax year (arrears of earlier years at those years' rates, compensation for loss of employment at the average rate of earlier years), recorded with its proof and verified by a second person like a declaration line; no election means current-year slabs (S1.54d, gap G11). Field rules (S1.06) may leave a field out or mask it as text. */
+export interface TaxElection
+{
+    id: string;
+    companyId: string;
+    employmentId: string;
+    taxYear: number;
+    kind: 'arrears_earlier_years' | 'loss_of_employment';
+    currencyCode: string;
+    fileIds: string[];
+    note: string | null;
+    decidedBy: string | null;
+    decidedAt: string | null;
+    decisionReason: string | null;
+    status: 'recorded' | 'verified' | 'rejected' | 'withdrawn';
+    createdAt: string;
+    createdBy: string;
+    updatedAt: string;
+    updatedBy: string;
+    rowVersion: number;
+}
+
+export interface TaxElectionListQuery
+{
+    after?: string;
+    limit?: number;
+    companyId?: string;
+    employmentId?: string;
+    status?: 'recorded' | 'verified' | 'rejected' | 'withdrawn';
+    /** taxYear, kind, status; a leading minus sorts descending. */
+    sort?: 'taxYear' | '-taxYear' | 'kind' | '-kind' | 'status' | '-status';
+}
+
+export const taxElections =
+{
+    list: (query: TaxElectionListQuery = {}) => request<PagedResult<TaxElection>>('GET', '/api/hrm/tax-elections', { query }),
+    get: (id: string) => request<TaxElection>('GET', `/api/hrm/tax-elections/${id}`),
+};
+
+/** hrm.taxpayer_class_records: The recorded taxpayer class of an employee for a tax year with the inputs of the test (salary, declared other income, the share and the threshold): evaluated at the start of the tax year and on each declaration change, never silently (S1.54d, gap G12). Field rules (S1.06) may leave a field out or mask it as text. */
+export interface TaxpayerClassRecord
+{
+    id: string;
+    companyId: string;
+    employmentId: string;
+    taxYear: number;
+    classCode: string;
+    basis: 'year_start' | 'declaration' | 'manual';
+    salaryIncome?: number | string;
+    otherIncome?: number | string;
+    currencyCode: string;
+    salaryShare?: number | string;
+    threshold: number;
+    comparison: 'above' | 'at_least';
+    policyVersionId: string;
+    declarationId: string | null;
+    createdAt: string;
+    createdBy: string;
+}
+
+export interface TaxpayerClassRecordListQuery
+{
+    after?: string;
+    limit?: number;
+    companyId?: string;
+    employmentId?: string;
+    policyVersionId?: string;
+    /** taxYear, createdAt; a leading minus sorts descending. */
+    sort?: 'taxYear' | '-taxYear' | 'createdAt' | '-createdAt';
+}
+
+export const taxpayerClassRecords =
+{
+    list: (query: TaxpayerClassRecordListQuery = {}) => request<PagedResult<TaxpayerClassRecord>>('GET', '/api/hrm/taxpayer-class-records', { query }),
+    get: (id: string) => request<TaxpayerClassRecord>('GET', `/api/hrm/taxpayer-class-records/${id}`),
 };
 
 /** hrm.training_bonds: TrainingBond. Field rules (S1.06) may leave a field out or mask it as text. */

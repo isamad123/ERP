@@ -87,6 +87,24 @@
       "sensitive": false
     },
     {
+      "code": "hrm.company_contribution_shares.read",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.company_contribution_shares.read",
+      "sensitive": true
+    },
+    {
+      "code": "hrm.company_contribution_workers.read",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.company_contribution_workers.read",
+      "sensitive": true
+    },
+    {
+      "code": "hrm.company_contributions.read",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.company_contributions.read",
+      "sensitive": true
+    },
+    {
       "code": "hrm.compensation_assignments.read",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.compensation_assignments.read",
@@ -805,6 +823,24 @@
       "module": "hrm",
       "descriptionKey": "permissions.hrm.tax_declarations.read",
       "sensitive": false
+    },
+    {
+      "code": "hrm.tax_election_years.read",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.tax_election_years.read",
+      "sensitive": true
+    },
+    {
+      "code": "hrm.tax_elections.read",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.tax_elections.read",
+      "sensitive": false
+    },
+    {
+      "code": "hrm.taxpayer_class_records.read",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.taxpayer_class_records.read",
+      "sensitive": true
     },
     {
       "code": "hrm.training_bonds.read",

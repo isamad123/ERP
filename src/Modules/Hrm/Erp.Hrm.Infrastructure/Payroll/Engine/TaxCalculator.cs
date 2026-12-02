@@ -67,6 +67,17 @@ internal sealed class TaxCalculator(HrmDbContext db, IPolicyResolver policies) :
                              where ids.Contains(d.EmploymentId) && d.TaxYear == request.TaxYear && l.Status == "verified" && l.VerifiedAmount != null
                              select new { d.EmploymentId, l.Kind, Amount = l.VerifiedAmount!.Value, Units = l.VerifiedUnits }).ToListAsync(ct).ConfigureAwait(false);
 
+        // S1.54d G11, G12 (CR-126 S1.54d detail c, d): the verified elections of the tax year with their earlier years' figures, and the latest recorded taxpayer class.
+        var elections = await db.Set<TaxElection>().AsNoTracking()
+            .Where(e => ids.Contains(e.EmploymentId) && e.TaxYear == request.TaxYear && e.Status == TaxElections.Verified)
+            .Select(e => new { e.Id, e.EmploymentId, e.Kind }).ToListAsync(ct).ConfigureAwait(false);
+        var electionIds = elections.Select(e => e.Id).ToList();
+        var electionYears = electionIds.Count == 0 ? [] : await db.Set<TaxElectionYear>().AsNoTracking().Where(y => electionIds.Contains(y.ElectionId))
+            .Select(y => new { y.ElectionId, y.TaxYear, y.TaxableIncome, y.Tax }).ToListAsync(ct).ConfigureAwait(false);
+        var classRecords = (await db.Set<TaxpayerClassRecord>().AsNoTracking().Where(r => ids.Contains(r.EmploymentId) && r.TaxYear == request.TaxYear)
+                .Select(r => new { r.Id, r.EmploymentId, r.ClassCode, r.Basis, r.CreatedAt }).ToListAsync(ct).ConfigureAwait(false))
+            .GroupBy(r => r.EmploymentId).ToDictionary(g => g.Key, g => g.OrderByDescending(r => r.CreatedAt).ThenByDescending(r => r.Id).First());
+
         var tableCache = new Dictionary<(string Code, DateOnly On), FrozenStatutoryTable?>();
         foreach (var id in ids)
         {
@@ -135,13 +146,50 @@ internal sealed class TaxCalculator(HrmDbContext db, IPolicyResolver policies) :
 
                 var (ytd, paid, sepIncome, sepTax) = yearToDate.GetValueOrDefault(employmentId, ([], 0, 0m, 0m));
                 var prev = previous.GetValueOrDefault(employmentId);
+
+                // S1.54d G12: the latest class record of the tax year (the calculation stops the employee without one when the rule has a class test).
+                TaxClassFrozen? frozenClass = rule.TaxpayerClass is not null && classRecords.TryGetValue(employmentId, out var record)
+                    ? new TaxClassFrozen(record.Id, record.ClassCode, record.Basis) : null;
+
+                // S1.54d G11: each verified election with its years; an arrears election carries the slab table version in force on each earlier year's first day (the
+                // slab table of the employee's class, or the rule's one).
+                List<TaxElectionFrozen>? frozenElections = null;
+                foreach (var election in elections.Where(e => e.EmploymentId == employmentId).OrderBy(e => e.Kind, StringComparer.Ordinal))
+                {
+                    var years = new List<TaxElectionYearFrozen>();
+                    foreach (var y in electionYears.Where(y => y.ElectionId == election.Id).OrderBy(y => y.TaxYear))
+                    {
+                        SnapshotTable? slab = null;
+                        if (election.Kind == TaxElections.ArrearsEarlierYears)
+                        {
+                            var code = frozenClass is { } fc && rule.TaxpayerClass?.SlabOf(fc.ClassCode) is { } classSlab ? classSlab : rule.SlabTable;
+                            var day = PayPeriodRules.TaxYearStart(y.TaxYear, rule.TaxYearStartMonth);
+                            if (!tableCache.TryGetValue((code, day), out var earlierTable))
+                            {
+                                earlierTable = await TableAsync(request.CompanyId, code, day, ct).ConfigureAwait(false);
+                                tableCache[(code, day)] = earlierTable;
+                            }
+
+                            slab = earlierTable?.Table;
+                        }
+
+                        years.Add(new TaxElectionYearFrozen(y.TaxYear, y.TaxableIncome, y.Tax, slab));
+                    }
+
+                    (frozenElections ??= []).Add(new TaxElectionFrozen(election.Id, election.Kind, years));
+                }
+
                 return new TaxFrozen(
                     null, null, match.VersionId, match.PolicyCode, rule, request.TaxYear, periods.Count, left, paid, trueUp, ytd,
                     prev?.Income ?? 0m, prev?.Tax ?? 0m,
                     [.. credits.Where(c => c.EmploymentId == employmentId).GroupBy(c => c.Kind, StringComparer.Ordinal).OrderBy(g => g.Key, StringComparer.Ordinal).Select(g => new TaxCreditAmount(g.Key, g.Sum(c => c.Amount)) { Units = g.Any(c => c.Units is not null) ? g.Sum(c => c.Units ?? 0) : null })],
                     tables,
                     sepIncome,
-                    sepTax);
+                    sepTax)
+                {
+                    Elections = frozenElections,
+                    Class = frozenClass,
+                };
             }
         }
 

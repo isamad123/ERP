@@ -215,6 +215,7 @@
   "fields.cfg.pack_items.row_version": "Row version",
   "fields.cfg.pack_items.updated_at": "Updated at",
   "fields.cfg.pack_items.updated_by": "Updated by",
+  "fields.cfg.pack_items.validation": "Validation",
   "fields.cfg.pack_items.version": "Version",
   "fields.cfg.setting_value_history.created_at": "Created at",
   "fields.cfg.setting_value_history.created_by": "Created by",

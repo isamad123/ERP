@@ -153,6 +153,10 @@ public sealed class RowFactory(NpgsqlConnection connection, NpgsqlTransaction tr
         ["hrm.payment_lines.source_run_id"] = new Dictionary<string, object?> { ["status"] = "locked" },
         // S1.40b: a payslip is made only for a finalized run (tg_payslips_rules).
         ["hrm.payslips.pay_run_id"] = new Dictionary<string, object?> { ["status"] = "locked" },
+        // S1.54d: the shares and workers of a company fund's year are written only while it is approved (tg_company_contribution_lines_frozen), by someone other than
+        // who entered the base (tg_company_contributions_rules).
+        ["hrm.company_contribution_shares.contribution_id"] = new Dictionary<string, object?> { ["status"] = "approved", ["approved_by"] = Guid.Parse("00000000-0000-7000-8000-0000000054d0") },
+        ["hrm.company_contribution_workers.contribution_id"] = new Dictionary<string, object?> { ["status"] = "approved", ["approved_by"] = Guid.Parse("00000000-0000-7000-8000-0000000054d0") },
     };
 
     private int _formatted;

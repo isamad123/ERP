@@ -282,11 +282,11 @@ public sealed class TaxUnitTests
         var pay = Path.Combine(root, "src/Modules/Hrm/Erp.Hrm.Contracts/Payroll/Localization");
         var pol = Path.Combine(root, "src/Modules/Hrm/Erp.Hrm.Contracts/Policies/Localization");
         var (en, ur) = (Read(Path.Combine(pay, "pay.en.json")), Read(Path.Combine(pay, "pay.ur.json")));
-        Assert.All([.. TaxCalculation.ProblemKeys, .. TaxRulePolicy.CheckKeys], k => Assert.True(en.ContainsKey(k) && ur.ContainsKey(k), k));
+        Assert.All([.. TaxCalculation.ProblemKeys, .. TaxRulePolicy.CheckKeys, .. TaxElections.ServiceKeys], k => Assert.True(en.ContainsKey(k) && ur.ContainsKey(k), k));
         var (pen, pur) = (Read(Path.Combine(pol, "policies.en.json")), Read(Path.Combine(pol, "policies.ur.json")));
         var type = new PolicyTypeCatalog([new PolicyTypeSource(PolicyServices.TypeManifest)]).Find(TaxRulePolicy.PolicyType)!;
         var titles = System.Text.RegularExpressions.Regex.Matches(type.Schema.GetRawText(), "\"title\":\\s*\"([^\"]+)\"").Select(m => m.Groups[1].Value).ToList();
-        Assert.Equal(47, titles.Count); // S1.36b adds the irregular-payment titles; S1.54c the exemptions and the credit limits (14)
+        Assert.Equal(62, titles.Count); // S1.36b adds the irregular-payment titles; S1.54c the exemptions and the credit limits (14); S1.54d the elections (6) and the taxpayer class test (9)
         Assert.All(titles, k => Assert.True(pen.ContainsKey(k) && pur.ContainsKey(k), k));
     }
 

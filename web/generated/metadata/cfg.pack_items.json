@@ -159,6 +159,16 @@
       "labelKey": "fields.cfg.pack_items.retired_in"
     },
     {
+      "column": "validation",
+      "field": "validation",
+      "kind": "Json",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.cfg.pack_items.validation"
+    },
+    {
       "column": "created_at",
       "field": "createdAt",
       "kind": "Timestamp",

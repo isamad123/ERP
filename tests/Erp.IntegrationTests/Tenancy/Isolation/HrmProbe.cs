@@ -104,6 +104,15 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             path = journal.Path;
             body = journal.Body ?? body;
         }
+        else if (CompanyFundRoutes.Contains(endpoint.Method + " " + endpoint.Pattern))
+        {
+            // S1.54d: A's company fund (policy, TEST table, proof file and a year in the status the action needs), A's tax elections and class records (made by SQL as
+            // somebody else than the token user, so the token user may approve, verify or decide); the other customer's calls name A's ids.
+            var made = await CompanyFundSetupAsync(a, endpoint, tokenA, ct);
+            markers.AddRange(made.Markers);
+            path = made.Path;
+            body = made.Body;
+        }
         else if (BenefitRoutes.Contains(endpoint.Method + " " + endpoint.Pattern))
         {
             // S1.44a item 3: A's plan, enrolment and claim (made by SQL, so no worker or pay run is needed); the record routes are re-pointed at them and the create routes name them.
@@ -388,6 +397,214 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
         var markers = new List<string> { account.ToString() };
         var path = pattern.Replace("{id:guid}", account.ToString(), StringComparison.Ordinal);
         return (path, pattern.EndsWith("/entries", StringComparison.Ordinal) ? Json(new { kind = "adjustment", amount = 1m, date = "2020-01-02", reason = "Probe" }) : null, markers);
+    }
+
+    private static readonly string[] ProbeBaseKinds = ["test_profit"];
+
+    /// <summary>The S1.54d endpoints (company funds, tax elections, taxpayer classes), whose material <see cref="CompanyFundSetupAsync"/> makes.</summary>
+    private static readonly HashSet<string> CompanyFundRoutes = new(StringComparer.Ordinal)
+    {
+        "GET /api/hrm/company-funds", "GET /api/hrm/company-funds/payable", "GET /api/hrm/company-funds/{id:guid}", "GET /api/hrm/company-funds/{id:guid}/workers",
+        "POST /api/hrm/company-funds", "PUT /api/hrm/company-funds/{id:guid}", "POST /api/hrm/company-funds/{id:guid}/approve", "POST /api/hrm/company-funds/{id:guid}/recalculate",
+        "POST /api/hrm/company-funds/{id:guid}/return", "POST /api/hrm/company-funds/{id:guid}/lock", "POST /api/hrm/company-funds/{id:guid}/reverse", "POST /api/hrm/company-funds/{id:guid}/cancel",
+        "GET /api/hrm/tax-election-queue", "GET /api/hrm/employments/{id:guid}/tax-elections", "POST /api/hrm/employments/{id:guid}/tax-elections",
+        "POST /api/hrm/tax-elections/{id:guid}/decide", "POST /api/hrm/tax-elections/{id:guid}/withdraw",
+        "GET /api/hrm/pay/tax/classes", "POST /api/hrm/pay/tax/classes/evaluate",
+    };
+
+    /// <summary>
+    /// S1.54d: what each fund, election or class endpoint needs for its positive control. TEST ONLY, fictional values (codes <c>probe.*</c>, <c>test_*</c>); no statutory value (AS-4).
+    /// </summary>
+    private async Task<(string Path, string? Body, List<string> Markers)> CompanyFundSetupAsync(Material m, ApiEndpoint endpoint, string tokenA, CancellationToken ct)
+    {
+        var key = endpoint.Method + " " + endpoint.Pattern;
+        var markers = new List<string>();
+        var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, TimeZoneInfo.FindSystemTimeZoneById("Asia/Karachi")).DateTime);
+        var year = today.Month >= 7 ? today.Year : today.Year - 1;
+        var by = BaselineSeed.SystemUserId;
+        var company = m.Org.Company;
+        await using var c = await fx.OpenAdminAsync(fx.CodeA, ct);
+        async Task Exec(string sql, params object?[] values)
+        {
+            await using var command = new NpgsqlCommand(sql, c);
+            foreach (var value in values)
+            {
+                command.Parameters.Add(new NpgsqlParameter { Value = value ?? DBNull.Value });
+            }
+
+            await command.ExecuteNonQueryAsync(ct);
+        }
+
+        async Task<Guid> FileAsync(string ownerType, Guid owner)
+        {
+            var file = Guid.CreateVersion7();
+            await Exec("""
+                insert into doc.files (id, company_id, owner_type, owner_id, file_name, content_type, size_bytes, checksum, storage_key, version_no, is_sensitive, status, created_at, created_by, updated_at, updated_by, row_version)
+                values ($1, $2, $3, $4, 'probe.pdf', 'application/pdf', 100, 'probe', 'probe/' || $1::text, 1, true, 'clean', now(), $5, now(), $5, 1)
+                """, file, company, ownerType, owner, by);
+            markers.Add(file.ToString());
+            return file;
+        }
+
+        // A TEST company_fund policy of A's company (through A's API) with a TEST rate table, and a year of it entered by somebody else than the token user.
+        async Task<(string Fund, Guid File)> FundPolicyAsync()
+        {
+            var fund = "probe_fund_" + Guid.NewGuid().ToString("N")[..8];
+            var table = "probe.fund_" + Guid.NewGuid().ToString("N")[..12];
+            var id = Guid.CreateVersion7();
+            await Exec("""
+                insert into hrm.statutory_tables (id, code, company_id, source, kind, description_i18n, valid_from, created_at, created_by, updated_at, updated_by)
+                values ($1, $2, $3, 'tenant', 'rate', '{"en": "TEST ONLY fictional probe table"}'::jsonb, date '2091-01-01', now(), $1, now(), $1)
+                """, id, table, company);
+            await Exec("""
+                insert into hrm.statutory_table_rows (id, table_id, seq, rate, attributes, created_at, created_by, updated_at, updated_by)
+                values ($1, $2, 1, 0.05, '{}'::jsonb, now(), $2, now(), $2)
+                """, Guid.CreateVersion7(), id);
+            var policy = await PostAsync(fx.HostA, tokenA, "/api/hrm/policies", new
+            {
+                companyId = company, policyType = "company_fund", code = fund, name = new { en = "Probe TEST fund" },
+                parameters = new { baseKinds = ProbeBaseKinds, tableDate = "period_end", rateTable = table, rounding = new { unit = 1, mode = "half_up" } },
+            }, ct);
+            var v1 = policy.GetProperty("versions")[0];
+            await OkAsync(fx.HostA, tokenA, $"/api/hrm/policy-versions/{v1.GetProperty("id").GetGuid()}/activate", new { effectiveFrom = "2020-01-01", rowVersion = v1.GetProperty("rowVersion").GetInt64() }, ct);
+            markers.Add(policy.GetProperty("id").GetGuid().ToString());
+            return (fund, await FileAsync("hrm.company_contributions", company));
+        }
+
+        async Task<Guid> YearAsync(string fund, Guid file, string status)
+        {
+            var id = Guid.CreateVersion7();
+            await Exec("""
+                insert into hrm.company_contributions (id, company_id, fund_code, period_start, period_end, base_kind, base_amount, currency_code, base_source, file_ids, entered_by, status,
+                    created_at, created_by, updated_at, updated_by, row_version)
+                values ($1, $2, $3, date '2091-07-01', date '2092-06-30', 'test_profit', 1000, 'PKR', 'probe', array[$4]::uuid[], $5, 'draft', now(), $5, now(), $5, 1)
+                """, id, company, fund, file, Guid.CreateVersion7()); // entered by somebody else than the token user, who may then approve it (FR-XM-32)
+            if (status is "approved" or "locked")
+            {
+                await Exec("update hrm.company_contributions set status = 'approved', approved_by = $2, approved_at = now(), rate = 0.05, liability = 50 where id = $1", id, Guid.CreateVersion7());
+            }
+
+            if (status == "locked")
+            {
+                await Exec("update hrm.company_contributions set status = 'locked', locked_by = $2, locked_at = now() where id = $1", id, Guid.CreateVersion7());
+            }
+
+            markers.Add(id.ToString());
+            return id;
+        }
+
+        async Task<Guid> ElectionAsync()
+        {
+            var id = Guid.CreateVersion7();
+            await Exec("""
+                insert into hrm.tax_elections (id, company_id, employment_id, tax_year, kind, currency_code, file_ids, status, created_at, created_by, updated_at, updated_by, row_version)
+                select $1, company_id, $2, $3, 'arrears_earlier_years', 'PKR', '{}'::uuid[], 'recorded', now(), $4, now(), $4, 1 from hrm.employments where id = $2
+                """, id, m.Unlinked, year - 10 - Random.Shared.Next(80), Guid.CreateVersion7());
+            markers.Add(id.ToString());
+            return id;
+        }
+
+        object Base(string fund, Guid file) => new
+        {
+            companyId = company, fundCode = fund, periodStart = "2092-07-01", periodEnd = "2093-06-30", baseKind = "test_profit", baseAmount = 1000m, currencyCode = "PKR",
+            baseSource = "probe", fileIds = new[] { file },
+        };
+
+        switch (key)
+        {
+            case "GET /api/hrm/company-funds":
+            case "GET /api/hrm/company-funds/payable":
+            {
+                var (fund, file) = await FundPolicyAsync();
+                await YearAsync(fund, file, "approved");
+                return (endpoint.Pattern, null, markers);
+            }
+
+            case "POST /api/hrm/company-funds":
+            {
+                var (fund, file) = await FundPolicyAsync();
+                return (endpoint.Pattern, Json(Base(fund, file)), markers);
+            }
+
+            case "GET /api/hrm/tax-election-queue":
+                await ElectionAsync();
+                return (endpoint.Pattern, null, markers);
+            case "GET /api/hrm/employments/{id:guid}/tax-elections":
+                await ElectionAsync();
+                return ($"/api/hrm/employments/{m.Unlinked}/tax-elections", null, markers);
+            case "POST /api/hrm/tax-elections/{id:guid}/decide":
+                return ($"/api/hrm/tax-elections/{await ElectionAsync()}/decide", Json(new { decision = "reject", reason = "probe" }), markers);
+            case "POST /api/hrm/tax-elections/{id:guid}/withdraw":
+                return ($"/api/hrm/tax-elections/{await ElectionAsync()}/withdraw", null, markers);
+            case "POST /api/hrm/employments/{id:guid}/tax-elections":
+            {
+                // A TEST tax rule offering the arrears election to the company's permanent employees (the unlinked employment is one), and a clean proof file of it.
+                var rule = await PostAsync(fx.HostA, tokenA, "/api/hrm/policies", new
+                {
+                    companyId = company, policyType = "tax_rule", code = "TE" + Guid.NewGuid().ToString("N")[..8], name = new { en = "Probe TEST tax rule with elections" },
+                    parameters = new
+                    {
+                        taxYearStartMonth = 7, tableDate = "tax_year_start", slabTable = "probe.slab", @base = new { include = TaxableFlag }, projection = "remaining_months_equal",
+                        credits = Array.Empty<object>(), surcharge = new { method = "none" }, minimumTax = new { method = "none" },
+                        rounding = new { unit = 1, mode = "half_up" }, refundsInMonth = false, refundAtTrueUp = false,
+                        irregularPayments = new { kinds = Array.Empty<object>(), arrearsOfEarlierYear = new { treatment = "in_month" } },
+                        elections = new { arrearsOfEarlierYears = new { } },
+                    },
+                }, ct);
+                var v1 = rule.GetProperty("versions")[0];
+                var ruleFrom = await AccessScalarAsync<string>(c, """
+                    select to_char(coalesce(max(p.end_date) + 1, date '2020-01-01'), 'YYYY-MM-DD') from hrm.pay_runs r join hrm.pay_periods p on p.id = r.pay_period_id
+                    where r.company_id = $1 and r.status not in ('created', 'inputs_imported', 'cancelled')
+                    """, ct, company);
+                await OkAsync(fx.HostA, tokenA, $"/api/hrm/policy-versions/{v1.GetProperty("id").GetGuid()}/activate", new { effectiveFrom = ruleFrom, rowVersion = v1.GetProperty("rowVersion").GetInt64() }, ct);
+                var sets = await GetAsync(fx.HostA, tokenA, $"/api/hrm/policy-assignment-sets?companyId={company}&policyType=tax_rule", ct);
+                DateOnly? latest = sets.GetProperty("latestFrom").ValueKind == JsonValueKind.String ? DateOnly.Parse(sets.GetProperty("latestFrom").GetString()!, System.Globalization.CultureInfo.InvariantCulture) : null;
+                await OkAsync(fx.HostA, tokenA, "/api/hrm/policy-assignment-sets/activate", new
+                {
+                    companyId = company, policyType = "tax_rule", effectiveFrom = (latest ?? new DateOnly(2019, 12, 31)).AddDays(1), basedOn = latest,
+                    assignments = new[] { new { policyId = rule.GetProperty("id").GetGuid(), precedence = 1, rule = new { conditions = new[] { new { attribute = "employee_type", @operator = "in", values = Permanent } } } } },
+                }, ct);
+                markers.Add(rule.GetProperty("id").GetGuid().ToString());
+                var file = await FileAsync("hrm.tax_elections", m.Unlinked);
+                return ($"/api/hrm/employments/{m.Unlinked}/tax-elections", Json(new { taxYear = year, kind = "arrears_earlier_years", fileIds = new[] { file }, years = new[] { new { taxYear = year - 1, taxableIncome = 100m } } }), markers);
+            }
+
+            case "GET /api/hrm/pay/tax/classes":
+            {
+                var record = Guid.CreateVersion7();
+                await Exec("""
+                    insert into hrm.taxpayer_class_records (id, company_id, employment_id, tax_year, class_code, basis, salary_income, other_income, currency_code, salary_share, threshold, comparison,
+                        policy_version_id, created_at, created_by)
+                    select $1, e.company_id, e.id, $3, 'test_salaried', 'manual', 1, 0, 'PKR', 1, 0.5, 'above', (select id from hrm.policy_versions limit 1), now(), $4
+                    from hrm.employments e where e.id = $2
+                    """, record, m.Unlinked, year, by);
+                markers.Add(record.ToString());
+                return (endpoint.Pattern, null, markers);
+            }
+
+            case "POST /api/hrm/pay/tax/classes/evaluate":
+                return (endpoint.Pattern, Json(new { employmentId = m.Unlinked }), markers);
+            default:
+            {
+                // The actions on a year: a draft (read, change, approve, cancel), an approved one (recalculate, send back, lock) or a locked one (reverse).
+                var (fund, file) = await FundPolicyAsync();
+                var status = key switch
+                {
+                    "POST /api/hrm/company-funds/{id:guid}/recalculate" or "POST /api/hrm/company-funds/{id:guid}/return" or "POST /api/hrm/company-funds/{id:guid}/lock" => "approved",
+                    "POST /api/hrm/company-funds/{id:guid}/reverse" => "locked",
+                    _ => "draft",
+                };
+                var year1 = await YearAsync(fund, file, status);
+                var path = endpoint.Pattern.Replace("{id:guid}", year1.ToString(), StringComparison.Ordinal);
+                var body = key switch
+                {
+                    "PUT /api/hrm/company-funds/{id:guid}" => Json(Base(fund, file)),
+                    "POST /api/hrm/company-funds/{id:guid}/reverse" or "POST /api/hrm/company-funds/{id:guid}/cancel" or "POST /api/hrm/company-funds/{id:guid}/return" => Json(new { reason = "probe" }),
+                    _ => null,
+                };
+                return (path, body, markers);
+            }
+        }
     }
 
     private static readonly HashSet<string> BenefitRoutes =
@@ -1205,6 +1422,11 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
 
     private static (string Path, string? Body) Target(ApiEndpoint endpoint, Material m)
     {
+        if (CompanyFundRoutes.Contains(endpoint.Method + " " + endpoint.Pattern))
+        {
+            return (endpoint.Pattern, null); // S1.54d: CompanyFundSetupAsync makes the real target
+        }
+
         if (TaxEndpoints.Contains(endpoint.Method + " " + endpoint.Pattern))
         {
             return (endpoint.Pattern, null); // S1.36b: TaxSetupAsync makes the real target

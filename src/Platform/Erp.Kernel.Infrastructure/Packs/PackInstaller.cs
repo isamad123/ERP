@@ -189,6 +189,16 @@ public sealed class PackInstaller(IEnumerable<IPackObjectHandler> handlers)
             outcomes.Add(new PackItemOutcome(item.Type, key, company, changed ? PackOutcomes.Kept : PackOutcomes.Retired));
         }
 
+        // S1.54d (Build item 16): each object's validation record in the version installed (null when the pack gives none), for every copy of it.
+        foreach (var entry in m.Objects)
+        {
+            var validation = pack.FileOf(entry).Validation;
+            await Sql.ExecuteAsync(c, tx, """
+                update cfg.pack_items set validation = $4::jsonb
+                where pack_id = $1 and object_type = $2 and (object_key = $3 or left(object_key, length($3) + 1) = $3 || '@') and validation is distinct from $4::jsonb
+                """, ct, m.Id, entry.Type, entry.Key, validation?.ToJsonString()).ConfigureAwait(false);
+        }
+
         changes.Add(await RecordInstalledAsync(c, tx, pack, previous, now, actor, ct).ConfigureAwait(false));
         await AuditDb.AppendChangesAsync(c, tx, changes, ct).ConfigureAwait(false);
         var conflicts = outcomes.Where(o => o.Outcome == PackOutcomes.Kept).ToList();

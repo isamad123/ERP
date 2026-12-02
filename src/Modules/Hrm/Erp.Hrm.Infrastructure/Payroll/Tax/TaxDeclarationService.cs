@@ -39,7 +39,8 @@ internal sealed class TaxDeclarationService(
     IRecordFiles files,
     IWorkflowService workflow,
     EmploymentApplier applier,
-    ICallerAccess caller) : ITaxDeclarationService
+    ICallerAccess caller,
+    TaxpayerClassEvaluator classes) : ITaxDeclarationService
 {
     private static readonly string[] CurrentStatuses = ["pre_joining", "active", "on_notice"];
 
@@ -442,6 +443,17 @@ internal sealed class TaxDeclarationService(
                 await files.HoldAsync(line.FileIds, $"{TaxNames.DeclarationOwnerType}/{declaration.Id}/{line.Id}", db.Database.CurrentTransaction!.GetDbTransaction(), ct).ConfigureAwait(false);
             }
 
+            // S1.54d G12 (CR-126 S1.54d detail d): a decided line of an other-income kind changes the class test's input, so the class is evaluated again and recorded with
+            // its inputs in the same transaction (a problem, such as no threshold table, leaves the earlier record; the calculation never guesses).
+            var employment = await db.Set<Employment>().AsNoTracking().FirstAsync(e => e.Id == declaration.EmploymentId, ct).ConfigureAwait(false);
+            var today = await applier.TodayAsync(employment.CompanyId, now, ct).ConfigureAwait(false);
+            var (classRule, _, _) = await classes.RuleOnAsync(employment, today, ct).ConfigureAwait(false);
+            if (classRule?.TaxpayerClass is { } test && test.OtherIncomeKinds.Contains(line.Kind, StringComparer.Ordinal)
+                && TaxElections.TaxYearOf(today, classRule.TaxYearStartMonth) == declaration.TaxYear)
+            {
+                await classes.EvaluateAsync(employment, today, TaxElections.BasisDeclaration, declaration.Id, actor.UserId, ct).ConfigureAwait(false);
+            }
+
             return new PeopleResult(PeopleOutcome.Done, Body: await ViewAsync(declaration, amounts: true, canDecide: true, ct).ConfigureAwait(false));
         }, ct).ConfigureAwait(false);
     }
@@ -471,7 +483,9 @@ internal sealed class TaxDeclarationService(
         try
         {
             var rule = TaxRulePolicy.Read(match.Parameters);
-            return (TaxDeclarationRules.TaxYearOf(today, rule.TaxYearStartMonth), [.. rule.Credits.Select(c => c.Kind)], [.. rule.Credits.Where(c => c.NeedsUnits).Select(c => c.Kind)]);
+            // S1.54d G12: the other-income kinds of the class test are declared like credits (they never reduce the tax; a decision re-evaluates the class).
+            return (TaxDeclarationRules.TaxYearOf(today, rule.TaxYearStartMonth), [.. rule.Credits.Select(c => c.Kind).Concat(rule.TaxpayerClass?.OtherIncomeKinds ?? []).Distinct(StringComparer.Ordinal)],
+                [.. rule.Credits.Where(c => c.NeedsUnits).Select(c => c.Kind)]);
         }
         catch (Exception e) when (e is KeyNotFoundException or InvalidOperationException or FormatException)
         {
