@@ -5,7 +5,7 @@ One agreed Urdu word for each HR, payroll and administration term, so the produc
 **How this file works**
 - It is a repository file. Changing a term needs the native reviewer's agreement (Q8); later slices may add terms marked `to review`.
 - The first draft below was made on 2026-12-02 from what the catalogues already use most often (the count is in Notes), so the
-  starting point is the product's own habit, not a new vocabulary. **Every row is `to review` until the native reviewer agrees.**
+  starting point is the product's own habit, not a new vocabulary. **Every row is `to review` until the native reviewer agrees; three rows (leave, pay group, balance) are ruled by the product owner (2026-12-02) and the reviewer is asked to confirm them.**
 - `python3 build/i18n-gate.py` reads the table. For each English term it looks at the English texts that contain the term and
   warns (it does not fail the build) when the Urdu text uses a word from the **Avoid** column. Several words in Avoid are
   separated by commas. Rows with nothing to avoid are written `-`.
@@ -13,13 +13,13 @@ One agreed Urdu word for each HR, payroll and administration term, so the produc
 
 | English term | Urdu term | Avoid | Notes | Where used | Status |
 |---|---|---|---|---|---|
-| leave | رخصت | چھٹی | Time off work. رخصت is used in about 284 texts, چھٹی in 49 ("On leave", "Leave days"); the reviewer chooses one. | leave, attendance, team, workspace | to review |
+| leave | چھٹی | رخصت | Product owner ruling 2026-12-02. رخصت stays only where it means leaving the company (leavers and exits: رخصت ہونے والے, رخصتی کی تاریخ). چھٹی is also written for a holiday or weekly off in older texts (ہفتہ وار چھٹی); the holiday term is تعطیل, so those texts are to be reviewed for confusion. | leave, attendance, team, workspace | ruled by product owner; reviewer to confirm |
 | holiday | تعطیل | - | Public or company holiday. Plural تعطیلات. Keep apart from leave. | calendars, rosters | to review |
 | employee | ملازم | ورکر | Plural ملازمین. | everywhere | to review |
 | attendance | حاضری | اٹینڈنس | Present and absent days. | attendance | to review |
 | payroll | پے رول | - | A transliteration, as on the menu. | payroll | to review |
 | pay run | پے رن | تنخواہ رن | One calculation of pay for a period. | payroll | to review |
-| pay group | پے گروپ | تنخواہ گروپ | Used 37 times against 26 for the avoided form; table labels use the avoided form today. | payroll set-up | to review |
+| pay group | پے گروپ | تنخواہ گروپ | Product owner ruling 2026-12-02. | payroll set-up | ruled by product owner; reviewer to confirm |
 | payslip | پے سلپ | تنخواہ کی پرچی | | payslips | to review |
 | salary | تنخواہ | - | The adjective is تنخواہی (pay period: تنخواہی مدت). | payroll | to review |
 | allowance | الاؤنس | - | Plural الاؤنسز. | compensation | to review |
@@ -35,7 +35,7 @@ One agreed Urdu word for each HR, payroll and administration term, so the produc
 | installment | قسط | - | Plural اقساط. | loans | to review |
 | payment | ادائیگی | - | Plural ادائیگیاں. | payments | to review |
 | bank account | بینک اکاؤنٹ | بینک کھاتہ | | payments, employee records | to review |
-| balance | بقایا | بیلنس | بقایا is used 34 times, بیلنس 26. | leave, loans | to review |
+| balance | بیلنس | بقایا | Product owner ruling 2026-12-02. بقایاجات stays for arrears (pay owed for earlier periods). | leave, loans | ruled by product owner; reviewer to confirm |
 | approval | منظوری | اپروول | Plural منظوریاں. | approvals | to review |
 | approver | منظور کنندہ | - | Plural منظور کنندگان. | approvals | to review |
 | request | درخواست | ریکویسٹ | Plural درخواستیں. | everywhere | to review |

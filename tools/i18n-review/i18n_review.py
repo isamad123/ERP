@@ -205,11 +205,15 @@ def import_sheet(path, reviewer, date):
             print("PROBLEM:", p)
         print(f"nothing was imported ({len(problems)} problems)")
         return 1
-    # write the corrected texts: a catalogue is rewritten in its own layout, an Access file by replacing the one string
+    # work out every file's new text first, then write: a problem in any file writes nothing at all
     by_file = {}
     for current, fix in changes:
         by_file.setdefault(current["where"][1], []).append((current, fix))
+    outputs = {}
     for file, items in by_file.items():
+        if file.endswith(".g.json"):
+            print(f"PROBLEM: {rel(file)} is generated: change the text in its source (for example the settings.yaml of the module) and run the generator")
+            return 1
         raw = open(file, encoding="utf-8").read()
         if items[0][0]["where"][0] == "catalogue":
             data = json.loads(raw)
@@ -220,12 +224,20 @@ def import_sheet(path, reviewer, date):
                 raise SystemExit(f"cannot rewrite {file}")
         else:
             text = raw
+            by_old = {}
             for current, fix in items:
-                old = json.dumps(current["urdu"], ensure_ascii=False)
-                if text.count(old) != 1:
-                    print(f"PROBLEM: {current['key']}: the Urdu text appears {text.count(old)} times in {rel(file)}; edit it by hand")
+                by_old.setdefault(current["urdu"], set()).add(fix)
+            for old, fixes in by_old.items():
+                literal = json.dumps(old, ensure_ascii=False)
+                found = text.count(literal)
+                same = sum(1 for r in index.values() if r["where"][1] == file and r["urdu"] == old and r["where"][0] == "access")
+                changed_same = sum(1 for c, _ in items if c["urdu"] == old)
+                if len(fixes) != 1 or found != same or same != changed_same:
+                    print(f"PROBLEM: the Urdu text {old[:40]!r} appears {found} times in {rel(file)} and is not corrected the same way everywhere; edit it by hand")
                     return 1
-                text = text.replace(old, json.dumps(fix, ensure_ascii=False), 1)
+                text = text.replace(literal, json.dumps(next(iter(fixes)), ensure_ascii=False))
+        outputs[file] = text
+    for file, text in outputs.items():
         with open(file, "w", encoding="utf-8", newline="") as f:
             f.write(text)
     side = os.path.join(L.ROOT, SIDECAR)

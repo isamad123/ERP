@@ -12,36 +12,6 @@
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
    },
-   "errors.hrm.attendance.adjustment.kind": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "errors.hrm.attendance.adjustment.leave_not_approved": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "errors.hrm.attendance.adjustment.leave_not_found": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "errors.hrm.attendance.adjustment.leave_request_not_allowed": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "errors.hrm.attendance.adjustment.leave_request_required": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "errors.hrm.attendance.adjustment.leave_year_closed": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
    "errors.hrm.attendance.adjustment.minutes": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
@@ -313,11 +283,6 @@
     "changed": false
    },
    "errors.hrm.attendance.overtime.required": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "errors.hrm.attendance.penalty.leave_year_closed": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
@@ -687,11 +652,6 @@
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
    },
-   "hrm.att.explain.on_leave": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
    "hrm.att.explain.present": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
@@ -703,21 +663,6 @@
     "changed": false
    },
    "hrm.att.explain.weekly_off": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "hrm.att.penalty.leave": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "hrm.att.penalty.leave_type_missing": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "hrm.att.penalty.leave_year_closed": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
@@ -802,11 +747,6 @@
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
    },
-   "hrm.att.step.hour_leave": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
    "hrm.att.step.not_counted": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
@@ -833,11 +773,6 @@
     "changed": false
    },
    "hrm.att.step.overtime_working": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "hrm.att.step.part_leave": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
@@ -993,11 +928,6 @@
     "changed": false
    },
    "permissions.hrm.attendance.qr_display": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "permissions.hrm.attendance_adjustments.submit": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
@@ -2649,16 +2579,6 @@
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
    },
-   "errors.hrm.pay.group_not_found": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "errors.hrm.pay.group_open_run": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
    "errors.hrm.probation.decision_before_start": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
@@ -3592,22 +3512,7 @@
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
    },
-   "errors.hrm.leave.below_allowed": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
    "errors.hrm.leave.calendar.range": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "errors.hrm.leave.code_required": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "errors.hrm.leave.code_taken": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
@@ -3632,57 +3537,7 @@
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
    },
-   "errors.hrm.leave.hours_unit": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "errors.hrm.leave.kind_manual": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "errors.hrm.leave.name_required": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "errors.hrm.leave.no_policy": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "errors.hrm.leave.not_reversible": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "errors.hrm.leave.opening_exists": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "errors.hrm.leave.pack_type_refused": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "errors.hrm.leave.paid_deduction": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "errors.hrm.leave.period_locked": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
    "errors.hrm.leave.policy.duplicate_tier": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "errors.hrm.leave.policy.duplicate_type": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
@@ -3693,11 +3548,6 @@
     "changed": false
    },
    "errors.hrm.leave.policy.positive": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "errors.hrm.leave.policy.self_combined": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
@@ -3717,62 +3567,7 @@
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
    },
-   "errors.hrm.leave.report.range_too_long": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "errors.hrm.leave.report.unknown": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "errors.hrm.leave.request.across_years": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "errors.hrm.leave.request.change_open": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "errors.hrm.leave.request.combined": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
    "errors.hrm.leave.request.date_order": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "errors.hrm.leave.request.dates": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "errors.hrm.leave.request.document_required": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "errors.hrm.leave.request.gender": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "errors.hrm.leave.request.half_not_allowed": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "errors.hrm.leave.request.hours_not_used": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "errors.hrm.leave.request.hours_one_day": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
@@ -3792,22 +3587,7 @@
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
    },
-   "errors.hrm.leave.request.longest": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "errors.hrm.leave.request.no_days": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
    "errors.hrm.leave.request.no_employment": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "errors.hrm.leave.request.not_approved": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
@@ -3822,57 +3602,7 @@
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
    },
-   "errors.hrm.leave.request.not_found": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "errors.hrm.leave.request.not_pending": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "errors.hrm.leave.request.not_working_day": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "errors.hrm.leave.request.notice": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "errors.hrm.leave.request.overlap": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "errors.hrm.leave.request.part": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "errors.hrm.leave.request.probation": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "errors.hrm.leave.request.tenure": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "errors.hrm.leave.request.too_long": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
    "errors.hrm.leave.request.withdraw": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "errors.hrm.leave.reversal_date": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
@@ -3887,42 +3617,7 @@
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
    },
-   "errors.hrm.leave.transfer.not_mappable": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "errors.hrm.leave.transfer.target": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "errors.hrm.leave.type_fixed": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "errors.hrm.leave.type_retired": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "errors.hrm.leave.type_unknown": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
    "errors.hrm.leave.unit": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "errors.hrm.leave.year_closed": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "errors.hrm.leave.year_end.already_applied": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
@@ -3942,47 +3637,12 @@
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
    },
-   "errors.hrm.leave.year_end.requests_waiting": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "errors.hrm.leave.year_end.stale": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "errors.hrm.leave.year_end.year_not_over": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "errors.hrm.leave.year_end.year_required": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "errors.hrm.leave.year_start_fixed": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
    "hrm.leave.day.calendar_holiday": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
    },
    "hrm.leave.day.calendar_weekly_off": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "hrm.leave.day.leave": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "hrm.leave.day.leave_unplanned": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
@@ -3997,27 +3657,7 @@
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
    },
-   "hrm.leave.day.sandwich_holiday": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "hrm.leave.day.sandwich_weekly_off": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
    "hrm.leave.entry.adjustment": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "hrm.leave.entry.automatic_accrual": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "hrm.leave.entry.automatic_grant": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
@@ -4037,32 +3677,12 @@
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
    },
-   "hrm.leave.entry.encashment": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
    "hrm.leave.entry.grant": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
    },
-   "hrm.leave.entry.lapse": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "hrm.leave.entry.opening": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
    "hrm.leave.entry.reversal": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "hrm.leave.entry.settlement": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
@@ -4073,36 +3693,6 @@
     "changed": false
    },
    "hrm.leave.entry.transfer_out": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "hrm.leave.entry.usage": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "hrm.leave.recompute.below_allowed": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "hrm.leave.recompute.differs": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "hrm.leave.recompute.missing": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "hrm.leave.recompute.unexpected": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "hrm.leave.recompute.year_moved": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
@@ -4123,56 +3713,6 @@
     "changed": false
    },
    "hrm.leave.year_end.detail.lines": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "permissions.hrm.leave_ledger.post": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "permissions.hrm.leave_ledger.recompute": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "permissions.hrm.leave_reports.read": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "permissions.hrm.leave_requests.cancel": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "permissions.hrm.leave_requests.create": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "permissions.hrm.leave_requests.update": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "permissions.hrm.leave_types.create": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "permissions.hrm.leave_types.update": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "permissions.hrm.leave_year_end_runs.approve": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "permissions.hrm.leave_year_end_runs.confirm": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
@@ -4873,16 +4413,6 @@
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
    },
-   "errors.hrm.pay.code_required": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "errors.hrm.pay.code_taken": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
    "errors.hrm.pay.compensation_after_end": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
@@ -5323,16 +4853,6 @@
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
    },
-   "errors.hrm.pay.group_in_use": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "errors.hrm.pay.group_inactive": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
    "errors.hrm.pay.hold.already_held": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
@@ -5443,11 +4963,6 @@
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
    },
-   "errors.hrm.pay.job.not_locked": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
    "errors.hrm.pay.job.not_requested": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
@@ -5498,11 +5013,6 @@
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
    },
-   "errors.hrm.pay.name_required": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
    "errors.hrm.pay.offset_range": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
@@ -5539,16 +5049,6 @@
     "changed": false
    },
    "errors.hrm.pay.period_nothing": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "errors.hrm.pay.periods_exist": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "errors.hrm.pay.periods_overlap": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
@@ -5708,11 +5208,6 @@
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
    },
-   "errors.hrm.pay.run.before_cut_off": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
    "errors.hrm.pay.run.blocking_at_lock": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
@@ -5784,11 +5279,6 @@
     "changed": false
    },
    "errors.hrm.pay.run.kind_unknown": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "errors.hrm.pay.run.lock_refused": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
@@ -6658,11 +6148,6 @@
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
    },
-   "hrm.pay.input.adjustment_paid_days": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
    "hrm.pay.input.adjustment_worked_days": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
@@ -6683,16 +6168,6 @@
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
    },
-   "hrm.pay.input.leave_encashment_days": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "hrm.pay.input.leave_encashment_hours": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
    "hrm.pay.input.overtime_hours": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
@@ -6703,22 +6178,7 @@
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
    },
-   "hrm.pay.input.paid_days": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
    "hrm.pay.input.period_days": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "hrm.pay.input.unpaid_leave_days": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "hrm.pay.input.unpaid_leave_hours": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
@@ -6993,11 +6453,6 @@
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
    },
-   "permissions.hrm.pay.run": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
    "permissions.hrm.pay.run.approve": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
@@ -7034,16 +6489,6 @@
     "changed": false
    },
    "permissions.hrm.pay_components.update": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "permissions.hrm.pay_groups.create": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "permissions.hrm.pay_groups.update": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
@@ -7864,21 +7309,6 @@
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
    },
-   "errors.hrm.policy.attendance.penalty_leave_type_required": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "errors.hrm.policy.attendance.penalty_leave_units_required": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "errors.hrm.policy.attendance.penalty_leave_unused": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
    "errors.hrm.policy.attendance.rounding_step_required": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
@@ -8224,11 +7654,6 @@
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
    },
-   "hrm.policy.param.attendance.overtime.comp_off_leave_type_code": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
    "hrm.policy.param.attendance.overtime.compensation": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
@@ -8274,22 +7699,7 @@
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
    },
-   "hrm.policy.param.attendance.penalty.action": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
    "hrm.policy.param.attendance.penalty.allowed_per_month": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "hrm.policy.param.attendance.penalty.leave_type_code": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "hrm.policy.param.attendance.penalty.leave_units": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
@@ -8654,22 +8064,12 @@
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
    },
-   "hrm.policy.param.leave.cancellation_approval": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
    "hrm.policy.param.leave.carry_forward": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
    },
    "hrm.policy.param.leave.carry_forward_cap": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "hrm.policy.param.leave.carry_forward_expiry_months": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
@@ -8704,11 +8104,6 @@
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
    },
-   "hrm.policy.param.leave.entitlement": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
    "hrm.policy.param.leave.frequency": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
@@ -8729,16 +8124,6 @@
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
    },
-   "hrm.policy.param.leave.leave_type": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "hrm.policy.param.leave.max_consecutive_days": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
    "hrm.policy.param.leave.min_notice_days": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
@@ -8754,27 +8139,12 @@
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
    },
-   "hrm.policy.param.leave.negative_limit": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "hrm.policy.param.leave.not_combined_with": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
    "hrm.policy.param.leave.per": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
    },
    "hrm.policy.param.leave.pro_rata": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "hrm.policy.param.leave.quantity": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
@@ -8789,27 +8159,12 @@
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
    },
-   "hrm.policy.param.leave.sandwich": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
    "hrm.policy.param.leave.service_months_from": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
    },
    "hrm.policy.param.leave.tiers": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "hrm.policy.param.leave.types": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "hrm.policy.param.leave.year_start_month": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
@@ -9155,11 +8510,6 @@
     "changed": false
    },
    "hrm.policy.type.gratuity": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "hrm.policy.type.leave": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
@@ -10295,11 +9645,6 @@
    }
   },
   "src/Modules/Hrm/Erp.Hrm.Infrastructure/Access/jobs.json": {
-   "src/Modules/Hrm/Erp.Hrm.Infrastructure/Access/jobs.json#jobs / hrm.attendance_process / description": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
    "src/Modules/Hrm/Erp.Hrm.Infrastructure/Access/jobs.json#jobs / hrm.attendance_process / name": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
@@ -10381,46 +9726,6 @@
     "changed": false
    },
    "src/Modules/Hrm/Erp.Hrm.Infrastructure/Access/jobs.json#jobs / hrm.employment_terms_due / name": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "src/Modules/Hrm/Erp.Hrm.Infrastructure/Access/jobs.json#jobs / hrm.leave_accrual / description": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "src/Modules/Hrm/Erp.Hrm.Infrastructure/Access/jobs.json#jobs / hrm.leave_accrual / name": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "src/Modules/Hrm/Erp.Hrm.Infrastructure/Access/jobs.json#jobs / hrm.leave_expiry / description": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "src/Modules/Hrm/Erp.Hrm.Infrastructure/Access/jobs.json#jobs / hrm.leave_expiry / name": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "src/Modules/Hrm/Erp.Hrm.Infrastructure/Access/jobs.json#jobs / hrm.leave_recompute / description": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "src/Modules/Hrm/Erp.Hrm.Infrastructure/Access/jobs.json#jobs / hrm.leave_recompute / name": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "src/Modules/Hrm/Erp.Hrm.Infrastructure/Access/jobs.json#jobs / hrm.leave_year_end / description": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "src/Modules/Hrm/Erp.Hrm.Infrastructure/Access/jobs.json#jobs / hrm.leave_year_end / name": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
@@ -10743,11 +10048,6 @@
     "changed": false
    },
    "src/Modules/Hrm/Erp.Hrm.Infrastructure/Access/notification-events.json#events / hrm.letter.requested / texts / title": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "src/Modules/Hrm/Erp.Hrm.Infrastructure/Access/notification-events.json#events / hrm.pay.cutoff_due / texts / body": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
@@ -11256,11 +10556,6 @@
    }
   },
   "src/Modules/Hrm/Erp.Hrm.Infrastructure/Access/policy-types.json": {
-   "src/Modules/Hrm/Erp.Hrm.Infrastructure/Access/policy-types.json#types / attendance / description": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
    "src/Modules/Hrm/Erp.Hrm.Infrastructure/Access/policy-types.json#types / attendance / name": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
@@ -11302,21 +10597,6 @@
     "changed": false
    },
    "src/Modules/Hrm/Erp.Hrm.Infrastructure/Access/policy-types.json#types / gratuity / name": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "src/Modules/Hrm/Erp.Hrm.Infrastructure/Access/policy-types.json#types / leave / description": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "src/Modules/Hrm/Erp.Hrm.Infrastructure/Access/policy-types.json#types / leave / name": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "src/Modules/Hrm/Erp.Hrm.Infrastructure/Access/policy-types.json#types / loan / description": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
@@ -11723,62 +11003,7 @@
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
    },
-   "src/Modules/Hrm/Erp.Hrm.Infrastructure/Access/settings.g.json#settings / hrm.leave.coverage_warning_percent / description": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "src/Modules/Hrm/Erp.Hrm.Infrastructure/Access/settings.g.json#settings / hrm.leave.coverage_warning_percent / help": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
    "src/Modules/Hrm/Erp.Hrm.Infrastructure/Access/settings.g.json#settings / hrm.leave.coverage_warning_percent / name": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "src/Modules/Hrm/Erp.Hrm.Infrastructure/Access/settings.g.json#settings / hrm.leave.hours_per_day / description": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "src/Modules/Hrm/Erp.Hrm.Infrastructure/Access/settings.g.json#settings / hrm.leave.hours_per_day / help": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "src/Modules/Hrm/Erp.Hrm.Infrastructure/Access/settings.g.json#settings / hrm.leave.hours_per_day / name": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "src/Modules/Hrm/Erp.Hrm.Infrastructure/Access/settings.g.json#settings / hrm.leave.year_end_requires_approval / description": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "src/Modules/Hrm/Erp.Hrm.Infrastructure/Access/settings.g.json#settings / hrm.leave.year_end_requires_approval / help": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "src/Modules/Hrm/Erp.Hrm.Infrastructure/Access/settings.g.json#settings / hrm.leave.year_end_requires_approval / name": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "src/Modules/Hrm/Erp.Hrm.Infrastructure/Access/settings.g.json#settings / hrm.leave.year_start_month / description": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "src/Modules/Hrm/Erp.Hrm.Infrastructure/Access/settings.g.json#settings / hrm.leave.year_start_month / help": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "src/Modules/Hrm/Erp.Hrm.Infrastructure/Access/settings.g.json#settings / hrm.leave.year_start_month / name": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
@@ -12349,26 +11574,6 @@
     "changed": false
    },
    "src/Modules/Hrm/Erp.Hrm.Infrastructure/Access/settings.g.json#settings / hrm.ssp.function.workspace_payroll.web / name": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "src/Modules/Hrm/Erp.Hrm.Infrastructure/Access/settings.g.json#settings / hrm.transfer.carry_over.leave / description": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "src/Modules/Hrm/Erp.Hrm.Infrastructure/Access/settings.g.json#settings / hrm.transfer.carry_over.leave / help": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "src/Modules/Hrm/Erp.Hrm.Infrastructure/Access/settings.g.json#settings / hrm.transfer.carry_over.leave / name": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "src/Modules/Hrm/Erp.Hrm.Infrastructure/Access/settings.g.json#settings / hrm.transfer.carry_over.loans / description": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
@@ -13137,21 +12342,6 @@
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
    },
-   "src/Modules/Hrm/Erp.Hrm.Infrastructure/Access/workflow.json#document_types / hrm.leave_cancellation / fields / hr_approval / label": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "src/Modules/Hrm/Erp.Hrm.Infrastructure/Access/workflow.json#document_types / hrm.leave_cancellation / fields / is_paid / label": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "src/Modules/Hrm/Erp.Hrm.Infrastructure/Access/workflow.json#document_types / hrm.leave_cancellation / fields / leave_type / label": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
    "src/Modules/Hrm/Erp.Hrm.Infrastructure/Access/workflow.json#document_types / hrm.leave_cancellation / fields / line_manager / label": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
@@ -13173,16 +12363,6 @@
     "changed": false
    },
    "src/Modules/Hrm/Erp.Hrm.Infrastructure/Access/workflow.json#document_types / hrm.leave_cancellation / fields / start_date / label": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "src/Modules/Hrm/Erp.Hrm.Infrastructure/Access/workflow.json#document_types / hrm.leave_cancellation / name": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "src/Modules/Hrm/Erp.Hrm.Infrastructure/Access/workflow.json#document_types / hrm.leave_cancellation / title": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
@@ -13222,21 +12402,6 @@
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
    },
-   "src/Modules/Hrm/Erp.Hrm.Infrastructure/Access/workflow.json#document_types / hrm.leave_request / fields / hr_approval / label": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "src/Modules/Hrm/Erp.Hrm.Infrastructure/Access/workflow.json#document_types / hrm.leave_request / fields / is_paid / label": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "src/Modules/Hrm/Erp.Hrm.Infrastructure/Access/workflow.json#document_types / hrm.leave_request / fields / leave_type / label": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
    "src/Modules/Hrm/Erp.Hrm.Infrastructure/Access/workflow.json#document_types / hrm.leave_request / fields / line_manager / label": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
@@ -13253,16 +12418,6 @@
     "changed": false
    },
    "src/Modules/Hrm/Erp.Hrm.Infrastructure/Access/workflow.json#document_types / hrm.leave_request / fields / start_date / label": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "src/Modules/Hrm/Erp.Hrm.Infrastructure/Access/workflow.json#document_types / hrm.leave_request / name": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "src/Modules/Hrm/Erp.Hrm.Infrastructure/Access/workflow.json#document_types / hrm.leave_request / title": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
@@ -19079,16 +18234,6 @@
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
    },
-   "entities.hrm.pay_groups": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "entities.hrm.pay_groups.one": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
    "entities.hrm.pay_runs": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
@@ -19624,11 +18769,6 @@
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
    },
-   "fields.hrm.pay_runs.pay_group_id": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
    "fields.hrm.pay_runs.pay_period_id": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
@@ -19970,11 +19110,6 @@
     "changed": false
    },
    "options.hrm.loans.interest_method.none": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "options.hrm.loans.interest_method.reducing": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
@@ -27854,11 +26989,6 @@
     "changed": false
    },
    "chg.field.org_unit_id": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "chg.field.pay_group_id": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
@@ -36035,11 +35165,6 @@
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
    },
-   "lcal.denied": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
    "lcal.description": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
@@ -36056,11 +35181,6 @@
     "changed": false
    },
    "lcal.filters": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "lcal.grid": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
@@ -36115,22 +35235,12 @@
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
    },
-   "lcal.legend.types": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
    "lcal.legend.waiting": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
    },
    "lcal.legend.warn": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "lcal.loadError": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
@@ -36195,17 +35305,7 @@
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
    },
-   "lcal.type": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
    "lcal.unit": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "lcal.unknownType": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
@@ -36247,17 +35347,7 @@
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
    },
-   "lled.col.running": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
    "lled.col.source": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "lled.col.type": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
@@ -36272,21 +35362,6 @@
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
    },
-   "lled.denied": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "lled.denied.body": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "lled.description": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
    "lled.employee": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
@@ -36297,37 +35372,12 @@
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
    },
-   "lled.empty": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "lled.empty.body": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
    "lled.entries.caption": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
    },
-   "lled.entries.filtered": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "lled.entries.none": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
    "lled.filter.all": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "lled.filter.currentYear": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
@@ -36343,16 +35393,6 @@
     "changed": false
    },
    "lled.filter.to": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "lled.filter.type": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "lled.filter.year": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
@@ -36377,16 +35417,6 @@
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
    },
-   "lled.kind.comp_off_earned": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "lled.kind.comp_off_expired": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
    "lled.kind.encashment": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
@@ -36402,52 +35432,12 @@
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
    },
-   "lled.kind.opening": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
    "lled.kind.transfer_in": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
    },
    "lled.kind.transfer_out": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "lled.kind.usage": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "lled.kind.usage_reversal": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "lled.line.balance": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "lled.line.balance.aria": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "lled.line.year": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "lled.loadError": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "lled.mismatch.body": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
@@ -36462,22 +35452,7 @@
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
    },
-   "lled.noPolicy": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
    "lled.pick": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "lled.pick.body": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "lled.post.body": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
@@ -36502,11 +35477,6 @@
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
    },
-   "lled.post.expires.help": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
    "lled.post.kind": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
@@ -36522,22 +35492,7 @@
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
    },
-   "lled.post.quantity.help": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
    "lled.post.quantity.invalid": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "lled.post.settles": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "lled.post.title": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
@@ -36557,27 +35512,12 @@
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
    },
-   "lled.recompute.body": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
    "lled.recompute.cannotPost": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
    },
-   "lled.recompute.caption": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
    "lled.recompute.clean": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "lled.recompute.clean.body": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
@@ -36602,27 +35542,12 @@
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
    },
-   "lled.recompute.col.year": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
    "lled.recompute.noSuggestion": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
    },
    "lled.recompute.none": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "lled.recompute.run": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "lled.recompute.title": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
@@ -36663,11 +35588,6 @@
     "changed": false
    },
    "lled.reverse.date": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "lled.reverse.date.help": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
@@ -36717,11 +35637,6 @@
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
    },
-   "lled.source.compOff": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
    "lled.source.manual": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
@@ -36742,11 +35657,6 @@
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
    },
-   "lled.source.request": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
    "lled.source.reversal": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
@@ -36763,11 +35673,6 @@
     "changed": false
    },
    "lled.source.yearEnd": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "lled.title": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
@@ -37126,16 +36031,6 @@
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
    },
-   "lrl.applies.help": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "lrl.applies.needsManage": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
    "lrl.applies.resolution": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
@@ -37151,47 +36046,12 @@
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
    },
-   "lrl.applies.unmatched.error": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "lrl.applies.unmatched.note": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "lrl.block.empty": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
    "lrl.block.remove": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
    },
    "lrl.block.remove.aria": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "lrl.block.unknown": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "lrl.blocks.none": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "lrl.denied": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "lrl.description": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
@@ -37226,42 +36086,7 @@
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
    },
-   "lrl.empty": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "lrl.empty.body": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "lrl.empty.link": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "lrl.loadError": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
    "lrl.loadError.body": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "lrl.noType": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "lrl.noType.body": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "lrl.policy": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
@@ -37272,11 +36097,6 @@
     "changed": false
    },
    "lrl.readonly.active": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "lrl.rules.title": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
@@ -37306,22 +36126,7 @@
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
    },
-   "lrl.section.combine.help": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
    "lrl.section.eligibility": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "lrl.section.eligibility.help": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "lrl.section.entitlement": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
@@ -37331,32 +36136,7 @@
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
    },
-   "lrl.section.negative": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "lrl.section.negative.help": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "lrl.section.notice": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "lrl.section.notice.help": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
    "lrl.section.other": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "lrl.section.other.help": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
@@ -37367,21 +36147,6 @@
     "changed": false
    },
    "lrl.section.prorata.help": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "lrl.title": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "lrl.unlisted.body": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "lrl.unlisted.title": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
@@ -37511,32 +36276,7 @@
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
    },
-   "lty.denied": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "lty.description": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
    "lty.edit": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "lty.edit.aria": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "lty.empty": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "lty.empty.body": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
@@ -37611,32 +36351,12 @@
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
    },
-   "lty.form.create": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "lty.form.deduct": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
    "lty.form.document": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
    },
-   "lty.form.edit": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
    "lty.form.paid": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "lty.form.paid.choose": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
@@ -37651,17 +36371,7 @@
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
    },
-   "lty.loadError": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
    "lty.loadError.body": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "lty.new": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
@@ -37686,27 +36396,7 @@
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
    },
-   "lty.restore.aria": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "lty.restored": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
    "lty.retire": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "lty.retire.aria": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "lty.retire.body": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
@@ -37721,37 +36411,12 @@
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
    },
-   "lty.retired": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "lty.saved.create": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "lty.saved.edit": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
    "lty.status.active": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
    },
    "lty.status.retired": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "lty.table": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "lty.title": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
@@ -37777,11 +36442,6 @@
     "changed": false
    },
    "lty.warn.fixed": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "lty.warn.paid": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
@@ -37823,27 +36483,12 @@
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
    },
-   "lye.closed.body": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "lye.closed.title": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
    "lye.col.actions": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
    },
    "lye.col.carry": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "lye.col.closing": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
@@ -37873,22 +36518,7 @@
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
    },
-   "lye.col.type": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "lye.col.year": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
    "lye.company": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "lye.confirm.applied.body": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
@@ -37899,11 +36529,6 @@
     "changed": false
    },
    "lye.confirm.applied.toast": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "lye.confirm.body": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
@@ -37943,22 +36568,7 @@
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
    },
-   "lye.confirm.title": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "lye.denied": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
    "lye.denied.body": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "lye.description": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
@@ -37983,22 +36593,7 @@
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
    },
-   "lye.filter.type": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
    "lye.filters": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "lye.lines": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "lye.lines.caption": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
@@ -38038,11 +36633,6 @@
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
    },
-   "lye.prepare.body": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
    "lye.prepare.done": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
@@ -38078,22 +36668,12 @@
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
    },
-   "lye.prepare.year": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
    "lye.prepare.year.help": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
    },
    "lye.prepare.year.invalid": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "lye.preview.note": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
@@ -38133,11 +36713,6 @@
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
    },
-   "lye.rollback.title": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
    "lye.rollback.toast": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
@@ -38173,11 +36748,6 @@
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
    },
-   "lye.run.title": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
    "lye.runs": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
@@ -38193,27 +36763,12 @@
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
    },
-   "lye.runs.empty.body": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "lye.status.no_policy": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
    "lye.status.ok": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
    },
    "lye.status.separated": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "lye.title": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
@@ -38238,27 +36793,12 @@
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
    },
-   "lye.total.noPolicy": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
    "lye.total.separated": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
    },
    "lye.totals": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "lye.totals.byType": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "lye.totals.caption": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
@@ -38280,11 +36820,6 @@
    }
   },
   "web/packages/i18n/messages/leave.ur.json": {
-   "leave.action.cancel": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
    "leave.action.change": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
@@ -38325,16 +36860,6 @@
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
    },
-   "leave.apply.denied.body": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "leave.apply.description": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
    "leave.apply.document": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
@@ -38365,16 +36890,6 @@
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
    },
-   "leave.apply.document.required": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "leave.apply.documentMissing": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
    "leave.apply.employee": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
@@ -38390,27 +36905,12 @@
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
    },
-   "leave.apply.form": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
    "leave.apply.from": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
    },
    "leave.apply.hours": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "leave.apply.hours.help": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "leave.apply.open": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
@@ -38440,32 +36940,12 @@
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
    },
-   "leave.apply.sent": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "leave.apply.title": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
    "leave.apply.to": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
    },
    "leave.apply.to.help": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "leave.apply.type": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "leave.apply.type.loadError": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
@@ -38485,27 +36965,7 @@
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
    },
-   "leave.balance.year": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
    "leave.balances": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "leave.balances.empty": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "leave.balances.empty.body": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "leave.cancel.approvedBody": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
@@ -38515,22 +36975,7 @@
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
    },
-   "leave.cancel.confirm": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "leave.cancel.done": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
    "leave.cancel.draftBody": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "leave.cancel.keep": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
@@ -38540,32 +36985,7 @@
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
    },
-   "leave.cancel.title": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "leave.card.title": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "leave.card.unavailable": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "leave.change.description": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
    "leave.change.send": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "leave.change.title": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
@@ -38600,17 +37020,7 @@
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
    },
-   "leave.col.type": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
    "leave.company": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "leave.company.help": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
@@ -38655,17 +37065,7 @@
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
    },
-   "leave.day.kind.leave": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
    "leave.day.kind.off": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "leave.day.kind.sandwich": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
@@ -38676,11 +37076,6 @@
     "changed": false
    },
    "leave.day.sandwich": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "leave.days.caption": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
@@ -38700,27 +37095,12 @@
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
    },
-   "leave.denied": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "leave.description": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
    "leave.detail.date": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
    },
    "leave.detail.lowest": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "leave.detail.yearEnd": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
@@ -38790,11 +37170,6 @@
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
    },
-   "leave.facts.changes.link": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
    "leave.facts.counted": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
@@ -38845,27 +37220,7 @@
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
    },
-   "leave.facts.type": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "leave.loadError": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
    "leave.noEmployment": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "leave.noEmployment.body": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "leave.noPolicy": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
@@ -38910,42 +37265,12 @@
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
    },
-   "leave.preview.notSent": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "leave.preview.ok": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
    "leave.preview.pending": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
    },
-   "leave.preview.refused": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
    "leave.preview.title": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "leave.preview.total": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "leave.preview.waiting": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "leave.preview.year": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
@@ -38961,11 +37286,6 @@
     "changed": false
    },
    "leave.readOnly": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "leave.request.back": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
@@ -38995,11 +37315,6 @@
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
    },
-   "leave.request.files.needed": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
    "leave.request.gone": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
@@ -39016,31 +37331,6 @@
     "changed": false
    },
    "leave.request.impact": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "leave.request.title": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "leave.request.titleLoading": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "leave.requests": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "leave.requests.empty": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "leave.requests.empty.body": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
@@ -39080,16 +37370,6 @@
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
    },
-   "leave.title": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "leave.type.unknown": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
    "leave.unit.days": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
@@ -39111,11 +37391,6 @@
     "changed": false
    },
    "leave.unit.label.hour": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "leave.why.body": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
@@ -39864,11 +38139,6 @@
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
    },
-   "loan.preview.method.reducing": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
    "loan.preview.totals": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
@@ -40045,11 +38315,6 @@
     "changed": false
    },
    "loan.rep.rec.ok": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "loan.rep.rec.outstanding": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
@@ -40281,22 +38546,12 @@
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
    },
-   "mgr.cal.empty.body": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
    "mgr.cal.from": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
    },
    "mgr.cal.holiday": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "mgr.cal.leave": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
@@ -43913,11 +42168,6 @@
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
    },
-   "pay.calendar.col.group": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
    "pay.calendar.col.payment": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
@@ -43968,32 +42218,12 @@
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
    },
-   "pay.calendar.empty.generate": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
    "pay.calendar.generate": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
    },
-   "pay.calendar.group": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "pay.calendar.group.all": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
    "pay.calendar.loadError": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "pay.calendar.more": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
@@ -44363,21 +42593,6 @@
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
    },
-   "pay.generate.error.fix": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "pay.generate.explain": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "pay.generate.noGroups": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
    "pay.generate.submit": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
@@ -44593,26 +42808,6 @@
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
    },
-   "pay.groups.activated": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "pay.groups.created": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "pay.groups.deactivated": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "pay.groups.description": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
    "pay.groups.help.code": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
@@ -44639,11 +42834,6 @@
     "changed": false
    },
    "pay.groups.help.threshold": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "pay.groups.saved": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
@@ -49398,11 +47588,6 @@
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
    },
-   "adj.day.leave": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
    "adj.day.noResult": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
@@ -49508,16 +47693,6 @@
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
    },
-   "adj.form.leave": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "adj.form.leave.none": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
    "adj.form.overtime": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
@@ -49568,11 +47743,6 @@
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
    },
-   "adj.impact.module.leave": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
    "adj.impact.module.payroll": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
@@ -49609,11 +47779,6 @@
     "changed": false
    },
    "adj.kind.attendance": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "adj.kind.leave_cancellation": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
@@ -49659,11 +47824,6 @@
     "changed": false
    },
    "adj.result.on_duty": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "adj.result.on_leave": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
@@ -49774,11 +47934,6 @@
     "changed": false
    },
    "lock.denied": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "lock.description": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
@@ -49894,11 +48049,6 @@
     "changed": false
    },
    "lock.lockForm.done": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "lock.lockForm.explain": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
@@ -65535,41 +63685,6 @@
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
    },
-   "nav.leave": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "nav.leaveLedger": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "nav.leaveReports": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "nav.leaveRules": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "nav.leaveTeam": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "nav.leaveTypes": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "nav.leaveYearEnd": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
    "nav.letters": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
@@ -65721,11 +63836,6 @@
     "changed": false
    },
    "nav.payCalendar": {
-    "date": "2026-12-02",
-    "reviewer": "Native Urdu reviewer (name not supplied)",
-    "changed": false
-   },
-   "nav.payGroups": {
     "date": "2026-12-02",
     "reviewer": "Native Urdu reviewer (name not supplied)",
     "changed": false
