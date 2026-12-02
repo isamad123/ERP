@@ -381,7 +381,7 @@ public sealed class FundTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(20_000m, own.GetProperty("balance").GetDecimal());
         Assert.Equal(HttpStatusCode.OK, (await _h.GetAsync(employee, $"/api/hrm/pf/accounts/{accountA}/statement", Ct)).Status);
         Assert.Equal(HttpStatusCode.NotFound, (await _h.GetAsync(employee, $"/api/hrm/pf/accounts/{accountB}/statement", Ct)).Status);
-        // The generated list of the ledger gives an employee no row of another person (the table is scoped by company only, so an own scope finds nothing, R-470).
+        // The generated list of the ledger gives an employee no row of another person (the table is scoped by company only, so an own scope finds nothing, R-482).
         var generated = await _h.GetAsync(employee, "/api/hrm/provident-fund-ledger", Ct);
         Assert.DoesNotContain(accountB.ToString(), generated.Body, StringComparison.Ordinal);
         Assert.DoesNotContain("5000", generated.Body, StringComparison.Ordinal);
