@@ -2814,6 +2814,7 @@ Indexes:
 
 Triggers:
 
+- `tg_final_settlements_bond_recovery` CREATE TRIGGER tg_final_settlements_bond_recovery BEFORE UPDATE OF status ON hrm.final_settlements FOR EACH ROW EXECUTE FUNCTION hrm.tg_final_settlements_bond_recovery()
 - `tg_final_settlements_clearance` CREATE TRIGGER tg_final_settlements_clearance BEFORE INSERT OR UPDATE ON hrm.final_settlements FOR EACH ROW EXECUTE FUNCTION hrm.tg_final_settlements_approval_needs_clearance()
 - `tg_final_settlements_lock` CREATE TRIGGER tg_final_settlements_lock BEFORE DELETE OR UPDATE ON hrm.final_settlements FOR EACH ROW EXECUTE FUNCTION hrm.tg_final_settlements_lock()
 
@@ -6312,7 +6313,7 @@ Indexes:
 
 ### hrm.training_bonds
 
-Requirements: LND-06. Pending rule (S1.43, placeholder hrm.todo_training_bonds_final_settlement_recovery): Active bonds appear in final settlement as bond_recovery (LND-06). Source: hrm-talent.yaml.
+Requirements: LND-06. Rule (implemented in S1.43): Active bonds appear in final settlement as bond_recovery (LND-06). Source: hrm-talent.yaml.
 
 | Column | Type | Null | Default | Notes |
 | --- | --- | --- | --- | --- |
@@ -8787,6 +8788,7 @@ Constraints:
 - `hrm.tg_final_settlement_items_frozen` 
 - `hrm.tg_final_settlement_lines_frozen` 
 - `hrm.tg_final_settlements_approval_needs_clearance` 
+- `hrm.tg_final_settlements_bond_recovery` 
 - `hrm.tg_final_settlements_lock` 
 - `hrm.tg_form_responses_rules` 
 - `hrm.tg_form_versions_rules` 
@@ -8837,7 +8839,6 @@ Constraints:
 - `hrm.tg_tax_declaration_lines_decided` 
 - `hrm.todo_nominations_shares_sum_to_one` Pending rule for hrm.nominations, owned by S1.20: deferred: shares per (person_id, scheme) on any date sum to 1
 - `hrm.todo_provident_fund_accounts_transfer` Pending rule for hrm.provident_fund_accounts, owned by S1.44: On intra-group transfer the old account closes with a transfer entry and the new account opens with the balance (employment_events.carry_over).
-- `hrm.todo_training_bonds_final_settlement_recovery` Pending rule for hrm.training_bonds, owned by S1.43: Active bonds appear in final settlement as bond_recovery (LND-06).
 - `iam.tg_refuse_change` 
 - `iam.tg_users_username_email_clash` 
 - `itg.tg_refuse_change` 

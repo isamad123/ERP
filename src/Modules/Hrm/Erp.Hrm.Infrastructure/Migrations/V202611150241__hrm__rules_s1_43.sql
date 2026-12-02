@@ -84,3 +84,29 @@ comment on column hrm.final_settlements.pay_run_id is 'fk hrm.pay_runs (off-cycl
 comment on column hrm.final_settlements.open_items is 'from the clearance check: loans, advances, items, claims, approvals (FR-XM-29)';
 comment on column hrm.final_settlements.statement_document_id is 'fk doc.generated_documents';
 comment on column hrm.final_settlements.workflow_instance_id is 'fk wf.workflow_instances';
+
+-- hrm.training_bonds: Active bonds appear in final settlement as bond_recovery (LND-06).
+drop function if exists hrm.todo_training_bonds_final_settlement_recovery();
+create or replace function hrm.tg_final_settlements_bond_recovery() returns trigger
+language plpgsql as $fn$
+begin
+    if new.status in ('submitted', 'approved') and new.status is distinct from old.status
+       and exists (
+           select 1 from hrm.training_bonds b
+            where b.company_id = new.company_id and b.employment_id = new.employment_id and b.status = 'active'
+              and (new.last_working_day is null or b.obligation_until > new.last_working_day))
+       and not exists (
+           select 1 from hrm.final_settlement_lines l
+            where l.settlement_id = new.id and l.kind = 'bond_recovery' and l.line_status in ('calculated', 'not_applicable')) then
+        raise exception 'final settlement %: an active training bond of the leaver is not in the settlement as bond_recovery (LND-06, FR-XM-29)', new.id
+            using errcode = '23514', constraint = 'ck_final_settlements_bond_recovery';
+    end if;
+    return new;
+end
+$fn$;
+drop trigger if exists tg_final_settlements_bond_recovery on hrm.final_settlements;
+create trigger tg_final_settlements_bond_recovery before update of status on hrm.final_settlements
+    for each row execute function hrm.tg_final_settlements_bond_recovery();
+comment on table hrm.training_bonds is 'Requirements: LND-06. Rule (implemented in S1.43): Active bonds appear in final settlement as bond_recovery (LND-06). Source: hrm-talent.yaml.';
+comment on column hrm.training_bonds.employment_id is 'fk hrm.employments';
+comment on column hrm.training_bonds.enrollment_id is 'fk hrm.session_enrollments';
