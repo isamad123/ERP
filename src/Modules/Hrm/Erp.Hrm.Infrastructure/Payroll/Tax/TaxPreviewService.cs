@@ -334,6 +334,7 @@ internal sealed partial class TaxPreviewService(
         ["previousTax"] = Money(b.PreviousTax),
         ["projected"] = Money(b.Projected),
         ["periodsLeft"] = b.PeriodsLeft,
+        ["exemptByCap"] = Money(b.ExemptByCap),
         ["creditsAgainstIncome"] = Money(b.CreditsAgainstIncome),
         ["annualIncome"] = Money(b.AnnualIncome),
         ["creditsAgainstTax"] = Money(b.CreditsAgainstTax),

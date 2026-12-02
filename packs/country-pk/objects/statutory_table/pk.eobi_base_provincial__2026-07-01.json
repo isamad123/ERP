@@ -1,0 +1,38 @@
+{
+  "type": "statutory_table",
+  "key": "pk.eobi_base_provincial/2026-07-01",
+  "source": "Reviewer form docs/handoff/2026-12-02-pakistan-reviewer-form-filled.xlsx, sheet '6 EOBI' rows 7-10, columns A-K. Used only if EOBI bills on provincial minimum wage: an admin then sets pk_eobi to provincial with this table. Sindh 43,000, Punjab 40,000 (no 2026-27 increase notified), KP 45,000 (notification not traced), Balochistan 40,000 (reports vary 37,000/40,000/40,700). No ICT row: the federal base applies there. Not validated by a professional; risk accepted by the product owner (R-460).",
+  "verify": "verify before go-live",
+  "value": {
+    "kind": "lookup",
+    "description": {
+      "en": "ALTERNATIVE EOBI base by region (PKR), unused until an admin points the scheme at it. All values UNSURE: confirm."
+    },
+    "rows": [
+      {
+        "seq": 1,
+        "key": "SD",
+        "fixedAmount": 43000,
+        "currencyCode": "PKR"
+      },
+      {
+        "seq": 2,
+        "key": "PB",
+        "fixedAmount": 40000,
+        "currencyCode": "PKR"
+      },
+      {
+        "seq": 3,
+        "key": "KP",
+        "fixedAmount": 45000,
+        "currencyCode": "PKR"
+      },
+      {
+        "seq": 4,
+        "key": "BA",
+        "fixedAmount": 40000,
+        "currencyCode": "PKR"
+      }
+    ]
+  }
+}

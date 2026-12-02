@@ -18,6 +18,7 @@ public static class PayEngineServices
         services.TryAddScoped<PayCalculator>(); // S1.35b: the chunk and the finish of the job hrm.payroll_calculate
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IPayInputProvider, AttendanceLeaveInputProvider>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IPayInputProvider, OvertimeInputProvider>());
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IPayInputProvider, AbsenceInputProvider>()); // S1.54b G1: absent days the attendance policy makes unpaid
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IPayInputProvider, LatenessInputProvider>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IPayInputProvider, AdjustmentInputProvider>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IPayInputProvider, PayInputRowsProvider>());
@@ -29,6 +30,7 @@ public static class PayEngineServices
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IStatutoryCalculator, ContributionCalculator>()); // S1.37a: contribution shares of components flagged contribution (schemes from the contribution_scheme policies)
         services.AddSingleton(AttendanceLeaveInputProvider.Names);
         services.AddSingleton(OvertimeInputProvider.Names);
+        services.AddSingleton(AbsenceInputProvider.Names);
         services.AddSingleton(LatenessInputProvider.Names);
         services.AddSingleton(AdjustmentInputProvider.Names);
         services.TryAddScoped<IPayRunService, PayRunService>();

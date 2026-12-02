@@ -1,0 +1,38 @@
+{
+  "type": "statutory_table",
+  "key": "pk.pss_wage_ceiling/2026-07-01",
+  "source": "Reviewer form docs/handoff/2026-12-02-pakistan-reviewer-form-filled.xlsx, sheet '7 Provincial SS' rows 5, 6, 8 and 10 (Punjab, Sindh, KP, Balochistan), columns A-L. UNSURE items in the form: Punjab ordinance coverage limit and notification number; Sindh upper limit and 6% vs 7%; KP rate 6% vs 7% and the 45,000 notification; Balochistan lower wage limit under s75. Islamabad (ICT): institution, wage definition and rates are UNSURE with no value, so no ICT row is loaded; an admin enters it. Not validated by a professional; risk accepted by the product owner (R-460).",
+  "verify": "verify before go-live",
+  "value": {
+    "kind": "ceiling",
+    "description": {
+      "en": "Provincial social security wage ceiling per worker per month by region (PKR); the contribution is a rate of this amount. Confirm."
+    },
+    "rows": [
+      {
+        "seq": 1,
+        "key": "PB",
+        "fixedAmount": 40000,
+        "currencyCode": "PKR"
+      },
+      {
+        "seq": 2,
+        "key": "SD",
+        "fixedAmount": 43000,
+        "currencyCode": "PKR"
+      },
+      {
+        "seq": 3,
+        "key": "KP",
+        "fixedAmount": 45000,
+        "currencyCode": "PKR"
+      },
+      {
+        "seq": 4,
+        "key": "BA",
+        "fixedAmount": 40000,
+        "currencyCode": "PKR"
+      }
+    ]
+  }
+}

@@ -283,6 +283,54 @@ settings:
     name: {en: "Digit grouping", ur: "ہندسوں کی گروہ بندی"}
     description: {en: "How large numbers are grouped on screens: international (1,234,567) or lakh and crore (12,34,567)", ur: "اسکرین پر بڑے اعداد کی گروہ بندی: بین الاقوامی (1,234,567) یا لاکھ اور کروڑ (12,34,567)"}
     help: {en: "International grouping (1,234,567) or lakh and crore grouping (12,34,567) on screens. Stored and exported values do not change.", ur: "اسکرین پر بین الاقوامی (1,234,567) یا لاکھ اور کروڑ (12,34,567) گروہ بندی۔ محفوظ اور برآمد شدہ قدریں نہیں بدلتیں۔"}
+  # Slice S1.19a (CR-075, ruling Q5 and Q6; FR-ADM-LOC-01, FR-KRN-LOC-02): which languages a customer offers, the default and the
+  # fallback, the first day of the week and the date style. English is always enabled (the fallback of every text); the guard
+  # `LanguageSettingGuard` keeps default and fallback among the enabled languages. The user's own choice comes with S1.26.
+  - key: loc.languages.enabled
+    type: list
+    default: ["en", "ur"]
+    validation: {choices: [en, ur], max_items: 2}
+    layers: [tenant]
+    area: localisation
+    name: {en: "Enabled languages", ur: "فعال زبانیں"}
+    description: {en: "The languages people can choose on screens: English and Urdu", ur: "اسکرین پر لوگوں کے منتخب کرنے کے لیے زبانیں: انگریزی اور اردو"}
+    help: {en: "English is always enabled. Switch Urdu off to show English only: menus and screens then appear in English and the language choice is hidden. The default and fallback language must be among the enabled ones.", ur: "انگریزی ہمیشہ فعال رہتی ہے۔ صرف انگریزی دکھانے کے لیے اردو بند کریں: تب مینو اور اسکرینیں انگریزی میں آئیں گی اور زبان کا انتخاب چھپ جائے گا۔ طے شدہ اور متبادل زبان فعال زبانوں میں سے ہونی چاہیے۔"}
+  - key: loc.language.default
+    type: choice
+    default: "en"
+    validation: {choices: [en, ur]}
+    layers: [tenant, company]
+    area: localisation
+    name: {en: "Default language", ur: "طے شدہ زبان"}
+    description: {en: "The language shown to a person who has not chosen one", ur: "اس شخص کو دکھائی جانے والی زبان جس نے کوئی زبان منتخب نہیں کی"}
+    help: {en: "Used for sign-in pages, notifications and documents to a person who has not chosen a language. It must be one of the enabled languages.", ur: "اس شخص کے لیے سائن ان صفحات، اطلاعات اور دستاویزات میں استعمال ہوتی ہے جس نے زبان منتخب نہیں کی۔ یہ فعال زبانوں میں سے ہونی چاہیے۔"}
+  - key: loc.language.fallback
+    type: choice
+    default: "en"
+    validation: {choices: [en, ur]}
+    layers: [tenant]
+    area: localisation
+    name: {en: "Fallback language", ur: "متبادل زبان"}
+    description: {en: "The language used when a text does not exist in the person's language", ur: "اس وقت استعمال ہونے والی زبان جب کوئی متن شخص کی زبان میں موجود نہ ہو"}
+    help: {en: "A text missing in the person's language is shown in this language instead of its key. English is the complete language of the product. It must be one of the enabled languages.", ur: "شخص کی زبان میں موجود نہ ہونے والا متن کلید کے بجائے اس زبان میں دکھایا جاتا ہے۔ انگریزی پروڈکٹ کی مکمل زبان ہے۔ یہ فعال زبانوں میں سے ہونی چاہیے۔"}
+  - key: loc.week.first_day
+    type: choice
+    default: "monday"
+    validation: {choices: [monday, tuesday, wednesday, thursday, friday, saturday, sunday]}
+    layers: [tenant, company]
+    area: localisation
+    name: {en: "First day of the week", ur: "ہفتے کا پہلا دن"}
+    description: {en: "The day calendars and weekly views start on", ur: "وہ دن جس سے کیلنڈر اور ہفتہ وار منظر شروع ہوتے ہیں"}
+    help: {en: "Calendars, rosters and weekly views start on this day. It does not change which days are weekly off or working days: those come from shifts and policies.", ur: "کیلنڈر، روسٹر اور ہفتہ وار منظر اسی دن سے شروع ہوتے ہیں۔ اس سے ہفتہ وار تعطیل یا کام کے دن نہیں بدلتے: وہ شفٹوں اور پالیسیوں سے آتے ہیں۔"}
+  - key: loc.date.style
+    type: choice
+    default: "day_month_name_year"
+    validation: {choices: [day_month_name_year, day_month_year, month_day_year, year_month_day]}
+    layers: [tenant, company]
+    area: localisation
+    name: {en: "Date style", ur: "تاریخ کا انداز"}
+    description: {en: "How dates are written on screens: for example 5 Mar 2027 or 05/03/2027", ur: "اسکرین پر تاریخیں کیسے لکھی جائیں: مثلاً 5 Mar 2027 یا 05/03/2027"}
+    help: {en: "Day, month name and year (5 Mar 2027) is the default because it cannot be misread. Stored and exported dates never change.", ur: "دن، مہینے کا نام اور سال (5 Mar 2027) طے شدہ انداز ہے کیونکہ اسے غلط نہیں پڑھا جا سکتا۔ محفوظ اور برآمد شدہ تاریخیں نہیں بدلتیں۔"}
   # Slice S1.09b (ruling Q7, FR-ADM-USR-08 "configurable thresholds"): when a licence limit warns before its hard stop.
   - key: cfg.limits.warning_percent
     type: int
@@ -305,14 +353,14 @@ settings:
     unit: working days
     name: {en: "Approval time limit", ur: "منظوری کی مقررہ مدت"}
     description: {en: "Working days an approver has before a task moves up a level, when the route sets none", ur: "کام کے وہ دن جن کے بعد کام اگلے درجے پر چلا جاتا ہے، جب راستہ کوئی مدت مقرر نہ کرے"}
-    help: {en: "When a route step sets no time limit, a task moves to the next level after this many working days. Weekly off days and company holidays are not counted. Nothing is ever approved automatically.", ur: "جب راستے کا مرحلہ کوئی مدت مقرر نہ کرے تو کام اتنے کام کے دنوں کے بعد اگلے درجے پر چلا جاتا ہے۔ ہفتہ وار چھٹیاں اور کمپنی کی تعطیلات شمار نہیں ہوتیں۔ کوئی چیز کبھی خود بخود منظور نہیں ہوتی۔"}
+    help: {en: "When a route step sets no time limit, a task moves to the next level after this many working days. Weekly off days and company holidays are not counted. Nothing is ever approved automatically.", ur: "جب راستے کا مرحلہ کوئی مدت مقرر نہ کرے تو کام اتنے کام کے دنوں کے بعد اگلے درجے پر چلا جاتا ہے۔ ہفتہ وار تعطیلات اور کمپنی کی تعطیلات شمار نہیں ہوتیں۔ کوئی چیز کبھی خود بخود منظور نہیں ہوتی۔"}
   - key: org.weekly_off_days
     type: list
     default: ["saturday", "sunday"]
     validation: {choices: [monday, tuesday, wednesday, thursday, friday, saturday, sunday], max_items: 6}
     layers: [tenant, company]
     area: organization
-    name: {en: "Weekly off days", ur: "ہفتہ وار چھٹیاں"}
+    name: {en: "Weekly off days", ur: "ہفتہ وار تعطیلات"}
     description: {en: "Days of the week the company does not work (for approval time limits)", ur: "ہفتے کے وہ دن جن میں کمپنی کام نہیں کرتی (منظوری کی مدت کے لیے)"}
     help: {en: "Approval time limits count working days only; these days and the company's holidays are skipped. Employee rosters keep their own patterns.", ur: "منظوری کی مدت میں صرف کام کے دن شمار ہوتے ہیں؛ یہ دن اور کمپنی کی تعطیلات چھوڑ دی جاتی ہیں۔ ملازمین کے روسٹر اپنے الگ نظام رکھتے ہیں۔"}
   - key: wf.delegation.max_days

@@ -705,4 +705,78 @@ public sealed class AttendanceConsequenceTests(TenancyFixture fx) : IAsyncLifeti
         await Assert.ThrowsAsync<PostgresException>(() => _h.ExecAsync("update hrm.overtime_entries set status = 'calculated' where id = $1", Ct, entry));
         await Assert.ThrowsAsync<PostgresException>(() => _h.ExecAsync("update hrm.overtime_entries set status = 'converted_to_comp_off', comp_off_minutes = 9999 where id = $1", Ct, entry));
     }
+
+    // ------------------------------------------------------------------ S1.54b gap G4 (CR-126): the yearly overtime cap
+
+    [Fact]
+    public async Task FR_HRM_ATT_12_G4_a_yearly_cap_over_every_day_type_limits_approvals_and_an_admins_new_policy_version_raises_it_for_days_processed_after()
+    {
+        // TEST cap of 150 minutes in a calendar year (year starting in January; the customer's values, the product has none).
+        var policy = Base();
+        policy["overtime"] = new { working = WorkingOvertime("post", 120, null), annualCapMinutes = 150, yearStartMonth = 1 };
+        var o = await OrgAsync(policy);
+        var (employment, user) = await HireAsync(o);
+        var days = Enumerable.Range(0, 4).Select(i => o.Monday.AddDays(i)).ToArray();
+        await RosterAsync(o, employment, WorkingDays(days));
+        foreach (var day in days.Take(3))
+        {
+            await PunchAsync(o, employment, day, "09:00", "20:00"); // 120 beyond the shift each day
+        }
+
+        await ProcessAsync(o, employment, days[0], days[2]);
+        var entries = (await _h.ScalarAsync<Guid[]>("select array_agg(id order by work_date) from hrm.overtime_entries where employment_id = $1", Ct, employment)).ToList();
+        Assert.Equal(3, entries.Count);
+
+        async Task<Answer> ApproveAsync(Guid entry)
+        {
+            var claim = await _h.PostAsync(user!.Value, $"/api/hrm/attendance/overtime-entries/{entry}/claim", new { reason = "Year-end" }, Ct);
+            Assert.True(claim.Status == HttpStatusCode.Accepted, claim.Body);
+            var task = await TaskOfAsync(claim);
+            var answer = await _h.PostAsync(o.Approver, $"/api/wf/tasks/{task}/approve", new { comment = "ok" }, Ct);
+            if (answer.Status != HttpStatusCode.OK)
+            {
+                Assert.True((await _h.PostAsync(o.Approver, $"/api/wf/tasks/{task}/reject", new { comment = "cap" }, Ct)).Status == HttpStatusCode.OK);
+            }
+
+            return answer;
+        }
+
+        Assert.Equal(HttpStatusCode.OK, (await ApproveAsync(entries[0])).Status);        // 120 of 150
+        Assert.Equal(HttpStatusCode.OK, (await ApproveAsync(entries[1])).Status);        // 30 left of the year
+        var refused = await ApproveAsync(entries[2]);                                      // nothing left of the year
+        Assert.NotEqual(HttpStatusCode.OK, refused.Status);
+        Assert.Contains("errors.hrm.attendance.overtime.annual_cap_reached", refused.Body, StringComparison.Ordinal);
+        Assert.Equal("120:approved|30:approved|:rejected", await _h.ScalarAsync<string>(
+            "select string_agg(coalesce(approved_minutes::text, '') || ':' || status, '|' order by work_date) from hrm.overtime_entries where employment_id = $1", Ct, employment));
+
+        // An HR administrator raises the yearly cap to 400 in a new version of the policy from the fourth day; that day is processed under it and approved in full.
+        policy["overtime"] = new { working = WorkingOvertime("post", 120, null), annualCapMinutes = 400, yearStartMonth = 1 };
+        var raised = await NewVersionAsync(o, policy, days[3]);
+        await PunchAsync(o, employment, days[3], "09:00", "20:00");
+        await ProcessAsync(o, employment, days[3], days[3]);
+        var fourth = await _h.ScalarAsync<Guid>("select id from hrm.overtime_entries where employment_id = $1 and work_date = $2", Ct, employment, days[3]);
+        Assert.Equal(raised, await _h.ScalarAsync<Guid>("select policy_version_id from hrm.overtime_entries where id = $1", Ct, fourth));
+        Assert.Equal(HttpStatusCode.OK, (await ApproveAsync(fourth)).Status);
+        Assert.Equal(120, await _h.ScalarAsync<int>("select approved_minutes from hrm.overtime_entries where id = $1", Ct, fourth));
+
+        // The check refuses a yearly cap without the month its year starts in.
+        var bad = Base();
+        bad["overtime"] = new { working = WorkingOvertime("post", 120, null), annualCapMinutes = 150 };
+        var policyId = await _h.ScalarAsync<Guid>("select id from hrm.policies where company_id = $1 and policy_type = 'attendance'", Ct, o.Company);
+        var draft = await _h.PostAsync(o.Hr, $"{PolicyTestSupport.Policies}/{policyId}/versions", new { parameters = bad }, Ct);
+        Assert.Equal(HttpStatusCode.BadRequest, draft.Status);
+        Assert.Contains("errors.hrm.policy.attendance.overtime_year_start_required", draft.Body, StringComparison.Ordinal);
+    }
+
+    /// <summary>A new version of the company's attendance policy with <paramref name="parameters"/>, activated from <paramref name="from"/> by the HR user; its id.</summary>
+    private async Task<Guid> NewVersionAsync(Org o, Dictionary<string, object> parameters, DateOnly from)
+    {
+        var policyId = await _h.ScalarAsync<Guid>("select id from hrm.policies where company_id = $1 and policy_type = 'attendance'", Ct, o.Company);
+        var draft = await _h.PostAsync(o.Hr, $"{PolicyTestSupport.Policies}/{policyId}/versions", new { parameters }, Ct);
+        Assert.True(draft.Status == HttpStatusCode.Created, draft.Body);
+        var version = draft.Json.GetProperty("id").GetGuid();
+        var activated = await _h.PostAsync(o.Hr, $"/api/hrm/policy-versions/{version}/activate", new { effectiveFrom = Iso(from), rowVersion = draft.Json.GetProperty("rowVersion").GetInt64() }, Ct);
+        Assert.True(activated.Status == HttpStatusCode.OK, activated.Body);
+        return version;
+    }
 }

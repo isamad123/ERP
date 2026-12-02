@@ -1,0 +1,61 @@
+{
+  "type": "statutory_table",
+  "key": "pk.salary_slabs/2025-07-01",
+  "source": "Reviewer form docs/handoff/2026-12-02-pakistan-reviewer-form-filled.xlsx, sheet '3 Slabs' rows 13-18, columns C-J. Valid until 2026-06-30, Finance Act 2025. ITO 2001, First Schedule, Part I, Division I, para (1A). Tax = fixed amount + rate x (income - lower bound). Rates are fractions (0.11 = 11%).",
+  "verify": "verify before go-live",
+  "value": {
+    "kind": "slab",
+    "description": {
+      "en": "Salary tax slabs, tax year 2025-26 (salary > 75% of taxable income). Not validated by a professional; risk accepted by the product owner (R-460)."
+    },
+    "rows": [
+      {
+        "seq": 1,
+        "lowerBound": 0,
+        "upperBound": 600000,
+        "fixedAmount": 0,
+        "rate": 0,
+        "currencyCode": "PKR"
+      },
+      {
+        "seq": 2,
+        "lowerBound": 600000,
+        "upperBound": 1200000,
+        "fixedAmount": 0,
+        "rate": 0.01,
+        "currencyCode": "PKR"
+      },
+      {
+        "seq": 3,
+        "lowerBound": 1200000,
+        "upperBound": 2200000,
+        "fixedAmount": 6000,
+        "rate": 0.11,
+        "currencyCode": "PKR"
+      },
+      {
+        "seq": 4,
+        "lowerBound": 2200000,
+        "upperBound": 3200000,
+        "fixedAmount": 116000,
+        "rate": 0.23,
+        "currencyCode": "PKR"
+      },
+      {
+        "seq": 5,
+        "lowerBound": 3200000,
+        "upperBound": 4100000,
+        "fixedAmount": 346000,
+        "rate": 0.3,
+        "currencyCode": "PKR"
+      },
+      {
+        "seq": 6,
+        "lowerBound": 4100000,
+        "fixedAmount": 616000,
+        "rate": 0.35,
+        "currencyCode": "PKR"
+      }
+    ]
+  }
+}

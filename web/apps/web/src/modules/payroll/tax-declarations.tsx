@@ -11,8 +11,8 @@ import { ApiProblem } from '../../api/client';
 import { PROOF_OWNER } from '../../api/attendance-requests';
 import { taxApi, type Declaration, type DeclarationLine } from '../../api/tax';
 import { useShell } from '../../shell/context';
-import { compareDecimal, isDecimal } from './tax-model';
-import { FileList, StatusOf, TAX_PATH, declarationPath, isDenied, useAmount, useDates, useTaxRefusal } from './tax-support';
+import { compareDecimal, countOf, isDecimal } from './tax-model';
+import { FileList, StatusOf, TAX_PATH, UnitsOf, declarationPath, isDenied, useAmount, useDates, useTaxRefusal } from './tax-support';
 import './tax-messages';
 import './tax.css';
 
@@ -142,7 +142,7 @@ function Lines({ declaration, queryKey }: { declaration: Declaration; queryKey: 
           <tbody>
             {declaration.lines.map((l) => (
               <tr key={l.id}>
-                <th scope="row"><bdi>{l.kind}</bdi></th>
+                <th scope="row"><bdi>{l.kind}</bdi><UnitsOf line={l} /></th>
                 <td className="erp-run-num">{amount(l.declaredAmount)}</td>
                 <td className="erp-run-num">{l.status === 'verified' ? amount(l.verifiedAmount) : '—'}</td>
                 <td><StatusOf status={l.status} /></td>
@@ -174,18 +174,24 @@ function DecideDialog({ declarationId, line, decision, queryKey, onClose }: { de
   const queryClient = useQueryClient();
   const refusal = useTaxRefusal();
   const amount = useAmount();
+  const dates = useDates();
   const [verified, setVerified] = useState(line.declaredAmount ?? '');
+  // S1.54c G3: a line that declared a count is verified with a count, never above the declared one (a reason when below).
+  const declaredUnits = line.declaredUnits ?? null;
+  const [units, setUnits] = useState(declaredUnits == null ? '' : String(declaredUnits));
+  const verifiedUnits = declaredUnits == null ? null : countOf(units, 0, declaredUnits);
+  const unitsBad = decision === 'verify' && declaredUnits != null && verifiedUnits === null;
   const [reason, setReason] = useState('');
   const [shown, setShown] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const declared = line.declaredAmount ?? '0';
   const amountBad = decision === 'verify' && (!isDecimal(verified) || compareDecimal(verified, declared) > 0);
-  const less = decision === 'verify' && isDecimal(verified) && compareDecimal(verified, declared) < 0;
+  const less = decision === 'verify' && ((isDecimal(verified) && compareDecimal(verified, declared) < 0) || (declaredUnits != null && verifiedUnits != null && verifiedUnits < declaredUnits));
   const reasonNeeded = decision === 'reject' || less;
   const reasonBad = reasonNeeded && reason.trim() === '';
   const decide = useMutation({
     mutationFn: () => taxApi.decide(declarationId, line.id, decision === 'verify'
-      ? { decision, verifiedAmount: verified.trim(), ...(reason.trim() ? { reason: reason.trim() } : {}) }
+      ? { decision, verifiedAmount: verified.trim(), ...(verifiedUnits === null ? {} : { verifiedUnits }), ...(reason.trim() ? { reason: reason.trim() } : {}) }
       : { decision, reason: reason.trim() }),
     onSuccess: async (view) => {
       queryClient.setQueryData(queryKey, view);
@@ -195,7 +201,7 @@ function DecideDialog({ declarationId, line, decision, queryKey, onClose }: { de
     },
     onError: (e) => setProblem(refusal(e)),
   });
-  const send = () => { setShown(true); if (!amountBad && !reasonBad) decide.mutate(); };
+  const send = () => { setShown(true); if (!amountBad && !unitsBad && !reasonBad) decide.mutate(); };
   return (
     <Dialog title={decision === 'verify' ? t('tax.decide.verify.title', { kind: line.kind }) : t('tax.decide.reject.title', { kind: line.kind })} isOpen onOpenChange={(open) => { if (!open) onClose(); }}
       actions={(close) => (
@@ -209,6 +215,10 @@ function DecideDialog({ declarationId, line, decision, queryKey, onClose }: { de
         {decision === 'verify' && (
           <TextField label={t('tax.decide.amount')} isRequired isCode inputMode="text" maxLength={20} value={verified} onChange={setVerified}
             help={t('tax.decide.amount.help')} error={shown && amountBad ? t('tax.decide.err.amount') : null} />
+        )}
+        {decision === 'verify' && declaredUnits != null && (
+          <TextField label={t('tax.decide.units')} isRequired isCode inputMode="numeric" maxLength={2} value={units} onChange={setUnits}
+            help={t('tax.decide.units.help', { declared: dates.count(declaredUnits) })} error={shown && unitsBad ? t('tax.decide.err.units', { declared: dates.count(declaredUnits) }) : null} />
         )}
         <TextAreaField label={t('tax.decide.reason')} isRequired={reasonNeeded} value={reason} onChange={setReason} maxLength={500}
           help={decision === 'verify' ? t('tax.decide.reason.help') : undefined} error={shown && reasonBad ? t('tax.decide.err.reason') : null} />

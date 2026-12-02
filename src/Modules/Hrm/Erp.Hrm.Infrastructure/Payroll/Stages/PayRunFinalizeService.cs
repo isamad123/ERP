@@ -130,7 +130,7 @@ internal sealed class PayRunFinalizeService(
         foreach (var row in rows)
         {
             var merged = PayFlags.Merge(computed.GetValueOrDefault(row.EmploymentId) ?? [], row.ValidationFlags);
-            if (PayFlags.Open(merged).Any(PayFlags.IsBlocking))
+            if (PayFlags.Open(merged).Any(PayFlags.Stops))
             {
                 blocked.Add((row, merged));
             }
@@ -164,7 +164,7 @@ internal sealed class PayRunFinalizeService(
                 EmploymentApplier.Bump(row, now, user);
             }
 
-            var counts = PayFlags.All.Where(PayFlags.IsBlocking).ToDictionary(f => f, f => blocked.Count(b => PayFlags.Open(b.Merged).Contains(f, StringComparer.Ordinal)));
+            var counts = PayFlags.All.Where(PayFlags.Stops).ToDictionary(f => f, f => blocked.Count(b => PayFlags.Open(b.Merged).Contains(f, StringComparer.Ordinal)));
             run.Status = "calculated";
             run.WorkflowInstanceId = null;
             run.StageLog = PayCalculator.Stage(run.StageLog, "lock_refused", now, user, new Dictionary<string, object?>

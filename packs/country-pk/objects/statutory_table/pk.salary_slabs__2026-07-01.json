@@ -1,0 +1,77 @@
+{
+  "type": "statutory_table",
+  "key": "pk.salary_slabs/2026-07-01",
+  "source": "Reviewer form docs/handoff/2026-12-02-pakistan-reviewer-form-filled.xlsx, sheet '3 Slabs' rows 5-12, columns C-J, note B19. Open ended, Finance Act 2026 (Gazette of Pakistan Extra., 26-06-2026). Cell '3 Slabs'!B19 is UNSURE whether non-filer doubling (Tenth Schedule) applies to s149 salary withholding. Not validated by a professional; risk accepted by the product owner (R-460). ITO 2001, First Schedule, Part I, Division I, para (1A). Tax = fixed amount + rate x (income - lower bound). Rates are fractions (0.11 = 11%).",
+  "verify": "verify before go-live",
+  "value": {
+    "kind": "slab",
+    "description": {
+      "en": "Salary tax slabs, tax year 2026-27 (salary > 75% of taxable income). Confirm non-filer doubling does not apply."
+    },
+    "rows": [
+      {
+        "seq": 1,
+        "lowerBound": 0,
+        "upperBound": 600000,
+        "fixedAmount": 0,
+        "rate": 0,
+        "currencyCode": "PKR"
+      },
+      {
+        "seq": 2,
+        "lowerBound": 600000,
+        "upperBound": 1200000,
+        "fixedAmount": 0,
+        "rate": 0.01,
+        "currencyCode": "PKR"
+      },
+      {
+        "seq": 3,
+        "lowerBound": 1200000,
+        "upperBound": 2200000,
+        "fixedAmount": 6000,
+        "rate": 0.11,
+        "currencyCode": "PKR"
+      },
+      {
+        "seq": 4,
+        "lowerBound": 2200000,
+        "upperBound": 3200000,
+        "fixedAmount": 116000,
+        "rate": 0.2,
+        "currencyCode": "PKR"
+      },
+      {
+        "seq": 5,
+        "lowerBound": 3200000,
+        "upperBound": 4100000,
+        "fixedAmount": 316000,
+        "rate": 0.25,
+        "currencyCode": "PKR"
+      },
+      {
+        "seq": 6,
+        "lowerBound": 4100000,
+        "upperBound": 5600000,
+        "fixedAmount": 541000,
+        "rate": 0.29,
+        "currencyCode": "PKR"
+      },
+      {
+        "seq": 7,
+        "lowerBound": 5600000,
+        "upperBound": 7000000,
+        "fixedAmount": 976000,
+        "rate": 0.32,
+        "currencyCode": "PKR"
+      },
+      {
+        "seq": 8,
+        "lowerBound": 7000000,
+        "fixedAmount": 1424000,
+        "rate": 0.35,
+        "currencyCode": "PKR"
+      }
+    ]
+  }
+}

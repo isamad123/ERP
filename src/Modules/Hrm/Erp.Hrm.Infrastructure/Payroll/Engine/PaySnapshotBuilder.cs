@@ -11,7 +11,11 @@ using Microsoft.EntityFrameworkCore;
 namespace Erp.Hrm.Infrastructure.Payroll.Engine;
 
 /// <summary>The run being calculated with its pay group and period, the currency's minor unit and the rounding mode read when its snapshots are taken.</summary>
-internal sealed record PayRunContext(PayRun Run, PayGroup Group, PayPeriod Period, int CurrencyDecimals, string RoundingMode);
+internal sealed record PayRunContext(PayRun Run, PayGroup Group, PayPeriod Period, int CurrencyDecimals, string RoundingMode)
+{
+    /// <summary>S1.54b G8: the company's loan recovery cap in percent of gross earnings (<c>hrm.loan.recovery_cap_percent</c>), null when not set.</summary>
+    public decimal? RecoveryCapPercent { get; init; }
+}
 
 /// <summary>
 /// Takes the snapshot of a batch of employees of a run (slice S1.35 Build item 3, FR-HRM-PAY-31, ruling Q4): reads every fact the calculation will use
@@ -32,7 +36,11 @@ internal sealed class PaySnapshotBuilder(
         var period = await db.Set<PayPeriod>().AsNoTracking().FirstAsync(p => p.Id == run.PayPeriodId, ct).ConfigureAwait(false);
         var decimals = (await db.Database.SqlQuery<int>($"select decimals as \"Value\" from ref.currencies where code = {run.CurrencyCode}").ToListAsync(ct).ConfigureAwait(false)).FirstOrDefault(2);
         var mode = (await settings.GetAsync(HrmSettingKeys.HrmPayRoundingMode, new SettingContext(run.CompanyId, null), ct).ConfigureAwait(false)).Value;
-        return new PayRunContext(run, group, period, decimals, mode.ValueKind == JsonValueKind.String ? mode.GetString()! : PayRounding.HalfAwayFromZero);
+        var cap = (await settings.GetAsync(HrmSettingKeys.HrmLoanRecoveryCapPercent, new SettingContext(run.CompanyId, null), ct).ConfigureAwait(false)).Value;
+        return new PayRunContext(run, group, period, decimals, mode.ValueKind == JsonValueKind.String ? mode.GetString()! : PayRounding.HalfAwayFromZero)
+        {
+            RecoveryCapPercent = cap.ValueKind == JsonValueKind.Number && cap.TryGetDecimal(out var percent) && percent > 0m ? percent : null,
+        };
     }
 
     /// <summary>
@@ -181,7 +189,7 @@ internal sealed class PaySnapshotBuilder(
                 [.. tables.Where(t => ownComponents.SelectMany(c => c.Versions).Any(v => v.TableCode == t.Code))],
                 mine,
                 [.. ownDays.Where(d => d.PolicyVersionId is not null).Select(d => d.PolicyVersionId!.Value).Distinct().Order().Select(v => new SnapshotPolicy("attendance", v))],
-                frozen) { Scope = full.Contains(id) ? null : PayMemberScopes.Inputs };
+                frozen) { Scope = full.Contains(id) ? null : PayMemberScopes.Inputs, RecoveryCapPercent = full.Contains(id) ? ctx.RecoveryCapPercent : null };
         }
 
         return snapshots;

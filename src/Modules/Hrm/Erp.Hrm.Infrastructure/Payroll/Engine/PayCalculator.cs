@@ -296,7 +296,7 @@ internal sealed class PayCalculator(
                 if (byCode.TryGetValue(group.Key, out var provider))
                 {
                     consumed.Add((provider, new PayInputsConsumed(run.Id, ctx.Period.Id, id, result.Id,
-                        [.. group.Select(i => new ConsumedPayInput(i, i.ComponentId is { } c && lineIds.TryGetValue((c, i.PeriodStart), out var l) ? l : null))])));
+                        [.. group.Select(i => new ConsumedPayInput(i, i.ComponentId is { } c && !calc.Deferred.Contains(i) && lineIds.TryGetValue((c, i.PeriodStart), out var l) ? l : null))])));
                 }
             }
         }

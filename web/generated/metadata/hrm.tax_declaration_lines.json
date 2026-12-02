@@ -158,6 +158,28 @@
       "labelKey": "fields.hrm.tax_declaration_lines.decided_at"
     },
     {
+      "column": "declared_units",
+      "field": "declaredUnits",
+      "kind": "Int4",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.tax_declaration_lines.declared_units",
+      "fieldClass": "salary"
+    },
+    {
+      "column": "verified_units",
+      "field": "verifiedUnits",
+      "kind": "Int4",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.tax_declaration_lines.verified_units",
+      "fieldClass": "salary"
+    },
+    {
       "column": "created_at",
       "field": "createdAt",
       "kind": "Timestamp",

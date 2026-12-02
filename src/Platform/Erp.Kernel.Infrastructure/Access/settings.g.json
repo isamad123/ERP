@@ -898,6 +898,190 @@
       }
     },
     {
+      "key": "loc.languages.enabled",
+      "module": "loc",
+      "type": "list",
+      "default": [
+        "en",
+        "ur"
+      ],
+      "validation": {
+        "choices": [
+          "en",
+          "ur"
+        ],
+        "max_items": 2
+      },
+      "layers": [
+        "tenant"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "localisation",
+      "unit": null,
+      "name": {
+        "en": "Enabled languages",
+        "ur": "فعال زبانیں"
+      },
+      "description": {
+        "en": "The languages people can choose on screens: English and Urdu",
+        "ur": "اسکرین پر لوگوں کے منتخب کرنے کے لیے زبانیں: انگریزی اور اردو"
+      },
+      "help": {
+        "en": "English is always enabled. Switch Urdu off to show English only: menus and screens then appear in English and the language choice is hidden. The default and fallback language must be among the enabled ones.",
+        "ur": "انگریزی ہمیشہ فعال رہتی ہے۔ صرف انگریزی دکھانے کے لیے اردو بند کریں: تب مینو اور اسکرینیں انگریزی میں آئیں گی اور زبان کا انتخاب چھپ جائے گا۔ طے شدہ اور متبادل زبان فعال زبانوں میں سے ہونی چاہیے۔"
+      }
+    },
+    {
+      "key": "loc.language.default",
+      "module": "loc",
+      "type": "choice",
+      "default": "en",
+      "validation": {
+        "choices": [
+          "en",
+          "ur"
+        ]
+      },
+      "layers": [
+        "tenant",
+        "company"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "localisation",
+      "unit": null,
+      "name": {
+        "en": "Default language",
+        "ur": "طے شدہ زبان"
+      },
+      "description": {
+        "en": "The language shown to a person who has not chosen one",
+        "ur": "اس شخص کو دکھائی جانے والی زبان جس نے کوئی زبان منتخب نہیں کی"
+      },
+      "help": {
+        "en": "Used for sign-in pages, notifications and documents to a person who has not chosen a language. It must be one of the enabled languages.",
+        "ur": "اس شخص کے لیے سائن ان صفحات، اطلاعات اور دستاویزات میں استعمال ہوتی ہے جس نے زبان منتخب نہیں کی۔ یہ فعال زبانوں میں سے ہونی چاہیے۔"
+      }
+    },
+    {
+      "key": "loc.language.fallback",
+      "module": "loc",
+      "type": "choice",
+      "default": "en",
+      "validation": {
+        "choices": [
+          "en",
+          "ur"
+        ]
+      },
+      "layers": [
+        "tenant"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "localisation",
+      "unit": null,
+      "name": {
+        "en": "Fallback language",
+        "ur": "متبادل زبان"
+      },
+      "description": {
+        "en": "The language used when a text does not exist in the person's language",
+        "ur": "اس وقت استعمال ہونے والی زبان جب کوئی متن شخص کی زبان میں موجود نہ ہو"
+      },
+      "help": {
+        "en": "A text missing in the person's language is shown in this language instead of its key. English is the complete language of the product. It must be one of the enabled languages.",
+        "ur": "شخص کی زبان میں موجود نہ ہونے والا متن کلید کے بجائے اس زبان میں دکھایا جاتا ہے۔ انگریزی پروڈکٹ کی مکمل زبان ہے۔ یہ فعال زبانوں میں سے ہونی چاہیے۔"
+      }
+    },
+    {
+      "key": "loc.week.first_day",
+      "module": "loc",
+      "type": "choice",
+      "default": "monday",
+      "validation": {
+        "choices": [
+          "monday",
+          "tuesday",
+          "wednesday",
+          "thursday",
+          "friday",
+          "saturday",
+          "sunday"
+        ]
+      },
+      "layers": [
+        "tenant",
+        "company"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "localisation",
+      "unit": null,
+      "name": {
+        "en": "First day of the week",
+        "ur": "ہفتے کا پہلا دن"
+      },
+      "description": {
+        "en": "The day calendars and weekly views start on",
+        "ur": "وہ دن جس سے کیلنڈر اور ہفتہ وار منظر شروع ہوتے ہیں"
+      },
+      "help": {
+        "en": "Calendars, rosters and weekly views start on this day. It does not change which days are weekly off or working days: those come from shifts and policies.",
+        "ur": "کیلنڈر، روسٹر اور ہفتہ وار منظر اسی دن سے شروع ہوتے ہیں۔ اس سے ہفتہ وار تعطیل یا کام کے دن نہیں بدلتے: وہ شفٹوں اور پالیسیوں سے آتے ہیں۔"
+      }
+    },
+    {
+      "key": "loc.date.style",
+      "module": "loc",
+      "type": "choice",
+      "default": "day_month_name_year",
+      "validation": {
+        "choices": [
+          "day_month_name_year",
+          "day_month_year",
+          "month_day_year",
+          "year_month_day"
+        ]
+      },
+      "layers": [
+        "tenant",
+        "company"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "localisation",
+      "unit": null,
+      "name": {
+        "en": "Date style",
+        "ur": "تاریخ کا انداز"
+      },
+      "description": {
+        "en": "How dates are written on screens: for example 5 Mar 2027 or 05/03/2027",
+        "ur": "اسکرین پر تاریخیں کیسے لکھی جائیں: مثلاً 5 Mar 2027 یا 05/03/2027"
+      },
+      "help": {
+        "en": "Day, month name and year (5 Mar 2027) is the default because it cannot be misread. Stored and exported dates never change.",
+        "ur": "دن، مہینے کا نام اور سال (5 Mar 2027) طے شدہ انداز ہے کیونکہ اسے غلط نہیں پڑھا جا سکتا۔ محفوظ اور برآمد شدہ تاریخیں نہیں بدلتیں۔"
+      }
+    },
+    {
       "key": "cfg.limits.warning_percent",
       "module": "cfg",
       "type": "int",
@@ -959,7 +1143,7 @@
       },
       "help": {
         "en": "When a route step sets no time limit, a task moves to the next level after this many working days. Weekly off days and company holidays are not counted. Nothing is ever approved automatically.",
-        "ur": "جب راستے کا مرحلہ کوئی مدت مقرر نہ کرے تو کام اتنے کام کے دنوں کے بعد اگلے درجے پر چلا جاتا ہے۔ ہفتہ وار چھٹیاں اور کمپنی کی تعطیلات شمار نہیں ہوتیں۔ کوئی چیز کبھی خود بخود منظور نہیں ہوتی۔"
+        "ur": "جب راستے کا مرحلہ کوئی مدت مقرر نہ کرے تو کام اتنے کام کے دنوں کے بعد اگلے درجے پر چلا جاتا ہے۔ ہفتہ وار تعطیلات اور کمپنی کی تعطیلات شمار نہیں ہوتیں۔ کوئی چیز کبھی خود بخود منظور نہیں ہوتی۔"
       }
     },
     {
@@ -995,7 +1179,7 @@
       "unit": null,
       "name": {
         "en": "Weekly off days",
-        "ur": "ہفتہ وار چھٹیاں"
+        "ur": "ہفتہ وار تعطیلات"
       },
       "description": {
         "en": "Days of the week the company does not work (for approval time limits)",

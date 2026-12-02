@@ -1,0 +1,19 @@
+{
+  "type": "statutory_table",
+  "key": "pk.eobi_base/2026-07-01",
+  "source": "Reviewer form docs/handoff/2026-12-02-pakistan-reviewer-form-filled.xlsx, sheet '6 EOBI' row 5, columns A-K. Some EOBI offices bill on the provincial minimum wage: confirm the basis with the EOBI regional office (table pk.eobi_base_provincial holds the alternative). EOBI Act 1976 s2(p), s9, s9B. Not validated by a professional; risk accepted by the product owner (R-460).",
+  "verify": "verify before go-live",
+  "value": {
+    "kind": "ceiling",
+    "description": {
+      "en": "EOBI contribution base per person per month from 2026-07-01: federal minimum wage 40,700 (PKR). Billing basis is litigated: confirm."
+    },
+    "rows": [
+      {
+        "seq": 1,
+        "fixedAmount": 40700,
+        "currencyCode": "PKR"
+      }
+    ]
+  }
+}

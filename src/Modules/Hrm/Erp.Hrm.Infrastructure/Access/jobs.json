@@ -4,33 +4,15 @@
   "jobs": [
     {
       "code": "hrm.employment_events_due",
-      "name": {
-        "en": "Employment changes due",
-        "ur": "واجب الاثر ملازمتی تبدیلیاں"
-      },
-      "description": {
-        "en": "Puts approved employment changes into force on their date, makes new employees active from their joining date and announces each change once.",
-        "ur": "منظور شدہ ملازمتی تبدیلیاں ان کی تاریخ پر نافذ کرتا ہے، نئے ملازمین کو ان کی شمولیت کی تاریخ سے فعال کرتا ہے اور ہر تبدیلی کی ایک بار اطلاع دیتا ہے۔"
-      },
-      "schedule": {
-        "daily": {
-          "at": "00:20"
-        }
-      },
+      "name": {"en": "Employment changes due", "ur": "واجب الاثر ملازمتی تبدیلیاں"},
+      "description": {"en": "Puts approved employment changes into force on their date, makes new employees active from their joining date and announces each change once.", "ur": "منظور شدہ ملازمتی تبدیلیاں ان کی تاریخ پر نافذ کرتا ہے، نئے ملازمین کو ان کی شمولیت کی تاریخ سے فعال کرتا ہے اور ہر تبدیلی کی ایک بار اطلاع دیتا ہے۔"},
+      "schedule": {"daily": {"at": "00:20"}},
       "permissions": [],
-      "retry": {
-        "max_attempts": 3,
-        "backoff_seconds": [
-          60,
-          300
-        ]
-      },
+      "retry": {"max_attempts": 3, "backoff_seconds": [60, 300]},
       "timeout_seconds": 900,
       "priority": 50,
       "concurrency": 1,
-      "runs_in": [
-        "full"
-      ],
+      "runs_in": ["full"],
       "entitlement": "hrm.core",
       "manual": true,
       "request_permission": "job.runs.create",
@@ -38,33 +20,15 @@
     },
     {
       "code": "hrm.employment_terms_due",
-      "name": {
-        "en": "Contract and probation reminders",
-        "ur": "معاہدے اور آزمائشی مدت کی یاد دہانیاں"
-      },
-      "description": {
-        "en": "Marks contracts past their end date as expired and reminds line managers and HR before a contract or a probation ends.",
-        "ur": "اختتامی تاریخ گزرنے والے معاہدوں کو ختم شدہ قرار دیتا ہے اور معاہدہ یا آزمائشی مدت ختم ہونے سے پہلے لائن مینیجرز اور ایچ آر کو یاد دلاتا ہے۔"
-      },
-      "schedule": {
-        "daily": {
-          "at": "06:10"
-        }
-      },
+      "name": {"en": "Contract and probation reminders", "ur": "معاہدے اور آزمائشی مدت کی یاد دہانیاں"},
+      "description": {"en": "Marks contracts past their end date as expired and reminds line managers and HR before a contract or a probation ends.", "ur": "اختتامی تاریخ گزرنے والے معاہدوں کو ختم شدہ قرار دیتا ہے اور معاہدہ یا آزمائشی مدت ختم ہونے سے پہلے لائن مینیجرز اور ایچ آر کو یاد دلاتا ہے۔"},
+      "schedule": {"daily": {"at": "06:10"}},
       "permissions": [],
-      "retry": {
-        "max_attempts": 3,
-        "backoff_seconds": [
-          60,
-          300
-        ]
-      },
+      "retry": {"max_attempts": 3, "backoff_seconds": [60, 300]},
       "timeout_seconds": 900,
       "priority": 50,
       "concurrency": 1,
-      "runs_in": [
-        "full"
-      ],
+      "runs_in": ["full"],
       "entitlement": "hrm.core",
       "manual": true,
       "request_permission": "job.runs.create",
@@ -72,33 +36,15 @@
     },
     {
       "code": "hrm.attendance_purge",
-      "name": {
-        "en": "Attendance punch purge",
-        "ur": "حاضری کے اندراجات کی صفائی"
-      },
-      "description": {
-        "en": "Removes whole months of attendance punches that are older than the retention period (setting hrm.att.event_retention_years). Single punches are never deleted. Monthly storage partitions are created ahead by the kernel job that creates partitions.",
-        "ur": "حاضری کے اندراجات کے وہ پورے مہینے ہٹاتا ہے جو مدتِ حفاظت سے پرانے ہوں۔ انفرادی اندراج کبھی نہیں مٹائے جاتے۔ ماہانہ حصے آگے سے بنانے کا کام کرنل کا حصے بنانے والا کام کرتا ہے۔"
-      },
-      "schedule": {
-        "daily": {
-          "at": "02:40"
-        }
-      },
+      "name": {"en": "Attendance punch purge", "ur": "حاضری کے اندراجات کی صفائی"},
+      "description": {"en": "Removes whole months of attendance punches that are older than the retention period (setting hrm.att.event_retention_years). Single punches are never deleted. Monthly storage partitions are created ahead by the kernel job that creates partitions.", "ur": "حاضری کے اندراجات کے وہ پورے مہینے ہٹاتا ہے جو مدتِ حفاظت سے پرانے ہوں۔ انفرادی اندراج کبھی نہیں مٹائے جاتے۔ ماہانہ حصے آگے سے بنانے کا کام کرنل کا حصے بنانے والا کام کرتا ہے۔"},
+      "schedule": {"daily": {"at": "02:40"}},
       "permissions": [],
-      "retry": {
-        "max_attempts": 3,
-        "backoff_seconds": [
-          60,
-          300
-        ]
-      },
+      "retry": {"max_attempts": 3, "backoff_seconds": [60, 300]},
       "timeout_seconds": 900,
       "priority": 70,
       "concurrency": 1,
-      "runs_in": [
-        "full"
-      ],
+      "runs_in": ["full"],
       "entitlement": "hrm.core",
       "manual": true,
       "request_permission": "job.runs.create",
@@ -106,33 +52,15 @@
     },
     {
       "code": "hrm.pay_cutoff_reminders",
-      "name": {
-        "en": "Payroll cut-off reminders",
-        "ur": "پے رول کٹ آف کی یاد دہانیاں"
-      },
-      "description": {
-        "en": "Reminds the payroll officers a few days before the cut-off of each pay period that has not closed.",
-        "ur": "ہر اس تنخواہی دور کی کٹ آف سے چند دن پہلے پے رول افسران کو یاد دلاتا ہے جو ابھی بند نہیں ہوا۔"
-      },
-      "schedule": {
-        "daily": {
-          "at": "06:20"
-        }
-      },
+      "name": {"en": "Payroll cut-off reminders", "ur": "پے رول کٹ آف کی یاد دہانیاں"},
+      "description": {"en": "Reminds the payroll officers a few days before the cut-off of each pay period that has not closed.", "ur": "ہر اس تنخواہی دور کی کٹ آف سے چند دن پہلے پے رول افسران کو یاد دلاتا ہے جو ابھی بند نہیں ہوا۔"},
+      "schedule": {"daily": {"at": "06:20"}},
       "permissions": [],
-      "retry": {
-        "max_attempts": 3,
-        "backoff_seconds": [
-          60,
-          300
-        ]
-      },
+      "retry": {"max_attempts": 3, "backoff_seconds": [60, 300]},
       "timeout_seconds": 900,
       "priority": 50,
       "concurrency": 1,
-      "runs_in": [
-        "full"
-      ],
+      "runs_in": ["full"],
       "entitlement": "hrm.payroll",
       "manual": true,
       "request_permission": "job.runs.create",
@@ -140,30 +68,15 @@
     },
     {
       "code": "hrm.device_sync",
-      "name": {
-        "en": "Attendance device sync",
-        "ur": "حاضری کے آلات کی ہم آہنگی"
-      },
-      "description": {
-        "en": "Reads the punches of every active attendance device the platform connects to (when it is due or HR asked for a sync now), removes repeats, keeps the original punch times, and marks devices that have been silent too long as offline. Punches of unknown device users wait in the unmapped list.",
-        "ur": "ہر فعال حاضری آلے سے جس سے پلیٹ فارم جڑتا ہے (جب وقت ہو یا ایچ آر نے ابھی ہم آہنگی مانگی ہو) اندراجات پڑھتا ہے، دہرائے ہوئے ہٹاتا ہے، اصل وقت محفوظ رکھتا ہے، اور بہت دیر خاموش آلات کو آف لائن دکھاتا ہے۔ نامعلوم آلے کے صارفین کے اندراجات غیر جڑے ہوئے فہرست میں رکتے ہیں۔"
-      },
-      "schedule": {
-        "every_minutes": 1
-      },
+      "name": {"en": "Attendance device sync", "ur": "حاضری کے آلات کی ہم آہنگی"},
+      "description": {"en": "Reads the punches of every active attendance device the platform connects to (when it is due or HR asked for a sync now), removes repeats, keeps the original punch times, and marks devices that have been silent too long as offline. Punches of unknown device users wait in the unmapped list.", "ur": "ہر فعال حاضری آلے سے جس سے پلیٹ فارم جڑتا ہے (جب وقت ہو یا ایچ آر نے ابھی ہم آہنگی مانگی ہو) اندراجات پڑھتا ہے، دہرائے ہوئے ہٹاتا ہے، اصل وقت محفوظ رکھتا ہے، اور بہت دیر خاموش آلات کو آف لائن دکھاتا ہے۔ نامعلوم آلے کے صارفین کے اندراجات غیر جڑے ہوئے فہرست میں رکتے ہیں۔"},
+      "schedule": {"every_minutes": 1},
       "permissions": [],
-      "retry": {
-        "max_attempts": 1,
-        "backoff_seconds": [
-          60
-        ]
-      },
+      "retry": {"max_attempts": 1, "backoff_seconds": [60]},
       "timeout_seconds": 600,
       "priority": 60,
       "concurrency": 1,
-      "runs_in": [
-        "full"
-      ],
+      "runs_in": ["full"],
       "entitlement": "hrm.core",
       "manual": true,
       "request_permission": "job.runs.create",
@@ -171,41 +84,16 @@
     },
     {
       "code": "hrm.leave_accrual",
-      "name": {
-        "en": "Leave grants and accruals",
-        "ur": "رخصت کی عطا اور جمع"
-      },
-      "description": {
-        "en": "Gives each employee the leave their leave policy grants or accrues (yearly grants, monthly accruals, accruals by days or hours worked once attendance is locked, tenure and grade tiers, with joiner and leaver pro-rata). Each employee, leave type and period is credited once, so a run can be repeated or resumed.",
-        "ur": "ہر ملازم کو وہ رخصت دیتا ہے جو اس کی رخصت کی پالیسی عطا یا جمع کرتی ہے (سالانہ عطا، ماہانہ جمع، حاضری بند ہونے کے بعد کام کے دنوں یا گھنٹوں کے حساب سے جمع، مدتِ ملازمت اور گریڈ کے درجے، نئے اور جانے والے ملازمین کے لیے تناسب)۔ ہر ملازم، رخصت کی قسم اور مدت کے لیے ایک ہی بار جمع ہوتا ہے، اس لیے کام دہرایا یا دوبارہ شروع کیا جا سکتا ہے۔"
-      },
-      "schedule": {
-        "monthly": {
-          "day": 1,
-          "at": "01:30"
-        }
-      },
-      "parameters": [
-        {
-          "name": "employment_id",
-          "type": "uuid",
-          "required": false
-        }
-      ],
+      "name": {"en": "Leave grants and accruals", "ur": "چھٹی کی عطا اور جمع"},
+      "description": {"en": "Gives each employee the leave their leave policy grants or accrues (yearly grants, monthly accruals, accruals by days or hours worked once attendance is locked, tenure and grade tiers, with joiner and leaver pro-rata). Each employee, leave type and period is credited once, so a run can be repeated or resumed.", "ur": "ہر ملازم کو وہ چھٹی دیتا ہے جو اس کی چھٹی کی پالیسی عطا یا جمع کرتی ہے (سالانہ عطا، ماہانہ جمع، حاضری بند ہونے کے بعد کام کے دنوں یا گھنٹوں کے حساب سے جمع، مدتِ ملازمت اور گریڈ کے درجے، نئے اور جانے والے ملازمین کے لیے تناسب)۔ ہر ملازم، چھٹی کی قسم اور مدت کے لیے ایک ہی بار جمع ہوتا ہے، اس لیے کام دہرایا یا دوبارہ شروع کیا جا سکتا ہے۔"},
+      "schedule": {"monthly": {"day": 1, "at": "01:30"}},
+      "parameters": [{"name": "employment_id", "type": "uuid", "required": false}],
       "permissions": [],
-      "retry": {
-        "max_attempts": 3,
-        "backoff_seconds": [
-          300,
-          1800
-        ]
-      },
+      "retry": {"max_attempts": 3, "backoff_seconds": [300, 1800]},
       "timeout_seconds": 3600,
       "priority": 40,
       "concurrency": 1,
-      "runs_in": [
-        "full"
-      ],
+      "runs_in": ["full"],
       "entitlement": "hrm.core",
       "manual": true,
       "request_permission": "hrm.leave_ledger.post",
@@ -213,41 +101,16 @@
     },
     {
       "code": "hrm.leave_recompute",
-      "name": {
-        "en": "Leave balance check",
-        "ur": "رخصت کے بقایا کی جانچ"
-      },
-      "description": {
-        "en": "Works out again from the ledger and the leave policies what each employee should have been granted and accrued, and logs every difference with the entry that explains it. Nothing is changed: HR posts an adjustment where one is needed.",
-        "ur": "لیجر اور رخصت کی پالیسیوں سے دوبارہ حساب لگاتا ہے کہ ہر ملازم کو کتنی رخصت عطا اور جمع ہونی چاہیے تھی، اور ہر فرق اس اندراج کے ساتھ درج کرتا ہے جو اس کی وضاحت کرتا ہے۔ کچھ تبدیل نہیں ہوتا: جہاں ضرورت ہو ایچ آر تصحیحی اندراج کرتا ہے۔"
-      },
-      "schedule": {
-        "monthly": {
-          "day": 2,
-          "at": "02:10"
-        }
-      },
-      "parameters": [
-        {
-          "name": "employment_id",
-          "type": "uuid",
-          "required": false
-        }
-      ],
+      "name": {"en": "Leave balance check", "ur": "چھٹی کے بیلنس کی جانچ"},
+      "description": {"en": "Works out again from the ledger and the leave policies what each employee should have been granted and accrued, and logs every difference with the entry that explains it. Nothing is changed: HR posts an adjustment where one is needed.", "ur": "لیجر اور چھٹی کی پالیسیوں سے دوبارہ حساب لگاتا ہے کہ ہر ملازم کو کتنی چھٹی عطا اور جمع ہونی چاہیے تھی، اور ہر فرق اس اندراج کے ساتھ درج کرتا ہے جو اس کی وضاحت کرتا ہے۔ کچھ تبدیل نہیں ہوتا: جہاں ضرورت ہو ایچ آر تصحیحی اندراج کرتا ہے۔"},
+      "schedule": {"monthly": {"day": 2, "at": "02:10"}},
+      "parameters": [{"name": "employment_id", "type": "uuid", "required": false}],
       "permissions": [],
-      "retry": {
-        "max_attempts": 2,
-        "backoff_seconds": [
-          600
-        ]
-      },
+      "retry": {"max_attempts": 2, "backoff_seconds": [600]},
       "timeout_seconds": 3600,
       "priority": 60,
       "concurrency": 1,
-      "runs_in": [
-        "full",
-        "read_only"
-      ],
+      "runs_in": ["full", "read_only"],
       "entitlement": "hrm.core",
       "manual": true,
       "request_permission": "hrm.leave_ledger.recompute",
@@ -255,60 +118,16 @@
     },
     {
       "code": "hrm.attendance_process",
-      "name": {
-        "en": "Attendance processing",
-        "ur": "حاضری کی پراسیسنگ"
-      },
-      "description": {
-        "en": "Turns each employee's punches, shift, holidays, leave and duty into one result per day with an explanation, and puts missing or odd punches in the exception queue. Each night it works out the last two days (a day whose shift and its window have not ended, such as a night shift still running, waits for the next night); on demand, the days you name for the company, a unit or one employee. A day already worked out is written again only when something changed, and a day in a locked attendance period is never changed. Days of employees with no attendance policy stay unprocessed.",
-        "ur": "ہر ملازم کے اندراجات، شفٹ، تعطیلات، رخصت اور ڈیوٹی سے ہر دن کا ایک نتیجہ وضاحت کے ساتھ بناتا ہے، اور غائب یا بے ترتیب اندراجات استثنائی قطار میں ڈالتا ہے۔ ہر رات پچھلے دو دن پراسیس کرتا ہے (جس دن کی شفٹ اور گنجائش ابھی ختم نہ ہوئی ہو، جیسے جاری رات کی شفٹ، وہ اگلی رات تک انتظار کرتا ہے)؛ ضرورت پر کمپنی، کسی یونٹ یا ایک ملازم کے آپ کے بتائے ہوئے دن۔ پراسیس شدہ دن صرف کچھ بدلنے پر دوبارہ لکھا جاتا ہے، اور حاضری کے بند دور کا دن کبھی نہیں بدلتا۔ جن ملازمین کی کوئی حاضری پالیسی نہیں ان کے دن پراسیس نہیں ہوتے۔"
-      },
-      "schedule": {
-        "daily": {
-          "at": "02:00"
-        }
-      },
-      "parameters": [
-        {
-          "name": "from",
-          "type": "date",
-          "required": false
-        },
-        {
-          "name": "to",
-          "type": "date",
-          "required": false
-        },
-        {
-          "name": "org_unit_id",
-          "type": "uuid",
-          "required": false
-        },
-        {
-          "name": "sub_units",
-          "type": "bool",
-          "required": false
-        },
-        {
-          "name": "employment_id",
-          "type": "uuid",
-          "required": false
-        }
-      ],
+      "name": {"en": "Attendance processing", "ur": "حاضری کی پراسیسنگ"},
+      "description": {"en": "Turns each employee's punches, shift, holidays, leave and duty into one result per day with an explanation, and puts missing or odd punches in the exception queue. Each night it works out the last two days (a day whose shift and its window have not ended, such as a night shift still running, waits for the next night); on demand, the days you name for the company, a unit or one employee. A day already worked out is written again only when something changed, and a day in a locked attendance period is never changed. Days of employees with no attendance policy stay unprocessed.", "ur": "ہر ملازم کے اندراجات، شفٹ، تعطیلات، چھٹی اور ڈیوٹی سے ہر دن کا ایک نتیجہ وضاحت کے ساتھ بناتا ہے، اور غائب یا بے ترتیب اندراجات استثنائی قطار میں ڈالتا ہے۔ ہر رات پچھلے دو دن پراسیس کرتا ہے (جس دن کی شفٹ اور گنجائش ابھی ختم نہ ہوئی ہو، جیسے جاری رات کی شفٹ، وہ اگلی رات تک انتظار کرتا ہے)؛ ضرورت پر کمپنی، کسی یونٹ یا ایک ملازم کے آپ کے بتائے ہوئے دن۔ پراسیس شدہ دن صرف کچھ بدلنے پر دوبارہ لکھا جاتا ہے، اور حاضری کے بند دور کا دن کبھی نہیں بدلتا۔ جن ملازمین کی کوئی حاضری پالیسی نہیں ان کے دن پراسیس نہیں ہوتے۔"},
+      "schedule": {"daily": {"at": "02:00"}},
+      "parameters": [{"name": "from", "type": "date", "required": false}, {"name": "to", "type": "date", "required": false}, {"name": "org_unit_id", "type": "uuid", "required": false}, {"name": "sub_units", "type": "bool", "required": false}, {"name": "employment_id", "type": "uuid", "required": false}],
       "permissions": [],
-      "retry": {
-        "max_attempts": 3,
-        "backoff_seconds": [
-          300,
-          1800
-        ]
-      },
+      "retry": {"max_attempts": 3, "backoff_seconds": [300, 1800]},
       "timeout_seconds": 3600,
       "priority": 40,
       "concurrency": 1,
-      "runs_in": [
-        "full"
-      ],
+      "runs_in": ["full"],
       "entitlement": "hrm.core",
       "manual": true,
       "request_permission": "hrm.attendance_days.process",
@@ -316,34 +135,15 @@
     },
     {
       "code": "hrm.leave_year_end",
-      "name": {
-        "en": "Leave year-end preview",
-        "ur": "رخصت کے سال کے اختتام کا پیش نظارہ"
-      },
-      "description": {
-        "en": "Works out, for one company and leave year, what each employee's leave balance carries forward, pays out and lapses at the end of the year by the leave policy, and keeps it as a preview. Nothing is posted until HR confirms the preview (with a second person's approval when the setting says so); a preview can be rolled back. Run it for a company and give the leave year.",
-        "ur": "ایک کمپنی اور رخصتی سال کے لیے حساب لگاتا ہے کہ سال کے اختتام پر ہر ملازم کی رخصت کا بقایا پالیسی کے مطابق کتنا آگے منتقل، ادا اور ختم ہوگا، اور اسے پیش نظارہ کے طور پر رکھتا ہے۔ جب تک ایچ آر پیش نظارہ کی تصدیق نہ کرے (جب ترتیب کہے تو دوسرے شخص کی منظوری کے ساتھ) کچھ درج نہیں ہوتا؛ پیش نظارہ واپس لیا جا سکتا ہے۔ اسے کسی کمپنی کے لیے چلائیں اور رخصتی سال بتائیں۔"
-      },
-      "parameters": [
-        {
-          "name": "leave_year",
-          "type": "int",
-          "required": true
-        }
-      ],
+      "name": {"en": "Leave year-end preview", "ur": "چھٹی کے سال کے اختتام کا پیش نظارہ"},
+      "description": {"en": "Works out, for one company and leave year, what each employee's leave balance carries forward, pays out and lapses at the end of the year by the leave policy, and keeps it as a preview. Nothing is posted until HR confirms the preview (with a second person's approval when the setting says so); a preview can be rolled back. Run it for a company and give the leave year.", "ur": "ایک کمپنی اور چھٹی کے سال کے لیے حساب لگاتا ہے کہ سال کے اختتام پر ہر ملازم کی چھٹی کا بیلنس پالیسی کے مطابق کتنا آگے منتقل، ادا اور ختم ہوگا، اور اسے پیش نظارہ کے طور پر رکھتا ہے۔ جب تک ایچ آر پیش نظارہ کی تصدیق نہ کرے (جب ترتیب کہے تو دوسرے شخص کی منظوری کے ساتھ) کچھ درج نہیں ہوتا؛ پیش نظارہ واپس لیا جا سکتا ہے۔ اسے کسی کمپنی کے لیے چلائیں اور چھٹی کا سال بتائیں۔"},
+      "parameters": [{"name": "leave_year", "type": "int", "required": true}],
       "permissions": [],
-      "retry": {
-        "max_attempts": 2,
-        "backoff_seconds": [
-          600
-        ]
-      },
+      "retry": {"max_attempts": 2, "backoff_seconds": [600]},
       "timeout_seconds": 3600,
       "priority": 50,
       "concurrency": 1,
-      "runs_in": [
-        "full"
-      ],
+      "runs_in": ["full"],
       "entitlement": "hrm.core",
       "manual": true,
       "request_permission": "hrm.leave_year_end_runs.confirm",
@@ -351,33 +151,15 @@
     },
     {
       "code": "hrm.leave_expiry",
-      "name": {
-        "en": "Leave expiry",
-        "ur": "رخصت کی میعاد کا اختتام"
-      },
-      "description": {
-        "en": "Each day, takes off what is left of leave that has expired: carried-forward leave and compensatory off past the expiry the leave policy set. Each piece of leave expires once; leave expiring after its leave year's end is left to the year-end.",
-        "ur": "ہر روز میعاد گزر جانے والی رخصت کا بچا ہوا حصہ ختم کرتا ہے: آگے منتقل شدہ رخصت اور متبادل چھٹی جن کی میعاد پالیسی کے مطابق گزر گئی ہو۔ ہر رخصت ایک ہی بار ختم ہوتی ہے؛ جو رخصت اپنے رخصتی سال کے بعد ختم ہو وہ سال کے اختتام پر طے ہوتی ہے۔"
-      },
-      "schedule": {
-        "daily": {
-          "at": "00:40"
-        }
-      },
+      "name": {"en": "Leave expiry", "ur": "چھٹی کی میعاد کا اختتام"},
+      "description": {"en": "Each day, takes off what is left of leave that has expired: carried-forward leave and compensatory off past the expiry the leave policy set. Each piece of leave expires once; leave expiring after its leave year's end is left to the year-end.", "ur": "ہر روز میعاد گزر جانے والی چھٹی کا بچا ہوا حصہ ختم کرتا ہے: آگے منتقل شدہ چھٹی اور متبادل چھٹی جن کی میعاد پالیسی کے مطابق گزر گئی ہو۔ ہر چھٹی ایک ہی بار ختم ہوتی ہے؛ جو چھٹی اپنے چھٹی کے سال کے بعد ختم ہو وہ سال کے اختتام پر طے ہوتی ہے۔"},
+      "schedule": {"daily": {"at": "00:40"}},
       "permissions": [],
-      "retry": {
-        "max_attempts": 3,
-        "backoff_seconds": [
-          300,
-          1800
-        ]
-      },
+      "retry": {"max_attempts": 3, "backoff_seconds": [300, 1800]},
       "timeout_seconds": 1800,
       "priority": 50,
       "concurrency": 1,
-      "runs_in": [
-        "full"
-      ],
+      "runs_in": ["full"],
       "entitlement": "hrm.core",
       "manual": true,
       "request_permission": "hrm.leave_ledger.post",
@@ -385,47 +167,15 @@
     },
     {
       "code": "hrm.payslips_generate",
-      "name": {
-        "en": "Payslip generation",
-        "ur": "پے سلپ کی تیاری"
-      },
-      "description": {
-        "en": "Makes the payslip PDFs of a locked payroll run from the company's payslip template, with the rights of the payroll person who asked: a small batch at a time, each batch saved with its progress, so a stopped job continues with the payslips still missing. Started from the payroll run's payslips page.",
-        "ur": "اس پے رول شخص کے اختیارات کے ساتھ جس نے کہا، لاک شدہ پے رول رن کی پے سلپ پی ڈی ایف کمپنی کے پے سلپ سانچے سے بناتا ہے: ایک وقت میں چھوٹی کھیپ، ہر کھیپ اپنی پیش رفت کے ساتھ محفوظ، اس لیے رکی ہوئی جاب بقیہ پے سلپوں سے آگے چلتی ہے۔ پے رول رن کے پے سلپ صفحے سے شروع ہوتی ہے۔"
-      },
-      "parameters": [
-        {
-          "name": "pay_run_id",
-          "type": "uuid",
-          "required": true
-        },
-        {
-          "name": "regenerate",
-          "type": "bool",
-          "required": false
-        },
-        {
-          "name": "employment_id",
-          "type": "uuid",
-          "required": false
-        }
-      ],
-      "permissions": [
-        "hrm.pay.payslip.generate"
-      ],
-      "retry": {
-        "max_attempts": 3,
-        "backoff_seconds": [
-          30,
-          120
-        ]
-      },
+      "name": {"en": "Payslip generation", "ur": "پے سلپ کی تیاری"},
+      "description": {"en": "Makes the payslip PDFs of a locked payroll run from the company's payslip template, with the rights of the payroll person who asked: a small batch at a time, each batch saved with its progress, so a stopped job continues with the payslips still missing. Started from the payroll run's payslips page.", "ur": "اس پے رول شخص کے اختیارات کے ساتھ جس نے کہا، لاک شدہ پے رول رن کی پے سلپ پی ڈی ایف کمپنی کے پے سلپ سانچے سے بناتا ہے: ایک وقت میں چھوٹی کھیپ، ہر کھیپ اپنی پیش رفت کے ساتھ محفوظ، اس لیے رکی ہوئی جاب بقیہ پے سلپوں سے آگے چلتی ہے۔ پے رول رن کے پے سلپ صفحے سے شروع ہوتی ہے۔"},
+      "parameters": [{"name": "pay_run_id", "type": "uuid", "required": true}, {"name": "regenerate", "type": "bool", "required": false}, {"name": "employment_id", "type": "uuid", "required": false}],
+      "permissions": ["hrm.pay.payslip.generate"],
+      "retry": {"max_attempts": 3, "backoff_seconds": [30, 120]},
       "timeout_seconds": 3600,
       "priority": 50,
       "concurrency": 2,
-      "runs_in": [
-        "full"
-      ],
+      "runs_in": ["full"],
       "entitlement": "hrm.payroll",
       "manual": true,
       "request_permission": "hrm.pay.payslip.generate",
@@ -434,31 +184,15 @@
     },
     {
       "code": "hrm.payslips_email",
-      "name": {
-        "en": "Payslip notices",
-        "ur": "پے سلپ کی اطلاعات"
-      },
-      "description": {
-        "en": "Tells every employee whose payslip has no notice yet that it is ready: an in-app item and an e-mail with a link to sign in (never an amount or a password), and the delivery log. Runs after a generation and every ten minutes.",
-        "ur": "ہر اس ملازم کو بتاتی ہے جس کی پے سلپ کی ابھی اطلاع نہیں گئی کہ وہ تیار ہے: ایپ میں ایک اندراج اور سائن اِن کے لنک والی ای میل (کبھی رقم یا پاس ورڈ نہیں)، اور ترسیل کا لاگ۔ تیاری کے بعد اور ہر دس منٹ بعد چلتی ہے۔"
-      },
-      "schedule": {
-        "every_minutes": 10
-      },
+      "name": {"en": "Payslip notices", "ur": "پے سلپ کی اطلاعات"},
+      "description": {"en": "Tells every employee whose payslip has no notice yet that it is ready: an in-app item and an e-mail with a link to sign in (never an amount or a password), and the delivery log. Runs after a generation and every ten minutes.", "ur": "ہر اس ملازم کو بتاتی ہے جس کی پے سلپ کی ابھی اطلاع نہیں گئی کہ وہ تیار ہے: ایپ میں ایک اندراج اور سائن اِن کے لنک والی ای میل (کبھی رقم یا پاس ورڈ نہیں)، اور ترسیل کا لاگ۔ تیاری کے بعد اور ہر دس منٹ بعد چلتی ہے۔"},
+      "schedule": {"every_minutes": 10},
       "permissions": [],
-      "retry": {
-        "max_attempts": 3,
-        "backoff_seconds": [
-          60,
-          300
-        ]
-      },
+      "retry": {"max_attempts": 3, "backoff_seconds": [60, 300]},
       "timeout_seconds": 900,
       "priority": 55,
       "concurrency": 1,
-      "runs_in": [
-        "full"
-      ],
+      "runs_in": ["full"],
       "entitlement": "hrm.payroll",
       "manual": true,
       "request_permission": "hrm.pay.payslip.generate",
@@ -466,67 +200,15 @@
     },
     {
       "code": "hrm.payroll_calculate",
-      "name": {
-        "en": "Payroll calculation",
-        "ur": "پے رول کا حساب"
-      },
-      "description": {
-        "en": "Calculates the employees of a payroll run in batches, with the rights of the payroll officer who started it: each batch saves its results, their explanations and its progress together, so a stopped run continues where it stopped. A calculation runs in one or more lanes at the same time (setting hrm.pay.max_parallel_chunks); it is started and cancelled from the payroll run, not from here.",
-        "ur": "پے رول رن کے ملازمین کا حساب کھیپوں میں کرتا ہے، اسے شروع کرنے والے پے رول افسر کے اختیارات کے ساتھ: ہر کھیپ اپنے نتائج، ان کی وضاحت اور اپنی پیش رفت ایک ساتھ محفوظ کرتی ہے، اس لیے رکا ہوا رن وہیں سے آگے چلتا ہے۔ ایک حساب ایک یا زیادہ قطاروں میں ایک ساتھ چلتا ہے؛ یہ پے رول رن سے شروع اور منسوخ ہوتا ہے، یہاں سے نہیں۔"
-      },
-      "parameters": [
-        {
-          "name": "pay_run_id",
-          "type": "uuid",
-          "required": true
-        },
-        {
-          "name": "request_id",
-          "type": "uuid",
-          "required": true
-        },
-        {
-          "name": "lane",
-          "type": "int",
-          "required": true
-        },
-        {
-          "name": "lanes",
-          "type": "int",
-          "required": true
-        },
-        {
-          "name": "fresh",
-          "type": "bool",
-          "required": true
-        },
-        {
-          "name": "rounding_mode",
-          "type": "text",
-          "required": true
-        },
-        {
-          "name": "currency_decimals",
-          "type": "int",
-          "required": true
-        }
-      ],
-      "permissions": [
-        "hrm.pay.run"
-      ],
-      "retry": {
-        "max_attempts": 3,
-        "backoff_seconds": [
-          30,
-          120
-        ]
-      },
+      "name": {"en": "Payroll calculation", "ur": "پے رول کا حساب"},
+      "description": {"en": "Calculates the employees of a payroll run in batches, with the rights of the payroll officer who started it: each batch saves its results, their explanations and its progress together, so a stopped run continues where it stopped. A calculation runs in one or more lanes at the same time (setting hrm.pay.max_parallel_chunks); it is started and cancelled from the payroll run, not from here.", "ur": "پے رول رن کے ملازمین کا حساب کھیپوں میں کرتا ہے، اسے شروع کرنے والے پے رول افسر کے اختیارات کے ساتھ: ہر کھیپ اپنے نتائج، ان کی وضاحت اور اپنی پیش رفت ایک ساتھ محفوظ کرتی ہے، اس لیے رکا ہوا رن وہیں سے آگے چلتا ہے۔ ایک حساب ایک یا زیادہ قطاروں میں ایک ساتھ چلتا ہے؛ یہ پے رول رن سے شروع اور منسوخ ہوتا ہے، یہاں سے نہیں۔"},
+      "parameters": [{"name": "pay_run_id", "type": "uuid", "required": true}, {"name": "request_id", "type": "uuid", "required": true}, {"name": "lane", "type": "int", "required": true}, {"name": "lanes", "type": "int", "required": true}, {"name": "fresh", "type": "bool", "required": true}, {"name": "rounding_mode", "type": "text", "required": true}, {"name": "currency_decimals", "type": "int", "required": true}],
+      "permissions": ["hrm.pay.run"],
+      "retry": {"max_attempts": 3, "backoff_seconds": [30, 120]},
       "timeout_seconds": 3600,
       "priority": 40,
       "concurrency": 8,
-      "runs_in": [
-        "full"
-      ],
+      "runs_in": ["full"],
       "entitlement": "hrm.payroll",
       "manual": true,
       "request_permission": "hrm.pay.run",
@@ -603,33 +285,15 @@
     },
     {
       "code": "hrm.review_phase_reminders",
-      "name": {
-        "en": "Review phase reminders",
-        "ur": "جائزے کے مرحلوں کی یاد دہانیاں"
-      },
-      "description": {
-        "en": "Reminds the people who still have something to do when the deadline of a phase of an open review cycle (goal setting, self review, manager review, calibration input, sign-off) has come. Each phase is reminded once.",
-        "ur": "جب کھلے جائزے کے دور کے کسی مرحلے (ہدف مقرر کرنا، خود جائزہ، مینیجر کا جائزہ، کیلیبریشن کی معلومات، دستخط) کی آخری تاریخ آ جائے تو ان لوگوں کو یاد دلاتا ہے جن کا کام باقی ہے۔ ہر مرحلے کی ایک بار یاد دہانی ہوتی ہے۔"
-      },
-      "schedule": {
-        "daily": {
-          "at": "06:50"
-        }
-      },
+      "name": {"en": "Review phase reminders", "ur": "جائزے کے مرحلوں کی یاد دہانیاں"},
+      "description": {"en": "Reminds the people who still have something to do when the deadline of a phase of an open review cycle (goal setting, self review, manager review, calibration input, sign-off) has come. Each phase is reminded once.", "ur": "جب کھلے جائزے کے دور کے کسی مرحلے (ہدف مقرر کرنا، خود جائزہ، مینیجر کا جائزہ، کیلیبریشن کی معلومات، دستخط) کی آخری تاریخ آ جائے تو ان لوگوں کو یاد دلاتا ہے جن کا کام باقی ہے۔ ہر مرحلے کی ایک بار یاد دہانی ہوتی ہے۔"},
+      "schedule": {"daily": {"at": "06:50"}},
       "permissions": [],
-      "retry": {
-        "max_attempts": 3,
-        "backoff_seconds": [
-          60,
-          300
-        ]
-      },
+      "retry": {"max_attempts": 3, "backoff_seconds": [60, 300]},
       "timeout_seconds": 900,
       "priority": 50,
       "concurrency": 1,
-      "runs_in": [
-        "full"
-      ],
+      "runs_in": ["full"],
       "entitlement": "hrm.performance",
       "manual": true,
       "request_permission": "job.runs.create",
@@ -807,47 +471,15 @@
     },
     {
       "code": "hrm.retro_calculate",
-      "name": {
-        "en": "Retroactive differences",
-        "ur": "سابقہ فرق"
-      },
-      "description": {
-        "en": "Works out again the locked pay periods from a date, for a company (or one pay group, or one employee), and writes the differences still owed as retroactive adjustments that the next open payroll run pays as arrears. The original runs never change. Running it again writes nothing new. Give the first date (from).",
-        "ur": "ایک تاریخ سے مقفل تنخواہ کے ادوار کا دوبارہ حساب کرتا ہے، کسی کمپنی (یا ایک پے گروپ یا ایک ملازم) کے لیے، اور باقی واجب فرق سابقہ ایڈجسٹمنٹس کے طور پر لکھتا ہے جنہیں اگلا کھلا پے رول رن بقایا جات کے طور پر ادا کرتا ہے۔ اصل رن کبھی نہیں بدلتے۔ دوبارہ چلانے سے کچھ نیا نہیں لکھا جاتا۔ پہلی تاریخ (from) بتائیں۔"
-      },
-      "parameters": [
-        {
-          "name": "from",
-          "type": "date",
-          "required": true
-        },
-        {
-          "name": "pay_group_id",
-          "type": "uuid",
-          "required": false
-        },
-        {
-          "name": "employment_id",
-          "type": "uuid",
-          "required": false
-        }
-      ],
-      "permissions": [
-        "hrm.pay.run"
-      ],
-      "retry": {
-        "max_attempts": 3,
-        "backoff_seconds": [
-          60,
-          300
-        ]
-      },
+      "name": {"en": "Retroactive differences", "ur": "سابقہ فرق"},
+      "description": {"en": "Works out again the locked pay periods from a date, for a company (or one pay group, or one employee), and writes the differences still owed as retroactive adjustments that the next open payroll run pays as arrears. The original runs never change. Running it again writes nothing new. Give the first date (from).", "ur": "ایک تاریخ سے مقفل تنخواہ کے ادوار کا دوبارہ حساب کرتا ہے، کسی کمپنی (یا ایک پے گروپ یا ایک ملازم) کے لیے، اور باقی واجب فرق سابقہ ایڈجسٹمنٹس کے طور پر لکھتا ہے جنہیں اگلا کھلا پے رول رن بقایا جات کے طور پر ادا کرتا ہے۔ اصل رن کبھی نہیں بدلتے۔ دوبارہ چلانے سے کچھ نیا نہیں لکھا جاتا۔ پہلی تاریخ (from) بتائیں۔"},
+      "parameters": [{"name": "from", "type": "date", "required": true}, {"name": "pay_group_id", "type": "uuid", "required": false}, {"name": "employment_id", "type": "uuid", "required": false}],
+      "permissions": ["hrm.pay.run"],
+      "retry": {"max_attempts": 3, "backoff_seconds": [60, 300]},
       "timeout_seconds": 3600,
       "priority": 50,
       "concurrency": 1,
-      "runs_in": [
-        "full"
-      ],
+      "runs_in": ["full"],
       "entitlement": "hrm.payroll",
       "manual": true,
       "request_permission": "hrm.pay.run",
@@ -856,33 +488,15 @@
     },
     {
       "code": "hrm.liability_accrue",
-      "name": {
-        "en": "Accrue liabilities",
-        "ur": "ذمہ داریوں کا حساب"
-      },
-      "description": {
-        "en": "Works out each employee's gratuity liability (and any other liability with a configured rule) on the last day of every pay period whose regular run is locked, and records the movement. A liability with no rule is reported, never accrued as zero.",
-        "ur": "ہر اس تنخواہ مدت کے آخری دن، جس کا باقاعدہ رن مقفل ہو، ہر ملازم کی گریچوٹی کی ذمہ داری (اور جس دوسری ذمہ داری کا اصول مرتب ہو) کا حساب لگا کر تبدیلی درج کرتا ہے۔ جس ذمہ داری کا اصول نہ ہو اسے صفر نہیں لکھا جاتا بلکہ رپورٹ کیا جاتا ہے۔"
-      },
-      "schedule": {
-        "daily": {
-          "at": "03:10"
-        }
-      },
+      "name": {"en": "Accrue liabilities", "ur": "ذمہ داریوں کا حساب"},
+      "description": {"en": "Works out each employee's gratuity liability (and any other liability with a configured rule) on the last day of every pay period whose regular run is locked, and records the movement. A liability with no rule is reported, never accrued as zero.", "ur": "ہر اس تنخواہ مدت کے آخری دن، جس کا باقاعدہ رن مقفل ہو، ہر ملازم کی گریچوٹی کی ذمہ داری (اور جس دوسری ذمہ داری کا اصول مرتب ہو) کا حساب لگا کر تبدیلی درج کرتا ہے۔ جس ذمہ داری کا اصول نہ ہو اسے صفر نہیں لکھا جاتا بلکہ رپورٹ کیا جاتا ہے۔"},
+      "schedule": {"daily": {"at": "03:10"}},
       "permissions": [],
-      "retry": {
-        "max_attempts": 3,
-        "backoff_seconds": [
-          60,
-          300
-        ]
-      },
+      "retry": {"max_attempts": 3, "backoff_seconds": [60, 300]},
       "timeout_seconds": 3600,
       "priority": 50,
       "concurrency": 1,
-      "runs_in": [
-        "full"
-      ],
+      "runs_in": ["full"],
       "entitlement": "hrm.core",
       "manual": true,
       "request_permission": "job.runs.create",

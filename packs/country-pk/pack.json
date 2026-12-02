@@ -2,7 +2,7 @@
   "format": 1,
   "id": "country-pk",
   "kind": "country",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "country": "PK",
   "entitlement": "pack.country.pk",
   "title": {
@@ -10,8 +10,8 @@
     "ur": "پاکستان کنٹری پیک"
   },
   "releaseNotes": {
-    "en": "First content: provinces and territories, banks, person option lists, document types, federal holidays of 2027 (all tentative), time zone. No statutory rule, rate or form (AS-4).",
-    "ur": "ابتدائی مواد: صوبے اور علاقے، بینک، افراد کی فہرستیں، دستاویزات کی اقسام، 2027 کی وفاقی چھٹیاں (سب عارضی)، ٹائم زون۔ کوئی قانونی اصول، شرح یا فارم نہیں۔"
+    "en": "Adds the Pakistan statutory draft as data (S1.54a): salary tax slabs 2025-26 and 2026-27, surcharge, minimum wages, EOBI, provincial social security, income tax rule, contribution schemes and provincial gratuity templates. From the filled reviewer form, unvalidated (R-460); every value is editable data and cells marked UNSURE say 'confirm'. Nothing is assigned to employees until an admin assigns the policies. S1.54c adds, from the same form, the education credit with its limits, the partly exempt medical allowance, employer provident fund and gratuity, piece-rate gratuity templates (highest month of the last 12) and provident-fund periods left out of gratuity; flags medical_allowance, employer_pf, basic and pf_salary must be set on the company's components.",
+    "ur": "پاکستان کے قانونی مسودے کو ڈیٹا کے طور پر شامل کرتا ہے (S1.54a): تنخواہ ٹیکس سلیبز، سرچارج، کم از کم اجرت، ای او بی آئی، صوبائی سوشل سیکیورٹی، انکم ٹیکس اصول، شراکتی اسکیمیں اور صوبائی گریجویٹی۔ تصدیق شدہ نہیں (R-460)؛ ہر قدر قابل ترمیم ہے۔ S1.54c: تعلیمی کریڈٹ، جزوی طور پر مستثنیٰ میڈیکل الاؤنس، پراویڈنٹ فنڈ اور گریجویٹی، فی کام اجرت والوں کی گریجویٹی، اور پراویڈنٹ فنڈ کے ادوار۔"
   },
   "compatible": {
     "from": "1.0",

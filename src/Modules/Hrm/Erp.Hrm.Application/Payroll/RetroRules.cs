@@ -95,6 +95,9 @@ public static class RetroRules
 
     public const string OvertimeProvider = "overtime";
 
+    /// <summary>The provider of unpaid absent days (S1.54b G1, <c>AbsenceInputProvider</c>).</summary>
+    public const string AbsenceProvider = "absence";
+
     /// <summary>A day's share of worked days: present, late and on duty count one, a half day one half (CR-093 S1.35a detail; the attendance provider's rule).</summary>
     public static decimal Worked(string? result) => result switch
     {
@@ -107,7 +110,8 @@ public static class RetroRules
     public static PaySnapshot Current(PaySnapshot snapshot)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
-        return snapshot with { EngineVersion = PayEngine.Version };
+        // S1.54b G8: the recovery cap is left out on both sides of a what-if, so a loan installment never becomes a retroactive difference (installments follow the run, R-490).
+        return snapshot with { EngineVersion = PayEngine.Version, RecoveryCapPercent = null };
     }
 
     /// <summary>The what-if snapshot: the original's frozen facts with <paramref name="facts"/> put in place, read by today's engine; problems a fact cannot be put in place with.</summary>
@@ -144,6 +148,13 @@ public static class RetroRules
                 var old = inputs.Where(i => i.EmploymentId == s.Employment.EmploymentId && i.Date == day.Date
                                             && ((i.Provider == AttendanceProvider && i.Name is { } n && DayNames.Contains(n, StringComparer.Ordinal)) || i.Provider == OvertimeProvider)).ToList();
                 inputs.RemoveAll(old.Contains);
+                // S1.54b G1: an unpaid absent day stays only while the corrected day is still an absence with no work; a day corrected to absent is never made unpaid
+                // afterwards (its deduction needed the payroll officer's approval in its own run).
+                if (day.Result != "absent" || day.WorkedMinutes > 0 || day.UnpaidLeave > 0m)
+                {
+                    inputs.RemoveAll(i => i.EmploymentId == s.Employment.EmploymentId && i.Date == day.Date && i.Provider == AbsenceProvider);
+                }
+
                 inputs.AddRange(DayItems(s.Employment.EmploymentId, day, old, problems));
             }
 

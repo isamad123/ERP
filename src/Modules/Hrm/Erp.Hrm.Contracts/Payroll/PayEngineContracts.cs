@@ -23,6 +23,8 @@ public sealed record PayInputRequest(
 /// the snapshot (ids and amounts only) and handed back when the result is saved (<see cref="IPayInputProvider.ConsumedAsync"/>). <see cref="PeriodStart"/>
 /// (S1.39a, additive): a component amount that belongs to an earlier period (a retroactive difference) names that period's first day; the engine pays it as a
 /// line of its own (<c>pay_result_lines.period_start</c>) and statutory calculators see it as arrears (<see cref="StatutoryLine.PeriodStart"/>).
+/// <see cref="Rank"/> (S1.54b, additive, written only when given): the item's place in its provider's due order (1 is due first); the loan provider ranks installments by their
+/// period, so a recovery cap takes the oldest first (<c>PaySnapshot.RecoveryCapPercent</c>).
 /// </summary>
 public sealed record PayInputItem(
     Guid EmploymentId,
@@ -35,7 +37,8 @@ public sealed record PayInputItem(
     Guid? ComponentId = null,
     decimal? Amount = null,
     decimal? Units = null,
-    DateOnly? PeriodStart = null);
+    DateOnly? PeriodStart = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] int? Rank = null);
 
 /// <summary>The inputs of one employee that a saved result used, with the result line each component amount went into.</summary>
 public sealed record PayInputsConsumed(Guid PayRunId, Guid PayPeriodId, Guid EmploymentId, Guid ResultId, IReadOnlyList<ConsumedPayInput> Items);
@@ -151,6 +154,16 @@ public static class PayInputNames
     /// <summary>Approved retroactive adjustments: change of payable overtime minutes (not weighted).</summary>
     public const string AdjustmentOvertimeMinutes = "adjustment_overtime_minutes";
 
+    /// <summary>
+    /// Absent days the employee's <c>attendance</c> policy makes unpaid (S1.54b G1, CR-126): days of the period with no punch and no approved leave or duty, on or after
+    /// the policy's start date, while its <c>absentDays.unpaid</c> is on (dated items, provider <c>absence</c>). A deduction component's formula turns them into money;
+    /// the payroll officer approves each run's deductions (flag <c>absent_deduction</c>).
+    /// </summary>
+    public const string UnpaidAbsentDays = "unpaid_absent_days";
+
+    /// <summary>The policy's divisor for one absent day (the days one month's wage is divided by; the customer's value). Zero when no day is unpaid.</summary>
+    public const string AbsentDayDivisor = "absent_day_divisor";
+
     /// <summary>The names the engine itself works out from the snapshot.</summary>
     public static IReadOnlyList<string> Engine { get; } = [PeriodDays, WorkingDays, EmployedDays, PaidDays];
 
@@ -159,6 +172,7 @@ public static class PayInputNames
     [
         .. Engine, WorkedDays, AbsentDays, WorkedHours, UnpaidLeaveDays, UnpaidLeaveHours, LeaveEncashmentDays, LeaveEncashmentHours,
         OvertimeHours, OvertimeMinutes, LateDeductions, LateDeductionMinutes, AdjustmentPaidDays, AdjustmentWorkedDays, AdjustmentOvertimeMinutes,
+        UnpaidAbsentDays, AbsentDayDivisor,
     ];
 }
 
@@ -304,6 +318,12 @@ public static class PayRunPermissions
     /// </summary>
     public const string FlagsAccept = "hrm.pay.flags.accept";
 
+    /// <summary>
+    /// Approve the deductions for unpaid absent days of a run's employees (S1.54b G1, CR-126; product owner ruling 2026-12-02: the payroll officer approves them each
+    /// month in the run's review, never automatically). An approval, not an override: nobody approves a deduction of their own pay.
+    /// </summary>
+    public const string AbsentDeductionApprove = "hrm.pay.absent_deduction.approve";
+
     /// <summary>Decide the approval tasks of a payroll run (document type <c>hrm.pay_run</c>, its decide permission; slice S1.38a Build item 5).</summary>
     public const string Approve = "hrm.pay.run.approve";
 
@@ -317,5 +337,5 @@ public static class PayRunPermissions
     public const string Close = "hrm.pay.run.close";
 
     /// <summary>Every code declared in permissions.json for the engine (kept in step by a unit test).</summary>
-    public static IReadOnlyList<string> HandWritten { get; } = [Run, ResultsRead, InputsCreate, InputsCancel, TraceRead, FlagsAccept, Approve, Reopen, Close];
+    public static IReadOnlyList<string> HandWritten { get; } = [Run, ResultsRead, InputsCreate, InputsCancel, TraceRead, FlagsAccept, AbsentDeductionApprove, Approve, Reopen, Close];
 }

@@ -153,7 +153,73 @@ internal sealed class GratuityCalculator(HrmDbContext db, IPolicyResolver polici
             tables.Add(frozen.Table);
         }
 
-        return (new GratuityFrozen(request.AsOf, employment.ServiceStartDate, end, kind, code, versionId, rule, ruleMet, currency, parts, periods, tables, null, null), employment.CompanyId);
+        var cover = rule.Service?.ExcludeFundPeriods is { } fund ? await FundCoverAsync(employment, fund, end, ct).ConfigureAwait(false) : null;
+        return (new GratuityFrozen(request.AsOf, employment.ServiceStartDate, end, kind, code, versionId, rule, ruleMet, currency, parts, periods, tables, null, null) { FundCover = cover },
+            employment.CompanyId);
+    }
+
+    /// <summary>
+    /// S1.54c G7 (CR-126 S1.54c detail f): the spans of the person's applicable statutory registrations of the schemes the policy names, or whose company
+    /// <c>contribution_scheme</c> policy has one of the purposes it names (the purpose of that policy's version in force on the last day of service, else its latest
+    /// version before it); the registration is the per-period attribute that says an employer fund covered the person.
+    /// </summary>
+    private async Task<IReadOnlyList<GratuityCover>> FundCoverAsync(Employment employment, GratuityFundExclusion fund, DateOnly end, CancellationToken ct)
+    {
+        // The employments of the same service (review S1.54c finding 3): a transfer that kept the service start brings the fund years of the earlier company.
+        var chain = await ServiceChainAsync(employment, ct).ConfigureAwait(false);
+        var ids = chain.Select(e => e.Id).ToList();
+        var companyOf = chain.ToDictionary(e => e.Id, e => e.CompanyId);
+        var registrations = await db.Set<EmploymentStatutoryRegistration>().AsNoTracking()
+            .Where(r => ids.Contains(r.EmploymentId) && r.IsApplicable && r.ValidFrom <= end)
+            .Select(r => new { r.EmploymentId, r.Scheme, r.ValidFrom, r.ValidTo }).ToListAsync(ct).ConfigureAwait(false);
+        var named = new HashSet<string>(fund.Schemes, StringComparer.Ordinal);
+        var byPurpose = new HashSet<(Guid Company, string Code)>();
+        if (fund.Purposes.Count > 0)
+        {
+            // A scheme's purpose is that of the contribution_scheme policy of its code in the company of the registration's employment.
+            var codes = registrations.Select(r => r.Scheme).Distinct().ToList();
+            var companies = chain.Select(e => e.CompanyId).Distinct().ToList();
+            var versions = await (from p in db.Set<Policy>().AsNoTracking()
+                                  join v in db.Set<PolicyVersion>().AsNoTracking() on p.Id equals v.PolicyId
+                                  where companies.Contains(p.CompanyId) && p.PolicyType == ContributionSchemePolicy.PolicyType && codes.Contains(p.Code) && v.Status != "draft" && v.ValidFrom <= end
+                                  select new { p.CompanyId, p.Code, v.ValidFrom, v.Parameters }).ToListAsync(ct).ConfigureAwait(false);
+            foreach (var latest in versions.GroupBy(v => (v.CompanyId, v.Code)).Select(g => g.OrderByDescending(v => v.ValidFrom).First()))
+            {
+                var root = latest.Parameters.RootElement;
+                if (root.ValueKind == JsonValueKind.Object && root.TryGetProperty("purpose", out var purpose) && purpose.ValueKind == JsonValueKind.String
+                    && fund.Purposes.Contains(purpose.GetString()!, StringComparer.Ordinal))
+                {
+                    byPurpose.Add((latest.CompanyId, latest.Code));
+                }
+            }
+        }
+
+        return [.. registrations.Where(r => named.Contains(r.Scheme) || byPurpose.Contains((companyOf[r.EmploymentId], r.Scheme)))
+            .OrderBy(r => r.ValidFrom).Select(r => new GratuityCover(r.Scheme, r.ValidFrom, r.ValidTo))];
+    }
+
+    /// <summary>
+    /// The employment and the earlier employments of the same service: back through <c>previous_employment_id</c> while the service start stays the same (a transfer
+    /// or rehire that kept the service, S1.20c); at most 50 steps.
+    /// </summary>
+    private async Task<IReadOnlyList<(Guid Id, Guid CompanyId)>> ServiceChainAsync(Employment employment, CancellationToken ct)
+    {
+        var chain = new List<(Guid Id, Guid CompanyId)> { (employment.Id, employment.CompanyId) };
+        var previous = employment.PreviousEmploymentId;
+        while (previous is { } id && chain.Count < 50 && chain.All(c => c.Id != id))
+        {
+            var earlier = await db.Set<Employment>().AsNoTracking().Where(e => e.Id == id)
+                .Select(e => new { e.Id, e.CompanyId, e.ServiceStartDate, e.PreviousEmploymentId }).FirstOrDefaultAsync(ct).ConfigureAwait(false);
+            if (earlier is null || earlier.ServiceStartDate != employment.ServiceStartDate)
+            {
+                break;
+            }
+
+            chain.Add((earlier.Id, earlier.CompanyId));
+            previous = earlier.PreviousEmploymentId;
+        }
+
+        return chain;
     }
 
     private async Task<GratuityAmount?> CalculateAsync(GratuityRequest request, string? separationKind, CancellationToken ct)
@@ -192,15 +258,19 @@ internal sealed class GratuityCalculator(HrmDbContext db, IPolicyResolver polici
     }
 
     /// <summary>
-    /// The lines of the person's final results (runs locked or later, kind <c>regular</c>) of the last <paramref name="count"/> pay periods that ended by the day, each
-    /// with its component's kind and flags on the period's end; the number of periods found.
+    /// The lines of the person's final results (runs locked or later, kind <c>regular</c>, or <c>correction</c> where a reversed result was paid again) of the last
+    /// <paramref name="count"/> pay periods that ended by the day, each with its component's kind and flags on the period's end; the number of periods found. A reversed
+    /// result paid nothing and is left out, as every other reader of what was paid does (review S1.54c finding 1). The employments of the same service (a transfer that
+    /// kept the service start) count with this one (review S1.54c finding 3).
     /// </summary>
     private async Task<(string? Currency, List<GratuityWagePart> Parts, int Periods)> ResultsAsync(Employment employment, DateOnly day, int count, CancellationToken ct)
     {
+        var service = (await ServiceChainAsync(employment, ct).ConfigureAwait(false)).Select(e => e.Id).ToList();
         var periods = await (from r in db.Set<PayResult>().AsNoTracking()
                              join run in db.Set<PayRun>().AsNoTracking() on r.PayRunId equals run.Id
                              join p in db.Set<PayPeriod>().AsNoTracking() on r.PayPeriodId equals p.Id
-                             where r.EmploymentId == employment.Id && Final.Contains(run.Status) && run.Kind == "regular" && p.EndDate <= day
+                             where service.Contains(r.EmploymentId) && Final.Contains(run.Status) && (run.Kind == PayRunKinds.Regular || run.Kind == PayRunKinds.Correction)
+                                   && p.EndDate <= day && !db.Set<PayResultReversal>().Any(v => v.ResultId == r.Id)
                              select new { r.Id, p.EndDate, p.PeriodNo, p.TaxYear, run.CurrencyCode }).ToListAsync(ct).ConfigureAwait(false);
         var chosen = periods.GroupBy(p => p.EndDate).OrderByDescending(g => g.Key).Take(count).ToList();
         if (chosen.Count == 0)

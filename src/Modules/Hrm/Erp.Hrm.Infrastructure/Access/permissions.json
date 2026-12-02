@@ -604,6 +604,12 @@
       "sensitive": true
     },
     {
+      "code": "hrm.pay.absent_deduction.approve",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.pay.absent_deduction.approve",
+      "sensitive": true
+    },
+    {
       "code": "hrm.pay.run.approve",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.pay.run.approve",

@@ -164,6 +164,17 @@ jobs:
           python3 build/licence-gate.py | tee logs/licence-report.txt
           exit "${PIPESTATUS[0]}"
 
+      - name: English and Urdu completeness gate (S1.19a, CR-075 Q4; fails on any gap, warns on glossary variants)
+        run: |
+          python3 build/i18n-gate.py --self-test
+          python3 build/i18n-gate.py | tee logs/i18n-gate.txt
+          exit "${PIPESTATUS[0]}"
+
+      - name: Urdu review round trip self-test (S1.19a; export, change texts, import, only those change)
+        run: |
+          python3 -m pip install --quiet openpyxl==3.1.5
+          python3 tools/i18n-review/i18n_review.py --self-test
+
       - name: Upload full logs
         if: always()
         uses: actions/upload-artifact@v4
@@ -317,7 +328,9 @@ jobs:
           - name: 3 (HR, talent, compliance, checklists, separations)
             args: --filter-display-name "*/api/hrm/performance*" "*/api/hrm/learning*" "*/api/hrm/compliance*" "*/api/hrm/form*" "*/api/hrm/checklist*" "*/api/hrm/onboarding*" "*/api/hrm/separation*" "*/api/hrm/probations*" "*/api/hrm/journals*"
           - name: 5 (HR, other areas)
-            args: --filter-display-name "*/api/hrm/*" --filter-not-display-name "*/api/hrm/attendance*" "*/api/hrm/employments*" "*/api/hrm/persons*" "*/api/hrm/leave*" "*/api/hrm/pay*" "*/api/hrm/policy*" "*/api/hrm/policies*" "*/api/hrm/rosters*" "*/api/hrm/shifts*" "*/api/hrm/positions*" "*/api/hrm/salary*" "*/api/hrm/loan*" "*/api/hrm/performance*" "*/api/hrm/learning*" "*/api/hrm/compliance*" "*/api/hrm/form*" "*/api/hrm/checklist*" "*/api/hrm/onboarding*" "*/api/hrm/separation*" "*/api/hrm/probations*" "*/api/hrm/journals*"
+            args: --filter-display-name "*/api/hrm/*" --filter-not-display-name "*/api/hrm/attendance*" "*/api/hrm/employments*" "*/api/hrm/persons*" "*/api/hrm/leave*" "*/api/hrm/pay*" "*/api/hrm/policy*" "*/api/hrm/policies*" "*/api/hrm/rosters*" "*/api/hrm/shifts*" "*/api/hrm/positions*" "*/api/hrm/salary*" "*/api/hrm/loan*" "*/api/hrm/performance*" "*/api/hrm/learning*" "*/api/hrm/compliance*" "*/api/hrm/form*" "*/api/hrm/checklist*" "*/api/hrm/onboarding*" "*/api/hrm/separation*" "*/api/hrm/probations*" "*/api/hrm/journals*" "*/api/hrm/comp/*" "*/api/hrm/benefit*" "*/api/hrm/fund*" "*/api/hrm/provident*" "*/api/hrm/hr-dashboard*" "*/api/hrm/hr-reports*" "*/api/hrm/report-catalogue*" "*/api/hrm/documents*" "*/api/hrm/document-*" "*/api/hrm/letter*"
+          - name: 6 (HR, compensation, benefits, funds, reports, documents, letters)
+            args: --filter-display-name "*/api/hrm/comp/*" "*/api/hrm/benefit*" "*/api/hrm/fund*" "*/api/hrm/provident*" "*/api/hrm/hr-dashboard*" "*/api/hrm/hr-reports*" "*/api/hrm/report-catalogue*" "*/api/hrm/documents*" "*/api/hrm/document-*" "*/api/hrm/letter*"
           - name: 4 (the rest)
             args: --filter-not-display-name "*/api/hrm/*"
     name: tenant-isolation (shard ${{ matrix.shard.name }})
@@ -466,7 +479,7 @@ jobs:
           - name: 3
             files: "approvals imports leave-screens numbering-routes ops pay-runs platform-console tax"
           - name: 4
-            files: "attendance-screens branches expenses learning manager-portal org-chart organization platform-customers settings"
+            files: "attendance-screens branches expenses languages learning manager-portal org-chart organization platform-customers settings"
     name: web-e2e (shard ${{ matrix.shard.name }})
 
     services:

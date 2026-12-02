@@ -60,7 +60,7 @@ internal sealed class TaxDeclarationService(
             return PeopleResult.Invalid(TaxDeclarationRules.NoEmployment);
         }
 
-        var (year, kinds) = await YearAndKindsAsync(employment, ct).ConfigureAwait(false);
+        var (year, kinds, unitKinds) = await YearAndKindsAsync(employment, ct).ConfigureAwait(false);
         var declarations = await db.Set<TaxDeclaration>().AsNoTracking().Where(d => d.EmploymentId == employment.Id).OrderByDescending(d => d.TaxYear).ToListAsync(ct).ConfigureAwait(false);
         var views = new List<object>();
         foreach (var d in declarations)
@@ -75,6 +75,7 @@ internal sealed class TaxDeclarationService(
             companyId = employment.CompanyId,
             currentTaxYear = year,
             creditKinds = kinds,
+            unitKinds,
             declarations = views,
         });
     }
@@ -93,7 +94,7 @@ internal sealed class TaxDeclarationService(
             return PeopleResult.Invalid(TaxDeclarationRules.NoEmployment);
         }
 
-        var (year, kinds) = await YearAndKindsAsync(employment, ct).ConfigureAwait(false);
+        var (year, kinds, unitKinds) = await YearAndKindsAsync(employment, ct).ConfigureAwait(false);
         if (year is null)
         {
             return PeopleResult.Conflict(TaxDeclarationRules.NoRule);
@@ -122,6 +123,12 @@ internal sealed class TaxDeclarationService(
             if (TaxDeclarationRules.CheckAmount(l.DeclaredAmount, zeroAllowed: false) is { } amount)
             {
                 errors[$"lines[{n}].declaredAmount"] = [amount];
+            }
+
+            // S1.54c G3: a kind whose credit caps per unit needs its count; no other kind takes one.
+            if (TaxDeclarationRules.CheckUnits(l.Units, needed: l.Kind is { } k && unitKinds.Contains(k.Trim(), StringComparer.Ordinal)) is { } units)
+            {
+                errors[$"lines[{n}].units"] = [units];
             }
 
             if ((l.FileIds?.Count ?? 0) > TaxDeclarationRules.MostFiles)
@@ -185,10 +192,11 @@ internal sealed class TaxDeclarationService(
                     }
 
                     kept.Add(id);
-                    if (row.Kind != l.Kind!.Trim() || row.DeclaredAmount != l.DeclaredAmount!.Value || !row.FileIds.SequenceEqual(fileIds))
+                    if (row.Kind != l.Kind!.Trim() || row.DeclaredAmount != l.DeclaredAmount!.Value || row.DeclaredUnits != l.Units || !row.FileIds.SequenceEqual(fileIds))
                     {
                         row.Kind = l.Kind.Trim();
                         row.DeclaredAmount = l.DeclaredAmount!.Value;
+                        row.DeclaredUnits = l.Units;
                         row.FileIds = fileIds;
                         EmploymentApplier.Bump(row, now, actor.UserId);
                     }
@@ -198,7 +206,7 @@ internal sealed class TaxDeclarationService(
 
                 db.Add(new TaxDeclarationLine
                 {
-                    Id = Guid.CreateVersion7(now), DeclarationId = declaration.Id, Kind = l.Kind!.Trim(), DeclaredAmount = l.DeclaredAmount!.Value, FileIds = fileIds,
+                    Id = Guid.CreateVersion7(now), DeclarationId = declaration.Id, Kind = l.Kind!.Trim(), DeclaredAmount = l.DeclaredAmount!.Value, DeclaredUnits = l.Units, FileIds = fileIds,
                     Status = TaxDeclarationRules.Pending, CreatedAt = now, CreatedBy = actor.UserId, UpdatedAt = now, UpdatedBy = actor.UserId,
                 });
             }
@@ -414,7 +422,7 @@ internal sealed class TaxDeclarationService(
                 return PeopleResult.Conflict(TaxDeclarationRules.LineDecided);
             }
 
-            if (TaxDeclarationRules.CheckDecision(decision, line.DeclaredAmount) is { } problem)
+            if (TaxDeclarationRules.CheckDecision(decision, line.DeclaredAmount, line.DeclaredUnits) is { } problem)
             {
                 return PeopleResult.Fields(new Dictionary<string, string[]> { [problem.Field] = [problem.Key] });
             }
@@ -422,6 +430,7 @@ internal sealed class TaxDeclarationService(
             var now = clock.UtcNow;
             line.Status = decision.Decision == "verify" ? TaxDeclarationRules.Verified : TaxDeclarationRules.Rejected;
             line.VerifiedAmount = decision.Decision == "verify" ? decision.VerifiedAmount : null;
+            line.VerifiedUnits = decision.Decision == "verify" ? decision.VerifiedUnits : null;
             line.DecisionReason = string.IsNullOrWhiteSpace(decision.Reason) ? null : decision.Reason.Trim();
             line.DecidedBy = actor.UserId;
             line.DecidedAt = now;
@@ -446,24 +455,27 @@ internal sealed class TaxDeclarationService(
         return employmentId is { } id ? mine.FirstOrDefault(e => e.Id == id) : mine.FirstOrDefault();
     }
 
-    /// <summary>The current tax year of the employee's tax rule on the company's date, and the credit kinds it allows (none and null without a rule).</summary>
-    private async Task<(int? Year, IReadOnlyList<string> Kinds)> YearAndKindsAsync(Employment employment, CancellationToken ct)
+    /// <summary>
+    /// The current tax year of the employee's tax rule on the company's date, the credit kinds it allows and those that need a count (a per-unit limit, S1.54c G3);
+    /// none and null without a rule.
+    /// </summary>
+    private async Task<(int? Year, IReadOnlyList<string> Kinds, IReadOnlyList<string> UnitKinds)> YearAndKindsAsync(Employment employment, CancellationToken ct)
     {
         var today = await applier.TodayAsync(employment.CompanyId, clock.UtcNow, ct).ConfigureAwait(false);
         var resolution = await policies.ResolveAsync(employment.Id, TaxRulePolicy.PolicyType, today, ct).ConfigureAwait(false);
         if (resolution?.Policy is not { } match)
         {
-            return (null, []);
+            return (null, [], []);
         }
 
         try
         {
             var rule = TaxRulePolicy.Read(match.Parameters);
-            return (TaxDeclarationRules.TaxYearOf(today, rule.TaxYearStartMonth), [.. rule.Credits.Select(c => c.Kind)]);
+            return (TaxDeclarationRules.TaxYearOf(today, rule.TaxYearStartMonth), [.. rule.Credits.Select(c => c.Kind)], [.. rule.Credits.Where(c => c.NeedsUnits).Select(c => c.Kind)]);
         }
         catch (Exception e) when (e is KeyNotFoundException or InvalidOperationException or FormatException)
         {
-            return (null, []);
+            return (null, [], []);
         }
     }
 
@@ -500,6 +512,8 @@ internal sealed class TaxDeclarationService(
                 kind = l.Kind,
                 declaredAmount = amounts ? l.DeclaredAmount.ToString("0.00##", System.Globalization.CultureInfo.InvariantCulture) : null,
                 verifiedAmount = amounts ? l.VerifiedAmount?.ToString("0.00##", System.Globalization.CultureInfo.InvariantCulture) : null,
+                declaredUnits = amounts ? l.DeclaredUnits : null,
+                verifiedUnits = amounts ? l.VerifiedUnits : null,
                 status = l.Status,
                 reason = l.DecisionReason,
                 decidedBy = l.DecidedBy,

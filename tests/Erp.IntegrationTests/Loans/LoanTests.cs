@@ -558,6 +558,55 @@ public sealed class LoanTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(2L, await _h.ScalarAsync<long>("select count(*) from hrm.loan_installments where loan_id = $1 and status = 'deducted'", Ct, loan));
     }
 
+    [Fact]
+    public async Task FR_HRM_LON_03_G8_a_recovery_cap_set_by_an_admin_takes_whole_installments_oldest_first_and_carries_the_rest_to_the_next_run()
+    {
+        // S1.54b gap G8 (CR-126): TEST cap 5% of gross 60,000 = 3,000: of two installments of 3,000 due, the older loan's is taken and the other carried forward.
+        var rig = await RigAsync();
+        var type = await TypeAsync(rig);
+        var staff = await StaffAsync(rig, Today.AddYears(-2));
+        var older = await ApplyAndApproveAsync(rig, staff, type, 9_000m, 3);
+        await DisburseAsync(rig, older, "BANK-REF-A");
+        _h.Clock.Advance(TimeSpan.FromSeconds(5));
+        var newer = await ApplyAndApproveAsync(rig, staff, type, 6_000m, 2);
+        await DisburseAsync(rig, newer, "BANK-REF-B");
+        var admin = await _h.UserAsync(Ct, null, "tenant_admin");
+        var second = await _h.UserAsync(Ct, null, "tenant_admin");
+        async Task CapAsync(decimal percent)
+        {
+            var held = await _h.PutAsync(admin, "/api/cfg/settings/hrm.loan.recovery_cap_percent", new { layer = "company", scopeId = rig.Company, value = percent, reason = "test" }, Ct);
+            if (held.Status == HttpStatusCode.Accepted)
+            {
+                Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(second, $"/api/iam/maker-checker-requests/{held.Json.GetProperty("requestId").GetGuid()}/approve", new { reason = "agreed" }, Ct)).Status);
+            }
+            else
+            {
+                Assert.True(held.Status == HttpStatusCode.OK, held.Body);
+            }
+        }
+
+        await CapAsync(5m);
+        var run1 = await RunAsync(rig, rig.Period);
+        Assert.Equal(1, (await CalculateAsync(rig, run1, rig.Period)).GetProperty("calculated").GetInt32());
+        async Task<decimal> RecoveredAsync(Guid run) => (await _h.GetAsync(rig.Payroll, $"{Runs}/{run}/results?employmentId={staff.Employment}", Ct)).Json.GetProperty("items")[0]
+            .GetProperty("lines").EnumerateArray().Where(l => l.GetProperty("componentId").GetGuid() == rig.Deduction).Sum(l => l.GetProperty("amount").GetDecimal());
+        Assert.Equal(3_000m, await RecoveredAsync(run1));
+        Assert.Contains("recovery_cap", await _h.ScalarAsync<string>("select t.trace::text from hrm.pay_traces t join hrm.pay_results r on r.id = t.result_id where r.pay_run_id = $1", Ct, run1), StringComparison.Ordinal);
+        Assert.Equal(new LoanPostingResult(1, 1, 0), await LockAndPostAsync(run1));
+        Assert.Equal("deducted", await _h.ScalarAsync<string>("select status from hrm.loan_installments where loan_id = $1 and seq = 1", Ct, older));
+        Assert.Equal("skipped", await _h.ScalarAsync<string>("select status from hrm.loan_installments where loan_id = $1 and seq = 1", Ct, newer));
+        Assert.Equal(6_000m, await _h.ScalarAsync<decimal>("select sum(amount) from hrm.loan_transactions where loan_id = $1", Ct, newer)); // nothing recovered of the newer loan
+
+        // The admin raises the cap to 20% (12,000): the next run takes the carried installment and both that fall due (9,000).
+        await CapAsync(20m);
+        var run2 = await RunAsync(rig, rig.Next);
+        Assert.Equal(1, (await CalculateAsync(rig, run2, rig.Next)).GetProperty("calculated").GetInt32());
+        Assert.Equal(9_000m, await RecoveredAsync(run2));
+        Assert.Equal(new LoanPostingResult(3, 0, 1), await LockAndPostAsync(run2)); // the newer loan is repaid in full: settled
+        Assert.Equal("settled", await StatusAsync(newer));
+        Assert.Equal(0L, await _h.ScalarAsync<long>("select count(*) from hrm.loan_installments where loan_id in ($1, $2) and status = 'skipped'", Ct, older, newer));
+    }
+
     // ------------------------------------------------------------------ receipts, the contract, the reports and GHR-06
 
     [Fact]

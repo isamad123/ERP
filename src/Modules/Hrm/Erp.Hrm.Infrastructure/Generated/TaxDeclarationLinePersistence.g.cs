@@ -26,6 +26,8 @@ internal sealed class TaxDeclarationLineConfiguration : IEntityTypeConfiguration
         builder.Property(e => e.DecisionReason).HasColumnName("decision_reason").HasColumnType("text");
         builder.Property(e => e.DecidedBy).HasColumnName("decided_by").HasColumnType("uuid");
         builder.Property(e => e.DecidedAt).HasColumnName("decided_at").HasColumnType("timestamptz");
+        builder.Property(e => e.DeclaredUnits).HasColumnName("declared_units").HasColumnType("integer");
+        builder.Property(e => e.VerifiedUnits).HasColumnName("verified_units").HasColumnType("integer");
         builder.Property(e => e.CreatedAt).HasColumnName("created_at").HasColumnType("timestamptz");
         builder.Property(e => e.CreatedBy).HasColumnName("created_by").HasColumnType("uuid");
         builder.Property(e => e.UpdatedAt).HasColumnName("updated_at").HasColumnType("timestamptz");

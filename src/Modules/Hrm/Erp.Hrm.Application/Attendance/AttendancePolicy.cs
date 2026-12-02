@@ -30,7 +30,9 @@ public sealed record AttendancePolicy(
     IReadOnlyDictionary<string, bool>? DutyCountsAsPresent = null,
     PenaltyRule? LatePenalty = null,
     PenaltyRule? EarlyPenalty = null,
-    IReadOnlyDictionary<string, OvertimeRule>? Overtime = null)
+    IReadOnlyDictionary<string, OvertimeRule>? Overtime = null,
+    OvertimeYearCap? OvertimeAnnualCap = null,
+    AbsentDayRule? AbsentDays = null)
 {
     public const string PolicyType = "attendance";
 
@@ -83,12 +85,19 @@ public sealed record AttendancePolicy(
     public const string CountBeforeShiftRequired = "errors.hrm.policy.attendance.count_before_shift_required";
     public const string CountBeforeShiftUnused = "errors.hrm.policy.attendance.count_before_shift_unused";
     public const string RestWorkIgnored = "errors.hrm.policy.attendance.overtime_rest_work_ignored";
+    public const string YearStartRequired = "errors.hrm.policy.attendance.overtime_year_start_required";
+    public const string YearStartUnused = "errors.hrm.policy.attendance.overtime_year_start_unused";
+    public const string AnnualBelowMonthly = "errors.hrm.policy.attendance.annual_cap_below_monthly";
+    public const string AbsentFromRequired = "errors.hrm.policy.attendance.absent_days_from_required";
+    public const string AbsentDivisorRequired = "errors.hrm.policy.attendance.absent_days_divisor_required";
+    public const string AbsentKindsRequired = "errors.hrm.policy.attendance.absent_days_kinds_required";
 
     /// <summary>Every error key of the check (the text files must have each, in English and Urdu).</summary>
     public static IReadOnlyList<string> ErrorKeys { get; } =
     [
         BreakMinutesRequired, BreakMinutesUnused, RoundingStepRequired, RoundingStepUnused, AbsentAboveFullDay, HalfDayWithinGrace, LeaveTypeRequired, LeaveUnitsRequired,
         PenaltyLeaveUnused, CompOffMinutesRequired, CompOffUnused, MonthlyBelowDaily, CountBeforeShiftRequired, CountBeforeShiftUnused, RestWorkIgnored,
+        YearStartRequired, YearStartUnused, AnnualBelowMonthly, AbsentFromRequired, AbsentDivisorRequired, AbsentKindsRequired,
     ];
 
     /// <summary>
@@ -118,8 +127,17 @@ public sealed record AttendancePolicy(
         return new AttendancePolicy(lateGrace.Value, earlyGrace.Value, Int(p, "lateHalfDayAfterMinutes"), Int(p, "earlyHalfDayAfterMinutes"), Int(p, "fullDayMinutes"),
             absent.Value, breakMode, Int(p, "breakMinutes"), rounding, Int(p, "roundingStepMinutes"), window.Value, weeklyOff, holiday,
             DutyKinds.Keys.ToDictionary(k => k, k => Flag(p, DutyFlagName(k)) ?? DutyKinds[k], StringComparer.Ordinal),
-            Penalty(p, "latePenalty"), Penalty(p, "earlyPenalty"), OvertimeRules(p));
+            Penalty(p, "latePenalty"), Penalty(p, "earlyPenalty"), OvertimeRules(p), YearCap(p), AbsentDayRule.Read(p));
     }
+
+    /// <summary>
+    /// The yearly overtime cap (S1.54b G4, CR-126): <c>overtime.annualCapMinutes</c> over every day type together, counted in the year that starts on the first
+    /// day of <c>overtime.yearStartMonth</c> (both the customer's; no value is built in). Null when the policy sets no yearly cap.
+    /// </summary>
+    private static OvertimeYearCap? YearCap(JsonElement p) =>
+        p.TryGetProperty("overtime", out var o) && o.ValueKind == JsonValueKind.Object && Int(o, "annualCapMinutes") is { } cap && Int(o, "yearStartMonth") is { } start
+            ? new OvertimeYearCap(cap, start)
+            : null;
 
     /// <summary>The overtime rule of a day type (<c>working</c>, <c>weekly_off</c>, <c>holiday</c>), or null when the policy records no overtime on it.</summary>
     public OvertimeRule? OvertimeFor(string dayType) => Overtime is { } rules && rules.TryGetValue(dayType, out var rule) ? rule : null;
@@ -239,6 +257,24 @@ public sealed record AttendancePolicy(
 
         if (p.TryGetProperty("overtime", out var overtime) && overtime.ValueKind == JsonValueKind.Object)
         {
+            // S1.54b G4: a yearly cap names the month its year starts in; the start month alone means nothing. A yearly cap below a day type's monthly cap is a typing error.
+            var annual = Int(overtime, "annualCapMinutes");
+            var yearStart = Int(overtime, "yearStartMonth");
+            if (annual is not null && yearStart is null)
+            {
+                errors["overtime.yearStartMonth"] = [YearStartRequired];
+            }
+            else if (annual is null && yearStart is not null)
+            {
+                errors["overtime.yearStartMonth"] = [YearStartUnused];
+            }
+
+            if (annual is { } yearly && OvertimeDayTypes.Select(t => overtime.TryGetProperty(OvertimeProperty(t), out var r) && r.ValueKind == JsonValueKind.Object ? Int(r, "monthlyCapMinutes") : null)
+                    .Any(m => m is { } monthly && yearly < monthly))
+            {
+                errors["overtime.annualCapMinutes"] = [AnnualBelowMonthly];
+            }
+
             foreach (var dayType in OvertimeDayTypes)
             {
                 if (!overtime.TryGetProperty(OvertimeProperty(dayType), out var r) || r.ValueKind != JsonValueKind.Object)
@@ -279,6 +315,11 @@ public sealed record AttendancePolicy(
                     errors[at + "countBeforeShift"] = [CountBeforeShiftUnused];
                 }
             }
+        }
+
+        foreach (var (field, key) in AbsentDayRule.Check(p))
+        {
+            errors[field] = [key];
         }
 
         return errors;
@@ -336,6 +377,18 @@ public sealed record OvertimeRule(
     public const string Post = "post";
     public const string Pay = "pay";
     public const string CompOff = "comp_off";
+}
+
+/// <summary>The yearly overtime cap of the attendance policy (S1.54b G4): minutes over every day type in a year that starts on the first day of <see cref="YearStartMonth"/>.</summary>
+public sealed record OvertimeYearCap(int CapMinutes, int YearStartMonth)
+{
+    /// <summary>The first and last day of the cap's year that holds <paramref name="date"/>.</summary>
+    public (DateOnly First, DateOnly Last) Year(DateOnly date)
+    {
+        var startYear = date.Month >= YearStartMonth ? date.Year : date.Year - 1;
+        var first = new DateOnly(startYear, YearStartMonth, 1);
+        return (first, first.AddYears(1).AddDays(-1));
+    }
 }
 
 /// <summary>The <c>attendance</c> type's check beyond its schema, registered beside the manifest (S1.32a pattern).</summary>

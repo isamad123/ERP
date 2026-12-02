@@ -3,9 +3,10 @@
 import { requestJson } from './client';
 
 export type TaskStatus = 'upcoming' | 'due' | 'filed' | 'overdue' | 'not_applicable';
-export const FREQUENCIES = ['monthly', 'quarterly', 'half_yearly', 'annual'] as const;
+export const FREQUENCIES = ['weekly', 'monthly', 'quarterly', 'half_yearly', 'annual'] as const;
 export type Frequency = (typeof FREQUENCIES)[number];
-export interface Recurrence { frequency: Frequency; anchorMonth: number; dueMonthsAfter: number; dueDay: number }
+/** A monthly-based recurrence names the cycle's month, months after and due day; a weekly one (S1.54b G5) the week's last day (1 Monday to 7 Sunday) and the days after it. */
+export interface Recurrence { frequency: Frequency; anchorMonth?: number; dueMonthsAfter?: number; dueDay?: number; weekEndsOn?: number; dueDaysAfter?: number }
 
 export interface Obligation {
   id: string; companyId: string; code: string; name: Record<string, string>; authority: string; recurrence: Recurrence; leadDays: number[]; ownerRoleId: string | null; ownerRoleCode: string | null;
