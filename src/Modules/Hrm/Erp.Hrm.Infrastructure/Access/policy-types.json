@@ -1773,7 +1773,6 @@
             "type": "object",
             "title": "hrm.policy.param.final_settlement.components",
             "additionalProperties": false,
-            "minProperties": 1,
             "properties": {
               "leave_encashment": {
                 "type": "string",
@@ -1892,7 +1891,6 @@
               "byKind": {
                 "type": "object",
                 "additionalProperties": false,
-                "minProperties": 1,
                 "title": "hrm.policy.param.final_settlement.notice_by_kind",
                 "properties": {
                   "resignation": {

@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 using Erp.Hrm.Application.Policies;
 using Erp.Hrm.Contracts.Payroll;
+using Erp.Kernel.Contracts.Documents;
 
 namespace Erp.Hrm.Application.Payroll;
 
@@ -450,4 +451,22 @@ public static class SettlementRules
 
     /// <summary>Whether a line kind takes money from the leaver (its component must be a deduction) or pays them (an earning).</summary>
     public static bool Recovers(string kind) => SettlementStatuses.RecoveryKinds.Contains(kind, StringComparer.Ordinal);
+}
+
+/// <summary>The merge fields the settlement gives the statement and the full-and-final letter (slice S1.43 Build item 4); every amount is salary class (FR-HRM-DOC-08).</summary>
+public static class SettlementLetterCatalog
+{
+    public const string Prefix = "settlement.";
+
+    public static IReadOnlyList<string> Amounts { get; } =
+        ["gross", "deductions", "net_amount", "gratuity", "leave_encashment", "notice_pay", "notice_recovery", "loan_recovery", "asset_recovery", "other_lines"];
+
+    public static IReadOnlyList<TemplateFieldDefinition> Fields { get; } =
+    [
+        new(Prefix + "last_working_day", "text", TemplateFieldClasses.General),
+        new(Prefix + "separation_kind", "text", TemplateFieldClasses.General),
+        new(Prefix + "run_no", "text", TemplateFieldClasses.General),
+        new(Prefix + "currency", "text", TemplateFieldClasses.General),
+        .. Amounts.Select(a => new TemplateFieldDefinition(Prefix + a, "text", TemplateFieldClasses.Salary)),
+    ];
 }

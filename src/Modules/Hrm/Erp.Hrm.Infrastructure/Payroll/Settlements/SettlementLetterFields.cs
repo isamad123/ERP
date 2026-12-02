@@ -1,5 +1,6 @@
 using System.Globalization;
 using Erp.Hrm.Application.Letters;
+using Erp.Hrm.Application.Payroll;
 using Erp.Hrm.Contracts.Payroll;
 using Erp.Hrm.Domain.Generated;
 using Erp.Hrm.Infrastructure.Generated;
@@ -15,19 +16,9 @@ namespace Erp.Hrm.Infrastructure.Payroll.Settlements;
 /// </summary>
 internal sealed class SettlementLetterFields(HrmDbContext db) : ILetterFieldSource
 {
-    private const string Prefix = "settlement.";
+    private const string Prefix = SettlementLetterCatalog.Prefix;
 
-    private static readonly string[] Amounts =
-        ["gross", "deductions", "net_amount", "gratuity", "leave_encashment", "notice_pay", "notice_recovery", "loan_recovery", "asset_recovery", "other_lines"];
-
-    public IReadOnlyList<TemplateFieldDefinition> Fields { get; } =
-    [
-        new(Prefix + "last_working_day", "text", TemplateFieldClasses.General),
-        new(Prefix + "separation_kind", "text", TemplateFieldClasses.General),
-        new(Prefix + "run_no", "text", TemplateFieldClasses.General),
-        new(Prefix + "currency", "text", TemplateFieldClasses.General),
-        .. Amounts.Select(a => new TemplateFieldDefinition(Prefix + a, "text", TemplateFieldClasses.Salary)),
-    ];
+    public IReadOnlyList<TemplateFieldDefinition> Fields => SettlementLetterCatalog.Fields;
 
     public async Task<IReadOnlyDictionary<string, object?>> ValuesAsync(Guid employmentId, IReadOnlyCollection<string> paths, DateOnly asOf, CancellationToken cancellationToken)
     {

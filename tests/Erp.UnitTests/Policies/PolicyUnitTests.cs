@@ -77,7 +77,7 @@ public sealed partial class PolicyUnitTests
     public void FR_HRM_POL_01_the_HR_manifest_loads_and_a_bad_manifest_stops_the_host()
     {
         var hr = new PolicyTypeCatalog([new PolicyTypeSource(PolicyServices.TypeManifest)]);
-        Assert.Equal(["attendance", "bonus", "contribution_scheme", "expense", "gratuity", "leave", "loan", "notice_period", "probation", "seasonal_timing", "shift", "tax_rule"], hr.All.Select(t => t.Code)); // attendance: S1.29a, bonus: S1.34b, expense: S1.42, leave: S1.32a, loan: S1.41, seasonal_timing: S1.28b, tax_rule: S1.36a, contribution_scheme: S1.37a, gratuity: S1.37b
+        Assert.Equal(["attendance", "bonus", "contribution_scheme", "expense", "final_settlement", "gratuity", "leave", "loan", "notice_period", "probation", "seasonal_timing", "shift", "tax_rule"], hr.All.Select(t => t.Code)); // attendance: S1.29a, bonus: S1.34b, expense: S1.42, leave: S1.32a, loan: S1.41, seasonal_timing: S1.28b, tax_rule: S1.36a, contribution_scheme: S1.37a, gratuity: S1.37b, final_settlement: S1.43
         Assert.True(hr.Find("notice_period")!.Required);
         Assert.False(hr.Find("probation")!.IsMany);
         Assert.Throws<InvalidOperationException>(() => new PolicyTypeCatalog([new PolicyTypeSource(Type()), new PolicyTypeSource(Type())])); // twice

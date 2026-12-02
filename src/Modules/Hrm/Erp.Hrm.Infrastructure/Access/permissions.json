@@ -1272,7 +1272,8 @@
     {
       "code": "hrm.settlement.acknowledge",
       "module": "hrm",
-      "descriptionKey": "permissions.hrm.settlement.acknowledge"
+      "descriptionKey": "permissions.hrm.settlement.acknowledge",
+      "sensitive": false
     }
   ]
 }
