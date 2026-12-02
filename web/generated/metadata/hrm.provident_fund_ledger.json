@@ -11,10 +11,6 @@
     {
       "action": "read",
       "permission": "hrm.provident_fund_ledger.read"
-    },
-    {
-      "action": "create",
-      "permission": "hrm.provident_fund_ledger.create"
     }
   ],
   "companyScoped": true,
@@ -31,7 +27,8 @@
     "kind",
     "amount",
     "sourceType",
-    "sourceId"
+    "sourceId",
+    "reference"
   ],
   "search": [],
   "constraints": {
@@ -165,6 +162,16 @@
       "system": false,
       "filter": false,
       "labelKey": "fields.hrm.provident_fund_ledger.source_id"
+    },
+    {
+      "column": "reference",
+      "field": "reference",
+      "kind": "Text",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.provident_fund_ledger.reference"
     },
     {
       "column": "created_at",

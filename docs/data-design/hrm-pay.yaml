@@ -932,6 +932,8 @@
   unique: [[employment_id, scheme_code]]
   # S1.06 access keys: scope locators and field classes (CR-018), generated writes closed (CR-020, CR-021).
   scope: {company: company_id, employment: employment_id}
+  # S1.44b (CR-100 S1.44b detail): accounts are opened and closed only by the provident fund service; the generated read stays.
+  api_actions: [read]
   reqs: [CMP-04]
   notes: On intra-group transfer the old account closes with a transfer entry and the new account opens with the balance (employment_events.carry_over).
 
@@ -944,6 +946,7 @@
     - [amount, money, req]
     - [source_type, text, opt]
     - [source_id, uuid, opt]
+    - [reference, text, opt, "S1.44b: the withdrawal's or adjustment's reason, or the profit allocation's rate and date as text"]
   indexes: [[account_id, entry_date]]
   # S1.06 access keys: scope locators and field classes (CR-018), generated writes closed (CR-020, CR-021).
   scope: {company: company_id}
@@ -951,6 +954,8 @@
   # S1.07 audit key (CR-026): the change log skips this table, for the reason given.
   audit: false
   audit_reason: "append-only: the row itself is the record and is never changed (S1.07 Q4)"
+  added_in: {S1.44b: [reference]}
+  api_actions: [read]
   reqs: [CMP-04]
 
 - table: hrm.liability_accruals
@@ -970,6 +975,8 @@
   unique: [[employment_id, pay_period_id, kind, seq]]
   # S1.06 access keys: scope locators and field classes (CR-018), generated writes closed (CR-020, CR-021).
   scope: {company: company_id, employment: employment_id}
+  field_class: {balance: salary, movement: salary, basis: salary}
+  api_actions: [read]
   # S1.07 audit key (CR-026): the change log skips this table, for the reason given.
   audit: false
   audit_reason: "append-only: the row itself is the record and is never changed (S1.07 Q4)"

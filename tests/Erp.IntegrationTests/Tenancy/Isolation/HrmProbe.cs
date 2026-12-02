@@ -112,6 +112,20 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             path = made.Path;
             body = made.Body ?? body;
         }
+        else if (FundRoutes.Contains(endpoint.Method + " " + endpoint.Pattern))
+        {
+            // S1.44b: A's provident fund account (made by SQL, with a ledger entry unless the action closes it); the record routes are re-pointed at it, the other customer's calls name it.
+            var made = await FundSetupAsync(a, endpoint, ct);
+            markers.AddRange(made.Markers);
+            path = made.Path;
+            body = made.Body ?? body;
+        }
+        else if (endpoint.Pattern == "/api/hrm/liabilities/accrue")
+        {
+            // S1.44b: the accrual wants a locked regular run in the period: A's run of the probe is locked by SQL (the suite runs no worker); nobody is in its pay group, so the preview answers with nothing to accrue.
+            await PayRunStageAsync(a, "locked", ct);
+            body = Json(new { payPeriodId = a.PayRunPeriod, preview = true });
+        }
         else if (endpoint.Pattern.StartsWith("/api/hrm/comp/increment-", StringComparison.Ordinal) && endpoint.Pattern.Contains('{', StringComparison.Ordinal))
         {
             // S1.44a: A's increment cycle (made by the system user, so the token user may record an exception on it) and, where the action works on one, a proposal of the unlinked employment.
@@ -326,6 +340,46 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
         ["GET /api/hrm/payment-lines/{id:guid}/reveal"] = "batch",
         ["POST /api/hrm/payment-lines/{id:guid}/mark"] = "cheque",
     };
+
+    private static readonly HashSet<string> FundRoutes =
+    [
+        "POST /api/hrm/pf/accounts/{id:guid}/close", "GET /api/hrm/pf/accounts/{id:guid}/statement", "GET /api/hrm/pf/accounts/{id:guid}/statement/file", "POST /api/hrm/pf/accounts/{id:guid}/entries",
+    ];
+
+    /// <summary>A's fund account of the unlinked employment (slice S1.44b): opened in 2019 (so TEST dates are never in the future), with a ledger entry unless the action closes it (a closed account holds nothing).</summary>
+    private async Task<(string Path, string? Body, List<string> Markers)> FundSetupAsync(Material a, ApiEndpoint endpoint, CancellationToken ct)
+    {
+        var pattern = endpoint.Pattern;
+        var account = Guid.CreateVersion7();
+        var by = BaselineSeed.SystemUserId;
+        await using var c = await fx.OpenAdminAsync(fx.CodeA, ct);
+        async Task Run(string sql, params object[] values)
+        {
+            await using var command = new NpgsqlCommand(sql, c);
+            foreach (var value in values)
+            {
+                command.Parameters.Add(new NpgsqlParameter { Value = value });
+            }
+
+            Assert.Equal(1, await command.ExecuteNonQueryAsync(ct));
+        }
+
+        await Run("""
+            insert into hrm.provident_fund_accounts (id, company_id, employment_id, scheme_code, opened_on, currency_code, status, created_at, created_by, updated_at, updated_by, row_version)
+            select $1, $2, $3, 'probe' || right($1::text, 8), date '2019-01-01', base_currency_code, 'active', now(), $4, now(), $4, 1 from org.companies where id = $2
+            """, account, a.Org.Company, a.Unlinked, by);
+        if (!pattern.EndsWith("/close", StringComparison.Ordinal))
+        {
+            await Run("""
+                insert into hrm.provident_fund_ledger (id, company_id, account_id, entry_date, kind, amount, source_type, source_id, created_at, created_by)
+                values ($1, $2, $3, date '2019-06-01', 'employee_contribution', 4242.4242, 'probe', $1, now(), $4)
+                """, Guid.CreateVersion7(), a.Org.Company, account, by);
+        }
+
+        var markers = new List<string> { account.ToString() };
+        var path = pattern.Replace("{id:guid}", account.ToString(), StringComparison.Ordinal);
+        return (path, pattern.EndsWith("/entries", StringComparison.Ordinal) ? Json(new { kind = "adjustment", amount = 1m, date = "2020-01-02", reason = "Probe" }) : null, markers);
+    }
 
     private static readonly HashSet<string> BenefitRoutes =
     [
@@ -1176,6 +1230,21 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             "POST /api/hrm/comp/benefit-claims/{id:guid}/decide" => ($"/api/hrm/comp/benefit-claims/{Guid.Empty}/decide", Json(new { decision = "approve", amountApproved = 100m })),
             "POST /api/hrm/comp/benefit-claims/{id:guid}/paid" => ($"/api/hrm/comp/benefit-claims/{Guid.Empty}/paid", null),
             "GET /api/hrm/my/benefits" => ("/api/hrm/my/benefits", null),
+            // S1.44b: the provident fund, the liability accruals and the total rewards statements of A's unlinked employment.
+            "POST /api/hrm/pf/accounts/{id:guid}/close" => ($"/api/hrm/pf/accounts/{Guid.Empty}/close", null),
+            "GET /api/hrm/pf/accounts/{id:guid}/statement" => ($"/api/hrm/pf/accounts/{Guid.Empty}/statement", null),
+            "GET /api/hrm/pf/accounts/{id:guid}/statement/file" => ($"/api/hrm/pf/accounts/{Guid.Empty}/statement/file", null),
+            "POST /api/hrm/pf/accounts/{id:guid}/entries" => ($"/api/hrm/pf/accounts/{Guid.Empty}/entries", Json(new { kind = "adjustment", amount = 1m, date = "2020-01-02", reason = "Probe" })),
+            "POST /api/hrm/liabilities/accrue" => ("/api/hrm/liabilities/accrue", Json(new { payPeriodId = m.PayRunPeriod, preview = true })),
+            "GET /api/hrm/pf/accounts" => ($"/api/hrm/pf/accounts?companyId={m.Org.Company}&employmentId={m.Unlinked}", null),
+            "POST /api/hrm/pf/accounts" => ("/api/hrm/pf/accounts", Json(new { employmentId = m.Unlinked, schemeCode = "probe_pf", openedOn = "2019-01-01" })),
+            "POST /api/hrm/pf/allocations" => ("/api/hrm/pf/allocations", Json(new { companyId = m.Org.Company, schemeCode = "probe_pf", ratePercent = 2m, date = "2020-01-02", preview = true })),
+            "GET /api/hrm/my/provident-fund" => ("/api/hrm/my/provident-fund", null),
+            "GET /api/hrm/liabilities" => ($"/api/hrm/liabilities?companyId={m.Org.Company}&employmentId={m.Unlinked}", null),
+            "GET /api/hrm/liabilities/summary" => ($"/api/hrm/liabilities/summary?companyId={m.Org.Company}", null),
+            "GET /api/hrm/rewards/{employmentId:guid}/{year:int}" => ($"/api/hrm/rewards/{m.Unlinked}/2031", null),
+            "GET /api/hrm/rewards/{employmentId:guid}/{year:int}/file" => ($"/api/hrm/rewards/{m.Unlinked}/2031/file", null),
+            "GET /api/hrm/my/rewards" => ("/api/hrm/my/rewards", null),
             "GET /api/hrm/comp/allowance-report" => ($"/api/hrm/comp/allowance-report?companyId={m.Org.Company}", null),
             "GET /api/hrm/comp/band-report" => ($"/api/hrm/comp/band-report?companyId={m.Org.Company}&basisComponentId={m.Component}", null),
             "GET /api/hrm/pay-calendar" => ("/api/hrm/pay-calendar", null),

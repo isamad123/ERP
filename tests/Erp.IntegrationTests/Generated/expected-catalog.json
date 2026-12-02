@@ -23282,7 +23282,8 @@
       ],
       "triggers": [
         "tg_liability_accruals_append_only",
-        "tg_liability_accruals_no_truncate"
+        "tg_liability_accruals_no_truncate",
+        "tg_liability_accruals_rules"
       ],
       "append_only_updatable": [],
       "has_api": true,
@@ -33798,6 +33799,16 @@
           "generated": false,
           "sensitive": false,
           "enum_values": []
+        },
+        {
+          "name": "reference",
+          "kind": "Text",
+          "type": "text",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
         }
       ],
       "uniques": [],
@@ -33836,7 +33847,8 @@
       ],
       "triggers": [
         "tg_provident_fund_ledger_append_only",
-        "tg_provident_fund_ledger_no_truncate"
+        "tg_provident_fund_ledger_no_truncate",
+        "tg_provident_fund_ledger_balance"
       ],
       "append_only_updatable": [],
       "has_api": true,

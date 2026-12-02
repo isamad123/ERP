@@ -22,7 +22,7 @@ public sealed class PayJournalConsumer(IAccountingEvents accounting, IOrgStructu
 
     public bool Accepts(string eventType) =>
         eventType is PayRunEvents.Finalized or PayRunEvents.Reopened or LoanEvents.Disbursed or LoanEvents.InstallmentRecovered or ExpenseEvents.ClaimApproved
-            or OffCycleEvents.ResultReversed;
+            or OffCycleEvents.ResultReversed or Erp.Hrm.Contracts.Compensation.FundEvents.LiabilityAccrued;
 
     public async Task HandleAsync(OutboxEvent message, DbConnection connection, DbTransaction transaction, CancellationToken cancellationToken)
     {
@@ -41,6 +41,9 @@ public sealed class PayJournalConsumer(IAccountingEvents accounting, IOrgStructu
                 var reversedIds = JournalFactRules.DepartmentsOf(p);
                 var reversedCodes = reversedIds.Count == 0 ? [] : (await org.FindAsync(OrgRecordKind.OrgUnit, reversedIds, cancellationToken).ConfigureAwait(false)).ToDictionary(r => r.Id, r => r.Code);
                 draft = JournalFactRules.FromResultReversed(p, reversedCodes);
+                break;
+            case Erp.Hrm.Contracts.Compensation.FundEvents.LiabilityAccrued:
+                draft = JournalFactRules.FromLiabilityAccrued(p);
                 break;
             case PayRunEvents.Reopened:
                 await VoidRunAsync(p, actor, connection, transaction, cancellationToken).ConfigureAwait(false);

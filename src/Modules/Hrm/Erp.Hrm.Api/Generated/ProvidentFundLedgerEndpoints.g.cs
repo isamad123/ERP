@@ -21,20 +21,9 @@ public sealed class ProvidentFundLedgerResponse
     public decimal Amount { get; init; }
     public string? SourceType { get; init; }
     public global::System.Guid? SourceId { get; init; }
+    public string? Reference { get; init; }
     public global::System.DateTimeOffset CreatedAt { get; init; }
     public global::System.Guid CreatedBy { get; init; }
-}
-
-/// <summary>Body of create and update calls for hrm.provident_fund_ledger. Server-owned columns (id, audit, row version, generated) are not accepted.</summary>
-public sealed class ProvidentFundLedgerWriteRequest
-{
-    public global::System.Guid? CompanyId { get; init; }
-    public global::System.Guid? AccountId { get; init; }
-    public global::System.DateOnly? EntryDate { get; init; }
-    public string? Kind { get; init; }
-    public decimal? Amount { get; init; }
-    public string? SourceType { get; init; }
-    public global::System.Guid? SourceId { get; init; }
 }
 
 /// <summary>Query string of the list endpoint for hrm.provident_fund_ledger.</summary>
@@ -52,7 +41,7 @@ public sealed class ProvidentFundLedgerListQuery
     public string? Sort { get; init; }
 }
 
-/// <summary>Generated endpoints of hrm.provident_fund_ledger: read, create. Answers pass through field security (S1.06).</summary>
+/// <summary>Generated endpoints of hrm.provident_fund_ledger: read. Answers pass through field security (S1.06).</summary>
 internal static class ProvidentFundLedgerEndpoints
 {
     private const string Resource = "hrm.provident_fund_ledger";
@@ -62,7 +51,6 @@ internal static class ProvidentFundLedgerEndpoints
         var group = app.MapGroup("/api/hrm/provident-fund-ledger").WithTags(Resource);
         group.MapGet("/", ListAsync).WithName("hrm.provident_fund_ledger.list").WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.GeneratedEndpointMetadata(Resource, "read", "hrm.provident_fund_ledger.read"), new global::Erp.BuildingBlocks.Contracts.Api.EntitlementMetadata("hrm.payroll", "hrm"));
         group.MapGet("/{id:guid}", GetAsync).WithName("hrm.provident_fund_ledger.get").WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.GeneratedEndpointMetadata(Resource, "read", "hrm.provident_fund_ledger.read"), new global::Erp.BuildingBlocks.Contracts.Api.EntitlementMetadata("hrm.payroll", "hrm"));
-        group.MapPost("/", CreateAsync).WithName("hrm.provident_fund_ledger.create").WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.GeneratedEndpointMetadata(Resource, "create", "hrm.provident_fund_ledger.create"), new global::Erp.BuildingBlocks.Contracts.Api.EntitlementMetadata("hrm.payroll", "hrm"));
     }
 
     private static global::System.Threading.Tasks.Task<IResult> ListAsync([global::Microsoft.AspNetCore.Http.AsParameters] ProvidentFundLedgerListQuery query, global::Erp.Hrm.Application.Generated.IProvidentFundLedgerRepository repository, global::Erp.BuildingBlocks.Application.Security.IPermissionChecker permissions, global::Erp.BuildingBlocks.Application.Security.IFieldAccess fields, global::Erp.BuildingBlocks.Application.Security.ISensitiveAccessLog accessLog, global::System.Threading.CancellationToken cancellationToken) =>
@@ -81,27 +69,6 @@ internal static class ProvidentFundLedgerEndpoints
             return row is null ? GeneratedEndpointSupport.NotFound() : TypedResults.Ok(await GeneratedEndpointSupport.ShapeOneAsync(repository, fields, accessLog, global::Erp.Hrm.Application.Generated.ProvidentFundLedgerAccess.Fields, row, ToResponse, cancellationToken).ConfigureAwait(false));
         }, cancellationToken);
 
-    private static global::System.Threading.Tasks.Task<IResult> CreateAsync(ProvidentFundLedgerWriteRequest request, global::Erp.Hrm.Application.Generated.IProvidentFundLedgerRepository repository, global::Erp.BuildingBlocks.Application.Security.IPermissionChecker permissions, global::Erp.BuildingBlocks.Application.Security.IFieldAccess fields, global::Erp.BuildingBlocks.Application.Security.ISensitiveAccessLog accessLog, global::System.Threading.CancellationToken cancellationToken) =>
-        GeneratedEndpointSupport.RunAsync(permissions, "hrm.provident_fund_ledger.create", async () =>
-        {
-            var access = await fields.ForAsync(global::Erp.Hrm.Application.Generated.ProvidentFundLedgerAccess.Fields, "create", request.CompanyId, cancellationToken).ConfigureAwait(false);
-            var errors = Validate(request, update: false, access);
-            if (errors.Count > 0)
-            {
-                return GeneratedEndpointSupport.Invalid(errors);
-            }
-
-            var row = new global::Erp.Hrm.Domain.Generated.ProvidentFundLedger();
-            var denied = Apply(request, row, update: false, access);
-            if (denied.Count > 0)
-            {
-                return GeneratedEndpointSupport.NotEditable(denied);
-            }
-
-            await repository.AddAsync(row, cancellationToken).ConfigureAwait(false);
-            return TypedResults.Created("/api/hrm/provident-fund-ledger/" + row.Id.ToString(), await GeneratedEndpointSupport.ShapeOneAsync(repository, fields, accessLog, global::Erp.Hrm.Application.Generated.ProvidentFundLedgerAccess.Fields, row, ToResponse, cancellationToken).ConfigureAwait(false));
-        }, cancellationToken);
-
     private static ProvidentFundLedgerResponse ToResponse(global::Erp.Hrm.Domain.Generated.ProvidentFundLedger row) => new()
     {
         Id = row.Id,
@@ -112,102 +79,10 @@ internal static class ProvidentFundLedgerEndpoints
         Amount = row.Amount,
         SourceType = row.SourceType,
         SourceId = row.SourceId,
+        Reference = row.Reference,
         CreatedAt = row.CreatedAt,
         CreatedBy = row.CreatedBy,
     };
-
-    /// <summary>Missing required values. A field the caller may not edit is not required on update: its stored value stays.</summary>
-    private static global::System.Collections.Generic.List<string> Validate(ProvidentFundLedgerWriteRequest request, bool update, global::Erp.BuildingBlocks.Application.Security.FieldAccessMap access)
-    {
-        var errors = new global::System.Collections.Generic.List<string>();
-        if (!update && request.CompanyId is null)
-        {
-            errors.Add("companyId");
-        }
-        if (request.AccountId is null && (!update || access.CanEdit("account_id")))
-        {
-            errors.Add("accountId");
-        }
-        if (request.EntryDate is null && (!update || access.CanEdit("entry_date")))
-        {
-            errors.Add("entryDate");
-        }
-        if (request.Kind is null && (!update || access.CanEdit("kind")))
-        {
-            errors.Add("kind");
-        }
-        if (request.Amount is null && (!update || access.CanEdit("amount")))
-        {
-            errors.Add("amount");
-        }
-        return errors;
-    }
-
-    /// <summary>Copies the request onto the row. Returns the fields the caller tried to change without the right to edit them (FR-KRN-IAM-13).</summary>
-    private static global::System.Collections.Generic.List<string> Apply(ProvidentFundLedgerWriteRequest request, global::Erp.Hrm.Domain.Generated.ProvidentFundLedger row, bool update, global::Erp.BuildingBlocks.Application.Security.FieldAccessMap access)
-    {
-        var denied = new global::System.Collections.Generic.List<string>();
-        if (!update)
-        {
-            if (access.CanEdit("company_id"))
-            {
-                row.CompanyId = request.CompanyId!.Value;
-            }
-            else if (request.CompanyId is not null)
-            {
-                denied.Add("companyId");
-            }
-        }
-        if (access.CanEdit("account_id"))
-        {
-            row.AccountId = request.AccountId!.Value;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.AccountId, row.AccountId, update))
-        {
-            denied.Add("accountId");
-        }
-        if (access.CanEdit("entry_date"))
-        {
-            row.EntryDate = request.EntryDate!.Value;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.EntryDate, row.EntryDate, update))
-        {
-            denied.Add("entryDate");
-        }
-        if (access.CanEdit("kind"))
-        {
-            row.Kind = request.Kind!;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.Kind, row.Kind, update))
-        {
-            denied.Add("kind");
-        }
-        if (access.CanEdit("amount"))
-        {
-            row.Amount = request.Amount!.Value;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.Amount, row.Amount, update))
-        {
-            denied.Add("amount");
-        }
-        if (access.CanEdit("source_type"))
-        {
-            row.SourceType = request.SourceType;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.SourceType, row.SourceType, update))
-        {
-            denied.Add("sourceType");
-        }
-        if (access.CanEdit("source_id"))
-        {
-            row.SourceId = request.SourceId;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.SourceId, row.SourceId, update))
-        {
-            denied.Add("sourceId");
-        }
-        return denied;
-    }
 
     /// <summary>Reads pages of hrm.provident_fund_ledger for an export through the list's own rules (S1.16b).</summary>
     internal sealed class ExportReader(global::System.IServiceProvider services) : global::Erp.Kernel.Contracts.Itg.IExportRowReader

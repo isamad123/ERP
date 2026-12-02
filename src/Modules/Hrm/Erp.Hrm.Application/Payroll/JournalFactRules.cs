@@ -17,6 +17,7 @@ public static class JournalFactRules
     public const string KindComponent = "pay_component";
     public const string KindLoan = "loan";
     public const string KindExpense = "expense";
+    public const string KindLiability = "liability";
     public const string LoanDisbursement = "disbursement";
     public const string LoanReceipt = "receipt";
     public const string LoanInterest = "interest";
@@ -119,6 +120,35 @@ public static class JournalFactRules
             Reference = draft.Reference + "-REV-" + reversal.Value.ToString("N")[..8],
             Facts = [.. draft.Facts.Select(f => f with { Amount = -f.Amount })],
         };
+    }
+
+    /// <summary>
+    /// The liability accrued for a pay period (S1.44b, FR-HRM-CMP-07, FR-XM-27): one fact per liability kind with the period's net movement (a recalculation's reversal is already in it), keyed by the period, so
+    /// the same period with changed movements is the next version of the same event (the stub writes nothing for the same facts twice). No employee is in the payload.
+    /// </summary>
+    public static JournalEventDraft? FromLiabilityAccrued(JsonElement p)
+    {
+        var period = Guid(p, "payPeriodId");
+        var company = Guid(p, "companyId");
+        var date = Date(p, "periodEnd");
+        var currency = Text(p, "currencyCode");
+        if (period is null || company is null || date is null || currency is null || !p.TryGetProperty("byKind", out var kinds) || kinds.ValueKind != JsonValueKind.Array)
+        {
+            return null;
+        }
+
+        var facts = new List<JournalFact>();
+        foreach (var k in kinds.EnumerateArray())
+        {
+            if (Text(k, "kind") is { } kind && Amount(k, "movement") != 0m)
+            {
+                facts.Add(new JournalFact(KindLiability, kind, null, null, Amount(k, "movement"), kind));
+            }
+        }
+
+        var no = p.TryGetProperty("periodNo", out var n) && n.ValueKind == JsonValueKind.Number ? n.GetInt32().ToString("00", CultureInfo.InvariantCulture) : period.Value.ToString("N")[..8];
+        var year = p.TryGetProperty("taxYear", out var y) && y.ValueKind == JsonValueKind.Number ? y.GetInt32().ToString(CultureInfo.InvariantCulture) : date.Value.Year.ToString(CultureInfo.InvariantCulture);
+        return new JournalEventDraft("hrm.liability_accrual", period.Value, "LIAB-" + year + "-" + no, date.Value, currency, company.Value, facts);
     }
 
     /// <summary>A loan paid out by hand; null for an advance an advance run paid (S1.39b: the payout is in that run's journal, <c>payRunId</c> names it).</summary>

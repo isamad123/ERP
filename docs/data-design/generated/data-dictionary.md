@@ -3447,11 +3447,13 @@ Indexes:
 - `ix_liability_accruals_company_id_employment_id` CREATE INDEX ix_liability_accruals_company_id_employment_id ON hrm.liability_accruals USING btree (company_id, employment_id)
 - `ix_liability_accruals_company_id_pay_period_id` CREATE INDEX ix_liability_accruals_company_id_pay_period_id ON hrm.liability_accruals USING btree (company_id, pay_period_id)
 - `ix_liability_accruals_company_id_reverses_accrual_id` CREATE INDEX ix_liability_accruals_company_id_reverses_accrual_id ON hrm.liability_accruals USING btree (company_id, reverses_accrual_id)
+- `uq_liability_accruals_reversed_once` CREATE UNIQUE INDEX uq_liability_accruals_reversed_once ON hrm.liability_accruals USING btree (reverses_accrual_id) WHERE (reverses_accrual_id IS NOT NULL)
 
 Triggers:
 
 - `tg_liability_accruals_append_only` CREATE TRIGGER tg_liability_accruals_append_only BEFORE DELETE OR UPDATE ON hrm.liability_accruals FOR EACH ROW EXECUTE FUNCTION hrm.tg_refuse_change()
 - `tg_liability_accruals_no_truncate` CREATE TRIGGER tg_liability_accruals_no_truncate BEFORE TRUNCATE ON hrm.liability_accruals FOR EACH STATEMENT EXECUTE FUNCTION hrm.tg_refuse_change()
+- `tg_liability_accruals_rules` CREATE TRIGGER tg_liability_accruals_rules BEFORE INSERT ON hrm.liability_accruals FOR EACH ROW EXECUTE FUNCTION hrm.tg_liability_accruals_rules()
 
 ### hrm.loan_installments
 
@@ -5281,6 +5283,7 @@ Requirements: CMP-04. Source: hrm-pay.yaml.
 | source_id | uuid | yes |  |  |
 | created_at | timestamp with time zone | no |  |  |
 | created_by | uuid | no |  |  |
+| reference | text | yes |  | S1.44b: the withdrawal's or adjustment's reason, or the profit allocation's rate and date as text |
 
 Constraints:
 
@@ -5294,10 +5297,12 @@ Indexes:
 - `ix_provident_fund_ledger_account_id_entry_date` CREATE INDEX ix_provident_fund_ledger_account_id_entry_date ON hrm.provident_fund_ledger USING btree (account_id, entry_date)
 - `ix_provident_fund_ledger_company_id` CREATE INDEX ix_provident_fund_ledger_company_id ON hrm.provident_fund_ledger USING btree (company_id)
 - `ix_provident_fund_ledger_company_id_account_id` CREATE INDEX ix_provident_fund_ledger_company_id_account_id ON hrm.provident_fund_ledger USING btree (company_id, account_id)
+- `uq_provident_fund_ledger_source` CREATE UNIQUE INDEX uq_provident_fund_ledger_source ON hrm.provident_fund_ledger USING btree (account_id, source_type, source_id, kind) WHERE (source_id IS NOT NULL)
 
 Triggers:
 
 - `tg_provident_fund_ledger_append_only` CREATE TRIGGER tg_provident_fund_ledger_append_only BEFORE DELETE OR UPDATE ON hrm.provident_fund_ledger FOR EACH ROW EXECUTE FUNCTION hrm.tg_refuse_change()
+- `tg_provident_fund_ledger_balance` CREATE TRIGGER tg_provident_fund_ledger_balance BEFORE INSERT ON hrm.provident_fund_ledger FOR EACH ROW EXECUTE FUNCTION hrm.tg_provident_fund_ledger_balance()
 - `tg_provident_fund_ledger_no_truncate` CREATE TRIGGER tg_provident_fund_ledger_no_truncate BEFORE TRUNCATE ON hrm.provident_fund_ledger FOR EACH STATEMENT EXECUTE FUNCTION hrm.tg_refuse_change()
 
 ### hrm.regularization_requests
@@ -8724,6 +8729,7 @@ Constraints:
 - `hrm.tg_leave_ledger_transfer` 
 - `hrm.tg_leave_request_days_daily_total` 
 - `hrm.tg_leave_types_rules` 
+- `hrm.tg_liability_accruals_rules` 
 - `hrm.tg_loan_installments_freeze` 
 - `hrm.tg_loan_transactions_recovery_within_balance` 
 - `hrm.tg_loans_rules` 
@@ -8748,6 +8754,7 @@ Constraints:
 - `hrm.tg_policy_versions_fixed` 
 - `hrm.tg_positions_reporting_cycle` 
 - `hrm.tg_positions_value_checks` 
+- `hrm.tg_provident_fund_ledger_balance` 
 - `hrm.tg_refuse_change` 
 - `hrm.tg_retro_adjustments_apply_once` 
 - `hrm.tg_review_assignments_rules` 

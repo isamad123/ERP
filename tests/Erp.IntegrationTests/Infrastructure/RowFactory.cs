@@ -135,6 +135,11 @@ public sealed class RowFactory(NpgsqlConnection connection, NpgsqlTransaction tr
         // S1.36a: a statutory table version is fixed once effective or used by a run (tg_statutory_table_rows_lock); the generated row is a version far in the
         // future that no run uses, so its own generated update and delete stay possible.
         ["hrm.statutory_tables.valid_from"] = _ => new DateOnly(2090, 1, 15),
+        // S1.44b: a fund entry has the sign of its kind (a contribution is positive) and a liability accrual starts a period's numbering at 1 with a balance equal to its movement
+        // (tg_provident_fund_ledger_balance, tg_liability_accruals_rules); the generated amounts are 1.
+        ["hrm.provident_fund_ledger.kind"] = _ => "employee_contribution",
+        ["hrm.liability_accruals.seq"] = _ => 1,
+        ["hrm.liability_accruals.kind"] = _ => "gratuity",
     };
 
     /// <summary>

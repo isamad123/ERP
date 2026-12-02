@@ -2081,29 +2081,14 @@ export interface LiabilityAccrual
     payPeriodId: string;
     kind: 'gratuity' | 'leave_encashment' | 'other';
     seq: number;
-    balance: number;
-    movement: number;
+    balance?: number | string;
+    movement?: number | string;
     currencyCode: string;
-    basis: unknown;
+    basis?: unknown | string;
     accountingEventId: string | null;
     reversesAccrualId: string | null;
     createdAt: string;
     createdBy: string;
-}
-
-export interface LiabilityAccrualWrite
-{
-    companyId: string;
-    employmentId: string;
-    payPeriodId: string;
-    kind: 'gratuity' | 'leave_encashment' | 'other';
-    seq: number;
-    balance: number;
-    movement: number;
-    currencyCode: string;
-    basis: unknown;
-    accountingEventId?: string | null;
-    reversesAccrualId?: string | null;
 }
 
 export interface LiabilityAccrualListQuery
@@ -2123,7 +2108,6 @@ export const liabilityAccruals =
 {
     list: (query: LiabilityAccrualListQuery = {}) => request<PagedResult<LiabilityAccrual>>('GET', '/api/hrm/liability-accruals', { query }),
     get: (id: string) => request<LiabilityAccrual>('GET', `/api/hrm/liability-accruals/${id}`),
-    create: (body: LiabilityAccrualWrite) => request<LiabilityAccrual>('POST', '/api/hrm/liability-accruals', { body }),
 };
 
 /** hrm.loan_installments: LoanInstallment. Field rules (S1.06) may leave a field out or mask it as text. */
@@ -3548,17 +3532,6 @@ export interface ProvidentFundAccount
     rowVersion: number;
 }
 
-export interface ProvidentFundAccountWrite
-{
-    companyId: string;
-    employmentId: string;
-    schemeCode: string;
-    openedOn: string;
-    closedOn?: string | null;
-    currencyCode: string;
-    status: 'active' | 'closed';
-}
-
 export interface ProvidentFundAccountListQuery
 {
     after?: string;
@@ -3574,8 +3547,6 @@ export const providentFundAccounts =
 {
     list: (query: ProvidentFundAccountListQuery = {}) => request<PagedResult<ProvidentFundAccount>>('GET', '/api/hrm/provident-fund-accounts', { query }),
     get: (id: string) => request<ProvidentFundAccount>('GET', `/api/hrm/provident-fund-accounts/${id}`),
-    create: (body: ProvidentFundAccountWrite) => request<ProvidentFundAccount>('POST', '/api/hrm/provident-fund-accounts', { body }),
-    update: (id: string, body: ProvidentFundAccountWrite & { rowVersion: number }) => request<ProvidentFundAccount>('PUT', `/api/hrm/provident-fund-accounts/${id}`, { body }),
 };
 
 /** hrm.provident_fund_ledger: ProvidentFundLedger. Field rules (S1.06) may leave a field out or mask it as text. */
@@ -3589,19 +3560,9 @@ export interface ProvidentFundLedger
     amount?: number | string;
     sourceType: string | null;
     sourceId: string | null;
+    reference: string | null;
     createdAt: string;
     createdBy: string;
-}
-
-export interface ProvidentFundLedgerWrite
-{
-    companyId: string;
-    accountId: string;
-    entryDate: string;
-    kind: 'employee_contribution' | 'employer_contribution' | 'profit' | 'loan' | 'loan_repayment' | 'withdrawal' | 'payout' | 'adjustment' | 'transfer_out' | 'transfer_in';
-    amount: number;
-    sourceType?: string | null;
-    sourceId?: string | null;
 }
 
 export interface ProvidentFundLedgerListQuery
@@ -3618,7 +3579,6 @@ export const providentFundLedger =
 {
     list: (query: ProvidentFundLedgerListQuery = {}) => request<PagedResult<ProvidentFundLedger>>('GET', '/api/hrm/provident-fund-ledger', { query }),
     get: (id: string) => request<ProvidentFundLedger>('GET', `/api/hrm/provident-fund-ledger/${id}`),
-    create: (body: ProvidentFundLedgerWrite) => request<ProvidentFundLedger>('POST', '/api/hrm/provident-fund-ledger', { body }),
 };
 
 /** hrm.regularization_requests: RegularizationRequest. Field rules (S1.06) may leave a field out or mask it as text. */

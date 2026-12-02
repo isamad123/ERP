@@ -102,6 +102,16 @@ internal sealed class PayRunReopenHandler(IServiceProvider services, IDataScopeF
         await db.SaveChangesAsync(ct).ConfigureAwait(false);
         await PayRunStageService.MirrorAsync(db, run, now, by, ct).ConfigureAwait(false);
 
+        // S1.44b: the fund entries of the run are taken back with reversing entries (the ledger only grows); a withdrawal that already used the money refuses the reopen.
+        try
+        {
+            await Compensation.ProvidentFundPosting.ReverseAsync(db, run.Id, now, by, ct).ConfigureAwait(false);
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is Npgsql.PostgresException { ConstraintName: "ck_provident_fund_ledger_balance" })
+        {
+            return new HeldChangeProblem("errors.hrm.fund.reopen_withdrawn");
+        }
+
         // S1.39a (slice S1.39 Build item 2): the retroactive adjustments the run paid are let go, now that it is no longer locked; the recalculation reads them again.
         await Retro.RetroLocking.ReleaseAsync(db, run.Id, now, by, ct).ConfigureAwait(false);
         await audit.RecordAsync("hrm.pay_run.reopened", PayRunEvents.AggregateType, run.Id, new
