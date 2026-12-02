@@ -31,6 +31,7 @@ public sealed class AuditCoverageTests(MigratedDatabases db)
         ["hrm.payment_batches"] = "update hrm.payment_batches set status = 'cancelled' where id = $1",
         ["hrm.payment_lines"] = "update hrm.payment_lines set status = 'failed' where id = $1",
         ["hrm.payslips"] = "update hrm.payslips set status = 'superseded', superseded_at = now() where id = $1", // S1.40b: one current payslip per result
+        ["hrm.final_settlements"] = "update hrm.final_settlements set status = 'cancelled', cancelled_at = now(), cancel_reason = 'TEST' where id = $1", // S1.43: one live settlement per employment
     };
 
     // A table whose rules accept no single-column change: the one update they allow, made through EF so its change-log entry is written (S1.39b: a hold is only

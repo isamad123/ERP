@@ -39,15 +39,12 @@ public sealed class AuditReviewFixTests(TenancyFixture fx) : IAsyncLifetime
     {
         // A salary change and a personal value (date of birth) in the change log.
         var company = await _h.DefaultCompanyAsync(Ct);
-        // S1.35a closed the generated writes of pay results, S1.36b those of previous-employer income, S1.39a those of retroactive adjustments and S1.44a those of increment proposals; another salary-class record with a generated update serves (the final settlement header, until S1.43 closes it).
+        // The salary-class change is the final settlement header's net, saved as its service saves it (S1.43 closed the generated writes: AuditSalaryChange).
         var id = (Guid)(await _h.RowAsync("hrm.final_settlements", company, null, Ct))["id"]!;
         var editor = await _h.UserAsync(Ct);
-        await _h.AssignAsync(editor, await _h.RoleAsync(Ct, ["hrm.final_settlements.read", "hrm.final_settlements.update", "hrm.persons.create", "hrm.persons.read"],
-            [("hrm.final_settlements", "all"), ("hrm.persons", "all")], [("hrm.final_settlements", "class:salary", "editable")]), null, _h.Today.AddDays(-1), null, Ct);
-        var current = JsonNode.Parse((await _h.GetAsync(editor, $"/api/hrm/final-settlements/{id}", Ct)).Body)!.AsObject();
-        var newGross = (current["netAmount"] is { } net ? net.GetValue<decimal>() : 0m) + 7654.5m;
-        current["netAmount"] = newGross;
-        Assert.Equal(HttpStatusCode.OK, (await _h.PutAsync(editor, $"/api/hrm/final-settlements/{id}", current.ToJsonString(), Ct)).Status);
+        await _h.AssignAsync(editor, await _h.RoleAsync(Ct, ["hrm.persons.create", "hrm.persons.read"], [("hrm.persons", "all")]), null, _h.Today.AddDays(-1), null, Ct);
+        var newGross = (await _h.ScalarAsync<decimal>("select coalesce(net_amount, 0) from hrm.final_settlements where id = $1", Ct, id)) + 7654.5m;
+        await AuditSalaryChange.SetSettlementNetAsync(_h, id, newGross, Ct);
         var person = await _h.PostAsync(editor, "/api/hrm/persons", new { personNo = "R" + Guid.NewGuid().ToString("N")[..8], firstName = "Review", gender = "female", dateOfBirth = "1977-03-29" }, Ct);
         Assert.Equal(HttpStatusCode.Created, person.Status);
         var personId = person.Json.GetProperty("id").GetGuid();

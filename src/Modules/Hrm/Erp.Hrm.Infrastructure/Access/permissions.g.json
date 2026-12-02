@@ -267,39 +267,21 @@
       "sensitive": true
     },
     {
+      "code": "hrm.final_settlement_items.read",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.final_settlement_items.read",
+      "sensitive": true
+    },
+    {
       "code": "hrm.final_settlement_lines.read",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.final_settlement_lines.read",
       "sensitive": true
     },
     {
-      "code": "hrm.final_settlement_lines.create",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.final_settlement_lines.create",
-      "sensitive": true
-    },
-    {
-      "code": "hrm.final_settlement_lines.update",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.final_settlement_lines.update",
-      "sensitive": true
-    },
-    {
       "code": "hrm.final_settlements.read",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.final_settlements.read",
-      "sensitive": true
-    },
-    {
-      "code": "hrm.final_settlements.create",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.final_settlements.create",
-      "sensitive": true
-    },
-    {
-      "code": "hrm.final_settlements.update",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.final_settlements.update",
       "sensitive": true
     },
     {
@@ -828,18 +810,6 @@
       "code": "hrm.training_bonds.read",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.training_bonds.read",
-      "sensitive": true
-    },
-    {
-      "code": "hrm.training_bonds.create",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.training_bonds.create",
-      "sensitive": true
-    },
-    {
-      "code": "hrm.training_bonds.update",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.training_bonds.update",
       "sensitive": true
     },
     {

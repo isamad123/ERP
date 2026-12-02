@@ -354,3 +354,6 @@
   # S1.06 access keys: scope locators and field classes (CR-018), generated writes closed (CR-020, CR-021).
   scope: {company: company_id, employment: employment_id}
   reqs: [LND-06]
+  # S1.43 (review finding 20): the generated writes are closed until the bond part (S1.50b item 7) writes bonds with its calculator, so no bond can exist that the
+  # settlement cannot answer (an active bond refuses the settlement, ck_final_settlements_bond_recovery).
+  api_actions: [read]

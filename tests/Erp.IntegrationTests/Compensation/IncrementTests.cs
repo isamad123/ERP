@@ -153,9 +153,10 @@ public sealed class IncrementTests(TenancyFixture fx) : IAsyncLifetime
         return await _h.PostAsync(rig.Approver, $"/api/wf/tasks/{await TaskOfAsync(sent)}/approve", new { comment = "ok" }, Ct);
     }
 
+    // The basis component of the newest cycle of the employment's own company (each rig has one): a cycle another test makes at the same time is never taken.
     private async Task<decimal> BasicOfAsync(Guid employment) =>
         await _h.ScalarAsync<decimal>(
-            "select l.amount from hrm.compensation_lines l join hrm.compensation_assignments a on a.id = l.assignment_id where a.employment_id = $1 and a.valid_to is null and l.component_id = (select basis_component_id from hrm.increment_cycles order by created_at desc limit 1)",
+            "select l.amount from hrm.compensation_lines l join hrm.compensation_assignments a on a.id = l.assignment_id where a.employment_id = $1 and a.valid_to is null and l.component_id = (select c.basis_component_id from hrm.increment_cycles c where c.company_id = a.company_id order by c.created_at desc limit 1)",
             Ct, employment);
 
     [Fact]

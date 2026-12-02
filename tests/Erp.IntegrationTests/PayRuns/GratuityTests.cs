@@ -171,7 +171,7 @@ public sealed class GratuityTests(TenancyFixture fx) : IAsyncLifetime
         var lastDay = joined.AddMonths(54);
         var line = await InCustomerScopeAsync(sp => sp.GetServices<ISettlementCalculator>().Single(c => c.Code == "gratuity").CalculateAsync(new SettlementCalculationRequest(e, lastDay), Ct));
         Assert.Equal(("gratuity", "calculated", (decimal?)300_000m, true), (line!.Kind, line.Status, line.Amount, line.AllowsCompletion));
-        var absconded = await InCustomerScopeAsync(sp => sp.GetRequiredService<ISettlementCalculator>().CalculateAsync(new SettlementCalculationRequest(e, lastDay, "absconding"), Ct));
+        var absconded = await InCustomerScopeAsync(sp => sp.GetServices<ISettlementCalculator>().Single(c => c.Code == "gratuity").CalculateAsync(new SettlementCalculationRequest(e, lastDay, "absconding"), Ct));
         Assert.Equal(("not_applicable", (decimal?)0m, "errors.hrm.pay.gratuity.separation_kind_excluded"), (absconded!.Status, absconded.Amount, absconded.ReasonKey));
 
         // A recorded exit ends the service on the last working day, whatever later date is asked.
@@ -194,7 +194,7 @@ public sealed class GratuityTests(TenancyFixture fx) : IAsyncLifetime
         var figure = await FigureAsync(r.Reader, e, r.Pay.Today);
         Assert.Equal(("rule_missing", "errors.hrm.pay.gratuity.no_rule", true), (figure.GetProperty("status").GetString(), figure.GetProperty("reasonKey").GetString(), figure.GetProperty("amountsShown").GetBoolean()));
         Assert.False(figure.TryGetProperty("amount", out var none) && none.ValueKind != JsonValueKind.Null); // never a zero
-        var line = await InCustomerScopeAsync(sp => sp.GetRequiredService<ISettlementCalculator>().CalculateAsync(new SettlementCalculationRequest(e, r.Pay.Today), Ct));
+        var line = await InCustomerScopeAsync(sp => sp.GetServices<ISettlementCalculator>().Single(c => c.Code == "gratuity").CalculateAsync(new SettlementCalculationRequest(e, r.Pay.Today), Ct));
         Assert.Equal(("rule_missing", (decimal?)null, false), (line!.Status, line.Amount, line.AllowsCompletion));
         var accrual = await InCustomerScopeAsync(sp => sp.GetRequiredService<IGratuityCalculator>().AmountAsync(new GratuityRequest(e, r.Pay.Today), Ct));
         Assert.Equal((GratuityAmount.RuleMissing, false), (accrual!.Status, accrual.IsFigure));

@@ -1,0 +1,155 @@
+// Final settlement screens (slice S1.43; FR-HRM-PAY-26, -27, FR-XM-29, FR-HRM-ONB-17, GHR-06): the list with hidden amounts, opening from an accepted separation, the settlement page
+// with its lines (a missing rule shown as "rule not configured"), what stops completion, the three ways to close an open item (a write-off with its reason waiting for approval),
+// sending for approval, the employee's own settlement with the acknowledgement, and the texts in both languages. TEST ONLY figures.
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { cleanup, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { Route, Routes } from 'react-router';
+import { serverTextsReady } from '@erp/i18n';
+import en from '@erp/i18n/messages/settlements.en.json';
+import ur from '@erp/i18n/messages/settlements.ur.json';
+import { COMPANY, json, posts, serve, shell, show } from '../hrm/leave-test-kit';
+import SettlementsScreen from './settlements';
+import MySettlementScreen from './my-settlement';
+
+const ROW = (o: Record<string, unknown> = {}) => ({
+  id: 's1', companyId: COMPANY, employmentId: 'e1', employeeNo: 'E-7', employeeName: 'Ayesha Khan', status: 'blocked', clearanceStatus: 'pending', lastWorkingDay: '2026-11-20',
+  separationKind: 'resignation', payRunId: 'r1', currencyCode: 'PKR', netAmount: 193000, amountsShown: true, rowVersion: 3, ...o,
+});
+const DETAIL = (o: Record<string, unknown> = {}) => ({
+  ...ROW(), separationId: 'sep1', mine: false, payRun: { id: 'r1', runNo: 'PR-2026-11-009', status: 'created', periodStart: '2026-11-01', periodEnd: '2026-11-30' }, result: null,
+  lines: [
+    { id: 'l1', kind: 'gratuity', source: 'calculator', status: 'rule_missing', reasonKey: 'errors.hrm.pay.gratuity.no_rule', componentId: null, componentCode: null, amount: 0, note: null, itemId: null, steps: ['no gratuity policy applies'], inRun: false },
+    { id: 'l2', kind: 'notice_recovery', source: 'calculator', status: 'calculated', reasonKey: null, componentId: 'k2', componentCode: 'NREC', amount: 22000, note: null, itemId: null, steps: ['11 days not given'], inRun: false },
+    { id: 'l3', kind: 'bonus', source: 'manual', status: 'calculated', reasonKey: null, componentId: 'k3', componentCode: 'BONUS', amount: 10000, note: 'Retention', itemId: null, steps: [], inRun: false },
+  ],
+  items: [
+    { id: 'i1', source: 'loans', key: 'loan1', titleKey: 'hrm.separation.open.loan', title: null, detail: 'LN-1', manual: false, amount: null, resolution: null, reason: null, reassignedTo: null, status: 'open', lineId: null, workflowInstanceId: null, resolvedAt: null },
+    { id: 'i2', source: 'assets', key: 'a1', titleKey: 'hrm.settlement.open.asset', title: { en: 'Laptop', ur: 'Laptop' }, detail: null, manual: true, amount: 5000, resolution: 'written_off', reason: 'Lost', reassignedTo: null, status: 'pending', lineId: null, workflowInstanceId: 'w1', resolvedAt: '2026-12-01T05:00:00Z' },
+  ],
+  problems: ['errors.hrm.settlement.writeoff_waiting', 'errors.hrm.settlement.items_open', 'errors.hrm.settlement.lines_incomplete'],
+  documents: { statementLetterId: null, finalLetterId: null, statementDocumentId: null, acknowledgedAt: null },
+  workflowInstanceId: null, calculatedAt: '2026-12-01T05:00:00Z', submittedAt: null, approvedAt: null, paidAt: null, cancelledAt: null, cancelReason: null, ...o,
+});
+const MANAGE = ['hrm.final_settlements.read', 'hrm.settlement.manage', 'hrm.settlement.writeoff'];
+
+function serveAll(over: { list?: unknown; detail?: unknown; mine?: unknown } = {}) {
+  serve((method, url) => {
+    if (url.includes('/api/hrm/separations')) return json({ items: [{ id: 'sep1', employeeNo: 'E-7', employeeName: 'Ayesha Khan', kind: 'resignation', status: 'accepted', lastWorkingDay: '2026-11-20' }] });
+    if (url.includes('/api/hrm/me/settlement') && method === 'POST') return json({ acknowledgedAt: '2026-12-02T05:00:00Z' });
+    if (url.includes('/api/hrm/me/settlement')) return json(over.mine ?? { items: [] });
+    if (url.includes('/resolve')) return json({ status: 'pending', resolution: 'written_off', instanceId: 'w2' }, 202);
+    if (method === 'POST' && url.endsWith('/api/hrm/settlements')) return json({ id: 's9', status: 'draft', payRunId: 'r9' }, 201);
+    if (/\/api\/hrm\/settlements\/s\d+$/u.test(url)) return json(over.detail ?? DETAIL());
+    if (url.includes('/api/hrm/settlements')) return json(over.list ?? { total: 1, items: [ROW()] });
+    return json({});
+  });
+}
+
+const routed = () => (
+  <Routes>
+    <Route path="/payroll/settlements/*" element={<SettlementsScreen />} />
+  </Routes>
+);
+
+beforeAll(async () => { await serverTextsReady; });
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+
+describe('FR-HRM-PAY-26 the settlement list', () => {
+  it('lists each settlement with its status, clearance and exact net', async () => {
+    serveAll();
+    show(routed(), shell(MANAGE), '/payroll/settlements');
+    const table = await screen.findByRole('table', { name: 'Final settlements' });
+    expect(within(table).getByText('E-7')).toBeTruthy();
+    expect(within(table).getByText('Blocked')).toBeTruthy();
+    expect(within(table).getByText('Not cleared')).toBeTruthy();
+    expect(within(table).getByText(/193,000\.00/)).toBeTruthy();
+  });
+
+  it('GHR-06 says an amount is hidden and offers no opening to a reader', async () => {
+    serveAll({ list: { total: 1, items: [ROW({ amountsShown: false, netAmount: null })] } });
+    show(routed(), shell(['hrm.final_settlements.read']), '/payroll/settlements');
+    const table = await screen.findByRole('table', { name: 'Final settlements' });
+    expect(within(table).getByText('Not shown (salary information)')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Open a settlement' })).toBeNull();
+  });
+
+  it('opens a settlement for an accepted separation', async () => {
+    serveAll();
+    show(routed(), shell(MANAGE), '/payroll/settlements');
+    await userEvent.click(await screen.findByRole('button', { name: 'Open a settlement' }));
+    const dialog = await screen.findByRole('dialog');
+    await userEvent.click(within(dialog).getByRole('button', { name: /Separation/ }));
+    await userEvent.click(await screen.findByRole('option', { name: /E-7 Ayesha Khan/ }));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Open a settlement' }));
+    await vi.waitFor(() => expect(posts().find((p) => p.url.endsWith('/api/hrm/settlements'))?.body).toEqual({ separationId: 'sep1' }));
+  });
+});
+
+describe('FR-XM-29 the settlement page', () => {
+  it('shows a missing rule as rule not configured, the working of each line and everything that stops completion', async () => {
+    serveAll();
+    show(routed(), shell(MANAGE), '/payroll/settlements/s1');
+    const lines = await screen.findByRole('table', { name: 'Settlement lines' });
+    expect(within(lines).getByText('Rule not configured')).toBeTruthy();
+    expect(within(lines).getByText(/22,000\.00/)).toBeTruthy();
+    expect(within(lines).getByText('Retention')).toBeTruthy();
+    expect(screen.getByText('Completion is stopped by:')).toBeTruthy();
+    expect((screen.getByRole('button', { name: 'Send for approval' }) as HTMLButtonElement).disabled).toBe(true);
+    const items = screen.getByRole('table', { name: 'Open items of the leaver' });
+    expect(within(items).getByText('Write-off waiting')).toBeTruthy();
+    expect(within(items).getByText('Lost')).toBeTruthy();
+  });
+
+  it('writes off an open item with a reason, which waits for approval', async () => {
+    serveAll();
+    show(routed(), shell(MANAGE), '/payroll/settlements/s1');
+    await userEvent.click(await screen.findByRole('button', { name: /Close the open item/ }));
+    const dialog = await screen.findByRole('dialog');
+    await userEvent.click(within(dialog).getByRole('button', { name: /Closed by/ }));
+    await userEvent.click(await screen.findByRole('option', { name: 'Written off' }));
+    expect((within(dialog).getByRole('button', { name: 'Close the item' }) as HTMLButtonElement).disabled).toBe(true);
+    await userEvent.type(within(dialog).getByRole('textbox', { name: /Reason/ }), 'Forgiven by the board');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Close the item' }));
+    expect(await screen.findByText('Sent. The write-off takes effect when it is approved.')).toBeTruthy();
+    expect(posts().find((p) => p.url.endsWith('/items/i1/resolve'))?.body).toEqual({ resolution: 'written_off', reason: 'Forgiven by the board', toUserId: null });
+  });
+
+  it('a read-only person and the leaver themselves get no actions', async () => {
+    serveAll({ detail: DETAIL({ mine: true }) });
+    show(routed(), shell(MANAGE), '/payroll/settlements/s1');
+    await screen.findByRole('table', { name: 'Settlement lines' });
+    expect(screen.queryByRole('button', { name: 'Calculate' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Close the open item/ })).toBeNull();
+  });
+});
+
+describe('FR-HRM-ONB-17 FR-HRM-PAY-27 my final settlement', () => {
+  it('shows the status, the own net and the documents, and records the acknowledgement', async () => {
+    serveAll({
+      mine: { items: [{ id: 's1', employmentId: 'e1', employeeNo: 'E-7', status: 'approved', lastWorkingDay: '2026-11-20', currencyCode: 'PKR', netAmount: 193000, approvedAt: '2026-12-01T05:00:00Z', paidAt: null,
+        acknowledgedAt: null, canAcknowledge: true, rowVersion: 7, documents: [
+          { letterId: 'L1', letterNo: 'LTR-1', letterType: 'settlement_statement', status: 'issued', acknowledgedAt: null },
+          { letterId: 'L2', letterNo: 'LTR-2', letterType: 'full_final_letter', status: 'issued', acknowledgedAt: null }] }] },
+    });
+    show(<MySettlementScreen />, shell(['hrm.final_settlements.read', 'hrm.settlement.acknowledge']));
+    expect(await screen.findByText(/193,000\.00/)).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Settlement statement LTR-1' })).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'I acknowledge the statement and letter' }));
+    expect(await screen.findByText('Acknowledged.')).toBeTruthy();
+    expect(posts().find((p) => p.url.endsWith('/api/hrm/me/settlement/s1/acknowledge'))?.body).toEqual({ rowVersion: 7 });
+  });
+
+  it('says so when there is no settlement', async () => {
+    serveAll();
+    show(<MySettlementScreen />, shell(['hrm.final_settlements.read']));
+    expect(await screen.findByText('You have no final settlement.')).toBeTruthy();
+  });
+});
+
+describe('texts', () => {
+  it('every text exists in English and Urdu', () => {
+    expect(Object.keys(ur).sort()).toEqual(Object.keys(en).sort());
+    for (const value of Object.values(ur)) if (/[A-Za-z\u0600-\u06FF]/u.test(value.replace(/\{[^}]*\}/gu, ''))) expect(value).toMatch(/[\u0600-\u06FF]/u);
+  });
+});

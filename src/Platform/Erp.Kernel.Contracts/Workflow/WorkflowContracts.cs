@@ -253,3 +253,14 @@ public interface IWorkflowQueries
 {
     Task<OpenApprovals> OpenApprovalsOfAsync(Guid userId, DbTransaction? transaction, CancellationToken cancellationToken);
 }
+
+/// <summary>
+/// Hands one open approval task to another person (additive, slice S1.43 CR-099 S1.43 detail; FR-XM-29: a leaver's pending approvals are reassigned before the final
+/// settlement completes). The same reassignment as <c>POST /api/wf/tasks/{id}/reassign</c>: the acting user is the task's assignee (or their delegate) or an administrator
+/// holding <c>wf.workflow_tasks.reassign</c> for the request's company; the new person must be eligible and a reason is required. It runs in the engine's own transaction.
+/// Answers null when the task was handed over, otherwise the refusal's localization key (never throws for a refusal).
+/// </summary>
+public interface IWorkflowTaskHandover
+{
+    Task<string?> ReassignAsync(Guid taskId, Guid toUserId, string reason, CancellationToken cancellationToken);
+}

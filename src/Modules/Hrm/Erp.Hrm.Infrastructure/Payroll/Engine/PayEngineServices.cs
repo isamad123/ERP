@@ -59,6 +59,9 @@ public static class PayEngineServices
 
         // S1.39a: pending retroactive adjustments into the next open run, the consumer of the causes, the payroll answer to a backdated change and the preview.
         Retro.RetroServices.AddHrmRetro(services);
+
+        // S1.43: the settlement calculators (notice, leave encashment), the input provider of final-settlement runs and the ends of the settlement and write-off approvals.
+        Settlements.SettlementServices.AddHrmSettlementEngine(services);
         return services;
     }
 

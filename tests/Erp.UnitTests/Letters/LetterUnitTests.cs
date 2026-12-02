@@ -79,13 +79,13 @@ public sealed class LetterUnitTests
     {
         var lists = OptionListSetup.Parse(File.ReadAllText(Path.Combine(Root(), "src/Modules/Hrm/Erp.Hrm.Infrastructure/Access", OptionListSetup.FileName)));
         var list = Assert.Single(lists, l => l.Code == LetterEvents.TypeList);
-        Assert.Equal(13, list.Items.Count);
+        Assert.Equal(15, list.Items.Count); // S1.43: the settlement statement and the full-and-final letter (ruling Q5)
         var templates = TemplateSeedSetup.Parse(File.ReadAllText(Path.Combine(Root(), "src/Modules/Hrm/Erp.Hrm.Infrastructure/Access", TemplateSeedSetup.FileName)));
-        var known = LetterRules.StandardFields.Select(f => f.Path).Append("letter.number").ToHashSet(StringComparer.Ordinal);
+        var known = LetterRules.StandardFields.Concat(Erp.Hrm.Application.Payroll.SettlementLetterCatalog.Fields).Select(f => f.Path).Append("letter.number").ToHashSet(StringComparer.Ordinal);
         foreach (var item in list.Items)
         {
             Assert.NotNull(item.LabelUr);
-            var view = LetterRules.TypeOf(item.Code, new Dictionary<string, string>(), JsonSerializer.SerializeToElement(item.Attributes), true, Guid.Empty, 1, LetterRules.StandardFields);
+            var view = LetterRules.TypeOf(item.Code, new Dictionary<string, string>(), JsonSerializer.SerializeToElement(item.Attributes), true, Guid.Empty, 1, [.. LetterRules.StandardFields, .. Erp.Hrm.Application.Payroll.SettlementLetterCatalog.Fields]);
             Assert.False(view.NeedsApproval && view.SelfService);
             foreach (var language in LetterRules.Languages)
             {
