@@ -500,9 +500,17 @@ public static class TaxCalculation
     public const string IrregularKindUnmapped = P + "irregular_kind_unmapped";
     public const string IrregularNotDefined = P + "irregular_not_defined";
 
+    /// <summary>
+    /// S1.39b: a taxable line of an off-cycle employee (a bonus, advance or correction run that pays no period) whose treatment needs the period's pay (regular,
+    /// in month or averaged: the projection and the share of the annual tax are worked out from it). The engine never guesses it (AS-4): pay it with the regular run,
+    /// or the tax rule names a separate-rate or exempt treatment for its irregular kind (R-445).
+    /// </summary>
+    public const string OffCycleTreatment = P + "off_cycle_treatment";
+
     /// <summary>Every problem key of the tax calculator (kept in step with the localization files by a unit test).</summary>
     public static IReadOnlyList<string> ProblemKeys { get; } =
-        [NoRule, RuleInvalid, YearMismatch, PeriodMissing, TableMissing, TableKind, TableRowMissing, TableCurrency, NotFrozen, SecondComponent, IrregularKindUnmapped, IrregularNotDefined];
+        [NoRule, RuleInvalid, YearMismatch, PeriodMissing, TableMissing, TableKind, TableRowMissing, TableCurrency, NotFrozen, SecondComponent, IrregularKindUnmapped, IrregularNotDefined,
+         OffCycleTreatment];
 
     public const string TaxableIncomeYtd = "taxable_income_ytd";
     public const string TaxYtd = "tax_ytd";
@@ -515,7 +523,12 @@ public static class TaxCalculation
     /// <param name="f">The frozen data of the employee.</param>
     /// <param name="lines">The lines worked out before the tax component.</param>
     /// <param name="periodStart">The period's first day: a line whose <c>PeriodStart</c> is earlier is arrears (S1.39); null: no line is treated as arrears.</param>
-    public static TaxOutcome Calculate(TaxFrozen? f, IReadOnlyList<StatutoryLine> lines, DateOnly? periodStart = null)
+    /// <param name="offCycle">
+    /// S1.39b: the employee is paid only an off-cycle run's own inputs (<see cref="StatutoryContext.OffCycle"/>). Only treatments that stand alone are worked out: a
+    /// separate rate (its table on this run's lines) and exempt; the slab share is the regular run's, so nothing of it is taken here and the year to date only grows by
+    /// this run's lines. A taxable line of another treatment makes the employee incomplete (<see cref="OffCycleTreatment"/>).
+    /// </param>
+    public static TaxOutcome Calculate(TaxFrozen? f, IReadOnlyList<StatutoryLine> lines, DateOnly? periodStart = null, bool offCycle = false)
     {
         ArgumentNullException.ThrowIfNull(lines);
         var steps = new List<string>();
@@ -563,6 +576,12 @@ public static class TaxCalculation
 
             var treatment = treated.Treatment == TaxIrregular.Regular && (earlierPeriod || earlierYear) ? TaxIrregular.InMonth : treated.Treatment;
             var amount = sign * line.Amount;
+            if (offCycle && amount != 0m && treatment is not (TaxIrregular.SeparateRate or TaxIrregular.Exempt))
+            {
+                problemKey = OffCycleTreatment;
+                return Fail(OffCycleTreatment, Invariant($"{line.Code} {line.Amount} ({treatment}) is paid off-cycle: only a separate-rate or exempt treatment is worked out without the period's pay"));
+            }
+
             parts.Add(Invariant($"{(sign > 0 ? "+" : "-")} {line.Code} {line.Amount}{(treatment == TaxIrregular.Regular ? string.Empty : " (" + treatment + ")")}"));
             switch (treatment)
             {
@@ -636,6 +655,26 @@ public static class TaxCalculation
         var slabDeducted = taxDeducted - f.SeparateTaxEarlier;
         steps.Add(Invariant($"year to date of this employer ({f.PeriodsPaid} earlier periods): taxable {earlierTaxable}, of which at a separate rate {f.SeparateIncomeEarlier}; tax deducted {taxDeducted}, of which at a separate rate {f.SeparateTaxEarlier}"));
         steps.Add(Invariant($"previous employers this tax year: taxable {f.PreviousIncome}, tax deducted {f.PreviousTax}"));
+        if (offCycle)
+        {
+            // S1.39b: an off-cycle run takes only the tax of its own separate-rate lines; the slab share stays with the period's regular run.
+            var own = separateTax;
+            if (own < 0m && !rule.RefundsInMonth)
+            {
+                steps.Add(Invariant($"negative {own}: no refund in an off-cycle run: 0"));
+                own = 0m;
+            }
+
+            var ownRounded = Round(own, rule.RoundingUnit, rule.RoundingMode);
+            steps.Add(Invariant($"off-cycle: the tax of this run's separate-rate lines only: {ownRounded}"));
+            facts[TaxableIncomeYtd] = earlierTaxable + separateIncome;
+            facts[TaxYtd] = taxDeducted + ownRounded;
+            facts[SeparateTaxedIncome] = separateIncome;
+            facts[SeparateTax] = separateTax;
+            return new TaxOutcome(ownRounded, null, steps, facts, ownRounded < 0m, new TaxBreakdown(
+                0m, 0m, 0m, separateIncome, exempt, earlierTaxable, f.SeparateIncomeEarlier, f.PreviousIncome, f.PreviousTax, 0m, f.PeriodsLeft,
+                0m, 0m, 0m, 0m, 0m, slabDeducted + f.PreviousTax, separateTax, ownRounded, null, ownRounded < 0m));
+        }
 
         // 3. Projection of regular income (none at a true-up).
         var left = f.TrueUp is null ? f.PeriodsLeft : 1;

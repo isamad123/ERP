@@ -39,8 +39,16 @@ internal sealed class PaySnapshotBuilder(
     /// The employments the run pays: assigned to the run's pay group on some day of the period, joined by its end, not separated before its start and
     /// not cancelled; in id order.
     /// </summary>
+    /// <remarks>S1.39b: an off-cycle run pays the employees chosen when it was created (its rows that are not excluded), never the pay group alone.</remarks>
     public async Task<List<Guid>> EligibleAsync(PayRunContext ctx, CancellationToken ct)
     {
+        if (ctx.Run.Kind != PayRunKinds.Regular)
+        {
+            var runId = ctx.Run.Id;
+            return await db.Set<PayRunEmployee>().AsNoTracking().Where(e => e.PayRunId == runId && e.Status != "excluded")
+                .Select(e => e.EmploymentId).OrderBy(id => id).ToListAsync(ct).ConfigureAwait(false);
+        }
+
         var (start, end, groupId) = (ctx.Period.StartDate, ctx.Period.EndDate, ctx.Group.Id);
         return await (from a in db.Set<EmploymentAssignment>().AsNoTracking()
                       join e in db.Set<Employment>().AsNoTracking() on a.EmploymentId equals e.Id
@@ -68,12 +76,22 @@ internal sealed class PaySnapshotBuilder(
             .Where(r => structureIds.Contains(r.StructureId) && r.ValidFrom <= end && (r.ValidTo == null || r.ValidTo > start))
             .OrderBy(r => r.StructureId).ThenBy(r => r.ValidFrom).ThenBy(r => r.EvaluationOrder).ThenBy(r => r.Id).ToListAsync(ct).ConfigureAwait(false);
 
-        // Inputs of every provider, asked once for the batch.
-        var request = new PayInputRequest(run.CompanyId, run.Id, run.PayPeriodId, run.PayGroupId, start, end, ids);
+        // Inputs of every provider that serves the run's kind, asked once for the batch per scope (S1.39b: employees paid the period in full, and those paid only the
+        // run's own inputs).
+        var full = await FullMembersAsync(run, ids, ct).ConfigureAwait(false);
         var inputs = new List<PayInputItem>();
-        foreach (var provider in providers.OrderBy(p => p.Code, StringComparer.Ordinal))
+        foreach (var (scopeIds, isFull) in new[] { (ids.Where(full.Contains).ToList(), true), (ids.Where(id => !full.Contains(id)).ToList(), false) })
         {
-            inputs.AddRange((await provider.ForAsync(request, ct).ConfigureAwait(false)).Where(i => employments.ContainsKey(i.EmploymentId)));
+            if (scopeIds.Count == 0)
+            {
+                continue;
+            }
+
+            var request = new PayInputRequest(run.CompanyId, run.Id, run.PayPeriodId, run.PayGroupId, start, end, scopeIds, run.Kind, isFull);
+            foreach (var provider in providers.Where(p => p.Serves(run.Kind, isFull)).OrderBy(p => p.Code, StringComparer.Ordinal))
+            {
+                inputs.AddRange((await provider.ForAsync(request, ct).ConfigureAwait(false)).Where(i => employments.ContainsKey(i.EmploymentId) && scopeIds.Contains(i.EmploymentId)));
+            }
         }
 
         // The components the structures, the lines and the inputs name, with every version in force during the period.
@@ -158,10 +176,60 @@ internal sealed class PaySnapshotBuilder(
                 [.. tables.Where(t => ownComponents.SelectMany(c => c.Versions).Any(v => v.TableCode == t.Code))],
                 mine,
                 [.. ownDays.Where(d => d.PolicyVersionId is not null).Select(d => d.PolicyVersionId!.Value).Distinct().Order().Select(v => new SnapshotPolicy("attendance", v))],
-                frozen);
+                frozen) { Scope = full.Contains(id) ? null : PayMemberScopes.Inputs };
         }
 
         return snapshots;
+    }
+
+    /// <summary>
+    /// The employees of the run paid the period in full (S1.39b): every employee of a regular or final-settlement run; in a correction run those whose result of the
+    /// period was reversed and is not corrected by another run (FR-XM-27); nobody in a bonus or advance run.
+    /// </summary>
+    public async Task<HashSet<Guid>> FullMembersAsync(PayRun run, IReadOnlyCollection<Guid> ids, CancellationToken ct)
+    {
+        if (PayRunKinds.PaysPeriod(run.Kind))
+        {
+            return [.. ids];
+        }
+
+        if (run.Kind != PayRunKinds.Correction || ids.Count == 0)
+        {
+            return [];
+        }
+
+        var reversed = await CorrectedResultsAsync(db, run, ids, ct).ConfigureAwait(false);
+        return [.. reversed.Where(r => r.Value.Full).Select(r => r.Key)];
+    }
+
+    /// <summary>
+    /// For a correction run: per employee, the result of the run's period that was reversed and that no other run (not cancelled) corrects yet: the result the
+    /// correction's own result names in <c>corrects_result_id</c> (S1.39b, FR-XM-27), and whether the reversed result paid the period (a regular or final-settlement
+    /// result, or a correction of one): then the correction pays the period in full, else only the inputs the reversal gave back.
+    /// </summary>
+    public static async Task<Dictionary<Guid, (Guid ResultId, bool Full)>> CorrectedResultsAsync(HrmDbContext db, PayRun run, IReadOnlyCollection<Guid> ids, CancellationToken ct)
+    {
+        var list = ids.ToList();
+        var rows = await (from v in db.Set<PayResultReversal>().AsNoTracking()
+                          join x in db.Set<PayResult>().AsNoTracking() on v.ResultId equals x.Id
+                          join xr in db.Set<PayRun>().AsNoTracking() on x.PayRunId equals xr.Id
+                          join rows2 in db.Set<PayRunEmployee>().AsNoTracking() on new { RunId = xr.Id, x.EmploymentId } equals new { RunId = rows2.PayRunId, rows2.EmploymentId }
+                          where x.CompanyId == run.CompanyId && x.PayPeriodId == run.PayPeriodId && list.Contains(x.EmploymentId)
+                                && !(from c in db.Set<PayResult>()
+                                     join r in db.Set<PayRun>() on c.PayRunId equals r.Id
+                                     where c.CorrectsResultId == x.Id && r.Id != run.Id && r.Status != "cancelled"
+                                     select c.Id).Any()
+                          orderby v.ReversedAt
+                          select new { x.EmploymentId, x.Id, xr.Kind, rows2.Snapshot }).ToListAsync(ct).ConfigureAwait(false);
+        var answer = new Dictionary<Guid, (Guid, bool)>();
+        foreach (var r in rows)
+        {
+            // The latest reversal wins (one result per employee and run is reversed at most once). A correction result paid the period when its snapshot did.
+            var full = PayRunKinds.PaysPeriod(r.Kind) || (r.Kind == PayRunKinds.Correction && !PaySnapshotCodec.Read(PaySnapshotCodec.Unpack(r.Snapshot)).InputsOnly);
+            answer[r.EmploymentId] = (r.Id, full);
+        }
+
+        return answer;
     }
 
     /// <summary>

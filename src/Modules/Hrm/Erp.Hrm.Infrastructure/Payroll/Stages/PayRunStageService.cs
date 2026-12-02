@@ -334,13 +334,35 @@ internal sealed class PayRunStageService(
             }
         }
 
-        // No processed attendance day in the frozen attendance results of the employee's snapshot.
-        foreach (var row in rows.Where(r => r.Status == "calculated"))
+        // No processed attendance day in the frozen attendance results of the employee's snapshot (an off-cycle employee is paid no attendance, S1.39b).
+        var snapshots = rows.Where(r => r.Status == "calculated" && r.SnapshotHash.Length > 0).ToDictionary(r => r.EmploymentId, r => PaySnapshotCodec.Read(PaySnapshotCodec.Unpack(r.Snapshot)));
+        foreach (var (id, snapshot) in snapshots)
         {
-            if (PayVarianceRules.NoAttendance(PaySnapshotCodec.Read(PaySnapshotCodec.Unpack(row.Snapshot))))
+            if (!snapshot.InputsOnly && PayVarianceRules.NoAttendance(snapshot))
             {
-                flags[row.EmploymentId].Add(PayFlags.NoAttendance);
+                flags[id].Add(PayFlags.NoAttendance);
             }
+        }
+
+        // S1.39b (CR-112 S1.39a detail m): pending retroactive adjustments the run leaves out (it cannot pay them, or they were deferred from it) are a warning: they wait.
+        if (run.Kind is PayRunKinds.Regular or PayRunKinds.Correction or PayRunKinds.FinalSettlement && snapshots.Count > 0)
+        {
+            var start = await db.Set<PayPeriod>().AsNoTracking().Where(p => p.Id == run.PayPeriodId).Select(p => p.StartDate).FirstAsync(ct).ConfigureAwait(false);
+            var waiting = await Retro.RetroInputProvider.WaitingAsync(db, run.CompanyId, run.CurrencyCode, start, [.. snapshots.Keys], ct).ConfigureAwait(false);
+            foreach (var group in waiting.GroupBy(w => w.EmploymentId))
+            {
+                var taken = snapshots[group.Key].Inputs.Where(i => i.Provider == RetroCodes.Provider && i.SourceId is not null).Select(i => i.SourceId!.Value).ToHashSet();
+                if (group.Any(w => !taken.Contains(w.Id)))
+                {
+                    flags[group.Key].Add(PayFlags.RetroWaiting);
+                }
+            }
+        }
+
+        // S1.39b: the contribution checks compare a scheme with the period's pay; an off-cycle employee is paid none.
+        foreach (var (id, snapshot) in snapshots.Where(x => x.Value.InputsOnly))
+        {
+            flags[id].RemoveAll(f => f is PayFlags.ContributionComponentMissing or PayFlags.ContributionNotRegistered);
         }
 
         return flags;
@@ -978,7 +1000,7 @@ internal sealed class PayRunStageService(
             return (null, PeopleResult.NotFound);
         }
 
-        return run.Kind != "regular" ? (null, PeopleResult.Conflict(NotResolvable, new Dictionary<string, object?> { ["kind"] = run.Kind })) : (run, null);
+        return (run, null); // S1.39b: every kind of run goes through the same stages (FR-HRM-PAY-15)
     }
 
     /// <summary>The run row held for this transaction (every stage move holds it, as the calculation does).</summary>

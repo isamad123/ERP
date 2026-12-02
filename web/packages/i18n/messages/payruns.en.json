@@ -149,6 +149,7 @@
   "run.flags.flag.missing_statutory_id": "Statutory registration without number",
   "run.flags.flag.contribution_component_missing": "Contribution scheme applies but its component is not in the pay",
   "run.flags.flag.contribution_not_registered": "Contribution component without a registration",
+  "run.flags.flag.retro_waiting": "Retroactive adjustment waiting",
   "run.flags.flag.excluded": "Excluded",
   "run.flags.flag.not_eligible": "Not eligible",
   "run.flags.act.exclude": "Exclude",

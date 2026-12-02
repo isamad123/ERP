@@ -449,10 +449,7 @@ internal sealed class PaymentStatusService(
         }
 
         var paid = await lines.Where(l => l.Status == "paid").SumAsync(l => (decimal?)l.Amount, ct).ConfigureAwait(false) ?? 0m;
-        var net = await (from r in db.Set<PayResult>().AsNoTracking()
-                         join e in db.Set<PayRunEmployee>().AsNoTracking() on new { r.PayRunId, r.EmploymentId } equals new { e.PayRunId, e.EmploymentId }
-                         where r.PayRunId == runId && r.Net > 0m && e.Status != "excluded" && e.Status != "held" && e.Status != "cancelled"
-                         select r.Net).SumAsync(n => (decimal?)n, ct).ConfigureAwait(false) ?? 0m;
+        var net = await PaymentBatchService.PayableNetAsync(db, runId, ct).ConfigureAwait(false);
         if (paid != net || net == 0m)
         {
             return false;

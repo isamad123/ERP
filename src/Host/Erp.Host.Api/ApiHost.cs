@@ -384,6 +384,7 @@ public static class ApiHost
         api.MapHrmJournalEndpoints(); // S1.45 journal export
         Erp.Hrm.Api.Payroll.TaxEndpoints.MapHrmTaxEndpoints(api); // S1.36b declarations, previous employers, preview, tables
         Erp.Hrm.Api.Payroll.RetroEndpoints.MapHrmRetroEndpoints(api); // S1.39a the preview of retroactive differences
+        Erp.Hrm.Api.Payroll.OffCycleEndpoints.MapHrmOffCycleEndpoints(api); // S1.39b holds, reversals, bonus batches, adjustments of a pay group, off-cycle cancel
         api.MapHrmLoanEndpoints(); // S1.41 loans and advances
         api.MapHrmPaymentEndpoints(); // S1.40a payment batches, bank files, status and failed payments
         api.MapHrmPayslipEndpoints(); // S1.40b payslips, the protected copy, the slip password and the payroll reports

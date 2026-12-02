@@ -455,7 +455,8 @@
         "hrm.review_assignments.manage",
         "hrm.review_assignments.respond",
         "hrm.review_participants.signoff",
-        "hrm.review_participants.outcomes"
+        "hrm.review_participants.outcomes",
+        "hrm.pay.bonus.approve"
       ],
       "scopes": {
         "*": "all",
@@ -575,7 +576,11 @@
         "hrm.previous_employer_income.update",
         "hrm.previous_employer_income.delete",
         "wf.workflow_tasks.read",
-        "wf.workflow_tasks.update"
+        "wf.workflow_tasks.update",
+        "hrm.pay.hold.manage",
+        "hrm.pay.result.reverse",
+        "hrm.pay.bonus.manage",
+        "hrm.pay.retro.adjust"
       ],
       "scopes": {
         "*": "all",
@@ -731,7 +736,13 @@
         "hrm.previous_employer_income.create",
         "hrm.previous_employer_income.update",
         "hrm.previous_employer_income.delete",
-        "hrm.statutory_tables.create"
+        "hrm.statutory_tables.create",
+        "hrm.pay.hold.manage",
+        "hrm.pay.hold.approve",
+        "hrm.pay.result.reverse",
+        "hrm.pay.bonus.manage",
+        "hrm.pay.bonus.approve",
+        "hrm.pay.retro.adjust"
       ],
       "scopes": {
         "*": "all",

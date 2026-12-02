@@ -129,7 +129,8 @@ internal sealed class PayCalculator(
         ids = [.. ids.Where(id => !rows.TryGetValue(id, out var r) || r.Status == "included")];
         // The stored snapshot is reused on request, except for an employee left incomplete before: the cause may be fixed, so they always get a fresh one
         // (review S1.35b finding 9).
-        var stored = request.Fresh ? [] : ids.Where(id => rows.TryGetValue(id, out var r) && !r.ValidationFlags.Contains("incomplete")).ToHashSet();
+        // S1.39b: an off-cycle run's employee chosen at its creation has a row with no snapshot yet (an empty hash): always a fresh one.
+        var stored = request.Fresh ? [] : ids.Where(id => rows.TryGetValue(id, out var r) && r.SnapshotHash.Length > 0 && !r.ValidationFlags.Contains("incomplete")).ToHashSet();
         var built = await builder.BuildAsync(ctx, [.. ids.Where(id => !stored.Contains(id))], ct).ConfigureAwait(false);
 
         // Earlier results of these employees in this run (a recalculation): the result row is kept and changed (a new row version); its lines and trace
@@ -146,6 +147,9 @@ internal sealed class PayCalculator(
 
         var registered = calculators.OrderBy(c => c.Code, StringComparer.Ordinal).ToList();
         var byCode = providers.ToDictionary(p => p.Code, StringComparer.Ordinal);
+
+        // S1.39b (FR-XM-27): a correction run's result of an employee whose result of the period was reversed names that result.
+        var corrects = run.Kind == PayRunKinds.Correction ? await PaySnapshotBuilder.CorrectedResultsAsync(db, run, ids, ct).ConfigureAwait(false) : [];
         var pendingLines = new List<PayResultLine>();
         var traces = new List<PayTrace>();
         var consumed = new List<(IPayInputProvider Provider, PayInputsConsumed Items)>();
@@ -199,7 +203,8 @@ internal sealed class PayCalculator(
                 row.SnapshotHash = hash;
             }
 
-            row.Status = calc.Complete ? "calculated" : "error";
+            // S1.39b (FR-HRM-PAY-09): a held employee is calculated with the run and stays held (its result is locked with the run, never paid with it).
+            row.Status = calc.Complete ? (row.HoldId is null ? "calculated" : "held") : "error";
             row.ValidationFlags = [.. Flags(calc)];
             row.UpdatedAt = now;
             row.UpdatedBy = user;
@@ -236,6 +241,7 @@ internal sealed class PayCalculator(
 
             result.TaxYear = ctx.Period.TaxYear;
             result.PayPeriodId = ctx.Period.Id;
+            result.CorrectsResultId = corrects.TryGetValue(id, out var corrected) ? corrected.ResultId : null;
             result.Gross = calc.Gross;
             result.Deductions = calc.Deductions;
             result.Net = calc.Net;
@@ -526,6 +532,11 @@ internal sealed class PayCalculator(
             || e["roundingMode"]?.GetValue<string>() != request.RoundingMode || e["currencyDecimals"]?.GetValue<int>() != request.CurrencyDecimals)
         {
             return NotRequested;
+        }
+
+        if (!PayRunKinds.LocksAttendance(ctx.Run.Kind))
+        {
+            return null; // S1.39b ruling Q4: bonus, advance and correction runs pay no attendance and need no lock
         }
 
         var locked = await db.Set<AttendancePeriod>().AsNoTracking().AnyAsync(p => p.PayPeriodId == ctx.Run.PayPeriodId && p.Status == "locked", ct).ConfigureAwait(false);

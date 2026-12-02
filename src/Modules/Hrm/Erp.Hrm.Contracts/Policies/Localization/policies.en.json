@@ -282,5 +282,6 @@
   "hrm.policy.param.gratuity.cap_table": "Table giving the most the amount may be",
   "hrm.policy.param.gratuity.rounding": "Rounding",
   "hrm.policy.param.gratuity.rounding_unit": "Rounding unit",
-  "hrm.policy.param.gratuity.rounding_mode": "Rounding mode"
+  "hrm.policy.param.gratuity.rounding_mode": "Rounding mode",
+  "errors.hrm.policy.inside_calculated_period": "A pay run of the company has already calculated a period on or after this date. Start the version after that period."
 }

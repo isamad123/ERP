@@ -250,6 +250,10 @@
     - [source_id, uuid, opt]
     - [consumed_by_run_id, uuid, opt, fk hrm.pay_runs]
     - [import_batch_id, uuid, opt, fk itg.import_batches]
+    - [batch_id, uuid, opt, "S1.39b: the bonus batch the input belongs to (Q8: the batch is its inputs and a stage-log entry, no table of its own); null for other inputs"]
+    - [for_run_id, uuid, opt, "fk hrm.pay_runs; S1.39b: an input only this off-cycle run takes (a bonus run's batch, an advance run's payout); null: the period's regular, final-settlement or correction run takes it"]
+  added_in: {S1.39b: [batch_id, for_run_id]}
+  indexes_added_in: {S1.39b: [[batch_id]]}
   indexes: [[employment_id, pay_period_id]]
   # S1.06 access keys: scope locators and field classes (CR-018), generated writes closed (CR-020, CR-021).
   scope: {company: company_id, employment: employment_id}

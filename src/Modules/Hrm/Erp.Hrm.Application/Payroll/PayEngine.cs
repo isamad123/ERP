@@ -55,11 +55,14 @@ public sealed record PayCalculation(
 /// component and period, never merged with this period's pay; every amount is rounded to the currency's minor unit by the run's mode.</item>
 /// <item>Statutory components, in order, are asked of the one calculator that handles each; with none the employee is incomplete (never zero).</item>
 /// </list>
+/// S1.39b (version <c>S1.39b.1</c>): an employee of an off-cycle run paid only the run's own inputs (<see cref="PaySnapshot.InputsOnly"/>: a bonus, an advance, a
+/// correction of arrears) gets no recurring pay: step 2 keeps only the statutory rows, nothing is pro-rated, the inputs are the lines, worked and paid days are zero, and
+/// the calculators are told (<see cref="StatutoryContext.OffCycle"/>); having no compensation row is then not a problem (the statutory rows come from the last one there is).
 /// </summary>
 public static class PayEngine
 {
     /// <summary>The engine and grammar version stored in every snapshot (ruling Q1); a change of the calculation rules is a new version.</summary>
-    public const string Version = "S1.39a.1";
+    public const string Version = "S1.39b.1";
 
     private const string P = "errors.hrm.pay.calc.";
     public const string EngineVersionDiffers = P + "engine_version";
@@ -211,20 +214,26 @@ public static class PayEngine
             segments.Add(new Segment(start, end, refDay, comp, [], []));
         }
 
-        if (segments.All(g => g.Compensation is null))
+        var inputsOnly = s.InputsOnly;
+        if (segments.All(g => g.Compensation is null) && !inputsOnly)
         {
             problems.Add(new PayProblem(NoCompensation));
             return Finish();
         }
 
+        if (inputsOnly)
+        {
+            trace.Add(new PayTraceStep(null, "scope", "off-cycle: only the run's own inputs are paid; no recurring pay"));
+        }
+
         // 2. Full-period values per segment, in the structure's order of evaluation; statutory rows are kept for step 5.
-        var lastWithPay = segments.Last(g => g.Compensation is not null);
+        var lastWithPay = segments.LastOrDefault(g => g.Compensation is not null);
         var statutoryRows = new List<(SnapshotStructureRow Row, SnapshotComponent Component, SnapshotVersion Version)>();
         var rateOf = new Dictionary<Guid, (decimal? Rate, decimal? Units)>();
         foreach (var seg in segments.Where(g => g.Compensation is not null))
         {
             var comp = seg.Compensation!;
-            if (comp.CurrencyCode != run.CurrencyCode)
+            if (comp.CurrencyCode != run.CurrencyCode && !inputsOnly)
             {
                 Add(new PayProblem(CurrencyRateMissing, comp.CurrencyCode));
             }
@@ -254,6 +263,11 @@ public static class PayEngine
                     }
 
                     continue;
+                }
+
+                if (inputsOnly)
+                {
+                    continue; // S1.39b: an off-cycle employee is paid no recurring component
                 }
 
                 var line = comp.Lines.FirstOrDefault(l => l.ComponentId == c.ComponentId);
@@ -372,7 +386,8 @@ public static class PayEngine
                 run.PeriodStart,
                 run.PeriodEnd,
                 run.CurrencyCode,
-                run.CurrencyDecimals);
+                run.CurrencyDecimals,
+                inputsOnly);
             var outcome = calculator.Calculate(context);
             foreach (var step in outcome.Steps)
             {
@@ -408,9 +423,10 @@ public static class PayEngine
             var reimbursements = Sum("reimbursement");
             var deductions = Sum("deduction");
             var distinct = problems.Distinct().ToList();
+            var offCycle = s.InputsOnly;
             return new PayCalculation(
                 distinct.Count == 0, distinct, ordered, gross, reimbursements, deductions, gross + reimbursements - deductions, Sum("employer_contribution"),
-                inputs.GetValueOrDefault(PayInputNames.WorkedDays), inputs.GetValueOrDefault(PayInputNames.PaidDays), inputs, facts, trace, s.EngineVersion);
+                offCycle ? 0m : inputs.GetValueOrDefault(PayInputNames.WorkedDays), offCycle ? 0m : inputs.GetValueOrDefault(PayInputNames.PaidDays), inputs, facts, trace, s.EngineVersion);
         }
 
         void Add(PayProblem p) => problems.Add(p);
@@ -422,6 +438,11 @@ public static class PayEngine
 
         decimal? RateFor(Guid id)
         {
+            if (lastWithPay is null)
+            {
+                return null; // an off-cycle employee without a compensation row: a units input needs an amount (S1.39b)
+            }
+
             var comp = lastWithPay.Compensation!;
             var line = comp.Lines.FirstOrDefault(l => l.ComponentId == id);
             var row = s.StructureRows.FirstOrDefault(r => r.StructureId == comp.StructureId && r.ComponentId == id && InForce(r.ValidFrom, r.ValidTo, lastWithPay.Ref));
@@ -567,7 +588,7 @@ public static class PayEngine
 
             if (version.ProRataRule is "none" or null)
             {
-                var full = lastWithPay.Full.GetValueOrDefault(id);
+                var full = lastWithPay!.Full.GetValueOrDefault(id);
                 trace.Add(new PayTraceStep(c.Code, "pro_rata", Invariant($"none: {full}")));
                 return full;
             }
