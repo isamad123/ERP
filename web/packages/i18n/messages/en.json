@@ -161,6 +161,8 @@
   "nav.exceptions": "Attendance exceptions",
   "nav.liveAttendance": "Live attendance",
   "nav.attendanceReports": "Attendance reports",
+  "nav.hrDashboard": "HR dashboard",
+  "nav.hrReports": "HR reports",
   "nav.teamAttendance": "My team's attendance",
   "nav.kiosk": "Attendance kiosk",
   "nav.qr": "Gate QR code",
