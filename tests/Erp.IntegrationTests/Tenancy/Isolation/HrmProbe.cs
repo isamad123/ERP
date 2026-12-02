@@ -62,7 +62,8 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
         Guid CplObligation, long CplObligationVersion, Guid CplRetire, Guid CplFile, long CplFileVersion, Guid CplFileProof, Guid CplNa, long CplNaVersion, Guid CplAssign, long CplAssignVersion, Guid CplTemplate, long CplTemplateVersion, Guid CplTemplateRetire,
         Guid TrainingRule, long TrainingRuleVersion, Guid TrainingRequirement, Guid TrainingWaive, Guid TrainingRuleOff,
         Guid RvCycle, Guid RvParticipant, Guid RvRater, Guid RvProposed, Guid RvCancel, Guid RvSignParticipant, Guid RvSigned,
-        Guid CompGrade);
+        Guid CompGrade,
+        Guid BondRead, Guid BondWaive);
 
     /// <summary>Where the probe hires (slice S1.20b): an org unit of a company and that company's branch.</summary>
     private sealed record Hire(Guid Company, Guid OrgUnit, Guid Branch);
@@ -78,7 +79,7 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
         var tokenB = fx.Tenancy.Token(fx.CodeB);
         var a = await MaterialAsync(fx.HostA, tokenA, ct);
         await MaterialAsync(fx.HostB, tokenB, ct); // B's own records, so B's calls have real rows of their own to hit
-        var markers = new[] { a.Person, a.Into, a.Identifier, a.Contact, a.Address, a.Relation, a.Qualification, a.Case, a.Employment, a.Unlinked, a.Former, a.Contract, a.To.Company, a.BankAccount, a.Registration, a.Position, a.Policy, a.DraftPolicy, a.Draft, a.PayGroup, a.Period, a.Punching, a.Location, a.Shift, a.Roster, a.PushDevice, a.PullDevice, a.Map, a.RemovalMap, a.Unmapped, a.LeaveType, a.LeaveEntry, a.LeaveDraft, a.LeaveApproved, a.YearEndRun, a.ToLeaveType, a.Mover, a.Component, a.Structure, a.Overtime, a.Penalty, a.LockedPeriod, a.LockRun, a.Adjustment, a.LockedEmployment, a.OneTime, a.PayRun, a.PayInput, a.LoanType, a.LoanEmployment, a.LoanApproved, a.LoanActive, a.Category, a.Claim, a.WaitingClaim, a.WaitingLine, a.Course, a.Session, a.Enrolment, a.LearningRecord, a.PlannedSession, a.HeldSession, a.HeldEnrolment, a.PubRead, a.PubWithdraw, a.PubNewVersion, a.PubAck, a.PubUpdate, a.PubPublish, a.CkTemplate, a.CkChecklist, a.CkEmployment, a.Cycle, a.DraftCycle, a.Participant, a.Goal, a.AgreedGoal, a.PerfEmployment, a.ExcludedParticipant, a.LateEmployment, a.SvcHandle, a.SvcCancel, a.CplObligation, a.CplRetire, a.CplFile, a.CplNa, a.CplAssign, a.CplTemplate, a.CplTemplateRetire, a.TrainingRule, a.TrainingRequirement, a.TrainingWaive, a.TrainingRuleOff, a.CompGrade }.Select(g => g.ToString()).ToList(); // person numbers repeat across customers, so ids only
+        var markers = new[] { a.Person, a.Into, a.Identifier, a.Contact, a.Address, a.Relation, a.Qualification, a.Case, a.Employment, a.Unlinked, a.Former, a.Contract, a.To.Company, a.BankAccount, a.Registration, a.Position, a.Policy, a.DraftPolicy, a.Draft, a.PayGroup, a.Period, a.Punching, a.Location, a.Shift, a.Roster, a.PushDevice, a.PullDevice, a.Map, a.RemovalMap, a.Unmapped, a.LeaveType, a.LeaveEntry, a.LeaveDraft, a.LeaveApproved, a.YearEndRun, a.ToLeaveType, a.Mover, a.Component, a.Structure, a.Overtime, a.Penalty, a.LockedPeriod, a.LockRun, a.Adjustment, a.LockedEmployment, a.OneTime, a.PayRun, a.PayInput, a.LoanType, a.LoanEmployment, a.LoanApproved, a.LoanActive, a.Category, a.Claim, a.WaitingClaim, a.WaitingLine, a.Course, a.Session, a.Enrolment, a.LearningRecord, a.PlannedSession, a.HeldSession, a.HeldEnrolment, a.PubRead, a.PubWithdraw, a.PubNewVersion, a.PubAck, a.PubUpdate, a.PubPublish, a.CkTemplate, a.CkChecklist, a.CkEmployment, a.Cycle, a.DraftCycle, a.Participant, a.Goal, a.AgreedGoal, a.PerfEmployment, a.ExcludedParticipant, a.LateEmployment, a.SvcHandle, a.SvcCancel, a.CplObligation, a.CplRetire, a.CplFile, a.CplNa, a.CplAssign, a.CplTemplate, a.CplTemplateRetire, a.TrainingRule, a.TrainingRequirement, a.TrainingWaive, a.TrainingRuleOff, a.CompGrade, a.BondRead, a.BondWaive }.Select(g => g.ToString()).ToList(); // person numbers repeat across customers, so ids only
         var method = new HttpMethod(endpoint.Method);
         var (path, body) = Target(endpoint, a);
         if (endpoint.Pattern == "/api/hrm/pay-runs/{id:guid}/cancel-calculation")
@@ -1605,6 +1606,11 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             "GET /api/hrm/learning/reports/hours-cost" => ("/api/hrm/learning/reports/hours-cost", null),
             "GET /api/hrm/learning/reports/compliance" => ("/api/hrm/learning/reports/compliance", null),
             "GET /api/hrm/learning/reports/expiring" => ("/api/hrm/learning/reports/expiring", null),
+            // S1.50b item 7: bonds (enter one, what leaving would recover, ask for a waiver).
+            "GET /api/hrm/learning/bonds" => ($"/api/hrm/learning/bonds?employmentId={m.Unlinked}", null),
+            "POST /api/hrm/learning/bonds" => ("/api/hrm/learning/bonds", Json(new { employmentId = m.Unlinked, amount = 100m, currencyCode = "TST", obligationFrom = "2030-01-01", obligationUntil = "2030-12-31", recoveryRule = "full" })),
+            "GET /api/hrm/learning/bonds/{id:guid}/recovery" => ($"/api/hrm/learning/bonds/{m.BondRead}/recovery?lastWorkingDay=2030-06-30", null),
+            "POST /api/hrm/learning/bonds/{id:guid}/waiver-request" => ($"/api/hrm/learning/bonds/{m.BondWaive}/waiver-request", Json(new { reason = "probe" })),
             "GET /api/hrm/learning/catalogue" => ("/api/hrm/learning/catalogue", null),
             "GET /api/hrm/learning/sessions" => ("/api/hrm/learning/sessions", null),
             "GET /api/hrm/learning/sessions/{id:guid}" => ($"/api/hrm/learning/sessions/{m.Session}", null),
@@ -2614,6 +2620,10 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             // the administrator may have no employment of their own: then no item is theirs
         }
 
+        // S1.50b item 7: two bonds for the probe's unlinked employment (one to read, one to ask a waiver for; the waiver is never decided here).
+        var bondBody = new { employmentId = second.GetProperty("id").GetGuid(), amount = 100m, currencyCode = "TST", obligationFrom = "2030-01-01", obligationUntil = "2030-12-31", recoveryRule = "pro_rata" };
+        var bondRead = await PostAsync(host, token, "/api/hrm/learning/bonds", bondBody, ct);
+        var bondWaive = await PostAsync(host, token, "/api/hrm/learning/bonds", bondBody, ct);
         var trainingPair = trainingItems.EnumerateArray().Select(i => i.GetProperty("id").GetGuid()).Where(id => !ownItems.Contains(id)).Take(2).ToArray();
         var cplTemplateRetire = await PostAsync(host, token, "/api/hrm/compliance/templates", CplTemplateBody(org.Company, "CPL" + Guid.NewGuid().ToString("N")[..8], null), ct);
         var cplProof = Guid.CreateVersion7();
@@ -2831,7 +2841,8 @@ ckTemplate.GetProperty("id").GetGuid(), ckTemplate.GetProperty("rowVersion").Get
             cplTemplate.GetProperty("id").GetGuid(), cplTemplate.GetProperty("rowVersion").GetInt64(), cplTemplateRetire.GetProperty("id").GetGuid(),
             trainingRule.GetProperty("id").GetGuid(), trainingRule.GetProperty("rowVersion").GetInt64(), trainingPair[0], trainingPair[1], trainingRuleOff.GetProperty("id").GetGuid(),
             rvCycle, rvParticipant, rvRater, rvProposed, rvCancel, rvSignParticipant, rvSigned,
-            compGrade);
+            compGrade,
+            bondRead.GetProperty("id").GetGuid(), bondWaive.GetProperty("id").GetGuid());
     }
 
     private static object ClaimLine(Material m) =>

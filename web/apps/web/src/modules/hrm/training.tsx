@@ -5,6 +5,7 @@ import { useDocumentTitle } from '@erp/engine';
 import { EmptyState, PageHeader, Tabs } from '@erp/ui';
 import { useText } from '@erp/i18n';
 import { useShell } from '../../shell/context';
+import { BondsTab } from './training-bonds';
 import { CertificationsTab } from './training-certs';
 import { ReportsTab } from './training-reports';
 import { RequiredTab } from './training-required';
@@ -22,7 +23,8 @@ export default function TrainingComplianceScreen() {
     ...(can('hrm.training_requirements.read') ? [{ id: 'required', title: t('trn.tab.required'), content: <RequiredTab /> }] : []),
     ...(can('hrm.mandatory_training_rules.read') || can('hrm.mandatory_training_rules.manage') ? [{ id: 'rules', title: t('trn.tab.rules'), content: <RulesTab /> }] : []),
     ...(can('hrm.training_requirements.read') ? [{ id: 'certs', title: t('trn.tab.certs'), content: <CertificationsTab /> }, { id: 'reports', title: t('trn.tab.reports'), content: <ReportsTab /> }] : []),
+    ...(can('hrm.training_bonds.read') ? [{ id: 'bonds', title: t('trn.tab.bonds'), content: <BondsTab /> }] : []),
   ];
-  if (!can('hrm.training_requirements.read') || tabs.length === 0) return <div className="erp-page">{heading}<EmptyState title={t('trn.denied')}>{t('trn.denied.body')}</EmptyState></div>;
+  if (tabs.length === 0) return <div className="erp-page">{heading}<EmptyState title={t('trn.denied')}>{t('trn.denied.body')}</EmptyState></div>;
   return <div className="erp-page">{heading}<Tabs label={t('trn.tabs')} selectedKey={tabs.some((x) => x.id === tab) ? tab : (tabs[0]?.id ?? 'required')} onSelectionChange={setTab} tabs={tabs} /></div>;
 }

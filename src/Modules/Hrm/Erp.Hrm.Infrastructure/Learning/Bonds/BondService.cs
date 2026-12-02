@@ -168,6 +168,57 @@ internal sealed class BondService(
         }, ct).ConfigureAwait(false);
     }
 
+    public async Task<PeopleResult> ListAsync(string? status, Guid? employmentId, int? limit, CancellationToken cancellationToken)
+    {
+        var ct = cancellationToken;
+        if (!await permissions.HasPermissionAsync(BondPermissions.Read, ct).ConfigureAwait(false))
+        {
+            return PeopleResult.Forbidden();
+        }
+
+        var query = await scope.ApplyAsync(db.Set<TrainingBond>().AsNoTracking(), TrainingBondAccess.Scope, "read", Source, ct).ConfigureAwait(false);
+        if (!string.IsNullOrWhiteSpace(status))
+        {
+            query = query.Where(b => b.Status == status);
+        }
+
+        if (employmentId is { } eid)
+        {
+            query = query.Where(b => b.EmploymentId == eid);
+        }
+
+        var total = await query.CountAsync(ct).ConfigureAwait(false);
+        var rows = await query.OrderBy(b => b.Status == BondRules.Active ? 0 : 1).ThenBy(b => b.ObligationUntil).ThenBy(b => b.Id).Take(Math.Clamp(limit ?? 200, 1, 500)).ToListAsync(ct).ConfigureAwait(false);
+        var ids = rows.Select(r => r.EmploymentId).Distinct().ToList();
+        var people = (await (from e in db.Set<Employment>().AsNoTracking()
+                             join p in db.Set<Person>().AsNoTracking() on e.PersonId equals p.Id
+                             where ids.Contains(e.Id)
+                             select new { e.Id, e.EmployeeNo, p.FirstName, p.LastName }).ToListAsync(ct).ConfigureAwait(false))
+            .ToDictionary(x => x.Id, x => (x.EmployeeNo, Name: string.Join(' ', new[] { x.FirstName, x.LastName }.Where(n => !string.IsNullOrWhiteSpace(n)))));
+        var seeAmounts = new Dictionary<Guid, bool>();
+        foreach (var company in rows.Select(r => r.CompanyId).Distinct())
+        {
+            seeAmounts[company] = (await fields.ForAsync(TrainingBondAccess.Fields, "read", company, ct).ConfigureAwait(false)).Of("bond_amount") != FieldAccessLevel.Hidden;
+        }
+
+        return new PeopleResult(PeopleOutcome.Done, Body: new
+        {
+            total,
+            bonds = rows.Select(b =>
+            {
+                var person = people.GetValueOrDefault(b.EmploymentId);
+                var amounts = seeAmounts[b.CompanyId];
+                return new
+                {
+                    id = b.Id, employmentId = b.EmploymentId, employeeNo = person.EmployeeNo, name = person.Name, status = b.Status, currencyCode = b.CurrencyCode,
+                    amount = amounts ? (decimal?)b.BondAmount : null, recoveredAmount = amounts ? b.RecoveredAmount : null, recoveryRule = b.RecoveryRule,
+                    obligationFrom = b.ObligationFrom, obligationUntil = b.ObligationUntil, note = b.Note, waiverPending = b.WaiverInstanceId != null, waiverReason = b.WaiverReason,
+                    waivedAt = b.WaivedAt, recoveredOn = b.RecoveredOn, rowVersion = b.RowVersion,
+                };
+            }).ToList(),
+        });
+    }
+
     public async Task<PeopleResult> RecoveryAsync(Guid bondId, DateOnly? lastWorkingDay, CancellationToken cancellationToken)
     {
         var ct = cancellationToken;

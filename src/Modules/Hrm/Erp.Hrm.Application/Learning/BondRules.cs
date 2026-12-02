@@ -97,6 +97,8 @@ public interface IBondService
 {
     Task<Erp.Hrm.Application.People.PeopleResult> CreateAsync(BondInput input, CancellationToken cancellationToken);
 
+    Task<Erp.Hrm.Application.People.PeopleResult> ListAsync(string? status, Guid? employmentId, int? limit, CancellationToken cancellationToken);
+
     Task<Erp.Hrm.Application.People.PeopleResult> RecoveryAsync(Guid bondId, DateOnly? lastWorkingDay, CancellationToken cancellationToken);
 
     Task<Erp.Hrm.Application.People.PeopleResult> RequestWaiverAsync(Guid bondId, BondWaiverInput input, CancellationToken cancellationToken);
