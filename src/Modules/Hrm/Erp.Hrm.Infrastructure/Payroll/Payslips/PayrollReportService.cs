@@ -176,11 +176,16 @@ internal sealed class PayrollReportService(
 
     private async Task<IReadOnlyList<ReportLine>> LinesAsync(List<PayResult> visible, PayPeriod period, CancellationToken ct)
     {
-        var resultIds = visible.Select(r => r.Id).ToList();
-        var rows = await (from l in db.Set<PayResultLine>().AsNoTracking()
-                          join c in db.Set<PayComponent>().AsNoTracking() on l.ComponentId equals c.Id
-                          where resultIds.Contains(l.ResultId)
-                          select new { l.ResultId, l.ComponentId, l.Amount, l.CostAllocation, c.Code, c.Kind, c.NameI18n }).ToListAsync(ct).ConfigureAwait(false);
+        // The run's lines are reached through its results (index on the run, then on each result), then kept for the visible results: a list of
+        // every result's key made PostgreSQL read every line of every run of the history (S1.52 load test, R-525: 2 to 3 seconds at 10,000 employees).
+        var visibleIds = visible.Select(r => r.Id).ToHashSet();
+        var runIds = visible.Select(r => r.PayRunId).Distinct().ToList();
+        var rows = (await (from l in db.Set<PayResultLine>().AsNoTracking()
+                           join r in db.Set<PayResult>().AsNoTracking() on l.ResultId equals r.Id
+                           join c in db.Set<PayComponent>().AsNoTracking() on l.ComponentId equals c.Id
+                           where runIds.Contains(r.PayRunId)
+                           select new { l.ResultId, l.ComponentId, l.Amount, l.CostAllocation, c.Code, c.Kind, c.NameI18n }).ToListAsync(ct).ConfigureAwait(false))
+            .Where(x => visibleIds.Contains(x.ResultId)).ToList();
         var componentIds = rows.Select(r => r.ComponentId).Distinct().ToList();
         var versions = (await db.Set<PayComponentVersion>().AsNoTracking().Where(v => componentIds.Contains(v.ComponentId) && v.ValidFrom <= period.EndDate).ToListAsync(ct).ConfigureAwait(false))
             .GroupBy(v => v.ComponentId).ToDictionary(g => g.Key, g => g.OrderByDescending(v => v.ValidFrom).First());

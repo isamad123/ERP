@@ -63,16 +63,12 @@ public sealed class LoadScaleTests(TenancyFixture fx)
         var neighbour = await LoadGenerator.BuildAsync(b, fx, new LoadOptions(200, "nb152", 2));
         await SizesAsync(a, report);
 
-        // B's people at work, idle: their p95 is the reference.
         var probe = new Neighbour(a, b, w, neighbour);
-        var idle = await probe.SampleAsync(120);
-        report.Add("Isolation", "Neighbour B, idle: p95 of its requests", LoadReport.Ms(idle.P95Ms) + $" (median {LoadReport.Ms(idle.MedianMs)}, {idle.Count} requests)");
-
         await PeakAsync(a, w, report);
         await AttendanceAsync(a, w, report);
         await InboxAsync(a, w, report);
         await PagesAsync(a, w, report, null);
-        var run = await PayrollAsync(a, w, report, probe, idle);
+        var run = await PayrollAsync(a, w, report, probe);
         await PagesAsync(a, w, report, run);
         await SizesAsync(a, report, "after the scenarios");
 
@@ -227,7 +223,7 @@ public sealed class LoadScaleTests(TenancyFixture fx)
                 pages.Add(("payroll report " + code, $"/api/hrm/payroll-reports/{code}?runId={r}&limit=100", w.Hr));
             }
 
-            pages.Add(("payroll run results (page of 100)", $"/api/hrm/pay-runs/{r}/results?limit=100", w.Pay.Manager));
+            pages.Add(("payroll run results (the whole run, unpaged)", $"/api/hrm/pay-runs/{r}/results", w.Pay.Manager));
             pages.Add(("payroll run summary", $"/api/hrm/pay-runs/{r}/summary", w.Pay.Manager));
             pages.Add(("payroll run variance (largest 200)", $"/api/hrm/pay-runs/{r}/variance", w.Pay.Manager));
         }
@@ -285,7 +281,7 @@ public sealed class LoadScaleTests(TenancyFixture fx)
 
     // ------------------------------------------------------------------ payroll (GHR-01, FR-HRM-PAY-34) and isolation under load (NFR-09)
 
-    private static async Task<Guid> PayrollAsync(AccessHarness a, LoadWorld w, LoadReport report, Neighbour probe, Timing idle)
+    private static async Task<Guid> PayrollAsync(AccessHarness a, LoadWorld w, LoadReport report, Neighbour probe)
     {
         var rig = w.Pay;
         var lanes = Setting("ERP_LOAD_PAY_LANES");
@@ -301,6 +297,10 @@ public sealed class LoadScaleTests(TenancyFixture fx)
         }
 
         var run = await rig.RunAsync();
+
+        // B's people at work while A is quiet, just before A's calculation (the same caches and the same data at rest): their p95 is the reference (Q3).
+        var idle = await probe.SampleAsync(200);
+        report.Add("Isolation (NFR-09, Q3)", "Neighbour B, A quiet: p95 of its requests", LoadReport.Ms(idle.P95Ms) + $" (median {LoadReport.Ms(idle.MedianMs)}, {idle.Count} requests)");
         var times = new List<(string Stage, TimeSpan Time)>();
         async Task<T> TimedAsync<T>(string stage, Func<Task<T>> action)
         {

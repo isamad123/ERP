@@ -145,29 +145,38 @@ internal sealed class LoanRecoveryPosting(HrmDbContext db, IClock clock) : ILoan
         var taken = await db.Set<LoanInstallment>().Where(i => (i.Status == "scheduled" || i.Status == "skipped") && i.PayResultLineId != null && lineIds.Contains(i.PayResultLineId.Value))
             .OrderBy(i => i.LoanId).ThenBy(i => i.Seq).ToListAsync(ct).ConfigureAwait(false);
         int recovered = 0, settled = 0;
-        foreach (var group in taken.GroupBy(i => i.LoanId))
+        // Every loan of the run is held, read, entered and checked as a set (S1.52 load test, R-526: one save and three reads per loan made the lock of a
+        // run with 2,000 borrowers take 90 seconds, each save checking every entity the context already tracked). The rows are held in key order, as the
+        // one-by-one walk held them, so two posters never wait for each other crosswise.
+        var loanIds = taken.Select(i => i.LoanId).Distinct().Order().ToList();
+        if (loanIds.Count > 0)
         {
-            await LoanLedger.LockAsync(db, group.Key, ct).ConfigureAwait(false);
-            var loan = await db.Set<Loan>().FirstAsync(l => l.Id == group.Key, ct).ConfigureAwait(false);
-            foreach (var i in group)
+            await LoanLedger.LockAsync(db, loanIds, ct).ConfigureAwait(false);
+            var loans = await db.Set<Loan>().Where(l => loanIds.Contains(l.Id)).ToDictionaryAsync(l => l.Id, ct).ConfigureAwait(false);
+            foreach (var group in taken.GroupBy(i => i.LoanId))
             {
-                if (i.PrincipalAmount > 0m)
+                var loan = loans[group.Key];
+                foreach (var i in group)
                 {
-                    db.Add(LoanLedger.Entry(loan, "recovery", -i.PrincipalAmount, date, LoanLedger.SourceInstallment, i.Id, null, now, actor));
-                }
+                    if (i.PrincipalAmount > 0m)
+                    {
+                        db.Add(LoanLedger.Entry(loan, "recovery", -i.PrincipalAmount, date, LoanLedger.SourceInstallment, i.Id, null, now, actor));
+                    }
 
-                i.Status = "deducted";
-                EmploymentApplier.Bump(i, now, actor);
-                db.Add(LoanLedger.Event(LoanEvents.InstallmentRecovered, loan, new
-                {
-                    loanId = loan.Id, loanNo = loan.LoanNo, companyId = loan.CompanyId, employmentId = loan.EmploymentId, kind = "payroll", principalAmount = i.PrincipalAmount,
-                    interestAmount = i.InterestAmount, currencyCode = loan.CurrencyCode, payRunId = run.Id, installmentId = i.Id, txnDate = LoanLedger.Iso(date),
-                }, now, actor));
-                recovered++;
+                    i.Status = "deducted";
+                    EmploymentApplier.Bump(i, now, actor);
+                    db.Add(LoanLedger.Event(LoanEvents.InstallmentRecovered, loan, new
+                    {
+                        loanId = loan.Id, loanNo = loan.LoanNo, companyId = loan.CompanyId, employmentId = loan.EmploymentId, kind = "payroll", principalAmount = i.PrincipalAmount,
+                        interestAmount = i.InterestAmount, currencyCode = loan.CurrencyCode, payRunId = run.Id, installmentId = i.Id, txnDate = LoanLedger.Iso(date),
+                    }, now, actor));
+                    recovered++;
+                }
             }
 
             await db.SaveChangesAsync(ct).ConfigureAwait(false);
-            if (await LoanLedger.BalanceAsync(db, loan.Id, ct).ConfigureAwait(false) == 0m && loan.Status == "active")
+            var balances = await LoanLedger.BalancesAsync(db, loanIds, ct).ConfigureAwait(false);
+            foreach (var loan in loans.Values.Where(l => l.Status == "active" && balances.GetValueOrDefault(l.Id) == 0m))
             {
                 loan.Status = "settled";
                 EmploymentApplier.Bump(loan, now, actor);

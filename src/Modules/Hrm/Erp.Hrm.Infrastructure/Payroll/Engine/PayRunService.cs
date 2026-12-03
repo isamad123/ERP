@@ -576,12 +576,15 @@ internal sealed class PayRunService(
 
         query = await scope.ApplyAsync(query, PayResultAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false);
         var results = await query.OrderBy(r => r.EmploymentId).ToListAsync(cancellationToken).ConfigureAwait(false);
-        var resultIds = results.Select(r => r.Id).ToList();
-        var lines = await (from l in db.Set<PayResultLine>().AsNoTracking()
-                           join c in db.Set<PayComponent>().AsNoTracking() on l.ComponentId equals c.Id
-                           where resultIds.Contains(l.ResultId)
-                           orderby c.PayslipOrder, c.Code
-                           select new { Line = l, c.Code, c.Kind }).ToListAsync(cancellationToken).ConfigureAwait(false);
+        // Through the run's results, then kept for the results in scope (R-525: a list of every result's key read every line of the history).
+        var resultIds = results.Select(r => r.Id).ToHashSet();
+        var lines = (await (from l in db.Set<PayResultLine>().AsNoTracking()
+                            join r in db.Set<PayResult>().AsNoTracking() on l.ResultId equals r.Id
+                            join c in db.Set<PayComponent>().AsNoTracking() on l.ComponentId equals c.Id
+                            where r.PayRunId == runId
+                            orderby c.PayslipOrder, c.Code
+                            select new { Line = l, c.Code, c.Kind }).ToListAsync(cancellationToken).ConfigureAwait(false))
+            .Where(x => resultIds.Contains(x.Line.ResultId)).ToList();
         var employmentIds = results.Select(r => r.EmploymentId).ToList();
         var employeeNos = await db.Set<Employment>().AsNoTracking().Where(e => employmentIds.Contains(e.Id)).ToDictionaryAsync(e => e.Id, e => e.EmployeeNo, cancellationToken).ConfigureAwait(false);
 
@@ -590,6 +593,8 @@ internal sealed class PayRunService(
         var resultAccess = await resultPlan.ResolveAsync(results, Source, cancellationToken).ConfigureAwait(false);
         var linePlan = await fields.PlanAsync(PayResultLineAccess.Fields, PayResultLineAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false);
         var lineAccess = await linePlan.ResolveAsync([.. lines.Select(l => l.Line)], Source, cancellationToken).ConfigureAwait(false);
+        // The lines of each result, by their place in the line list (S1.52 load test, R-525: matching every result against every line took 15 seconds for 10,000 employees).
+        var linesOf = lines.Select((l, j) => (l, j)).ToLookup(x => x.l.Line.ResultId);
         var items = new List<Dictionary<string, object?>>();
         for (var i = 0; i < results.Count; i++)
         {
@@ -611,7 +616,7 @@ internal sealed class PayRunService(
             Show(view, resultAccess[i], "employer_cost", "employerCost", r.EmployerCost);
             Show(view, resultAccess[i], "taxable_income_ytd", "taxableIncomeYtd", r.TaxableIncomeYtd);
             Show(view, resultAccess[i], "tax_ytd", "taxYtd", r.TaxYtd);
-            view["lines"] = lines.Select((l, j) => (l, j)).Where(x => x.l.Line.ResultId == r.Id).Select(x =>
+            view["lines"] = linesOf[r.Id].Select(x =>
             {
                 var line = new Dictionary<string, object?>(StringComparer.Ordinal)
                 {
