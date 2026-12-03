@@ -1675,6 +1675,7 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             "GET /api/hrm/leave-requests/{id:guid}/coverage" => ($"/api/hrm/leave-requests/{m.LeaveDraft}/coverage", null),
             "GET /api/hrm/leave-calendar" => ("/api/hrm/leave-calendar?from=2025-06-01&to=2025-06-30", null),
             "GET /api/hrm/leave/reports" => ("/api/hrm/leave/reports", null),
+            "GET /api/hrm/leave/liability" => ($"/api/hrm/leave/liability?companyId={m.Org.Company}&leaveYear=2025", null),
             "GET /api/hrm/leave/reports/{code}" => ($"/api/hrm/leave/reports/balance_summary?companyId={m.Org.Company}&leaveYear=2025", null),
             "POST /api/hrm/leave-year-end-runs/{id:guid}/confirm" => ($"/api/hrm/leave-year-end-runs/{m.YearEndRun}/confirm", Json(new { reason = "Probe confirm" })),
             "POST /api/hrm/leave-year-end-runs/{id:guid}/rollback" => ($"/api/hrm/leave-year-end-runs/{m.YearEndRun}/rollback", Json(new { reason = "Probe roll back" })),

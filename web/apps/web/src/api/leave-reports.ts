@@ -14,6 +14,17 @@ export interface LeaveReportPage {
   summary: { groups: LeaveReportGroup[] };
 }
 
+export interface LeaveValueUnits { code: string; unit: string; balance: string; payable: string }
+export interface LeaveValueItem {
+  employmentId: string; employeeNo: string; name: string; status: 'valued' | 'not_payable' | 'cannot_value'; reasonKey: string | null; currencyCode: string | null;
+  amount: string | null; units: LeaveValueUnits[];
+}
+export interface LeaveValueSummary {
+  tooLarge: boolean; mostPeople?: number; people?: number; valued?: number; notPayable?: number; cannotValue?: number; amountsShown?: boolean;
+  totals?: { currencyCode: string; amount: string }[] | null;
+}
+export interface LeaveValuePage { code: string; items: LeaveValueItem[]; more: boolean; next: number | null; total: number | null; summary: LeaveValueSummary }
+
 export const LEAVE_REPORT_CODES = ['balance_summary', 'leave_taken', 'pending_requests'] as const;
 export type LeaveReportCode = (typeof LEAVE_REPORT_CODES)[number];
 
@@ -28,4 +39,7 @@ export const leaveReportsApi = {
   reports: (signal?: AbortSignal) => requestJson<{ reports: LeaveReportInfo[] }>('GET', BASE, { signal }),
   report: (code: string, filter: LeaveReportFilter, paging: { limit: number; offset: number }, signal?: AbortSignal) =>
     requestJson<LeaveReportPage>('GET', `${BASE}/${encodeURIComponent(code)}${query({ ...filter, ...paging })}`, { signal }),
+  /** The value of unused leave (R-199): the people of the balance summary under the same filters, each valued or listed with the reason. */
+  liability: (filter: LeaveReportFilter, paging: { limit: number; offset: number }, signal?: AbortSignal) =>
+    requestJson<LeaveValuePage>('GET', `/api/hrm/leave/liability${query({ ...filter, ...paging })}`, { signal }),
 };

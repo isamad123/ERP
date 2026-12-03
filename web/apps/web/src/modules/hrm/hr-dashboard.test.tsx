@@ -111,14 +111,17 @@ describe('HR dashboard', () => {
     expect(tile('Headcount')).toBeTruthy();
   });
 
-  it('FR-HRM-RPT-01 the leave tile shows balances by type with a note that the money value comes later', async () => {
+  it('FR-HRM-RPT-01 R-199 the leave tile shows balances by type and the value of unused leave with the people who cannot be valued counted', async () => {
     dash();
     open();
     const leave = await screen.findByRole('region', { name: 'Leave liability' });
     expect(within(leave).getByText('412.5 days')).toBeTruthy();
     expect(within(leave).getByText('80 hours')).toBeTruthy();
-    expect(within(leave).getByText(/money value of this liability comes later/)).toBeTruthy();
-    expect(within(leave).queryByRole('link')).toBeNull();
+    const value = within(leave).getByRole('group', { name: 'Value of unused leave' });
+    expect(within(value).getByText(/1,250,000/)).toBeTruthy();
+    expect(within(value).getByText('30 valued, 6 not paid out, 4 cannot be valued')).toBeTruthy();
+    expect(within(value).getByText(/never shown as zero/)).toBeTruthy();
+    expect(within(value).getByRole('link', { name: 'Open the leave report' }).getAttribute('href')).toBe('/time/leave-admin/reports');
   });
 
   it('FR-UX-A11Y-09 every tile has a table alternative with the same numbers, reachable by keyboard', async () => {

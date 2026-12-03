@@ -118,5 +118,6 @@
   "permissions.hrm.leave_reports.read": "چھٹی کی معیاری رپورٹیں چلانا",
   "errors.hrm.leave.report.range_order": "آخری تاریخ ابتدائی تاریخ سے پہلے ہے۔",
   "errors.hrm.leave.report.range_too_long": "چھٹی کی رپورٹ زیادہ سے زیادہ ایک سال کا احاطہ کرتی ہے۔",
-  "errors.hrm.leave.report.unknown": "ایسی کوئی چھٹی کی رپورٹ نہیں ہے۔"
+  "errors.hrm.leave.report.unknown": "ایسی کوئی چھٹی کی رپورٹ نہیں ہے۔",
+  "errors.hrm.leave.value.no_leave_policy": "کوئی چھٹی کی پالیسی اس قسم کا ذکر نہیں کرتی، اس لیے ادائیگی معلوم نہیں اور مالیت نہیں نکل سکتی۔"
 }
