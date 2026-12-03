@@ -268,10 +268,10 @@ jobs:
           echo "ERP_TEST_PYTHON=$RUNNER_TEMP/pdfvenv/bin/python" >> "$GITHUB_ENV"
           "$RUNNER_TEMP/pdfvenv/bin/python" -P -c "import pypdf; print('pypdf', pypdf.__version__)"
 
-      - name: Integration tests, shard ${{ matrix.shard.name }} (PostgreSQL 16; the tenant-isolation suite and the browser tests run in their own jobs)
+      - name: Integration tests, shard ${{ matrix.shard.name }} (PostgreSQL 16; the tenant-isolation suite and the browser tests run in their own jobs, the load test only in load-test.yml)
         env:
           SHARD_FILTER: ${{ matrix.shard.filter }}
-        run: dotnet test --project tests/Erp.IntegrationTests --no-build -c Release --filter-not-trait "Suite=TenantIsolation" --filter-not-trait "Suite=WebE2E" $SHARD_FILTER --report-xunit-trx --results-directory logs/test-results
+        run: dotnet test --project tests/Erp.IntegrationTests --no-build -c Release --filter-not-trait "Suite=TenantIsolation" --filter-not-trait "Suite=WebE2E" --filter-not-trait "Suite=Load" $SHARD_FILTER --report-xunit-trx --results-directory logs/test-results
 
       - name: Upload full logs
         if: always()
