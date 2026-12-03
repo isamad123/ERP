@@ -144,9 +144,10 @@ public static class SqlEmitter
 
     /// <summary>
     /// Slices built in one go whose files must sort after the second parts of the slices they build on, placed as a second part would be
-    /// (S1.31, CR-091 S1.31 detail: its guards cover tables and columns of S1.29b, S1.32b and S1.34b, whose files sort at 12xx and 13xx).
+    /// (S1.31, CR-091 S1.31 detail: its guards cover tables and columns of S1.29b, S1.32b and S1.34b, whose files sort at 12xx and 13xx; S1.52, CR-128: its
+    /// report functions return the row types of S1.30b-r1's views, whose file sorts at 1457, so S1.52's sorts at 1459).
     /// </summary>
-    private static readonly Dictionary<string, int> PlacedAsPart = new(StringComparer.Ordinal) { ["S1.31"] = 2 };
+    private static readonly Dictionary<string, int> PlacedAsPart = new(StringComparer.Ordinal) { ["S1.31"] = 2, ["S1.52"] = 3 };
 
     /// <summary>The part letter of a slice built in parts (S1.09a → 1, S1.09b → 2); 0 for a slice built in one go.</summary>
     private static int SlicePart(string slice) =>

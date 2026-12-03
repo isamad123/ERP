@@ -30,7 +30,8 @@ internal sealed class ReportDef<T>(
     Func<IQueryable<T>, ResolvedFilters, IQueryable<T>> filter,
     Func<IQueryable<T>, IOrderedQueryable<T>> order,
     Func<IQueryable<T>, CancellationToken, Task<Dictionary<string, long>>> totals,
-    Action<IReadOnlyList<T>, DateOnly>? decorate = null) : ReportDef(code)
+    Action<IReadOnlyList<T>, DateOnly>? decorate = null,
+    Func<ResolvedFilters, FormattableString>? ranged = null) : ReportDef(code)
     where T : class
 {
     public override IReadOnlyList<(string Key, string JsonName)> Columns { get; } =
@@ -42,8 +43,10 @@ internal sealed class ReportDef<T>(
 
     public override async Task<ReportPage> RunAsync(ReportContext context, ResolvedFilters filters, int skip, int take, bool summary, CancellationToken cancellationToken)
     {
-        // The view's text is a constant of this class (never built from input); the filters, scope and order are composed on top of it.
-        var all = context.Db.Database.SqlQueryRaw<T>(sql).AsNoTracking();
+        // The view's text is a constant of this class (never built from input); the filters, scope and order are composed on top of it. A ranged report
+        // reads a function of the view's rows for the asked days instead, the dates passed as parameters (S1.52, R-524: the day range must reach the
+        // day table before the days are added up, so only those months' partitions are read).
+        var all = (ranged is null ? context.Db.Database.SqlQueryRaw<T>(sql) : context.Db.Database.SqlQuery<T>(ranged(filters))).AsNoTracking();
         var scoped = await context.Scope.ApplyAsync(all, target, "read", context.Source, cancellationToken).ConfigureAwait(false);
         var filtered = filter(scoped, filters);
         var rows = await order(filtered).Skip(skip).Take(take + 1).ToListAsync(cancellationToken).ConfigureAwait(false);
