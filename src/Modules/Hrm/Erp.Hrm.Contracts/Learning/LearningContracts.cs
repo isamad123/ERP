@@ -35,7 +35,7 @@ public static class LearningPermissions
     public const string ReadRequirements = "hrm.training_requirements.read";
 
     /// <summary>The hand-written codes (declared in permissions.json; kept in step by a unit test).</summary>
-    public static IReadOnlyList<string> HandWritten { get; } = [Manage, Request, Record, ManageRules, Waive];
+    public static IReadOnlyList<string> HandWritten { get; } = [Manage, Request, Record, ManageRules, Waive, BondPermissions.Manage, BondPermissions.Waive]; // the two bond codes are S1.50b item 7 (BondContracts.cs)
 }
 
 /// <summary>Events, owner types and document types of learning (slice S1.50a).</summary>

@@ -116,6 +116,7 @@ internal static class SettlementLocking
         var loans = 0;
         var leave = 0;
         var leaveRefused = 0;
+        var bonds = 0;
         if (run.Kind != PayRunKinds.FinalSettlement)
         {
             return [];
@@ -208,9 +209,27 @@ internal static class SettlementLocking
                     }
                 }
             }
+
+            // Training bonds (S1.50b item 7, LND-06): the bonds the settlement's bond_recovery line was worked out from are closed by the lock, as recovered (the amount they
+            // recovered) or fulfilled (nothing to recover). A waiver or a new bond cannot happen once the settlement is sent, so the figures are the ones the approver saw.
+            if (await db.Set<FinalSettlementLine>().AsNoTracking().AnyAsync(l => l.SettlementId == settlement.Id && l.Kind == "bond_recovery" && (l.LineStatus == "calculated" || l.LineStatus == "not_applicable"), ct).ConfigureAwait(false)
+                && settlement.LastWorkingDay is { } lastDay)
+            {
+                foreach (var bond in await db.Set<TrainingBond>().Where(b => b.EmploymentId == settlement.EmploymentId && b.Status == "active" && b.ObligationUntil > lastDay).ToListAsync(ct).ConfigureAwait(false))
+                {
+                    var recovery = Erp.Hrm.Application.Learning.BondRules.Recover(Learning.Bonds.BondService.Terms(bond), lastDay);
+                    bond.Status = recovery.Amount > 0m ? "recovered" : "fulfilled";
+                    bond.RecoveredAmount = recovery.Amount;
+                    bond.RecoveredOn = paymentDate;
+                    EmploymentApplier.Bump(bond, now, actor);
+                    bonds++;
+                }
+
+                await db.SaveChangesAsync(ct).ConfigureAwait(false);
+            }
         }
 
-        return new Dictionary<string, object?> { ["loansSettled"] = loans, ["leavePosted"] = leave, ["leaveRefused"] = leaveRefused };
+        return new Dictionary<string, object?> { ["loansSettled"] = loans, ["leavePosted"] = leave, ["leaveRefused"] = leaveRefused, ["bondsClosed"] = bonds };
     }
 
     /// <summary>The run was paid: its approved settlements are paid and from now on never change (FR-XM-05); the event says so without an amount.</summary>

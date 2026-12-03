@@ -29,7 +29,7 @@
     "currencyCode",
     "obligationUntil",
     "recoveryRule",
-    "status"
+    "obligationFrom"
   ],
   "search": [],
   "constraints": {
@@ -91,7 +91,8 @@
       "readOnly": false,
       "system": false,
       "filter": false,
-      "labelKey": "fields.hrm.training_bonds.bond_amount"
+      "labelKey": "fields.hrm.training_bonds.bond_amount",
+      "fieldClass": "salary"
     },
     {
       "column": "currency_code",
@@ -132,6 +133,97 @@
           "labelKey": "options.hrm.training_bonds.recovery_rule.pro_rata"
         }
       ]
+    },
+    {
+      "column": "obligation_from",
+      "field": "obligationFrom",
+      "kind": "Date",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.training_bonds.obligation_from"
+    },
+    {
+      "column": "note",
+      "field": "note",
+      "kind": "Text",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.training_bonds.note"
+    },
+    {
+      "column": "waiver_reason",
+      "field": "waiverReason",
+      "kind": "Text",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.training_bonds.waiver_reason"
+    },
+    {
+      "column": "waiver_requested_by",
+      "field": "waiverRequestedBy",
+      "kind": "Uuid",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.training_bonds.waiver_requested_by"
+    },
+    {
+      "column": "waiver_instance_id",
+      "field": "waiverInstanceId",
+      "kind": "Uuid",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.training_bonds.waiver_instance_id"
+    },
+    {
+      "column": "waived_by",
+      "field": "waivedBy",
+      "kind": "Uuid",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.training_bonds.waived_by"
+    },
+    {
+      "column": "waived_at",
+      "field": "waivedAt",
+      "kind": "Timestamp",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.training_bonds.waived_at"
+    },
+    {
+      "column": "recovered_amount",
+      "field": "recoveredAmount",
+      "kind": "Money",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.training_bonds.recovered_amount",
+      "fieldClass": "salary"
+    },
+    {
+      "column": "recovered_on",
+      "field": "recoveredOn",
+      "kind": "Date",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.training_bonds.recovered_on"
     },
     {
       "column": "status",

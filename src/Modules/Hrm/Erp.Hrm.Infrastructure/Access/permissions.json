@@ -730,6 +730,18 @@
       "sensitive": false
     },
     {
+      "code": "hrm.training_bonds.manage",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.training_bonds.manage",
+      "sensitive": true
+    },
+    {
+      "code": "hrm.training_bonds.waive",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.training_bonds.waive",
+      "sensitive": true
+    },
+    {
       "code": "hrm.review_cycles.manage",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.review_cycles.manage",

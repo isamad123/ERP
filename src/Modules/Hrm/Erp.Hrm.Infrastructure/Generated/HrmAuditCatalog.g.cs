@@ -141,7 +141,7 @@ public static class HrmAuditCatalog
         new(typeof(global::Erp.Hrm.Domain.Generated.TaxElectionYear), "hrm.tax_election_years", true, null, "id", null, null, null, new global::System.Collections.Generic.Dictionary<string, string>(global::System.StringComparer.Ordinal) { ["taxable_income"] = "salary", ["tax"] = "salary" }),
         new(typeof(global::Erp.Hrm.Domain.Generated.TaxElection), "hrm.tax_elections", true, null, "id", "company_id", null, "employment_id", null, true),
         new(typeof(global::Erp.Hrm.Domain.Generated.TaxpayerClassRecord), "hrm.taxpayer_class_records", false, "append-only: the row itself is the record and is never changed (S1.07 Q4); a new evaluation is a new row", "id", "company_id", null, "employment_id", new global::System.Collections.Generic.Dictionary<string, string>(global::System.StringComparer.Ordinal) { ["salary_income"] = "salary", ["other_income"] = "salary", ["salary_share"] = "salary" }),
-        new(typeof(global::Erp.Hrm.Domain.Generated.TrainingBond), "hrm.training_bonds", true, null, "id", "company_id", null, "employment_id", null),
+        new(typeof(global::Erp.Hrm.Domain.Generated.TrainingBond), "hrm.training_bonds", true, null, "id", "company_id", null, "employment_id", new global::System.Collections.Generic.Dictionary<string, string>(global::System.StringComparer.Ordinal) { ["bond_amount"] = "salary", ["recovered_amount"] = "salary" }),
         new(typeof(global::Erp.Hrm.Domain.Generated.TrainingRequirement), "hrm.training_requirements", true, null, "id", "company_id", null, "employment_id", null),
         new(typeof(global::Erp.Hrm.Domain.Generated.UnmappedPunch), "hrm.unmapped_punches", true, null, "id", "company_id", null, null, null),
     ];

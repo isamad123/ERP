@@ -37,7 +37,8 @@ internal sealed class TrainingDailyJob(IClock clock) : IJobHandler
         {
             var ruled = await reader.Set<MandatoryTrainingRule>().AsNoTracking().Where(r => r.Status == TrainingStatus.RuleActive).Select(r => r.CompanyId).Distinct().ToListAsync(cancellationToken).ConfigureAwait(false);
             var certified = await reader.Set<LearningRecord>().AsNoTracking().Where(r => r.ExpiresOn != null).Select(r => r.CompanyId).Distinct().ToListAsync(cancellationToken).ConfigureAwait(false);
-            companies = [.. ruled.Union(certified).OrderBy(c => c)];
+            var bonded = await reader.Set<Domain.Generated.TrainingBond>().AsNoTracking().Where(b => b.Status == BondRules.Active).Select(b => b.CompanyId).Distinct().ToListAsync(cancellationToken).ConfigureAwait(false);
+            companies = [.. ruled.Union(certified).Union(bonded).OrderBy(c => c)];
         }
 
         var (made, closed, reminded, overdue, certs) = (0, 0, 0, 0, 0);
@@ -55,6 +56,14 @@ internal sealed class TrainingDailyJob(IClock clock) : IJobHandler
                 (m, c) = (refresh.Created + refresh.NextRounds, refresh.Completed);
                 (r, o) = await RemindRequirementsAsync(context, db, applier, companyId, today, ct).ConfigureAwait(false);
                 x = await RemindCertificationsAsync(context, db, applier, companyId, today, ct).ConfigureAwait(false);
+
+                // S1.50b item 7 (LND-06): a bond whose obligation has ended (and that no waiver waits on) is fulfilled; nothing is ever recovered for it.
+                foreach (var bond in await db.Set<Domain.Generated.TrainingBond>().Where(b => b.CompanyId == companyId && b.Status == BondRules.Active && b.ObligationUntil < today && b.WaiverInstanceId == null).ToListAsync(ct).ConfigureAwait(false))
+                {
+                    bond.Status = BondRules.Fulfilled;
+                    EmploymentApplier.Bump(bond, context.Now, context.Actor);
+                }
+
                 await db.SaveChangesAsync(ct).ConfigureAwait(false);
             }, null, null, cancellationToken).ConfigureAwait(false);
             (made, closed, reminded, overdue, certs) = (made + m, closed + c, reminded + r, overdue + o, certs + x);
