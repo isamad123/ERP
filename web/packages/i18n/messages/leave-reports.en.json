@@ -63,5 +63,22 @@
   "lrep.col.oldestAgeDays": "Oldest, days waiting",
   "lrep.error.range_order": "The first date must not be after the last date.",
   "lrep.error.range_too_long": "The period is too long. Choose a shorter one.",
-  "lrep.error.generic": "The report could not be loaded. Check the filters and try again."
+  "lrep.error.generic": "The report could not be loaded. Check the filters and try again.",
+  "lrep.value.title": "Value of unused leave",
+  "lrep.value.intro": "Each person's leave that the leave policy pays out, worked out with the final settlement's leave formula and today's pay. People who cannot be valued are listed with the reason, never as zero.",
+  "lrep.value.counts": "{people} people: {valued} valued, {notPayable} not paid out, {cannotValue} cannot be valued",
+  "lrep.value.total": "Total value",
+  "lrep.value.noAmounts": "Amounts need access to salary information. Units and counts are shown.",
+  "lrep.value.tooLarge": "Too many people to value at once. Choose a unit or leave type to narrow the report.",
+  "lrep.value.error": "The leave value could not be loaded.",
+  "lrep.value.col.person": "Person",
+  "lrep.value.col.status": "Status",
+  "lrep.value.col.units": "Units paid out",
+  "lrep.value.col.value": "Value",
+  "lrep.value.col.reason": "Reason",
+  "lrep.value.status.valued": "Valued",
+  "lrep.value.status.not_payable": "Not paid out",
+  "lrep.value.status.cannot_value": "Cannot be valued",
+  "lrep.value.reason.other": "The value could not be worked out.",
+  "lrep.value.table": "Value of unused leave by person"
 }

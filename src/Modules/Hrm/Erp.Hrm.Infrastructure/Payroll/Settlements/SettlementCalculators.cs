@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 using Erp.BuildingBlocks.Application.Security;
 using Erp.BuildingBlocks.Domain.Time;
+using Erp.Hrm.Application.Leave;
 using Erp.Hrm.Application.Payroll;
 using Erp.Kernel.Contracts.Attendance;
 using Erp.Hrm.Contracts.Payroll;
@@ -179,29 +180,8 @@ internal sealed class LeaveEncashmentCalculator(SettlementFacts facts, HrmDbCont
             }
 
             var balance = made.Sum(x => x.Quantity);
-            string why;
-            decimal units;
-            if (rules is null)
-            {
-                (units, why) = (0m, "no leave policy names this type: nothing is paid out");
-            }
-            else if (!rules.HasEncashment)
-            {
-                (units, why) = (0m, "the leave policy does not pay this type out: it lapses");
-            }
-            else if (balance <= 0m)
-            {
-                (units, why) = (0m, "nothing left to pay out");
-            }
-            else if (rules.EncashmentCap is { } cap && balance > cap)
-            {
-                (units, why) = (cap, string.Create(CultureInfo.InvariantCulture, $"paid out up to the cap {cap}"));
-            }
-            else
-            {
-                (units, why) = (balance, rules.EncashmentCap is { } c ? string.Create(CultureInfo.InvariantCulture, $"within the cap {c}") : "no cap: the whole balance");
-            }
-
+            var decision = LeaveEncashmentRules.Decide(rules, balance);
+            var (units, why) = (decision.Units, decision.Why);
             payouts.Add(new LeavePayout(type.Id, type.Code, type.Unit, year.Year, balance, units, why));
         }
 

@@ -31,6 +31,7 @@ public static class LeaveServices
 
         // S1.33b: the standard leave reports, and each of them as an exportable list for the export engine (both hosts: the worker makes the file).
         services.AddScoped<ILeaveReportService, Reports.LeaveReportService>();
+        services.AddScoped<ILeaveLiabilityService, Reports.LeaveLiabilityService>();
         foreach (var code in Contracts.Leave.LeaveReportCodes.All)
         {
             services.AddScoped<Kernel.Contracts.Itg.IExportRowReader>(sp => new Reports.LeaveReportExportReader(sp, code));

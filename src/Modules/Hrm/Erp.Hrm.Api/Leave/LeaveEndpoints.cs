@@ -77,6 +77,9 @@ public static class LeaveEndpoints
         // S1.33b: the standard leave reports (FR-HRM-LVE-10, FR-HRM-RPT-05); the permission opens them, the data scope of the caller's grants decides the rows.
         Tag(app.MapGet("/api/hrm/leave/reports", async (ILeaveReportService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.CatalogueAsync(ct).ConfigureAwait(false))), "catalog", Ledger, LeavePermissions.ReportsRead);
+        // R-199, R-502: the value of unused leave, one row per person under the balance summary's filters; amounts need the salary class.
+        Tag(app.MapGet("/api/hrm/leave/liability", async ([AsParameters] LeaveReportParameters p, ILeaveLiabilityService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.RunAsync(p.ToQuery(), p.Limit, p.Offset, ct).ConfigureAwait(false))), "catalog", Ledger, LeavePermissions.ReportsRead);
         Tag(app.MapGet("/api/hrm/leave/reports/{code}", async (string code, [AsParameters] LeaveReportParameters p, ILeaveReportService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.RunAsync(code, p.ToQuery(), p.Limit, p.Offset, ct).ConfigureAwait(false))), "catalog", Ledger, LeavePermissions.ReportsRead);
         return app;

@@ -63,5 +63,22 @@
   "lrep.col.oldestAgeDays": "سب سے پرانی، انتظار کے دن",
   "lrep.error.range_order": "پہلی تاریخ آخری تاریخ کے بعد نہیں ہو سکتی۔",
   "lrep.error.range_too_long": "مدت بہت لمبی ہے۔ مختصر مدت منتخب کریں۔",
-  "lrep.error.generic": "رپورٹ لوڈ نہیں ہو سکی۔ فلٹر دیکھیں اور دوبارہ کوشش کریں۔"
+  "lrep.error.generic": "رپورٹ لوڈ نہیں ہو سکی۔ فلٹر دیکھیں اور دوبارہ کوشش کریں۔",
+  "lrep.value.title": "غیر استعمال شدہ چھٹی کی مالیت",
+  "lrep.value.intro": "ہر شخص کی وہ چھٹی جس کی ادائیگی چھٹی کی پالیسی میں ہے، حتمی تصفیے کے چھٹی کے فارمولے اور آج کی تنخواہ سے نکالی گئی۔ جن کی مالیت نہیں نکل سکتی انہیں وجہ کے ساتھ فہرست میں رکھا گیا ہے، صفر کبھی نہیں۔",
+  "lrep.value.counts": "{people} افراد: {valued} کی مالیت نکلی، {notPayable} کو ادائیگی نہیں ہوتی، {cannotValue} کی مالیت نہیں نکل سکتی",
+  "lrep.value.total": "کل مالیت",
+  "lrep.value.noAmounts": "رقوم دیکھنے کے لیے تنخواہ کی معلومات تک رسائی درکار ہے۔ اکائیاں اور گنتی دکھائی گئی ہیں۔",
+  "lrep.value.tooLarge": "ایک ساتھ مالیت نکالنے کے لیے افراد بہت زیادہ ہیں۔ رپورٹ کو محدود کرنے کے لیے یونٹ یا چھٹی کی قسم چنیں۔",
+  "lrep.value.error": "چھٹی کی مالیت لوڈ نہیں ہو سکی۔",
+  "lrep.value.col.person": "شخص",
+  "lrep.value.col.status": "حیثیت",
+  "lrep.value.col.units": "ادا ہونے والی اکائیاں",
+  "lrep.value.col.value": "مالیت",
+  "lrep.value.col.reason": "وجہ",
+  "lrep.value.status.valued": "مالیت نکلی",
+  "lrep.value.status.not_payable": "ادائیگی نہیں ہوتی",
+  "lrep.value.status.cannot_value": "مالیت نہیں نکل سکتی",
+  "lrep.value.reason.other": "مالیت نہیں نکالی جا سکی۔",
+  "lrep.value.table": "شخص کے لحاظ سے غیر استعمال شدہ چھٹی کی مالیت"
 }

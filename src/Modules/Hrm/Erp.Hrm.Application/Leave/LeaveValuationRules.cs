@@ -1,0 +1,94 @@
+using System.Globalization;
+using Erp.Hrm.Application.Payroll;
+using Erp.Hrm.Contracts.Payroll;
+
+namespace Erp.Hrm.Application.Leave;
+
+/// <summary>What a leave policy lets be paid out of one balance: the units, why, and which of the four cases it was (R-199; shared by the settlement and the valuation).</summary>
+public sealed record EncashmentDecision(EncashmentCase Case, decimal Units, string Why);
+
+/// <summary>The four cases of a leave type's balance against its policy.</summary>
+public enum EncashmentCase
+{
+    /// <summary>No leave policy names the type: nothing is known about payout.</summary>
+    NoRule,
+
+    /// <summary>The policy names the type but does not pay it out: it lapses.</summary>
+    NotPayable,
+
+    /// <summary>Payable, but nothing is left.</summary>
+    Empty,
+
+    /// <summary>Units to pay out (the whole balance, or up to the cap).</summary>
+    Payable,
+}
+
+/// <summary>The encashment decision of one balance. One rule for the final settlement (S1.43) and for the leave liability value (R-199): the value is never worked out by a second rule.</summary>
+public static class LeaveEncashmentRules
+{
+    public static EncashmentDecision Decide(LeaveTypeRules? rules, decimal balance)
+    {
+        if (rules is null)
+        {
+            return new EncashmentDecision(EncashmentCase.NoRule, 0m, "no leave policy names this type: nothing is paid out");
+        }
+
+        if (!rules.HasEncashment)
+        {
+            return new EncashmentDecision(EncashmentCase.NotPayable, 0m, "the leave policy does not pay this type out: it lapses");
+        }
+
+        if (balance <= 0m)
+        {
+            return new EncashmentDecision(EncashmentCase.Empty, 0m, "nothing left to pay out");
+        }
+
+        if (rules.EncashmentCap is { } cap && balance > cap)
+        {
+            return new EncashmentDecision(EncashmentCase.Payable, cap, string.Create(CultureInfo.InvariantCulture, $"paid out up to the cap {cap}"));
+        }
+
+        return new EncashmentDecision(EncashmentCase.Payable, balance,
+            rules.EncashmentCap is { } c ? string.Create(CultureInfo.InvariantCulture, $"within the cap {c}") : "no cap: the whole balance");
+    }
+}
+
+/// <summary>One employee's leave liability value (R-199, R-502): <see cref="Valued"/> with an amount, <see cref="NotPayable"/> (nothing the policy pays out: no liability) or <see cref="CannotValue"/> with the reason. Never zero for a missing rule.</summary>
+public sealed record LeaveEmployeeValue(string Status, decimal? Amount, string? CurrencyCode, string? ReasonKey, IReadOnlyList<LeavePayout> Payouts)
+{
+    public const string Valued = "valued";
+    public const string NotPayable = "not_payable";
+    public const string CannotValue = "cannot_value";
+}
+
+/// <summary>The valuation of one employee's leave balances: the S1.43 leave encashment formula on the payable units, over the final settlement policy's wage rule (no formula of its own).</summary>
+public static class LeaveValuation
+{
+    public const string NoLeavePolicy = "errors.hrm.leave.value.no_leave_policy";
+
+    /// <param name="frozen">The facts: one payout per leave type with a balance above zero (units are what the leave policy lets be paid out), the final settlement policy, the wage.</param>
+    /// <param name="typesWithoutPolicy">Leave types with a balance above zero that no leave policy names.</param>
+    public static LeaveEmployeeValue Value(LeaveEncashmentFrozen frozen, IReadOnlyCollection<string> typesWithoutPolicy)
+    {
+        ArgumentNullException.ThrowIfNull(frozen);
+        ArgumentNullException.ThrowIfNull(typesWithoutPolicy);
+        if (typesWithoutPolicy.Count > 0)
+        {
+            return new LeaveEmployeeValue(LeaveEmployeeValue.CannotValue, null, frozen.Currency, NoLeavePolicy, frozen.Payouts);
+        }
+
+        var outcome = SettlementCalculation.LeaveEncashment(frozen);
+        return outcome.Status switch
+        {
+            SettlementLineOutcome.Calculated => new LeaveEmployeeValue(LeaveEmployeeValue.Valued, outcome.Amount, outcome.CurrencyCode, null, frozen.Payouts),
+            SettlementLineOutcome.NotApplicable => new LeaveEmployeeValue(LeaveEmployeeValue.NotPayable, null, outcome.CurrencyCode, outcome.ReasonKey, frozen.Payouts),
+            _ => new LeaveEmployeeValue(LeaveEmployeeValue.CannotValue, null, outcome.CurrencyCode, outcome.ReasonKey, frozen.Payouts),
+        };
+    }
+
+    /// <summary>The totals by currency of the valued employees (never added across currencies).</summary>
+    public static IReadOnlyList<(string Currency, decimal Amount)> TotalsByCurrency(IEnumerable<LeaveEmployeeValue> values) =>
+        [.. values.Where(v => v.Status == LeaveEmployeeValue.Valued && v.Amount is not null)
+            .GroupBy(v => v.CurrencyCode ?? string.Empty, StringComparer.Ordinal).OrderBy(g => g.Key, StringComparer.Ordinal)
+            .Select(g => (g.Key, g.Sum(v => v.Amount!.Value)))];
+}

@@ -13,6 +13,7 @@ import { useShell } from '../../shell/context';
 import { useRefusal } from './requests-forms';
 import { isDenied, useCompanyChoice, useNumberText, useOrgNames } from './live-parts';
 import { typeNameOf, useLeaveTypes } from './leave-parts';
+import { LeaveLiabilityPanel } from './leave-liability';
 import './leave-reports-messages';
 import './live.css';
 
@@ -170,6 +171,7 @@ export default function LeaveReportsScreen() {
               <td><bdi>{typeName(x.leaveTypeCode)}</bdi></td><td>{unitName(x.unit)}</td><td>{num(x, 'people')}</td>
               <td>{qty(x, 'added')}</td><td>{qty(x, 'used')}</td><td>{qty(x, 'adjusted')}</td><td>{qty(x, 'removed')}</td><td>{qty(x, 'balance')}</td>
             </tr>)))}
+        {data && data.items.length > 0 && code === 'balance_summary' && <LeaveLiabilityPanel filter={filter} typeName={typeName} />}
         {data && data.items.length > 0 && groups.length > 0 && code === 'leave_taken' && region(t('lrep.groups.taken'),
           <tr><th scope="col" data-column="leaveTypeCode">{label('leaveTypeCode')}</th><th scope="col" data-column="unit">{label('unit')}</th>{months.map((m) => <th key={m} scope="col">{monthText(m)}</th>)}</tr>,
           takenRows.map((x) => (

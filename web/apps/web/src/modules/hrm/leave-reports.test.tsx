@@ -25,6 +25,16 @@ const BALANCE = (o: Record<string, unknown> = {}) => ({
     { orgUnitId: UNIT, leaveTypeCode: 'SH', unit: 'hour', people: 3, added: 24, used: 6, adjusted: 0, removed: 0, balance: 18 },
   ] }, ...o,
 });
+const VALUE = (o: Record<string, unknown> = {}) => ({
+  code: 'leave_liability', more: false, next: null, total: 3,
+  summary: { tooLarge: false, people: 3, valued: 1, notPayable: 1, cannotValue: 1, amountsShown: true, totals: [{ currencyCode: 'PKR', amount: '20000' }] },
+  items: [
+    { employmentId: 'e1', employeeNo: 'E-1', name: 'Amna Khan', status: 'valued', reasonKey: null, currencyCode: 'PKR', amount: '20000', units: [{ code: 'AL', unit: 'day', balance: '13', payable: '10' }] },
+    { employmentId: 'e2', employeeNo: 'E-2', name: 'Bilal Ali', status: 'not_payable', reasonKey: null, currencyCode: null, amount: null, units: [{ code: 'SH', unit: 'hour', balance: '5', payable: '0' }] },
+    { employmentId: 'e3', employeeNo: 'E-3', name: 'Sana Shah', status: 'cannot_value', reasonKey: 'errors.hrm.leave.value.no_leave_policy', currencyCode: null, amount: null, units: [{ code: 'AL', unit: 'day', balance: '4', payable: '0' }] },
+  ],
+  ...o,
+});
 const TAKEN = {
   code: 'leave_taken', from: '2026-01-01', to: '2026-11-30', total: 1, more: false, next: null,
   items: [{ employeeNo: 'E-1', firstName: 'Amna', lastName: 'Khan', orgUnitId: UNIT, leaveTypeCode: 'AL', unit: 'day', month: '2026-10-01', requests: 2, taken: 3, unpaid: 0 }],
@@ -46,10 +56,12 @@ function reports(answer: (url: string) => Response = () => json(BALANCE())) {
     if (url.includes('/api/hrm/leave-types')) return json({ items: [{ id: 't1', companyId: 'c', code: 'AL', nameI18n: { en: 'Annual leave', ur: 'سالانہ چھٹی' }, unit: 'day' }, { id: 't2', companyId: 'c', code: 'SH', nameI18n: { en: 'Short leave' }, unit: 'hour' }], total: 2 });
     if (url.endsWith('/api/hrm/leave/reports')) return json(CATALOGUE);
     if (url.includes('/api/hrm/leave/reports/')) return answer(url);
+    if (url.includes('/api/hrm/leave/liability')) return json(VALUE());
     if (url.includes('/api/itg/exports/check')) return json({ sensitiveClasses: [], reasonRequired: false, needsApproval: false, approvalOn: false, rows: 1, rowsCapped: false, approvalRows: 100, hidden: [] });
     return json({});
   });
 }
+const lastValue = () => [...sent].reverse().find((c) => c.url.includes('/api/hrm/leave/liability'))!;
 const lastReport = () => [...sent].reverse().find((c) => c.url.includes('/api/hrm/leave/reports/'))!;
 const pick = async (name: RegExp, option: string) => {
   await userEvent.click(screen.getByRole('button', { name }));
@@ -79,6 +91,36 @@ describe('leave reports screen', () => {
     expect(screen.getByText('You see the people in your data scope.')).toBeTruthy();
     expect(lastReport().url).toContain('/api/hrm/leave/reports/balance_summary?');
     expect(lastReport().url).toContain('limit=100');
+  });
+
+  it('R-199 the value of unused leave counts every person, shows money only when the server allows and never shows a missing rule as zero', async () => {
+    reports();
+    show(<LeaveReportsScreen />, shell(PERMS));
+    const table = await screen.findByRole('table', { name: 'Value of unused leave by person' });
+    expect(await screen.findByText('3 people: 1 valued, 1 not paid out, 1 cannot be valued')).toBeTruthy();
+    expect(screen.getByText(/Total value/)).toBeTruthy();
+    expect(within(table).getByText(/20,000/)).toBeTruthy();
+    expect(within(table).getByText('Cannot be valued')).toBeTruthy();
+    expect(within(table).getAllByRole('row').length).toBe(4); // header and three people: none dropped
+    expect(lastValue().url).toContain('/api/hrm/leave/liability?');
+  });
+
+  it('R-199 without the salary class the counts and units show but no amount and no total', async () => {
+    serve((_m, url) => {
+      const org = orgAnswer(url);
+      if (org) return org;
+      if (url.includes('/api/hrm/leave-types')) return json({ items: [], total: 0 });
+      if (url.endsWith('/api/hrm/leave/reports')) return json(CATALOGUE);
+      if (url.includes('/api/hrm/leave/reports/')) return json(BALANCE());
+      if (url.includes('/api/hrm/leave/liability')) {
+        return json(VALUE({ summary: { tooLarge: false, people: 3, valued: 1, notPayable: 1, cannotValue: 1, amountsShown: false, totals: null }, items: [{ employmentId: 'e1', employeeNo: 'E-1', name: 'Amna Khan', status: 'valued', reasonKey: null, currencyCode: 'PKR', amount: null, units: [{ code: 'AL', unit: 'day', balance: '13', payable: '10' }] }] }));
+      }
+      return json({});
+    });
+    show(<LeaveReportsScreen />, shell(PERMS));
+    expect(await screen.findByText('Amounts need access to salary information. Units and counts are shown.')).toBeTruthy();
+    expect(screen.queryByText(/Total value/)).toBeNull();
+    expect(screen.getByText('3 people: 1 valued, 1 not paid out, 1 cannot be valued')).toBeTruthy();
   });
 
   it('FR-HRM-LVE-10 leave taken shows a type by month table built from the groups with unpaid leave noted', async () => {
@@ -155,6 +197,7 @@ describe('leave reports screen', () => {
       if (org) return org;
       if (url.endsWith('/api/hrm/leave/reports')) return json(sneaky);
       if (url.includes('/api/hrm/leave/reports/')) return json(url.includes('leave_taken') ? TAKEN : url.includes('pending') ? PENDING : BALANCE());
+      if (url.includes('/api/hrm/leave/liability')) return json(VALUE({ summary: { tooLarge: false, people: 0, valued: 0, notPayable: 0, cannotValue: 0, amountsShown: false, totals: null }, items: [] }));
       return json({ items: [], total: 0 });
     });
     show(<LeaveReportsScreen />, shell(PERMS));

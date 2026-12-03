@@ -50,7 +50,7 @@ export const DASH: HrDashboard = {
       leavers: 6, opening: 36, closing: 42, average: '39.0', ratePercent: '15.38', formula: 'leavers / ((opening + closing) / 2)', openingAsOf: '2025-11-25', closingAsOf: '2026-11-25',
       leaversDrill: drill('movements', { from: '2025-11-26', to: '2026-11-25', kind: 'exit' }), openingDrill: drill('employee_master', { asOf: '2025-11-25' }), closingDrill: drill('employee_master', { asOf: '2026-11-25' }),
     },
-    leaveLiability: { available: true, leaveYear: 2026, byType: [{ code: 'ANNUAL', unit: 'day', people: 30, balance: '412.5' }, { code: 'SICK', unit: 'hour', people: 10, balance: '80' }], value: null, valueReason: 'waits_for_accruals', drill: drill('balance_summary', { leaveYear: 2026 }) },
+    leaveLiability: { available: true, leaveYear: 2026, byType: [{ code: 'ANNUAL', unit: 'day', people: 30, balance: '412.5' }, { code: 'SICK', unit: 'hour', people: 10, balance: '80' }], valuation: { tooLarge: false, people: 40, valued: 30, notPayable: 6, cannotValue: 4, amountsShown: true, totals: [{ currencyCode: 'PKR', amount: '1250000' }] }, valuationDrill: drill('leave_liability', { leaveYear: 2026 }), drill: drill('balance_summary', { leaveYear: 2026 }) },
     expiries: {
       days: 60, contractEnd: 4, probationEnd: 3, total: 7, drill: drill('expiries', { days: 60 }), contractDrill: drill('expiries', { days: 60, kind: 'contract_end' }), probationDrill: drill('expiries', { days: 60, kind: 'probation_end' }),
       next: [{ employmentId: 'e1', employeeNo: 'E-7', firstName: 'Amna', lastName: 'Khan', kind: 'contract_end', endDate: '2026-12-05', daysToEnd: 10, unitName: 'Operations' }],
