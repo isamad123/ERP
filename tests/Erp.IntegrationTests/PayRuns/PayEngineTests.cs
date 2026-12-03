@@ -495,22 +495,22 @@ public sealed class PayEngineTests(TenancyFixture fx) : IAsyncLifetime
         Assert.False(row.TryGetProperty("gross", out _));
         Assert.False(row.TryGetProperty("net", out _));
         Assert.False(row.GetProperty("lines")[0].TryGetProperty("amount", out _));
-        Assert.DoesNotContain("54321", hidden.Body, StringComparison.Ordinal);
+        Assert.DoesNotContain("54321", WithoutIds(hidden.Body), StringComparison.Ordinal);
         Assert.Equal(54_321m, LineOf((await _h.GetAsync(rig.Manager, $"{Runs}/{run}/results", Ct)).Json.GetProperty("items")[0], basic.Code));
 
         // The generated lists hide the same fields, including the snapshot (it holds the compensation amounts).
         var list = await _h.GetAsync(reader, $"/api/hrm/pay-results?payRunId={run}", Ct);
         Assert.True(list.Status == HttpStatusCode.OK, list.Body);
-        Assert.DoesNotContain("54321", list.Body, StringComparison.Ordinal);
+        Assert.DoesNotContain("54321", WithoutIds(list.Body), StringComparison.Ordinal);
         var lines = await _h.GetAsync(reader, $"/api/hrm/pay-result-lines?employmentId={employment}", Ct);
-        Assert.DoesNotContain("54321", lines.Body, StringComparison.Ordinal);
+        Assert.DoesNotContain("54321", WithoutIds(lines.Body), StringComparison.Ordinal);
         var employees = await _h.GetAsync(reader, $"/api/hrm/pay-run-employees?payRunId={run}", Ct);
         Assert.True(employees.Status == HttpStatusCode.OK, employees.Body);
         Assert.DoesNotContain("gzip-base64", employees.Body, StringComparison.Ordinal);
 
         // The change log keeps the amounts encrypted with the customer key; the trace table is never in it (CR-034).
         var logged = await _h.ScalarAsync<string>("select changes::text from aud.change_log where entity_type = 'hrm.pay_results' and entity_id = (select id from hrm.pay_results where pay_run_id = $1) and action = 'create'", Ct, run);
-        Assert.DoesNotContain("54321", logged, StringComparison.Ordinal);
+        Assert.DoesNotContain("54321", WithoutIds(logged), StringComparison.Ordinal);
         Assert.Equal(0L, await _h.ScalarAsync<long>("select count(*) from aud.change_log where entity_type = 'hrm.pay_traces' and entity_id in (select id from hrm.pay_results where pay_run_id = $1)", Ct, run));
 
         // Another company's payroll officer does not see the run; the generated writes of the engine's tables are closed.
@@ -524,4 +524,11 @@ public sealed class PayEngineTests(TenancyFixture fx) : IAsyncLifetime
         Assert.True((await _h.PostAsync(rig.Manager, "/api/hrm/pay-result-lines", new { amount = 1m }, Ct)).Status is HttpStatusCode.NotFound or HttpStatusCode.MethodNotAllowed);
         Assert.True((await _h.PutAsync(rig.Manager, $"/api/hrm/pay-runs/{run}", new { status = "locked" }, Ct)).Status is HttpStatusCode.NotFound or HttpStatusCode.MethodNotAllowed);
     }
+
+    /// <summary>
+    /// The text without UUIDs: a random id can hold the digits of the TEST amount (seen in CI: "...-5b55432153ed"), and an amount is never written inside one, so the
+    /// check that no amount leaks stays as strict.
+    /// </summary>
+    private static string WithoutIds(string text) =>
+        System.Text.RegularExpressions.Regex.Replace(text, "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}", "#");
 }

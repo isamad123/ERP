@@ -25,6 +25,7 @@ public sealed class PackItemResponse
     public string? ConflictVersion { get; init; }
     public global::System.Text.Json.JsonElement? ConflictValue { get; init; }
     public string? RetiredIn { get; init; }
+    public global::System.Text.Json.JsonElement? Validation { get; init; }
     public global::System.DateTimeOffset CreatedAt { get; init; }
     public global::System.Guid CreatedBy { get; init; }
     public global::System.DateTimeOffset UpdatedAt { get; init; }
@@ -85,6 +86,7 @@ internal static class PackItemEndpoints
         ConflictVersion = row.ConflictVersion,
         ConflictValue = row.ConflictValue?.RootElement.Clone(),
         RetiredIn = row.RetiredIn,
+        Validation = row.Validation?.RootElement.Clone(),
         CreatedAt = row.CreatedAt,
         CreatedBy = row.CreatedBy,
         UpdatedAt = row.UpdatedAt,

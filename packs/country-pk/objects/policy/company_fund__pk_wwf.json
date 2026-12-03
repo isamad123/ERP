@@ -1,0 +1,27 @@
+{
+  "type": "policy",
+  "key": "company_fund:pk_wwf",
+  "source": "Reviewer form docs/handoff/2026-12-02-pakistan-reviewer-form-filled.xlsx: sheet '13 WWF-WPPF' rows 7-10 (base: higher of accounting profit before tax or taxable income, entered by finance; rate row 8; threshold row 7; no employee deduction row 11). Rounding is not in the form: whole rupee, confirm. No allocation table by province: the allocation is disputed (row 9), confirm.",
+  "verify": "verify before go-live",
+  "value": {
+    "name": {
+      "en": "Workers Welfare Fund (2% of total income). Draft, confirm: provincial law, threshold, allocation between provinces, rounding",
+      "ur": "ورکرز ویلفیئر فنڈ (کل آمدنی کا 2%)۔ مسودہ، تصدیق کریں"
+    },
+    "parameters": {
+      "baseKinds": [
+        "total_income"
+      ],
+      "tableDate": "period_end",
+      "rateTable": "pk.wwf_rate",
+      "threshold": {
+        "table": "pk.wwf_threshold",
+        "comparison": "below"
+      },
+      "rounding": {
+        "unit": 1,
+        "mode": "half_up"
+      }
+    }
+  }
+}

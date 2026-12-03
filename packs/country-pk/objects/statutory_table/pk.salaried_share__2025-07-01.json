@@ -1,0 +1,19 @@
+{
+  "type": "statutory_table",
+  "key": "pk.salaried_share/2025-07-01",
+  "source": "Reviewer form docs/handoff/2026-12-02-pakistan-reviewer-form-filled.xlsx, sheet '3 Slabs' column B rows 5-18 ('Salaried individual (salary > 75% of taxable income)'). ITO 2001, First Schedule, Part I, Division I, para (1A). For the taxpayer class test of a tax_rule (parameter taxpayerClass.thresholdTable, comparison above); the form gives no slab table for the other class, so the pack's tax rule does not test the class until one is entered. Not validated by a professional; risk accepted by the product owner (R-460).",
+  "verify": "verify before go-live",
+  "value": {
+    "kind": "rate",
+    "description": {
+      "en": "Salaried taxpayer: salary is more than this share of taxable income (0.75 = 75%). Draft: confirm.",
+      "ur": "تنخواہ دار ٹیکس دہندہ: تنخواہ قابل ٹیکس آمدنی کے اس حصے سے زیادہ ہو (0.75 = 75%)۔ مسودہ: تصدیق کریں۔"
+    },
+    "rows": [
+      {
+        "seq": 1,
+        "rate": 0.75
+      }
+    ]
+  }
+}

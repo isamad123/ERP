@@ -116,6 +116,41 @@ public sealed class PackFormatTests : IDisposable
         Assert.Contains("'source' is required", Assert.Throws<InvalidDataException>(() => PackArchive.Build(folder, Handlers)).Message, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void R_460_S1_54d_an_object_may_carry_a_validation_record_which_is_checked_and_kept()
+    {
+        // Slice S1.54 Build item 16 (CR-126 S1.54d detail f): optional; without it the object is unvalidated, nothing refused.
+        var folder = Source(Holiday(), Holiday("2031-03-23"));
+        var files = Directory.GetFiles(Path.Combine(folder, "objects")).Order(StringComparer.Ordinal).ToList();
+        var json = JsonNode.Parse(File.ReadAllText(files[0]))!.AsObject();
+        json["validation"] = new JsonObject { ["reviewer"] = "TEST reviewer", ["qualification"] = "TEST qualification", ["date"] = "2026-12-01", ["source"] = "TEST source" };
+        File.WriteAllText(files[0], json.ToJsonString());
+        var opened = PackArchive.Open(PackArchive.Build(folder, Handlers).Pack);
+        var validated = opened.Manifest.Objects.Select(o => opened.FileOf(o)).ToList();
+        Assert.Single(validated, f => f.Validation is not null);
+        Assert.Equal("TEST reviewer", validated.Single(f => f.Validation is not null).Validation!["reviewer"]!.GetValue<string>());
+        Assert.Single(validated, f => f.Validation is null);
+
+        // Every field is required, the date is a day, and nothing else is allowed.
+        foreach (var (field, value) in new[] { ("date", (JsonNode?)"1 December"), ("reviewer", (JsonNode?)""), ("source", null), ("extra", (JsonNode?)"x") })
+        {
+            var record = (JsonObject)json["validation"]!.DeepClone();
+            if (value is null)
+            {
+                record.Remove(field);
+            }
+            else
+            {
+                record[field] = value;
+            }
+
+            var copy = (JsonObject)json.DeepClone();
+            copy["validation"] = record;
+            File.WriteAllText(files[0], copy.ToJsonString());
+            Assert.Contains("validation", Assert.Throws<InvalidDataException>(() => PackArchive.Build(folder, Handlers)).Message, StringComparison.Ordinal);
+        }
+    }
+
     [Theory]
     [InlineData("version", "1.0")]
     [InlineData("id", "PK")]

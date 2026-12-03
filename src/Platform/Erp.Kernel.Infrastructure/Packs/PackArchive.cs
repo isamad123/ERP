@@ -9,7 +9,14 @@ using Erp.Kernel.Infrastructure.ControlPlane.Entitlements;
 namespace Erp.Kernel.Infrastructure.Packs;
 
 /// <summary>One object file of a pack: where its content comes from, the reminder to verify it, and the value.</summary>
-public sealed record PackObjectFile(string Type, string Key, string Source, string Verify, JsonObject Value);
+public sealed record PackObjectFile(string Type, string Key, string Source, string Verify, JsonObject Value)
+{
+    /// <summary>
+    /// S1.54d (slice S1.54 Build item 16, R-460; CR-126 S1.54d detail f): the object's optional validation record: who reviewed it (<c>reviewer</c>), their
+    /// <c>qualification</c>, the <c>date</c> (yyyy-MM-dd) and the <c>source</c> they checked it against. Null when the pack gives none (the object is unvalidated).
+    /// </summary>
+    public JsonObject? Validation { get; init; }
+}
 
 /// <summary>
 /// A pack file (slice S1.23 Build items 7 and 8, ruling Q6): a zip with <c>manifest.json</c>, one file per object under
@@ -297,10 +304,48 @@ public sealed class PackArchive
         }
 
         var value = json["value"] as JsonObject ?? throw new InvalidDataException($"{file}: 'value' must be a JSON object.");
-        var extra = json.Select(p => p.Key).Where(k => k is not ("type" or "key" or "source" or "verify" or "value")).ToList();
+        var extra = json.Select(p => p.Key).Where(k => k is not ("type" or "key" or "source" or "verify" or "value" or "validation")).ToList();
         return extra.Count > 0
             ? throw new InvalidDataException($"{file}: unknown fields {string.Join(", ", extra)}.")
-            : new PackObjectFile(Field("type"), Field("key"), Field("source"), verify, value);
+            : new PackObjectFile(Field("type"), Field("key"), Field("source"), verify, value) { Validation = ParseValidation(file, json["validation"]) };
+    }
+
+    /// <summary>The names of a validation record's fields (all required, text; the date as yyyy-MM-dd).</summary>
+    public static readonly string[] ValidationFields = ["reviewer", "qualification", "date", "source"];
+
+    /// <summary>S1.54d: an object's validation record, checked: exactly the four fields, each text of 1 to 500 characters, the date a real day.</summary>
+    private static JsonObject? ParseValidation(string file, JsonNode? node)
+    {
+        if (node is null)
+        {
+            return null;
+        }
+
+        if (node is not JsonObject record)
+        {
+            throw new InvalidDataException($"{file}: 'validation' must be an object with {string.Join(", ", ValidationFields)}.");
+        }
+
+        var unknown = record.Select(p => p.Key).Where(k => !ValidationFields.Contains(k, StringComparer.Ordinal)).ToList();
+        if (unknown.Count > 0)
+        {
+            throw new InvalidDataException($"{file}: unknown validation fields {string.Join(", ", unknown)}.");
+        }
+
+        foreach (var name in ValidationFields)
+        {
+            if (record[name] is not JsonValue v || !v.TryGetValue<string>(out var text) || string.IsNullOrWhiteSpace(text) || text.Length > 500)
+            {
+                throw new InvalidDataException($"{file}: validation '{name}' is required (1 to 500 characters).");
+            }
+        }
+
+        if (!DateOnly.TryParseExact(record["date"]!.GetValue<string>(), "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out _))
+        {
+            throw new InvalidDataException($"{file}: validation 'date' must be a day (yyyy-MM-dd).");
+        }
+
+        return (JsonObject)record.DeepClone();
     }
 
     private static JsonObject ParseJsonObject(byte[] bytes, string file)

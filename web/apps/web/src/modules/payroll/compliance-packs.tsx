@@ -32,6 +32,7 @@ export default function PacksTab() {
       {impact.isError && <ErrorPanel title={t('cpl.loadError')} message={refusal(impact.error)} action={<Button variant="primary" onPress={() => { void impact.refetch(); }}>{t('cpl.retry')}</Button>} />}
       {impact.data && (<>
         <p role="status">{t('cpl.pack.versions', { from: impact.data.fromVersion ?? '–', to: impact.data.toVersion })}</p>
+        {(impact.data.unvalidated ?? 0) > 0 && <p>{t('cpl.pack.unvalidated', { count: impact.data.unvalidated ?? 0 })}{impact.data.needsSecondApprover ? ` ${t('cpl.pack.secondApprover')}` : ''}</p>}
         <ul className="erp-cpl-chips" aria-label={t('cpl.pack.counts')}>
           {Object.entries(impact.data.counts).map(([effect, n]) => <li key={effect}><StatusChip status={EFFECT_TONE[effect] ?? 'inactive'} label={`${t(`cpl.effect.${effect}` as MessageKey)}: ${formatInteger(n, numbers)}`} /></li>)}
         </ul>

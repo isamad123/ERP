@@ -1,0 +1,19 @@
+{
+  "type": "statutory_table",
+  "key": "pk.wwf_rate/2025-07-01",
+  "source": "Reviewer form docs/handoff/2026-12-02-pakistan-reviewer-form-filled.xlsx, sheet '13 WWF-WPPF' row 8, column B (WWF 2%). WWF Ordinance 1971 s4; Sindh WWF Act 2014; Punjab WWF Act 2019. Which province's levy applies to a trans-provincial company is disputed (sheet 13 row 9): confirm. Not validated by a professional; risk accepted by the product owner (R-460).",
+  "verify": "verify before go-live",
+  "value": {
+    "kind": "rate",
+    "description": {
+      "en": "Workers Welfare Fund rate on total income from 2025-07-01 (0.02 = 2%). Confirm the provincial law that applies.",
+      "ur": "ورکرز ویلفیئر فنڈ کی شرح، کل آمدنی پر (0.02 = 2%)۔ لاگو صوبائی قانون کی تصدیق کریں۔"
+    },
+    "rows": [
+      {
+        "seq": 1,
+        "rate": 0.02
+      }
+    ]
+  }
+}

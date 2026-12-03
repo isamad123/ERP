@@ -48,6 +48,9 @@ public sealed partial class PackItem : global::Erp.BuildingBlocks.Domain.Entitie
     /// <summary>retired_in: S1.23b: the pack version that no longer contains the object (retired, never deleted when referenced)</summary>
     public string? RetiredIn { get; set; }
 
+    /// <summary>validation: S1.54d: the object's validation record in the version installed (reviewer, qualification, date, source); null when the pack gives none</summary>
+    public global::System.Text.Json.JsonDocument? Validation { get; set; }
+
     /// <summary>created_at</summary>
     public global::System.DateTimeOffset CreatedAt { get; set; }
 

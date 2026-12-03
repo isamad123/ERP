@@ -1,0 +1,19 @@
+{
+  "type": "statutory_table",
+  "key": "pk.wppf_rate/2025-07-01",
+  "source": "Reviewer form docs/handoff/2026-12-02-pakistan-reviewer-form-filled.xlsx, sheet '13 WWF-WPPF' row 8, column B (WPPF 5%). Companies Profits (Workers' Participation) Act 1968; Sindh Act 2015; Punjab 2018; Balochistan 2022. Not validated by a professional; risk accepted by the product owner (R-460).",
+  "verify": "verify before go-live",
+  "value": {
+    "kind": "rate",
+    "description": {
+      "en": "Workers' Profit Participation Fund rate on the company's net profit from 2025-07-01 (0.05 = 5%).",
+      "ur": "ورکرز پرافٹ پارٹیسپیشن فنڈ کی شرح، کمپنی کے خالص منافع پر (0.05 = 5%)۔"
+    },
+    "rows": [
+      {
+        "seq": 1,
+        "rate": 0.05
+      }
+    ]
+  }
+}

@@ -245,6 +245,7 @@ export interface PackItem
     conflictVersion: string | null;
     conflictValue: unknown | null;
     retiredIn: string | null;
+    validation: unknown | null;
     createdAt: string;
     createdBy: string;
     updatedAt: string;

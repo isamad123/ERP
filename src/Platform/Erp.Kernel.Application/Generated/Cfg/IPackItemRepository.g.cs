@@ -44,6 +44,7 @@ public static class PackItemAccess
         new("conflict_version", "ConflictVersion", null),
         new("conflict_value", "ConflictValue", null),
         new("retired_in", "RetiredIn", null),
+        new("validation", "Validation", null),
         new("created_at", "CreatedAt", null),
         new("created_by", "CreatedBy", null),
         new("updated_at", "UpdatedAt", null),

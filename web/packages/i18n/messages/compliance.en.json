@@ -180,5 +180,7 @@
   "cpl.weekday.7": "Sunday",
   "cpl.widget.dueSoon": "{n, plural, one {{count} compliance task is due soon} other {{count} compliance tasks are due soon}}",
   "cpl.widget.open": "Open the compliance calendar",
-  "cpl.widget.overdue": "{n, plural, one {{count} compliance task is overdue} other {{count} compliance tasks are overdue}}"
+  "cpl.widget.overdue": "{n, plural, one {{count} compliance task is overdue} other {{count} compliance tasks are overdue}}",
+  "cpl.pack.unvalidated": "{count, plural, one {# object of this version has no validation record.} other {# objects of this version have no validation record.}}",
+  "cpl.pack.secondApprover": "Installing it waits for a second person (validated pack content only is switched on)."
 }

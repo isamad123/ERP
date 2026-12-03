@@ -57,7 +57,6 @@ internal sealed class TaxCalculator(HrmDbContext db, IPolicyResolver policies) :
             separations[x.EmploymentId] = known is { } d && d <= x.Day ? d : x.Day;
         }
 
-        var yearToDate = await YearToDateAsync(request, ids, PayPeriodRules.TaxYearStart(request.TaxYear, group.TaxYearStartMonth), ct).ConfigureAwait(false);
         var previous = await db.Set<PreviousEmployerIncome>().AsNoTracking().Where(p => ids.Contains(p.EmploymentId) && p.TaxYear == request.TaxYear)
             .GroupBy(p => p.EmploymentId).Select(g => new { Id = g.Key, Income = g.Sum(p => p.TaxableIncome), Tax = g.Sum(p => p.TaxDeducted) })
             .ToDictionaryAsync(p => p.Id, ct).ConfigureAwait(false);
@@ -66,6 +65,21 @@ internal sealed class TaxCalculator(HrmDbContext db, IPolicyResolver policies) :
                              join l in db.Set<TaxDeclarationLine>().AsNoTracking() on d.Id equals l.DeclarationId
                              where ids.Contains(d.EmploymentId) && d.TaxYear == request.TaxYear && l.Status == "verified" && l.VerifiedAmount != null
                              select new { d.EmploymentId, l.Kind, Amount = l.VerifiedAmount!.Value, Units = l.VerifiedUnits }).ToListAsync(ct).ConfigureAwait(false);
+
+        // S1.54d G11, G12 (CR-126 S1.54d detail c, d): the verified elections of the tax year with their earlier years' figures, and the latest recorded taxpayer class.
+        var elections = await db.Set<TaxElection>().AsNoTracking()
+            .Where(e => ids.Contains(e.EmploymentId) && e.TaxYear == request.TaxYear && e.Status == TaxElections.Verified)
+            .Select(e => new { e.Id, e.EmploymentId, e.Kind }).ToListAsync(ct).ConfigureAwait(false);
+        var electionIds = elections.Select(e => e.Id).ToList();
+        // Review S1.54d finding 1: for an employment with a verified arrears election, each year-to-date line of an earlier tax year keeps the year it relates to, so a later
+        // batch of the same year is taxed on top of the batches already paid (a line of a person without one is written as before).
+        var arrearsElected = elections.Where(e => e.Kind == TaxElections.ArrearsEarlierYears).Select(e => e.EmploymentId).ToHashSet();
+        var yearToDate = await YearToDateAsync(request, ids, PayPeriodRules.TaxYearStart(request.TaxYear, group.TaxYearStartMonth), arrearsElected, ct).ConfigureAwait(false);
+        var electionYears = electionIds.Count == 0 ? [] : await db.Set<TaxElectionYear>().AsNoTracking().Where(y => electionIds.Contains(y.ElectionId))
+            .Select(y => new { y.ElectionId, y.TaxYear, y.TaxableIncome, y.Tax }).ToListAsync(ct).ConfigureAwait(false);
+        var classRecords = (await db.Set<TaxpayerClassRecord>().AsNoTracking().Where(r => ids.Contains(r.EmploymentId) && r.TaxYear == request.TaxYear)
+                .Select(r => new { r.Id, r.EmploymentId, r.ClassCode, r.Basis, r.CreatedAt }).ToListAsync(ct).ConfigureAwait(false))
+            .GroupBy(r => r.EmploymentId).ToDictionary(g => g.Key, g => g.OrderByDescending(r => r.CreatedAt).ThenByDescending(r => r.Id).First());
 
         var tableCache = new Dictionary<(string Code, DateOnly On), FrozenStatutoryTable?>();
         foreach (var id in ids)
@@ -135,13 +149,50 @@ internal sealed class TaxCalculator(HrmDbContext db, IPolicyResolver policies) :
 
                 var (ytd, paid, sepIncome, sepTax) = yearToDate.GetValueOrDefault(employmentId, ([], 0, 0m, 0m));
                 var prev = previous.GetValueOrDefault(employmentId);
+
+                // S1.54d G12: the latest class record of the tax year (the calculation stops the employee without one when the rule has a class test).
+                TaxClassFrozen? frozenClass = rule.TaxpayerClass is not null && classRecords.TryGetValue(employmentId, out var record)
+                    ? new TaxClassFrozen(record.Id, record.ClassCode, record.Basis) : null;
+
+                // S1.54d G11: each verified election with its years; an arrears election carries the slab table version in force on each earlier year's first day (the
+                // slab table of the employee's class, or the rule's one).
+                List<TaxElectionFrozen>? frozenElections = null;
+                foreach (var election in elections.Where(e => e.EmploymentId == employmentId).OrderBy(e => e.Kind, StringComparer.Ordinal))
+                {
+                    var years = new List<TaxElectionYearFrozen>();
+                    foreach (var y in electionYears.Where(y => y.ElectionId == election.Id).OrderBy(y => y.TaxYear))
+                    {
+                        SnapshotTable? slab = null;
+                        if (election.Kind == TaxElections.ArrearsEarlierYears)
+                        {
+                            var code = frozenClass is { } fc && rule.TaxpayerClass?.SlabOf(fc.ClassCode) is { } classSlab ? classSlab : rule.SlabTable;
+                            var day = PayPeriodRules.TaxYearStart(y.TaxYear, rule.TaxYearStartMonth);
+                            if (!tableCache.TryGetValue((code, day), out var earlierTable))
+                            {
+                                earlierTable = await TableAsync(request.CompanyId, code, day, ct).ConfigureAwait(false);
+                                tableCache[(code, day)] = earlierTable;
+                            }
+
+                            slab = earlierTable?.Table;
+                        }
+
+                        years.Add(new TaxElectionYearFrozen(y.TaxYear, y.TaxableIncome, y.Tax, slab));
+                    }
+
+                    (frozenElections ??= []).Add(new TaxElectionFrozen(election.Id, election.Kind, years));
+                }
+
                 return new TaxFrozen(
                     null, null, match.VersionId, match.PolicyCode, rule, request.TaxYear, periods.Count, left, paid, trueUp, ytd,
                     prev?.Income ?? 0m, prev?.Tax ?? 0m,
                     [.. credits.Where(c => c.EmploymentId == employmentId).GroupBy(c => c.Kind, StringComparer.Ordinal).OrderBy(g => g.Key, StringComparer.Ordinal).Select(g => new TaxCreditAmount(g.Key, g.Sum(c => c.Amount)) { Units = g.Any(c => c.Units is not null) ? g.Sum(c => c.Units ?? 0) : null })],
                     tables,
                     sepIncome,
-                    sepTax);
+                    sepTax)
+                {
+                    Elections = frozenElections,
+                    Class = frozenClass,
+                };
             }
         }
 
@@ -169,7 +220,7 @@ internal sealed class TaxCalculator(HrmDbContext db, IPolicyResolver policies) :
     /// day (ruling Q2): results of runs not cancelled and not this one, of earlier periods, or of this period once locked (an off-cycle run of the same period);
     /// and the number of earlier periods with a result.
     /// </summary>
-    private async Task<Dictionary<Guid, (IReadOnlyList<TaxYearToDateLine> Lines, int Paid, decimal SeparateIncome, decimal SeparateTax)>> YearToDateAsync(StatutoryFreezeRequest r, List<Guid> asked, DateOnly yearStart, CancellationToken ct)
+    private async Task<Dictionary<Guid, (IReadOnlyList<TaxYearToDateLine> Lines, int Paid, decimal SeparateIncome, decimal SeparateTax)>> YearToDateAsync(StatutoryFreezeRequest r, List<Guid> asked, DateOnly yearStart, HashSet<Guid> arrearsElected, CancellationToken ct)
     {
         // The same employer is the company: a person rehired in the same company and tax year keeps the earlier employment's year to date (review S1.36a
         // finding 2); another company is a previous employer (S1.36b records it).
@@ -212,11 +263,13 @@ internal sealed class TaxCalculator(HrmDbContext db, IPolicyResolver policies) :
         {
             var g = byPerson[p.PersonId];
             // Lines by kind, flags and irregular kind of the component version then, and whether they are arrears of an earlier tax year (S1.36b).
-            IReadOnlyList<TaxYearToDateLine> lines = [.. g.Select(x => (x.Kind, Version: VersionOn(x.ComponentId, x.EndDate), x.Amount, EarlierYear: x.PeriodStart is { } ps && ps < yearStart, Arrears: x.PeriodStart is { } pa && pa < x.StartDate))
-                .GroupBy(x => (x.Kind, Key: string.Join(',', x.Version.Flags), x.Version.Irregular, x.EarlierYear, x.Arrears))
+            var elected = arrearsElected.Contains(p.Id);
+            IReadOnlyList<TaxYearToDateLine> lines = [.. g.Select(x => (x.Kind, Version: VersionOn(x.ComponentId, x.EndDate), x.Amount, EarlierYear: x.PeriodStart is { } ps && ps < yearStart, Arrears: x.PeriodStart is { } pa && pa < x.StartDate,
+                    RelatesTo: elected && x.PeriodStart is { } pr && pr < yearStart ? TaxElections.TaxYearOf(pr, yearStart.Month) : (int?)null))
+                .GroupBy(x => (x.Kind, Key: string.Join(',', x.Version.Flags), x.Version.Irregular, x.EarlierYear, x.Arrears, x.RelatesTo))
                 .OrderBy(x => x.Key.Kind, StringComparer.Ordinal).ThenBy(x => x.Key.Key, StringComparer.Ordinal)
-                .ThenBy(x => x.Key.Irregular, StringComparer.Ordinal).ThenBy(x => x.Key.EarlierYear).ThenBy(x => x.Key.Arrears)
-                .Select(x => new TaxYearToDateLine(x.Key.Kind, x.First().Version.Flags, x.Sum(y => y.Amount), x.Key.Irregular, x.Key.EarlierYear, x.Key.Arrears))];
+                .ThenBy(x => x.Key.Irregular, StringComparer.Ordinal).ThenBy(x => x.Key.EarlierYear).ThenBy(x => x.Key.Arrears).ThenBy(x => x.Key.RelatesTo)
+                .Select(x => new TaxYearToDateLine(x.Key.Kind, x.First().Version.Flags, x.Sum(y => y.Amount), x.Key.Irregular, x.Key.EarlierYear, x.Key.Arrears) { RelatesTo = x.Key.RelatesTo })];
             var results = g.GroupBy(x => x.ResultId).Select(x => x.First()).ToList();
             answer[p.Id] = (lines, g.Where(x => x.StartDate < r.PeriodStart).Select(x => x.PayPeriodId).Distinct().Count(),
                 results.Sum(x => x.SeparateTaxedIncome), results.Sum(x => x.SeparateTax));

@@ -4562,3 +4562,207 @@ functions:
       drop trigger if exists tg_tax_declaration_lines_decided on hrm.tax_declaration_lines;
       create trigger tg_tax_declaration_lines_decided before insert or update or delete on hrm.tax_declaration_lines
           for each row execute function hrm.tg_tax_declaration_lines_decided();
+
+  # S1.54d (CR-126 S1.54d detail b; slice S1.54 Build item 13, gap G10, FR-HRM-PAY-20, FR-XM-05, FR-XM-32): a company fund's year is never deleted. Its base (fund, year, kind,
+  # amount, currency, source, proof files and who entered it) changes only while it is a draft; it is approved only by a person other than the one who entered the base; an
+  # approved year may be worked out again, sent back to draft (approval and figures cleared) or cancelled; it is locked with its figures and the accounting event; a locked
+  # year only moves to reversed, with who and why; a reversed or cancelled year never changes. Refused with constraint ck_company_contributions_rules.
+  - slice: S1.54d
+    name: hrm.tg_company_contributions_rules
+    purpose: "A company fund's year is never deleted; its base changes only as a draft; it is approved only by someone other than who entered the base (FR-XM-32); a locked year only moves to reversed; a reversed or cancelled year never changes; refused with constraint ck_company_contributions_rules."
+    triggers:
+      - [hrm.company_contributions, tg_company_contributions_rules]
+    sql: |
+      create or replace function hrm.tg_company_contributions_rules() returns trigger
+      language plpgsql as $fn$
+      declare
+          v_free text[] := array['updated_at', 'updated_by', 'row_version'];
+          v_base text[] := array['fund_code', 'period_start', 'period_end', 'base_kind', 'base_amount', 'currency_code', 'base_source', 'file_ids', 'entered_by', 'company_id'];
+          v_col text;
+      begin
+          if tg_op = 'DELETE' then
+              raise exception 'company fund %: a year is never deleted; it is cancelled or reversed (FR-XM-05)', old.id
+                  using errcode = '23514', constraint = 'ck_company_contributions_rules';
+          end if;
+          if new.period_end < new.period_start then
+              raise exception 'company fund %: the year ends on or after its first day', new.id
+                  using errcode = '23514', constraint = 'ck_company_contributions_rules';
+          end if;
+          if new.status in ('approved', 'locked', 'reversed') and (new.approved_by is null or new.approved_by = new.entered_by) then
+              raise exception 'company fund %: the base is approved by a person other than the one who entered it (FR-XM-32)', new.id
+                  using errcode = '23514', constraint = 'ck_company_contributions_rules';
+          end if;
+          if new.status in ('locked', 'reversed') and (new.locked_by is null or new.locked_at is null or new.liability is null) then
+              raise exception 'company fund %: a locked year names who locked it and keeps its liability', new.id
+                  using errcode = '23514', constraint = 'ck_company_contributions_rules';
+          end if;
+          if new.status = 'reversed' and (new.reversed_by is null or new.reversed_at is null or coalesce(btrim(new.reverse_reason), '') = '') then
+              raise exception 'company fund %: a reversal names who reversed it and why', new.id
+                  using errcode = '23514', constraint = 'ck_company_contributions_rules';
+          end if;
+          if tg_op = 'INSERT' then
+              if new.status = 'draft' and (new.approved_by is not null or new.liability is not null or new.locked_by is not null or new.reversed_by is not null) then
+                  raise exception 'company fund %: a draft has no approval and no figures', new.id
+                      using errcode = '23514', constraint = 'ck_company_contributions_rules';
+              end if;
+              return new;
+          end if;
+          if old.status in ('reversed', 'cancelled') then
+              raise exception 'company fund %: a % year never changes (FR-XM-05)', old.id, old.status
+                  using errcode = '23514', constraint = 'ck_company_contributions_rules';
+          end if;
+          if old.status <> 'draft' then
+              foreach v_col in array v_base loop
+                  if (to_jsonb(new) -> v_col) is distinct from (to_jsonb(old) -> v_col) then
+                      raise exception 'company fund %: the base changes only while the year is a draft (%)', old.id, v_col
+                          using errcode = '23514', constraint = 'ck_company_contributions_rules';
+                  end if;
+              end loop;
+          end if;
+          if old.status = 'locked' then
+              if new.status <> 'reversed' or (to_jsonb(new) - v_free - array['status', 'reversed_by', 'reversed_at', 'reverse_reason'])
+                      <> (to_jsonb(old) - v_free - array['status', 'reversed_by', 'reversed_at', 'reverse_reason']) then
+                  raise exception 'company fund %: a locked year only moves to reversed, with who and why (FR-XM-05)', old.id
+                      using errcode = '23514', constraint = 'ck_company_contributions_rules';
+              end if;
+              return new;
+          end if;
+          if new.status = 'reversed' then
+              raise exception 'company fund %: only a locked year is reversed', old.id
+                  using errcode = '23514', constraint = 'ck_company_contributions_rules';
+          end if;
+          if new.status = 'locked' and old.status <> 'approved' then
+              raise exception 'company fund %: only an approved year is locked', old.id
+                  using errcode = '23514', constraint = 'ck_company_contributions_rules';
+          end if;
+          if new.status = 'locked' and (to_jsonb(new) - v_free - array['status', 'locked_by', 'locked_at', 'accounting_event_id'])
+                  <> (to_jsonb(old) - v_free - array['status', 'locked_by', 'locked_at', 'accounting_event_id']) then
+              raise exception 'company fund %: a year is locked with the figures it was approved with', old.id
+                  using errcode = '23514', constraint = 'ck_company_contributions_rules';
+          end if;
+          if new.status = 'draft' and (new.approved_by is not null or new.liability is not null or new.calculation is not null) then
+              raise exception 'company fund %: a draft has no approval and no figures', old.id
+                  using errcode = '23514', constraint = 'ck_company_contributions_rules';
+          end if;
+          return new;
+      end
+      $fn$;
+      drop trigger if exists tg_company_contributions_rules on hrm.company_contributions;
+      create trigger tg_company_contributions_rules before insert or update or delete on hrm.company_contributions
+          for each row execute function hrm.tg_company_contributions_rules();
+
+  # S1.54d (CR-126 S1.54d detail b): the shares and the worker list of a company fund's year are written only while it is approved (worked out at approval and again on
+  # request); from the lock they never change. Refused with constraint ck_company_contribution_lines_frozen.
+  - slice: S1.54d
+    name: hrm.tg_company_contribution_lines_frozen
+    purpose: "The shares and worker list of a company fund's year change only while the year is approved; refused with constraint ck_company_contribution_lines_frozen."
+    triggers:
+      - [hrm.company_contribution_shares, tg_company_contribution_shares_frozen]
+      - [hrm.company_contribution_workers, tg_company_contribution_workers_frozen]
+    sql: |
+      create or replace function hrm.tg_company_contribution_lines_frozen() returns trigger
+      language plpgsql as $fn$
+      declare
+          v_status text;
+      begin
+          select c.status into v_status from hrm.company_contributions c
+           where c.id = case when tg_op = 'DELETE' then old.contribution_id else new.contribution_id end;
+          if v_status is distinct from 'approved' or (tg_op = 'UPDATE' and new.contribution_id <> old.contribution_id) then
+              raise exception 'company fund line: the shares and workers of a year change only while it is approved (%)', coalesce(v_status, 'missing')
+                  using errcode = '23514', constraint = 'ck_company_contribution_lines_frozen';
+          end if;
+          if tg_op = 'DELETE' then
+              return old;
+          end if;
+          return new;
+      end
+      $fn$;
+      drop trigger if exists tg_company_contribution_shares_frozen on hrm.company_contribution_shares;
+      create trigger tg_company_contribution_shares_frozen before insert or update or delete on hrm.company_contribution_shares
+          for each row execute function hrm.tg_company_contribution_lines_frozen();
+      drop trigger if exists tg_company_contribution_workers_frozen on hrm.company_contribution_workers;
+      create trigger tg_company_contribution_workers_frozen before insert or update or delete on hrm.company_contribution_workers
+          for each row execute function hrm.tg_company_contribution_lines_frozen();
+
+  # S1.54d (CR-126 S1.54d detail c; slice S1.54 Build item 14, gap G11, FR-HRM-PAY-19, FR-XM-05, FR-XM-32): an election is recorded, then verified or rejected by a person who
+  # did not record it, or withdrawn while recorded; a decided or withdrawn election never changes and none is deleted. Its earlier years' figures change only while it is
+  # recorded. Refused with constraint ck_tax_elections_rules.
+  - slice: S1.54d
+    name: hrm.tg_tax_elections_rules
+    purpose: "A tax election starts recorded, is decided by someone other than who recorded it (FR-XM-32), never changes once decided or withdrawn and is never deleted; refused with constraint ck_tax_elections_rules."
+    triggers:
+      - [hrm.tax_elections, tg_tax_elections_rules]
+    sql: |
+      create or replace function hrm.tg_tax_elections_rules() returns trigger
+      language plpgsql as $fn$
+      begin
+          if tg_op = 'DELETE' then
+              raise exception 'tax election %: an election is never deleted; it is withdrawn or rejected (FR-XM-05)', old.id
+                  using errcode = '23514', constraint = 'ck_tax_elections_rules';
+          end if;
+          if tg_op = 'INSERT' then
+              if new.status <> 'recorded' or new.decided_by is not null or new.decided_at is not null then
+                  raise exception 'tax election %: an election starts recorded, undecided', new.id
+                      using errcode = '23514', constraint = 'ck_tax_elections_rules';
+              end if;
+              return new;
+          end if;
+          if old.status <> 'recorded' then
+              raise exception 'tax election %: a % election never changes (FR-XM-05)', old.id, old.status
+                  using errcode = '23514', constraint = 'ck_tax_elections_rules';
+          end if;
+          if new.employment_id <> old.employment_id or new.tax_year <> old.tax_year or new.kind <> old.kind or new.company_id <> old.company_id or new.created_by <> old.created_by then
+              raise exception 'tax election %: the person, tax year and kind of an election never change', old.id
+                  using errcode = '23514', constraint = 'ck_tax_elections_rules';
+          end if;
+          if new.status in ('verified', 'rejected') and (new.decided_by is null or new.decided_at is null or new.decided_by = new.created_by) then
+              raise exception 'tax election %: an election is decided by a person other than the one who recorded it (FR-XM-32)', old.id
+                  using errcode = '23514', constraint = 'ck_tax_elections_rules';
+          end if;
+          if new.status = 'rejected' and coalesce(btrim(new.decision_reason), '') = '' then
+              raise exception 'tax election %: a rejection gives its reason', old.id
+                  using errcode = '23514', constraint = 'ck_tax_elections_rules';
+          end if;
+          if new.status in ('recorded', 'withdrawn') and (new.decided_by is not null or new.decided_at is not null) then
+              raise exception 'tax election %: only a verified or rejected election names its decider', old.id
+                  using errcode = '23514', constraint = 'ck_tax_elections_rules';
+          end if;
+          return new;
+      end
+      $fn$;
+      drop trigger if exists tg_tax_elections_rules on hrm.tax_elections;
+      create trigger tg_tax_elections_rules before insert or update or delete on hrm.tax_elections
+          for each row execute function hrm.tg_tax_elections_rules();
+
+  # S1.54d (CR-126 S1.54d detail c): the earlier years' figures of an election are written only while it is recorded; once it is decided they never change. Refused with
+  # constraint ck_tax_election_years_frozen.
+  - slice: S1.54d
+    name: hrm.tg_tax_election_years_frozen
+    purpose: "The earlier years' figures of a tax election change only while the election is recorded; refused with constraint ck_tax_election_years_frozen."
+    triggers:
+      - [hrm.tax_election_years, tg_tax_election_years_frozen]
+    sql: |
+      create or replace function hrm.tg_tax_election_years_frozen() returns trigger
+      language plpgsql as $fn$
+      declare
+          v_status text;
+      begin
+          select e.status into v_status from hrm.tax_elections e
+           where e.id = case when tg_op = 'DELETE' then old.election_id else new.election_id end;
+          if v_status is distinct from 'recorded' or (tg_op = 'UPDATE' and new.election_id <> old.election_id) then
+              raise exception 'tax election year: the figures of an election change only while it is recorded (%)', coalesce(v_status, 'missing')
+                  using errcode = '23514', constraint = 'ck_tax_election_years_frozen';
+          end if;
+          if tg_op <> 'DELETE' and (new.taxable_income < 0 or new.tax < 0) then
+              raise exception 'tax election year: an earlier year''s income and tax are not below zero'
+                  using errcode = '23514', constraint = 'ck_tax_election_years_frozen';
+          end if;
+          if tg_op = 'DELETE' then
+              return old;
+          end if;
+          return new;
+      end
+      $fn$;
+      drop trigger if exists tg_tax_election_years_frozen on hrm.tax_election_years;
+      create trigger tg_tax_election_years_frozen before insert or update or delete on hrm.tax_election_years
+          for each row execute function hrm.tg_tax_election_years_frozen();

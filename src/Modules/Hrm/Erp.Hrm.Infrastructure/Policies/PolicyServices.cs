@@ -33,6 +33,7 @@ public static class PolicyServices
         services.AddSingleton<IPolicyParameterCheck, Erp.Hrm.Application.Payroll.ContributionSchemeCheck>(); // S1.37a: each base, ceiling and share method's fields, two different components, the eligibility rule
         services.AddSingleton<IPolicyParameterCheck, Erp.Hrm.Application.Payroll.GratuityCheck>(); // S1.37b: each section and method's fields, the formula's names, the entitlement rule
         services.AddSingleton<IPolicyParameterCheck, Erp.Hrm.Application.Payroll.FinalSettlementCheck>(); // S1.43: components by kind, formulas name only their inputs, notice kinds
+        services.AddSingleton<IPolicyParameterCheck, Erp.Hrm.Application.Payroll.CompanyFundCheck>(); // S1.54d: a distribution needs workers, base kinds once, the workers' rule
         services.AddSingleton(sp => new PolicyTypeCatalog(sp.GetServices<PolicyTypeSource>(), sp.GetServices<IPolicyParameterCheck>()));
         services.AddScoped<PolicyResolver>();
         services.TryAddScoped<IPolicyResolver>(sp => sp.GetRequiredService<PolicyResolver>());

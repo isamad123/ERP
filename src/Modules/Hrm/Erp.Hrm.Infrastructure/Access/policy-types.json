@@ -1321,6 +1321,136 @@
               }
             }
           },
+          "elections": {
+            "type": "object",
+            "additionalProperties": false,
+            "title": "hrm.policy.param.tax_rule.elections",
+            "properties": {
+              "arrearsOfEarlierYears": {
+                "type": "object",
+                "additionalProperties": false,
+                "title": "hrm.policy.param.tax_rule.election_arrears",
+                "properties": {}
+              },
+              "lossOfEmployment": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "kinds",
+                  "precedingYears",
+                  "method"
+                ],
+                "title": "hrm.policy.param.tax_rule.election_loss",
+                "properties": {
+                  "kinds": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 10,
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 40
+                    },
+                    "title": "hrm.policy.param.tax_rule.election_loss_kinds"
+                  },
+                  "precedingYears": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 10,
+                    "title": "hrm.policy.param.tax_rule.election_loss_years"
+                  },
+                  "method": {
+                    "type": "string",
+                    "enum": [
+                      "mean_of_rates",
+                      "total_tax_over_income"
+                    ],
+                    "title": "hrm.policy.param.tax_rule.election_loss_method"
+                  }
+                }
+              }
+            }
+          },
+          "taxpayerClass": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "otherIncomeKinds",
+              "salariedClass",
+              "otherClass",
+              "thresholdTable",
+              "comparison",
+              "slabTables"
+            ],
+            "title": "hrm.policy.param.tax_rule.taxpayer_class",
+            "properties": {
+              "otherIncomeKinds": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 20,
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 40
+                },
+                "title": "hrm.policy.param.tax_rule.class_other_income_kinds"
+              },
+              "salariedClass": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 40,
+                "title": "hrm.policy.param.tax_rule.class_salaried"
+              },
+              "otherClass": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 40,
+                "title": "hrm.policy.param.tax_rule.class_other"
+              },
+              "thresholdTable": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 60,
+                "title": "hrm.policy.param.tax_rule.class_threshold_table"
+              },
+              "comparison": {
+                "type": "string",
+                "enum": [
+                  "above",
+                  "at_least"
+                ],
+                "title": "hrm.policy.param.tax_rule.class_comparison"
+              },
+              "slabTables": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 10,
+                "title": "hrm.policy.param.tax_rule.class_slab_tables",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "class",
+                    "table"
+                  ],
+                  "properties": {
+                    "class": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 40,
+                      "title": "hrm.policy.param.tax_rule.class_code"
+                    },
+                    "table": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 60,
+                      "title": "hrm.policy.param.tax_rule.class_slab_table"
+                    }
+                  }
+                }
+              }
+            }
+          },
           "exemptions": {
             "type": "array",
             "maxItems": 20,
@@ -2179,6 +2309,211 @@
                   "down"
                 ],
                 "title": "hrm.policy.param.final_settlement.rounding_mode"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "code": "company_fund",
+      "name": {
+        "en": "Company fund",
+        "ur": "کمپنی فنڈ"
+      },
+      "description": {
+        "en": "A fund the company pays from its own results, such as the Workers Welfare Fund or the Workers Profit Participation Fund; its code is the fund's code. Never deducted from employees. The company's finance enters the base of each financial year (one of the base kinds listed here, with its source); a second person approves it; the product then works out the liability from the rate table (nothing when the base is below the threshold, never above the ceiling), shares it by region from the allocation table, lists who is eligible (the rule, the wage limit and the minimum service) and, when the fund is paid out to workers, each worker's share. The lock raises the accounting event for the journal export. Nothing is filled in for you: every value comes from your country pack or your own version",
+        "ur": "ایک فنڈ جو کمپنی اپنے نتائج سے ادا کرتی ہے، جیسے ورکرز ویلفیئر فنڈ یا ورکرز پرافٹ پارٹیسیپیشن فنڈ؛ اس کا کوڈ فنڈ کا کوڈ ہے۔ ملازمین سے کبھی کٹوتی نہیں ہوتی۔ کمپنی کا مالیاتی شعبہ ہر مالی سال کی بنیاد درج کرتا ہے (یہاں دی گئی بنیاد کی اقسام میں سے ایک، ماخذ کے ساتھ)؛ دوسرا شخص منظور کرتا ہے؛ پھر نظام شرح کے جدول سے واجب رقم نکالتا ہے (حد سے کم بنیاد پر کچھ نہیں، زیادہ سے زیادہ حد سے اوپر کبھی نہیں)، تقسیم کے جدول سے علاقوں میں بانٹتا ہے، اہل افراد کی فہرست بناتا ہے (اصول، اجرت کی حد اور کم از کم ملازمت) اور، جب فنڈ کارکنوں میں تقسیم ہو، ہر کارکن کا حصہ۔ مقفل کرنے پر جرنل ایکسپورٹ کے لیے اکاؤنٹنگ واقعہ بنتا ہے۔ کچھ بھی خود سے نہیں بھرا جاتا: ہر قدر آپ کے ملکی پیک یا آپ کے اپنے نسخے سے آتی ہے"
+      },
+      "cardinality": "many",
+      "required": false,
+      "attributes": [
+        "location",
+        "branch",
+        "grade",
+        "employee_type",
+        "unit",
+        "custom"
+      ],
+      "schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "baseKinds",
+          "tableDate",
+          "rateTable",
+          "rounding"
+        ],
+        "properties": {
+          "baseKinds": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 10,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 40
+            },
+            "title": "hrm.policy.param.company_fund.base_kinds"
+          },
+          "tableDate": {
+            "type": "string",
+            "enum": [
+              "period_start",
+              "period_end"
+            ],
+            "title": "hrm.policy.param.company_fund.table_date"
+          },
+          "rateTable": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60,
+            "title": "hrm.policy.param.company_fund.rate_table"
+          },
+          "threshold": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "table",
+              "comparison"
+            ],
+            "title": "hrm.policy.param.company_fund.threshold",
+            "properties": {
+              "table": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 60,
+                "title": "hrm.policy.param.company_fund.threshold_table"
+              },
+              "comparison": {
+                "type": "string",
+                "enum": [
+                  "below",
+                  "at_most"
+                ],
+                "title": "hrm.policy.param.company_fund.threshold_comparison"
+              }
+            }
+          },
+          "ceilingTable": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60,
+            "title": "hrm.policy.param.company_fund.ceiling_table"
+          },
+          "allocationTable": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60,
+            "title": "hrm.policy.param.company_fund.allocation_table"
+          },
+          "workers": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "wageFlags",
+              "minimumServiceDays"
+            ],
+            "title": "hrm.policy.param.company_fund.workers",
+            "properties": {
+              "rule": {
+                "type": "object",
+                "additionalProperties": true,
+                "title": "hrm.policy.param.company_fund.workers_rule"
+              },
+              "wageFlags": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 20,
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 40
+                },
+                "title": "hrm.policy.param.company_fund.wage_flags"
+              },
+              "wageLimit": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "table",
+                  "basis"
+                ],
+                "title": "hrm.policy.param.company_fund.wage_limit",
+                "properties": {
+                  "table": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 60,
+                    "title": "hrm.policy.param.company_fund.wage_limit_table"
+                  },
+                  "basis": {
+                    "type": "string",
+                    "enum": [
+                      "monthly_average",
+                      "annual"
+                    ],
+                    "title": "hrm.policy.param.company_fund.wage_limit_basis"
+                  }
+                }
+              },
+              "minimumServiceDays": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 366,
+                "title": "hrm.policy.param.company_fund.minimum_service_days"
+              }
+            }
+          },
+          "distribution": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "method"
+            ],
+            "title": "hrm.policy.param.company_fund.distribution",
+            "properties": {
+              "method": {
+                "type": "string",
+                "enum": [
+                  "equal",
+                  "wages",
+                  "service_days"
+                ],
+                "title": "hrm.policy.param.company_fund.distribution_method"
+              },
+              "capTable": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 60,
+                "title": "hrm.policy.param.company_fund.distribution_cap_table"
+              }
+            }
+          },
+          "rounding": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "unit",
+              "mode"
+            ],
+            "title": "hrm.policy.param.company_fund.rounding",
+            "properties": {
+              "unit": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1000000,
+                "title": "hrm.policy.param.company_fund.rounding_unit"
+              },
+              "mode": {
+                "type": "string",
+                "enum": [
+                  "half_up",
+                  "half_even",
+                  "up",
+                  "down"
+                ],
+                "title": "hrm.policy.param.company_fund.rounding_mode"
               }
             }
           }

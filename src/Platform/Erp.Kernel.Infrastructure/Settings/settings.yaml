@@ -691,5 +691,16 @@ settings:
     description: {en: "Installing or upgrading a country or industry pack needs a second person's approval", ur: "ملکی یا صنعتی پیک کی تنصیب یا اپ گریڈ کے لیے دوسرے شخص کی منظوری درکار"}
     help: {en: "An install, an upgrade or taking a pack value is applied only after another person with the approval permission approves it. The person who asked can never approve it.", ur: "تنصیب، اپ گریڈ یا پیک کی قدر اپنانا اسی وقت لاگو ہوتا ہے جب منظوری کی اجازت والا کوئی دوسرا شخص اسے منظور کرے۔ درخواست کرنے والا اسے کبھی منظور نہیں کر سکتا۔"}
 
+  # S1.54d (slice S1.54 Build item 16, R-460; CR-126 S1.54d detail f): an optional gate for companies that want one; off by default, nothing is blocked.
+  - key: cfg.packs.require_validation
+    type: bool
+    default: false
+    layers: [tenant]
+    requires_approval: true
+    area: general
+    name: {en: "Validated pack content only, or a second approver", ur: "صرف تصدیق شدہ پیک مواد، ورنہ دوسرا منظور کنندہ"}
+    description: {en: "Installing, upgrading or taking the value of pack content without a validation record needs a second person's approval", ur: "تصدیقی ریکارڈ کے بغیر پیک مواد کی تنصیب، اپ گریڈ یا اس کی قدر اپنانے کے لیے دوسرے شخص کی منظوری درکار"}
+    help: {en: "A pack object may carry a validation record (who reviewed it, their qualification, the date and the source). Off by default. When on, an install or upgrade of a pack with any object that has no record, or taking the pack value of such an object, waits for another person with the pack approval permission; validated content is applied at once unless approval of every pack change is on.", ur: "پیک کا کوئی جزو تصدیقی ریکارڈ رکھ سکتا ہے (کس نے جائزہ لیا، اس کی اہلیت، تاریخ اور ماخذ)۔ پہلے سے بند۔ آن ہونے پر، ایسے پیک کی تنصیب یا اپ گریڈ جس کے کسی جزو کا ریکارڈ نہ ہو، یا ایسے جزو کی پیک قدر اپنانا، پیک منظوری کی اجازت والے کسی دوسرے شخص کا منتظر رہتا ہے؛ تصدیق شدہ مواد فوراً لاگو ہوتا ہے جب تک ہر پیک تبدیلی کی منظوری آن نہ ہو۔"}
+
 # Release 1.0 has no requirement that needs a specific flag yet (ruling Q14): the mechanism ships with an empty list.
 flags: []

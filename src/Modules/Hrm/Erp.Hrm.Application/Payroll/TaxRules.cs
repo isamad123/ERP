@@ -50,6 +50,14 @@ public sealed record TaxRule(
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<TaxExemptionRule>? Exemptions { get; init; }
 
+    /// <summary>S1.54d G11 (CR-126 S1.54d detail c): the elections the rule offers; null (not written) when none.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public TaxElectionsRule? Elections { get; init; }
+
+    /// <summary>S1.54d G12 (CR-126 S1.54d detail d): the taxpayer class test and each class's slab table; null (not written) when the rule has one slab table for all.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public TaxpayerClassRule? TaxpayerClass { get; init; }
+
     /// <summary>Every table code the rule names (slab, caps, surcharge, minimum, irregular-payment rates, exemption and credit limits), in ordinal order.</summary>
     public IReadOnlyList<string> TableCodes() =>
     [
@@ -58,6 +66,7 @@ public sealed record TaxRule(
             .Concat(Credits.SelectMany(c => (c.Limits ?? []).Select(l => (string?)l.Table)))
             .Concat(Credits.Select(c => c.IncomeLimit?.Table))
             .Concat((Exemptions ?? []).SelectMany(e => e.ExemptUpTo.Select(l => (string?)l.Table)))
+            .Concat(TaxpayerClass is null ? [] : TaxpayerClass.SlabTables.Select(t => (string?)t.Table).Append(TaxpayerClass.ThresholdTable))
             .Concat(Irregular is null ? [] : Irregular.Kinds.Select(k => k.RateTable).Append(Irregular.ArrearsOfEarlierYear.RateTable))
             .Where(c => c is not null).Select(c => c!).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal),
     ];
@@ -213,6 +222,7 @@ public static class TaxRulePolicy
         [
             SurchargeTablesMissing, SurchargeTablesNotAllowed, MinimumTableMissing, MinimumTableNotAllowed, CreditKindRepeated, FlagInTwoLists, RoundingUnitNotPositive,
             IrregularRateTableMissing, IrregularRateTableNotAllowed, IrregularKindRepeated, ExemptionItem, ExemptionRepeated, ExemptionKindTreatment, LimitBase,
+            .. TaxElections.CheckKeys,
         ];
 
     /// <summary>The rule of a parameter object that passed the schema and <see cref="Check"/>.</summary>
@@ -251,6 +261,8 @@ public static class TaxRulePolicy
             Exemptions = p.TryGetProperty("exemptions", out var ex) && ex.ValueKind == JsonValueKind.Array
                 ? [.. ex.EnumerateArray().Select(e => new TaxExemptionRule(e.GetProperty("code").GetString()!, Text(e, "flag"), Text(e, "irregularKind"), ReadLimits(e.GetProperty("exemptUpTo"))))]
                 : null,
+            Elections = TaxElections.ReadElections(p),
+            TaxpayerClass = TaxElections.ReadClass(p),
         };
     }
 
@@ -342,6 +354,7 @@ public static class TaxRulePolicy
         }
 
         CheckExemptions(p, errors);
+        TaxElections.Check(p, errors);
         if (p.TryGetProperty("irregularPayments", out var ir) && ir.ValueKind == JsonValueKind.Object)
         {
             // A rate table with separate_rate and only then; each kind once (slice S1.36 Build item 7).
@@ -475,7 +488,15 @@ public sealed class TaxRuleCheck : IPolicyParameterCheck
 /// <para>S1.36b: <paramref name="IrregularKind"/> is the component version's <c>tax_treatment</c> code then; <paramref name="EarlierYear"/> marks arrears of an earlier
 /// tax year (the line's <c>period_start</c> before the tax year's first day); <paramref name="Arrears"/> marks arrears of any earlier period (the line's <c>period_start</c>
 /// before its own result's period start; review S1.36b finding 2): never recurring pay.</para>
-public sealed record TaxYearToDateLine(string Kind, IReadOnlyList<string> Flags, decimal Amount, string? IrregularKind = null, bool EarlierYear = false, bool Arrears = false);
+public sealed record TaxYearToDateLine(string Kind, IReadOnlyList<string> Flags, decimal Amount, string? IrregularKind = null, bool EarlierYear = false, bool Arrears = false)
+{
+    /// <summary>
+    /// S1.54d G11 (review S1.54d finding 1): the earlier tax year an arrears line relates to, written only for an employee with a verified arrears election (null, not
+    /// written, otherwise, so a snapshot without an election keeps its stored form).
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public int? RelatesTo { get; init; }
+}
 
 /// <summary>The verified amount of one declared credit kind for the tax year (only amounts HR verified, ruling of S1.36 Build item 8).</summary>
 public sealed record TaxCreditAmount(string Kind, decimal Verified)
@@ -514,6 +535,14 @@ public sealed record TaxFrozen(
 {
     public const string YearEnd = "year_end";
     public const string Leaver = "leaver";
+
+    /// <summary>S1.54d G11: the verified elections of the employee for the tax year (null, not written, when none: a snapshot without one keeps its stored form).</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<TaxElectionFrozen>? Elections { get; init; }
+
+    /// <summary>S1.54d G12: the recorded taxpayer class of the tax year (null, not written, when the rule has no class test or no record exists).</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public TaxClassFrozen? Class { get; init; }
 
     /// <summary>A freeze that found a problem (no rule, a rule that does not fit the pay group, a table missing, no period left).</summary>
     public static TaxFrozen Failed(string problem, string? detail, int taxYear) => new(problem, detail, null, null, null, taxYear, 0, 0, 0, null, [], 0m, 0m, [], []);
@@ -679,10 +708,22 @@ public static class TaxCalculation
     /// </summary>
     public const string OffCycleTreatment = P + "off_cycle_treatment";
 
+    /// <summary>S1.54d G11: a verified election the rule in force does not offer (fix the rule or the election; never applied silently).</summary>
+    public const string ElectionNotOffered = P + "election_not_offered";
+
+    /// <summary>S1.54d G11: an elected payment relates to a year the election has no figures for, or the year's slab table has no version.</summary>
+    public const string ElectionYearMissing = P + "election_year_missing";
+
+    /// <summary>S1.54d G12: the rule has a class test but the employee has no recorded class for the tax year (evaluate it first).</summary>
+    public const string ClassMissing = P + "class_missing";
+
+    /// <summary>S1.54d G12: the recorded class has no slab table in the rule (for example the other class before its table is supplied).</summary>
+    public const string ClassNoTable = P + "class_no_table";
+
     /// <summary>Every problem key of the tax calculator (kept in step with the localization files by a unit test).</summary>
     public static IReadOnlyList<string> ProblemKeys { get; } =
         [NoRule, RuleInvalid, YearMismatch, PeriodMissing, TableMissing, TableKind, TableRowMissing, TableCurrency, NotFrozen, SecondComponent, IrregularKindUnmapped, IrregularNotDefined,
-         OffCycleTreatment];
+         OffCycleTreatment, ElectionNotOffered, ElectionYearMissing, ClassMissing, ClassNoTable];
 
     public const string TaxableIncomeYtd = "taxable_income_ytd";
     public const string TaxYtd = "tax_ytd";
@@ -727,6 +768,38 @@ public static class TaxCalculation
         var yearStart = PayPeriodRules.TaxYearStart(f.TaxYear, rule.TaxYearStartMonth);
         steps.Add(Invariant($"rule {f.PolicyCode} (policy version {f.PolicyVersionId}), tax year {f.TaxYear}, projection {rule.Projection}, tables in force at {rule.TableDate}"));
 
+        // S1.54d G12: the slab table of the employee's recorded taxpayer class (a rule without a class test keeps its one slab table).
+        var slabTable = rule.SlabTable;
+        if (rule.TaxpayerClass is { } classRule)
+        {
+            if (f.Class is not { } recorded)
+            {
+                return Fail(ClassMissing, Invariant($"rule {f.PolicyCode} has a taxpayer class test, but no class is recorded for tax year {f.TaxYear}"));
+            }
+
+            if (classRule.SlabOf(recorded.ClassCode) is not { } classSlab)
+            {
+                return Fail(ClassNoTable, Invariant($"taxpayer class {recorded.ClassCode} has no slab table in rule {f.PolicyCode}"));
+            }
+
+            slabTable = classSlab;
+            steps.Add(Invariant($"taxpayer class {recorded.ClassCode} (record {recorded.RecordId}, {recorded.Basis}): slab table {classSlab}"));
+        }
+
+        // S1.54d G11: the verified elections of the tax year; one the rule does not offer stops the employee (never applied or dropped silently).
+        var elections = f.Elections ?? [];
+        var arrearsElection = elections.FirstOrDefault(e => e.Kind == TaxElections.ArrearsEarlierYears);
+        var lossElection = elections.FirstOrDefault(e => e.Kind == TaxElections.LossOfEmployment);
+        if ((arrearsElection is not null && rule.Elections?.ArrearsOfEarlierYears is null) || (lossElection is not null && rule.Elections?.LossOfEmployment is null))
+        {
+            return Fail(ElectionNotOffered, Invariant($"a verified election ({(arrearsElection is not null && rule.Elections?.ArrearsOfEarlierYears is null ? TaxElections.ArrearsEarlierYears : TaxElections.LossOfEmployment)}) is not offered by rule {f.PolicyCode}"));
+        }
+
+        var lossKinds = lossElection is null ? [] : rule.Elections!.LossOfEmployment!.Kinds;
+        var electedArrears = new SortedDictionary<int, (decimal Amount, List<string> Codes)>();
+        decimal electedLoss = 0m;
+        var lossCodes = new List<string>();
+
         // S1.54c G2: the partly exempt items (by flag or irregular kind), this period's and earlier, and the regular part of each for its projection.
         var exemptions = rule.Exemptions ?? [];
         var itemThis = new decimal[exemptions.Count];
@@ -748,6 +821,26 @@ public static class TaxCalculation
 
             var earlierYear = line.PeriodStart is { } ps && ps < yearStart;
             var earlierPeriod = !earlierYear && line.PeriodStart is { } pp && periodStart is { } start && pp < start;
+
+            // S1.54d G11: an elected payment leaves the slab income and is taxed below by its election (taken whole in this period, like a separate rate).
+            if (earlierYear && arrearsElection is not null && line.PeriodStart is { } relates)
+            {
+                var relatesTo = TaxElections.TaxYearOf(relates, rule.TaxYearStartMonth);
+                var held = electedArrears.GetValueOrDefault(relatesTo, (Amount: 0m, Codes: new List<string>()));
+                held.Codes.Add(line.Code);
+                electedArrears[relatesTo] = (held.Amount + (sign * line.Amount), held.Codes);
+                parts.Add(Invariant($"{(sign > 0 ? "+" : "-")} {line.Code} {line.Amount} (elected: arrears of tax year {relatesTo})"));
+                continue;
+            }
+
+            if (line.TaxTreatment is { } lossKind && lossKinds.Contains(lossKind, StringComparer.Ordinal))
+            {
+                electedLoss += sign * line.Amount;
+                lossCodes.Add(line.Code);
+                parts.Add(Invariant($"{(sign > 0 ? "+" : "-")} {line.Code} {line.Amount} (elected: average rate)"));
+                continue;
+            }
+
             if (Treat(line.TaxTreatment, earlierYear, line.Code) is not { } treated)
             {
                 return Fail(problemKey!, steps[^1]);
@@ -804,6 +897,54 @@ public static class TaxCalculation
             steps.Add(Invariant($"separate rate by {table} on {string.Join(" + ", codes)} = {amount}: {tax}"));
         }
 
+        // S1.54d G11: arrears of each earlier year at that year's slabs (the year's recorded income with and without them), and the loss-of-employment payments at the
+        // average rate of the preceding years; both kept out of the slab income like a separate rate.
+        foreach (var (arrearsYear, (amount, codes)) in electedArrears)
+        {
+            var figures = arrearsElection!.Years.FirstOrDefault(y => y.TaxYear == arrearsYear);
+            if (figures?.Slab is not { } slab)
+            {
+                return Fail(ElectionYearMissing, Invariant($"election {arrearsElection.ElectionId}: {string.Join(" + ", codes)} relate to tax year {arrearsYear}, {(figures is null ? "for which the election records no figures" : "for which no slab table version was in force")}"));
+            }
+
+            // Review S1.54d finding 1: arrears of the same earlier year already paid in this tax year are part of that year's income below this batch.
+            var paidBefore = f.YearToDate.Where(y => y.RelatesTo == arrearsYear).Sum(y => Sign(rule, y.Flags) * y.Amount);
+            var below = figures.TaxableIncome + paidBefore;
+            var (before, beforeText, beforeProblem) = StatutoryTableValues.At(slab, below, StatutoryTableValues.Slab);
+            var (after, afterText, afterProblem) = StatutoryTableValues.At(slab, below + amount, StatutoryTableValues.Slab);
+            if (before is not { } without || after is not { } with)
+            {
+                problemKey = beforeProblem ?? afterProblem ?? TableRowMissing;
+                return Fail(problemKey, before is null ? beforeText : afterText);
+            }
+
+            var tax = PayRounding.Internal(with - without);
+            separateIncome += amount;
+            separateTax += tax;
+            steps.Add(Invariant($"election {arrearsElection.ElectionId}: arrears of tax year {arrearsYear} ({string.Join(" + ", codes)}) {amount} at that year's slabs ({slab.Code} from {slab.ValidFrom:yyyy-MM-dd}): recorded {figures.TaxableIncome}{(paidBefore == 0m ? string.Empty : Invariant($" + paid earlier this tax year {paidBefore}"))}; tax on {below + amount} {with} - tax on {below} {without} = {tax}"));
+        }
+
+        if (lossCodes.Count > 0)
+        {
+            var loss = rule.Elections!.LossOfEmployment!;
+            var years = new List<(decimal Income, decimal Tax)>();
+            foreach (var priorYear in Enumerable.Range(f.TaxYear - loss.PrecedingYears, loss.PrecedingYears))
+            {
+                if (lossElection!.Years.FirstOrDefault(y => y.TaxYear == priorYear) is not { Tax: { } yearTax } figures)
+                {
+                    return Fail(ElectionYearMissing, Invariant($"election {lossElection!.ElectionId}: no income and tax recorded for tax year {priorYear} ({loss.PrecedingYears} preceding years)"));
+                }
+
+                years.Add((figures.TaxableIncome, yearTax));
+            }
+
+            var rate = TaxElections.AverageRate(loss.Method, years);
+            var tax = PayRounding.Internal(rate * electedLoss);
+            separateIncome += electedLoss;
+            separateTax += tax;
+            steps.Add(Invariant($"election {lossElection!.ElectionId}: {string.Join(" + ", lossCodes)} = {electedLoss} at the average rate of tax years {f.TaxYear - loss.PrecedingYears} to {f.TaxYear - 1} ({loss.Method}: {string.Join(", ", years.Select(y => Invariant($"{y.Tax}/{y.Income}")))}) {rate}: {tax}"));
+        }
+
         var thisPeriod = regular + inMonth;
         steps.Add(Invariant($"taxable this period: {(parts.Count == 0 ? "none" : string.Join(" ", parts))}; regular {regular}, in month {inMonth}, averaged {averaged}, separate {separateIncome}, exempt {exempt}"));
 
@@ -817,7 +958,11 @@ public static class TaxCalculation
                 continue;
             }
 
-            if (Treat(y.IrregularKind, y.EarlierYear, "year to date " + y.Kind) is not { } treated)
+            // S1.54d G11: a payment an election covers counts as taxable income to date; the separate income stored on its result takes it out of the slab figures.
+            // Review S1.54d finding 2: a covered line is never a partly exempt item of this year (the paying month left it out too). Its income counts here and the
+            // separate income stored on its result takes it out again (a payment made before the election was verified stays in this year's slab income, R-503).
+            var covered = (y.EarlierYear && arrearsElection is not null) || (y.IrregularKind is { } yk && lossKinds.Contains(yk, StringComparer.Ordinal));
+            if ((covered ? new TaxIrregularTreatment(TaxIrregular.InMonth, null) : Treat(y.IrregularKind, y.EarlierYear, "year to date " + y.Kind)) is not { } treated)
             {
                 return Fail(problemKey!, steps[^1]);
             }
@@ -833,7 +978,7 @@ public static class TaxCalculation
             }
 
             var ytdTreatment = treated.Treatment == TaxIrregular.Regular && (y.EarlierYear || y.Arrears) ? TaxIrregular.InMonth : treated.Treatment;
-            if (sign > 0 && ytdTreatment is (TaxIrregular.Regular or TaxIrregular.InMonth) && Item(y.Flags, y.IrregularKind) is { } item)
+            if (!covered && sign > 0 && ytdTreatment is (TaxIrregular.Regular or TaxIrregular.InMonth) && Item(y.Flags, y.IrregularKind) is { } item)
             {
                 itemEarlier[item] += sign * y.Amount;
                 itemEarlierRegular[item] += ytdTreatment == TaxIrregular.Regular ? sign * y.Amount : 0m;
@@ -1026,7 +1171,7 @@ public static class TaxCalculation
                 income = 0m;
             }
 
-            if (Table(rule.SlabTable, income, StatutoryTableValues.Slab) is not { } tax)
+            if (Table(slabTable, income, StatutoryTableValues.Slab) is not { } tax)
             {
                 return null;
             }

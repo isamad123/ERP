@@ -158,7 +158,13 @@ public sealed class PackManager(
             var items = await installer.PreviewAsync(c, tx, pack, Blank(objectType), clock.UtcNow, cancellationToken).ConfigureAwait(false);
             await tx.RollbackAsync(cancellationToken).ConfigureAwait(false);
             var counts = items.GroupBy(i => i.Effect).ToDictionary(g => g.Key, g => g.Count(), StringComparer.Ordinal);
-            return new PackActionResult(200, new PackImpactView(packId, installed?.Version, pack.Manifest.Version, counts, items.Count, items.Count > MaxImpactItems, [.. items.Take(MaxImpactItems)]));
+            var unvalidated = pack.Manifest.Objects.Count(o => pack.FileOf(o).Validation is null);
+            var gate = unvalidated > 0 && (await settings.GetAsync(KernelSettingKeys.CfgPacksRequireValidation, (Guid?)null, cancellationToken).ConfigureAwait(false)).Value.ValueKind == JsonValueKind.True;
+            return new PackActionResult(200, new PackImpactView(packId, installed?.Version, pack.Manifest.Version, counts, items.Count, items.Count > MaxImpactItems, [.. items.Take(MaxImpactItems)])
+            {
+                Unvalidated = unvalidated,
+                NeedsSecondApprover = gate,
+            });
         }
         catch (PackRefusedException ex)
         {
@@ -221,7 +227,8 @@ public sealed class PackManager(
 
         try
         {
-            var approval = moduleApproval || await ApprovalRequiredAsync(cancellationToken).ConfigureAwait(false);
+            var approval = moduleApproval || await ApprovalRequiredAsync(cancellationToken).ConfigureAwait(false)
+                || await UnvalidatedNeedsApprovalAsync(plan, cancellationToken).ConfigureAwait(false);
             await using var c = await OpenAsync(cancellationToken).ConfigureAwait(false);
             await using var tx = await c.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
             if (approval)
@@ -328,6 +335,27 @@ public sealed class PackManager(
 
     /// <summary>The subject of a held install or upgrade: a stable id per pack id (no row exists before the first install).</summary>
     internal static Guid Subject(string packId) => new(SHA256.HashData(Encoding.UTF8.GetBytes("cfg.pack:" + packId)).AsSpan(0, 16));
+
+    /// <summary>
+    /// S1.54d (slice S1.54 Build item 16, R-460; CR-126 S1.54d detail f): while <c>cfg.packs.require_validation</c> is on (off by default), an install or upgrade of a pack
+    /// with any object that carries no validation record, or taking the pack value of such an object, waits for a second person. Nothing is blocked by default.
+    /// </summary>
+    private async Task<bool> UnvalidatedNeedsApprovalAsync(PackPlan plan, CancellationToken ct)
+    {
+        if ((await settings.GetAsync(KernelSettingKeys.CfgPacksRequireValidation, (Guid?)null, ct).ConfigureAwait(false)).Value.ValueKind != JsonValueKind.True)
+        {
+            return false;
+        }
+
+        if (plan.Action == ActionTake)
+        {
+            await using var c = await OpenAsync(ct).ConfigureAwait(false);
+            return !await Sql.ScalarAsync<bool>(c, null, "select validation is not null from cfg.pack_items where id = $1", ct, plan.ItemId).ConfigureAwait(false);
+        }
+
+        var pack = await LoadAsync(plan, ct).ConfigureAwait(false);
+        return pack.Manifest.Objects.Any(o => pack.FileOf(o).Validation is null);
+    }
 
     private async Task<bool> ApprovalRequiredAsync(CancellationToken ct) =>
         (await settings.GetAsync(KernelSettingKeys.CfgPacksRequiresApproval, (Guid?)null, ct).ConfigureAwait(false)).Value.ValueKind == JsonValueKind.True;

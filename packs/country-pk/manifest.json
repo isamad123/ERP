@@ -10,8 +10,8 @@
     "ur": "\u067E\u0627\u06A9\u0633\u062A\u0627\u0646 \u06A9\u0646\u0679\u0631\u06CC \u067E\u06CC\u06A9"
   },
   "releaseNotes": {
-    "en": "Adds the Pakistan statutory draft as data (S1.54a): salary tax slabs 2025-26 and 2026-27, surcharge, minimum wages, EOBI, provincial social security, income tax rule, contribution schemes and provincial gratuity templates. From the filled reviewer form, unvalidated (R-460); every value is editable data and cells marked UNSURE say \u0027confirm\u0027. Nothing is assigned to employees until an admin assigns the policies. S1.54c adds, from the same form, the education credit with its limits, the partly exempt medical allowance, employer provident fund and gratuity, piece-rate gratuity templates (highest month of the last 12) and provident-fund periods left out of gratuity; flags medical_allowance, employer_pf, basic and pf_salary must be set on the company\u0027s components.",
-    "ur": "\u067E\u0627\u06A9\u0633\u062A\u0627\u0646 \u06A9\u06D2 \u0642\u0627\u0646\u0648\u0646\u06CC \u0645\u0633\u0648\u062F\u06D2 \u06A9\u0648 \u0688\u06CC\u0679\u0627 \u06A9\u06D2 \u0637\u0648\u0631 \u067E\u0631 \u0634\u0627\u0645\u0644 \u06A9\u0631\u062A\u0627 \u06C1\u06D2 (S1.54a): \u062A\u0646\u062E\u0648\u0627\u06C1 \u0679\u06CC\u06A9\u0633 \u0633\u0644\u06CC\u0628\u0632\u060C \u0633\u0631\u0686\u0627\u0631\u062C\u060C \u06A9\u0645 \u0627\u0632 \u06A9\u0645 \u0627\u062C\u0631\u062A\u060C \u0627\u06CC \u0627\u0648 \u0628\u06CC \u0622\u0626\u06CC\u060C \u0635\u0648\u0628\u0627\u0626\u06CC \u0633\u0648\u0634\u0644 \u0633\u06CC\u06A9\u06CC\u0648\u0631\u0679\u06CC\u060C \u0627\u0646\u06A9\u0645 \u0679\u06CC\u06A9\u0633 \u0627\u0635\u0648\u0644\u060C \u0634\u0631\u0627\u06A9\u062A\u06CC \u0627\u0633\u06A9\u06CC\u0645\u06CC\u06BA \u0627\u0648\u0631 \u0635\u0648\u0628\u0627\u0626\u06CC \u06AF\u0631\u06CC\u062C\u0648\u06CC\u0679\u06CC\u06D4 \u062A\u0635\u062F\u06CC\u0642 \u0634\u062F\u06C1 \u0646\u06C1\u06CC\u06BA (R-460)\u061B \u06C1\u0631 \u0642\u062F\u0631 \u0642\u0627\u0628\u0644 \u062A\u0631\u0645\u06CC\u0645 \u06C1\u06D2\u06D4 S1.54c: \u062A\u0639\u0644\u06CC\u0645\u06CC \u06A9\u0631\u06CC\u0688\u0679\u060C \u062C\u0632\u0648\u06CC \u0637\u0648\u0631 \u067E\u0631 \u0645\u0633\u062A\u062B\u0646\u06CC\u0670 \u0645\u06CC\u0688\u06CC\u06A9\u0644 \u0627\u0644\u0627\u0624\u0646\u0633\u060C \u067E\u0631\u0627\u0648\u06CC\u0688\u0646\u0679 \u0641\u0646\u0688 \u0627\u0648\u0631 \u06AF\u0631\u06CC\u062C\u0648\u06CC\u0679\u06CC\u060C \u0641\u06CC \u06A9\u0627\u0645 \u0627\u062C\u0631\u062A \u0648\u0627\u0644\u0648\u06BA \u06A9\u06CC \u06AF\u0631\u06CC\u062C\u0648\u06CC\u0679\u06CC\u060C \u0627\u0648\u0631 \u067E\u0631\u0627\u0648\u06CC\u0688\u0646\u0679 \u0641\u0646\u0688 \u06A9\u06D2 \u0627\u062F\u0648\u0627\u0631\u06D4"
+    "en": "Adds the Pakistan statutory draft as data (S1.54a): salary tax slabs 2025-26 and 2026-27, surcharge, minimum wages, EOBI, provincial social security, income tax rule, contribution schemes and provincial gratuity templates. From the filled reviewer form, unvalidated (R-460); every value is editable data and cells marked UNSURE say \u0027confirm\u0027. Nothing is assigned to employees until an admin assigns the policies. S1.54c adds, from the same form, the education credit with its limits, the partly exempt medical allowance, employer provident fund and gratuity, piece-rate gratuity templates (highest month of the last 12) and provident-fund periods left out of gratuity; flags medical_allowance, employer_pf, basic and pf_salary must be set on the company\u0027s components. S1.54d adds, from the same form (sheet 13 and sheet 3), the Workers Welfare Fund and Workers\u0027 Profit Participation Fund templates with their rate and threshold tables (no employee deduction; eligible workers and distribution of WPPF to be entered by an admin) and the 75% salaried-share table for the taxpayer class test.",
+    "ur": "\u067E\u0627\u06A9\u0633\u062A\u0627\u0646 \u06A9\u06D2 \u0642\u0627\u0646\u0648\u0646\u06CC \u0645\u0633\u0648\u062F\u06D2 \u06A9\u0648 \u0688\u06CC\u0679\u0627 \u06A9\u06D2 \u0637\u0648\u0631 \u067E\u0631 \u0634\u0627\u0645\u0644 \u06A9\u0631\u062A\u0627 \u06C1\u06D2 (S1.54a): \u062A\u0646\u062E\u0648\u0627\u06C1 \u0679\u06CC\u06A9\u0633 \u0633\u0644\u06CC\u0628\u0632\u060C \u0633\u0631\u0686\u0627\u0631\u062C\u060C \u06A9\u0645 \u0627\u0632 \u06A9\u0645 \u0627\u062C\u0631\u062A\u060C \u0627\u06CC \u0627\u0648 \u0628\u06CC \u0622\u0626\u06CC\u060C \u0635\u0648\u0628\u0627\u0626\u06CC \u0633\u0648\u0634\u0644 \u0633\u06CC\u06A9\u06CC\u0648\u0631\u0679\u06CC\u060C \u0627\u0646\u06A9\u0645 \u0679\u06CC\u06A9\u0633 \u0627\u0635\u0648\u0644\u060C \u0634\u0631\u0627\u06A9\u062A\u06CC \u0627\u0633\u06A9\u06CC\u0645\u06CC\u06BA \u0627\u0648\u0631 \u0635\u0648\u0628\u0627\u0626\u06CC \u06AF\u0631\u06CC\u062C\u0648\u06CC\u0679\u06CC\u06D4 \u062A\u0635\u062F\u06CC\u0642 \u0634\u062F\u06C1 \u0646\u06C1\u06CC\u06BA (R-460)\u061B \u06C1\u0631 \u0642\u062F\u0631 \u0642\u0627\u0628\u0644 \u062A\u0631\u0645\u06CC\u0645 \u06C1\u06D2\u06D4 S1.54c: \u062A\u0639\u0644\u06CC\u0645\u06CC \u06A9\u0631\u06CC\u0688\u0679\u060C \u062C\u0632\u0648\u06CC \u0637\u0648\u0631 \u067E\u0631 \u0645\u0633\u062A\u062B\u0646\u06CC\u0670 \u0645\u06CC\u0688\u06CC\u06A9\u0644 \u0627\u0644\u0627\u0624\u0646\u0633\u060C \u067E\u0631\u0627\u0648\u06CC\u0688\u0646\u0679 \u0641\u0646\u0688 \u0627\u0648\u0631 \u06AF\u0631\u06CC\u062C\u0648\u06CC\u0679\u06CC\u060C \u0641\u06CC \u06A9\u0627\u0645 \u0627\u062C\u0631\u062A \u0648\u0627\u0644\u0648\u06BA \u06A9\u06CC \u06AF\u0631\u06CC\u062C\u0648\u06CC\u0679\u06CC\u060C \u0627\u0648\u0631 \u067E\u0631\u0627\u0648\u06CC\u0688\u0646\u0679 \u0641\u0646\u0688 \u06A9\u06D2 \u0627\u062F\u0648\u0627\u0631\u06D4 S1.54d: \u0648\u0631\u06A9\u0631\u0632 \u0648\u06CC\u0644\u0641\u06CC\u0626\u0631 \u0641\u0646\u0688 \u0627\u0648\u0631 \u0648\u0631\u06A9\u0631\u0632 \u067E\u0631\u0627\u0641\u0679 \u067E\u0627\u0631\u0679\u06CC\u0633\u067E\u06CC\u0634\u0646 \u0641\u0646\u0688 \u06A9\u06D2 \u0633\u0627\u0646\u0686\u06D2 \u0627\u0648\u0631 \u0627\u0646 \u06A9\u06CC \u062C\u062F\u0648\u0644\u06CC\u06BA\u060C \u0627\u0648\u0631 \u0679\u06CC\u06A9\u0633 \u062F\u06C1\u0646\u062F\u06C1 \u0632\u0645\u0631\u06D2 \u06A9\u06CC \u062C\u0627\u0646\u0686 \u06A9\u06D2 \u0644\u06CC\u06D2 75% \u06A9\u06CC \u062C\u062F\u0648\u0644\u06D4"
   },
   "compatible": {
     "from": "1.0",
@@ -391,6 +391,18 @@
     },
     {
       "type": "policy",
+      "key": "company_fund:pk_wppf",
+      "file": "objects/policy/company_fund__pk_wppf.json",
+      "sha256": "dcbcb51c80d28707a09aa42be38d10b1deb7fcaa2cf2fa2bc4220acd60888274"
+    },
+    {
+      "type": "policy",
+      "key": "company_fund:pk_wwf",
+      "file": "objects/policy/company_fund__pk_wwf.json",
+      "sha256": "ba31ca399ba9627cedae9161139c13f057a978399269b9da39f7758fe172a853"
+    },
+    {
+      "type": "policy",
       "key": "contribution_scheme:pk_eobi",
       "file": "objects/policy/contribution_scheme__pk_eobi.json",
       "sha256": "8cbb10eabc15cadc295216b936610e1089b4b2088b6b578851218411c34bbd97"
@@ -643,6 +655,12 @@
     },
     {
       "type": "statutory_table",
+      "key": "pk.salaried_share/2025-07-01",
+      "file": "objects/statutory_table/pk.salaried_share__2025-07-01.json",
+      "sha256": "81f46e258b400d3ee46bc576ff15255783ffe2828983ee33f0ed85fcedabaca2"
+    },
+    {
+      "type": "statutory_table",
       "key": "pk.salary_slabs/2025-07-01",
       "file": "objects/statutory_table/pk.salary_slabs__2025-07-01.json",
       "sha256": "741a996341788c6233184838b4c9859d03f7a8cacd7fcc61eaebed082658c6c8"
@@ -676,6 +694,24 @@
       "key": "pk.surcharge_threshold/2026-07-01",
       "file": "objects/statutory_table/pk.surcharge_threshold__2026-07-01.json",
       "sha256": "cc555aa1e99c7e56e188ce623038dc04818c67a5c43316cb6f4f605796f48785"
+    },
+    {
+      "type": "statutory_table",
+      "key": "pk.wppf_rate/2025-07-01",
+      "file": "objects/statutory_table/pk.wppf_rate__2025-07-01.json",
+      "sha256": "0ac43b56468009d26f05f06470e902b6a6fc9afe6cdeca56210d3036e5b39efc"
+    },
+    {
+      "type": "statutory_table",
+      "key": "pk.wwf_rate/2025-07-01",
+      "file": "objects/statutory_table/pk.wwf_rate__2025-07-01.json",
+      "sha256": "6617679204498d359d7ff4569c3b7f89183db169554c01a388b389bf2c9ba207"
+    },
+    {
+      "type": "statutory_table",
+      "key": "pk.wwf_threshold/2025-07-01",
+      "file": "objects/statutory_table/pk.wwf_threshold__2025-07-01.json",
+      "sha256": "c5ae79133db085860c3643fe66ee8eefb55b091d242a6d1d8cc674f84167c334"
     }
   ]
 }

@@ -83,7 +83,13 @@ public sealed record PackItemsView(string PackId, string Version, int Total, boo
 public sealed record PackImpactItem(string Type, string Key, Guid? CompanyId, string? CompanyCode, string Effect, JsonObject? CustomerValue, JsonObject? PackValue);
 
 /// <summary>The preview of a staged release: what an upgrade (or first install) would do, object by object, with nothing written.</summary>
-public sealed record PackImpactView(string PackId, string? FromVersion, string ToVersion, IReadOnlyDictionary<string, int> Counts, int Total, bool Truncated, IReadOnlyList<PackImpactItem> Items);
+public sealed record PackImpactView(string PackId, string? FromVersion, string ToVersion, IReadOnlyDictionary<string, int> Counts, int Total, bool Truncated, IReadOnlyList<PackImpactItem> Items)
+{
+    /// <summary>S1.54d (R-460): how many objects of the version carry no validation record, and whether <c>cfg.packs.require_validation</c> makes the change wait for a second person.</summary>
+    public int Unvalidated { get; init; }
+
+    public bool NeedsSecondApprover { get; init; }
+}
 
 public sealed record PackInstallRequest(string? PackId, string? Version, string? Reason);
 

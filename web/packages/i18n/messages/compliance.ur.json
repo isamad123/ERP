@@ -180,5 +180,7 @@
   "cpl.weekday.7": "اتوار",
   "cpl.widget.dueSoon": "{n, plural, one {{count} تعمیلی کام جلد واجب ہے} other {{count} تعمیلی کام جلد واجب ہیں}}",
   "cpl.widget.open": "تعمیلی کیلنڈر کھولیں",
-  "cpl.widget.overdue": "{n, plural, one {{count} تعمیلی کام تاخیر کا شکار ہے} other {{count} تعمیلی کام تاخیر کا شکار ہیں}}"
+  "cpl.widget.overdue": "{n, plural, one {{count} تعمیلی کام تاخیر کا شکار ہے} other {{count} تعمیلی کام تاخیر کا شکار ہیں}}",
+  "cpl.pack.unvalidated": "{count, plural, one {اس نسخے کے # جزو کا کوئی تصدیقی ریکارڈ نہیں۔} other {اس نسخے کے # اجزاء کا کوئی تصدیقی ریکارڈ نہیں۔}}",
+  "cpl.pack.secondApprover": "اس کی تنصیب دوسرے شخص کی منتظر رہے گی (صرف تصدیق شدہ پیک مواد کی ترتیب آن ہے)۔"
 }
