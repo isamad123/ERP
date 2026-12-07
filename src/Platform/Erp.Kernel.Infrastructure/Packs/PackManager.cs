@@ -118,6 +118,20 @@ public sealed class PackManager(
             }
         }
 
+        // R-580 (config audit): each object's validation record (who reviewed it, qualification, date, source) is shown with it, so a person sees which content is unvalidated.
+        var validations = new Dictionary<Guid, JsonObject>();
+        await using (var vcommand = Sql.Command(c, tx, "select id, validation::text from cfg.pack_items where pack_id = $1 and validation is not null", [packId]))
+        await using (var vreader = await vcommand.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false))
+        {
+            while (await vreader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            {
+                if (JsonNode.Parse(vreader.GetString(1)) is JsonObject record)
+                {
+                    validations[vreader.GetGuid(0)] = record;
+                }
+            }
+        }
+
         var views = new List<PackItemView>();
         var total = 0;
         foreach (var item in (await ItemRowsAsync(c, tx, packId, cancellationToken).ConfigureAwait(false)).OrderBy(i => i.Type, StringComparer.Ordinal).ThenBy(i => i.Key, StringComparer.Ordinal))
@@ -137,7 +151,7 @@ public sealed class PackManager(
 
             var (key, company) = PackInstaller.SplitKey(item.Key);
             views.Add(new PackItemView(item.Id, item.Type, key, company, company is { } id && companies.TryGetValue(id, out var code) ? code : null, item.Version, changed,
-                item.PackValue, current?.Value, item.ConflictVersion, item.ConflictValue, item.RetiredIn));
+                item.PackValue, current?.Value, item.ConflictVersion, item.ConflictValue, item.RetiredIn, validations.GetValueOrDefault(item.Id)));
         }
 
         await tx.RollbackAsync(cancellationToken).ConfigureAwait(false);

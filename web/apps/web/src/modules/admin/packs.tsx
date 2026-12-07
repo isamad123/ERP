@@ -153,7 +153,7 @@ function ItemsTable({ pack, name, changedOnly, mayTake, onTake }: { pack: Instal
         <table className="erp-table" aria-label={t('packs.items.title', { name })}>
           <thead><tr>
             <th scope="col">{t('packs.items.col.object')}</th><th scope="col">{t('packs.items.col.company')}</th><th scope="col">{t('packs.items.col.pack')}</th>
-            <th scope="col">{t('packs.items.col.customer')}</th><th scope="col">{t('packs.items.col.newer')}</th>
+            <th scope="col">{t('packs.items.col.customer')}</th><th scope="col">{t('packs.items.col.newer')}</th><th scope="col">{t('packs.items.col.validation')}</th>
             <th scope="col"><span className="erp-visually-hidden">{t('packs.items.col.actions')}</span></th>
           </tr></thead>
           <tbody>
@@ -172,6 +172,11 @@ function ItemsTable({ pack, name, changedOnly, mayTake, onTake }: { pack: Instal
                   {item.changed && item.customerValue && <div><bdi>{describeValue(item.customerValue, locale)}</bdi></div>}
                 </td>
                 <td>{item.conflictVersion && <bdi>{t('packs.items.newer', { version: item.conflictVersion, value: describeValue(item.conflictValue, locale) })}</bdi>}</td>
+                <td>
+                  {item.validation
+                    ? <><StatusChip status="active" label={t('packs.items.validated')} /><div className="erp-small"><bdi>{[item.validation.reviewer, item.validation.qualification, item.validation.date, item.validation.source].filter(Boolean).join(' · ')}</bdi></div></>
+                    : <StatusChip status="inactive" label={t('packs.items.unvalidated')} />}
+                </td>
                 <td>
                   {mayTake && !item.retiredIn && (item.conflictVersion || item.changed) && (
                     <Button variant="secondary" aria-label={t('packs.action.take.aria', { key: item.key })} onPress={() => onTake(item)}>{t('packs.action.take')}</Button>

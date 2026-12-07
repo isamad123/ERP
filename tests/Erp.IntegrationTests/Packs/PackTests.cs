@@ -385,6 +385,13 @@ public sealed class PackTests(TenancyFixture fx) : IAsyncLifetime
         Assert.True(approved.Status == HttpStatusCode.OK, approved.Body);
         Assert.Equal("1.0.0", await TextAsync(code, "select version from cfg.installed_packs where pack_id = $1", partial));
         Assert.Equal(1, await CountAsync(code, "select count(*) from cfg.pack_items where pack_id = $1 and validation is null", partial));
+
+        // R-580 (config audit): the pack manager's object list carries each record, so the screen can show which content is validated.
+        var listed = await _h.GetAsync(admin, $"{Packs}/{partial}/items", Ct, code);
+        Assert.True(listed.Status == HttpStatusCode.OK, listed.Body);
+        var objects = listed.Json.GetProperty("items").EnumerateArray().ToList();
+        Assert.Equal(1, objects.Count(i => i.GetProperty("validation").ValueKind == System.Text.Json.JsonValueKind.Null));
+        Assert.All(objects.Where(i => i.GetProperty("validation").ValueKind == System.Text.Json.JsonValueKind.Object), i => Assert.Equal("TEST reviewer", i.GetProperty("validation").GetProperty("reviewer").GetString()));
     }
 
     // ------------------------------------------------------------------ GHR-07, FR-HRM-POL-04/06: pack policies per company of the country

@@ -61,6 +61,8 @@ export interface PackItem {
   conflictVersion: string | null;
   conflictValue: Record<string, JsonValue> | null;
   retiredIn: string | null;
+  /** The pack's own validation record of this object (who checked it, their qualification, the date and the source); null when the pack gives none. */
+  validation?: { reviewer?: string; qualification?: string; date?: string; source?: string } | null;
 }
 
 export interface PackItems { packId: string; version: string; total: number; truncated: boolean; items: PackItem[] }
