@@ -64,6 +64,11 @@ internal sealed class TaxCertificateService(
             return PeopleResult.NotFound;
         }
 
+        if (!await ComplianceCompanies.ExistsAsync(db, company, cancellationToken).ConfigureAwait(false))
+        {
+            return PeopleResult.NotFound; // a company of another customer is not found
+        }
+
         var (template, error) = await generator.TemplateAsync(company, request.TemplateId, cancellationToken).ConfigureAwait(false);
         if (template is null)
         {
