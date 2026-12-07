@@ -28,16 +28,16 @@ public sealed partial class PrivacyTests
         ["hrm.persons.marital_status"] = "general personal data (GHR-02 class general): an option-list code shown on the profile",
         ["hrm.persons.photo_file_id"] = "a reference only; the photo is a file of the document store (encrypted with the customer's file key, sensitive downloads logged)",
         ["hrm.employee_letters.contains_salary"] = "a flag that the letter holds salary, not a value; salary letters need the salary class (FR-HRM-DOC-08)",
-        ["hrm.attendance_events.ip_address"] = "network address of a punch request, kept as security evidence of the capture (GHR-13); not a device identifier (R-532)",
+        ["hrm.attendance_events.ip_address"] = "network address of a punch request, kept as security evidence of the capture (GHR-13); not a device identifier (R-534)",
         ["hrm.leave_types.color_token"] = "a design token, not personal",
         ["iam.users.email"] = "general personal data: the sign-in address (unique, needed in plain text to sign in and to send links); anonymised by an erasure of the account",
         ["iam.user_credentials.password_hash"] = "a secret's one-way hash, never shown or exported",
         ["iam.user_credentials.password_changed_at"] = "a security date, not personal",
         ["iam.password_history.password_hash"] = "a secret's one-way hash, never shown or exported",
-        ["iam.sessions.ip_address"] = "security log (sign-in evidence), kept append-only (R-532)",
-        ["iam.sessions.user_agent"] = "security log (sign-in evidence), kept append-only (R-532)",
+        ["iam.sessions.ip_address"] = "security log (sign-in evidence), kept append-only (R-534)",
+        ["iam.sessions.user_agent"] = "security log (sign-in evidence), kept append-only (R-534)",
         ["iam.sessions.refresh_token_hash"] = "a secret's one-way hash, never shown or exported",
-        ["iam.login_attempts.ip_address"] = "security log (sign-in evidence), kept append-only (R-532)",
+        ["iam.login_attempts.ip_address"] = "security log (sign-in evidence), kept append-only (R-534)",
         ["iam.one_time_tokens.token_hash"] = "a secret's one-way hash, never shown or exported",
         ["iam.trusted_devices.token_hash"] = "a secret's one-way hash, never shown or exported",
         ["iam.api_clients.secret_hash"] = "an integration's secret hash, not a person's",
@@ -296,7 +296,7 @@ public sealed partial class PrivacyTests
         b.Append("database's own storage and backup encryption, PRV-07); **change log** says how the audit log keeps it (`per person`: encrypted with the person's key, made\n");
         b.Append("unreadable by an erasure, spec 03 R-21; `customer key`: salary values encrypted with the customer's key; `changed only`: encrypted columns are recorded as\n");
         b.Append("changed without a value; `not audited`: the table's reason is in the design); **default** is what a role without a rule for the field sees (salary is\n");
-        b.Append("hidden, GHR-06; personal and restricted values follow each role's field rules, see R-532); **access log** says who masks the value and logs showing it:\n");
+        b.Append("hidden, GHR-06; personal and restricted values follow each role's field rules, see R-534); **access log** says who masks the value and logs showing it:\n");
         b.Append("`generated` (the generated field catalogue carries the class, so field rules apply and generated reads write `aud.access_log`) or `service` (the value\n");
         b.Append("never leaves through a generated read; its module's purpose-built endpoint masks it and logs a reveal).\n\n");
         b.Append("| Column | Class | Stored | Change log | Default | Access log |\n| --- | --- | --- | --- | --- | --- |\n");

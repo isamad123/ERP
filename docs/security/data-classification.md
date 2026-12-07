@@ -8,7 +8,7 @@ Columns: **stored** says how the value sits in its table (`encrypted`: field-lev
 database's own storage and backup encryption, PRV-07); **change log** says how the audit log keeps it (`per person`: encrypted with the person's key, made
 unreadable by an erasure, spec 03 R-21; `customer key`: salary values encrypted with the customer's key; `changed only`: encrypted columns are recorded as
 changed without a value; `not audited`: the table's reason is in the design); **default** is what a role without a rule for the field sees (salary is
-hidden, GHR-06; personal and restricted values follow each role's field rules, see R-532); **access log** says who masks the value and logs showing it:
+hidden, GHR-06; personal and restricted values follow each role's field rules, see R-534); **access log** says who masks the value and logs showing it:
 `generated` (the generated field catalogue carries the class, so field rules apply and generated reads write `aud.access_log`) or `service` (the value
 never leaves through a generated read; its module's purpose-built endpoint masks it and logs a reveal).
 
