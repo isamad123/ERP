@@ -16,6 +16,7 @@ import { isOpen, monthGrid, monthRange, shiftMonth, tasksByDate, textIn, TONE } 
 import ObligationsTab from './compliance-obligations';
 import RegistersTab from './compliance-registers';
 import PacksTab from './compliance-packs';
+import { CertificatesTab, ReturnsTab } from './compliance-returns';
 import { TASKS_KEY, useDateText, useRefusal } from './compliance-common';
 import './compliance-messages';
 import './compliance.css';
@@ -30,6 +31,8 @@ export default function ComplianceScreen() {
     { id: 'tasks', title: t('cpl.tab.tasks'), content: <TasksTab /> },
     ...(can('hrm.compliance_obligations.read') ? [{ id: 'obligations', title: t('cpl.tab.obligations'), content: <ObligationsTab /> }] : []),
     ...(can('hrm.compliance_registers.run') ? [{ id: 'registers', title: t('cpl.tab.registers'), content: <RegistersTab /> }] : []),
+    ...(can('hrm.statutory_returns.read') ? [{ id: 'returns', title: t('cpl.tab.returns'), content: <ReturnsTab /> }] : []),
+    ...(can('hrm.pay.tax_certificate.read_all') ? [{ id: 'certificates', title: t('cpl.tab.certificates'), content: <CertificatesTab /> }] : []),
     ...(can('cfg.installed_packs.read') && can('hrm.statutory_return_templates.read') ? [{ id: 'packs', title: t('cpl.tab.packs'), content: <PacksTab /> }] : []),
   ];
   return (

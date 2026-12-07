@@ -21,20 +21,18 @@ public sealed class StatutoryReturnResponse
     public global::System.Guid? EmploymentId { get; init; }
     public global::System.Guid GeneratedDocumentId { get; init; }
     public global::System.Guid[] SourceRunIds { get; init; } = [];
+    public string Kind { get; init; } = null!;
+    public string? TemplateCode { get; init; }
+    public int? TemplateVersion { get; init; }
+    public int VersionNo { get; init; }
+    public int? TaxYear { get; init; }
+    public bool Provisional { get; init; }
+    public global::System.Guid? FileId { get; init; }
+    public int? RowCount { get; init; }
+    public global::System.Text.Json.JsonElement? Figures { get; init; }
+    public string? Reason { get; init; }
     public global::System.DateTimeOffset CreatedAt { get; init; }
     public global::System.Guid CreatedBy { get; init; }
-}
-
-/// <summary>Body of create and update calls for hrm.statutory_returns. Server-owned columns (id, audit, row version, generated) are not accepted.</summary>
-public sealed class StatutoryReturnWriteRequest
-{
-    public global::System.Guid? CompanyId { get; init; }
-    public string? ReturnCode { get; init; }
-    public string? PeriodLabel { get; init; }
-    public global::System.Guid? ComplianceTaskId { get; init; }
-    public global::System.Guid? EmploymentId { get; init; }
-    public global::System.Guid? GeneratedDocumentId { get; init; }
-    public global::System.Guid[]? SourceRunIds { get; init; }
 }
 
 /// <summary>Query string of the list endpoint for hrm.statutory_returns.</summary>
@@ -52,11 +50,13 @@ public sealed class StatutoryReturnListQuery
 
     public global::System.Guid? GeneratedDocumentId { get; init; }
 
-    /// <summary>Sort key: returnCode, periodLabel; a leading minus sorts descending. Empty: by id (creation order).</summary>
+    public global::System.Guid? FileId { get; init; }
+
+    /// <summary>Sort key: returnCode, periodLabel, kind; a leading minus sorts descending. Empty: by id (creation order).</summary>
     public string? Sort { get; init; }
 }
 
-/// <summary>Generated endpoints of hrm.statutory_returns: read, create. Answers pass through field security (S1.06).</summary>
+/// <summary>Generated endpoints of hrm.statutory_returns: read. Answers pass through field security (S1.06).</summary>
 internal static class StatutoryReturnEndpoints
 {
     private const string Resource = "hrm.statutory_returns";
@@ -66,14 +66,13 @@ internal static class StatutoryReturnEndpoints
         var group = app.MapGroup("/api/hrm/statutory-returns").WithTags(Resource);
         group.MapGet("/", ListAsync).WithName("hrm.statutory_returns.list").WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.GeneratedEndpointMetadata(Resource, "read", "hrm.statutory_returns.read"), new global::Erp.BuildingBlocks.Contracts.Api.EntitlementMetadata("hrm.payroll", "hrm"));
         group.MapGet("/{id:guid}", GetAsync).WithName("hrm.statutory_returns.get").WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.GeneratedEndpointMetadata(Resource, "read", "hrm.statutory_returns.read"), new global::Erp.BuildingBlocks.Contracts.Api.EntitlementMetadata("hrm.payroll", "hrm"));
-        group.MapPost("/", CreateAsync).WithName("hrm.statutory_returns.create").WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.GeneratedEndpointMetadata(Resource, "create", "hrm.statutory_returns.create"), new global::Erp.BuildingBlocks.Contracts.Api.EntitlementMetadata("hrm.payroll", "hrm"));
     }
 
     private static global::System.Threading.Tasks.Task<IResult> ListAsync([global::Microsoft.AspNetCore.Http.AsParameters] StatutoryReturnListQuery query, global::Erp.Hrm.Application.Generated.IStatutoryReturnRepository repository, global::Erp.BuildingBlocks.Application.Security.IPermissionChecker permissions, global::Erp.BuildingBlocks.Application.Security.IFieldAccess fields, global::Erp.BuildingBlocks.Application.Security.ISensitiveAccessLog accessLog, global::System.Threading.CancellationToken cancellationToken) =>
         GeneratedEndpointSupport.RunAsync(permissions, "hrm.statutory_returns.read", async () =>
         {
             var page = global::Erp.BuildingBlocks.Application.Data.PageRequest.Create(query.After, query.Limit);
-            var rows = await repository.ListAsync(new global::Erp.Hrm.Application.Generated.StatutoryReturnFilter { CompanyId = query.CompanyId, ComplianceTaskId = query.ComplianceTaskId, EmploymentId = query.EmploymentId, GeneratedDocumentId = query.GeneratedDocumentId, Sort = query.Sort }, page, cancellationToken).ConfigureAwait(false);
+            var rows = await repository.ListAsync(new global::Erp.Hrm.Application.Generated.StatutoryReturnFilter { CompanyId = query.CompanyId, ComplianceTaskId = query.ComplianceTaskId, EmploymentId = query.EmploymentId, GeneratedDocumentId = query.GeneratedDocumentId, FileId = query.FileId, Sort = query.Sort }, page, cancellationToken).ConfigureAwait(false);
             var items = await GeneratedEndpointSupport.ShapeAsync(repository, fields, accessLog, global::Erp.Hrm.Application.Generated.StatutoryReturnAccess.Fields, rows, ToResponse, cancellationToken).ConfigureAwait(false);
             return TypedResults.Ok(new global::Erp.BuildingBlocks.Contracts.Api.PagedResult<global::System.Text.Json.Nodes.JsonObject>(items, rows.Count == page.Limit ? rows[^1].Id : null));
         }, cancellationToken);
@@ -83,27 +82,6 @@ internal static class StatutoryReturnEndpoints
         {
             var row = await repository.GetByIdAsync(id, cancellationToken).ConfigureAwait(false);
             return row is null ? GeneratedEndpointSupport.NotFound() : TypedResults.Ok(await GeneratedEndpointSupport.ShapeOneAsync(repository, fields, accessLog, global::Erp.Hrm.Application.Generated.StatutoryReturnAccess.Fields, row, ToResponse, cancellationToken).ConfigureAwait(false));
-        }, cancellationToken);
-
-    private static global::System.Threading.Tasks.Task<IResult> CreateAsync(StatutoryReturnWriteRequest request, global::Erp.Hrm.Application.Generated.IStatutoryReturnRepository repository, global::Erp.BuildingBlocks.Application.Security.IPermissionChecker permissions, global::Erp.BuildingBlocks.Application.Security.IFieldAccess fields, global::Erp.BuildingBlocks.Application.Security.ISensitiveAccessLog accessLog, global::System.Threading.CancellationToken cancellationToken) =>
-        GeneratedEndpointSupport.RunAsync(permissions, "hrm.statutory_returns.create", async () =>
-        {
-            var access = await fields.ForAsync(global::Erp.Hrm.Application.Generated.StatutoryReturnAccess.Fields, "create", request.CompanyId, cancellationToken).ConfigureAwait(false);
-            var errors = Validate(request, update: false, access);
-            if (errors.Count > 0)
-            {
-                return GeneratedEndpointSupport.Invalid(errors);
-            }
-
-            var row = new global::Erp.Hrm.Domain.Generated.StatutoryReturn();
-            var denied = Apply(request, row, update: false, access);
-            if (denied.Count > 0)
-            {
-                return GeneratedEndpointSupport.NotEditable(denied);
-            }
-
-            await repository.AddAsync(row, cancellationToken).ConfigureAwait(false);
-            return TypedResults.Created("/api/hrm/statutory-returns/" + row.Id.ToString(), await GeneratedEndpointSupport.ShapeOneAsync(repository, fields, accessLog, global::Erp.Hrm.Application.Generated.StatutoryReturnAccess.Fields, row, ToResponse, cancellationToken).ConfigureAwait(false));
         }, cancellationToken);
 
     private static StatutoryReturnResponse ToResponse(global::Erp.Hrm.Domain.Generated.StatutoryReturn row) => new()
@@ -116,101 +94,19 @@ internal static class StatutoryReturnEndpoints
         EmploymentId = row.EmploymentId,
         GeneratedDocumentId = row.GeneratedDocumentId,
         SourceRunIds = row.SourceRunIds,
+        Kind = row.Kind,
+        TemplateCode = row.TemplateCode,
+        TemplateVersion = row.TemplateVersion,
+        VersionNo = row.VersionNo,
+        TaxYear = row.TaxYear,
+        Provisional = row.Provisional,
+        FileId = row.FileId,
+        RowCount = row.RowCount,
+        Figures = row.Figures?.RootElement.Clone(),
+        Reason = row.Reason,
         CreatedAt = row.CreatedAt,
         CreatedBy = row.CreatedBy,
     };
-
-    /// <summary>Missing required values. A field the caller may not edit is not required on update: its stored value stays.</summary>
-    private static global::System.Collections.Generic.List<string> Validate(StatutoryReturnWriteRequest request, bool update, global::Erp.BuildingBlocks.Application.Security.FieldAccessMap access)
-    {
-        var errors = new global::System.Collections.Generic.List<string>();
-        if (!update && request.CompanyId is null)
-        {
-            errors.Add("companyId");
-        }
-        if (request.ReturnCode is null && (!update || access.CanEdit("return_code")))
-        {
-            errors.Add("returnCode");
-        }
-        if (request.PeriodLabel is null && (!update || access.CanEdit("period_label")))
-        {
-            errors.Add("periodLabel");
-        }
-        if (request.GeneratedDocumentId is null && (!update || access.CanEdit("generated_document_id")))
-        {
-            errors.Add("generatedDocumentId");
-        }
-        return errors;
-    }
-
-    /// <summary>Copies the request onto the row. Returns the fields the caller tried to change without the right to edit them (FR-KRN-IAM-13).</summary>
-    private static global::System.Collections.Generic.List<string> Apply(StatutoryReturnWriteRequest request, global::Erp.Hrm.Domain.Generated.StatutoryReturn row, bool update, global::Erp.BuildingBlocks.Application.Security.FieldAccessMap access)
-    {
-        var denied = new global::System.Collections.Generic.List<string>();
-        if (!update)
-        {
-            if (access.CanEdit("company_id"))
-            {
-                row.CompanyId = request.CompanyId!.Value;
-            }
-            else if (request.CompanyId is not null)
-            {
-                denied.Add("companyId");
-            }
-        }
-        if (access.CanEdit("return_code"))
-        {
-            row.ReturnCode = request.ReturnCode!;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.ReturnCode, row.ReturnCode, update))
-        {
-            denied.Add("returnCode");
-        }
-        if (access.CanEdit("period_label"))
-        {
-            row.PeriodLabel = request.PeriodLabel!;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.PeriodLabel, row.PeriodLabel, update))
-        {
-            denied.Add("periodLabel");
-        }
-        if (access.CanEdit("compliance_task_id"))
-        {
-            row.ComplianceTaskId = request.ComplianceTaskId;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.ComplianceTaskId, row.ComplianceTaskId, update))
-        {
-            denied.Add("complianceTaskId");
-        }
-        if (access.CanEdit("employment_id"))
-        {
-            row.EmploymentId = request.EmploymentId;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.EmploymentId, row.EmploymentId, update))
-        {
-            denied.Add("employmentId");
-        }
-        if (access.CanEdit("generated_document_id"))
-        {
-            row.GeneratedDocumentId = request.GeneratedDocumentId!.Value;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.GeneratedDocumentId, row.GeneratedDocumentId, update))
-        {
-            denied.Add("generatedDocumentId");
-        }
-        if (access.CanEdit("source_run_ids"))
-        {
-            if (request.SourceRunIds is not null)
-            {
-                row.SourceRunIds = request.SourceRunIds ?? [];
-            }
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.SourceRunIds, row.SourceRunIds, update))
-        {
-            denied.Add("sourceRunIds");
-        }
-        return denied;
-    }
 
     /// <summary>Reads pages of hrm.statutory_returns for an export through the list's own rules (S1.16b).</summary>
     internal sealed class ExportReader(global::System.IServiceProvider services) : global::Erp.Kernel.Contracts.Itg.IExportRowReader
@@ -232,7 +128,7 @@ internal static class StatutoryReturnEndpoints
             var fields = global::Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<global::Erp.BuildingBlocks.Application.Security.IFieldAccess>(services);
             var query = export.Filter.ValueKind == global::System.Text.Json.JsonValueKind.Object ? global::System.Text.Json.JsonSerializer.Deserialize<StatutoryReturnListQuery>(export.Filter.GetRawText(), global::System.Text.Json.JsonSerializerOptions.Web) ?? new StatutoryReturnListQuery() : new StatutoryReturnListQuery();
             var page = global::Erp.BuildingBlocks.Application.Data.PageRequest.Create(after is null ? null : global::System.Guid.Parse(after), limit);
-            var rows = await repository.ListAsync(new global::Erp.Hrm.Application.Generated.StatutoryReturnFilter { CompanyId = query.CompanyId, ComplianceTaskId = query.ComplianceTaskId, EmploymentId = query.EmploymentId, GeneratedDocumentId = query.GeneratedDocumentId, Sort = export.Sort ?? query.Sort }, page, cancellationToken).ConfigureAwait(false);
+            var rows = await repository.ListAsync(new global::Erp.Hrm.Application.Generated.StatutoryReturnFilter { CompanyId = query.CompanyId, ComplianceTaskId = query.ComplianceTaskId, EmploymentId = query.EmploymentId, GeneratedDocumentId = query.GeneratedDocumentId, FileId = query.FileId, Sort = export.Sort ?? query.Sort }, page, cancellationToken).ConfigureAwait(false);
             var maps = await repository.FieldAccessAsync(rows, global::Erp.Hrm.Application.Generated.StatutoryReturnAccess.Fields, fields, "read", cancellationToken).ConfigureAwait(false);
             var shaped = new global::System.Collections.Generic.List<global::System.Text.Json.Nodes.JsonObject>(rows.Count);
             for (var i = 0; i < rows.Count; i++)

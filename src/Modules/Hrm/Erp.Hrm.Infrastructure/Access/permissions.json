@@ -1150,6 +1150,24 @@
       "sensitive": false
     },
     {
+      "code": "hrm.statutory_returns.generate",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.statutory_returns.generate",
+      "sensitive": true
+    },
+    {
+      "code": "hrm.pay.tax_certificate.generate",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.pay.tax_certificate.generate",
+      "sensitive": true
+    },
+    {
+      "code": "hrm.pay.tax_certificate.read_all",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.pay.tax_certificate.read_all",
+      "sensitive": true
+    },
+    {
       "code": "hrm.pay.journal.read",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.pay.journal.read",

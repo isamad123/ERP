@@ -127,8 +127,11 @@ public sealed record TemplatePreviewRequest(string Body, string OutputFormat, st
 /// <summary>The rendered HTML of a preview, and the PDF when the format is pdf.</summary>
 public sealed record TemplatePreview(string Html, byte[]? Pdf, IReadOnlyList<string> UsedFields);
 
-/// <summary>Produces one document of a template for a record. The language and company come from the template and the record.</summary>
-public sealed record GenerateRequest(Guid TemplateId, Guid OwnerId);
+/// <summary>
+/// Produces one document of a template for a record. The language and company come from the template and the record. <paramref name="StoreText"/> (additive, slice S1.46b): a text kind (csv,
+/// text, fixed width, html) is also stored as a file with its generated-document row, as a PDF always is; without it the text is only returned.
+/// </summary>
+public sealed record GenerateRequest(Guid TemplateId, Guid OwnerId, bool StoreText = false);
 
 /// <summary>A generated document: its row and, for PDF, the stored file.</summary>
 public sealed record GeneratedDocumentInfo(Guid Id, Guid TemplateVersionId, string OwnerType, Guid OwnerId, Guid? FileId, string OutputFormat, string? Content, DateTimeOffset CreatedAt);

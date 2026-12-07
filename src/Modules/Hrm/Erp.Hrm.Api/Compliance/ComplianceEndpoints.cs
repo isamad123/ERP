@@ -65,6 +65,7 @@ public static class ComplianceEndpoints
             PersonEndpoints.Answer(await s.CatalogueAsync(q.CompanyId, ct).ConfigureAwait(false))), "catalog", Templates, CompliancePermissions.RegistersRun);
         Tag(app.MapGet(root + "/registers/{templateId:guid}/run", async (Guid templateId, [AsParameters] RunParameters q, IRegisterService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.RunAsync(templateId, new RegisterQuery(null, q.From, q.To, q.PayRunId, q.Search), q.Limit, q.Offset, ct).ConfigureAwait(false))), "record_action", Templates, CompliancePermissions.RegistersRun);
+        app.MapHrmReturnEndpoints(); // S1.46b returns over locked runs and tax certificates
         return app;
     }
 

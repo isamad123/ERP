@@ -4368,19 +4368,18 @@ export interface StatutoryReturn
     employmentId: string | null;
     generatedDocumentId: string;
     sourceRunIds: string[];
+    kind: 'return' | 'certificate';
+    templateCode: string | null;
+    templateVersion: number | null;
+    versionNo: number;
+    taxYear: number | null;
+    provisional: boolean;
+    fileId: string | null;
+    rowCount: number | null;
+    figures?: unknown | string | null;
+    reason: string | null;
     createdAt: string;
     createdBy: string;
-}
-
-export interface StatutoryReturnWrite
-{
-    companyId: string;
-    returnCode: string;
-    periodLabel: string;
-    complianceTaskId?: string | null;
-    employmentId?: string | null;
-    generatedDocumentId: string;
-    sourceRunIds?: string[];
 }
 
 export interface StatutoryReturnListQuery
@@ -4391,15 +4390,15 @@ export interface StatutoryReturnListQuery
     complianceTaskId?: string;
     employmentId?: string;
     generatedDocumentId?: string;
-    /** returnCode, periodLabel; a leading minus sorts descending. */
-    sort?: 'returnCode' | '-returnCode' | 'periodLabel' | '-periodLabel';
+    fileId?: string;
+    /** returnCode, periodLabel, kind; a leading minus sorts descending. */
+    sort?: 'returnCode' | '-returnCode' | 'periodLabel' | '-periodLabel' | 'kind' | '-kind';
 }
 
 export const statutoryReturns =
 {
     list: (query: StatutoryReturnListQuery = {}) => request<PagedResult<StatutoryReturn>>('GET', '/api/hrm/statutory-returns', { query }),
     get: (id: string) => request<StatutoryReturn>('GET', `/api/hrm/statutory-returns/${id}`),
-    create: (body: StatutoryReturnWrite) => request<StatutoryReturn>('POST', '/api/hrm/statutory-returns', { body }),
 };
 
 /** hrm.statutory_table_rows: StatutoryTableRow. Field rules (S1.06) may leave a field out or mask it as text. */

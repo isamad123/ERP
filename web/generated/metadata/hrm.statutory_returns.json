@@ -13,10 +13,6 @@
     {
       "action": "read",
       "permission": "hrm.statutory_returns.read"
-    },
-    {
-      "action": "create",
-      "permission": "hrm.statutory_returns.create"
     }
   ],
   "companyScoped": true,
@@ -33,14 +29,19 @@
     "periodLabel",
     "complianceTaskId",
     "employmentId",
-    "generatedDocumentId"
+    "generatedDocumentId",
+    "kind",
+    "templateCode"
   ],
   "search": [],
   "constraints": {
+    "ck_statutory_returns_kind": "kind",
     "ck_statutory_returns_return_code_code": "returnCode",
+    "ck_statutory_returns_template_code_code": "templateCode",
     "fk_statutory_returns_company_id": "companyId",
     "fk_statutory_returns_compliance_task_id": "complianceTaskId",
     "fk_statutory_returns_employment_id": "employmentId",
+    "fk_statutory_returns_file_id": "fileId",
     "fk_statutory_returns_generated_document_id": "generatedDocumentId"
   },
   "fields": [
@@ -130,6 +131,120 @@
       "system": false,
       "filter": false,
       "labelKey": "fields.hrm.statutory_returns.source_run_ids"
+    },
+    {
+      "column": "kind",
+      "field": "kind",
+      "kind": "Enum",
+      "required": true,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.statutory_returns.kind",
+      "options": [
+        {
+          "value": "return",
+          "labelKey": "options.hrm.statutory_returns.kind.return"
+        },
+        {
+          "value": "certificate",
+          "labelKey": "options.hrm.statutory_returns.kind.certificate"
+        }
+      ],
+      "sortable": true
+    },
+    {
+      "column": "template_code",
+      "field": "templateCode",
+      "kind": "Code",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.statutory_returns.template_code",
+      "maxLength": 40
+    },
+    {
+      "column": "template_version",
+      "field": "templateVersion",
+      "kind": "Int4",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.statutory_returns.template_version"
+    },
+    {
+      "column": "version_no",
+      "field": "versionNo",
+      "kind": "Int4",
+      "required": true,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.statutory_returns.version_no"
+    },
+    {
+      "column": "tax_year",
+      "field": "taxYear",
+      "kind": "Int4",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.statutory_returns.tax_year"
+    },
+    {
+      "column": "provisional",
+      "field": "provisional",
+      "kind": "Bool",
+      "required": true,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.statutory_returns.provisional"
+    },
+    {
+      "column": "file_id",
+      "field": "fileId",
+      "kind": "Uuid",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": true,
+      "labelKey": "fields.hrm.statutory_returns.file_id",
+      "references": "doc.files"
+    },
+    {
+      "column": "row_count",
+      "field": "rowCount",
+      "kind": "Int4",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.statutory_returns.row_count"
+    },
+    {
+      "column": "figures",
+      "field": "figures",
+      "kind": "Json",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.statutory_returns.figures",
+      "fieldClass": "salary"
+    },
+    {
+      "column": "reason",
+      "field": "reason",
+      "kind": "Text",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.statutory_returns.reason"
     },
     {
       "column": "created_at",

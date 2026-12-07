@@ -12,6 +12,7 @@ import { PROOF_ACCEPT, PROOF_OWNER, proofFilesApi } from '../../api/attendance-r
 import { taxApi, type Declaration, type MyDeclarations } from '../../api/tax';
 import { useShell } from '../../shell/context';
 import { changed, checkDrafts, countOf, decidedLines, draftsOf, pendingLines, type LineDraft } from './tax-model';
+import { MyCertificates } from './my-certificates';
 import { FileList, StatusOf, UnitsOf, filesKey, isDenied, useAmount, useDates, useOwnerFiles, useTaxRefusal } from './tax-support';
 import './tax-messages';
 import './tax.css';
@@ -47,6 +48,7 @@ export default function MyTaxPage() {
         <CurrentYear key={`${current?.id ?? 'new'}-${current?.rowVersion ?? 0}-${current?.status ?? ''}`} data={data} year={data.currentTaxYear} declaration={current} />
       )}
       {earlier.length > 0 && <Earlier items={earlier} />}
+      <MyCertificates />
     </div>
   );
 }

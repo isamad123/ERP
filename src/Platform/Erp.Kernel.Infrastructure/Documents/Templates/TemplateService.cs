@@ -290,6 +290,18 @@ public sealed partial class TemplateService(
             await AuditDb.AppendAccessAsync(c, actor.UserId, "doc.generated_documents", id, [.. sensitive.Select(f => f.Path)], "print", 1, audit.CorrelationId, now, cancellationToken).ConfigureAwait(false);
         }
 
+        if (version.OutputFormat != TemplateFormats.Pdf && request.StoreText)
+        {
+            var extension = version.OutputFormat == TemplateFormats.Csv ? "csv" : version.OutputFormat == TemplateFormats.Html ? "html" : "txt";
+            var textName = string.Create(CultureInfo.InvariantCulture, $"{template.Code}-{request.OwnerId.ToString("N")[..8]}-{now:yyyyMMdd}.{extension}");
+            var textFile = await attachments.UploadAsync(new AttachmentUpload(template.EntityType, request.OwnerId, textName, System.Text.Encoding.UTF8.GetBytes(rendered), template.Code, null, sensitive.Count > 0, null), cancellationToken).ConfigureAwait(false);
+            await IdentityDb.ExecuteAsync(c, null, """
+                insert into doc.generated_documents (id, company_id, template_version_id, owner_type, owner_id, file_id, is_password_protected, created_at, created_by)
+                values ($1, $2, $3, $4, $5, $6, false, $7, $8)
+                """, cancellationToken, id, data.CompanyId, version.Id, template.EntityType, request.OwnerId, textFile.Id, now, actor.UserId).ConfigureAwait(false);
+            return new GeneratedDocumentInfo(id, version.Id, template.EntityType, request.OwnerId, textFile.Id, version.OutputFormat, rendered, now);
+        }
+
         if (version.OutputFormat != TemplateFormats.Pdf)
         {
             return new GeneratedDocumentInfo(id, version.Id, template.EntityType, request.OwnerId, null, version.OutputFormat, rendered, now);

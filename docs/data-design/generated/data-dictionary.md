@@ -6294,13 +6294,26 @@ Generated registers and returns (EOBI, social security, withholding statements, 
 | source_run_ids | uuid[] | no | '{}'::uuid[] |  |
 | created_at | timestamp with time zone | no |  |  |
 | created_by | uuid | no |  |  |
+| kind | text | no | 'return'::text | default return; S1.46b: a return is one file over locked results, a certificate is one employee's annual tax statement |
+| template_code | text | yes |  | S1.46b: the code of the template the document was made from (a plain code, not a key: the template table is newer than this one) |
+| template_version | integer | yes |  | S1.46b: the version number of that template at the time (a change of the template never changes a made document) |
+| version_no | integer | no | 1 | default 1; S1.46b: grows with each regeneration of the same return and period (or certificate and tax year); the latest is current, earlier ones are kept (FR-XM-05) |
+| tax_year | integer | yes |  | S1.46b: the tax year of a certificate, as hrm.pay_results.tax_year |
+| provisional | boolean | no | false | default false; S1.46b (Q4): a certificate made before the tax year is closed carries the mark |
+| file_id | uuid | yes |  | fk doc.files; S1.46b: the stored file of the generated document (the PDF or the csv), read through the attachment reader |
+| row_count | integer | yes |  | S1.46b: how many lines a return has |
+| figures | jsonb | yes |  | S1.46b: the certificate's figures as printed (salary class); never read for a list |
+| reason | text | yes |  | S1.46b: why a regeneration was made |
 
 Constraints:
 
+- `ck_statutory_returns_kind` CHECK ((kind = ANY (ARRAY['return'::text, 'certificate'::text])))
 - `ck_statutory_returns_return_code_code` CHECK ((((length(return_code) >= 1) AND (length(return_code) <= 40)) AND (return_code = btrim(return_code))))
+- `ck_statutory_returns_template_code_code` CHECK ((((length(template_code) >= 1) AND (length(template_code) <= 40)) AND (template_code = btrim(template_code))))
 - `fk_statutory_returns_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
 - `fk_statutory_returns_compliance_task_id` FOREIGN KEY (company_id, compliance_task_id) REFERENCES hrm.compliance_tasks(company_id, id)
 - `fk_statutory_returns_employment_id` FOREIGN KEY (company_id, employment_id) REFERENCES hrm.employments(company_id, id)
+- `fk_statutory_returns_file_id` FOREIGN KEY (company_id, file_id) REFERENCES doc.files(company_id, id)
 - `fk_statutory_returns_generated_document_id` FOREIGN KEY (company_id, generated_document_id) REFERENCES doc.generated_documents(company_id, id)
 - `pk_statutory_returns` PRIMARY KEY (id)
 
@@ -6308,7 +6321,9 @@ Indexes:
 
 - `ix_statutory_returns_company_id_compliance_task_id` CREATE INDEX ix_statutory_returns_company_id_compliance_task_id ON hrm.statutory_returns USING btree (company_id, compliance_task_id)
 - `ix_statutory_returns_company_id_employment_id` CREATE INDEX ix_statutory_returns_company_id_employment_id ON hrm.statutory_returns USING btree (company_id, employment_id)
+- `ix_statutory_returns_company_id_file_id` CREATE INDEX ix_statutory_returns_company_id_file_id ON hrm.statutory_returns USING btree (company_id, file_id)
 - `ix_statutory_returns_company_id_generated_document_id` CREATE INDEX ix_statutory_returns_company_id_generated_document_id ON hrm.statutory_returns USING btree (company_id, generated_document_id)
+- `ix_statutory_returns_company_id_kind_tax_year` CREATE INDEX ix_statutory_returns_company_id_kind_tax_year ON hrm.statutory_returns USING btree (company_id, kind, tax_year)
 - `ix_statutory_returns_company_id_return_code_period_label` CREATE INDEX ix_statutory_returns_company_id_return_code_period_label ON hrm.statutory_returns USING btree (company_id, return_code, period_label)
 - `ix_statutory_returns_employment_id` CREATE INDEX ix_statutory_returns_employment_id ON hrm.statutory_returns USING btree (employment_id)
 

@@ -18,7 +18,7 @@ namespace Erp.Hrm.Infrastructure.Compliance;
 /// <c>statutory_return_template</c>: a register, return or certificate template with source <c>pack</c>, created for every company of the pack's country (slice S1.46a Build item 3, CR-102 detail; FR-HRM-CPL-04,
 /// POL-04, POL-06). Key: the template's code; value <c>{"name": {"en", "ur"}, "kind": register|return|certificate, "registerKind"?, "authority"?, "fileType": csv|xlsx|pdf, "layout": {...}, "fieldSources"?: {...}}</c>.
 /// A register's layout is checked against the register catalogue (so an official variant of the muster roll or wage register replaces the neutral one by being installed); a return's or certificate's layout
-/// and field sources are kept as given, for part b to read (the format is the payroll and tax professional's, AS-4, R-002: no layout is shipped). A customer's change of a template is kept on a pack upgrade
+/// and field sources have the shape of <see cref="ReturnRules.CheckTemplate"/> (S1.46b: the code of a kernel document template and one data source; the format is the payroll and tax professional's, AS-4, R-002: no layout is shipped). A customer's change of a template is kept on a pack upgrade
 /// (the installer compares with what it left); retiring switches a template off, never deletes it. Runs before obligations are asked for a template code (order 60).
 /// </summary>
 internal sealed partial class ReturnTemplatePackHandler : IPackObjectHandler
@@ -101,9 +101,17 @@ internal sealed partial class ReturnTemplatePackHandler : IPackObjectHandler
                 return "a register has no fieldSources";
             }
         }
-        else if (value["registerKind"] is not null || layout.Count == 0)
+        else
         {
-            return "a return or certificate has no registerKind and a layout that is not empty";
+            if (value["registerKind"] is not null)
+            {
+                return "a return or certificate has no registerKind";
+            }
+
+            if (ReturnRules.CheckTemplate(kind, fileType, layout, value["fieldSources"] as JsonObject) is { } problem)
+            {
+                return problem; // S1.46b: the mechanism's own shape (a document layout code and a data source); no statutory layout is shipped or checked here (AS-4)
+            }
         }
 
         return null;
