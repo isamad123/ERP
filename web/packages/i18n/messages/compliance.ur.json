@@ -251,7 +251,7 @@
   "cpl.obj.origin.tenant": "گاہک نے خود درج کیا",
   "cpl.obj.origin.hidden": "ظاہر نہیں (پیک پڑھنے کا حق نہیں)",
   "cpl.obj.validation.none": "تصدیق شدہ نہیں",
-  "cpl.obj.validation.record": "{reviewer}، {qualification}، {date}",
+  "cpl.obj.validation.record": "{reviewer}، {qualification}، تاریخ {date}",
   "cpl.obj.document.ready": "تیار: {languages}",
   "cpl.obj.document.missing": "موجود نہیں: {code}",
   "cpl.obj.document.none": "کوئی لے آؤٹ نامزد نہیں",
