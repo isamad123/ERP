@@ -30,6 +30,13 @@ export interface Template {
   id: string; companyId: string; code: string; name: Record<string, string>; kind: 'register' | 'return' | 'certificate'; registerKind: RegisterKind | null; authority: string | null;
   fileType: 'csv' | 'xlsx' | 'pdf'; layout: { columns?: RegisterColumn[] } & Record<string, unknown>; source: 'pack' | 'tenant'; versionNo: number; isActive: boolean; rowVersion: number;
 }
+/** R-582: a loaded return or tax-certificate template object with its pack of origin and validation record (read only). */
+export interface TemplateObject {
+  id: string; companyId: string; code: string; name: Record<string, string>; kind: 'return' | 'certificate'; authority: string | null; fileType: 'csv' | 'xlsx' | 'pdf';
+  source: 'pack' | 'tenant'; versionNo: number; isActive: boolean; status: 'active' | 'retired';
+  documentLayout: { code: string; activeLanguages: string[] } | null;
+  pack: { packId: string; packVersion: string; objectVersion: string; changedByCustomer: boolean; retiredIn: string | null; validation: Record<string, unknown> | null } | null;
+}
 export interface TemplateWrite {
   companyId?: string; code?: string; name: Record<string, string>; registerKind: RegisterKind; fileType: 'csv' | 'xlsx'; layout: { columns: RegisterColumn[] }; rowVersion?: number;
 }
@@ -63,6 +70,7 @@ export const complianceApi = {
   notApplicable: (id: string, reason: string, rowVersion: number) => requestJson<ComplianceTask>('POST', `${root}/tasks/${id}/not-applicable`, { body: { reason, rowVersion } }),
   assign: (id: string, ownerUserId: string | null, rowVersion: number) => requestJson<ComplianceTask>('POST', `${root}/tasks/${id}/assign`, { body: { ownerUserId, rowVersion } }),
   templates: async (signal?: AbortSignal): Promise<Template[]> => (await requestJson<{ items: Template[] }>('GET', `${root}/templates?includeInactive=true`, { signal })).items,
+  templateObjects: (signal?: AbortSignal) => requestJson<{ items: TemplateObject[]; packsReadable: boolean }>('GET', `${root}/template-objects`, { signal }),
   createTemplate: (body: TemplateWrite) => requestJson<Template>('POST', `${root}/templates`, { body }),
   changeTemplate: (id: string, body: TemplateWrite) => requestJson<Template>('PUT', `${root}/templates/${id}`, { body }),
   retireTemplate: (id: string) => requestJson<Template>('DELETE', `${root}/templates/${id}`),
