@@ -101,6 +101,7 @@ public static class HrmGeneratedEndpoints
         global::Erp.Hrm.Api.Generated.PolicyVersionEndpoints.Map(app);
         global::Erp.Hrm.Api.Generated.PositionEndpoints.Map(app);
         global::Erp.Hrm.Api.Generated.PreviousEmployerIncomeEndpoints.Map(app);
+        global::Erp.Hrm.Api.Generated.PrivacyRequestEndpoints.Map(app);
         global::Erp.Hrm.Api.Generated.ProbationRecordEndpoints.Map(app);
         global::Erp.Hrm.Api.Generated.ProvidentFundAccountEndpoints.Map(app);
         global::Erp.Hrm.Api.Generated.ProvidentFundLedgerEndpoints.Map(app);
@@ -308,6 +309,7 @@ public static class HrmExportReaders
         global::Microsoft.Extensions.DependencyInjection.Extensions.ServiceCollectionDescriptorExtensions.TryAddEnumerable(services, global::Microsoft.Extensions.DependencyInjection.ServiceDescriptor.Scoped<global::Erp.Kernel.Contracts.Itg.IExportRowReader, global::Erp.Hrm.Api.Generated.PolicyVersionEndpoints.ExportReader>());
         global::Microsoft.Extensions.DependencyInjection.Extensions.ServiceCollectionDescriptorExtensions.TryAddEnumerable(services, global::Microsoft.Extensions.DependencyInjection.ServiceDescriptor.Scoped<global::Erp.Kernel.Contracts.Itg.IExportRowReader, global::Erp.Hrm.Api.Generated.PositionEndpoints.ExportReader>());
         global::Microsoft.Extensions.DependencyInjection.Extensions.ServiceCollectionDescriptorExtensions.TryAddEnumerable(services, global::Microsoft.Extensions.DependencyInjection.ServiceDescriptor.Scoped<global::Erp.Kernel.Contracts.Itg.IExportRowReader, global::Erp.Hrm.Api.Generated.PreviousEmployerIncomeEndpoints.ExportReader>());
+        global::Microsoft.Extensions.DependencyInjection.Extensions.ServiceCollectionDescriptorExtensions.TryAddEnumerable(services, global::Microsoft.Extensions.DependencyInjection.ServiceDescriptor.Scoped<global::Erp.Kernel.Contracts.Itg.IExportRowReader, global::Erp.Hrm.Api.Generated.PrivacyRequestEndpoints.ExportReader>());
         global::Microsoft.Extensions.DependencyInjection.Extensions.ServiceCollectionDescriptorExtensions.TryAddEnumerable(services, global::Microsoft.Extensions.DependencyInjection.ServiceDescriptor.Scoped<global::Erp.Kernel.Contracts.Itg.IExportRowReader, global::Erp.Hrm.Api.Generated.ProbationRecordEndpoints.ExportReader>());
         global::Microsoft.Extensions.DependencyInjection.Extensions.ServiceCollectionDescriptorExtensions.TryAddEnumerable(services, global::Microsoft.Extensions.DependencyInjection.ServiceDescriptor.Scoped<global::Erp.Kernel.Contracts.Itg.IExportRowReader, global::Erp.Hrm.Api.Generated.ProvidentFundAccountEndpoints.ExportReader>());
         global::Microsoft.Extensions.DependencyInjection.Extensions.ServiceCollectionDescriptorExtensions.TryAddEnumerable(services, global::Microsoft.Extensions.DependencyInjection.ServiceDescriptor.Scoped<global::Erp.Kernel.Contracts.Itg.IExportRowReader, global::Erp.Hrm.Api.Generated.ProvidentFundLedgerEndpoints.ExportReader>());

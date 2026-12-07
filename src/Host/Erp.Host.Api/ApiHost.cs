@@ -416,6 +416,7 @@ public static class ApiHost
         Erp.Hrm.Api.Compensation.FundEndpoints.MapHrmFundEndpoints(api); // S1.44b provident fund, liabilities, total rewards
         Erp.Hrm.Api.Learning.TrainingEndpoints.MapHrmTrainingEndpoints(api); // S1.50b mandatory training, certifications, learning reports
         Erp.Hrm.Api.Learning.BondEndpoints.MapHrmBondEndpoints(api); // S1.50b training bonds
+        Erp.Hrm.Api.Privacy.PrivacyEndpoints.MapHrmPrivacyEndpoints(api); // S1.53a privacy tools
         Erp.Hrm.Api.Performance.PerformanceEndpoints.MapHrmPerformanceEndpoints(api); // S1.49a performance
         Erp.Hrm.Api.Attendance.AttendanceConsequenceEndpoints.MapHrmAttendanceConsequenceEndpoints(api); // S1.29b overtime claims and requests, penalty waivers
         Erp.Hrm.Api.Attendance.AttendanceLockEndpoints.MapHrmAttendanceLockEndpoints(api); // S1.31 period lock console, lock and reopen requests, retroactive adjustments

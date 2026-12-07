@@ -3416,6 +3416,7 @@ export interface Person
     photoFileId: string | null;
     partyRef: string | null;
     mergedIntoPersonId: string | null;
+    anonymisedAt: string | null;
     custom: unknown;
     isDeleted: boolean;
     deletedAt: string | null;
@@ -3630,6 +3631,51 @@ export const previousEmployerIncome =
 {
     list: (query: PreviousEmployerIncomeListQuery = {}) => request<PagedResult<PreviousEmployerIncome>>('GET', '/api/hrm/previous-employer-income', { query }),
     get: (id: string) => request<PreviousEmployerIncome>('GET', `/api/hrm/previous-employer-income/${id}`),
+};
+
+/** hrm.privacy_requests: A person's privacy request (access and export, erasure or anonymisation) or a retention run, with its plan, approval and outcome (GHR-05, FR-HRM-PRV-04; S1.53a, CR-108, CR-129 detail a). Field rules (S1.06) may leave a field out or mask it as text. */
+export interface PrivacyRequest
+{
+    id: string;
+    companyId: string;
+    requestNo: string;
+    kind: 'access' | 'erasure' | 'retention';
+    personId: string | null;
+    employmentId: string | null;
+    receivedOn: string;
+    reason: string;
+    categories: string[];
+    plan: unknown;
+    outcome: unknown | null;
+    workflowInstanceId: string | null;
+    documentId: string | null;
+    expiresOn: string | null;
+    completedAt: string | null;
+    status: 'submitted' | 'approved' | 'rejected' | 'completed' | 'cancelled' | 'expired';
+    createdAt: string;
+    createdBy: string;
+    updatedAt: string;
+    updatedBy: string;
+    rowVersion: number;
+}
+
+export interface PrivacyRequestListQuery
+{
+    after?: string;
+    limit?: number;
+    companyId?: string;
+    personId?: string;
+    employmentId?: string;
+    workflowInstanceId?: string;
+    status?: 'submitted' | 'approved' | 'rejected' | 'completed' | 'cancelled' | 'expired';
+    /** requestNo, status; a leading minus sorts descending. */
+    sort?: 'requestNo' | '-requestNo' | 'status' | '-status';
+}
+
+export const privacyRequests =
+{
+    list: (query: PrivacyRequestListQuery = {}) => request<PagedResult<PrivacyRequest>>('GET', '/api/hrm/privacy-requests', { query }),
+    get: (id: string) => request<PrivacyRequest>('GET', `/api/hrm/privacy-requests/${id}`),
 };
 
 /** hrm.probation_records: ProbationRecord. Field rules (S1.06) may leave a field out or mask it as text. */

@@ -122,6 +122,7 @@ public static class HrmPermissions
         new("hrm.policy_versions.read", "hrm", "permissions.hrm.policy_versions.read", false),
         new("hrm.positions.read", "hrm", "permissions.hrm.positions.read", false),
         new("hrm.previous_employer_income.read", "hrm", "permissions.hrm.previous_employer_income.read", true),
+        new("hrm.privacy_requests.read", "hrm", "permissions.hrm.privacy_requests.read", false),
         new("hrm.probation_records.read", "hrm", "permissions.hrm.probation_records.read", false),
         new("hrm.provident_fund_accounts.read", "hrm", "permissions.hrm.provident_fund_accounts.read", false),
         new("hrm.provident_fund_ledger.read", "hrm", "permissions.hrm.provident_fund_ledger.read", true),

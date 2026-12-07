@@ -117,6 +117,7 @@ public sealed partial class HrmDbContext(DbContextOptions<HrmDbContext> options)
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.PolicyVersionConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.PositionConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.PreviousEmployerIncomeConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.PrivacyRequestConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.ProbationRecordConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.ProvidentFundAccountConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.ProvidentFundLedgerConfiguration());
@@ -255,6 +256,7 @@ public static class HrmGeneratedServices
         services.AddScoped<global::Erp.Hrm.Application.Generated.IPolicyVersionRepository, global::Erp.Hrm.Infrastructure.Generated.PolicyVersionRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IPositionRepository, global::Erp.Hrm.Infrastructure.Generated.PositionRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IPreviousEmployerIncomeRepository, global::Erp.Hrm.Infrastructure.Generated.PreviousEmployerIncomeRepository>();
+        services.AddScoped<global::Erp.Hrm.Application.Generated.IPrivacyRequestRepository, global::Erp.Hrm.Infrastructure.Generated.PrivacyRequestRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IProbationRecordRepository, global::Erp.Hrm.Infrastructure.Generated.ProbationRecordRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IProvidentFundAccountRepository, global::Erp.Hrm.Infrastructure.Generated.ProvidentFundAccountRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IProvidentFundLedgerRepository, global::Erp.Hrm.Infrastructure.Generated.ProvidentFundLedgerRepository>();

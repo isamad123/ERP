@@ -142,6 +142,8 @@ public sealed class RowFactory(NpgsqlConnection connection, NpgsqlTransaction tr
         ["hrm.provident_fund_ledger.kind"] = _ => "employee_contribution",
         ["hrm.liability_accruals.seq"] = _ => 1,
         ["hrm.liability_accruals.kind"] = _ => "gratuity",
+        // S1.53a: only a retention run has no data subject (ck_privacy_requests_subject); the generated row may leave the person empty.
+        ["hrm.privacy_requests.kind"] = _ => "retention",
     };
 
     /// <summary>

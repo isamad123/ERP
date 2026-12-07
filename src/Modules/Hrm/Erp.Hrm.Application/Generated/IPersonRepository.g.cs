@@ -53,6 +53,7 @@ public static class PersonAccess
         new("photo_file_id", "PhotoFileId", null),
         new("party_ref", "PartyRef", null),
         new("merged_into_person_id", "MergedIntoPersonId", null),
+        new("anonymised_at", "AnonymisedAt", null),
         new("custom", "Custom", null, IsCustom: true),
         new("is_deleted", "IsDeleted", null),
         new("deleted_at", "DeletedAt", null),

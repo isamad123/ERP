@@ -28,6 +28,7 @@ public sealed class PersonResponse
     public global::System.Guid? PhotoFileId { get; init; }
     public global::System.Guid? PartyRef { get; init; }
     public global::System.Guid? MergedIntoPersonId { get; init; }
+    public global::System.DateTimeOffset? AnonymisedAt { get; init; }
     public global::System.Text.Json.JsonElement Custom { get; init; }
     public bool IsDeleted { get; init; }
     public global::System.DateTimeOffset? DeletedAt { get; init; }
@@ -101,6 +102,7 @@ internal static class PersonEndpoints
         PhotoFileId = row.PhotoFileId,
         PartyRef = row.PartyRef,
         MergedIntoPersonId = row.MergedIntoPersonId,
+        AnonymisedAt = row.AnonymisedAt,
         Custom = row.Custom.RootElement.Clone(),
         IsDeleted = row.IsDeleted,
         DeletedAt = row.DeletedAt,

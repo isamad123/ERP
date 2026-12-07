@@ -18,6 +18,9 @@
     <EmbeddedResource Include="Access/pay-readiness.json" LogicalName="Erp.Hrm.Infrastructure.Access.pay-readiness.json" />
     <!-- S1.51a (CR-106): the registry of standard reports (and, from S1.51b, dashboard tiles). -->
     <EmbeddedResource Include="Access/report-catalogue.json" LogicalName="Erp.Hrm.Infrastructure.Access.report-catalogue.json" />
+    <!-- S1.53a: the texts of the privacy export summary (PDF) come from the privacy catalogue. -->
+    <EmbeddedResource Include="../Erp.Hrm.Contracts/Privacy/Localization/privacy.en.json" LogicalName="Erp.Hrm.Privacy.en.json" WithCulture="false" />
+    <EmbeddedResource Include="../Erp.Hrm.Contracts/Privacy/Localization/privacy.ur.json" LogicalName="Erp.Hrm.Privacy.ur.json" WithCulture="false" />
     <EmbeddedResource Include="Access/setup-tasks.json" LogicalName="Erp.Hrm.Infrastructure.Access.setup-tasks.json" />
   </ItemGroup>
   <ItemGroup>

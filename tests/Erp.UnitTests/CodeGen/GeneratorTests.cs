@@ -516,7 +516,7 @@ public sealed class GeneratorTests
         Assert.Contains("numbers.CheckManualAsync(new NumberRequest(\"hrm.employee_no\", company, null, employment.JoiningDate), typed", hire, StringComparison.Ordinal);
 
         var registry = files["src/Modules/Hrm/Erp.Hrm.Infrastructure/Generated/HrmNumberingTypes.g.cs"];
-        Assert.Equal(9, Model.Value.Tables.Sum(t => t.Numbering.Count));
+        Assert.Equal(10, Model.Value.Tables.Sum(t => t.Numbering.Count)); // S1.53a: hrm.privacy_request_no
         Assert.Contains("new(\"hrm.employee_no\", \"hrm\", \"hrm.employments\", \"employee_no\", \"create\", false, true, false, \"EMP-{seq:5}\", \"never\", false),", registry, StringComparison.Ordinal);
         Assert.Contains("\"hrm.person_no\"", files["src/Modules/Hrm/Erp.Hrm.Infrastructure/Access/numbering.g.json"], StringComparison.Ordinal);
     }

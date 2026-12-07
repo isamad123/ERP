@@ -2660,6 +2660,381 @@
         "en": "A task is made for each period whose due date falls within this many days. A longer time shows more of the calendar; reminders still go only at the lead days of each obligation.",
         "ur": "ہر اس مدت کا کام بنتا ہے جس کی آخری تاریخ اتنے دنوں کے اندر آتی ہے۔ زیادہ مدت کیلنڈر میں زیادہ دکھاتی ہے؛ یاد دہانیاں پھر بھی ہر ذمہ داری کے اپنے دنوں پر جاتی ہیں۔"
       }
+    },
+    {
+      "key": "hrm.privacy.retention.identity",
+      "module": "hrm",
+      "type": "int",
+      "default": 0,
+      "validation": {
+        "min": 0,
+        "max": 1200
+      },
+      "layers": [
+        "pack",
+        "tenant",
+        "company"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": true,
+      "area": "hr.people",
+      "unit": "months",
+      "name": {
+        "en": "Retention: Identity",
+        "ur": "مدتِ حفاظت: شناخت"
+      },
+      "description": {
+        "en": "Months after the end of the last employment before this data may be erased: Names, birth date, identity documents, bank accounts and statutory registration numbers; 0 means not set",
+        "ur": "آخری ملازمت ختم ہونے کے بعد کتنے مہینے تک یہ کوائف مٹائے نہیں جا سکتے: نام، تاریخِ پیدائش، شناختی دستاویزات، بینک کھاتے اور قانونی رجسٹریشن نمبر؛ 0 کا مطلب مقرر نہیں"
+      },
+      "help": {
+        "en": "Set by the customer or the country pack, never by the product, and confirmed against the law by a professional. Until it is set, the longest period set for another category applies, with a warning; with no period at all nothing is ever erased.",
+        "ur": "یہ قدر صارف یا ملکی پیک طے کرتا ہے، پروڈکٹ نہیں، اور کوئی ماہر قانون کے مطابق اس کی تصدیق کرتا ہے۔ جب تک یہ مقرر نہ ہو، کسی دوسری قسم کے لیے مقرر سب سے طویل مدت تنبیہ کے ساتھ لاگو ہوتی ہے؛ کوئی مدت مقرر نہ ہو تو کچھ بھی نہیں مٹایا جاتا۔"
+      }
+    },
+    {
+      "key": "hrm.privacy.retention.contact",
+      "module": "hrm",
+      "type": "int",
+      "default": 0,
+      "validation": {
+        "min": 0,
+        "max": 1200
+      },
+      "layers": [
+        "pack",
+        "tenant",
+        "company"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": true,
+      "area": "hr.people",
+      "unit": "months",
+      "name": {
+        "en": "Retention: Contact details",
+        "ur": "مدتِ حفاظت: رابطے کی تفصیلات"
+      },
+      "description": {
+        "en": "Months after the end of the last employment before this data may be erased: Phone numbers, e-mail addresses and postal addresses; 0 means not set",
+        "ur": "آخری ملازمت ختم ہونے کے بعد کتنے مہینے تک یہ کوائف مٹائے نہیں جا سکتے: فون نمبر، ای میل پتے اور ڈاک کے پتے؛ 0 کا مطلب مقرر نہیں"
+      },
+      "help": {
+        "en": "Set by the customer or the country pack, never by the product, and confirmed against the law by a professional. Until it is set, the longest period set for another category applies, with a warning; with no period at all nothing is ever erased.",
+        "ur": "یہ قدر صارف یا ملکی پیک طے کرتا ہے، پروڈکٹ نہیں، اور کوئی ماہر قانون کے مطابق اس کی تصدیق کرتا ہے۔ جب تک یہ مقرر نہ ہو، کسی دوسری قسم کے لیے مقرر سب سے طویل مدت تنبیہ کے ساتھ لاگو ہوتی ہے؛ کوئی مدت مقرر نہ ہو تو کچھ بھی نہیں مٹایا جاتا۔"
+      }
+    },
+    {
+      "key": "hrm.privacy.retention.family",
+      "module": "hrm",
+      "type": "int",
+      "default": 0,
+      "validation": {
+        "min": 0,
+        "max": 1200
+      },
+      "layers": [
+        "pack",
+        "tenant",
+        "company"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": true,
+      "area": "hr.people",
+      "unit": "months",
+      "name": {
+        "en": "Retention: Family members",
+        "ur": "مدتِ حفاظت: اہلِ خانہ"
+      },
+      "description": {
+        "en": "Months after the end of the last employment before this data may be erased: Family members, dependants and nominees; 0 means not set",
+        "ur": "آخری ملازمت ختم ہونے کے بعد کتنے مہینے تک یہ کوائف مٹائے نہیں جا سکتے: اہلِ خانہ، زیرِ کفالت افراد اور نامزد افراد؛ 0 کا مطلب مقرر نہیں"
+      },
+      "help": {
+        "en": "Set by the customer or the country pack, never by the product, and confirmed against the law by a professional. Until it is set, the longest period set for another category applies, with a warning; with no period at all nothing is ever erased.",
+        "ur": "یہ قدر صارف یا ملکی پیک طے کرتا ہے، پروڈکٹ نہیں، اور کوئی ماہر قانون کے مطابق اس کی تصدیق کرتا ہے۔ جب تک یہ مقرر نہ ہو، کسی دوسری قسم کے لیے مقرر سب سے طویل مدت تنبیہ کے ساتھ لاگو ہوتی ہے؛ کوئی مدت مقرر نہ ہو تو کچھ بھی نہیں مٹایا جاتا۔"
+      }
+    },
+    {
+      "key": "hrm.privacy.retention.qualifications",
+      "module": "hrm",
+      "type": "int",
+      "default": 0,
+      "validation": {
+        "min": 0,
+        "max": 1200
+      },
+      "layers": [
+        "pack",
+        "tenant",
+        "company"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": true,
+      "area": "hr.people",
+      "unit": "months",
+      "name": {
+        "en": "Retention: Qualifications",
+        "ur": "مدتِ حفاظت: قابلیتیں"
+      },
+      "description": {
+        "en": "Months after the end of the last employment before this data may be erased: Education, experience and certificates; 0 means not set",
+        "ur": "آخری ملازمت ختم ہونے کے بعد کتنے مہینے تک یہ کوائف مٹائے نہیں جا سکتے: تعلیم، تجربہ اور اسناد؛ 0 کا مطلب مقرر نہیں"
+      },
+      "help": {
+        "en": "Set by the customer or the country pack, never by the product, and confirmed against the law by a professional. Until it is set, the longest period set for another category applies, with a warning; with no period at all nothing is ever erased.",
+        "ur": "یہ قدر صارف یا ملکی پیک طے کرتا ہے، پروڈکٹ نہیں، اور کوئی ماہر قانون کے مطابق اس کی تصدیق کرتا ہے۔ جب تک یہ مقرر نہ ہو، کسی دوسری قسم کے لیے مقرر سب سے طویل مدت تنبیہ کے ساتھ لاگو ہوتی ہے؛ کوئی مدت مقرر نہ ہو تو کچھ بھی نہیں مٹایا جاتا۔"
+      }
+    },
+    {
+      "key": "hrm.privacy.retention.documents",
+      "module": "hrm",
+      "type": "int",
+      "default": 0,
+      "validation": {
+        "min": 0,
+        "max": 1200
+      },
+      "layers": [
+        "pack",
+        "tenant",
+        "company"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": true,
+      "area": "hr.people",
+      "unit": "months",
+      "name": {
+        "en": "Retention: Vault papers",
+        "ur": "مدتِ حفاظت: خزانے کے کاغذات"
+      },
+      "description": {
+        "en": "Months after the end of the last employment before this data may be erased: Papers kept in the employee document vault; 0 means not set",
+        "ur": "آخری ملازمت ختم ہونے کے بعد کتنے مہینے تک یہ کوائف مٹائے نہیں جا سکتے: ملازم کی دستاویزات کے خزانے میں رکھے گئے کاغذات؛ 0 کا مطلب مقرر نہیں"
+      },
+      "help": {
+        "en": "Set by the customer or the country pack, never by the product, and confirmed against the law by a professional. Until it is set, the longest period set for another category applies, with a warning; with no period at all nothing is ever erased.",
+        "ur": "یہ قدر صارف یا ملکی پیک طے کرتا ہے، پروڈکٹ نہیں، اور کوئی ماہر قانون کے مطابق اس کی تصدیق کرتا ہے۔ جب تک یہ مقرر نہ ہو، کسی دوسری قسم کے لیے مقرر سب سے طویل مدت تنبیہ کے ساتھ لاگو ہوتی ہے؛ کوئی مدت مقرر نہ ہو تو کچھ بھی نہیں مٹایا جاتا۔"
+      }
+    },
+    {
+      "key": "hrm.privacy.retention.requests",
+      "module": "hrm",
+      "type": "int",
+      "default": 0,
+      "validation": {
+        "min": 0,
+        "max": 1200
+      },
+      "layers": [
+        "pack",
+        "tenant",
+        "company"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": true,
+      "area": "hr.people",
+      "unit": "months",
+      "name": {
+        "en": "Retention: Self-service requests",
+        "ur": "مدتِ حفاظت: خود خدمت کی درخواستیں"
+      },
+      "description": {
+        "en": "Months after the end of the last employment before this data may be erased: The values carried by change and service requests; 0 means not set",
+        "ur": "آخری ملازمت ختم ہونے کے بعد کتنے مہینے تک یہ کوائف مٹائے نہیں جا سکتے: تبدیلی اور خدمت کی درخواستوں میں موجود قدریں؛ 0 کا مطلب مقرر نہیں"
+      },
+      "help": {
+        "en": "Set by the customer or the country pack, never by the product, and confirmed against the law by a professional. Until it is set, the longest period set for another category applies, with a warning; with no period at all nothing is ever erased.",
+        "ur": "یہ قدر صارف یا ملکی پیک طے کرتا ہے، پروڈکٹ نہیں، اور کوئی ماہر قانون کے مطابق اس کی تصدیق کرتا ہے۔ جب تک یہ مقرر نہ ہو، کسی دوسری قسم کے لیے مقرر سب سے طویل مدت تنبیہ کے ساتھ لاگو ہوتی ہے؛ کوئی مدت مقرر نہ ہو تو کچھ بھی نہیں مٹایا جاتا۔"
+      }
+    },
+    {
+      "key": "hrm.privacy.retention.employment",
+      "module": "hrm",
+      "type": "int",
+      "default": 0,
+      "validation": {
+        "min": 0,
+        "max": 1200
+      },
+      "layers": [
+        "pack",
+        "tenant",
+        "company"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": true,
+      "area": "hr.people",
+      "unit": "months",
+      "name": {
+        "en": "Retention: Employment records",
+        "ur": "مدتِ حفاظت: ملازمت کا ریکارڈ"
+      },
+      "description": {
+        "en": "Months after the end of the last employment before this data may be erased: Employment, letters and separation (kept; the identity waits for this period); 0 means not set",
+        "ur": "آخری ملازمت ختم ہونے کے بعد کتنے مہینے تک یہ کوائف مٹائے نہیں جا سکتے: ملازمت، خطوط اور علیحدگی (رکھے جاتے ہیں؛ شناخت اس مدت کا انتظار کرتی ہے)؛ 0 کا مطلب مقرر نہیں"
+      },
+      "help": {
+        "en": "Set by the customer or the country pack, never by the product, and confirmed against the law by a professional. Until it is set, the longest period set for another category applies, with a warning; with no period at all nothing is ever erased.",
+        "ur": "یہ قدر صارف یا ملکی پیک طے کرتا ہے، پروڈکٹ نہیں، اور کوئی ماہر قانون کے مطابق اس کی تصدیق کرتا ہے۔ جب تک یہ مقرر نہ ہو، کسی دوسری قسم کے لیے مقرر سب سے طویل مدت تنبیہ کے ساتھ لاگو ہوتی ہے؛ کوئی مدت مقرر نہ ہو تو کچھ بھی نہیں مٹایا جاتا۔"
+      }
+    },
+    {
+      "key": "hrm.privacy.retention.time",
+      "module": "hrm",
+      "type": "int",
+      "default": 0,
+      "validation": {
+        "min": 0,
+        "max": 1200
+      },
+      "layers": [
+        "pack",
+        "tenant",
+        "company"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": true,
+      "area": "hr.people",
+      "unit": "months",
+      "name": {
+        "en": "Retention: Attendance and leave records",
+        "ur": "مدتِ حفاظت: حاضری اور چھٹی کا ریکارڈ"
+      },
+      "description": {
+        "en": "Months after the end of the last employment before this data may be erased: Attendance and leave (kept; the identity waits for this period); 0 means not set",
+        "ur": "آخری ملازمت ختم ہونے کے بعد کتنے مہینے تک یہ کوائف مٹائے نہیں جا سکتے: حاضری اور چھٹی (رکھے جاتے ہیں؛ شناخت اس مدت کا انتظار کرتی ہے)؛ 0 کا مطلب مقرر نہیں"
+      },
+      "help": {
+        "en": "Set by the customer or the country pack, never by the product, and confirmed against the law by a professional. Until it is set, the longest period set for another category applies, with a warning; with no period at all nothing is ever erased.",
+        "ur": "یہ قدر صارف یا ملکی پیک طے کرتا ہے، پروڈکٹ نہیں، اور کوئی ماہر قانون کے مطابق اس کی تصدیق کرتا ہے۔ جب تک یہ مقرر نہ ہو، کسی دوسری قسم کے لیے مقرر سب سے طویل مدت تنبیہ کے ساتھ لاگو ہوتی ہے؛ کوئی مدت مقرر نہ ہو تو کچھ بھی نہیں مٹایا جاتا۔"
+      }
+    },
+    {
+      "key": "hrm.privacy.retention.payroll",
+      "module": "hrm",
+      "type": "int",
+      "default": 0,
+      "validation": {
+        "min": 0,
+        "max": 1200
+      },
+      "layers": [
+        "pack",
+        "tenant",
+        "company"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": true,
+      "area": "hr.people",
+      "unit": "months",
+      "name": {
+        "en": "Retention: Payroll records",
+        "ur": "مدتِ حفاظت: پے رول کا ریکارڈ"
+      },
+      "description": {
+        "en": "Months after the end of the last employment before this data may be erased: Pay, tax, loans and settlement (kept; the identity waits for this period); 0 means not set",
+        "ur": "آخری ملازمت ختم ہونے کے بعد کتنے مہینے تک یہ کوائف مٹائے نہیں جا سکتے: تنخواہ، ٹیکس، قرضے اور تصفیہ (رکھے جاتے ہیں؛ شناخت اس مدت کا انتظار کرتی ہے)؛ 0 کا مطلب مقرر نہیں"
+      },
+      "help": {
+        "en": "Set by the customer or the country pack, never by the product, and confirmed against the law by a professional. Until it is set, the longest period set for another category applies, with a warning; with no period at all nothing is ever erased.",
+        "ur": "یہ قدر صارف یا ملکی پیک طے کرتا ہے، پروڈکٹ نہیں، اور کوئی ماہر قانون کے مطابق اس کی تصدیق کرتا ہے۔ جب تک یہ مقرر نہ ہو، کسی دوسری قسم کے لیے مقرر سب سے طویل مدت تنبیہ کے ساتھ لاگو ہوتی ہے؛ کوئی مدت مقرر نہ ہو تو کچھ بھی نہیں مٹایا جاتا۔"
+      }
+    },
+    {
+      "key": "hrm.privacy.retention.mode",
+      "module": "hrm",
+      "type": "choice",
+      "default": "approval",
+      "validation": {
+        "choices": [
+          "off",
+          "approval",
+          "automatic"
+        ]
+      },
+      "layers": [
+        "tenant",
+        "company"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": true,
+      "area": "hr.people",
+      "unit": null,
+      "name": {
+        "en": "Retention purge",
+        "ur": "مدتِ حفاظت کے بعد صفائی"
+      },
+      "description": {
+        "en": "What the nightly retention job does with data whose retention ended: off, list it for approval, or erase it automatically",
+        "ur": "رات کا مدتِ حفاظت کا کام ان کوائف کے ساتھ کیا کرتا ہے جن کی مدت ختم ہو گئی: بند، منظوری کے لیے فہرست، یا خود بخود مٹانا"
+      },
+      "help": {
+        "en": "With approval, each night one retention run per company waits for an HR administrator other than the system; automatic erases at once and records the run. Legal holds always stop it. A change waits for a second person.",
+        "ur": "منظوری کی صورت میں ہر رات ہر کمپنی کا ایک مدتِ حفاظت کا عمل ایچ آر منتظم کی منظوری کا انتظار کرتا ہے؛ خود بخود فوراً مٹاتا ہے اور عمل درج کرتا ہے۔ قانونی روک اسے ہمیشہ روکتی ہے۔ تبدیلی کے لیے دوسرے شخص کی منظوری درکار ہے۔"
+      }
+    },
+    {
+      "key": "hrm.privacy.export_days",
+      "module": "hrm",
+      "type": "int",
+      "default": 30,
+      "validation": {
+        "min": 1,
+        "max": 365
+      },
+      "layers": [
+        "tenant",
+        "company"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "hr.people",
+      "unit": "days",
+      "name": {
+        "en": "Personal data copy available (days)",
+        "ur": "ذاتی کوائف کی نقل دستیاب (دن)"
+      },
+      "description": {
+        "en": "How many days the copy of a person's data stays in the document vault before its files are destroyed",
+        "ur": "کسی شخص کے کوائف کی نقل کتنے دن دستاویزات کے خزانے میں رہتی ہے، اس کے بعد اس کی فائلیں ختم کر دی جاتی ہیں"
+      },
+      "help": {
+        "en": "The nightly retention job destroys the files the day after this period and marks the request expired.",
+        "ur": "رات کا مدتِ حفاظت کا کام اس مدت کے اگلے دن فائلیں ختم کر دیتا ہے اور درخواست کو ختم شدہ قرار دیتا ہے۔"
+      }
     }
   ],
   "flags": []
