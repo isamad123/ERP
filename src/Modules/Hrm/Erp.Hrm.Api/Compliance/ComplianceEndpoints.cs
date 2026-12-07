@@ -52,6 +52,8 @@ public static class ComplianceEndpoints
 
         Tag(app.MapGet(root + "/templates", async ([AsParameters] TemplateParameters q, IReturnTemplateService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.ListAsync(q.Kind, q.IncludeInactive ?? false, ct).ConfigureAwait(false))), "catalog", Templates, CompliancePermissions.TemplatesRead);
+        Tag(app.MapGet(root + "/template-objects", async (IReturnObjectCatalogue s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.ListAsync(ct).ConfigureAwait(false))), "catalog", Templates, CompliancePermissions.TemplatesRead);
         Tag(app.MapGet(root + "/templates/{id:guid}", async (Guid id, IReturnTemplateService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.GetAsync(id, ct).ConfigureAwait(false))), "record_action", Templates, CompliancePermissions.TemplatesRead);
         Tag(app.MapPost(root + "/templates", async (ReturnTemplateWrite body, IReturnTemplateService s, CancellationToken ct) =>

@@ -13,6 +13,7 @@ public static class ComplianceServices
         ArgumentNullException.ThrowIfNull(services);
         services.AddScoped<IComplianceService, ComplianceService>();
         services.AddScoped<IReturnTemplateService, ReturnTemplateService>();
+        services.AddScoped<IReturnObjectCatalogue, ReturnObjectCatalogue>(); // R-582: the read-only list of loaded return and certificate objects
         services.AddSingleton<Kernel.Contracts.Packs.IPackObjectHandler, ReturnTemplatePackHandler>();
         services.AddScoped<Kernel.Contracts.Documents.IAttachmentOwner, ComplianceFileOwner>();
         services.AddScoped<Kernel.Contracts.Packs.IPackTakeGuard, ReturnTemplatePackTakeGuard>();

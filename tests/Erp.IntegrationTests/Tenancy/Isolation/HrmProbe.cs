@@ -2076,6 +2076,7 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             "POST /api/hrm/compliance/tasks/{id:guid}/not-applicable" => ($"/api/hrm/compliance/tasks/{m.CplNa}/not-applicable", Json(new { reason = "Probe: does not apply", rowVersion = m.CplNaVersion })),
             "POST /api/hrm/compliance/tasks/{id:guid}/assign" => ($"/api/hrm/compliance/tasks/{m.CplAssign}/assign", Json(new { ownerUserId = (Guid?)null, rowVersion = m.CplAssignVersion })),
             "GET /api/hrm/compliance/templates" => ("/api/hrm/compliance/templates", null),
+            "GET /api/hrm/compliance/template-objects" => ("/api/hrm/compliance/template-objects", null), // R-582
             "GET /api/hrm/compliance/templates/{id:guid}" => ($"/api/hrm/compliance/templates/{m.CplTemplate}", null),
             "POST /api/hrm/compliance/templates" => ("/api/hrm/compliance/templates", Json(CplTemplateBody(m, "CPL" + Guid.NewGuid().ToString("N")[..8], null))),
             "PUT /api/hrm/compliance/templates/{id:guid}" => ($"/api/hrm/compliance/templates/{m.CplTemplate}", Json(CplTemplateBody(m, null, m.CplTemplateVersion))),

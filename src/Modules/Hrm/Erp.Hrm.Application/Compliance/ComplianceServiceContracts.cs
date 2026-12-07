@@ -86,6 +86,15 @@ public interface IReturnTemplateService
     Task<PeopleResult> RetireAsync(Guid id, CancellationToken cancellationToken);
 }
 
+/// <summary>
+/// Read-only list of the loaded return and tax-certificate template objects (R-582, ruling R-581; no editing, no new table): each template per company and version with its status, the pack it came from,
+/// the pack object's validation record and whether its document layout has an active template in English and Urdu. A person without the pack read right still gets the templates, without origin and validation.
+/// </summary>
+public interface IReturnObjectCatalogue
+{
+    Task<PeopleResult> ListAsync(CancellationToken cancellationToken);
+}
+
 /// <summary>What a register runs over: a company and a date range (muster roll), or a finalized pay run (wage register).</summary>
 public sealed record RegisterQuery(Guid? CompanyId, DateOnly? From, DateOnly? To, Guid? PayRunId, string? Search);
 
