@@ -257,6 +257,14 @@ public sealed class PayEngineTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(days, fullResult.GetProperty("paidDays").GetDecimal());
 
         var joinerResult = results.Json.GetProperty("items").EnumerateArray().Single(r => r.GetProperty("employmentId").GetGuid() == joiner);
+
+        // One employee's request (S1.52 review finding 3, R-525): only that employee, with exactly the lines of its own result.
+        var one = await _h.GetAsync(rig.Manager, $"{Runs}/{run}/results?employmentId={joiner}", Ct);
+        Assert.True(one.Status == HttpStatusCode.OK, one.Body);
+        var only = Assert.Single(one.Json.GetProperty("items").EnumerateArray());
+        Assert.Equal(joiner, only.GetProperty("employmentId").GetGuid());
+        Assert.Equal(await _h.ScalarAsync<long>("select count(*) from hrm.pay_result_lines where result_id = $1", Ct, only.GetProperty("id").GetGuid()), only.GetProperty("lines").GetArrayLength());
+        Assert.Equal(joinerResult.GetProperty("lines").GetArrayLength(), only.GetProperty("lines").GetArrayLength());
         var joinerBasic = Q3(31_000m * employed / days);
         var joinerHouse = Q3(31_000m * 45m / 100m * employed / days);
         Assert.Equal(joinerBasic, LineOf(joinerResult, basic.Code));

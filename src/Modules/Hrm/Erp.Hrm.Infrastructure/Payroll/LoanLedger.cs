@@ -22,6 +22,18 @@ internal static class LoanLedger
     public static async Task<decimal> BalanceAsync(HrmDbContext db, Guid loanId, CancellationToken ct) =>
         await db.Set<LoanTransaction>().AsNoTracking().Where(t => t.LoanId == loanId).SumAsync(t => (decimal?)t.Amount, ct).ConfigureAwait(false) ?? 0m;
 
+    /// <summary>The balances of several loans in one read (a loan without entries is left out: its balance is 0).</summary>
+    public static async Task<Dictionary<Guid, decimal>> BalancesAsync(HrmDbContext db, IReadOnlyCollection<Guid> loanIds, CancellationToken ct) =>
+        await db.Set<LoanTransaction>().AsNoTracking().Where(t => loanIds.Contains(t.LoanId)).GroupBy(t => t.LoanId)
+            .Select(g => new { g.Key, Balance = g.Sum(t => t.Amount) }).ToDictionaryAsync(x => x.Key, x => x.Balance, ct).ConfigureAwait(false);
+
+    /// <summary>Takes the rows of several loans for update in key order (one statement), as <see cref="LockAsync(HrmDbContext, Guid, CancellationToken)"/> does for one.</summary>
+    public static Task LockAsync(HrmDbContext db, IReadOnlyCollection<Guid> loanIds, CancellationToken ct)
+    {
+        var ids = loanIds.Order().ToArray();
+        return db.Database.ExecuteSqlInterpolatedAsync($"select 1 from hrm.loans where id = any({ids}) order by id for update", ct);
+    }
+
     /// <summary>Takes the loan row for update, so two entries or two decisions on one loan follow each other.</summary>
     public static Task LockAsync(HrmDbContext db, Guid loanId, CancellationToken ct) =>
         db.Database.ExecuteSqlInterpolatedAsync($"select 1 from hrm.loans where id = {loanId} for update", ct);

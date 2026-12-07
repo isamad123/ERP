@@ -58,7 +58,18 @@ public sealed class AccessHarness
     public static Task<AccessHarness> ForLoadAsync(TenancyFixture fx) =>
         LoadInstances.GetOrAdd(fx, f => new Lazy<Task<AccessHarness>>(() => StartAsync(f, "pf"))).Value;
 
-    private static async Task<AccessHarness> StartAsync(TenancyFixture fx, string prefix)
+    private static readonly ConcurrentDictionary<(TenancyFixture, string), Lazy<Task<AccessHarness>>> TenantInstances = new();
+
+    /// <summary>
+    /// A customer of its own under a chosen prefix, with its own host (S1.52: the load test's tenant A and its neighbour B; each prefix is started once per fixture).
+    /// </summary>
+    /// <param name="fx">The fixture.</param>
+    /// <param name="prefix">The customer code's prefix (the fixture's suffix follows).</param>
+    /// <param name="hostSettings">Host settings for this harness's host only (the load test runs its hosts with the production refresh interval of settings).</param>
+    public static Task<AccessHarness> ForTenantAsync(TenancyFixture fx, string prefix, IReadOnlyDictionary<string, string?>? hostSettings = null) =>
+        TenantInstances.GetOrAdd((fx, prefix), k => new Lazy<Task<AccessHarness>>(() => StartAsync(k.Item1, k.Item2, hostSettings))).Value;
+
+    private static async Task<AccessHarness> StartAsync(TenancyFixture fx, string prefix, IReadOnlyDictionary<string, string?>? hostSettings = null)
     {
         var clock = new TestClock();
         var code = prefix + fx.Suffix;
@@ -82,7 +93,7 @@ public sealed class AccessHarness
             // S1.22b: the chart's PDF export prints with Chromium, which needs --no-sandbox when the runner is root (as the template tests do).
             services.RemoveAll<Erp.Kernel.Infrastructure.Documents.Templates.PdfRendererOptions>();
             services.AddSingleton(new Erp.Kernel.Infrastructure.Documents.Templates.PdfRendererOptions(null, NoSandbox: true, TimeoutSeconds: 90, Parallel: 2));
-        }, realAccess: true);
+        }, realAccess: true, settings: hostSettings);
         return new AccessHarness(fx, app, clock, code) { FilesRoot = filesRoot };
     }
 

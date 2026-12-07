@@ -9048,6 +9048,8 @@ Constraints:
 - `doc.tg_refuse_change` 
 - `hrm.drop_expired_attendance_partitions` 
 - `hrm.locked_attendance_period` 
+- `hrm.rpt_att_absenteeism_between` 
+- `hrm.rpt_att_muster_monthly_between` 
 - `hrm.statutory_table_fixed_reason` 
 - `hrm.tg_attendance_adjustments_rules` 
 - `hrm.tg_attendance_days_lock` 
