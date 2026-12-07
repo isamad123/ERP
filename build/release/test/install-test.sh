@@ -3,7 +3,8 @@
 # the smoke suite; checksums verify"). Run by the release workflow on a fresh runner, and by hand (docs/runbooks/release-and-install.md):
 #
 #   build/release/test/install-test.sh --archive out/release/erp-1.0.0-onprem.tar.gz --profile onprem|saas \
-#       --pg-host 127.0.0.1 --pg-port 5432 --pg-admin-user postgres --pg-admin-password <pw> [--public-key release-public.pem] [--workdir dir] [--api-port 5180]
+#       --pg-host 127.0.0.1 --pg-port 5432 --pg-admin-user postgres --pg-admin-password <pw> [--release-public-key release-public.pem] [--workdir dir] [--api-port 5180]
+# With --release-public-key the vendor's signature of SHA256SUMS (SHA256SUMS.sig beside the archive) is checked with openssl before anything is unpacked.
 #
 # The PostgreSQL server must be new (the install creates its logins and the control-plane database). The test plays the vendor (an entitlement key and
 # a signed entitlement made for the test) and the first platform admin (activation with a test authenticator), provisions one customer through the
@@ -20,7 +21,7 @@ while [ $# -gt 0 ]; do
     --pg-port) PGP="$2"; shift 2 ;;
     --pg-admin-user) PGU="$2"; shift 2 ;;
     --pg-admin-password) PGPW="$2"; shift 2 ;;
-    --public-key) PUBLIC_KEY="$2"; shift 2 ;;
+    --release-public-key) PUBLIC_KEY="$2"; shift 2 ;;
     --workdir) WORK="$2"; shift 2 ;;
     --api-port) API_PORT="$2"; shift 2 ;;
     *) echo "unknown option $1" >&2; exit 1 ;;
@@ -29,12 +30,15 @@ done
 [ -f "$ARCHIVE" ] && [ -n "$PROFILE" ] && [ -n "$PGH" ] && [ -n "$PGP" ] && [ -n "$PGU" ] || { echo "see the usage in $0" >&2; exit 1; }
 WORK="${WORK:-$(mktemp -d)}"
 mkdir -p "$WORK"
+chmod 755 "$WORK" # the service user (when installed as root) reads the release folder
 started=$(date +%s)
 log() { echo "[$(( $(date +%s) - started ))s] $*"; }
 
-log "1. checksums of the archive"
+log "1. the vendor's signature and the checksums, before unpacking (no code of the release runs for this)"
 SUMS="$(dirname "$ARCHIVE")/SHA256SUMS"
-if [ -f "$SUMS" ]; then (cd "$(dirname "$ARCHIVE")" && sha256sum -c --ignore-missing SHA256SUMS); else echo "no SHA256SUMS next to the archive" >&2; exit 2; fi
+[ -f "$SUMS" ] || { echo "no SHA256SUMS next to the archive" >&2; exit 2; }
+if [ -n "$PUBLIC_KEY" ]; then openssl dgst -sha256 -verify "$PUBLIC_KEY" -signature "$SUMS.sig" "$SUMS"; else echo "  (an unsigned test build: no signature checked)"; fi
+(cd "$(dirname "$ARCHIVE")" && sha256sum -c --ignore-missing SHA256SUMS)
 tar -xzf "$ARCHIVE" -C "$WORK"
 RELEASE="$(find "$WORK" -mindepth 1 -maxdepth 1 -type d -name 'erp-*' | head -1)"
 VERSION="$(cat "$RELEASE/VERSION")"
@@ -63,8 +67,7 @@ sed -e "s|^ERP_PG_HOST=.*|ERP_PG_HOST=$PGH|" -e "s|^ERP_PG_PORT=.*|ERP_PG_PORT=$
 chmod 600 "$ENV"
 
 log "4. install"
-if [ -n "$PUBLIC_KEY" ]; then VERIFY=(--public-key "$PUBLIC_KEY"); else VERIFY=(--unsigned yes); fi
-"$RELEASE/deploy/install.sh" --profile "$PROFILE" --env "$ENV" "${VERIFY[@]}" --generate-keys yes --start yes
+"$RELEASE/deploy/install.sh" --profile "$PROFILE" --env "$ENV" --generate-keys yes --start yes
 STATE="$WORK/state"
 stop() { for p in api worker; do [ -f "$STATE/$p.pid" ] && kill "$(cat "$STATE/$p.pid")" 2>/dev/null || true; done; kill "$SINK" 2>/dev/null || true; }
 trap stop EXIT
@@ -85,8 +88,10 @@ log "7. the customer: a signed entitlement and provisioning through the command 
 "${M[@]}" entitlement sign --payload "$WORK/acme-payload.json" --key-id ent-test-1 --private-key "$KEYS/ent-private.pem" --out "$WORK/acme-entitlement.json"
 "${M[@]}" tenant provision --code acme --name "Acme Install Test" --host "$CUSTOMER_HOST" --region pk-1 --country PK --currency PKR --size-profile sme \
   --cluster main --legal-name "Acme Install Test (Private) Limited" --admin-email hr.admin@acme.install.test --admin-name "Acme HR Admin" \
-  --entitlement "$WORK/acme-entitlement.json" --as prov@install.test --otp "$(python3 "$HERE/platform_admin.py" code --state "$WORK/prov.json")" | grep -v 'token=' || true
-"${M[@]}" tenant list | grep -q '^acme' || "${M[@]}" tenant list | grep -q 'acme' || { echo "the customer was not provisioned" >&2; exit 3; }
+  --entitlement "$WORK/acme-entitlement.json" --as prov@install.test --otp "$(python3 "$HERE/platform_admin.py" code --state "$WORK/prov.json")" > "$WORK/provision.log" 2>&1 \
+  || { grep -v 'token=' "$WORK/provision.log" >&2; echo "provisioning failed" >&2; exit 3; }
+grep -v 'token=' "$WORK/provision.log" # the first administrator's activation link is a secret: never printed
+"${M[@]}" tenant list | awk -F'\t' '$1 == "acme" && $2 == "active" { found = 1 } END { exit !found }' || { echo "the customer is not active" >&2; exit 3; }
 
 log "8. smoke suite (the API learns new host names within its host cache time, 30 s)"
 for _ in $(seq 1 45); do

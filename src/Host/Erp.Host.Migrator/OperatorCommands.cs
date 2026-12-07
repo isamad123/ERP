@@ -289,7 +289,7 @@ public static class OperatorCommands
         var builtAt = DateTimeOffset.Parse(c.Option("built-at"), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal);
         var manifest = ReleaseManifest.FromFolder(folder, c.OptionalOption("product") ?? "erp", c.Option("version"), c.Option("commit"), builtAt);
         await File.WriteAllTextAsync(Path.Combine(folder, ReleaseManifest.FileName), new SignedRelease(manifest, null, null).ToFileJson(), cancellationToken).ConfigureAwait(false);
-        await c.Output.WriteLineAsync($"release {manifest.Version}: {manifest.Files.Count} files listed; sign it next").ConfigureAwait(false);
+        await c.Output.WriteLineAsync($"release {manifest.Version}: {manifest.Files.Count} files listed (check a folder with release verify)").ConfigureAwait(false);
         return 0;
     }
 

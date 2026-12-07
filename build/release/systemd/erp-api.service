@@ -6,7 +6,7 @@ Wants=network-online.target
 
 [Service]
 Type=simple
-User=erp
+User=@USER@
 WorkingDirectory=@RELEASE@/api
 EnvironmentFile=@STATE@/api.env
 ExecStart=/usr/bin/dotnet @RELEASE@/api/Erp.Host.Api.dll

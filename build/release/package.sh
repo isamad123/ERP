@@ -2,11 +2,14 @@
 # Release package of the ERP platform (slice S1.53b, Build item 8; runbook docs/runbooks/release-and-install.md).
 #
 # Builds the API, worker and migrator hosts and the web application from the current commit into one versioned release folder, with the licence
-# inventories, the deployment files and the operator documents; writes the release manifest (every file with its SHA-256), signs it when a release
-# key is given (the S1.03 key tools: ECDSA P-256), and makes the plain archive for on-premises and SaaS hosts plus SHA256SUMS.
+# inventories, the deployment files and the operator documents; writes the release manifest (every file with its SHA-256) into the folder, and makes
+# the plain archive for on-premises and SaaS hosts plus SHA256SUMS. With a release key (ECDSA P-256, like the S1.03 entitlement key) it signs SHA256SUMS
+# as a detached SHA256SUMS.sig beside the archive (review S1.53b findings 1 and 2): the operator checks it with openssl before unpacking, so no code of
+# the release vouches for itself, and the archive stays byte-for-byte reproducible because the signature (random ECDSA nonce) is outside it.
 # The archive is reproducible: the same commit gives the same bytes (file times are the commit's time, names sorted, owner 0, gzip without a name).
 #
 # Usage: build/release/package.sh --version 1.0.0 [--out out/release] [--key-id rel-2026-1 --private-key /vault/release-private.pem] [--skip-web yes]
+# A signed release can also be signed later, after a reproducibility check: build/release/sign.sh --out out/release --key-id ... --private-key ...
 # Needs: .NET SDK of global.json, Node 22 with corepack (pnpm), python3, git, tar, gzip, sha256sum.
 set -euo pipefail
 
@@ -37,7 +40,7 @@ BUILT_AT="$(date -u -d "@$EPOCH" +%Y-%m-%dT%H:%M:%SZ)"
 export SOURCE_DATE_EPOCH="$EPOCH" DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1
 NAME="erp-$VERSION"
 STAGE="$OUT/$NAME"
-rm -rf "$STAGE" "$OUT/$NAME-onprem.tar.gz" "$OUT/SHA256SUMS"
+rm -rf "$STAGE" "$OUT/$NAME-onprem.tar.gz" "$OUT/SHA256SUMS" "$OUT/SHA256SUMS.sig" "$OUT/SHA256SUMS.key-id"
 mkdir -p "$STAGE"
 echo "release $VERSION from $COMMIT ($BUILT_AT) into $STAGE"
 
@@ -72,14 +75,8 @@ cp docs/security/release-1.0-review.md docs/security/release-1.0-restore-drill.m
 printf '%s\n' "$VERSION" > "$STAGE/VERSION"
 chmod 0755 "$STAGE/deploy/install.sh" "$STAGE/deploy/smoke.sh"
 
-# 5. The manifest of every file, signed when a key is given.
-MIGRATOR=(dotnet "$STAGE/migrator/Erp.Host.Migrator.dll")
-"${MIGRATOR[@]}" release manifest --folder "$STAGE" --version "$VERSION" --commit "$COMMIT" --built-at "$BUILT_AT"
-if [ -n "$KEY_ID" ]; then
-  "${MIGRATOR[@]}" release sign --folder "$STAGE" --key-id "$KEY_ID" --private-key "$PRIVATE_KEY"
-else
-  echo "warning: no release key given; the manifest is unsigned (a test build: install with --unsigned yes)" >&2
-fi
+# 5. The manifest of every file (the per-file check after unpacking); it is covered by the signed SHA256SUMS through the archive.
+"$(command -v dotnet)" "$STAGE/migrator/Erp.Host.Migrator.dll" release manifest --folder "$STAGE" --version "$VERSION" --commit "$COMMIT" --built-at "$BUILT_AT"
 
 # 6. The plain archive, reproducible.
 find "$STAGE" -exec touch -h -d "@$EPOCH" {} +
@@ -87,3 +84,8 @@ tar --sort=name --mtime="@$EPOCH" --owner=0 --group=0 --numeric-owner --mode='u+
 (cd "$OUT" && sha256sum "$NAME-onprem.tar.gz" > SHA256SUMS)
 echo "done: $OUT/$NAME-onprem.tar.gz"
 cat "$OUT/SHA256SUMS"
+if [ -n "$KEY_ID" ]; then
+  "$ROOT/build/release/sign.sh" --out "$OUT" --key-id "$KEY_ID" --private-key "$PRIVATE_KEY"
+else
+  echo "warning: no release key given; SHA256SUMS is unsigned (a test build)" >&2
+fi

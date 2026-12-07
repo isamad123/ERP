@@ -637,9 +637,11 @@ public sealed class DeviceTests(TenancyFixture fx) : IAsyncLifetime
         await SyncAsync();
         Assert.Equal(4, breakers.View(key).ConsecutiveFailures);
         Assert.Equal(_h.Clock.UtcNow.AddMinutes(2), breakers.View(key).OpenUntil);
+        var pausedUntil = breakers.View(key).OpenUntil;
         Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(w.Hr, $"{Base}/devices/{broken}/sync", null, Ct)).Status);
         await SyncAsync();
         Assert.Equal(5, breakers.View(key).ConsecutiveFailures);
+        Assert.Equal(pausedUntil, breakers.View(key).OpenUntil); // a read asked for by a person is counted but does not lengthen the pause (review finding 3)
         var row = (await _h.GetAsync(w.Hr, $"{Base}/devices?companyId={w.Company}", Ct)).Json.GetProperty("devices").EnumerateArray().First(d => d.GetProperty("id").GetGuid() == broken);
         Assert.StartsWith("errors.hrm.device.", row.GetProperty("lastError").GetString(), StringComparison.Ordinal);
     }

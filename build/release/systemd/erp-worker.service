@@ -6,7 +6,7 @@ Wants=network-online.target
 
 [Service]
 Type=simple
-User=erp
+User=@USER@
 WorkingDirectory=@RELEASE@/worker
 EnvironmentFile=@STATE@/worker.env
 ExecStart=/usr/bin/dotnet @RELEASE@/worker/Erp.Host.Worker.dll

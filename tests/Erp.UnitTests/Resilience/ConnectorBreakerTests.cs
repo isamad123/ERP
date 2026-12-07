@@ -80,4 +80,53 @@ public sealed class ConnectorBreakerTests
         Assert.True(b.MayTry("k", policy));
         Assert.Equal(TimeSpan.FromMinutes(10), policy.Pause(10));
     }
+
+    [Fact]
+    public void S153b_review_3_failures_reported_while_the_breaker_is_open_are_counted_but_never_lengthen_the_pause()
+    {
+        var clock = new FakeClock(Start);
+        var b = new ConnectorBreakers(clock);
+        var policy = BreakerPolicy.Default;
+        for (var i = 0; i < 3; i++)
+        {
+            b.Failed("email:relay:587:-", policy, "SocketException");
+        }
+
+        var until = b.View("email:relay:587:-").OpenUntil;
+        clock.Advance(TimeSpan.FromSeconds(5));
+        Assert.Equal(BreakerState.Open, b.Failed("email:relay:587:-", policy, "late report of a run that started before the breaker opened"));
+        Assert.Equal(BreakerState.Open, b.Failed("email:relay:587:-", policy, "another late report"));
+        Assert.Equal(until, b.View("email:relay:587:-").OpenUntil);
+        Assert.Equal(1, b.View("email:relay:587:-").Openings);
+        Assert.Equal(5, b.View("email:relay:587:-").ConsecutiveFailures);
+    }
+
+    [Fact]
+    public void S153b_review_4_a_trial_that_ends_without_a_verdict_is_given_back_and_the_next_caller_tries_at_once()
+    {
+        var clock = new FakeClock(Start);
+        var b = new ConnectorBreakers(clock);
+        var policy = BreakerPolicy.Default;
+        for (var i = 0; i < 3; i++)
+        {
+            b.Failed("k", policy, null);
+        }
+
+        clock.Advance(TimeSpan.FromMinutes(2));
+        Assert.True(b.MayTry("k", policy, out var first));
+        Assert.NotEqual(0, first);
+        Assert.False(b.MayTry("k", policy, out var none));
+        Assert.Equal(0, none);
+        b.NoVerdict("k", 0); // a caller that held no trial changes nothing
+        Assert.Equal(BreakerState.HalfOpen, b.View("k").State);
+        b.NoVerdict("k", first); // the run sent nothing: the trial is given back
+        Assert.Equal(BreakerState.Open, b.View("k").State);
+        Assert.True(b.MayTry("k", policy, out var second));
+        Assert.NotEqual(first, second);
+        b.NoVerdict("k", first); // an old trial cannot give back a newer one
+        Assert.Equal(BreakerState.HalfOpen, b.View("k").State);
+        b.Succeeded("k");
+        b.NoVerdict("k", second); // after a verdict it is a no-op
+        Assert.Equal(BreakerState.Closed, b.View("k").State);
+    }
 }

@@ -244,7 +244,7 @@ public sealed class TenantProvisioner(ControlPlaneOptions options, ISecretStore 
             }
 
             // PRV-12 (slice S1.53b, R-575): a customer's data stays in its hosting region, so its database goes only to a server of that region (the console
-            // takes the region from the chosen server; the command line names both and they must agree). Files and backups follow the customer's region setting.
+            // takes the region from the chosen server; the command line names both and they must agree). Files and backups go to the deployment's one store and backup folder; that they are in the customer's region is not checked in 1.0 (R-575).
             var clusterRegion = await Sql.ScalarAsync<string>(connection, transaction, "select region_code from cp.db_clusters where id = $1", cancellationToken, cluster.Id).ConfigureAwait(false);
             if (!string.Equals(clusterRegion, request.RegionCode, StringComparison.Ordinal))
             {

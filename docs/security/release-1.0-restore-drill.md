@@ -17,7 +17,7 @@ WAL archiving (continuous log copies), which is an operations task in Release 1.
 | --- | --- | --- |
 | Automated drill, every CI run | `tests/Erp.IntegrationTests/Drill/RestoreDrillTests.cs` (`S153b_NFR_17_PRV_07_R_538_R_539_...`): a customer with a locked payroll run of 4 employees, payment batches and 3 stored files; a second session holds a temporary table during the backup; daily audit anchors copied to the control plane first | Passed (below) |
 | Drill at size, by hand | `tests/Erp.IntegrationTests/Load/LoadRestoreDrillTests.cs` (`Suite=Load`) on the load test's synthetic customer: `ERP_LOAD_EMPLOYEES=10000 ERP_LOAD_HISTORY_MONTHS=6` | Passed (below) |
-| Restore into a fresh server | Each CI job starts a new PostgreSQL 16 server (service container), so the automated drill restores into a fresh server on every run. The install test (`build/release/test/install-test.sh`) installs on a newly created server. | See the CI run of the pull request |
+| Restore into a new database | The restore goes into a **new database on the same server** that holds the customer (its logins exist there); each CI job's server is itself new. A restore onto a server that has never seen the customer is not done in 1.0 (below, R-542). | Passed on every CI run |
 
 Machine: the cloud session's machine (4 processors, 15 GB memory, PostgreSQL 16.15 on the same machine; a release build ran at the same time, so the figures are
 on the slow side).

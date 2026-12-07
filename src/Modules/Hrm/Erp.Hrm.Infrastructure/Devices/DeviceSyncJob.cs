@@ -60,11 +60,13 @@ internal sealed class DeviceSyncJob(IClock clock, ConnectorBreakers breakers) : 
 
                 if (due)
                 {
-                    var connection = await runtime.ConnectionAsync(device, true, cancellationToken).ConfigureAwait(false);
                     var since = device.SyncCursorAt?.AddDays(-1);
                     DevicePullResult result;
                     try
                     {
+                        // The connection (with its secret) is read inside the guard too: a device whose secret cannot be read is a failed read of that
+                        // device only and always gives its breaker a verdict (review S1.53b finding 4).
+                        var connection = await runtime.ConnectionAsync(device, true, cancellationToken).ConfigureAwait(false);
                         result = await driver.PullAsync(connection, since, cancellationToken).ConfigureAwait(false);
                     }
                     catch (Exception e) when (e is not OperationCanceledException || !cancellationToken.IsCancellationRequested)

@@ -60,6 +60,7 @@ public sealed class ConnectorBreakers(IClock clock)
         public int Openings;
         public DateTimeOffset? OpenUntil;
         public DateTimeOffset? TrialStartedAt;
+        public long Trial;
         public string? LastError;
     }
 
@@ -67,8 +68,15 @@ public sealed class ConnectorBreakers(IClock clock)
     /// True when a call may go out now. Closed: always. Open: false until the pause ends; then the breaker turns half-open and this
     /// caller makes the one trial call (a trial that never reports back is given up after the longest pause).
     /// </summary>
-    public bool MayTry(string key, BreakerPolicy policy)
+    public bool MayTry(string key, BreakerPolicy policy) => MayTry(key, policy, out _);
+
+    /// <summary>
+    /// As <see cref="MayTry(string, BreakerPolicy)"/>; <paramref name="trial"/> names the trial this caller holds (0 when the call is not a trial), for
+    /// <see cref="NoVerdict"/>.
+    /// </summary>
+    public bool MayTry(string key, BreakerPolicy policy, out long trial)
     {
+        trial = 0;
         ArgumentException.ThrowIfNullOrEmpty(key);
         ArgumentNullException.ThrowIfNull(policy);
         var entry = _entries.GetOrAdd(key, _ => new Entry());
@@ -86,7 +94,32 @@ public sealed class ConnectorBreakers(IClock clock)
                 default:
                     entry.State = BreakerState.HalfOpen;
                     entry.TrialStartedAt = now;
+                    trial = ++entry.Trial;
                     return true;
+            }
+        }
+    }
+
+    /// <summary>
+    /// The caller that holds the trial ended without calling the connector (nothing was due to it, another run took the work, an error before
+    /// the call): the breaker goes back to open with its pause already over, so the next caller makes the trial at once (review S1.53b finding 4).
+    /// Does nothing unless the breaker is still half-open with this caller's <paramref name="trial"/> (0 = the caller held no trial).
+    /// </summary>
+    public void NoVerdict(string key, long trial)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(key);
+        if (!_entries.TryGetValue(key, out var entry))
+        {
+            return;
+        }
+
+        lock (entry)
+        {
+            if (trial != 0 && entry.State == BreakerState.HalfOpen && entry.Trial == trial)
+            {
+                entry.State = BreakerState.Open;
+                entry.OpenUntil = clock.UtcNow;
+                entry.TrialStartedAt = null;
             }
         }
     }
@@ -125,7 +158,10 @@ public sealed class ConnectorBreakers(IClock clock)
         {
             entry.LastError = error;
             entry.Failures++;
-            if (entry.State == BreakerState.HalfOpen || (entry.State == BreakerState.Closed && entry.Failures >= policy.FailuresToOpen) || entry.State == BreakerState.Open)
+
+            // Review S1.53b finding 3: a call that was already under way when the breaker opened reports late; it is counted, but only the
+            // threshold (closed) or a failed trial (half-open) opens the breaker and lengthens the pause.
+            if (entry.State == BreakerState.HalfOpen || (entry.State == BreakerState.Closed && entry.Failures >= policy.FailuresToOpen))
             {
                 entry.Openings++;
                 entry.State = BreakerState.Open;

@@ -29,7 +29,7 @@ namespace Erp.Kernel.Infrastructure.Notifications.Email;
 /// 1, 5, 15, 60 and 240 minutes and then fails with the reason; a permanent refusal fails at once; a message that cannot be
 /// built (no address, the person left) is <c>dead</c>. Delivery results of events marked audited go into the change log.
 /// The secret of an identity e-mail is decrypted only here and wiped when the message ends.
-/// <para>Slice S1.53b (NFR-16): a circuit breaker per mail server (<see cref="ConnectorBreakers"/>, key <c>email:host:port</c>). Three
+/// <para>Slice S1.53b (NFR-16): a circuit breaker per mail server (<see cref="ConnectorBreakers"/>, key <c>email:host:port:login</c>). Three
 /// messages in a row that cannot reach the server open it; the rest of the run's messages are left queued untouched (no attempt counted)
 /// and later runs send nothing until the pause ends (1 minute, doubling to 30); then one message is the trial. Messages still follow
 /// their own retry plan above, so nothing is lost and no business action waits for the mail server.</para>
@@ -68,11 +68,15 @@ public sealed class EmailSendJob(MailServerResolver servers, IEmailTransport tra
     /// <summary>What one run did; <paramref name="Paused"/> (S1.53b) when the mail server's breaker was open or opened during the run.</summary>
     public sealed record Outcome(int Sent, int Retried, int Failed, int Dead, bool NoServer, bool ReplyToRefused = false, bool Paused = false);
 
-    /// <summary>The breaker key of a mail server (one breaker for every customer the server sends for).</summary>
+    /// <summary>
+    /// The breaker key of a mail server and its login: every customer on the operator's relay shares one breaker (the relay is down for all of
+    /// them), while a customer's own account on a shared provider host has its own, so one customer's refused login never pauses another's
+    /// e-mail (review S1.53b finding 5).
+    /// </summary>
     public static string BreakerKey(MailServer server)
     {
         ArgumentNullException.ThrowIfNull(server);
-        return string.Create(CultureInfo.InvariantCulture, $"email:{server.Host.ToLowerInvariant()}:{server.Port}");
+        return string.Create(CultureInfo.InvariantCulture, $"email:{server.Host.ToLowerInvariant()}:{server.Port}:{server.Username ?? "-"}");
     }
 
     /// <summary>Identity e-mails sent in one run at most, outside the per-minute budget.</summary>
@@ -127,92 +131,100 @@ public sealed class EmailSendJob(MailServerResolver servers, IEmailTransport tra
         }
 
         var breakerKey = BreakerKey(server);
-        if (!breakers.MayTry(breakerKey, BreakerPolicy.Default))
+        if (!breakers.MayTry(breakerKey, BreakerPolicy.Default, out var trial))
         {
             return new Outcome(0, 0, 0, 0, false, replyToRefused, Paused: true);
         }
 
-        var host = await TenantHosts.PrimaryAsync(controlPlane, tenantCode, ct).ConfigureAwait(false) ?? throw new InvalidOperationException($"Customer {tenantCode} has no host name.");
-        var baseUrl = "https://" + host;
-        var encryptor = await services.GetRequiredService<IFieldEncryptorProvider>().GetAsync(ct).ConfigureAwait(false);
-        int sent = 0, retried = 0, failed = 0, dead = 0;
-        var paused = false;
-        await using var session = await transport.OpenAsync(server, ct).ConfigureAwait(false);
-        foreach (var (id, createdAt) in due.Select(d => (d.Id, d.CreatedAt)))
+        // Review S1.53b finding 4: a trial that ends without calling the server (nothing sendable, an error first) is given back, so the next run tries at once.
+        try
         {
-            await using var tx = await c.BeginTransactionAsync(ct).ConfigureAwait(false);
-            var row = (await NotificationConsumer.ReadAsync(c, tx, """
-                select id, created_at, user_id, recipient, event_code, company_id, payload::text, attempts, secret from ntf.outbound_messages
-                where id = $1 and created_at = $2 and status = 'queued' for update skip locked
-                """, r => new Row(r.GetGuid(0), r.GetFieldValue<DateTimeOffset>(1), r.IsDBNull(2) ? null : r.GetGuid(2), r.GetString(3), r.IsDBNull(4) ? null : r.GetString(4),
-                    r.IsDBNull(5) ? null : r.GetGuid(5), r.GetString(6), r.GetInt32(7), r.IsDBNull(8) ? null : r.GetFieldValue<byte[]>(8)), ct, id, createdAt).ConfigureAwait(false)).FirstOrDefault();
-            if (row is null)
+            var host = await TenantHosts.PrimaryAsync(controlPlane, tenantCode, ct).ConfigureAwait(false) ?? throw new InvalidOperationException($"Customer {tenantCode} has no host name.");
+            var baseUrl = "https://" + host;
+            var encryptor = await services.GetRequiredService<IFieldEncryptorProvider>().GetAsync(ct).ConfigureAwait(false);
+            int sent = 0, retried = 0, failed = 0, dead = 0;
+            var paused = false;
+            await using var session = await transport.OpenAsync(server, ct).ConfigureAwait(false);
+            foreach (var (id, createdAt) in due.Select(d => (d.Id, d.CreatedAt)))
             {
-                continue; // another run has it, or it changed since the list was read
-            }
+                await using var tx = await c.BeginTransactionAsync(ct).ConfigureAwait(false);
+                var row = (await NotificationConsumer.ReadAsync(c, tx, """
+                    select id, created_at, user_id, recipient, event_code, company_id, payload::text, attempts, secret from ntf.outbound_messages
+                    where id = $1 and created_at = $2 and status = 'queued' for update skip locked
+                    """, r => new Row(r.GetGuid(0), r.GetFieldValue<DateTimeOffset>(1), r.IsDBNull(2) ? null : r.GetGuid(2), r.GetString(3), r.IsDBNull(4) ? null : r.GetString(4),
+                        r.IsDBNull(5) ? null : r.GetGuid(5), r.GetString(6), r.GetInt32(7), r.IsDBNull(8) ? null : r.GetFieldValue<byte[]>(8)), ct, id, createdAt).ConfigureAwait(false)).FirstOrDefault();
+                if (row is null)
+                {
+                    continue; // another run has it, or it changed since the list was read
+                }
 
-            var payload = JsonSerializer.Deserialize<EmailPayload>(row.Payload, EmailOutbox.Json)!;
-            var recipient = await StillValidRecipientAsync(c, tx, row, ct).ConfigureAwait(false);
-            if (recipient is null || !MailboxAddress.TryParse(recipient, out _))
-            {
-                await FinishAsync(c, tx, row, DeliveryStatuses.Dead, row.Attempts, null, "no valid e-mail address, or the person can no longer sign in", null, runId, now, ct).ConfigureAwait(false);
-                dead++;
+                var payload = JsonSerializer.Deserialize<EmailPayload>(row.Payload, EmailOutbox.Json)!;
+                var recipient = await StillValidRecipientAsync(c, tx, row, ct).ConfigureAwait(false);
+                if (recipient is null || !MailboxAddress.TryParse(recipient, out _))
+                {
+                    await FinishAsync(c, tx, row, DeliveryStatuses.Dead, row.Attempts, null, "no valid e-mail address, or the person can no longer sign in", null, runId, now, ct).ConfigureAwait(false);
+                    dead++;
+                    await tx.CommitAsync(ct).ConfigureAwait(false);
+                    continue;
+                }
+
+                var (subject, body, link) = (payload.Subject, payload.Body, payload.Link);
+                if (row.Secret is { } secret)
+                {
+                    var values = JsonSerializer.Deserialize<Dictionary<string, string>>(Encoding.UTF8.GetString(encryptor.Decrypt(secret, EmailOutbox.SecretPurpose)))!;
+                    var map = values.Where(v => v.Key != "link").ToDictionary(v => v.Key, v => JsonSerializer.SerializeToElement(v.Value), StringComparer.Ordinal);
+                    subject = NotificationText.Render(subject, map, payload.Language);
+                    body = NotificationText.Render(body, map, payload.Language);
+                    link = values.GetValueOrDefault("link") ?? link;
+                }
+
+                var absolute = EmailLayout.Absolute(link, baseUrl);
+                var texts = LayoutTexts.For(payload.Language);
+                var email = new OutgoingEmail(senderName, server.FromAddress, replyTo, recipient, subject, EmailLayout.Text(body, absolute, texts),
+                    EmailLayout.Html(subject, body, absolute, payload.Language, texts), MessageId(row.Id, tenantCode, server.FromAddress));
+                var result = await session.SendAsync(email, ct).ConfigureAwait(false);
+                if (result.ConnectionFailed)
+                {
+                    paused = breakers.Failed(breakerKey, BreakerPolicy.Default, result.Error) != BreakerState.Closed;
+                }
+                else
+                {
+                    breakers.Succeeded(breakerKey); // the server answered (sent or refused this one message): it is reachable
+                }
+
+                var attempts = row.Attempts + 1;
+                if (result.Sent)
+                {
+                    await FinishAsync(c, tx, row, DeliveryStatuses.Sent, attempts, result.ProviderRef ?? email.MessageId, null, email.MessageId, runId, now, ct).ConfigureAwait(false);
+                    sent++;
+                }
+                else if (!result.Permanent && EmailRetry.Next(attempts, now) is { } next)
+                {
+                    await IdentityDb.ExecuteAsync(c, tx, """
+                        update ntf.outbound_messages set attempts = $3, next_attempt_at = $4, error = $5, updated_at = $6, updated_by = $7, row_version = row_version + 1
+                        where id = $1 and created_at = $2
+                        """, ct, row.Id, row.CreatedAt, attempts, next, result.Error, now, BaselineSeed.SystemUserId).ConfigureAwait(false);
+                    retried++;
+                }
+                else
+                {
+                    await FinishAsync(c, tx, row, DeliveryStatuses.Failed, attempts, null, result.Error, null, runId, now, ct).ConfigureAwait(false);
+                    failed++;
+                }
+
                 await tx.CommitAsync(ct).ConfigureAwait(false);
-                continue;
+                if (paused)
+                {
+                    break; // the rest stay queued as they are; the breaker decides when the server is tried again
+                }
             }
 
-            var (subject, body, link) = (payload.Subject, payload.Body, payload.Link);
-            if (row.Secret is { } secret)
-            {
-                var values = JsonSerializer.Deserialize<Dictionary<string, string>>(Encoding.UTF8.GetString(encryptor.Decrypt(secret, EmailOutbox.SecretPurpose)))!;
-                var map = values.Where(v => v.Key != "link").ToDictionary(v => v.Key, v => JsonSerializer.SerializeToElement(v.Value), StringComparer.Ordinal);
-                subject = NotificationText.Render(subject, map, payload.Language);
-                body = NotificationText.Render(body, map, payload.Language);
-                link = values.GetValueOrDefault("link") ?? link;
-            }
-
-            var absolute = EmailLayout.Absolute(link, baseUrl);
-            var texts = LayoutTexts.For(payload.Language);
-            var email = new OutgoingEmail(senderName, server.FromAddress, replyTo, recipient, subject, EmailLayout.Text(body, absolute, texts),
-                EmailLayout.Html(subject, body, absolute, payload.Language, texts), MessageId(row.Id, tenantCode, server.FromAddress));
-            var result = await session.SendAsync(email, ct).ConfigureAwait(false);
-            if (result.ConnectionFailed)
-            {
-                paused = breakers.Failed(breakerKey, BreakerPolicy.Default, result.Error) != BreakerState.Closed;
-            }
-            else
-            {
-                breakers.Succeeded(breakerKey); // the server answered (sent or refused this one message): it is reachable
-            }
-
-            var attempts = row.Attempts + 1;
-            if (result.Sent)
-            {
-                await FinishAsync(c, tx, row, DeliveryStatuses.Sent, attempts, result.ProviderRef ?? email.MessageId, null, email.MessageId, runId, now, ct).ConfigureAwait(false);
-                sent++;
-            }
-            else if (!result.Permanent && EmailRetry.Next(attempts, now) is { } next)
-            {
-                await IdentityDb.ExecuteAsync(c, tx, """
-                    update ntf.outbound_messages set attempts = $3, next_attempt_at = $4, error = $5, updated_at = $6, updated_by = $7, row_version = row_version + 1
-                    where id = $1 and created_at = $2
-                    """, ct, row.Id, row.CreatedAt, attempts, next, result.Error, now, BaselineSeed.SystemUserId).ConfigureAwait(false);
-                retried++;
-            }
-            else
-            {
-                await FinishAsync(c, tx, row, DeliveryStatuses.Failed, attempts, null, result.Error, null, runId, now, ct).ConfigureAwait(false);
-                failed++;
-            }
-
-            await tx.CommitAsync(ct).ConfigureAwait(false);
-            if (paused)
-            {
-                break; // the rest stay queued as they are; the breaker decides when the server is tried again
-            }
+            return new Outcome(sent, retried, failed, dead, false, replyToRefused, paused);
         }
-
-        return new Outcome(sent, retried, failed, dead, false, replyToRefused, paused);
+        finally
+        {
+            breakers.NoVerdict(breakerKey, trial);
+        }
     }
 
     /// <summary>

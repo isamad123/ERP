@@ -59,12 +59,13 @@ public sealed class ConnectorResilienceTests(TenancyFixture fx) : IAsyncLifetime
     [Fact]
     public async Task S153b_NFR_16_a_mail_server_that_is_down_never_blocks_the_event_pauses_the_sender_with_growing_waits_and_loses_no_email()
     {
-        var port = TestMailServer.ClosedPort();
+        var down = new TestMailServer.Down(); // holds the port, refuses every connection
+        var port = down.Port;
         var provider = _rig.Provider(extra: s => TestMailServer.Use(s, port));
         var dispatcher = provider.GetRequiredService<EventDispatcher>();
         var worker = provider.GetRequiredService<JobWorker>();
         var breakers = provider.GetRequiredService<ConnectorBreakers>();
-        var key = $"email:127.0.0.1:{port}";
+        var key = EmailSendJob.BreakerKey(new MailServer("127.0.0.1", port, "none", null, null, "no-reply@erp.test")); // the relay: every customer on it shares the breaker
 
         var people = new List<(Guid Id, string Email)>();
         for (var i = 0; i < 6; i++)
@@ -97,7 +98,7 @@ public sealed class ConnectorResilienceTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(6, await CountAsync(ids, "status = 'queued'"));
         Assert.Equal(BreakerState.Open, breakers.View(key).State);
         Assert.Equal(_rig.Clock.UtcNow.AddMinutes(1), breakers.View(key).OpenUntil);
-        Assert.Contains("SocketException", breakers.View(key).LastError, StringComparison.Ordinal);
+        Assert.NotNull(breakers.View(key).LastError); // the connection failed (reset, not a refusal of one message)
 
         // While it is open nothing is tried, even messages that are due.
         await SendAsync();
@@ -113,6 +114,7 @@ public sealed class ConnectorResilienceTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(4, await AttemptsAsync(ids));
 
         // The server comes back: the next trial succeeds, the breaker closes and every e-mail is sent once.
+        await down.DisposeAsync();
         await using var mail = new TestMailServer(port);
         _rig.Clock.Advance(TimeSpan.FromMinutes(6)); // past the pause and past every message's own retry wait
         await SendAsync();
