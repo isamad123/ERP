@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using Erp.BuildingBlocks.Application.Tenancy;
 using Erp.Kernel.Application.ControlPlane.Tenancy;
 using Erp.Kernel.Infrastructure.ControlPlane.Secrets;
+using Erp.Kernel.Infrastructure.Settings;
 using Npgsql;
 
 namespace Erp.Kernel.Infrastructure.ControlPlane.Tenancy;
@@ -9,11 +10,17 @@ namespace Erp.Kernel.Infrastructure.ControlPlane.Tenancy;
 /// <summary>
 /// One pooled data source per customer database and login (FR-KRN-TEN-03). The credential comes from the secret store;
 /// every connection gets the configured statement timeout. A data source can only reach the one database named in
-/// its connection string, and its login can connect to no other customer's database (CR-004).
+/// its connection string, and its login can connect to no other customer's database (CR-004). Each pool has a small companion pool of the same
+/// database and login for the settings cache's reloads (S1.52b, R-523, review S1.52 finding 1): a reload never waits for a connection of the pool that
+/// the reads waiting for it hold.
 /// </summary>
-public sealed class TenantDataSources(ControlPlaneOptions options, ISecretStore secrets) : ITenantDataSourceFactory, IAsyncDisposable
+public sealed class TenantDataSources(ControlPlaneOptions options, ISecretStore secrets) : ITenantDataSourceFactory, ISettingsReloadSource, IAsyncDisposable
 {
+    /// <summary>Connections of a companion pool: one reload at a time per customer and host, plus first reads of a user's values (S1.52b, CR-130 d).</summary>
+    public const int ReloadPoolSize = 3;
+
     private readonly ConcurrentDictionary<string, (string Address, NpgsqlDataSource Source)> _sources = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<System.Data.Common.DbDataSource, NpgsqlDataSource> _companions = new(ReferenceEqualityComparer.Instance);
     private readonly List<NpgsqlDataSource> _retired = [];
 
     public async ValueTask<NpgsqlDataSource> GetAsync(ResolvedTenant tenant, string loginKind, CancellationToken cancellationToken)
@@ -29,7 +36,14 @@ public sealed class TenantDataSources(ControlPlaneOptions options, ISecretStore 
             return existing.Source;
         }
 
-        var source = Build(tenant, DatabaseCredential.Parse(secret), loginKind, options);
+        var credential = DatabaseCredential.Parse(secret);
+        var source = Build(tenant, credential, loginKind, options);
+        // No connection is opened until the first reload (Npgsql pools are lazy).
+        _companions[source] = Build(tenant, credential, loginKind, new ControlPlaneOptions
+        {
+            ConnectionString = options.ConnectionString, StatementTimeoutSeconds = options.StatementTimeoutSeconds, HostCacheSeconds = options.HostCacheSeconds,
+            MaxPoolSizePerTenant = ReloadPoolSize,
+        }, "settings");
         lock (_retired)
         {
             if (_sources.TryGetValue(key, out existing))
@@ -46,7 +60,11 @@ public sealed class TenantDataSources(ControlPlaneOptions options, ISecretStore 
     async ValueTask<System.Data.Common.DbDataSource> ITenantDataSourceFactory.GetAsync(ResolvedTenant tenant, CancellationToken cancellationToken) =>
         await GetAsync(tenant, TenantLogins.ReadWrite, cancellationToken).ConfigureAwait(false);
 
-    public static NpgsqlDataSource Build(ResolvedTenant tenant, DatabaseCredential credential, string loginKind, ControlPlaneOptions options)
+    /// <inheritdoc />
+    public System.Data.Common.DbDataSource ReloadSourceOf(System.Data.Common.DbDataSource dataSource) =>
+        _companions.TryGetValue(dataSource, out var companion) ? companion : dataSource;
+
+    public static NpgsqlDataSource Build(ResolvedTenant tenant, DatabaseCredential credential, string loginKind, ControlPlaneOptions options, string? purpose = null)
     {
         ArgumentNullException.ThrowIfNull(tenant);
         ArgumentNullException.ThrowIfNull(credential);
@@ -60,7 +78,7 @@ public sealed class TenantDataSources(ControlPlaneOptions options, ISecretStore 
             Password = credential.Password,
             Pooling = true,
             MaxPoolSize = options.MaxPoolSizePerTenant,
-            ApplicationName = "erp-" + loginKind,
+            ApplicationName = "erp-" + loginKind + (purpose is null ? string.Empty : "-" + purpose),
             Options = $"-c statement_timeout={options.StatementTimeoutSeconds * 1000}",
         };
         return NpgsqlDataSource.Create(builder.ConnectionString);
@@ -76,6 +94,11 @@ public sealed class TenantDataSources(ControlPlaneOptions options, ISecretStore 
         foreach (var source in _retired)
         {
             await source.DisposeAsync().ConfigureAwait(false);
+        }
+
+        foreach (var companion in _companions.Values)
+        {
+            await companion.DisposeAsync().ConfigureAwait(false);
         }
     }
 }

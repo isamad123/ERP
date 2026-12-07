@@ -8,6 +8,7 @@ using Erp.Kernel.Domain.Settings;
 using Erp.Kernel.Infrastructure.ControlPlane.Provisioning;
 using Erp.Kernel.Infrastructure.Numbering;
 using Erp.Kernel.Infrastructure.Settings;
+using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 
 namespace Erp.IntegrationTests.Settings;
@@ -288,6 +289,56 @@ public sealed class SettingsReviewFixTests(TenancyFixture fx) : IAsyncLifetime
         await held.DisposeAsync();
         await reload.WaitAsync(TimeSpan.FromMinutes(1), Ct);
         await second.WaitAsync(TimeSpan.FromMinutes(1), Ct);
+    }
+
+    /// <summary>
+    /// S1.52b (CR-130 d; R-523, review S1.52 finding 1): with no snapshot (a host's first read, or right after this host changed a value) every read waits for the
+    /// load. The test holds the customer pool's only connection, as transactions at a peak hold every connection; the load reads through the companion pool, so
+    /// it completes and both reads get the snapshot. Without a companion it could only finish once the held connection went back.
+    /// </summary>
+    [Fact]
+    public async Task FR_KRN_SET_06_S152b_R_523_a_cold_load_reads_through_its_own_pool_while_the_customers_pool_is_held()
+    {
+        await using var owner = await _h.OwnerAsync(ct: Ct);
+        var builder = new NpgsqlConnectionStringBuilder(fx.AdminConnectionString) { Database = owner.Database, MaxPoolSize = 1, Timeout = 120 };
+        await using var source = NpgsqlDataSource.Create(builder.ConnectionString);
+        await using var companion = NpgsqlDataSource.Create(new NpgsqlConnectionStringBuilder(builder.ConnectionString) { ApplicationName = "erp-test-settings" }.ConnectionString);
+        var cache = new SettingsCache(new SettingsCacheOptions(TimeSpan.FromSeconds(1)), TimeProvider.System, new CompanionOf(source, companion));
+        var tenant = "r523c-" + Guid.NewGuid().ToString("N")[..8];
+
+        await using var held = await source.OpenConnectionAsync(Ct); // the pool's only connection
+        var first = cache.GetAsync(tenant, source, Ct);
+        var second = cache.GetAsync(tenant, source, Ct);
+        var snapshot = await first.WaitAsync(TimeSpan.FromMinutes(1), Ct);
+        Assert.Same(snapshot, await second.WaitAsync(TimeSpan.FromMinutes(1), Ct));
+        Assert.NotNull(await cache.UserValuesAsync(snapshot, source, Guid.NewGuid(), Ct).WaitAsync(TimeSpan.FromMinutes(1), Ct)); // a user's values too
+        Assert.Equal(System.Data.ConnectionState.Open, held.State);
+    }
+
+    /// <summary>S1.52b (CR-130 d): every customer pool the hosts use has its companion for the settings reload: same database and login, at most three connections.</summary>
+    [Fact]
+    public async Task FR_KRN_SET_06_S152b_R_523_every_customer_pool_has_a_small_companion_pool_for_the_settings_reload()
+    {
+        var sources = fx.App.Services.GetRequiredService<Erp.Kernel.Infrastructure.ControlPlane.Tenancy.TenantDataSources>();
+        Assert.Same(sources, fx.App.Services.GetRequiredService<ISettingsReloadSource>());
+        var main = await sources.GetAsync(await fx.TenantAsync(_h.Code, Ct), Erp.Kernel.Infrastructure.ControlPlane.TenantLogins.ReadWrite, Ct);
+        var companion = Assert.IsType<NpgsqlDataSource>(sources.ReloadSourceOf(main), exactMatch: false);
+        Assert.NotSame(main, companion);
+        var a = new NpgsqlConnectionStringBuilder(main.ConnectionString);
+        var b = new NpgsqlConnectionStringBuilder(companion.ConnectionString);
+        Assert.Equal((a.Host, a.Port, a.Database, a.Username), (b.Host, b.Port, b.Database, b.Username));
+        Assert.Equal(Erp.Kernel.Infrastructure.ControlPlane.Tenancy.TenantDataSources.ReloadPoolSize, b.MaxPoolSize);
+        Assert.EndsWith("-settings", b.ApplicationName, StringComparison.Ordinal);
+        await using var c = await companion.OpenConnectionAsync(Ct);
+        await using var command = new NpgsqlCommand("select current_database()", c);
+        Assert.Equal(a.Database, (string?)await command.ExecuteScalarAsync(Ct));
+        await using var stranger = NpgsqlDataSource.Create(fx.AdminConnectionString);
+        Assert.Same(stranger, sources.ReloadSourceOf(stranger));
+    }
+
+    private sealed class CompanionOf(NpgsqlDataSource main, NpgsqlDataSource companion) : ISettingsReloadSource
+    {
+        public System.Data.Common.DbDataSource ReloadSourceOf(System.Data.Common.DbDataSource dataSource) => ReferenceEquals(dataSource, main) ? companion : dataSource;
     }
 
     // ------------------------------------------------------------------ findings 6 and 7, T1: company scope of reads
