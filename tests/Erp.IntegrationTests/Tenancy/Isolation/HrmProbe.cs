@@ -114,6 +114,15 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             path = made.Path;
             body = made.Body;
         }
+        else if (PrivacyRoutes.Contains(endpoint.Method + " " + endpoint.Pattern))
+        {
+            // S1.53a: the person of A's unlinked employment (never the token user, who may not handle their own request) and, for completing, an approved erasure of
+            // that person written by SQL with nothing allowed in its plan (so completing changes nothing but the request); the other customer's calls name A's ids.
+            var made = await PrivacySetupAsync(a, endpoint, ct);
+            markers.AddRange(made.Markers);
+            path = made.Path;
+            body = made.Body ?? body;
+        }
         else if (BenefitRoutes.Contains(endpoint.Method + " " + endpoint.Pattern))
         {
             // S1.44a item 3: A's plan, enrolment and claim (made by SQL, so no worker or pay run is needed); the record routes are re-pointed at them and the create routes name them.
@@ -605,6 +614,55 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
                 };
                 return (path, body, markers);
             }
+        }
+    }
+
+    private static readonly HashSet<string> PrivacyRoutes =
+    [
+        "GET /api/hrm/privacy/categories", "POST /api/hrm/privacy/preview", "POST /api/hrm/privacy-requests", "POST /api/hrm/privacy-requests/{id:guid}/complete",
+    ];
+
+    /// <summary>A's privacy material (slice S1.53a): the person of the unlinked employment and, for completing, an approved erasure request of that person (SQL, made by somebody else than the token user).</summary>
+    private async Task<(string Path, string? Body, List<string> Markers)> PrivacySetupAsync(Material a, ApiEndpoint endpoint, CancellationToken ct)
+    {
+        await using var c = await fx.OpenAdminAsync(fx.CodeA, ct);
+        Guid person, company;
+        await using (var read = new NpgsqlCommand("select person_id, company_id from hrm.employments where id = $1", c))
+        {
+            read.Parameters.Add(new NpgsqlParameter { Value = a.Unlinked });
+            await using var r = await read.ExecuteReaderAsync(ct);
+            Assert.True(await r.ReadAsync(ct));
+            (person, company) = (r.GetGuid(0), r.GetGuid(1));
+        }
+
+        var markers = new List<string> { person.ToString() };
+        switch (endpoint.Method + " " + endpoint.Pattern)
+        {
+            case "GET /api/hrm/privacy/categories":
+                return ($"/api/hrm/privacy/categories?companyId={company}", null, markers);
+            case "POST /api/hrm/privacy/preview":
+                return ("/api/hrm/privacy/preview", Json(new { personId = person }), markers);
+            case "POST /api/hrm/privacy-requests":
+                return ("/api/hrm/privacy-requests", Json(new { kind = "access", personId = person, reason = "probe" }), markers);
+            default:
+                var id = Guid.CreateVersion7();
+                await using (var insert = new NpgsqlCommand("""
+                    insert into hrm.privacy_requests (id, company_id, request_no, kind, person_id, employment_id, received_on, reason, categories, plan, status,
+                        created_at, created_by, updated_at, updated_by, row_version)
+                    values ($1, $2, 'PRV-PROBE-' || substr($1::text, 1, 8), 'erasure', $3, $4, current_date, 'probe', '{}', jsonb_build_object('subjects', jsonb_build_array(jsonb_build_object('personId', $3, 'items', '[]'::jsonb))),
+                        'approved', now(), $5, now(), $5, 1)
+                    """, c))
+                {
+                    foreach (var v in new object[] { id, company, person, a.Unlinked, Guid.CreateVersion7() })
+                    {
+                        insert.Parameters.Add(new NpgsqlParameter { Value = v });
+                    }
+
+                    Assert.Equal(1, await insert.ExecuteNonQueryAsync(ct));
+                }
+
+                markers.Add(id.ToString());
+                return ($"/api/hrm/privacy-requests/{id}/complete", Json(new { }), markers);
         }
     }
 
@@ -1423,6 +1481,11 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
 
     private static (string Path, string? Body) Target(ApiEndpoint endpoint, Material m)
     {
+        if (PrivacyRoutes.Contains(endpoint.Method + " " + endpoint.Pattern))
+        {
+            return (endpoint.Pattern, null); // S1.53a: PrivacySetupAsync makes the real target
+        }
+
         if (CompanyFundRoutes.Contains(endpoint.Method + " " + endpoint.Pattern))
         {
             return (endpoint.Pattern, null); // S1.54d: CompanyFundSetupAsync makes the real target

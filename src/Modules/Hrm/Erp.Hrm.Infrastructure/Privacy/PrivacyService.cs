@@ -256,8 +256,9 @@ internal sealed class PrivacyService(
     }
 
     /// <summary>
-    /// Makes the copy of an approved access request: a vault entry of type <c>privacy_export</c> on the subject's newest employment (committed first, because the file
-    /// mechanism checks the entry's access), the two files on it, then the request completed with the entry and its expiry (setting <c>hrm.privacy.export_days</c>).
+    /// Makes the copy of an approved access request: a vault entry of type <c>privacy_export</c> on the subject's newest employment, committed first as requested (the
+    /// file mechanism checks the entry's access, and a vault entry takes files only while requested), the two files on it, then the entry verified and the request
+    /// completed with the entry and its expiry (setting <c>hrm.privacy.export_days</c>).
     /// </summary>
     private async Task<object?> ExportAsync(PrivacyRequest request, CancellationToken ct)
     {
@@ -275,7 +276,7 @@ internal sealed class PrivacyService(
         var entry = new EmployeeDocument
         {
             Id = Guid.CreateVersion7(now), CompanyId = latest.CompanyId, EmploymentId = latest.Id, DocumentType = PrivacyFlows.ExportDocumentType,
-            Title = request.RequestNo, IssueDate = today, ExpiryDate = expiresOn, Status = "verified", VerifiedBy = actor.UserId, VerifiedAt = now, SubmittedAt = now,
+            Title = request.RequestNo, IssueDate = today, ExpiryDate = expiresOn, Status = "requested", // takes its files only while requested (S1.24a review M1); verified below
             CreatedAt = now, CreatedBy = actor.UserId, UpdatedAt = now, UpdatedBy = actor.UserId, RowVersion = 1,
         };
         db.ChangeTracker.Clear();
@@ -299,6 +300,10 @@ internal sealed class PrivacyService(
         db.ChangeTracker.Clear();
         var vault = await db.Set<EmployeeDocument>().FirstAsync(e => e.Id == entry.Id, ct).ConfigureAwait(false);
         vault.FileId = stored.Pdf;
+        vault.Status = "verified";
+        vault.SubmittedAt = now;
+        vault.VerifiedAt = now;
+        vault.VerifiedBy = actor.UserId;
         EmploymentApplier.Bump(vault, now, actor.UserId);
         var row = await db.Set<PrivacyRequest>().FirstAsync(r => r.Id == request.Id, ct).ConfigureAwait(false);
         if (row.Status != PrivacyRules.Approved || row.RowVersion != request.RowVersion)
