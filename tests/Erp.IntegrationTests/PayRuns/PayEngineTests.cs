@@ -265,6 +265,18 @@ public sealed class PayEngineTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(joiner, only.GetProperty("employmentId").GetGuid());
         Assert.Equal(await _h.ScalarAsync<long>("select count(*) from hrm.pay_result_lines where result_id = $1", Ct, only.GetProperty("id").GetGuid()), only.GetProperty("lines").GetArrayLength());
         Assert.Equal(joinerResult.GetProperty("lines").GetArrayLength(), only.GetProperty("lines").GetArrayLength());
+
+        // Pages of the run (S1.52b, CR-130 b, R-525): one result a page, in employment order, each with exactly its own lines; together they are the whole answer.
+        var first = await _h.GetAsync(rig.Manager, $"{Runs}/{run}/results?limit=1&offset=0", Ct);
+        var second = await _h.GetAsync(rig.Manager, $"{Runs}/{run}/results?limit=1&offset=1", Ct);
+        Assert.True(first.Json.GetProperty("more").GetBoolean());
+        Assert.Equal(1, first.Json.GetProperty("next").GetInt32());
+        Assert.False(second.Json.GetProperty("more").GetBoolean());
+        Assert.Equal(JsonValueKind.Null, second.Json.GetProperty("next").ValueKind);
+        Assert.False(results.Json.TryGetProperty("more", out _)); // without a limit the answer is as before
+        Assert.Equal(
+            [.. results.Json.GetProperty("items").EnumerateArray().Select(r => r.GetRawText())],
+            new[] { first, second }.Select(p => Assert.Single(p.Json.GetProperty("items").EnumerateArray()).GetRawText()).ToList());
         var joinerBasic = Q3(31_000m * employed / days);
         var joinerHouse = Q3(31_000m * 45m / 100m * employed / days);
         Assert.Equal(joinerBasic, LineOf(joinerResult, basic.Code));

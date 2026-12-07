@@ -41,7 +41,7 @@ const RESULTS = { runId: 'r1', runNo: 'PR-2026-11-001', status: 'validated', ite
 ] };
 const ALL = ['hrm.pay_runs.read', 'hrm.pay.run', 'hrm.retro_adjustments.read', 'hrm.pay.retro.adjust', 'hrm.pay.bonus.manage', 'hrm.salary_holds.read', 'hrm.pay.hold.manage', 'hrm.pay.result.reverse', 'hrm.pay.results.read'];
 
-function serveAll(over: { retro?: unknown; holds?: unknown; preview?: (b: Body) => unknown; run?: Record<string, unknown>; reversals?: unknown } = {}) {
+function serveAll(over: { retro?: unknown; holds?: unknown; preview?: (b: Body) => unknown; run?: Record<string, unknown>; reversals?: unknown; results?: (url: string) => unknown } = {}) {
   serve((method, url, body) => {
     if (url.includes('/api/hrm/pay-groups')) return json(GROUPS);
     if (url.includes('/api/hrm/pay-calendar')) return json(CALENDAR);
@@ -59,7 +59,7 @@ function serveAll(over: { retro?: unknown; holds?: unknown; preview?: (b: Body) 
     if (url.includes('/flags') && method === 'GET') return json({ runId: 'r1', runNo: 'PR-2026-11-001', status: 'calculated', counts: {}, blocking: 0, excluded: 0, total: 0, items: [] });
     if (url.includes('/variance')) return json({ runId: 'r1', runNo: 'PR-2026-11-001', status: 'calculated', currencyCode: 'PKR', compareTo: null, total: 0, employees: [] });
     if (url.endsWith('/review') && method === 'GET') return new Response(JSON.stringify({ title: 'errors.hrm.pay.run.not_reviewed', status: 409 }), { status: 409, headers: { 'Content-Type': 'application/problem+json' } });
-    if (url.includes('/results')) return json(RESULTS);
+    if (url.includes('/results')) return json(over.results?.(url) ?? RESULTS);
     if (url.includes('/api/hrm/pay-result-reversal-views')) return json(over.reversals ?? { items: [] });
     if (url.endsWith('/holds') && method === 'POST') return json({ id: 'h9' }, 201);
     if (url.endsWith('/reverse') && method === 'POST') return json({ requestId: 'q4' }, 202);
@@ -196,6 +196,25 @@ describe('FR-HRM-PAY-09 FR-XM-05 the run page: holds, reversals and the off-cycl
     await userEvent.type(within(dialog).getByRole('textbox', { name: /Reason/ }), 'Absconding');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Hold pay' }));
     await vi.waitFor(() => expect(post('/pay-runs/r1/holds')?.body).toEqual({ employmentId: 'e1', reason: 'Absconding' }));
+  });
+
+  it('S1.52b R-525 asks for the results a page at a time and shows more on request', async () => {
+    const asked: string[] = [];
+    serveAll({ run: { status: 'validated' }, holds: { items: [] }, results: (url) => {
+      asked.push(url);
+      return url.includes('offset=0') ? { ...RESULTS, items: [RESULTS.items[0]], more: true, next: 1 } : { ...RESULTS, items: [RESULTS.items[1]], more: false, next: null };
+    } });
+    show(<RunsScreen />, shell(ALL), '/r1');
+    await screen.findByRole('heading', { name: /Run PR-2026-11-001/ });
+    await userEvent.click(screen.getByRole('tab', { name: 'Holds and reversals' }));
+    const table = await screen.findByRole('table', { name: 'People of the run' });
+    expect(within(table).getByText('E-1')).toBeTruthy();
+    expect(within(table).queryByText('E-2')).toBeNull();
+    expect(asked[0]).toContain('limit=200&offset=0');
+    await userEvent.click(screen.getByRole('button', { name: 'Show more' }));
+    await vi.waitFor(() => expect(within(screen.getByRole('table', { name: 'People of the run' })).getByText('E-2')).toBeTruthy());
+    expect(asked.some((u) => u.includes('offset=1'))).toBe(true);
+    expect(screen.queryByRole('button', { name: 'Show more' })).toBeNull();
   });
 
   it('asks for the reversal of a locked result before payment', async () => {

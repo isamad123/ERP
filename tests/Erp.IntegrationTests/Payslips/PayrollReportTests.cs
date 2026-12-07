@@ -106,6 +106,56 @@ public sealed class PayrollReportTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(0, (await ReportAsync(scoped, "register", r.Run)).GetProperty("total").GetInt32());
     }
 
+    /// <summary>
+    /// S1.52b (CR-130 b, R-525): the reports add up and page in the database. Pages of one row put together give the whole report with the same total and totals on
+    /// every page, for each of the nine reports; and a person whose salary class covers part of the run (an all-company role without it, a role with it for their own
+    /// result) is shown that part only, with the totals of that part and the rest counted as hidden, as resolving each row did.
+    /// </summary>
+    [Fact]
+    public async Task S152b_R_525_FR_HRM_PAY_29_GHR_06_every_report_pages_in_the_database_and_shows_only_the_rows_the_salary_class_opens()
+    {
+        var r = await PayslipRig.CreateAsync(_h, fx);
+        var made = await r.Pay.BatchesAsync(r.Run);
+        Assert.True(made.Status == HttpStatusCode.OK, made.Body);
+        foreach (var code in new[] { "register", "component_summary", "bank_advice", "department_costing", "cost_centre_costing", "employer_cost", "headcount_reconciliation", "tax_summary", "statutory_summary" })
+        {
+            var whole = await ReportAsync(r.Officer, code, r.Run);
+            var total = whole.GetProperty("total").GetInt32();
+            var paged = new List<string>();
+            for (var offset = 0; offset < total; offset++)
+            {
+                var got = await _h.GetAsync(r.Officer, $"{Reports}/{code}?runId={r.Run}&limit=1&offset={offset}", Ct);
+                Assert.True(got.Status == HttpStatusCode.OK, got.Body);
+                Assert.Equal(total, got.Json.GetProperty("total").GetInt32());
+                Assert.Equal(whole.GetProperty("totals").GetRawText(), got.Json.GetProperty("totals").GetRawText());
+                Assert.Single(got.Json.GetProperty("rows").EnumerateArray());
+                paged.Add(got.Json.GetProperty("rows")[0].GetRawText());
+            }
+
+            Assert.Equal([.. whole.GetProperty("rows").EnumerateArray().Select(x => x.GetRawText())], paged);
+        }
+
+        // Employee A's user: every result of the company in scope without the salary class, the own result with it. Only A's amounts are shown and added up.
+        string[] rights = ["hrm.pay_reports.read", "hrm.pay_results.read", "hrm.pay_result_lines.read", "hrm.pay_runs.read", "hrm.pay_run_employees.read", "hrm.employments.read"];
+        await _h.AssignAsync(r.UserA, await _h.RoleAsync(Ct, rights, [("*", "all")]), null, r.Pay.Rig.Today.AddDays(-1), null, Ct);
+        await _h.AssignAsync(r.UserA, await _h.RoleAsync(Ct, rights, [("*", "all"), ("hrm.pay_results", "own"), ("hrm.pay_result_lines", "own")], [("*", "class:salary", "editable")]), null, r.Pay.Rig.Today.AddDays(-1), null, Ct);
+        var netA = await r.Pay.NetAsync(r.Run, r.A);
+        var mine = await ReportAsync(r.UserA, "register", r.Run);
+        Assert.Equal(1, mine.GetProperty("total").GetInt32());
+        Assert.Equal(1, mine.GetProperty("hiddenRows").GetInt32());
+        Assert.Equal(netA, mine.GetProperty("totals").GetProperty("net").GetDecimal());
+        Assert.Equal(1, mine.GetProperty("totals").GetProperty("employees").GetInt32());
+        var numberA = await _h.ScalarAsync<string>("select employee_no from hrm.employments where id = $1", Ct, r.A);
+        Assert.Equal([numberA], mine.GetProperty("rows").EnumerateArray().Select(x => x.GetProperty("employeeNo").GetString()));
+        var grossA = await _h.ScalarAsync<decimal>("select gross from hrm.pay_results where pay_run_id = $1 and employment_id = $2", Ct, r.Run, r.A);
+        Assert.Equal(grossA, (await ReportAsync(r.UserA, "component_summary", r.Run)).GetProperty("totals").GetProperty("earning").GetDecimal());
+        var advice = await ReportAsync(r.UserA, "bank_advice", r.Run);
+        Assert.Equal(netA, advice.GetProperty("totals").GetProperty("amount").GetDecimal());
+        var headcount = await ReportAsync(r.UserA, "headcount_reconciliation", r.Run);
+        Assert.Equal(2, headcount.GetProperty("totals").GetProperty("inRun").GetInt32()); // who is in the run is not salary class
+        Assert.Equal(1, headcount.GetProperty("totals").GetProperty("paid").GetInt32() + headcount.GetProperty("totals").GetProperty("zeroOrNegativeNet").GetInt32());
+    }
+
     [Fact]
     public async Task S140b_FR_HRM_PAY_29_FR_ADM_DAT_04_a_report_is_exported_as_the_person_who_asked()
     {

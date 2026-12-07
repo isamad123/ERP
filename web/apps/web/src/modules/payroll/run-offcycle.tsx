@@ -1,9 +1,9 @@
 // The run page's holds and reversals part (slice S1.39b Build items 8, 9 and 10; FR-HRM-PAY-09, FR-XM-05): per employee of the run, hold the pay before review, ask for the release of a
 // hold, and ask for the reversal of a locked result before it is paid (a correction run then pays the period again). The cancel action of an off-cycle run is here too. Reversal and release
 // wait for a second person; the server refuses what its rules do not allow (paid, loans recovered, ...) and the refusal is shown in its words.
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Link } from 'react-router';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button, EmptyState, ErrorPanel, ScrollRegion, Skeleton, StatusChip, useToast } from '@erp/ui';
 import { formatDateTime, useLocaleSettings, useText } from '@erp/i18n';
 import { ApiProblem } from '../../api/client';
@@ -16,6 +16,8 @@ import { RUNS_PATH } from './run-support';
 export const HOLDABLE = ['created', 'inputs_imported', 'calculated', 'validated'];
 const REVERSIBLE = ['locked'];
 const CANCELLABLE = ['created', 'inputs_imported', 'calculated', 'validated'];
+/** Results asked for at a time (S1.52b, R-525: a regular run of 50,000 employees is never read whole). */
+export const RESULTS_PAGE = 200;
 
 type Acting = { kind: 'hold'; result: RunResult } | { kind: 'release'; hold: HoldView } | { kind: 'reverse'; result: RunResult } | null;
 
@@ -27,7 +29,13 @@ export function HoldsReversalsPart({ run, onChanged }: { run: RunSummary; onChan
   const amount = useAmount();
   const { locale, timeZone, numbers } = useLocaleSettings();
   const [acting, setActing] = useState<Acting>(null);
-  const results = useQuery({ queryKey: ['hrm', 'payrun', run.id, 'results'], queryFn: ({ signal }) => offCycleApi.results(run.id, signal) });
+  const results = useInfiniteQuery({
+    queryKey: ['hrm', 'payrun', run.id, 'results'],
+    queryFn: ({ pageParam, signal }) => offCycleApi.results(run.id, pageParam, RESULTS_PAGE, signal),
+    initialPageParam: 0,
+    getNextPageParam: (last) => last.next ?? null,
+  });
+  const items = useMemo<RunResult[]>(() => results.data?.pages.flatMap((p) => p.items) ?? [], [results.data]);
   const holds = useQuery({ queryKey: ['hrm', 'payrun', run.id, 'holds'], queryFn: ({ signal }) => offCycleApi.holds(null, run.payGroupId, signal), enabled: can('hrm.salary_holds.read') });
   const reversals = useQuery({ queryKey: ['hrm', 'payrun', run.id, 'reversals'], queryFn: ({ signal }) => offCycleApi.reversals(run.id, signal) });
   const mayHold = writable && can('hrm.pay.hold.manage');
@@ -43,7 +51,6 @@ export function HoldsReversalsPart({ run, onChanged }: { run: RunSummary; onChan
   }
   const runHolds = (holds.data?.items ?? []).filter((h) => h.heldFromRunId === run.id);
   const reversed = new Set(reversals.data.items.map((r) => r.resultId));
-  const items = results.data.items;
   return (
     <div className="erp-stack">
       <p className="erp-muted">{t('ofc.run.help')}</p>
@@ -82,6 +89,11 @@ export function HoldsReversalsPart({ run, onChanged }: { run: RunSummary; onChan
             </tbody>
           </table>
         </ScrollRegion>
+      )}
+      {results.hasNextPage && (
+        <div className="erp-row">
+          <Button variant="secondary" isDisabled={results.isFetchingNextPage} onPress={() => { void results.fetchNextPage(); }}>{t('ofc.run.more')}</Button>
+        </div>
       )}
 
       <section aria-label={t('ofc.run.reversals')} className="erp-stack">

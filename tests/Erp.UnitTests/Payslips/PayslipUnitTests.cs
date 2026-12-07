@@ -63,13 +63,14 @@ public sealed class PayslipUnitTests
     [Fact]
     public void FR_HRM_PAY_29_the_register_and_the_employer_cost_add_up_to_the_results()
     {
-        var register = PayrollReportRules.Register([A, B], u => u?.ToString()[^2..]);
+        var register = PayrollReportRules.Register([A, B], PayrollReportRules.TotalsOf([A, B]), u => u?.ToString()[^2..]);
         Assert.Equal(2, register.Rows.Count);
         Assert.Equal(1800m, register.Totals["gross"]);
         Assert.Equal(1650m, register.Totals["net"]);
         Assert.Equal(210m, register.Totals["employerCost"]);
         Assert.Equal("E-1", register.Rows[0]["employeeNo"]);
-        var cost = PayrollReportRules.EmployerCost([A, B], [Line(A, "EOBI", "employer_contribution", 50m), Line(B, "EOBI", "employer_contribution", 30m)]);
+        List<ReportLine> employer = [Line(A, "EOBI", "employer_contribution", 50m), Line(B, "EOBI", "employer_contribution", 30m)];
+        var cost = PayrollReportRules.EmployerCost([A, B], PayrollReportRules.TotalsOf([A, B], employer), PayrollReportRules.EmployerOf(employer));
         Assert.Equal(80m, cost.Totals["employerContributions"]);
         Assert.Equal(210m, cost.Totals["employerCost"]);
     }
@@ -81,11 +82,11 @@ public sealed class PayslipUnitTests
         {
             Line(A, "BASIC", "earning", 1000m), Line(B, "BASIC", "earning", 800m), Line(A, "TAX", "deduction", 90m, statutory: true), Line(B, "TAX", "deduction", 40m, statutory: true), Line(A, "FUND", "deduction", 10m),
         };
-        var summary = PayrollReportRules.ComponentSummary(lines);
+        var summary = PayrollReportRules.ComponentSummary(PayrollReportRules.SumsOf(lines));
         Assert.Equal(3, summary.Rows.Count);
         Assert.Equal(1800m, summary.Totals["earning"]);
         Assert.Equal(140m, summary.Totals["deduction"]);
-        var statutory = PayrollReportRules.StatutorySummary(lines);
+        var statutory = PayrollReportRules.StatutorySummary(PayrollReportRules.SumsOf(lines));
         Assert.Single(statutory.Rows);
         Assert.Equal(130m, statutory.Rows[0]["amount"]);
         Assert.Equal(2, statutory.Rows[0]["employees"]);
@@ -95,7 +96,7 @@ public sealed class PayslipUnitTests
     [Fact]
     public void FR_HRM_PAY_29_the_tax_summary_shows_the_stored_figures_and_the_difference_to_the_previous_period()
     {
-        var tax = PayrollReportRules.TaxSummary([A, B]);
+        var tax = PayrollReportRules.TaxSummary([A, B], PayrollReportRules.TotalsOf([A, B]));
         Assert.Equal(60m, tax.Totals["taxYtd"]);
         Assert.Equal(1800m, tax.Totals["taxableIncomeYtd"]);
         Assert.Equal(30m, tax.Totals["taxThisPeriod"]); // A: 40 - 10, B: 20 - 20
@@ -125,7 +126,7 @@ public sealed class PayslipUnitTests
         {
             new(A.EmploymentId, "E-1", "calculated", true, []), new(B.EmploymentId, "E-2", "calculated", true, []), new(Guid.CreateVersion7(), "E-3", "excluded", false, ["accepted:negative_net"]), new(Guid.CreateVersion7(), "E-4", "held", false, []),
         };
-        var headcount = PayrollReportRules.Headcount(people, [A, B]);
+        var headcount = PayrollReportRules.Headcount(people, PayrollReportRules.HeadcountOf(people, [A, B]));
         Assert.Equal(4, headcount.Totals["inRun"]);
         Assert.Equal(2, headcount.Totals["withResult"]);
         Assert.Equal(2, headcount.Totals["withoutResult"]);
@@ -147,7 +148,8 @@ public sealed class PayslipUnitTests
         }
 
         Assert.Null(PayrollReportRules.ColumnsOf("nonsense"));
-        var bank = PayrollReportRules.BankAdvice([new ReportPayment(A.ResultId, "B-1", 1, "B-1/1", "E-1", "Amina", "****1234", "Bank", "bank_transfer", "pending", 900m), new ReportPayment(B.ResultId, "B-2", 1, "B-2/1", "E-2", "Bilal", null, null, "cheque", "pending", 750m)]);
+        List<ReportPayment> payments = [new ReportPayment(A.ResultId, "B-1", 1, "B-1/1", "E-1", "Amina", "****1234", "Bank", "bank_transfer", "pending", 900m), new ReportPayment(B.ResultId, "B-2", 1, "B-2/1", "E-2", "Bilal", null, null, "cheque", "pending", 750m)];
+        var bank = PayrollReportRules.BankAdvice(payments, PayrollReportRules.PaymentsOf(payments));
         Assert.Equal(1650m, bank.Totals["amount"]);
         Assert.Equal(900m, bank.Totals["bank_transfer"]);
         Assert.Equal(750m, bank.Totals["cheque"]);
