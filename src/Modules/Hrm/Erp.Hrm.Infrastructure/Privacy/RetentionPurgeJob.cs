@@ -75,7 +75,9 @@ internal sealed class RetentionPurgeJob(IClock clock) : IJobHandler
     private async Task<int> ExpireExportsAsync(HrmDbContext db, EmploymentApplier applier, IPersonalFiles files, Guid actor, CancellationToken ct)
     {
         var count = 0;
-        var due = await db.Set<PrivacyRequest>().AsNoTracking().Where(r => r.Kind == PrivacyRules.KindAccess && r.Status == PrivacyRules.Completed && r.ExpiresOn != null).ToListAsync(ct).ConfigureAwait(false);
+        var latest = DateOnly.FromDateTime(clock.UtcNow.UtcDateTime).AddDays(1); // no company's date is later; each request is then checked against its company's own date
+        var due = await db.Set<PrivacyRequest>().AsNoTracking().Where(r => r.Kind == PrivacyRules.KindAccess && r.Status == PrivacyRules.Completed && r.ExpiresOn != null && r.ExpiresOn < latest)
+            .ToListAsync(ct).ConfigureAwait(false);
         foreach (var request in due)
         {
             var today = await applier.TodayAsync(request.CompanyId, clock.UtcNow, ct).ConfigureAwait(false);
