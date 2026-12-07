@@ -5143,3 +5143,14 @@ functions:
       $fn$;
       revoke all on function hrm.pay_allocation_key(jsonb) from public;
       grant execute on function hrm.pay_allocation_key(jsonb) to app_rw, app_ro, backup;
+
+  # S1.53b (CR-129 detail b, R-538; NFR-17, FR-ADM-DAT-08): found by the restore drill. The gap-allowed numbering series are sequences that
+  # cfg.numbering_next (security definer, owned by the customer's owner login) creates at run time, after the grants of S1.03 were given, so the
+  # backup login could not read them and pg_dump of any customer that had issued a gap-allowed number failed. The grant covers the sequences
+  # that exist and, as default privileges of the owner login that runs the migrations and owns the function, every sequence it creates later.
+  - slice: S1.53b
+    name: backup rights of numbering sequences
+    purpose: "The backup login (role backup) reads every sequence of schema cfg, those that exist and those cfg.numbering_next creates later (default privileges of the owner login), so a customer that has issued gap-allowed numbers can be backed up (R-538)."
+    sql: |
+      grant select on all sequences in schema cfg to backup;
+      alter default privileges in schema cfg grant select on sequences to backup;

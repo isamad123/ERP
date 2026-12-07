@@ -264,6 +264,28 @@ public sealed class TenantIsolationAndResolutionTests(TenancyFixture fx)
     }
 
     [Fact]
+    public async Task S153b_Spec03_3_7_the_read_only_login_reads_business_tables_and_can_change_nothing()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var ro = await fx.OpenTenantAsync(fx.CodeA, TenantLogins.ReadOnly, ct);
+        Assert.True(await TenancyFixture.CountAsync(ro, "select count(*) from org.companies", ct) >= 1);
+        foreach (var sql in new[]
+        {
+            "update org.companies set legal_name = legal_name",
+            "delete from org.branches where false",
+            "insert into org.branches (id) values (gen_random_uuid())",
+            "update iam.users set display_name = display_name",
+            "insert into aud.change_log (id) values (gen_random_uuid())",
+            "create table org.not_allowed (id int)",
+            "truncate org.branches",
+        })
+        {
+            var error = await Assert.ThrowsAsync<PostgresException>(() => TenancyFixture.ExecAsync(ro, sql, ct));
+            Assert.True(error.SqlState == PostgresErrorCodes.InsufficientPrivilege, $"{sql}: {error.SqlState} {error.MessageText}");
+        }
+    }
+
+    [Fact]
     public async Task SC2_every_company_gets_a_default_branch_and_keeps_at_least_one()
     {
         var ct = TestContext.Current.CancellationToken;

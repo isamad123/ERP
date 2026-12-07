@@ -77,6 +77,11 @@ public static class EmploymentServices
         services.AddHrmPayrollWorker(); // S1.34a cut-off reminders
         Leave.LeaveServices.AddHrmLeaveWorker(services); // S1.32a leave accrual and recompute jobs
         Privacy.PrivacyServices.AddHrmPrivacyWorker(services); // S1.53a retention purge job
+        // R-576 (found by the S1.53b install test): the worker checks at start that every approval route it escalates has its end; the ends of form
+        // responses (S1.48), increment proposals (S1.44a) and loan applications (S1.41) were registered in the API host only, so the worker refused to start.
+        services.AddHrmForms();
+        services.AddHrmLoans();
+        Compensation.CompensationServices.AddHrmCompensation(services);
         return services;
     }
 

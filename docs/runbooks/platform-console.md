@@ -58,7 +58,7 @@ their own account, and the last platform admin who can sign in cannot be demoted
 | `read_only` | the customer list, a customer's page, the requests and the platform audit |
 
 ## The command line under the same rules (R-037, ruling Q5)
-Commands that change customers or entitlements need `--as <platform e-mail> --code <current authenticator code>` of a person whose role
+Commands that change customers or entitlements need `--as <platform e-mail> --otp <current authenticator code>` (S1.53b, R-541; `--code` is still taken where the customer is named with `--tenant`) of a person whose role
 allows the command (see `M help`, marked `[as]`): `tenant provision`, `tenant suspend|resume`, `tenant backup|restore`,
 `tenant admin-activation-link`, `tenant admin-role-repair|admin-grant|admin-revoke`, `entitlement apply`, `mail sender|server|clear`,
 `pack publish`, `audit verify`. Without them, or with a wrong or reused code, or a role that may not, the command stops with exit code 2.

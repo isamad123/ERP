@@ -117,8 +117,12 @@ public sealed class MailServerResolver(MailOptions options, ISecretStore secrets
 /// <summary>One e-mail ready to send.</summary>
 public sealed record OutgoingEmail(string FromName, string FromAddress, string? ReplyTo, string To, string Subject, string Text, string Html, string MessageId);
 
-/// <summary>The mail server's answer: sent (with its reference), refused for now (try again) or refused for good.</summary>
-public sealed record EmailSendResult(bool Sent, bool Permanent, string? Error, string? ProviderRef);
+/// <summary>
+/// The mail server's answer: sent (with its reference), refused for now (try again) or refused for good. <paramref name="ConnectionFailed"/>
+/// (slice S1.53b, NFR-16) says the server could not be reached at all (connection, TLS, login or timeout), which the sender's circuit
+/// breaker counts; a refusal of one message does not.
+/// </summary>
+public sealed record EmailSendResult(bool Sent, bool Permanent, string? Error, string? ProviderRef, bool ConnectionFailed = false);
 
 /// <summary>
 /// The provider contract of e-mail (KRN-NTF-01, HRM-NTF-08): business code never names a provider, it queues messages; the
@@ -181,7 +185,7 @@ public sealed class SmtpEmailTransport : IEmailTransport
             {
                 // The connection itself failed: nothing was refused, so the message is tried again later.
                 await DisconnectAsync().ConfigureAwait(false);
-                return new EmailSendResult(false, false, Limit(e.GetType().Name + ": " + e.Message), null);
+                return new EmailSendResult(false, false, Limit(e.GetType().Name + ": " + e.Message), null, ConnectionFailed: true);
             }
         }
 

@@ -17,12 +17,14 @@ namespace Erp.IntegrationTests.Notifications;
 /// </summary>
 public sealed class TestMailServer : IAsyncDisposable
 {
-    private readonly TcpListener _listener = new(IPAddress.Loopback, 0);
+    private readonly TcpListener _listener;
     private readonly CancellationTokenSource _stop = new();
     private readonly Task _loop;
 
-    public TestMailServer()
+    /// <summary>Starts the server on <paramref name="port"/> (0 = any free port; S1.53b starts one on a port that was down before).</summary>
+    public TestMailServer(int port = 0)
     {
+        _listener = new TcpListener(IPAddress.Loopback, port);
         _listener.Start();
         _loop = Task.Run(AcceptAsync);
     }
@@ -35,6 +37,47 @@ public sealed class TestMailServer : IAsyncDisposable
     }
 
     public int Port => ((IPEndPoint)_listener.LocalEndpoint).Port;
+
+    /// <summary>
+    /// A mail server that is "down" (S1.53b): it holds a loopback port so nothing else takes it, and closes every connection before the greeting, so a
+    /// client fails to connect; dispose it, then start a <see cref="TestMailServer"/> on <see cref="Down.Port"/> to bring the server "back".
+    /// </summary>
+    public sealed class Down : IAsyncDisposable
+    {
+        private readonly TcpListener _listener = new(IPAddress.Loopback, 0);
+        private readonly CancellationTokenSource _stop = new();
+        private readonly Task _loop;
+
+        public Down()
+        {
+            _listener.Start();
+            _loop = Task.Run(async () =>
+            {
+                while (!_stop.IsCancellationRequested)
+                {
+                    try
+                    {
+                        using var client = await _listener.AcceptTcpClientAsync(_stop.Token);
+                        client.Client.LingerState = new LingerOption(true, 0); // reset at once: nothing is ever said
+                    }
+                    catch (Exception e) when (e is OperationCanceledException or ObjectDisposedException or SocketException)
+                    {
+                        return;
+                    }
+                }
+            });
+        }
+
+        public int Port => ((IPEndPoint)_listener.LocalEndpoint).Port;
+
+        public async ValueTask DisposeAsync()
+        {
+            await _stop.CancelAsync();
+            _listener.Stop();
+            await _loop;
+            _stop.Dispose();
+        }
+    }
 
     /// <summary>Messages received, with the envelope recipient.</summary>
     public ConcurrentQueue<(string To, MimeMessage Message)> Received { get; } = new();

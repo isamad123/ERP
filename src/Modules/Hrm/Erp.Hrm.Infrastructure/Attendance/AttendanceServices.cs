@@ -102,6 +102,7 @@ public static class AttendanceServices
     {
         services.AddHrmAttendance(); // the event store and the device drivers the sync job uses
         services.AddSingleton<IJobHandler, AttendancePurgeJob>();
+        services.TryAddSingleton<Erp.BuildingBlocks.Infrastructure.Resilience.ConnectorBreakers>(); // S1.53b: one breaker per device (NFR-16)
         services.AddSingleton<IJobHandler, DeviceSyncJob>(); // S1.27b
         services.AddScoped<IEventConsumer, DeviceSeparationConsumer>();
         services.AddSingleton<IJobHandler, AttendanceProcessJob>(); // S1.29a nightly and on-demand processing

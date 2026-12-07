@@ -177,7 +177,9 @@ public sealed partial class TenantBackup(ControlPlaneOptions options, ISecretSto
 
     /// <summary>
     /// Row count and an order-independent content checksum of every table (partitions are counted through their parent):
-    /// the sum of the first 8 bytes of each row's md5, so the memory used does not grow with the table.
+    /// the sum of the first 8 bytes of each row's md5, so the memory used does not grow with the table. Another session's temporary
+    /// tables are not part of the database's data (pg_dump leaves them out too) and cannot be read: they are skipped (R-539, found by the
+    /// S1.53b restore drill: a backup failed while any session held a temporary table).
     /// </summary>
     private static async Task<Dictionary<string, string>> FingerprintAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, CancellationToken cancellationToken)
     {
@@ -185,6 +187,7 @@ public sealed partial class TenantBackup(ControlPlaneOptions options, ISecretSto
         await using (var command = Sql.Command(connection, transaction, """
             select format('%I.%I', n.nspname, c.relname) from pg_class c join pg_namespace n on n.oid = c.relnamespace
             where c.relkind in ('r', 'p') and not c.relispartition and n.nspname not in ('pg_catalog', 'information_schema') and n.nspname not like 'pg_toast%'
+              and c.relpersistence <> 't'
             order by 1
             """, []))
         await using (var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false))

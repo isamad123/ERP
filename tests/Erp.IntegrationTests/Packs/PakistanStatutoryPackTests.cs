@@ -24,7 +24,11 @@ namespace Erp.IntegrationTests.Packs;
 public sealed class PakistanStatutoryPackTests(TenancyFixture fx) : IAsyncLifetime
 {
     private const string Packs = "/api/cfg/packs";
+    private static readonly TimeZoneInfo Karachi = TimeZoneInfo.FindSystemTimeZoneById("Asia/Karachi");
     private AccessHarness _h = null!;
+
+    /// <summary>The company date (Asia/Karachi on the harness clock): the policy writer compares an activation date with it, not with the UTC date.</summary>
+    private DateOnly CompanyToday => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(_h.Clock.UtcNow, Karachi).DateTime);
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
@@ -410,7 +414,7 @@ public sealed class PakistanStatutoryPackTests(TenancyFixture fx) : IAsyncLifeti
         changed["rounding"]!["unit"] = 10;
         var draft = await _h.PostAsync(hr, $"/api/hrm/policies/{policy}/versions", new { parameters = changed }, Ct, code);
         Assert.True(draft.Status == HttpStatusCode.Created, draft.Body);
-        var activated = await _h.PostAsync(hr, $"/api/hrm/policy-versions/{draft.Json.GetProperty("id").GetGuid()}/activate", new { effectiveFrom = Iso(_h.Today.AddDays(1)), rowVersion = draft.Json.GetProperty("rowVersion").GetInt64() }, Ct, code);
+        var activated = await _h.PostAsync(hr, $"/api/hrm/policy-versions/{draft.Json.GetProperty("id").GetGuid()}/activate", new { effectiveFrom = Iso(CompanyToday.AddDays(1)), rowVersion = draft.Json.GetProperty("rowVersion").GetInt64() }, Ct, code);
         await SettleAsync(activated, await _h.UserAsync(Ct, code, "hr_admin"), code); // the second HR administrator approves
         var manager = await _h.UserAsync(Ct, code, "payroll_manager");
         var own = await _h.PostAsync(manager, "/api/hrm/pay/tax/tables", new

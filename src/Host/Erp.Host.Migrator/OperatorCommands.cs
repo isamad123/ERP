@@ -11,6 +11,7 @@ using Erp.Kernel.Infrastructure.ControlPlane.Audit;
 using Erp.Kernel.Infrastructure.ControlPlane;
 using Erp.Kernel.Infrastructure.ControlPlane.Backup;
 using Erp.Kernel.Infrastructure.ControlPlane.Entitlements;
+using Erp.Kernel.Infrastructure.ControlPlane.Releases;
 using Erp.Kernel.Infrastructure.ControlPlane.Migration;
 using Erp.Kernel.Domain.ControlPlane;
 using Erp.Kernel.Infrastructure.ControlPlane.Platform;
@@ -46,6 +47,12 @@ public static class OperatorCommands
                                                          offline, with the vendor's pack key (never in the repository)
           pack publish --file <signed.zip>               verifies and stores the pack in the catalogue (cp.pack_catalog) [as]
           pack list                                      published packs and versions
+          release manifest --folder <dir> --version <v> --commit <sha> --built-at <iso time> [--product <name>]
+                                                         lists every file of a release folder with its SHA-256 (unsigned; S1.53b)
+          release sign --folder <dir> --key-id <id> --private-key <file.pem>
+                                                         signs the folder's release-manifest.json, offline, with the vendor's release key
+          release verify --folder <dir> --public-key <file.pem> [--unsigned yes]
+                                                         checks the signature and every file; exit 4 when anything differs
           entitlement sign --payload <file.json> --key-id <id> --private-key <file.pem> --out <file.json>
           entitlement draft --edition <starter|business|enterprise> --tenant <code> --out <file.json> [--from <yyyy-mm-dd>] [--to <yyyy-mm-dd>]
                                                          unsigned payload of the next version, pre-filled from the edition template
@@ -57,8 +64,9 @@ public static class OperatorCommands
           usage statement --tenant <code> --month <yyyymm>
           workflow escalate [--tenant <code>]            moves approval tasks past their time limit to the next level
                                                          (the worker does this every minute; never approves anything)
-        Commands marked [as] change customers or entitlements (slice S1.17a, R-037): add --as <platform e-mail> --code <current
-        authenticator code>; the platform user's role must allow the command, and every attempt is in the platform audit.
+        Commands marked [as] change customers or entitlements (slice S1.17a, R-037): add --as <platform e-mail> --otp <current
+        authenticator code>; the platform user's role must allow the command, and every attempt is in the platform audit. (--code is still
+        taken as the authenticator code by the commands that name the customer with --tenant; the tenant commands need --otp, R-541.)
           platform admin-link --email <e> --host <console host> [--recover yes --reason <text>]
                                                          host-only: activation link of a platform admin while no platform admin
                                                          can sign in (first set-up); with --recover, of an admin who lost their
@@ -117,6 +125,9 @@ public static class OperatorCommands
                 "pack sign" => await PackSignAsync(context, cancellationToken).ConfigureAwait(false),
                 "pack publish" => await PackPublishAsync(context, cancellationToken).ConfigureAwait(false),
                 "pack list" => await PackListAsync(context, cancellationToken).ConfigureAwait(false),
+                "release manifest" => await ReleaseManifestAsync(context, cancellationToken).ConfigureAwait(false),
+                "release sign" => await ReleaseSignAsync(context, cancellationToken).ConfigureAwait(false),
+                "release verify" => await ReleaseVerifyAsync(context, cancellationToken).ConfigureAwait(false),
                 "entitlement draft" => await EntitlementDraftAsync(context, cancellationToken).ConfigureAwait(false),
                 "entitlement apply" => await EntitlementApplyAsync(context, cancellationToken).ConfigureAwait(false),
                 "entitlement history" => await EntitlementHistoryAsync(context, cancellationToken).ConfigureAwait(false),
@@ -194,11 +205,25 @@ public static class OperatorCommands
 
         /// <summary>
         /// Commands that change customers or entitlements (slice S1.17a, ruling Q5, R-037): the platform user of <c>--as</c>,
-        /// proven by a current authenticator code in <c>--code</c>, whose role holds <paramref name="permission"/>.
+        /// proven by a current authenticator code in <c>--otp</c> (or <c>--code</c>, see <see cref="AuthenticatorCode"/>), whose role holds <paramref name="permission"/>.
         /// </summary>
         public Task<PlatformActor> AuthorizedAsync(string permission, string command, CancellationToken cancellationToken) =>
-            new PlatformCommandAuthority(ControlPlane, Secrets, Clock).AuthorizeAsync(OptionalOption("as"), OptionalOption("code"), permission, command, cancellationToken);
+            new PlatformCommandAuthority(ControlPlane, Secrets, Clock).AuthorizeAsync(OptionalOption("as"), AuthenticatorCode(command), permission, command, cancellationToken);
+
+        /// <summary>
+        /// The authenticator code: <c>--otp</c>, or <c>--code</c> on a command that does not use <c>--code</c> for the customer (R-541, found by the
+        /// S1.53b install test: the <c>tenant</c> commands name the customer with <c>--code</c>, so their authenticator code could never be given).
+        /// </summary>
+        public string? AuthenticatorCode(string command) =>
+            OptionalOption("otp") ?? (CustomerByCode.Contains(command) ? null : OptionalOption("code"));
     }
+
+    /// <summary>The <c>[as]</c> commands whose <c>--code</c> is the customer's code; their authenticator code is given with <c>--otp</c> (R-541).</summary>
+    public static IReadOnlySet<string> CustomerByCode { get; } = new HashSet<string>(StringComparer.Ordinal)
+    {
+        "tenant provision", "tenant admin-activation-link", "tenant admin-role-repair", "tenant admin-grant", "tenant admin-revoke",
+        "tenant suspend", "tenant resume", "tenant backup", "tenant restore",
+    };
 
     private static async Task<int> MigrateAsync(Context c, CancellationToken cancellationToken)
     {
@@ -255,6 +280,58 @@ public static class OperatorCommands
         await File.WriteAllTextAsync(c.Option("out"), signed.ToFileJson()).ConfigureAwait(false);
         await c.Output.WriteLineAsync($"entitlement for {payload.Tenant} v{payload.Version}: signed").ConfigureAwait(false);
         return 0;
+    }
+
+    /// <summary>Slice S1.53b (Build item 8): writes the unsigned manifest of a release folder (every file and its SHA-256).</summary>
+    private static async Task<int> ReleaseManifestAsync(Context c, CancellationToken cancellationToken)
+    {
+        var folder = c.Option("folder");
+        var builtAt = DateTimeOffset.Parse(c.Option("built-at"), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal);
+        var manifest = ReleaseManifest.FromFolder(folder, c.OptionalOption("product") ?? "erp", c.Option("version"), c.Option("commit"), builtAt);
+        await File.WriteAllTextAsync(Path.Combine(folder, ReleaseManifest.FileName), new SignedRelease(manifest, null, null).ToFileJson(), cancellationToken).ConfigureAwait(false);
+        await c.Output.WriteLineAsync($"release {manifest.Version}: {manifest.Files.Count} files listed (check a folder with release verify)").ConfigureAwait(false);
+        return 0;
+    }
+
+    /// <summary>Slice S1.53b: signs a release folder's manifest offline with the vendor's release key (never in the repository).</summary>
+    private static async Task<int> ReleaseSignAsync(Context c, CancellationToken cancellationToken)
+    {
+        var path = Path.Combine(c.Option("folder"), ReleaseManifest.FileName);
+        var unsigned = SignedRelease.Parse(await File.ReadAllTextAsync(path, cancellationToken).ConfigureAwait(false));
+        var signed = SignedRelease.Sign(unsigned.Manifest, c.Option("key-id"), await File.ReadAllTextAsync(c.Option("private-key"), cancellationToken).ConfigureAwait(false));
+        await File.WriteAllTextAsync(path, signed.ToFileJson(), cancellationToken).ConfigureAwait(false);
+        await c.Output.WriteLineAsync($"release {signed.Manifest.Version}: signed with {signed.KeyId}").ConfigureAwait(false);
+        return 0;
+    }
+
+    /// <summary>Slice S1.53b: checks a release folder against its manifest and the manifest's signature against the vendor's public key; exit 4 on any difference.</summary>
+    private static async Task<int> ReleaseVerifyAsync(Context c, CancellationToken cancellationToken)
+    {
+        var folder = c.Option("folder");
+        var release = SignedRelease.Parse(await File.ReadAllTextAsync(Path.Combine(folder, ReleaseManifest.FileName), cancellationToken).ConfigureAwait(false));
+        var problems = new List<string>();
+        if (release.IsSigned)
+        {
+            if (!release.Verify(await File.ReadAllTextAsync(c.Option("public-key"), cancellationToken).ConfigureAwait(false)))
+            {
+                problems.Add($"the signature (key {release.KeyId}) does not match the vendor's public key");
+            }
+        }
+        else if (c.OptionalOption("unsigned") != "yes")
+        {
+            problems.Add("the release manifest is not signed (a test build may be checked with --unsigned yes)");
+        }
+
+        problems.AddRange(release.Manifest.Check(folder));
+        foreach (var problem in problems)
+        {
+            await c.Output.WriteLineAsync("  " + problem).ConfigureAwait(false);
+        }
+
+        await c.Output.WriteLineAsync(problems.Count == 0
+            ? $"release {release.Manifest.Version} ({release.Manifest.Commit}): {release.Manifest.Files.Count} files verified{(release.IsSigned ? ", signature valid (" + release.KeyId + ")" : ", not signed")}"
+            : $"release {release.Manifest.Version}: {problems.Count} problem(s); do not install").ConfigureAwait(false);
+        return problems.Count == 0 ? 0 : 4;
     }
 
     /// <summary>Every module's pack object handlers (D-10), for building and provisioning.</summary>

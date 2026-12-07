@@ -1,0 +1,117 @@
+name: release
+
+# Slice S1.53b (Build item 8, ruling Q7): the release package, started by hand ("Run workflow"); never a required check, never on a push or pull request.
+# It builds the plain archive twice and compares the bytes (reproducible), installs it from scratch on a fresh PostgreSQL 16 server in the on-premises and
+# the SaaS profile and runs the smoke suite (build/release/test/install-test.sh), and builds the three container images from the release folder.
+# SHA256SUMS (archive and images) is signed once, after the comparison, as the detached SHA256SUMS.sig: with the vendor's key when the repository holds
+# it as the secret RELEASE_SIGNING_KEY (PEM) with RELEASE_KEY_ID, otherwise with a throw-away key (a test build), so the signed path is always exercised. Artifacts: the archive, SHA256SUMS, the image tarballs and the install logs. Runbook: docs/runbooks/release-and-install.md.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release version (1.0.0)"
+        default: "1.0.0"
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_NOLOGO: "1"
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: pnpm (the version in web/package.json, through corepack)
+        run: corepack enable
+      - name: Package (first build, unsigned)
+        run: build/release/package.sh --version "${{ inputs.version }}" --out out/release
+      - name: Package again into another folder and compare the archive's bytes (reproducible build)
+        run: |
+          build/release/package.sh --version "${{ inputs.version }}" --out out/again
+          cmp out/release/erp-${{ inputs.version }}-onprem.tar.gz out/again/erp-${{ inputs.version }}-onprem.tar.gz && echo "reproducible: the two archives are identical"
+      - name: Container images (api, worker, migrator) from the release folder
+        run: |
+          cd out/release/erp-${{ inputs.version }}
+          for host in api worker migrator; do
+            docker build -q -f deploy/containers/Dockerfile --build-arg HOST=$host -t erp-$host:${{ inputs.version }} .
+            docker save erp-$host:${{ inputs.version }} | gzip -n > ../erp-$host-${{ inputs.version }}.image.tar.gz
+          done
+          docker run --rm --entrypoint /bin/sh erp-api:${{ inputs.version }} -c 'dotnet --list-runtimes && chromium --version && qpdf --version | head -1 && /usr/lib/postgresql/16/bin/pg_dump --version'
+          cd .. && sha256sum erp-*-${{ inputs.version }}.image.tar.gz >> SHA256SUMS && cat SHA256SUMS
+      - name: Sign SHA256SUMS once, after the comparison (the vendor's key when the repository holds it, otherwise a throw-away test key)
+        env:
+          KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
+          KEY_ID: ${{ secrets.RELEASE_KEY_ID }}
+        run: |
+          umask 077
+          if [ -n "$KEY" ]; then printf '%s\n' "$KEY" > "$RUNNER_TEMP/release-private.pem"; id="$KEY_ID";
+          else openssl ecparam -name prime256v1 -genkey -noout | openssl pkcs8 -topk8 -nocrypt -out "$RUNNER_TEMP/release-private.pem"; id="test-build-only"; fi
+          openssl ec -in "$RUNNER_TEMP/release-private.pem" -pubout -out out/release/release-public.pem 2>/dev/null
+          build/release/sign.sh --out out/release --key-id "$id" --private-key "$RUNNER_TEMP/release-private.pem"
+          openssl dgst -sha256 -verify out/release/release-public.pem -signature out/release/SHA256SUMS.sig out/release/SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ inputs.version }}
+          path: |
+            out/release/erp-${{ inputs.version }}-onprem.tar.gz
+            out/release/erp-*-${{ inputs.version }}.image.tar.gz
+            out/release/SHA256SUMS
+            out/release/SHA256SUMS.sig
+            out/release/SHA256SUMS.key-id
+            out/release/release-public.pem
+          retention-days: 30
+
+  install-test:
+    needs: package
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [onprem, saas]
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: install-test-only
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+      - name: The server tools the install checks for (PostgreSQL 16 client, QPDF; Chrome is on the runner)
+        run: |
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -fsSL -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list
+          sudo apt-get update -q && sudo apt-get install -y -q postgresql-client-16 qpdf
+          echo "/usr/lib/postgresql/16/bin" >> "$GITHUB_PATH"
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-${{ inputs.version }}
+          path: release
+      - name: Install from scratch and run the smoke suite (${{ matrix.profile }})
+        run: |
+          build/release/test/install-test.sh --archive release/erp-${{ inputs.version }}-onprem.tar.gz --profile ${{ matrix.profile }} --release-public-key release/release-public.pem \
+            --pg-host 127.0.0.1 --pg-port 5432 --pg-admin-user postgres --pg-admin-password install-test-only --workdir "$RUNNER_TEMP/install"
+      - name: Host logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: install-logs-${{ matrix.profile }}
+          path: ${{ runner.temp }}/install/state/logs
+          retention-days: 14

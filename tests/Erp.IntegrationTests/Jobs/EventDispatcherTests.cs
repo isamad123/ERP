@@ -54,6 +54,34 @@ public sealed class EventDispatcherTests(TenancyFixture fx) : IAsyncLifetime
         }
     }
 
+    /// <summary>
+    /// Slice S1.53b (NFR-04): the consumer <c>test.first</c> of a worker that dies: it writes its row like the recording consumer and, on
+    /// <paramref name="stallOn"/>, says which database session it is in and waits until the worker is killed.
+    /// </summary>
+    private sealed class StallingConsumer(Guid stallOn) : IEventConsumer
+    {
+        public TaskCompletionSource<int> Reached { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public string Name => "test.first";
+
+        public bool Accepts(string eventType) => eventType.StartsWith("test.", StringComparison.Ordinal);
+
+        public async Task HandleAsync(OutboxEvent message, DbConnection connection, DbTransaction transaction, CancellationToken cancellationToken)
+        {
+            await using (var command = new NpgsqlCommand("insert into job_test.rows (run_id, n) values ($1, 1)", (NpgsqlConnection)connection, (NpgsqlTransaction)transaction))
+            {
+                command.Parameters.Add(new NpgsqlParameter { Value = message.Id });
+                await command.ExecuteNonQueryAsync(cancellationToken);
+            }
+
+            if (message.Id == stallOn)
+            {
+                Reached.TrySetResult(((NpgsqlConnection)connection).ProcessID);
+                await Task.Delay(Timeout.Infinite, cancellationToken);
+            }
+        }
+    }
+
     private (EventDispatcher Dispatcher, RecordingConsumer First, RecordingConsumer Second) Dispatcher(RecordingConsumer? first = null, RecordingConsumer? second = null)
     {
         first ??= new RecordingConsumer("test.first");
@@ -148,5 +176,58 @@ public sealed class EventDispatcherTests(TenancyFixture fx) : IAsyncLifetime
         Assert.True(await _rig.ScalarAsync<bool>("select published_at is not null from wf.outbox_messages where id = $1", Ct, null, e));
         Assert.Equal(2, await _rig.ScalarAsync<long>("select count(*) from job_test.rows where run_id = $1", Ct, null, e));
         Assert.Equal(TimeSpan.FromHours(1), EventDispatcher.Backoff(50)); // the wait stops growing at one hour
+    }
+
+    [Fact]
+    public async Task S153b_NFR_04_a_worker_killed_in_the_middle_of_a_dispatch_loses_no_event_and_the_next_worker_handles_each_event_once()
+    {
+        var events = new List<Guid>();
+        for (var i = 0; i < 5; i++)
+        {
+            events.Add(await WriteEventAsync("hrm", "test.batch"));
+        }
+
+        // A worker starts the batch: both consumers handle the first two events in its transaction, then it stalls on the third.
+        var stalling = new StallingConsumer(events[2]);
+        var second = new RecordingConsumer("test.second");
+        var dying = _rig.Provider(extra: s =>
+        {
+            s.AddSingleton<IEventConsumer>(stalling);
+            s.AddSingleton<IEventConsumer>(second);
+        }).GetRequiredService<EventDispatcher>();
+        using var stop = new CancellationTokenSource();
+        var running = dying.DispatchOnceAsync(_rig.Code, stop.Token);
+        var session = await stalling.Reached.Task.WaitAsync(TimeSpan.FromMinutes(2), Ct);
+        Assert.Equal(2, second.Handled.Count);
+
+        // The worker is killed: the server ends its session (as when the process or machine dies) and the process stops.
+        await using (var admin = new NpgsqlConnection(fx.AdminConnectionString))
+        {
+            await admin.OpenAsync(Ct);
+            await using var kill = new NpgsqlCommand("select pg_terminate_backend($1)", admin);
+            kill.Parameters.Add(new NpgsqlParameter { Value = session });
+            Assert.True((bool)(await kill.ExecuteScalarAsync(Ct))!);
+        }
+
+        await stop.CancelAsync();
+        await Assert.ThrowsAnyAsync<Exception>(() => running);
+
+        // Nothing the dead worker did stayed: no consumer work, no inbox row, every event still waiting in the outbox.
+        Assert.Equal(0, await _rig.ScalarAsync<long>("select count(*) from job_test.rows where run_id = any($1)", Ct, null, events.ToArray()));
+        Assert.Equal(0, await _rig.ScalarAsync<long>("select count(*) from hrm.inbox_messages where message_id = any($1)", Ct, null, events.ToArray()));
+        Assert.Equal(5, await _rig.ScalarAsync<long>("select count(*) from hrm.outbox_messages where id = any($1) and published_at is null", Ct, null, events.ToArray()));
+
+        // The next worker handles every event, each exactly once per consumer, and marks it published; a further run repeats nothing.
+        var (next, first, again) = Dispatcher();
+        await DispatchAsync(next);
+        await DispatchAsync(next);
+        foreach (var e in events)
+        {
+            Assert.Equal(1, first.Handled[e]);
+            Assert.Equal(1, again.Handled[e]);
+            Assert.Equal(2, await _rig.ScalarAsync<long>("select count(*) from job_test.rows where run_id = $1", Ct, null, e));
+            Assert.Equal(2, await _rig.ScalarAsync<long>("select count(*) from hrm.inbox_messages where message_id = $1", Ct, null, e));
+            Assert.True(await _rig.ScalarAsync<bool>("select published_at is not null from hrm.outbox_messages where id = $1", Ct, null, e));
+        }
     }
 }

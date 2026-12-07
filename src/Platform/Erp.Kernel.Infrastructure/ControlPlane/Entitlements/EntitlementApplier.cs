@@ -200,9 +200,13 @@ public sealed class EntitlementApplier(ControlPlaneOptions options, ISecretStore
         ArgumentNullException.ThrowIfNull(template);
         await using var cp = new NpgsqlConnection(options.ConnectionString);
         await cp.OpenAsync(cancellationToken).ConfigureAwait(false);
-        var tenantId = await Sql.ScalarAsync<Guid?>(cp, null, "select id from cp.tenants where code = $1", cancellationToken, tenantCode).ConfigureAwait(false)
-            ?? throw new InvalidOperationException($"Customer {tenantCode} is not registered.");
-        var highest = await Sql.ScalarAsync<int?>(cp, null, "select max(version) from cp.entitlements where tenant_id = $1", cancellationToken, tenantId).ConfigureAwait(false) ?? 0;
+        // A customer not registered yet gets version 1: its first entitlement is signed before `tenant provision` registers it (R-577, found by the
+        // S1.53b install test: the runbook's first step drafted for a customer that did not exist yet and was refused).
+        ArgumentException.ThrowIfNullOrWhiteSpace(tenantCode);
+        var tenantId = await Sql.ScalarAsync<Guid?>(cp, null, "select id from cp.tenants where code = $1", cancellationToken, tenantCode).ConfigureAwait(false);
+        var highest = tenantId is { } id
+            ? await Sql.ScalarAsync<int?>(cp, null, "select max(version) from cp.entitlements where tenant_id = $1", cancellationToken, id).ConfigureAwait(false) ?? 0
+            : 0;
         var claims = template["claims"]?.DeepClone() as JsonObject ?? throw new InvalidDataException("The template has no claims.");
         var edition = template["edition"]?.GetValue<string>() ?? throw new InvalidDataException("The template has no edition.");
         var start = from ?? DateOnly.FromDateTime(clock.UtcNow.UtcDateTime);
