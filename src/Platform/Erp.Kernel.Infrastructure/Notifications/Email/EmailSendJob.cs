@@ -5,6 +5,7 @@ using System.Text.Json.Nodes;
 using Erp.BuildingBlocks.Application.Security;
 using Erp.BuildingBlocks.Application.Tenancy;
 using Erp.BuildingBlocks.Domain.Time;
+using Erp.BuildingBlocks.Infrastructure.Resilience;
 using Erp.Kernel.Contracts.Jobs;
 using Erp.BuildingBlocks.Application.Audit;
 using Erp.Kernel.Contracts.Generated;
@@ -28,8 +29,12 @@ namespace Erp.Kernel.Infrastructure.Notifications.Email;
 /// 1, 5, 15, 60 and 240 minutes and then fails with the reason; a permanent refusal fails at once; a message that cannot be
 /// built (no address, the person left) is <c>dead</c>. Delivery results of events marked audited go into the change log.
 /// The secret of an identity e-mail is decrypted only here and wiped when the message ends.
+/// <para>Slice S1.53b (NFR-16): a circuit breaker per mail server (<see cref="ConnectorBreakers"/>, key <c>email:host:port</c>). Three
+/// messages in a row that cannot reach the server open it; the rest of the run's messages are left queued untouched (no attempt counted)
+/// and later runs send nothing until the pause ends (1 minute, doubling to 30); then one message is the trial. Messages still follow
+/// their own retry plan above, so nothing is lost and no business action waits for the mail server.</para>
 /// </summary>
-public sealed class EmailSendJob(MailServerResolver servers, IEmailTransport transport, NotificationCatalog catalog, ControlPlaneOptions controlPlane, IClock clock) : IJobHandler
+public sealed class EmailSendJob(MailServerResolver servers, IEmailTransport transport, NotificationCatalog catalog, ControlPlaneOptions controlPlane, IClock clock, ConnectorBreakers breakers) : IJobHandler
 {
     public const string JobCode = "kernel.email_send";
 
@@ -45,6 +50,11 @@ public sealed class EmailSendJob(MailServerResolver servers, IEmailTransport tra
             await job.LogAsync("warning", "the reply-to address (ntf.email.reply_to) is not a valid single address; e-mails are sent without it", cancellationToken).ConfigureAwait(false);
         }
 
+        if (outcome.Paused)
+        {
+            await job.LogAsync("warning", "the mail server could not be reached several times in a row; sending is paused for a while and the e-mails wait in the queue", cancellationToken).ConfigureAwait(false);
+        }
+
         if (outcome.NoServer)
         {
             await job.LogAsync("warning", "no mail server is set up for this customer (docs/runbooks/mail-setup.md); e-mails wait in the queue", cancellationToken).ConfigureAwait(false);
@@ -55,7 +65,15 @@ public sealed class EmailSendJob(MailServerResolver servers, IEmailTransport tra
         }
     }
 
-    public sealed record Outcome(int Sent, int Retried, int Failed, int Dead, bool NoServer, bool ReplyToRefused = false);
+    /// <summary>What one run did; <paramref name="Paused"/> (S1.53b) when the mail server's breaker was open or opened during the run.</summary>
+    public sealed record Outcome(int Sent, int Retried, int Failed, int Dead, bool NoServer, bool ReplyToRefused = false, bool Paused = false);
+
+    /// <summary>The breaker key of a mail server (one breaker for every customer the server sends for).</summary>
+    public static string BreakerKey(MailServer server)
+    {
+        ArgumentNullException.ThrowIfNull(server);
+        return string.Create(CultureInfo.InvariantCulture, $"email:{server.Host.ToLowerInvariant()}:{server.Port}");
+    }
 
     /// <summary>Identity e-mails sent in one run at most, outside the per-minute budget.</summary>
     public const int IdentityBatch = 100;
@@ -108,10 +126,17 @@ public sealed class EmailSendJob(MailServerResolver servers, IEmailTransport tra
             return new Outcome(0, 0, 0, 0, true, replyToRefused);
         }
 
+        var breakerKey = BreakerKey(server);
+        if (!breakers.MayTry(breakerKey, BreakerPolicy.Default))
+        {
+            return new Outcome(0, 0, 0, 0, false, replyToRefused, Paused: true);
+        }
+
         var host = await TenantHosts.PrimaryAsync(controlPlane, tenantCode, ct).ConfigureAwait(false) ?? throw new InvalidOperationException($"Customer {tenantCode} has no host name.");
         var baseUrl = "https://" + host;
         var encryptor = await services.GetRequiredService<IFieldEncryptorProvider>().GetAsync(ct).ConfigureAwait(false);
         int sent = 0, retried = 0, failed = 0, dead = 0;
+        var paused = false;
         await using var session = await transport.OpenAsync(server, ct).ConfigureAwait(false);
         foreach (var (id, createdAt) in due.Select(d => (d.Id, d.CreatedAt)))
         {
@@ -151,6 +176,15 @@ public sealed class EmailSendJob(MailServerResolver servers, IEmailTransport tra
             var email = new OutgoingEmail(senderName, server.FromAddress, replyTo, recipient, subject, EmailLayout.Text(body, absolute, texts),
                 EmailLayout.Html(subject, body, absolute, payload.Language, texts), MessageId(row.Id, tenantCode, server.FromAddress));
             var result = await session.SendAsync(email, ct).ConfigureAwait(false);
+            if (result.ConnectionFailed)
+            {
+                paused = breakers.Failed(breakerKey, BreakerPolicy.Default, result.Error) != BreakerState.Closed;
+            }
+            else
+            {
+                breakers.Succeeded(breakerKey); // the server answered (sent or refused this one message): it is reachable
+            }
+
             var attempts = row.Attempts + 1;
             if (result.Sent)
             {
@@ -172,9 +206,13 @@ public sealed class EmailSendJob(MailServerResolver servers, IEmailTransport tra
             }
 
             await tx.CommitAsync(ct).ConfigureAwait(false);
+            if (paused)
+            {
+                break; // the rest stay queued as they are; the breaker decides when the server is tried again
+            }
         }
 
-        return new Outcome(sent, retried, failed, dead, false, replyToRefused);
+        return new Outcome(sent, retried, failed, dead, false, replyToRefused, paused);
     }
 
     /// <summary>

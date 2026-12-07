@@ -55,6 +55,27 @@ public sealed class PlatformCommandLineTests(TenancyFixture fx) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task S153b_R_541_a_tenant_command_names_the_customer_with_code_and_takes_the_authenticator_code_from_otp()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var provisioning = await h.PersonAsync(PlatformRoles.Provisioning, ct);
+        await ForgetCodesAsync(ct, provisioning.Id); // the command line runs on the real clock; the harness clock ran ahead
+        var customer = "zz" + fx.Suffix; // no such customer: the command fails after the identity check, nothing changes
+
+        // Before R-541 the customer's --code was also read as the authenticator code, so no tenant command could ever pass the identity check.
+        var (without, withoutErrors) = await RunAsync(ct, "tenant", "suspend", "--code", customer, "--reason", "test", "--as", provisioning.Email);
+        Assert.Equal(2, without);
+        Assert.Contains("--as", withoutErrors, StringComparison.Ordinal); // no authenticator code given: --code is the customer here
+
+        var (with, withErrors) = await RunAsync(ct, "tenant", "suspend", "--code", customer, "--reason", "test", "--as", provisioning.Email, "--otp", Now(provisioning.Secret));
+        Assert.Equal(2, with);
+        Assert.DoesNotContain("--as", withErrors, StringComparison.Ordinal); // the identity passed; the made-up customer is refused after it
+        Assert.Contains(customer, withErrors, StringComparison.Ordinal);
+        Assert.Contains(await h.AuditOfAsync(provisioning.Id, ct), a => a is ("platform.cli", "success", _, _));
+        Assert.Contains("tenant provision", Erp.Host.Migrator.OperatorCommands.CustomerByCode);
+    }
+
+    [Fact]
     public async Task FR_ADM_PLT_10_R037_suspend_needs_the_provisioning_role_and_a_code_works_once()
     {
         var ct = TestContext.Current.CancellationToken;

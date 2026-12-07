@@ -17,12 +17,14 @@ namespace Erp.IntegrationTests.Notifications;
 /// </summary>
 public sealed class TestMailServer : IAsyncDisposable
 {
-    private readonly TcpListener _listener = new(IPAddress.Loopback, 0);
+    private readonly TcpListener _listener;
     private readonly CancellationTokenSource _stop = new();
     private readonly Task _loop;
 
-    public TestMailServer()
+    /// <summary>Starts the server on <paramref name="port"/> (0 = any free port; S1.53b starts one on a port that was down before).</summary>
+    public TestMailServer(int port = 0)
     {
+        _listener = new TcpListener(IPAddress.Loopback, port);
         _listener.Start();
         _loop = Task.Run(AcceptAsync);
     }
@@ -35,6 +37,16 @@ public sealed class TestMailServer : IAsyncDisposable
     }
 
     public int Port => ((IPEndPoint)_listener.LocalEndpoint).Port;
+
+    /// <summary>A loopback port nothing listens on (the mail server is "down"); a server can be started on it later.</summary>
+    public static int ClosedPort()
+    {
+        var probe = new TcpListener(IPAddress.Loopback, 0);
+        probe.Start();
+        var port = ((IPEndPoint)probe.LocalEndpoint).Port;
+        probe.Stop();
+        return port;
+    }
 
     /// <summary>Messages received, with the envelope recipient.</summary>
     public ConcurrentQueue<(string To, MimeMessage Message)> Received { get; } = new();

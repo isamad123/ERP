@@ -584,6 +584,67 @@ public sealed class DeviceTests(TenancyFixture fx) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task S153b_NFR_16_a_device_that_keeps_failing_is_paused_with_growing_waits_the_other_devices_are_read_and_punches_still_come_in()
+    {
+        var w = await WorldAsync();
+        var zone = TimeZoneInfo.FindSystemTimeZoneById("Asia/Karachi");
+        Guid broken;
+        await using (var gone = new FakeZkDevice(null, []))
+        {
+            broken = await PullDeviceAsync(w, gone, "SN-ZK-GONE"); // registered while it answered; then it goes away
+        }
+
+        await using var good = new FakeZkDevice(null, [("81", TimeZoneInfo.ConvertTime(_h.Clock.UtcNow.AddHours(-2), zone).DateTime, 0)], recordSize16: true);
+        var reading = await PullDeviceAsync(w, good, "SN-ZK-GOOD");
+        Assert.Equal(HttpStatusCode.Created, (await MapAsync(w, reading, "81", "2024-01-01")).Status);
+        var (pushing, _) = await PushDeviceAsync(w);
+        Assert.Equal(HttpStatusCode.Created, (await MapAsync(w, pushing, "82", "2024-01-01")).Status);
+        await _h.ExecAsync("update hrm.attendance_devices set created_at = created_at - interval '3 days' where id = any($1)", Ct, new[] { broken, reading });
+
+        await using var rig = await JobRig.ForExistingAsync(fx, _h.Code, _h.Clock, Ct);
+        var provider = rig.Provider(); // the rig disposes it
+        var worker = provider.GetRequiredService<JobWorker>();
+        var breakers = provider.GetRequiredService<Erp.BuildingBlocks.Infrastructure.Resilience.ConnectorBreakers>();
+        var key = Erp.Hrm.Infrastructure.Devices.DeviceSyncJob.BreakerKey(_h.Code, broken);
+        async Task SyncAsync()
+        {
+            var run = await rig.QueueAsync("hrm.device_sync", ct: Ct);
+            await rig.RunUntilIdleAsync(worker, Ct);
+            Assert.Equal("succeeded", await rig.StatusAsync(run, Ct)); // a failing device never fails the job
+        }
+
+        // Three failed reads in a row (the device is due every run while it fails); the good device was read in the first run.
+        for (var i = 0; i < 3; i++)
+        {
+            await SyncAsync();
+        }
+
+        Assert.Equal(1L, await EventsAsync(w.Employment, "source = 'biometric'"));
+        var view = breakers.View(key);
+        Assert.Equal(Erp.BuildingBlocks.Infrastructure.Resilience.BreakerState.Open, view.State);
+        Assert.Equal(3, view.ConsecutiveFailures);
+        Assert.StartsWith("errors.hrm.device.", view.LastError, StringComparison.Ordinal);
+
+        // While it is paused it is not read; a punch of another device still comes in at once (business capture is never blocked).
+        await SyncAsync();
+        Assert.Equal(3, breakers.View(key).ConsecutiveFailures);
+        var pusher = await PusherAsync(w.Company);
+        Assert.Equal(HttpStatusCode.OK, (await PushAsync(pusher, pushing, Records(("82", _h.Clock.UtcNow.AddMinutes(-1), "in")))).Status);
+        Assert.Equal(2L, await EventsAsync(w.Employment));
+
+        // After the pause one trial read; it fails and the pause doubles. A person's "sync now" always reads.
+        _h.Clock.Advance(TimeSpan.FromSeconds(61));
+        await SyncAsync();
+        Assert.Equal(4, breakers.View(key).ConsecutiveFailures);
+        Assert.Equal(_h.Clock.UtcNow.AddMinutes(2), breakers.View(key).OpenUntil);
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(w.Hr, $"{Base}/devices/{broken}/sync", null, Ct)).Status);
+        await SyncAsync();
+        Assert.Equal(5, breakers.View(key).ConsecutiveFailures);
+        var row = (await _h.GetAsync(w.Hr, $"{Base}/devices?companyId={w.Company}", Ct)).Json.GetProperty("devices").EnumerateArray().First(d => d.GetProperty("id").GetGuid() == broken);
+        Assert.StartsWith("errors.hrm.device.", row.GetProperty("lastError").GetString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task FR_HRM_ATT_02_sync_now_asks_for_a_read_at_the_next_run_and_is_refused_for_a_pushing_device()
     {
         var w = await WorldAsync();

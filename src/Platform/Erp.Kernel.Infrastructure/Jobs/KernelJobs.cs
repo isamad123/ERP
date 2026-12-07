@@ -15,6 +15,7 @@ using Erp.Kernel.Infrastructure.Identity;
 using Erp.Kernel.Infrastructure.Settings;
 using Erp.Kernel.Infrastructure.Workflow;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Npgsql;
 
 namespace Erp.Kernel.Infrastructure.Jobs;
@@ -60,6 +61,8 @@ public static class KernelJobs
         services.AddSingleton<IJobHandler, PurgeJob>();
 
         // E-mail (slice S1.11b2): the sender and the bounce reader; their mail settings come with the notification consumer.
+        // S1.53b (NFR-16): the connectors' circuit breakers, one set per worker process (also used by the device sync of HR).
+        services.TryAddSingleton<Erp.BuildingBlocks.Infrastructure.Resilience.ConnectorBreakers>();
         services.AddSingleton<IJobHandler, Notifications.Email.EmailSendJob>();
         services.AddSingleton<IJobHandler, Notifications.Email.EmailBounceJob>();
 

@@ -78,6 +78,8 @@ using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 
+using Erp.Kernel.Api;
+
 namespace Erp.Host.Api;
 
 /// <summary>
@@ -333,6 +335,7 @@ public static class ApiHost
         var webRoot = WebHosting.Root(config); // the web application (slice S1.12a, ruling Q2); null = API only
         UseTrustedProxies(app, config); // S1.27c: the caller address of an API key's allow list is the real client behind the customer's own proxies
         app.UseErpSecurityHeaders();
+        app.UseErpApiVersion(); // S1.53b (NFR-15): Api-Version request and answer headers; an unserved version is refused before any work
         app.UseErpAuditCorrelation();
         app.UseRouting();
         app.UseErpLimitResponses();
