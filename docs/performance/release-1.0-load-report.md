@@ -86,8 +86,24 @@ Customer database 14 GB (7.3 million day results, 230,000 pay results, 2.3 milli
 | Isolation | Neighbour B p95 quiet / loaded | 56 / 101 ms | 1.5 times | no (R-528) |
 | Isolation | Answers that crossed | 0 of 900 | none | yes |
 
-### 10,000 employees, 3 months at rest, with the fixes and the tenant-isolation payroll shard running at the same time
-See the section added after this run below.
+### 10,000 employees, 3 months at rest, with the fixes and the tenant-isolation payroll shard running at the same time (2026-12-07, after the rebase on the leave liability slice)
+The tenant-isolation suite's payroll shard (`--filter-display-name "*/api/hrm/pay*"`, 90 cases) ran against the same PostgreSQL server during this run and
+**passed all 90** (7.6 minutes). Because that suite shared the four processors, the neighbour's "quiet" sample was taken while it ran (p95 413 ms), so this run's
+neighbour comparison is not a quiet-versus-loaded measure; the 50,000 run above is.
+
+| Area | Measure | Result | Target | Met |
+| --- | --- | --- | --- | --- |
+| Punch peak | 9,997 punches, 20 devices | 10.0 s | 15 min | yes |
+| Attendance | Month of 500 on three shifts / nightly run of 10,000 | 114 s / 292 s | 5 min / night | yes |
+| Approvals | Inbox with 1,000 open tasks, p95 | 448 ms | 2 s | yes |
+| Payroll | Calculation / lock (2,000 loans, after R-526) | 49.5 s / 6.9 s | | |
+| Payroll | **All stages, 10,000** | **65 s** | 15 min | yes |
+| Pages | Monthly muster / absenteeism after R-524, p95 | 1,467 / 1,526 ms | 2 s | yes |
+| Pages | The other pages, largest p95 | 978 ms (HR dashboard) | 2 s | yes |
+| Payroll pages | Results of the whole run after R-525 / variance, p95 | 1,789 / 1,011 ms | 2 s | yes |
+| Payroll pages | Statutory summary / employer cost, p95 | 1,885 / 1,803 ms | 2 s | yes |
+| Payroll pages | Component summary, department and cost centre costing, p95 | 2,208 / 2,062 / 2,054 ms | 2 s | **no**, by 3 to 10 % with the isolation suite on the same processors (R-525) |
+| Isolation | Answers that crossed customers | 0 of 275 | none | yes |
 
 ## Findings and what was done (Build item 4)
 | Finding | What the test showed | Done |
