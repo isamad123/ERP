@@ -164,6 +164,11 @@ jobs:
           python3 build/licence-gate.py | tee logs/licence-report.txt
           exit "${PIPESTATUS[0]}"
 
+      - name: Known vulnerabilities of the NuGet packages (S1.53b security review; fails on any advisory, direct or transitive)
+        run: |
+          dotnet list Erp.sln package --vulnerable --include-transitive 2>&1 | tee logs/vulnerable-packages.txt
+          if grep -q "has the following vulnerable packages" logs/vulnerable-packages.txt; then echo "A NuGet package has a known vulnerability (see above)."; exit 1; fi
+
       - name: English and Urdu completeness gate (S1.19a, CR-075 Q4; fails on any gap, warns on glossary variants)
         run: |
           python3 build/i18n-gate.py --self-test
@@ -440,6 +445,10 @@ jobs:
         run: |
           python3 build/licence-gate.py --self-test
           python3 build/licence-gate.py --npm web
+
+      - name: Known vulnerabilities of the npm packages shipped to browsers (S1.53b security review; development tools are reviewed by hand, R-540)
+        working-directory: web
+        run: pnpm audit --prod
 
       - name: Every browser spec file is in a shard (a new file that no shard runs would never be tested)
         run: python3 build/e2e-shards-check.py
