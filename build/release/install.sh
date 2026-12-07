@@ -196,7 +196,9 @@ fi
 step "next: activate the first platform admin (a person: password and authenticator app)"
 echo "   (set -a; . $ERP_STATE/migrator.env; set +a; dotnet $HERE/migrator/Erp.Host.Migrator.dll platform admin-link --email $ERP_PLATFORM_ADMIN_EMAIL --host $ERP_CONSOLE_HOST)"
 if [ "$PROFILE" = "onprem" ]; then
-  echo "   then provision the customer: entitlement sign (vendor), tenant provision ... --as <admin e-mail> --otp <authenticator code> (docs/runbooks/tenant-operations.md)"
+  echo "   then the admin invites a person with the provisioning role in the console (the admin role may not create customers; the link is e-mailed),"
+  echo "   and that person provisions the customer: entitlement draft and sign (vendor), tenant provision ... --as <their e-mail> --otp <authenticator code>"
+  echo "   (docs/runbooks/tenant-operations.md)"
 else
   echo "   then create customers in the console wizard (docs/runbooks/platform-console.md)"
 fi

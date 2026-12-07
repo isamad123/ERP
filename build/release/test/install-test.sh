@@ -45,7 +45,9 @@ KEYS="$WORK/keys"; mkdir -p "$KEYS"
 openssl ecparam -name prime256v1 -genkey -noout 2>/dev/null | openssl pkcs8 -topk8 -nocrypt -out "$KEYS/ent-private.pem"
 openssl ec -in "$KEYS/ent-private.pem" -pubout -out "$KEYS/ent-public.pem" 2>/dev/null
 
-log "3. settings of the $PROFILE profile"
+log "3. settings of the $PROFILE profile (the operator relay is a local mail catcher: the console e-mails activation links)"
+SMTP_PORT=$((API_PORT + 1000))
+python3 "$HERE/smtp_sink.py" --port "$SMTP_PORT" --out "$WORK/mails" & SINK=$!
 CONSOLE="console.install.test"
 CUSTOMER_HOST="acme.install.test"
 ENV="$WORK/erp.env"
@@ -54,7 +56,9 @@ sed -e "s|^ERP_PG_HOST=.*|ERP_PG_HOST=$PGH|" -e "s|^ERP_PG_PORT=.*|ERP_PG_PORT=$
     -e "s|^ERP_SECRETS_FILE=.*|ERP_SECRETS_FILE=$WORK/state/secrets/secret-store.json|" -e "s|^ERP_FILES_ROOT=.*|ERP_FILES_ROOT=$WORK/state/files|" \
     -e "s|^ERP_CONSOLE_HOST=.*|ERP_CONSOLE_HOST=$CONSOLE|" -e "s|^ERP_PLATFORM_ADMIN_EMAIL=.*|ERP_PLATFORM_ADMIN_EMAIL=admin@install.test|" \
     -e "s|^ERP_ENTITLEMENT_KEY_ID=.*|ERP_ENTITLEMENT_KEY_ID=ent-test-1|" -e "s|^ERP_ENTITLEMENT_PUBLIC_KEY=.*|ERP_ENTITLEMENT_PUBLIC_KEY=$KEYS/ent-public.pem|" \
-    -e "s|^ERP_API_URLS=.*|ERP_API_URLS=http://127.0.0.1:$API_PORT|" -e "s|^ERP_SMTP_HOST=.*|ERP_SMTP_HOST=|" -e "s|^ERP_REGION=.*|ERP_REGION=pk-1|" \
+    -e "s|^ERP_API_URLS=.*|ERP_API_URLS=http://127.0.0.1:$API_PORT|" -e "s|^ERP_REGION=.*|ERP_REGION=pk-1|" \
+    -e "s|^ERP_SMTP_HOST=.*|ERP_SMTP_HOST=127.0.0.1|" -e "s|^ERP_SMTP_PORT=.*|ERP_SMTP_PORT=$SMTP_PORT|" -e "s|^ERP_SMTP_SECURITY=.*|ERP_SMTP_SECURITY=none|" \
+    -e "s|^ERP_MAIL_FROM=.*|ERP_MAIL_FROM=no-reply@install.test|" \
     "$RELEASE/deploy/profiles/$PROFILE.env.example" > "$ENV"
 chmod 600 "$ENV"
 
@@ -62,7 +66,7 @@ log "4. install"
 if [ -n "$PUBLIC_KEY" ]; then VERIFY=(--public-key "$PUBLIC_KEY"); else VERIFY=(--unsigned yes); fi
 "$RELEASE/deploy/install.sh" --profile "$PROFILE" --env "$ENV" "${VERIFY[@]}" --generate-keys yes --start yes
 STATE="$WORK/state"
-stop() { for p in api worker; do [ -f "$STATE/$p.pid" ] && kill "$(cat "$STATE/$p.pid")" 2>/dev/null || true; done; }
+stop() { for p in api worker; do [ -f "$STATE/$p.pid" ] && kill "$(cat "$STATE/$p.pid")" 2>/dev/null || true; done; kill "$SINK" 2>/dev/null || true; }
 trap stop EXIT
 set -a; . "$STATE/migrator.env"; set +a
 
@@ -71,21 +75,26 @@ LINK="$("${M[@]}" platform admin-link --email admin@install.test --host "$CONSOL
 TOKEN="$(python3 -c 'import sys, urllib.parse; print(urllib.parse.unquote(sys.argv[1]))' "$LINK")"
 python3 "$HERE/platform_admin.py" activate --url "http://127.0.0.1:$API_PORT" --host "$CONSOLE" --token "$TOKEN" --password "Install-Test-2026!" --state "$WORK/admin.json"
 
-log "6. the customer: a signed entitlement and provisioning through the command line"
+log "6. the admin invites a provisioning person (the admin's role may not create customers); the link arrives by e-mail"
+python3 "$HERE/platform_admin.py" invite --url "http://127.0.0.1:$API_PORT" --host "$CONSOLE" --state "$WORK/admin.json" --email prov@install.test --role provisioning
+PROV_TOKEN="$(python3 "$HERE/platform_admin.py" link --mails "$WORK/mails" --to prov@install.test)"
+python3 "$HERE/platform_admin.py" activate --url "http://127.0.0.1:$API_PORT" --host "$CONSOLE" --token "$PROV_TOKEN" --password "Install-Prov-2026!" --state "$WORK/prov.json"
+
+log "7. the customer: a signed entitlement and provisioning through the command line"
 "${M[@]}" entitlement draft --edition business --tenant acme --out "$WORK/acme-payload.json"
 "${M[@]}" entitlement sign --payload "$WORK/acme-payload.json" --key-id ent-test-1 --private-key "$KEYS/ent-private.pem" --out "$WORK/acme-entitlement.json"
 "${M[@]}" tenant provision --code acme --name "Acme Install Test" --host "$CUSTOMER_HOST" --region pk-1 --country PK --currency PKR --size-profile sme \
   --cluster main --legal-name "Acme Install Test (Private) Limited" --admin-email hr.admin@acme.install.test --admin-name "Acme HR Admin" \
-  --entitlement "$WORK/acme-entitlement.json" --as admin@install.test --otp "$(python3 "$HERE/platform_admin.py" code --state "$WORK/admin.json")" | grep -v 'token=' || true
+  --entitlement "$WORK/acme-entitlement.json" --as prov@install.test --otp "$(python3 "$HERE/platform_admin.py" code --state "$WORK/prov.json")" | grep -v 'token=' || true
 "${M[@]}" tenant list | grep -q '^acme' || "${M[@]}" tenant list | grep -q 'acme' || { echo "the customer was not provisioned" >&2; exit 3; }
 
-log "7. smoke suite (the API learns new host names within its host cache time, 30 s)"
+log "8. smoke suite (the API learns new host names within its host cache time, 30 s)"
 for _ in $(seq 1 45); do
   [ "$(curl -s -o /dev/null -w '%{http_code}' -H "Host: $CUSTOMER_HOST" "http://127.0.0.1:$API_PORT/api/kernel/branding")" = 200 ] && break; sleep 1
 done
 "$RELEASE/deploy/smoke.sh" --url "http://127.0.0.1:$API_PORT" --console "$CONSOLE" --customer "$CUSTOMER_HOST"
 
-log "8. the worker runs the customer's scheduled jobs"
+log "9. the worker runs the customer's scheduled jobs"
 export PGPASSWORD="$PGPW"
 ran=0
 for _ in $(seq 1 120); do

@@ -52,9 +52,11 @@ browsers HTTPS in front (`docs/runbooks/tenant-operations.md`). Then:
    Running it again is safe: every step checks what is already there.
 3. Activate the first platform admin (a person, by design, R-037): the command printed at the end issues the link; open it on the console host, choose a
    password, scan the authenticator code.
-4. On-premises: provision the customer with the vendor's signed entitlement:
-   `M tenant provision --code <c> ... --entitlement <file> --as <admin e-mail> --otp <authenticator code>` (`docs/runbooks/tenant-operations.md`).
-   SaaS: create customers in the console wizard (`docs/runbooks/platform-console.md`).
+4. The platform admin invites the people who run customers (console, Users): the admin role itself may not create customers (fixed role matrix,
+   S1.17a); a person with the `provisioning` role does. Their activation link is e-mailed through the relay (`ERP_SMTP_*`), never shown.
+   On-premises, that person provisions the customer with the vendor's signed entitlement (`M entitlement draft` for version 1, signed by the vendor):
+   `M tenant provision --code <c> ... --entitlement <file> --as <their e-mail> --otp <authenticator code>` (`docs/runbooks/tenant-operations.md`).
+   SaaS: they create customers in the console wizard (`docs/runbooks/platform-console.md`).
 5. `deploy/smoke.sh --url http://127.0.0.1:5080 --console <console host> --customer <customer host>` must report `0 check(s) failed`.
 6. Work through `docs/release/go-live-checklist-1.0.md`.
 
