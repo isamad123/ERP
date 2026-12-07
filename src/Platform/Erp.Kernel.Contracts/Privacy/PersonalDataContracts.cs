@@ -49,8 +49,15 @@ public static class PersonalDataActions
 /// </summary>
 public sealed record PersonalDataCategory(string Code, string Action, IReadOnlyList<string> Tables, string RetentionOf, string? KeepReason = null, bool AttributesIdentity = false);
 
-/// <summary>The person a request is about: the HR person, every employment of theirs and every user linked to them, and who acts.</summary>
-public sealed record PersonalDataSubject(Guid PersonId, IReadOnlyList<Guid> EmploymentIds, IReadOnlyList<Guid> UserIds, Guid ActorId);
+/// <summary>
+/// The person a request is about: the HR person, every employment of theirs and every user linked to them, and who acts. <paramref name="MergedPersonIds"/> are the
+/// retired duplicate records merged into the person (FR-HRM-EMP-18), which hold data of the same human and are exported and erased with them (review S1.53a finding 5).
+/// </summary>
+public sealed record PersonalDataSubject(Guid PersonId, IReadOnlyList<Guid> EmploymentIds, IReadOnlyList<Guid> UserIds, Guid ActorId, IReadOnlyList<Guid>? MergedPersonIds = null)
+{
+    /// <summary>The person and every record merged into it.</summary>
+    public IReadOnlyList<Guid> PersonIds => [PersonId, .. MergedPersonIds ?? []];
+}
 
 /// <summary>A module's part of an export.</summary>
 public sealed record PersonalDataSection(string Module, IReadOnlyList<PersonalDataTable> Tables);
@@ -81,6 +88,9 @@ public static class PersonalDataWithheld
 
     /// <summary>A restricted value (cases, investigations, rehire notes) is disclosed by HR outside the tool.</summary>
     public const string Restricted = "privacy.withheld.restricted";
+
+    /// <summary>Answers others gave about the person (reviews, forms): shown through the review results under their own anonymity and sign-off rules, not in the copy.</summary>
+    public const string OthersAnswers = "privacy.withheld.others_answers";
 }
 
 /// <summary>

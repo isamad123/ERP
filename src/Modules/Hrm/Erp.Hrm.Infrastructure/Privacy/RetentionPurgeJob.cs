@@ -24,8 +24,8 @@ namespace Erp.Hrm.Infrastructure.Privacy;
 /// <list type="number">
 /// <item>destroys the files of every privacy export past its expiry day (the vault entry is marked removed, the request expired);</item>
 /// <item>applies every approved erasure and retention run not yet completed (worked out again on the day, <see cref="PrivacyCompletion"/>);</item>
-/// <item>for each company whose setting <c>hrm.privacy.retention.mode</c> is not <c>off</c>, finds the former employees (no current employment) whose data some retention
-/// period made due, at most <see cref="Batch"/> per company and run, oldest first; with <c>approval</c> (the default) it raises one retention run per company for the
+/// <item>for each company whose setting <c>hrm.privacy.retention.mode</c> is not <c>off</c>, finds the former employees (no current employment) for whom a retention
+/// period has passed for data they still hold, at most <see cref="Batch"/> per company and run, in an order that changes every day; with <c>approval</c> (the default) it raises one retention run per company for the
 /// approval route <c>hrm.erasure_approval</c>; with <c>automatic</c> it applies them at once and records a completed run.</item>
 /// </list>
 /// A person in a waiting request is left for that request; a person on legal hold, still employed or with a period not set is never due (<see cref="PrivacyRules"/>).
@@ -33,7 +33,8 @@ namespace Erp.Hrm.Infrastructure.Privacy;
 /// </summary>
 internal sealed class RetentionPurgeJob(IClock clock) : IJobHandler
 {
-    public const int Batch = 200;
+    /// <summary>The most people planned per company and run (a property so a test can make the batch small; review S1.53a finding 3).</summary>
+    internal static int Batch { get; set; } = 200;
     public const string ModeOff = "off";
     public const string ModeApproval = "approval";
     public const string ModeAutomatic = "automatic";
@@ -55,21 +56,50 @@ internal sealed class RetentionPurgeJob(IClock clock) : IJobHandler
         var completion = new PrivacyCompletion(db, clock, planner, applier);
         var approved = await db.Set<PrivacyRequest>().AsNoTracking().Where(r => r.Status == PrivacyRules.Approved && r.Kind != PrivacyRules.KindAccess).OrderBy(r => r.Id).Select(r => r.Id).ToListAsync(ct).ConfigureAwait(false);
         var applied = 0;
+        var failures = new List<string>();
+
+        // Each request and each company on its own (review S1.53a finding 6): one that fails is logged by its number and the rest still run; the run fails at the end.
         foreach (var id in approved)
         {
-            applied += await completion.ApplyAsync(id, actor, ct).ConfigureAwait(false) is null ? 0 : 1;
+            try
+            {
+                await using var held = await PrivacyCompletion.LockAsync(db, id, ct).ConfigureAwait(false);
+                if (held is not null)
+                {
+                    applied += await completion.ApplyAsync(id, actor, ct).ConfigureAwait(false) is null ? 0 : 1;
+                }
+            }
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                db.ChangeTracker.Clear();
+                var number = await db.Set<PrivacyRequest>().AsNoTracking().Where(r => r.Id == id).Select(r => r.RequestNo).FirstOrDefaultAsync(ct).ConfigureAwait(false);
+                failures.Add($"request {number ?? id.ToString()}: {e.GetType().Name}");
+            }
         }
 
         var (raised, automatic, persons) = (0, 0, 0);
         var companies = await db.Set<Employment>().AsNoTracking().Select(e => e.CompanyId).Distinct().OrderBy(c => c).ToListAsync(ct).ConfigureAwait(false);
         foreach (var company in companies)
         {
-            var (r, a, p) = await ScanAsync(services, db, applier, planner, company, actor, ct).ConfigureAwait(false);
-            (raised, automatic, persons) = (raised + r, automatic + a, persons + p);
+            try
+            {
+                var (r, a, p) = await ScanAsync(services, db, applier, planner, company, actor, ct).ConfigureAwait(false);
+                (raised, automatic, persons) = (raised + r, automatic + a, persons + p);
+            }
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                db.ChangeTracker.Clear();
+                failures.Add($"company {company}: {e.GetType().Name}");
+            }
         }
 
         await job.LogAsync("info", string.Create(CultureInfo.InvariantCulture,
             $"{expired} expired privacy exports destroyed, {applied} approved erasures applied, {raised} retention runs raised for approval and {automatic} applied automatically, covering {persons} people."), ct).ConfigureAwait(false);
+        if (failures.Count > 0)
+        {
+            await job.LogAsync("error", "Not done: " + string.Join("; ", failures), ct).ConfigureAwait(false);
+            throw new InvalidOperationException($"{failures.Count} privacy items failed; the rest was done (see the run log).");
+        }
     }
 
     private async Task<int> ExpireExportsAsync(HrmDbContext db, EmploymentApplier applier, IPersonalFiles files, Guid actor, CancellationToken ct)
@@ -86,9 +116,10 @@ internal sealed class RetentionPurgeJob(IClock clock) : IJobHandler
                 continue;
             }
 
-            if (request.DocumentId is { } entryId)
             {
-                var stored = await files.ListAsync([entryId], [], ct).ConfigureAwait(false);
+                // The summary sits on the vault entry, the full copy on the request (review S1.53a finding 1).
+                Guid[] owners = request.DocumentId is { } entryId ? [entryId, request.Id] : [request.Id];
+                var stored = await files.ListAsync(owners, [], ct).ConfigureAwait(false);
                 await files.DestroyAsync([.. stored.Select(f => f.Id)], $"{request.RequestNo}: the copy expired", actor, ct).ConfigureAwait(false);
             }
 
@@ -130,22 +161,47 @@ internal sealed class RetentionPurgeJob(IClock clock) : IJobHandler
         }
 
         var today = await applier.TodayAsync(company, clock.UtcNow, ct).ConfigureAwait(false);
-        var before = today.AddMonths(-shortest);
+        // Only people for whom a period has passed for data they still hold (review S1.53a finding 3): each erasable category's end, and the identity's end, which waits
+        // for every category whose records must stay attributable. A category without a period has no end (DateOnly.MinValue: nobody ended before it). The order
+        // rotates each day, so people held back (a legal hold, a user who can still sign in) never keep the others out of the batch for good.
+        DateOnly Before(params string[] keys)
+        {
+            var months = keys.Select(k => PrivacyRules.PeriodOf(k, periods).Months).ToList();
+            return months.TrueForAll(m => m is not null) ? today.AddMonths(-months.Max(m => m!.Value)) : DateOnly.MinValue;
+        }
+
+        var contact = Before(HrmPersonalData.Contact);
+        var family = Before(HrmPersonalData.Family);
+        var qualifications = Before(HrmPersonalData.Qualifications);
+        var documents = Before(HrmPersonalData.Documents);
+        var requests = Before(HrmPersonalData.Requests);
+        var identity = Before(PrivacyRules.Identity, HrmPersonalData.EmploymentRecords, HrmPersonalData.Time, HrmPersonalData.Payroll);
+        var rotation = PrivacyService.Day(today);
         var candidates = await db.Database.SqlQuery<Guid>($"""
             with ended as (
                 select e.person_id,
                        max(coalesce(e.separation_date, e.joining_date)) as ended,
-                       (array_agg(e.company_id order by e.joining_date desc, e.id desc))[1] as company_id
+                       (array_agg(e.company_id order by e.joining_date desc, e.id desc))[1] as company_id,
+                       array_agg(e.id) as employments
                 from hrm.employments e
                 group by e.person_id
                 having bool_and(e.status in ('separated', 'cancelled')))
             select x.person_id as "Value"
             from ended x join hrm.persons p on p.id = x.person_id
-            where x.company_id = {company} and x.ended < {before} and p.anonymised_at is null
+            where x.company_id = {company} and p.anonymised_at is null
+              and (
+                   (x.ended < {contact} and (exists (select 1 from hrm.person_contacts c where c.person_id = x.person_id)
+                                              or exists (select 1 from hrm.person_addresses a where a.person_id = x.person_id)))
+                or (x.ended < {family} and exists (select 1 from hrm.person_relations r where r.person_id = x.person_id and r.full_name <> 'Erased'))
+                or (x.ended < {qualifications} and exists (select 1 from hrm.person_qualifications q where q.person_id = x.person_id))
+                or (x.ended < {documents} and exists (select 1 from hrm.employee_documents d where d.employment_id = any(x.employments) and d.status <> 'removed'))
+                or (x.ended < {requests} and (exists (select 1 from hrm.change_requests cr where cr.employment_id = any(x.employments) and not (cr.proposed ? 'erased'))
+                                              or exists (select 1 from hrm.service_requests sr where sr.employment_id = any(x.employments) and not (sr.details ? 'erased'))))
+                or x.ended < {identity})
               and x.person_id not in (
                   select (s ->> 'personId')::uuid from hrm.privacy_requests r cross join lateral jsonb_array_elements(r.plan -> 'subjects') s
                   where r.status in ('submitted', 'approved') and r.kind in ('erasure', 'retention'))
-            order by x.ended, x.person_id
+            order by md5(x.person_id::text || {rotation})
             limit {Batch}
             """).ToListAsync(ct).ConfigureAwait(false);
         var due = new List<(PrivacySubject Subject, IReadOnlyList<PrivacyRules.PlanItem> Items)>();

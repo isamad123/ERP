@@ -12,8 +12,9 @@ namespace Erp.Hrm.Infrastructure.Privacy;
 
 /// <summary>
 /// The copy of a person's data of an approved access request (slice S1.53a Build item 1; GHR-05, PRV-10): one JSON file with every record every module holds about the
-/// person (the sources leave out other people's data, secrets and restricted values, naming what they left out) and a PDF summary of what is held, both stored on a vault
-/// entry of the system type <c>privacy_export</c> that expires (the job <c>hrm.retention_purge</c> destroys the files after the expiry day).
+/// person (the sources leave out other people's data, secrets and restricted values, naming what they left out), readable by the person only (owner
+/// <see cref="PrivacyCopyOwner"/>), and a PDF summary of what is held (counts and reasons, no values) on a vault entry of the system type <c>privacy_export</c>; both
+/// expire (the job <c>hrm.retention_purge</c> destroys the files after the expiry day).
 /// </summary>
 internal sealed class PrivacyExporter(IPrintedPages pages, IAttachmentUploader uploader, IPersonalFiles files)
 {
@@ -169,7 +170,8 @@ internal sealed class PrivacyExporter(IPrintedPages pages, IAttachmentUploader u
         var pdf = await pages.PdfAsync(Html(request, subject, sections, held, language, expiresOn), language, landscape: false, ct).ConfigureAwait(false);
         var stamp = request.RequestNo.Replace('/', '-');
         var pdfInfo = await uploader.UploadAsync(new AttachmentUpload(VaultOwner, vaultEntryId, $"personal-data-{stamp}.pdf", pdf, PrivacyFlows.ExportDocumentType, expiresOn, true, null), ct).ConfigureAwait(false);
-        var jsonInfo = await uploader.UploadAsync(new AttachmentUpload(VaultOwner, vaultEntryId, $"personal-data-{stamp}.json", json, PrivacyFlows.ExportDocumentType, expiresOn, true, null), ct).ConfigureAwait(false);
+        // The full copy is the person's own only (review S1.53a finding 1): it is owned by the request, whose owner lets nobody but the person read it.
+        var jsonInfo = await uploader.UploadAsync(new AttachmentUpload(PrivacyCopyOwner.Type, request.Id, $"personal-data-{stamp}.json", json, PrivacyFlows.ExportDocumentType, expiresOn, true, null), ct).ConfigureAwait(false);
         return (pdfInfo.Id, jsonInfo.Id, sections.Sum(s => s.Tables.Count), sections.Sum(s => s.Tables.Sum(t => t.Rows.Count)));
     }
 

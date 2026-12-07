@@ -68,9 +68,12 @@ public sealed class KernelPersonalData(ITenantConnectionProvider tenant, IClock 
                 new Dictionary<string, string> { ["secret"] = PersonalDataWithheld.Secret }).ConfigureAwait(false);
             await AddAsync("iam.trusted_devices", Account, "select label, created_at, expires_at, last_used_at, revoked_at from iam.trusted_devices where user_id = any($1) order by created_at, id",
                 new Dictionary<string, string> { ["token_hash"] = PersonalDataWithheld.Secret }).ConfigureAwait(false);
-            await AddAsync("iam.delegations", Account, "select to_user_id, scope, valid_from, valid_to, reason from iam.delegations where from_user_id = any($1) order by valid_from, id").ConfigureAwait(false);
+            await AddAsync("iam.delegations", Account, "select scope, valid_from, valid_to, reason from iam.delegations where from_user_id = any($1) order by valid_from, id",
+                new Dictionary<string, string> { ["to_user_id"] = PersonalDataWithheld.OtherPerson }).ConfigureAwait(false);
             await AddAsync("ntf.preferences", Account, "select event_group, channel, enabled from ntf.preferences where user_id = any($1) order by event_group, channel").ConfigureAwait(false);
-            await AddAsync("ntf.in_app_items", Account, "select event_code, title, body, link, created_at, read_at from ntf.in_app_items where user_id = any($1) order by created_at desc, id").ConfigureAwait(false);
+            // A notification's title and text can name other employees (a manager's approval requests): only what happened and when (review S1.53a finding 8).
+            await AddAsync("ntf.in_app_items", Account, "select event_code, created_at, read_at from ntf.in_app_items where user_id = any($1) order by created_at desc, id",
+                new Dictionary<string, string> { ["title"] = PersonalDataWithheld.OtherPerson, ["body"] = PersonalDataWithheld.OtherPerson }).ConfigureAwait(false);
             await AddAsync("iam.sessions", SecurityLog, "select issued_at, last_seen_at, expires_at, ip_address, user_agent, revoked_at, revoked_reason from iam.sessions where user_id = any($1) order by issued_at desc, id",
                 new Dictionary<string, string> { ["refresh_token_hash"] = PersonalDataWithheld.Secret }).ConfigureAwait(false);
             await AddAsync("wf.workflow_instances", Decisions, "select document_type, status, started_at, completed_at from wf.workflow_instances where requester_user_id = any($1) order by started_at desc, id").ConfigureAwait(false);
@@ -108,7 +111,7 @@ public sealed class KernelPersonalData(ITenantConnectionProvider tenant, IClock 
             }
         }
 
-        var key = await CountAsync(c, "select count(*) from aud.subject_keys where person_id = $1 and destroyed_at is null", ct, subject.PersonId).ConfigureAwait(false);
+        var key = await CountAsync(c, "select count(*) from aud.subject_keys where person_id = any($1) and destroyed_at is null", ct, subject.PersonIds.ToArray()).ConfigureAwait(false);
         if (key > 0)
         {
             holdings.Add(new PersonalDataHolding(AuditValues, key));
@@ -132,8 +135,13 @@ public sealed class KernelPersonalData(ITenantConnectionProvider tenant, IClock 
         if (categories.Contains(AuditValues))
         {
             // Last, after every other module's changes: the entries they wrote are under the same key and become unreadable with it.
-            var destroyed = await subjectKeys.DestroyAsync(subject.PersonId, reason, ct).ConfigureAwait(false);
-            done.Add(new PersonalDataErased(AuditValues, destroyed ? 1 : 0, 0));
+            var destroyed = 0;
+            foreach (var person in subject.PersonIds)
+            {
+                destroyed += await subjectKeys.DestroyAsync(person, reason, ct).ConfigureAwait(false) ? 1 : 0; // merged records have keys of their own
+            }
+
+            done.Add(new PersonalDataErased(AuditValues, destroyed, 0));
         }
 
         return done;

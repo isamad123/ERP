@@ -48,7 +48,19 @@ internal sealed class PrivacyPlanner(HrmDbContext db, IEnumerable<IPersonalDataS
 
         var employments = await db.Set<Employment>().AsNoTracking().Where(e => e.PersonId == personId).OrderByDescending(e => e.JoiningDate).ThenByDescending(e => e.Id).ToListAsync(ct).ConfigureAwait(false);
         var users = employments.Where(e => e.UserRef != null).Select(e => e.UserRef!.Value).Distinct().ToList();
-        return new PrivacySubject(person, employments, new PersonalDataSubject(personId, [.. employments.Select(e => e.Id)], users, actor));
+
+        // Duplicate records merged into this person (FR-HRM-EMP-18) keep their own names and dates: they are the same human's data (review S1.53a finding 5).
+        var merged = new List<Guid>();
+        var frontier = new List<Guid> { personId };
+        while (frontier.Count > 0 && merged.Count < 100)
+        {
+            var next = await db.Set<Person>().AsNoTracking().Where(p => p.MergedIntoPersonId != null && frontier.Contains(p.MergedIntoPersonId.Value)).Select(p => p.Id).ToListAsync(ct).ConfigureAwait(false);
+            next.RemoveAll(id => id == personId || merged.Contains(id));
+            merged.AddRange(next);
+            frontier = next;
+        }
+
+        return new PrivacySubject(person, employments, new PersonalDataSubject(personId, [.. employments.Select(e => e.Id)], users, actor, merged));
     }
 
     /// <summary>The facts of <see cref="PrivacyRules.Facts"/>: the last employment's end is its separation date (a cancelled hire ends on its joining date).</summary>

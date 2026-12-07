@@ -18,6 +18,7 @@ public static class PrivacyServices
         services.AddScoped<HrmPersonalData>();
         services.AddScoped<IPersonalDataSource>(sp => sp.GetRequiredService<HrmPersonalData>());
         services.TryAddScoped<PrivacyPlanner>();
+        services.AddScoped<Erp.Kernel.Contracts.Documents.IAttachmentOwner, PrivacyCopyOwner>(); // review finding 1: the full copy is the person's own
         services.AddScoped<IWorkflowOutcomeHandler, PrivacyAccessHandler>();
         services.AddScoped<IWorkflowOutcomeHandler, PrivacyErasureHandler>();
         return services;

@@ -58,5 +58,9 @@
   "privacy.export.uploaded": "Uploaded",
   "privacy.export.full_copy": "The full copy of every record is in the data file delivered with this summary.",
   "privacy.export.none": "None",
-  "privacy.export.truncated": "Only the first records are included; ask HR for the rest."
+  "privacy.export.truncated": "Only the first records are included; ask HR for the rest.",
+  "errors.hrm.privacy.no_user": "The person has no user, so nobody could read the copy. Link a user to the employment first.",
+  "errors.hrm.privacy.scope_incomplete": "The person also has employments outside your scope. Ask an HR administrator who covers them all.",
+  "errors.hrm.privacy.in_progress": "This request is being completed right now. Try again in a moment.",
+  "privacy.withheld.others_answers": "Answers others gave about you are shown in the review results, under their own rules."
 }

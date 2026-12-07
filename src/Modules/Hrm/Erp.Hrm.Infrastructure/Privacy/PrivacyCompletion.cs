@@ -17,6 +17,33 @@ namespace Erp.Hrm.Infrastructure.Privacy;
 /// </summary>
 internal sealed class PrivacyCompletion(HrmDbContext db, IClock clock, PrivacyPlanner planner, EmploymentApplier applier)
 {
+    /// <summary>
+    /// Holds a request while it is completed (review S1.53a finding 6): a session advisory lock on the HR context's connection, kept open until disposed, so the endpoint and
+    /// the nightly job never apply one request at the same time. Null when someone else holds it.
+    /// </summary>
+    public static async Task<IAsyncDisposable?> LockAsync(HrmDbContext db, Guid requestId, CancellationToken ct)
+    {
+        await db.Database.OpenConnectionAsync(ct).ConfigureAwait(false);
+        var key = "hrm.privacy_request:" + requestId.ToString("N");
+        var taken = await db.Database.SqlQuery<bool>($"select pg_try_advisory_lock(hashtextextended({key}, 0)) as \"Value\"").SingleAsync(ct).ConfigureAwait(false);
+        if (!taken)
+        {
+            await db.Database.CloseConnectionAsync().ConfigureAwait(false);
+            return null;
+        }
+
+        return new Held(db, key);
+    }
+
+    private sealed class Held(HrmDbContext db, string key) : IAsyncDisposable
+    {
+        public async ValueTask DisposeAsync()
+        {
+            await db.Database.SqlQuery<bool>($"select pg_advisory_unlock(hashtextextended({key}, 0)) as \"Value\"").SingleAsync().ConfigureAwait(false);
+            await db.Database.CloseConnectionAsync().ConfigureAwait(false);
+        }
+    }
+
     /// <summary>Applies the request; answers the outcome, or null when the request is not (or no longer) approved.</summary>
     public async Task<object?> ApplyAsync(Guid requestId, Guid actorId, CancellationToken ct)
     {

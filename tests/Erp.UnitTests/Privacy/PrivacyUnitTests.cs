@@ -94,6 +94,17 @@ public sealed class PrivacyUnitTests
     }
 
     [Fact]
+    public void Q2_review_finding_4_a_user_who_can_still_sign_in_holds_back_the_whole_identity_group_but_not_the_other_categories()
+    {
+        var periods = Periods(("identity", 6, "tenant"), ("contact", 6, "tenant"), ("payroll", 6, "tenant"));
+        var plan = Plan(States(accountBlock: "privacy.blocked.active_user"), periods, Left(24));
+        Assert.Equal("privacy.blocked.active_user", plan["identity"].Reason);
+        Assert.Equal("privacy.blocked.active_user", plan["account"].Reason);
+        Assert.Equal(PrivacyRules.Allowed, plan["contact"].Outcome);
+        Assert.Equal(PrivacyRules.Allowed, Plan(States(), periods, Left(24))["identity"].Outcome);
+    }
+
+    [Fact]
     public void Q2_asking_for_the_identity_brings_every_category_that_follows_it_and_no_category_asked_means_all()
     {
         Assert.Equal(["identity", "account"], PrivacyRules.Requested(States(), ["identity"]).Select(s => s.Category.Code));

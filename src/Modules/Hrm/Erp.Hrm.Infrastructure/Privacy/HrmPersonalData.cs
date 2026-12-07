@@ -56,6 +56,23 @@ internal sealed partial class HrmPersonalData(
     /// <summary>Encrypted columns that hold a secret, never exported even to the subject.</summary>
     private static readonly HashSet<string> SecretColumns = new(StringComparer.Ordinal) { "hrm.payslip_passwords.secret" };
 
+    /// <summary>
+    /// Tables whose rows about the person are also answers by others (review S1.53a finding 2): only the person's own answers are exported; what others answered is shown by the
+    /// review results under their anonymity, minimum-respondent and sign-off rules (S1.48a, S1.49b), never in the copy. The filter is a constant; its parameter is the
+    /// person's employments ($2).
+    /// </summary>
+    private static readonly Dictionary<string, string> OwnAnswersOnly = new(StringComparer.Ordinal)
+    {
+        ["hrm.form_responses"] = " and t.respondent_employment_id = any($2)",
+        ["hrm.review_assignments"] = " and t.reviewer_employment_id = any($2)",
+    };
+
+    /// <summary>Columns that name other people or carry their words (review S1.53a findings 2 and 8): who wrote a row, a duplicate's other person and the decision note.</summary>
+    private static readonly HashSet<string> OtherPersonColumns = new(StringComparer.Ordinal)
+    {
+        "created_by", "updated_by", "deleted_by", "hrm.person_duplicate_cases.other_person_id", "hrm.person_duplicate_cases.decision_note", "hrm.review_assignments.decline_reason",
+    };
+
     /// <summary>Tables whose classed values describe another person (the relatives).</summary>
     private static readonly HashSet<string> OtherPersonTables = new(StringComparer.Ordinal) { "hrm.person_relations" };
 
@@ -126,6 +143,11 @@ internal sealed partial class HrmPersonalData(
                     Shape(table, located.Value.Audit, row, bytea, encryptor, withheld);
                 }
 
+                if (OwnAnswersOnly.ContainsKey(table))
+                {
+                    withheld["answers_of_others"] = PersonalDataWithheld.OthersAnswers;
+                }
+
                 tables.Add(new PersonalDataTable(table, category.Code, [.. rows.Take(RowLimit)], withheld, rows.Count > RowLimit));
             }
         }
@@ -141,7 +163,11 @@ internal sealed partial class HrmPersonalData(
             var fieldClass = audit.ClassOf(column);
             var key = table + "." + column;
             string? reason = null;
-            if (fieldClass == "restricted")
+            if (OtherPersonColumns.Contains(column) || OtherPersonColumns.Contains(key))
+            {
+                reason = PersonalDataWithheld.OtherPerson;
+            }
+            else if (fieldClass == "restricted")
             {
                 reason = PersonalDataWithheld.Restricted;
             }
@@ -191,8 +217,8 @@ internal sealed partial class HrmPersonalData(
         {
             var count = category.Code switch
             {
-                Application.Privacy.PrivacyRules.Identity => await CountAsync("select count(*) from hrm.persons where id = $1 and anonymised_at is null", ct, subject.PersonId).ConfigureAwait(false),
-                Family => await CountAsync($"select count(*) from hrm.person_relations where person_id = $1 and full_name <> '{ErasedName}'", ct, subject.PersonId).ConfigureAwait(false),
+                Application.Privacy.PrivacyRules.Identity => await CountAsync("select count(*) from hrm.persons where id = any($1) and anonymised_at is null", ct, subject.PersonIds.ToArray()).ConfigureAwait(false),
+                Family => await CountAsync($"select count(*) from hrm.person_relations where person_id = any($1) and full_name <> '{ErasedName}'", ct, subject.PersonIds.ToArray()).ConfigureAwait(false),
                 Documents => await CountAsync("select count(*) from hrm.employee_documents where employment_id = any($1) and status <> 'removed'", ct, subject.EmploymentIds.ToArray()).ConfigureAwait(false),
                 Requests => await CountAsync("""
                     select (select count(*) from hrm.change_requests where employment_id = any($1) and not (proposed ? 'erased'))
@@ -219,20 +245,20 @@ internal sealed partial class HrmPersonalData(
             if (Locate(table) is { } located)
             {
                 var sql = $"select id from {located.Table} where {located.Column} = any($1)";
-                ids.AddRange(await ReadAsync(sql, r => r.GetGuid(0), ct, located.IsPerson ? new[] { subject.PersonId } : subject.EmploymentIds.ToArray()).ConfigureAwait(false));
+                ids.AddRange(await ReadAsync(sql, r => r.GetGuid(0), ct, Ids(located, subject)).ConfigureAwait(false));
             }
         }
 
         // Employments own files too (the vault requests and other HR uploads name the employment) and so do the person rows.
         ids.AddRange(subject.EmploymentIds);
-        ids.Add(subject.PersonId);
+        ids.AddRange(subject.PersonIds);
         var named = await ReadAsync("""
-            select photo_file_id from hrm.persons where id = $1 and photo_file_id is not null
-            union all select file_id from hrm.person_identifiers where person_id = $1 and file_id is not null
-            union all select file_id from hrm.person_qualifications where person_id = $1 and file_id is not null
+            select photo_file_id from hrm.persons where id = any($1) and photo_file_id is not null
+            union all select file_id from hrm.person_identifiers where person_id = any($1) and file_id is not null
+            union all select file_id from hrm.person_qualifications where person_id = any($1) and file_id is not null
             union all select file_id from hrm.employee_documents where employment_id = any($2) and file_id is not null
             union all select unnest(file_ids) from hrm.change_requests where employment_id = any($2)
-            """, r => r.GetGuid(0), ct, subject.PersonId, subject.EmploymentIds.ToArray()).ConfigureAwait(false);
+            """, r => r.GetGuid(0), ct, subject.PersonIds.ToArray(), subject.EmploymentIds.ToArray()).ConfigureAwait(false);
         return (ids, named);
     }
 
@@ -253,16 +279,16 @@ internal sealed partial class HrmPersonalData(
         {
             var fileIds = code switch
             {
-                Qualifications => await ReadAsync("select file_id from hrm.person_qualifications where person_id = $1 and file_id is not null", r => r.GetGuid(0), ct, subject.PersonId).ConfigureAwait(false),
+                Qualifications => await ReadAsync("select file_id from hrm.person_qualifications where person_id = any($1) and file_id is not null", r => r.GetGuid(0), ct, subject.PersonIds.ToArray()).ConfigureAwait(false),
                 Documents => [.. (await files.ListAsync(
                         await ReadAsync("select id from hrm.employee_documents where employment_id = any($1)", r => r.GetGuid(0), ct, employments).ConfigureAwait(false),
                         await ReadAsync("select file_id from hrm.employee_documents where employment_id = any($1) and file_id is not null", r => r.GetGuid(0), ct, employments).ConfigureAwait(false), ct).ConfigureAwait(false))
                     .Select(f => f.Id)],
                 Requests => await ReadAsync("select unnest(file_ids) from hrm.change_requests where employment_id = any($1)", r => r.GetGuid(0), ct, employments).ConfigureAwait(false),
                 Application.Privacy.PrivacyRules.Identity => await ReadAsync("""
-                    select photo_file_id from hrm.persons where id = $1 and photo_file_id is not null
-                    union all select file_id from hrm.person_identifiers where person_id = $1 and file_id is not null
-                    """, r => r.GetGuid(0), ct, subject.PersonId).ConfigureAwait(false),
+                    select photo_file_id from hrm.persons where id = any($1) and photo_file_id is not null
+                    union all select file_id from hrm.person_identifiers where person_id = any($1) and file_id is not null
+                    """, r => r.GetGuid(0), ct, subject.PersonIds.ToArray()).ConfigureAwait(false),
                 _ => [],
             };
             var destroyed = fileIds.Count == 0 ? [] : await files.DestroyAsync(fileIds, reason, subject.ActorId, ct).ConfigureAwait(false);
@@ -277,7 +303,7 @@ internal sealed partial class HrmPersonalData(
     {
         var now = clock.UtcNow;
         var actor = subject.ActorId;
-        var person = subject.PersonId;
+        var persons = subject.PersonIds.ToList();
         var employments = subject.EmploymentIds.ToList();
         var (deleted, anonymised) = (0, 0);
         var strategy = db.Database.CreateExecutionStrategy();
@@ -289,19 +315,19 @@ internal sealed partial class HrmPersonalData(
             switch (code)
             {
                 case Contact:
-                    var contacts = await db.Set<PersonContact>().Where(c => c.PersonId == person).ToListAsync(ct).ConfigureAwait(false);
-                    var addresses = await db.Set<PersonAddress>().Where(a => a.PersonId == person).ToListAsync(ct).ConfigureAwait(false);
+                    var contacts = await db.Set<PersonContact>().Where(c => persons.Contains(c.PersonId)).ToListAsync(ct).ConfigureAwait(false);
+                    var addresses = await db.Set<PersonAddress>().Where(a => persons.Contains(a.PersonId)).ToListAsync(ct).ConfigureAwait(false);
                     db.RemoveRange(contacts);
                     db.RemoveRange(addresses);
                     deleted = contacts.Count + addresses.Count;
                     break;
                 case Qualifications:
-                    var qualifications = await db.Set<PersonQualification>().Where(q => q.PersonId == person).ToListAsync(ct).ConfigureAwait(false);
+                    var qualifications = await db.Set<PersonQualification>().Where(q => persons.Contains(q.PersonId)).ToListAsync(ct).ConfigureAwait(false);
                     db.RemoveRange(qualifications);
                     deleted = qualifications.Count;
                     break;
                 case Family:
-                    foreach (var r in await db.Set<PersonRelation>().Where(r => r.PersonId == person && r.FullName != ErasedName).ToListAsync(ct).ConfigureAwait(false))
+                    foreach (var r in await db.Set<PersonRelation>().Where(r => persons.Contains(r.PersonId) && r.FullName != ErasedName).ToListAsync(ct).ConfigureAwait(false))
                     {
                         r.FullName = ErasedName;
                         r.DateOfBirth = YearOnly(r.DateOfBirth);
@@ -373,28 +399,32 @@ internal sealed partial class HrmPersonalData(
         var actor = subject.ActorId;
         var employments = subject.EmploymentIds.ToList();
         var count = 0;
-        var row = await db.Set<Person>().FirstOrDefaultAsync(p => p.Id == subject.PersonId, ct).ConfigureAwait(false);
-        if (row is null || row.AnonymisedAt is not null)
+        var persons = subject.PersonIds.ToList();
+        var rows = await db.Set<Person>().Where(p => persons.Contains(p.Id)).ToListAsync(ct).ConfigureAwait(false);
+        if (rows.Count == 0 || rows.TrueForAll(p => p.AnonymisedAt is not null))
         {
             return 0; // done before: the whole identity is anonymised in one transaction
         }
 
-        row.FirstName = ErasedName;
-        row.MiddleName = null;
-        row.LastName = null;
-        row.NameLocal = null;
-        row.FatherOrSpouseName = null;
-        row.DateOfBirth = YearOnly(row.DateOfBirth);
-        row.MaritalStatus = null;
-        row.Religion = null;
-        row.PhotoFileId = null;
-        row.Custom = JsonDocument.Parse("{}");
-        row.AnonymisedAt = now;
-        EmploymentApplier.Bump(row, now, actor);
-        count++;
+        foreach (var row in rows.Where(p => p.AnonymisedAt is null))
+        {
+            row.FirstName = ErasedName;
+            row.MiddleName = null;
+            row.LastName = null;
+            row.NameLocal = null;
+            row.FatherOrSpouseName = null;
+            row.DateOfBirth = YearOnly(row.DateOfBirth);
+            row.MaritalStatus = null;
+            row.Religion = null;
+            row.PhotoFileId = null;
+            row.Custom = JsonDocument.Parse("{}");
+            row.AnonymisedAt = now;
+            EmploymentApplier.Bump(row, now, actor);
+            count++;
+        }
 
         byte[] Erased(string purpose) => encryptor.Encrypt("erased"u8, purpose);
-        foreach (var i in await db.Set<PersonIdentifier>().Where(i => i.PersonId == subject.PersonId).ToListAsync(ct).ConfigureAwait(false))
+        foreach (var i in await db.Set<PersonIdentifier>().Where(i => persons.Contains(i.PersonId)).ToListAsync(ct).ConfigureAwait(false))
         {
             i.Value = Erased("hrm.person_identifiers.value");
             i.ValueHmac = RandomNumberGenerator.GetBytes(32); // unique and meaningless: the old number can no longer be found
@@ -474,9 +504,14 @@ internal sealed partial class HrmPersonalData(
             : entity.GetProperties().Where(p => p.ClrType == typeof(byte[])).Select(p => p.GetColumnName()).ToHashSet(StringComparer.Ordinal);
     }
 
-    private Task<List<JsonObject>> RowsAsync(Located located, PersonalDataSubject subject, CancellationToken ct) =>
-        ReadAsync($"select to_jsonb(t)::text from {located.Table} t where t.{located.Column} = any($1) order by t.id limit {RowLimit + 1}",
-            r => (JsonObject)JsonNode.Parse(r.GetString(0))!, ct, located.IsPerson ? new[] { subject.PersonId } : subject.EmploymentIds.ToArray());
+    private Task<List<JsonObject>> RowsAsync(Located located, PersonalDataSubject subject, CancellationToken ct)
+    {
+        var sql = $"select to_jsonb(t)::text from {located.Table} t where t.{located.Column} = any($1){OwnAnswersOnly.GetValueOrDefault(located.Table, string.Empty)} order by t.id limit {RowLimit + 1}";
+        object[] args = OwnAnswersOnly.ContainsKey(located.Table) ? [Ids(located, subject), subject.EmploymentIds.ToArray()] : [Ids(located, subject)];
+        return ReadAsync(sql, r => (JsonObject)JsonNode.Parse(r.GetString(0))!, ct, args);
+    }
+
+    private static Guid[] Ids(Located located, PersonalDataSubject subject) => located.IsPerson ? subject.PersonIds.ToArray() : subject.EmploymentIds.ToArray();
 
     private async Task<int> CountTablesAsync(IReadOnlyList<string> tables, PersonalDataSubject subject, CancellationToken ct)
     {
@@ -485,7 +520,7 @@ internal sealed partial class HrmPersonalData(
         {
             if (Locate(table) is { } located)
             {
-                total += await CountAsync($"select count(*) from {located.Table} where {located.Column} = any($1)", ct, located.IsPerson ? new[] { subject.PersonId } : subject.EmploymentIds.ToArray()).ConfigureAwait(false);
+                total += await CountAsync($"select count(*) from {located.Table} where {located.Column} = any($1)", ct, Ids(located, subject)).ConfigureAwait(false);
             }
         }
 

@@ -108,6 +108,10 @@ public static class PrivacyRules
         ArgumentNullException.ThrowIfNull(all);
         ArgumentNullException.ThrowIfNull(facts);
         var items = new List<PlanItem>();
+
+        // A module's own block of a category that follows the identity holds the whole identity group back (review S1.53a finding 4): the identity, the account and the
+        // audit values go together, never the person without the sign-in account that names them.
+        var groupBlock = all.FirstOrDefault(c => c.Category.RetentionOf == Identity && c.Records > 0 && c.Blocked is not null)?.Blocked;
         foreach (var state in Requested(all, asked))
         {
             var category = state.Category;
@@ -165,6 +169,11 @@ public static class PrivacyRules
                         break;
                     }
                 }
+            }
+
+            if (refusal is null && category.RetentionOf == Identity && groupBlock is not null)
+            {
+                refusal = groupBlock;
             }
 
             items.Add(refusal is null

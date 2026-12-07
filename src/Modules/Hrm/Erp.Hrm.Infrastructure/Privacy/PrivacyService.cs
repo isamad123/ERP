@@ -14,6 +14,7 @@ using Erp.Hrm.Infrastructure.Generated;
 using Erp.Hrm.Infrastructure.People;
 using Erp.Kernel.Contracts.Documents;
 using Erp.Kernel.Contracts.Numbering;
+using Erp.Kernel.Contracts.Privacy;
 using Erp.Kernel.Contracts.Settings;
 using Erp.Kernel.Contracts.Workflow;
 using Microsoft.EntityFrameworkCore;
@@ -42,12 +43,16 @@ internal sealed class PrivacyService(
     INumberAllocator numbers,
     ISettings settings,
     PrivacyPlanner planner,
-    PrivacyExporter exporter) : IPrivacyService
+    PrivacyExporter exporter,
+    IPersonalFiles files) : IPrivacyService
 {
     public const string NumberType = "hrm.privacy_request_no";
     public const string KindInvalid = "errors.hrm.privacy.kind_invalid";
     public const string PersonRequired = "errors.hrm.privacy.person_required";
     public const string NoEmployment = "errors.hrm.privacy.no_employment";
+    public const string NoUser = "errors.hrm.privacy.no_user";
+    public const string ScopeIncomplete = "errors.hrm.privacy.scope_incomplete";
+    public const string InProgress = "errors.hrm.privacy.in_progress";
 
     private static readonly string[] Waiting = [PrivacyRules.Submitted, PrivacyRules.Approved];
 
@@ -236,12 +241,18 @@ internal sealed class PrivacyService(
             return PeopleResult.Conflict(PrivacyRules.NotApproved);
         }
 
+        await using var held = await PrivacyCompletion.LockAsync(db, row.Id, ct).ConfigureAwait(false);
+        if (held is null)
+        {
+            return PeopleResult.Conflict(InProgress); // the job or another person is completing it now (review S1.53a finding 6)
+        }
+
         try
         {
             var body = row.Kind == PrivacyRules.KindAccess
                 ? await ExportAsync(row, ct).ConfigureAwait(false)
                 : await new PrivacyCompletion(db, clock, planner, applier).ApplyAsync(row.Id, actor.UserId, ct).ConfigureAwait(false);
-            return body is null ? PeopleResult.Conflict(PrivacyRules.NotApproved) : new PeopleResult(PeopleOutcome.Done, Body: body);
+            return body is PeopleResult refused ? refused : body is null ? PeopleResult.Conflict(PrivacyRules.NotApproved) : new PeopleResult(PeopleOutcome.Done, Body: body);
         }
         catch (AttachmentUploadException ex)
         {
@@ -268,6 +279,11 @@ internal sealed class PrivacyService(
             return null;
         }
 
+        if (subject.Subject.UserIds.Count == 0)
+        {
+            return PeopleResult.Conflict(NoUser); // the copy is the person's own (finding 1): without a user nobody could read it
+        }
+
         var now = clock.UtcNow;
         var today = await applier.TodayAsync(latest.CompanyId, now, ct).ConfigureAwait(false);
         var days = (await settings.GetAsync("hrm.privacy.export_days", new SettingContext(latest.CompanyId, null), ct).ConfigureAwait(false)).Value;
@@ -289,6 +305,9 @@ internal sealed class PrivacyService(
         }
         catch
         {
+            // Nothing of a failed copy stays (review S1.53a finding 10): files already stored are destroyed, the entry removed.
+            var left = await files.ListAsync([entry.Id, request.Id], [], CancellationToken.None).ConfigureAwait(false);
+            await files.DestroyAsync([.. left.Select(f => f.Id)], request.RequestNo + ": copy not completed", actor.UserId, CancellationToken.None).ConfigureAwait(false);
             db.ChangeTracker.Clear();
             var failed = await db.Set<EmployeeDocument>().FirstAsync(e => e.Id == entry.Id, ct).ConfigureAwait(false);
             failed.Status = "removed";
@@ -350,6 +369,15 @@ internal sealed class PrivacyService(
         if (!await scope.AllowsAsync(probe, PrivacyRequestAccess.Scope, "manage", Source, ct).ConfigureAwait(false))
         {
             return (null, PeopleResult.NotFound);
+        }
+
+        // A request covers every employment of the person, in every company (review S1.53a finding 1): the caller's scope must cover them all.
+        foreach (var other in subject.Employments.Where(e => e.Id != latest.Id))
+        {
+            if (!await scope.AllowsAsync(new PrivacyRequest { CompanyId = other.CompanyId, EmploymentId = other.Id, PersonId = id }, PrivacyRequestAccess.Scope, "manage", Source, ct).ConfigureAwait(false))
+            {
+                return (null, PeopleResult.Forbidden(ScopeIncomplete));
+            }
         }
 
         return subject.Subject.UserIds.Contains(actor.UserId) ? (null, PeopleResult.Forbidden(PrivacyRules.OwnRequest)) : (subject, null);

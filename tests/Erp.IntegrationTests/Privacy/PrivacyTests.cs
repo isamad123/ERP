@@ -82,6 +82,8 @@ public sealed class PrivacyTests(TenancyFixture fx) : IAsyncLifetime
         var otherPerson = await PersonOfAsync(other);
         await ContactAsync(r, person, "0300-1110001");
         await ContactAsync(r, otherPerson, "0300-2220002");
+        var relative = await _h.PostAsync(r.Hr, $"/api/hrm/persons/{person}/relations", new { relation = "child", fullName = "TEST Child", dateOfBirth = "2015-02-02", isDependent = true, identifier = "35202-9876543-1" }, Ct);
+        Assert.True(relative.Status == HttpStatusCode.Created, relative.Body);
 
         // Nobody handles a request about themselves, and the person must exist in the caller's scope (FR-XM-32).
         Assert.Equal(HttpStatusCode.Forbidden, (await _h.PostAsync(subjectUser, Requests, new { kind = "access", personId = person, reason = "TEST mine" }, Ct)).Status);
@@ -107,7 +109,14 @@ public sealed class PrivacyTests(TenancyFixture fx) : IAsyncLifetime
         var pdf = await _h.GetAsync(r.Hr, $"/api/doc/attachments/{files[0]}/content", Ct);
         Assert.True(pdf.Status == HttpStatusCode.OK, pdf.Body);
         Assert.StartsWith("%PDF", pdf.Body, StringComparison.Ordinal);
-        var json = await _h.GetAsync(r.Hr, $"/api/doc/attachments/{files[1]}/content", Ct);
+        // The full copy is the person's own (review finding 1): neither the HR administrator who made it nor another one may read it; the person does.
+        var secondHr = await _h.UserAsync(Ct, null, "hr_admin");
+        foreach (var hr in new[] { r.Hr, secondHr, r.O.Approver })
+        {
+            Assert.NotEqual(HttpStatusCode.OK, (await _h.GetAsync(hr, $"/api/doc/attachments/{files[1]}/content", Ct)).Status);
+        }
+
+        var json = await _h.GetAsync(subjectUser, $"/api/doc/attachments/{files[1]}/content", Ct);
         Assert.True(json.Status == HttpStatusCode.OK, json.Body);
         var copy = JsonDocument.Parse(json.Body).RootElement;
         Assert.Equal("erp.privacy_export.v1", copy.GetProperty("format").GetString());
@@ -125,6 +134,14 @@ public sealed class PrivacyTests(TenancyFixture fx) : IAsyncLifetime
         Assert.StartsWith("PK", account.GetProperty("rows")[0].GetProperty("iban").GetString(), StringComparison.Ordinal);
         Assert.Equal("privacy.withheld.lookup_code", account.GetProperty("withheld").GetProperty("iban_hmac").GetString());
         Assert.False(account.GetProperty("rows")[0].TryGetProperty("iban_hmac", out _));
+
+        // Withheld with the reason: a relative's classed values (their identifier, never decrypted), who wrote each row (the HR administrator's user), lookup codes.
+        var relatives = modules["hrm"]["hrm.person_relations"];
+        Assert.Equal("privacy.withheld.other_person", relatives.GetProperty("withheld").GetProperty("identifier").GetString());
+        Assert.False(relatives.GetProperty("rows")[0].TryGetProperty("identifier", out _));
+        Assert.DoesNotContain("9876543", json.Body, StringComparison.Ordinal);
+        Assert.Equal("privacy.withheld.other_person", modules["hrm"]["hrm.persons"].GetProperty("withheld").GetProperty("created_by").GetString());
+        Assert.DoesNotContain(r.Hr.ToString(), json.Body, StringComparison.OrdinalIgnoreCase);
 
         // Nobody else's data: the other employee's person, employment, user and contact appear nowhere in the copy.
         foreach (var foreign in new[] { otherPerson.ToString(), other.ToString(), otherUser.ToString(), "0300-2220002" })
@@ -150,6 +167,11 @@ public sealed class PrivacyTests(TenancyFixture fx) : IAsyncLifetime
         var (e, user) = await r.HireAsync(r.LastMonth.AddYears(-2), 40_000m);
         var person = await PersonOfAsync(e);
         await ContactAsync(r, person, "0300-3330003");
+
+        // A duplicate record of the same human, merged into the person (FR-HRM-EMP-18): it is the same person's data (review finding 5).
+        var duplicate = (Guid)(await _h.RowAsync("hrm.persons", Guid.Empty, null, Ct))["id"]!;
+        await ContactAsync(r, duplicate, "0300-3330009");
+        await _h.ExecAsync("update hrm.persons set merged_into_person_id = $1 where id = $2", Ct, person, duplicate);
 
         // Payroll history: the leaver's final settlement run calculated through the real engine (pay results and lines).
         var separation = await r.SeparationAsync(e, "retirement", r.LastMonth, 0, r.LastMonth.AddDays(9), completed: true);
@@ -187,15 +209,38 @@ public sealed class PrivacyTests(TenancyFixture fx) : IAsyncLifetime
 
         var decided = await r.DecideAsync("hrm.erasure_approval", request, r.O.Approver);
         Assert.True(decided.Status == HttpStatusCode.OK, decided.Body);
-        var done = await _h.PostAsync(r.Hr, $"{Requests}/{request}/complete", new { }, Ct);
+
+        // A legal hold placed after the approval stops it at completion (the plan is worked out again on the day); completing twice is refused.
+        var hold = Guid.CreateVersion7();
+        await _h.ExecAsync("""
+            insert into doc.files (id, company_id, owner_type, owner_id, file_name, content_type, size_bytes, checksum, storage_key, version_no, is_sensitive, status, legal_hold, legal_hold_reason,
+                                   key_version, created_at, created_by, updated_at, updated_by, row_version)
+            values ($1, $2, 'hrm.employments', $3, 'TEST evidence.pdf', 'application/pdf', 10, 'x', 'tenants/x/files/held', 1, true, 'clean', true, 'TEST dispute', 1, now(), $4, now(), $4, 1)
+            """, Ct, hold, r.Company, e, BaselineSeed.SystemUserId);
+        var stopped = await _h.PostAsync(r.Hr, $"{Requests}/{request}/complete", new { }, Ct);
+        Assert.True(stopped.Status == HttpStatusCode.OK, stopped.Body);
+        Assert.Contains("privacy.refused.legal_hold", stopped.Body, StringComparison.Ordinal);
+        Assert.Equal(1, await _h.ScalarAsync<long>("select count(*) from hrm.person_contacts where person_id = $1", Ct, person));
+        Assert.Equal(HttpStatusCode.Conflict, (await _h.PostAsync(r.Hr, $"{Requests}/{request}/complete", new { }, Ct)).Status);
+
+        // The hold released, a new request erases the contact details of the person and of the merged record.
+        await _h.ExecAsync("update doc.files set legal_hold = false where id = $1", Ct, hold);
+        var again = await AskAsync(r, new { kind = "erasure", personId = person, reason = "TEST hold released" });
+        Assert.True((await r.DecideAsync("hrm.erasure_approval", again, r.O.Approver)).Status == HttpStatusCode.OK);
+        var done = await _h.PostAsync(r.Hr, $"{Requests}/{again}/complete", new { }, Ct);
         Assert.True(done.Status == HttpStatusCode.OK, done.Body);
-        Assert.Equal(0, await _h.ScalarAsync<long>("select count(*) from hrm.person_contacts where person_id = $1", Ct, person));
+        Assert.Equal(0, await _h.ScalarAsync<long>("select count(*) from hrm.person_contacts where person_id = any($1)", Ct, new[] { person, duplicate }));
         Assert.NotEqual("Erased", await _h.ScalarAsync<string>("select first_name from hrm.persons where id = $1", Ct, person));
         Assert.True(await _h.ScalarAsync<long>("select count(*) from aud.change_log where entity_type = 'hrm.person_contacts' and action = 'delete' and changes::text not like '%0300-3330003%'", Ct) >= 1);
 
         // Payroll's period ended too (TEST change) and the user can no longer sign in: the identity is anonymised, the person's audit key destroyed, the account
         // anonymised; the pay results and lines are all still there (append-only, FR-XM-05), now about an anonymous person.
         await PeriodsAsync(r, ("payroll", 6));
+
+        // While the user can still sign in, the whole identity group waits (review finding 4): never the person without the account that names them.
+        var waiting = await _h.PostAsync(r.Hr, "/api/hrm/privacy/preview", new { personId = person, categories = IdentityOnly }, Ct);
+        Assert.All(waiting.Json.GetProperty("items").EnumerateArray().Where(i => i.GetProperty("category").GetString() is "identity" or "account" or "audit_values"),
+            i => Assert.Equal("privacy.blocked.active_user", i.GetProperty("reason").GetString()));
         await _h.ExecAsync("update iam.users set status = 'disabled' where id = $1", Ct, user);
         var identity = await AskAsync(r, new { kind = "erasure", personId = person, reason = "TEST retention ended", categories = IdentityOnly });
         Assert.True((await r.DecideAsync("hrm.erasure_approval", identity, r.O.Approver)).Status == HttpStatusCode.OK);
@@ -204,12 +249,13 @@ public sealed class PrivacyTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal("Erased", await _h.ScalarAsync<string>("select first_name from hrm.persons where id = $1 and anonymised_at is not null and last_name is null", Ct, person));
         Assert.Equal(101, await _h.ScalarAsync<int>("select coalesce(extract(month from date_of_birth) * 100 + extract(day from date_of_birth), 101)::int from hrm.persons where id = $1", Ct, person)); // the year only
         Assert.True(await _h.ScalarAsync<bool>("select destroyed_at is not null from aud.subject_keys where person_id = $1", Ct, person));
+        Assert.Equal("Erased", await _h.ScalarAsync<string>("select first_name from hrm.persons where id = $1 and anonymised_at is not null", Ct, duplicate)); // the merged record too
         Assert.StartsWith("erased-", await _h.ScalarAsync<string>("select username from iam.users where id = $1", Ct, user), StringComparison.Ordinal);
         Assert.Equal("Erased", await _h.ScalarAsync<string>("select account_title from hrm.employee_bank_accounts where employment_id = $1 limit 1", Ct, e));
         Assert.Equal(results, await _h.ScalarAsync<long>("select count(*) from hrm.pay_results where employment_id = $1", Ct, e));
         Assert.Equal(lines, await _h.ScalarAsync<long>("select count(*) from hrm.pay_result_lines where employment_id = $1", Ct, e));
         var outcome = JsonDocument.Parse(await _h.ScalarAsync<string>("select outcome::text from hrm.privacy_requests where id = $1", Ct, identity)).RootElement.GetProperty("subjects")[0];
-        Assert.Contains(outcome.GetProperty("done").EnumerateArray(), d => d.GetProperty("category").GetString() == "audit_values" && d.GetProperty("deleted").GetInt32() == 1);
+        Assert.Contains(outcome.GetProperty("done").EnumerateArray(), d => d.GetProperty("category").GetString() == "audit_values" && d.GetProperty("deleted").GetInt32() >= 1);
     }
 
     [Fact]
@@ -273,6 +319,33 @@ public sealed class PrivacyTests(TenancyFixture fx) : IAsyncLifetime
             select count(*) from job.run_logs l join job.runs x on x.id = l.run_id join job.definitions d on d.id = x.definition_id
             where d.code = 'hrm.retention_purge' and l.message like '%retention runs raised%'
             """, Ct) >= 3);
+    }
+
+    [Fact]
+    public async Task FR_HRM_PRV_04_review_finding_3_a_run_finds_the_leaver_who_is_due_behind_older_leavers_with_nothing_due()
+    {
+        var r = await SettlementRig.CreateAsync(_h, fx);
+        var (older, _) = await r.HireAsync(r.LastMonth.AddYears(-5), 30_000m); // no contact details and an identity whose payroll period still runs: nothing due
+        var (due, _) = await r.HireAsync(r.LastMonth.AddYears(-5), 30_000m);
+        var duePerson = await PersonOfAsync(due);
+        await ContactAsync(r, duePerson, "0300-6660006");
+        await LeftAsync(older, 800, r);
+        await LeftAsync(due, 400, r);
+        await PeriodsAsync(r, ("contact", 6), ("payroll", 120));
+
+        Erp.Hrm.Infrastructure.Privacy.RetentionPurgeJob.Batch = 1; // one place per run: the older leaver must not take it
+        try
+        {
+            await RunJobAsync();
+        }
+        finally
+        {
+            Erp.Hrm.Infrastructure.Privacy.RetentionPurgeJob.Batch = 200;
+        }
+
+        var plan = await _h.ScalarAsync<string>("select plan::text from hrm.privacy_requests where company_id = $1 and kind = 'retention' order by created_at desc limit 1", Ct, r.Company);
+        Assert.Contains(duePerson.ToString(), plan, StringComparison.Ordinal);
+        Assert.DoesNotContain((await PersonOfAsync(older)).ToString(), plan, StringComparison.Ordinal);
     }
 
     [Fact]
