@@ -1,0 +1,109 @@
+name: load-test
+
+# Slice S1.52 (CR-107, ruling Q4): the release load and scale test, started by hand ("Run workflow"); never part of the required checks and never run on a
+# push or pull request. It builds a deterministic synthetic customer of the chosen size (tests/Load, tests/Erp.IntegrationTests/Load) and a small neighbour on
+# one PostgreSQL 16 server, runs the punch peak, the attendance month and the nightly run, the approvals inbox, every report and dashboard, and the payroll of
+# everyone through every stage while the neighbour works, then writes the report (artifact `load-report`). The figures are quoted only with the machine they
+# ran on (ruling Q1): a GitHub runner is smaller than the reference machine of docs/performance/release-1.0-load-report.md, so the sizes and the months at
+# rest below are kept to what its disk holds. Optionally a tenant-isolation shard runs at the same time against the same server (Build item 3).
+on:
+  workflow_dispatch:
+    inputs:
+      employees:
+        description: "Employees of the synthetic customer (10000 for the payroll target; 50000 needs a larger runner than the default)"
+        default: "10000"
+      history_months:
+        description: "Months of attendance days and payroll results at rest, the payroll month included (24 is ruling Q5; the default runner's disk holds about 3 at 10,000)"
+        default: "3"
+      seed:
+        description: "Seed of the synthetic data (letters and digits); the same seed on the same day gives the same data hash"
+        default: "s152"
+      pay_lanes:
+        description: "hrm.pay.max_parallel_chunks for the payroll run (empty: the customer's default)"
+        default: ""
+      pay_chunk:
+        description: "hrm.pay.chunk_size for the payroll run (empty: the default)"
+        default: ""
+      shared_buffers:
+        description: "PostgreSQL shared_buffers (the report records every setting)"
+        default: "1GB"
+      isolation_shard:
+        description: "Also run the tenant-isolation suite for these endpoint addresses at the same time (empty: not run)"
+        default: "*/api/hrm/pay*"
+      performance_suite:
+        description: "Also run the Suite=Performance tests at this size afterwards (payroll calculation, stages, reports)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_NOLOGO: "1"
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  TESTINGPLATFORM_TELEMETRY_OPTOUT: "1"
+  ERP_TEST_PG: "Host=localhost;Port=5432;Username=erp;Password=erp-ci-only;Database=erp_test"
+
+jobs:
+  load:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: PostgreSQL 16 with the load settings (recorded in the report)
+        env:
+          SHARED_BUFFERS: ${{ inputs.shared_buffers }}
+        run: |
+          case "$SHARED_BUFFERS" in *[!0-9A-Za-z]*|"") echo "shared_buffers must be a size such as 1GB" >&2; exit 1;; esac
+          docker run -d --name pg -p 5432:5432 --shm-size=2g -e POSTGRES_USER=erp -e POSTGRES_PASSWORD=erp-ci-only -e POSTGRES_DB=erp_test postgres:16 \
+            -c max_connections=300 -c shared_buffers="$SHARED_BUFFERS" -c work_mem=16MB -c maintenance_work_mem=512MB -c max_wal_size=8GB -c effective_cache_size=4GB
+          for i in $(seq 1 60); do docker exec pg pg_isready -U erp -d erp_test && break; sleep 1; done
+          docker exec pg psql -U erp -d erp_test -tc "select name, setting, unit from pg_settings where name in ('shared_buffers','work_mem','max_connections','max_wal_size')"
+          df -h / && nproc && free -g
+
+      - name: Build (Release)
+        run: dotnet build tests/Erp.IntegrationTests -c Release -v q
+
+      - name: Load test (Suite=Load), with a tenant-isolation shard at the same time when asked
+        env:
+          ERP_LOAD_EMPLOYEES: ${{ inputs.employees }}
+          ERP_LOAD_HISTORY_MONTHS: ${{ inputs.history_months }}
+          ERP_LOAD_SEED: ${{ inputs.seed }}
+          ERP_LOAD_PAY_LANES: ${{ inputs.pay_lanes }}
+          ERP_LOAD_PAY_CHUNK: ${{ inputs.pay_chunk }}
+          ERP_LOAD_REPORT: ${{ github.workspace }}/logs/load-report.md
+          ERP_LOAD_MARKER: ${{ github.workspace }}/logs/payroll-started
+          ISOLATION: ${{ inputs.isolation_shard }}
+        run: |
+          mkdir -p logs
+          dotnet test --project tests/Erp.IntegrationTests --no-build -c Release --filter-trait "Suite=Load" --report-xunit-trx --results-directory logs/load-results &
+          load=$!
+          status=0
+          if [ -n "$ISOLATION" ]; then
+            # The shard starts when the load test writes its marker: customer A's payroll is calculating (or the load test has ended).
+            while [ ! -f "$ERP_LOAD_MARKER" ] && kill -0 "$load" 2>/dev/null; do sleep 10; done
+            dotnet test --project tests/Erp.IntegrationTests --no-build -c Release --filter-trait "Suite=TenantIsolation" --filter-display-name "$ISOLATION" --report-xunit-trx --results-directory logs/isolation-results || status=1
+          fi
+          wait $load || status=1
+          exit $status
+
+      - name: Performance tests at the same size
+        if: ${{ inputs.performance_suite }}
+        env:
+          ERP_PAY_PERF_EMPLOYEES: ${{ inputs.employees }}
+          ERP_RPT_PERF_EMPLOYEES: ${{ inputs.employees }}
+        run: dotnet test --project tests/Erp.IntegrationTests --no-build -c Release --filter-trait "Suite=Performance" --report-xunit-trx --results-directory logs/performance-results
+
+      - name: Upload the report and logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: load-report
+          path: logs/
+          if-no-files-found: warn
+          retention-days: 30

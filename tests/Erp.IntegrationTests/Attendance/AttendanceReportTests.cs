@@ -112,6 +112,32 @@ public sealed class AttendanceReportTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(HttpStatusCode.NotFound, (await _h.GetAsync(d.Org.Hr, $"{Reports}/nothing", Ct)).Status);
     }
 
+    /// <summary>
+    /// S1.52 load test finding (R-524): with 24 months at rest the monthly views added up every month before the month filter applied. The monthly reports read the
+    /// range functions instead, which give the views' rows for the asked months and read only those months' partitions of the day table.
+    /// </summary>
+    [Fact]
+    public async Task S152_R_524_FR_HRM_ATT_19_the_monthly_reports_read_only_the_asked_months_and_give_the_views_rows()
+    {
+        var d = await SetUpAsync();
+        var first = new DateOnly(d.Day.Year, d.Day.Month, 1);
+        var last = first.AddMonths(1).AddDays(-1);
+        foreach (var (function, view) in new[] { ("hrm.rpt_att_muster_monthly_between", "hrm.rpt_att_muster_monthly"), ("hrm.rpt_att_absenteeism_between", "hrm.rpt_att_absenteeism") })
+        {
+            Assert.True(await _h.ScalarAsync<long>($"select count(*) from {function}($1, $2) where company_id = $3", Ct, first, last, d.Org.Company) > 0);
+            Assert.Equal(0L, await _h.ScalarAsync<long>($"""
+                select count(*) from (
+                  (select * from {function}($1, $2) except all select * from {view} where month = $1)
+                  union all
+                  (select * from {view} where month = $1 except all select * from {function}($1, $2))) x
+                """, Ct, first, last));
+            var plan = await _h.ScalarAsync<string>($"explain (format json) select * from {function}($1, $2) where company_id = $3", Ct, first, last, d.Org.Company);
+            var partitions = System.Text.RegularExpressions.Regex.Matches(plan, @"attendance_days_p\d{4}_\d{2}").Select(m => m.Value).Distinct().ToList();
+            Assert.Equal([$"attendance_days_p{first:yyyy_MM}"], partitions);
+            Assert.DoesNotContain("attendance_days_default", plan, StringComparison.Ordinal); // review S1.52 finding 8: not the default partition either
+        }
+    }
+
     [Fact]
     public async Task S130b_FR_HRM_ATT_19_the_monthly_muster_absenteeism_late_early_punch_log_device_sync_and_exception_ageing_report_the_same_dataset()
     {

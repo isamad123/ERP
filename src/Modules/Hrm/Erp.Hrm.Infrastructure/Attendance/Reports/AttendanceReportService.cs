@@ -56,7 +56,8 @@ internal sealed class AttendanceReportService(
             {
                 [ReportDef<MonthlyRow>.RowsKey] = x.Rows, ["presentDays"] = x.Present, ["absentDays"] = x.Absent, ["lateDays"] = x.Late, ["halfDays"] = x.Half, ["leaveDays"] = x.Leave, ["dutyDays"] = x.Duty,
                 ["workedMinutes"] = x.Worked, ["lateMinutes"] = x.LateMin, ["earlyMinutes"] = x.EarlyMin,
-            }).ToDictionary(p => p.Key, p => p.Value)),
+            }).ToDictionary(p => p.Key, p => p.Value),
+            ranged: f => Ranged("hrm.rpt_att_muster_monthly_between", f)),
         new ReportDef<AbsenteeismRow>(AttendanceReportCodes.Absenteeism, "select * from hrm.rpt_att_absenteeism", Target<AbsenteeismRow>("hrm.attendance_days", r => r.CompanyId, r => r.EmploymentId, r => r.OrgUnitId, r => r.BranchId),
             (q, f) => q.Months(f, r => r.Month).Place(f, r => r.CompanyId, r => r.EmploymentId, r => r.OrgUnitId, r => r.BranchId, r => r.LocationId)
                 .Where(r => r.AbsentDays > 0 || r.HalfDays > 0)
@@ -64,7 +65,8 @@ internal sealed class AttendanceReportService(
             q => q.OrderBy(r => r.Month).ThenByDescending(r => r.AbsentDays).ThenBy(r => r.EmployeeNo).ThenBy(r => r.EmploymentId),
             async (q, ct) => (await q.GroupBy(_ => 1).Select(g => new { Scheduled = g.Sum(r => r.ScheduledDays), Absent = g.Sum(r => r.AbsentDays), Half = g.Sum(r => r.HalfDays), People = g.LongCount() })
                 .ToListAsync(ct).ConfigureAwait(false)).SelectMany(x => new Dictionary<string, long> { ["scheduledDays"] = x.Scheduled, ["absentDays"] = x.Absent, ["halfDays"] = x.Half, ["rows"] = x.People, [ReportDef<AbsenteeismRow>.RowsKey] = x.People })
-                .ToDictionary(p => p.Key, p => p.Value)),
+                .ToDictionary(p => p.Key, p => p.Value),
+            ranged: f => Ranged("hrm.rpt_att_absenteeism_between", f)),
         new ReportDef<LateEarlyRow>(AttendanceReportCodes.LateEarly, "select * from hrm.rpt_att_late_early", Target<LateEarlyRow>("hrm.attendance_days", r => r.CompanyId, r => r.EmploymentId, r => r.OrgUnitId, r => r.BranchId),
             (q, f) => q.Dated(f, r => r.WorkDate).Place(f, r => r.CompanyId, r => r.EmploymentId, r => r.OrgUnitId, r => r.BranchId, r => r.LocationId)
                 .Maybe(Search<LateEarlyRow>(f.Search, (r, t) => EF.Functions.ILike(r.EmployeeNo, t) || EF.Functions.ILike(r.FirstName + " " + (r.LastName ?? string.Empty), t))),
@@ -97,6 +99,18 @@ internal sealed class AttendanceReportService(
     ];
 
     private DbContextScopeSource Source => new(db);
+
+    /// <summary>The range function of a monthly report over the days of its months (R-524); the function's name is a constant of this class, the dates are parameters.</summary>
+    private static FormattableString Ranged(string function, ResolvedFilters f)
+    {
+        var (first, last) = ReportQueryExtensions.MonthRange(f);
+        return function switch
+        {
+            "hrm.rpt_att_muster_monthly_between" => $"select * from hrm.rpt_att_muster_monthly_between({first}, {last})",
+            "hrm.rpt_att_absenteeism_between" => $"select * from hrm.rpt_att_absenteeism_between({first}, {last})",
+            _ => throw new ArgumentOutOfRangeException(nameof(function), function, "Not a report range function."),
+        };
+    }
 
     public IReadOnlyList<(string Key, string JsonName)>? ColumnsOf(string code) => Reports.FirstOrDefault(r => r.Code == code)?.Columns;
 
@@ -258,9 +272,17 @@ internal static class ReportQueryExtensions
     /// <summary>The months of a monthly report: from the first day of the month of From to the one of To (default: this month).</summary>
     public static IQueryable<T> Months<T>(this IQueryable<T> q, ResolvedFilters f, Expression<Func<T, DateOnly>> month)
     {
+        var (first, last) = MonthRange(f);
+        return q.Between(month, first, new DateOnly(last.Year, last.Month, 1));
+    }
+
+    /// <summary>The days of a monthly report's months: the first day of the month of From to the last day of the month of To (default: this month).</summary>
+    public static (DateOnly First, DateOnly Last) MonthRange(ResolvedFilters f)
+    {
+        ArgumentNullException.ThrowIfNull(f);
         var from = f.From ?? f.Today;
         var to = f.To ?? f.From ?? f.Today;
-        return q.Between(month, new DateOnly(from.Year, from.Month, 1), new DateOnly(to.Year, to.Month, 1));
+        return (new DateOnly(from.Year, from.Month, 1), new DateOnly(to.Year, to.Month, 1).AddMonths(1).AddDays(-1));
     }
 
     /// <summary>The company, person, unit, branch and location filters.</summary>

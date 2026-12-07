@@ -253,6 +253,43 @@ public sealed class SettingsReviewFixTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(31, CachedTenantValue(await cache.GetAsync(tenant, source.DataSource, Ct), key)); // and was not kept
     }
 
+    /// <summary>
+    /// S1.52 load test finding (R-523): at a punch peak every connection of a customer's pool was held by a transaction whose settings read waited for another
+    /// read's reload, while the reload waited for a connection. With a refresh interval, a read that has a snapshot serves it while another read reloads; the
+    /// strict path (interval 0, the tests' hosts) still waits. The customer's pool is one connection here, held by the test, so the reload cannot finish.
+    /// </summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task FR_KRN_SET_06_S152_R_523_a_read_that_has_a_snapshot_never_queues_behind_another_reads_reload(bool withInterval)
+    {
+        await using var owner = await _h.OwnerAsync(ct: Ct);
+        var builder = new NpgsqlConnectionStringBuilder(fx.AdminConnectionString) { Database = owner.Database, MaxPoolSize = 1, Timeout = 120 };
+        await using var source = NpgsqlDataSource.Create(builder.ConnectionString);
+        var tenant = "r523-" + Guid.NewGuid().ToString("N")[..8];
+        var cache = new SettingsCache(new SettingsCacheOptions(withInterval ? TimeSpan.FromTicks(1) : TimeSpan.Zero), TimeProvider.System);
+        var first = await cache.GetAsync(tenant, source, Ct);
+
+        var held = await source.OpenConnectionAsync(Ct); // the pool's only connection, as a transaction at the peak holds one
+        var reload = cache.GetAsync(tenant, source, Ct); // takes the gate at once, then waits for a connection
+        Assert.False(reload.IsCompleted);
+        var second = cache.GetAsync(tenant, source, Ct);
+        if (withInterval)
+        {
+            Assert.Same(first, await second.WaitAsync(TimeSpan.FromMinutes(1), Ct)); // served the snapshot it had, while the reload still waits
+            Assert.False(reload.IsCompleted);
+        }
+        else
+        {
+            await Task.Yield();
+            Assert.False(second.IsCompleted); // strict: waits for the reload
+        }
+
+        await held.DisposeAsync();
+        await reload.WaitAsync(TimeSpan.FromMinutes(1), Ct);
+        await second.WaitAsync(TimeSpan.FromMinutes(1), Ct);
+    }
+
     // ------------------------------------------------------------------ findings 6 and 7, T1: company scope of reads
 
     [Fact]
