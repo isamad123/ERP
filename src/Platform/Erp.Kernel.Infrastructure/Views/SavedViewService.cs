@@ -265,6 +265,19 @@ public sealed class LabelOverrideService(KernelDbContext db, AccessEngine access
             .Select(l => new { l.Key, l.Language, l.Layer, l.Text })
             .ToListAsync(cancellationToken).ConfigureAwait(false);
         var result = new SortedDictionary<string, SortedDictionary<string, string>>(StringComparer.Ordinal);
+        // S1.19c: the customer's own wording of shipped labels (catalogue label) is the lowest layer; any layer above it wins.
+        var wording = await db.Set<Domain.Generated.Cfg.TextOverride>().AsNoTracking().Where(t => t.Catalogue == "label").Select(t => new { t.Key, t.Language, t.Value }).ToListAsync(cancellationToken).ConfigureAwait(false);
+        foreach (var row in wording)
+        {
+            var language = row.Language.Trim();
+            if (!result.TryGetValue(language, out var texts))
+            {
+                result[language] = texts = new SortedDictionary<string, string>(StringComparer.Ordinal);
+            }
+
+            texts[row.Key] = row.Value;
+        }
+
         foreach (var row in rows.OrderBy(r => Array.IndexOf(Order, r.Layer)))
         {
             var language = row.Language.Trim();

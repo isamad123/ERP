@@ -33,6 +33,8 @@ using Erp.Kernel.Infrastructure.Itg;
 using Erp.Kernel.Infrastructure.Itg.Journal;
 using Erp.Kernel.Api.Access;
 using Erp.Kernel.Api.Metadata;
+using Erp.Kernel.Api.Texts;
+using Erp.Kernel.Infrastructure.Texts;
 using Erp.Kernel.Api.Setup;
 using Erp.Kernel.Api.Org;
 using Erp.Kernel.Application.Org;
@@ -212,6 +214,8 @@ public static class ApiHost
         services.AddScoped<Erp.Kernel.Contracts.Metadata.IOptionListAdministration, Erp.Kernel.Infrastructure.Metadata.OptionListAdministration>();
         services.AddScoped<Erp.Kernel.Contracts.Metadata.ICustomFieldAdministration, Erp.Kernel.Infrastructure.Metadata.CustomFieldAdministration>();
         services.AddScoped<Erp.Kernel.Contracts.Metadata.ICustomFieldValidator, Erp.Kernel.Infrastructure.Metadata.CustomFieldValidator>();
+        // Per-customer text overrides (S1.19c, CR-127): the service behind the Languages screen's texts tab and the served catalogues.
+        services.AddKernelTexts();
         // First-run wizard and readiness checklist (S1.18a): the manifests of the installed modules, the kernel's checks and go-live.
         Erp.Kernel.Infrastructure.Setup.SetupRegistration.AddSetupReadiness(services);
         // Country and industry packs (S1.23b): the pack manager over every module's object handlers (HR registers its own).
@@ -362,6 +366,7 @@ public static class ApiHost
         api.MapViewEndpoints();
         api.MapDraftEndpoints();
         api.MapMetadataEndpoints();
+        api.MapTextEndpoints(); // S1.19c
         api.MapSetupEndpoints();
         Erp.Kernel.Api.Packs.PackEndpoints.MapPackEndpoints(api);
         api.MapWorkflowEndpoints();
