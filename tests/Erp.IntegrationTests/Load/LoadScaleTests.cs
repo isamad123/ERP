@@ -137,7 +137,7 @@ public sealed class LoadScaleTests(TenancyFixture fx)
             """, Ct, w.SampleUnit, p.Start, p.End);
         Assert.Equal((long)w.Options.Sample * (p.End.DayNumber - p.Start.DayNumber + 1), sampleDays);
         var target = AttendanceTarget * Math.Max(1.0, w.Options.Sample / 500.0);
-        report.Add("Attendance (GHR-01)", $"Month of {w.Options.Sample:N0} employees on three shifts ({sampleDays:N0} days) worked out", LoadReport.Seconds(month), "under 5 min (500)", month < target);
+        report.Add("Attendance (GHR-01)", $"Month of {w.Options.Sample:N0} employees on three shifts ({sampleDays:N0} days) worked out", LoadReport.Seconds(month), $"under {target.TotalMinutes:0.#} min (5 min per 500)", month < target);
 
         var nightly = await TimedJobAsync(jobs, "hrm.attendance_process", new { }, w);
         var nightlyDays = await a.ScalarAsync<long>("select count(*) from hrm.attendance_days where work_date between $1 and $2 and superseded_at is null", Ct, w.Today.AddDays(-2), w.Today.AddDays(-1));
@@ -310,12 +310,18 @@ public sealed class LoadScaleTests(TenancyFixture fx)
             return answer;
         }
 
-        // The calculation, with neighbour B working (and probing A) until it ends.
+        // The calculation, with neighbour B working (and probing A) until it ends. A marker file tells the manual workflow that the payroll has started, so it
+        // runs the tenant-isolation shard against the same server now (review S1.52 finding 6).
+        if (Environment.GetEnvironmentVariable("ERP_LOAD_MARKER") is { Length: > 0 } marker)
+        {
+            await File.WriteAllTextAsync(marker, "payroll", Ct);
+        }
+
         var calculating = TimedAsync("calculation", async () =>
         {
             var asked = await rig.AskAsync(run);
             await using var jobs = await rig.JobsAsync();
-            await jobs.RunUntilIdleAsync(jobs.Worker(perTenant: Math.Max(2, lanes ?? 2)), Ct);
+            await jobs.RunUntilIdleAsync(jobs.Worker(slots: Math.Max(4, lanes ?? 2), perTenant: Math.Max(2, lanes ?? 2)), Ct); // enough slots for every lane (review S1.52 finding 5)
             await PayRunRig.AssertNoFailedLaneAsync(jobs, rig.Company);
             return asked.GetProperty("lanes").GetInt32();
         });
@@ -354,7 +360,7 @@ public sealed class LoadScaleTests(TenancyFixture fx)
         }
 
         report.Add("Payroll (GHR-01, PAY-34)", $"All stages, {w.Options.Employees:N0} employees, lanes {usedLanes}, chunk {chunk?.ToString(CultureInfo.InvariantCulture) ?? "default"}", LoadReport.Seconds(total),
-            w.Options.Employees <= 10_000 ? "under 15 min (10,000)" : $"under {scaled.TotalMinutes:0} min (15 min per 10,000)", total < scaled);
+            $"under {scaled.TotalMinutes:0} min (15 min per 10,000)", total < scaled);
         var traceBytes = await a.ScalarAsync<long>("select coalesce(sum(pg_column_size(t.trace)), 0) from hrm.pay_traces t join hrm.pay_results r on r.id = t.result_id where r.pay_run_id = $1", Ct, run);
         var snapshotBytes = await a.ScalarAsync<long>("select coalesce(sum(pg_column_size(snapshot)), 0) from hrm.pay_run_employees where pay_run_id = $1", Ct, run);
         report.Add("Payroll (GHR-01, PAY-34)", "stored per employee and month: snapshot / trace", $"{snapshotBytes / 1024.0 / w.Options.Employees:0.0} KiB / {traceBytes / 1024.0 / w.Options.Employees:0.0} KiB");

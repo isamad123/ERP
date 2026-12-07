@@ -107,7 +107,8 @@ internal sealed class AttendanceReportService(
         return function switch
         {
             "hrm.rpt_att_muster_monthly_between" => $"select * from hrm.rpt_att_muster_monthly_between({first}, {last})",
-            _ => $"select * from hrm.rpt_att_absenteeism_between({first}, {last})",
+            "hrm.rpt_att_absenteeism_between" => $"select * from hrm.rpt_att_absenteeism_between({first}, {last})",
+            _ => throw new ArgumentOutOfRangeException(nameof(function), function, "Not a report range function."),
         };
     }
 

@@ -576,15 +576,13 @@ internal sealed class PayRunService(
 
         query = await scope.ApplyAsync(query, PayResultAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false);
         var results = await query.OrderBy(r => r.EmploymentId).ToListAsync(cancellationToken).ConfigureAwait(false);
-        // Through the run's results, then kept for the results in scope (R-525: a list of every result's key read every line of the history).
-        var resultIds = results.Select(r => r.Id).ToHashSet();
-        var lines = (await (from l in db.Set<PayResultLine>().AsNoTracking()
-                            join r in db.Set<PayResult>().AsNoTracking() on l.ResultId equals r.Id
-                            join c in db.Set<PayComponent>().AsNoTracking() on l.ComponentId equals c.Id
-                            where r.PayRunId == runId
-                            orderby c.PayslipOrder, c.Code
-                            select new { Line = l, c.Code, c.Kind }).ToListAsync(cancellationToken).ConfigureAwait(false))
-            .Where(x => resultIds.Contains(x.Line.ResultId)).ToList();
+        // Through the same filtered and scoped results query (R-525: a list of every result's key read every line of the history; review S1.52 finding 3:
+        // one employee's request reads only that employee's lines).
+        var lines = await (from l in db.Set<PayResultLine>().AsNoTracking()
+                           join r in query on l.ResultId equals r.Id
+                           join c in db.Set<PayComponent>().AsNoTracking() on l.ComponentId equals c.Id
+                           orderby c.PayslipOrder, c.Code
+                           select new { Line = l, c.Code, c.Kind }).ToListAsync(cancellationToken).ConfigureAwait(false);
         var employmentIds = results.Select(r => r.EmploymentId).ToList();
         var employeeNos = await db.Set<Employment>().AsNoTracking().Where(e => employmentIds.Contains(e.Id)).ToDictionaryAsync(e => e.Id, e => e.EmployeeNo, cancellationToken).ConfigureAwait(false);
 

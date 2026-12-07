@@ -83,7 +83,6 @@ internal static class LoadGenerator
 {
     public static readonly TimeZoneInfo Karachi = TimeZoneInfo.FindSystemTimeZoneById("Asia/Karachi");
     private const decimal TemplateBasic = 85_000m;
-    private const string Secret = "load-device-secret-0001"; // TEST ONLY: the push devices' shared secret in the test customer
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     public static string SqlFolder => Path.Combine(RepositoryRoot.Find(AppContext.BaseDirectory), "tests", "Load", "sql");
@@ -256,10 +255,11 @@ internal static class LoadGenerator
             Assert.True(held.Status == HttpStatusCode.OK, held.Body);
         }
 
+        var secret = "load-" + Guid.NewGuid().ToString("N"); // TEST ONLY: the push devices' shared secret in the test customer, made at run time (review S1.52 finding 8)
         var devices = new Guid[LoadOptions.Devices];
         for (var i = 0; i < devices.Length; i++)
         {
-            devices[i] = await PostIdAsync(h, hr, "/api/hrm/attendance/devices", new { companyId = rig.Company, locationId = location, serialNo = $"LOAD-{o.Seed}-{i:00}", provider = "generic_push", credentials = Secret });
+            devices[i] = await PostIdAsync(h, hr, "/api/hrm/attendance/devices", new { companyId = rig.Company, locationId = location, serialNo = $"LOAD-{o.Seed}-{i:00}", provider = "generic_push", credentials = secret });
         }
 
         var map = await h.PostAsync(hr, "/api/hrm/attendance/device-maps", new
@@ -310,7 +310,7 @@ internal static class LoadGenerator
         Assert.Equal((long)o.Employees, await h.ScalarAsync<long>("select count(*) from hrm.pay_run_employees where pay_run_id = $1", Ct, historyRun));
         Assert.Equal((long)o.Clones, await h.ScalarAsync<long>("select count(*) from hrm.employments where company_id = $1 and employee_no like 'L%'", Ct, rig.Company));
         Assert.Equal((long)(o.Inbox.To - o.Inbox.From + 1) + 3, await h.ScalarAsync<long>("select count(*) from hrm.employment_assignments where manager_employment_id = $1", Ct, manager));
-        return new LoadWorld(o, rig, hr, approver, managerUser, manager, templates, units, shifts, devices, Secret, pusher, historyRun, anchor, today, hash, steps);
+        return new LoadWorld(o, rig, hr, approver, managerUser, manager, templates, units, shifts, devices, secret, pusher, historyRun, anchor, today, hash, steps);
     }
 
     /// <summary>Calculate, validate, review, approve (another person) and lock a run through the API and the real worker.</summary>
@@ -359,7 +359,7 @@ internal static class LoadGenerator
             for (var month = new DateOnly(from.Year, from.Month, 1); month <= to; month = month.AddMonths(1))
             {
                 var name = $"{table}_p{month:yyyy_MM}";
-                var exists = await new NpgsqlCommand($"select exists (select 1 from pg_inherits i join pg_class p on p.oid = i.inhparent join pg_class k on k.oid = i.inhrelid where p.oid = 'hrm.{table}'::regclass and pg_get_expr(k.relpartbound, k.oid) like '%''{month:yyyy-MM-dd}''%')", c).ExecuteScalarAsync(Ct);
+                var exists = await new NpgsqlCommand($"select exists (select 1 from pg_inherits i join pg_class p on p.oid = i.inhparent join pg_class k on k.oid = i.inhrelid where p.oid = 'hrm.{table}'::regclass and pg_get_expr(k.relpartbound, k.oid) like 'FOR VALUES FROM (''{month:yyyy-MM-dd}'')%')", c).ExecuteScalarAsync(Ct);
                 if (exists is true)
                 {
                     continue;

@@ -1,5 +1,5 @@
 -- S1.52 load generator: the data hash. Every row the copies were given, by its deterministic key and the values the generator chose (dates as days from the
--- anchor, the payroll month's start, so the same seed on another day gives the same hash); rows the API wrote for the templates (random keys, clock times) and
+-- anchor, the payroll month's start; the same seed on the same day gives the same hash, another day moves the roster and punch windows); rows the API wrote for the templates (random keys, clock times) and
 -- the rows the engine writes in the scenarios are left out; a row copied with a key made from a template row's random key is hashed by its employee and values. Large parts are hashed per employee first (a text value is limited to 1 GB). Needs load_people.
 with parts as (
     select 'persons' as part, string_agg(concat_ws('|', p.id, p.person_no, p.gender, p.date_of_birth - date '{{anchor}}'), ';' order by p.id) as h

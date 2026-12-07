@@ -77,6 +77,7 @@ jobs:
           ERP_LOAD_PAY_LANES: ${{ inputs.pay_lanes }}
           ERP_LOAD_PAY_CHUNK: ${{ inputs.pay_chunk }}
           ERP_LOAD_REPORT: ${{ github.workspace }}/logs/load-report.md
+          ERP_LOAD_MARKER: ${{ github.workspace }}/logs/payroll-started
           ISOLATION: ${{ inputs.isolation_shard }}
         run: |
           mkdir -p logs
@@ -84,6 +85,8 @@ jobs:
           load=$!
           status=0
           if [ -n "$ISOLATION" ]; then
+            # The shard starts when the load test writes its marker: customer A's payroll is calculating (or the load test has ended).
+            while [ ! -f "$ERP_LOAD_MARKER" ] && kill -0 "$load" 2>/dev/null; do sleep 10; done
             dotnet test --project tests/Erp.IntegrationTests --no-build -c Release --filter-trait "Suite=TenantIsolation" --filter-display-name "$ISOLATION" --report-xunit-trx --results-directory logs/isolation-results || status=1
           fi
           wait $load || status=1

@@ -45,6 +45,9 @@ public sealed class SettingsCache(SettingsCacheOptions options, TimeProvider tim
 {
     private readonly ConcurrentDictionary<string, Entry> _entries = new(StringComparer.Ordinal);
 
+    /// <summary>How long past its refresh interval a snapshot may still be served while another read reloads it (S1.52, R-523).</summary>
+    public static readonly TimeSpan MaxStaleWhileReloading = TimeSpan.FromSeconds(30);
+
     public async Task<SettingsSnapshot> GetAsync(string tenantCode, DbDataSource dataSource, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(dataSource);
@@ -58,11 +61,14 @@ public sealed class SettingsCache(SettingsCacheOptions options, TimeProvider tim
         // While one read reloads the snapshot, the others serve the snapshot they have instead of queueing behind it (S1.52 load test, R-523): a read made
         // inside a transaction holds one pooled connection and the reload needs another, so at a peak (twenty device pushes at once) every connection of
         // the customer's pool was held by a transaction waiting for the gate while the reload waited for a connection, until the pool's timeout failed them.
-        // A snapshot older than the interval by the length of one reload is still "in force within about one interval". Only with an interval: 0 (the tests)
-        // keeps every read strict.
+        // A snapshot older than the interval by the length of one reload is still "in force within about one interval"; it is served so for at most
+        // MaxStaleWhileReloading past its interval (review S1.52 finding 9: reloads that keep failing never make it older). Only with an interval: 0 (the
+        // tests) keeps every read strict. Without a snapshot (a host's first read of a customer, or right after this host changed a value) reads still wait
+        // for the load (CR-128, R-523: a separate pool for the reload is S1.52b's).
         if (!await entry.Gate.WaitAsync(0, cancellationToken).ConfigureAwait(false))
         {
-            if (entry.Current is { } stale && options.RefreshInterval > TimeSpan.Zero)
+            if (entry.Current is { } stale && options.RefreshInterval > TimeSpan.Zero
+                && time.GetElapsedTime(Interlocked.Read(ref entry.CheckedAt), now) < options.RefreshInterval + MaxStaleWhileReloading)
             {
                 return stale;
             }

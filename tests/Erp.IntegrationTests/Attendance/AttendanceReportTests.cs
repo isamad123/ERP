@@ -134,6 +134,7 @@ public sealed class AttendanceReportTests(TenancyFixture fx) : IAsyncLifetime
             var plan = await _h.ScalarAsync<string>($"explain (format json) select * from {function}($1, $2) where company_id = $3", Ct, first, last, d.Org.Company);
             var partitions = System.Text.RegularExpressions.Regex.Matches(plan, @"attendance_days_p\d{4}_\d{2}").Select(m => m.Value).Distinct().ToList();
             Assert.Equal([$"attendance_days_p{first:yyyy_MM}"], partitions);
+            Assert.DoesNotContain("attendance_days_default", plan, StringComparison.Ordinal); // review S1.52 finding 8: not the default partition either
         }
     }
 
