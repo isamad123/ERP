@@ -243,6 +243,14 @@ public sealed class TenantProvisioner(ControlPlaneOptions options, ISecretStore 
                 throw new InvalidOperationException($"Cluster {cluster.Name} does not accept new databases (status {cluster.Status}, {databases} of {cluster.MaxDatabases}).");
             }
 
+            // PRV-12 (slice S1.53b, R-575): a customer's data stays in its hosting region, so its database goes only to a server of that region (the console
+            // takes the region from the chosen server; the command line names both and they must agree). Files and backups follow the customer's region setting.
+            var clusterRegion = await Sql.ScalarAsync<string>(connection, transaction, "select region_code from cp.db_clusters where id = $1", cancellationToken, cluster.Id).ConfigureAwait(false);
+            if (!string.Equals(clusterRegion, request.RegionCode, StringComparison.Ordinal))
+            {
+                throw new InvalidOperationException($"Cluster {cluster.Name} is in region {clusterRegion}, not {request.RegionCode}: a customer's database stays in its own region (PRV-12).");
+            }
+
             await Sql.ExecuteAsync(connection, transaction, """
                 insert into cp.tenants (id, code, name, region_code, deployment_type, country_code, size_profile, legal_hold, status, created_at, created_by, updated_at, updated_by)
                 values ($1, $2, $3, $4, $5, $6, $7, false, 'provisioning', $8, $9, $8, $9)

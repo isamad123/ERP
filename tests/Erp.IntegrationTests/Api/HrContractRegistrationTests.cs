@@ -1,6 +1,8 @@
 using Erp.IntegrationTests.Access;
 using Erp.IntegrationTests.Jobs;
 using Erp.IntegrationTests.Tenancy;
+using Erp.Kernel.Infrastructure.Workflow;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Erp.IntegrationTests.Api;
@@ -63,5 +65,21 @@ public sealed class HrContractRegistrationTests(TenancyFixture fx) : IAsyncLifet
         }
 
         Assert.True(problems.Count == 0, string.Join(Environment.NewLine, problems));
+    }
+
+    [Fact]
+    public async Task S153b_R_576_the_worker_host_registered_as_in_production_passes_its_start_up_check()
+    {
+        // Exactly what Erp.Host.Worker/Program.cs does before it runs (no test module, no overrides): the install test found the worker refusing to start
+        // because three document types had no outcome handler in the worker (R-576); the rigs of the other tests add their own registrations and never ran it.
+        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["ERP_CONTROL_PLANE"] = fx.Options.ConnectionString,
+            ["ERP_PLATFORM_ACTOR"] = fx.Admin.Email,
+        }).Build();
+        var services = new ServiceCollection();
+        Erp.Host.Worker.WorkerHost.Configure(services, config, fx.Secrets);
+        await using var provider = services.BuildServiceProvider();
+        provider.VerifyWorkflow();
     }
 }

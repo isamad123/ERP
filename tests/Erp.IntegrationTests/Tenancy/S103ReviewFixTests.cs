@@ -332,6 +332,24 @@ public sealed class S103ReviewFixTests(TenancyFixture fx)
     // ---------------------------------------------------------------- finding 12 (provisioning)
 
     [Fact]
+    public async Task S153b_PRV_12_a_customer_is_provisioned_only_on_a_database_server_of_its_own_region()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var code = "pr" + fx.Suffix;
+        fx.Track(code);
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => fx.Provisioner().ProvisionAsync(fx.Admin, fx.Request(code) with { RegionCode = "sa-1" }, null, ct));
+        Assert.Contains("PRV-12", error.Message, StringComparison.Ordinal);
+        Assert.Contains("pk-1", error.Message, StringComparison.Ordinal);
+        await using (var cp = await fx.OpenControlPlaneAsync(ct))
+        {
+            Assert.Equal(0, await TenancyFixture.CountAsync(cp, "select count(*) from cp.tenants where code = $1", ct, code)); // nothing registered
+        }
+
+        var done = await fx.Provisioner().ProvisionAsync(fx.Admin, fx.Request(code), null, ct); // the server's own region
+        Assert.False(done.AlreadyProvisioned);
+    }
+
+    [Fact]
     public async Task FR_KRN_TEN_02_resuming_provisioning_on_another_cluster_is_refused_and_resumes_on_the_registered_one()
     {
         var ct = TestContext.Current.CancellationToken;
