@@ -69,7 +69,8 @@ public sealed record PackItemView(
     JsonObject? CustomerValue,
     string? ConflictVersion,
     JsonObject? ConflictValue,
-    string? RetiredIn);
+    string? RetiredIn,
+    JsonObject? Validation = null);
 
 /// <summary>The objects of one installed pack.</summary>
 public sealed record PackItemsView(string PackId, string Version, int Total, bool Truncated, IReadOnlyList<PackItemView> Items);

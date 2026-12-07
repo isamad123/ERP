@@ -74,6 +74,16 @@ describe('FR-ADM-PKG-01 the pack manager', () => {
     expect(await screen.findByText('Upgraded: 3 added, 1 updated, 2 kept as you had them, 0 switched off.')).toBeTruthy();
   });
 
+  it('R-580 shows the pack\'s validation record of an object, or that it has none', async () => {
+    const checked: PackItem = { ...conflict, id: '00000000-0000-7000-8000-0000000000ab', key: 'relations:child', validation: { reviewer: 'TEST reviewer', qualification: 'TEST qualification', date: '2026-12-01', source: 'TEST source' } };
+    serve({ sent: [], overview: view({ installed: [installed({ version: '1.0.1', overridden: 1, conflicts: 1 })] }), items: [checked] });
+    open();
+    const table = await screen.findByRole('table', { name: 'Objects of Pakistan' });
+    const row = within(table).getAllByRole('row')[1]!;
+    expect(within(row).getByText('Validated')).toBeTruthy();
+    expect(within(row).getByText('TEST reviewer · TEST qualification · 2026-12-01 · TEST source')).toBeTruthy();
+  });
+
   it('FR-HRM-POL-06 shows a conflict with the pack value, the customer value and the newer value, and takes the pack value', async () => {
     const s: Server = { sent: [], overview: view({ installed: [installed({ version: '1.0.1', overridden: 1, conflicts: 1 })] }), items: [conflict] };
     serve(s);
@@ -84,6 +94,7 @@ describe('FR-ADM-PKG-01 the pack manager', () => {
     expect(within(row).getByText('label: Husband or wife · seq: 10')).toBeTruthy();
     expect(within(row).getByText('Version 1.0.1: label: Spouse (married) · seq: 10')).toBeTruthy();
     expect(within(row).getByText('Changed by you')).toBeTruthy();
+    expect(within(row).getByText('Not validated')).toBeTruthy();
     const user = userEvent.setup();
     await user.click(within(row).getByRole('button', { name: 'Take the pack value of relations:spouse' }));
     await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Go ahead' }));
