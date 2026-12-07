@@ -229,6 +229,16 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             markers.AddRange(staged.Markers);
         }
 
+        if (ReturnStages.TryGetValue(endpoint.Method + " " + endpoint.Pattern, out var returnStage))
+        {
+            // S1.46b: A's finalized run (through the payment stage), a return or a certificate row that points at the file of the staged bank file (no worker and no printing browser run in the suite) or, for the
+            // actions that make one, A's TEST ONLY return or certificate template with its document layout; the other customer's calls name A's ids.
+            var made = await ReturnStageAsync(a, returnStage, endpoint.Pattern, ct);
+            markers.AddRange(made.Markers);
+            path = made.Path ?? path;
+            body = made.Body ?? body;
+        }
+
         pushSecrets[a.PushDevice] = PushSecret;
         var before = await fx.FingerprintAsync(fx.CodeA, ct);
 
@@ -324,6 +334,92 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
         Assert.Equal(1, await insert.ExecuteNonQueryAsync(ct));
         var markers = new List<string>(staged.Markers) { slip.ToString() };
         return (slip, markers);
+    }
+
+    /// <summary>The material each S1.46b action needs: a return or certificate row of A's company, or the templates that make one.</summary>
+    private static readonly Dictionary<string, string> ReturnStages = new(StringComparer.Ordinal)
+    {
+        ["GET /api/hrm/compliance/returns/{id:guid}"] = "return",
+        ["GET /api/hrm/compliance/returns/{id:guid}/file"] = "return",
+        ["POST /api/hrm/compliance/returns/generate"] = "return_templates",
+        ["GET /api/hrm/tax-certificates/{id:guid}"] = "certificate",
+        ["GET /api/hrm/tax-certificates/{id:guid}/file"] = "certificate",
+        ["POST /api/hrm/tax-certificates/generate"] = "certificate_templates",
+    };
+
+    /// <summary>S1.46b: A's run is finalized through the payment stage; a stored return or certificate row points at the staged bank file, or TEST ONLY templates (no real authority, layout or statutory value) are added for the actions that make one.</summary>
+    private async Task<(string? Path, string? Body, List<string> Markers)> ReturnStageAsync(Material a, string stage, string pattern, CancellationToken ct)
+    {
+        var staged = await PayslipStageAsync(a, withSlip: stage is "return" or "certificate", ct);
+        var markers = new List<string>(staged.Markers);
+        await using var c = await fx.OpenAdminAsync(fx.CodeA, ct);
+
+        async Task ExecAsync(string sql, params object[] values)
+        {
+            await using var cmd = new NpgsqlCommand(sql, c);
+            foreach (var v in values)
+            {
+                cmd.Parameters.Add(new NpgsqlParameter { Value = v });
+            }
+
+            await cmd.ExecuteNonQueryAsync(ct);
+        }
+
+        async Task<(Guid Company, Guid Employment, int Year)> RunFactsAsync()
+        {
+            await using var read = new NpgsqlCommand("select r.company_id, e.employment_id, e.tax_year from hrm.pay_runs r join hrm.pay_results e on e.pay_run_id = r.id where r.id = $1 limit 1", c);
+            read.Parameters.Add(new NpgsqlParameter { Value = a.PayRun });
+            await using var reader = await read.ExecuteReaderAsync(ct);
+            Assert.True(await reader.ReadAsync(ct), "A's run has a result");
+            return (reader.GetGuid(0), reader.GetGuid(1), reader.GetInt32(2));
+        }
+
+        var (company, employment, year) = await RunFactsAsync();
+        if (stage is "return" or "certificate")
+        {
+            var row = Guid.CreateVersion7();
+            var document = Guid.CreateVersion7();
+            await ExecAsync("""
+                insert into doc.generated_documents (id, company_id, template_version_id, owner_type, owner_id, file_id, is_password_protected, created_at, created_by)
+                select $1, b.company_id, (select id from doc.template_versions limit 1), 'hrm.statutory_returns', $2, b.file_id, false, now(), $3 from hrm.payment_batches b where b.pay_run_id = $4 and b.file_id is not null limit 1
+                """, document, row, BaselineSeed.SystemUserId, a.PayRun);
+            await ExecAsync("""
+                insert into hrm.statutory_returns (id, company_id, return_code, period_label, employment_id, generated_document_id, source_run_ids, kind, version_no, tax_year, provisional, file_id, row_count, figures, created_at, created_by)
+                select $1, b.company_id, 'PROBE', 'PROBE', case when $5 = 'certificate' then $6::uuid else null end, $2, array[b.pay_run_id], $5, 1, case when $5 = 'certificate' then $7::int else null end, true, b.file_id, 1,
+                       case when $5 = 'certificate' then '{"gross":"1.0000","taxDeducted":"0.0000"}'::jsonb else null end, now(), $3
+                from hrm.payment_batches b where b.pay_run_id = $4 and b.file_id is not null limit 1
+                """, row, document, BaselineSeed.SystemUserId, a.PayRun, stage, employment, year);
+            markers.Add(row.ToString());
+            var root = stage == "return" ? "/api/hrm/compliance/returns" : "/api/hrm/tax-certificates";
+            return (pattern.EndsWith("/file", StringComparison.Ordinal) ? $"{root}/{row}/file" : $"{root}/{row}", null, markers);
+        }
+
+        var code = "PROBE" + Guid.NewGuid().ToString("N")[..8].ToUpperInvariant();
+        var documentCode = "probe_doc_" + code.ToLowerInvariant();
+        var kind = stage == "return_templates" ? "report" : "certificate";
+        var format = stage == "return_templates" ? "csv" : "pdf";
+        var body = stage == "return_templates" ? "employee_no\n{{ for l in lines }}{{ l.employee_no }}\n{{ end }}" : "<p>{{ employee.employee_no }}</p>";
+        var template = Guid.CreateVersion7();
+        var version = Guid.CreateVersion7();
+        await ExecAsync("""
+            insert into doc.templates (id, code, name_i18n, kind, entity_type, company_id, language, source, active_version_id, is_active, created_at, created_by, updated_at, updated_by, row_version)
+            values ($1, $2, '{"en":"TEST ONLY layout"}', $3, 'hrm.statutory_returns', $4, 'en', 'tenant', null, true, now(), $5, now(), $5, 1)
+            """, template, documentCode, kind, company, BaselineSeed.SystemUserId);
+        await ExecAsync("""
+            insert into doc.template_versions (id, template_id, version, body, output_format, status, created_at, created_by, updated_at, updated_by, row_version)
+            values ($1, $2, 1, $3, $4, 'active', now(), $5, now(), $5, 1)
+            """, version, template, body, format, BaselineSeed.SystemUserId);
+        await ExecAsync("update doc.templates set active_version_id = $2 where id = $1", template, version);
+        var statutory = Guid.CreateVersion7();
+        await ExecAsync("""
+            insert into hrm.statutory_return_templates (id, company_id, code, name_i18n, kind, authority, file_type, layout, field_sources, source, version_no, is_active, created_at, created_by, updated_at, updated_by, row_version)
+            values ($1, $2, $3, '{"en":"TEST ONLY template","ur":"صرف ٹیسٹ سانچہ"}', $4, 'TEST AUTHORITY', $5, jsonb_build_object('documentTemplate', $6::text), $7::jsonb, 'pack', 1, true, now(), $8, now(), $8, 1)
+            """, statutory, company, code, stage == "return_templates" ? "return" : "certificate", format, documentCode,
+            stage == "return_templates" ? "{\"source\":\"run_results\"}" : "{\"source\":\"tax_year_totals\"}", BaselineSeed.SystemUserId);
+        markers.Add(statutory.ToString());
+        return (null, stage == "return_templates"
+            ? Json(new { templateId = statutory, payRunIds = new[] { a.PayRun }, periodLabel = "PROBE" })
+            : Json(new { companyId = company, taxYear = year, templateId = statutory }), markers);
     }
 
     /// <summary>S1.37b: a TEST ONLY (fictional) statutory table version of the company of A's run, far in the future, for the contribution preview to name.</summary>
@@ -1815,6 +1911,16 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             "GET /api/hrm/payslips/{id:guid}/file" => ($"/api/hrm/payslips/{Guid.NewGuid()}/file", null),
             "POST /api/hrm/payslips/{id:guid}/resend" => ($"/api/hrm/payslips/{Guid.NewGuid()}/resend", null),
             "GET /api/hrm/my/payslips" => ("/api/hrm/my/payslips", null),
+            // S1.46b: returns and tax certificates (the ids exist only after the stage made a row; the lists and the employee's own list need none).
+            "GET /api/hrm/compliance/returns" => ("/api/hrm/compliance/returns", null),
+            "POST /api/hrm/compliance/returns/generate" => ("/api/hrm/compliance/returns/generate", Json(new { })),
+            "GET /api/hrm/compliance/returns/{id:guid}" => ($"/api/hrm/compliance/returns/{Guid.NewGuid()}", null),
+            "GET /api/hrm/compliance/returns/{id:guid}/file" => ($"/api/hrm/compliance/returns/{Guid.NewGuid()}/file", null),
+            "GET /api/hrm/tax-certificates" => ("/api/hrm/tax-certificates", null),
+            "POST /api/hrm/tax-certificates/generate" => ("/api/hrm/tax-certificates/generate", Json(new { })),
+            "GET /api/hrm/tax-certificates/{id:guid}" => ($"/api/hrm/tax-certificates/{Guid.NewGuid()}", null),
+            "GET /api/hrm/tax-certificates/{id:guid}/file" => ($"/api/hrm/tax-certificates/{Guid.NewGuid()}/file", null),
+            "GET /api/hrm/my/tax-certificates" => ("/api/hrm/my/tax-certificates", null),
             "GET /api/hrm/my/payslip-password" => ("/api/hrm/my/payslip-password", null),
             "PUT /api/hrm/my/payslip-password" => ("/api/hrm/my/payslip-password", Json(new { password = "probe-probe-1" })),
             "GET /api/hrm/payroll-reports" => ("/api/hrm/payroll-reports", null),

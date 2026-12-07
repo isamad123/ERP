@@ -159,7 +159,7 @@ internal sealed class TaxCertificateGenerator(HrmDbContext db, IClock clock, ICu
                 throw new TemplateDocumentException(TemplateErrors.FormatNotSupported);
             }
 
-            return new MadeCertificate(id, template.Row.CompanyId, employmentId, taxYear, version, provisional, template.Row.Code, template.Row.VersionNo, info.Id, fileId, ReturnRules.ToJson(figures),
+            return new MadeCertificate(id, template.Row.CompanyId, employmentId, taxYear, version, provisional, template.Row.Code, template.Row.VersionNo, info.Id, fileId, ReturnRules.ToJson(figures, last.Run.CurrencyCode),
                 [.. rows.Select(r => r.Run.Id).Distinct().Order()], string.IsNullOrWhiteSpace(reason) ? null : reason.Trim());
         }
         finally

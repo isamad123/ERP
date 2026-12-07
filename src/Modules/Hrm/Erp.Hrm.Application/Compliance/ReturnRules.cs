@@ -129,12 +129,13 @@ public static class ReturnRules
             previous.Sum(p => p.TaxableIncome), previous.Sum(p => p.TaxDeducted));
     }
 
-    /// <summary>The figures as a JSON object with exact decimal text (money is never a float).</summary>
-    public static JsonObject ToJson(CertificateFigures f)
+    /// <summary>The figures as a JSON object with exact decimal text (money is never a float) and the currency of the pay run they come from.</summary>
+    public static JsonObject ToJson(CertificateFigures f, string currency)
     {
         ArgumentNullException.ThrowIfNull(f);
         return new JsonObject
         {
+            ["currency"] = currency,
             ["gross"] = Text(f.Gross), ["deductions"] = Text(f.Deductions), ["net"] = Text(f.Net),
             ["slabTaxableIncome"] = Text(f.SlabTaxableIncome), ["slabTax"] = Text(f.SlabTax),
             ["separateTaxedIncome"] = Text(f.SeparateTaxedIncome), ["separateTax"] = Text(f.SeparateTax),

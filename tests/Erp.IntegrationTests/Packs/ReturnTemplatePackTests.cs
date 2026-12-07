@@ -48,8 +48,8 @@ public sealed class ReturnTemplatePackTests(TenancyFixture fx) : IAsyncLifetime
 
     private static object Return(string en) => new
     {
-        name = new { en, ur = "گوشوارہ" }, kind = "return", authority = "Test authority", fileType = "xlsx",
-        layout = new { note = "test layout, not an official format" }, fieldSources = new { employeeNo = "employments.employee_no" },
+        name = new { en, ur = "گوشوارہ" }, kind = "return", authority = "Test authority", fileType = "csv",
+        layout = new { documentTemplate = "test_layout" }, fieldSources = new { source = "run_results" }, // S1.46b: a document layout code and a data source; a fictional TEST layout, not an official format
     };
 
     [Fact]
