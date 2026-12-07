@@ -166,3 +166,76 @@ else p_stored end
 $fn$;
 revoke all on function hrm.attendance_explanation(jsonb) from public;
 grant execute on function hrm.attendance_explanation(jsonb) to app_rw, app_ro, backup;
+
+-- hrm.tg_attendance_month_totals_guard: The monthly totals are derived (review S1.52b finding 5): a row is written only by the day trigger hrm.tg_attendance_month_totals or by the rebuild below, never by a statement of its own (the application, a script), so the totals cannot drift from the day results. Constraint name ck_attendance_month_totals_derived. Bulk loads with triggers off (the load generator, a restore, which creates triggers after the data) fill the totals themselves.
+create or replace function hrm.tg_attendance_month_totals_guard() returns trigger
+language plpgsql as $fn$
+begin
+    if pg_trigger_depth() < 2 and coalesce(current_setting('hrm.month_totals_rebuild', true), '') <> 'on' then
+        raise exception 'hrm.attendance_month_totals is kept by the day results only (rebuild with hrm.rebuild_attendance_month_totals)'
+            using errcode = '23514', constraint = 'ck_attendance_month_totals_derived', table = 'attendance_month_totals', schema = 'hrm';
+    end if;
+    return case when tg_op = 'DELETE' then old else new end;
+end
+$fn$;
+drop trigger if exists tg_attendance_month_totals_guard on hrm.attendance_month_totals;
+create trigger tg_attendance_month_totals_guard before insert or update or delete on hrm.attendance_month_totals
+    for each row execute function hrm.tg_attendance_month_totals_guard();
+
+-- hrm.rebuild_attendance_month_totals: Rebuilds the monthly totals from the current day results, of one employment or (null) of everyone, as the S1.52b migration filled them (review S1.52b finding 5): the operator's step after day rows were written or removed with triggers off (a later archival that drops or detaches day partitions, a repair script). Holds the day table against writers until it commits, so run it in a maintenance window for everyone. Answers the number of totals rows written. Owner only (no grant): run by the migrator's login. A change of the counting rules of hrm.rpt_att_muster_monthly or hrm.rpt_att_absenteeism changes the day trigger, the migration fill, this function and tests/Load/sql/35-attendance-totals.sql together.
+create or replace function hrm.rebuild_attendance_month_totals(p_employment uuid default null) returns integer
+language plpgsql as $fn$
+declare
+    written integer;
+begin
+    lock table hrm.attendance_days in share mode;
+    perform set_config('hrm.month_totals_rebuild', 'on', true);
+    delete from hrm.attendance_month_totals where p_employment is null or employment_id = p_employment;
+    insert into hrm.attendance_month_totals (
+            id, company_id, employment_id, month, last_day, days, scheduled_days,
+            present_days, absent_days, late_days, half_days, leave_days, holiday_days, weekly_off_days, duty_days, incomplete_days,
+            worked_minutes, late_minutes, early_minutes, overtime_minutes,
+            created_at, created_by, updated_at, updated_by, row_version)
+    select encode(set_bit(set_bit(overlay(uuid_send(gen_random_uuid())
+               placing substring(int8send(floor(extract(epoch from g.stamp) * 1000)::bigint) from 3)
+               from 1 for 6), 52, 1), 53, 1), 'hex')::uuid,
+           g.company_id, g.employment_id, g.month, g.last_day, g.days, g.scheduled_days,
+           g.present_days, g.absent_days, g.late_days, g.half_days, g.leave_days, g.holiday_days, g.weekly_off_days, g.duty_days, g.incomplete_days,
+           g.worked_minutes, g.late_minutes, g.early_minutes, g.overtime_minutes,
+           g.stamp, g.actor, g.stamp, g.actor, 1
+    from (
+      select d.company_id, d.employment_id, date_trunc('month', d.work_date)::date as month, max(d.work_date) as last_day, count(*)::int as days,
+             (count(*) filter (where d.day_type = 'working'))::int as scheduled_days,
+             (count(*) filter (where d.result = 'present'))::int as present_days,
+             (count(*) filter (where d.result = 'absent'))::int as absent_days,
+             (count(*) filter (where d.result = 'late'))::int as late_days,
+             (count(*) filter (where d.result = 'half_day'))::int as half_days,
+             (count(*) filter (where d.result = 'on_leave'))::int as leave_days,
+             (count(*) filter (where d.result = 'holiday'))::int as holiday_days,
+             (count(*) filter (where d.result = 'weekly_off'))::int as weekly_off_days,
+             (count(*) filter (where d.result = 'on_duty'))::int as duty_days,
+             (count(*) filter (where d.result = 'incomplete'))::int as incomplete_days,
+             coalesce(sum(d.worked_minutes), 0)::bigint as worked_minutes, coalesce(sum(d.late_minutes), 0)::bigint as late_minutes,
+             coalesce(sum(d.early_minutes), 0)::bigint as early_minutes, coalesce(sum(d.overtime_minutes), 0)::bigint as overtime_minutes,
+             max(d.updated_at) as stamp, max(d.updated_by::text)::uuid as actor
+      from hrm.attendance_days d
+      where d.superseded_at is null and (p_employment is null or d.employment_id = p_employment)
+      group by d.company_id, d.employment_id, date_trunc('month', d.work_date)::date
+    ) g;
+    get diagnostics written = row_count;
+    perform set_config('hrm.month_totals_rebuild', 'off', true);
+    return written;
+end
+$fn$;
+revoke all on function hrm.rebuild_attendance_month_totals(uuid) from public;
+
+-- hrm.pay_allocation_key: The part of a result line's cost allocation the costing reports add up by (FR-HRM-PAY-29, CR-130 b, R-525): an allocation of one share (or none) splits a sum exactly whatever it is added up with, so the assignment and branch are left out and the lines of a unit come together; an allocation of two or more shares is kept whole, so each is split and rounded as before (PayAllocationRules.Totals, the same rounding as the finalized run's totals). Text, as PostgreSQL writes the jsonb.
+create or replace function hrm.pay_allocation_key(p_allocation jsonb) returns text
+language sql immutable parallel safe as $fn$
+select case when jsonb_typeof(p_allocation) = 'object' and jsonb_typeof(p_allocation -> 'split') = 'array' and jsonb_array_length(p_allocation -> 'split') > 1
+            then p_allocation::text
+            when jsonb_typeof(p_allocation) = 'object' then (p_allocation - 'assignmentId' - 'branchId')::text
+            else p_allocation::text end
+$fn$;
+revoke all on function hrm.pay_allocation_key(jsonb) from public;
+grant execute on function hrm.pay_allocation_key(jsonb) to app_rw, app_ro, backup;

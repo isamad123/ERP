@@ -7,9 +7,9 @@ namespace Erp.Hrm.Infrastructure.Generated;
 public sealed partial class HrmDbContext
 {
     /// <summary>
-    /// A jsonb value as PostgreSQL writes it (the same text a read of the column gives), so a query can group by a json column in the database (S1.52b, CR-130 b: the
-    /// payroll costing reports add up lines by component and cost allocation). Built-in <c>concat</c> of one value is its text output.
+    /// The part of a cost allocation the costing reports add up by (S1.52b, R-525; SQL function <c>hrm.pay_allocation_key</c>): without the assignment and branch when it
+    /// has one share or none (the sum splits exactly however it is added up), whole when it has two or more (each is split and rounded as the finalized run's totals are).
     /// </summary>
-    [DbFunction("concat", IsBuiltIn = true)]
-    public static string JsonText(JsonDocument value) => throw new NotSupportedException("Only for queries translated to SQL.");
+    [DbFunction("pay_allocation_key", "hrm")]
+    public static string AllocationKey(JsonDocument allocation) => throw new NotSupportedException("Only for queries translated to SQL.");
 }

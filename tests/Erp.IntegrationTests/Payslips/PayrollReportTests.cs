@@ -2,6 +2,7 @@
 using System.Net;
 using System.Text;
 using System.Text.Json;
+using Erp.Hrm.Application.Payroll;
 using Erp.IntegrationTests.Access;
 using Erp.IntegrationTests.Documents;
 using Erp.IntegrationTests.Jobs;
@@ -155,6 +156,52 @@ public sealed class PayrollReportTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(2, headcount.GetProperty("totals").GetProperty("inRun").GetInt32()); // who is in the run is not salary class
         Assert.Equal(1, headcount.GetProperty("totals").GetProperty("paid").GetInt32() + headcount.GetProperty("totals").GetProperty("zeroOrNegativeNet").GetInt32());
     }
+
+    /// <summary>
+    /// S1.52b (CR-130 b, R-525, found by the 50,000 run): the costing reports add up lines by the part of the allocation that splits them
+    /// (<c>hrm.pay_allocation_key</c>): an allocation of one share loses its assignment and branch, so the lines of a unit come together; one of two or more shares is
+    /// kept whole, so it is split and rounded per result as the finalized run's totals are. The reports equal the rule over every line with its whole allocation.
+    /// </summary>
+    [Fact]
+    public async Task S152b_R_525_FR_HRM_PAY_29_FR_HRM_PAY_30_costing_adds_up_by_the_allocation_that_splits_and_equals_the_rule_over_every_line()
+    {
+        const string one = """{"assignmentId": "0190a1b2-0000-7000-8000-000000000001", "orgUnitId": "0190a1b2-0000-7000-8000-0000000000aa", "branchId": null, "split": [{"pct": 1, "cost_center_ref": "CC1"}]}""";
+        const string two = """{"assignmentId": "0190a1b2-0000-7000-8000-000000000002", "orgUnitId": "0190a1b2-0000-7000-8000-0000000000aa", "branchId": null, "split": [{"pct": 0.3333, "cost_center_ref": "CC1"}, {"pct": 0.6667, "cost_center_ref": "CC2"}]}""";
+        Assert.Equal("""{"split": [{"pct": 1, "cost_center_ref": "CC1"}], "orgUnitId": "0190a1b2-0000-7000-8000-0000000000aa"}""",
+            await _h.ScalarAsync<string>("select hrm.pay_allocation_key($1::jsonb)", Ct, one));
+        Assert.Equal(await _h.ScalarAsync<string>("select $1::jsonb::text", Ct, two), await _h.ScalarAsync<string>("select hrm.pay_allocation_key($1::jsonb)", Ct, two));
+        Assert.Equal("{}", await _h.ScalarAsync<string>("select hrm.pay_allocation_key('{}'::jsonb)", Ct));
+        Assert.Equal("null", await _h.ScalarAsync<string>("select hrm.pay_allocation_key('null'::jsonb)", Ct));
+
+        // The split of a one-share sum is the sum of the splits; two shares are rounded per line, so they must not be added up first.
+        var a = new ReportLine(Guid.Empty, Guid.Empty, "X", string.Empty, "earning", false, null, 100.0002m, two.Replace("0002", "0003", StringComparison.Ordinal));
+        var b = a with { Amount = 100.0002m, Allocation = two };
+        var perLine = PayrollReportRules.Costing([a, b], true, _ => null);
+        var together = PayrollReportRules.Costing([a with { Amount = 200.0004m, Allocation = two }], true, _ => null);
+        Assert.NotEqual(Json(perLine.Rows), Json(together.Rows)); // why two shares stay whole
+
+        var r = await PayslipRig.CreateAsync(_h, fx);
+        var linesJson = await _h.ScalarAsync<string>("""
+            select coalesce(json_agg(json_build_object('component', l.component_id, 'code', c.code, 'kind', c.kind, 'amount', l.amount, 'allocation', l.cost_allocation::text)), '[]')::text
+            from hrm.pay_result_lines l join hrm.pay_results x on x.id = l.result_id join hrm.pay_components c on c.id = l.component_id where x.pay_run_id = $1
+            """, Ct, r.Run);
+        var lines = JsonDocument.Parse(linesJson).RootElement.EnumerateArray()
+            .Select(x => new ReportLine(Guid.Empty, x.GetProperty("component").GetGuid(), x.GetProperty("code").GetString()!, string.Empty, x.GetProperty("kind").GetString()!, false, null,
+                x.GetProperty("amount").GetDecimal(), x.GetProperty("allocation").GetString()!)).ToList();
+        Assert.NotEmpty(lines);
+        var centres = await ReportAsync(r.Officer, "cost_centre_costing", r.Run);
+        var expected = PayrollReportRules.Costing(lines, true, _ => null);
+        Assert.Equal(Json(expected.Rows), centres.GetProperty("rows").GetRawText());
+        Assert.Equal(Json(expected.Totals), centres.GetProperty("totals").GetRawText());
+        var departments = await ReportAsync(r.Officer, "department_costing", r.Run);
+        var byUnit = PayrollReportRules.Costing(lines, false, _ => null);
+        Assert.Equal(Json(byUnit.Totals), departments.GetProperty("totals").GetRawText());
+        Assert.Equal(
+            byUnit.Rows.Select(x => (Convert.ToDecimal(x["earnings"], System.Globalization.CultureInfo.InvariantCulture), Convert.ToDecimal(x["employerContributions"], System.Globalization.CultureInfo.InvariantCulture))).Order(),
+            departments.GetProperty("rows").EnumerateArray().Select(x => (x.GetProperty("earnings").GetDecimal(), x.GetProperty("employerContributions").GetDecimal())).Order());
+    }
+
+    private static string Json(object value) => JsonSerializer.Serialize(value, JsonSerializerOptions.Web);
 
     [Fact]
     public async Task S140b_FR_HRM_PAY_29_FR_ADM_DAT_04_a_report_is_exported_as_the_person_who_asked()

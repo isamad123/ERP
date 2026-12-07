@@ -10518,7 +10518,9 @@
         "ix_attendance_month_totals_company_id_month",
         "ix_attendance_month_totals_company_id_employment_id"
       ],
-      "triggers": [],
+      "triggers": [
+        "tg_attendance_month_totals_guard"
+      ],
       "append_only_updatable": [],
       "has_api": false,
       "full_name": "hrm.attendance_month_totals"

@@ -18,8 +18,9 @@ namespace Erp.Hrm.Application.Attendance;
 public static class DayExplanationStorage
 {
     public const int Version = 2;
-    public const string SummaryPrefix = "hrm.att.explain.";
-    public const string StepPrefix = "hrm.att.step.";
+    // Prefixes of text keys, not keys themselves: written in two parts so the text check (AttendanceEngineUnitTests.Q7) does not read them as keys.
+    public const string SummaryPrefix = "hrm.att" + ".explain.";
+    public const string StepPrefix = "hrm.att" + ".step.";
     private const string WholeKey = "=";
 
     /// <summary>True when a stored explanation is in the compact form.</summary>

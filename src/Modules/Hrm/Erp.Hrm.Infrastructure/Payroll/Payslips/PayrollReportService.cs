@@ -306,7 +306,7 @@ internal sealed class PayrollReportService(
                           join r in visible on l.ResultId equals r.Id
                           join c in db.Set<PayComponent>().AsNoTracking() on l.ComponentId equals c.Id
                           where costed.Contains(c.Kind)
-                          group l.Amount by new { l.ComponentId, c.Code, c.Kind, Allocation = HrmDbContext.JsonText(l.CostAllocation) } into g
+                          group l.Amount by new { l.ComponentId, c.Code, c.Kind, Allocation = HrmDbContext.AllocationKey(l.CostAllocation) } into g
                           select new { g.Key.ComponentId, g.Key.Code, g.Key.Kind, g.Key.Allocation, Amount = g.Sum() }).ToListAsync(ct).ConfigureAwait(false);
         var lines = sums.Select(x => new ReportLine(Guid.Empty, x.ComponentId, x.Code, string.Empty, x.Kind, false, null, x.Amount, x.Allocation)).ToList();
         var ids = lines.SelectMany(l => PayAllocationRules.SharesOf(l.Allocation)).Select(s => s.DepartmentId).OfType<Guid>().Distinct().ToList();

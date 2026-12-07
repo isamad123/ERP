@@ -207,6 +207,29 @@ public sealed class AttendanceReportTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(1L, await _h.ScalarAsync<long>("with u as (update hrm.attendance_days set superseded_at = now() where employment_id = $1 and superseded_at is null returning 1) select count(*) from u", Ct, d.Absent));
         Assert.Equal(0L, await _h.ScalarAsync<long>("select count(*) from hrm.attendance_month_totals where employment_id = $1", Ct, d.Absent));
         await SameAsync("after the month's last result was taken away");
+
+        // The totals are derived (review S1.52b finding 5): a statement of its own is refused, even the owner's.
+        var someone = await _h.ScalarAsync<Guid>("select employment_id from hrm.attendance_month_totals where company_id = $1 order by employment_id limit 1", Ct, d.Org.Company);
+        var refused = await Assert.ThrowsAsync<Npgsql.PostgresException>(() => _h.ExecAsync("update hrm.attendance_month_totals set present_days = present_days + 1 where employment_id = $1", Ct, someone));
+        Assert.Equal("ck_attendance_month_totals_derived", refused.ConstraintName);
+        await Assert.ThrowsAsync<Npgsql.PostgresException>(() => _h.ExecAsync("delete from hrm.attendance_month_totals where employment_id = $1", Ct, someone));
+
+        // A repair script that went around the guard made them wrong; the rebuild of that employment puts them back from the day results.
+        await using (var owner = await _h.OwnerAsync(null, Ct))
+        {
+            await using var tx = await owner.BeginTransactionAsync(Ct);
+            await AccessHarness.ExecAsync(owner, "select set_config('hrm.month_totals_rebuild', 'on', true)", Ct);
+            await AccessHarness.ExecAsync(owner, "update hrm.attendance_month_totals set present_days = present_days + 5, days = days + 5 where employment_id = $1", Ct, someone);
+            await tx.CommitAsync(Ct);
+        }
+
+        Assert.NotEqual(0L, await _h.ScalarAsync<long>("""
+            select count(*) from hrm.attendance_month_totals t
+            where t.employment_id = $1 and t.days <> (select count(*) from hrm.attendance_days d where d.employment_id = t.employment_id and d.superseded_at is null
+                                                       and date_trunc('month', d.work_date)::date = t.month)
+            """, Ct, someone));
+        Assert.True(await _h.ScalarAsync<int>("select hrm.rebuild_attendance_month_totals($1)", Ct, someone) >= 1);
+        await SameAsync("after the rebuild of one employment");
     }
 
     [Fact]
