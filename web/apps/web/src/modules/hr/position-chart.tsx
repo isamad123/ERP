@@ -157,7 +157,7 @@ function ChartTree({ rows, total, matches, selectedId, zoom, open, setOpen, onSe
               className={`erp-pos-box${n.vacant ? ' erp-pos-box-vacant' : ''}${matches.has(n.id) ? ' erp-pos-box-match' : ''}`} style={{ marginInlineStart: `calc(${row.level - 1} * var(--space-4))` }}
               onKeyDown={(e) => { if (e.target === e.currentTarget) onKey(e, index); }} onFocus={(e) => { if (e.target === e.currentTarget) setFocusId(n.id); }} onClick={() => onSelect(n.id)} data-code={n.code}>
               <span className="erp-org-twisty" aria-hidden="true" onClick={(e) => { e.stopPropagation(); if (row.hasChildren) toggle(n.id, !row.expanded); }}>
-                {row.hasChildren ? (row.expanded ? <ChevronDown size={16} /> : <ChevronRight size={16} />) : null}
+                {row.hasChildren ? (row.expanded ? <ChevronDown size={16} /> : <ChevronRight className="erp-mirror" size={16} />) : null}
               </span>
               <Holders node={n} locale={locale} />
               <span className="erp-pos-lines">

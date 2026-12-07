@@ -62,9 +62,9 @@ export default function LeaveTeamScreen() {
       <div className="erp-stack">
         <div className="erp-lcal-filters erp-lcal-noprint" role="group" aria-label={t('lcal.filters')}>
           <div className="erp-lcal-month" role="group" aria-label={t('lcal.month')}>
-            <Button variant="secondary" icon={locale === 'ur' ? <ChevronRight size={16} aria-hidden="true" /> : <ChevronLeft size={16} aria-hidden="true" />} onPress={() => go(-1)}><span className="erp-visually-hidden">{t('lcal.month.prev')}</span></Button>
+            <Button variant="secondary" icon={<ChevronLeft className="erp-mirror" size={16} aria-hidden="true" />} onPress={() => go(-1)}><span className="erp-visually-hidden">{t('lcal.month.prev')}</span></Button>
             <span className="erp-lcal-month-name" aria-live="polite">{monthName}</span>
-            <Button variant="secondary" icon={locale === 'ur' ? <ChevronLeft size={16} aria-hidden="true" /> : <ChevronRight size={16} aria-hidden="true" />} onPress={() => go(1)}><span className="erp-visually-hidden">{t('lcal.month.next')}</span></Button>
+            <Button variant="secondary" icon={<ChevronRight className="erp-mirror" size={16} aria-hidden="true" />} onPress={() => go(1)}><span className="erp-visually-hidden">{t('lcal.month.next')}</span></Button>
           </div>
           {me.companies.length > 1 && <SelectField label={t('lcal.company')} options={companyOptions} value={company} onChange={choose(setCompany)} />}
           <SelectField label={t('lcal.unit')} options={unitOptions} value={unit} onChange={choose(setUnit)} />
