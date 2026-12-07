@@ -79,6 +79,8 @@ public sealed class TenantDataSources(ControlPlaneOptions options, ISecretStore 
             Pooling = true,
             MaxPoolSize = options.MaxPoolSizePerTenant,
             ApplicationName = "erp-" + loginKind + (purpose is null ? string.Empty : "-" + purpose),
+            ConnectionIdleLifetime = purpose is null ? 300 : 30, // a companion's connections are closed soon after the reload (review S1.52b finding 6)
+            ConnectionPruningInterval = purpose is null ? 10 : 5,
             Options = $"-c statement_timeout={options.StatementTimeoutSeconds * 1000}",
         };
         return NpgsqlDataSource.Create(builder.ConnectionString);

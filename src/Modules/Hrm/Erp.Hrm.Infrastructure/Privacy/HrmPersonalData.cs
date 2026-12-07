@@ -56,17 +56,17 @@ internal sealed partial class HrmPersonalData(
     /// <summary>Encrypted columns that hold a secret, never exported even to the subject.</summary>
     private static readonly HashSet<string> SecretColumns = new(StringComparer.Ordinal) { "hrm.payslip_passwords.secret" };
 
-    /// <summary>
-    /// Tables whose rows about the person are also answers by others (review S1.53a finding 2): only the person's own answers are exported; what others answered is shown by the
-    /// review results under their anonymity, minimum-respondent and sign-off rules (S1.48a, S1.49b), never in the copy. The filter is a constant; its parameter is the
-    /// person's employments ($2).
-    /// </summary>
     /// <summary>Columns kept in a stored form of their own, put in a copy as the application reads them (S1.52b, CR-130 c: a day's explanation is stored compact).</summary>
     private static readonly Dictionary<string, string> ReadForms = new(StringComparer.Ordinal)
     {
         ["hrm.attendance_days"] = " || jsonb_build_object('explanation', hrm.attendance_explanation(t.explanation))",
     };
 
+    /// <summary>
+    /// Tables whose rows about the person are also answers by others (review S1.53a finding 2): only the person's own answers are exported; what others answered is shown by the
+    /// review results under their anonymity, minimum-respondent and sign-off rules (S1.48a, S1.49b), never in the copy. The filter is a constant; its parameter is the
+    /// person's employments ($2).
+    /// </summary>
     private static readonly Dictionary<string, string> OwnAnswersOnly = new(StringComparer.Ordinal)
     {
         ["hrm.form_responses"] = " and t.respondent_employment_id = any($2)",

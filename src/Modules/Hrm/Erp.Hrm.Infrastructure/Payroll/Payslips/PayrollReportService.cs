@@ -69,7 +69,7 @@ internal sealed class PayrollReportService(
         }
 
         var take = Math.Clamp(limit, 1, 1000);
-        var report = await BuildAsync(code, run, Math.Max(0, offset), take, cancellationToken).ConfigureAwait(false);
+        var report = await BuildAsync(code, run, Math.Max(0, offset), take, withTotals: true, cancellationToken).ConfigureAwait(false);
         var page = report.Body.Rows;
         if (page.Count > 0 && report.Body.Columns.Any(c => c.FieldClass == "salary"))
         {
@@ -97,7 +97,7 @@ internal sealed class PayrollReportService(
             return null;
         }
 
-        var report = await BuildAsync(code, run, Math.Max(0, offset), Math.Max(1, limit), ct).ConfigureAwait(false);
+        var report = await BuildAsync(code, run, Math.Max(0, offset), Math.Max(1, limit), withTotals: false, ct).ConfigureAwait(false); // an export page needs no totals (review S1.52b finding 4)
         var page = report.Body.Rows;
         if (page.Count > 0 && report.Body.Columns.Any(c => c.FieldClass == "salary"))
         {
@@ -116,7 +116,23 @@ internal sealed class PayrollReportService(
     /// database, the rule of the salary class through <see cref="FieldAccessPlans.RowsWhere{T}"/>, which answers as resolving each row would. Totals are added up and
     /// rows are paged in the database, in the order the reports always had (employee number in ordinal order, then the row's key).
     /// </summary>
-    private async Task<Built> BuildAsync(string code, PayRun run, int offset, int limit, CancellationToken ct)
+    private async Task<Built> BuildAsync(string code, PayRun run, int offset, int limit, bool withTotals, CancellationToken ct)
+    {
+        // One snapshot for the page, the counts and the totals (review S1.52b finding 3: a run recalculated between the statements must not give a total of one moment
+        // and rows of another). Read only; the access log is written after it.
+        if (db.Database.CurrentTransaction is not null)
+        {
+            return await BuildInAsync(code, run, offset, limit, withTotals, ct).ConfigureAwait(false);
+        }
+
+        await using var tx = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.RepeatableRead, ct).ConfigureAwait(false);
+        await db.Database.ExecuteSqlRawAsync("set transaction read only", ct).ConfigureAwait(false);
+        var built = await BuildInAsync(code, run, offset, limit, withTotals, ct).ConfigureAwait(false);
+        await tx.CommitAsync(ct).ConfigureAwait(false);
+        return built;
+    }
+
+    private async Task<Built> BuildInAsync(string code, PayRun run, int offset, int limit, bool withTotals, CancellationToken ct)
     {
         var period = await db.Set<PayPeriod>().AsNoTracking().FirstAsync(p => p.Id == run.PayPeriodId, ct).ConfigureAwait(false);
         var scoped = await scope.ApplyAsync(db.Set<PayResult>().AsNoTracking().Where(r => r.PayRunId == run.Id), PayResultAccess.Scope, "read", Source, ct).ConfigureAwait(false);
@@ -134,7 +150,7 @@ internal sealed class PayrollReportService(
             {
                 var page = await ResultPageAsync(visible, period, offset, limit, ct).ConfigureAwait(false);
                 var units = await UnitNamesAsync([.. page.Select(r => r.UnitId).OfType<Guid>().Distinct()], ct).ConfigureAwait(false);
-                return new Built(PayrollReportRules.Register(page, await TotalsAsync(visible, period, previousTax: false, employer: false, ct).ConfigureAwait(false), u => u is { } id ? units.GetValueOrDefault(id) : null), shown, hidden);
+                return new Built(PayrollReportRules.Register(page, (withTotals ? await TotalsAsync(visible, period, previousTax: false, employer: false, ct).ConfigureAwait(false) : ReportResultTotals.None), u => u is { } id ? units.GetValueOrDefault(id) : null), shown, hidden);
             }
 
             case PayrollReportCodes.EmployerCost:
@@ -147,13 +163,13 @@ internal sealed class PayrollReportService(
                                       where c.Kind == "employer_contribution" && ids.Contains(r.Id)
                                       group l.Amount by l.ResultId into g
                                       select new { g.Key, Amount = g.Sum() }).ToDictionaryAsync(x => x.Key, x => x.Amount, ct).ConfigureAwait(false);
-                return new Built(PayrollReportRules.EmployerCost(page, await TotalsAsync(visible, period, previousTax: false, employer: true, ct).ConfigureAwait(false), employer), shown, hidden);
+                return new Built(PayrollReportRules.EmployerCost(page, (withTotals ? await TotalsAsync(visible, period, previousTax: false, employer: true, ct).ConfigureAwait(false) : ReportResultTotals.None), employer), shown, hidden);
             }
 
             case PayrollReportCodes.TaxSummary:
             {
                 var page = await ResultPageAsync(visible, period, offset, limit, ct).ConfigureAwait(false);
-                return new Built(PayrollReportRules.TaxSummary(page, await TotalsAsync(visible, period, previousTax: true, employer: false, ct).ConfigureAwait(false)), shown, hidden);
+                return new Built(PayrollReportRules.TaxSummary(page, (withTotals ? await TotalsAsync(visible, period, previousTax: true, employer: false, ct).ConfigureAwait(false) : ReportResultTotals.None)), shown, hidden);
             }
 
             case PayrollReportCodes.HeadcountReconciliation:
@@ -325,7 +341,7 @@ internal sealed class PayrollReportService(
                     join e in db.Set<Employment>().AsNoTracking() on r.EmploymentId equals e.Id
                     where b.PayRunId == run.Id && b.Status != "cancelled"
                     select new { Line = l, b.BatchNo, e.EmployeeNo };
-        var page = await lines.OrderBy(x => EF.Functions.Collate(x.BatchNo ?? string.Empty, "C")).ThenBy(x => x.Line.LineNo).ThenBy(x => x.Line.Id)
+        var page = await lines.OrderBy(x => EF.Functions.Collate(x.BatchNo ?? string.Empty, "C")).ThenBy(x => x.Line.LineNo == null ? 0 : 1).ThenBy(x => x.Line.LineNo).ThenBy(x => x.Line.Id) /* no line number first, as the in-memory order had it */
             .Skip(offset).Take(limit).ToListAsync(ct).ConfigureAwait(false);
         var modes = await lines.GroupBy(x => x.Line.PaymentMode).Select(g => new { g.Key, N = g.Count(), Amount = g.Sum(x => x.Line.Amount) }).ToListAsync(ct).ConfigureAwait(false);
         var totals = new ReportPaymentTotals(modes.Sum(m => m.N), modes.Sum(m => m.Amount),

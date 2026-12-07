@@ -58,8 +58,9 @@ export const offCycleApi = {
   workedOut: (employmentId: string, from: string, signal?: AbortSignal) =>
     requestJson<{ periods: RetroPeriod[] }>('POST', '/api/hrm/pay/retro/preview', { body: { employmentId, from }, signal }),
   // S1.52b (R-525): a page of the run's results; `next` is the offset of the following page, null at the end.
-  results: (runId: string, offset: number, limit: number, signal?: AbortSignal) =>
-    requestJson<{ items: RunResult[]; more?: boolean; next?: number | null }>('GET', `/api/hrm/pay-runs/${enc(runId)}/results?limit=${limit}&offset=${offset}`, { signal }),
+  results: (runId: string, offset: number, limit: number, search: string, signal?: AbortSignal) =>
+    requestJson<{ items: RunResult[]; more?: boolean; next?: number | null }>('GET',
+      `/api/hrm/pay-runs/${enc(runId)}/results?${new URLSearchParams({ limit: String(limit), offset: String(offset), ...(search ? { search } : {}) }).toString()}`, { signal }),
   cancelRun: (runId: string, reason: string) => requestJson<{ status: string }>('POST', `/api/hrm/pay-runs/${enc(runId)}/cancel`, { body: { reason } }),
   createRun: (body: { payGroupId: string; payPeriodId: string; kind?: string; advanceComponentId?: string }) =>
     requestJson<{ id: string; runNo?: string; members?: number }>('POST', '/api/hrm/pay-runs', { body }),

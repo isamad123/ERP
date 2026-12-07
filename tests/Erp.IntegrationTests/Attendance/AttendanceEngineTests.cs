@@ -336,6 +336,27 @@ public sealed class AttendanceEngineTests(TenancyFixture fx) : IAsyncLifetime
         }
 
         static string Plain(string json) => System.Text.Json.Nodes.JsonNode.Parse(json)!.ToJsonString();
+
+        // Rows in the full form (every row written before S1.52b) are read as they are and, with the same inputs, left unchanged: no row is rewritten into the compact
+        // form (review S1.52b finding 7). The test puts the full form back with the versions guard off for the moment, as only an old row can have it.
+        await using (var owner = await _h.OwnerAsync(null, Ct))
+        {
+            foreach (var sql in new[]
+            {
+                "alter table hrm.attendance_days disable trigger tg_attendance_days_versions",
+                $"update hrm.attendance_days set explanation = hrm.attendance_explanation(explanation) where employment_id = '{e}'",
+                "alter table hrm.attendance_days enable trigger tg_attendance_days_versions",
+            })
+            {
+                await using var command = new NpgsqlCommand(sql, owner);
+                await command.ExecuteNonQueryAsync(Ct);
+            }
+        }
+
+        Assert.Equal(0, await CountAsync("select count(*) from hrm.attendance_days where employment_id = $1 and explanation ? 'v'", e));
+        var third = await RunJobAsync(new { employment_id = e, from = Iso(d[0]), to = Iso(d[13]) });
+        Assert.Contains(third, l => l.Contains("written 0, unchanged 14", StringComparison.Ordinal));
+        Assert.Equal(14, await CountAsync("select count(*) from hrm.attendance_days where employment_id = $1", e));
         Assert.Equal(3, await CountAsync("select count(*) from hrm.outbox_messages where event_type = 'hrm.attendance.exception_raised' and payload->>'employmentId' = $1", e.ToString()));
         Assert.True(await CountAsync("select count(*) from aud.change_log where entity_type = 'hrm.attendance_exceptions' and entity_id in (select id from hrm.attendance_exceptions where employment_id = $1)", e) >= 3); // exceptions are audited; day rows are their own record
     }

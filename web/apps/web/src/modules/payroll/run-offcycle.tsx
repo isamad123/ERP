@@ -3,8 +3,8 @@
 // wait for a second person; the server refuses what its rules do not allow (paid, loans recovered, ...) and the refusal is shown in its words.
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router';
-import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Button, EmptyState, ErrorPanel, ScrollRegion, Skeleton, StatusChip, useToast } from '@erp/ui';
+import { keepPreviousData, useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Button, EmptyState, ErrorPanel, ScrollRegion, Skeleton, StatusChip, TextField, useToast } from '@erp/ui';
 import { formatDateTime, useLocaleSettings, useText } from '@erp/i18n';
 import { ApiProblem } from '../../api/client';
 import { offCycleApi, type HoldView, type RunResult } from '../../api/offcycle';
@@ -29,11 +29,14 @@ export function HoldsReversalsPart({ run, onChanged }: { run: RunSummary; onChan
   const amount = useAmount();
   const { locale, timeZone, numbers } = useLocaleSettings();
   const [acting, setActing] = useState<Acting>(null);
+  const [search, setSearch] = useState('');
+  const asked = search.trim();
   const results = useInfiniteQuery({
-    queryKey: ['hrm', 'payrun', run.id, 'results'],
-    queryFn: ({ pageParam, signal }) => offCycleApi.results(run.id, pageParam, RESULTS_PAGE, signal),
+    queryKey: ['hrm', 'payrun', run.id, 'results', asked],
+    queryFn: ({ pageParam, signal }) => offCycleApi.results(run.id, pageParam, RESULTS_PAGE, asked, signal),
     initialPageParam: 0,
     getNextPageParam: (last) => last.next ?? null,
+    placeholderData: keepPreviousData, // the search field stays while a search loads
   });
   const items = useMemo<RunResult[]>(() => results.data?.pages.flatMap((p) => p.items) ?? [], [results.data]);
   const holds = useQuery({ queryKey: ['hrm', 'payrun', run.id, 'holds'], queryFn: ({ signal }) => offCycleApi.holds(null, run.payGroupId, signal), enabled: can('hrm.salary_holds.read') });
@@ -51,10 +54,16 @@ export function HoldsReversalsPart({ run, onChanged }: { run: RunSummary; onChan
   }
   const runHolds = (holds.data?.items ?? []).filter((h) => h.heldFromRunId === run.id);
   const reversed = new Set(reversals.data.items.map((r) => r.resultId));
+  // Active holds of people not among the rows shown (a large run is shown a page at a time): released from here (S1.52b review finding 1).
+  const shown = new Set(items.map((r) => r.employmentId));
+  const otherHolds = runHolds.filter((h) => h.status === 'active' && !shown.has(h.employmentId));
   return (
     <div className="erp-stack">
       <p className="erp-muted">{t('ofc.run.help')}</p>
-      {items.length === 0 ? <EmptyState title={t('ofc.run.empty')} /> : (
+      <div className="erp-filters" role="search" aria-label={t('ofc.run.search')}>
+        <TextField label={t('ofc.run.search')} value={search} onChange={setSearch} />
+      </div>
+      {items.length === 0 ? <EmptyState title={asked ? t('ofc.run.noMatch') : t('ofc.run.empty')} /> : (
         <ScrollRegion label={t('ofc.run.table')}>
           <table className="erp-run-table">
             <caption className="erp-visually-hidden">{t('ofc.run.table')}</caption>
@@ -94,6 +103,20 @@ export function HoldsReversalsPart({ run, onChanged }: { run: RunSummary; onChan
         <div className="erp-row">
           <Button variant="secondary" isDisabled={results.isFetchingNextPage} onPress={() => { void results.fetchNextPage(); }}>{t('ofc.run.more')}</Button>
         </div>
+      )}
+      {otherHolds.length > 0 && (
+        <section aria-label={t('ofc.run.otherHolds')} className="erp-stack">
+          <h3 className="erp-h4">{t('ofc.run.otherHolds')}</h3>
+          <ul className="erp-stack">
+            {otherHolds.map((h) => (
+              <li key={h.id} className="erp-row erp-wrap">
+                <bdi>{h.employeeNo}</bdi>
+                <StatusChip status="on_hold" label={t('ofc.hold.status.active')} />
+                {mayHold && <Button variant="secondary" aria-label={t('ofc.hold.release.aria', { employee: h.employeeNo })} onPress={() => setActing({ kind: 'release', hold: h })}>{t('ofc.hold.release')}</Button>}
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
 
       <section aria-label={t('ofc.run.reversals')} className="erp-stack">

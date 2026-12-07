@@ -555,12 +555,12 @@ internal sealed class PayRunService(
         });
     }
 
-    public Task<PeopleResult> ResultsAsync(Guid runId, Guid? employmentId, CancellationToken cancellationToken) => ResultsAsync(runId, employmentId, null, null, cancellationToken);
+    public Task<PeopleResult> ResultsAsync(Guid runId, Guid? employmentId, CancellationToken cancellationToken) => ResultsAsync(runId, employmentId, null, null, null, cancellationToken);
 
     /// <summary>Most results of one page of the run's results (S1.52b).</summary>
     public const int MostResults = 500;
 
-    public async Task<PeopleResult> ResultsAsync(Guid runId, Guid? employmentId, int? limit, int? offset, CancellationToken cancellationToken)
+    public async Task<PeopleResult> ResultsAsync(Guid runId, Guid? employmentId, int? limit, int? offset, string? search, CancellationToken cancellationToken)
     {
         if (!await permissions.HasPermissionAsync(PayRunPermissions.ResultsRead, cancellationToken).ConfigureAwait(false))
         {
@@ -579,22 +579,38 @@ internal sealed class PayRunService(
             query = query.Where(r => r.EmploymentId == only);
         }
 
-        query = await scope.ApplyAsync(query, PayResultAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false);
-        // A page of the run (S1.52b, R-525: the whole run's answer took 8 s at 50,000 employees): the results of the page in employment order, and only their lines.
-        var take = limit is { } asked ? Math.Clamp(asked, 1, MostResults) : (int?)null;
-        var skip = Math.Max(0, offset ?? 0);
-        if (take is { } pageSize)
+        if (search?.Trim() is { Length: > 0 } text)
         {
-            query = query.OrderBy(r => r.EmploymentId).ThenBy(r => r.Id).Skip(skip).Take(pageSize + 1);
+            // The employee number contains the text (S1.52b review finding 1: a person of a large run is found without paging).
+            var pattern = "%" + text.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("%", "\\%", StringComparison.Ordinal).Replace("_", "\\_", StringComparison.Ordinal) + "%";
+            query = query.Where(r => db.Set<Employment>().Any(e => e.Id == r.EmploymentId && EF.Functions.ILike(e.EmployeeNo, pattern)));
         }
 
-        var results = await query.OrderBy(r => r.EmploymentId).ThenBy(r => r.Id).ToListAsync(cancellationToken).ConfigureAwait(false);
-        var more = take is { } size && results.Count > size;
-        if (more)
+        query = await scope.ApplyAsync(query, PayResultAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false);
+        // A page of the run (S1.52b, R-525: the whole run's answer took 8 s at 50,000 employees): the results of the page in employee-number order (ordinal, as the payroll
+        // reports; review S1.52b finding 1), and only their lines. Without a limit the whole run in employment order, as before.
+        var take = limit is { } asked ? Math.Clamp(asked, 1, MostResults) : (int?)null;
+        var skip = Math.Max(0, offset ?? 0);
+        List<PayResult> results;
+        var more = false;
+        if (take is { } pageSize)
         {
-            results.RemoveAt(results.Count - 1);
+            results = await (from r in query
+                             join e in db.Set<Employment>().AsNoTracking() on r.EmploymentId equals e.Id
+                             orderby EF.Functions.Collate(e.EmployeeNo, "C"), r.Id
+                             select r).Skip(skip).Take(pageSize + 1).ToListAsync(cancellationToken).ConfigureAwait(false);
+            more = results.Count > pageSize;
+            if (more)
+            {
+                results.RemoveAt(results.Count - 1);
+            }
+
             var kept = results.Select(r => r.Id).ToList();
             query = query.Where(r => kept.Contains(r.Id)); // the lines of the page only, not of the one read to see whether more follow
+        }
+        else
+        {
+            results = await query.OrderBy(r => r.EmploymentId).ThenBy(r => r.Id).ToListAsync(cancellationToken).ConfigureAwait(false);
         }
         // Through the same filtered and scoped results query (R-525: a list of every result's key read every line of the history; review S1.52 finding 3:
         // one employee's request reads only that employee's lines).

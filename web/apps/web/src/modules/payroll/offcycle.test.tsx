@@ -217,6 +217,28 @@ describe('FR-HRM-PAY-09 FR-XM-05 the run page: holds, reversals and the off-cycl
     expect(screen.queryByRole('button', { name: 'Show more' })).toBeNull();
   });
 
+  it('S1.52b review finding 1: finds a person by employee number and releases a hold of someone not among the rows shown', async () => {
+    const asked: string[] = [];
+    serveAll({ run: { status: 'validated' }, holds: { items: [HOLD()] }, results: (url) => {
+      asked.push(url);
+      return url.includes('search=') ? { ...RESULTS, items: [RESULTS.items[1]], more: false, next: null } : { ...RESULTS, items: [RESULTS.items[0]], more: true, next: 1 };
+    } });
+    show(<RunsScreen />, shell(ALL), '/r1');
+    await screen.findByRole('heading', { name: /Run PR-2026-11-001/ });
+    await userEvent.click(screen.getByRole('tab', { name: 'Holds and reversals' }));
+    await screen.findByRole('table', { name: 'People of the run' });
+    const others = screen.getByRole('region', { name: 'Other people held in this run' });
+    await userEvent.click(within(others).getByRole('button', { name: 'Release the held pay of E-2' }));
+    const dialog = await screen.findByRole('dialog');
+    await userEvent.type(within(dialog).getByRole('textbox', { name: /Reason/ }), 'Cleared');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Send for approval' }));
+    await vi.waitFor(() => expect(post('/salary-holds/h1/release')?.body).toEqual({ reason: 'Cleared' }));
+
+    await userEvent.type(screen.getByRole('textbox', { name: 'Find by employee number' }), 'E-2');
+    await vi.waitFor(() => expect(asked.some((u) => u.includes('search=E-2'))).toBe(true));
+    expect(await within(await screen.findByRole('table', { name: 'People of the run' })).findByText('E-2')).toBeTruthy();
+  });
+
   it('asks for the reversal of a locked result before payment', async () => {
     const table = await openRun({ status: 'locked' });
     expect(within(table).queryByRole('button', { name: /Hold the pay/ })).toBeNull();
