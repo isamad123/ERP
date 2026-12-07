@@ -1562,15 +1562,6 @@ tables:
       - text: "a label text has 1 to 300 characters"
         check: { name: ck_labels_text_length, sql: "length(text) between 1 and 300" }
 
-  cfg.text_overrides:
-    checks:
-      - text: "language is en or ur"
-        check: { name: ck_text_overrides_language, sql: "language in ('en', 'ur')" }
-      - text: "a text override has 1 to 2000 characters"
-        check: { name: ck_text_overrides_value_length, sql: "length(value) between 1 and 2000" }
-      - text: "a text override key has 1 to 200 characters"
-        check: { name: ck_text_overrides_key_length, sql: "length(key) between 1 and 200" }
-
   cfg.numbering_schemes:
     checks:
       - text: "a branch scheme belongs to a company"

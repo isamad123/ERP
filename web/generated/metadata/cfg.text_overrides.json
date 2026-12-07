@@ -28,10 +28,7 @@
   ],
   "search": [],
   "constraints": {
-    "ck_text_overrides_catalogue": "catalogue",
-    "ck_text_overrides_key_length": "key",
-    "ck_text_overrides_language": "language",
-    "ck_text_overrides_value_length": "value"
+    "ck_text_overrides_catalogue": "catalogue"
   },
   "fields": [
     {

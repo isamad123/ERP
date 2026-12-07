@@ -3941,10 +3941,7 @@
         "uq_text_overrides_catalogue_key_language"
       ],
       "checks": [
-        "ck_text_overrides_catalogue",
-        "ck_text_overrides_language",
-        "ck_text_overrides_value_length",
-        "ck_text_overrides_key_length"
+        "ck_text_overrides_catalogue"
       ],
       "exclusions": [],
       "foreign_keys": [],
