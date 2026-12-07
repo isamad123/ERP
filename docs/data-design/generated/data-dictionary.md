@@ -1303,6 +1303,11 @@ Indexes:
 - `ix_attendance_month_totals_company_id_employment_id` CREATE INDEX ix_attendance_month_totals_company_id_employment_id ON hrm.attendance_month_totals USING btree (company_id, employment_id)
 - `ix_attendance_month_totals_company_id_month` CREATE INDEX ix_attendance_month_totals_company_id_month ON hrm.attendance_month_totals USING btree (company_id, month)
 
+Triggers:
+
+- `tg_attendance_month_totals_guard` CREATE TRIGGER tg_attendance_month_totals_guard BEFORE INSERT OR DELETE OR UPDATE ON hrm.attendance_month_totals FOR EACH ROW EXECUTE FUNCTION hrm.tg_attendance_month_totals_guard()
+- `tg_attendance_month_totals_guard_truncate` CREATE TRIGGER tg_attendance_month_totals_guard_truncate BEFORE TRUNCATE ON hrm.attendance_month_totals FOR EACH STATEMENT EXECUTE FUNCTION hrm.tg_attendance_month_totals_guard()
+
 ### hrm.attendance_penalties
 
 A late-coming or early-leaving penalty of a day beyond the monthly allowance of the attendance policy, and its waiver (S1.29b, CR-089, FR-HRM-ATT-13). Requirements: ATT-13. Source: hrm-time.yaml.
@@ -9189,6 +9194,8 @@ Constraints:
 - `hrm.attendance_explanation` 
 - `hrm.drop_expired_attendance_partitions` 
 - `hrm.locked_attendance_period` 
+- `hrm.pay_allocation_key` 
+- `hrm.rebuild_attendance_month_totals` 
 - `hrm.rpt_att_absenteeism_between` 
 - `hrm.rpt_att_muster_monthly_between` 
 - `hrm.statutory_table_fixed_reason` 
@@ -9197,6 +9204,7 @@ Constraints:
 - `hrm.tg_attendance_days_versions` 
 - `hrm.tg_attendance_lock_guard` 
 - `hrm.tg_attendance_month_totals` 
+- `hrm.tg_attendance_month_totals_guard` 
 - `hrm.tg_attendance_penalties_lock` 
 - `hrm.tg_attendance_penalties_rules` 
 - `hrm.tg_attendance_periods_lock` 
