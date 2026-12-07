@@ -2,6 +2,7 @@ using Erp.Kernel.Application.Notifications;
 using Erp.Kernel.Contracts.Jobs;
 using Erp.Kernel.Infrastructure.Notifications.Email;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Erp.Kernel.Infrastructure.Notifications;
 
@@ -33,6 +34,8 @@ public static class NotificationRegistration
         services.AddSingleton<IEmailTransport, SmtpEmailTransport>();
         services.AddSingleton<MailServerResolver>();
         services.AddSingleton<IBounceMailboxReader, ImapBounceMailboxReader>();
+        // S1.53b (NFR-16): the connectors' circuit breakers, one set per worker process (the e-mail sender here, the device sync of HR).
+        services.TryAddSingleton<Erp.BuildingBlocks.Infrastructure.Resilience.ConnectorBreakers>();
         return services;
     }
 }
