@@ -691,6 +691,17 @@ settings:
     description: {en: "Installing or upgrading a country or industry pack needs a second person's approval", ur: "ملکی یا صنعتی پیک کی تنصیب یا اپ گریڈ کے لیے دوسرے شخص کی منظوری درکار"}
     help: {en: "An install, an upgrade or taking a pack value is applied only after another person with the approval permission approves it. The person who asked can never approve it.", ur: "تنصیب، اپ گریڈ یا پیک کی قدر اپنانا اسی وقت لاگو ہوتا ہے جب منظوری کی اجازت والا کوئی دوسرا شخص اسے منظور کرے۔ درخواست کرنے والا اسے کبھی منظور نہیں کر سکتا۔"}
 
+  # Slice S1.19c (CR-127, Build item 9; R-551): the customer's own wording of shipped texts. Off by default; while on, a change waits for a second person holding cfg.text_overrides.approve.
+  - key: cfg.texts.requires_approval
+    type: bool
+    default: false
+    layers: [tenant]
+    requires_approval: true
+    area: general
+    name: {en: "Approval of text changes", ur: "عبارتوں کی تبدیلی کی منظوری"}
+    description: {en: "Changing the customer's own wording of a screen, server or label text needs a second person's approval", ur: "اسکرین، سرور یا عنوان کی عبارت کی گاہک کی اپنی لفظیات بدلنے کے لیے دوسرے شخص کی منظوری درکار"}
+    help: {en: "A reworded text, a reset or an imported sheet is applied only after another person with the approval permission approves it. The person who asked can never approve it.", ur: "بدلی ہوئی عبارت، واپسی یا درآمد شدہ شیٹ اسی وقت لاگو ہوتی ہے جب منظوری کی اجازت والا کوئی دوسرا شخص اسے منظور کرے۔ درخواست کرنے والا اسے کبھی منظور نہیں کر سکتا۔"}
+
   # S1.54d (slice S1.54 Build item 16, R-460; CR-126 S1.54d detail f): an optional gate for companies that want one; off by default, nothing is blocked.
   - key: cfg.packs.require_validation
     type: bool

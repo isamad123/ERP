@@ -24,6 +24,7 @@ public static class KernelGeneratedEndpoints
         global::Erp.Kernel.Api.Generated.Cfg.PackItemEndpoints.Map(app);
         global::Erp.Kernel.Api.Generated.Cfg.SettingValueHistoryEndpoints.Map(app);
         global::Erp.Kernel.Api.Generated.Cfg.SetupTaskEndpoints.Map(app);
+        global::Erp.Kernel.Api.Generated.Cfg.TextOverrideEndpoints.Map(app);
         global::Erp.Kernel.Api.Generated.Doc.GeneratedDocumentEndpoints.Map(app);
         global::Erp.Kernel.Api.Generated.Doc.RetentionRuleEndpoints.Map(app);
         global::Erp.Kernel.Api.Generated.Doc.TemplateVersionEndpoints.Map(app);
@@ -246,6 +247,7 @@ public static class KernelExportReaders
         global::Microsoft.Extensions.DependencyInjection.Extensions.ServiceCollectionDescriptorExtensions.TryAddEnumerable(services, global::Microsoft.Extensions.DependencyInjection.ServiceDescriptor.Scoped<global::Erp.Kernel.Contracts.Itg.IExportRowReader, global::Erp.Kernel.Api.Generated.Cfg.PackItemEndpoints.ExportReader>());
         global::Microsoft.Extensions.DependencyInjection.Extensions.ServiceCollectionDescriptorExtensions.TryAddEnumerable(services, global::Microsoft.Extensions.DependencyInjection.ServiceDescriptor.Scoped<global::Erp.Kernel.Contracts.Itg.IExportRowReader, global::Erp.Kernel.Api.Generated.Cfg.SettingValueHistoryEndpoints.ExportReader>());
         global::Microsoft.Extensions.DependencyInjection.Extensions.ServiceCollectionDescriptorExtensions.TryAddEnumerable(services, global::Microsoft.Extensions.DependencyInjection.ServiceDescriptor.Scoped<global::Erp.Kernel.Contracts.Itg.IExportRowReader, global::Erp.Kernel.Api.Generated.Cfg.SetupTaskEndpoints.ExportReader>());
+        global::Microsoft.Extensions.DependencyInjection.Extensions.ServiceCollectionDescriptorExtensions.TryAddEnumerable(services, global::Microsoft.Extensions.DependencyInjection.ServiceDescriptor.Scoped<global::Erp.Kernel.Contracts.Itg.IExportRowReader, global::Erp.Kernel.Api.Generated.Cfg.TextOverrideEndpoints.ExportReader>());
         global::Microsoft.Extensions.DependencyInjection.Extensions.ServiceCollectionDescriptorExtensions.TryAddEnumerable(services, global::Microsoft.Extensions.DependencyInjection.ServiceDescriptor.Scoped<global::Erp.Kernel.Contracts.Itg.IExportRowReader, global::Erp.Kernel.Api.Generated.Doc.GeneratedDocumentEndpoints.ExportReader>());
         global::Microsoft.Extensions.DependencyInjection.Extensions.ServiceCollectionDescriptorExtensions.TryAddEnumerable(services, global::Microsoft.Extensions.DependencyInjection.ServiceDescriptor.Scoped<global::Erp.Kernel.Contracts.Itg.IExportRowReader, global::Erp.Kernel.Api.Generated.Doc.RetentionRuleEndpoints.ExportReader>());
         global::Microsoft.Extensions.DependencyInjection.Extensions.ServiceCollectionDescriptorExtensions.TryAddEnumerable(services, global::Microsoft.Extensions.DependencyInjection.ServiceDescriptor.Scoped<global::Erp.Kernel.Contracts.Itg.IExportRowReader, global::Erp.Kernel.Api.Generated.Doc.TemplateVersionEndpoints.ExportReader>());

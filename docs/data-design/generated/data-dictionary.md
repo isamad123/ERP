@@ -2,12 +2,12 @@
      migrations ran (slice S1.02). Do not edit by hand. </auto-generated> -->
 # Data dictionary (generated from the live database)
 
-Release 1.0. Customer database: 246 tables. Control-plane database: 21 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
+Release 1.0. Customer database: 247 tables. Control-plane database: 21 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
 
 | Database | Schema | Tables |
 | --- | --- | --- |
 | customer | aud | 7 |
-| customer | cfg | 20 |
+| customer | cfg | 21 |
 | customer | doc | 7 |
 | customer | hrm | 133 |
 | customer | iam | 26 |
@@ -765,6 +765,34 @@ Constraints:
 Indexes:
 
 - `ix_setup_tasks_company_id` CREATE INDEX ix_setup_tasks_company_id ON cfg.setup_tasks USING btree (company_id)
+
+### cfg.text_overrides
+
+Customer's own wording of a shipped text per catalogue, key and language; the shipped text is the fallback and is never changed (FR-ADM-LOC-02, CR-127). Requirements: ADM-LOC-01, KRN-LOC-07. Source: kernel.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| catalogue | text | no |  | which shipped catalogue the key belongs to |
+| key | text | no |  | the shipped text's key, at most 200 characters |
+| language | character(2) | no |  | en or ur |
+| value | text | no |  | 1 to 2000 characters; keeps the placeholders, plural and select forms of the shipped text (checked by the service) |
+| reviewed_on | date | yes |  | the date a person confirmed this wording; never set by the product |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_text_overrides_catalogue` CHECK ((catalogue = ANY (ARRAY['web'::text, 'server'::text, 'label'::text])))
+- `pk_text_overrides` PRIMARY KEY (id)
+- `uq_text_overrides_catalogue_key_language` UNIQUE (catalogue, key, language)
+
+Triggers:
+
+- `tg_text_overrides_rules` CREATE TRIGGER tg_text_overrides_rules BEFORE INSERT OR UPDATE ON cfg.text_overrides FOR EACH ROW EXECUTE FUNCTION cfg.tg_text_overrides_rules()
 
 ### doc.files
 
@@ -9045,6 +9073,7 @@ Constraints:
 - `cfg.numbering_series_state` 
 - `cfg.tg_config_version` 
 - `cfg.tg_refuse_change` 
+- `cfg.tg_text_overrides_rules` 
 - `doc.tg_refuse_change` 
 - `hrm.drop_expired_attendance_partitions` 
 - `hrm.locked_attendance_period` 

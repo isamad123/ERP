@@ -1562,6 +1562,15 @@ tables:
       - text: "a label text has 1 to 300 characters"
         check: { name: ck_labels_text_length, sql: "length(text) between 1 and 300" }
 
+  cfg.text_overrides:
+    checks:
+      - text: "language is en or ur"
+        check: { name: ck_text_overrides_language, sql: "language in ('en', 'ur')" }
+      - text: "a text override has 1 to 2000 characters"
+        check: { name: ck_text_overrides_value_length, sql: "length(value) between 1 and 2000" }
+      - text: "a text override key has 1 to 200 characters"
+        check: { name: ck_text_overrides_key_length, sql: "length(key) between 1 and 200" }
+
   cfg.numbering_schemes:
     checks:
       - text: "a branch scheme belongs to a company"
@@ -1675,6 +1684,36 @@ tables:
 # Database functions written by a slice (S1.07). Reviewed SQL, emitted as V…03(30+n)__kernel__functions_<slice>.sql after
 # the slice's design file. Never edit a merged entry: a later change is a new entry with a new name or slice.
 functions:
+  # S1.19c (CR-127, Build item 9; R-551): the customer's own wording of a shipped text. The checks of a table made by a design change are not emitted into its create
+  # statement, so they are a rule: language en or ur, a key of 1 to 200 characters, a value of 1 to 2000 characters, an unknown catalogue refused by the column's own check.
+  - slice: S1.19c
+    name: cfg.tg_text_overrides_rules
+    purpose: "A text override has language en or ur, a key of 1 to 200 characters and a value of 1 to 2000 characters (FR-KRN-LOC-07, CR-127); refused with constraints ck_text_overrides_language, ck_text_overrides_key_length and ck_text_overrides_value_length."
+    triggers:
+      - [cfg.text_overrides, tg_text_overrides_rules]
+    sql: |
+      create or replace function cfg.tg_text_overrides_rules() returns trigger
+      language plpgsql as $fn$
+      begin
+          if new.language not in ('en', 'ur') then
+              raise exception 'text override %: the language is en or ur', new.id
+                  using errcode = '23514', constraint = 'ck_text_overrides_language';
+          end if;
+          if length(new.key) not between 1 and 200 then
+              raise exception 'text override %: a key has 1 to 200 characters', new.id
+                  using errcode = '23514', constraint = 'ck_text_overrides_key_length';
+          end if;
+          if length(new.value) not between 1 and 2000 then
+              raise exception 'text override %: a text has 1 to 2000 characters', new.id
+                  using errcode = '23514', constraint = 'ck_text_overrides_value_length';
+          end if;
+          return new;
+      end
+      $fn$;
+      drop trigger if exists tg_text_overrides_rules on cfg.text_overrides;
+      create trigger tg_text_overrides_rules before insert or update on cfg.text_overrides
+          for each row execute function cfg.tg_text_overrides_rules();
+
   - slice: S1.07
     name: aud.change_canonical
     purpose: "The fixed text a change-log row is hashed over (KRN-AUD-03, ruling Q2): every column but the hashes, each as <octet length>:<text>; (null as ~;). The verifier rebuilds the same text."

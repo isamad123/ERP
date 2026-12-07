@@ -714,6 +714,27 @@
   api_actions: [read]
   reqs: [KRN-ORG-08, KRN-MET-22, ADM-STU-25]
 
+# Slice S1.19c (CR-127, ruling R-550; product owner 2026-12-07): per-customer overrides of the product's own screen, server and label texts.
+- table: cfg.text_overrides
+  purpose: "Customer's own wording of a shipped text per catalogue, key and language; the shipped text is the fallback and is never changed (FR-ADM-LOC-02, CR-127)"
+  traits: [std]
+  added_in: S1.19c
+  columns:
+    - [catalogue, "enum(web,server,label)", req, "which shipped catalogue the key belongs to"]
+    - [key, text, req, "the shipped text's key, at most 200 characters"]
+    - [language, char(2), req, "en or ur"]
+    - [value, text, req, "1 to 2000 characters; keeps the placeholders, plural and select forms of the shipped text (checked by the service)"]
+    - [reviewed_on, date, opt, "the date a person confirmed this wording; never set by the product"]
+  unique: [[catalogue, key, language]]
+  checks_added_in:
+    S1.19c:
+      - "language is en or ur"
+      - "a text override has 1 to 2000 characters"
+      - "a text override key has 1 to 200 characters"
+  # Overrides change only through the text service (permission codes kept; generated writes closed). An upgrade of the product or a pack never touches the table.
+  api_actions: [read]
+  reqs: [ADM-LOC-01, KRN-LOC-07]
+
 # Slice S1.12c (ruling Q12, CR-063; data design approved by the product owner 2026-11-22): saved list views.
 - table: cfg.saved_views
   purpose: "Saved views of a list (search, filters, sort, columns), kept per person or shared with the holders of a role (FR-ADM-NAV-02)"

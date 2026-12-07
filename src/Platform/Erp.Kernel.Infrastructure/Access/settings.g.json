@@ -2224,6 +2224,35 @@
       }
     },
     {
+      "key": "cfg.texts.requires_approval",
+      "module": "cfg",
+      "type": "bool",
+      "default": false,
+      "validation": {},
+      "layers": [
+        "tenant"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": true,
+      "area": "general",
+      "unit": null,
+      "name": {
+        "en": "Approval of text changes",
+        "ur": "عبارتوں کی تبدیلی کی منظوری"
+      },
+      "description": {
+        "en": "Changing the customer's own wording of a screen, server or label text needs a second person's approval",
+        "ur": "اسکرین، سرور یا عنوان کی عبارت کی گاہک کی اپنی لفظیات بدلنے کے لیے دوسرے شخص کی منظوری درکار"
+      },
+      "help": {
+        "en": "A reworded text, a reset or an imported sheet is applied only after another person with the approval permission approves it. The person who asked can never approve it.",
+        "ur": "بدلی ہوئی عبارت، واپسی یا درآمد شدہ شیٹ اسی وقت لاگو ہوتی ہے جب منظوری کی اجازت والا کوئی دوسرا شخص اسے منظور کرے۔ درخواست کرنے والا اسے کبھی منظور نہیں کر سکتا۔"
+      }
+    },
+    {
       "key": "cfg.packs.require_validation",
       "module": "cfg",
       "type": "bool",
