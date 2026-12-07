@@ -31,7 +31,10 @@ public sealed class KernelPersonalData(ITenantConnectionProvider tenant, IClock 
 
     public string ModuleCode => "kernel";
 
-    public IReadOnlyList<PersonalDataCategory> Categories { get; } =
+    public IReadOnlyList<PersonalDataCategory> Categories => CategoryList;
+
+    /// <summary>The categories, readable without a database (the architecture test keeps them in step with the data design).</summary>
+    public static IReadOnlyList<PersonalDataCategory> CategoryList { get; } =
     [
         new(Account, PersonalDataActions.Anonymise, ["iam.users", "iam.user_credentials", "iam.mfa_devices", "iam.mfa_recovery_codes", "iam.one_time_tokens", "iam.trusted_devices",
             "iam.user_roles", "iam.user_group_members", "iam.delegations", "cfg.saved_views", "cfg.form_drafts", "ntf.preferences", "ntf.in_app_items"], "identity"),

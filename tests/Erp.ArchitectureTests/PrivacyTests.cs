@@ -1,0 +1,327 @@
+using System.Reflection;
+using System.Text;
+using System.Text.RegularExpressions;
+using Erp.ArchitectureTests.Rules;
+using Erp.CodeGen.Design;
+using Erp.Kernel.Contracts.Privacy;
+
+namespace Erp.ArchitectureTests;
+
+/// <summary>
+/// Slice S1.53a Build items 1 and 5 (rulings Q1 and Q2; GHR-05, GHR-02, GHR-14): every module that keeps data about people registers one personal data source that covers every
+/// table locating a person; every encrypted, personal, restricted and salary column is listed with how it is protected (the inventory <c>docs/security/data-classification.md</c>
+/// is written from the data design and must match it); a column whose name says it holds personal data must carry a field class or a reviewed reason; no table holds a person's
+/// location in release 1.0.
+/// </summary>
+public sealed partial class PrivacyTests
+{
+    private const string InventoryFile = "docs/security/data-classification.md";
+
+    private static readonly Lazy<DesignModel> Design = new(() => LoadDesign(Path.Combine(RepositoryLayout.Root, "docs", "data-design")));
+
+    /// <summary>
+    /// Columns whose name looks personal but that carry no field class, each with the reviewed reason (GHR-02). A new column of this kind fails the test until it gets a
+    /// class in the data design or a reason here.
+    /// </summary>
+    private static readonly Dictionary<string, string> ReviewedUnclassified = new(StringComparer.Ordinal)
+    {
+        ["hrm.persons.marital_status"] = "general personal data (GHR-02 class general): an option-list code shown on the profile",
+        ["hrm.persons.photo_file_id"] = "a reference only; the photo is a file of the document store (encrypted with the customer's file key, sensitive downloads logged)",
+        ["hrm.employee_letters.contains_salary"] = "a flag that the letter holds salary, not a value; salary letters need the salary class (FR-HRM-DOC-08)",
+        ["hrm.attendance_events.ip_address"] = "network address of a punch request, kept as security evidence of the capture (GHR-13); not a device identifier (R-532)",
+        ["hrm.leave_types.color_token"] = "a design token, not personal",
+        ["iam.users.email"] = "general personal data: the sign-in address (unique, needed in plain text to sign in and to send links); anonymised by an erasure of the account",
+        ["iam.user_credentials.password_hash"] = "a secret's one-way hash, never shown or exported",
+        ["iam.user_credentials.password_changed_at"] = "a security date, not personal",
+        ["iam.password_history.password_hash"] = "a secret's one-way hash, never shown or exported",
+        ["iam.sessions.ip_address"] = "security log (sign-in evidence), kept append-only (R-532)",
+        ["iam.sessions.user_agent"] = "security log (sign-in evidence), kept append-only (R-532)",
+        ["iam.sessions.refresh_token_hash"] = "a secret's one-way hash, never shown or exported",
+        ["iam.login_attempts.ip_address"] = "security log (sign-in evidence), kept append-only (R-532)",
+        ["iam.one_time_tokens.token_hash"] = "a secret's one-way hash, never shown or exported",
+        ["iam.trusted_devices.token_hash"] = "a secret's one-way hash, never shown or exported",
+        ["iam.api_clients.secret_hash"] = "an integration's secret hash, not a person's",
+        ["iam.api_clients.previous_secret_hash"] = "an integration's secret hash, not a person's",
+        ["org.company_bank_accounts.salary_file_format"] = "a template code, not personal",
+        ["org.locations.address"] = "a site's address, not a person's",
+        ["org.locations.latitude"] = "a site's position, not a person's (GHR-14: no person's location is stored in 1.0)",
+        ["org.locations.longitude"] = "a site's position, not a person's (GHR-14: no person's location is stored in 1.0)",
+        ["ref.banks.iban_prefix"] = "a bank's code, not personal",
+        ["aud.change_log.ip_address"] = "audit evidence of who changed what, append-only (spec 03 section 14.3)",
+        ["doc.generated_documents.is_password_protected"] = "a flag, not a password",
+        ["itg.connectors.last_health_at"] = "a connector's check time, not health data",
+    };
+
+    /// <summary>Encrypted columns without a field class, each with the reviewed reason (they are secrets or a company's own values, or never shown by the generated API).</summary>
+    private static readonly Dictionary<string, string> ReviewedUnclassedEncrypted = new(StringComparer.Ordinal)
+    {
+        ["hrm.payment_lines.iban"] = "a payment record's snapshot of the account paid (S1.40a): never in a generated read, shown in full only through the access-logged reveal endpoint; kept with the payment (FR-XM-05)",
+        ["hrm.payment_lines.account_number"] = "as hrm.payment_lines.iban",
+        ["iam.mfa_devices.secret"] = "an authenticator secret, never shown or exported",
+        ["org.company_registrations.value"] = "a company's registration number, not a person's",
+        ["org.company_bank_accounts.account_number"] = "a company's account, not a person's",
+        ["org.company_bank_accounts.iban"] = "a company's account, not a person's",
+        ["cfg.form_drafts.data"] = "an unsaved form of the user, encrypted; deleted with the account by an erasure",
+        ["ntf.outbound_messages.secret"] = "a one-time secret of an e-mail (sign-in link or code), never shown",
+    };
+
+    [GeneratedRegex(@"(^|_)(cnic|nicop|passport|national_id|ntn|tax_no|iban|account_number|account_no|date_of_birth|birth|religion|blood|medical|disab|phone|mobile|email|address|marital|biometric|fingerprint|latitude|longitude|gps|geo|photo|ip_address|user_agent|union|caste|ethnic|sexual|health|identifier|registration_no|salary|password|secret|token|answers|rehire)(_|$)")]
+    private static partial Regex PersonalName();
+
+    /// <summary>A person's position, or evidence of where they were (GHR-14).</summary>
+    [GeneratedRegex(@"(^|_)(latitude|longitude|lat|lng|gps|geo|accuracy|geofence|location_evidence)(_|$)")]
+    private static partial Regex LocationName();
+
+    private static DesignModel LoadDesign(string folder) => DesignLoader.Load(folder, Path.Combine(RepositoryLayout.Root, "tools", "Erp.CodeGen"));
+
+    private static IEnumerable<Table> TenantTables(DesignModel model) => model.DesignTables.Where(t => t.Database == DatabaseKind.Tenant);
+
+    private static bool LocatesPerson(Table t) => t.ScopeLocators.ContainsKey("person") || t.ScopeLocators.ContainsKey("employment") || t.ScopeLocators.ContainsKey("user");
+
+    /// <summary>The sources' categories by module (read from their static lists, so no database is needed).</summary>
+    private static Dictionary<string, IReadOnlyList<PersonalDataCategory>> Sources()
+    {
+        var found = new Dictionary<string, IReadOnlyList<PersonalDataCategory>>(StringComparer.Ordinal);
+        foreach (var assembly in new[] { typeof(Kernel.Infrastructure.Audit.KernelPersonalData).Assembly, typeof(Hrm.Infrastructure.Generated.HrmAuditCatalog).Assembly })
+        {
+            foreach (var type in assembly.GetTypes().Where(t => t is { IsClass: true, IsAbstract: false } && typeof(IPersonalDataSource).IsAssignableFrom(t)))
+            {
+                var module = assembly == typeof(Kernel.Infrastructure.Audit.KernelPersonalData).Assembly ? "kernel" : "hrm";
+                Assert.False(found.ContainsKey(module), $"Module {module} registers more than one personal data source ({type.FullName}); ruling Q1 wants exactly one.");
+                var list = type.GetProperty("CategoryList", BindingFlags.Public | BindingFlags.Static)?.GetValue(null) as IReadOnlyList<PersonalDataCategory>;
+                Assert.True(list is not null, $"{type.FullName} must expose its categories as a static CategoryList.");
+                found[module] = list!;
+            }
+        }
+
+        return found;
+    }
+
+    [Fact]
+    public void Q1_GHR_05_every_module_that_keeps_data_about_people_registers_exactly_one_personal_data_source()
+    {
+        var sources = Sources();
+        var modules = TenantTables(Design.Value).Where(LocatesPerson).Select(t => t.Module).Distinct(StringComparer.Ordinal).ToList();
+        Assert.NotEmpty(modules);
+        Assert.All(modules, m => Assert.True(sources.ContainsKey(m), $"Module {m} keeps data located by person, employment or user but registers no IPersonalDataSource (ruling Q1)."));
+    }
+
+    [Fact]
+    public void Q1_Q2_GHR_05_every_table_locating_a_person_is_in_exactly_one_category_of_its_module_and_every_category_table_exists()
+    {
+        var sources = Sources();
+        var tables = TenantTables(Design.Value).ToDictionary(t => t.FullName, StringComparer.Ordinal);
+        var problems = new List<string>();
+        foreach (var table in tables.Values.Where(LocatesPerson))
+        {
+            var homes = sources.GetValueOrDefault(table.Module)?.Where(c => c.Tables.Contains(table.FullName)).Select(c => c.Code).ToList() ?? [];
+            if (homes.Count != 1)
+            {
+                problems.Add($"{table.FullName} (module {table.Module}) is in {homes.Count} categories ({string.Join(", ", homes)}); it must be in exactly one.");
+            }
+        }
+
+        foreach (var (module, categories) in sources)
+        {
+            foreach (var category in categories)
+            {
+                problems.AddRange(category.Tables.Where(t => !tables.ContainsKey(t)).Select(t => $"{module} category {category.Code} names {t}, which is not in the data design."));
+                if (category.Action == PersonalDataActions.Keep && category.KeepReason is null)
+                {
+                    problems.Add($"{module} category {category.Code} is kept without a reason (ruling Q2).");
+                }
+            }
+        }
+
+        Assert.True(problems.Count == 0, string.Join(Environment.NewLine, problems));
+    }
+
+    [Fact]
+    public void GHR_02_every_column_whose_name_says_personal_has_a_field_class_or_a_reviewed_reason()
+    {
+        var found = Unclassified(Design.Value);
+        Assert.True(found.Count == 0, "Personal-looking columns without a field class (add field_class to the data design, or a reviewed reason in PrivacyTests): " + string.Join(", ", found));
+        var stale = ReviewedUnclassified.Keys.Where(k => !Exists(Design.Value, k)).ToList();
+        Assert.True(stale.Count == 0, "Reviewed columns no longer in the design: " + string.Join(", ", stale));
+    }
+
+    [Fact]
+    public void GHR_02_the_classification_check_fails_when_a_new_personal_column_lacks_a_class()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "s153a-design-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        try
+        {
+            foreach (var file in Directory.GetFiles(Path.Combine(RepositoryLayout.Root, "docs", "data-design"), "*.yaml"))
+            {
+                File.Copy(file, Path.Combine(folder, Path.GetFileName(file)));
+            }
+
+            File.AppendAllText(Path.Combine(folder, "hrm-people.yaml"), """
+
+                - table: hrm.s153a_probe
+                  traits: [std]
+                  columns:
+                    - [person_id, uuid, req, fk hrm.persons]
+                    - [passport_no, text, req]
+                    - [mother_date_of_birth, date, opt]
+                  scope: {person: person_id}
+                  reqs: [GHR-02]
+
+                """);
+            var found = Unclassified(LoadDesign(folder));
+            Assert.Contains("hrm.s153a_probe.passport_no", found);
+            Assert.Contains("hrm.s153a_probe.mother_date_of_birth", found);
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void GHR_02_every_encrypted_column_has_a_class_or_a_reviewed_reason_and_every_lookup_code_pairs_with_its_value()
+    {
+        var problems = new List<string>();
+        foreach (var t in TenantTables(Design.Value))
+        {
+            foreach (var c in t.Columns.Where(c => c.Kind == ColumnKind.Encrypted && c.FieldClass is null && !ReviewedUnclassedEncrypted.ContainsKey(t.FullName + "." + c.Name)))
+            {
+                problems.Add($"{t.FullName}.{c.Name}: encrypted without a field class or a reviewed reason");
+            }
+
+            foreach (var c in t.Columns.Where(c => c.Kind == ColumnKind.Hmac))
+            {
+                var value = c.Name.EndsWith("_hmac", StringComparison.Ordinal) ? c.Name[..^5] : c.Name;
+                if (!t.Columns.Exists(v => v.Name == value && v.Kind == ColumnKind.Encrypted))
+                {
+                    problems.Add($"{t.FullName}.{c.Name}: a lookup code without its encrypted value {value}");
+                }
+            }
+        }
+
+        Assert.True(problems.Count == 0, string.Join(Environment.NewLine, problems));
+    }
+
+    [Fact]
+    public void GHR_02_R21_every_personal_or_restricted_column_is_encrypted_per_person_in_the_change_log_and_known_to_field_security_and_the_access_log()
+    {
+        var audit = Kernel.Infrastructure.Generated.KernelAuditCatalog.All.Concat(Hrm.Infrastructure.Generated.HrmAuditCatalog.All).ToDictionary(a => a.Table, StringComparer.Ordinal);
+        var fields = Kernel.Infrastructure.Generated.KernelResourceCatalog.All.Concat(Hrm.Infrastructure.Generated.HrmResourceCatalog.All).ToDictionary(r => r.Resource, StringComparer.Ordinal);
+        var problems = new List<string>();
+        foreach (var t in TenantTables(Design.Value))
+        {
+            foreach (var c in t.Columns.Where(c => c.FieldClass is not null))
+            {
+                var key = $"{t.FullName}.{c.Name}";
+                if (!audit.TryGetValue(t.FullName, out var a))
+                {
+                    problems.Add($"{key}: the table is not in its module's audit catalogue");
+                    continue;
+                }
+
+                if (a.Audited && a.ClassOf(c.Name) != c.FieldClass)
+                {
+                    problems.Add($"{key}: the change log does not know its class {c.FieldClass}");
+                }
+
+                // R-21: a personal or restricted value is encrypted with the person's key, so the person must be found from the row.
+                if (a.Audited && c.FieldClass is "personal" or "restricted" && a.PersonColumn is null && a.EmploymentColumn is null)
+                {
+                    problems.Add($"{key}: {c.FieldClass} but the table locates no person or employment, so the change log cannot encrypt it per person");
+                }
+
+                // Field security and the access log of generated reads work from the generated field catalogue. An encrypted value is never in a generated read: it is shown
+                // only by its module's reveal endpoint, which writes the access log itself (S1.20a, S1.20d, S1.40a).
+                if (c.Kind != ColumnKind.Encrypted && fields.TryGetValue(t.FullName, out var resource) && resource.Fields.Find(c.Name)?.FieldClass != c.FieldClass)
+                {
+                    problems.Add($"{key}: the generated field catalogue does not carry its class {c.FieldClass}");
+                }
+            }
+        }
+
+        Assert.True(problems.Count == 0, string.Join(Environment.NewLine, problems));
+    }
+
+    [Fact]
+    public void GHR_02_the_classification_inventory_lists_every_classed_and_encrypted_column_as_the_design_says()
+    {
+        var expected = Inventory(Design.Value);
+        var path = Path.Combine(RepositoryLayout.Root, InventoryFile);
+        if (Environment.GetEnvironmentVariable("ERP_WRITE_CLASSIFICATION") == "1")
+        {
+            File.WriteAllText(path, expected);
+        }
+
+        Assert.True(File.Exists(path) && File.ReadAllText(path).ReplaceLineEndings("\n") == expected,
+            $"{InventoryFile} is not the inventory of the current data design; run the architecture tests with ERP_WRITE_CLASSIFICATION=1 and commit the file.");
+    }
+
+    [Fact]
+    public void GHR_14_no_table_of_release_1_0_holds_a_person_s_location_or_location_evidence()
+    {
+        var found = TenantTables(Design.Value)
+            .SelectMany(t => t.Columns.Where(c => LocationName().IsMatch(c.Name)).Select(c => $"{t.FullName}.{c.Name}"))
+            .Where(k => !k.StartsWith("org.locations.", StringComparison.Ordinal)) // a site's position, reviewed above
+            .ToList();
+        Assert.True(found.Count == 0, "Location data of a person is Release 1.1 (GHR-14, D-48): " + string.Join(", ", found));
+        Assert.DoesNotContain(TenantTables(Design.Value), t => t.Schema == "hrm" && (t.Name.Contains("geo", StringComparison.Ordinal) || t.Name.Contains("location_evidence", StringComparison.Ordinal) || t.Name.Contains("gps", StringComparison.Ordinal)));
+    }
+
+    private static bool Exists(DesignModel model, string key)
+    {
+        var dot = key.LastIndexOf('.');
+        return model.TryGetTable(key[..dot], out var t) && t.HasColumn(key[(dot + 1)..]);
+    }
+
+    private static List<string> Unclassified(DesignModel model) =>
+    [
+        .. TenantTables(model)
+            .SelectMany(t => t.Columns.Where(c => PersonalName().IsMatch(c.Name) && c.FieldClass is null && c.Kind is not (ColumnKind.Encrypted or ColumnKind.Hmac))
+            .Select(c => $"{t.FullName}.{c.Name}"))
+            .Where(k => !ReviewedUnclassified.ContainsKey(k)),
+    ];
+
+    /// <summary>The inventory text (deterministic): every classed or encrypted column with its storage, change-log treatment, default access and access logging.</summary>
+    private static string Inventory(DesignModel model)
+    {
+        var fields = Kernel.Infrastructure.Generated.KernelResourceCatalog.All.Concat(Hrm.Infrastructure.Generated.HrmResourceCatalog.All).Select(r => r.Resource).ToHashSet(StringComparer.Ordinal);
+        var audit = Kernel.Infrastructure.Generated.KernelAuditCatalog.All.Concat(Hrm.Infrastructure.Generated.HrmAuditCatalog.All).ToDictionary(a => a.Table, StringComparer.Ordinal);
+        var b = new StringBuilder();
+        b.Append("# Data classification inventory (GHR-02)\n\n");
+        b.Append("Written from the data design by the architecture test `PrivacyTests` (slice S1.53a, Build item 5); do not edit by hand: run the architecture tests with\n");
+        b.Append("`ERP_WRITE_CLASSIFICATION=1` after a design change and commit the result. The test fails when this file and the design differ, when a column whose name\n");
+        b.Append("says it is personal has no class and no reviewed reason, or when a classed column is not known to the change log or the generated field catalogue.\n\n");
+        b.Append("Columns: **stored** says how the value sits in its table (`encrypted`: field-level envelope encryption with the customer's key; `plain`: protected by the\n");
+        b.Append("database's own storage and backup encryption, PRV-07); **change log** says how the audit log keeps it (`per person`: encrypted with the person's key, made\n");
+        b.Append("unreadable by an erasure, spec 03 R-21; `customer key`: salary values encrypted with the customer's key; `changed only`: encrypted columns are recorded as\n");
+        b.Append("changed without a value; `not audited`: the table's reason is in the design); **default** is what a role without a rule for the field sees (salary is\n");
+        b.Append("hidden, GHR-06; personal and restricted values follow each role's field rules, see R-532); **access log** says who masks the value and logs showing it:\n");
+        b.Append("`generated` (the generated field catalogue carries the class, so field rules apply and generated reads write `aud.access_log`) or `service` (the value\n");
+        b.Append("never leaves through a generated read; its module's purpose-built endpoint masks it and logs a reveal).\n\n");
+        b.Append("| Column | Class | Stored | Change log | Default | Access log |\n| --- | --- | --- | --- | --- | --- |\n");
+        foreach (var t in TenantTables(model).OrderBy(t => t.FullName, StringComparer.Ordinal))
+        {
+            var a = audit.GetValueOrDefault(t.FullName);
+            foreach (var c in t.Columns.Where(c => c.FieldClass is not null || c.Kind is ColumnKind.Encrypted).OrderBy(c => c.Name, StringComparer.Ordinal))
+            {
+                var stored = c.Kind == ColumnKind.Encrypted ? "encrypted" : "plain";
+                var log = a is null || !a.Audited ? "not audited"
+                    : c.Kind == ColumnKind.Encrypted ? "changed only"
+                    : c.FieldClass is "personal" or "restricted" ? "per person"
+                    : c.FieldClass == "salary" ? "customer key" : "plain";
+                var access = c.FieldClass switch
+                {
+                    "salary" => "hidden",
+                    "personal" or "restricted" => "role rules",
+                    _ => "not in API",
+                };
+                var logged = fields.Contains(t.FullName) && c.FieldClass is not null && c.Kind != ColumnKind.Encrypted ? "generated" : "service";
+                var cls = c.FieldClass ?? ("unclassed: " + ReviewedUnclassedEncrypted.GetValueOrDefault(t.FullName + "." + c.Name, "?"));
+                b.Append(System.Globalization.CultureInfo.InvariantCulture, $"| `{t.FullName}.{c.Name}` | {cls} | {stored} | {log} | {access} | {logged} |\n");
+            }
+        }
+
+        return b.ToString();
+    }
+}

@@ -1,0 +1,113 @@
+# Data classification inventory (GHR-02)
+
+Written from the data design by the architecture test `PrivacyTests` (slice S1.53a, Build item 5); do not edit by hand: run the architecture tests with
+`ERP_WRITE_CLASSIFICATION=1` after a design change and commit the result. The test fails when this file and the design differ, when a column whose name
+says it is personal has no class and no reviewed reason, or when a classed column is not known to the change log or the generated field catalogue.
+
+Columns: **stored** says how the value sits in its table (`encrypted`: field-level envelope encryption with the customer's key; `plain`: protected by the
+database's own storage and backup encryption, PRV-07); **change log** says how the audit log keeps it (`per person`: encrypted with the person's key, made
+unreadable by an erasure, spec 03 R-21; `customer key`: salary values encrypted with the customer's key; `changed only`: encrypted columns are recorded as
+changed without a value; `not audited`: the table's reason is in the design); **default** is what a role without a rule for the field sees (salary is
+hidden, GHR-06; personal and restricted values follow each role's field rules, see R-532); **access log** says who masks the value and logs showing it:
+`generated` (the generated field catalogue carries the class, so field rules apply and generated reads write `aud.access_log`) or `service` (the value
+never leaves through a generated read; its module's purpose-built endpoint masks it and logs a reveal).
+
+| Column | Class | Stored | Change log | Default | Access log |
+| --- | --- | --- | --- | --- | --- |
+| `cfg.form_drafts.data` | unclassed: an unsaved form of the user, encrypted; deleted with the account by an erasure | encrypted | not audited | not in API | service |
+| `hrm.benefit_claims.amount_approved` | salary | plain | customer key | hidden | generated |
+| `hrm.benefit_claims.amount_claimed` | salary | plain | customer key | hidden | generated |
+| `hrm.benefit_enrollments.employee_premium` | salary | plain | customer key | hidden | generated |
+| `hrm.benefit_enrollments.employer_premium` | salary | plain | customer key | hidden | generated |
+| `hrm.company_contribution_workers.share_amount` | salary | plain | customer key | hidden | generated |
+| `hrm.company_contribution_workers.wages` | salary | plain | customer key | hidden | generated |
+| `hrm.compensation_assignments.gross_amount` | salary | plain | customer key | hidden | generated |
+| `hrm.compensation_lines.amount` | salary | plain | customer key | hidden | generated |
+| `hrm.compensation_lines.percent` | salary | plain | customer key | hidden | generated |
+| `hrm.employee_bank_accounts.account_number` | personal | encrypted | changed only | role rules | service |
+| `hrm.employee_bank_accounts.account_title` | personal | plain | per person | role rules | generated |
+| `hrm.employee_bank_accounts.iban` | personal | encrypted | changed only | role rules | service |
+| `hrm.employment_events.changes` | salary | plain | customer key | hidden | generated |
+| `hrm.employment_statutory_registrations.registration_no` | personal | encrypted | changed only | role rules | service |
+| `hrm.expense_claim_lines.amount` | salary | plain | customer key | hidden | generated |
+| `hrm.expense_claim_lines.approved_amount` | salary | plain | customer key | hidden | generated |
+| `hrm.expense_claim_lines.original_amount` | salary | plain | customer key | hidden | generated |
+| `hrm.expense_claims.approved_total` | salary | plain | customer key | hidden | generated |
+| `hrm.expense_claims.total_amount` | salary | plain | customer key | hidden | generated |
+| `hrm.final_settlement_items.amount` | salary | plain | customer key | hidden | generated |
+| `hrm.final_settlement_lines.amount` | salary | plain | customer key | hidden | generated |
+| `hrm.final_settlement_lines.steps` | salary | plain | customer key | hidden | generated |
+| `hrm.final_settlements.net_amount` | salary | plain | customer key | hidden | generated |
+| `hrm.form_responses.answers` | personal | plain | per person | role rules | generated |
+| `hrm.form_responses.respondent_employment_id` | restricted | plain | per person | role rules | generated |
+| `hrm.form_responses.score` | personal | plain | per person | role rules | generated |
+| `hrm.increment_cycles.budget_amount` | salary | plain | customer key | hidden | generated |
+| `hrm.increment_proposals.compa_ratio` | salary | plain | customer key | hidden | generated |
+| `hrm.increment_proposals.current_amount` | salary | plain | customer key | hidden | generated |
+| `hrm.increment_proposals.proposed_amount` | salary | plain | customer key | hidden | generated |
+| `hrm.increment_proposals.proposed_percent` | salary | plain | customer key | hidden | generated |
+| `hrm.increment_proposals.suggested_percent` | salary | plain | customer key | hidden | generated |
+| `hrm.liability_accruals.balance` | salary | plain | not audited | hidden | generated |
+| `hrm.liability_accruals.basis` | salary | plain | not audited | hidden | generated |
+| `hrm.liability_accruals.movement` | salary | plain | not audited | hidden | generated |
+| `hrm.loan_installments.interest_amount` | salary | plain | customer key | hidden | generated |
+| `hrm.loan_installments.principal_amount` | salary | plain | customer key | hidden | generated |
+| `hrm.loan_transactions.amount` | salary | plain | not audited | hidden | generated |
+| `hrm.loans.principal` | salary | plain | customer key | hidden | generated |
+| `hrm.pay_groups.approval_threshold` | salary | plain | customer key | hidden | generated |
+| `hrm.pay_inputs.amount` | salary | plain | customer key | hidden | generated |
+| `hrm.pay_result_lines.amount` | salary | plain | customer key | hidden | generated |
+| `hrm.pay_result_lines.rate` | salary | plain | customer key | hidden | generated |
+| `hrm.pay_result_lines.units` | salary | plain | customer key | hidden | generated |
+| `hrm.pay_results.deductions` | salary | plain | customer key | hidden | generated |
+| `hrm.pay_results.employer_cost` | salary | plain | customer key | hidden | generated |
+| `hrm.pay_results.gross` | salary | plain | customer key | hidden | generated |
+| `hrm.pay_results.net` | salary | plain | customer key | hidden | generated |
+| `hrm.pay_results.separate_tax` | salary | plain | customer key | hidden | generated |
+| `hrm.pay_results.separate_taxed_income` | salary | plain | customer key | hidden | generated |
+| `hrm.pay_results.tax_ytd` | salary | plain | customer key | hidden | generated |
+| `hrm.pay_results.taxable_income_ytd` | salary | plain | customer key | hidden | generated |
+| `hrm.pay_run_employees.snapshot` | salary | plain | customer key | hidden | generated |
+| `hrm.pay_traces.trace` | restricted | plain | not audited | role rules | service |
+| `hrm.payment_batches.total_amount` | salary | plain | customer key | hidden | generated |
+| `hrm.payment_lines.account_number` | unclassed: as hrm.payment_lines.iban | encrypted | changed only | not in API | service |
+| `hrm.payment_lines.amount` | salary | plain | customer key | hidden | generated |
+| `hrm.payment_lines.iban` | unclassed: a payment record's snapshot of the account paid (S1.40a): never in a generated read, shown in full only through the access-logged reveal endpoint; kept with the payment (FR-XM-05) | encrypted | changed only | not in API | service |
+| `hrm.payslip_passwords.secret` | personal | encrypted | changed only | role rules | service |
+| `hrm.person_addresses.address` | personal | plain | per person | role rules | generated |
+| `hrm.person_contacts.value` | personal | plain | per person | role rules | generated |
+| `hrm.person_identifiers.value` | personal | encrypted | changed only | role rules | service |
+| `hrm.person_identifiers.value_last4` | personal | plain | per person | role rules | generated |
+| `hrm.person_relations.date_of_birth` | personal | plain | per person | role rules | generated |
+| `hrm.person_relations.gender` | personal | plain | per person | role rules | generated |
+| `hrm.person_relations.identifier` | personal | encrypted | changed only | role rules | service |
+| `hrm.person_relations.phone` | personal | plain | per person | role rules | generated |
+| `hrm.persons.date_of_birth` | personal | plain | per person | role rules | generated |
+| `hrm.persons.religion` | personal | plain | per person | role rules | generated |
+| `hrm.previous_employer_income.tax_deducted` | salary | plain | customer key | hidden | generated |
+| `hrm.previous_employer_income.taxable_income` | salary | plain | customer key | hidden | generated |
+| `hrm.provident_fund_ledger.amount` | salary | plain | not audited | hidden | generated |
+| `hrm.retro_adjustments.amount` | salary | plain | customer key | hidden | generated |
+| `hrm.review_assignments.reviewer_employment_id` | restricted | plain | per person | role rules | generated |
+| `hrm.review_participants.final_rating` | personal | plain | per person | role rules | generated |
+| `hrm.review_participants.final_score` | personal | plain | per person | role rules | generated |
+| `hrm.salary_structure_components.default_amount` | salary | plain | customer key | hidden | generated |
+| `hrm.salary_structure_components.default_percent` | salary | plain | customer key | hidden | generated |
+| `hrm.separations.is_rehire_eligible` | restricted | plain | per person | role rules | generated |
+| `hrm.separations.rehire_note` | restricted | plain | per person | role rules | generated |
+| `hrm.tax_declaration_lines.declared_amount` | salary | plain | customer key | hidden | generated |
+| `hrm.tax_declaration_lines.declared_units` | salary | plain | customer key | hidden | generated |
+| `hrm.tax_declaration_lines.verified_amount` | salary | plain | customer key | hidden | generated |
+| `hrm.tax_declaration_lines.verified_units` | salary | plain | customer key | hidden | generated |
+| `hrm.tax_election_years.tax` | salary | plain | customer key | hidden | generated |
+| `hrm.tax_election_years.taxable_income` | salary | plain | customer key | hidden | generated |
+| `hrm.taxpayer_class_records.other_income` | salary | plain | not audited | hidden | generated |
+| `hrm.taxpayer_class_records.salary_income` | salary | plain | not audited | hidden | generated |
+| `hrm.taxpayer_class_records.salary_share` | salary | plain | not audited | hidden | generated |
+| `hrm.training_bonds.bond_amount` | salary | plain | customer key | hidden | generated |
+| `hrm.training_bonds.recovered_amount` | salary | plain | customer key | hidden | generated |
+| `iam.mfa_devices.secret` | unclassed: an authenticator secret, never shown or exported | encrypted | changed only | not in API | service |
+| `ntf.outbound_messages.secret` | unclassed: a one-time secret of an e-mail (sign-in link or code), never shown | encrypted | not audited | not in API | service |
+| `org.company_bank_accounts.account_number` | unclassed: a company's account, not a person's | encrypted | changed only | not in API | service |
+| `org.company_bank_accounts.iban` | unclassed: a company's account, not a person's | encrypted | changed only | not in API | service |
+| `org.company_registrations.value` | unclassed: a company's registration number, not a person's | encrypted | changed only | not in API | service |
