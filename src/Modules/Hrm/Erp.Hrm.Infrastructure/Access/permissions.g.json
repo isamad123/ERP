@@ -669,6 +669,12 @@
       "sensitive": true
     },
     {
+      "code": "hrm.privacy_requests.read",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.privacy_requests.read",
+      "sensitive": false
+    },
+    {
       "code": "hrm.probation_records.read",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.probation_records.read",

@@ -76,6 +76,11 @@
       "format": "uuid",
       "nullable": true
     },
+    "anonymisedAt": {
+      "type": "string",
+      "format": "date-time",
+      "nullable": true
+    },
     "custom": {
       "readOnly": true
     }

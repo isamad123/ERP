@@ -31,6 +31,7 @@ internal sealed class PersonConfiguration : IEntityTypeConfiguration<global::Erp
         builder.Property(e => e.PhotoFileId).HasColumnName("photo_file_id").HasColumnType("uuid");
         builder.Property(e => e.PartyRef).HasColumnName("party_ref").HasColumnType("uuid");
         builder.Property(e => e.MergedIntoPersonId).HasColumnName("merged_into_person_id").HasColumnType("uuid");
+        builder.Property(e => e.AnonymisedAt).HasColumnName("anonymised_at").HasColumnType("timestamptz");
         builder.Property(e => e.Custom).HasColumnName("custom").HasColumnType("jsonb").IsRequired();
         builder.Property(e => e.IsDeleted).HasColumnName("is_deleted").HasColumnType("boolean");
         builder.Property(e => e.DeletedAt).HasColumnName("deleted_at").HasColumnType("timestamptz");

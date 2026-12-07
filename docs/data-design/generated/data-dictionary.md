@@ -2,14 +2,14 @@
      migrations ran (slice S1.02). Do not edit by hand. </auto-generated> -->
 # Data dictionary (generated from the live database)
 
-Release 1.0. Customer database: 246 tables. Control-plane database: 21 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
+Release 1.0. Customer database: 247 tables. Control-plane database: 21 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
 
 | Database | Schema | Tables |
 | --- | --- | --- |
 | customer | aud | 7 |
 | customer | cfg | 20 |
 | customer | doc | 7 |
-| customer | hrm | 133 |
+| customer | hrm | 134 |
 | customer | iam | 26 |
 | customer | itg | 12 |
 | customer | job | 5 |
@@ -5076,6 +5076,7 @@ One row per human (FR-XM-28). Employments hang off the person. Requirements: EMP
 | updated_by | uuid | no |  |  |
 | row_version | bigint | no | 1 |  |
 | merged_into_person_id | uuid | yes |  | fk hrm.persons; set when this person was merged into another (retired, FR-HRM-EMP-18) |
+| anonymised_at | timestamp with time zone | yes |  | set when the person's identity was anonymised by an approved erasure or retention run (S1.53a, GHR-05); never cleared |
 
 Constraints:
 
@@ -5409,6 +5410,56 @@ Indexes:
 - `ix_previous_employer_income_company_id` CREATE INDEX ix_previous_employer_income_company_id ON hrm.previous_employer_income USING btree (company_id)
 - `ix_previous_employer_income_company_id_employment_id` CREATE INDEX ix_previous_employer_income_company_id_employment_id ON hrm.previous_employer_income USING btree (company_id, employment_id)
 - `ix_previous_employer_income_company_id_file_id` CREATE INDEX ix_previous_employer_income_company_id_file_id ON hrm.previous_employer_income USING btree (company_id, file_id)
+
+### hrm.privacy_requests
+
+A person's privacy request (access and export, erasure or anonymisation) or a retention run, with its plan, approval and outcome (GHR-05, FR-HRM-PRV-04; S1.53a, CR-108, CR-129 detail a). Requirements: GHR-05, PRV-04, PRV-10. Source: hrm-people.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| request_no | text | no |  | assigned by numbering |
+| kind | text | no |  |  |
+| person_id | uuid | yes |  | fk hrm.persons; the data subject; null only for a retention run, whose subjects are listed in plan |
+| employment_id | uuid | yes |  | fk hrm.employments; the subject's latest employment: data scope and the vault entry of an export |
+| received_on | date | no |  | the day the person asked, or the day of the retention run |
+| reason | text | no |  | why the request is made, or the run's note |
+| categories | text[] | no | '{}'::text[] | data categories asked for; empty means every category |
+| plan | jsonb | no |  | per subject and category: action, allowed or refused with the reason, retention end and warnings; frozen at submission and worked out again when applied |
+| outcome | jsonb | yes |  | what was done when the request was applied: records changed per category, files destroyed, parts refused with the reason |
+| workflow_instance_id | uuid | yes |  | fk wf.workflow_instances |
+| document_id | uuid | yes |  | the vault entry (hrm.employee_documents) that holds an export (no foreign key: the vault table has no company key to pair with, and adding one would change a frozen migration) |
+| expires_on | date | yes |  | an export's files are destroyed after this day |
+| completed_at | timestamp with time zone | yes |  |  |
+| status | text | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_privacy_requests_kind` CHECK ((kind = ANY (ARRAY['access'::text, 'erasure'::text, 'retention'::text])))
+- `ck_privacy_requests_status` CHECK ((status = ANY (ARRAY['submitted'::text, 'approved'::text, 'rejected'::text, 'completed'::text, 'cancelled'::text, 'expired'::text])))
+- `ck_privacy_requests_subject` CHECK (((person_id IS NOT NULL) OR (kind = 'retention'::text)))
+- `fk_privacy_requests_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `fk_privacy_requests_employment_id` FOREIGN KEY (company_id, employment_id) REFERENCES hrm.employments(company_id, id)
+- `fk_privacy_requests_person_id` FOREIGN KEY (person_id) REFERENCES hrm.persons(id)
+- `fk_privacy_requests_workflow_instance_id` FOREIGN KEY (company_id, workflow_instance_id) REFERENCES wf.workflow_instances(company_id, id)
+- `pk_privacy_requests` PRIMARY KEY (id)
+- `uq_privacy_requests_company_id_request_no` UNIQUE (company_id, request_no)
+
+Indexes:
+
+- `ix_privacy_requests_company_id_employment_id` CREATE INDEX ix_privacy_requests_company_id_employment_id ON hrm.privacy_requests USING btree (company_id, employment_id)
+- `ix_privacy_requests_company_id_status` CREATE INDEX ix_privacy_requests_company_id_status ON hrm.privacy_requests USING btree (company_id, status)
+- `ix_privacy_requests_company_id_workflow_instance_id` CREATE INDEX ix_privacy_requests_company_id_workflow_instance_id ON hrm.privacy_requests USING btree (company_id, workflow_instance_id)
+- `ix_privacy_requests_document_id` CREATE INDEX ix_privacy_requests_document_id ON hrm.privacy_requests USING btree (document_id)
+- `ix_privacy_requests_employment_id` CREATE INDEX ix_privacy_requests_employment_id ON hrm.privacy_requests USING btree (employment_id)
+- `ix_privacy_requests_person_id` CREATE INDEX ix_privacy_requests_person_id ON hrm.privacy_requests USING btree (person_id)
+- `ix_privacy_requests_workflow_instance_id` CREATE INDEX ix_privacy_requests_workflow_instance_id ON hrm.privacy_requests USING btree (workflow_instance_id)
 
 ### hrm.probation_records
 

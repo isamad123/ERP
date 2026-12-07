@@ -17,6 +17,12 @@
 #   comment:    descriptive text about behaviour (no rule for the database); kept as a table comment only.
 
 tables:
+  # S1.53a (CR-129 detail a; GHR-05): every privacy request names its data subject; only a retention run (many subjects, listed in its plan) has none.
+  hrm.privacy_requests:
+    checks:
+      - text: "person_id is not null or kind = 'retention'"
+        check: { name: ck_privacy_requests_subject, sql: "person_id is not null or kind = 'retention'" }
+
   # S1.42 (CR-098 S1.42 detail a, FR-HRM-EXP-02): a rate converts one currency into another and is positive.
   hrm.exchange_rates:
     checks:

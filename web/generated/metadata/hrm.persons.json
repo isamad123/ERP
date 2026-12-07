@@ -220,6 +220,16 @@
       "references": "hrm.persons"
     },
     {
+      "column": "anonymised_at",
+      "field": "anonymisedAt",
+      "kind": "Timestamp",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.persons.anonymised_at"
+    },
+    {
       "column": "custom",
       "field": "custom",
       "kind": "Json",

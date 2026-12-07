@@ -42,6 +42,7 @@ public static class EmploymentServices
         Expenses.ExpenseServices.AddHrmExpenses(services); // S1.42 expense claims: approval end, receipt files, payroll input, payment return
         Learning.LearningServices.AddHrmLearning(services); // S1.50a enrolment approval end and learning files
         Performance.PerformanceServices.AddHrmPerformance(services); // S1.49a goal approval end and goal evidence files
+        Privacy.PrivacyServices.AddHrmPrivacy(services); // S1.53a personal data source, planner and privacy approval ends
         services.AddSingleton<ILimitCounter, ActiveEmployeeLimitCounter>();
         services.AddSingleton<IActiveEmployeeCounter, ActiveEmployeeCounter>();
         services.AddSingleton(new JobManifestSource(JobManifest));
@@ -64,6 +65,7 @@ public static class EmploymentServices
         Expenses.ExpenseServices.AddHrmExpensesApi(services); // S1.42 expense claim service
         Learning.LearningServices.AddHrmLearningApi(services); // S1.50a learning service
         Performance.PerformanceServices.AddHrmPerformanceApi(services); // S1.49a performance service
+        Privacy.PrivacyServices.AddHrmPrivacyApi(services); // S1.53a privacy requests and exports
         return services;
     }
 
@@ -74,6 +76,7 @@ public static class EmploymentServices
         services.AddSingleton<IJobHandler, EmploymentTermsDueJob>();
         services.AddHrmPayrollWorker(); // S1.34a cut-off reminders
         Leave.LeaveServices.AddHrmLeaveWorker(services); // S1.32a leave accrual and recompute jobs
+        Privacy.PrivacyServices.AddHrmPrivacyWorker(services); // S1.53a retention purge job
         return services;
     }
 

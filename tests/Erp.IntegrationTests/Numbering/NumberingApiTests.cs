@@ -192,7 +192,7 @@ public sealed class NumberingApiTests(TenancyFixture fx) : IAsyncLifetime
         var types = await _h.GetAsync(admin, "/api/cfg/numbering/document-types?companyId=" + company, Ct);
         Assert.True(types.Status == HttpStatusCode.OK, types.Body);
         var byCode = types.Json.EnumerateArray().ToDictionary(t => t.GetProperty("code").GetString()!);
-        Assert.Equal(9, byCode.Count);
+        Assert.Equal(10, byCode.Count);
         Assert.True(byCode["hrm.letter_no"].GetProperty("hasActiveScheme").GetBoolean());
         Assert.False(byCode["hrm.loan_no"].GetProperty("hasActiveScheme").GetBoolean());
         Assert.True(byCode["hrm.person_no"].GetProperty("tenantWide").GetBoolean());
@@ -231,7 +231,7 @@ public sealed class NumberingApiTests(TenancyFixture fx) : IAsyncLifetime
     public async Task FR_KRN_TEN_02_provisioning_seeds_a_default_scheme_per_company_and_document_type_and_a_second_run_changes_nothing()
     {
         var company = await _h.DefaultCompanyAsync(Ct);
-        Assert.Equal(8L, await _h.ScalarAsync<long>("select count(distinct document_type) from cfg.numbering_schemes where company_id = $1", Ct, company));
+        Assert.Equal(9L, await _h.ScalarAsync<long>("select count(distinct document_type) from cfg.numbering_schemes where company_id = $1", Ct, company));
         Assert.Equal(1L, await _h.ScalarAsync<long>("select count(*) from cfg.numbering_schemes where company_id is null and document_type = 'hrm.person_no'", Ct));
         await using var owner = await _h.OwnerAsync(null, Ct);
 
@@ -243,8 +243,8 @@ public sealed class NumberingApiTests(TenancyFixture fx) : IAsyncLifetime
 
         var newCompany = await _h.CompanyAsync(Ct); // added after provisioning: the next migrate gives it its defaults
         var created = await NumberingSetup.EnsureAsync(owner, null, fx.Migrations.AccessFolders(["hrm"]), _h.Clock.UtcNow, Ct);
-        Assert.True(created >= 8);
-        Assert.Equal(8L, await _h.ScalarAsync<long>("select count(*) from cfg.numbering_schemes where company_id = $1", Ct, newCompany));
+        Assert.True(created >= 9);
+        Assert.Equal(9L, await _h.ScalarAsync<long>("select count(*) from cfg.numbering_schemes where company_id = $1", Ct, newCompany));
         Assert.Equal(0, await NumberingSetup.EnsureAsync(owner, null, fx.Migrations.AccessFolders(["hrm"]), _h.Clock.UtcNow, Ct));
     }
 }
