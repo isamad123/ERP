@@ -9,7 +9,7 @@ Release 1.0. Customer database: 248 tables. Control-plane database: 21 tables. E
 | customer | aud | 7 |
 | customer | cfg | 21 |
 | customer | doc | 7 |
-| customer | hrm | 134 |
+| customer | hrm | 135 |
 | customer | iam | 26 |
 | customer | itg | 12 |
 | customer | job | 5 |
@@ -1131,6 +1131,7 @@ Triggers:
 
 - `tg_attendance_days_lock` CREATE TRIGGER tg_attendance_days_lock BEFORE INSERT OR DELETE OR UPDATE ON hrm.attendance_days FOR EACH ROW EXECUTE FUNCTION hrm.tg_attendance_days_lock()
 - `tg_attendance_days_versions` CREATE TRIGGER tg_attendance_days_versions BEFORE DELETE OR UPDATE ON hrm.attendance_days FOR EACH ROW EXECUTE FUNCTION hrm.tg_attendance_days_versions()
+- `tg_attendance_month_totals` CREATE TRIGGER tg_attendance_month_totals AFTER INSERT OR DELETE OR UPDATE OF superseded_at ON hrm.attendance_days FOR EACH ROW EXECUTE FUNCTION hrm.tg_attendance_month_totals()
 
 ### hrm.attendance_devices
 
@@ -1257,6 +1258,50 @@ Indexes:
 - `ix_attendance_exceptions_company_id_employment_id` CREATE INDEX ix_attendance_exceptions_company_id_employment_id ON hrm.attendance_exceptions USING btree (company_id, employment_id)
 - `ix_attendance_exceptions_company_id_status` CREATE INDEX ix_attendance_exceptions_company_id_status ON hrm.attendance_exceptions USING btree (company_id, status)
 - `ix_attendance_exceptions_employment_id_work_date` CREATE INDEX ix_attendance_exceptions_employment_id_work_date ON hrm.attendance_exceptions USING btree (employment_id, work_date)
+
+### hrm.attendance_month_totals
+
+Totals of each employment's current attendance day results per calendar month (derived from hrm.attendance_days by trigger; read by the monthly attendance reports). Requirements: ATT-19, RPT-05. Source: hrm-time.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| employment_id | uuid | no |  | fk hrm.employments |
+| month | date | no |  | first day of the calendar month |
+| last_day | date | no |  | the latest work date of the month with a current result: the assignment in force that day places the month in a unit, branch and location |
+| days | integer | no |  | number of current day results of the month; the row is removed when it reaches zero |
+| scheduled_days | integer | no |  | days of day type working |
+| present_days | integer | no |  |  |
+| absent_days | integer | no |  |  |
+| late_days | integer | no |  |  |
+| half_days | integer | no |  |  |
+| leave_days | integer | no |  |  |
+| holiday_days | integer | no |  |  |
+| weekly_off_days | integer | no |  |  |
+| duty_days | integer | no |  |  |
+| incomplete_days | integer | no |  |  |
+| worked_minutes | bigint | no |  |  |
+| late_minutes | bigint | no |  |  |
+| early_minutes | bigint | no |  |  |
+| overtime_minutes | bigint | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `fk_attendance_month_totals_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `fk_attendance_month_totals_employment_id` FOREIGN KEY (company_id, employment_id) REFERENCES hrm.employments(company_id, id)
+- `pk_attendance_month_totals` PRIMARY KEY (id)
+- `uq_attendance_month_totals_employment_id_month` UNIQUE (employment_id, month)
+
+Indexes:
+
+- `ix_attendance_month_totals_company_id_employment_id` CREATE INDEX ix_attendance_month_totals_company_id_employment_id ON hrm.attendance_month_totals USING btree (company_id, employment_id)
+- `ix_attendance_month_totals_company_id_month` CREATE INDEX ix_attendance_month_totals_company_id_month ON hrm.attendance_month_totals USING btree (company_id, month)
 
 ### hrm.attendance_penalties
 
@@ -9150,6 +9195,7 @@ Constraints:
 - `hrm.tg_attendance_days_lock` 
 - `hrm.tg_attendance_days_versions` 
 - `hrm.tg_attendance_lock_guard` 
+- `hrm.tg_attendance_month_totals` 
 - `hrm.tg_attendance_penalties_lock` 
 - `hrm.tg_attendance_penalties_rules` 
 - `hrm.tg_attendance_periods_lock` 

@@ -276,6 +276,40 @@
   audit: false
   audit_reason: "row versions: each result is a new row that is never changed or deleted; superseded_at records when a newer one replaced it (S1.29a)"
 
+# S1.52b (CR-130 a; R-524, ruling R-570): the monthly totals of the current day results, kept by the database trigger hrm.tg_attendance_month_totals
+# (rules.yaml, slice S1.52b) in the transaction that writes or supersedes a day, so the monthly muster and absenteeism read one row per person and month
+# instead of every day. Derived only: nothing else writes it, it holds no fact the day rows do not hold, and its rows equal the views hrm.rpt_att_muster_monthly
+# and hrm.rpt_att_absenteeism (test S152b_R_524).
+- table: hrm.attendance_month_totals
+  purpose: "Totals of each employment's current attendance day results per calendar month (derived from hrm.attendance_days by trigger; read by the monthly attendance reports)"
+  traits: [std, co]
+  added_in: S1.52b
+  columns:
+    - [employment_id, uuid, req, fk hrm.employments]
+    - [month, date, req, "first day of the calendar month"]
+    - [last_day, date, req, "the latest work date of the month with a current result: the assignment in force that day places the month in a unit, branch and location"]
+    - [days, int, req, "number of current day results of the month; the row is removed when it reaches zero"]
+    - [scheduled_days, int, req, "days of day type working"]
+    - [present_days, int, req]
+    - [absent_days, int, req]
+    - [late_days, int, req]
+    - [half_days, int, req]
+    - [leave_days, int, req]
+    - [holiday_days, int, req]
+    - [weekly_off_days, int, req]
+    - [duty_days, int, req]
+    - [incomplete_days, int, req]
+    - [worked_minutes, big, req]
+    - [late_minutes, big, req]
+    - [early_minutes, big, req]
+    - [overtime_minutes, big, req]
+  unique: [[employment_id, month]]
+  indexes: [[company_id, month]]
+  scope: {company: company_id, employment: employment_id}
+  audit: false
+  audit_reason: "derived totals kept by a database trigger from the day results, which are themselves append-only row versions (S1.52b, CR-130 a)"
+  reqs: [ATT-19, RPT-05]
+
 - table: hrm.attendance_exceptions
   traits: [std, co]
   status: [open, regularized, accepted, rejected, closed]

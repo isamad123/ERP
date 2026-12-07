@@ -31,6 +31,8 @@ api_excluded:
   # S1.49b (CR-113, CR-104 S1.49b detail a): who answered and who reviews is read only through the review service, which leaves the person out for an anonymous review.
   - hrm.form_responses
   - hrm.review_assignments
+  # S1.52b (CR-130 a): the monthly attendance totals are derived by a database trigger and read only through the monthly attendance reports.
+  - hrm.attendance_month_totals
   # S1.12c (ruling Q12): saved views are read and changed only through /api/cfg/saved-views (own and shared views).
   - cfg.saved_views
   # S1.15b (CR-071 S1.15b detail, ruling Q7): option lists and their items are read and changed only through /api/cfg/option-lists (one answer with the items).

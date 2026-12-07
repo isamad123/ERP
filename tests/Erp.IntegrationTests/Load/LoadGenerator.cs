@@ -294,7 +294,7 @@ internal static class LoadGenerator
         await ExecAsync(c, "set session_replication_role = replica");
         await PartitionsAsync(c, histFrom, today);
         Step("partitions of the history months");
-        foreach (var file in new[] { "00-people.sql", "10-employees.sql", "20-loans-devices.sql", "30-attendance.sql", "40-pay-history.sql" })
+        foreach (var file in new[] { "00-people.sql", "10-employees.sql", "20-loans-devices.sql", "30-attendance.sql", "35-attendance-totals.sql", "40-pay-history.sql" })
         {
             await ExecAsync(c, Fill(await File.ReadAllTextAsync(Path.Combine(SqlFolder, file), Ct), values));
             Step("SQL " + file);
