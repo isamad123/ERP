@@ -480,7 +480,7 @@ jobs:
           - name: 3
             files: "approvals imports leave-screens numbering-routes ops pay-runs platform-console tax"
           - name: 4
-            files: "attendance-screens branches expenses languages learning manager-portal org-chart organization platform-customers settings"
+            files: "attendance-screens branches expenses language-texts languages learning manager-portal org-chart organization platform-customers settings"
           - name: 5
             files: "rtl-sweep"
     name: web-e2e (shard ${{ matrix.shard.name }})

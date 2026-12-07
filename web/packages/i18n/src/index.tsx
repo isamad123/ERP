@@ -94,13 +94,45 @@ const listeners = new Set<() => void>();
 
 /** Adds the texts of a lazily loaded screen to the catalogues; mounted roots pick them up at once. */
 export function registerMessages(extra: Record<Locale, Record<string, string>>): void {
-  for (const locale of LANGUAGES) Object.assign(WEB[locale], strip(extra[locale]));
+  for (const locale of LANGUAGES) { Object.assign(WEB[locale], strip(extra[locale])); syncOverrides(locale); }
   registryVersion += 1;
   for (const listener of listeners) listener();
 }
 
 const subscribe = (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; };
 const version = () => registryVersion;
+
+/** The customer's own wording of shipped texts (S1.19c, CR-127): per language the web and server texts that replace the shipped ones. */
+export interface TextWording { web: Readonly<Record<string, string>>; server: Readonly<Record<string, string>> }
+const WORDING: Record<Locale, { web: Catalogue; server: Catalogue }> = { en: { web: {}, server: {} }, ur: { web: {}, server: {} } };
+// The shipped text of each reworded key (undefined when the catalogue did not have it yet), so a reset restores it.
+const SHIPPED: Record<Locale, { web: Record<string, string | undefined>; server: Record<string, string | undefined> }> = { en: { web: {}, server: {} }, ur: { web: {}, server: {} } };
+const without = (from: Catalogue, keys: Catalogue): Catalogue => Object.fromEntries(Object.entries(from).filter(([key]) => !(key in keys)));
+
+function syncOverrides(locale: Locale): void {
+  for (const [kind, target] of [['web', WEB[locale]], ['server', SERVER[locale]]] as const) {
+    const wanted = WORDING[locale][kind];
+    const kept = SHIPPED[locale][kind];
+    for (const key of Object.keys(kept)) {
+      if (key in wanted) continue;
+      if (kept[key] === undefined) Reflect.deleteProperty(target, key); else target[key] = kept[key];
+      Reflect.deleteProperty(kept, key);
+    }
+    for (const [key, text] of Object.entries(wanted)) {
+      if (target[key] === text) continue;
+      kept[key] = target[key];
+      target[key] = text;
+    }
+  }
+}
+
+/** Puts the customer's wording over the shipped catalogues of a language; a key no longer in it returns to the shipped text. */
+export function applyTextOverrides(locale: Locale, wording: TextWording): void {
+  WORDING[locale] = { web: { ...wording.web }, server: { ...wording.server } };
+  syncOverrides(locale);
+  registryVersion += 1;
+  for (const listener of listeners) listener();
+}
 
 /**
  * The business modules' server texts (S1.20c: HR answers), loaded as their own chunk as soon as the application starts, so
@@ -110,6 +142,7 @@ const version = () => registryVersion;
 export const serverTextsReady: Promise<void> = import('./generated/modules.en.json')
   .then((moduleEn) => {
     Object.assign(SERVER.en, moduleEn.default);
+    syncOverrides('en');
     registryVersion += 1;
     for (const listener of listeners) listener();
   });
@@ -133,8 +166,9 @@ export function loadLocale(locale: UiLocale): Promise<void> {
   const started = Promise.all([import('../messages/ur.json'), import('./generated/server.ur.json'), import('./generated/modules.ur.json')])
     .then(([web, server, modules]) => {
       // Texts registered earlier by lazy screens (registerMessages) stay; the product's own texts are the base.
-      WEB.ur = { ...strip(web.default), ...WEB.ur };
-      SERVER.ur = { ...server.default, ...modules.default, ...SERVER.ur };
+      WEB.ur = { ...strip(web.default), ...without(WEB.ur, WORDING.ur.web) };
+      SERVER.ur = { ...server.default, ...modules.default, ...without(SERVER.ur, WORDING.ur.server) };
+      syncOverrides('ur');
       loaded.add(locale);
       registryVersion += 1;
       for (const listener of listeners) listener();

@@ -4,7 +4,7 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button, EmptyState, ErrorPanel, Skeleton } from '@erp/ui';
-import { useText } from '@erp/i18n';
+import { applyTextOverrides, useText } from '@erp/i18n';
 import { ApiProblem } from '../api/client';
 import { kernel, type Capabilities, type Me, type SessionCompany } from '../api/kernel';
 import { DEFAULT_FORMATS, useDisplay } from '../app/display-context';
@@ -96,6 +96,13 @@ export function ShellDataProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (labels.data) setOverrides(labels.data);
   }, [labels.data, setOverrides]);
+
+  // The customer's own wording of the product's texts (S1.19c, CR-127) for the language shown, put over the catalogue once it is loaded; a failed
+  // load keeps the product's own texts.
+  const wording = useQuery({ queryKey: ['kernel', 'texts', display.language], queryFn: () => kernel.texts(display.language), enabled: !!person, staleTime: 5 * 60_000, refetchInterval: LABEL_REFRESH_MS });
+  useEffect(() => {
+    if (wording.data) applyTextOverrides(display.language, wording.data);
+  }, [wording.data, display.language]);
 
   // Each sign-in starts in the person's stored language; the user menu's choice lasts until the next sign-in (product owner
   // ruling 2026-11-21).

@@ -2,13 +2,16 @@
 // completeness of each language per kind of text and per module. The figures come from the build's completeness report (the same
 // check that fails the build on a gap); the settings themselves are changed in the settings centre, whose guard keeps default
 // and fallback among the enabled languages.
-import { useMemo } from 'react';
-import { Banner, Button, EmptyState, Link, PageHeader, ScrollRegion, StatusChip } from '@erp/ui';
+import { lazy, Suspense, useMemo, useState } from 'react';
+import { Banner, Button, EmptyState, Link, PageHeader, ScrollRegion, Skeleton, StatusChip, Tabs } from '@erp/ui';
 import { useDocumentTitle } from '@erp/engine';
 import { formatInteger, useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
 import { useShell } from '../../shell/context';
 import report from '../../../../../packages/i18n/src/generated/completeness.json';
 import './languages-messages';
+
+// The customer's own wording (S1.19c) is its own chunk: it loads only when the tab opens, so the shell and this screen keep their size.
+const LanguageTexts = lazy(() => import('./language-texts'));
 
 interface Row { kind: string; module: string; total: number; ur: number }
 const KINDS = ['web', 'server', 'labels', 'notifications', 'documents', 'configuration'] as const;
@@ -25,6 +28,7 @@ export default function LanguagesScreen() {
   const { can, me } = useShell();
   useDocumentTitle(t('lang.title'));
   const allowed = can('cfg.setting_values.read');
+  const [tab, setTab] = useState('completeness');
   const rows = useMemo<Row[]>(() => (report as { catalogues: Row[] }).catalogues ?? [], []);
   const enabled = me.languages?.enabled ?? ['en', 'ur'];
   const name = (code: string) => t(`lang.${code === 'ur' ? 'ur' : 'en'}` as MessageKey);
@@ -32,7 +36,8 @@ export default function LanguagesScreen() {
     <div className="erp-page">
       <PageHeader title={t('lang.title')} description={t('lang.description')} />
       {!allowed ? <Banner tone="danger">{t('lang.denied')}</Banner> : (
-        <>
+        <Tabs label={t('lang.tabs')} selectedKey={tab} onSelectionChange={setTab} tabs={[
+          { id: 'completeness', title: t('lang.tab.completeness'), content: <div className="erp-stack">
           <section className="erp-stack" aria-labelledby="lang-settings">
             <h2 id="lang-settings" className="erp-h3">{t('lang.settings')}</h2>
             <dl className="erp-facts">
@@ -55,7 +60,9 @@ export default function LanguagesScreen() {
               <p className="erp-small erp-muted">{t('lang.review')}</p>
             </section>
           )}
-        </>
+          </div> },
+          ...(can('cfg.text_overrides.read') ? [{ id: 'texts', title: t('lang.tab.texts'), content: <Suspense fallback={<Skeleton lines={4} />}><LanguageTexts /></Suspense> }] : []),
+        ]} />
       )}
     </div>
   );

@@ -95,6 +95,8 @@ export const kernel = {
   inboxCounts: () => requestJson<InboxCounts>('GET', '/api/wf/inbox/counts'),
   /** Label overrides of the customer and the company in hand, language → key → text (S1.12c Build item 15). */
   labels: (companyId?: string | null) => requestJson<Record<string, Record<string, string>>>('GET', `/api/kernel/labels${query({ companyId })}`),
+  /** The customer's own wording of screen and server texts in a language (S1.19c, CR-127): loaded after the lazy catalogue. */
+  texts: (language: string) => requestJson<{ web: Record<string, string>; server: Record<string, string> }>('GET', `/api/kernel/texts${query({ language })}`),
 };
 
 export const notifications = {

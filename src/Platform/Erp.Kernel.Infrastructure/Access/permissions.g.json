@@ -63,6 +63,12 @@
       "sensitive": false
     },
     {
+      "code": "cfg.text_overrides.read",
+      "module": "cfg",
+      "descriptionKey": "permissions.cfg.text_overrides.read",
+      "sensitive": false
+    },
+    {
       "code": "doc.generated_documents.read",
       "module": "doc",
       "descriptionKey": "permissions.doc.generated_documents.read",

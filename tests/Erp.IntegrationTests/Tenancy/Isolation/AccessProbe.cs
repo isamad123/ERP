@@ -32,7 +32,7 @@ public sealed class AccessProbe(IsolationFixture fx, WebApplication app)
     private sealed record OrgMaterial(Guid CompanyId, Guid RegistrationId, Guid BankAccountId, Guid CalendarId, Guid HierarchyId, Guid UnitId, Guid ParentUnitId, MetaMaterial Meta);
 
     /// <summary>S1.15b: an option list with one item, a custom field definition of org units and a label override of the customer.</summary>
-    private sealed record MetaMaterial(Guid ListId, string ListCode, Guid ItemId, Guid DefId, string DefKey, string LabelKey);
+    private sealed record MetaMaterial(Guid ListId, string ListCode, Guid ItemId, Guid DefId, string DefKey, string LabelKey, string TextWording);
 
     public async Task<IReadOnlyList<string>> RunAsync(ApiEndpoint endpoint, CancellationToken ct)
     {
@@ -43,7 +43,7 @@ public sealed class AccessProbe(IsolationFixture fx, WebApplication app)
         var tokenA = fx.Tenancy.Token(fx.CodeA);
         var tokenB = fx.Tenancy.Token(fx.CodeB);
         var markers = new[] { a.RoleId, a.Role2Id, a.UserId, a.User2Id, a.GroupId, a.AssignmentId, a.GroupRoleId, a.RequestId }.Concat([a.Org.RegistrationId, a.Org.BankAccountId, a.Org.CalendarId, a.Org.Meta.ListId, a.Org.Meta.ItemId, a.Org.Meta.DefId]).Select(g => g.ToString()).Append(a.RoleCode)
-            .Concat([a.Org.Meta.ListCode, a.Org.Meta.DefKey, a.Org.Meta.LabelKey]).ToList();
+            .Concat([a.Org.Meta.ListCode, a.Org.Meta.DefKey, a.Org.Meta.LabelKey, a.Org.Meta.TextWording]).ToList();
         var method = new HttpMethod(endpoint.Method);
         var (path, body) = Target(endpoint, a);
         var before = await fx.FingerprintAsync(fx.CodeA, ct);
@@ -109,6 +109,23 @@ public sealed class AccessProbe(IsolationFixture fx, WebApplication app)
                 failures.Add($"{endpoint}: positive control failed: A's pending changes do not list A's request {a.RequestId}.");
             }
         }
+        else if (endpoint.Kind == EndpointKind.AccessCatalog && endpoint.Resource == "cfg.text_overrides")
+        {
+            // S1.19c: the list and the export name A's own wording; the counts show one reworded English text.
+            if (endpoint.Pattern.EndsWith("counts", StringComparison.Ordinal))
+            {
+                using var counts = JsonDocument.Parse(own.Body);
+                var web = counts.RootElement.GetProperty("items").EnumerateArray().First(i => i.GetProperty("catalogue").GetString() == "web");
+                if (web.GetProperty("overriddenEn").GetInt32() < 1)
+                {
+                    failures.Add($"{endpoint}: positive control failed: A's counts show no reworded English text.");
+                }
+            }
+            else if (!own.Body.Contains(a.Org.Meta.TextWording, StringComparison.Ordinal))
+            {
+                failures.Add($"{endpoint}: positive control failed: A's answer does not hold {a.Org.Meta.TextWording}.");
+            }
+        }
         else if (endpoint.Kind == EndpointKind.AccessCatalog && endpoint.Resource is "cfg.labels" or "cfg.option_lists" or "cfg.custom_field_defs")
         {
             // S1.15b: each catalogue names A's own material (the entity list is the same for every customer).
@@ -158,8 +175,13 @@ public sealed class AccessProbe(IsolationFixture fx, WebApplication app)
             "GET /api/org/hierarchies/{id:guid}/compare" => ($"{path}?from=2026-01-01&to=2027-01-01", null),
             "GET /api/iam/data-scope-preview" => ($"{path}?userId={m.UserId}&resource={Resource}", null),
             "GET /api/cfg/custom-fields" => ($"{path}?entityType=org.org_units", null),
+            "GET /api/cfg/texts/export" => ($"{path}?format=csv", null), // S1.19c
             _ when endpoint.Method == "GET" => (path, null),
             // S1.15b: labels, option lists and custom fields (the material of the customer the ids belong to).
+            // S1.19c: the customer's own wording of a shipped text, its reset and a one-row sheet (multipart; see SendAsync).
+            "PUT /api/cfg/texts" => (path, Json(new { catalogue = "web", key = "test.plain", texts = new { en = "Probe start" } })),
+            "POST /api/cfg/texts/reset" => (path, Json(new { catalogue = "web", key = "test.plain" })),
+            "POST /api/cfg/texts/import" => (path, SheetPrefix + "Catalogue,Key,English (shipped),Urdu (shipped),English (in force),Urdu (in force),Urdu reviewed on\nweb,test.plain,Home,ہوم,Probe sheet,ہوم,\n"),
             "PUT /api/cfg/label-overrides" => (path, Json(new { key = m.Org.Meta.LabelKey, layer = "company", companyId = m.Org.CompanyId, texts = new { en = "Probe company text" } })),
             "POST /api/cfg/option-lists" => (path, Json(new { code = "probe_n_" + unique, name = new { en = "Probe" } })),
             "PUT /api/cfg/option-lists/{id:guid}" => (path, Json(new { name = new { en = "Probe renamed" }, rowVersion = 1 })),
@@ -277,8 +299,11 @@ public sealed class AccessProbe(IsolationFixture fx, WebApplication app)
             await ExecAsync(c, "insert into cfg.option_list_items (id, list_id, code, label_i18n, seq, is_active, attributes, created_at, created_by, updated_at, updated_by) values ($1, $2, 'probe_item', '{\"en\":\"Probe\"}', 10, true, '{}', now(), $3, now(), $3)", ct, item, list, system);
             await ExecAsync(c, "insert into cfg.custom_field_defs (id, entity_type, field_key, data_type, label_i18n, validation, is_required, is_unique, seq, version, status, created_at, created_by, updated_at, updated_by) values ($1, 'org.org_units', $2, 'text', '{\"en\":\"Probe\"}', '{}', false, false, 10, 1, 'active', now(), $3, now(), $3)", ct, def, defKey, system);
             await ExecAsync(c, "insert into cfg.labels (id, key, language, layer, text, created_at, created_by, updated_at, updated_by) values ($1, $2, 'en', 'tenant', 'Probe', now(), $3, now(), $3)", ct, Guid.CreateVersion7(), labelKey, system);
+            // S1.19c: the customer's own wording of one shipped text (the test host's shipped texts hold test.greet).
+            var textWording = "Probe wording " + n + " {name}";
+            await ExecAsync(c, "insert into cfg.text_overrides (id, catalogue, key, language, value, created_at, created_by, updated_at, updated_by) values ($1, 'web', 'test.greet', 'en', $2, now(), $3, now(), $3) on conflict (catalogue, key, language) do update set value = excluded.value", ct, Guid.CreateVersion7(), textWording, system);
 
-            return new OrgMaterial(company, IdOf(registration), IdOf(bank), calendar, hierarchy, unit, parent, new MetaMaterial(list, listCode, item, def, defKey, labelKey));
+            return new OrgMaterial(company, IdOf(registration), IdOf(bank), calendar, hierarchy, unit, parent, new MetaMaterial(list, listCode, item, def, defKey, labelKey, textWording));
         }
         finally
         {
@@ -303,7 +328,14 @@ public sealed class AccessProbe(IsolationFixture fx, WebApplication app)
         var separator = pathAndQuery.Contains('?', StringComparison.Ordinal) ? "&" : "?";
         var target = hints ? pathAndQuery + separator + "tenant=" + fx.CodeA + "&tenantCode=" + fx.CodeA : pathAndQuery;
         using var request = new HttpRequestMessage(method, target);
-        if (body is not null)
+        if (body is not null && body.StartsWith(SheetPrefix, StringComparison.Ordinal))
+        {
+            var form = new MultipartFormDataContent();
+            var sheet = new StringContent(body[SheetPrefix.Length..], new UTF8Encoding(true), "text/csv");
+            form.Add(sheet, "file", "texts.csv");
+            request.Content = form;
+        }
+        else if (body is not null)
         {
             request.Content = new StringContent(body, Encoding.UTF8, new MediaTypeHeaderValue("application/json"));
         }
@@ -340,6 +372,9 @@ public sealed class AccessProbe(IsolationFixture fx, WebApplication app)
 #pragma warning restore CA2100
         return (T)(await command.ExecuteScalarAsync(ct))!;
     }
+
+    /// <summary>A body that starts with this is sent as a multipart form holding a CSV sheet (S1.19c).</summary>
+    private const string SheetPrefix = "multipart-sheet:";
 
     private static string Json(object value) => JsonSerializer.Serialize(value, JsonSerializerOptions.Web);
 

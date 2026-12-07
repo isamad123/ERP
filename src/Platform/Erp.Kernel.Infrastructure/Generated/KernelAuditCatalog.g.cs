@@ -38,6 +38,7 @@ public static class KernelAuditCatalog
         new(typeof(global::Erp.Kernel.Domain.Generated.Cfg.SettingValue), "cfg.setting_values", true, null, "id", null, null, null, null),
         new(typeof(global::Erp.Kernel.Domain.Generated.Cfg.Setting), "cfg.settings", false, "setting definitions keyed by code, registered from manifests by migrations (no uuid key, no API); values are audited in cfg.setting_values (S1.07 Q4)", null, null, null, null, null),
         new(typeof(global::Erp.Kernel.Domain.Generated.Cfg.SetupTask), "cfg.setup_tasks", true, null, "id", "company_id", null, null, null),
+        new(typeof(global::Erp.Kernel.Domain.Generated.Cfg.TextOverride), "cfg.text_overrides", true, null, "id", null, null, null, null),
         new(typeof(global::Erp.Kernel.Domain.Generated.Doc.File), "doc.files", true, null, "id", "company_id", null, null, null),
         new(typeof(global::Erp.Kernel.Domain.Generated.Doc.GeneratedDocument), "doc.generated_documents", false, "append-only: the row itself is the record and is never changed (S1.07 Q4)", "id", "company_id", null, null, null),
         new(typeof(global::Erp.Kernel.Domain.Generated.Doc.InboxMessage), "doc.inbox_messages", false, "machinery: transactional outbox and inbox (S1.07 Q4)", "message_id", null, null, null, null),

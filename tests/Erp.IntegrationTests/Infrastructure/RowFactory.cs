@@ -100,6 +100,8 @@ public sealed class RowFactory(NpgsqlConnection connection, NpgsqlTransaction tr
         ["org.locations.time_zone"] = _ => "Asia/Karachi",
         // S1.15b: a custom field key is lower-case letters, digits and underscore (ck_custom_field_defs_field_key).
         ["cfg.custom_field_defs.field_key"] = n => "f_" + n.ToString(CultureInfo.InvariantCulture),
+        // S1.19c: a text override is in English or Urdu (rules.yaml cfg.tg_text_overrides_rules).
+        ["cfg.text_overrides.language"] = _ => "en",
         // S1.20b: an assignment's cost allocation is a list of shares summing to 1 (rules.yaml tg_employment_assignments_cost_allocation_sum).
         ["hrm.employment_assignments.cost_allocation"] = _ => new Json("[{\"cost_center_ref\": \"CC-1\", \"pct\": 1}]"),
         // S1.20d: a payment account without bank details is a cash one (tg_employee_bank_accounts_bank_fields_required), the remainder

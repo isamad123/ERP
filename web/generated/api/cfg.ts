@@ -330,3 +330,33 @@ export const setupTasks =
     list: (query: SetupTaskListQuery = {}) => request<PagedResult<SetupTask>>('GET', '/api/cfg/setup-tasks', { query }),
     get: (id: string) => request<SetupTask>('GET', `/api/cfg/setup-tasks/${id}`),
 };
+
+/** cfg.text_overrides: Customer's own wording of a shipped text per catalogue, key and language; the shipped text is the fallback and is never changed (FR-ADM-LOC-02, CR-127). Field rules (S1.06) may leave a field out or mask it as text. */
+export interface TextOverride
+{
+    id: string;
+    catalogue: 'web' | 'server' | 'label';
+    key: string;
+    language: string;
+    value: string;
+    reviewedOn: string | null;
+    createdAt: string;
+    createdBy: string;
+    updatedAt: string;
+    updatedBy: string;
+    rowVersion: number;
+}
+
+export interface TextOverrideListQuery
+{
+    after?: string;
+    limit?: number;
+    /** catalogue, key, language; a leading minus sorts descending. */
+    sort?: 'catalogue' | '-catalogue' | 'key' | '-key' | 'language' | '-language';
+}
+
+export const textOverrides =
+{
+    list: (query: TextOverrideListQuery = {}) => request<PagedResult<TextOverride>>('GET', '/api/cfg/text-overrides', { query }),
+    get: (id: string) => request<TextOverride>('GET', `/api/cfg/text-overrides/${id}`),
+};
