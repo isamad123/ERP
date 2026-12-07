@@ -1,0 +1,72 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Erp.BuildingBlocks.Domain.Time;
+using Erp.Hrm.Application.Privacy;
+using Erp.Hrm.Domain.Generated;
+using Erp.Hrm.Infrastructure.Employments;
+using Erp.Hrm.Infrastructure.Generated;
+using Microsoft.EntityFrameworkCore;
+
+namespace Erp.Hrm.Infrastructure.Privacy;
+
+/// <summary>
+/// Applies an approved erasure or retention run (slice S1.53a Build items 3 and 4), for the endpoint and for the job <c>hrm.retention_purge</c>. For each subject of the
+/// stored plan the plan is worked out again on the day (a legal hold, a new employment or a changed period since the approval stops what is no longer allowed) and only
+/// what is still allowed is applied; the request keeps, per subject, what each category changed and what was refused now with the reason. Every source step is
+/// idempotent, so a run that stopped half way is completed by the next.
+/// </summary>
+internal sealed class PrivacyCompletion(HrmDbContext db, IClock clock, PrivacyPlanner planner, EmploymentApplier applier)
+{
+    /// <summary>Applies the request; answers the outcome, or null when the request is not (or no longer) approved.</summary>
+    public async Task<object?> ApplyAsync(Guid requestId, Guid actorId, CancellationToken ct)
+    {
+        db.ChangeTracker.Clear();
+        var request = await db.Set<PrivacyRequest>().AsNoTracking().FirstOrDefaultAsync(r => r.Id == requestId, ct).ConfigureAwait(false);
+        if (request is null || request.Status != PrivacyRules.Approved || request.Kind == PrivacyRules.KindAccess)
+        {
+            return null;
+        }
+
+        var subjects = new JsonArray();
+        var reason = $"{request.RequestNo}: {request.Reason}";
+        foreach (var planned in request.Plan.RootElement.GetProperty("subjects").EnumerateArray())
+        {
+            var personId = planned.GetProperty("personId").GetGuid();
+            var allowedThen = planned.TryGetProperty("items", out var items)
+                ? items.EnumerateArray().Where(i => i.GetProperty("outcome").GetString() == PrivacyRules.Allowed).Select(i => i.GetProperty("category").GetString()!).ToList()
+                : [];
+            var outcome = new JsonObject { ["personId"] = personId };
+            var subject = await planner.SubjectAsync(personId, actorId, ct).ConfigureAwait(false);
+            if (subject?.Latest is not { } latest || allowedThen.Count == 0)
+            {
+                outcome["done"] = new JsonArray();
+                subjects.Add(outcome);
+                continue;
+            }
+
+            var today = await applier.TodayAsync(latest.CompanyId, clock.UtcNow, ct).ConfigureAwait(false);
+            var now = await planner.PlanAsync(subject, allowedThen, latest.CompanyId, today, ct).ConfigureAwait(false);
+            var allowed = PrivacyRules.AllowedCategories(now).Where(allowedThen.Contains).ToList();
+            var done = allowed.Count == 0 ? [] : await planner.ApplyAsync(subject, allowed, reason, ct).ConfigureAwait(false);
+            outcome["done"] = JsonSerializer.SerializeToNode(done, JsonSerializerOptions.Web);
+            outcome["refused"] = JsonSerializer.SerializeToNode(now.Where(i => i.Outcome == PrivacyRules.Refused).ToList(), JsonSerializerOptions.Web);
+            subjects.Add(outcome);
+        }
+
+        db.ChangeTracker.Clear();
+        var row = await db.Set<PrivacyRequest>().FirstAsync(r => r.Id == requestId, ct).ConfigureAwait(false);
+        if (row.Status != PrivacyRules.Approved)
+        {
+            return null; // completed by another run meanwhile: what it did is on the request
+        }
+
+        var stamp = clock.UtcNow;
+        var result = new JsonObject { ["subjects"] = subjects };
+        row.Status = PrivacyRules.Completed;
+        row.CompletedAt = stamp;
+        row.Outcome = JsonDocument.Parse(result.ToJsonString());
+        EmploymentApplier.Bump(row, stamp, actorId);
+        await db.SaveChangesAsync(ct).ConfigureAwait(false);
+        return new { id = row.Id, status = row.Status, outcome = result };
+    }
+}

@@ -16,6 +16,7 @@ public static class AuditRegistration
         services.AddSingleton<AuditTamperInterceptor>();
         services.AddScoped<ISensitiveAccessLog, SensitiveAccessLog>();
         services.AddScoped<SubjectKeyService>();
+        services.AddScoped<Erp.Kernel.Contracts.Privacy.IPersonalDataSource, KernelPersonalData>(); // S1.53a: the kernel's part of a person's data (GHR-05)
         services.AddScoped<Contracts.Audit.IAuditEvents, AuditEventWriter>(); // modules' business events (S1.20a)
         return services;
     }

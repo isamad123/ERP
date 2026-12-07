@@ -107,6 +107,19 @@
       "hasBranch": false
     },
     {
+      "code": "hrm.privacy_request_no",
+      "module": "hrm",
+      "table": "hrm.privacy_requests",
+      "column": "request_no",
+      "assign": "create",
+      "gapFreeAllowed": false,
+      "overrideAllowed": false,
+      "tenantWide": false,
+      "defaultPattern": "PRV-{yyyy}-{seq:5}",
+      "defaultReset": "yearly",
+      "hasBranch": false
+    },
+    {
       "code": "hrm.service_request_no",
       "module": "hrm",
       "table": "hrm.service_requests",

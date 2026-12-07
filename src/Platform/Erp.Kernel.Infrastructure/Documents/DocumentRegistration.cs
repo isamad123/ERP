@@ -30,6 +30,7 @@ public static class DocumentRegistration
         services.AddScoped<IAttachmentOwner, CompanyAttachmentOwner>(); // S1.14a: the company logo
         services.AddScoped<IAttachmentOwner, BrandingAttachmentOwner>(); // S1.15a: the login logo
         services.AddScoped<IRecordFiles, RecordFiles>(); // S1.32b: the leave request keeps its file ids
+        services.AddScoped<Erp.Kernel.Contracts.Privacy.IPersonalFiles, PersonalFiles>(); // S1.53a: a person's files for the privacy tools
         return services;
     }
 

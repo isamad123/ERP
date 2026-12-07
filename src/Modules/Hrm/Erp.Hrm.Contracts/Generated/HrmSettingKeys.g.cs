@@ -247,6 +247,39 @@ public static class HrmSettingKeys
 
     /// <summary>How many days ahead of today the compliance calendar makes the tasks of each obligation.</summary>
     public const string HrmCplAheadDays = "hrm.cpl.ahead_days";
+
+    /// <summary>Months after the end of the last employment before this data may be erased: Names, birth date, identity documents, bank accounts and statutory registration numbers; 0 means not set.</summary>
+    public const string HrmPrivacyRetentionIdentity = "hrm.privacy.retention.identity";
+
+    /// <summary>Months after the end of the last employment before this data may be erased: Phone numbers, e-mail addresses and postal addresses; 0 means not set.</summary>
+    public const string HrmPrivacyRetentionContact = "hrm.privacy.retention.contact";
+
+    /// <summary>Months after the end of the last employment before this data may be erased: Family members, dependants and nominees; 0 means not set.</summary>
+    public const string HrmPrivacyRetentionFamily = "hrm.privacy.retention.family";
+
+    /// <summary>Months after the end of the last employment before this data may be erased: Education, experience and certificates; 0 means not set.</summary>
+    public const string HrmPrivacyRetentionQualifications = "hrm.privacy.retention.qualifications";
+
+    /// <summary>Months after the end of the last employment before this data may be erased: Papers kept in the employee document vault; 0 means not set.</summary>
+    public const string HrmPrivacyRetentionDocuments = "hrm.privacy.retention.documents";
+
+    /// <summary>Months after the end of the last employment before this data may be erased: The values carried by change and service requests; 0 means not set.</summary>
+    public const string HrmPrivacyRetentionRequests = "hrm.privacy.retention.requests";
+
+    /// <summary>Months after the end of the last employment before this data may be erased: Employment, letters and separation (kept; the identity waits for this period); 0 means not set.</summary>
+    public const string HrmPrivacyRetentionEmployment = "hrm.privacy.retention.employment";
+
+    /// <summary>Months after the end of the last employment before this data may be erased: Attendance and leave (kept; the identity waits for this period); 0 means not set.</summary>
+    public const string HrmPrivacyRetentionTime = "hrm.privacy.retention.time";
+
+    /// <summary>Months after the end of the last employment before this data may be erased: Pay, tax, loans and settlement (kept; the identity waits for this period); 0 means not set.</summary>
+    public const string HrmPrivacyRetentionPayroll = "hrm.privacy.retention.payroll";
+
+    /// <summary>What the nightly retention job does with data whose retention ended: off, list it for approval, or erase it automatically.</summary>
+    public const string HrmPrivacyRetentionMode = "hrm.privacy.retention.mode";
+
+    /// <summary>How many days the copy of a person's data stays in the document vault before its files are destroyed.</summary>
+    public const string HrmPrivacyExportDays = "hrm.privacy.export_days";
 }
 
 /// <summary>Keys of the feature flags declared in the hrm settings manifest (FR-KRN-SET-05).</summary>

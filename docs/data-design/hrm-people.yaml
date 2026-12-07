@@ -23,9 +23,10 @@
     - [photo_file_id, uuid, opt, fk doc.files]
     - [party_ref, uuid, opt, kernel party when Finance or Procurement pays the person (Later); no FK]
     - [merged_into_person_id, uuid, opt, "fk hrm.persons; set when this person was merged into another (retired, FR-HRM-EMP-18)"]
+    - [anonymised_at, ts, opt, "set when the person's identity was anonymised by an approved erasure or retention run (S1.53a, GHR-05); never cleared"]
   unique: [[lower(person_no)]]
   # S1.20a (CR-076 item 4, slice S1.20 rulings Q4 and Q5): the merge pointer (the merged person is retired, never deleted).
-  added_in: {S1.20a: [merged_into_person_id]}
+  added_in: {S1.20a: [merged_into_person_id], S1.53a: [anonymised_at]}
   # S1.06 access keys: scope locators and field classes (CR-018), generated writes closed (CR-020, CR-021).
   scope: {person: id}
   # S1.20a (CR-076 S1.20a detail a; slice S1.20 ruling Q1): generated writes closed; the HR person and employment services write.
@@ -389,6 +390,34 @@
   # S1.26a (CR-084 S1.26a detail): generated writes closed; the self-service service (`/api/hrm/me/change-requests`) writes.
   api_actions: [read]
   reqs: [EMP-08, SSP-12]
+
+- table: hrm.privacy_requests
+  purpose: "A person's privacy request (access and export, erasure or anonymisation) or a retention run, with its plan, approval and outcome (GHR-05, FR-HRM-PRV-04; S1.53a, CR-108, CR-129 detail a)"
+  traits: [std, co]
+  added_in: S1.53a
+  status: [submitted, approved, rejected, completed, cancelled, expired]
+  columns:
+    - [request_no, text, req, assigned by numbering]
+    - [kind, "enum(access,erasure,retention)", req]
+    - [person_id, uuid, opt, "fk hrm.persons; the data subject; null only for a retention run, whose subjects are listed in plan"]
+    - [employment_id, uuid, opt, "fk hrm.employments; the subject's latest employment: data scope and the vault entry of an export"]
+    - [received_on, date, req, "the day the person asked, or the day of the retention run"]
+    - [reason, text, req, "why the request is made, or the run's note"]
+    - [categories, "text[]", req, "data categories asked for; empty means every category"]
+    - [plan, json, req, "per subject and category: action, allowed or refused with the reason, retention end and warnings; frozen at submission and worked out again when applied"]
+    - [outcome, json, opt, "what was done when the request was applied: records changed per category, files destroyed, parts refused with the reason"]
+    - [workflow_instance_id, uuid, opt, fk wf.workflow_instances]
+    - [document_id, uuid, opt, "the vault entry (hrm.employee_documents) that holds an export (no foreign key: the vault table has no company key to pair with, and adding one would change a frozen migration)"]
+    - [expires_on, date, opt, "an export's files are destroyed after this day"]
+    - [completed_at, ts, opt]
+  checks: [person_id is not null or kind = 'retention']
+  unique: [[company_id, request_no]]
+  indexes: [[person_id], [employment_id], [workflow_instance_id], [document_id], [company_id, status]]
+  scope: {company: company_id, employment: employment_id, person: person_id}
+  numbering: {column: request_no, type: hrm.privacy_request_no, assign: create, default: "PRV-{yyyy}-{seq:5}", reset: yearly}
+  # S1.53a: generated writes closed; the privacy service (`/api/hrm/privacy-requests`) and the job hrm.retention_purge write.
+  api_actions: [read]
+  reqs: [GHR-05, PRV-04, PRV-10]
 
 - table: hrm.service_requests
   purpose: "General HR requests from self-service (letters, documents, other)"

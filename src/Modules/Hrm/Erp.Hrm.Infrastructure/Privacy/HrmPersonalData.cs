@@ -1,0 +1,529 @@
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
+using Erp.BuildingBlocks.Application.Audit;
+using Erp.BuildingBlocks.Application.Security;
+using Erp.BuildingBlocks.Domain.Time;
+using Erp.Hrm.Domain.Generated;
+using Erp.Hrm.Infrastructure.Employments;
+using Erp.Hrm.Infrastructure.Generated;
+using Erp.Kernel.Contracts.Documents;
+using Erp.Kernel.Contracts.Privacy;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
+using Npgsql;
+
+namespace Erp.Hrm.Infrastructure.Privacy;
+
+/// <summary>
+/// The HR module's part of a person's data (contract <see cref="IPersonalDataSource"/>, slice S1.53a ruling Q1; GHR-05, FR-HRM-PRV-04, PRV-10). Every HR table that the
+/// data design locates by person or employment belongs to exactly one category below (a test keeps this in step with the data design).
+/// <list type="bullet">
+/// <item>The export reads each table generically through the generated audit catalogue (its person or employment column), as JSON. A lookup code (blind index) is never
+/// exported; an encrypted value is decrypted only when it is the subject's own personal value; a secret, a restricted value (cases, rehire notes, an anonymous rater)
+/// and the classed values of relatives are withheld with the reason.</item>
+/// <item>Erasure (ruling Q2): records nobody depends on are deleted (contacts, addresses, qualifications, vault papers); records others point at are anonymised by an
+/// irreversible replacement that keeps statistics (the person: names replaced, birth date to the first of January of its year, gender and nationality kept; identifiers,
+/// bank accounts and registrations re-encrypted as "erased" with a random lookup code; relatives; the snapshots of change and service requests). Employment, time, payroll
+/// and talent records are kept: they are statutory or signed records (FR-XM-05), and become anonymous once the identity is.</item>
+/// </list>
+/// Changes go through the HR context, so the change log records each one (classed values under the person's key, which the kernel destroys last).
+/// </summary>
+internal sealed partial class HrmPersonalData(
+    HrmDbContext db,
+    IClock clock,
+    IFieldEncryptorProvider keys,
+    IPersonalFiles files,
+    IEnumerable<IAttachmentOwner> owners) : IPersonalDataSource
+{
+    public const string Contact = "contact";
+    public const string Family = "family";
+    public const string Qualifications = "qualifications";
+    public const string Documents = "documents";
+    public const string Requests = "requests";
+    public const string EmploymentRecords = "employment";
+    public const string Time = "time";
+    public const string Payroll = "payroll";
+    public const string Talent = "talent";
+
+    public const string ErasedName = "Erased";
+    public const string UnreadableValue = "privacy.withheld.unreadable";
+
+    private const int RowLimit = 20000;
+
+    /// <summary>Encrypted columns that hold a secret, never exported even to the subject.</summary>
+    private static readonly HashSet<string> SecretColumns = new(StringComparer.Ordinal) { "hrm.payslip_passwords.secret" };
+
+    /// <summary>Tables whose classed values describe another person (the relatives).</summary>
+    private static readonly HashSet<string> OtherPersonTables = new(StringComparer.Ordinal) { "hrm.person_relations" };
+
+    public string ModuleCode => "hrm";
+
+    public IReadOnlyList<PersonalDataCategory> Categories { get; } =
+    [
+        new(Application.Privacy.PrivacyRules.Identity, PersonalDataActions.Anonymise,
+            ["hrm.persons", "hrm.person_identifiers", "hrm.employee_bank_accounts", "hrm.employment_statutory_registrations", "hrm.payslip_passwords"], Application.Privacy.PrivacyRules.Identity),
+        new(Contact, PersonalDataActions.Erase, ["hrm.person_contacts", "hrm.person_addresses"], Contact),
+        new(Family, PersonalDataActions.Anonymise, ["hrm.person_relations", "hrm.nominations"], Family),
+        new(Qualifications, PersonalDataActions.Erase, ["hrm.person_qualifications"], Qualifications),
+        new(Documents, PersonalDataActions.Erase, ["hrm.employee_documents"], Documents),
+        new(Requests, PersonalDataActions.Anonymise, ["hrm.change_requests", "hrm.service_requests"], Requests),
+        new(EmploymentRecords, PersonalDataActions.Keep,
+            ["hrm.employments", "hrm.employment_assignments", "hrm.employment_events", "hrm.contracts", "hrm.probation_records", "hrm.employee_letters", "hrm.strength_exceptions",
+             "hrm.policy_audience", "hrm.policy_acknowledgements", "hrm.checklists", "hrm.separations", "hrm.person_duplicate_cases", "hrm.privacy_requests"],
+            EmploymentRecords, "privacy.keep.employment", AttributesIdentity: true),
+        new(Time, PersonalDataActions.Keep,
+            ["hrm.device_user_maps", "hrm.roster_lines", "hrm.optional_holiday_choices", "hrm.attendance_events", "hrm.attendance_days", "hrm.attendance_exceptions",
+             "hrm.regularization_requests", "hrm.duty_requests", "hrm.overtime_entries", "hrm.attendance_penalties", "hrm.attendance_adjustments", "hrm.leave_ledger",
+             "hrm.leave_requests", "hrm.leave_request_days"],
+            Time, "privacy.keep.time", AttributesIdentity: true),
+        new(Payroll, PersonalDataActions.Keep,
+            ["hrm.compensation_assignments", "hrm.pay_run_employees", "hrm.pay_inputs", "hrm.pay_results", "hrm.pay_result_lines", "hrm.retro_adjustments", "hrm.salary_holds",
+             "hrm.tax_declarations", "hrm.previous_employer_income", "hrm.payslips", "hrm.payslip_deliveries", "hrm.final_settlements", "hrm.loans", "hrm.expense_claims",
+             "hrm.increment_proposals", "hrm.benefit_enrollments", "hrm.provident_fund_accounts", "hrm.liability_accruals", "hrm.statutory_returns", "hrm.parallel_run_lines",
+             "hrm.company_contribution_workers", "hrm.tax_elections", "hrm.taxpayer_class_records"],
+            Payroll, "privacy.keep.payroll", AttributesIdentity: true),
+        new(Talent, PersonalDataActions.Keep,
+            ["hrm.form_responses", "hrm.review_participants", "hrm.review_assignments", "hrm.goals", "hrm.session_enrollments", "hrm.learning_records", "hrm.training_requirements",
+             "hrm.training_bonds"],
+            Talent, "privacy.keep.talent"),
+    ];
+
+    // ------------------------------------------------------------------ export
+
+    public async Task<PersonalDataSection> ExportAsync(PersonalDataSubject subject, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(subject);
+        var ct = cancellationToken;
+        var encryptor = await keys.GetAsync(ct).ConfigureAwait(false);
+        var tables = new List<PersonalDataTable>();
+        foreach (var category in Categories)
+        {
+            foreach (var table in category.Tables)
+            {
+                var located = Locate(table);
+                if (located is null)
+                {
+                    continue;
+                }
+
+                var rows = await RowsAsync(located.Value, subject, ct).ConfigureAwait(false);
+                if (rows.Count == 0)
+                {
+                    continue;
+                }
+
+                var withheld = new Dictionary<string, string>(StringComparer.Ordinal);
+                var bytea = ByteaColumns(table);
+                foreach (var row in rows.Take(RowLimit))
+                {
+                    Shape(table, located.Value.Audit, row, bytea, encryptor, withheld);
+                }
+
+                tables.Add(new PersonalDataTable(table, category.Code, [.. rows.Take(RowLimit)], withheld, rows.Count > RowLimit));
+            }
+        }
+
+        return new PersonalDataSection(ModuleCode, tables);
+    }
+
+    /// <summary>Withholds or decrypts the columns of one exported row (the rules in the class summary).</summary>
+    private static void Shape(string table, AuditedTable audit, JsonObject row, HashSet<string> bytea, IFieldEncryptor encryptor, Dictionary<string, string> withheld)
+    {
+        foreach (var column in row.Select(p => p.Key).ToList())
+        {
+            var fieldClass = audit.ClassOf(column);
+            var key = table + "." + column;
+            string? reason = null;
+            if (fieldClass == "restricted")
+            {
+                reason = PersonalDataWithheld.Restricted;
+            }
+            else if (fieldClass is "personal" && OtherPersonTables.Contains(table))
+            {
+                reason = PersonalDataWithheld.OtherPerson;
+            }
+            else if (bytea.Contains(column))
+            {
+                if (column.EndsWith("_hmac", StringComparison.Ordinal))
+                {
+                    reason = PersonalDataWithheld.LookupCode;
+                }
+                else if (SecretColumns.Contains(key) || fieldClass is null)
+                {
+                    reason = PersonalDataWithheld.Secret;
+                }
+                else if (row[column] is JsonValue value && value.TryGetValue<string>(out var hex) && hex.StartsWith("\\x", StringComparison.Ordinal))
+                {
+                    try
+                    {
+                        row[column] = Encoding.UTF8.GetString(encryptor.Decrypt(Convert.FromHexString(hex.AsSpan(2)), key));
+                    }
+                    catch (CryptographicException)
+                    {
+                        reason = UnreadableValue;
+                    }
+                }
+            }
+
+            if (reason is not null)
+            {
+                row.Remove(column);
+                withheld[column] = reason;
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ holdings
+
+    public async Task<IReadOnlyList<PersonalDataHolding>> HoldingsAsync(PersonalDataSubject subject, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(subject);
+        var ct = cancellationToken;
+        var holdings = new List<PersonalDataHolding>();
+        foreach (var category in Categories)
+        {
+            var count = category.Code switch
+            {
+                Application.Privacy.PrivacyRules.Identity => await CountAsync("select count(*) from hrm.persons where id = $1 and anonymised_at is null", ct, subject.PersonId).ConfigureAwait(false),
+                Family => await CountAsync($"select count(*) from hrm.person_relations where person_id = $1 and full_name <> '{ErasedName}'", ct, subject.PersonId).ConfigureAwait(false),
+                Documents => await CountAsync("select count(*) from hrm.employee_documents where employment_id = any($1) and status <> 'removed'", ct, subject.EmploymentIds.ToArray()).ConfigureAwait(false),
+                Requests => await CountAsync("""
+                    select (select count(*) from hrm.change_requests where employment_id = any($1) and not (proposed ? 'erased'))
+                         + (select count(*) from hrm.service_requests where employment_id = any($1) and not (details ? 'erased'))
+                    """, ct, subject.EmploymentIds.ToArray()).ConfigureAwait(false),
+                _ => await CountTablesAsync(category.Tables, subject, ct).ConfigureAwait(false),
+            };
+            if (count > 0)
+            {
+                holdings.Add(new PersonalDataHolding(category.Code, count));
+            }
+        }
+
+        return holdings;
+    }
+
+    /// <summary>The ids of the records that may own files (attachment owner types the module registers) plus the files its rows name, for the legal-hold check.</summary>
+    public async Task<(IReadOnlyList<Guid> Owners, IReadOnlyList<Guid> Files)> FileReferencesAsync(PersonalDataSubject subject, CancellationToken ct)
+    {
+        var ownerTypes = owners.Select(o => o.OwnerType).Where(t => t.StartsWith("hrm.", StringComparison.Ordinal)).ToHashSet(StringComparer.Ordinal);
+        var ids = new List<Guid>();
+        foreach (var table in Categories.SelectMany(c => c.Tables).Where(ownerTypes.Contains))
+        {
+            if (Locate(table) is { } located)
+            {
+                var sql = $"select id from {located.Table} where {located.Column} = any($1)";
+                ids.AddRange(await ReadAsync(sql, r => r.GetGuid(0), ct, located.IsPerson ? new[] { subject.PersonId } : subject.EmploymentIds.ToArray()).ConfigureAwait(false));
+            }
+        }
+
+        // Employments own files too (the vault requests and other HR uploads name the employment) and so do the person rows.
+        ids.AddRange(subject.EmploymentIds);
+        ids.Add(subject.PersonId);
+        var named = await ReadAsync("""
+            select photo_file_id from hrm.persons where id = $1 and photo_file_id is not null
+            union all select file_id from hrm.person_identifiers where person_id = $1 and file_id is not null
+            union all select file_id from hrm.person_qualifications where person_id = $1 and file_id is not null
+            union all select file_id from hrm.employee_documents where employment_id = any($2) and file_id is not null
+            union all select unnest(file_ids) from hrm.change_requests where employment_id = any($2)
+            """, r => r.GetGuid(0), ct, subject.PersonId, subject.EmploymentIds.ToArray()).ConfigureAwait(false);
+        return (ids, named);
+    }
+
+    // ------------------------------------------------------------------ erasure
+
+    public async Task<IReadOnlyList<PersonalDataErased>> EraseAsync(PersonalDataSubject subject, IReadOnlyCollection<string> categories, string reason, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(subject);
+        ArgumentNullException.ThrowIfNull(categories);
+        ArgumentException.ThrowIfNullOrWhiteSpace(reason);
+        var ct = cancellationToken;
+        var done = new List<PersonalDataErased>();
+        var encryptor = await keys.GetAsync(ct).ConfigureAwait(false);
+        var employments = subject.EmploymentIds.ToArray();
+
+        // Files first (each committed on its own by the kernel, held ones left), then the rows: a second run finishes what a failed one left.
+        foreach (var code in new[] { Contact, Family, Qualifications, Documents, Requests, Application.Privacy.PrivacyRules.Identity }.Where(categories.Contains))
+        {
+            var fileIds = code switch
+            {
+                Qualifications => await ReadAsync("select file_id from hrm.person_qualifications where person_id = $1 and file_id is not null", r => r.GetGuid(0), ct, subject.PersonId).ConfigureAwait(false),
+                Documents => [.. (await files.ListAsync(
+                        await ReadAsync("select id from hrm.employee_documents where employment_id = any($1)", r => r.GetGuid(0), ct, employments).ConfigureAwait(false),
+                        await ReadAsync("select file_id from hrm.employee_documents where employment_id = any($1) and file_id is not null", r => r.GetGuid(0), ct, employments).ConfigureAwait(false), ct).ConfigureAwait(false))
+                    .Select(f => f.Id)],
+                Requests => await ReadAsync("select unnest(file_ids) from hrm.change_requests where employment_id = any($1)", r => r.GetGuid(0), ct, employments).ConfigureAwait(false),
+                Application.Privacy.PrivacyRules.Identity => await ReadAsync("""
+                    select photo_file_id from hrm.persons where id = $1 and photo_file_id is not null
+                    union all select file_id from hrm.person_identifiers where person_id = $1 and file_id is not null
+                    """, r => r.GetGuid(0), ct, subject.PersonId).ConfigureAwait(false),
+                _ => [],
+            };
+            var destroyed = fileIds.Count == 0 ? [] : await files.DestroyAsync(fileIds, reason, subject.ActorId, ct).ConfigureAwait(false);
+            var (deleted, anonymised) = await EraseRowsAsync(code, subject, encryptor, ct).ConfigureAwait(false);
+            done.Add(new PersonalDataErased(code, deleted + destroyed.Count, anonymised));
+        }
+
+        return done;
+    }
+
+    private async Task<(int Deleted, int Anonymised)> EraseRowsAsync(string code, PersonalDataSubject subject, IFieldEncryptor encryptor, CancellationToken ct)
+    {
+        var now = clock.UtcNow;
+        var actor = subject.ActorId;
+        var person = subject.PersonId;
+        var employments = subject.EmploymentIds.ToList();
+        var (deleted, anonymised) = (0, 0);
+        var strategy = db.Database.CreateExecutionStrategy();
+        await strategy.ExecuteAsync(async () =>
+        {
+            db.ChangeTracker.Clear();
+            (deleted, anonymised) = (0, 0);
+            await using var tx = await db.Database.BeginTransactionAsync(ct).ConfigureAwait(false);
+            switch (code)
+            {
+                case Contact:
+                    var contacts = await db.Set<PersonContact>().Where(c => c.PersonId == person).ToListAsync(ct).ConfigureAwait(false);
+                    var addresses = await db.Set<PersonAddress>().Where(a => a.PersonId == person).ToListAsync(ct).ConfigureAwait(false);
+                    db.RemoveRange(contacts);
+                    db.RemoveRange(addresses);
+                    deleted = contacts.Count + addresses.Count;
+                    break;
+                case Qualifications:
+                    var qualifications = await db.Set<PersonQualification>().Where(q => q.PersonId == person).ToListAsync(ct).ConfigureAwait(false);
+                    db.RemoveRange(qualifications);
+                    deleted = qualifications.Count;
+                    break;
+                case Family:
+                    foreach (var r in await db.Set<PersonRelation>().Where(r => r.PersonId == person && r.FullName != ErasedName).ToListAsync(ct).ConfigureAwait(false))
+                    {
+                        r.FullName = ErasedName;
+                        r.DateOfBirth = YearOnly(r.DateOfBirth);
+                        r.Gender = null;
+                        r.Identifier = null;
+                        r.Phone = null;
+                        EmploymentApplier.Bump(r, now, actor);
+                        anonymised++;
+                    }
+
+                    break;
+                case Documents:
+                    foreach (var d in await db.Set<EmployeeDocument>().Where(d => employments.Contains(d.EmploymentId) && d.Status != "removed").ToListAsync(ct).ConfigureAwait(false))
+                    {
+                        d.Status = "removed";
+                        d.Title = null;
+                        d.RequestNote = null;
+                        d.RejectedReason = null;
+                        EmploymentApplier.Bump(d, now, actor);
+                        deleted++;
+                    }
+
+                    break;
+                case Requests:
+                    foreach (var r in await db.Set<ChangeRequest>().Where(r => employments.Contains(r.EmploymentId)).ToListAsync(ct).ConfigureAwait(false))
+                    {
+                        if (r.Proposed.RootElement.ValueKind == JsonValueKind.Object && r.Proposed.RootElement.TryGetProperty("erased", out _))
+                        {
+                            continue;
+                        }
+
+                        r.Proposed = JsonDocument.Parse("{\"erased\": true}");
+                        r.CurrentSnapshot = JsonDocument.Parse("{\"erased\": true}");
+                        r.FileIds = [];
+                        EmploymentApplier.Bump(r, now, actor);
+                        anonymised++;
+                    }
+
+                    foreach (var r in await db.Set<ServiceRequest>().Where(r => employments.Contains(r.EmploymentId)).ToListAsync(ct).ConfigureAwait(false))
+                    {
+                        if (r.Details.RootElement.ValueKind == JsonValueKind.Object && r.Details.RootElement.TryGetProperty("erased", out _))
+                        {
+                            continue;
+                        }
+
+                        r.Details = JsonDocument.Parse("{\"erased\": true}");
+                        EmploymentApplier.Bump(r, now, actor);
+                        anonymised++;
+                    }
+
+                    break;
+                case Application.Privacy.PrivacyRules.Identity:
+                    anonymised = await AnonymiseIdentityAsync(subject, encryptor, now, ct).ConfigureAwait(false);
+                    var passwords = await db.Set<PayslipPassword>().Where(p => employments.Contains(p.EmploymentId)).ToListAsync(ct).ConfigureAwait(false);
+                    db.RemoveRange(passwords);
+                    deleted = passwords.Count;
+                    break;
+            }
+
+            await db.SaveChangesAsync(ct).ConfigureAwait(false);
+            await tx.CommitAsync(ct).ConfigureAwait(false);
+        }).ConfigureAwait(false);
+        db.ChangeTracker.Clear();
+        return (deleted, anonymised);
+    }
+
+    private async Task<int> AnonymiseIdentityAsync(PersonalDataSubject subject, IFieldEncryptor encryptor, DateTimeOffset now, CancellationToken ct)
+    {
+        var actor = subject.ActorId;
+        var employments = subject.EmploymentIds.ToList();
+        var count = 0;
+        var row = await db.Set<Person>().FirstOrDefaultAsync(p => p.Id == subject.PersonId, ct).ConfigureAwait(false);
+        if (row is null || row.AnonymisedAt is not null)
+        {
+            return 0; // done before: the whole identity is anonymised in one transaction
+        }
+
+        row.FirstName = ErasedName;
+        row.MiddleName = null;
+        row.LastName = null;
+        row.NameLocal = null;
+        row.FatherOrSpouseName = null;
+        row.DateOfBirth = YearOnly(row.DateOfBirth);
+        row.MaritalStatus = null;
+        row.Religion = null;
+        row.PhotoFileId = null;
+        row.Custom = JsonDocument.Parse("{}");
+        row.AnonymisedAt = now;
+        EmploymentApplier.Bump(row, now, actor);
+        count++;
+
+        byte[] Erased(string purpose) => encryptor.Encrypt("erased"u8, purpose);
+        foreach (var i in await db.Set<PersonIdentifier>().Where(i => i.PersonId == subject.PersonId).ToListAsync(ct).ConfigureAwait(false))
+        {
+            i.Value = Erased("hrm.person_identifiers.value");
+            i.ValueHmac = RandomNumberGenerator.GetBytes(32); // unique and meaningless: the old number can no longer be found
+            i.ValueLast4 = null;
+            i.IssueDate = null;
+            i.ExpiryDate = null;
+            i.FileId = null;
+            EmploymentApplier.Bump(i, now, actor);
+            count++;
+        }
+
+        foreach (var a in await db.Set<EmployeeBankAccount>().Where(a => employments.Contains(a.EmploymentId)).ToListAsync(ct).ConfigureAwait(false))
+        {
+            a.AccountTitle = ErasedName;
+            if (a.AccountNumber is not null)
+            {
+                a.AccountNumber = Erased("hrm.employee_bank_accounts.account_number");
+                a.AccountNumberHmac = RandomNumberGenerator.GetBytes(32);
+            }
+
+            if (a.Iban is not null)
+            {
+                a.Iban = Erased("hrm.employee_bank_accounts.iban");
+                a.IbanHmac = RandomNumberGenerator.GetBytes(32);
+            }
+
+            EmploymentApplier.Bump(a, now, actor);
+            count++;
+        }
+
+        foreach (var s in await db.Set<EmploymentStatutoryRegistration>().Where(s => employments.Contains(s.EmploymentId) && s.RegistrationNo != null).ToListAsync(ct).ConfigureAwait(false))
+        {
+            s.RegistrationNo = null;
+            s.RegistrationNoHmac = null;
+            EmploymentApplier.Bump(s, now, actor);
+            count++;
+        }
+
+        return count;
+    }
+
+    /// <summary>A birth date keeps its year only (the first of January), so age bands stay right and the day no longer identifies the person.</summary>
+    internal static DateOnly? YearOnly(DateOnly? date) => date is { } d ? new DateOnly(d.Year, 1, 1) : null;
+
+    // ------------------------------------------------------------------ helpers
+
+    private readonly record struct Located(string Table, string Column, bool IsPerson, AuditedTable Audit);
+
+    [GeneratedRegex("^[a-z_]+\\.[a-z_]+$")]
+    private static partial Regex TableName();
+
+    [GeneratedRegex("^[a-z_]+$")]
+    private static partial Regex ColumnName();
+
+    /// <summary>The generated catalogue's person or employment column of a table (identifiers from the data design, checked before they are put in SQL).</summary>
+    private static Located? Locate(string table)
+    {
+        var audit = HrmAuditCatalog.All.FirstOrDefault(t => t.Table == table);
+        if (audit is null || !TableName().IsMatch(table))
+        {
+            return null;
+        }
+
+        if (audit.PersonColumn is { } p && ColumnName().IsMatch(p))
+        {
+            return new Located(table, p, true, audit);
+        }
+
+        return audit.EmploymentColumn is { } e && ColumnName().IsMatch(e) ? new Located(table, e, false, audit) : null;
+    }
+
+    private HashSet<string> ByteaColumns(string table)
+    {
+        var entity = db.Model.GetEntityTypes().FirstOrDefault(t => t.GetSchema() + "." + t.GetTableName() == table);
+        return entity is null
+            ? new HashSet<string>(StringComparer.Ordinal)
+            : entity.GetProperties().Where(p => p.ClrType == typeof(byte[])).Select(p => p.GetColumnName()).ToHashSet(StringComparer.Ordinal);
+    }
+
+    private Task<List<JsonObject>> RowsAsync(Located located, PersonalDataSubject subject, CancellationToken ct) =>
+        ReadAsync($"select to_jsonb(t)::text from {located.Table} t where t.{located.Column} = any($1) order by t.id limit {RowLimit + 1}",
+            r => (JsonObject)JsonNode.Parse(r.GetString(0))!, ct, located.IsPerson ? new[] { subject.PersonId } : subject.EmploymentIds.ToArray());
+
+    private async Task<int> CountTablesAsync(IReadOnlyList<string> tables, PersonalDataSubject subject, CancellationToken ct)
+    {
+        var total = 0;
+        foreach (var table in tables)
+        {
+            if (Locate(table) is { } located)
+            {
+                total += await CountAsync($"select count(*) from {located.Table} where {located.Column} = any($1)", ct, located.IsPerson ? new[] { subject.PersonId } : subject.EmploymentIds.ToArray()).ConfigureAwait(false);
+            }
+        }
+
+        return total;
+    }
+
+    private async Task<int> CountAsync(string sql, CancellationToken ct, params object[] args) =>
+        (int)(await ReadAsync(sql, r => r.GetInt64(0), ct, args).ConfigureAwait(false)).FirstOrDefault();
+
+    /// <summary>Reads on the HR context's connection (inside its transaction when one is open); every value is a parameter.</summary>
+    private async Task<List<T>> ReadAsync<T>(string sql, Func<NpgsqlDataReader, T> map, CancellationToken ct, params object[] args)
+    {
+        var connection = (NpgsqlConnection)db.Database.GetDbConnection();
+        var opened = connection.State != System.Data.ConnectionState.Open;
+        if (opened)
+        {
+            await connection.OpenAsync(ct).ConfigureAwait(false);
+        }
+
+        try
+        {
+            await using var command = new NpgsqlCommand(sql, connection, (NpgsqlTransaction?)db.Database.CurrentTransaction?.GetDbTransaction());
+            foreach (var arg in args)
+            {
+                command.Parameters.Add(new NpgsqlParameter { Value = arg });
+            }
+
+            var list = new List<T>();
+            await using var reader = await command.ExecuteReaderAsync(ct).ConfigureAwait(false);
+            while (await reader.ReadAsync(ct).ConfigureAwait(false))
+            {
+                list.Add(map(reader));
+            }
+
+            return list;
+        }
+        finally
+        {
+            if (opened)
+            {
+                await connection.CloseAsync().ConfigureAwait(false);
+            }
+        }
+    }
+}

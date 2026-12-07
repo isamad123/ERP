@@ -113,6 +113,7 @@ public static class HrmAuditCatalog
         new(typeof(global::Erp.Hrm.Domain.Generated.PolicyVersion), "hrm.policy_versions", true, null, "id", null, null, null, null),
         new(typeof(global::Erp.Hrm.Domain.Generated.Position), "hrm.positions", true, null, "id", "company_id", null, null, null),
         new(typeof(global::Erp.Hrm.Domain.Generated.PreviousEmployerIncome), "hrm.previous_employer_income", true, null, "id", "company_id", null, "employment_id", new global::System.Collections.Generic.Dictionary<string, string>(global::System.StringComparer.Ordinal) { ["taxable_income"] = "salary", ["tax_deducted"] = "salary" }),
+        new(typeof(global::Erp.Hrm.Domain.Generated.PrivacyRequest), "hrm.privacy_requests", true, null, "id", "company_id", "person_id", "employment_id", null),
         new(typeof(global::Erp.Hrm.Domain.Generated.ProbationRecord), "hrm.probation_records", true, null, "id", "company_id", null, "employment_id", null),
         new(typeof(global::Erp.Hrm.Domain.Generated.ProvidentFundAccount), "hrm.provident_fund_accounts", true, null, "id", "company_id", null, "employment_id", null),
         new(typeof(global::Erp.Hrm.Domain.Generated.ProvidentFundLedger), "hrm.provident_fund_ledger", false, "append-only: the row itself is the record and is never changed (S1.07 Q4)", "id", "company_id", null, null, new global::System.Collections.Generic.Dictionary<string, string>(global::System.StringComparer.Ordinal) { ["amount"] = "salary" }),
