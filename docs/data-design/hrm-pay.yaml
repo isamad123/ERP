@@ -1133,12 +1133,27 @@
     - [employment_id, uuid, opt, fk hrm.employments for per-employee certificates (CPL-05)]
     - [generated_document_id, uuid, req, fk doc.generated_documents]
     - [source_run_ids, "uuid[]", req]
+    - [kind, "enum(return,certificate)", req, "default return; S1.46b: a return is one file over locked results, a certificate is one employee's annual tax statement"]
+    - [template_code, code, opt, "S1.46b: the code of the template the document was made from (a plain code, not a key: the template table is newer than this one)"]
+    - [template_version, int, opt, "S1.46b: the version number of that template at the time (a change of the template never changes a made document)"]
+    - [version_no, int, req, "default 1; S1.46b: grows with each regeneration of the same return and period (or certificate and tax year); the latest is current, earlier ones are kept (FR-XM-05)"]
+    - [tax_year, int, opt, "S1.46b: the tax year of a certificate, as hrm.pay_results.tax_year"]
+    - [provisional, bool, req, "default false; S1.46b (Q4): a certificate made before the tax year is closed carries the mark"]
+    - [file_id, uuid, opt, "fk doc.files; S1.46b: the stored file of the generated document (the PDF or the csv), read through the attachment reader"]
+    - [row_count, int, opt, "S1.46b: how many lines a return has"]
+    - [figures, json, opt, "S1.46b: the certificate's figures as printed (salary class); never read for a list"]
+    - [reason, text, opt, "S1.46b: why a regeneration was made"]
   indexes: [[company_id, return_code, period_label], [employment_id]]
+  indexes_added_in: {S1.46b: [[company_id, kind, tax_year]]}
+  added_in: {S1.46b: [kind, template_code, template_version, version_no, tax_year, provisional, file_id, row_count, figures, reason]}
+  field_class: {figures: salary}
   # S1.06 access keys: scope locators and field classes (CR-018), generated writes closed (CR-020, CR-021).
   scope: {company: company_id, employment: employment_id}
   # S1.07 audit key (CR-026): the change log skips this table, for the reason given.
   audit: false
   audit_reason: "append-only: the row itself is the record and is never changed (S1.07 Q4)"
+  # S1.46b (CR-102 S1.46b detail; slice S1.46 Build items 5 and 6): returns and certificates are made only by the returns and certificate services; generated writes closed.
+  api_actions: [read]
   reqs: [CPL-02, CPL-04, CPL-05]
 
 - table: hrm.parallel_runs

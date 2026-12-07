@@ -39853,11 +39853,116 @@
           "generated": false,
           "sensitive": false,
           "enum_values": []
+        },
+        {
+          "name": "kind",
+          "kind": "Enum",
+          "type": "text",
+          "not_null": true,
+          "has_default": true,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": [
+            "return",
+            "certificate"
+          ]
+        },
+        {
+          "name": "template_code",
+          "kind": "Code",
+          "type": "text",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "template_version",
+          "kind": "Int4",
+          "type": "integer",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "version_no",
+          "kind": "Int4",
+          "type": "integer",
+          "not_null": true,
+          "has_default": true,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "tax_year",
+          "kind": "Int4",
+          "type": "integer",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "provisional",
+          "kind": "Bool",
+          "type": "boolean",
+          "not_null": true,
+          "has_default": true,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "file_id",
+          "kind": "Uuid",
+          "type": "uuid",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "row_count",
+          "kind": "Int4",
+          "type": "integer",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "figures",
+          "kind": "Json",
+          "type": "jsonb",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "reason",
+          "kind": "Text",
+          "type": "text",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
         }
       ],
       "uniques": [],
       "checks": [
-        "ck_statutory_returns_return_code_code"
+        "ck_statutory_returns_return_code_code",
+        "ck_statutory_returns_kind",
+        "ck_statutory_returns_template_code_code"
       ],
       "exclusions": [],
       "foreign_keys": [
@@ -39906,14 +40011,28 @@
             "company_id",
             "id"
           ]
+        },
+        {
+          "name": "fk_statutory_returns_file_id",
+          "columns": [
+            "company_id",
+            "file_id"
+          ],
+          "target": "doc.files",
+          "target_columns": [
+            "company_id",
+            "id"
+          ]
         }
       ],
       "indexes": [
         "ix_statutory_returns_company_id_return_code_period_label",
         "ix_statutory_returns_employment_id",
+        "ix_statutory_returns_company_id_kind_tax_year",
         "ix_statutory_returns_company_id_compliance_task_id",
         "ix_statutory_returns_company_id_employment_id",
-        "ix_statutory_returns_company_id_generated_document_id"
+        "ix_statutory_returns_company_id_generated_document_id",
+        "ix_statutory_returns_company_id_file_id"
       ],
       "triggers": [
         "tg_statutory_returns_append_only",

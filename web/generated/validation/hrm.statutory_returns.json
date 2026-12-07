@@ -43,6 +43,59 @@
         "type": "string",
         "format": "uuid"
       }
+    },
+    "kind": {
+      "type": "string",
+      "enum": [
+        "return",
+        "certificate"
+      ]
+    },
+    "templateCode": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 40,
+      "pattern": "^[^ ](.*[^ ])?$",
+      "nullable": true
+    },
+    "templateVersion": {
+      "type": "integer",
+      "minimum": -2147483648,
+      "maximum": 2147483647,
+      "nullable": true
+    },
+    "versionNo": {
+      "type": "integer",
+      "minimum": -2147483648,
+      "maximum": 2147483647
+    },
+    "taxYear": {
+      "type": "integer",
+      "minimum": -2147483648,
+      "maximum": 2147483647,
+      "nullable": true
+    },
+    "provisional": {
+      "type": "boolean"
+    },
+    "fileId": {
+      "type": "string",
+      "format": "uuid",
+      "nullable": true
+    },
+    "rowCount": {
+      "type": "integer",
+      "minimum": -2147483648,
+      "maximum": 2147483647,
+      "nullable": true
+    },
+    "figures": {
+      "readOnly": true,
+      "nullable": true
+    },
+    "reason": {
+      "type": "string",
+      "nullable": true
     }
   }
 }

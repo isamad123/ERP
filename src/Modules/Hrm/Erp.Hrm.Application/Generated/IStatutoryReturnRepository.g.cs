@@ -13,7 +13,8 @@ public sealed record StatutoryReturnFilter
     public global::System.Guid? ComplianceTaskId { get; init; }
     public global::System.Guid? EmploymentId { get; init; }
     public global::System.Guid? GeneratedDocumentId { get; init; }
-    /// <summary>Sort key: returnCode, periodLabel; a leading minus sorts descending. Empty: by id (creation order).</summary>
+    public global::System.Guid? FileId { get; init; }
+    /// <summary>Sort key: returnCode, periodLabel, kind; a leading minus sorts descending. Empty: by id (creation order).</summary>
     public string? Sort { get; init; }
 }
 
@@ -53,6 +54,16 @@ public static class StatutoryReturnAccess
         new("employment_id", "EmploymentId", null),
         new("generated_document_id", "GeneratedDocumentId", null),
         new("source_run_ids", "SourceRunIds", null),
+        new("kind", "Kind", null),
+        new("template_code", "TemplateCode", null),
+        new("template_version", "TemplateVersion", null),
+        new("version_no", "VersionNo", null),
+        new("tax_year", "TaxYear", null),
+        new("provisional", "Provisional", null),
+        new("file_id", "FileId", null),
+        new("row_count", "RowCount", null),
+        new("figures", "Figures", "salary"),
+        new("reason", "Reason", null),
         new("created_at", "CreatedAt", null),
         new("created_by", "CreatedBy", null),
     ]);

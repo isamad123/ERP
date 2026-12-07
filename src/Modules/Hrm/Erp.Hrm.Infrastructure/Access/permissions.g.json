@@ -792,13 +792,7 @@
       "code": "hrm.statutory_returns.read",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.statutory_returns.read",
-      "sensitive": false
-    },
-    {
-      "code": "hrm.statutory_returns.create",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.statutory_returns.create",
-      "sensitive": false
+      "sensitive": true
     },
     {
       "code": "hrm.statutory_table_rows.read",

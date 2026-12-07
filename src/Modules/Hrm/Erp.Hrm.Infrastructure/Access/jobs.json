@@ -183,6 +183,23 @@
       "schedule_editable": false
     },
     {
+      "code": "hrm.tax_certificates_generate",
+      "name": {"en": "Tax certificate generation", "ur": "ٹیکس سرٹیفکیٹ کی تیاری"},
+      "description": {"en": "Makes the annual tax statements and certificates of a company's tax year from the company's certificate template, with the rights of the payroll person who asked: a small batch at a time, each batch saved with its progress, so a stopped job continues with the employees still missing. A regeneration makes a new version and keeps the earlier ones. Started from the tax certificates page.", "ur": "اس پے رول شخص کے اختیارات کے ساتھ جس نے کہا، کمپنی کے ٹیکس سال کے سالانہ ٹیکس گوشوارے اور سرٹیفکیٹ کمپنی کے سرٹیفکیٹ سانچے سے بناتا ہے: ایک وقت میں چھوٹی کھیپ، ہر کھیپ اپنی پیش رفت کے ساتھ محفوظ، اس لیے رکی ہوئی جاب بقیہ ملازمین سے آگے چلتی ہے۔ دوبارہ بنانے سے نیا ورژن بنتا ہے اور پچھلے محفوظ رہتے ہیں۔ ٹیکس سرٹیفکیٹ کے صفحے سے شروع ہوتی ہے۔"},
+      "parameters": [{"name": "company_id", "type": "uuid", "required": true}, {"name": "tax_year", "type": "int", "required": true}, {"name": "employment_id", "type": "uuid", "required": false}, {"name": "template_id", "type": "uuid", "required": false}, {"name": "regenerate", "type": "bool", "required": false}, {"name": "reason", "type": "text", "required": false}],
+      "permissions": ["hrm.pay.tax_certificate.generate"],
+      "retry": {"max_attempts": 3, "backoff_seconds": [30, 120]},
+      "timeout_seconds": 3600,
+      "priority": 60,
+      "concurrency": 2,
+      "runs_in": ["full"],
+      "entitlement": "hrm.payroll",
+      "manual": true,
+      "request_permission": "hrm.pay.tax_certificate.generate",
+      "runs_as": "requester",
+      "schedule_editable": false
+    },
+    {
       "code": "hrm.payslips_email",
       "name": {"en": "Payslip notices", "ur": "پے سلپ کی اطلاعات"},
       "description": {"en": "Tells every employee whose payslip has no notice yet that it is ready: an in-app item and an e-mail with a link to sign in (never an amount or a password), and the delivery log. Runs after a generation and every ten minutes.", "ur": "ہر اس ملازم کو بتاتی ہے جس کی پے سلپ کی ابھی اطلاع نہیں گئی کہ وہ تیار ہے: ایپ میں ایک اندراج اور سائن اِن کے لنک والی ای میل (کبھی رقم یا پاس ورڈ نہیں)، اور ترسیل کا لاگ۔ تیاری کے بعد اور ہر دس منٹ بعد چلتی ہے۔"},

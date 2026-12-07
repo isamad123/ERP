@@ -36,6 +36,36 @@ public sealed partial class StatutoryReturn : global::Erp.BuildingBlocks.Domain.
     /// <summary>source_run_ids</summary>
     public global::System.Guid[] SourceRunIds { get; set; } = [];
 
+    /// <summary>kind: default return; S1.46b: a return is one file over locked results, a certificate is one employee's annual tax statement</summary>
+    public string Kind { get; set; } = "return";
+
+    /// <summary>template_code: S1.46b: the code of the template the document was made from (a plain code, not a key: the template table is newer than this one)</summary>
+    public string? TemplateCode { get; set; }
+
+    /// <summary>template_version: S1.46b: the version number of that template at the time (a change of the template never changes a made document)</summary>
+    public int? TemplateVersion { get; set; }
+
+    /// <summary>version_no: default 1; S1.46b: grows with each regeneration of the same return and period (or certificate and tax year); the latest is current, earlier ones are kept (FR-XM-05)</summary>
+    public int VersionNo { get; set; } = 1;
+
+    /// <summary>tax_year: S1.46b: the tax year of a certificate, as hrm.pay_results.tax_year</summary>
+    public int? TaxYear { get; set; }
+
+    /// <summary>provisional: default false; S1.46b (Q4): a certificate made before the tax year is closed carries the mark</summary>
+    public bool Provisional { get; set; }
+
+    /// <summary>file_id: fk doc.files; S1.46b: the stored file of the generated document (the PDF or the csv), read through the attachment reader</summary>
+    public global::System.Guid? FileId { get; set; }
+
+    /// <summary>row_count: S1.46b: how many lines a return has</summary>
+    public int? RowCount { get; set; }
+
+    /// <summary>figures: S1.46b: the certificate's figures as printed (salary class); never read for a list</summary>
+    public global::System.Text.Json.JsonDocument? Figures { get; set; }
+
+    /// <summary>reason: S1.46b: why a regeneration was made</summary>
+    public string? Reason { get; set; }
+
     /// <summary>created_at</summary>
     public global::System.DateTimeOffset CreatedAt { get; set; }
 

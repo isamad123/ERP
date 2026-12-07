@@ -24,6 +24,16 @@ internal sealed class StatutoryReturnConfiguration : IEntityTypeConfiguration<gl
         builder.Property(e => e.EmploymentId).HasColumnName("employment_id").HasColumnType("uuid");
         builder.Property(e => e.GeneratedDocumentId).HasColumnName("generated_document_id").HasColumnType("uuid");
         builder.Property(e => e.SourceRunIds).HasColumnName("source_run_ids").HasColumnType("uuid[]").IsRequired();
+        builder.Property(e => e.Kind).HasColumnName("kind").HasColumnType("text").IsRequired();
+        builder.Property(e => e.TemplateCode).HasColumnName("template_code").HasColumnType("text");
+        builder.Property(e => e.TemplateVersion).HasColumnName("template_version").HasColumnType("integer");
+        builder.Property(e => e.VersionNo).HasColumnName("version_no").HasColumnType("integer");
+        builder.Property(e => e.TaxYear).HasColumnName("tax_year").HasColumnType("integer");
+        builder.Property(e => e.Provisional).HasColumnName("provisional").HasColumnType("boolean");
+        builder.Property(e => e.FileId).HasColumnName("file_id").HasColumnType("uuid");
+        builder.Property(e => e.RowCount).HasColumnName("row_count").HasColumnType("integer");
+        builder.Property(e => e.Figures).HasColumnName("figures").HasColumnType("jsonb");
+        builder.Property(e => e.Reason).HasColumnName("reason").HasColumnType("text");
         builder.Property(e => e.CreatedAt).HasColumnName("created_at").HasColumnType("timestamptz");
         builder.Property(e => e.CreatedBy).HasColumnName("created_by").HasColumnType("uuid");
     }
@@ -58,11 +68,15 @@ internal sealed class StatutoryReturnRepository(
         {
             query = query.Where(e => e.GeneratedDocumentId == generatedDocumentIdFilter);
         }
+        if (filter.FileId is { } fileIdFilter)
+        {
+            query = query.Where(e => e.FileId == fileIdFilter);
+        }
         return await Sorts.PageAsync(Context.Set<global::Erp.Hrm.Domain.Generated.StatutoryReturn>().AsNoTracking(), query, filter.Sort, page, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>Sort keys of the list endpoint: indexed columns (S1.12c, ruling Q11).</summary>
-    private static readonly global::Erp.BuildingBlocks.Infrastructure.Persistence.ListSorts<global::Erp.Hrm.Domain.Generated.StatutoryReturn> Sorts = new global::Erp.BuildingBlocks.Infrastructure.Persistence.ListSorts<global::Erp.Hrm.Domain.Generated.StatutoryReturn>().Key("returnCode", e => e.ReturnCode).Key("periodLabel", e => e.PeriodLabel);
+    private static readonly global::Erp.BuildingBlocks.Infrastructure.Persistence.ListSorts<global::Erp.Hrm.Domain.Generated.StatutoryReturn> Sorts = new global::Erp.BuildingBlocks.Infrastructure.Persistence.ListSorts<global::Erp.Hrm.Domain.Generated.StatutoryReturn>().Key("returnCode", e => e.ReturnCode).Key("periodLabel", e => e.PeriodLabel).Key("kind", e => e.Kind);
 
     public async global::System.Threading.Tasks.Task<global::System.Collections.Generic.IReadOnlyList<global::Erp.Hrm.Domain.Generated.StatutoryReturn>> ListByCompanyAsync(global::System.Guid companyId, global::Erp.BuildingBlocks.Application.Data.PageRequest page, global::System.Threading.CancellationToken cancellationToken) =>
         await PageAsync((await QueryAsync(cancellationToken).ConfigureAwait(false)).Where(e => e.CompanyId == companyId), page, cancellationToken).ConfigureAwait(false);
