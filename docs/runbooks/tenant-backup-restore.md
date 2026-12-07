@@ -50,6 +50,12 @@ acme: restored into erp_r_acme; 215 tables match the source
 error: Database erp_r_acme already exists; a restore never overwrites a database.
 ```
 
+## Release 1.0 drill (S1.53b)
+`docs/security/release-1.0-restore-drill.md`: database, file store and secret store backed up and restored; audit chain, payroll totals and every file's
+checksum verified; 3 GB restored in 2 minutes. It found and fixed two defects that stopped backups (R-538 numbering sequences unreadable by the backup
+login; R-539 another session's temporary table). The automated drill `tests/Erp.IntegrationTests/Drill/RestoreDrillTests.cs` runs on every pull request; the
+drill at size is `LoadRestoreDrillTests` (`Suite=Load`). Copy the customer's folder of the file store (`tenants/<code>/files/`) with each database backup.
+
 ## Not in Release 1.0
 Scheduled backups, retention, point-in-time recovery and moving a customer between servers (FR-KRN-TEN-06, Release 1.1).
 On the hosting side the server-level backups (base backups and WAL archiving, RPO 15 minutes) remain the operations team's job.

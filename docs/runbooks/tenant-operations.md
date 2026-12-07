@@ -2,7 +2,7 @@
 
 Operator commands run from the migrator host (`Erp.Host.Migrator`); the web console is `docs/runbooks/platform-console.md` (S1.17a).
 Every command is recorded in `cp.platform_audit`. Since S1.17a (R-037) a command that changes customers or entitlements needs
-`--as <platform e-mail> --code <current authenticator code>` of a platform user whose role allows it (marked `[as]` in `M help`;
+`--as <platform e-mail> --otp <current authenticator code>` of a platform user whose role allows it (marked `[as]` in `M help`; S1.53b, R-541: the `tenant` commands name the customer with `--code`, so their authenticator code is always `--otp`; elsewhere `--code` is still accepted;
 the examples below leave the two options out for brevity). The set-up and read commands are recorded against `ERP_PLATFORM_ACTOR`.
 
 ## Settings (environment variables only; never in the repository)
@@ -104,7 +104,7 @@ Customer codes are 2 to 30 lower-case letters or digits, starting with a letter 
 ## Tenant admin recovery and override (S1.06-r1, CR-024)
 Inside a customer, the Tenant Admin role always keeps Manage Roles and Assign Roles, cannot be archived, and the last
 active tenant admin cannot lose it. When a customer is locked out anyway (or an administrator account is compromised),
-a **platform Super Admin** (platform user with role `platform_admin`, named with `--as` and their authenticator's `--code`) can act.
+a **platform Super Admin** (platform user with role `platform_admin`, named with `--as` and their authenticator's `--otp`) can act.
 A reason is mandatory. Every run is recorded in `cp.platform_audit` and as an `iam.platform_admin_*` event in the
 customer's database.
 - `M tenant admin-role-repair --code acme --reason "..."`: restores the Tenant Admin role (un-archives or recreates it)

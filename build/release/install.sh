@@ -99,7 +99,7 @@ fi
 
 step "6. the API's control-plane logins (least privilege: roles cp_api and, for SaaS, cp_console)"
 psql_admin -v pw="$ERP_CP_API_PASSWORD" <<'SQL'
-select set_config('erp.pw', :'pw', false);
+select set_config('erp.pw', :'pw', false) \g /dev/null
 do $$ begin
   if not exists (select 1 from pg_roles where rolname = 'erp_cp_api') then
     execute format('create role erp_cp_api login password %L in role cp_api', current_setting('erp.pw'));
@@ -110,7 +110,7 @@ CONSOLE_LINE=""
 if [ "$PROFILE" = "saas" ]; then
   [ -n "${ERP_CP_CONSOLE_PASSWORD:-}" ] || fail "ERP_CP_CONSOLE_PASSWORD is not set"
   psql_admin -v pw="$ERP_CP_CONSOLE_PASSWORD" <<'SQL'
-select set_config('erp.pw', :'pw', false);
+select set_config('erp.pw', :'pw', false) \g /dev/null
 do $$ begin
   if not exists (select 1 from pg_roles where rolname = 'erp_cp_console') then
     execute format('create role erp_cp_console login password %L in role cp_console', current_setting('erp.pw'));
@@ -169,6 +169,8 @@ EOF
   echo "ERP_BACKUP_KEY=$ERP_BACKUP_KEY"
   echo "ERP_PLATFORM_ACTOR=$ERP_PLATFORM_ADMIN_EMAIL"
 } > "$ERP_STATE/migrator.env"
+# Values are quoted: a connection string holds ';', which a shell or systemd would otherwise split (a value must not contain '"').
+for f in api worker migrator; do sed -i -E 's/^([A-Za-z_][A-Za-z0-9_]*)=(.*)$/\1="\2"/' "$ERP_STATE/$f.env"; done
 umask 022
 echo "   written: $ERP_STATE/api.env, worker.env, migrator.env (mode 600; they hold secrets)"
 for unit in erp-api erp-worker; do
@@ -182,7 +184,7 @@ if [ "$START" = "yes" ]; then
     (set -a; . "$ERP_STATE/$host.env"; set +a; cd "$HERE/$host"
      nohup dotnet "Erp.Host.$( [ $host = api ] && echo Api || echo Worker ).dll" > "$ERP_STATE/logs/$host.log" 2>&1 & echo $! > "$ERP_STATE/$host.pid")
   done
-  URL="$(grep '^ASPNETCORE_URLS=' "$ERP_STATE/api.env" | cut -d= -f2 | cut -d';' -f1)"
+  URL="$(grep '^ASPNETCORE_URLS=' "$ERP_STATE/api.env" | cut -d= -f2 | tr -d '"' | cut -d';' -f1)"
   for _ in $(seq 1 60); do
     if curl -fsS -o /dev/null "$URL/health"; then break; fi; sleep 1
   done
@@ -194,7 +196,7 @@ fi
 step "next: activate the first platform admin (a person: password and authenticator app)"
 echo "   (set -a; . $ERP_STATE/migrator.env; set +a; dotnet $HERE/migrator/Erp.Host.Migrator.dll platform admin-link --email $ERP_PLATFORM_ADMIN_EMAIL --host $ERP_CONSOLE_HOST)"
 if [ "$PROFILE" = "onprem" ]; then
-  echo "   then provision the customer: entitlement sign (vendor), tenant provision ... --as <admin e-mail> --code <authenticator code> (docs/runbooks/tenant-operations.md)"
+  echo "   then provision the customer: entitlement sign (vendor), tenant provision ... --as <admin e-mail> --otp <authenticator code> (docs/runbooks/tenant-operations.md)"
 else
   echo "   then create customers in the console wizard (docs/runbooks/platform-console.md)"
 fi

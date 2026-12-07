@@ -154,6 +154,17 @@ public sealed class EntitlementTests(TenancyFixture fx)
     }
 
     [Fact]
+    public async Task S153b_R_577_the_first_entitlement_of_a_customer_not_yet_provisioned_is_drafted_as_version_1()
+    {
+        var template = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(MigratedDatabases.Root, "src", "Host", "Erp.Host.Migrator", "EntitlementTemplates", "business.json"), Ct))!.AsObject();
+        var today = DateOnly.FromDateTime(fx.Clock.UtcNow.UtcDateTime);
+        var draft = await Applier().DraftAsync("nw" + fx.Suffix, template, today, null, Ct); // not registered: the runbook drafts before `tenant provision`
+        Assert.Equal(1, draft["version"]!.GetValue<int>());
+        Assert.Equal("nw" + fx.Suffix, draft["tenant"]!.GetValue<string>());
+        Assert.Equal("business", draft["edition"]!.GetValue<string>());
+    }
+
+    [Fact]
     public async Task FR_ADM_PLT_03_KRN_AUD_02_a_valid_entitlement_supersedes_the_last_with_history_licence_event_platform_audit_and_a_customer_security_event()
     {
         var code = await CustomerAsync("eb");
