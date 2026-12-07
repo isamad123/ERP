@@ -10519,7 +10519,8 @@
         "ix_attendance_month_totals_company_id_employment_id"
       ],
       "triggers": [
-        "tg_attendance_month_totals_guard"
+        "tg_attendance_month_totals_guard",
+        "tg_attendance_month_totals_guard_truncate"
       ],
       "append_only_updatable": [],
       "has_api": false,

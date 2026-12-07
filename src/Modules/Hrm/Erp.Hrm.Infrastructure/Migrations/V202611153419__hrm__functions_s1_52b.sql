@@ -77,7 +77,9 @@ create trigger tg_attendance_month_totals after insert or update of superseded_a
     for each row execute function hrm.tg_attendance_month_totals();
 
 -- Fill from the current day rows (narrow keys, names joined by the readers). The trigger above already holds the day table until this transaction
--- commits, so no day is written meanwhile. Stamps: the month's latest processing and its processor.
+-- commits, so no day is written meanwhile. Stamps: the month's latest processing and its processor. Written as the rebuild writes, so a second run of this
+-- file passes the guard below (hrm.tg_attendance_month_totals_guard).
+select set_config('hrm.month_totals_rebuild', 'on', true);
 insert into hrm.attendance_month_totals (
         id, company_id, employment_id, month, last_day, days, scheduled_days,
         present_days, absent_days, late_days, half_days, leave_days, holiday_days, weekly_off_days, duty_days, incomplete_days,
@@ -110,6 +112,7 @@ from (
   group by d.company_id, d.employment_id, date_trunc('month', d.work_date)::date
 ) g
 on conflict (employment_id, month) do nothing;
+select set_config('hrm.month_totals_rebuild', 'off', true);
 
 -- hrm.rpt_att_muster_monthly_between: The monthly muster of the whole months from the month of p_from to the month of p_to (the reports always ask for whole months: ReportQueryExtensions.MonthRange), the rows and columns of hrm.rpt_att_muster_monthly for those months, read from the monthly totals (one row per person and month) instead of adding up the day rows (R-524 at 50,000 employees). Security invoker, like the view. No pay or salary column.
 create or replace function hrm.rpt_att_muster_monthly_between(p_from date, p_to date) returns setof hrm.rpt_att_muster_monthly
@@ -167,7 +170,7 @@ $fn$;
 revoke all on function hrm.attendance_explanation(jsonb) from public;
 grant execute on function hrm.attendance_explanation(jsonb) to app_rw, app_ro, backup;
 
--- hrm.tg_attendance_month_totals_guard: The monthly totals are derived (review S1.52b finding 5): a row is written only by the day trigger hrm.tg_attendance_month_totals or by the rebuild below, never by a statement of its own (the application, a script), so the totals cannot drift from the day results. Constraint name ck_attendance_month_totals_derived. Bulk loads with triggers off (the load generator, a restore, which creates triggers after the data) fill the totals themselves.
+-- hrm.tg_attendance_month_totals_guard: The monthly totals are derived (review S1.52b finding 5): a row is written only by the day trigger hrm.tg_attendance_month_totals or by the rebuild below, never by a statement of its own (the application, a script), so the totals do not drift from the day results by accident (a session can still switch the rebuild setting on: a guard against mistakes, not against a deliberate write). TRUNCATE is refused too. Constraint name ck_attendance_month_totals_derived. Bulk loads with triggers off (the load generator, a restore, which creates triggers after the data) fill the totals themselves.
 create or replace function hrm.tg_attendance_month_totals_guard() returns trigger
 language plpgsql as $fn$
 begin
@@ -175,12 +178,15 @@ begin
         raise exception 'hrm.attendance_month_totals is kept by the day results only (rebuild with hrm.rebuild_attendance_month_totals)'
             using errcode = '23514', constraint = 'ck_attendance_month_totals_derived', table = 'attendance_month_totals', schema = 'hrm';
     end if;
-    return case when tg_op = 'DELETE' then old else new end;
+    return case when tg_op = 'DELETE' then old when tg_op = 'TRUNCATE' then null else new end;
 end
 $fn$;
 drop trigger if exists tg_attendance_month_totals_guard on hrm.attendance_month_totals;
 create trigger tg_attendance_month_totals_guard before insert or update or delete on hrm.attendance_month_totals
     for each row execute function hrm.tg_attendance_month_totals_guard();
+drop trigger if exists tg_attendance_month_totals_guard_truncate on hrm.attendance_month_totals;
+create trigger tg_attendance_month_totals_guard_truncate before truncate on hrm.attendance_month_totals
+    for each statement execute function hrm.tg_attendance_month_totals_guard();
 
 -- hrm.rebuild_attendance_month_totals: Rebuilds the monthly totals from the current day results, of one employment or (null) of everyone, as the S1.52b migration filled them (review S1.52b finding 5): the operator's step after day rows were written or removed with triggers off (a later archival that drops or detaches day partitions, a repair script). Holds the day table against writers until it commits, so run it in a maintenance window for everyone. Answers the number of totals rows written. Owner only (no grant): run by the migrator's login. A change of the counting rules of hrm.rpt_att_muster_monthly or hrm.rpt_att_absenteeism changes the day trigger, the migration fill, this function and tests/Load/sql/35-attendance-totals.sql together.
 create or replace function hrm.rebuild_attendance_month_totals(p_employment uuid default null) returns integer
@@ -188,7 +194,7 @@ language plpgsql as $fn$
 declare
     written integer;
 begin
-    lock table hrm.attendance_days in share mode;
+    lock table hrm.attendance_days in share row exclusive mode; -- blocks day writers and a second rebuild
     perform set_config('hrm.month_totals_rebuild', 'on', true);
     delete from hrm.attendance_month_totals where p_employment is null or employment_id = p_employment;
     insert into hrm.attendance_month_totals (

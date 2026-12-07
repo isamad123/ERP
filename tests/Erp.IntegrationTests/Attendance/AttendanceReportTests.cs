@@ -212,7 +212,8 @@ public sealed class AttendanceReportTests(TenancyFixture fx) : IAsyncLifetime
         var someone = await _h.ScalarAsync<Guid>("select employment_id from hrm.attendance_month_totals where company_id = $1 order by employment_id limit 1", Ct, d.Org.Company);
         var refused = await Assert.ThrowsAsync<Npgsql.PostgresException>(() => _h.ExecAsync("update hrm.attendance_month_totals set present_days = present_days + 1 where employment_id = $1", Ct, someone));
         Assert.Equal("ck_attendance_month_totals_derived", refused.ConstraintName);
-        await Assert.ThrowsAsync<Npgsql.PostgresException>(() => _h.ExecAsync("delete from hrm.attendance_month_totals where employment_id = $1", Ct, someone));
+        Assert.Equal("ck_attendance_month_totals_derived", (await Assert.ThrowsAsync<Npgsql.PostgresException>(() => _h.ExecAsync("delete from hrm.attendance_month_totals where employment_id = $1", Ct, someone))).ConstraintName);
+        Assert.Equal("ck_attendance_month_totals_derived", (await Assert.ThrowsAsync<Npgsql.PostgresException>(() => _h.ExecAsync("truncate hrm.attendance_month_totals", Ct))).ConstraintName);
 
         // A repair script that went around the guard made them wrong; the rebuild of that employment puts them back from the day results.
         await using (var owner = await _h.OwnerAsync(null, Ct))

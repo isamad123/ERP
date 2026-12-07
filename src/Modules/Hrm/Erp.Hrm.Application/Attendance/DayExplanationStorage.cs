@@ -11,16 +11,15 @@ namespace Erp.Hrm.Application.Attendance;
 /// JSON the full form gives, with the members in the order PostgreSQL keeps them, so every reader answers as before; a stored full form (rows written before this
 /// change, which are never rewritten) is read as it is. <see cref="Compact"/> keeps the full form whenever the compact one would not expand back to it exactly.
 /// <code>
-/// {"v": 2, "r": rule, "k"?: summary key unless "hrm.att.explain." + rule, "p": params, "s": [[step key without "hrm.att.step." (or "=" + the whole key), params], ...],
+/// {"v": 2, "r": rule, "k"?: summary key unless SummaryPrefix + rule, "p": params, "s": [[step key without StepPrefix (or "=" + the whole key), params], ...],
 ///  "pc"?: policy code, "pv"?: policy version, "pi"?: policy version id}
 /// </code>
 /// </summary>
 public static class DayExplanationStorage
 {
     public const int Version = 2;
-    // Prefixes of text keys, not keys themselves: written in two parts so the text check (AttendanceEngineUnitTests.Q7) does not read them as keys.
-    public const string SummaryPrefix = "hrm.att" + ".explain.";
-    public const string StepPrefix = "hrm.att" + ".step.";
+    public const string SummaryPrefix = "hrm.att.explain.";
+    public const string StepPrefix = "hrm.att.step.";
     private const string WholeKey = "=";
 
     /// <summary>True when a stored explanation is in the compact form.</summary>
