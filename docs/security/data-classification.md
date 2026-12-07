@@ -95,6 +95,7 @@ never leaves through a generated read; its module's purpose-built endpoint masks
 | `hrm.salary_structure_components.default_percent` | salary | plain | customer key | hidden | generated |
 | `hrm.separations.is_rehire_eligible` | restricted | plain | per person | role rules | generated |
 | `hrm.separations.rehire_note` | restricted | plain | per person | role rules | generated |
+| `hrm.statutory_returns.figures` | salary | plain | not audited | hidden | generated |
 | `hrm.tax_declaration_lines.declared_amount` | salary | plain | customer key | hidden | generated |
 | `hrm.tax_declaration_lines.declared_units` | salary | plain | customer key | hidden | generated |
 | `hrm.tax_declaration_lines.verified_amount` | salary | plain | customer key | hidden | generated |
