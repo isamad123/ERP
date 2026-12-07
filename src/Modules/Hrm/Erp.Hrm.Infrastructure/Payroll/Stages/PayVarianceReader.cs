@@ -51,9 +51,10 @@ internal sealed class PayVarianceReader(HrmDbContext db)
         }
 
         var rows = await results.Select(r => new { r.Id, r.PayRunId, r.EmploymentId, r.Gross, r.Net }).ToListAsync(ct).ConfigureAwait(false);
-        var resultIds = rows.Select(r => r.Id).ToList();
+        // The lines through the two runs' results (S1.52b, R-525: a list of every result's key, 100,000 of them at 50,000 employees, made PostgreSQL read
+        // every line of the history).
         var sums = await (from l in db.Set<PayResultLine>().AsNoTracking()
-                          where resultIds.Contains(l.ResultId)
+                          join r in results on l.ResultId equals r.Id
                           group l by new { l.ResultId, l.ComponentId } into g
                           select new { g.Key.ResultId, g.Key.ComponentId, Amount = g.Sum(x => x.Amount) }).ToListAsync(ct).ConfigureAwait(false);
         var componentIds = sums.Select(s => s.ComponentId).Distinct().ToList();

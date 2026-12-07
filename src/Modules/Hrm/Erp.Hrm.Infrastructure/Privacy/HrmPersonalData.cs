@@ -56,6 +56,12 @@ internal sealed partial class HrmPersonalData(
     /// <summary>Encrypted columns that hold a secret, never exported even to the subject.</summary>
     private static readonly HashSet<string> SecretColumns = new(StringComparer.Ordinal) { "hrm.payslip_passwords.secret" };
 
+    /// <summary>Columns kept in a stored form of their own, put in a copy as the application reads them (S1.52b, CR-130 c: a day's explanation is stored compact).</summary>
+    private static readonly Dictionary<string, string> ReadForms = new(StringComparer.Ordinal)
+    {
+        ["hrm.attendance_days"] = " || jsonb_build_object('explanation', hrm.attendance_explanation(t.explanation))",
+    };
+
     /// <summary>
     /// Tables whose rows about the person are also answers by others (review S1.53a finding 2): only the person's own answers are exported; what others answered is shown by the
     /// review results under their anonymity, minimum-respondent and sign-off rules (S1.48a, S1.49b), never in the copy. The filter is a constant; its parameter is the
@@ -96,7 +102,7 @@ internal sealed partial class HrmPersonalData(
              "hrm.privacy_requests"],
             EmploymentRecords, "privacy.keep.employment", AttributesIdentity: true),
         new(Time, PersonalDataActions.Keep,
-            ["hrm.device_user_maps", "hrm.roster_lines", "hrm.optional_holiday_choices", "hrm.attendance_events", "hrm.attendance_days", "hrm.attendance_exceptions",
+            ["hrm.device_user_maps", "hrm.roster_lines", "hrm.optional_holiday_choices", "hrm.attendance_events", "hrm.attendance_days", "hrm.attendance_month_totals", "hrm.attendance_exceptions",
              "hrm.regularization_requests", "hrm.duty_requests", "hrm.overtime_entries", "hrm.attendance_penalties", "hrm.attendance_adjustments", "hrm.leave_ledger",
              "hrm.leave_requests", "hrm.leave_request_days"],
             Time, "privacy.keep.time", AttributesIdentity: true),
@@ -506,7 +512,7 @@ internal sealed partial class HrmPersonalData(
 
     private Task<List<JsonObject>> RowsAsync(Located located, PersonalDataSubject subject, CancellationToken ct)
     {
-        var sql = $"select to_jsonb(t)::text from {located.Table} t where t.{located.Column} = any($1){OwnAnswersOnly.GetValueOrDefault(located.Table, string.Empty)} order by t.id limit {RowLimit + 1}";
+        var sql = $"select (to_jsonb(t){ReadForms.GetValueOrDefault(located.Table, string.Empty)})::text from {located.Table} t where t.{located.Column} = any($1){OwnAnswersOnly.GetValueOrDefault(located.Table, string.Empty)} order by t.id limit {RowLimit + 1}";
         object[] args = OwnAnswersOnly.ContainsKey(located.Table) ? [Ids(located, subject), subject.EmploymentIds.ToArray()] : [Ids(located, subject)];
         return ReadAsync(sql, r => (JsonObject)JsonNode.Parse(r.GetString(0))!, ct, args);
     }

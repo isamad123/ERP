@@ -247,7 +247,7 @@ public sealed class AttendanceEngineUnitTests
         Assert.All(DayRules.Keys, k => Assert.True(en.ContainsKey(k) && ur.ContainsKey(k), k));
         var used = Directory.GetFiles(Path.Combine(Root, "src/Modules/Hrm"), "*.cs", SearchOption.AllDirectories)
             .Where(f => f.Contains("Attendance", StringComparison.Ordinal))
-            .SelectMany(f => System.Text.RegularExpressions.Regex.Matches(File.ReadAllText(f), "\"((?:hrm\\.att\\.(?:skip|explain|step)|errors\\.hrm\\.attendance\\.process|errors\\.hrm\\.attendance\\.unit)[a-z_.]*)\"").Select(m => m.Groups[1].Value))
+            .SelectMany(f => System.Text.RegularExpressions.Regex.Matches(File.ReadAllText(f), "\"((?:hrm\\.att\\.(?:skip|explain|step)|errors\\.hrm\\.attendance\\.process|errors\\.hrm\\.attendance\\.unit)(?:[a-z_.]*[a-z_])?)\"").Select(m => m.Groups[1].Value))
             .ToHashSet(StringComparer.Ordinal);
         Assert.NotEmpty(used);
         Assert.All(used, k => Assert.True(en.ContainsKey(k), k));

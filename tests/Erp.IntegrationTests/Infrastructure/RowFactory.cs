@@ -254,6 +254,13 @@ public sealed class RowFactory(NpgsqlConnection connection, NpgsqlTransaction tr
             await lockRun.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
         }
 
+        if (table.FullName == "hrm.attendance_month_totals")
+        {
+            // S1.52b: the totals are written only by the day trigger or the rebuild (tg_attendance_month_totals_guard); the row of this test is written as the rebuild would.
+            await using var rebuild = new NpgsqlCommand("select set_config('hrm.month_totals_rebuild', 'on', true)", connection, transaction);
+            await rebuild.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+        }
+
         var columns = values.Keys.ToList();
         var sql = $"insert into {table.FullName} ({string.Join(", ", columns)}) values ({string.Join(", ", columns.Select((_, i) => "@p" + i.ToString(CultureInfo.InvariantCulture)))})";
 #pragma warning disable CA2100 // Table and column names come from the generated catalogue; values are parameters.

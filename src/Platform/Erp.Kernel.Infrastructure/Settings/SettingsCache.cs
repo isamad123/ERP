@@ -10,6 +10,15 @@ namespace Erp.Kernel.Infrastructure.Settings;
 public sealed record SettingsCacheOptions(TimeSpan RefreshInterval);
 
 /// <summary>
+/// Where the settings cache reads a customer's snapshot and user values (S1.52b, CR-130 d; R-523, review S1.52 finding 1): a pool of its own beside the customer's
+/// pool, so a reload never needs a connection of the pool whose connections the reads waiting for it hold. A data source without one is used as it is.
+/// </summary>
+public interface ISettingsReloadSource
+{
+    DbDataSource ReloadSourceOf(DbDataSource dataSource);
+}
+
+/// <summary>
 /// One customer's settings and flags as last loaded: definitions, every value except user values (loaded per user on first
 /// use), flags and overrides, with the change counters they were read at.
 /// </summary>
@@ -39,9 +48,10 @@ public sealed class SettingsSnapshot
 /// path, so a change is in force everywhere within about one interval; the host that made it drops its snapshot at once.
 /// Counters and values are read in one repeatable-read transaction, so a snapshot never mixes two versions. Only reads
 /// that arrive cost anything; timing uses <see cref="TimeProvider"/> (machine time, not business time). While one read reloads, the
-/// others keep the snapshot they have (with an interval), so a reload never makes a read wait while it holds a connection (S1.52, R-523).
+/// others keep the snapshot they have (with an interval), so a reload never makes a read wait while it holds a connection (S1.52, R-523); the reload itself
+/// reads through the customer's companion pool (<see cref="ISettingsReloadSource"/>, S1.52b), so reads without a snapshot that wait for it cannot starve it.
 /// </summary>
-public sealed class SettingsCache(SettingsCacheOptions options, TimeProvider time)
+public sealed class SettingsCache(SettingsCacheOptions options, TimeProvider time, ISettingsReloadSource? reloadSource = null)
 {
     private readonly ConcurrentDictionary<string, Entry> _entries = new(StringComparer.Ordinal);
 
@@ -64,7 +74,7 @@ public sealed class SettingsCache(SettingsCacheOptions options, TimeProvider tim
         // A snapshot older than the interval by the length of one reload is still "in force within about one interval"; it is served so for at most
         // MaxStaleWhileReloading past its interval (review S1.52 finding 9: reloads that keep failing never make it older). Only with an interval: 0 (the
         // tests) keeps every read strict. Without a snapshot (a host's first read of a customer, or right after this host changed a value) reads still wait
-        // for the load (CR-128, R-523: a separate pool for the reload is S1.52b's).
+        // for the load; the load reads through the companion pool (S1.52b, CR-130 d), so the connections the waiting reads hold are never the ones it needs.
         if (!await entry.Gate.WaitAsync(0, cancellationToken).ConfigureAwait(false))
         {
             if (entry.Current is { } stale && options.RefreshInterval > TimeSpan.Zero
@@ -80,7 +90,7 @@ public sealed class SettingsCache(SettingsCacheOptions options, TimeProvider tim
         {
             // A change on this host after this point (Invalidate) must not be undone by what this load reads.
             var generation = Interlocked.Read(ref entry.Generation);
-            await using var c = await IdentityDb.OpenAsync(dataSource, cancellationToken).ConfigureAwait(false);
+            await using var c = await IdentityDb.OpenAsync(ReloadSource(dataSource), cancellationToken).ConfigureAwait(false);
             if (entry.Current is { } current)
             {
                 var (settings, flags) = await SettingsStore.VersionsAsync(c, null, cancellationToken).ConfigureAwait(false);
@@ -118,19 +128,22 @@ public sealed class SettingsCache(SettingsCacheOptions options, TimeProvider tim
         }
     }
 
-    /// <summary>The user's values in the snapshot, read on first use.</summary>
-    public static async Task<ILookup<string, SettingValueRow>> UserValuesAsync(SettingsSnapshot snapshot, DbDataSource dataSource, Guid userId, CancellationToken cancellationToken)
+    /// <summary>The user's values in the snapshot, read on first use (through the companion pool, like a reload).</summary>
+    public async Task<ILookup<string, SettingValueRow>> UserValuesAsync(SettingsSnapshot snapshot, DbDataSource dataSource, Guid userId, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
+        ArgumentNullException.ThrowIfNull(dataSource);
         if (snapshot.Users.TryGetValue(userId, out var cached))
         {
             return cached;
         }
 
-        await using var c = await IdentityDb.OpenAsync(dataSource, cancellationToken).ConfigureAwait(false);
+        await using var c = await IdentityDb.OpenAsync(ReloadSource(dataSource), cancellationToken).ConfigureAwait(false);
         var values = (await SettingsStore.UserValuesAsync(c, null, userId, cancellationToken).ConfigureAwait(false)).ToLookup(v => v.Key, StringComparer.Ordinal);
         return snapshot.Users.GetOrAdd(userId, values);
     }
+
+    private DbDataSource ReloadSource(DbDataSource dataSource) => reloadSource?.ReloadSourceOf(dataSource) ?? dataSource;
 
     private static async Task<SettingsSnapshot> LoadAsync(NpgsqlConnection c, CancellationToken ct)
     {

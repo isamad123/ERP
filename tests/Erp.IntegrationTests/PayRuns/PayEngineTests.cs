@@ -265,6 +265,26 @@ public sealed class PayEngineTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(joiner, only.GetProperty("employmentId").GetGuid());
         Assert.Equal(await _h.ScalarAsync<long>("select count(*) from hrm.pay_result_lines where result_id = $1", Ct, only.GetProperty("id").GetGuid()), only.GetProperty("lines").GetArrayLength());
         Assert.Equal(joinerResult.GetProperty("lines").GetArrayLength(), only.GetProperty("lines").GetArrayLength());
+
+        // Pages of the run (S1.52b, CR-130 b, R-525): one result a page, in employee-number order (review S1.52b finding 1), each with exactly its own lines; together
+        // they are the whole answer. A search by employee number finds one person without paging.
+        var first = await _h.GetAsync(rig.Manager, $"{Runs}/{run}/results?limit=1&offset=0", Ct);
+        var second = await _h.GetAsync(rig.Manager, $"{Runs}/{run}/results?limit=1&offset=1", Ct);
+        Assert.True(first.Json.GetProperty("more").GetBoolean());
+        Assert.Equal(1, first.Json.GetProperty("next").GetInt32());
+        Assert.False(second.Json.GetProperty("more").GetBoolean());
+        Assert.Equal(JsonValueKind.Null, second.Json.GetProperty("next").ValueKind);
+        Assert.False(results.Json.TryGetProperty("more", out _)); // without a limit the answer is as before
+        var paged = new[] { first, second }.Select(p => Assert.Single(p.Json.GetProperty("items").EnumerateArray()).Clone()).ToList();
+        Assert.Equal(
+            results.Json.GetProperty("items").EnumerateArray().Select(r => r.GetRawText()).Order(StringComparer.Ordinal),
+            paged.Select(r => r.GetRawText()).Order(StringComparer.Ordinal));
+        var numbers = paged.Select(r => r.GetProperty("employeeNo").GetString()!).ToList();
+        Assert.Equal(numbers.Order(StringComparer.Ordinal), numbers);
+        var joinerNo = await _h.ScalarAsync<string>("select employee_no from hrm.employments where id = $1", Ct, joiner);
+        var found = await _h.GetAsync(rig.Manager, $"{Runs}/{run}/results?limit=10&search={Uri.EscapeDataString(joinerNo.ToLowerInvariant())}", Ct);
+        Assert.Equal(joiner, Assert.Single(found.Json.GetProperty("items").EnumerateArray()).GetProperty("employmentId").GetGuid());
+        Assert.Empty((await _h.GetAsync(rig.Manager, $"{Runs}/{run}/results?limit=10&search=%25", Ct)).Json.GetProperty("items").EnumerateArray()); // a % is a character, not a wildcard
         var joinerBasic = Q3(31_000m * employed / days);
         var joinerHouse = Q3(31_000m * 45m / 100m * employed / days);
         Assert.Equal(joinerBasic, LineOf(joinerResult, basic.Code));

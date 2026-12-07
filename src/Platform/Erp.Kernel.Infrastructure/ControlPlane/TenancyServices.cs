@@ -17,6 +17,7 @@ public static class TenancyServices
         services.AddSingleton<ITenantDirectory>(sp => sp.GetRequiredService<TenantDirectory>());
         services.AddSingleton<TenantDataSources>();
         services.AddSingleton<ITenantDataSourceFactory>(sp => sp.GetRequiredService<TenantDataSources>());
+        services.AddSingleton<Settings.ISettingsReloadSource>(sp => sp.GetRequiredService<TenantDataSources>()); // S1.52b, CR-130 d
         services.AddScoped<TenantContext>();
         services.AddScoped<ITenantContext>(sp => sp.GetRequiredService<TenantContext>());
         services.AddScoped<ITenantConnectionProvider>(sp => sp.GetRequiredService<TenantContext>());

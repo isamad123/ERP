@@ -223,7 +223,8 @@ public sealed class LoadScaleTests(TenancyFixture fx)
                 pages.Add(("payroll report " + code, $"/api/hrm/payroll-reports/{code}?runId={r}&limit=100", w.Hr));
             }
 
-            pages.Add(("payroll run results (the whole run, unpaged)", $"/api/hrm/pay-runs/{r}/results", w.Pay.Manager));
+            pages.Add(("payroll run results, a page of 200 (the run page since S1.52b)", $"/api/hrm/pay-runs/{r}/results?limit=200&offset=0", w.Pay.Manager));
+            pages.Add(("payroll run results (the whole run, unpaged; no screen asks for it since S1.52b)", $"/api/hrm/pay-runs/{r}/results", w.Pay.Manager));
             pages.Add(("payroll run summary", $"/api/hrm/pay-runs/{r}/summary", w.Pay.Manager));
             pages.Add(("payroll run variance (largest 200)", $"/api/hrm/pay-runs/{r}/variance", w.Pay.Manager));
         }
@@ -469,6 +470,20 @@ public sealed class LoadScaleTests(TenancyFixture fx)
         await using var reader = await command.ExecuteReaderAsync(Ct);
         await reader.ReadAsync(Ct);
         report.Add("Data", $"Customer database {when}", $"{reader.GetString(0)}; {reader.GetInt64(1):N0} day results, {reader.GetInt64(2):N0} punches, {reader.GetInt64(3):N0} pay results, {reader.GetInt64(4):N0} pay lines");
+        await reader.CloseAsync();
+
+        // S1.52b (CR-130 c, R-527): a day result's size as stored, and what its explanation would take in the full form (a sample of 10,000 current rows).
+        await using var sizes = new Npgsql.NpgsqlCommand("""
+            select coalesce(avg(pg_column_size(d.*)), 0)::bigint, coalesce(avg(pg_column_size(d.explanation)), 0)::bigint, coalesce(avg(pg_column_size(hrm.attendance_explanation(d.explanation))), 0)::bigint,
+                   count(*) filter (where d.explanation -> 'v' = '2'::jsonb), count(*),
+                   pg_size_pretty(pg_total_relation_size('hrm.attendance_month_totals')), (select count(*) from hrm.attendance_month_totals)
+            from (select * from hrm.attendance_days where superseded_at is null limit 10000) d
+            """, c);
+        await using var read = await sizes.ExecuteReaderAsync(Ct);
+        await read.ReadAsync(Ct);
+        report.Add("Data", $"Day result row {when} (sample of {read.GetInt64(4):N0}, {read.GetInt64(3):N0} compact)",
+            $"{read.GetInt64(0):N0} bytes a row; explanation {read.GetInt64(1):N0} bytes stored, {read.GetInt64(2):N0} bytes in the full form");
+        report.Add("Data", $"Monthly totals {when}", $"{read.GetInt64(6):N0} rows, {read.GetString(5)}");
     }
 
     private static async Task<string> EnvironmentAsync(AccessHarness a)

@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.Json;
 using Erp.IntegrationTests.Access;
+using Erp.IntegrationTests.Policies;
 using Erp.IntegrationTests.Jobs;
 using Erp.IntegrationTests.Settlements;
 using Erp.IntegrationTests.Tenancy;
@@ -72,6 +73,8 @@ public sealed class PrivacyTests(TenancyFixture fx) : IAsyncLifetime
         }
     }
 
+    private static readonly string[] Permanent = ["permanent"];
+
     [Fact]
     public async Task GHR_05_FR_HRM_PRV_10_FR_XM_32_a_copy_holds_every_module_s_records_of_the_person_and_nobody_else_s_and_is_destroyed_after_it_expires()
     {
@@ -84,6 +87,17 @@ public sealed class PrivacyTests(TenancyFixture fx) : IAsyncLifetime
         await ContactAsync(r, otherPerson, "0300-2220002");
         var relative = await _h.PostAsync(r.Hr, $"/api/hrm/persons/{person}/relations", new { relation = "child", fullName = "TEST Child", dateOfBirth = "2015-02-02", isDependent = true, identifier = "35202-9876543-1" }, Ct);
         Assert.True(relative.Status == HttpStatusCode.Created, relative.Body);
+        // A day result of the person, worked out by the engine and stored in the compact form (S1.52b, CR-130 c).
+        var policyFrom = r.O.Today.AddDays(-120);
+        var (policy, _) = await _h.ActivePolicyAsync(r.Hr, r.Company, "attendance", Attendance.ReportOrg.PolicyParameters, policyFrom, Ct);
+        var policySet = await _h.ActivateSetAsync(r.Hr, r.Company, "attendance", policyFrom, Ct, (policy, 1, [new { attribute = "employee_type", @operator = "in", values = Permanent }]));
+        Assert.True(policySet.Status == HttpStatusCode.OK, policySet.Body);
+        var shift = await r.O.ShiftAsync("09:00", "18:00");
+        var worked = r.O.Today.AddDays(-3);
+        await r.O.RosterAsync(subject, shift, worked);
+        await r.O.PunchAsync(subject, (Attendance.ReportOrg.At(worked, "09:00"), "in"), (Attendance.ReportOrg.At(worked, "18:00"), "out"));
+        await r.O.ProcessAsync(subject, worked, worked);
+        Assert.Equal(1L, await _h.ScalarAsync<long>("select count(*) from hrm.attendance_days where employment_id = $1 and explanation -> 'v' = '2'::jsonb", Ct, subject));
 
         // Nobody handles a request about themselves, and the person must exist in the caller's scope (FR-XM-32).
         Assert.Equal(HttpStatusCode.Forbidden, (await _h.PostAsync(subjectUser, Requests, new { kind = "access", personId = person, reason = "TEST mine" }, Ct)).Status);
@@ -134,6 +148,10 @@ public sealed class PrivacyTests(TenancyFixture fx) : IAsyncLifetime
         Assert.StartsWith("PK", account.GetProperty("rows")[0].GetProperty("iban").GetString(), StringComparison.Ordinal);
         Assert.Equal("privacy.withheld.lookup_code", account.GetProperty("withheld").GetProperty("iban_hmac").GetString());
         Assert.False(account.GetProperty("rows")[0].TryGetProperty("iban_hmac", out _));
+        // The day's explanation is in the copy as the application reads it: the full keys and values, not the stored compact form (S1.52b, CR-130 c).
+        var explanation = Assert.Single(modules["hrm"]["hrm.attendance_days"].GetProperty("rows").EnumerateArray()).GetProperty("explanation");
+        Assert.StartsWith("hrm.att.explain.", explanation.GetProperty("key").GetString(), StringComparison.Ordinal);
+        Assert.False(explanation.TryGetProperty("v", out _));
 
         // Withheld with the reason: a relative's classed values (their identifier, never decrypted), who wrote each row (the HR administrator's user), lookup codes.
         var relatives = modules["hrm"]["hrm.person_relations"];

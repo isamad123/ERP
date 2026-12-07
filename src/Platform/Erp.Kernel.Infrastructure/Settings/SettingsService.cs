@@ -71,7 +71,7 @@ public sealed class SettingsService(
         // The user's value (one query per user per snapshot); one stored at a layer the setting no longer allows is shown as ignored.
         if (userId is { } user)
         {
-            values.AddRange((await SettingsCache.UserValuesAsync(snapshot, connections.DataSource, user, cancellationToken).ConfigureAwait(false))[key]);
+            values.AddRange((await cache.UserValuesAsync(snapshot, connections.DataSource, user, cancellationToken).ConfigureAwait(false))[key]);
         }
 
         // The company's country-pack default is the pack layer (S1.09a review finding 1, CR-061), as numbering reads it.

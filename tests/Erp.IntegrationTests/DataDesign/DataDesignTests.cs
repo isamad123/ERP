@@ -38,7 +38,9 @@ public sealed partial class DataDesignTests(MigratedDatabases db)
         // S1.54d (CR-126 S1.54d detail a): company fund years with their shares and workers, tax elections with their earlier years, taxpayer class records.
         // S1.19c (CR-127): the customer's own wording of texts (cfg.text_overrides).
         // S1.53a (CR-108, CR-129 detail a): the privacy requests.
-        Assert.Equal(245, design.Count);
+        // S1.52b (CR-130 a): the monthly attendance totals (derived, kept by the day trigger).
+        Assert.Equal(246, design.Count);
+        Assert.Contains(design, t => t.Schema == "hrm" && t.Name == "attendance_month_totals");
         Assert.Contains(design, t => t.Schema == "hrm" && t.Name == "privacy_requests");
         Assert.Contains(design, t => t.Schema == "hrm" && t.Name == "company_contributions");
         Assert.Contains(design, t => t.Schema == "hrm" && t.Name == "taxpayer_class_records");

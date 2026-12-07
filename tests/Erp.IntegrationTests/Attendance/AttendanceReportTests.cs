@@ -114,7 +114,8 @@ public sealed class AttendanceReportTests(TenancyFixture fx) : IAsyncLifetime
 
     /// <summary>
     /// S1.52 load test finding (R-524): with 24 months at rest the monthly views added up every month before the month filter applied. The monthly reports read the
-    /// range functions instead, which give the views' rows for the asked months and read only those months' partitions of the day table.
+    /// range functions instead, which give the views' rows for the asked months. Since S1.52b (CR-130 a) the functions read the monthly totals, so no day row
+    /// and no partition of the day table is read at all.
     /// </summary>
     [Fact]
     public async Task S152_R_524_FR_HRM_ATT_19_the_monthly_reports_read_only_the_asked_months_and_give_the_views_rows()
@@ -132,10 +133,104 @@ public sealed class AttendanceReportTests(TenancyFixture fx) : IAsyncLifetime
                   (select * from {view} where month = $1 except all select * from {function}($1, $2))) x
                 """, Ct, first, last));
             var plan = await _h.ScalarAsync<string>($"explain (format json) select * from {function}($1, $2) where company_id = $3", Ct, first, last, d.Org.Company);
-            var partitions = System.Text.RegularExpressions.Regex.Matches(plan, @"attendance_days_p\d{4}_\d{2}").Select(m => m.Value).Distinct().ToList();
-            Assert.Equal([$"attendance_days_p{first:yyyy_MM}"], partitions);
-            Assert.DoesNotContain("attendance_days_default", plan, StringComparison.Ordinal); // review S1.52 finding 8: not the default partition either
+            Assert.Contains("attendance_month_totals", plan, StringComparison.Ordinal);
+            Assert.DoesNotContain("attendance_days", plan, StringComparison.Ordinal); // S1.52b: no partition of the day table, the default one included (review S1.52 finding 8)
         }
+    }
+
+    /// <summary>
+    /// S1.52b (CR-130 a, R-524): the monthly totals are kept by the database in the transaction that writes or supersedes a day. After the engine's first results,
+    /// a reprocessed day (absent, then present: the old row superseded and a new one written), a second day of the month, the later of them taken away (the month's
+    /// last day worked out again) and the last one taken away (the month removed), the totals equal the current day rows and the report functions equal the views.
+    /// </summary>
+    [Fact]
+    public async Task S152b_R_524_FR_HRM_ATT_19_the_monthly_totals_follow_every_new_and_superseded_day_and_equal_the_views()
+    {
+        var d = await SetUpAsync();
+        var other = d.Day.Day > 1 ? d.Day.AddDays(-1) : d.Day.AddDays(1); // a second past day of the same month
+        var first = new DateOnly(d.Day.Year, d.Day.Month, 1);
+        var last = first.AddMonths(1).AddDays(-1);
+        async Task SameAsync(string when)
+        {
+            // The totals equal the current day rows of the company's employments, month by month (every counted column, the day count and the last day).
+            Assert.True(0L == await _h.ScalarAsync<long>("""
+                with days as (
+                  select employment_id, date_trunc('month', work_date)::date as month, max(work_date) as last_day, count(*)::int as days,
+                         (count(*) filter (where day_type = 'working'))::int as scheduled, (count(*) filter (where result = 'present'))::int as present,
+                         (count(*) filter (where result = 'absent'))::int as absent, (count(*) filter (where result = 'late'))::int as late,
+                         (count(*) filter (where result = 'incomplete'))::int as incomplete, sum(worked_minutes)::bigint as worked, sum(late_minutes)::bigint as late_min,
+                         sum(early_minutes)::bigint as early_min, sum(overtime_minutes)::bigint as overtime
+                  from hrm.attendance_days where company_id = $1 and superseded_at is null group by 1, 2),
+                totals as (
+                  select employment_id, month, last_day, days, scheduled_days, present_days, absent_days, late_days, incomplete_days, worked_minutes, late_minutes,
+                         early_minutes, overtime_minutes
+                  from hrm.attendance_month_totals where company_id = $1)
+                select count(*) from ((select * from days except all select * from totals) union all (select * from totals except all select * from days)) x
+                """, Ct, d.Org.Company), when);
+            foreach (var (function, view) in new[] { ("hrm.rpt_att_muster_monthly_between", "hrm.rpt_att_muster_monthly"), ("hrm.rpt_att_absenteeism_between", "hrm.rpt_att_absenteeism") })
+            {
+                Assert.True(0L == await _h.ScalarAsync<long>($"""
+                    select count(*) from (
+                      (select * from {function}($1, $2) where company_id = $3 except all select * from {view} where month = $1 and company_id = $3)
+                      union all
+                      (select * from {view} where month = $1 and company_id = $3 except all select * from {function}($1, $2) where company_id = $3)) x
+                    """, Ct, first, last, d.Org.Company), when + ": " + function);
+            }
+        }
+
+        Assert.Equal(4L, await _h.ScalarAsync<long>("select count(*) from hrm.attendance_month_totals where company_id = $1", Ct, d.Org.Company));
+        await SameAsync("after the engine's first results");
+
+        // The absent person comes in after all: the day is processed again, the absent row is superseded and a present one written.
+        await d.Org.PunchAsync(d.Absent, (ReportOrg.At(d.Day, "09:00"), "in"), (ReportOrg.At(d.Day, "18:00"), "out"));
+        await d.Org.ProcessAsync(d.Absent, d.Day, d.Day);
+        Assert.Equal(1, await _h.ScalarAsync<int>("select present_days from hrm.attendance_month_totals where employment_id = $1", Ct, d.Absent));
+        Assert.Equal(0, await _h.ScalarAsync<int>("select absent_days from hrm.attendance_month_totals where employment_id = $1", Ct, d.Absent));
+        await SameAsync("after a reprocessed day");
+
+        // A second day of the month for the same person: two days, the later one is the month's last day.
+        var shift = await _h.ScalarAsync<Guid>("select shift_id from hrm.attendance_days where employment_id = $1 and superseded_at is null", Ct, d.Absent);
+        await d.Org.RosterAsync(d.Absent, shift, other);
+        await d.Org.ProcessAsync(d.Absent, other, other);
+        var later = d.Day > other ? d.Day : other;
+        var earlier = d.Day > other ? other : d.Day;
+        Assert.Equal(2, await _h.ScalarAsync<int>("select days from hrm.attendance_month_totals where employment_id = $1", Ct, d.Absent));
+        Assert.Equal(later, await _h.ScalarAsync<DateOnly>("select last_day from hrm.attendance_month_totals where employment_id = $1", Ct, d.Absent));
+        await SameAsync("after a second day");
+
+        // The later day is taken away without a newer result (only the superseded mark may change, rules.yaml S1.29a): the last day is worked out again.
+        Assert.Equal(1L, await _h.ScalarAsync<long>("with u as (update hrm.attendance_days set superseded_at = now() where employment_id = $1 and work_date = $2 and superseded_at is null returning 1) select count(*) from u", Ct, d.Absent, later));
+        Assert.Equal(earlier, await _h.ScalarAsync<DateOnly>("select last_day from hrm.attendance_month_totals where employment_id = $1", Ct, d.Absent));
+        await SameAsync("after the month's last day was taken away");
+
+        // The last current result of the month goes: the month has no totals any more (as the views have no row).
+        Assert.Equal(1L, await _h.ScalarAsync<long>("with u as (update hrm.attendance_days set superseded_at = now() where employment_id = $1 and superseded_at is null returning 1) select count(*) from u", Ct, d.Absent));
+        Assert.Equal(0L, await _h.ScalarAsync<long>("select count(*) from hrm.attendance_month_totals where employment_id = $1", Ct, d.Absent));
+        await SameAsync("after the month's last result was taken away");
+
+        // The totals are derived (review S1.52b finding 5): a statement of its own is refused, even the owner's.
+        var someone = await _h.ScalarAsync<Guid>("select employment_id from hrm.attendance_month_totals where company_id = $1 order by employment_id limit 1", Ct, d.Org.Company);
+        var refused = await Assert.ThrowsAsync<Npgsql.PostgresException>(() => _h.ExecAsync("update hrm.attendance_month_totals set present_days = present_days + 1 where employment_id = $1", Ct, someone));
+        Assert.Equal("ck_attendance_month_totals_derived", refused.ConstraintName);
+        Assert.Equal("ck_attendance_month_totals_derived", (await Assert.ThrowsAsync<Npgsql.PostgresException>(() => _h.ExecAsync("delete from hrm.attendance_month_totals where employment_id = $1", Ct, someone))).ConstraintName);
+        Assert.Equal("ck_attendance_month_totals_derived", (await Assert.ThrowsAsync<Npgsql.PostgresException>(() => _h.ExecAsync("truncate hrm.attendance_month_totals", Ct))).ConstraintName);
+
+        // A repair script that went around the guard made them wrong; the rebuild of that employment puts them back from the day results.
+        await using (var owner = await _h.OwnerAsync(null, Ct))
+        {
+            await using var tx = await owner.BeginTransactionAsync(Ct);
+            await AccessHarness.ExecAsync(owner, "select set_config('hrm.month_totals_rebuild', 'on', true)", Ct);
+            await AccessHarness.ExecAsync(owner, "update hrm.attendance_month_totals set present_days = present_days + 5, days = days + 5 where employment_id = $1", Ct, someone);
+            await tx.CommitAsync(Ct);
+        }
+
+        Assert.NotEqual(0L, await _h.ScalarAsync<long>("""
+            select count(*) from hrm.attendance_month_totals t
+            where t.employment_id = $1 and t.days <> (select count(*) from hrm.attendance_days d where d.employment_id = t.employment_id and d.superseded_at is null
+                                                       and date_trunc('month', d.work_date)::date = t.month)
+            """, Ct, someone));
+        Assert.True(await _h.ScalarAsync<int>("select hrm.rebuild_attendance_month_totals($1)", Ct, someone) >= 1);
+        await SameAsync("after the rebuild of one employment");
     }
 
     [Fact]

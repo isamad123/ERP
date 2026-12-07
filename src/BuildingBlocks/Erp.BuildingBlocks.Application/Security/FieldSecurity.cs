@@ -165,6 +165,51 @@ public static class FieldAccessPlans
 
         return result;
     }
+
+    /// <summary>
+    /// The stored rows whose field access gives <paramref name="field"/> at least <paramref name="level"/>, as a predicate the database can apply (S1.52b, CR-130 b:
+    /// a report adds up and pages the rows a caller may read in SQL instead of resolving every row in memory). It answers exactly as <see cref="ResolveAsync"/> does
+    /// row by row: a row gets the most open level of the parts that cover it (<see cref="FieldAccessMap.Merge"/>), and a row no part covers gets the most open
+    /// level of all parts; so a row reaches the level when a part that covers it does, or when no part covers it and some part does.
+    /// </summary>
+    public static Expression<Func<T, bool>> RowsWhere<T>(this FieldAccessPlan<T> plan, string field, FieldAccessLevel level)
+        where T : class
+    {
+        ArgumentNullException.ThrowIfNull(plan);
+        var row = Expression.Parameter(typeof(T), "row");
+        if (plan.Uniform is { } uniform)
+        {
+            return Expression.Lambda<Func<T, bool>>(Expression.Constant(uniform.Of(field) >= level), row);
+        }
+
+        var opening = plan.Parts.Where(p => p.Map.Of(field) >= level).ToList();
+        if (opening.Count == 0)
+        {
+            return Expression.Lambda<Func<T, bool>>(Expression.Constant(false), row);
+        }
+
+        if (opening.Any(p => p.Covers is null))
+        {
+            return Expression.Lambda<Func<T, bool>>(Expression.Constant(true), row); // a part that covers every row opens it
+        }
+
+        Expression Covers(FieldAccessPart<T> part) =>
+            part.Covers is null ? Expression.Constant(true) : new Rebind(part.Covers.Parameters[0], row).Visit(part.Covers.Body)!;
+        var reached = opening.Select(Covers).Aggregate(Expression.OrElse);
+        if (plan.Parts.Any(p => p.Covers is null))
+        {
+            return Expression.Lambda<Func<T, bool>>(reached, row); // every row is covered by some part: only the covering parts count
+        }
+
+        // A row none of the parts covers gets the merge of all, which an opening part reaches.
+        var coveredByAny = plan.Parts.Select(Covers).Aggregate(Expression.OrElse);
+        return Expression.Lambda<Func<T, bool>>(Expression.OrElse(reached, Expression.Not(coveredByAny)), row);
+    }
+
+    private sealed class Rebind(ParameterExpression from, ParameterExpression to) : ExpressionVisitor
+    {
+        protected override Expression VisitParameter(ParameterExpression node) => node == from ? to : base.VisitParameter(node);
+    }
 }
 
 /// <summary>

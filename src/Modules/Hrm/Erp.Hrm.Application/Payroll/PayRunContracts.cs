@@ -50,6 +50,12 @@ public interface IPayRunService
     /// <summary>The run's results with their lines (one employment when given), inside the caller's data scope, amounts by the field class.</summary>
     Task<PeopleResult> ResultsAsync(Guid runId, Guid? employmentId, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// A page of the run's results in employee-number order (S1.52b, CR-130 b, R-525): <paramref name="limit"/> results from <paramref name="offset"/>, the answer adds <c>more</c> and
+    /// <c>next</c>; without a limit the whole run as before. <paramref name="search"/> keeps the results whose employee number contains it.
+    /// </summary>
+    Task<PeopleResult> ResultsAsync(Guid runId, Guid? employmentId, int? limit, int? offset, string? search, CancellationToken cancellationToken);
+
     /// <summary>The trace of one result (FR-HRM-PAY-32): needs <c>hrm.pay.trace.read</c>, the data scope of the result and the salary field class.</summary>
     Task<PeopleResult> TraceAsync(Guid resultId, CancellationToken cancellationToken);
 }
