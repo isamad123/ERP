@@ -1,0 +1,98 @@
+#!/usr/bin/env bash
+# Install test of a release archive on a clean PostgreSQL server (slice S1.53b, Build item 8 acceptance: "a clean machine installs the release and passes
+# the smoke suite; checksums verify"). Run by the release workflow on a fresh runner, and by hand (docs/runbooks/release-and-install.md):
+#
+#   build/release/test/install-test.sh --archive out/release/erp-1.0.0-onprem.tar.gz --profile onprem|saas \
+#       --pg-host 127.0.0.1 --pg-port 5432 --pg-admin-user postgres --pg-admin-password <pw> [--public-key release-public.pem] [--workdir dir] [--api-port 5180]
+#
+# The PostgreSQL server must be new (the install creates its logins and the control-plane database). The test plays the vendor (an entitlement key and
+# a signed entitlement made for the test) and the first platform admin (activation with a test authenticator), provisions one customer through the
+# command line, runs the smoke suite against it, waits for the worker to run the customer's first scheduled jobs, and stops the hosts.
+set -euo pipefail
+
+HERE="$(cd "$(dirname "$0")" && pwd)"
+ARCHIVE="" PROFILE="" PGH="" PGP="" PGU="" PGPW="" PUBLIC_KEY="" WORK="" API_PORT=5180
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --archive) ARCHIVE="$2"; shift 2 ;;
+    --profile) PROFILE="$2"; shift 2 ;;
+    --pg-host) PGH="$2"; shift 2 ;;
+    --pg-port) PGP="$2"; shift 2 ;;
+    --pg-admin-user) PGU="$2"; shift 2 ;;
+    --pg-admin-password) PGPW="$2"; shift 2 ;;
+    --public-key) PUBLIC_KEY="$2"; shift 2 ;;
+    --workdir) WORK="$2"; shift 2 ;;
+    --api-port) API_PORT="$2"; shift 2 ;;
+    *) echo "unknown option $1" >&2; exit 1 ;;
+  esac
+done
+[ -f "$ARCHIVE" ] && [ -n "$PROFILE" ] && [ -n "$PGH" ] && [ -n "$PGP" ] && [ -n "$PGU" ] || { echo "see the usage in $0" >&2; exit 1; }
+WORK="${WORK:-$(mktemp -d)}"
+mkdir -p "$WORK"
+started=$(date +%s)
+log() { echo "[$(( $(date +%s) - started ))s] $*"; }
+
+log "1. checksums of the archive"
+SUMS="$(dirname "$ARCHIVE")/SHA256SUMS"
+if [ -f "$SUMS" ]; then (cd "$(dirname "$ARCHIVE")" && sha256sum -c --ignore-missing SHA256SUMS); else echo "no SHA256SUMS next to the archive" >&2; exit 2; fi
+tar -xzf "$ARCHIVE" -C "$WORK"
+RELEASE="$(find "$WORK" -mindepth 1 -maxdepth 1 -type d -name 'erp-*' | head -1)"
+VERSION="$(cat "$RELEASE/VERSION")"
+M=(dotnet "$RELEASE/migrator/Erp.Host.Migrator.dll")
+
+log "2. the vendor's side for the test: an entitlement key pair"
+KEYS="$WORK/keys"; mkdir -p "$KEYS"
+openssl ecparam -name prime256v1 -genkey -noout 2>/dev/null | openssl pkcs8 -topk8 -nocrypt -out "$KEYS/ent-private.pem"
+openssl ec -in "$KEYS/ent-private.pem" -pubout -out "$KEYS/ent-public.pem" 2>/dev/null
+
+log "3. settings of the $PROFILE profile"
+CONSOLE="console.install.test"
+CUSTOMER_HOST="acme.install.test"
+ENV="$WORK/erp.env"
+sed -e "s|^ERP_PG_HOST=.*|ERP_PG_HOST=$PGH|" -e "s|^ERP_PG_PORT=.*|ERP_PG_PORT=$PGP|" -e "s|^ERP_PG_ADMIN_USER=.*|ERP_PG_ADMIN_USER=$PGU|" \
+    -e "s|^ERP_PG_ADMIN_PASSWORD=.*|ERP_PG_ADMIN_PASSWORD=$PGPW|" -e "s|^ERP_STATE=.*|ERP_STATE=$WORK/state|" \
+    -e "s|^ERP_SECRETS_FILE=.*|ERP_SECRETS_FILE=$WORK/state/secrets/secret-store.json|" -e "s|^ERP_FILES_ROOT=.*|ERP_FILES_ROOT=$WORK/state/files|" \
+    -e "s|^ERP_CONSOLE_HOST=.*|ERP_CONSOLE_HOST=$CONSOLE|" -e "s|^ERP_PLATFORM_ADMIN_EMAIL=.*|ERP_PLATFORM_ADMIN_EMAIL=admin@install.test|" \
+    -e "s|^ERP_ENTITLEMENT_KEY_ID=.*|ERP_ENTITLEMENT_KEY_ID=ent-test-1|" -e "s|^ERP_ENTITLEMENT_PUBLIC_KEY=.*|ERP_ENTITLEMENT_PUBLIC_KEY=$KEYS/ent-public.pem|" \
+    -e "s|^ERP_API_URLS=.*|ERP_API_URLS=http://127.0.0.1:$API_PORT|" -e "s|^ERP_SMTP_HOST=.*|ERP_SMTP_HOST=|" -e "s|^ERP_REGION=.*|ERP_REGION=pk-1|" \
+    "$RELEASE/deploy/profiles/$PROFILE.env.example" > "$ENV"
+chmod 600 "$ENV"
+
+log "4. install"
+if [ -n "$PUBLIC_KEY" ]; then VERIFY=(--public-key "$PUBLIC_KEY"); else VERIFY=(--unsigned yes); fi
+"$RELEASE/deploy/install.sh" --profile "$PROFILE" --env "$ENV" "${VERIFY[@]}" --generate-keys yes --start yes
+STATE="$WORK/state"
+stop() { for p in api worker; do [ -f "$STATE/$p.pid" ] && kill "$(cat "$STATE/$p.pid")" 2>/dev/null || true; done; }
+trap stop EXIT
+set -a; . "$STATE/migrator.env"; set +a
+
+log "5. the first platform admin activates (password and authenticator)"
+LINK="$("${M[@]}" platform admin-link --email admin@install.test --host "$CONSOLE" | grep -o 'token=[^ ]*' | cut -d= -f2)"
+TOKEN="$(python3 -c 'import sys, urllib.parse; print(urllib.parse.unquote(sys.argv[1]))' "$LINK")"
+python3 "$HERE/platform_admin.py" activate --url "http://127.0.0.1:$API_PORT" --host "$CONSOLE" --token "$TOKEN" --password "Install-Test-2026!" --state "$WORK/admin.json"
+
+log "6. the customer: a signed entitlement and provisioning through the command line"
+"${M[@]}" entitlement draft --edition business --tenant acme --out "$WORK/acme-payload.json"
+"${M[@]}" entitlement sign --payload "$WORK/acme-payload.json" --key-id ent-test-1 --private-key "$KEYS/ent-private.pem" --out "$WORK/acme-entitlement.json"
+"${M[@]}" tenant provision --code acme --name "Acme Install Test" --host "$CUSTOMER_HOST" --region pk-1 --country PK --currency PKR --size-profile sme \
+  --cluster main --legal-name "Acme Install Test (Private) Limited" --admin-email hr.admin@acme.install.test --admin-name "Acme HR Admin" \
+  --entitlement "$WORK/acme-entitlement.json" --as admin@install.test --otp "$(python3 "$HERE/platform_admin.py" code --state "$WORK/admin.json")" | grep -v 'token=' || true
+"${M[@]}" tenant list | grep -q '^acme' || "${M[@]}" tenant list | grep -q 'acme' || { echo "the customer was not provisioned" >&2; exit 3; }
+
+log "7. smoke suite (the API learns new host names within its host cache time, 30 s)"
+for _ in $(seq 1 45); do
+  [ "$(curl -s -o /dev/null -w '%{http_code}' -H "Host: $CUSTOMER_HOST" "http://127.0.0.1:$API_PORT/api/kernel/branding")" = 200 ] && break; sleep 1
+done
+"$RELEASE/deploy/smoke.sh" --url "http://127.0.0.1:$API_PORT" --console "$CONSOLE" --customer "$CUSTOMER_HOST"
+
+log "8. the worker runs the customer's scheduled jobs"
+export PGPASSWORD="$PGPW"
+ran=0
+for _ in $(seq 1 120); do
+  ran="$(psql -h "$PGH" -p "$PGP" -U "$PGU" -d erp_t_acme -qAt -c "select count(*) from job.runs where status = 'succeeded'" 2>/dev/null || echo 0)"
+  [ "${ran:-0}" -gt 0 ] && break; sleep 2
+done
+[ "${ran:-0}" -gt 0 ] || { echo "the worker ran no job of the customer within 4 minutes (see $STATE/logs/worker.log)" >&2; exit 4; }
+echo "  ok    the worker ran $ran job(s) of the customer"
+
+log "install test of $VERSION ($PROFILE) passed"

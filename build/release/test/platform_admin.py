@@ -1,0 +1,82 @@
+#!/usr/bin/env python3
+"""Test helper of the install test (slice S1.53b): plays the person who activates the first platform admin.
+
+  platform_admin.py activate --url http://127.0.0.1:5080 --host <console host> --token <activation token> --password <new password> --state <file>
+  platform_admin.py code --state <file>      prints a current authenticator code never used before (waits for the next 30-second step)
+
+The authenticator secret is kept only in the state file of the test (mode 600). Standard library only. Never used on a real installation:
+a real admin activates in the console with their own authenticator app.
+"""
+import argparse
+import base64
+import hashlib
+import hmac
+import json
+import os
+import struct
+import sys
+import time
+import urllib.request
+
+
+def post(url, host, path, body):
+    request = urllib.request.Request(url + path, data=json.dumps(body).encode(), method="POST",
+                                     headers={"Host": host, "Content-Type": "application/json"})
+    with urllib.request.urlopen(request, timeout=30) as response:
+        return json.loads(response.read() or b"{}")
+
+
+def totp(secret_b32, step):
+    key = base64.b32decode(secret_b32.upper() + "=" * (-len(secret_b32) % 8))
+    digest = hmac.new(key, struct.pack(">Q", step), hashlib.sha1).digest()
+    offset = digest[-1] & 0x0F
+    value = struct.unpack(">I", digest[offset:offset + 4])[0] & 0x7FFFFFFF
+    return f"{value % 1_000_000:06d}"
+
+
+def fresh_step(state):
+    step = int(time.time()) // 30
+    while step <= state.get("last_step", -1):
+        time.sleep(1)
+        step = int(time.time()) // 30
+    state["last_step"] = step
+    return step
+
+
+def save(path, state):
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(state, f)
+    os.chmod(path, 0o600)
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("action", choices=["activate", "code"])
+    parser.add_argument("--url")
+    parser.add_argument("--host")
+    parser.add_argument("--token")
+    parser.add_argument("--password")
+    parser.add_argument("--state", required=True)
+    a = parser.parse_args()
+    if a.action == "activate":
+        start = post(a.url, a.host, "/api/platform/auth/activation", {"token": a.token})
+        state = {"secret": start["secret"]}
+        code = totp(state["secret"], fresh_step(state))
+        done = post(a.url, a.host, "/api/platform/auth/activation/complete",
+                    {"token": a.token, "newPassword": a.password, "deviceId": start["deviceId"], "code": code})
+        if "accessToken" not in done:
+            print("activation failed: " + json.dumps(done), file=sys.stderr)
+            return 1
+        save(a.state, state)
+        print("platform admin activated")
+        return 0
+    with open(a.state, encoding="utf-8") as f:
+        state = json.load(f)
+    code = totp(state["secret"], fresh_step(state))
+    save(a.state, state)
+    print(code)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

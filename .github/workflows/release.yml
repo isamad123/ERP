@@ -1,0 +1,108 @@
+name: release
+
+# Slice S1.53b (Build item 8, ruling Q7): the release package, started by hand ("Run workflow"); never a required check, never on a push or pull request.
+# It builds the plain archive twice and compares the bytes (reproducible), installs it from scratch on a fresh PostgreSQL 16 server in the on-premises and
+# the SaaS profile and runs the smoke suite (build/release/test/install-test.sh), and builds the three container images from the release folder.
+# The archive is signed only when the repository holds the release key as the secret RELEASE_SIGNING_KEY (PEM) with RELEASE_KEY_ID; otherwise it is an
+# unsigned test build. Artifacts: the archive, SHA256SUMS, the image tarballs and the install logs. Runbook: docs/runbooks/release-and-install.md.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release version (1.0.0)"
+        default: "1.0.0"
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_NOLOGO: "1"
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: pnpm (the version in web/package.json, through corepack)
+        run: corepack enable
+      - name: Release key (only when the repository holds one)
+        env:
+          KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
+        run: |
+          if [ -n "$KEY" ]; then umask 077; printf '%s\n' "$KEY" > "$RUNNER_TEMP/release-private.pem"; echo "SIGN=--key-id ${{ secrets.RELEASE_KEY_ID }} --private-key $RUNNER_TEMP/release-private.pem" >> "$GITHUB_ENV"; fi
+      - name: Package (first build)
+        run: build/release/package.sh --version "${{ inputs.version }}" --out out/release $SIGN
+      - name: Package again into another folder and compare the archive's bytes (reproducible build)
+        run: |
+          build/release/package.sh --version "${{ inputs.version }}" --out out/again $SIGN
+          cmp out/release/erp-${{ inputs.version }}-onprem.tar.gz out/again/erp-${{ inputs.version }}-onprem.tar.gz && echo "reproducible: the two archives are identical"
+      - name: Container images (api, worker, migrator) from the release folder
+        run: |
+          cd out/release/erp-${{ inputs.version }}
+          for host in api worker migrator; do
+            docker build -q -f deploy/containers/Dockerfile --build-arg HOST=$host -t erp-$host:${{ inputs.version }} .
+            docker save erp-$host:${{ inputs.version }} | gzip -n > ../erp-$host-${{ inputs.version }}.image.tar.gz
+          done
+          docker run --rm --entrypoint /bin/sh erp-api:${{ inputs.version }} -c 'dotnet --list-runtimes && chromium --version && qpdf --version | head -1 && /usr/lib/postgresql/16/bin/pg_dump --version'
+          cd .. && sha256sum erp-*-${{ inputs.version }}.image.tar.gz >> SHA256SUMS && cat SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ inputs.version }}
+          path: |
+            out/release/erp-${{ inputs.version }}-onprem.tar.gz
+            out/release/erp-*-${{ inputs.version }}.image.tar.gz
+            out/release/SHA256SUMS
+          retention-days: 30
+
+  install-test:
+    needs: package
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [onprem, saas]
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: install-test-only
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+      - name: The server tools the install checks for (PostgreSQL 16 client, QPDF; Chrome is on the runner)
+        run: |
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -fsSL -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list
+          sudo apt-get update -q && sudo apt-get install -y -q postgresql-client-16 qpdf
+          echo "/usr/lib/postgresql/16/bin" >> "$GITHUB_PATH"
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-${{ inputs.version }}
+          path: release
+      - name: Install from scratch and run the smoke suite (${{ matrix.profile }})
+        run: |
+          build/release/test/install-test.sh --archive release/erp-${{ inputs.version }}-onprem.tar.gz --profile ${{ matrix.profile }} \
+            --pg-host 127.0.0.1 --pg-port 5432 --pg-admin-user postgres --pg-admin-password install-test-only --workdir "$RUNNER_TEMP/install"
+      - name: Host logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: install-logs-${{ matrix.profile }}
+          path: ${{ runner.temp }}/install/state/logs
+          retention-days: 14

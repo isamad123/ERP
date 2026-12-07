@@ -1,0 +1,20 @@
+# The API host (slice S1.53b). install.sh writes a copy with the release and state folders filled in.
+[Unit]
+Description=ERP API host
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=erp
+WorkingDirectory=@RELEASE@/api
+EnvironmentFile=@STATE@/api.env
+ExecStart=/usr/bin/dotnet @RELEASE@/api/Erp.Host.Api.dll
+Restart=always
+RestartSec=5
+NoNewPrivileges=true
+ProtectSystem=full
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

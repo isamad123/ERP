@@ -1,0 +1,20 @@
+# The worker host (jobs and events) (slice S1.53b). install.sh writes a copy with the release and state folders filled in.
+[Unit]
+Description=ERP worker host
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=erp
+WorkingDirectory=@RELEASE@/worker
+EnvironmentFile=@STATE@/worker.env
+ExecStart=/usr/bin/dotnet @RELEASE@/worker/Erp.Host.Worker.dll
+Restart=always
+RestartSec=5
+NoNewPrivileges=true
+ProtectSystem=full
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
