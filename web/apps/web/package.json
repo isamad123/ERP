@@ -4,8 +4,8 @@
   "description": "The web application served by the API host (slice S1.12).",
   "type": "module",
   "scripts": {
-    "build": "vite build",
-    "build:e2e": "vite build --mode e2e",
+    "build": "vite build && node scripts/shipped-texts.mjs dist",
+    "build:e2e": "vite build --mode e2e && node scripts/shipped-texts.mjs dist-e2e",
     "dev": "vite"
   },
   "dependencies": {

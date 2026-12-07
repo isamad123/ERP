@@ -5,7 +5,7 @@ import en from '../messages/en.json';
 import ur from '../messages/ur.json';
 import configEn from '../messages/config.en.json';
 import configUr from '../messages/config.ur.json';
-import { directionOf, formatDecimal, formatMoney, isolate, roundTo, loadLocale, serverText, serverTextsReady, PSEUDO_OPEN, pseudoText } from './index';
+import { applyTextOverrides, directionOf, formatDecimal, formatMoney, isolate, roundTo, loadLocale, registerMessages, serverText, serverTextsReady, webMessages, PSEUDO_OPEN, pseudoText } from './index';
 
 describe('FR-KRN-LOC-01 number and money formatting (Q6)', () => {
   it('groups internationally by default and in lakh and crore when chosen', () => {
@@ -66,5 +66,33 @@ describe('FR-KRN-LOC-01 catalogues', () => {
     expect(text).toContain('{count, plural, one {# íťéɱ} other {# íťéɱš}}');
     expect(text).toContain('Ĥéľľó');
     expect(text.length).toBeGreaterThan('Hello {name}, {count, plural, one {# item} other {# items}}'.length);
+  });
+});
+
+describe('FR-KRN-LOC-07 the customer\'s own wording over the shipped texts (S1.19c)', () => {
+  const home = (locale: 'en' | 'ur') => webMessages(locale)['nav.home'];
+
+  it('puts the wording over the shipped text and returns the shipped text when the wording goes', async () => {
+    await loadLocale('ur');
+    const shippedEn = home('en');
+    const shippedUr = home('ur');
+    applyTextOverrides('en', { web: { 'nav.home': 'Start' }, server: {} });
+    applyTextOverrides('ur', { web: { 'nav.home': 'آغاز' }, server: { 'errors.test.only': 'x' } });
+    expect(home('en')).toBe('Start');
+    expect(home('ur')).toBe('آغاز');
+    expect(serverText('errors.test.only', 'ur')).toBe('x');
+    applyTextOverrides('en', { web: {}, server: {} });
+    applyTextOverrides('ur', { web: {}, server: {} });
+    expect(home('en')).toBe(shippedEn);
+    expect(home('ur')).toBe(shippedUr);
+    expect(serverText('errors.test.only', 'ur')).toBeNull();
+  });
+
+  it('keeps the wording when a lazy screen registers its own texts, and restores a lazy text on reset', () => {
+    applyTextOverrides('en', { web: { 'lazy.test.key': 'Ours' }, server: {} });
+    registerMessages({ en: { 'lazy.test.key': 'Shipped' }, ur: { 'lazy.test.key': 'جہاز' } });
+    expect(webMessages('en')['lazy.test.key']).toBe('Ours');
+    applyTextOverrides('en', { web: {}, server: {} });
+    expect(webMessages('en')['lazy.test.key']).toBe('Shipped');
   });
 });
