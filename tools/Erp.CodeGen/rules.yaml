@@ -5029,3 +5029,26 @@ functions:
       $fn$;
       revoke all on function hrm.rpt_att_absenteeism_between(date, date) from public;
       grant execute on function hrm.rpt_att_absenteeism_between(date, date) to app_rw, app_ro, backup;
+
+  - slice: S1.52b
+    name: hrm.attendance_explanation
+    purpose: "A day result's explanation as the engine wrote it (FR-HRM-ATT-10), from its stored form: the compact form of S1.52b (CR-130 c, R-527: marked v 2, the common key prefixes, the rule's own summary key and the member names left out) is expanded, a full form (rows written before S1.52b) is returned as it is. The same answer as DayExplanationStorage.Expand, which the application's reads use; for reports and checks written in SQL."
+    sql: |
+      create or replace function hrm.attendance_explanation(p_stored jsonb) returns jsonb
+      language sql immutable parallel safe as $fn$
+      select case when jsonb_typeof(p_stored) = 'object' and p_stored -> 'v' = '2'::jsonb then
+          jsonb_build_object(
+              'rule', p_stored -> 'r',
+              'key', coalesce(p_stored -> 'k', to_jsonb('hrm.att.explain.' || (p_stored ->> 'r'))),
+              'params', p_stored -> 'p',
+              'steps', coalesce((select jsonb_agg(jsonb_build_object(
+                                     'key', to_jsonb(case when s.e ->> 0 like '=%' then substr(s.e ->> 0, 2) else 'hrm.att.step.' || (s.e ->> 0) end),
+                                     'params', s.e -> 1) order by s.i)
+                                 from jsonb_array_elements(p_stored -> 's') with ordinality s(e, i)), '[]'::jsonb))
+          || case when p_stored ? 'pc'
+                  then jsonb_build_object('policy', jsonb_build_object('code', p_stored -> 'pc', 'version', p_stored -> 'pv', 'versionId', p_stored -> 'pi'))
+                  else '{}'::jsonb end
+      else p_stored end
+      $fn$;
+      revoke all on function hrm.attendance_explanation(jsonb) from public;
+      grant execute on function hrm.attendance_explanation(jsonb) to app_rw, app_ro, backup;

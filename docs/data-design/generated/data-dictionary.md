@@ -9186,6 +9186,7 @@ Constraints:
 - `cfg.tg_refuse_change` 
 - `cfg.tg_text_overrides_rules` 
 - `doc.tg_refuse_change` 
+- `hrm.attendance_explanation` 
 - `hrm.drop_expired_attendance_partitions` 
 - `hrm.locked_attendance_period` 
 - `hrm.rpt_att_absenteeism_between` 

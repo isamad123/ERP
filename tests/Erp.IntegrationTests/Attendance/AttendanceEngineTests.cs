@@ -220,7 +220,7 @@ public sealed class AttendanceEngineTests(TenancyFixture fx) : IAsyncLifetime
     {
         await using var c = await _h.OwnerAsync(null, Ct);
         await using var cmd = new NpgsqlCommand("""
-            select work_date::text, result, day_type, worked_minutes, late_minutes, early_minutes, explanation->>'key', explanation->>'rule',
+            select work_date::text, result, day_type, worked_minutes, late_minutes, early_minutes, hrm.attendance_explanation(explanation)->>'key', hrm.attendance_explanation(explanation)->>'rule',
                    to_char(first_in at time zone 'Asia/Karachi', 'YYYY-MM-DD HH24:MI')
             from hrm.attendance_days where employment_id = $1 and superseded_at is null order by work_date
             """, c);
@@ -317,6 +317,25 @@ public sealed class AttendanceEngineTests(TenancyFixture fx) : IAsyncLifetime
         var again = await RunJobAsync(new { employment_id = e, from = Iso(d[0]), to = Iso(d[13]) });
         Assert.Contains(again, l => l.Contains("written 0, unchanged 14", StringComparison.Ordinal));
         Assert.Equal(14, await CountAsync("select count(*) from hrm.attendance_days where employment_id = $1", e));
+
+        // S1.52b (CR-130 c, R-527): the results are stored in the compact form, smaller than the full one; the stored day expands (through the API, the generated read
+        // and SQL alike) to exactly the explanation the engine works out for it now.
+        Assert.Equal(14, await CountAsync("select count(*) from hrm.attendance_days where employment_id = $1 and explanation -> 'v' = '2'::jsonb", e));
+        Assert.Equal(0, await CountAsync("select count(*) from hrm.attendance_days where employment_id = $1 and pg_column_size(explanation) >= pg_column_size(hrm.attendance_explanation(explanation))", e));
+        foreach (var i in new[] { 0, 1, 4, 6, 10, 12 }) // not the leave and duty days: the job had doubles for them, the endpoint's preview has not
+        {
+            var explained = (await _h.GetAsync(o.Hr, $"{Employments}/{e}/attendance-days/{Iso(d[i])}/explain", Ct)).Json;
+            var stored = explained.GetProperty("current").GetProperty("explanation");
+            Assert.True(System.Text.Json.Nodes.JsonNode.DeepEquals(System.Text.Json.Nodes.JsonNode.Parse(explained.GetProperty("preview").GetProperty("explanation").GetRawText()), System.Text.Json.Nodes.JsonNode.Parse(stored.GetRawText())), $"day {i}");
+            var id = explained.GetProperty("current").GetProperty("id").GetGuid();
+            var bySql = await _h.ScalarAsync<string>("select hrm.attendance_explanation(explanation)::text from hrm.attendance_days where id = $1", Ct, id);
+            Assert.Equal(Plain(bySql), Plain(stored.GetRawText())); // the same members in the same order: PostgreSQL's
+            var generated = await _h.GetAsync(o.Hr, $"/api/hrm/attendance-days/{id}", Ct);
+            Assert.True(generated.Status == HttpStatusCode.OK, generated.Body);
+            Assert.Equal(Plain(bySql), Plain(generated.Json.GetProperty("explanation").GetRawText()));
+        }
+
+        static string Plain(string json) => System.Text.Json.Nodes.JsonNode.Parse(json)!.ToJsonString();
         Assert.Equal(3, await CountAsync("select count(*) from hrm.outbox_messages where event_type = 'hrm.attendance.exception_raised' and payload->>'employmentId' = $1", e.ToString()));
         Assert.True(await CountAsync("select count(*) from aud.change_log where entity_type = 'hrm.attendance_exceptions' and entity_id in (select id from hrm.attendance_exceptions where employment_id = $1)", e) >= 3); // exceptions are audited; day rows are their own record
     }

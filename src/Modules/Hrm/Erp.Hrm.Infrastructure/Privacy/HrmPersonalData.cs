@@ -61,6 +61,12 @@ internal sealed partial class HrmPersonalData(
     /// review results under their anonymity, minimum-respondent and sign-off rules (S1.48a, S1.49b), never in the copy. The filter is a constant; its parameter is the
     /// person's employments ($2).
     /// </summary>
+    /// <summary>Columns kept in a stored form of their own, put in a copy as the application reads them (S1.52b, CR-130 c: a day's explanation is stored compact).</summary>
+    private static readonly Dictionary<string, string> ReadForms = new(StringComparer.Ordinal)
+    {
+        ["hrm.attendance_days"] = " || jsonb_build_object('explanation', hrm.attendance_explanation(t.explanation))",
+    };
+
     private static readonly Dictionary<string, string> OwnAnswersOnly = new(StringComparer.Ordinal)
     {
         ["hrm.form_responses"] = " and t.respondent_employment_id = any($2)",
@@ -506,7 +512,7 @@ internal sealed partial class HrmPersonalData(
 
     private Task<List<JsonObject>> RowsAsync(Located located, PersonalDataSubject subject, CancellationToken ct)
     {
-        var sql = $"select to_jsonb(t)::text from {located.Table} t where t.{located.Column} = any($1){OwnAnswersOnly.GetValueOrDefault(located.Table, string.Empty)} order by t.id limit {RowLimit + 1}";
+        var sql = $"select (to_jsonb(t){ReadForms.GetValueOrDefault(located.Table, string.Empty)})::text from {located.Table} t where t.{located.Column} = any($1){OwnAnswersOnly.GetValueOrDefault(located.Table, string.Empty)} order by t.id limit {RowLimit + 1}";
         object[] args = OwnAnswersOnly.ContainsKey(located.Table) ? [Ids(located, subject), subject.EmploymentIds.ToArray()] : [Ids(located, subject)];
         return ReadAsync(sql, r => (JsonObject)JsonNode.Parse(r.GetString(0))!, ct, args);
     }
