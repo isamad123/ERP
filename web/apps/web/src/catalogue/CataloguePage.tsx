@@ -10,8 +10,8 @@ import { useDisplay } from '../app/display-context';
 import type { Density, Theme } from '../app/preferences';
 
 const SAMPLE = {
-  en: { title: 'Component catalogue', name: 'Branch name', code: 'Code', notes: 'Notes', help: 'Shown on letters and payslips.', required: 'Enter a name.', count: 'Employees', date: 'Start date', city: 'City', company: 'Company', save: 'Save', cancel: 'Cancel', delete: 'Delete', more: 'Open settings', banner: 'The licence ends in 12 days. Contact your administrator.', toast: 'Branch saved.', dialog: 'Delete this branch?', dialogBody: 'The branch and its address are removed. This cannot be undone.', tabs: ['Details', 'History'], tooltip: 'Settings of this screen', empty: 'No branches yet', error: 'The branch could not be saved.', active: 'Active', remember: 'Remember this browser', option: ['Karachi', 'Lahore', 'Islamabad'], menu: 'Main menu', home: 'Home', people: 'People', branches: 'Branches', panel: 'Panel' },
-  ur: { title: 'اجزاء کی فہرست', name: 'برانچ کا نام', code: 'کوڈ', notes: 'نوٹس', help: 'خطوط اور تنخواہ کی پرچیوں پر دکھایا جاتا ہے۔', required: 'نام درج کریں۔', count: 'ملازمین', date: 'آغاز کی تاریخ', city: 'شہر', company: 'کمپنی', save: 'محفوظ کریں', cancel: 'منسوخ کریں', delete: 'حذف کریں', more: 'ترتیبات کھولیں', banner: 'لائسنس 12 دن میں ختم ہو رہا ہے۔ اپنے منتظم سے رابطہ کریں۔', toast: 'برانچ محفوظ ہو گئی۔', dialog: 'کیا یہ برانچ حذف کریں؟', dialogBody: 'برانچ اور اس کا پتہ ہٹا دیا جائے گا۔ یہ واپس نہیں ہو سکتا۔', tabs: ['تفصیلات', 'تاریخچہ'], tooltip: 'اس اسکرین کی ترتیبات', empty: 'ابھی کوئی برانچ نہیں', error: 'برانچ محفوظ نہیں ہو سکی۔', active: 'فعال', remember: 'اس براؤزر کو یاد رکھیں', option: ['کراچی', 'لاہور', 'اسلام آباد'], menu: 'مرکزی مینو', home: 'ہوم', people: 'افراد', branches: 'برانچیں', panel: 'پینل' },
+  en: { bidi: ['Employee ', ' wrote to ', ' about ', '.'], title: 'Component catalogue', name: 'Branch name', code: 'Code', notes: 'Notes', help: 'Shown on letters and payslips.', required: 'Enter a name.', count: 'Employees', date: 'Start date', city: 'City', company: 'Company', save: 'Save', cancel: 'Cancel', delete: 'Delete', more: 'Open settings', banner: 'The licence ends in 12 days. Contact your administrator.', toast: 'Branch saved.', dialog: 'Delete this branch?', dialogBody: 'The branch and its address are removed. This cannot be undone.', tabs: ['Details', 'History'], tooltip: 'Settings of this screen', empty: 'No branches yet', error: 'The branch could not be saved.', active: 'Active', remember: 'Remember this browser', option: ['Karachi', 'Lahore', 'Islamabad'], menu: 'Main menu', home: 'Home', people: 'People', branches: 'Branches', panel: 'Panel' },
+  ur: { bidi: ['ملازم ', ' نے ', ' کو ', ' کے بارے میں لکھا۔'], title: 'اجزاء کی فہرست', name: 'برانچ کا نام', code: 'کوڈ', notes: 'نوٹس', help: 'خطوط اور تنخواہ کی پرچیوں پر دکھایا جاتا ہے۔', required: 'نام درج کریں۔', count: 'ملازمین', date: 'آغاز کی تاریخ', city: 'شہر', company: 'کمپنی', save: 'محفوظ کریں', cancel: 'منسوخ کریں', delete: 'حذف کریں', more: 'ترتیبات کھولیں', banner: 'لائسنس 12 دن میں ختم ہو رہا ہے۔ اپنے منتظم سے رابطہ کریں۔', toast: 'برانچ محفوظ ہو گئی۔', dialog: 'کیا یہ برانچ حذف کریں؟', dialogBody: 'برانچ اور اس کا پتہ ہٹا دیا جائے گا۔ یہ واپس نہیں ہو سکتا۔', tabs: ['تفصیلات', 'تاریخچہ'], tooltip: 'اس اسکرین کی ترتیبات', empty: 'ابھی کوئی برانچ نہیں', error: 'برانچ محفوظ نہیں ہو سکی۔', active: 'فعال', remember: 'اس براؤزر کو یاد رکھیں', option: ['کراچی', 'لاہور', 'اسلام آباد'], menu: 'مرکزی مینو', home: 'ہوم', people: 'افراد', branches: 'برانچیں', panel: 'پینل' },
 } as const;
 
 export default function CataloguePage() {
@@ -122,6 +122,13 @@ export default function CataloguePage() {
           </table>
         </ScrollRegion>
         <QrCode value="otpauth://totp/ERP:catalogue?secret=JBSWY3DPEHPK3PXP&issuer=ERP" label="QR" />
+      </section>
+
+      {/* S1.19b item 6 (FR-UX-I18-04): codes, e-mail addresses and amounts keep their order inside a sentence of the other direction. */}
+      <section className="erp-stack" aria-labelledby="c-bidi">
+        <h2 id="c-bidi">Mixed direction text</h2>
+        <p data-testid="bidi-isolated">{s.bidi[0]}<span data-token="code">{isolate('EMP-00417')}</span>{s.bidi[1]}<span data-token="email">{isolate('ayesha.khan@example.com')}</span>{s.bidi[2]}<span data-token="amount">{isolate(formatMoney('125000.0000', 'PKR', display.language))}</span>{s.bidi[3]}</p>
+        <p data-testid="bidi-plain">{s.bidi[0]}<span data-token="code">EMP-00417</span>{s.bidi[1]}<span data-token="email">ayesha.khan@example.com</span>{s.bidi[2]}<span data-token="amount">{formatMoney('125000.0000', 'PKR', display.language)}</span>{s.bidi[3]}</p>
       </section>
     </main>
   );

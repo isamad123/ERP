@@ -217,7 +217,7 @@ function RunPage() {
         <Loaded query={query}>
           {({ run, logs }) => (
             <>
-              <PageHeader title={t('jobs.run.title', { name: name(run) })} actions={<Link href={`${JOBS}/runs`}><ArrowLeft size={16} aria-hidden="true" /> {t('jobs.run.back')}</Link>} />
+              <PageHeader title={t('jobs.run.title', { name: name(run) })} actions={<Link href={`${JOBS}/runs`}><ArrowLeft className="erp-mirror" size={16} aria-hidden="true" /> {t('jobs.run.back')}</Link>} />
               <div className="erp-row erp-wrap">
                 <RunChip status={run.status} />
                 {run.progressPct !== null && <span>{f.int(Math.round(run.progressPct))}%</span>}

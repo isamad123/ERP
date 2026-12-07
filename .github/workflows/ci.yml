@@ -255,14 +255,15 @@ jobs:
           "$RUNNER_TEMP/pg16/pg_dump" --version
           "$RUNNER_TEMP/pg16/pg_restore" --version
 
-      - name: PDF tools (QPDF protects the payslip copies; pypdf is the test PDF reader that opens a protected copy with its password, S1.40b)
+      - name: PDF tools (QPDF protects the payslip copies; pypdf is the test PDF reader that opens a protected copy with its password, S1.40b; pdftotext reads the Urdu documents, S1.19b)
         # QPDF (Apache-2.0) is a server tool like pg_dump and Chromium. pypdf (BSD-3-Clause) and cryptography (Apache-2.0 or BSD-3-Clause) are installed on the test machine only, never shipped.
         run: |
-          if ! command -v qpdf >/dev/null; then
+          if ! command -v qpdf >/dev/null || ! command -v pdftotext >/dev/null; then
             sudo apt-get update -qq
-            sudo apt-get install -y -qq qpdf
+            sudo apt-get install -y -qq qpdf poppler-utils
           fi
           qpdf --version | head -1
+          pdftotext -v 2>&1 | head -1
           python3 -m venv "$RUNNER_TEMP/pdfvenv"
           "$RUNNER_TEMP/pdfvenv/bin/pip" install --quiet pypdf==7.2.0 cryptography==50.0.2
           echo "ERP_TEST_PYTHON=$RUNNER_TEMP/pdfvenv/bin/python" >> "$GITHUB_ENV"
@@ -480,6 +481,8 @@ jobs:
             files: "approvals imports leave-screens numbering-routes ops pay-runs platform-console tax"
           - name: 4
             files: "attendance-screens branches expenses languages learning manager-portal org-chart organization platform-customers settings"
+          - name: 5
+            files: "rtl-sweep"
     name: web-e2e (shard ${{ matrix.shard.name }})
 
     services:

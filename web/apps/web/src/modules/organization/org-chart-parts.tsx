@@ -99,7 +99,7 @@ export function UnitTree({ model, open, setOpen, limit, onMore, ...handlers }: {
             onKeyDown={(e) => { if (e.target === e.currentTarget) onKey(e, index); }} onFocus={(e) => { if (e.target === e.currentTarget) setFocusId(row.node.unitId); }}
             onClick={() => handlers.onSelect(row.node)} {...drag.props(row.node)} data-unit={row.node.code}>
             <span className="erp-org-twisty" aria-hidden="true" onClick={(e) => { e.stopPropagation(); if (row.hasChildren) toggle(row.node.unitId, !row.expanded); }}>
-              {row.hasChildren ? (row.expanded ? <ChevronDown size={16} /> : <ChevronRight size={16} />) : null}
+              {row.hasChildren ? (row.expanded ? <ChevronDown size={16} /> : <ChevronRight className="erp-mirror" size={16} />) : null}
             </span>
             <bdi className="erp-code">{row.node.code}</bdi> <bdi>{unitName(row.node)}</bdi>
             <span className="erp-muted"> · <bdi>{types.name.get(row.node.unitTypeId) ?? ''}</bdi></span>
@@ -139,7 +139,7 @@ export function UnitChart({ model, open, setOpen, limit, onMore, ...handlers }: 
           </button>
           {kids.length > 0 && (
             <button type="button" className="erp-chart-toggle" aria-expanded={expanded} aria-label={t(expanded ? 'chart.collapse' : 'chart.expand', { unit: unitName(node), count: kids.length })}
-              onClick={() => toggle(node.unitId)}>{expanded ? <ChevronDown size={14} aria-hidden="true" /> : <ChevronRight size={14} aria-hidden="true" />}<span aria-hidden="true">{kids.length}</span></button>
+              onClick={() => toggle(node.unitId)}>{expanded ? <ChevronDown size={14} aria-hidden="true" /> : <ChevronRight className="erp-mirror" size={14} aria-hidden="true" />}<span aria-hidden="true">{kids.length}</span></button>
           )}
         </div>
         {expanded && <ul>{kids.map(draw)}</ul>}
