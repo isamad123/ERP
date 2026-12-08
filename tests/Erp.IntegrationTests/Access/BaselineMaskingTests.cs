@@ -3,6 +3,7 @@ using System.Net;
 using System.Text.Json;
 using Erp.CodeGen;
 using Erp.IntegrationTests.Attendance;
+using Erp.IntegrationTests.Performance;
 using Erp.IntegrationTests.Tenancy;
 using Erp.Kernel.Infrastructure.Access;
 
@@ -221,6 +222,104 @@ public sealed class BaselineMaskingTests(TenancyFixture fx) : IAsyncLifetime
         // What each needs still opens: the pay runs and the loans.
         Assert.Equal(HttpStatusCode.OK, (await _h.GetAsync(await _h.UserAsync(Ct, null, "payroll_approver"), "/api/hrm/pay-runs", Ct)).Status);
         Assert.Equal(HttpStatusCode.OK, (await _h.GetAsync(await _h.UserAsync(Ct, null, "finance_approver"), "/api/hrm/loans", Ct)).Status);
+    }
+
+    [Fact]
+    public async Task R534_H1_review_results_judge_each_review_by_the_roles_covering_it_so_an_auditor_with_the_employee_role_sees_no_rating_score_or_answers()
+    {
+        // A signed-off review: the manager's answers ("Solid", quality 4 and teamwork 5: final score 4.25) and the employee's own notes.
+        var rig = await ReviewRig.CreateAsync(_h, 0, 0);
+        var participant = await rig.ParticipantOfAsync(rig.Subject);
+        _ = await rig.SignedOffAsync(participant, 4, 5);
+        var employee = await _h.RoleIdAsync("employee", Ct);
+
+        // The auditor alone, and an auditor who also holds the employee role (scope own, no field rule): the employee role covers only their own review, so it opens nothing here.
+        foreach (var withEmployee in new[] { false, true })
+        {
+            var auditor = await _h.UserAsync(Ct, null, "auditor");
+            if (withEmployee)
+            {
+                await _h.AssignAsync(auditor, employee, null, _h.Today.AddDays(-1), null, Ct);
+            }
+
+            var results = await _h.GetAsync(auditor, $"{ReviewRig.P}/participants/{participant}/results", Ct);
+            Assert.True(results.Status == HttpStatusCode.OK, results.Body);
+            Assert.Equal(JsonValueKind.Null, results.Json.GetProperty("final").ValueKind);
+            Assert.Equal(JsonValueKind.Null, results.Json.GetProperty("managerScore").ValueKind);
+            var items = results.Json.GetProperty("groups").EnumerateArray().SelectMany(g => g.TryGetProperty("items", out var i) ? i.EnumerateArray() : Enumerable.Empty<JsonElement>()).ToList();
+            Assert.NotEmpty(items);
+            Assert.All(items, i =>
+            {
+                Assert.True(i.GetProperty("answersHidden").GetBoolean(), i.ToString());
+                Assert.Equal(JsonValueKind.Null, i.GetProperty("answers").ValueKind);
+                Assert.Equal(JsonValueKind.Null, i.GetProperty("score").ValueKind);
+            });
+            Assert.DoesNotContain("Solid", results.Body, StringComparison.Ordinal);
+            Assert.DoesNotContain("I did well", results.Body, StringComparison.Ordinal);
+        }
+
+        // A line manager who also holds the employee role still sees the team member's final rating, score and answers (read only: the manager wrote the review).
+        await _h.AssignAsync(rig.Manager.User, employee, null, _h.Today.AddDays(-1), null, Ct);
+        var manages = await _h.GetAsync(rig.Manager.User, $"{ReviewRig.P}/participants/{participant}/results", Ct);
+        Assert.True(manages.Status == HttpStatusCode.OK, manages.Body);
+        Assert.Equal(4.25m, manages.Json.GetProperty("final").GetProperty("score").GetDecimal());
+        Assert.Equal(4.25m, manages.Json.GetProperty("managerScore").GetDecimal());
+        Assert.Contains("Solid", manages.Body, StringComparison.Ordinal);
+
+        // The person reviewed sees their own signed-off review through the employee role.
+        var own = await _h.GetAsync(rig.Subject.User, $"{ReviewRig.P}/participants/{participant}/results", Ct);
+        Assert.True(own.Status == HttpStatusCode.OK, own.Body);
+        Assert.Equal(4.25m, own.Json.GetProperty("final").GetProperty("score").GetDecimal());
+        Assert.Contains("I did well", own.Body, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task R534_M1_a_change_asked_on_behalf_of_a_team_member_does_not_hand_the_manager_the_members_current_address()
+    {
+        var t = await TeamAsync();
+        const string Old = "7 Old Street R534";
+        var added = await _h.PostAsync(t.Org.Hr, $"/api/hrm/persons/{t.MemberPerson}/addresses", new { kind = "current", address = new { line1 = Old, city = "Lahore" }, validFrom = Iso(t.Org.Today.AddYears(-1)) }, Ct);
+        Assert.True(added.Status == HttpStatusCode.Created, added.Body);
+
+        // The manager does not read the team's addresses: the line manager role has no read permission on them (were it granted, the address would be masked),
+        // and the manager's own employee role reads their own addresses only.
+        var record = await _h.GetAsync(t.ManagerUser, $"/api/hrm/person-addresses?personId={t.MemberPerson}&limit=50", Ct);
+        Assert.True(record.Status is HttpStatusCode.OK or HttpStatusCode.Forbidden, record.Body);
+        Assert.DoesNotContain(Old, record.Body, StringComparison.Ordinal);
+
+        // The manager asks for a new address on the member's behalf: the request's values, which the manager reads as its requester, carry the new address only.
+        var asked = await _h.PostAsync(t.ManagerUser, $"/api/hrm/team/{t.Member}/change-requests", new { kind = "address", proposed = new { kind = "current", address = new { line1 = "9 New Road", city = "Lahore" } } }, Ct);
+        Assert.True(asked.Status == HttpStatusCode.Accepted, asked.Body);
+        var instance = await _h.GetAsync(t.ManagerUser, $"/api/wf/instances/{asked.Json.GetProperty("instanceId").GetGuid()}", Ct);
+        Assert.True(instance.Status == HttpStatusCode.OK, instance.Body);
+        Assert.Contains("9 New Road", instance.Body, StringComparison.Ordinal);
+        Assert.DoesNotContain(Old, instance.Body, StringComparison.Ordinal);
+        Assert.DoesNotContain("7 Old Street", await _h.ScalarAsync<string>("select context::text from wf.workflow_instances where id = $1", Ct, asked.Json.GetProperty("instanceId").GetGuid()), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task R534_M2_the_auditor_sees_personal_values_masked_in_the_change_log_search_and_its_export()
+    {
+        var t = await TeamAsync();
+        var email = $"r534.{Guid.NewGuid():N}@example.test";
+        var contact = await _h.PostAsync(t.Org.Hr, $"/api/hrm/persons/{t.MemberPerson}/contacts", new { kind = "email_work", value = email }, Ct);
+        Assert.True(contact.Status == HttpStatusCode.Created, contact.Body);
+        var id = contact.Json.GetProperty("id").GetGuid();
+        var auditor = await _h.UserAsync(Ct, null, "auditor");
+
+        var search = await _h.GetAsync(auditor, $"/api/aud/changes?entityType=hrm.person_contacts&entityId={id}", Ct);
+        Assert.True(search.Status == HttpStatusCode.OK, search.Body);
+        Assert.Contains("****test", search.Body, StringComparison.Ordinal);
+        Assert.DoesNotContain(email, search.Body, StringComparison.Ordinal);
+
+        var history = await _h.GetAsync(auditor, $"/api/aud/history/hrm.person_contacts/{id}", Ct);
+        Assert.True(history.Status == HttpStatusCode.OK, history.Body);
+        Assert.DoesNotContain(email, history.Body, StringComparison.Ordinal);
+
+        var export = await _h.GetAsync(auditor, $"/api/aud/export?entityType=hrm.person_contacts&entityId={id}", Ct);
+        Assert.True(export.Status == HttpStatusCode.OK, export.Body);
+        Assert.Contains("****test", export.Body, StringComparison.Ordinal);
+        Assert.DoesNotContain(email, export.Body, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -417,6 +417,35 @@ public sealed class LoanTests(TenancyFixture fx) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task R534_M2_the_finance_approver_decides_a_loan_without_reading_the_applicants_personal_values()
+    {
+        var rig = await RigAsync();
+        var type = await TypeAsync(rig);
+        var staff = await StaffAsync(rig, Today.AddYears(-2));
+        var person = await _h.ScalarAsync<Guid>("select person_id from hrm.employments where id = $1", Ct, staff.Employment);
+        const string Birth = "1981-02-19";
+        const string Faith = "test_faith_r534";
+        await _h.ExecAsync("update hrm.persons set date_of_birth = $1, religion = $2 where id = $3", Ct, new DateOnly(1981, 2, 19), Faith, person);
+        var asked = await _h.PostAsync(staff.User, Loans, Ask(type, 30_000m, 3, null, rig.Period.Id), Ct);
+        Assert.True(asked.Status == HttpStatusCode.Accepted, asked.Body);
+        var id = asked.Json.GetProperty("id").GetGuid();
+        await ApproveTaskAsync(staff.ManagerUser, id);
+
+        // Finance's step: the task, the loan and the person record open, and none carries the date of birth or the religion.
+        var task = await _h.ScalarAsync<Guid>("select id from wf.workflow_tasks where instance_id = (select workflow_instance_id from hrm.loans where id = $1) and status = 'pending'", Ct, id);
+        foreach (var route in new[] { $"/api/wf/tasks/{task}", $"{Loans}/{id}", $"{Loans}/{id}/detail", $"/api/hrm/persons/{person}" })
+        {
+            var answer = await _h.GetAsync(rig.Finance, route, Ct);
+            Assert.True(answer.Status == HttpStatusCode.OK, $"{route}: {answer.Body}");
+            Assert.DoesNotContain(Birth, answer.Body, StringComparison.Ordinal);
+            Assert.DoesNotContain(Faith, answer.Body, StringComparison.Ordinal);
+        }
+
+        await ApproveTaskAsync(rig.Finance, id);
+        Assert.Equal("approved", await StatusAsync(id));
+    }
+
+    [Fact]
     public async Task GHR_09_R_305_an_application_entered_for_an_employee_without_a_sign_in_goes_to_that_employees_manager_and_is_recorded()
     {
         var rig = await RigAsync();

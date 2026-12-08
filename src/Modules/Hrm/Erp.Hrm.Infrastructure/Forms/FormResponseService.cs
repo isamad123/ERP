@@ -99,7 +99,7 @@ internal sealed class FormResponseService(
 
         var (schema, _) = await SchemaOfAsync(row.FormVersionId, cancellationToken).ConfigureAwait(false);
         var answers = schema is null ? JsonSerializer.SerializeToElement(new Dictionary<string, object?>()) : FormRules.ReduceAnswers(schema, roles, row.Answers.RootElement);
-        var canSeeScore = await CanSeeScoreAsync(row.CompanyId, cancellationToken).ConfigureAwait(false);
+        var canSeeScore = (await ScoresShownAsync([row], cancellationToken).ConfigureAwait(false)).Contains(row.Id);
         return new FormResponseSummary(row.Id, row.FormVersionId, row.SubjectEmploymentId, row.RespondentEmploymentId, row.ContextType, row.ContextId, row.Status,
             canSeeScore ? row.Score : null, row.SubmittedAt, answers);
     }
@@ -355,7 +355,7 @@ internal sealed class FormResponseService(
             return PeopleResult.Conflict(SchemaBroken);
         }
 
-        var canSeeScore = await CanSeeScoreAsync(row.CompanyId, cancellationToken).ConfigureAwait(false);
+        var canSeeScore = (await ScoresShownAsync([row], cancellationToken).ConfigureAwait(false)).Contains(row.Id);
         var writeRoles = await WriteRolesAsync(row, cancellationToken).ConfigureAwait(false);
         return new PeopleResult(PeopleOutcome.Done, Body: new
         {
@@ -397,13 +397,13 @@ internal sealed class FormResponseService(
         var respondentUsers = await UsersAsync(rows.Select(r => r.RespondentEmploymentId).OfType<Guid>().Distinct().ToList(), cancellationToken).ConfigureAwait(false);
         // A person reviewed by someone else sees that response only once it is signed off (locked); the respondent and HR always see theirs.
         var visible = rows.Where(r => hr || (r.RespondentEmploymentId is { } rid && respondentUsers.GetValueOrDefault(rid) == actor.UserId) || !mine.Contains(r.SubjectEmploymentId) || r.Status == "locked").ToList();
-        var canSeeScore = visible.Count > 0 && await CanSeeScoreAsync(visible[0].CompanyId, cancellationToken).ConfigureAwait(false);
+        var scoresShown = await ScoresShownAsync(visible, cancellationToken).ConfigureAwait(false);
         return new PeopleResult(PeopleOutcome.Done, Body: new
         {
             items = visible.Select(r => new
             {
                 id = r.Id, status = r.Status, formVersionId = r.FormVersionId, subjectEmploymentId = r.SubjectEmploymentId, respondentEmploymentId = r.RespondentEmploymentId,
-                contextType = r.ContextType, contextId = r.ContextId, submittedAt = r.SubmittedAt, score = canSeeScore ? r.Score : null,
+                contextType = r.ContextType, contextId = r.ContextId, submittedAt = r.SubmittedAt, score = scoresShown.Contains(r.Id) ? r.Score : null,
             }).ToList(),
         });
     }
@@ -516,9 +516,22 @@ internal sealed class FormResponseService(
         return version is null ? (null, null) : (FormRules.ParseSchema(version.Schema.RootElement).Schema, version);
     }
 
-    /// <summary>The score is a rating, so it is sensitive personal data: shown only to a caller whose role opens it (GHR-02, GHR-06).</summary>
-    private async Task<bool> CanSeeScoreAsync(Guid companyId, CancellationToken ct) =>
-        (await fields.ForAsync(FormResponseAccess.Fields, "respond", companyId, ct).ConfigureAwait(false)).Of("score") >= FieldAccessLevel.ReadOnly;
+    /// <summary>
+    /// The responses whose score the caller may read. The score is a rating, so it is sensitive personal data: shown only to a caller whose role opens it (GHR-02, GHR-06),
+    /// judged row by row by the roles whose data scope covers the response (R-534 review H1), never by merging every role of the company. Every caller passes rows the
+    /// respond scope already let through.
+    /// </summary>
+    private async Task<HashSet<Guid>> ScoresShownAsync(List<FormResponse> rows, CancellationToken ct)
+    {
+        if (rows.Count == 0)
+        {
+            return [];
+        }
+
+        var plan = await fields.PlanAsync(FormResponseAccess.Fields, FormResponseAccess.Scope, "respond", Source, ct).ConfigureAwait(false);
+        var maps = await plan.ResolveAsync(rows, Source, ct).ConfigureAwait(false);
+        return [.. rows.Where((_, i) => maps[i].Of("score") >= FieldAccessLevel.ReadOnly).Select(r => r.Id)];
+    }
 
     /// <summary>The stored answers with the blocks <paramref name="roles"/> may answer replaced by the new ones; answers of other roles' sections are kept as they were.</summary>
     private static Dictionary<string, JsonElement> Merge(FormSchemaDocument schema, IReadOnlyCollection<string> roles, JsonElement stored, JsonElement given)

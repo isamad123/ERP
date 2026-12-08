@@ -426,6 +426,44 @@ public sealed class PayRunStageTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(0L, await _h.ScalarAsync<long>("select count(*) from hrm.pay_run_employees where pay_run_id = $1 and run_status <> 'cancelled'", Ct, run));
     }
 
+    // ------------------------------------------------------------------ R-534 (baseline masking): what the payroll approver reads
+
+    [Fact]
+    public async Task R534_M2_the_payroll_approver_reviews_and_approves_a_run_without_reading_a_personal_value_and_still_opens_the_trace()
+    {
+        var s = await StageAsync();
+        var employment = await EmployeeAsync(s, 50_000m);
+        var person = await _h.ScalarAsync<Guid>("select person_id from hrm.employments where id = $1", Ct, employment);
+        const string Birth = "1979-11-23";
+        const string Faith = "test_faith_r534";
+        await _h.ExecAsync("update hrm.persons set date_of_birth = $1, religion = $2 where id = $3", Ct, new DateOnly(1979, 11, 23), Faith, person);
+        var run = await ValidatedAsync(s);
+        var approver = await _h.UserAsync(Ct, null, "payroll_approver");
+        var review = await _h.PostAsync(s.Rig.Manager, $"{Runs}/{run}/review", new { comment = "R-534" }, Ct);
+        Assert.True(review.Status == HttpStatusCode.Accepted, review.Body);
+        var task = await PendingTaskAsync(run, approver);
+        var result = await _h.ScalarAsync<Guid>("select id from hrm.pay_results where pay_run_id = $1 and employment_id = $2", Ct, run, employment);
+
+        // The task, the review document, the variance, the results and the trace open for the approver and carry no date of birth or religion. The trace's restricted
+        // class has no field-catalogue entry (R-614): it stays open through hrm.pay.trace.read, scope and the salary class, as the approver's work needs.
+        foreach (var route in new[] { $"/api/wf/tasks/{task}", $"{Runs}/{run}/review", $"{Runs}/{run}/variance", $"{Runs}/{run}/results", $"/api/hrm/pay-results/{result}/trace" })
+        {
+            var answer = await _h.GetAsync(approver, route, Ct);
+            Assert.True(answer.Status == HttpStatusCode.OK, $"{route}: {answer.Body}");
+            Assert.DoesNotContain(Birth, answer.Body, StringComparison.Ordinal);
+            Assert.DoesNotContain(Faith, answer.Body, StringComparison.Ordinal);
+        }
+
+        Assert.Contains("resultHash", (await _h.GetAsync(approver, $"/api/hrm/pay-results/{result}/trace", Ct)).Body, StringComparison.Ordinal);
+        var record = await _h.GetAsync(approver, $"/api/hrm/persons/{person}", Ct);
+        Assert.True(record.Status == HttpStatusCode.OK, record.Body);
+        Assert.False(record.Json.TryGetProperty("dateOfBirth", out _), record.Body);
+
+        var approved = await _h.PostAsync(approver, $"/api/wf/tasks/{task}/approve", new { comment = "agreed" }, Ct);
+        Assert.True(approved.Status == HttpStatusCode.OK, approved.Body);
+        Assert.Equal("approved", await RunStatusAsync(run));
+    }
+
     // ------------------------------------------------------------------ helpers
 
     private sealed record Stage(PayRunRig Rig, (Guid Id, string Code) Basic, (Guid Id, string Code) Deduction, (Guid Id, string Code) Bonus, Guid Structure);
