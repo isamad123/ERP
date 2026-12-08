@@ -119,3 +119,5 @@ Separate file: `docs/release/e2e-exit-report-1.0.md`.
 - E2E-F3: Off-cycle pay with no pay group shows an empty-state message, not an error panel.
 - E2E-F4: traceability re-run with short-form citations; `Requirement` traits added; `ProviderAdapterTests` (FR-HRM-NTF-08). 5 requirements stay without an automated test (see exit report).
 - Evidence: web lint, types, 1,359 unit tests, Urdu gate pass; journeys browser spec passes (4 min 17 s); architecture 32/32; unit 1,634/1,634; access 36/36; journal and ledger tests pass.
+
+- R-571 (HR dashboard speed): the product owner's acceptance was not needed: main already carries the fix (R-584, R-585), merged into this branch on 2026-12-08. The 2,000-employee load run above predates it and was not repeated.

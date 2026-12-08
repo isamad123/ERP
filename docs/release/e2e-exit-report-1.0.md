@@ -15,14 +15,14 @@ No blocking defect remains. The one real defect found (backup would fail from ab
 | Browser: 4 role walks (216 menu entries), maker-checker, 370 accessibility checks, contrast 114 pairs | pass |
 | Tenant isolation (6 shards, 989 cases), invariants 3, 5, 6, 8, 9, access matrix 36/36 | pass |
 | Resilience: 56/56 plus 9/9 killed-worker and interruption tests | pass |
-| Load, 2,000 employees: payroll 20.3 s, punch peak 3.1 s, neighbour customer unaffected | pass, except dashboard |
+| Load, 2,000 employees: payroll 20.3 s, punch peak 3.1 s, neighbour customer unaffected | pass; dashboard miss since fixed on main (R-584) |
 | Restore drill | passes |
 
 ## Findings for your ruling
 | ID | Finding | Severity | Recommendation |
 |---|---|---|---|
 | E2E-DEF-1 | Monthly partitions unreadable by backup login | was high | fixed (R-594), verified |
-| R-571 | HR dashboard p95 7.1 s at 2,000 employees (target 2 s) | medium | accept for 1.0 or fix before large customers |
+| R-571 | HR dashboard p95 7.1 s at 2,000 employees (target 2 s) | medium | **already fixed on main** (R-584, R-585: the leave tile shows units only; p95 132 ms at 2,000 and 178 ms at 5,000 employees per `docs/performance/R-571-hr-dashboard-leave-tile.md`; not re-measured in this test run) |
 | E2E-F1 | Attendance menu entry opens "not available yet" | low | **fixed**: out of the menu until built |
 | E2E-F2 | Allowances entry shown but needs salary class (403) | low | **fixed**: HR administrator no longer holds the allowances permission (payroll roles keep it and have the salary class) |
 | E2E-F3 | Empty state shown inside "Something went wrong" panel | low | **fixed**: now an empty-state message |
@@ -38,7 +38,4 @@ No blocking defect remains. The one real defect found (backup would fail from ab
 - Absence rules, overtime and lateness, bank reply file and payslip e-mail in one chain (each covered by slice tests).
 
 ## Decisions needed from you
-1. R-571: accept or fix.
-2. F1 and F2: hide, or build/grant.
-3. F4: shall I close the 33 uncited requirements?
-4. Run `acceptance-script-1.0.md`; tell me Pass/Fail per step.
+1. Run `acceptance-script-1.0.md`; tell me Pass/Fail per step.
