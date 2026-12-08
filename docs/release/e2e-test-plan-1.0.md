@@ -28,3 +28,20 @@ Integration note: a first single-server serial run reached 1,805 passed. Its fai
 
 ## Phase 1: requirements traceability (first pass)
 `docs/registers/requirements.csv` has 368 requirements for release 1.0 and its `tests` column is empty for all of them. A text search of the test code for each requirement id finds a citing test file for 335; 33 have none (`e2e-traceability-1.0.csv` lists every requirement and its files). A citation is not proof of coverage. The 33 are mostly broad or non-functional statements (NFR-03, 05, 06, 08, 18 to 22; notifications NTF-02 to 05, 08, 14, 16; kernel integration INT-01, 05, 09, 12; data DAT-05, 07; privacy PRV-05, 07, 12; documents DOC-04, 08; SSP-09, 14; ADM-INT-07). Each needs a decision: tested under another name, covered by a later phase, or a real gap.
+
+## Phase 2: release package and install from scratch
+Built with `build/release/package.sh --version 1.0.0-e2e` (throw-away signing key, so this proves the signed path, not the vendor's real key). Then `build/release/test/install-test.sh` for each profile on a brand-new PostgreSQL 16 server.
+
+| Check | on-premises | SaaS |
+| --- | --- | --- |
+| Signature of `SHA256SUMS` checked with openssl before unpacking | Verified OK | Verified OK |
+| Archive checksum | OK | OK |
+| Every file against `release-manifest.json` | 852 files verified | 852 files verified |
+| Install, control plane, platform admin activation, invitation e-mail, customer provisioning | pass | pass |
+| Smoke suite (health, unknown host 404, console only on console host, CSP, frames refused, API version header, customer branding and sign-in, data needs sign-in) | 13 of 13 ok | 13 of 13 ok |
+| Worker runs the customer's first scheduled jobs | 2 jobs ran | 2 jobs ran |
+| Install time | 38 s | 57 s |
+
+Two false starts were mistakes in my own set-up and are not product findings: the service user could not read a work folder under the session's private temp directory, and mail catchers left over from the first attempt held the test ports. Not done here: the "package twice and compare bytes" reproducibility check and the container images (the manual `release.yml` workflow does both on a clean runner).
+
+Observation to rule on (not a defect found by a failing test): `PlatformMailer.SendAsync` returns false without writing any log line when the relay is unset or unreachable (`PlatformMailer.cs` lines 33 to 48). The caller records "link not sent" in the platform audit, so an operator can find it, but a failed relay leaves nothing in the host log.
