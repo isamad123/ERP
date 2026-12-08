@@ -1,7 +1,7 @@
 # R-578 Narrow control-plane login of the worker host (`cp_worker`)
 Status: APPROVED. The product owner approved the fix of R-578 on 2026-12-08 (coordinator's line); every recommendation below is the ruling (standing ruling CR-083). No separate slice file existed; this file is written by the build session from R-578 and `docs/reviews/S1.53b-review.md` finding 8.
 Class: B (permissions and tenancy)        Model: **Opus 5.5, high effort**; fresh Opus review of the diff before merge (`docs/reviews/R-578-review.md`); one part.
-Reserved numbers: R-585 to R-587 (no CR: no decision, data design, published contract or FR-XM rule changes; the grant is expand-only).
+Reserved numbers: R-591 to R-593 (no CR: no decision, data design, published contract or FR-XM rule changes; the grant is expand-only).
 Requirements (all release 1.0, already built; this slice narrows the rights they run with, not what they do): NFR-05 (security), NFR-09 (multi-tenancy isolation), FR-KRN-TEN-03 (only explicit control-plane operations cross customers), spec 03 sections 3.6 and 3.7 (least-privilege logins), FR-KRN-AUD (anchors copied to the control plane).
 Decisions: D-02, D-39, D-47. Not touched: R-574 and R-575 (deferred past the first customer).
 Read: CLAUDE.md, R-578, `docs/reviews/S1.53b-review.md` finding 8, `ControlPlaneAdmin.cs` (roles `cp_api`, `cp_console`), `WorkerHost.cs`, `build/release/install.sh`, `docs/runbooks/tenant-operations.md`.

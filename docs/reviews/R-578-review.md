@@ -8,17 +8,18 @@ code was checked against the worker's own statements.
 ## Verdict
 The code change is correct and does what the slice asks: the worker host's control-plane login is narrowed to exactly the statements the
 worker runs, the removed rights are refused, no migration file, no tenancy change, no weakened test. **No high finding. One medium finding**:
-the security record now says "Pass" without a note, and the slice, handoff and R-585 claim more than the change gives, because the worker
+the security record now says "Pass" without a note, and the slice, handoff and R-591 (then numbered R-585) claim more than the change gives, because the worker
 still opens the whole secret store, which holds the database server's administrator password. That is a wording fix (row 2.16, a new R
 number, three sentences), not a code fix. Three low findings. Safe to merge once the medium finding is fixed or ruled on.
 
 **Update 2026-12-08 (same reviewer, on request):** M1's wording is fixed on this branch (status below). While reserving its number,
-a second medium finding appeared, **M2**: `main` has since used R-585 and R-586 for other work, so this PR's numbers clash. M2 is open.
+a second medium finding appeared, **M2**: `main` has since used R-585 and R-586 for other work, so this PR's numbers clashed. **M2 is fixed**
+(same day, at the product owner's request): the branch is rebased on `main` and its numbers are now R-591 to R-593 (see M2's status).
 
 | Level | Count | Open |
 |---|---|---|
 | High | 0 | 0 |
-| Medium | 2 | 1 (M2) |
+| Medium | 2 | 0 |
 | Low | 3 | 3 |
 
 ## How it was checked
@@ -65,7 +66,7 @@ a second medium finding appeared, **M2**: `main` has since used R-585 and R-586 
 
 ### M1. Medium: row 2.16 now says "Pass" with no note, but the worker still holds the server administrator's password
 `docs/security/release-1.0-review.md` row 2.16; `docs/slices/R-578-narrow-worker-login.md` Goal; `docs/handoff/2026-12-08-R-578.md`;
-`docs/registers/risks-and-changes.md` R-578 and R-585; `build/release/install.sh:127-131` (`common()`), `:159-163`; `src/Host/Erp.Host.Worker/WorkerHost.cs:67`.
+`docs/registers/risks-and-changes.md` R-578 and R-591 (first numbered R-585); `build/release/install.sh:127-131` (`common()`), `:159-163`; `src/Host/Erp.Host.Worker/WorkerHost.cs:67`.
 
 **What is wrong.** Finding 8's failure scenario was "a defect ... that leads to SQL **or code execution** in the worker". The slice's goal
 says that after this change such a defect "cannot change customers, clusters, signing keys, platform users, entitlement claims or the audit
@@ -82,15 +83,15 @@ store with the key it already has, connects to the server that holds the control
 product owner the item passes without qualification. A defect limited to SQL in the worker's own control-plane statements is, correctly,
 now contained.
 
-**Recommended fix (wording, no code).** Row 2.16 "Pass, note": the worker's control-plane login is narrow (R-585); the worker and API hosts
+**Recommended fix (wording, no code).** Row 2.16 "Pass, note": the worker's control-plane login is narrow (R-591); the worker and API hosts
 still open the whole secret store, which holds the server administrator credential, so code execution in either host is not contained by the
 database logins; a new R number for 1.1 (recommendation: a host-scoped secret store, the worker's without `cluster/*/admin`; the API needs
 it only for the platform console's provisioning and backup, `PlatformOperations`). Say the same in one sentence in the slice, the handoff and
-R-585, and in the `worker.env` comment of `install.sh` ("nothing else" is true of the database login only).
+R-591, and in the `worker.env` comment of `install.sh` ("nothing else" is true of the database login only).
 
 **Status: fixed 2026-12-08** (commits `Reserve R-590 ...` and `R-578 review M1: ...` on this branch). New risk **R-590** (Open, product owner,
 1.1) with the recommendation above; row 2.16 "Pass, note (R-590)" with the note, and the summary paragraph of the security review says why;
-R-585 names the limit; the slice's "Out of scope", the handoff's "Open" and the `worker.env` comment of `install.sh` say it in one sentence
+R-591 names the limit; the slice's "Out of scope", the handoff's "Open" and the `worker.env` comment of `install.sh` say it in one sentence
 each (`bash -n build/release/install.sh` passes). No code, test or setting changed.
 
 ### M2. Medium: this PR's R-585 to R-587 clash with numbers `main` has used since
@@ -108,7 +109,12 @@ row 2.16, the go-live checklist, the handoffs) would be ambiguous. Nothing in CI
 **Recommended fix.** Reserve three free numbers (R-591 to R-593: R-590 is now this review's, nothing above it is used or reserved on `main`
 or the open branches) in a small commit, renumber this branch's R-585 to R-587 to them in every file of the diff, then rebase on `main`. This
 is a register conflict between lanes, so CLAUDE.md sends it to the product owner or the coordinator if it is not treated as mechanical.
-Not fixed here (outside the wording fix asked of this review).
+**Status: fixed 2026-12-08** (product owner: "renumber to R-591 to R-593 and rebase on main"). The branch is rebased on `main` (`a376dac`,
+no conflict); the reservation is renumbered in its own commit; every reference this branch added to R-585, R-586 and R-587 is now R-591,
+R-592 and R-593 (21 references in CLAUDE.md, the register, the security review, the slice file and the handoff; only lines this branch added
+were changed, so `main`'s own rows R-585 and R-586 of R-571 are untouched). Afterwards no line this branch adds outside this review names
+R-585 to R-587; this review keeps the old numbers only where it tells what happened. Commit messages of the branch still say R-585: history
+is not rewritten for them.
 
 ### L1. Low: re-running `install.sh` does not fix an existing `erp_cp_worker`, though the runbook says it "does both"
 `build/release/install.sh:80-89` (`login`), `:115`; `docs/runbooks/tenant-operations.md` (the R-578 paragraph).
@@ -125,10 +131,10 @@ connect), or a login without the role (every job refused). Fails closed, so low;
 the runbook that the two ways must not be mixed and how to check (`\du erp_cp_worker`).
 
 ### L2. Low: a worker started on the owner login gives no sign of it
-`src/Host/Erp.Host.Worker/WorkerHost.cs:64-66`; ruling Q3; R-587.
+`src/Host/Erp.Host.Worker/WorkerHost.cs:64-66`; ruling Q3; R-593.
 
 **What is wrong.** Q3 rules that the worker does not refuse the owner login, so an installation can upgrade before it moves. Nothing tells the
-operator afterwards that it still runs on the owner login: R-587's only check is a manual `grep` in the go-live checklist, and an upgraded
+operator afterwards that it still runs on the owner login: R-593's only check is a manual `grep` in the go-live checklist, and an upgraded
 installation does not repeat the go-live checklist.
 
 **Recommended fix (optional).** At start, one warning in the worker's log (and, if cheap, a line in system health) when its control-plane
