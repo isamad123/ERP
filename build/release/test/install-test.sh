@@ -118,7 +118,7 @@ log "11. a second install run repairs the worker's login after a change by hand 
 for p in api worker; do [ -f "$STATE/$p.pid" ] && kill "$(cat "$STATE/$p.pid")" 2>/dev/null || true; done
 psql -h "$PGH" -p "$PGP" -U "$PGU" -d postgres -v ON_ERROR_STOP=1 -qc "revoke cp_worker from erp_cp_worker" -c "alter role erp_cp_worker password 'changed-by-hand'"
 "$RELEASE/deploy/install.sh" --profile "$PROFILE" --env "$ENV" --start no
-WCS="$(grep '^ERP_CONTROL_PLANE=' "$STATE/worker.env" | cut -d= -f2-)"
+WCS="$(. "$STATE/worker.env"; printf '%s' "$ERP_CONTROL_PLANE")" # read as the hosts read it (install.sh single-quotes every value)
 field() { echo "$WCS" | tr ';' '\n' | awk -F= -v k="$1" '$1 == k { print substr($0, length(k) + 2) }'; }
 member="$(PGPASSWORD="$(field Password)" psql -h "$PGH" -p "$PGP" -U "$(field Username)" -d "$(field Database)" -qAt -c "select pg_has_role('cp_worker', 'MEMBER')")"
 [ "$member" = "t" ] || { echo "after the second run the worker's login is not in cp_worker or its password does not match worker.env" >&2; exit 6; }
