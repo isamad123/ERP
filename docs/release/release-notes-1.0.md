@@ -30,7 +30,7 @@ Release 1.0 of the ERP platform: the kernel and the HRMIS, web only, Pakistan fi
   large payroll on a shared machine (R-528). The production topology is measured again before a large customer.
 - **Recovery point:** 15 minutes only with the hosting's WAL archiving (R-542).
 - **Sign-in throttling by address** is the reverse proxy's job in 1.0 (R-574).
-- **Privacy:** no screen for the privacy tools (R-537); names readable in the change log (R-533); masking defaults by role (R-534).
+- **Privacy:** no screen for the privacy tools (R-537); names of persons and relatives are classed personal: new change-log entries keep them under the person's key, so an erasure makes them unreadable, and the access log records name reads once a day for lists (R-533, R-600); a field rule `class:personal` on `hrm.persons` now covers the names too (use a rule on `date_of_birth` to hide only the birth date); the sign-in e-mail and display name are not classed (R-602); masking defaults by role (R-534).
 
 ## Operator runbooks
 | Runbook | For |
