@@ -17,6 +17,8 @@ namespace Erp.IntegrationTests.Privacy;
 /// <para><b>Every retention period here is FICTIONAL and for tests only</b>; none stands for any law (AS-4, R-203). The company's dates come from the harness clock in Asia/Karachi.</para>
 /// </summary>
 [Collection(TenancyGroup.Name)]
+[Trait("Requirement", "NFR-06")]
+[Trait("Requirement", "NFR-19")]
 public sealed class PrivacyTests(TenancyFixture fx) : IAsyncLifetime
 {
     private const string Requests = "/api/hrm/privacy-requests";

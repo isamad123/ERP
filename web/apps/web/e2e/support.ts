@@ -29,8 +29,8 @@ export const server = {
   newUser: (options: { displayName?: string; language?: 'en' | 'ur' } = {}) =>
     call<{ userId: string; username: string; email: string }>('POST', '/users', options),
   /** A role with exactly these permissions for the person, for all companies or the named company codes (S1.12b). */
-  role: (username: string, permissions: string[], companies?: string[], removeBaseline = false) =>
-    call<undefined>('POST', '/roles', { username, permissions, companies: companies ?? null, removeBaseline }),
+  role: (username: string, permissions: string[], companies?: string[], removeBaseline = false, baselineRole?: string) =>
+    call<undefined>('POST', '/roles', { username, permissions, companies: companies ?? null, removeBaseline, baselineRole: baselineRole ?? null }),
   company: (code: string, en: string, ur: string) => call<{ id: string }>('POST', '/companies', { code, en, ur }),
   /** S1.14a: reference rows the country pack will install (S1.23): the US dollar and a bank `TESTBANK`. */
   reference: () => call<undefined>('POST', '/reference', {}),
@@ -194,9 +194,9 @@ export async function landHome(page: Page, heading = 'Waiting for you'): Promise
 }
 
 /** A new person, activated from the e-mailed link (a fresh sign-in), on the home page. */
-export async function person(browser: Browser, options: { permissions?: string[]; companies?: string[]; removeBaseline?: boolean; displayName?: string; language?: 'en' | 'ur'; homeHeading?: string; context?: BrowserContext } = {}): Promise<Person> {
+export async function person(browser: Browser, options: { permissions?: string[]; companies?: string[]; removeBaseline?: boolean; baselineRole?: string; displayName?: string; language?: 'en' | 'ur'; homeHeading?: string; context?: BrowserContext } = {}): Promise<Person> {
   const user = await server.newUser({ displayName: options.displayName, language: options.language });
-  if (options.permissions) await server.role(user.username, options.permissions, options.companies, options.removeBaseline);
+  if (options.permissions) await server.role(user.username, options.permissions, options.companies, options.removeBaseline, options.baselineRole);
   const context = options.context ?? await freshContext(browser);
   const page = await openPage(context);
   const { link } = await server.mail('identity.invitation', user.username);

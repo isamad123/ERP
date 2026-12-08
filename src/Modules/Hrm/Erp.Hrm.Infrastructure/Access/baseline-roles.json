@@ -499,7 +499,6 @@
         "hrm.benefit_claims.create",
         "hrm.benefit_claims.update",
         "hrm.benefit_claims.decide",
-        "hrm.comp.allowances.read",
         "hrm.provident_fund_accounts.read",
         "hrm.provident_fund_accounts.create",
         "hrm.provident_fund_accounts.update"

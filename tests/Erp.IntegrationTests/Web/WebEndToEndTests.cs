@@ -246,6 +246,17 @@ public sealed class WebEndToEndTests(TenancyFixture fx)
                 from iam.users u left join org.companies c on $5::text[] is not null and c.code = any($5)
                 where lower(u.username) = lower($1) and ($5::text[] is null or c.id is not null)
                 """, Ct, body.Username, role, DateOnly.FromDateTime(clock.UtcNow.UtcDateTime).AddDays(-1), BaselineSeed.SystemUserId, (object?)body.Companies ?? DBNull.Value);
+            if (body.BaselineRole is not null)
+            {
+                // a shipped role by code, so a route that names the role reaches the person (the role's own permissions come with it)
+                await IdentityHarness.ExecAsync(owner, """
+                    insert into iam.user_roles (id, user_id, role_id, company_id, reason, valid_from, created_at, created_by, updated_at, updated_by)
+                    select gen_random_uuid(), u.id, r.id, c.id, 'browser test', $3, now(), $4, now(), $4
+                    from iam.users u cross join iam.roles r left join org.companies c on $5::text[] is not null and c.code = any($5)
+                    where lower(u.username) = lower($1) and r.code = $2 and ($5::text[] is null or c.id is not null)
+                    """, Ct, body.Username, body.BaselineRole, DateOnly.FromDateTime(clock.UtcNow.UtcDateTime).AddDays(-1), BaselineSeed.SystemUserId, (object?)body.Companies ?? DBNull.Value);
+            }
+
             if (body.RemoveBaseline)
             {
                 await IdentityHarness.ExecAsync(owner, """
@@ -880,7 +891,7 @@ public sealed class WebEndToEndTests(TenancyFixture fx)
 
     private sealed record UserBody(string? DisplayName, string? Language);
 
-    private sealed record RoleBody(string Username, string[] Permissions, string[]? Companies, bool RemoveBaseline);
+    private sealed record RoleBody(string Username, string[] Permissions, string[]? Companies, bool RemoveBaseline, string? BaselineRole = null);
 
     private sealed record CompanyBody(string Code, string En, string Ur);
 
