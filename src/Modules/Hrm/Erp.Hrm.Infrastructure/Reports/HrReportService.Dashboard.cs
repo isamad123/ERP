@@ -16,8 +16,8 @@ namespace Erp.Hrm.Infrastructure.Reports;
 /// <summary>
 /// The HR dashboard (slice S1.51b; FR-HRM-RPT-01, RPT-04, GHR-03, GHR-06). Every tile reads the same scoped query as the list behind it (<c>EmployeesAsync</c>, <c>MovementsQueryAsync</c>, <c>ExpiriesQueryAsync</c>,
 /// the leave balance report), so a count equals its drill-down on the same data and a manager's tiles cover the team. Each tile names its drill-down: a report code and the filters that reproduce it. A
-/// tile that needs something the caller may not read says so and shows no partial figure (the date of birth for the age mix; the leave report permission for leave liability). No pay or salary figure
-/// except the leave value (R-199, R-502): that is <see cref="ILeaveLiabilityService"/>'s answer, whose money needs the salary class of each person valued; units and counts show without it.
+/// tile that needs something the caller may not read says so and shows no partial figure (the date of birth for the age mix; the leave report permission for leave liability). No pay or salary figure.
+/// The leave value (R-199, R-502) is not worked out here (R-571, R-584): the tile shows leave units and a drill to <see cref="ILeaveLiabilityService"/>, which values on request.
 /// </summary>
 internal sealed partial class HrReportService
 {
@@ -223,20 +223,10 @@ internal sealed partial class HrReportService
                 people = g.Sum(x => x["people"]!.GetValue<long>()),
                 balance = g.Sum(x => x["balance"]!.GetValue<decimal>()).ToString("0.####", CultureInfo.InvariantCulture),
             }).OrderBy(x => x.code, StringComparer.Ordinal).ToList();
-        var query = new LeaveReportQuery { CompanyId = b.CompanyId, UnitId = b.UnitId, LeaveYear = year };
         var drillQuery = new Dictionary<string, object?> { ["companyId"] = b.CompanyId, ["unitId"] = b.UnitId, ["leaveYear"] = year }.Where(kv => kv.Value is not null).ToDictionary(kv => kv.Key, kv => kv.Value);
-        var liability = await services.GetRequiredService<ILeaveLiabilityService>().RunAsync(query, 1, 0, ct).ConfigureAwait(false);
-        object? valuation = null;
-        if (liability.Outcome == PeopleOutcome.Done)
-        {
-            var summary = JsonSerializer.SerializeToNode(liability.Body, JsonSerializerOptions.Web)?["summary"];
-            valuation = summary;
-        }
-
         return new
         {
             available = true, leaveYear = year, byType,
-            valuation,
             valuationDrill = new Dictionary<string, object?> { ["code"] = LeaveLiabilityReport.Code, ["query"] = drillQuery },
             drill = new Dictionary<string, object?> { ["code"] = "balance_summary", ["query"] = drillQuery },
         };
