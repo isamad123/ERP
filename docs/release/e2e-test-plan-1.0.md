@@ -121,3 +121,8 @@ Separate file: `docs/release/e2e-exit-report-1.0.md`.
 - Evidence: web lint, types, 1,359 unit tests, Urdu gate pass; journeys browser spec passes (4 min 17 s); architecture 32/32; unit 1,634/1,634; access 36/36; journal and ledger tests pass.
 
 - R-571 (HR dashboard speed): the product owner's acceptance was not needed: main already carries the fix (R-584, R-585), merged into this branch on 2026-12-08. The 2,000-employee load run above predates it and was not repeated.
+
+## Fixes F5 to F7 (2026-12-08, product owner: "fix F5 to F7 now")
+- F5: `.erp-scroll-region { position: relative }` in `web/packages/ui/src/styles/base.css`; reproduced first by the new `e2e/periods-width.spec.ts` (failed at 360 px, 185 px too wide, even in English), passes after; CI shard 6.
+- F6: root cause found by reading the 401's `WWW-Authenticate` ("token is not valid before", test clock 8 s ahead of the wall clock): a test-harness artifact, no product change.
+- F7: `PlatformMailer` logs the reason; `PlatformMailerLoggingTests` (4).

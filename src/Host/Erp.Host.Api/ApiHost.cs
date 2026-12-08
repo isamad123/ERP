@@ -483,7 +483,8 @@ public static class ApiHost
         services.AddSingleton<Erp.Kernel.Infrastructure.ControlPlane.PlatformConsole.PlatformOperationRegistry>();
         services.AddSingleton<Erp.Kernel.Infrastructure.ControlPlane.PlatformConsole.IPlatformHttpProbe>(new Erp.Kernel.Infrastructure.ControlPlane.PlatformConsole.HttpPlatformProbe(config["Platform:SmokeTest:BaseAddress"]));
         services.AddScoped<Erp.Kernel.Application.ControlPlane.PlatformConsole.IPlatformMailer>(sp => new Erp.Kernel.Infrastructure.ControlPlane.PlatformConsole.PlatformMailer(
-            sp.GetRequiredService<Erp.Kernel.Infrastructure.Notifications.Email.MailOptions>(), secretStore, sp.GetRequiredService<Erp.Kernel.Infrastructure.Notifications.Email.IEmailTransport>()));
+            sp.GetRequiredService<Erp.Kernel.Infrastructure.Notifications.Email.MailOptions>(), secretStore, sp.GetRequiredService<Erp.Kernel.Infrastructure.Notifications.Email.IEmailTransport>(),
+            sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<Erp.Kernel.Infrastructure.ControlPlane.PlatformConsole.PlatformMailer>>()));
         services.AddScoped<Erp.Kernel.Application.ControlPlane.PlatformConsole.IPlatformUsers>(sp => new Erp.Kernel.Infrastructure.ControlPlane.PlatformConsole.PlatformUsers(
             options, sp.GetRequiredService<IClock>(), sp.GetRequiredService<Erp.Kernel.Application.ControlPlane.PlatformConsole.IPlatformMailer>()));
         services.AddScoped<Erp.Kernel.Application.ControlPlane.PlatformConsole.IPlatformCustomers>(sp => new Erp.Kernel.Infrastructure.ControlPlane.PlatformConsole.PlatformCustomers(options, sp.GetRequiredService<IClock>()));
