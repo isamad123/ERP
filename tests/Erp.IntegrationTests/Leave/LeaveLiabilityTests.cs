@@ -150,7 +150,7 @@ public sealed class LeaveLiabilityTests(TenancyFixture fx) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task FR_HRM_PAY_26_no_pay_rule_means_cannot_be_valued_with_the_reason_and_the_tile_carries_the_same_counts()
+    public async Task FR_HRM_PAY_26_no_pay_rule_means_cannot_be_valued_with_the_reason_and_the_tile_leaves_the_value_to_this_answer_R_571()
     {
         var r = await SettlementRig.CreateAsync(_h, fx); // deliberately no final_settlement policy
         var payable = await TypeAsync(r);
@@ -167,9 +167,7 @@ public sealed class LeaveLiabilityTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(0, answer.Json.GetProperty("summary").GetProperty("totals").GetArrayLength()); // no total from people who could not be valued
 
         var tile = (await _h.GetAsync(reader, $"/api/hrm/hr-dashboard?companyId={r.Company}", Ct)).Json.GetProperty("tiles").GetProperty("leaveLiability");
-        var valuation = tile.GetProperty("valuation");
-        Assert.Equal(answer.Json.GetProperty("summary").GetProperty("people").GetInt32(), valuation.GetProperty("people").GetInt32()); // a tile count equals its list
-        Assert.Equal(1, valuation.GetProperty("cannotValue").GetInt32());
+        Assert.False(tile.TryGetProperty("valuation", out _)); // R-571: the dashboard shows units only; the value (and who cannot be valued) is this endpoint's answer
         Assert.Equal("leave_liability", tile.GetProperty("valuationDrill").GetProperty("code").GetString());
     }
 }

@@ -2,8 +2,8 @@
 // worked out here), a small chart and, on request, the same numbers as a table. Every count that names a list is a link to the report runner with the same filters.
 import { useId, useState, type ReactNode } from 'react';
 import { EmptyState, Link, SwitchField } from '@erp/ui';
-import { formatDecimal, formatMoney, useLocaleSettings, intlLocale, useText, type MessageKey } from '@erp/i18n';
-import type { Drill, HrDashboard, LeaveValuation } from '../../api/hr-reports';
+import { formatDecimal, useLocaleSettings, intlLocale, useText, type MessageKey } from '@erp/i18n';
+import type { Drill, HrDashboard } from '../../api/hr-reports';
 import { BarList, Count, PairBars, TableView, type BarItem } from './hr-charts';
 import { drillHref } from './hr-dashboard-model';
 import { useNumberText } from './live-parts';
@@ -200,27 +200,19 @@ export function LeaveTile({ tile }: { tile: Tiles['leaveLiability'] }) {
               rows={tile.byType.map((b, i) => ({ key: items[i]?.key ?? b.code, cells: [b.code, text.count(b.people), items[i]?.display ?? ''] }))} />
           ) : <BarList items={items} label={t('hrDash.leave.chart')} />}
           <p className="erp-small erp-muted">{t('hrDash.leave.reportNote')}</p>
-          <LeaveValue valuation={tile.valuation} />
+          <LeaveValue />
         </>
       )}
     </Tile>
   );
 }
 
-function LeaveValue({ valuation }: { valuation: LeaveValuation | null }) {
+function LeaveValue() {
   const { t } = useText();
-  const { numbers, locale } = useLocaleSettings();
-  const text = useNumberText();
-  if (valuation === null) return null;
-  if (valuation.tooLarge) return <p className="erp-small erp-muted" role="note">{t('hrDash.leave.value.tooLarge')}</p>;
+  // R-571: the value of unused leave is worked out on request in the leave report, never while the dashboard loads.
   return (
-    <div className="erp-stack" aria-label={t('hrDash.leave.value.title')} role="group">
-      <strong>{t('hrDash.leave.value.title')}</strong>
-      {valuation.amountsShown
-        ? (valuation.totals ?? []).map((tot) => <span key={tot.currencyCode} className="erp-hrd-big"><bdi>{formatMoney(tot.amount, tot.currencyCode, locale === 'ur' ? 'ur' : 'en', numbers)}</bdi></span>)
-        : <p className="erp-small erp-muted" role="note">{t('hrDash.leave.value.noAmounts')}</p>}
-      <span className="erp-small">{t('hrDash.leave.value.counts', { valued: text.count(valuation.valued ?? 0), notPayable: text.count(valuation.notPayable ?? 0), cannotValue: text.count(valuation.cannotValue ?? 0) })}</span>
-      {(valuation.cannotValue ?? 0) > 0 && <p className="erp-small erp-muted" role="note">{t('hrDash.leave.value.cannot')}</p>}
+    <div className="erp-stack">
+      <p className="erp-small erp-muted">{t('hrDash.leave.value.onRequest')}</p>
       <Link href="/time/leave-admin/reports">{t('hrDash.leave.value.link')}</Link>
     </div>
   );
