@@ -11,6 +11,7 @@ namespace Erp.IntegrationTests.Jobs;
 /// its log, rerun, cancel, schedule change for editable jobs only (audited), and health. Each refusal is tested.
 /// </summary>
 [Collection(TenancyGroup.Name)]
+[Trait("Requirement", "NFR-18")]
 public sealed class JobCentreApiTests(TenancyFixture fx) : IAsyncLifetime
 {
     private AccessHarness _h = null!;

@@ -23,10 +23,10 @@ No blocking defect remains. The one real defect found (backup would fail from ab
 |---|---|---|---|
 | E2E-DEF-1 | Monthly partitions unreadable by backup login | was high | fixed (R-594), verified |
 | R-571 | HR dashboard p95 7.1 s at 2,000 employees (target 2 s) | medium | accept for 1.0 or fix before large customers |
-| E2E-F1 | Attendance menu entry opens "not available yet" | low | hide until built |
-| E2E-F2 | Allowances entry shown but needs salary class (403) | low | hide for roles without it (recommended) |
-| E2E-F3 | Empty state shown inside "Something went wrong" panel | low | change the title |
-| E2E-F4 | 33 of 368 requirements have no test citing their id (list in the CSV) | medium | cite or add tests, or confirm covered by name |
+| E2E-F1 | Attendance menu entry opens "not available yet" | low | **fixed**: out of the menu until built |
+| E2E-F2 | Allowances entry shown but needs salary class (403) | low | **fixed**: HR administrator no longer holds the allowances permission (payroll roles keep it and have the salary class) |
+| E2E-F3 | Empty state shown inside "Something went wrong" panel | low | **fixed**: now an empty-state message |
+| E2E-F4 | 33 of 368 requirements had no test citing their id | medium | **mostly fixed**: 17 were already cited in short form (e.g. KRN_NTF_07); 11 now carry a `Requirement` trait on the tests that cover them, one new architecture test added (FR-HRM-NTF-08); 5 remain without an automated test: FR-HRM-SSP-09 and SSP-14 (mobile clients, Release 1.1) and NFR-20, 21, 22 (portability, on-premise, SaaS readiness: proven by the install test script `build/release/test/install-test.sh`, which CI runs only in the manual release workflow) |
 | E2E-F5 | 30 px overflow at 360 px on Periods in Urdu with real data | low | fix layout |
 | E2E-F6 | First sign-in of a brand-new customer can fail for a few seconds (cache refresh) | low | accept, document in the runbook |
 | E2E-F7 | Customer-activation e-mail failure could be silent in `PlatformMailer` (observation, not reproduced) | low | review |

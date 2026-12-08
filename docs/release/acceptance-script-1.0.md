@@ -39,7 +39,7 @@ People you need: **Admin** (first administrator), **HR**, **Manager**, **Employe
 22. Try to edit a locked payslip's amount through any screen: not possible.
 23. Keyboard only: tab through the home page, the leave form and the run page. Focus always visible; every button reachable.
 
-## 7. Known items to ignore or rule on
-The Attendance menu entry says "not available yet" (E2E-F1). The Allowances menu entry shows "no access" for HR and payroll officer (E2E-F2). Off-cycle pay on a new customer is titled "Something went wrong" though nothing is wrong (E2E-F3). The HR dashboard takes several seconds at 2,000 employees (R-571). Tax and contribution figures stay draft until professionally confirmed.
+## 7. Known items to ignore
+The HR dashboard takes several seconds at 2,000 employees (R-571, awaiting your ruling). Tax and contribution figures stay draft until professionally confirmed. Allowances now show only for payroll roles.
 
 Sign-off: name, date, Pass/Fail count.

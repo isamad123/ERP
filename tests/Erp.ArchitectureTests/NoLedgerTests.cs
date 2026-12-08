@@ -4,6 +4,8 @@ using Erp.ArchitectureTests.Rules;
 namespace Erp.ArchitectureTests;
 
 /// <summary>D-43 (slice S1.45): until Finance exists a financial effect is an accounting event and a journal export file. No ledger, chart of accounts or posted-entry table exists.</summary>
+[Trait("Requirement", "FR-KRN-INT-12")]
+[Trait("Requirement", "FR-ADM-INT-07")]
 public sealed partial class NoLedgerTests
 {
     private static readonly string[] ExportTables = ["itg.account_mappings", "itg.accounting_events", "itg.accounting_event_exports", "itg.journal_exports"];

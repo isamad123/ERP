@@ -5,7 +5,7 @@ import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { useDocumentTitle } from '@erp/engine';
-import { Button, ErrorPanel, PageHeader, SelectField, Skeleton, Tabs, type Option } from '@erp/ui';
+import { Button, EmptyState, ErrorPanel, PageHeader, SelectField, Skeleton, Tabs, type Option } from '@erp/ui';
 import { useText } from '@erp/i18n';
 import { payApi } from '../../api/pay';
 import { useShell } from '../../shell/context';
@@ -43,7 +43,7 @@ export default function OffCycleScreen() {
   return (
     <div className="erp-page erp-stack">
       <PageHeader title={t('ofc.title')} description={t('ofc.description')} />
-      {!group ? <ErrorPanel level={1} message={t('ofc.noGroup')} /> : tabs.length === 0 ? <ErrorPanel level={1} message={t('ofc.denied')} /> : (
+      {!group ? <EmptyState level={1}>{t('ofc.noGroup')}</EmptyState> : tabs.length === 0 ? <ErrorPanel level={1} message={t('ofc.denied')} /> : (
         <>
           {groupOptions.length > 1 && <SelectField label={t('ofc.group')} options={groupOptions} value={group.id} onChange={setPicked} />}
           <Tabs label={t('ofc.tab.label')} tabs={tabs} selectedKey={tab} onSelectionChange={(id) => setParams(id === tabs[0]?.id ? {} : { tab: id })} />

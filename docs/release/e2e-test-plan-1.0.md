@@ -112,3 +112,10 @@ Separate file for the product owner: `docs/release/acceptance-script-1.0.md` (pl
 
 ## Phase 6: exit report
 Separate file: `docs/release/e2e-exit-report-1.0.md`.
+
+## Fixes after the exit report (2026-12-08, product owner ruling "fix items 2 to 5 as recommended")
+- E2E-F1: Attendance placeholder removed from the menu (`modules/hrm.ts`); the menu test and the role walk updated to match.
+- E2E-F2: `hrm.comp.allowances.read` removed from the `hr_admin` baseline role (it lacks the salary class the report needs); payroll roles keep it.
+- E2E-F3: Off-cycle pay with no pay group shows an empty-state message, not an error panel.
+- E2E-F4: traceability re-run with short-form citations; `Requirement` traits added; `ProviderAdapterTests` (FR-HRM-NTF-08). 5 requirements stay without an automated test (see exit report).
+- Evidence: web lint, types, 1,359 unit tests, Urdu gate pass; journeys browser spec passes (4 min 17 s); architecture 32/32; unit 1,634/1,634; access 36/36; journal and ledger tests pass.

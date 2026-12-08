@@ -35,7 +35,7 @@ const seen: Record<string, string[]> = {};
 // A finding of this test (E2E-F1, docs/release/e2e-test-plan-1.0.md): the menu entry "Attendance" (/time/attendance, declared in modules/hrm.ts with comesWith S1.29) is shown to every
 // person who may read attendance days but opens the "not available yet" placeholder; no web screen reads the attendance days. It is named here so that any OTHER dead entry fails the walk
 // and so that the day the screen arrives this list must shrink (the walk then fails on the stale entry).
-const KNOWN_PLACEHOLDERS = ['/time/attendance'];
+const KNOWN_PLACEHOLDERS: string[] = []; // E2E-F1 fixed: the placeholder is no longer in the menu; any dead entry fails the walk
 const placeholders: string[] = [];
 const shownAsErrorButEmpty: string[] = []; // a new customer has no pay group: the screen says so inside an error panel (E2E-F3)
 const deniedByFieldSecurity: string[] = []; // menu entry shown, screen answers 403 with its own denied message (E2E-F2)
@@ -61,7 +61,7 @@ for (const code of ROLES) {
       const text = (await page.locator('main').innerText()).replace(/\s+/g, ' ');
       const notYet = /This screen is not available yet/.test(text);
       if (notYet && KNOWN_PLACEHOLDERS.includes(link.href)) placeholders.push(link.href);
-      else if (/There is no active pay group yet/.test(text) && failed.length === 0) shownAsErrorButEmpty.push(link.href);
+      else if (/There is no active pay group yet/.test(text) && failed.length === 0) shownAsErrorButEmpty.push(link.href) // E2E-F3 fixed: now an empty state; must stay empty;
       else if (/You do not have access to this report/.test(text) && failed.some((f) => f.startsWith('403 '))) deniedByFieldSecurity.push(link.href);
       else for (const bad of BAD) if (bad.test(text)) problems.push(`${link.href} (${link.text}): ${text.match(bad)![0]} [api: ${failed.join(', ') || 'no failed call'}]`);
     }

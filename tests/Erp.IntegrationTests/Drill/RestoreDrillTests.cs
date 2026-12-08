@@ -25,6 +25,8 @@ namespace Erp.IntegrationTests.Drill;
 /// <c>ERP_DRILL_REPORT</c>, for the drill report). Each CI job runs on a fresh PostgreSQL server, so the restore there is into a fresh server.
 /// </summary>
 [Collection(TenancyGroup.Name)]
+[Trait("Requirement", "NFR-03")]
+[Trait("Requirement", "NFR-08")]
 public sealed class RestoreDrillTests(TenancyFixture fx)
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;

@@ -13,6 +13,9 @@ namespace Erp.IntegrationTests.DataDesign;
 /// exactly the keys, constraints, indexes and triggers of the approved data design (D-50), and the guards work.
 /// </summary>
 [Collection(MigratedDatabaseGroup.Name)]
+[Trait("Requirement", "FR-HRM-DAT-05")]
+[Trait("Requirement", "FR-HRM-DAT-07")]
+[Trait("Requirement", "NFR-08")]
 public sealed partial class DataDesignTests(MigratedDatabases db)
 {
     public static TheoryData<string> AllTables => [.. MigratedDatabases.Catalog.Tables.Select(t => t.Database + ":" + t.FullName)];
