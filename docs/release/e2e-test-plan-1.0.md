@@ -45,3 +45,18 @@ Built with `build/release/package.sh --version 1.0.0-e2e` (throw-away signing ke
 Two false starts were mistakes in my own set-up and are not product findings: the service user could not read a work folder under the session's private temp directory, and mail catchers left over from the first attempt held the test ports. Not done here: the "package twice and compare bytes" reproducibility check and the container images (the manual `release.yml` workflow does both on a clean runner).
 
 Observation to rule on (not a defect found by a failing test): `PlatformMailer.SendAsync` returns false without writing any log line when the relay is unset or unreachable (`PlatformMailer.cs` lines 33 to 48). The caller records "link not sent" in the platform audit, so an operator can find it, but a failed relay leaves nothing in the host log.
+
+## Phase 3: cross-module journeys (in progress)
+**Journey 2+4 (hire to payroll to journal to exit and settlement), done:** `tests/Erp.IntegrationTests/Journeys/HireToRetireJourneyTests.cs`, runs in integration shard 4 (1 min 15 s). On one customer, through the real API, worker jobs and PostgreSQL:
+1. Two employees hired with pay and salary accounts.
+2. A regular monthly run is created and calculated by the worker job; the attendance period locks at calculation (FR-XM-26); net pay equals the fixed basics (110,000, 2 results).
+3. Validate, send for review, approval by a second person, go-live, lock (FR-XM-32); a locked run refuses recalculation (409) and the database refuses edits to its results (FR-XM-05).
+4. The run's accounting event reaches the journal queue as one summarized event of the company (FR-XM-27).
+5. One employee leaves; the final settlement is opened, calculated, its own run calculated, sent by the maker, refused to the maker as approver, approved by another person, and its run locked.
+6. The settlement run holds the leaver and not the stayer.
+7. A second customer (database of its own) gets 404 for the first customer's run (D-02).
+
+Shortcuts, stated plainly: the resignation record is written by the test rig (SQL), not through the separation screens (those are covered by `SeparationTests`); there is no tax or contribution rule loaded in this customer, so net pay equals basic; attendance, leave, payslip PDF and bank-file steps are covered by their own slice rigs (`PayslipTests`, `PaymentTests`, `AttendanceEngineTests`, `LeaveRequestTests`) and are not yet chained into this customer.
+My own mistakes while writing it (not product findings): the rig's lock helper declares go-live each time (409 on the second run), and `AccessHarness.ForAsync` returns the same customer every time, so a first draft of the isolation step asked one customer about its own run until it used `ForTenantAsync`.
+
+**Still to do in phase 3:** journey 1 (set-up through the browser), 3 (retroactive and off-cycle corrections chained), 5 to 10 as browser or API journeys, and chaining attendance, leave, payslip and bank file into journey 2.
