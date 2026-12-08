@@ -249,7 +249,7 @@ public sealed class HrDashboardTests(TenancyFixture fx) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task S151b_FR_HRM_RPT_01_FR_HRM_GHR_06_leave_liability_needs_the_leave_report_permission_and_carries_the_valuation_summary()
+    public async Task S151b_FR_HRM_RPT_01_FR_HRM_GHR_06_leave_liability_needs_the_leave_report_permission_and_shows_units_with_a_drill_to_the_valuation_R_571()
     {
         var s = await SetUpAsync();
         var reportsOnly = await _h.UserAsync(Ct);
@@ -263,8 +263,7 @@ public sealed class HrDashboardTests(TenancyFixture fx) : IAsyncLifetime
         var tile = (await TilesAsync(withLeave, s.Org)).GetProperty("tiles").GetProperty("leaveLiability");
         Assert.True(tile.GetProperty("available").GetBoolean());
         Assert.Equal(s.Org.Today.Year, tile.GetProperty("leaveYear").GetInt32());
-        var valuation = tile.GetProperty("valuation"); // R-199, R-502: the value is the leave liability service's summary; nobody here has a leave balance, so nobody is valued
-        Assert.Equal(0, valuation.GetProperty("people").GetInt32());
+        Assert.False(tile.TryGetProperty("valuation", out _)); // R-571: the dashboard never values everyone in scope; the value is worked out on request (R-199, R-502) at the drill below
         Assert.Equal("leave_liability", tile.GetProperty("valuationDrill").GetProperty("code").GetString());
         Assert.Equal(tile.GetProperty("byType").GetArrayLength() == 0 ? 0 : tile.GetProperty("byType").EnumerateArray().Sum(t => t.GetProperty("people").GetInt64()),
             (await _h.GetAsync(withLeave, $"/api/hrm/leave/reports/balance_summary?companyId={s.Org.Company}&leaveYear={s.Org.Today.Year}", Ct)).Json.GetProperty("summary").GetProperty("groups").EnumerateArray().Sum(g => g.GetProperty("people").GetInt64()));
@@ -285,11 +284,8 @@ public sealed class HrDashboardTests(TenancyFixture fx) : IAsyncLifetime
         var narrow = (await _h.GetAsync(reportsOnly, "/api/hrm/report-catalogue", Ct)).Json.GetProperty("entries").EnumerateArray().Select(e => e.GetProperty("code").GetString()).ToList();
         Assert.DoesNotContain("hr.tile.leave_liability", narrow); // its permission is the leave report permission
 
-        // R-502: the one money figure of the dashboard is the leave liability value, held in the tile's `valuation` (its own tests: Leave/LeaveLiabilityTests, salary class and access log).
-        // Everything else in the answer still carries no pay or salary figure.
-        var node = System.Text.Json.Nodes.JsonNode.Parse((await _h.GetAsync(s.Org.Hr, $"{Dashboard}?companyId={s.Org.Company}", Ct)).Body)!;
-        Assert.True(node["tiles"]!["leaveLiability"]!.AsObject().Remove("valuation"));
-        var body = node.ToJsonString();
+        // R-571: no tile carries a money figure; the leave value is asked for at the leave liability endpoint (its own tests: Leave/LeaveLiabilityTests, salary class and access log).
+        var body = (await _h.GetAsync(s.Org.Hr, $"{Dashboard}?companyId={s.Org.Company}", Ct)).Body;
         Assert.DoesNotMatch("(?i)\"[a-z]*(salary|wage|amount|ctc|bonus|allowance|compensation|iban|tax)[a-z]*\"\\s*:", body);
     }
 }

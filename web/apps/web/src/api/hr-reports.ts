@@ -32,14 +32,9 @@ export interface HrDashboard {
       leavers: number; opening: number; closing: number; average: string; ratePercent: string | null; formula: string; openingAsOf: string; closingAsOf: string;
       leaversDrill: Drill; openingDrill: Drill; closingDrill: Drill;
     };
-    leaveLiability: { available: false; reason: string } | { available: true; leaveYear: number | string; byType: LeaveType[]; valuation: LeaveValuation | null; valuationDrill: Drill; drill: Drill | null };
+    leaveLiability: { available: false; reason: string } | { available: true; leaveYear: number | string; byType: LeaveType[]; valuationDrill: Drill; drill: Drill | null };
     expiries: { days: number; contractEnd: number; probationEnd: number; total: number; drill: Drill; contractDrill: Drill; probationDrill: Drill; next: NextExpiry[] };
   };
-}
-
-/** R-199, R-502: the leave liability value of the tile; money only when `amountsShown`, never a partial total. */
-export interface LeaveValuation {
-  tooLarge: boolean; people?: number; valued?: number; notPayable?: number; cannotValue?: number; amountsShown?: boolean; totals?: { currencyCode: string; amount: string }[] | null;
 }
 
 export type ReportRow = Record<string, string | number | boolean | null>;
