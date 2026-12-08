@@ -159,7 +159,8 @@ EOF
 {
   common
   # R-578: the worker's own login (role cp_worker: reads customers and licences, writes licence states, licence events, usage readings,
-  # audit anchors and platform audit rows, nothing else); never the owner login, which stays with the migrator.
+  # audit anchors and platform audit rows, nothing else on the control plane); never the owner login, which stays with the migrator.
+  # The secret store in common() still holds the server administrator's credential (R-590): the login limits the worker's SQL, not code run in it.
   echo "ERP_CONTROL_PLANE=Host=$ERP_PG_HOST;Port=$ERP_PG_PORT;Database=$ERP_CP_DATABASE;Username=erp_cp_worker;Password=$ERP_CP_WORKER_PASSWORD"
   echo "ERP_PLATFORM_ACTOR=$ERP_PLATFORM_ADMIN_EMAIL"
   echo "Alerts__OperatorEmail=${ERP_OPERATOR_EMAIL:-}"

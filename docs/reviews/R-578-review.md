@@ -12,11 +12,14 @@ the security record now says "Pass" without a note, and the slice, handoff and R
 still opens the whole secret store, which holds the database server's administrator password. That is a wording fix (row 2.16, a new R
 number, three sentences), not a code fix. Three low findings. Safe to merge once the medium finding is fixed or ruled on.
 
-| Level | Count |
-|---|---|
-| High | 0 |
-| Medium | 1 |
-| Low | 3 |
+**Update 2026-12-08 (same reviewer, on request):** M1's wording is fixed on this branch (status below). While reserving its number,
+a second medium finding appeared, **M2**: `main` has since used R-585 and R-586 for other work, so this PR's numbers clash. M2 is open.
+
+| Level | Count | Open |
+|---|---|---|
+| High | 0 | 0 |
+| Medium | 2 | 1 (M2) |
+| Low | 3 | 3 |
 
 ## How it was checked
 1. **Every control-plane statement the worker can reach**, found independently from the code, not from the slice's list: every class that takes
@@ -81,9 +84,31 @@ now contained.
 
 **Recommended fix (wording, no code).** Row 2.16 "Pass, note": the worker's control-plane login is narrow (R-585); the worker and API hosts
 still open the whole secret store, which holds the server administrator credential, so code execution in either host is not contained by the
-database logins; a new R number for 1.1 (recommendation: a host-scoped secret store, or keep `cluster/*/admin` out of the hosts' store and
-give it to the migrator only). Say the same in one sentence in the slice goal (or its acceptance), the handoff and R-585, and in the
-`worker.env` comment of `install.sh` ("nothing else" is true of the database login only).
+database logins; a new R number for 1.1 (recommendation: a host-scoped secret store, the worker's without `cluster/*/admin`; the API needs
+it only for the platform console's provisioning and backup, `PlatformOperations`). Say the same in one sentence in the slice, the handoff and
+R-585, and in the `worker.env` comment of `install.sh` ("nothing else" is true of the database login only).
+
+**Status: fixed 2026-12-08** (commits `Reserve R-590 ...` and `R-578 review M1: ...` on this branch). New risk **R-590** (Open, product owner,
+1.1) with the recommendation above; row 2.16 "Pass, note (R-590)" with the note, and the summary paragraph of the security review says why;
+R-585 names the limit; the slice's "Out of scope", the handoff's "Open" and the `worker.env` comment of `install.sh` say it in one sentence
+each (`bash -n build/release/install.sh` passes). No code, test or setting changed.
+
+### M2. Medium: this PR's R-585 to R-587 clash with numbers `main` has used since
+`docs/registers/risks-and-changes.md` (reservation line and rows R-585 to R-587), `CLAUDE.md`, the slice file, the handoff, the security
+review, the go-live checklist and the runbooks of this branch.
+
+**What is wrong.** PR #224 (R-571, merged to `main` as `a376dac` after this branch was cut) added rows **R-585** (evidence of R-571) and
+**R-586** (a load-scenario risk). This branch uses R-585 (the build), R-586 (worker grants risk) and R-587 (upgrade risk). Both also sit
+inside the block R-580 to R-589 that `main` reserved earlier for the audit session (`claude/r10-config-audit`, CR-131).
+
+**Failure scenario.** The branch merges into `main` with no text conflict (`git merge-tree` of `origin/main` and this branch is clean,
+2026-12-08), so the register would hold two different rows numbered R-585 and two numbered R-586, and every reference to them (CLAUDE.md,
+row 2.16, the go-live checklist, the handoffs) would be ambiguous. Nothing in CI checks for it.
+
+**Recommended fix.** Reserve three free numbers (R-591 to R-593: R-590 is now this review's, nothing above it is used or reserved on `main`
+or the open branches) in a small commit, renumber this branch's R-585 to R-587 to them in every file of the diff, then rebase on `main`. This
+is a register conflict between lanes, so CLAUDE.md sends it to the product owner or the coordinator if it is not treated as mechanical.
+Not fixed here (outside the wording fix asked of this review).
 
 ### L1. Low: re-running `install.sh` does not fix an existing `erp_cp_worker`, though the runbook says it "does both"
 `build/release/install.sh:80-89` (`login`), `:115`; `docs/runbooks/tenant-operations.md` (the R-578 paragraph).

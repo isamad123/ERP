@@ -25,7 +25,7 @@ The worker host connects to the control plane with a login that can do exactly w
 - Full checks of CLAUDE.md green, tenant-isolation suite included.
 
 ## Out of scope
-The customer-side logins the worker uses (unchanged), the migrator's owner login (it needs `CREATEROLE`), R-574 and R-575.
+The customer-side logins the worker uses (unchanged), the migrator's owner login (it needs `CREATEROLE`), R-574 and R-575. The secret store the hosts open: it still holds the server administrator's credential, so this slice contains a defect in the worker's own control-plane SQL, not code execution in the worker (R-590, review finding M1).
 
 ## Questions (recommendations are rulings, CR-083)
 - Q1 Grants in code or as a migration file? **Recommendation: code**, beside `cp_api` and `cp_console`: the control-plane migrations are generated from the data design and carry no grants; `migrate` re-applies the grants every run, so an upgrade needs no new file.
