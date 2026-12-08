@@ -9,6 +9,7 @@ using Microsoft.Extensions.Hosting;
 // directory in WorkerHost.Configure.
 var builder = Host.CreateApplicationBuilder(args);
 WorkerHost.Configure(builder.Services, builder.Configuration);
+builder.Services.AddHostedService<ControlPlaneLoginCheckService>(); // review R-578 L2: warns when the control-plane login is broader than cp_worker
 builder.Services.AddHostedService<JobWorkerService>();
 builder.Services.AddHostedService<EventDispatcherService>();
 using var host = builder.Build();

@@ -20,7 +20,7 @@ a second medium finding appeared, **M2**: `main` has since used R-585 and R-586 
 |---|---|---|
 | High | 0 | 0 |
 | Medium | 2 | 0 |
-| Low | 3 | 3 |
+| Low | 3 | 0 (fixed 2026-12-08, see each) |
 
 ## How it was checked
 1. **Every control-plane statement the worker can reach**, found independently from the code, not from the slice's list: every class that takes
@@ -130,6 +130,13 @@ connect), or a login without the role (every job refused). Fails closed, so low;
 **Recommended fix.** Either have `login` (for the hosts' logins) set the password and grant the membership when the role exists, or say in
 the runbook that the two ways must not be mixed and how to check (`\du erp_cp_worker`).
 
+**Status: fixed 2026-12-08** (branch `claude/r578-low-findings`). `install.sh` has `host_login` for the hosts' logins (`erp_cp_api`,
+`erp_cp_worker`, `erp_cp_console`): it creates the login when missing and otherwise sets its password from the settings file and adds the group
+role when it is missing (the owner login keeps `login`, unchanged). Checked by hand against PostgreSQL 16 (new login; password changed and role
+revoked by hand, then repaired; a third run changes nothing) and by two new steps of the release install test (`install-test.sh` steps 10 and 11:
+the worker's login is damaged by hand, `install.sh` runs again, the login connects with `worker.env`'s password and is in `cp_worker`). The runbook
+now says a second run repairs an existing login.
+
 ### L2. Low: a worker started on the owner login gives no sign of it
 `src/Host/Erp.Host.Worker/WorkerHost.cs:64-66`; ruling Q3; R-593.
 
@@ -140,6 +147,14 @@ installation does not repeat the go-live checklist.
 **Recommended fix (optional).** At start, one warning in the worker's log (and, if cheap, a line in system health) when its control-plane
 login has `CREATEROLE`, superuser, or owns schema `cp`. Does not change Q3.
 
+**Status: fixed 2026-12-08** (log only; the system-health line was not added: the worker's login is not visible to the API host that serves
+system health, so it would need a new table or setting, which is not "cheap"). `ControlPlaneLoginCheck.InspectAsync`
+(`src/Platform/Erp.Kernel.Infrastructure/ControlPlane/Platform/ControlPlaneLoginCheck.cs`, read only) and the worker's start-up service
+`ControlPlaneLoginCheckService` (`src/Host/Erp.Host.Worker/WorkerLoops.cs`, registered first in `Program.cs`): a warning naming the login and
+what makes it broad, with the runbook to follow, or one information line that the login is narrow; a failed check is logged and never stops the
+worker (Q3 unchanged). Test `WorkerLoginTests.R578_L2_the_login_check_names_a_login_broader_than_cp_worker` (owner login reported broad with a
+warning, the `cp_worker` login narrow with no warning); install test step 10 finds the narrow line in the real worker's log.
+
 ### L3. Low: the "exactly the list" test pins only table rights and column update rights
 `tests/Erp.IntegrationTests/Tenancy/WorkerLoginTests.cs` (`R578_migrate_gives_cp_worker_exactly_its_list_again_...`).
 
@@ -149,6 +164,13 @@ login has `CREATEROLE`, superuser, or owns schema `cp`. Does not change Q3.
 column rights, so the code is right today; the test does not prove it.
 
 **Recommended fix.** Add a hand-added column right to the reset test and compare all column privileges (every type) with the expected set.
+
+**Status: fixed 2026-12-08.** The reset test also adds `update (claims, signature)` on `cp.entitlements`, `select (display_name)` on
+`cp.platform_users` and `insert (status)` on `cp.tenants` by hand, compares the column rights of every kind with the exact expected list, and
+compares what the worker's own login can really do on every `cp` table (`has_table_privilege`, so a right through PUBLIC or another role counts
+too) with the table-wide list. Shown to bite by two temporary changes of `ControlPlaneAdmin.cs`, both undone: without the `revoke all` the test
+fails (`cp.platform_credentials:SELECT` left over); with an extra `insert (status)` on `cp.tenants` in `WorkerGrants` it fails at
+`tenants.INSERT:status`, which the old test, filtered to update rights, would have let through.
 
 ## Not findings (checked)
 - `revoke all` then the grants in one transaction: catalog changes are transactional, so a running worker never sees the role without rights;

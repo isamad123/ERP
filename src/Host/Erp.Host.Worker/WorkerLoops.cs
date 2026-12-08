@@ -1,6 +1,9 @@
+using Erp.Kernel.Infrastructure.ControlPlane;
+using Erp.Kernel.Infrastructure.ControlPlane.Platform;
 using Erp.Kernel.Infrastructure.Jobs;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Npgsql;
 
 namespace Erp.Host.Worker;
 
@@ -87,4 +90,44 @@ public sealed partial class EventDispatcherService(EventDispatcher dispatcher, W
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Event dispatch pass failed")]
     private static partial void LoopFailed(ILogger logger, Exception ex);
+}
+
+/// <summary>
+/// Review R-578 L2: at start, checks what the worker's control-plane login may do and warns in the log when it is broader than the
+/// role <c>cp_worker</c> (superuser, role creation or owner of the control plane), as after an upgrade that has not moved
+/// <c>worker.env</c> yet (R-593). It never stops the worker (ruling Q3 of slice R-578): the operator moves the login as
+/// docs/runbooks/tenant-operations.md says.
+/// </summary>
+public sealed partial class ControlPlaneLoginCheckService(ControlPlaneOptions options, ILogger<ControlPlaneLoginCheckService> logger) : IHostedService
+{
+    public async Task StartAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            var verdict = await ControlPlaneLoginCheck.InspectAsync(options, cancellationToken).ConfigureAwait(false);
+            if (verdict.TooBroad)
+            {
+                TooBroad(logger, verdict.Login, verdict.Superuser, verdict.CreateRole, verdict.OwnsSchema);
+            }
+            else
+            {
+                Narrow(logger, verdict.Login);
+            }
+        }
+        catch (Exception ex) when (ex is NpgsqlException or InvalidOperationException)
+        {
+            CheckFailed(logger, ex);
+        }
+    }
+
+    public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The worker's control-plane login {Login} is broader than the role cp_worker (superuser {Superuser}, may create roles {CreateRole}, owns the control plane {OwnsSchema}). Give the worker its own login in role cp_worker: docs/runbooks/tenant-operations.md (R-578, R-593)")]
+    private static partial void TooBroad(ILogger logger, string login, bool superuser, bool createRole, bool ownsSchema);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "The worker's control-plane login {Login} is narrow (no superuser, no role creation, not the owner of the control plane)")]
+    private static partial void Narrow(ILogger logger, string login);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The check of the worker's control-plane login could not run")]
+    private static partial void CheckFailed(ILogger logger, Exception ex);
 }

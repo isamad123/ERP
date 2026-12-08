@@ -42,7 +42,9 @@ login once, as a server administrator, and use it in the worker's `ERP_CONTROL_P
 `create role erp_cp_worker login password '<from the vault>' in role cp_worker;`
 **An installation made before this change** (its `worker.env` names `erp_cp_owner`): run `M migrate` with the new release, create the login above, put it
 in `ERP_CONTROL_PLANE` of `worker.env` (single-quoted) and restart the worker; or run `deploy/install.sh` again with `ERP_CP_WORKER_PASSWORD` set
-(or `--generate-keys yes`), which does both. The migrator (`migrator.env`) keeps the owner login. If the migrator's login cannot create roles, create
+(or `--generate-keys yes`), which does both, also when `erp_cp_worker` already exists: a second run sets its password from the settings file
+and adds it to `cp_worker` if it is missing (the same for `erp_cp_api` and `erp_cp_console`). At start the worker logs which login it uses: a
+warning "broader than the role cp_worker" means it still runs on the owner login (or another broad one) and must be moved as above. The migrator (`migrator.env`) keeps the owner login. If the migrator's login cannot create roles, create
 `cp_worker` (`create role cp_worker nologin;`) as an administrator and run `M migrate` again.
 Since S1.05 the API signs and checks access tokens with the ES256 keys in the secret store (created by `M migrate`); it
 refuses to start when no key exists. `Auth__SigningPublicKeys__0` may add a further trusted public key (tests only).
