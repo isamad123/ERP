@@ -59,4 +59,14 @@ Observation to rule on (not a defect found by a failing test): `PlatformMailer.S
 Shortcuts, stated plainly: the resignation record is written by the test rig (SQL), not through the separation screens (those are covered by `SeparationTests`); there is no tax or contribution rule loaded in this customer, so net pay equals basic; attendance, leave, payslip PDF and bank-file steps are covered by their own slice rigs (`PayslipTests`, `PaymentTests`, `AttendanceEngineTests`, `LeaveRequestTests`) and are not yet chained into this customer.
 My own mistakes while writing it (not product findings): the rig's lock helper declares go-live each time (409 on the second run), and `AccessHarness.ForAsync` returns the same customer every time, so a first draft of the isolation step asked one customer about its own run until it used `ForTenantAsync`.
 
+**Journey 2 chained (attendance, leave, payslip, bank file), done:** `tests/Erp.IntegrationTests/Journeys/PayrollMonthJourneyTests.cs` (54 s). One customer, real API, worker jobs, a real PDF printer:
+1. A line manager and two employees are hired with pay. An attendance policy, an unpaid leave type with its leave policy and a shift are set up.
+2. Employee A is rostered on five weekdays, punches in and out, and the days are processed: 5 present days.
+3. Employee B asks for 2 unpaid working days; B cannot approve their own request; the manager approves (FR-XM-32).
+4. The month's run is calculated by the job; attendance locks (FR-XM-26). Net pay is checked against figures worked out by hand: the manager 80,000, A 50,000, B 40,000 x 29/31 = 37,419.3548 (the unpaid days really reach pay; the database keeps four decimals).
+5. Review, second-person approval, lock. Payslips are made by the real printing job; each employee opens their own PDF and finds their net on it; another employee's payslip answers "not found".
+6. A bank file (TEST layout) is made for the run: three payment lines whose amounts equal the three nets, the batch total equals the run's net, and the downloaded file's detail lines equal the nets in minor units with a trailer count of 3.
+Mistakes of mine while writing it, not product findings: wrong column name (`result` not `status` on attendance days), expected figure rounded to 2 places when the product stores 4, and PostgreSQL stopped by an environment restart.
+Not chained yet: absence deduction rules, overtime and lateness, tax and contributions (no value is loaded in this customer), the bank's reply file, and the payslip e-mail.
+
 **Still to do in phase 3:** journey 1 (set-up through the browser), 3 (retroactive and off-cycle corrections chained), 5 to 10 as browser or API journeys, and chaining attendance, leave, payslip and bank file into journey 2.
