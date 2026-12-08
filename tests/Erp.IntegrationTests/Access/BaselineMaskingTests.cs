@@ -1,0 +1,293 @@
+using System.Globalization;
+using System.Net;
+using System.Text.Json;
+using Erp.CodeGen;
+using Erp.IntegrationTests.Attendance;
+using Erp.IntegrationTests.Tenancy;
+using Erp.Kernel.Infrastructure.Access;
+
+namespace Erp.IntegrationTests.Access;
+
+/// <summary>
+/// R-534 part (1), product owner's ruling of 2026-12-08 (slice <c>docs/slices/R-534-masking-defaults.md</c>, R-610 to R-612): the baseline roles without a need for them
+/// (line manager, payroll approver, finance approver, auditor) mask <c>class:personal</c> and hide <c>class:restricted</c> fields through their own field rules; the engine
+/// default stays open, so a customer's own roles are unchanged. Values masking would give away (dates of birth, religion, gender, ratings, scores) are hidden instead (R-610).
+/// The line manager keeps what the work needs: the team's contacts (the only store of a work e-mail and phone), the team's review ratings and scores, the answers and score of
+/// their own assessments and the reviewers they assign. Through the real API, the real access engine and a real PostgreSQL.
+/// </summary>
+[Collection(TenancyGroup.Name)]
+public sealed class BaselineMaskingTests(TenancyFixture fx) : IAsyncLifetime
+{
+    private static readonly string[] Roles = ["line_manager", "payroll_approver", "finance_approver", "auditor"];
+
+    /// <summary>The fields each role keeps open (resource, column) and their level: everything else personal is masked and restricted hidden.</summary>
+    private static readonly Dictionary<string, Dictionary<(string, string), string>> Kept = new(StringComparer.Ordinal)
+    {
+        ["line_manager"] = new()
+        {
+            [("hrm.person_contacts", "value")] = "read_only",
+            [("hrm.review_participants", "final_rating")] = "read_only",
+            [("hrm.review_participants", "final_score")] = "read_only",
+            [("hrm.form_responses", "answers")] = "read_only",
+            [("hrm.form_responses", "score")] = "read_only",
+            [("hrm.review_assignments", "reviewer_employment_id")] = "read_only",
+        },
+    };
+
+    /// <summary>Personal values whose last four characters would give them away: hidden, not masked (R-610).</summary>
+    private static readonly HashSet<(string, string)> ShortValues =
+    [
+        ("hrm.persons", "date_of_birth"), ("hrm.persons", "religion"), ("hrm.person_relations", "date_of_birth"), ("hrm.person_relations", "gender"),
+        ("hrm.review_participants", "final_rating"), ("hrm.review_participants", "final_score"), ("hrm.form_responses", "score"),
+    ];
+
+    private AccessHarness _h = null!;
+
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    public async ValueTask InitializeAsync()
+    {
+        _h = await AccessHarness.ForAsync(fx);
+        _h.Clock.Reset();
+        ReportOrg.AvoidMidnight(_h);
+    }
+
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+
+    private static string Iso(DateOnly d) => d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+    /// <summary>Every personal and restricted column a generated read serves, from the classification inventory the architecture test keeps in step with the design.</summary>
+    private static List<(string Table, string Column, string Class)> ClassedColumns()
+    {
+        var file = Path.Combine(RepositoryRoot.Find(AppContext.BaseDirectory), "docs", "security", "data-classification.md");
+        var found = new List<(string, string, string)>();
+        foreach (var line in File.ReadLines(file).Where(l => l.StartsWith("| `", StringComparison.Ordinal)))
+        {
+            var cells = line.Split('|').Select(c => c.Trim()).ToArray();
+            var cls = cells[2];
+            if (cls is not ("personal" or "restricted") || cells[6] != "generated")
+            {
+                continue;
+            }
+
+            var name = cells[1].Trim('`');
+            var dot = name.LastIndexOf('.');
+            found.Add((name[..dot], name[(dot + 1)..], cls));
+        }
+
+        Assert.True(found.Count >= 15, $"{found.Count} classed columns read from the inventory");
+        return found;
+    }
+
+    private static string Expected(string role, string table, string column, string cls) =>
+        Kept.TryGetValue(role, out var kept) && kept.TryGetValue((table, column), out var level) ? level
+        : cls == "restricted" || ShortValues.Contains((table, column)) ? "hidden"
+        : "masked";
+
+    [Fact]
+    public async Task R534_each_of_the_four_roles_masks_personal_and_hides_restricted_fields_except_what_the_role_needs()
+    {
+        var admin = await _h.UserAsync(Ct, null, "tenant_admin");
+        var columns = ClassedColumns();
+        var checkedCount = 0;
+        foreach (var role in Roles)
+        {
+            var roleId = await _h.RoleIdAsync(role, Ct);
+            foreach (var group in columns.GroupBy(c => c.Table))
+            {
+                var preview = await _h.GetAsync(admin, $"/api/iam/roles/{roleId}/field-preview?resource={group.Key}", Ct);
+                if (preview.Status == HttpStatusCode.NotFound)
+                {
+                    continue; // not a resource of the field catalogue (its service masks the value itself)
+                }
+
+                Assert.True(preview.Status == HttpStatusCode.OK, preview.Body);
+                var reads = await _h.ScalarAsync<bool>(
+                    "select exists (select 1 from iam.role_permissions rp join iam.permissions p on p.id = rp.permission_id where rp.role_id = $1 and p.code = $2)", Ct, roleId, group.Key + ".read");
+                foreach (var (table, column, cls) in group)
+                {
+                    var actual = preview.Json.GetProperty("fields").EnumerateArray().Single(f => f.GetProperty("field").GetString() == column).GetProperty("access").GetString();
+                    var expected = reads ? Expected(role, table, column, cls) : "hidden"; // no read permission: no field at all
+                    Assert.True(expected == actual, $"{role} {table}.{column} ({cls}): expected {expected}, got {actual}");
+                    checkedCount++;
+                }
+            }
+        }
+
+        Assert.True(checkedCount > 40, $"{checkedCount} role and field pairs checked");
+
+        // Salary keeps its own rules (unchanged): the approvers and the auditor read it, the line manager does not, except on increment proposals.
+        var manager = await _h.RoleIdAsync("line_manager", Ct);
+        var salary = await _h.GetAsync(admin, $"/api/iam/roles/{manager}/field-preview?resource=hrm.compensation_assignments", Ct);
+        Assert.Equal("hidden", salary.Json.GetProperty("fields").EnumerateArray().Single(f => f.GetProperty("field").GetString() == "gross_amount").GetProperty("access").GetString());
+    }
+
+    private sealed record Team(ReportOrg Org, Guid Manager, Guid ManagerUser, Guid ManagerPerson, Guid Member, Guid MemberPerson, DateOnly Birthday);
+
+    /// <summary>A manager who also holds the employee role (as every employee does) and one report with a birthday five days ahead, a religion and a work e-mail.</summary>
+    private async Task<Team> TeamAsync()
+    {
+        var o = await ReportOrg.CreateAsync(_h, withPolicy: false);
+        var (manager, managerUser) = await o.HireAsync("line_manager");
+        await _h.AssignAsync(managerUser, await _h.RoleIdAsync("employee", Ct), null, _h.Today.AddDays(-1), null, Ct);
+        var (member, _) = await o.HireAsync(manager: manager);
+        var memberPerson = await _h.ScalarAsync<Guid>("select person_id from hrm.employments where id = $1", Ct, member);
+        var managerPerson = await _h.ScalarAsync<Guid>("select person_id from hrm.employments where id = $1", Ct, manager);
+        var birthday = o.Today.AddDays(5).AddYears(-30);
+        await _h.ExecAsync("update hrm.persons set date_of_birth = $1, religion = 'test_faith' where id = $2", Ct, birthday, memberPerson);
+        await _h.ExecAsync("update hrm.persons set date_of_birth = $1 where id = $2", Ct, o.Today.AddDays(6).AddYears(-40), managerPerson);
+        await _h.ExecAsync("update hrm.employments set joining_date = $1, service_start_date = $1 where id = $2", Ct, o.Today.AddDays(3).AddYears(-2), member);
+        await _h.RowAsync("hrm.person_contacts", Guid.Empty, new Dictionary<string, object?> { ["person_id"] = memberPerson, ["kind"] = "email_work", ["value"] = "member.work@example.test", ["is_primary"] = true }, Ct);
+        return new Team(o, manager, managerUser, managerPerson, member, memberPerson, birthday);
+    }
+
+    private async Task<List<JsonElement>> ReportAsync(Guid user, ReportOrg o, string code, string query)
+    {
+        var answer = await _h.GetAsync(user, $"/api/hrm/hr-reports/{code}?companyId={o.Company}{query}", Ct);
+        Assert.True(answer.Status == HttpStatusCode.OK, answer.Body);
+        return [.. answer.Json.GetProperty("items").EnumerateArray().Select(i => i.Clone())];
+    }
+
+    [Fact]
+    public async Task R534_R431_a_line_manager_sees_the_teams_names_work_contacts_attendance_and_leave_but_no_date_of_birth_or_religion_and_still_their_own()
+    {
+        var t = await TeamAsync();
+
+        // The team's person record: names yes, date of birth and religion not at all (hidden, not masked: masking would show day and month).
+        var person = await _h.GetAsync(t.ManagerUser, $"/api/hrm/persons/{t.MemberPerson}", Ct);
+        Assert.True(person.Status == HttpStatusCode.OK, person.Body);
+        Assert.False(string.IsNullOrEmpty(person.Json.GetProperty("firstName").GetString()));
+        Assert.False(person.Json.TryGetProperty("dateOfBirth", out _), person.Body);
+        Assert.False(person.Json.TryGetProperty("religion", out _), person.Body);
+
+        // Their own record is read through their employee role (scope own): the date of birth is there, so the rule is decided row by row.
+        var own = await _h.GetAsync(t.ManagerUser, $"/api/hrm/persons/{t.ManagerPerson}", Ct);
+        Assert.True(own.Status == HttpStatusCode.OK, own.Body);
+        Assert.Equal(Iso(t.Org.Today.AddDays(6).AddYears(-40)), own.Json.GetProperty("dateOfBirth").GetString());
+
+        // The work contact stays readable (the only store of a work e-mail and phone).
+        var contacts = await _h.GetAsync(t.ManagerUser, $"/api/hrm/person-contacts?personId={t.MemberPerson}&limit=50", Ct);
+        Assert.True(contacts.Status == HttpStatusCode.OK, contacts.Body);
+        Assert.Contains(contacts.Json.GetProperty("items").EnumerateArray(), c => c.GetProperty("value").GetString() == "member.work@example.test");
+
+        // What the work needs: the team list with names, attendance days and leave balances.
+        var members = await _h.GetAsync(t.ManagerUser, "/api/hrm/team/members", Ct);
+        Assert.True(members.Status == HttpStatusCode.OK, members.Body);
+        Assert.Contains(members.Json.GetProperty("items").EnumerateArray(), m => m.GetProperty("employmentId").GetGuid() == t.Member && !string.IsNullOrEmpty(m.GetProperty("name").GetString()));
+        Assert.Equal(HttpStatusCode.OK, (await _h.GetAsync(t.ManagerUser, $"/api/hrm/employments/{t.Member}/attendance-days?from={Iso(t.Org.Today.AddDays(-7))}&to={Iso(t.Org.Today)}", Ct)).Status);
+        Assert.Equal(HttpStatusCode.OK, (await _h.GetAsync(t.ManagerUser, $"/api/hrm/employments/{t.Member}/leave-balances", Ct)).Status);
+
+        // HR reports (R-431): no birthday of the team, though the manager's own employee role reads their own date of birth; work anniversaries stay. HR sees the birthday.
+        var celebrations = await ReportAsync(t.ManagerUser, t.Org, "celebrations", "&days=10");
+        Assert.DoesNotContain(celebrations, r => r.GetProperty("kind").GetString() == "birthday" && r.GetProperty("employmentId").GetGuid() == t.Member);
+        Assert.Contains(celebrations, r => r.GetProperty("kind").GetString() == "work_anniversary" && r.GetProperty("employmentId").GetGuid() == t.Member);
+        Assert.Contains(celebrations, r => r.GetProperty("kind").GetString() == "birthday" && r.GetProperty("employmentId").GetGuid() == t.Manager);
+        Assert.Contains(await ReportAsync(t.Org.Hr, t.Org, "celebrations", "&days=10"), r => r.GetProperty("kind").GetString() == "birthday" && r.GetProperty("employmentId").GetGuid() == t.Member);
+
+        var master = await ReportAsync(t.ManagerUser, t.Org, "employee_master", "&limit=500");
+        Assert.Equal(JsonValueKind.Null, master.Single(r => r.GetProperty("employmentId").GetGuid() == t.Member).GetProperty("dateOfBirth").ValueKind);
+        Assert.Equal(JsonValueKind.String, master.Single(r => r.GetProperty("employmentId").GetGuid() == t.Manager).GetProperty("dateOfBirth").ValueKind);
+
+        // An age filter needs every date of birth in view: the manager's view holds the team's, so it is refused.
+        Assert.Equal(HttpStatusCode.BadRequest, (await _h.GetAsync(t.ManagerUser, $"/api/hrm/hr-reports/employee_master?companyId={t.Org.Company}&ageFrom=18", Ct)).Status);
+        Assert.Equal(HttpStatusCode.OK, (await _h.GetAsync(t.Org.Hr, $"/api/hrm/hr-reports/employee_master?companyId={t.Org.Company}&ageFrom=18", Ct)).Status);
+    }
+
+    [Fact]
+    public async Task R534_the_payroll_and_finance_approvers_and_the_auditor_read_names_but_no_date_of_birth_and_the_auditor_sees_contacts_masked()
+    {
+        var t = await TeamAsync();
+        foreach (var role in new[] { "payroll_approver", "finance_approver", "auditor" })
+        {
+            var user = await _h.UserAsync(Ct, null, role);
+            var person = await _h.GetAsync(user, $"/api/hrm/persons/{t.MemberPerson}", Ct);
+            Assert.True(person.Status == HttpStatusCode.OK, $"{role}: {person.Body}");
+            Assert.False(string.IsNullOrEmpty(person.Json.GetProperty("firstName").GetString()), role);
+            Assert.False(person.Json.TryGetProperty("dateOfBirth", out _), $"{role}: {person.Body}");
+            Assert.False(person.Json.TryGetProperty("religion", out _), $"{role}: {person.Body}");
+        }
+
+        // The auditor reads every HR table: the contact is masked (the last four characters), never shown in full; an HR administrator still sees it.
+        var auditor = await _h.UserAsync(Ct, null, "auditor");
+        var masked = await _h.GetAsync(auditor, $"/api/hrm/person-contacts?personId={t.MemberPerson}&limit=50", Ct);
+        Assert.True(masked.Status == HttpStatusCode.OK, masked.Body);
+        var values = masked.Json.GetProperty("items").EnumerateArray().Select(c => c.GetProperty("value").GetString()).ToList();
+        Assert.Contains("****test", values);
+        Assert.DoesNotContain("member.work@example.test", values);
+        var hr = await _h.UserAsync(Ct, null, "hr_admin");
+        Assert.Contains((await _h.GetAsync(hr, $"/api/hrm/person-contacts?personId={t.MemberPerson}&limit=50", Ct)).Json.GetProperty("items").EnumerateArray(),
+            c => c.GetProperty("value").GetString() == "member.work@example.test");
+
+        // What each needs still opens: the pay runs and the loans.
+        Assert.Equal(HttpStatusCode.OK, (await _h.GetAsync(await _h.UserAsync(Ct, null, "payroll_approver"), "/api/hrm/pay-runs", Ct)).Status);
+        Assert.Equal(HttpStatusCode.OK, (await _h.GetAsync(await _h.UserAsync(Ct, null, "finance_approver"), "/api/hrm/loans", Ct)).Status);
+    }
+
+    [Fact]
+    public async Task R534_a_customers_own_role_without_field_rules_is_unchanged_and_reads_personal_fields_in_full()
+    {
+        var t = await TeamAsync();
+        var role = await _h.RoleAsync(Ct, ["hrm.persons.read", "hrm.person_contacts.read"], [("*", "all")]);
+        var user = await _h.UserAsync(Ct);
+        await _h.AssignAsync(user, role, null, _h.Today.AddDays(-1), null, Ct);
+        var person = await _h.GetAsync(user, $"/api/hrm/persons/{t.MemberPerson}", Ct);
+        Assert.True(person.Status == HttpStatusCode.OK, person.Body);
+        Assert.Equal(Iso(t.Birthday), person.Json.GetProperty("dateOfBirth").GetString());
+        Assert.Equal("test_faith", person.Json.GetProperty("religion").GetString());
+        Assert.Contains((await _h.GetAsync(user, $"/api/hrm/person-contacts?personId={t.MemberPerson}&limit=50", Ct)).Json.GetProperty("items").EnumerateArray(),
+            c => c.GetProperty("value").GetString() == "member.work@example.test");
+    }
+
+    [Fact]
+    public async Task R534_a_customer_provisioned_before_the_change_gets_the_rules_from_migrate_unless_it_edited_the_role()
+    {
+        var code = await _h.ProvisionAsync("msk", Ct);
+        await using var owner = await _h.OwnerAsync(code, Ct);
+        var folders = fx.Migrations.AccessFolders(["hrm"]);
+        const string Shipped = """
+            select count(*) from iam.field_policies fp join iam.roles r on r.id = fp.role_id
+            where r.code = any($1) and (fp.field_key in ('class:personal', 'class:restricted', 'date_of_birth', 'gender', 'score', 'value'))
+            """;
+        var provisioned = await AccessHarness.ScalarAsync<long>(owner, Shipped, Ct, (object)Roles);
+        Assert.True(provisioned >= 20, $"{provisioned} rules after provisioning");
+
+        // The customer as it was before this change: the new rules are not there, the roles are untouched baseline roles.
+        await AccessHarness.ExecAsync(owner, """
+            delete from iam.field_policies fp using iam.roles r
+            where r.id = fp.role_id and r.code = any($1) and fp.field_key in ('class:personal', 'class:restricted', 'date_of_birth', 'gender', 'score', 'value')
+              and not (r.code = 'line_manager' and fp.resource_type in ('hrm.employee_documents', 'hrm.separations'))
+            """, Ct, (object)Roles);
+        var before = await AccessHarness.ScalarAsync<long>(owner, Shipped, Ct, (object)Roles);
+        Assert.Equal(3L, before); // the line manager's earlier rules on documents and separations
+
+        // The release's migrate adds them; a second run changes nothing.
+        var upgrade = await AccessSetup.EnsureAsync(owner, null, folders, _h.Clock.UtcNow, Ct);
+        Assert.Equal(provisioned - before, upgrade.GrantsAdded);
+        Assert.Equal(provisioned, await AccessHarness.ScalarAsync<long>(owner, Shipped, Ct, (object)Roles));
+        Assert.Equal(0, (await AccessSetup.EnsureAsync(owner, null, folders, _h.Clock.UtcNow, Ct)).GrantsAdded);
+
+        // A role the customer changed is left as the customer made it, and migrate names it (FR-ADM-ROL-03): its administrator reviews it with the release notes.
+        var admin = await _h.UserAsync(Ct, code, "tenant_admin");
+        var manager = await _h.RoleIdAsync("line_manager", Ct, code);
+        var summary = (await _h.GetAsync(admin, $"/api/iam/roles/{manager}/summary", Ct, code)).Json;
+        var kept = summary.GetProperty("permissions").EnumerateArray().Select(p => p.GetString()!).Where(p => p != "hrm.attendance_events.read").ToArray();
+        var edit = await _h.PutAsync(admin, $"/api/iam/roles/{manager}/permissions", new { permissions = kept, reason = "R-534 test: the customer's own edit" }, Ct, code);
+        if (edit.Json.TryGetProperty("outcome", out var outcome) && outcome.GetString() == "pending")
+        {
+            // A role change waits for a second administrator (maker-checker): another tenant administrator approves it.
+            var checker = await _h.UserAsync(Ct, code, "tenant_admin");
+            var approved = await _h.PostAsync(checker, $"/api/iam/maker-checker-requests/{edit.Json.GetProperty("requestId").GetGuid()}/approve", new { reason = "agreed" }, Ct, code);
+            Assert.True(approved.Status == HttpStatusCode.OK, approved.Body);
+        }
+        else
+        {
+            Assert.True(edit.Status == HttpStatusCode.OK, edit.Body);
+        }
+
+        Assert.False(await AccessHarness.ScalarAsync<bool>(owner, "select updated_by = created_by from iam.roles where id = $1", Ct, manager)); // stamped with a person: an edited role
+        await AccessHarness.ExecAsync(owner, "delete from iam.field_policies where role_id = $1 and resource_type = '*' and field_key = 'class:personal'", Ct, manager);
+        var again = await AccessSetup.EnsureAsync(owner, null, folders, _h.Clock.UtcNow, Ct);
+        Assert.Contains("line_manager", again.EditedRolesLeftAlone);
+        Assert.Equal(0L, await AccessHarness.ScalarAsync<long>(owner, "select count(*) from iam.field_policies where role_id = $1 and resource_type = '*' and field_key = 'class:personal'", Ct, manager));
+    }
+}
