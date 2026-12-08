@@ -89,6 +89,27 @@ end $$;
 SQL
 }
 
+# A host's control-plane login in its least-privilege group role (review R-578 L1): created when missing; when it already exists (an earlier run,
+# or a login made by hand as docs/runbooks/tenant-operations.md shows) its password is set from the settings file and the group role is added, so the
+# host's settings file and the server always agree. Same password handling as login().
+host_login() { # login, password, group role
+  ERP_PW="$2" psql_admin -v role="$1" -v grp="$3" <<'SQL'
+\getenv pw ERP_PW
+select set_config('erp.pw', :'pw', false), set_config('erp.role', :'role', false), set_config('erp.grp', :'grp', false) \g /dev/null
+do $$ begin
+  if not exists (select 1 from pg_roles where rolname = current_setting('erp.role')) then
+    execute format('create role %I login password %L in role %I', current_setting('erp.role'), current_setting('erp.pw'), current_setting('erp.grp'));
+  else
+    execute format('alter role %I with login password %L', current_setting('erp.role'), current_setting('erp.pw'));
+    if not exists (select 1 from pg_auth_members m join pg_roles g on g.oid = m.roleid join pg_roles r on r.oid = m.member
+                   where g.rolname = current_setting('erp.grp') and r.rolname = current_setting('erp.role')) then
+      execute format('grant %I to %I', current_setting('erp.grp'), current_setting('erp.role'));
+    end if;
+  end if;
+end $$;
+SQL
+}
+
 step "3. control-plane database and its owner login"
 login erp_cp_owner "$ERP_CP_OWNER_PASSWORD" "createrole"
 if [ "$(psql_admin -v db="$ERP_CP_DATABASE" <<< "select count(*) from pg_database where datname = :'db'")" = 0 ]; then # variables only work on standard input
@@ -111,12 +132,12 @@ if [ -n "${ERP_PACK_KEY_ID:-}" ]; then
 fi
 
 step "6. the hosts' control-plane logins (least privilege: roles cp_api, cp_worker (R-578) and, for SaaS, cp_console)"
-login erp_cp_api "$ERP_CP_API_PASSWORD" "in role cp_api"
-login erp_cp_worker "$ERP_CP_WORKER_PASSWORD" "in role cp_worker"
+host_login erp_cp_api "$ERP_CP_API_PASSWORD" cp_api
+host_login erp_cp_worker "$ERP_CP_WORKER_PASSWORD" cp_worker
 CONSOLE_LINE=""
 if [ "$PROFILE" = "saas" ]; then
   [ -n "${ERP_CP_CONSOLE_PASSWORD:-}" ] || fail "ERP_CP_CONSOLE_PASSWORD is not set"
-  login erp_cp_console "$ERP_CP_CONSOLE_PASSWORD" "in role cp_console"
+  host_login erp_cp_console "$ERP_CP_CONSOLE_PASSWORD" cp_console
   CONSOLE_LINE="ConnectionStrings__ControlPlaneConsole=Host=$ERP_PG_HOST;Port=$ERP_PG_PORT;Database=$ERP_CP_DATABASE;Username=erp_cp_console;Password=$ERP_CP_CONSOLE_PASSWORD"
 fi
 
