@@ -29,7 +29,7 @@ internal sealed record PositionLine(Position Row, bool Planned, decimal FilledFt
 internal sealed record PersonCard(string? Name, string? NameLocal, Guid? PhotoFileId);
 
 /// <summary>What the strength report and the org chart both read as of a date: the positions in force and who holds them, and the people's cards.</summary>
-internal sealed class StrengthData(HrmDbContext db, IDataScopeFilter scope, IFieldAccess fields, IOrgStructure org)
+internal sealed class StrengthData(HrmDbContext db, IDataScopeFilter scope, IFieldAccess fields, IOrgStructure org, ISensitiveAccessLog accessLog)
 {
     private static readonly string[] CurrentStatuses = ["pre_joining", "active", "on_notice"];
 
@@ -91,10 +91,36 @@ internal sealed class StrengthData(HrmDbContext db, IDataScopeFilter scope, IFie
         var access = await fields.ForAsync(PersonAccess.Fields, "read", companyId, ct).ConfigureAwait(false);
         var showPhoto = access.Of("photo_file_id") != FieldAccessLevel.Hidden;
         var query = await scope.ApplyAsync(db.Set<Person>().AsNoTracking().Where(p => ids.Contains(p.Id)), PersonAccess.Scope, "read", Source, ct).ConfigureAwait(false);
+        // R-533 (R-601): each part of the name follows its own field rule in the company: hidden parts are left out, masked parts masked.
+        var shown = new SortedSet<string>(StringComparer.Ordinal);
+        string? Part(string field, string? value)
+        {
+            if (string.IsNullOrWhiteSpace(value))
+            {
+                return null;
+            }
+
+            switch (access.Of(field))
+            {
+                case FieldAccessLevel.Hidden:
+                    return null;
+                case FieldAccessLevel.Masked:
+                    return FieldShaping.Mask(System.Text.Json.Nodes.JsonValue.Create(value))?.GetValue<string>();
+                default:
+                    shown.Add(field);
+                    return value;
+            }
+        }
+
         foreach (var p in await query.ToListAsync(ct).ConfigureAwait(false))
         {
-            var name = string.Join(' ', new[] { p.FirstName, p.MiddleName, p.LastName }.Where(s => !string.IsNullOrWhiteSpace(s)));
-            cards[p.Id] = new PersonCard(name, p.NameLocal, showPhoto ? p.PhotoFileId : null);
+            var parts = new[] { Part("first_name", p.FirstName), Part("middle_name", p.MiddleName), Part("last_name", p.LastName) }.Where(s => s is not null).ToList();
+            cards[p.Id] = new PersonCard(parts.Count == 0 ? null : string.Join(' ', parts), Part("name_local", p.NameLocal), showPhoto ? p.PhotoFileId : null);
+        }
+
+        if (shown.Count > 0)
+        {
+            await accessLog.RecordAsync(PersonAccess.Fields.Resource, null, [.. shown], "view", cards.Count, ct).ConfigureAwait(false);
         }
 
         return cards;

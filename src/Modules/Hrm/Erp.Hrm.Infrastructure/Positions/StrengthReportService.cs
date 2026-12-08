@@ -29,6 +29,7 @@ internal sealed class StrengthReportService(
     ISettings settings,
     IFieldAccess fields,
     IOrgStructure org,
+    ISensitiveAccessLog accessLog,
     Employments.EmploymentApplier applier) : IStrengthReportService
 {
     public const string CompanyRequired = "errors.hrm.strength.company_required";
@@ -40,7 +41,7 @@ internal sealed class StrengthReportService(
 
     private DbContextScopeSource Source => new(db);
 
-    private StrengthData Data => new(db, scope, fields, org);
+    private StrengthData Data => new(db, scope, fields, org, accessLog);
 
     private sealed record Request(Guid CompanyId, DateOnly Day, string Model, string[] Group, StrengthQuery Query);
 

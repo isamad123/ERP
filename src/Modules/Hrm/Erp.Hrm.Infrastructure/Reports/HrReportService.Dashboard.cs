@@ -54,6 +54,7 @@ internal sealed partial class HrReportService
         var attrition = await AttritionTileAsync(f, from, to, cancellationToken).ConfigureAwait(false);
         var leave = await LeaveTileAsync(f, cancellationToken).ConfigureAwait(false);
         var expiries = await ExpiriesTileAsync(f, days, cancellationToken).ConfigureAwait(false);
+        await LogShownAsync(NextExpiries, cancellationToken).ConfigureAwait(false);
         return new PeopleResult(PeopleOutcome.Done, Body: new
         {
             asOf,
@@ -237,6 +238,7 @@ internal sealed partial class HrReportService
     private async Task<IQueryable<ExpiryRow>> ExpiriesQueryAsync(HrFilters f, CancellationToken ct)
     {
         var b = f.Base;
+        var closedNames = await NameSearchClosedAsync(b, ct).ConfigureAwait(false);
         var all = db.Database.SqlQueryRaw<ExpiryRow>("select * from hrm.rpt_hr_expiries").AsNoTracking();
         var scoped = await scope.ApplyAsync(all, Target<ExpiryRow>("hrm.employments", r => r.CompanyId, r => r.EmploymentId, r => r.OrgUnitId, r => r.BranchId), "read", Source, ct).ConfigureAwait(false);
         var from = b.From ?? b.Today;
@@ -244,7 +246,7 @@ internal sealed partial class HrReportService
         return scoped.Between(r => r.EndDate, from, to)
             .Place(b, r => r.CompanyId, r => r.EmploymentId, r => r.OrgUnitId, r => r.BranchId, r => r.LocationId)
             .Maybe(b.Kind is { Length: > 0 } k ? (Expression<Func<ExpiryRow, bool>>)(r => r.Kind == k) : null)
-            .Maybe(Search<ExpiryRow>(b.Search, (r, t) => EF.Functions.ILike(r.EmployeeNo, t) || EF.Functions.ILike(r.FirstName + " " + (r.LastName ?? string.Empty), t)));
+            .Maybe(Search<ExpiryRow>(b.Search, (r, t) => EF.Functions.ILike(r.EmployeeNo, t) || (!closedNames.Contains(r.CompanyId) && EF.Functions.ILike(r.FirstName + " " + (r.LastName ?? string.Empty), t))));
     }
 
     private async Task<ReportPage> ExpiriesAsync(HrFilters f, int skip, int take, bool summary, CancellationToken ct)
@@ -263,6 +265,7 @@ internal sealed partial class HrReportService
         }
 
         await NamesAsync(rows, ct).ConfigureAwait(false);
+        await ShapeNamesAsync(rows, ct).ConfigureAwait(false);
         long total = 0;
         Dictionary<string, long>? sums = null;
         if (summary)
@@ -288,6 +291,7 @@ internal sealed partial class HrReportService
         }
 
         await NamesAsync(next, ct).ConfigureAwait(false);
+        await ShapeNamesAsync(next, ct).ConfigureAwait(false);
         return new
         {
             days, contractEnd = Of(HrReportKinds.ContractEnd), probationEnd = Of(HrReportKinds.ProbationEnd), total = byKind.Sum(x => x.N),

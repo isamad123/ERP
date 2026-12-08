@@ -13,7 +13,7 @@ public static partial class DesignLoader
 
     private static readonly string[] KnownKeys =
         ["table", "purpose", "traits", "status", "columns", "unique", "indexes", "eff_key", "key", "checks", "notes", "partition", "reqs",
-         "added_in", "updatable_added_in", "api_read_only", "api_create_only", "scope", "field_class", "field_view", "api_actions", "audit", "audit_reason", "never_deleted", "indexes_added_in",
+         "added_in", "updatable_added_in", "api_read_only", "api_create_only", "scope", "field_class", "field_view", "names", "api_actions", "audit", "audit_reason", "never_deleted", "indexes_added_in",
          "numbering", "optional_added_in", "enum_added_in", "checks_added_in", "uniques_added_in", "uniques_replaced_in", "entitlement", "fks_replaced_in"];
 
     /// <summary>Keys of a design file's <c>defaults</c> entry (slice S1.09b): values every table of the file takes unless it overrides them.</summary>
@@ -586,6 +586,19 @@ public static partial class DesignLoader
             }
 
             table.Column(name).FieldClass = fieldClass;
+        }
+
+        // R-533 (ruling of 2026-12-08, R-600): the columns that name the person. They must be classed personal; the access log
+        // records a list that shows nothing else of the table classed once per user, table and day (SensitiveAccessLog).
+        foreach (var name in map.ContainsKey("names") ? YamlNode.Texts(map["names"], table.FullName + ".names") : [])
+        {
+            var column = table.Column(name);
+            if (column.FieldClass != "personal")
+            {
+                throw new DesignException(table.FullName, $"names lists {name}, which is not classed personal (field_class)");
+            }
+
+            column.IsName = true;
         }
 
         // S1.14a (CR-070): encrypted columns a hand-written view shows (masked or hidden by field security) join the field catalogue.

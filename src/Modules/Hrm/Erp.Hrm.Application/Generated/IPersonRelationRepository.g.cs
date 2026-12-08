@@ -34,7 +34,7 @@ public static class PersonRelationAccess
         new("id", "Id", null),
         new("person_id", "PersonId", null),
         new("relation", "Relation", null),
-        new("full_name", "FullName", null),
+        new("full_name", "FullName", "personal", IsName: true),
         new("date_of_birth", "DateOfBirth", "personal"),
         new("gender", "Gender", "personal"),
         new("phone", "Phone", "personal"),

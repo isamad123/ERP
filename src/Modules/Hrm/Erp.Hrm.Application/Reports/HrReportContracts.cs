@@ -71,11 +71,15 @@ public interface IHrReportService
     Task<PeopleResult> RunAsync(string code, HrReportQuery query, int? limit, int? offset, CancellationToken cancellationToken);
 
     /// <summary>One page of a report for the export engine: the rows as JSON objects, in the report's fixed order, and the offset of the next page; null when the caller may not run it.</summary>
-    Task<(IReadOnlyList<System.Text.Json.Nodes.JsonObject> Rows, int? Next)?> ReadRowsAsync(string code, HrReportQuery query, int offset, int limit, CancellationToken cancellationToken);
+    /// <see cref="ValueTuple{T1, T2, T3}.Item3"/>: the classed fields the page shows unmasked (names and the date of birth, R-533), for the export's access-log row.
+    Task<(IReadOnlyList<System.Text.Json.Nodes.JsonObject> Rows, int? Next, IReadOnlyList<string> Shown)?> ReadRowsAsync(string code, HrReportQuery query, int offset, int limit, CancellationToken cancellationToken);
 
     /// <summary>The column keys, JSON names and field class of a report (for the export engine); null for an unknown code.</summary>
     IReadOnlyList<(string Key, string JsonName, string? FieldClass)>? ColumnsOf(string code);
 
     /// <summary>Whether the caller may read the personal date-of-birth field in the company (all companies when null); the export engine hides that column when not.</summary>
     Task<bool> CanReadBirthDateAsync(Guid? companyId, CancellationToken cancellationToken);
+
+    /// <summary>The caller's access to a field of <c>hrm.persons</c> in the company (all companies when null), by the roles' field rules: the export engine masks or hides name columns with it (R-533).</summary>
+    Task<Erp.BuildingBlocks.Application.Security.FieldAccessLevel> PersonFieldAsync(Guid? companyId, string field, CancellationToken cancellationToken);
 }

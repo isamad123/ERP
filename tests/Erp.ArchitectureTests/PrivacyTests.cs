@@ -297,7 +297,8 @@ public sealed partial class PrivacyTests
         b.Append("unreadable by an erasure, spec 03 R-21; `customer key`: salary values encrypted with the customer's key; `changed only`: encrypted columns are recorded as\n");
         b.Append("changed without a value; `not audited`: the table's reason is in the design); **default** is what a role without a rule for the field sees (salary is\n");
         b.Append("hidden, GHR-06; personal and restricted values follow each role's field rules, see R-534); **access log** says who masks the value and logs showing it:\n");
-        b.Append("`generated` (the generated field catalogue carries the class, so field rules apply and generated reads write `aud.access_log`) or `service` (the value\n");
+        b.Append("`generated` (the generated field catalogue carries the class, so field rules apply and generated reads write `aud.access_log`; `generated, names rule`: a\n");
+        b.Append("column that names the person, design key `names`, R-533: a list that shows only names is logged once per user, table and day) or `service` (the value\n");
         b.Append("never leaves through a generated read; its module's purpose-built endpoint masks it and logs a reveal).\n\n");
         b.Append("| Column | Class | Stored | Change log | Default | Access log |\n| --- | --- | --- | --- | --- | --- |\n");
         foreach (var t in TenantTables(model).OrderBy(t => t.FullName, StringComparer.Ordinal))
@@ -316,7 +317,8 @@ public sealed partial class PrivacyTests
                     "personal" or "restricted" => "role rules",
                     _ => "not in API",
                 };
-                var logged = fields.Contains(t.FullName) && c.FieldClass is not null && c.Kind != ColumnKind.Encrypted ? "generated" : "service";
+                // R-533 (R-600): a name is logged under the access log's name rule (a name-only list once per user, table and day).
+                var logged = fields.Contains(t.FullName) && c.FieldClass is not null && c.Kind != ColumnKind.Encrypted ? c.IsName ? "generated, names rule" : "generated" : "service";
                 var cls = c.FieldClass ?? ("unclassed: " + ReviewedUnclassedEncrypted.GetValueOrDefault(t.FullName + "." + c.Name, "?"));
                 b.Append(System.Globalization.CultureInfo.InvariantCulture, $"| `{t.FullName}.{c.Name}` | {cls} | {stored} | {log} | {access} | {logged} |\n");
             }

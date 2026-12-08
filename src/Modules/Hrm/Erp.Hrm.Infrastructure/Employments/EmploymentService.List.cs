@@ -117,12 +117,27 @@ internal sealed partial class EmploymentService
         if (Clean(query.Search) is { } text)
         {
             var pattern = Like(text);
-            rows = canPersons
-                ? rows.Where(r => EF.Functions.ILike(r.e.EmployeeNo, pattern) || (canAssignments && r.a != null && EF.Functions.ILike(r.a.Title, pattern))
-                    || EF.Functions.ILike(r.p.FirstName, pattern) || (r.p.MiddleName != null && EF.Functions.ILike(r.p.MiddleName, pattern))
-                    || (r.p.LastName != null && EF.Functions.ILike(r.p.LastName, pattern)) || (r.p.NameLocal != null && EF.Functions.ILike(r.p.NameLocal, pattern))
-                    || EF.Functions.ILike(r.p.PersonNo, pattern))
-                : rows.Where(r => EF.Functions.ILike(r.e.EmployeeNo, pattern) || (canAssignments && r.a != null && EF.Functions.ILike(r.a.Title, pattern)));
+            if (canPersons)
+            {
+                // R-533 (R-601): names are personal; a name the caller may not read (hidden or masked by a field rule) is not searched,
+                // or the search would tell whose name matches. Each name counts only on the persons whose rule lets the caller read it.
+                var plan = await fields.PlanAsync(PersonAccess.Fields, PersonAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false);
+                IQueryable<Guid> Readable(string field) => persons.Where(plan.RowsWhere(field, FieldAccessLevel.ReadOnly)).Select(p => p.Id);
+                var first = Readable("first_name");
+                var middle = Readable("middle_name");
+                var last = Readable("last_name");
+                var local = Readable("name_local");
+                rows = rows.Where(r => EF.Functions.ILike(r.e.EmployeeNo, pattern) || (canAssignments && r.a != null && EF.Functions.ILike(r.a.Title, pattern))
+                    || (EF.Functions.ILike(r.p.FirstName, pattern) && first.Contains(r.p.Id))
+                    || (r.p.MiddleName != null && EF.Functions.ILike(r.p.MiddleName, pattern) && middle.Contains(r.p.Id))
+                    || (r.p.LastName != null && EF.Functions.ILike(r.p.LastName, pattern) && last.Contains(r.p.Id))
+                    || (r.p.NameLocal != null && EF.Functions.ILike(r.p.NameLocal, pattern) && local.Contains(r.p.Id))
+                    || EF.Functions.ILike(r.p.PersonNo, pattern));
+            }
+            else
+            {
+                rows = rows.Where(r => EF.Functions.ILike(r.e.EmployeeNo, pattern) || (canAssignments && r.a != null && EF.Functions.ILike(r.a.Title, pattern)));
+            }
         }
 
         // Keyset paging: the cursor is the last row's sort value and id.
@@ -175,6 +190,8 @@ internal sealed partial class EmploymentService
         var managerNames = managerIds.Count == 0 || !canPersons ? new Dictionary<Guid, string>() : await ManagerNamesAsync(managerIds, cancellationToken).ConfigureAwait(false);
 
         var items = new List<JsonObject>();
+        var personBlocks = new List<JsonObject>();
+        var personBlockMaps = new List<FieldAccessMap>();
         foreach (var r in page)
         {
             var employmentMap = employmentMaps[r.e.Id];
@@ -203,6 +220,8 @@ internal sealed partial class EmploymentService
                     ["nameLocal"] = r.p.NameLocal,
                 }, PersonAccess.Fields, personMap);
                 item["person"] = person;
+                personBlocks.Add(person);
+                personBlockMaps.Add(personMap);
             }
 
             items.Add(item);
@@ -213,6 +232,12 @@ internal sealed partial class EmploymentService
         if (FieldShaping.SensitiveShown(items.Cast<JsonObject>().ToList(), EmploymentAccess.Fields, maps) is { Count: > 0 } shown)
         {
             await accessLog.RecordAsync(EmploymentAccess.Fields.Resource, employmentRows[0].Id, shown, "view", items.Count, cancellationToken).ConfigureAwait(false);
+        }
+
+        // R-533 (R-600): the names shown are personal; a list showing only names is logged once per user and day by the access log's name rule.
+        if (personBlocks.Count > 0 && FieldShaping.SensitiveShown(personBlocks, PersonAccess.Fields, personBlockMaps) is { Count: > 0 } names)
+        {
+            await accessLog.RecordAsync(PersonAccess.Fields.Resource, null, names, "view", personBlocks.Count, cancellationToken).ConfigureAwait(false);
         }
 
         string? next = null;
@@ -249,9 +274,10 @@ internal sealed partial class EmploymentService
         var names = new Dictionary<Guid, string>();
         foreach (var f in found)
         {
-            if (!maps.TryGetValue(f.Person.Id, out var map) || map.Of("first_name") != FieldAccessLevel.Editable && map.Of("first_name") != FieldAccessLevel.ReadOnly)
+            if (!maps.TryGetValue(f.Person.Id, out var map) || map.Of("first_name") < FieldAccessLevel.ReadOnly
+                || (f.Person.LastName is not null && map.Of("last_name") < FieldAccessLevel.ReadOnly))
             {
-                continue; // a hidden or masked name is not given away through the manager column
+                continue; // a hidden or masked name is not given away through the manager column (R-533: first and last name both)
             }
 
             names[f.Id] = string.Join(' ', new[] { f.Person.FirstName, f.Person.LastName }.Where(s => !string.IsNullOrWhiteSpace(s)));

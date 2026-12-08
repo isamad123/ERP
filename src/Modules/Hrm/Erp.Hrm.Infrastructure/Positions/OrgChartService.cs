@@ -31,6 +31,7 @@ internal sealed class OrgChartService(
     ISettings settings,
     IFieldAccess fields,
     IOrgStructure org,
+    ISensitiveAccessLog accessLog,
     IPrintedPages pages,
     Employments.EmploymentApplier applier) : IOrgChartService
 {
@@ -42,7 +43,7 @@ internal sealed class OrgChartService(
 
     private DbContextScopeSource Source => new(db);
 
-    private StrengthData Data => new(db, scope, fields, org);
+    private StrengthData Data => new(db, scope, fields, org, accessLog);
 
     private sealed record Box(string Id, string? ParentId, string Code, string Title, Guid? UnitId, Guid? GradeId, Guid? LocationId, decimal BudgetedFte, decimal FilledFte, bool Vacant, string Status, IReadOnlyList<HolderBox> Holders);
 
