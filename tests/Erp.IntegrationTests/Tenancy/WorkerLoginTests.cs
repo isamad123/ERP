@@ -133,6 +133,10 @@ public sealed class WorkerLoginTests(TenancyFixture fx)
         {
             await TenancyFixture.ExecAsync(owner, $"grant delete on cp.tenants to {ControlPlaneAdmin.WorkerRole}", Ct);
             await TenancyFixture.ExecAsync(owner, $"grant select on cp.platform_credentials to {ControlPlaneAdmin.WorkerRole}", Ct);
+            // Review R-578 L3: rights on single columns added by hand go too (a licence's claims and signature, a person's name, a customer's status).
+            await TenancyFixture.ExecAsync(owner, $"grant update (claims, signature) on cp.entitlements to {ControlPlaneAdmin.WorkerRole}", Ct);
+            await TenancyFixture.ExecAsync(owner, $"grant select (display_name) on cp.platform_users to {ControlPlaneAdmin.WorkerRole}", Ct);
+            await TenancyFixture.ExecAsync(owner, $"grant insert (status) on cp.tenants to {ControlPlaneAdmin.WorkerRole}", Ct);
         }
 
         await new ControlPlaneAdmin(fx.Options, fx.Secrets, fx.Clock).BootstrapAsync(fx.Migrations, fx.Admin.Email, "Platform Admin", Ct);
@@ -165,7 +169,7 @@ public sealed class WorkerLoginTests(TenancyFixture fx)
         await using (var command = new NpgsqlCommand("""
             select table_name || '.' || privilege_type || ':' || string_agg(column_name, ',' order by column_name)
             from information_schema.column_privileges c
-            where grantee = $1 and table_schema = 'cp' and privilege_type = 'UPDATE'
+            where grantee = $1 and table_schema = 'cp'
               and not exists (select 1 from information_schema.role_table_grants t where t.grantee = c.grantee and t.table_schema = c.table_schema
                                 and t.table_name = c.table_name and t.privilege_type = c.privilege_type)
             group by table_name, privilege_type order by 1
@@ -179,8 +183,71 @@ public sealed class WorkerLoginTests(TenancyFixture fx)
             }
         }
 
-        Assert.Equal(["entitlements.UPDATE:row_version,state_since,status,updated_at,updated_by", "usage_meters.UPDATE:as_of,row_version,updated_at,updated_by,value"], columns);
+        // Every column right of every kind beyond the table-wide ones (review R-578 L3: not only update).
+        Assert.Equal(
+            [
+                "entitlements.UPDATE:row_version,state_since,status,updated_at,updated_by", "platform_users.SELECT:email,id,is_deleted,role,status",
+                "usage_meters.UPDATE:as_of,row_version,updated_at,updated_by,value",
+            ],
+            columns);
         Assert.Equal(5, await TenancyFixture.CountAsync(cp, "select count(*) from information_schema.column_privileges where grantee = $1 and table_schema = 'cp' and table_name = 'platform_users' and privilege_type = 'SELECT'", Ct, ControlPlaneAdmin.WorkerRole));
+
+        // Review R-578 L3: what the worker's login can really do on each table, however it got the right (the role, PUBLIC or another role):
+        // exactly the table-wide rights above, no more.
+        var effective = new List<string>();
+        await using (var command = new NpgsqlCommand("""
+            select 'cp.' || c.relname || ':' || string_agg(p.priv, ',' order by p.priv)
+            from pg_class c join pg_namespace n on n.oid = c.relnamespace
+            cross join unnest(array['DELETE', 'INSERT', 'REFERENCES', 'SELECT', 'TRIGGER', 'TRUNCATE', 'UPDATE']) as p(priv)
+            where n.nspname = 'cp' and c.relkind in ('r', 'p', 'v', 'm') and has_table_privilege($1, c.oid, p.priv)
+            group by c.relname order by 1
+            """, cp))
+        {
+            command.Parameters.Add(new NpgsqlParameter { Value = fx.WorkerLogin });
+            await using var reader = await command.ExecuteReaderAsync(Ct);
+            while (await reader.ReadAsync(Ct))
+            {
+                effective.Add(reader.GetString(0));
+            }
+        }
+
+        Assert.Equal(tables, effective);
+    }
+
+    [Fact]
+    [Trait("Requirement", "R-578")]
+    public async Task R578_L2_the_login_check_names_a_login_broader_than_cp_worker()
+    {
+        var owner = await ControlPlaneLoginCheck.InspectAsync(fx.Options, Ct);
+        Assert.True(owner.TooBroad, "the migrator's owner login must be reported as broader than cp_worker");
+        Assert.True(owner.OwnsSchema || owner.Superuser || owner.CreateRole);
+
+        var worker = await ControlPlaneLoginCheck.InspectAsync(fx.WorkerOptions, Ct);
+        Assert.Equal(fx.WorkerLogin, worker.Login);
+        Assert.False(worker.TooBroad);
+        Assert.False(worker.Superuser || worker.CreateRole || worker.OwnsSchema);
+
+        // The worker host's start-up service logs a warning for the broad login and none for the narrow one; it never stops the host.
+        var broadLog = new ListLogger<Erp.Host.Worker.ControlPlaneLoginCheckService>();
+        await new Erp.Host.Worker.ControlPlaneLoginCheckService(fx.Options, broadLog).StartAsync(Ct);
+        Assert.Contains(broadLog.Entries, e => e.Level == Microsoft.Extensions.Logging.LogLevel.Warning && e.Message.Contains("broader than the role cp_worker", StringComparison.Ordinal));
+
+        var narrowLog = new ListLogger<Erp.Host.Worker.ControlPlaneLoginCheckService>();
+        await new Erp.Host.Worker.ControlPlaneLoginCheckService(fx.WorkerOptions, narrowLog).StartAsync(Ct);
+        Assert.DoesNotContain(narrowLog.Entries, e => e.Level >= Microsoft.Extensions.Logging.LogLevel.Warning);
+        Assert.Contains(narrowLog.Entries, e => e.Message.Contains(fx.WorkerLogin + " is narrow", StringComparison.Ordinal));
+    }
+
+    private sealed class ListLogger<T> : Microsoft.Extensions.Logging.ILogger<T>
+    {
+        public List<(Microsoft.Extensions.Logging.LogLevel Level, string Message)> Entries { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(Microsoft.Extensions.Logging.LogLevel logLevel) => true;
+
+        public void Log<TState>(Microsoft.Extensions.Logging.LogLevel logLevel, Microsoft.Extensions.Logging.EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
+            Entries.Add((logLevel, formatter(state, exception)));
     }
 
     private static async Task<Guid> RunAsync(JobRig rig, string job)
