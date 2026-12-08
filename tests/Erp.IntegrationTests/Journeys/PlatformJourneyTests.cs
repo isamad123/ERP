@@ -62,7 +62,7 @@ public sealed class PlatformJourneyTests(TenancyFixture fx) : IAsyncLifetime
         var me = await h.GetAsync(host, "/api/kernel/me", access, ct);
         for (var i = 0; i < 20 && me.Status != HttpStatusCode.OK; i++)
         {
-            await Task.Delay(1000, ct); // the host's key and tenant caches refresh on their own interval
+            await Task.Delay(1000, ct); // E2E-F6: the harness clock runs a few seconds ahead of the wall clock the API checks a token's start time against, so a new token is "not valid before" until real time catches up (a test artifact: production has one clock)
             me = await h.GetAsync(host, "/api/kernel/me", access, ct);
         }
 

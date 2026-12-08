@@ -3,6 +3,8 @@ using System.Net;
 using Erp.BuildingBlocks.Application.Tenancy;
 using Erp.Kernel.Application.ControlPlane.PlatformConsole;
 using Erp.Kernel.Infrastructure.Notifications.Email;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Erp.Kernel.Infrastructure.ControlPlane.PlatformConsole;
 
@@ -12,8 +14,19 @@ namespace Erp.Kernel.Infrastructure.ControlPlane.PlatformConsole;
 /// product owner 2026-12-01). The platform has no customer to pick a connector from: only the operator relay is used. Without a relay,
 /// or when it refuses, nothing is sent and the caller says "link not sent"; the link is never logged or returned.
 /// </summary>
-public sealed class PlatformMailer(MailOptions options, ISecretStore secrets, IEmailTransport transport) : IPlatformMailer
+public sealed partial class PlatformMailer(MailOptions options, ISecretStore secrets, IEmailTransport transport, ILogger<PlatformMailer>? logger = null) : IPlatformMailer
 {
+    private readonly ILogger log = logger ?? NullLogger<PlatformMailer>.Instance;
+
+    [LoggerMessage(EventId = 1, Level = LogLevel.Warning, Message = "Platform activation mail not sent: the operator relay is not set (Mail:Smtp:Host and Mail:From).")]
+    private static partial void NoRelay(ILogger logger);
+
+    [LoggerMessage(EventId = 2, Level = LogLevel.Warning, Message = "Platform activation mail refused by the operator relay (permanent: {Permanent}, connection failed: {ConnectionFailed}): {Reason}")]
+    private static partial void Refused(ILogger logger, bool permanent, bool connectionFailed, string? reason);
+
+    [LoggerMessage(EventId = 3, Level = LogLevel.Warning, Message = "Platform activation mail not sent: the operator relay could not be used ({ErrorType}).")]
+    private static partial void Unreachable(ILogger logger, string errorType);
+
     public Task<bool> SendActivationAsync(string email, string displayName, string url, DateTimeOffset expiresAt, bool reset, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(email);
@@ -32,6 +45,7 @@ public sealed class PlatformMailer(MailOptions options, ISecretStore secrets, IE
     {
         if (options.SmtpHost is null || options.FromAddress is not { } from)
         {
+            NoRelay(log); // E2E-F7: say why; never the address or the link
             return false; // the caller records "link not sent" in the platform audit
         }
 
@@ -40,10 +54,17 @@ public sealed class PlatformMailer(MailOptions options, ISecretStore secrets, IE
             var password = options.SmtpPasswordRef is null ? null : await secrets.GetAsync(options.SmtpPasswordRef, cancellationToken).ConfigureAwait(false);
             var server = new MailServer(options.SmtpHost, options.SmtpPort, options.SmtpSecurity, options.SmtpUsername, password, from);
             await using var session = await transport.OpenAsync(server, cancellationToken).ConfigureAwait(false);
-            return (await session.SendAsync(compose(from), cancellationToken).ConfigureAwait(false)).Sent;
+            var result = await session.SendAsync(compose(from), cancellationToken).ConfigureAwait(false);
+            if (!result.Sent)
+            {
+                Refused(log, result.Permanent, result.ConnectionFailed, result.Error);
+            }
+
+            return result.Sent;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
+            Unreachable(log, ex.GetType().Name);
             return false; // the relay could not be reached; an admin sends the link again later
         }
     }
