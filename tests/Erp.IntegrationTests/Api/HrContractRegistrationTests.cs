@@ -74,7 +74,7 @@ public sealed class HrContractRegistrationTests(TenancyFixture fx) : IAsyncLifet
         // because three document types had no outcome handler in the worker (R-576); the rigs of the other tests add their own registrations and never ran it.
         var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
-            ["ERP_CONTROL_PLANE"] = fx.Options.ConnectionString,
+            ["ERP_CONTROL_PLANE"] = fx.WorkerControlPlane, // R-578: the worker's narrow control-plane login
             ["ERP_PLATFORM_ACTOR"] = fx.Admin.Email,
         }).Build();
         var services = new ServiceCollection();

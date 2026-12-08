@@ -109,7 +109,7 @@ public sealed class EntitlementReviewFixTests(TenancyFixture fx)
         foreach (var day in new[] { end.AddDays(-29), end.AddDays(1), end.AddDays(15) })
         {
             clock.Set(day);
-            await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => new LicenceMaintenance(fx.Options, fx.Secrets, clock).RunAsync(code, Ct)));
+            await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => new LicenceMaintenance(fx.WorkerOptions, fx.Secrets, clock).RunAsync(code, Ct)));
             changes++;
             Assert.Equal(changes, await CustomerCountAsync(code, "select count(*) from aud.security_events where event_type = $1", LicenceEvents.StateChanged));
             Assert.Equal(changes, await CustomerCountAsync(code, "select count(*) from meta.outbox_messages where event_type = $1", LicenceEvents.StateChanged));
@@ -117,8 +117,8 @@ public sealed class EntitlementReviewFixTests(TenancyFixture fx)
 
         // An apply and licence runs at the same moment: the new version is announced once.
         var applying = new EntitlementApplier(fx.Options, fx.Secrets, clock, fx.Migrations).ApplyAsync(fx.Admin, code, fx.Sign(Payload(code, 3, clock.Today, null)), Ct);
-        await Task.WhenAll(Enumerable.Range(0, 3).Select(_ => (Task)new LicenceMaintenance(fx.Options, fx.Secrets, clock).RunAsync(code, Ct)).Append(applying));
-        await new LicenceMaintenance(fx.Options, fx.Secrets, clock).RunAsync(code, Ct);
+        await Task.WhenAll(Enumerable.Range(0, 3).Select(_ => (Task)new LicenceMaintenance(fx.WorkerOptions, fx.Secrets, clock).RunAsync(code, Ct)).Append(applying));
+        await new LicenceMaintenance(fx.WorkerOptions, fx.Secrets, clock).RunAsync(code, Ct);
         Assert.Equal(1, await CustomerCountAsync(code, "select count(*) from aud.security_events where event_type = $1 and details ->> 'version' = '3'", LicenceEvents.Applied));
         Assert.Equal(1, await CustomerCountAsync(code, "select count(*) from meta.local_entitlement where (payload -> 'payload' ->> 'version')::int = 3 and state = 'active'"));
     }

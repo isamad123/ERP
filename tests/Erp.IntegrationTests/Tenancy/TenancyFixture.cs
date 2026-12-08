@@ -61,6 +61,20 @@ public sealed class TenancyFixture : IAsyncLifetime
 
     public string AdminConnectionString => _server.ConnectionString;
 
+    /// <summary>
+    /// R-578: the worker host's control-plane login, a member of <see cref="ControlPlaneAdmin.WorkerRole"/> only (as <c>install.sh</c> makes
+    /// <c>erp_cp_worker</c>). Every worker the tests build (<c>JobRig</c>) connects with it, so the job suite runs on the narrow rights.
+    /// </summary>
+    public string WorkerControlPlane { get; private set; } = null!;
+
+    /// <summary>R-578: <see cref="Options"/> with the worker's login, for the worker's components run on their own (licence refresh).</summary>
+    public ControlPlaneOptions WorkerOptions => new() { ConnectionString = WorkerControlPlane, HostCacheSeconds = 0, StatementTimeoutSeconds = 30 };
+
+    /// <summary>The name of the login of <see cref="WorkerControlPlane"/>.</summary>
+    public string WorkerLogin => "erp_cpw_" + Suffix;
+
+    internal const string WorkerLoginPassword = "cp-worker-test";
+
     public WebApplication App { get; private set; } = null!;
 
     /// <summary>
@@ -106,6 +120,13 @@ public sealed class TenancyFixture : IAsyncLifetime
 
         var admin = new ControlPlaneAdmin(Options, Secrets, Clock);
         Admin = await admin.BootstrapAsync(Migrations, "platform.admin@example.test", "Platform Admin", ct);
+        await using (var serverAdmin = new NpgsqlConnection(_server.ConnectionString))
+        {
+            await serverAdmin.OpenAsync(ct);
+            await ExecAsync(serverAdmin, $"create role {WorkerLogin} login password '{WorkerLoginPassword}' in role {ControlPlaneAdmin.WorkerRole}", ct);
+        }
+
+        WorkerControlPlane = new NpgsqlConnectionStringBuilder(Options.ConnectionString) { Username = WorkerLogin, Password = WorkerLoginPassword }.ConnectionString;
         var server = new NpgsqlConnectionStringBuilder(_server.ConnectionString);
         // Capacity 160 (S1.14a added three customers; was 120): the job tests of S1.11a give each test its own customer.
         await admin.AddClusterAsync(Admin, ClusterName, "pk-1", server.Host!, server.Port, 160, new DatabaseCredential(server.Username!, server.Password!), ct);
@@ -195,6 +216,8 @@ public sealed class TenancyFixture : IAsyncLifetime
                     await ExecAsync(connection, $"drop role if exists {TenantLogins.LoginName(code, kind)}", ct);
                 }
             }
+
+            await ExecAsync(connection, $"drop role if exists {WorkerLogin}", ct);
         }
 
         if (_controlPlane is not null)
