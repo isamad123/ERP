@@ -69,4 +69,14 @@ My own mistakes while writing it (not product findings): the rig's lock helper d
 Mistakes of mine while writing it, not product findings: wrong column name (`result` not `status` on attendance days), expected figure rounded to 2 places when the product stores 4, and PostgreSQL stopped by an environment restart.
 Not chained yet: absence deduction rules, overtime and lateness, tax and contributions (no value is loaded in this customer), the bank's reply file, and the payslip e-mail.
 
+**Journey 3 corrections, done:** `tests/Erp.IntegrationTests/Journeys/CorrectionsJourneyTests.cs` (54 s). One customer, real API and worker jobs. Checked by hand, and a deliberate wrong expected figure was confirmed to make the test fail:
+1. Month 1 (100,000 and 60,000) is calculated, approved by a second person and locked; its stored results are fingerprinted.
+2. A raise to 110,000 dated from month 1 writes one pending arrears row of 10,000 against that run; the locked run's results are byte-for-byte unchanged (FR-XM-05, PAY-33).
+3. Month 2 pays 110,000 + 10,000 arrears = 120,000, and the arrears line names month 1 as its period; the other employee is paid 60,000.
+4. A salary hold on the second employee: the person who holds it cannot release it (403), the person who asked cannot approve their own request, a third person releases it.
+5. A bonus batch of 50% of basic (55,000 and 30,000 by hand) is asked by one person and cannot be approved by the same person; a second person releases it; it makes a bonus run of its own and the open regular run is unchanged.
+6. The regular run is locked: the arrears are applied once; the held employee is marked held, with the full 60,000 still worked out.
+7. The run is reopened (the asker cannot approve; a different person does): the arrears go back to pending, the run is recalculated (120,000 again) and locked again. In all there is exactly one arrears line for the raised employee, and month 1's results are still as they were.
+Not chained: a payment batch showing the held employee left out (covered by `OffCycleTests`), a reversal of a paid result, the retro preview screen, advances, loan recovery in the same run.
+
 **Still to do in phase 3:** journey 1 (set-up through the browser), 3 (retroactive and off-cycle corrections chained), 5 to 10 as browser or API journeys, and chaining attendance, leave, payslip and bank file into journey 2.
