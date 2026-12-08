@@ -41,6 +41,14 @@ public sealed class WebEndToEndTests(TenancyFixture fx)
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
+    private static int _seedBase = 700_000;
+
+    /// <summary>
+    /// The first value number of a seeding call of the control server (R-597). The seeds make rows with the row factory, whose codes come from the value number (a currency is
+    /// three letters: 17,576 of them); a random start could give two seedings of one customer the same code (duplicate key, flaky). Every call gets the next thousand, so no two collide in a run.
+    /// </summary>
+    private static int NextSeedBase() => Interlocked.Add(ref _seedBase, 1_000);
+
     [Fact]
     public async Task S112a_S112b_FR_KRN_IAM_01_02_04_FR_KRN_ENT_03_04_FR_HRM_NTF_09_sign_in_and_shell_work_end_to_end_in_a_real_browser()
     {
@@ -540,7 +548,7 @@ public sealed class WebEndToEndTests(TenancyFixture fx)
             var now = clock.UtcNow;
             var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now, zone).DateTime);
             await using var tx = await c.BeginTransactionAsync(Ct);
-            var factory = new Erp.IntegrationTests.Infrastructure.RowFactory(c, tx, catalog, 700_000 + Random.Shared.Next(0, 200_000), company);
+            var factory = new Erp.IntegrationTests.Infrastructure.RowFactory(c, tx, catalog, NextSeedBase(), company);
             async Task<IReadOnlyDictionary<string, object?>> Row(string table, params (string Column, object? Value)[] values) =>
                 await factory.InsertAsync(catalog.Tables.Single(t => t.Database == "tenant" && t.FullName == table), values.ToDictionary(v => v.Column, v => v.Value, StringComparer.Ordinal), Ct);
             var unit = (Guid)(await Row("org.org_units"))["id"]!;
@@ -600,7 +608,7 @@ public sealed class WebEndToEndTests(TenancyFixture fx)
                 var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(clock.UtcNow, zone).DateTime);
                 var start = new DateOnly(today.Year, today.Month, 1);
                 await using var tx = await c.BeginTransactionAsync(Ct);
-                var factory = new Erp.IntegrationTests.Infrastructure.RowFactory(c, tx, catalog, 900_000 + Random.Shared.Next(0, 90_000), company);
+                var factory = new Erp.IntegrationTests.Infrastructure.RowFactory(c, tx, catalog, NextSeedBase(), company);
                 async Task<IReadOnlyDictionary<string, object?>> Row(string table, params (string Column, object? Value)[] values) =>
                     await factory.InsertAsync(catalog.Tables.Single(t => t.Database == "tenant" && t.FullName == table), values.ToDictionary(v => v.Column, v => v.Value, StringComparer.Ordinal), Ct);
                 var group = (Guid)(await Row("hrm.pay_groups", ("company_id", company), ("frequency", "monthly"), ("is_active", true)))["id"]!;
@@ -659,7 +667,7 @@ public sealed class WebEndToEndTests(TenancyFixture fx)
 
                 var joined = today.AddDays(-400);
                 await using var tx = await c.BeginTransactionAsync(Ct);
-                var factory = new Erp.IntegrationTests.Infrastructure.RowFactory(c, tx, catalog, 800_000 + Random.Shared.Next(0, 100_000), company);
+                var factory = new Erp.IntegrationTests.Infrastructure.RowFactory(c, tx, catalog, NextSeedBase(), company);
                 async Task<IReadOnlyDictionary<string, object?>> Row(string table, params (string Column, object? Value)[] values) =>
                     await factory.InsertAsync(catalog.Tables.Single(t => t.Database == "tenant" && t.FullName == table), values.ToDictionary(v => v.Column, v => v.Value, StringComparer.Ordinal), Ct);
                 var unit = (Guid)(await Row("org.org_units"))["id"]!;
