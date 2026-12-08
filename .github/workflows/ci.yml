@@ -506,6 +506,8 @@ jobs:
             files: "attendance-screens branches expenses language-texts languages learning manager-portal org-chart organization platform-customers settings"
           - name: 5
             files: "rtl-sweep"
+          - name: 6
+            files: "journeys"
     name: web-e2e (shard ${{ matrix.shard.name }})
 
     services:

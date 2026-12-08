@@ -18,7 +18,7 @@ test('FR-KRN-ENT-03 the menu shows only what is licensed and permitted; an unlic
     const admin = await person(browser, { permissions: ADMIN_PERMISSIONS, displayName: 'Ayesha Khan' });
     const page = admin.page;
     const entries = await menuEntries(page);
-    expect(entries).toEqual(expect.arrayContaining(['Home', 'Notifications', 'Approvals', 'Attendance', 'Leave', 'Licence', 'Background jobs', 'Audit log'])); // S1.15a: Settings, Feature flags and Sign-in page need cfg.setting_values.read and cfg.feature_flag_overrides.read, which this administrator lacks; a Business User has none either, so both lists are unchanged
+    expect(entries).toEqual(expect.arrayContaining(['Home', 'Notifications', 'Approvals', 'Leave', 'Licence', 'Background jobs', 'Audit log'])); // S1.15a: Settings, Feature flags and Sign-in page need cfg.setting_values.read and cfg.feature_flag_overrides.read, which this administrator lacks; a Business User has none either, so both lists are unchanged
     expect(entries).not.toContain('Payroll');
     await accessible(page, 'home with menu');
 
@@ -32,11 +32,12 @@ test('FR-KRN-ENT-03 the menu shows only what is licensed and permitted; an unlic
     await expect(page.getByRole('heading', { name: 'Page not found', level: 1 })).toBeVisible();
     expect(await mainText(page)).toBe(unlicensed); // nothing tells an unlicensed screen from an unknown one
 
-    // A screen of a later slice opens "not available yet"; the menu marks the current page.
-    await menu(page).getByRole('link', { name: 'Attendance', exact: true }).click();
+    // A screen of a later slice opens "not available yet" by its address (it is no longer in the menu, E2E-F1); the menu marks the current page.
+    await page.goto('/time/attendance');
     await expect(page.getByRole('heading', { name: 'Attendance', level: 1 })).toBeVisible();
     await expect(page.getByText('This screen is not available yet.')).toBeVisible();
-    await expect(menu(page).getByRole('link', { name: 'Attendance', exact: true })).toHaveAttribute('aria-current', 'page');
+    await menu(page).getByRole('link', { name: 'Notifications', exact: true }).click();
+    await expect(menu(page).getByRole('link', { name: 'Notifications', exact: true })).toHaveAttribute('aria-current', 'page');
 
     // Licensed again: the Payroll entry appears and opens.
     await server.restoreClaims(claims);

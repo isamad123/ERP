@@ -20,6 +20,9 @@ namespace Erp.IntegrationTests.PayRuns;
 /// expense events in the same journal set), D-43 (no ledger table exists) and permissions. Dates are the harness clock's.
 /// </summary>
 [Collection(TenancyGroup.Name)]
+[Trait("Requirement", "FR-KRN-INT-09")]
+[Trait("Requirement", "FR-ADM-INT-07")]
+[Trait("Requirement", "FR-KRN-INT-12")]
 public sealed class PayJournalTests(TenancyFixture fx) : IAsyncLifetime
 {
     private const string Runs = PayRunRig.Runs;

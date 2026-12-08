@@ -15,6 +15,7 @@ namespace Erp.IntegrationTests.Notifications;
 /// the pause ends, a failed trial doubles the pause, and when the server is back every e-mail goes out once.
 /// </summary>
 [Collection(TenancyGroup.Name)]
+[Trait("Requirement", "NFR-03")]
 public sealed class ConnectorResilienceTests(TenancyFixture fx) : IAsyncLifetime
 {
     private JobRig _rig = null!;

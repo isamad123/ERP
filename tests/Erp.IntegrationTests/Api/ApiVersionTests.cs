@@ -12,6 +12,7 @@ namespace Erp.IntegrationTests.Api;
 /// before any work with the list of served versions, and the web application's pages are not touched by it.
 /// </summary>
 [Collection(TenancyGroup.Name)]
+[Trait("Requirement", "FR-KRN-INT-01")]
 public sealed class ApiVersionTests(TenancyFixture fx) : IAsyncLifetime
 {
     private AccessHarness _h = null!;

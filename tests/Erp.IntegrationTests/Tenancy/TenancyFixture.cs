@@ -173,6 +173,7 @@ public sealed class TenancyFixture : IAsyncLifetime
         builder.Configuration["Pdf:NoSandbox"] = "true"; // CI runners refuse Chromium's sandbox for a normal user; letters print PDFs in the isolation suite (S1.24b)
         builder.Configuration["Texts:ShippedPath"] = Texts.TextTestFiles.Path; // S1.19c: the shipped texts the override service checks against
         builder.Configuration["Settings:RefreshMilliseconds"] = "0"; // tests write settings with SQL and read them at once (S1.09a)
+        builder.Configuration["Api:UsageFlushMilliseconds"] = "0"; // the API client counts are flushed on demand (ApiUsageRecorder.FlushAsync): a 10 s timer on the wall clock wrote windows between a test's calls and its own SQL (duplicate key, flaky; R-596)
         builder.Configuration["Auth:Issuer"] = Issuer;
         builder.Configuration["Auth:Audience"] = Audience;
         builder.Configuration["Auth:SigningPublicKeys:0"] = _tokenKey.ExportSubjectPublicKeyInfoPem();
