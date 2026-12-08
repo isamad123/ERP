@@ -8,7 +8,8 @@
 #
 # The PostgreSQL server must be new (the install creates its logins and the control-plane database). The test plays the vendor (an entitlement key and
 # a signed entitlement made for the test) and the first platform admin (activation with a test authenticator), provisions one customer through the
-# command line, runs the smoke suite against it, waits for the worker to run the customer's first scheduled jobs, and stops the hosts.
+# command line, runs the smoke suite against it, waits for the worker to run the customer's first scheduled jobs, checks the worker reported a narrow
+# control-plane login, runs the install a second time after a hand change to the worker's login (review R-578 L1 and L2), and stops the hosts.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -108,5 +109,19 @@ for _ in $(seq 1 120); do
 done
 [ "${ran:-0}" -gt 0 ] || { echo "the worker ran no job of the customer within 4 minutes (see $STATE/logs/worker.log)" >&2; exit 4; }
 echo "  ok    the worker ran $ran job(s) of the customer"
+
+log "10. the worker said at start that its control-plane login is narrow (review R-578 L2)"
+grep -q "control-plane login erp_cp_worker is narrow" "$STATE/logs/worker.log" || { echo "the worker did not report a narrow control-plane login (see $STATE/logs/worker.log)" >&2; exit 5; }
+echo "  ok    the worker reported a narrow control-plane login"
+
+log "11. a second install run repairs the worker's login after a change by hand (review R-578 L1)"
+for p in api worker; do [ -f "$STATE/$p.pid" ] && kill "$(cat "$STATE/$p.pid")" 2>/dev/null || true; done
+psql -h "$PGH" -p "$PGP" -U "$PGU" -d postgres -v ON_ERROR_STOP=1 -qc "revoke cp_worker from erp_cp_worker" -c "alter role erp_cp_worker password 'changed-by-hand'"
+"$RELEASE/deploy/install.sh" --profile "$PROFILE" --env "$ENV" --start no
+WCS="$(grep '^ERP_CONTROL_PLANE=' "$STATE/worker.env" | cut -d= -f2-)"
+field() { echo "$WCS" | tr ';' '\n' | awk -F= -v k="$1" '$1 == k { print substr($0, length(k) + 2) }'; }
+member="$(PGPASSWORD="$(field Password)" psql -h "$PGH" -p "$PGP" -U "$(field Username)" -d "$(field Database)" -qAt -c "select pg_has_role('cp_worker', 'MEMBER')")"
+[ "$member" = "t" ] || { echo "after the second run the worker's login is not in cp_worker or its password does not match worker.env" >&2; exit 6; }
+echo "  ok    the worker's login connects with the password of worker.env and is in cp_worker again"
 
 log "install test of $VERSION ($PROFILE) passed"
