@@ -50,6 +50,9 @@ public sealed partial class PrivacyTests
         ["aud.change_log.ip_address"] = "audit evidence of who changed what, append-only (spec 03 section 14.3)",
         ["doc.generated_documents.is_password_protected"] = "a flag, not a password",
         ["itg.connectors.last_health_at"] = "a connector's check time, not health data",
+        ["hrm.payment_lines.account_title"] = "a payment record's snapshot of the account title paid, usually the employee's name (S1.40a); kept with the payment (FR-XM-05); the table has no person locator, so the change log cannot keep it under the person's key: risk for counsel R-606 (R-533 review M1)",
+        ["iam.users.display_name"] = "the user's display name, usually the person's name; iam.users has no person locator, so the change log cannot keep it under the person's key: open question R-602 (R-533 review M1, L2)",
+        ["org.company_bank_accounts.account_title"] = "a company's account title, not a person's",
     };
 
     /// <summary>Encrypted columns without a field class, each with the reviewed reason (they are secrets or a company's own values, or never shown by the generated API).</summary>
@@ -65,7 +68,7 @@ public sealed partial class PrivacyTests
         ["ntf.outbound_messages.secret"] = "a one-time secret of an e-mail (sign-in link or code), never shown",
     };
 
-    [GeneratedRegex(@"(^|_)(cnic|nicop|passport|national_id|ntn|tax_no|iban|account_number|account_no|date_of_birth|birth|religion|blood|medical|disab|phone|mobile|email|address|marital|biometric|fingerprint|latitude|longitude|gps|geo|photo|ip_address|user_agent|union|caste|ethnic|sexual|health|identifier|registration_no|salary|password|secret|token|answers|rehire)(_|$)")]
+    [GeneratedRegex(@"(^|_)(cnic|nicop|passport|national_id|ntn|tax_no|iban|account_number|account_no|date_of_birth|birth|religion|blood|medical|disab|phone|mobile|email|address|marital|biometric|fingerprint|latitude|longitude|gps|geo|photo|ip_address|user_agent|union|caste|ethnic|sexual|health|identifier|registration_no|salary|password|secret|token|answers|rehire|first_name|middle_name|last_name|full_name|name_local|father_or_spouse_name|account_title|display_name|holder_name|payee_name)(_|$)")]
     private static partial Regex PersonalName();
 
     /// <summary>A person's position, or evidence of where they were (GHR-14).</summary>

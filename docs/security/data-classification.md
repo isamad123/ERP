@@ -20,6 +20,8 @@ never leaves through a generated read; its module's purpose-built endpoint masks
 | `hrm.benefit_claims.amount_claimed` | salary | plain | customer key | hidden | generated |
 | `hrm.benefit_enrollments.employee_premium` | salary | plain | customer key | hidden | generated |
 | `hrm.benefit_enrollments.employer_premium` | salary | plain | customer key | hidden | generated |
+| `hrm.change_requests.current_snapshot` | personal | plain | per person | role rules | generated |
+| `hrm.change_requests.proposed` | personal | plain | per person | role rules | generated |
 | `hrm.company_contribution_workers.share_amount` | salary | plain | customer key | hidden | generated |
 | `hrm.company_contribution_workers.wages` | salary | plain | customer key | hidden | generated |
 | `hrm.compensation_assignments.gross_amount` | salary | plain | customer key | hidden | generated |
@@ -28,6 +30,7 @@ never leaves through a generated read; its module's purpose-built endpoint masks
 | `hrm.employee_bank_accounts.account_number` | personal | encrypted | changed only | role rules | service |
 | `hrm.employee_bank_accounts.account_title` | personal | plain | per person | role rules | generated |
 | `hrm.employee_bank_accounts.iban` | personal | encrypted | changed only | role rules | service |
+| `hrm.employee_letters.data` | personal | plain | per person | role rules | generated |
 | `hrm.employment_events.changes` | salary | plain | customer key | hidden | generated |
 | `hrm.employment_statutory_registrations.registration_no` | personal | encrypted | changed only | role rules | service |
 | `hrm.expense_claim_lines.amount` | salary | plain | customer key | hidden | generated |

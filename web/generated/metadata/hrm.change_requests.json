@@ -98,7 +98,8 @@
       "readOnly": false,
       "system": false,
       "filter": false,
-      "labelKey": "fields.hrm.change_requests.proposed"
+      "labelKey": "fields.hrm.change_requests.proposed",
+      "fieldClass": "personal"
     },
     {
       "column": "current_snapshot",
@@ -108,7 +109,8 @@
       "readOnly": false,
       "system": false,
       "filter": false,
-      "labelKey": "fields.hrm.change_requests.current_snapshot"
+      "labelKey": "fields.hrm.change_requests.current_snapshot",
+      "fieldClass": "personal"
     },
     {
       "column": "file_ids",

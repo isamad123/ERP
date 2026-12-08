@@ -138,7 +138,7 @@ internal sealed partial class HrReportService(
         var take = Math.Clamp(limit ?? DefaultRows, 1, MostRows);
         var skip = Math.Max(0, offset ?? 0);
         var page = await PageAsync(code, resolved.Value!, skip, take, summary: true, cancellationToken).ConfigureAwait(false);
-        await LogShownAsync(page.Rows.Count, cancellationToken).ConfigureAwait(false);
+        await LogShownAsync(page.Rows.Count, page.Rows, cancellationToken).ConfigureAwait(false);
         return new PeopleResult(PeopleOutcome.Done, Body: new
         {
             code,
@@ -181,17 +181,15 @@ internal sealed partial class HrReportService(
     public async Task<bool> CanReadBirthDateAsync(Guid? companyId, CancellationToken cancellationToken) =>
         await PersonFieldAsync(companyId, "date_of_birth", cancellationToken).ConfigureAwait(false) >= FieldAccessLevel.ReadOnly;
 
+    /// <summary>
+    /// The most open access to a field of <c>hrm.persons</c> the caller has in the company (all companies when null): the upper bound of the per-row answers, used for
+    /// the export's column list (its rows are shaped row by row before the engine sees them, R-533 review H1) and for the date of birth.
+    /// </summary>
     public async Task<FieldAccessLevel> PersonFieldAsync(Guid? companyId, string field, CancellationToken cancellationToken)
     {
-        // A name follows the field rules of the roles that read persons (R-533, R-601). A caller who reads no person record has no such rule: the report's own
-        // permission and scope decide, as before the names were classed (the engine would answer "hidden" for a resource the caller cannot read at all).
-        if (PersonAccess.Fields.Find(field) is { IsName: true })
+        if (PersonAccess.Fields.Find(field) is { IsName: true } && !await ReadsPersonsAsync(cancellationToken).ConfigureAwait(false))
         {
-            _readsPersons ??= await permissions.HasPermissionAsync(PeoplePermissions.PersonsRead, cancellationToken).ConfigureAwait(false);
-            if (_readsPersons is false)
-            {
-                return FieldAccessLevel.ReadOnly;
-            }
+            return FieldAccessLevel.ReadOnly;
         }
 
         if (!_personMaps.TryGetValue(companyId ?? Guid.Empty, out var map))
@@ -203,33 +201,82 @@ internal sealed partial class HrReportService(
         return map.Of(field);
     }
 
-    // R-533 (R-601): the field maps of hrm.persons by company (one per company and request) and the name fields this request has shown unmasked.
+    // R-533 (R-601): the field maps of hrm.persons by company (one per company and request), the name fields this request has shown unmasked and the rows shown.
     private readonly Dictionary<Guid, FieldAccessMap> _personMaps = [];
     private readonly SortedSet<string> _namesShown = new(StringComparer.Ordinal);
     private bool? _readsPersons;
+    private int _namedRowsShown;
 
     /// <summary>
-    /// Names follow the field rules of hrm.persons in each row's company (R-533, R-601): a hidden name is left empty, a masked one masked; the names shown unmasked
-    /// are remembered for the access log.
+    /// Whether the caller reads person records at all. A name follows the field rules of the roles that read persons (R-533, R-601); a caller who reads no person record
+    /// has no such rule: the report's own permission and scope decide, as before the names were classed (the engine would answer "hidden" for a resource the caller
+    /// cannot read at all).
     /// </summary>
-    private async Task ShapeNamesAsync(IEnumerable<INamedRow> rows, CancellationToken ct)
+    private async Task<bool> ReadsPersonsAsync(CancellationToken ct) =>
+        _readsPersons ??= await permissions.HasPermissionAsync(PeoplePermissions.PersonsRead, ct).ConfigureAwait(false);
+
+    /// <summary>
+    /// The report rows whose <paramref name="field"/> of <c>hrm.persons</c> the caller reaches at <paramref name="level"/>, row by row (R-533 review H1, as R-534/R-611
+    /// does for the date of birth): the field plan of <c>hrm.persons</c> read over the rows, located by company, employment, unit and branch, so each row gets the most
+    /// open level of the roles whose scope covers it. A manager's own employee role (scope own, no field rule) never reopens the names of the team.
+    /// </summary>
+    private async Task<Expression<Func<T, bool>>> PersonFieldWhereAsync<T>(ScopeTarget<T> persons, string field, FieldAccessLevel level, CancellationToken ct)
+        where T : class
     {
+        if (!await ReadsPersonsAsync(ct).ConfigureAwait(false))
+        {
+            var row = Expression.Parameter(typeof(T), "row");
+            return Expression.Lambda<Func<T, bool>>(Expression.Constant(true), row);
+        }
+
+        return (await fields.PlanAsync(PersonAccess.Fields, persons, "read", Source, ct).ConfigureAwait(false)).RowsWhere(field, level);
+    }
+
+    private static ScopeTarget<T> PersonsOf<T>()
+        where T : class, INamedRow =>
+        Target<T>(PersonAccess.Fields.Resource, r => r.CompanyId, r => r.EmploymentId, r => r.OrgUnitId, r => r.BranchId);
+
+    /// <summary>
+    /// Names follow the field rules of hrm.persons row by row (R-533, R-601; review H1): a hidden name is left empty, a masked one masked; the names shown unmasked
+    /// are remembered for the access log. The scope clauses are sets of ids, so the plan's predicates are evaluated on the page in memory.
+    /// </summary>
+    private async Task ShapeNamesAsync<T>(IReadOnlyCollection<T> rows, CancellationToken ct)
+        where T : class, INamedRow
+    {
+        if (rows.Count == 0)
+        {
+            return;
+        }
+
+        var persons = PersonsOf<T>();
+        var firstRead = (await PersonFieldWhereAsync(persons, "first_name", FieldAccessLevel.ReadOnly, ct).ConfigureAwait(false)).Compile();
+        var firstMasked = (await PersonFieldWhereAsync(persons, "first_name", FieldAccessLevel.Masked, ct).ConfigureAwait(false)).Compile();
+        var lastRead = (await PersonFieldWhereAsync(persons, "last_name", FieldAccessLevel.ReadOnly, ct).ConfigureAwait(false)).Compile();
+        var lastMasked = (await PersonFieldWhereAsync(persons, "last_name", FieldAccessLevel.Masked, ct).ConfigureAwait(false)).Compile();
+        var shownRows = 0;
         foreach (var r in rows)
         {
-            var first = await PersonFieldAsync(r.CompanyId, "first_name", ct).ConfigureAwait(false);
-            var last = await PersonFieldAsync(r.CompanyId, "last_name", ct).ConfigureAwait(false);
+            var first = firstRead(r) ? FieldAccessLevel.ReadOnly : firstMasked(r) ? FieldAccessLevel.Masked : FieldAccessLevel.Hidden;
+            var last = lastRead(r) ? FieldAccessLevel.ReadOnly : lastMasked(r) ? FieldAccessLevel.Masked : FieldAccessLevel.Hidden;
             r.FirstName = Shaped(r.FirstName, first) ?? string.Empty;
             r.LastName = Shaped(r.LastName, last);
+            var shown = false;
             if (first >= FieldAccessLevel.ReadOnly && r.FirstName.Length > 0)
             {
                 _namesShown.Add("first_name");
+                shown = true;
             }
 
             if (last >= FieldAccessLevel.ReadOnly && r.LastName is not null)
             {
                 _namesShown.Add("last_name");
+                shown = true;
             }
+
+            shownRows += shown ? 1 : 0;
         }
+
+        _namedRowsShown += shownRows;
 
         static string? Shaped(string? value, FieldAccessLevel level) => level switch
         {
@@ -239,35 +286,42 @@ internal sealed partial class HrReportService(
         };
     }
 
-    /// <summary>The companies (of the employees in view) where the caller may not read both names: a name search does not look at their names (R-533).</summary>
-    private async Task<List<Guid>> NameSearchClosedAsync(ResolvedFilters b, CancellationToken ct)
+    /// <summary>
+    /// A search by employee number, or by name on the rows whose both names the caller may read (R-533; review H1: judged row by row, so a hidden or masked name is
+    /// never found by typing it, whatever the caller's other roles open on other rows).
+    /// </summary>
+    private async Task<Expression<Func<T, bool>>?> SearchAsync<T>(string? text, Expression<Func<T, string, bool>> byNumber, Expression<Func<T, string, bool>> byName, CancellationToken ct)
+        where T : class, INamedRow
     {
-        if (string.IsNullOrEmpty(b.Search))
+        if (Search(text, byNumber) is not { } number)
         {
-            return [];
+            return null;
         }
 
-        var scoped = await ScopedEmployeesAsync(ct).ConfigureAwait(false);
-        var companies = b.CompanyId is { } one ? [one] : await scoped.Select(r => r.CompanyId).Distinct().ToListAsync(ct).ConfigureAwait(false);
-        var closed = new List<Guid>();
-        foreach (var company in companies)
-        {
-            if (await PersonFieldAsync(company, "first_name", ct).ConfigureAwait(false) < FieldAccessLevel.ReadOnly
-                || await PersonFieldAsync(company, "last_name", ct).ConfigureAwait(false) < FieldAccessLevel.ReadOnly)
-            {
-                closed.Add(company);
-            }
-        }
-
-        return closed;
+        var persons = PersonsOf<T>();
+        var first = await PersonFieldWhereAsync(persons, "first_name", FieldAccessLevel.ReadOnly, ct).ConfigureAwait(false);
+        var last = await PersonFieldWhereAsync(persons, "last_name", FieldAccessLevel.ReadOnly, ct).ConfigureAwait(false);
+        var name = Search(text, byName)!;
+        var row = number.Parameters[0];
+        Expression On(LambdaExpression l) => new ReplaceParameter(l.Parameters[0], row).Visit(l.Body)!;
+        return Expression.Lambda<Func<T, bool>>(Expression.OrElse(number.Body, Expression.AndAlso(Expression.AndAlso(On(first), On(last)), On(name))), row);
     }
 
-    /// <summary>One access-log row for the names (and dates of birth) a report page showed unmasked, under the access log's name rule (R-600).</summary>
-    private async Task LogShownAsync(int rows, CancellationToken ct)
+    /// <summary>
+    /// One access-log row for the names a report page showed unmasked, under the access log's name rule (R-600). A page that also shows a date of birth is not a name-only
+    /// list: the date of birth is listed with the names and the row is written every time (review M2a).
+    /// </summary>
+    private async Task LogShownAsync(int rows, IReadOnlyCollection<object>? page, CancellationToken ct)
     {
-        if (_namesShown.Count > 0)
+        var shown = new SortedSet<string>(_namesShown, StringComparer.Ordinal);
+        if (page is not null && page.OfType<EmployeeRow>().Any(r => r.DateOfBirth is not null))
         {
-            await services.GetRequiredService<ISensitiveAccessLog>().RecordAsync(PersonAccess.Fields.Resource, null, [.. _namesShown], "view", rows, ct).ConfigureAwait(false);
+            shown.Add("date_of_birth");
+        }
+
+        if (shown.Count > 0)
+        {
+            await services.GetRequiredService<ISensitiveAccessLog>().RecordAsync(PersonAccess.Fields.Resource, null, [.. shown], "view", rows, ct).ConfigureAwait(false);
         }
     }
 
@@ -367,7 +421,6 @@ internal sealed partial class HrReportService(
         var b = f.Base;
         var asOf = f.AsOf;
         var scoped = await ScopedEmployeesAsync(ct).ConfigureAwait(false);
-        var closedNames = await NameSearchClosedAsync(b, ct).ConfigureAwait(false);
 
         // As of a day: employed that day (joined, not yet left) and the assignment span in force that day (GHR-03). The status is today's status.
         var q = scoped.Where(r => r.JoiningDate <= asOf && (r.SeparationDate == null || r.SeparationDate >= asOf) && r.AssignedFrom <= asOf && (r.AssignedTo == null || r.AssignedTo > asOf))
@@ -378,7 +431,7 @@ internal sealed partial class HrReportService(
             .Maybe(f.Gender is { } gender ? (Expression<Func<EmployeeRow, bool>>)(r => r.Gender == gender) : null)
             .Maybe(f.AgeFrom is { } ageFrom ? (Expression<Func<EmployeeRow, bool>>)(r => r.DateOfBirth != null && r.DateOfBirth <= DashboardRules.BornOnOrBefore(asOf, ageFrom)) : null)
             .Maybe(f.AgeTo is { } ageTo ? (Expression<Func<EmployeeRow, bool>>)(r => r.DateOfBirth != null && r.DateOfBirth >= DashboardRules.BornOnOrAfter(asOf, ageTo)) : null)
-            .Maybe(Search<EmployeeRow>(b.Search, (r, t) => EF.Functions.ILike(r.EmployeeNo, t) || (!closedNames.Contains(r.CompanyId) && EF.Functions.ILike(r.FirstName + " " + (r.LastName ?? string.Empty), t))));
+            .Maybe(await SearchAsync<EmployeeRow>(b.Search, (r, t) => EF.Functions.ILike(r.EmployeeNo, t), (r, t) => EF.Functions.ILike(r.FirstName + " " + (r.LastName ?? string.Empty), t), ct).ConfigureAwait(false));
         return q;
     }
 
@@ -438,13 +491,12 @@ internal sealed partial class HrReportService(
     private async Task<IQueryable<MovementRow>> MovementsQueryAsync(HrFilters f, DateOnly from, DateOnly to, CancellationToken ct)
     {
         var b = f.Base;
-        var closedNames = await NameSearchClosedAsync(b, ct).ConfigureAwait(false);
         var all = db.Database.SqlQueryRaw<MovementRow>("select * from hrm.rpt_hr_movements").AsNoTracking();
         var scoped = await scope.ApplyAsync(all, Target<MovementRow>("hrm.employment_events", r => r.CompanyId, r => r.EmploymentId, r => r.OrgUnitId, r => r.BranchId), "read", Source, ct).ConfigureAwait(false);
         return scoped.Between(r => r.EffectiveDate, from, to)
             .Place(b, r => r.CompanyId, r => r.EmploymentId, r => r.OrgUnitId, r => r.BranchId, r => r.LocationId)
             .Maybe(b.Kind is { Length: > 0 } k ? (Expression<Func<MovementRow, bool>>)(r => r.Movement == k) : null)
-            .Maybe(Search<MovementRow>(b.Search, (r, t) => EF.Functions.ILike(r.EmployeeNo, t) || (!closedNames.Contains(r.CompanyId) && EF.Functions.ILike(r.FirstName + " " + (r.LastName ?? string.Empty), t))));
+            .Maybe(await SearchAsync<MovementRow>(b.Search, (r, t) => EF.Functions.ILike(r.EmployeeNo, t), (r, t) => EF.Functions.ILike(r.FirstName + " " + (r.LastName ?? string.Empty), t), ct).ConfigureAwait(false));
     }
 
     private async Task<ReportPage> MovementsAsync(HrFilters f, int skip, int take, bool summary, CancellationToken ct)
@@ -481,14 +533,13 @@ internal sealed partial class HrReportService(
         var days = f.Days ?? DefaultCelebrationDays;
         var window = CelebrationRules.MonthDays(start, days);
         var canSeeBirthdays = await CanReadBirthDateAsync(b.CompanyId, ct).ConfigureAwait(false);
-        var closedNames = await NameSearchClosedAsync(b, ct).ConfigureAwait(false);
         var all = db.Database.SqlQueryRaw<CelebrationRow>("select * from hrm.rpt_hr_celebrations").AsNoTracking();
         var scoped = await scope.ApplyAsync(all, Target<CelebrationRow>("hrm.employments", r => r.CompanyId, r => r.EmploymentId, r => r.OrgUnitId, r => r.BranchId), "read", Source, ct).ConfigureAwait(false);
         var q = scoped.Where(r => window.Contains(r.MonthDay))
             .Place(b, r => r.CompanyId, r => r.EmploymentId, r => r.OrgUnitId, r => r.BranchId, r => r.LocationId)
             .Maybe(canSeeBirthdays ? null : (Expression<Func<CelebrationRow, bool>>)(r => r.Kind != HrReportKinds.Birthday))
             .Maybe(b.Kind is { Length: > 0 } k ? (Expression<Func<CelebrationRow, bool>>)(r => r.Kind == k) : null)
-            .Maybe(Search<CelebrationRow>(b.Search, (r, t) => EF.Functions.ILike(r.EmployeeNo, t) || (!closedNames.Contains(r.CompanyId) && EF.Functions.ILike(r.FirstName + " " + (r.LastName ?? string.Empty), t))));
+            .Maybe(await SearchAsync<CelebrationRow>(b.Search, (r, t) => EF.Functions.ILike(r.EmployeeNo, t), (r, t) => EF.Functions.ILike(r.FirstName + " " + (r.LastName ?? string.Empty), t), ct).ConfigureAwait(false));
 
         // The window is at most a year, so its rows are held in memory to be put in order of the day they fall on (a window across New Year wraps).
         var found = await q.ToListAsync(ct).ConfigureAwait(false);
@@ -510,7 +561,6 @@ internal sealed partial class HrReportService(
     private async Task<ReportPage> DocumentExpiryAsync(HrFilters f, int skip, int take, bool summary, CancellationToken ct)
     {
         var b = f.Base;
-        var closedNames = await NameSearchClosedAsync(b, ct).ConfigureAwait(false);
         var all = db.Database.SqlQueryRaw<DocumentExpiryRow>("select * from hrm.rpt_hr_document_expiry").AsNoTracking();
         var scoped = await scope.ApplyAsync(all, Target<DocumentExpiryRow>("hrm.employee_documents", r => r.CompanyId, r => r.EmploymentId, r => r.OrgUnitId, r => r.BranchId), "read", Source, ct).ConfigureAwait(false);
         var to = b.To ?? b.Today.AddDays(f.Days ?? DefaultExpiryDays);
@@ -518,7 +568,7 @@ internal sealed partial class HrReportService(
             .Place(b, r => r.CompanyId, r => r.EmploymentId, r => r.OrgUnitId, r => r.BranchId, r => r.LocationId)
             .Maybe(b.Status is { Length: > 0 } s ? (Expression<Func<DocumentExpiryRow, bool>>)(r => r.Status == s) : null)
             .Maybe(b.Kind is { Length: > 0 } k ? (Expression<Func<DocumentExpiryRow, bool>>)(r => r.DocumentType == k) : null)
-            .Maybe(Search<DocumentExpiryRow>(b.Search, (r, t) => EF.Functions.ILike(r.EmployeeNo, t) || (!closedNames.Contains(r.CompanyId) && EF.Functions.ILike(r.FirstName + " " + (r.LastName ?? string.Empty), t))));
+            .Maybe(await SearchAsync<DocumentExpiryRow>(b.Search, (r, t) => EF.Functions.ILike(r.EmployeeNo, t), (r, t) => EF.Functions.ILike(r.FirstName + " " + (r.LastName ?? string.Empty), t), ct).ConfigureAwait(false));
 
         // What the caller may see of a paper depends on its type (field class, "HR only"): decided by the vault's own rule on the paper's entry, before the page is cut.
         var found = await q.OrderBy(r => r.ExpiryDate).ThenBy(r => r.EmployeeNo).ThenBy(r => r.DocumentId).Take(MostDocumentRows).ToListAsync(ct).ConfigureAwait(false);

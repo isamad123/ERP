@@ -78,8 +78,12 @@ internal sealed class StrengthData(HrmDbContext db, IDataScopeFilter scope, IFie
         })];
     }
 
-    /// <summary>Names (and photos, when the caller may read the field) of the persons; one out of the caller's data scope has no name.</summary>
-    public async Task<Dictionary<Guid, PersonCard>> CardsAsync(Guid companyId, IReadOnlyCollection<Guid> personIds, CancellationToken ct)
+    /// <summary>
+    /// Names (and photos, when the caller may read the field) of the persons; one out of the caller's data scope has no name. Each person's fields follow the roles whose
+    /// <c>hrm.persons</c> read scope covers that person (R-533 review H1: a manager's own employee role never reopens the team's names). The access log records the
+    /// <paramref name="action"/>: a chart on screen is a name list (once a day), a download (<c>export</c>, <c>print</c>) every time (R-600, review M2b).
+    /// </summary>
+    public async Task<Dictionary<Guid, PersonCard>> CardsAsync(IReadOnlyCollection<Guid> personIds, string action, CancellationToken ct)
     {
         var cards = new Dictionary<Guid, PersonCard>();
         if (personIds.Count == 0)
@@ -88,39 +92,24 @@ internal sealed class StrengthData(HrmDbContext db, IDataScopeFilter scope, IFie
         }
 
         var ids = personIds.Distinct().ToList();
-        var access = await fields.ForAsync(PersonAccess.Fields, "read", companyId, ct).ConfigureAwait(false);
-        var showPhoto = access.Of("photo_file_id") != FieldAccessLevel.Hidden;
         var query = await scope.ApplyAsync(db.Set<Person>().AsNoTracking().Where(p => ids.Contains(p.Id)), PersonAccess.Scope, "read", Source, ct).ConfigureAwait(false);
-        // R-533 (R-601): each part of the name follows its own field rule in the company: hidden parts are left out, masked parts masked.
+        var persons = await query.ToListAsync(ct).ConfigureAwait(false);
+        var plan = await fields.PlanAsync(PersonAccess.Fields, PersonAccess.Scope, "read", Source, ct).ConfigureAwait(false);
+        var maps = await plan.ResolveAsync(persons, Source, ct).ConfigureAwait(false);
+
+        // R-533 (R-601): each part of the name follows its own field rule for that person: hidden parts are left out, masked parts masked.
         var shown = new SortedSet<string>(StringComparer.Ordinal);
-        string? Part(string field, string? value)
+        for (var i = 0; i < persons.Count; i++)
         {
-            if (string.IsNullOrWhiteSpace(value))
-            {
-                return null;
-            }
-
-            switch (access.Of(field))
-            {
-                case FieldAccessLevel.Hidden:
-                    return null;
-                case FieldAccessLevel.Masked:
-                    return FieldShaping.Mask(System.Text.Json.Nodes.JsonValue.Create(value))?.GetValue<string>();
-                default:
-                    shown.Add(field);
-                    return value;
-            }
-        }
-
-        foreach (var p in await query.ToListAsync(ct).ConfigureAwait(false))
-        {
-            var parts = new[] { Part("first_name", p.FirstName), Part("middle_name", p.MiddleName), Part("last_name", p.LastName) }.Where(s => s is not null).ToList();
-            cards[p.Id] = new PersonCard(parts.Count == 0 ? null : string.Join(' ', parts), Part("name_local", p.NameLocal), showPhoto ? p.PhotoFileId : null);
+            var p = persons[i];
+            var access = maps[i];
+            var showPhoto = access.Of("photo_file_id") != FieldAccessLevel.Hidden;
+            cards[p.Id] = new PersonCard(People.PersonNames.Display(p, access, shown), People.PersonNames.Part(access, "name_local", p.NameLocal, shown), showPhoto ? p.PhotoFileId : null);
         }
 
         if (shown.Count > 0)
         {
-            await accessLog.RecordAsync(PersonAccess.Fields.Resource, null, [.. shown], "view", cards.Count, ct).ConfigureAwait(false);
+            await accessLog.RecordAsync(PersonAccess.Fields.Resource, null, [.. shown], action, cards.Count, ct).ConfigureAwait(false);
         }
 
         return cards;

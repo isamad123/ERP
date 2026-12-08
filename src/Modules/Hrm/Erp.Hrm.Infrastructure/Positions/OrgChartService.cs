@@ -53,7 +53,7 @@ internal sealed class OrgChartService(
 
     public async Task<PeopleResult> ChartAsync(OrgChartQuery query, CancellationToken cancellationToken)
     {
-        var (refusal, built) = await BuildAsync(query, cancellationToken).ConfigureAwait(false);
+        var (refusal, built) = await BuildAsync(query, "view", cancellationToken).ConfigureAwait(false);
         if (refusal is not null)
         {
             return refusal;
@@ -85,7 +85,7 @@ internal sealed class OrgChartService(
         });
     }
 
-    private async Task<(PeopleResult? Refusal, Built? Built)> BuildAsync(OrgChartQuery query, CancellationToken ct)
+    private async Task<(PeopleResult? Refusal, Built? Built)> BuildAsync(OrgChartQuery query, string action, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(query);
         if (!await permissions.HasPermissionAsync(PositionPermissions.PositionsRead, ct).ConfigureAwait(false))
@@ -107,8 +107,8 @@ internal sealed class OrgChartService(
         var day = query.AsOf ?? await applier.TodayAsync(companyId, clock.UtcNow, ct).ConfigureAwait(false);
         var model = await PositionRules.ModelAsync(settings, companyId, ct).ConfigureAwait(false);
         var boxes = model == OrgModels.Position
-            ? await PositionBoxesAsync(companyId, day, query, ct).ConfigureAwait(false)
-            : await ManagerBoxesAsync(companyId, day, query, ct).ConfigureAwait(false);
+            ? await PositionBoxesAsync(companyId, day, query, action, ct).ConfigureAwait(false)
+            : await ManagerBoxesAsync(companyId, day, query, action, ct).ConfigureAwait(false);
         var truncated = boxes.Count > OrgChartLimits.ChartBoxes;
         if (truncated)
         {
@@ -121,7 +121,7 @@ internal sealed class OrgChartService(
         return (null, new Built(companyId, day, model, boxes, truncated, records));
     }
 
-    private async Task<List<Box>> PositionBoxesAsync(Guid companyId, DateOnly day, OrgChartQuery query, CancellationToken ct)
+    private async Task<List<Box>> PositionBoxesAsync(Guid companyId, DateOnly day, OrgChartQuery query, string action, CancellationToken ct)
     {
         // The whole company is read so a filtered chart still knows each box's line; the filter only chooses the boxes.
         var all = await Data.PositionsAsync(companyId, day, null, null, null, ct).ConfigureAwait(false);
@@ -133,7 +133,7 @@ internal sealed class OrgChartService(
 
         var chosen = all.Where(l => !l.Planned && (query.UnitId is null || l.Row.OrgUnitId == query.UnitId) && (query.LocationId is null || l.Row.LocationId == query.LocationId)).ToList();
         var inChart = chosen.Select(l => l.Row.PositionCodeLower).ToHashSet(StringComparer.Ordinal);
-        var cards = await Data.CardsAsync(companyId, [.. chosen.SelectMany(l => l.Holders).Select(h => h.PersonId)], ct).ConfigureAwait(false);
+        var cards = await Data.CardsAsync([.. chosen.SelectMany(l => l.Holders).Select(h => h.PersonId)], action, ct).ConfigureAwait(false);
         return [.. chosen.Select(l =>
         {
             var parentCode = l.Row.ReportsToPositionId is { } r && rowsById.TryGetValue(r, out var code) && inChart.Contains(code) && code != l.Row.PositionCodeLower ? code : null;
@@ -150,7 +150,7 @@ internal sealed class OrgChartService(
         return new HolderBox(h.EmploymentId, h.EmployeeNo, card?.Name, card?.NameLocal, card?.PhotoFileId, h.Fte, h.IsActing);
     }
 
-    private async Task<List<Box>> ManagerBoxesAsync(Guid companyId, DateOnly day, OrgChartQuery query, CancellationToken ct)
+    private async Task<List<Box>> ManagerBoxesAsync(Guid companyId, DateOnly day, OrgChartQuery query, string action, CancellationToken ct)
     {
         var assignments = await scope.ApplyAsync(db.Set<EmploymentAssignment>().AsNoTracking(), EmploymentAssignmentAccess.Scope, "read", Source, ct).ConfigureAwait(false);
         var rows = await (from a in assignments
@@ -162,7 +162,7 @@ internal sealed class OrgChartService(
         var people = rows.GroupBy(r => r.EmploymentId).Select(g => g.First()).ToList();
         var chosen = people.Where(r => (query.UnitId is null || r.OrgUnitId == query.UnitId) && (query.LocationId is null || r.LocationId == query.LocationId)).ToList();
         var ids = chosen.Select(r => r.EmploymentId).ToHashSet();
-        var cards = await Data.CardsAsync(companyId, [.. chosen.Select(r => r.PersonId)], ct).ConfigureAwait(false);
+        var cards = await Data.CardsAsync([.. chosen.Select(r => r.PersonId)], action, ct).ConfigureAwait(false);
         return [.. chosen.Select(r => new Box(
             r.EmploymentId.ToString(), r.ManagerEmploymentId is { } m && ids.Contains(m) && m != r.EmploymentId ? m.ToString() : null, r.EmployeeNo, r.Title, r.OrgUnitId, r.GradeId, r.LocationId, r.Fte, r.Fte, false, "filled",
             [Holder(new Holder(r.EmploymentId, r.PersonId, r.EmployeeNo, r.Fte, r.IsActing), cards)]))];
@@ -179,7 +179,8 @@ internal sealed class OrgChartService(
             return PeopleResult.Invalid(BadFormat);
         }
 
-        var (refusal, built) = await BuildAsync(new OrgChartQuery(request.CompanyId, request.AsOf, request.UnitId, request.LocationId), cancellationToken).ConfigureAwait(false);
+        // A download is logged every time (R-600, R-533 review M2b): the CSV as an export, the PDF as a print.
+        var (refusal, built) = await BuildAsync(new OrgChartQuery(request.CompanyId, request.AsOf, request.UnitId, request.LocationId), format == "csv" ? "export" : "print", cancellationToken).ConfigureAwait(false);
         if (refusal is not null)
         {
             return refusal;

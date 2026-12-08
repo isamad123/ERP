@@ -227,6 +227,26 @@
           "resource": "hrm.increment_proposals",
           "field": "class:salary",
           "access": "editable"
+        },
+        {
+          "resource": "hrm.persons",
+          "field": "first_name",
+          "access": "read_only"
+        },
+        {
+          "resource": "hrm.persons",
+          "field": "middle_name",
+          "access": "read_only"
+        },
+        {
+          "resource": "hrm.persons",
+          "field": "last_name",
+          "access": "read_only"
+        },
+        {
+          "resource": "hrm.persons",
+          "field": "name_local",
+          "access": "read_only"
         }
       ]
     },
@@ -921,6 +941,26 @@
           "resource": "*",
           "field": "class:salary",
           "access": "read_only"
+        },
+        {
+          "resource": "hrm.persons",
+          "field": "first_name",
+          "access": "read_only"
+        },
+        {
+          "resource": "hrm.persons",
+          "field": "middle_name",
+          "access": "read_only"
+        },
+        {
+          "resource": "hrm.persons",
+          "field": "last_name",
+          "access": "read_only"
+        },
+        {
+          "resource": "hrm.persons",
+          "field": "name_local",
+          "access": "read_only"
         }
       ]
     },
@@ -962,6 +1002,26 @@
           "resource": "*",
           "field": "class:salary",
           "access": "read_only"
+        },
+        {
+          "resource": "hrm.persons",
+          "field": "first_name",
+          "access": "read_only"
+        },
+        {
+          "resource": "hrm.persons",
+          "field": "middle_name",
+          "access": "read_only"
+        },
+        {
+          "resource": "hrm.persons",
+          "field": "last_name",
+          "access": "read_only"
+        },
+        {
+          "resource": "hrm.persons",
+          "field": "name_local",
+          "access": "read_only"
         }
       ]
     },
@@ -975,6 +1035,26 @@
         {
           "resource": "*",
           "field": "class:salary",
+          "access": "read_only"
+        },
+        {
+          "resource": "hrm.persons",
+          "field": "first_name",
+          "access": "read_only"
+        },
+        {
+          "resource": "hrm.persons",
+          "field": "middle_name",
+          "access": "read_only"
+        },
+        {
+          "resource": "hrm.persons",
+          "field": "last_name",
+          "access": "read_only"
+        },
+        {
+          "resource": "hrm.persons",
+          "field": "name_local",
           "access": "read_only"
         }
       ]

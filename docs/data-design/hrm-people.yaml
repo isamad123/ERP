@@ -394,6 +394,9 @@
   scope: {company: company_id, employment: employment_id}
   # S1.26a (CR-084 S1.26a detail): generated writes closed; the self-service service (`/api/hrm/me/change-requests`) writes.
   api_actions: [read]
+  # R-533 review M1 (R-605): a change carries personal values (a relative's or contact's name, phone, address, date of birth), so the change log keeps
+  # both under the employee's key and an erasure makes them unreadable.
+  field_class: {proposed: personal, current_snapshot: personal}
   reqs: [EMP-08, SSP-12]
 
 - table: hrm.privacy_requests
@@ -474,6 +477,9 @@
   # The letter type is an item code of the option list hrm.letter_types; its template is the one with the code letter_<type> for the company and language.
   added_in: {S1.24b: [language, replaces_letter_id, cancelled_at, cancel_reason]}
   api_actions: [read]
+  # R-533 review M1 (R-605): the merged values carry the employee's name (merge field employee.full_name) and other personal values, so the change log
+  # keeps them under the employee's key and an erasure makes them unreadable. Readers are the letter service only (generated reads closed).
+  field_class: {data: personal}
   # S1.06 access keys: scope locators and field classes (CR-018), generated writes closed (CR-020, CR-021).
   scope: {company: company_id, employment: employment_id}
   # S1.08 numbering key (CR-033, Q1, Q7): the number comes from the kernel numbering service.

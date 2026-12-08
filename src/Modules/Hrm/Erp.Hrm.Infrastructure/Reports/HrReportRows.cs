@@ -27,6 +27,13 @@ internal interface INamedRow
 {
     Guid CompanyId { get; }
 
+    /// <summary>The employment and its unit and branch: where the row's person is placed, so a name is judged by the roles whose scope covers the row (R-533 review H1).</summary>
+    Guid EmploymentId { get; }
+
+    Guid? OrgUnitId { get; }
+
+    Guid? BranchId { get; }
+
     string FirstName { get; set; }
 
     string? LastName { get; set; }

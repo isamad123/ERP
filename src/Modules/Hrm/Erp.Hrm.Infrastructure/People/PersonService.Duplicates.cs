@@ -44,8 +44,11 @@ internal sealed partial class PersonService
         var ids = cases.SelectMany(c => new[] { c.PersonId, c.OtherPersonId }).Distinct().ToList();
         var visible = await (await scope.ApplyAsync(db.Set<Person>().AsNoTracking(), PersonAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
             .Where(p => ids.Contains(p.Id)).ToDictionaryAsync(p => p.Id, cancellationToken).ConfigureAwait(false);
+
+        // The queue reads the persons' own records: names follow each person's field rules and the page is logged under the name rule (R-533 review M3, R-600).
+        var (names, shown) = await ShownNamesAsync([.. visible.Values], cancellationToken).ConfigureAwait(false);
         object? Who(Guid id) => visible.TryGetValue(id, out var p)
-            ? new { id = p.Id, personNo = p.PersonNo, name = DisplayName(p), mergedIntoPersonId = p.MergedIntoPersonId }
+            ? new { id = p.Id, personNo = p.PersonNo, name = names[p.Id], mergedIntoPersonId = p.MergedIntoPersonId }
             : null; // outside the caller's records: the case is listed, the person is not named
         var items = cases.Select(c => new
         {
@@ -61,6 +64,11 @@ internal sealed partial class PersonService
             person = Who(c.PersonId),
             other = Who(c.OtherPersonId),
         }).ToList();
+        if (shown.Count > 0)
+        {
+            await accessLog.RecordAsync(PersonAccess.Fields.Resource, null, [.. shown], "view", visible.Count, cancellationToken).ConfigureAwait(false);
+        }
+
         return new PeopleResult(PeopleOutcome.Done, Body: new PagedResult<object>(items, cases.Count == page.Limit ? cases[^1].Id : null));
     }
 

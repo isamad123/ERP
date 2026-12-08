@@ -57,7 +57,7 @@ public static class EmployeeLetterAccess
         new("replaces_letter_id", "ReplacesLetterId", null),
         new("cancelled_at", "CancelledAt", null),
         new("cancel_reason", "CancelReason", null),
-        new("data", "Data", null),
+        new("data", "Data", "personal"),
         new("contains_salary", "ContainsSalary", null),
         new("generated_document_id", "GeneratedDocumentId", null),
         new("issued_at", "IssuedAt", null),
