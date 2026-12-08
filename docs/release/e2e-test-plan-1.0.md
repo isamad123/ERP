@@ -17,8 +17,12 @@ Branch `claude/release-1-0-e2e-testing-asq2z9`, commit base `531a519`. Results a
 | CI shard-list checks (e2e, integration) | pass |
 | Web lint, types, unit (1,359), contrast, `build:e2e` | pass |
 | Secret scan (gitleaks) | not run: tool not installed in this container |
-| Integration tests | in progress, see below |
-| Tenant isolation, browser (WebE2E) | not yet run |
+| Integration tests (4 shards, 4 PostgreSQL servers, includes invariants 3, 5, 6, 8, 9, 10) | 2,053 run: 179 + 152 + 416 + 1,306; 2,050 passed first time, 3 reruns below all pass |
+| Tenant isolation (6 shards) | 1,238 endpoint cases passed (142, 172, 149, 449, 249, 77), 0 failed |
+| Browser tests (5 shards, real Chromium, 41 spec files) | all pass; 1 scenario timed out under load and passes alone |
+| Performance and load suites | not in this phase (phase 4) |
+
+Reruns, all explained: (1) `WorkflowS110bReviewFixTests.FR_KRN_WFL_07_review_finding_6` hit a real database deadlock under four-way CPU load and passes alone (it tests deadlock retry; load-sensitive). (2) `PayslipTests.S140b_FR_HRM_PAY_28` failed because QPDF was not installed here (`protector_unavailable`; runbook lists QPDF as a required server tool); passes with it installed. (3) `access.spec.ts` "access console in English and Urdu" exceeded its 3-minute limit while four shards shared four cores and passes alone. No product defect found so far.
 
 Integration note: a first single-server serial run reached 1,805 passed. Its failures were environmental: one test server allows at most 160 customer databases per control-plane cluster, so 27 tests failed with "does not accept new databases" after about 1h40m. CI avoids this by giving each shard its own server. Two earlier failures (`PayCompensationTests.FR_HRM_PAY_02_a…`, `LetterTests.S124b_FR_HRM_DOC_05…`) are count assertions on shared state and must be re-checked in a clean sharded run. The run is repeated with four separate PostgreSQL clusters, one per CI shard.
 
