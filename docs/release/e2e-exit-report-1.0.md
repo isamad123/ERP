@@ -1,0 +1,44 @@
+# Release 1.0 end-to-end test: exit report (2026-12-08)
+
+Branch `claude/release-1-0-e2e-testing-asq2z9`. Detail in `e2e-test-plan-1.0.md`; traceability in `e2e-traceability-1.0.csv`.
+
+## Verdict
+No blocking defect remains. The one real defect found (backup would fail from about October 2027) was already fixed on main as R-594 and verified. Release is ready for your acceptance run, subject to your rulings below and to the items not tested.
+
+## What was proven (with evidence)
+| Area | Result |
+|---|---|
+| Build, lint, unit, architecture, licences, vulnerabilities, Urdu completeness | clean |
+| Install from the release package | passes |
+| Journeys: hire to pay to journal to exit; attendance, leave, payslip and bank file chain; corrections (arrears, hold, bonus, reopen); portals; performance review; platform console | pass |
+| Learning, compliance, reports, privacy, documents, Urdu PDFs | 100 of 100 |
+| Browser: 4 role walks (216 menu entries), maker-checker, 370 accessibility checks, contrast 114 pairs | pass |
+| Tenant isolation (6 shards, 989 cases), invariants 3, 5, 6, 8, 9, access matrix 36/36 | pass |
+| Resilience: 56/56 plus 9/9 killed-worker and interruption tests | pass |
+| Load, 2,000 employees: payroll 20.3 s, punch peak 3.1 s, neighbour customer unaffected | pass, except dashboard |
+| Restore drill | passes |
+
+## Findings for your ruling
+| ID | Finding | Severity | Recommendation |
+|---|---|---|---|
+| E2E-DEF-1 | Monthly partitions unreadable by backup login | was high | fixed (R-594), verified |
+| R-571 | HR dashboard p95 7.1 s at 2,000 employees (target 2 s) | medium | accept for 1.0 or fix before large customers |
+| E2E-F1 | Attendance menu entry opens "not available yet" | low | hide until built |
+| E2E-F2 | Allowances entry shown but needs salary class (403) | low | hide for roles without it (recommended) |
+| E2E-F3 | Empty state shown inside "Something went wrong" panel | low | change the title |
+| E2E-F4 | 33 of 368 requirements have no test citing their id (list in the CSV) | medium | cite or add tests, or confirm covered by name |
+| E2E-F5 | 30 px overflow at 360 px on Periods in Urdu with real data | low | fix layout |
+| E2E-F6 | First sign-in of a brand-new customer can fail for a few seconds (cache refresh) | low | accept, document in the runbook |
+| E2E-F7 | Customer-activation e-mail failure could be silent in `PlatformMailer` (observation, not reproduced) | low | review |
+
+## Not tested
+- Statutory tax and contribution results (values need a payroll and tax professional; mechanisms tested with fictional values).
+- 50,000-employee run (manual workflow); secret scan (CI only); screen reader and real devices.
+- Journey 1 (set-up through the browser, covered in pieces by the acceptance script).
+- Absence rules, overtime and lateness, bank reply file and payslip e-mail in one chain (each covered by slice tests).
+
+## Decisions needed from you
+1. R-571: accept or fix.
+2. F1 and F2: hide, or build/grant.
+3. F4: shall I close the 33 uncited requirements?
+4. Run `acceptance-script-1.0.md`; tell me Pass/Fail per step.

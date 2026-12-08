@@ -1,0 +1,45 @@
+# Release 1.0 acceptance script (HRMIS web)
+
+For the product owner. No programming needed. About 90 minutes. Use a fresh install from the release package (`docs/release/`), the demo customer, and a notepad. Mark each step Pass or Fail and write what you saw if Fail. Use two browsers (or one normal and one private window) so you can be two people.
+
+People you need: **Admin** (first administrator), **HR**, **Manager**, **Employee A**, **Employee B**, **Approver** (a second payroll person). Create them in step 1.
+
+## 1. Set up (15 min)
+1. Sign in as Admin from the activation link. Expect: a home page with a menu; no error panels.
+2. Create a company, a unit, and users for the six people above, giving each their shipped role (Admin > Users).
+3. Install the Pakistan pack (Settings > Packs). Expect: an impact preview first, then success. Note: statutory values are drafts until your payroll and tax professional confirms them.
+4. Switch the language to Urdu. Expect: right-to-left layout, no overlapping text. Switch back.
+
+## 2. Hire and attendance (15 min)
+5. As HR hire Employee A and Employee B with a salary each. Expect: employee numbers issued, no gaps.
+6. As HR publish a roster for A for one week. As A punch in and out on the web. Expect: the day shows present.
+7. As B ask for two days of unpaid leave. Expect: B cannot approve their own request; Manager can.
+
+## 3. Pay month (20 min)
+8. As the payroll officer create the month's run and calculate. Expect: net pay for B is lower by the two unpaid days.
+9. Validate, send for review. As Approver approve. Expect: the person who prepared the run cannot approve it.
+10. Lock the run. Expect: the run now refuses recalculation and attendance for the month is locked.
+11. Make payslips. As A open the payslip: your net is shown; as A try B's payslip address: "not found".
+12. Create the bank file. Expect: totals equal the run's net; lines equal each person's net.
+13. Open Journals: one summarized entry for the company; export it.
+
+## 4. Corrections (10 min)
+14. Give A a raise dated in the past. Expect: the locked month does not change; next month shows arrears as a separate line.
+15. Put a salary hold on B. Expect: the holder cannot release it; another person can.
+
+## 5. Everyday people features (15 min)
+16. As A ask to change a phone number (waits for approval); as Manager see only your team.
+17. Upload a document to A's vault, issue a letter, publish a policy and acknowledge it as A.
+18. Run a review with three peers; check results never show who rated.
+19. Record a resignation; open the final settlement; the maker cannot approve it.
+
+## 6. Safety checks (10 min)
+20. Create a second customer from the platform console. Sign in on its address with the first customer's user: refused.
+21. As Employee A open Reports and Payroll addresses by typing them: access denied, not data.
+22. Try to edit a locked payslip's amount through any screen: not possible.
+23. Keyboard only: tab through the home page, the leave form and the run page. Focus always visible; every button reachable.
+
+## 7. Known items to ignore or rule on
+The Attendance menu entry says "not available yet" (E2E-F1). The Allowances menu entry shows "no access" for HR and payroll officer (E2E-F2). Off-cycle pay on a new customer is titled "Something went wrong" though nothing is wrong (E2E-F3). The HR dashboard takes several seconds at 2,000 employees (R-571). Tax and contribution figures stay draft until professionally confirmed.
+
+Sign-off: name, date, Pass/Fail count.
