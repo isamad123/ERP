@@ -32,6 +32,18 @@ reads and writes the platform sign-in tables (`docs/runbooks/platform-console.md
 `create role erp_cp_api login password '<from the vault>' in role cp_api;`
 If the migrator's login cannot create roles, `migrate` skips the role. Then create it as an administrator:
 `create role cp_api nologin;` and run `M migrate` again, which grants the rights.
+**Control-plane login of the worker (R-578).** Do not give the worker host the migrator's (owner) login either. `M migrate` creates the group
+role `cp_worker` (no login) and gives it exactly the worker's rights (`ControlPlaneAdmin.WorkerGrants`; every `migrate` takes away any other right of
+the role and grants the list again): read `cp.tenants`, `cp.tenant_domains`, `cp.tenant_databases`, `cp.db_clusters`, `cp.tenant_module_versions`,
+`cp.signing_keys`, `cp.entitlements`, `cp.license_events`, `cp.usage_meters`, `cp.audit_anchors` and the columns of `cp.platform_users` that name the
+acting platform user; change only the state columns of `cp.entitlements` and the reading columns of `cp.usage_meters`; add rows to `cp.license_events`,
+`cp.usage_meters`, `cp.audit_anchors` and `cp.platform_audit`. Nothing else: no delete, no other table, no schema change, no role. Create the worker's
+login once, as a server administrator, and use it in the worker's `ERP_CONTROL_PLANE`:
+`create role erp_cp_worker login password '<from the vault>' in role cp_worker;`
+**An installation made before this change** (its `worker.env` names `erp_cp_owner`): run `M migrate` with the new release, create the login above, put it
+in `ERP_CONTROL_PLANE` of `worker.env` (single-quoted) and restart the worker; or run `deploy/install.sh` again with `ERP_CP_WORKER_PASSWORD` set
+(or `--generate-keys yes`), which does both. The migrator (`migrator.env`) keeps the owner login. If the migrator's login cannot create roles, create
+`cp_worker` (`create role cp_worker nologin;`) as an administrator and run `M migrate` again.
 Since S1.05 the API signs and checks access tokens with the ES256 keys in the secret store (created by `M migrate`); it
 refuses to start when no key exists. `Auth__SigningPublicKeys__0` may add a further trusted public key (tests only).
 

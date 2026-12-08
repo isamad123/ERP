@@ -156,7 +156,7 @@ public sealed class JobRig : IAsyncDisposable
     {
         var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
-            ["ERP_CONTROL_PLANE"] = _fx.Options.ConnectionString,
+            ["ERP_CONTROL_PLANE"] = _fx.WorkerControlPlane, // R-578: the worker's narrow control-plane login
             ["ERP_PLATFORM_ACTOR"] = _fx.Admin.Email,
             ["Settings:RefreshMilliseconds"] = "0",
             ["Jobs:Slots"] = slots.ToString(System.Globalization.CultureInfo.InvariantCulture),

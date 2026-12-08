@@ -102,6 +102,11 @@ internal static class LoadGenerator
             watch.Restart();
         }
 
+        if (int.TryParse(Environment.GetEnvironmentVariable("ERP_LOAD_CLOCK_HOURS"), NumberStyles.None, CultureInfo.InvariantCulture, out var clockHours) && clockHours > 0)
+        {
+            h.Clock.Advance(TimeSpan.FromHours(clockHours));
+        }
+
         ReportOrg.AvoidMidnight(h);
         var rig = await PayRunRig.CreateAsync(h, fx);
         await rig.SettingAsync("hrm.bank_accounts.requires_approval", false);
@@ -351,7 +356,7 @@ internal static class LoadGenerator
         return c;
     }
 
-    /// <summary>Monthly partitions of the punch and day tables for history months before the first the migrations made, owned like their parent.</summary>
+    /// <summary>Monthly partitions of the punch and day tables for history months before the first the migrations made, owned like their parent and readable by the backup login (R-594).</summary>
     private static async Task PartitionsAsync(NpgsqlConnection c, DateOnly from, DateOnly to)
     {
         foreach (var table in new[] { "attendance_days", "attendance_events" })
@@ -367,6 +372,9 @@ internal static class LoadGenerator
 
                 await ExecAsync(c, $"create table hrm.{name} partition of hrm.{table} for values from ('{month:yyyy-MM-dd}') to ('{month.AddMonths(1):yyyy-MM-dd}')");
                 await ExecAsync(c, $"alter table hrm.{name} owner to {await new NpgsqlCommand($"select pg_get_userbyid(relowner) from pg_class where oid = 'hrm.{table}'::regclass", c).ExecuteScalarAsync(Ct)}");
+
+                // pg_dump locks every partition itself, so the backup login reads each one, as for the partitions the monthly job makes (R-594).
+                await ExecAsync(c, $"grant select on hrm.{name} to backup");
             }
         }
     }

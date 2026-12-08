@@ -29,6 +29,7 @@ ERP_LOAD_EMPLOYEES=50000 ERP_LOAD_HISTORY_MONTHS=24 ERP_LOAD_REPORT=$PWD/load-re
 | `ERP_LOAD_HISTORY_MONTHS` | months of attendance days and payroll results at rest, the payroll month included | 24 |
 | `ERP_LOAD_SEED` | seed (letters and digits) | `s152` |
 | `ERP_LOAD_PAY_LANES`, `ERP_LOAD_PAY_CHUNK` | `hrm.pay.max_parallel_chunks` and `hrm.pay.chunk_size` for the measured payroll run | the customer's defaults |
+| `ERP_LOAD_CLOCK_HOURS` | hours to move the harness clock forward before building (to run the scenario at another weekday or time of day; R-586) | 0 |
 | `ERP_LOAD_REPORT` | file for the Markdown results (also written to the temporary folder) | none |
 
 The data is built around the payroll month of the run's date (last month), so the same seed gives the same data hash on the same day; another day moves the

@@ -8,7 +8,7 @@
 #
 # Steps: check the tools; check every unpacked file against the release manifest (accidental damage; the signature was checked above); create the
 # control-plane database and its owner login when missing; `migrate` (control plane, platform admin, module catalogue, token signing key); register
-# the database server (cluster) and the entitlement (and pack) signing keys; create the API's least-privilege control-plane logins; write the hosts'
+# the database server (cluster) and the entitlement (and pack) signing keys; create the API's and the worker's least-privilege control-plane logins; write the hosts'
 # settings files and systemd units; run as root, create the service user (ERP_SERVICE_USER, default erp) and give it the state folder; optionally start
 # the API and worker hosts and wait for /health. It never prints a secret and never puts one on a command line. The first platform admin's activation
 # is the next step (printed at the end): it needs a person (password and authenticator), by design (R-037).
@@ -41,13 +41,13 @@ if [ "$GENERATE" = "yes" ]; then
       echo "   $key generated into $ENV_FILE: copy it to the operations vault, away from backups (docs/runbooks/tenant-backup-restore.md)"
     fi
   done
-  for pw in ERP_CP_OWNER_PASSWORD ERP_CP_API_PASSWORD ERP_CP_CONSOLE_PASSWORD; do
+  for pw in ERP_CP_OWNER_PASSWORD ERP_CP_API_PASSWORD ERP_CP_CONSOLE_PASSWORD ERP_CP_WORKER_PASSWORD; do
     if ! grep -q "^$pw=." "$ENV_FILE"; then sed -i "/^$pw=/d" "$ENV_FILE"; echo "$pw=$(openssl rand -hex 24)" >> "$ENV_FILE"; fi
   done
 fi
 set -a; . "$ENV_FILE"; set +a
 for v in ERP_PG_HOST ERP_PG_PORT ERP_PG_ADMIN_USER ERP_PG_ADMIN_PASSWORD ERP_REGION ERP_CLUSTER_NAME ERP_SECRETS_FILE ERP_SECRETS_KEY ERP_BACKUP_KEY \
-         ERP_PLATFORM_ADMIN_EMAIL ERP_PLATFORM_ADMIN_NAME ERP_CONSOLE_HOST ERP_AUTH_ISSUER ERP_STATE ERP_CP_OWNER_PASSWORD ERP_CP_API_PASSWORD \
+         ERP_PLATFORM_ADMIN_EMAIL ERP_PLATFORM_ADMIN_NAME ERP_CONSOLE_HOST ERP_AUTH_ISSUER ERP_STATE ERP_CP_OWNER_PASSWORD ERP_CP_API_PASSWORD ERP_CP_WORKER_PASSWORD \
          ERP_ENTITLEMENT_KEY_ID ERP_ENTITLEMENT_PUBLIC_KEY; do
   [ -n "${!v:-}" ] || fail "$v is not set in $ENV_FILE"
 done
@@ -110,8 +110,9 @@ if [ -n "${ERP_PACK_KEY_ID:-}" ]; then
   key_known "$ERP_PACK_KEY_ID" || "${M[@]}" signing-key add --key-id "$ERP_PACK_KEY_ID" --public-key "$ERP_PACK_PUBLIC_KEY" --purpose pack
 fi
 
-step "6. the API's control-plane logins (least privilege: roles cp_api and, for SaaS, cp_console)"
+step "6. the hosts' control-plane logins (least privilege: roles cp_api, cp_worker (R-578) and, for SaaS, cp_console)"
 login erp_cp_api "$ERP_CP_API_PASSWORD" "in role cp_api"
+login erp_cp_worker "$ERP_CP_WORKER_PASSWORD" "in role cp_worker"
 CONSOLE_LINE=""
 if [ "$PROFILE" = "saas" ]; then
   [ -n "${ERP_CP_CONSOLE_PASSWORD:-}" ] || fail "ERP_CP_CONSOLE_PASSWORD is not set"
@@ -157,8 +158,10 @@ EOF
 } > "$ERP_STATE/api.env"
 {
   common
-  # The worker keeps the control-plane owner login in 1.0: it writes anchors, licence states, usage readings and alerts (R-578; a narrower role is 1.1).
-  echo "ERP_CONTROL_PLANE=$ERP_CONTROL_PLANE"
+  # R-578: the worker's own login (role cp_worker: reads customers and licences, writes licence states, licence events, usage readings,
+  # audit anchors and platform audit rows, nothing else on the control plane); never the owner login, which stays with the migrator.
+  # The secret store in common() still holds the server administrator's credential (R-590): the login limits the worker's SQL, not code run in it.
+  echo "ERP_CONTROL_PLANE=Host=$ERP_PG_HOST;Port=$ERP_PG_PORT;Database=$ERP_CP_DATABASE;Username=erp_cp_worker;Password=$ERP_CP_WORKER_PASSWORD"
   echo "ERP_PLATFORM_ACTOR=$ERP_PLATFORM_ADMIN_EMAIL"
   echo "Alerts__OperatorEmail=${ERP_OPERATOR_EMAIL:-}"
 } > "$ERP_STATE/worker.env"
