@@ -49,6 +49,7 @@ public sealed class ControlPlaneAdmin(ControlPlaneOptions options, ISecretStore 
             "do $do$ begin execute format('revoke connect on database %I from public', current_database()); end $do$", cancellationToken).ConfigureAwait(false);
         await EnsureApiRoleAsync(connection, cancellationToken).ConfigureAwait(false);
         await EnsureConsoleRoleAsync(connection, cancellationToken).ConfigureAwait(false);
+        await EnsureWorkerRoleAsync(connection, cancellationToken).ConfigureAwait(false);
 
         var email = adminEmail.Trim().ToLowerInvariant();
         var now = clock.UtcNow;
@@ -135,6 +136,36 @@ public sealed class ControlPlaneAdmin(ControlPlaneOptions options, ISecretStore 
     ];
 
     /// <summary>
+    /// R-578 (review S1.53b finding 8): group role (no login) of the worker host's control-plane login (<c>ERP_CONTROL_PLANE</c> of the worker).
+    /// The operator gives the worker a login that is a member of it (docs/runbooks/tenant-operations.md); the migrator keeps the owner login.
+    /// </summary>
+    public const string WorkerRole = "cp_worker";
+
+    /// <summary>
+    /// R-578: exactly what the worker host's jobs do on the control plane, read from every statement it can reach: the customer list and
+    /// directory (<c>ServedTenants</c>, <c>TenantDirectory</c>, <c>TenantHosts</c>, the licence resolver and its signature check), the
+    /// licence refresh (<c>LicenceMaintenance</c>: the state of an entitlement, licence events, usage readings, limit-event copies), the audit
+    /// anchors (<c>AnchorPublisher</c>, <c>AuditAnchorCopies</c>, the acting platform user and the platform audit row). Column lists keep
+    /// the writes to the state and reading columns: the worker can never change an entitlement's claims, dates or signature, insert one, or
+    /// read more of a platform user than names the actor. No delete anywhere; every table not listed stays closed.
+    /// </summary>
+    public static readonly IReadOnlyList<(string Table, string Privileges)> WorkerGrants =
+    [
+        ("cp.tenants", "select"),
+        ("cp.tenant_domains", "select"),
+        ("cp.tenant_databases", "select"),
+        ("cp.db_clusters", "select"),
+        ("cp.tenant_module_versions", "select"),
+        ("cp.signing_keys", "select"),
+        ("cp.entitlements", "select, update (status, state_since, updated_at, updated_by, row_version)"),
+        ("cp.license_events", "select, insert"),
+        ("cp.usage_meters", "select, insert, update (value, as_of, updated_at, updated_by, row_version)"),
+        ("cp.audit_anchors", "select, insert"),
+        ("cp.platform_users", "select (id, email, role, status, is_deleted)"),
+        ("cp.platform_audit", "insert"),
+    ];
+
+    /// <summary>
     /// S1.03 review finding 11: the API host need not use the migrator's login. <see cref="ApiRole"/> may connect and read
     /// <see cref="ApiTables"/> only; the operator gives the API a login that is a member of it (docs/runbooks/tenant-operations.md).
     /// The role is created only when the migrating login may create roles; otherwise the runbook's statements are run once.
@@ -182,6 +213,38 @@ public sealed class ControlPlaneAdmin(ControlPlaneOptions options, ISecretStore 
         {
             await Sql.ExecuteAsync(connection, null, $"grant {privileges} on {table} to {ConsoleRole}", cancellationToken).ConfigureAwait(false);
         }
+    }
+
+    /// <summary>
+    /// R-578: creates <see cref="WorkerRole"/> when the migrating login may create roles, then makes its rights exactly
+    /// <see cref="WorkerGrants"/>: in one transaction every right of the role on the control-plane schema is taken away and the list is
+    /// granted again, so a right added by hand does not survive the next <c>migrate</c> and the worker never sees a moment without its rights.
+    /// </summary>
+    private static async Task EnsureWorkerRoleAsync(NpgsqlConnection connection, CancellationToken cancellationToken)
+    {
+        if (await Sql.ScalarAsync<bool>(connection, null, "select rolsuper or rolcreaterole from pg_roles where rolname = current_user", cancellationToken).ConfigureAwait(false))
+        {
+            await Provisioning.ClusterAdministrator.EnsureNoLoginRolesAsync(connection, [WorkerRole], cancellationToken).ConfigureAwait(false);
+        }
+
+        if (!await Sql.ScalarAsync<bool>(connection, null, "select exists (select 1 from pg_roles where rolname = $1)", cancellationToken, WorkerRole).ConfigureAwait(false))
+        {
+            return;
+        }
+
+        // Constant names only (WorkerRole, WorkerGrants); nothing from input. Revoking a table's rights also revokes its column rights.
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        await Sql.ExecuteAsync(connection, transaction, $"revoke all on all tables in schema cp from {WorkerRole}", cancellationToken).ConfigureAwait(false);
+        await Sql.ExecuteAsync(connection, transaction, $"revoke all on all sequences in schema cp from {WorkerRole}", cancellationToken).ConfigureAwait(false);
+        await Sql.ExecuteAsync(connection, transaction,
+            $"do $do$ begin execute format('grant connect on database %I to {WorkerRole}', current_database()); end $do$", cancellationToken).ConfigureAwait(false);
+        await Sql.ExecuteAsync(connection, transaction, $"grant usage on schema cp to {WorkerRole}", cancellationToken).ConfigureAwait(false);
+        foreach (var (table, privileges) in WorkerGrants)
+        {
+            await Sql.ExecuteAsync(connection, transaction, $"grant {privileges} on {table} to {WorkerRole}", cancellationToken).ConfigureAwait(false);
+        }
+
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>The active platform user an operator command runs as.</summary>

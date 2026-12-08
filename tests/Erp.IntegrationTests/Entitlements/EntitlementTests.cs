@@ -61,7 +61,7 @@ public sealed class EntitlementTests(TenancyFixture fx)
 
     private EntitlementApplier Applier(IClock? clock = null) => new(fx.Options, fx.Secrets, clock ?? fx.Clock, fx.Migrations);
 
-    private LicenceMaintenance Maintenance(IClock? clock = null) => new(fx.Options, fx.Secrets, clock ?? fx.Clock);
+    private LicenceMaintenance Maintenance(IClock? clock = null) => new(fx.WorkerOptions, fx.Secrets, clock ?? fx.Clock); // R-578: as the worker runs it, on cp_worker
 
     private Task<WebApplication> AppAsync(IClock clock) => fx.StartAppAsync(null, Ct, services =>
     {
