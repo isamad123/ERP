@@ -91,6 +91,8 @@ p {
 
 /* A sideways-scrolling region (ScrollRegion): the table inside may be wider than the screen; the region takes the keyboard focus. */
 .erp-scroll-region {
+  /* The region is the containing block of the visually hidden header texts inside its table: without it they sit outside the clip and push the page wider than the screen (E2E-F5). */
+  position: relative;
   overflow-x: auto;
   max-inline-size: 100%;
 }

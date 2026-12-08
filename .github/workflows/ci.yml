@@ -507,7 +507,7 @@ jobs:
           - name: 5
             files: "rtl-sweep"
           - name: 6
-            files: "journeys"
+            files: "journeys periods-width"
     name: web-e2e (shard ${{ matrix.shard.name }})
 
     services:
