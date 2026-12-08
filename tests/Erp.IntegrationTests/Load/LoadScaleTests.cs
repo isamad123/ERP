@@ -7,6 +7,7 @@ using System.Text;
 using System.Text.Json;
 using Erp.Hrm.Application.Attendance;
 using Erp.IntegrationTests.Access;
+using Erp.IntegrationTests.Attendance;
 using Erp.IntegrationTests.Jobs;
 using Erp.IntegrationTests.PayRuns;
 using Erp.IntegrationTests.Tenancy;
@@ -141,7 +142,18 @@ public sealed class LoadScaleTests(TenancyFixture fx)
 
         var nightly = await TimedJobAsync(jobs, "hrm.attendance_process", new { }, w);
         var nightlyDays = await a.ScalarAsync<long>("select count(*) from hrm.attendance_days where work_date between $1 and $2 and superseded_at is null", Ct, w.Today.AddDays(-2), w.Today.AddDays(-1));
-        Assert.True(nightlyDays >= 2L * w.Options.Clones, $"{nightlyDays} days of the nightly run");
+        // The expected days come from the roster lines and shifts of the last two days and the harness clock (R-586), never from the weekday the test runs on.
+        var shapes = await a.ScalarAsync<string?>("""
+            select string_agg(q.work_date::text || '|' || coalesce(q.start_time::text, '') || '|' || coalesce(q.end_time::text, '') || '|' || q.crosses || '|' || q.n, ';' order by q.work_date, q.start_time)
+            from (select l.work_date, sh.start_time, sh.end_time, coalesce(sh.crosses_midnight, false) as crosses, count(*) as n
+                  from hrm.roster_lines l left join hrm.shifts sh on sh.id = l.shift_id
+                  where l.work_date between $1 and $2 group by 1, 2, 3, 4) q
+            """, Ct, w.Today.AddDays(-2), w.Today.AddDays(-1));
+        var window = (int)ReportOrg.PolicyParameters.GetType().GetProperty("shiftWindowMinutes")!.GetValue(ReportOrg.PolicyParameters)!;
+        var nowLocal = TimeZoneInfo.ConvertTime(a.Clock.UtcNow, LoadGenerator.Karachi).DateTime;
+        var expected = NightlyExpectation.Expected(NightlyExpectation.Parse(shapes), window, nowLocal);
+        Assert.True(expected >= w.Options.Clones, $"the expectation is empty: {shapes}");
+        Assert.Equal(expected, nightlyDays);
         report.Add("Attendance (GHR-01)", $"Nightly run: last two days of {w.Options.Employees:N0} employments ({nightlyDays:N0} days)", LoadReport.Seconds(nightly),
             "within the night (8 h)", nightly < TimeSpan.FromHours(8));
         report.Add("Attendance (GHR-01)", "Nightly run per employee", LoadReport.Ms(nightly.TotalMilliseconds / w.Options.Employees));

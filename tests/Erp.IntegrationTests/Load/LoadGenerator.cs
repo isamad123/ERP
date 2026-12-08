@@ -102,6 +102,11 @@ internal static class LoadGenerator
             watch.Restart();
         }
 
+        if (int.TryParse(Environment.GetEnvironmentVariable("ERP_LOAD_CLOCK_HOURS"), NumberStyles.None, CultureInfo.InvariantCulture, out var clockHours) && clockHours > 0)
+        {
+            h.Clock.Advance(TimeSpan.FromHours(clockHours));
+        }
+
         ReportOrg.AvoidMidnight(h);
         var rig = await PayRunRig.CreateAsync(h, fx);
         await rig.SettingAsync("hrm.bank_accounts.requires_approval", false);
