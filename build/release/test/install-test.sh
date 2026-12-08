@@ -52,6 +52,12 @@ openssl ec -in "$KEYS/ent-private.pem" -pubout -out "$KEYS/ent-public.pem" 2>/de
 
 log "3. settings of the $PROFILE profile (the operator relay is a local mail catcher: the console e-mails activation links)"
 SMTP_PORT=$((API_PORT + 1000))
+# Clean-up is armed before anything is started, so a run that stops early (a failed install included) leaves no mail catcher or host running to
+# disturb the next run on the same machine (found in the review of R-578: a leftover catcher on the port took the next run's e-mails).
+STATE="$WORK/state"
+SINK=""
+stop() { for p in api worker; do [ -f "$STATE/$p.pid" ] && kill "$(cat "$STATE/$p.pid")" 2>/dev/null || true; done; [ -n "$SINK" ] && kill "$SINK" 2>/dev/null || true; }
+trap stop EXIT
 python3 "$HERE/smtp_sink.py" --port "$SMTP_PORT" --out "$WORK/mails" & SINK=$!
 CONSOLE="console.install.test"
 CUSTOMER_HOST="acme.install.test"
@@ -69,9 +75,6 @@ chmod 600 "$ENV"
 
 log "4. install"
 "$RELEASE/deploy/install.sh" --profile "$PROFILE" --env "$ENV" --generate-keys yes --start yes
-STATE="$WORK/state"
-stop() { for p in api worker; do [ -f "$STATE/$p.pid" ] && kill "$(cat "$STATE/$p.pid")" 2>/dev/null || true; done; kill "$SINK" 2>/dev/null || true; }
-trap stop EXIT
 set -a; . "$STATE/migrator.env"; set +a
 
 log "5. the first platform admin activates (password and authenticator)"
