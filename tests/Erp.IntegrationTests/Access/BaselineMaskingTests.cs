@@ -21,10 +21,25 @@ public sealed class BaselineMaskingTests(TenancyFixture fx) : IAsyncLifetime
 {
     private static readonly string[] Roles = ["line_manager", "payroll_approver", "finance_approver", "auditor"];
 
+    /// <summary>
+    /// The people's names the four roles read (R-534 review H2, R-607; product owner's ruling of 2026-12-08): the line manager reads the names of the people in its scope,
+    /// the approvers and the auditor the names of the people whose records their work shows; all read only. The father's or spouse's name stays hidden (no role needs it).
+    /// </summary>
+    private static readonly Dictionary<(string, string), string> Names = new()
+    {
+        [("hrm.persons", "first_name")] = "read_only",
+        [("hrm.persons", "middle_name")] = "read_only",
+        [("hrm.persons", "last_name")] = "read_only",
+        [("hrm.persons", "name_local")] = "read_only",
+    };
+
     /// <summary>The fields each role keeps open (resource, column) and their level: everything else personal is masked and restricted hidden.</summary>
     private static readonly Dictionary<string, Dictionary<(string, string), string>> Kept = new(StringComparer.Ordinal)
     {
-        ["line_manager"] = new()
+        ["payroll_approver"] = new(Names),
+        ["finance_approver"] = new(Names),
+        ["auditor"] = new(Names),
+        ["line_manager"] = new(Names)
         {
             [("hrm.person_contacts", "value")] = "read_only",
             [("hrm.review_participants", "final_rating")] = "read_only",
@@ -41,6 +56,9 @@ public sealed class BaselineMaskingTests(TenancyFixture fx) : IAsyncLifetime
         ("hrm.persons", "date_of_birth"), ("hrm.persons", "religion"), ("hrm.person_relations", "date_of_birth"), ("hrm.person_relations", "gender"),
         ("hrm.review_participants", "final_rating"), ("hrm.review_participants", "final_score"), ("hrm.form_responses", "score"),
     ];
+
+    /// <summary>Resources whose whole <c>class:personal</c> the four roles hide (a resource rule), so a personal column of theirs no role keeps is hidden, not masked.</summary>
+    private static readonly HashSet<string> PersonalHidden = ["hrm.persons"];
 
     private AccessHarness _h = null!;
 
@@ -66,7 +84,7 @@ public sealed class BaselineMaskingTests(TenancyFixture fx) : IAsyncLifetime
         {
             var cells = line.Split('|').Select(c => c.Trim()).ToArray();
             var cls = cells[2];
-            if (cls is not ("personal" or "restricted") || cells[6] != "generated")
+            if (cls is not ("personal" or "restricted") || !cells[6].StartsWith("generated", StringComparison.Ordinal)) // "generated, names rule" since R-533
             {
                 continue;
             }
@@ -82,7 +100,7 @@ public sealed class BaselineMaskingTests(TenancyFixture fx) : IAsyncLifetime
 
     private static string Expected(string role, string table, string column, string cls) =>
         Kept.TryGetValue(role, out var kept) && kept.TryGetValue((table, column), out var level) ? level
-        : cls == "restricted" || ShortValues.Contains((table, column)) ? "hidden"
+        : cls == "restricted" || ShortValues.Contains((table, column)) || PersonalHidden.Contains(table) ? "hidden"
         : "masked";
 
     [Fact]
@@ -135,7 +153,7 @@ public sealed class BaselineMaskingTests(TenancyFixture fx) : IAsyncLifetime
         var memberPerson = await _h.ScalarAsync<Guid>("select person_id from hrm.employments where id = $1", Ct, member);
         var managerPerson = await _h.ScalarAsync<Guid>("select person_id from hrm.employments where id = $1", Ct, manager);
         var birthday = o.Today.AddDays(5).AddYears(-30);
-        await _h.ExecAsync("update hrm.persons set date_of_birth = $1, religion = 'test_faith' where id = $2", Ct, birthday, memberPerson);
+        await _h.ExecAsync("update hrm.persons set date_of_birth = $1, religion = 'test_faith', father_or_spouse_name = 'Test Parent' where id = $2", Ct, birthday, memberPerson);
         await _h.ExecAsync("update hrm.persons set date_of_birth = $1 where id = $2", Ct, o.Today.AddDays(6).AddYears(-40), managerPerson);
         await _h.ExecAsync("update hrm.employments set joining_date = $1, service_start_date = $1 where id = $2", Ct, o.Today.AddDays(3).AddYears(-2), member);
         await _h.RowAsync("hrm.person_contacts", Guid.Empty, new Dictionary<string, object?> { ["person_id"] = memberPerson, ["kind"] = "email_work", ["value"] = "member.work@example.test", ["is_primary"] = true }, Ct);
@@ -158,6 +176,7 @@ public sealed class BaselineMaskingTests(TenancyFixture fx) : IAsyncLifetime
         var person = await _h.GetAsync(t.ManagerUser, $"/api/hrm/persons/{t.MemberPerson}", Ct);
         Assert.True(person.Status == HttpStatusCode.OK, person.Body);
         Assert.False(string.IsNullOrEmpty(person.Json.GetProperty("firstName").GetString()));
+        Assert.False(person.Json.TryGetProperty("fatherOrSpouseName", out _), person.Body); // R-534 review H2, R-607: names read only, the father's or spouse's name hidden
         Assert.False(person.Json.TryGetProperty("dateOfBirth", out _), person.Body);
         Assert.False(person.Json.TryGetProperty("religion", out _), person.Body);
 
@@ -187,6 +206,7 @@ public sealed class BaselineMaskingTests(TenancyFixture fx) : IAsyncLifetime
 
         var master = await ReportAsync(t.ManagerUser, t.Org, "employee_master", "&limit=500");
         Assert.Equal(JsonValueKind.Null, master.Single(r => r.GetProperty("employmentId").GetGuid() == t.Member).GetProperty("dateOfBirth").ValueKind);
+        Assert.False(string.IsNullOrEmpty(master.Single(r => r.GetProperty("employmentId").GetGuid() == t.Member).GetProperty("firstName").GetString())); // names row by row (R-607)
         Assert.Equal(JsonValueKind.String, master.Single(r => r.GetProperty("employmentId").GetGuid() == t.Manager).GetProperty("dateOfBirth").ValueKind);
 
         // An age filter needs every date of birth in view: the manager's view holds the team's, so it is refused.
@@ -204,6 +224,7 @@ public sealed class BaselineMaskingTests(TenancyFixture fx) : IAsyncLifetime
             var person = await _h.GetAsync(user, $"/api/hrm/persons/{t.MemberPerson}", Ct);
             Assert.True(person.Status == HttpStatusCode.OK, $"{role}: {person.Body}");
             Assert.False(string.IsNullOrEmpty(person.Json.GetProperty("firstName").GetString()), role);
+            Assert.False(person.Json.TryGetProperty("fatherOrSpouseName", out _), $"{role}: {person.Body}");
             Assert.False(person.Json.TryGetProperty("dateOfBirth", out _), $"{role}: {person.Body}");
             Assert.False(person.Json.TryGetProperty("religion", out _), $"{role}: {person.Body}");
         }
