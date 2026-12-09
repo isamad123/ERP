@@ -47,4 +47,15 @@ Parts (2) salary at rest and (3) IP addresses (counsel, R-534 stays open for the
 - Q6 How do existing customers get it? **Recommendation: `migrate` as today** (no migration file: role data is applied by `AccessSetup`), edited roles left alone and named; no forced overwrite of a customer's edit.
 
 ## Where R-533 meets this
-If R-533 classifies the name fields (`hrm.persons.first_name`, `last_name`, `father_or_spouse_name`, `name_local`, relatives' `full_name`) as `personal`, the `*` rule of these four roles masks them: the line manager, the approvers and the auditor would see `****` for names in generated reads and exports. That slice must then add name exceptions (for example `hrm.persons` `first_name`/`last_name`/`name_local` read-only) to the roles that need names (all four do: names identify the record being approved or audited), and check the hand-written screens that read names outside field security (team portal, reports, approvals). R-617.
+R-533 (PR #238, merged 2026-12-08) classed the names `personal`. This slice hides `hrm.persons` `class:personal` for the four roles, so names would have been hidden, not masked
+(the fresh review's H2). Product owner's ruling of 2026-12-08: the line manager reads the names of the people in its scope, the approvers and the auditor where their work needs them,
+read only. R-533 added the exceptions (`hrm.persons` `first_name`, `middle_name`, `last_name`, `name_local` read only for the four roles; the father's or spouse's name stays hidden,
+relatives' names masked; R-607); this branch keeps both sets of rules and its masking matrix checks the names. R-617 is resolved by R-607.
+
+## Review fixes (fresh review `docs/reviews/R-534-review.md`, R-618)
+- **H1:** review results and form-response scores are judged row by row by the roles whose data scope covers the row (`PlanAsync` + `ResolveAsync`); an answer of a review is shown
+  only when a role granting `hrm.form_responses.respond` covers that response. An auditor who is also an employee no longer reads ratings, scores or answers.
+- **H2:** names, above.
+- **M1:** a change asked on behalf of a team member leaves the member's current value out of the approval request's values.
+- **M2:** tests for the auditor's change search, history and export, the payroll approver's run review and trace, and the finance approver's loan decision.
+- **Lows:** L1 on R-613, L3 on R-614, L2 settled by R-533 (the export's column list is the documented upper bound).
