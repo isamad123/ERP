@@ -244,44 +244,6 @@ public sealed class BaselineMaskingTests(TenancyFixture fx) : IAsyncLifetime
         return System.Text.Encoding.UTF8.GetString(await file.Content.ReadAsByteArrayAsync(Ct));
     }
 
-    /// <summary>
-    /// R-534 re-review N1 (GHR-06, R-431): an age is a date of birth in disguise. The strength report counts the same rows as the employee master, so its age filter is refused
-    /// to a line manager, who may not read the team's dates of birth, on screen and in the export; otherwise sweeping the as-of day with one age shows the birthday exactly.
-    /// HR, who reads dates of birth, is answered. Before the fix only the employee master refused the filter and the manager's head count turned from 0 to 1 on the birthday.
-    /// </summary>
-    [Fact]
-    public async Task R534_N1_FR_HRM_GHR_06_the_strength_report_and_its_export_refuse_a_line_managers_age_filter_so_a_head_count_never_reveals_a_team_members_date_of_birth()
-    {
-        var t = await TeamAsync();
-        var member = $"&employmentId={t.Member}";
-        var dayBefore = Iso(t.Birthday.AddYears(30).AddDays(-1));
-        var birthday = Iso(t.Birthday.AddYears(30));
-
-        // HR may read the date of birth: the sweep works for them (the count turns from 0 to 1 on the thirtieth birthday), so the filter itself is sound.
-        Assert.Equal(0, await HeadcountAsync(t.Org.Hr, t.Org, $"{member}&ageFrom=30&ageTo=30&asOf={dayBefore}"));
-        Assert.Equal(1, await HeadcountAsync(t.Org.Hr, t.Org, $"{member}&ageFrom=30&ageTo=30&asOf={birthday}"));
-
-        // The line manager: every age filter on the strength report is refused, whatever the day; without one the team's head count is answered as before.
-        foreach (var query in new[] { $"&ageFrom=30&ageTo=30&asOf={dayBefore}", $"&ageFrom=30&ageTo=30&asOf={birthday}", "&ageFrom=30", "&ageTo=29", $"&ageFrom=18&groupBy=grade&asOf={birthday}" })
-        {
-            var refused = await _h.GetAsync(t.ManagerUser, $"/api/hrm/hr-reports/strength?companyId={t.Org.Company}{member}{query}", Ct);
-            Assert.True(refused.Status == HttpStatusCode.BadRequest, $"{query}: {refused.Status} {refused.Body}");
-            Assert.Contains("errors.hrm.report.age_not_permitted", refused.Body, StringComparison.Ordinal);
-        }
-
-        Assert.Equal(1, await HeadcountAsync(t.ManagerUser, t.Org, $"{member}&asOf={birthday}"));
-
-        // The export asks the same report as the person who asked: the manager's file carries no count, HR's carries the member.
-        var exporter = await _h.RoleAsync(Ct, ["itg.exports.run"], [("*", "all")]);
-        await _h.AssignAsync(t.ManagerUser, exporter, null, _h.Today.AddDays(-1), null, Ct);
-        await _h.AssignAsync(t.Org.Hr, exporter, null, _h.Today.AddDays(-1), null, Ct);
-        var filter = new { employmentId = t.Member, ageFrom = 30, ageTo = 30, asOf = birthday };
-        var managerFile = (await StrengthExportAsync(t.ManagerUser, t.Org, filter)).Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        var hrFile = (await StrengthExportAsync(t.Org.Hr, t.Org, filter)).Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        Assert.DoesNotContain(managerFile, l => l == "1");
-        Assert.Contains(hrFile, l => l == "1");
-    }
-
     [Fact]
     public async Task R534_the_payroll_and_finance_approvers_and_the_auditor_read_names_but_no_date_of_birth_and_the_auditor_sees_contacts_masked()
     {
@@ -313,27 +275,51 @@ public sealed class BaselineMaskingTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(HttpStatusCode.OK, (await _h.GetAsync(await _h.UserAsync(Ct, null, "finance_approver"), "/api/hrm/loans", Ct)).Status);
     }
 
+    /// <summary>
+    /// R-534 re-review N1 (GHR-06, R-431): an age is a date of birth in disguise. The strength report counts the same rows as the employee master, so its age filter is refused
+    /// to a line manager, who may not read the team's dates of birth, on screen and in the export; otherwise sweeping the as-of day with one age shows the birthday exactly.
+    /// HR, who reads dates of birth, is answered. Before the fix only the employee master refused the filter and the manager's head count turned from 0 to 1 on the birthday.
+    /// </summary>
     [Fact]
     public async Task R534_N1_the_strength_report_refuses_an_age_filter_for_a_line_manager_so_a_head_count_by_age_cannot_give_a_date_of_birth_away()
     {
         var t = await TeamAsync();
-        var asOf = Iso(t.Org.Today);
+        var member = $"&employmentId={t.Member}";
+        var dayBefore = Iso(t.Birthday.AddYears(30).AddDays(-1));
+        var birthday = Iso(t.Birthday.AddYears(30));
 
-        // Without an age filter the report answers the manager as before.
-        var plain = await _h.GetAsync(t.ManagerUser, $"/api/hrm/hr-reports/strength?companyId={t.Org.Company}&employmentId={t.Member}&asOf={asOf}", Ct);
-        Assert.True(plain.Status == HttpStatusCode.OK, plain.Body);
+        // HR may read the date of birth: the sweep works for them (the count turns from 0 to 1 on the thirtieth birthday), so the filter itself is sound.
+        Assert.Equal(0, await HeadcountAsync(t.Org.Hr, t.Org, $"{member}&ageFrom=30&ageTo=30&asOf={dayBefore}"));
+        Assert.Equal(1, await HeadcountAsync(t.Org.Hr, t.Org, $"{member}&ageFrom=30&ageTo=30&asOf={birthday}"));
 
-        // A head count of one person by age, swept over the as-of day, would give the birthday: refused for the manager (the team's dates of birth are hidden), on the
-        // report and on its export path alike (both resolve the filters the same way).
+        // The line manager: every age filter on the strength report is refused, whatever the day; without one the team's head count is answered as before.
+        foreach (var query in new[] { $"&ageFrom=30&ageTo=30&asOf={dayBefore}", $"&ageFrom=30&ageTo=30&asOf={birthday}", "&ageFrom=30", "&ageTo=29", $"&ageFrom=18&groupBy=grade&asOf={birthday}" })
+        {
+            var refused = await _h.GetAsync(t.ManagerUser, $"/api/hrm/hr-reports/strength?companyId={t.Org.Company}{member}{query}", Ct);
+            Assert.True(refused.Status == HttpStatusCode.BadRequest, $"{query}: {refused.Status} {refused.Body}");
+            Assert.Contains("errors.hrm.report.age_not_permitted", refused.Body, StringComparison.Ordinal);
+        }
+
+        Assert.Equal(1, await HeadcountAsync(t.ManagerUser, t.Org, $"{member}&asOf={birthday}"));
+
+        // As of today too: any age filter is refused for the manager and answered for HR.
         foreach (var age in new[] { "ageFrom=18", "ageTo=99", "ageFrom=30&ageTo=30" })
         {
-            var refused = await _h.GetAsync(t.ManagerUser, $"/api/hrm/hr-reports/strength?companyId={t.Org.Company}&employmentId={t.Member}&asOf={asOf}&{age}", Ct);
+            var refused = await _h.GetAsync(t.ManagerUser, $"/api/hrm/hr-reports/strength?companyId={t.Org.Company}{member}&asOf={Iso(t.Org.Today)}&{age}", Ct);
             Assert.True(refused.Status == HttpStatusCode.BadRequest, $"{age}: {refused.Body}");
         }
 
-        // HR reads every date of birth, so the filter stays available to HR.
-        var hr = await _h.GetAsync(t.Org.Hr, $"/api/hrm/hr-reports/strength?companyId={t.Org.Company}&employmentId={t.Member}&asOf={asOf}&ageFrom=18", Ct);
-        Assert.True(hr.Status == HttpStatusCode.OK, hr.Body);
+        Assert.Equal(HttpStatusCode.OK, (await _h.GetAsync(t.Org.Hr, $"/api/hrm/hr-reports/strength?companyId={t.Org.Company}{member}&asOf={Iso(t.Org.Today)}&ageFrom=18", Ct)).Status);
+
+        // The export asks the same report as the person who asked: the manager's file carries no count, HR's carries the member.
+        var exporter = await _h.RoleAsync(Ct, ["itg.exports.run"], [("*", "all")]);
+        await _h.AssignAsync(t.ManagerUser, exporter, null, _h.Today.AddDays(-1), null, Ct);
+        await _h.AssignAsync(t.Org.Hr, exporter, null, _h.Today.AddDays(-1), null, Ct);
+        var filter = new { employmentId = t.Member, ageFrom = 30, ageTo = 30, asOf = birthday };
+        var managerFile = (await StrengthExportAsync(t.ManagerUser, t.Org, filter)).Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var hrFile = (await StrengthExportAsync(t.Org.Hr, t.Org, filter)).Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        Assert.DoesNotContain(managerFile, l => l == "1");
+        Assert.Contains(hrFile, l => l == "1");
     }
 
     [Fact]
