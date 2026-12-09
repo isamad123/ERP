@@ -372,8 +372,10 @@ internal sealed partial class HrReportService(
         var basis = new ResolvedFilters(q.CompanyId, q.From, q.To, today, q.UnitId, q.BranchId, q.LocationId, q.EmploymentId, q.Search?.Trim(), q.Status, q.Kind, null);
         var resolved = new HrFilters(basis, q.AsOf ?? today, q.Days, q.GradeId, group, string.IsNullOrWhiteSpace(q.Gender) ? null : q.Gender.Trim(), q.AgeFrom, q.AgeTo);
 
-        // An age is a date of birth in disguise: a caller may filter by it only where every person in view has a date of birth the role may read (GHR-06).
-        if (code == HrReportCodes.EmployeeMaster && (q.AgeFrom is not null || q.AgeTo is not null)
+        // An age is a date of birth in disguise: a caller may filter by it only where every person in view has a date of birth the role may read (GHR-06). Every report
+        // that takes the filter is checked, not only the employee master: the strength report counts the same rows, so a head count by age would give a date of birth away
+        // (R-534 re-review N1).
+        if ((q.AgeFrom is not null || q.AgeTo is not null)
             && !await BirthDatesReadableAsync(resolved, ct).ConfigureAwait(false))
         {
             return (null, (q.AgeFrom is not null ? "ageFrom" : "ageTo", AgeNotPermitted));

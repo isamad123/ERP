@@ -246,6 +246,29 @@ public sealed class BaselineMaskingTests(TenancyFixture fx) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task R534_N1_the_strength_report_refuses_an_age_filter_for_a_line_manager_so_a_head_count_by_age_cannot_give_a_date_of_birth_away()
+    {
+        var t = await TeamAsync();
+        var asOf = Iso(t.Org.Today);
+
+        // Without an age filter the report answers the manager as before.
+        var plain = await _h.GetAsync(t.ManagerUser, $"/api/hrm/hr-reports/strength?companyId={t.Org.Company}&employmentId={t.Member}&asOf={asOf}", Ct);
+        Assert.True(plain.Status == HttpStatusCode.OK, plain.Body);
+
+        // A head count of one person by age, swept over the as-of day, would give the birthday: refused for the manager (the team's dates of birth are hidden), on the
+        // report and on its export path alike (both resolve the filters the same way).
+        foreach (var age in new[] { "ageFrom=18", "ageTo=99", "ageFrom=30&ageTo=30" })
+        {
+            var refused = await _h.GetAsync(t.ManagerUser, $"/api/hrm/hr-reports/strength?companyId={t.Org.Company}&employmentId={t.Member}&asOf={asOf}&{age}", Ct);
+            Assert.True(refused.Status == HttpStatusCode.BadRequest, $"{age}: {refused.Body}");
+        }
+
+        // HR reads every date of birth, so the filter stays available to HR.
+        var hr = await _h.GetAsync(t.Org.Hr, $"/api/hrm/hr-reports/strength?companyId={t.Org.Company}&employmentId={t.Member}&asOf={asOf}&ageFrom=18", Ct);
+        Assert.True(hr.Status == HttpStatusCode.OK, hr.Body);
+    }
+
+    [Fact]
     public async Task R534_H1_review_results_judge_each_review_by_the_roles_covering_it_so_an_auditor_with_the_employee_role_sees_no_rating_score_or_answers()
     {
         // A signed-off review: the manager's answers ("Solid", quality 4 and teamwork 5: final score 4.25) and the employee's own notes.
