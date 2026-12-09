@@ -428,6 +428,12 @@ internal sealed partial class HrReportService(
         var asOf = f.AsOf;
         var scoped = await ScopedEmployeesAsync(ct).ConfigureAwait(false);
 
+        // An age filter matches only rows whose date of birth the caller may read (R-534 N1): ResolveAsync refuses the filter when any row in view is unreadable, and this keeps
+        // any other path to the age filter from counting a hidden date of birth.
+        var ageReadable = f.AgeFrom is not null || f.AgeTo is not null
+            ? await BirthDateReadableAsync(Target<EmployeeRow>(PersonAccess.Fields.Resource, r => r.CompanyId, r => r.EmploymentId, r => r.OrgUnitId, r => r.BranchId), ct).ConfigureAwait(false)
+            : null;
+
         // As of a day: employed that day (joined, not yet left) and the assignment span in force that day (GHR-03). The status is today's status.
         var q = scoped.Where(r => r.JoiningDate <= asOf && (r.SeparationDate == null || r.SeparationDate >= asOf) && r.AssignedFrom <= asOf && (r.AssignedTo == null || r.AssignedTo > asOf))
             .Place(b, r => r.CompanyId, r => r.EmploymentId, r => r.OrgUnitId, r => r.BranchId, r => r.LocationId)
@@ -437,6 +443,7 @@ internal sealed partial class HrReportService(
             .Maybe(f.Gender is { } gender ? (Expression<Func<EmployeeRow, bool>>)(r => r.Gender == gender) : null)
             .Maybe(f.AgeFrom is { } ageFrom ? (Expression<Func<EmployeeRow, bool>>)(r => r.DateOfBirth != null && r.DateOfBirth <= DashboardRules.BornOnOrBefore(asOf, ageFrom)) : null)
             .Maybe(f.AgeTo is { } ageTo ? (Expression<Func<EmployeeRow, bool>>)(r => r.DateOfBirth != null && r.DateOfBirth >= DashboardRules.BornOnOrAfter(asOf, ageTo)) : null)
+            .Maybe(ageReadable)
             .Maybe(await SearchAsync<EmployeeRow>(b.Search, (r, t) => EF.Functions.ILike(r.EmployeeNo, t), (r, t) => EF.Functions.ILike(r.FirstName + " " + (r.LastName ?? string.Empty), t), ct).ConfigureAwait(false));
         return q;
     }

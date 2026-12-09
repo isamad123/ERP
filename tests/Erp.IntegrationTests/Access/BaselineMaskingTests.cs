@@ -3,6 +3,8 @@ using System.Net;
 using System.Text.Json;
 using Erp.CodeGen;
 using Erp.IntegrationTests.Attendance;
+using Erp.IntegrationTests.Documents;
+using Erp.IntegrationTests.Jobs;
 using Erp.IntegrationTests.Performance;
 using Erp.IntegrationTests.Tenancy;
 using Erp.Kernel.Infrastructure.Access;
@@ -212,6 +214,72 @@ public sealed class BaselineMaskingTests(TenancyFixture fx) : IAsyncLifetime
         // An age filter needs every date of birth in view: the manager's view holds the team's, so it is refused.
         Assert.Equal(HttpStatusCode.BadRequest, (await _h.GetAsync(t.ManagerUser, $"/api/hrm/hr-reports/employee_master?companyId={t.Org.Company}&ageFrom=18", Ct)).Status);
         Assert.Equal(HttpStatusCode.OK, (await _h.GetAsync(t.Org.Hr, $"/api/hrm/hr-reports/employee_master?companyId={t.Org.Company}&ageFrom=18", Ct)).Status);
+    }
+
+    private async Task<long> HeadcountAsync(Guid user, ReportOrg o, string query)
+    {
+        var answer = await _h.GetAsync(user, $"/api/hrm/hr-reports/strength?companyId={o.Company}{query}", Ct);
+        Assert.True(answer.Status == HttpStatusCode.OK, answer.Body);
+        return answer.Json.GetProperty("items").EnumerateArray().Sum(r => r.GetProperty("headcount").GetInt64());
+    }
+
+    private async Task<string> StrengthExportAsync(Guid user, ReportOrg o, object query)
+    {
+        var asked = await _h.PostAsync(user, "/api/itg/exports", new
+        {
+            source = "hrm.rpt_hr_strength", query, format = "csv", companyId = o.Company, language = "en", reason = "R-534 N1 check",
+            columns = new[] { new { field = "headcount", label = "headcount" } },
+        }, Ct);
+        Assert.True(asked.Status == HttpStatusCode.Accepted, asked.Body);
+        var id = asked.Json.GetProperty("id").GetGuid();
+        await using (var rig = await JobRig.ForExistingAsync(fx, _h.Code, _h.Clock, Ct))
+        {
+            await rig.RunUntilIdleAsync(rig.Worker(extra: s => DocumentTestServices.Register(s, _h.FilesRoot)), Ct);
+        }
+
+        Assert.Equal("done", (await _h.GetAsync(user, $"/api/itg/exports/{id}", Ct)).Json.GetProperty("status").GetString());
+        using var client = TenancyFixture.Client(_h.App, TenancyFixture.HostOf(_h.Code), _h.Token(user));
+        using var file = await client.GetAsync(new Uri($"/api/itg/exports/{id}/download", UriKind.Relative), Ct);
+        Assert.Equal(HttpStatusCode.OK, file.StatusCode);
+        return System.Text.Encoding.UTF8.GetString(await file.Content.ReadAsByteArrayAsync(Ct));
+    }
+
+    /// <summary>
+    /// R-534 re-review N1 (GHR-06, R-431): an age is a date of birth in disguise. The strength report counts the same rows as the employee master, so its age filter is refused
+    /// to a line manager, who may not read the team's dates of birth, on screen and in the export; otherwise sweeping the as-of day with one age shows the birthday exactly.
+    /// HR, who reads dates of birth, is answered. Before the fix only the employee master refused the filter and the manager's head count turned from 0 to 1 on the birthday.
+    /// </summary>
+    [Fact]
+    public async Task R534_N1_FR_HRM_GHR_06_the_strength_report_and_its_export_refuse_a_line_managers_age_filter_so_a_head_count_never_reveals_a_team_members_date_of_birth()
+    {
+        var t = await TeamAsync();
+        var member = $"&employmentId={t.Member}";
+        var dayBefore = Iso(t.Birthday.AddYears(30).AddDays(-1));
+        var birthday = Iso(t.Birthday.AddYears(30));
+
+        // HR may read the date of birth: the sweep works for them (the count turns from 0 to 1 on the thirtieth birthday), so the filter itself is sound.
+        Assert.Equal(0, await HeadcountAsync(t.Org.Hr, t.Org, $"{member}&ageFrom=30&ageTo=30&asOf={dayBefore}"));
+        Assert.Equal(1, await HeadcountAsync(t.Org.Hr, t.Org, $"{member}&ageFrom=30&ageTo=30&asOf={birthday}"));
+
+        // The line manager: every age filter on the strength report is refused, whatever the day; without one the team's head count is answered as before.
+        foreach (var query in new[] { $"&ageFrom=30&ageTo=30&asOf={dayBefore}", $"&ageFrom=30&ageTo=30&asOf={birthday}", "&ageFrom=30", "&ageTo=29", $"&ageFrom=18&groupBy=grade&asOf={birthday}" })
+        {
+            var refused = await _h.GetAsync(t.ManagerUser, $"/api/hrm/hr-reports/strength?companyId={t.Org.Company}{member}{query}", Ct);
+            Assert.True(refused.Status == HttpStatusCode.BadRequest, $"{query}: {refused.Status} {refused.Body}");
+            Assert.Contains("errors.hrm.report.age_not_permitted", refused.Body, StringComparison.Ordinal);
+        }
+
+        Assert.Equal(1, await HeadcountAsync(t.ManagerUser, t.Org, $"{member}&asOf={birthday}"));
+
+        // The export asks the same report as the person who asked: the manager's file carries no count, HR's carries the member.
+        var exporter = await _h.RoleAsync(Ct, ["itg.exports.run"], [("*", "all")]);
+        await _h.AssignAsync(t.ManagerUser, exporter, null, _h.Today.AddDays(-1), null, Ct);
+        await _h.AssignAsync(t.Org.Hr, exporter, null, _h.Today.AddDays(-1), null, Ct);
+        var filter = new { employmentId = t.Member, ageFrom = 30, ageTo = 30, asOf = birthday };
+        var managerFile = (await StrengthExportAsync(t.ManagerUser, t.Org, filter)).Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var hrFile = (await StrengthExportAsync(t.Org.Hr, t.Org, filter)).Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        Assert.DoesNotContain(managerFile, l => l == "1");
+        Assert.Contains(hrFile, l => l == "1");
     }
 
     [Fact]
