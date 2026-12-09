@@ -43,6 +43,8 @@ export interface SectionDef {
   single?: boolean;
 }
 
+/** A value the server masked for the reader's role (field security: "****" and at most the last four characters). */
+const isMasked = (value: unknown): value is string => typeof value === 'string' && value.startsWith('****');
 const dotted = (obj: Record<string, unknown>, path: string): unknown => path.split('.').reduce<unknown>((o, k) => (o && typeof o === 'object' ? (o as Record<string, unknown>)[k] : undefined), obj);
 const setDotted = (target: Record<string, unknown>, path: string, value: unknown) => {
   const parts = path.split('.');
@@ -90,6 +92,10 @@ export function SectionPanel({ def, ownerKey, canWrite }: { def: SectionDef; own
         </span>
       );
     }
+    // A value the role sees masked (R-534: the server sends "****" and the last four characters) is shown as it came, never read as a date or a choice; a masked
+    // object (an address) arrives as one masked text in place of its parts.
+    const root = column.includes('.') ? row[column.slice(0, column.indexOf('.'))] : undefined;
+    if (isMasked(value) || (value === undefined && isMasked(root))) return <bdi dir="ltr">{String(isMasked(value) ? value : root)}</bdi>;
     if (typeof value === 'boolean') return value ? t('emp.yes') : t('emp.no');
     if (value === null || value === undefined || value === '') return '';
     if (field?.type === 'date') return <bdi>{formatDate(`${String(value)}T12:00:00Z`, lang, timeZone, numbers)}</bdi>;

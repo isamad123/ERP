@@ -201,7 +201,18 @@
       "scopes": {
         "*": "all"
       },
-      "fields": []
+      "fields": [
+        {
+          "resource": "*",
+          "field": "class:personal",
+          "access": "masked"
+        },
+        {
+          "resource": "*",
+          "field": "class:restricted",
+          "access": "hidden"
+        }
+      ]
     },
     {
       "code": "system_admin",

@@ -229,6 +229,51 @@
           "access": "editable"
         },
         {
+          "resource": "*",
+          "field": "class:personal",
+          "access": "masked"
+        },
+        {
+          "resource": "*",
+          "field": "class:restricted",
+          "access": "hidden"
+        },
+        {
+          "resource": "hrm.persons",
+          "field": "class:personal",
+          "access": "hidden"
+        },
+        {
+          "resource": "hrm.person_relations",
+          "field": "date_of_birth",
+          "access": "hidden"
+        },
+        {
+          "resource": "hrm.person_relations",
+          "field": "gender",
+          "access": "hidden"
+        },
+        {
+          "resource": "hrm.person_contacts",
+          "field": "value",
+          "access": "read_only"
+        },
+        {
+          "resource": "hrm.review_participants",
+          "field": "class:personal",
+          "access": "read_only"
+        },
+        {
+          "resource": "hrm.form_responses",
+          "field": "class:personal",
+          "access": "read_only"
+        },
+        {
+          "resource": "hrm.review_assignments",
+          "field": "class:restricted",
+          "access": "read_only"
+        },
+        {
           "resource": "hrm.persons",
           "field": "first_name",
           "access": "read_only"
@@ -943,6 +988,41 @@
           "access": "read_only"
         },
         {
+          "resource": "*",
+          "field": "class:personal",
+          "access": "masked"
+        },
+        {
+          "resource": "*",
+          "field": "class:restricted",
+          "access": "hidden"
+        },
+        {
+          "resource": "hrm.persons",
+          "field": "class:personal",
+          "access": "hidden"
+        },
+        {
+          "resource": "hrm.person_relations",
+          "field": "date_of_birth",
+          "access": "hidden"
+        },
+        {
+          "resource": "hrm.person_relations",
+          "field": "gender",
+          "access": "hidden"
+        },
+        {
+          "resource": "hrm.review_participants",
+          "field": "class:personal",
+          "access": "hidden"
+        },
+        {
+          "resource": "hrm.form_responses",
+          "field": "score",
+          "access": "hidden"
+        },
+        {
           "resource": "hrm.persons",
           "field": "first_name",
           "access": "read_only"
@@ -1004,6 +1084,41 @@
           "access": "read_only"
         },
         {
+          "resource": "*",
+          "field": "class:personal",
+          "access": "masked"
+        },
+        {
+          "resource": "*",
+          "field": "class:restricted",
+          "access": "hidden"
+        },
+        {
+          "resource": "hrm.persons",
+          "field": "class:personal",
+          "access": "hidden"
+        },
+        {
+          "resource": "hrm.person_relations",
+          "field": "date_of_birth",
+          "access": "hidden"
+        },
+        {
+          "resource": "hrm.person_relations",
+          "field": "gender",
+          "access": "hidden"
+        },
+        {
+          "resource": "hrm.review_participants",
+          "field": "class:personal",
+          "access": "hidden"
+        },
+        {
+          "resource": "hrm.form_responses",
+          "field": "score",
+          "access": "hidden"
+        },
+        {
           "resource": "hrm.persons",
           "field": "first_name",
           "access": "read_only"
@@ -1036,6 +1151,31 @@
           "resource": "*",
           "field": "class:salary",
           "access": "read_only"
+        },
+        {
+          "resource": "hrm.persons",
+          "field": "class:personal",
+          "access": "hidden"
+        },
+        {
+          "resource": "hrm.person_relations",
+          "field": "date_of_birth",
+          "access": "hidden"
+        },
+        {
+          "resource": "hrm.person_relations",
+          "field": "gender",
+          "access": "hidden"
+        },
+        {
+          "resource": "hrm.review_participants",
+          "field": "class:personal",
+          "access": "hidden"
+        },
+        {
+          "resource": "hrm.form_responses",
+          "field": "score",
+          "access": "hidden"
         },
         {
           "resource": "hrm.persons",

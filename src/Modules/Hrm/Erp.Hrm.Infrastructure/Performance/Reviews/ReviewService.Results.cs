@@ -41,11 +41,10 @@ internal sealed partial class ReviewService
             return new PeopleResult(PeopleOutcome.Done, Body: new { participantId = p.Id, released = false, status = p.Status, cycle = CycleHead(cycle), subject, subjectIsMe });
         }
 
-        var ratingAccess = await fields.ForAsync(ReviewParticipantAccess.Fields, "read", p.CompanyId, cancellationToken).ConfigureAwait(false);
-        var answerAccess = await fields.ForAsync(FormResponseAccess.Fields, "respond", p.CompanyId, cancellationToken).ConfigureAwait(false);
-        var canRating = ratingAccess.Of("final_rating") >= FieldAccessLevel.ReadOnly;
-        var canAnswers = answerAccess.Of("answers") >= FieldAccessLevel.ReadOnly;
-        var canScores = answerAccess.Of("score") >= FieldAccessLevel.ReadOnly;
+        // The row is judged by the roles whose data scope covers it (R-534 review H1): merging every role of the company let the employee role (scope own,
+        // no field rule) reopen the ratings that another role of the caller (the auditor's) hides.
+        var ratingPlan = await fields.PlanAsync(ReviewParticipantAccess.Fields, ReviewParticipantAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false);
+        var canRating = (await ratingPlan.ResolveAsync([p], Source, cancellationToken).ConfigureAwait(false))[0].Of("final_rating") >= FieldAccessLevel.ReadOnly;
         var min = await MinRespondentsAsync(p.CompanyId, cancellationToken).ConfigureAwait(false);
         var definition = await db.Set<FormDefinition>().AsNoTracking().FirstOrDefaultAsync(f => f.Id == cycle.FormId, cancellationToken).ConfigureAwait(false);
         var versionId = (await db.Set<ReviewAssignment>().AsNoTracking().Where(a => a.ParticipantId == p.Id && a.FormResponseId != null)
@@ -58,9 +57,12 @@ internal sealed partial class ReviewService
             foreach (var type in ReviewRules.Types.Where(t => cycle.ReviewTypes.Contains(t)))
             {
                 var answers = await AnswersAsync(p.Id, type, cancellationToken).ConfigureAwait(false);
+                var shown = await ResponseAccessAsync([.. answers.Select(x => x.Response)], cancellationToken).ConfigureAwait(false);
+                var canAnswers = shown.Values.All(v => v.Answers);
+                var canScores = shown.Values.All(v => v.Score);
                 if (type == "manager")
                 {
-                    managerScore = answers.OrderBy(x => x.Response.SubmittedAt).Select(x => x.Response.Score).FirstOrDefault(s => s is not null);
+                    managerScore = answers.OrderBy(x => x.Response.SubmittedAt).Where(x => shown[x.Response.Id].Score).Select(x => x.Response.Score).FirstOrDefault(s => s is not null);
                 }
 
                 if (ReviewRules.IsAnonymous(type))
@@ -92,8 +94,8 @@ internal sealed partial class ReviewService
                     items = answers.OrderBy(x => x.Response.SubmittedAt).Select(x => new
                     {
                         assignmentId = x.Assignment.Id, reviewerEmploymentId = x.Assignment.ReviewerEmploymentId, name = people2.GetValueOrDefault(x.Assignment.ReviewerEmploymentId)?.Name,
-                        submittedAt = x.Response.SubmittedAt, score = canScores ? x.Response.Score : null, answersHidden = !canAnswers,
-                        answers = canAnswers ? FormRules.ReduceAnswers(schema, [role], x.Response.Answers.RootElement) : (JsonElement?)null,
+                        submittedAt = x.Response.SubmittedAt, score = shown[x.Response.Id].Score ? x.Response.Score : null, answersHidden = !shown[x.Response.Id].Answers,
+                        answers = shown[x.Response.Id].Answers ? FormRules.ReduceAnswers(schema, [role], x.Response.Answers.RootElement) : (JsonElement?)null,
                     }).ToList(),
                 });
             }
@@ -105,9 +107,37 @@ internal sealed partial class ReviewService
             participantId = p.Id, released, status = p.Status, cycle = CycleHead(cycle), subject, subjectIsMe, minRespondents = min,
             form = forms.Schema is { } s && forms.Version is { } ver && forms.Form is { } form ? FormService.View(form, ver, s, FormRoles.All) : null,
             final = released && canRating ? new { rating = p.FinalRating, score = p.FinalScore } : null,
-            managerScore = seesProgress && canScores ? managerScore : null,
+            managerScore = seesProgress ? managerScore : null,
             signoff = new { requestedAt = p.SignoffRequestedAt, waiting = p.SignoffInstanceId != null && p.SignedOffAt == null, signedOffAt = p.SignedOffAt, acknowledgedAt = p.AcknowledgedAt, comment = p.AcknowledgementComment, rowVersion = p.RowVersion },
             groups,
         });
+    }
+
+    /// <summary>
+    /// Whether the caller may read the answers and the score of each response, judged row by row (R-534 review H1): only roles that grant <c>hrm.form_responses.respond</c>
+    /// and whose data scope covers the response count. The caller reached the review through the participant's read scope, not the response's, so a response that no
+    /// such role covers shows neither (the merged answer of all roles would let the employee role, scope own, open other people's answers).
+    /// </summary>
+    private async Task<IReadOnlyDictionary<Guid, (bool Answers, bool Score)>> ResponseAccessAsync(IReadOnlyList<FormResponse> rows, CancellationToken ct)
+    {
+        if (rows.Count == 0)
+        {
+            return new Dictionary<Guid, (bool, bool)>();
+        }
+
+        var ids = rows.Select(r => r.Id).ToList();
+        var inScope = await scope.ApplyAsync(db.Set<FormResponse>().AsNoTracking().Where(r => ids.Contains(r.Id)), FormResponseAccess.Scope, "respond", Source, ct).ConfigureAwait(false);
+        var covered = (await inScope.Select(r => r.Id).ToListAsync(ct).ConfigureAwait(false)).ToHashSet();
+        var plan = await fields.PlanAsync(FormResponseAccess.Fields, FormResponseAccess.Scope, "respond", Source, ct).ConfigureAwait(false);
+        var maps = await plan.ResolveAsync(rows, Source, ct).ConfigureAwait(false);
+        var result = new Dictionary<Guid, (bool, bool)>();
+        for (var i = 0; i < rows.Count; i++)
+        {
+            result[rows[i].Id] = covered.Contains(rows[i].Id)
+                ? (maps[i].Of("answers") >= FieldAccessLevel.ReadOnly, maps[i].Of("score") >= FieldAccessLevel.ReadOnly)
+                : (false, false);
+        }
+
+        return result;
     }
 }

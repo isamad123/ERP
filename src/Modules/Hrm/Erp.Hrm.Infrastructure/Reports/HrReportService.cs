@@ -372,8 +372,10 @@ internal sealed partial class HrReportService(
         var basis = new ResolvedFilters(q.CompanyId, q.From, q.To, today, q.UnitId, q.BranchId, q.LocationId, q.EmploymentId, q.Search?.Trim(), q.Status, q.Kind, null);
         var resolved = new HrFilters(basis, q.AsOf ?? today, q.Days, q.GradeId, group, string.IsNullOrWhiteSpace(q.Gender) ? null : q.Gender.Trim(), q.AgeFrom, q.AgeTo);
 
-        // An age is a date of birth in disguise: a caller may filter by it only where every person in view has a date of birth the role may read (GHR-06).
-        if (code == HrReportCodes.EmployeeMaster && (q.AgeFrom is not null || q.AgeTo is not null)
+        // An age is a date of birth in disguise: a caller may filter by it only where every person in view has a date of birth the role may read (GHR-06). Every report
+        // that takes the filter is checked, not only the employee master: the strength report counts the same rows, so a head count by age would give a date of birth away
+        // (R-534 re-review N1).
+        if ((q.AgeFrom is not null || q.AgeTo is not null)
             && !await BirthDatesReadableAsync(resolved, ct).ConfigureAwait(false))
         {
             return (null, (q.AgeFrom is not null ? "ageFrom" : "ageTo", AgeNotPermitted));
@@ -400,27 +402,37 @@ internal sealed partial class HrReportService(
         return await scope.ApplyAsync(all, Target<EmployeeRow>("hrm.employments", r => r.CompanyId, r => r.EmploymentId, r => r.OrgUnitId, r => r.BranchId), "read", Source, ct).ConfigureAwait(false);
     }
 
-    /// <summary>Whether the caller may read the date of birth in every company that appears in the employees in view (never a partial answer).</summary>
+    /// <summary>
+    /// Whether the caller may read the date of birth of every employee in view (never a partial answer). Decided row by row (R-534, R-611): each row is judged
+    /// by the roles whose <c>hrm.persons</c> read scope covers it, so a manager's own employee role (scope own) never opens the team's dates of birth.
+    /// </summary>
     private async Task<bool> BirthDatesReadableAsync(HrFilters f, CancellationToken ct)
     {
         var scoped = await ScopedEmployeesAsync(ct).ConfigureAwait(false);
-        var companies = await scoped.Place(f.Base, r => r.CompanyId, r => r.EmploymentId, r => r.OrgUnitId, r => r.BranchId, r => r.LocationId).Select(r => r.CompanyId).Distinct().ToListAsync(ct).ConfigureAwait(false);
-        foreach (var company in companies)
-        {
-            if (!await CanReadBirthDateAsync(company, ct).ConfigureAwait(false))
-            {
-                return false;
-            }
-        }
-
-        return true;
+        var readable = await BirthDateReadableAsync(Target<EmployeeRow>(PersonAccess.Fields.Resource, r => r.CompanyId, r => r.EmploymentId, r => r.OrgUnitId, r => r.BranchId), ct).ConfigureAwait(false);
+        var unreadable = Expression.Lambda<Func<EmployeeRow, bool>>(Expression.Not(readable.Body), readable.Parameters);
+        return !await scoped.Place(f.Base, r => r.CompanyId, r => r.EmploymentId, r => r.OrgUnitId, r => r.BranchId, r => r.LocationId).Where(unreadable).AnyAsync(ct).ConfigureAwait(false);
     }
+
+    /// <summary>
+    /// The rows whose date of birth the caller may read, as a predicate the database applies (R-534, R-611): the field plan of <c>hrm.persons</c> read over the
+    /// report rows, located by their employment, so each row gets the level of the roles whose scope covers it (<see cref="FieldAccessPlans.RowsWhere{T}"/>).
+    /// </summary>
+    private async Task<Expression<Func<T, bool>>> BirthDateReadableAsync<T>(ScopeTarget<T> target, CancellationToken ct)
+        where T : class =>
+        (await fields.PlanAsync(PersonAccess.Fields, target, "read", Source, ct).ConfigureAwait(false)).RowsWhere("date_of_birth", FieldAccessLevel.ReadOnly);
 
     private async Task<IQueryable<EmployeeRow>> EmployeesAsync(HrFilters f, CancellationToken ct)
     {
         var b = f.Base;
         var asOf = f.AsOf;
         var scoped = await ScopedEmployeesAsync(ct).ConfigureAwait(false);
+
+        // An age filter matches only rows whose date of birth the caller may read (R-534 N1): ResolveAsync refuses the filter when any row in view is unreadable, and this keeps
+        // any other path to the age filter from counting a hidden date of birth.
+        var ageReadable = f.AgeFrom is not null || f.AgeTo is not null
+            ? await BirthDateReadableAsync(Target<EmployeeRow>(PersonAccess.Fields.Resource, r => r.CompanyId, r => r.EmploymentId, r => r.OrgUnitId, r => r.BranchId), ct).ConfigureAwait(false)
+            : null;
 
         // As of a day: employed that day (joined, not yet left) and the assignment span in force that day (GHR-03). The status is today's status.
         var q = scoped.Where(r => r.JoiningDate <= asOf && (r.SeparationDate == null || r.SeparationDate >= asOf) && r.AssignedFrom <= asOf && (r.AssignedTo == null || r.AssignedTo > asOf))
@@ -431,6 +443,7 @@ internal sealed partial class HrReportService(
             .Maybe(f.Gender is { } gender ? (Expression<Func<EmployeeRow, bool>>)(r => r.Gender == gender) : null)
             .Maybe(f.AgeFrom is { } ageFrom ? (Expression<Func<EmployeeRow, bool>>)(r => r.DateOfBirth != null && r.DateOfBirth <= DashboardRules.BornOnOrBefore(asOf, ageFrom)) : null)
             .Maybe(f.AgeTo is { } ageTo ? (Expression<Func<EmployeeRow, bool>>)(r => r.DateOfBirth != null && r.DateOfBirth >= DashboardRules.BornOnOrAfter(asOf, ageTo)) : null)
+            .Maybe(ageReadable)
             .Maybe(await SearchAsync<EmployeeRow>(b.Search, (r, t) => EF.Functions.ILike(r.EmployeeNo, t), (r, t) => EF.Functions.ILike(r.FirstName + " " + (r.LastName ?? string.Empty), t), ct).ConfigureAwait(false));
         return q;
     }
@@ -532,12 +545,15 @@ internal sealed partial class HrReportService(
         var start = b.From ?? b.Today;
         var days = f.Days ?? DefaultCelebrationDays;
         var window = CelebrationRules.MonthDays(start, days);
-        var canSeeBirthdays = await CanReadBirthDateAsync(b.CompanyId, ct).ConfigureAwait(false);
+        // A birthday row is listed only where the caller may read that person's date of birth, row by row (R-534, R-611).
+        var readable = await BirthDateReadableAsync(Target<CelebrationRow>(PersonAccess.Fields.Resource, r => r.CompanyId, r => r.EmploymentId, r => r.OrgUnitId, r => r.BranchId), ct).ConfigureAwait(false);
+        Expression<Func<CelebrationRow, bool>> notBirthday = r => r.Kind != HrReportKinds.Birthday;
+        var listed = Expression.Lambda<Func<CelebrationRow, bool>>(Expression.OrElse(notBirthday.Body, new Rebind(readable.Parameters[0], notBirthday.Parameters[0]).Visit(readable.Body)!), notBirthday.Parameters);
         var all = db.Database.SqlQueryRaw<CelebrationRow>("select * from hrm.rpt_hr_celebrations").AsNoTracking();
         var scoped = await scope.ApplyAsync(all, Target<CelebrationRow>("hrm.employments", r => r.CompanyId, r => r.EmploymentId, r => r.OrgUnitId, r => r.BranchId), "read", Source, ct).ConfigureAwait(false);
         var q = scoped.Where(r => window.Contains(r.MonthDay))
             .Place(b, r => r.CompanyId, r => r.EmploymentId, r => r.OrgUnitId, r => r.BranchId, r => r.LocationId)
-            .Maybe(canSeeBirthdays ? null : (Expression<Func<CelebrationRow, bool>>)(r => r.Kind != HrReportKinds.Birthday))
+            .Where(listed)
             .Maybe(b.Kind is { Length: > 0 } k ? (Expression<Func<CelebrationRow, bool>>)(r => r.Kind == k) : null)
             .Maybe(await SearchAsync<CelebrationRow>(b.Search, (r, t) => EF.Functions.ILike(r.EmployeeNo, t), (r, t) => EF.Functions.ILike(r.FirstName + " " + (r.LastName ?? string.Empty), t), ct).ConfigureAwait(false));
 
@@ -640,19 +656,30 @@ internal sealed partial class HrReportService(
         return (await org.FindAsync(kind, wanted, ct).ConfigureAwait(false)).ToDictionary(r => r.Id, r => r.Name.TryGetValue("en", out var en) && !string.IsNullOrWhiteSpace(en) ? en : r.Code);
     }
 
-    /// <summary>A date of birth the caller's role may not read is left blank, company by company (GHR-06).</summary>
+    /// <summary>
+    /// A date of birth the caller's roles may not read is left blank (GHR-06), row by row (R-534, R-611): the rows of the page whose date of birth is readable
+    /// are asked of the database with the same predicate as the age filter and the birthdays.
+    /// </summary>
     private async Task BlankBirthDatesAsync(List<EmployeeRow> rows, CancellationToken ct)
     {
-        foreach (var company in rows.Where(r => r.DateOfBirth is not null).Select(r => r.CompanyId).Distinct().ToList())
+        var withDate = rows.Where(r => r.DateOfBirth is not null).Select(r => r.EmploymentId).Distinct().ToList();
+        if (withDate.Count == 0)
         {
-            if (!await CanReadBirthDateAsync(company, ct).ConfigureAwait(false))
-            {
-                foreach (var r in rows.Where(r => r.CompanyId == company))
-                {
-                    r.DateOfBirth = null;
-                }
-            }
+            return;
         }
+
+        var readable = await BirthDateReadableAsync(Target<EmployeeRow>(PersonAccess.Fields.Resource, r => r.CompanyId, r => r.EmploymentId, r => r.OrgUnitId, r => r.BranchId), ct).ConfigureAwait(false);
+        var open = (await db.Database.SqlQueryRaw<EmployeeRow>("select * from hrm.rpt_hr_employees").AsNoTracking()
+            .Where(r => withDate.Contains(r.EmploymentId)).Where(readable).Select(r => r.EmploymentId).ToListAsync(ct).ConfigureAwait(false)).ToHashSet();
+        foreach (var r in rows.Where(r => !open.Contains(r.EmploymentId)))
+        {
+            r.DateOfBirth = null;
+        }
+    }
+
+    private sealed class Rebind(ParameterExpression from, ParameterExpression to) : ExpressionVisitor
+    {
+        protected override Expression VisitParameter(ParameterExpression node) => node == from ? to : base.VisitParameter(node);
     }
 
     private static ScopeTarget<T> Target<T>(string resource, Expression<Func<T, Guid?>> company, Expression<Func<T, Guid?>> employment, Expression<Func<T, Guid?>> unit, Expression<Func<T, Guid?>> branch)

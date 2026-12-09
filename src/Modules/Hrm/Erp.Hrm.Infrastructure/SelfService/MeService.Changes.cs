@@ -161,7 +161,7 @@ internal sealed partial class MeService
                 await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
                 if (mode == ChangeModes.Approval)
                 {
-                    var started = await workflow.StartAsync(new WorkflowStartRequest(SelfServiceNames.ChangeDocumentType, row.Id, employment.CompanyId, Subjects(employment, onBehalf), WorkflowValues(employment, kind, proposed, before)),
+                    var started = await workflow.StartAsync(new WorkflowStartRequest(SelfServiceNames.ChangeDocumentType, row.Id, employment.CompanyId, Subjects(employment, onBehalf), WorkflowValues(employment, kind, proposed, onBehalf ? null : before)),
                         tx.GetDbTransaction(), cancellationToken).ConfigureAwait(false);
                     instance = started.InstanceId;
                     row.WorkflowInstanceId = instance;
@@ -211,6 +211,11 @@ internal sealed partial class MeService
     internal static JsonDocument Snapshot(object? before, object? returned) =>
         JsonSerializer.SerializeToDocument(new { values = before, returned }, JsonSerializerOptions.Web);
 
+    /// <summary>
+    /// The values of the approval request. <paramref name="before"/> is the person's current value; a request made on behalf leaves it out (R-534 review M1): the
+    /// manager is the requester and reads the request's values, while the record shows them only masked (the address) or not at all. The approver reads the current
+    /// value from the record itself.
+    /// </summary>
     private static Dictionary<string, JsonElement> WorkflowValues(Employment employment, string kind, JsonElement proposed, object? before)
     {
         var values = new Dictionary<string, JsonElement>(StringComparer.Ordinal)

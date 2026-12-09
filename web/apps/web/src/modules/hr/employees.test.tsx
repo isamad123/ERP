@@ -176,7 +176,9 @@ describe('FR-ADM-UXA-05 unfinished hires', () => {
 describe('FR-HRM-EMP-01 -05 -06 the profile', () => {
   const PERSON = { id: 'p1', personNo: 'P-1', firstName: 'Ali', middleName: null, lastName: 'Khan', nameLocal: 'علی خان', gender: 'male', dateOfBirth: '1990-04-02', maritalStatus: null, rowVersion: 3, custom: {} };
   const company = '00000000-0000-7000-8000-000000000001';
-  const profileServer = (bank: unknown = { items: [], pending: [] }, refuse = false) => serve((method, url) => {
+  const profileServer = (bank: unknown = { items: [], pending: [] }, refuse = false, extra?: (url: string) => Response | undefined) => serve((method, url) => {
+    const answer = extra?.(url);
+    if (answer) return answer;
     if (refuse && method === 'PUT' && url === '/api/hrm/persons/p1') return problem('errors.data.invalid_request', 400, { firstName: ['errors.hrm.person.name_required'] });
     if (url.startsWith('/api/hrm/employment-catalogue')) return json(CATALOGUE);
     if (url === '/api/hrm/employments/e1') return json({ id: 'e1', personId: 'p1', companyId: company });
@@ -239,6 +241,38 @@ describe('FR-HRM-EMP-01 -05 -06 the profile', () => {
     expect(screen.getByText('1 change waits for a second person to approve it')).toBeTruthy();
     expect(screen.getByText('Habib Bank')).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Show/ })).toBeNull();
+  });
+
+  it('R-534 a line manager sees a team member without the date of birth (the server leaves it out) and reads the work contact', async () => {
+    const withoutBirth: Record<string, unknown> = { ...PERSON };
+    delete withoutBirth.dateOfBirth;
+    profileServer(undefined, false, (url) => {
+      if (url === '/api/hrm/persons/p1') return json(withoutBirth);
+      if (url.startsWith('/api/hrm/person-contacts')) return json({ items: [{ id: 'c1', personId: 'p1', kind: 'email_work', value: 'ali.khan@work.example', isPrimary: true, rowVersion: 1 }], next: null });
+      return undefined;
+    });
+    open([...READ, 'hrm.persons.read', 'hrm.person_contacts.read']);
+    const personal = await screen.findByRole('table', { name: 'Personal' });
+    expect(await within(personal).findByText('Ali')).toBeTruthy();
+    expect(within(personal).queryByText(/1990|Invalid/)).toBeNull();
+    await userEvent.click(screen.getByRole('tab', { name: 'Contacts and addresses' }));
+    expect(await screen.findByText('ali.khan@work.example')).toBeTruthy();
+  });
+
+  it('R-534 a value masked for the reader (an auditor) is shown as the server sent it, never read as a date', async () => {
+    profileServer(undefined, false, (url) => {
+      if (url === '/api/hrm/persons/p1') return json({ ...PERSON, dateOfBirth: '****4-02' });
+      if (url.startsWith('/api/hrm/person-contacts')) return json({ items: [{ id: 'c1', personId: 'p1', kind: 'mobile', value: '****4567', isPrimary: true, rowVersion: 1 }], next: null });
+      if (url.startsWith('/api/hrm/person-addresses')) return json({ items: [{ id: 'a1', personId: 'p1', kind: 'current', address: '****re"}', validFrom: '2025-01-01', rowVersion: 1 }], next: null });
+      return undefined;
+    });
+    open([...READ, 'hrm.persons.read', 'hrm.person_contacts.read', 'hrm.person_addresses.read']);
+    const personal = await screen.findByRole('table', { name: 'Personal' });
+    expect(await within(personal).findByText('****4-02')).toBeTruthy();
+    expect(within(personal).queryByText(/Invalid/)).toBeNull();
+    await userEvent.click(screen.getByRole('tab', { name: 'Contacts and addresses' }));
+    expect(await screen.findByText('****4567')).toBeTruthy();
+    expect((await screen.findAllByText('****re"}')).length).toBeGreaterThan(0);
   });
 
   it('shows the gone state when the server does not know the employee, and the denied state without the read permission', async () => {
