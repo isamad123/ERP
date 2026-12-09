@@ -10,8 +10,11 @@ namespace Erp.Kernel.Infrastructure.Audit;
 /// <summary>
 /// The access log (FR-KRN-AUD-02, GHR-02, HRM-PRV-05; ruling Q6): one row per answer that showed sensitive fields
 /// unmasked, written on its own before the answer is returned. If it cannot be written the request fails.
+/// Name rule (R-533, R-600): a list (no single record) viewed on screen that showed only fields naming the person (data-design key
+/// <c>names</c>) is recorded once per user, table and day (UTC): the first such list writes the row, later ones that day add
+/// nothing. A single record, an export, a print and any answer that also showed another classed field are recorded every time.
 /// </summary>
-public sealed class SensitiveAccessLog(ITenantConnectionProvider tenant, IClock clock, IAuditContext audit) : ISensitiveAccessLog
+public sealed class SensitiveAccessLog(ITenantConnectionProvider tenant, IClock clock, IAuditContext audit, ResourceCatalog? resources = null) : ISensitiveAccessLog
 {
     public async Task RecordAsync(string resource, Guid? entityId, IReadOnlyList<string> fields, string action, int rowCount, CancellationToken cancellationToken)
     {
@@ -21,8 +24,27 @@ public sealed class SensitiveAccessLog(ITenantConnectionProvider tenant, IClock 
             return;
         }
 
+        var actor = audit.ActorUserId ?? BaselineSeed.SystemUserId;
         await using var connection = (NpgsqlConnection)await tenant.DataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
-        await AuditDb.AppendAccessAsync(connection, audit.ActorUserId ?? BaselineSeed.SystemUserId, resource, entityId, fields, action, rowCount, audit.CorrelationId, clock.UtcNow, cancellationToken).ConfigureAwait(false);
+        if (IsNameList(resources, resource, entityId, fields, action))
+        {
+            await AuditDb.AppendNameListAccessAsync(connection, actor, resource, fields, rowCount, audit.CorrelationId, clock.UtcNow, cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
+        await AuditDb.AppendAccessAsync(connection, actor, resource, entityId, fields, action, rowCount, audit.CorrelationId, clock.UtcNow, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>True for a list viewed on screen whose shown classed fields all name the person (R-600).</summary>
+    public static bool IsNameList(ResourceCatalog? resources, string resource, Guid? entityId, IReadOnlyList<string> fields, string action)
+    {
+        ArgumentNullException.ThrowIfNull(fields);
+        if (entityId is not null || action != "view" || fields.Count == 0 || resources?.Find(resource) is not { } table)
+        {
+            return false;
+        }
+
+        return fields.All(f => table.Fields.Find(f) is { IsName: true });
     }
 }
 

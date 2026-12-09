@@ -93,6 +93,12 @@ public sealed class Column
     /// </summary>
     public string? FieldClass { get; set; }
 
+    /// <summary>
+    /// A column that names the person (design key <c>names</c>, R-533, R-600): classed personal, shown wherever the person is named.
+    /// The access log records a list that shows no other classed field of the table once per user, table and day.
+    /// </summary>
+    public bool IsName { get; set; }
+
     /// <summary>An encrypted column that a hand-written view shows, so field security can mask or hide it (design key field_view, S1.14a).</summary>
     public bool InFieldCatalogue { get; set; }
 

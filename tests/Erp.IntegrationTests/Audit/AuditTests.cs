@@ -398,10 +398,10 @@ public sealed class AuditTests(TenancyFixture fx) : IAsyncLifetime
 
         var raw = await _h.ScalarAsync<string>("select changes::text from aud.change_log where entity_type = 'hrm.persons' and entity_id = $1", Ct, person);
         Assert.DoesNotContain("1991-07-23", raw, StringComparison.Ordinal);
-        Assert.Contains("Ayesha", raw, StringComparison.Ordinal); // names stay readable (Q5)
+        Assert.DoesNotContain("Ayesha", raw, StringComparison.Ordinal); // R-533 (ruling of 2026-12-08): names are personal and kept under the person's key
         var relationRaw = await _h.ScalarAsync<string>("select changes::text from aud.change_log where entity_type = 'hrm.person_relations' and entity_id = (select id from hrm.person_relations where person_id = $1)", Ct, person);
         Assert.DoesNotContain("0321-7654321", relationRaw, StringComparison.Ordinal);
-        Assert.Contains("Rashid", relationRaw, StringComparison.Ordinal);
+        Assert.DoesNotContain("Rashid", relationRaw, StringComparison.Ordinal); // R-533: a relative's name too
         Assert.Equal(person, await _h.ScalarAsync<Guid>("select subject_person_id from aud.change_log where entity_type = 'hrm.person_relations' and entity_id = (select id from hrm.person_relations where person_id = $1)", Ct, person));
         Assert.Equal(person, await _h.ScalarAsync<Guid>("select subject_person_id from aud.change_log where entity_type = 'hrm.persons' and entity_id = $1", Ct, person));
 
@@ -421,7 +421,7 @@ public sealed class AuditTests(TenancyFixture fx) : IAsyncLifetime
         var erasedDob = Field(erased.Json[0], "date_of_birth");
         Assert.True(erasedDob.GetProperty("erased").GetBoolean());
         Assert.False(erasedDob.TryGetProperty("after", out _));
-        Assert.Equal("Ayesha", Field(erased.Json[0], "first_name").GetProperty("after").GetString());
+        Assert.True(Field(erased.Json[0], "first_name").GetProperty("erased").GetBoolean()); // R-533: the name is erased with the key
 
         var tenantAdmin = await _h.UserAsync(Ct, null, "tenant_admin");
         var verify = await SendAsync(HttpMethod.Post, tenantAdmin, "/api/aud/verify", new { from = _h.Today.AddDays(-1), to = _h.Today });

@@ -519,10 +519,42 @@ internal sealed partial class PersonService(
     /// A match shown to the person creating a record: who it is when the caller may see that person, otherwise only that a match
     /// exists outside their records (no name, number or id leaves the caller's data scope).
     /// </summary>
-    private async Task<PersonMatch> MatchAsync(Person other, string kind, CancellationToken ct) =>
-        await AllowsAsync(other, PersonAccess.Scope, "read", ct).ConfigureAwait(false)
-            ? new PersonMatch(kind, true, other.Id, other.PersonNo, DisplayName(other))
-            : new PersonMatch(kind, false, null, null, null);
+    private async Task<PersonMatch> MatchAsync(Person other, string kind, CancellationToken ct)
+    {
+        if (!await AllowsAsync(other, PersonAccess.Scope, "read", ct).ConfigureAwait(false))
+        {
+            return new PersonMatch(kind, false, null, null, null);
+        }
+
+        // The match names another person's record: the name follows that person's field rules and is logged with the person every time (R-533 review M3, R-600).
+        var (names, shown) = await ShownNamesAsync([other], ct).ConfigureAwait(false);
+        if (shown.Count > 0)
+        {
+            await accessLog.RecordAsync(PersonAccess.Fields.Resource, other.Id, [.. shown], "view", 1, ct).ConfigureAwait(false);
+        }
+
+        return new PersonMatch(kind, true, other.Id, other.PersonNo, names[other.Id]);
+    }
+
+    /// <summary>The names of persons the caller reads, each shaped by the roles whose scope covers that person (R-533, R-601), and the name fields shown unmasked.</summary>
+    private async Task<(Dictionary<Guid, string?> Names, SortedSet<string> Shown)> ShownNamesAsync(IReadOnlyList<Person> persons, CancellationToken ct)
+    {
+        var names = new Dictionary<Guid, string?>();
+        var shown = new SortedSet<string>(StringComparer.Ordinal);
+        if (persons.Count == 0)
+        {
+            return (names, shown);
+        }
+
+        var plan = await fields.PlanAsync(PersonAccess.Fields, PersonAccess.Scope, "read", Source, ct).ConfigureAwait(false);
+        var maps = await plan.ResolveAsync(persons, Source, ct).ConfigureAwait(false);
+        for (var i = 0; i < persons.Count; i++)
+        {
+            names[persons[i].Id] = PersonNames.Display(persons[i], maps[i], shown);
+        }
+
+        return (names, shown);
+    }
 
     /// <summary>A possible or exact duplicate as the refusal lists it.</summary>
     private sealed record PersonMatch(string MatchKind, bool InScope, Guid? PersonId, string? PersonNo, string? Name);

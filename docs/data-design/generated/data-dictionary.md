@@ -9178,6 +9178,7 @@ Constraints:
 
 - `aud.append_access` 
 - `aud.append_changes` 
+- `aud.append_name_list_access` 
 - `aud.append_security_event` 
 - `aud.change_canonical` 
 - `aud.destroy_subject_key` 

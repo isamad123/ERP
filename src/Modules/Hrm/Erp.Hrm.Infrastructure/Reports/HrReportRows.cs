@@ -22,7 +22,24 @@ internal interface IPlacedRow
     string? LocationName { set; }
 }
 
-internal sealed class EmployeeRow : IPlacedRow
+/// <summary>A row that names an employee: the names follow the field rules of <c>hrm.persons</c> in the row's company (R-533).</summary>
+internal interface INamedRow
+{
+    Guid CompanyId { get; }
+
+    /// <summary>The employment and its unit and branch: where the row's person is placed, so a name is judged by the roles whose scope covers the row (R-533 review H1).</summary>
+    Guid EmploymentId { get; }
+
+    Guid? OrgUnitId { get; }
+
+    Guid? BranchId { get; }
+
+    string FirstName { get; set; }
+
+    string? LastName { get; set; }
+}
+
+internal sealed class EmployeeRow : IPlacedRow, INamedRow
 {
     [Column("employment_id")] public Guid EmploymentId { get; set; }
     [Column("company_id")] public Guid CompanyId { get; set; }
@@ -76,7 +93,7 @@ internal sealed class StrengthRow : IPlacedRow
     string? IPlacedRow.LocationName { set => Name ??= value; }
 }
 
-internal sealed class MovementRow : IPlacedRow
+internal sealed class MovementRow : IPlacedRow, INamedRow
 {
     [Column("event_id")] public Guid EventId { get; set; }
     [Column("company_id")] public Guid CompanyId { get; set; }
@@ -100,7 +117,7 @@ internal sealed class MovementRow : IPlacedRow
     [NotMapped] public string? LocationName { get; set; }
 }
 
-internal sealed class CelebrationRow : IPlacedRow
+internal sealed class CelebrationRow : IPlacedRow, INamedRow
 {
     [Column("company_id")] public Guid CompanyId { get; set; }
     [Column("employment_id")] public Guid EmploymentId { get; set; }
@@ -125,7 +142,7 @@ internal sealed class CelebrationRow : IPlacedRow
     [NotMapped] public string? LocationName { get; set; }
 }
 
-internal sealed class DocumentExpiryRow : IPlacedRow
+internal sealed class DocumentExpiryRow : IPlacedRow, INamedRow
 {
     [Column("document_id")] public Guid DocumentId { get; set; }
     [Column("company_id")] public Guid CompanyId { get; set; }
@@ -150,7 +167,7 @@ internal sealed class DocumentExpiryRow : IPlacedRow
 }
 
 /// <summary>A contract end or the end of an open probation (view <c>hrm.rpt_hr_expiries</c>, S1.51b).</summary>
-internal sealed class ExpiryRow : IPlacedRow
+internal sealed class ExpiryRow : IPlacedRow, INamedRow
 {
     [Column("company_id")] public Guid CompanyId { get; set; }
     [Column("employment_id")] public Guid EmploymentId { get; set; }

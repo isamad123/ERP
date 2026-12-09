@@ -272,6 +272,26 @@
           "resource": "hrm.review_assignments",
           "field": "class:restricted",
           "access": "read_only"
+        },
+        {
+          "resource": "hrm.persons",
+          "field": "first_name",
+          "access": "read_only"
+        },
+        {
+          "resource": "hrm.persons",
+          "field": "middle_name",
+          "access": "read_only"
+        },
+        {
+          "resource": "hrm.persons",
+          "field": "last_name",
+          "access": "read_only"
+        },
+        {
+          "resource": "hrm.persons",
+          "field": "name_local",
+          "access": "read_only"
         }
       ]
     },
@@ -1001,6 +1021,26 @@
           "resource": "hrm.form_responses",
           "field": "score",
           "access": "hidden"
+        },
+        {
+          "resource": "hrm.persons",
+          "field": "first_name",
+          "access": "read_only"
+        },
+        {
+          "resource": "hrm.persons",
+          "field": "middle_name",
+          "access": "read_only"
+        },
+        {
+          "resource": "hrm.persons",
+          "field": "last_name",
+          "access": "read_only"
+        },
+        {
+          "resource": "hrm.persons",
+          "field": "name_local",
+          "access": "read_only"
         }
       ]
     },
@@ -1077,6 +1117,26 @@
           "resource": "hrm.form_responses",
           "field": "score",
           "access": "hidden"
+        },
+        {
+          "resource": "hrm.persons",
+          "field": "first_name",
+          "access": "read_only"
+        },
+        {
+          "resource": "hrm.persons",
+          "field": "middle_name",
+          "access": "read_only"
+        },
+        {
+          "resource": "hrm.persons",
+          "field": "last_name",
+          "access": "read_only"
+        },
+        {
+          "resource": "hrm.persons",
+          "field": "name_local",
+          "access": "read_only"
         }
       ]
     },
@@ -1116,6 +1176,26 @@
           "resource": "hrm.form_responses",
           "field": "score",
           "access": "hidden"
+        },
+        {
+          "resource": "hrm.persons",
+          "field": "first_name",
+          "access": "read_only"
+        },
+        {
+          "resource": "hrm.persons",
+          "field": "middle_name",
+          "access": "read_only"
+        },
+        {
+          "resource": "hrm.persons",
+          "field": "last_name",
+          "access": "read_only"
+        },
+        {
+          "resource": "hrm.persons",
+          "field": "name_local",
+          "access": "read_only"
         }
       ]
     }

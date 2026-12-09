@@ -9,7 +9,8 @@ database's own storage and backup encryption, PRV-07); **change log** says how t
 unreadable by an erasure, spec 03 R-21; `customer key`: salary values encrypted with the customer's key; `changed only`: encrypted columns are recorded as
 changed without a value; `not audited`: the table's reason is in the design); **default** is what a role without a rule for the field sees (salary is
 hidden, GHR-06; personal and restricted values follow each role's field rules, see R-534); **access log** says who masks the value and logs showing it:
-`generated` (the generated field catalogue carries the class, so field rules apply and generated reads write `aud.access_log`) or `service` (the value
+`generated` (the generated field catalogue carries the class, so field rules apply and generated reads write `aud.access_log`; `generated, names rule`: a
+column that names the person, design key `names`, R-533: a list that shows only names is logged once per user, table and day) or `service` (the value
 never leaves through a generated read; its module's purpose-built endpoint masks it and logs a reveal).
 
 | Column | Class | Stored | Change log | Default | Access log |
@@ -19,6 +20,8 @@ never leaves through a generated read; its module's purpose-built endpoint masks
 | `hrm.benefit_claims.amount_claimed` | salary | plain | customer key | hidden | generated |
 | `hrm.benefit_enrollments.employee_premium` | salary | plain | customer key | hidden | generated |
 | `hrm.benefit_enrollments.employer_premium` | salary | plain | customer key | hidden | generated |
+| `hrm.change_requests.current_snapshot` | personal | plain | per person | role rules | generated |
+| `hrm.change_requests.proposed` | personal | plain | per person | role rules | generated |
 | `hrm.company_contribution_workers.share_amount` | salary | plain | customer key | hidden | generated |
 | `hrm.company_contribution_workers.wages` | salary | plain | customer key | hidden | generated |
 | `hrm.compensation_assignments.gross_amount` | salary | plain | customer key | hidden | generated |
@@ -27,6 +30,7 @@ never leaves through a generated read; its module's purpose-built endpoint masks
 | `hrm.employee_bank_accounts.account_number` | personal | encrypted | changed only | role rules | service |
 | `hrm.employee_bank_accounts.account_title` | personal | plain | per person | role rules | generated |
 | `hrm.employee_bank_accounts.iban` | personal | encrypted | changed only | role rules | service |
+| `hrm.employee_letters.data` | personal | plain | per person | role rules | generated |
 | `hrm.employment_events.changes` | salary | plain | customer key | hidden | generated |
 | `hrm.employment_statutory_registrations.registration_no` | personal | encrypted | changed only | role rules | service |
 | `hrm.expense_claim_lines.amount` | salary | plain | customer key | hidden | generated |
@@ -79,10 +83,16 @@ never leaves through a generated read; its module's purpose-built endpoint masks
 | `hrm.person_identifiers.value` | personal | encrypted | changed only | role rules | service |
 | `hrm.person_identifiers.value_last4` | personal | plain | per person | role rules | generated |
 | `hrm.person_relations.date_of_birth` | personal | plain | per person | role rules | generated |
+| `hrm.person_relations.full_name` | personal | plain | per person | role rules | generated, names rule |
 | `hrm.person_relations.gender` | personal | plain | per person | role rules | generated |
 | `hrm.person_relations.identifier` | personal | encrypted | changed only | role rules | service |
 | `hrm.person_relations.phone` | personal | plain | per person | role rules | generated |
 | `hrm.persons.date_of_birth` | personal | plain | per person | role rules | generated |
+| `hrm.persons.father_or_spouse_name` | personal | plain | per person | role rules | generated, names rule |
+| `hrm.persons.first_name` | personal | plain | per person | role rules | generated, names rule |
+| `hrm.persons.last_name` | personal | plain | per person | role rules | generated, names rule |
+| `hrm.persons.middle_name` | personal | plain | per person | role rules | generated, names rule |
+| `hrm.persons.name_local` | personal | plain | per person | role rules | generated, names rule |
 | `hrm.persons.religion` | personal | plain | per person | role rules | generated |
 | `hrm.previous_employer_income.tax_deducted` | salary | plain | customer key | hidden | generated |
 | `hrm.previous_employer_income.taxable_income` | salary | plain | customer key | hidden | generated |

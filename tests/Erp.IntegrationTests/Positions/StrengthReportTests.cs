@@ -274,6 +274,34 @@ public sealed class StrengthReportTests(TenancyFixture fx) : IAsyncLifetime
         }
     }
 
+    [Fact]
+    public async Task R533_rereview_RL3_R608_a_chart_pdf_refused_as_too_large_writes_no_print_row_and_a_download_that_is_made_writes_one()
+    {
+        var hr = await _h.UserAsync(Ct, null, "hr_admin");
+        var (company, place) = await CompanyAsync("position");
+        var held = await PositionAsync(hr, company, place.OrgUnit, "BIG-HELD");
+        await HireAsync(hr, company, place, "Big" + Guid.NewGuid().ToString("N")[..8], held);
+
+        // Past the PDF limit (500 boxes): 500 vacant positions more, copied from the held one.
+        await _h.ExecAsync("""
+            insert into hrm.positions (id, company_id, position_code, title, org_unit_id, budgeted_fte, status, valid_from, created_at, created_by, updated_at, updated_by)
+            select gen_random_uuid(), p.company_id, 'BIG-' || g, p.title, p.org_unit_id, 1, 'open', p.valid_from, p.created_at, p.created_by, p.updated_at, p.updated_by
+            from hrm.positions p, generate_series(1, 500) g where p.id = $1
+            """, Ct, held);
+
+        // The refused PDF shows no name, so it writes no print row (R-533 re-review RL3).
+        var pdf = await _h.PostAsync(hr, "/api/hrm/org-chart/export", new { companyId = company, format = "pdf", language = "en", labels = new { title = "Org chart", asOf = "As of", vacant = "Vacant" } }, Ct);
+        Assert.True(pdf.Status == HttpStatusCode.Conflict, pdf.Body);
+        Assert.Contains("errors.hrm.chart.too_large_for_pdf", pdf.Body, StringComparison.Ordinal);
+        Assert.Equal(0L, await _h.ScalarAsync<long>("select count(*) from aud.access_log where actor_user_id = $1 and entity_type = 'hrm.persons'", Ct, hr));
+
+        // The CSV of the same chart is made and logged as an export, with the one named holder as its row count.
+        var csv = await _h.PostAsync(hr, "/api/hrm/org-chart/export", new { companyId = company, format = "csv" }, Ct);
+        Assert.Equal(HttpStatusCode.OK, csv.Status);
+        Assert.Equal(1L, await _h.ScalarAsync<long>("select count(*) from aud.access_log where actor_user_id = $1 and entity_type = 'hrm.persons' and action = 'export'", Ct, hr));
+        Assert.Equal(0L, await _h.ScalarAsync<long>("select count(*) from aud.access_log where actor_user_id = $1 and action = 'print'", Ct, hr));
+    }
+
     // ------------------------------------------------------------------ unit coordination
 
     private async Task<(Guid Hierarchy, Guid Division, Guid Department, Guid Other)> UnitsAsync(Guid company, Guid root)

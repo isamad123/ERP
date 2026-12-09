@@ -662,7 +662,7 @@ public static class CSharpEmitter
         foreach (var c in FieldColumns(t))
         {
             var fieldClass = c.FieldClass is null ? "null" : CodeWriter.CSharpString(c.FieldClass);
-            var custom = c.Name == "custom" && c.Kind is ColumnKind.Json ? ", IsCustom: true" : string.Empty;
+            var custom = c.Name == "custom" && c.Kind is ColumnKind.Json ? ", IsCustom: true" : c.IsName ? ", IsName: true" : string.Empty;
             w.Line($"    new({CodeWriter.CSharpString(c.Name)}, {CodeWriter.CSharpString(N.Property(t, c))}, {fieldClass}{custom}),");
         }
 
