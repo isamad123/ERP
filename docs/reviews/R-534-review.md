@@ -119,3 +119,81 @@ it to R-614 or classify it in a later slice.
 
 ## Verdict
 Safe to merge once H1 and H2 are fixed and M1 and M2 are fixed or ruled on. The lows can be recorded on R-613/R-614.
+
+## Re-review of fixes
+
+Reviewed: PR #239 at `cce96c1` (main merged in: R-533 names from #238, R-620, R-621), only the changes since the review above: `git diff d73be813 cce96c1` less the
+merged-in main content, that is commits `8dce89e6` (H1, M1, M2), `75ae6ace` (H2 matrix), the R-611/R-607 merge of `HrReportService.cs` and the name rules of
+`hrm/baseline-roles.json` as merged. Read to check one concern each: `FieldSecurity.cs` (`ResolveAsync`, `RowsWhere`: a row no part covers gets the merge of all parts),
+`AccessEngine.PlanAsync`, the generated `FormResponseAccess`/`ReviewParticipantAccess` (scope and classes), `FormResponseService.cs` (every caller of `ScoresShownAsync`),
+`ReviewService.Results.cs`, `MeService.Changes.cs` (workflow values and `current_snapshot`), `HrReportService.cs` and `.Dashboard.cs` (birth date, names, age filter,
+celebrations, exports), the remaining `ForAsync` callers in HR. Reviewer: fresh Opus 5.5 session, class B, high effort. No production code changed; one scratch
+integration test was run against PostgreSQL 16 to confirm finding N1 and then removed (never committed). CI at `cce96c1`: all 24 checks green.
+
+**Summary for the product owner.** The four fixes do what they say: an auditor who is also an employee no longer sees other people's ratings, scores or review answers;
+the four roles read people's first, middle, last and local names and do not see the father's or spouse's name; a manager's request on behalf of a team member no longer
+carries the member's current address; the new tests cover the routes the review named. But trying to break the birth-date rule found one new hole that is not in the
+fixes themselves: **the strength report accepts the age filter without the check the employee list has, so a line manager can work out a team member's exact date of
+birth** (confirmed by running it). It is a one-line fix and must be made before the merge.
+
+Counts: **1 high, 0 medium, 3 low.**
+
+### High
+
+#### N1. The strength report's age filter is not checked, so a line manager recovers a team member's exact date of birth
+`HrReportService.ResolveAsync` refuses `ageFrom`/`ageTo` only when `code == HrReportCodes.EmployeeMaster` (`HrReportService.cs:376`), but `StrengthAsync` reads the same
+`EmployeesAsync` query (`:469`), which applies the age filter (`:436-437`). The strength report needs only `hrm.reports.hr.read` (no permission of its own, `:67`), which the
+baseline `line_manager` holds, and its export goes through the same `ResolveAsync`. With `employmentId` (or a unit with one person) and a sweep of `asOf`, the head count
+turns 0 or 1 on the birthday. The dashboard is safe (`DashboardAsync` drops the age filters before resolving).
+
+Evidence (scratch test, `BaselineMaskingTests.TeamAsync` rig: line manager with the employee role, team member born 1996-12-14, real API and PostgreSQL, this branch):
+- `GET /api/hrm/persons/{member}` as the manager: no `dateOfBirth` (hidden, as R-534 intends);
+- `GET /api/hrm/hr-reports/strength?companyId=..&employmentId={member}&ageFrom=29&ageTo=29&asOf=2026-12-09`: `"headcount":1`; `ageFrom=30&ageTo=30`: `"headcount":0`
+  at `asOf=2026-12-13` and `"headcount":1` at `asOf=2026-12-14`: the birth date, exactly.
+
+This defeats the R-431/R-534 ruling (the line manager does not see the team's dates of birth) and R-611's claim that the age filter is decided row by row. The code
+predates this PR (S1.51b), but this PR is the one that makes the date of birth hidden from line managers, so the hole is now a breach of its own acceptance line.
+Fix: apply the `BirthDatesReadableAsync` refusal to every report that takes the age filter (drop the `code == EmployeeMaster` condition, or refuse `ageFrom`/`ageTo` on
+`strength`), and add an R-534 test: the strength report with an age filter as the line manager is refused, as HR it answers.
+
+### Low
+
+#### N2. A row that no read scope of `hrm.persons` covers gets the most open answer of all the caller's roles
+`FieldAccessPlans.ResolveAsync`/`RowsWhere` give a row no part covers the merge of every part. The HR reports place their rows by the `hrm.employments` read scope but judge
+the date of birth (and names) by the `hrm.persons` read plan, so a customer role that grants `hrm.employments.read` widely but not `hrm.persons.read`, held together with the
+employee role, opens those rows' dates of birth through the employee role. Not reachable with the shipped roles (all four grant both reads with the same scope) and the same
+answer as before R-611 (the per-company merge), so not a regression. Recommendation (record on R-614): treat a row outside every part's scope as hidden in the report
+predicates, as `ReviewService.ResponseAccessAsync` already does with its explicit `covered` set.
+
+#### N3. Relatives' names are masked, and a masked name shows its last four letters
+Per the ruling (R-607, R-621) relatives' `full_name` gets no exception and is masked by the `*` rule; `FieldShaping.Mask` keeps the last four characters, so the four roles
+read the end of the relative's name (often the family name). The R-613 family; the father's or spouse's name is correctly hidden (resource rule on `hrm.persons`).
+Recommendation: when R-613 is taken, mask names fully, or give the four roles `hrm.person_relations` `full_name` hidden.
+
+#### N4. On a request made on behalf, the HR approver's task shows an empty "current value"
+M1's fix sends an empty `current` for every on-behalf change, so HR sees the proposed value only and must open the record to compare. Correct for the manager (the
+requester); a small loss for HR. No action needed beyond a line in the handoff; if wanted later, show `current` in the task view only to the task's assignee.
+
+### The fixes checked
+
+- **H1, fixed.** `ReviewService.ResultsAsync` judges the participant by `PlanAsync` + `ResolveAsync` over the participant read scope (the same scope that let the caller in,
+  so the row is always covered and the "merge of all" fallback never applies); answers and scores by `ResponseAccessAsync`, which first keeps only responses that a role
+  granting `hrm.form_responses.respond` covers (scope on `subject_employment_id`) and treats the rest as hidden; anonymous aggregates need every response shown. An auditor
+  with the employee role: the employee part covers only their own review, the auditor holds no `respond`, so nothing opens; the subject still sees their own signed-off
+  review; a line manager with the employee role still sees the team's (all three in `R534_H1_...`). `FormResponseService.ScoresShownAsync`: all three callers pass rows
+  already let through by the `respond` scope (`ReadableAsync` and `ListAsync`), so its reliance on that is sound. The rating copies in increments and outcomes are R-614.
+- **H2, fixed as ruled.** The four roles carry `hrm.persons` `first_name`, `middle_name`, `last_name`, `name_local` `read_only` (field rules beat the class rule), the
+  `hrm.persons` `class:personal` hidden rule keeps `father_or_spouse_name` (and date of birth, religion) hidden; the matrix now reads the `generated, names rule` rows and
+  expects exactly that (`Names`, `PersonalHidden`). Names and the date of birth are separate fields, so a role that reads names never reads the date of birth through
+  them; the report's name search covers first and last name only and is itself judged row by row (R-607).
+- **Birth date in `HrReportService`, merged correctly** (apart from N1). The employee master blanks per row with the same `RowsWhere` predicate as the age gate and the
+  celebrations; birthday rows are removed by that predicate before the kind and search filters, so `kind=birthday` or a search cannot bring them back; the dashboard's age
+  mix is refused unless every row is readable; the export's column list is documented as an upper bound and its rows are shaped per row (L2 settled).
+- **M1, fixed.** `current` is left out of the workflow values on behalf; the stored `current_snapshot` is `personal` (masked for the line manager on the generated read) and
+  the self-service list never returns it; there is no resubmit path for change requests.
+- **M2, done.** Auditor change search, history and export masked; payroll approver's task, review, variance, results and trace (trace still opens, R-614); finance
+  approver's loan task and loan; each fails or passes on the stated assertion, none skipped or weakened.
+
+### Verdict
+H1, H2, M1 and M2 are fixed correctly. **Not yet safe to merge: N1 (strength report age filter) must be fixed first**; it is a one-line guard plus a test. The lows can be
+recorded on R-613 and R-614.
