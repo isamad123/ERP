@@ -29,6 +29,7 @@ internal sealed class StrengthReportService(
     ISettings settings,
     IFieldAccess fields,
     IOrgStructure org,
+    ISensitiveAccessLog accessLog,
     Employments.EmploymentApplier applier) : IStrengthReportService
 {
     public const string CompanyRequired = "errors.hrm.strength.company_required";
@@ -40,7 +41,7 @@ internal sealed class StrengthReportService(
 
     private DbContextScopeSource Source => new(db);
 
-    private StrengthData Data => new(db, scope, fields, org);
+    private StrengthData Data => new(db, scope, fields, org, accessLog);
 
     private sealed record Request(Guid CompanyId, DateOnly Day, string Model, string[] Group, StrengthQuery Query);
 
@@ -235,7 +236,7 @@ internal sealed class StrengthReportService(
         if (request!.Model == OrgModels.Position)
         {
             var lines = await Data.PositionsAsync(request.CompanyId, request.Day, query.UnitId, query.GradeId, query.LocationId, cancellationToken).ConfigureAwait(false);
-            var cards = await Data.CardsAsync(request.CompanyId, [.. lines.SelectMany(l => l.Holders).Select(h => h.PersonId)], cancellationToken).ConfigureAwait(false);
+            var cards = await Data.CardsAsync([.. lines.SelectMany(l => l.Holders).Select(h => h.PersonId)], "view", cancellationToken).ConfigureAwait(false);
             return new PeopleResult(PeopleOutcome.Done, Body: new
             {
                 asOf = request.Day,
@@ -265,7 +266,7 @@ internal sealed class StrengthReportService(
         }
 
         var people = await PeopleAsync(request, unit, query.GradeId, cancellationToken).ConfigureAwait(false);
-        var names = await Data.CardsAsync(request.CompanyId, [.. people.Select(p => p.PersonId)], cancellationToken).ConfigureAwait(false);
+        var names = await Data.CardsAsync([.. people.Select(p => p.PersonId)], "view", cancellationToken).ConfigureAwait(false);
         return new PeopleResult(PeopleOutcome.Done, Body: new
         {
             asOf = request.Day,

@@ -5241,3 +5241,34 @@ functions:
     sql: |
       grant select on all sequences in schema cfg to backup;
       alter default privileges in schema cfg grant select on sequences to backup;
+
+  # R-533 (product owner's ruling of 2026-12-08, R-600): the names of a person are classed personal, so every answer that shows them unmasked
+  # would write an access-log row. A list that shows only names (employee lists, pickers, search) is recorded once per user, table and day,
+  # so the log keeps the fact that the user browsed people's names without one row per page. Single records, exports, prints and answers
+  # that also show another classed field are still recorded every time through aud.append_access.
+  - slice: S1.53b-r2
+    name: aud.append_name_list_access
+    purpose: "Appends the access-log row of a list that showed only names (R-533, R-600) unless the same user already has a list row (no record) of that table with action view today (UTC) holding every one of those fields; true when a row was written. A lock per user and table makes two lists at once write one row."
+    sql: |
+      create or replace function aud.append_name_list_access(
+          p_id uuid, p_occurred_at timestamptz, p_actor_user_id uuid, p_entity_type text, p_fields text[], p_row_count integer, p_correlation_id uuid)
+      returns boolean
+      language plpgsql security definer
+      set search_path = pg_catalog, pg_temp
+      as $fn$
+      declare
+          v_day timestamptz := date_trunc('day', p_occurred_at, 'UTC');
+      begin
+          perform pg_advisory_xact_lock(hashtextextended('aud.name_list_access:' || p_actor_user_id::text || ':' || p_entity_type, 0));
+          if exists (select 1 from aud.access_log a
+                     where a.actor_user_id = p_actor_user_id and a.occurred_at >= v_day and a.occurred_at < v_day + interval '1 day'
+                       and a.entity_type = p_entity_type and a.entity_id is null and a.action = 'view' and a.fields @> coalesce(p_fields, '{}')) then
+              return false;
+          end if;
+          insert into aud.access_log (id, occurred_at, actor_user_id, entity_type, entity_id, fields, action, row_count, created_at, created_by, correlation_id)
+          values (p_id, p_occurred_at, p_actor_user_id, p_entity_type, null, coalesce(p_fields, '{}'), 'view', p_row_count, p_occurred_at, p_actor_user_id, p_correlation_id);
+          return true;
+      end
+      $fn$;
+      revoke all on function aud.append_name_list_access(uuid, timestamptz, uuid, text, text[], integer, uuid) from public;
+      grant execute on function aud.append_name_list_access(uuid, timestamptz, uuid, text, text[], integer, uuid) to app_rw, app_audit;

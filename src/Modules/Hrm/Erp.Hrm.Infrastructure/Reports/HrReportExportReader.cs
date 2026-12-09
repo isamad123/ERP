@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Erp.BuildingBlocks.Application.Security;
 using Erp.Hrm.Application.Reports;
 using Erp.Hrm.Contracts.Reports;
 using Erp.Kernel.Contracts.Itg;
@@ -21,8 +22,22 @@ internal sealed class HrReportExportReader(IServiceProvider services, string rep
     public async Task<IReadOnlyList<(ExportColumn Column, string Access)>> ColumnsAsync(Guid? companyId, CancellationToken cancellationToken)
     {
         var service = services.GetRequiredService<IHrReportService>();
-        var birthDate = await service.CanReadBirthDateAsync(companyId, cancellationToken).ConfigureAwait(false);
-        return [.. (service.ColumnsOf(reportCode) ?? []).Select(c => (new ExportColumn(c.Key, c.JsonName, c.FieldClass, false), c.FieldClass == "personal" && !birthDate ? "hidden" : "visible"))];
+        var columns = new List<(ExportColumn Column, string Access)>();
+        foreach (var c in service.ColumnsOf(reportCode) ?? [])
+        {
+            // Personal columns (the date of birth and, R-533, the names) follow the field rules of hrm.persons in the company.
+            var access = c.FieldClass == "personal"
+                ? await service.PersonFieldAsync(companyId, c.Key, cancellationToken).ConfigureAwait(false) switch
+                {
+                    FieldAccessLevel.Hidden => "hidden",
+                    FieldAccessLevel.Masked => "masked",
+                    _ => "visible",
+                }
+                : "visible";
+            columns.Add((new ExportColumn(c.Key, c.JsonName, c.FieldClass, false), access));
+        }
+
+        return columns;
     }
 
     public async Task<ExportPage> ReadPageAsync(ExportQuery query, string? after, int limit, CancellationToken cancellationToken)
@@ -39,7 +54,7 @@ internal sealed class HrReportExportReader(IServiceProvider services, string rep
         var offset = int.TryParse(after, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var o) ? o : 0;
         var page = await services.GetRequiredService<IHrReportService>().ReadRowsAsync(reportCode, search, offset, limit, cancellationToken).ConfigureAwait(false);
         return page is { } p
-            ? new ExportPage([.. p.Rows], p.Next?.ToString(System.Globalization.CultureInfo.InvariantCulture), [])
+            ? new ExportPage([.. p.Rows], p.Next?.ToString(System.Globalization.CultureInfo.InvariantCulture), p.Shown)
             : new ExportPage(new List<JsonObject>(), null, []);
     }
 }

@@ -78,7 +78,8 @@
       "readOnly": false,
       "system": false,
       "filter": false,
-      "labelKey": "fields.hrm.person_relations.full_name"
+      "labelKey": "fields.hrm.person_relations.full_name",
+      "fieldClass": "personal"
     },
     {
       "column": "date_of_birth",

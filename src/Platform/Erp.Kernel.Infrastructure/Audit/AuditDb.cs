@@ -92,6 +92,25 @@ public static class AuditDb
         await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// Appends the access-log row of a list that showed only names (R-533, R-600) unless the same user already has a list row of
+    /// that table today (UTC) holding all those fields; true when a row was written. The database function decides, under a lock per
+    /// user and table, so two lists at once write one row.
+    /// </summary>
+    public static async Task<bool> AppendNameListAccessAsync(NpgsqlConnection connection, Guid actorUserId, string entityType, IReadOnlyList<string> fields, int rowCount, Guid? correlationId, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(fields);
+        await using var command = new NpgsqlCommand("select aud.append_name_list_access($1, $2, $3, $4, $5, $6, $7)", connection);
+        command.Parameters.Add(new NpgsqlParameter { Value = Guid.CreateVersion7(now) });
+        command.Parameters.Add(new NpgsqlParameter { Value = now });
+        command.Parameters.Add(new NpgsqlParameter { Value = actorUserId });
+        command.Parameters.Add(new NpgsqlParameter { Value = entityType });
+        command.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Array | NpgsqlDbType.Text, Value = fields.ToArray() });
+        command.Parameters.Add(new NpgsqlParameter { Value = rowCount });
+        command.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = (object?)correlationId ?? DBNull.Value });
+        return (bool)(await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false))!;
+    }
+
     /// <summary>The person's wrapped audit key (stores <paramref name="offered"/> when they have none) and whether it was destroyed.</summary>
     public static async Task<(byte[] WrappedKey, bool Destroyed)> EnsureSubjectKeyAsync(NpgsqlConnection connection, NpgsqlTransaction? transaction, Guid personId, byte[] offered, CancellationToken cancellationToken)
     {

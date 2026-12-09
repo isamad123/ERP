@@ -19,8 +19,10 @@ public enum FieldAccessLevel
 /// One field of a resource: its key in field rules (the column name, for example <c>gross_amount</c>), its JSON name in
 /// API answers and its field class (data-design key <c>field_class</c>: salary, personal, restricted).
 /// <see cref="IsCustom"/> marks the custom-field container; its keys are ruled as <c>custom.&lt;key&gt;</c> (FR-KRN-MET-02).
+/// <see cref="IsName"/> marks a column that names the person (data-design key <c>names</c>, R-533, R-600): personal, and the access
+/// log records a list that shows no other classed field once per user, table and day.
 /// </summary>
-public sealed record FieldInfo(string Key, string PropertyName, string? FieldClass, bool IsCustom = false)
+public sealed record FieldInfo(string Key, string PropertyName, string? FieldClass, bool IsCustom = false, bool IsName = false)
 {
     public string JsonName { get; } = JsonNamingPolicy.CamelCase.ConvertName(PropertyName);
 }
