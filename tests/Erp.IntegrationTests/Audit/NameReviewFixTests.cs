@@ -249,6 +249,32 @@ public sealed class NameReviewFixTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(person, await _h.ScalarAsync<Guid>("select subject_person_id from aud.change_log where entity_type = 'hrm.change_requests' and entity_id = $1 limit 1", Ct, request));
     }
 
+    [Fact]
+    public async Task R533_rereview_RL4_R605_GHR_05_a_letters_merged_values_are_kept_in_the_change_log_under_the_persons_key()
+    {
+        var o = await ReportOrg.CreateAsync(_h, withPolicy: false);
+        var (employment, _) = await o.HireAsync("employee");
+        var name = await NameAsync(employment, "Letter");
+        var hr = await _h.UserAsync(Ct, null, "hr_admin");
+        var made = await _h.PostAsync(hr, "/api/hrm/letters", new { employmentId = employment, letterType = "experience", language = "en" }, Ct);
+        Assert.True(made.Status == HttpStatusCode.Created, made.Body);
+        var letter = made.Json.GetProperty("id").GetGuid();
+        var person = await _h.ScalarAsync<Guid>("select person_id from hrm.employments where id = $1", Ct, employment);
+
+        // The merged values hold the employee's name (the letter itself shows it to HR) ...
+        var detail = await _h.GetAsync(hr, $"/api/hrm/letters/{letter}", Ct);
+        Assert.True(detail.Status == HttpStatusCode.OK, detail.Body);
+        Assert.Contains(name, detail.Json.GetProperty("data").GetRawText(), StringComparison.Ordinal);
+
+        // ... but the change log keeps them under the person's key: no plain name in the stored entries.
+        var raw = await _h.ScalarAsync<string>("select string_agg(changes::text, ' ') from aud.change_log where entity_type = 'hrm.employee_letters' and entity_id = $1", Ct, letter);
+        Assert.False(string.IsNullOrEmpty(raw));
+        Assert.DoesNotContain(name, raw, StringComparison.Ordinal);
+        Assert.Equal("subject", await _h.ScalarAsync<string>(
+            "select c ->> 'key' from aud.change_log l, jsonb_array_elements(l.changes) c where l.entity_type = 'hrm.employee_letters' and l.entity_id = $1 and c ->> 'field' = 'data' limit 1", Ct, letter));
+        Assert.Equal(person, await _h.ScalarAsync<Guid>("select subject_person_id from aud.change_log where entity_type = 'hrm.employee_letters' and entity_id = $1 limit 1", Ct, letter));
+    }
+
     /// <summary>The open duplicate case of a person, read page by page from the queue as the user sees it.</summary>
     private async Task<System.Text.Json.JsonElement> CaseAsync(Guid user, Guid person)
     {

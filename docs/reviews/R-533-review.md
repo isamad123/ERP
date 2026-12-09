@@ -364,3 +364,10 @@ upper bound). So a user's employee role still reopens dates of birth there. #239
 ### Report
 - High 0, medium 1, low 4. H1, H2, M2 and M3 are fixed. M1 is fixed for the change log; one copy route remains (RM1).
 - Safe to merge once RM1 is recorded for counsel (R-606) or ruled on, with CI green apart from the known `SettlementTests.FR_XM_29_...` failure on `main`.
+
+### Rulings and fixes on the re-review (2026-12-09, under CR-083 on the coordinator's recommendation)
+- **RM1:** recorded for counsel in R-606, with the code alternative (keep only the employment and the kind in the workflow values; the approval screen reads the values through the HR service) recommended for a later class B slice. Not changed in this PR.
+- **RL1:** one sentence added to R-601 (a report row no `hrm.persons` grant covers takes the most open name level of the caller's person grants; no baseline role affected).
+- **RL2:** accepted for 1.0 (R-609 item 4); counsel may ask for `date_of_birth` to be logged every time on birthday rows.
+- **RL3:** fixed. The organisation chart logs only once its answer is made; a PDF refused as too large writes no row, and the row count is the named holders in the boxes shown (R-608). Test `StrengthReportTests.R533_rereview_RL3_...` (fails on the earlier code with one print row).
+- **RL4:** test added, `NameReviewFixTests.R533_rereview_RL4_...` (a letter's merged values hold the name, the change log keeps them under the person's key).

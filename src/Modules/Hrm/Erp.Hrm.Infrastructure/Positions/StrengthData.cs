@@ -85,6 +85,23 @@ internal sealed class StrengthData(HrmDbContext db, IDataScopeFilter scope, IFie
     /// </summary>
     public async Task<Dictionary<Guid, PersonCard>> CardsAsync(IReadOnlyCollection<Guid> personIds, string action, CancellationToken ct)
     {
+        var shown = new SortedSet<string>(StringComparer.Ordinal);
+        var cards = await CardsAsync(personIds, shown, ct).ConfigureAwait(false);
+        if (shown.Count > 0)
+        {
+            await accessLog.RecordAsync(PersonAccess.Fields.Resource, null, [.. shown], action, cards.Count, ct).ConfigureAwait(false);
+        }
+
+        return cards;
+    }
+
+    /// <summary>
+    /// The same cards without the access log: the name fields shown are added to <paramref name="shown"/>, and the caller records them once it knows the answer is given
+    /// (the organisation chart's PDF logs its print only after the size check, R-533 re-review RL3).
+    /// </summary>
+    public async Task<Dictionary<Guid, PersonCard>> CardsAsync(IReadOnlyCollection<Guid> personIds, SortedSet<string> shown, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(shown);
         var cards = new Dictionary<Guid, PersonCard>();
         if (personIds.Count == 0)
         {
@@ -98,7 +115,6 @@ internal sealed class StrengthData(HrmDbContext db, IDataScopeFilter scope, IFie
         var maps = await plan.ResolveAsync(persons, Source, ct).ConfigureAwait(false);
 
         // R-533 (R-601): each part of the name follows its own field rule for that person: hidden parts are left out, masked parts masked.
-        var shown = new SortedSet<string>(StringComparer.Ordinal);
         for (var i = 0; i < persons.Count; i++)
         {
             var p = persons[i];
@@ -107,12 +123,16 @@ internal sealed class StrengthData(HrmDbContext db, IDataScopeFilter scope, IFie
             cards[p.Id] = new PersonCard(People.PersonNames.Display(p, access, shown), People.PersonNames.Part(access, "name_local", p.NameLocal, shown), showPhoto ? p.PhotoFileId : null);
         }
 
+        return cards;
+    }
+
+    /// <summary>Records the name fields a caller showed (see <see cref="CardsAsync(IReadOnlyCollection{Guid}, SortedSet{string}, CancellationToken)"/>): nothing when none was shown.</summary>
+    public async Task LogShownAsync(IReadOnlyCollection<string> shown, string action, int rows, CancellationToken ct)
+    {
         if (shown.Count > 0)
         {
-            await accessLog.RecordAsync(PersonAccess.Fields.Resource, null, [.. shown], action, cards.Count, ct).ConfigureAwait(false);
+            await accessLog.RecordAsync(PersonAccess.Fields.Resource, null, [.. shown], action, rows, ct).ConfigureAwait(false);
         }
-
-        return cards;
     }
 
     /// <summary>Codes and names of units and locations (kernel records, by id).</summary>
