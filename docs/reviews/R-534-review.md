@@ -197,3 +197,64 @@ requester); a small loss for HR. No action needed beyond a line in the handoff; 
 ### Verdict
 H1, H2, M1 and M2 are fixed correctly. **Not yet safe to merge: N1 (strength report age filter) must be fixed first**; it is a one-line guard plus a test. The lows can be
 recorded on R-613 and R-614.
+
+## Re-review of N1 fix
+
+Reviewed: PR #239 at `4b0649e` (fix commits `b1b4095`, `6d3a908`, register and handoff `40b51f4`, test fold `4b0649e`), only the N1 change: `HrReportService.ResolveAsync`
+(the age guard), `EmployeesAsync` (the row-by-row age predicate), and every path that can reach a date of birth or an age: `StrengthAsync`, `EmployeeMasterAsync`,
+`CelebrationsAsync`, `MovementsQueryAsync`, `ExpiriesAsync`, `DashboardAsync`/`DemographicsTileAsync` and the tiles' drills, `HrReportExportReader` (both filter branches),
+`BlankBirthDatesAsync`, the report catalogue's filters and the web report screen, the views `hrm.rpt_hr_celebrations` and `hrm.rpt_hr_expiries`, the generated person,
+relation and employment lists (sort keys and filters), `GET /api/hrm/employee-list`, `PersonService` duplicate matching and the S1.23 rule attributes. Reviewer: fresh Opus
+5.5 session, high effort. No code changed and no test run by this reviewer; CI at `6d3a908` (both N1 tests, before the fold) is green on all 24 checks; the fold `4b0649e`
+keeps every assertion and its CI was still running at the time of writing.
+
+**Summary for the product owner.** The hole is closed. A line manager can no longer use any HR report or its export to filter people by age unless every person in view
+has a date of birth the manager may read, and even if a later change forgot that check, the age filter now only ever matches people whose date of birth the caller may
+read. No other report, list, sort, search or dashboard tile was found that lets a line manager work out a team member's date of birth. HR roles that may read dates of
+birth get the same answers as before.
+
+Counts: **0 high, 0 medium, 2 low.**
+
+### What was tried, and why each fails
+- **Strength report by age, swept over `asOf`** (the N1 attack): refused with `errors.hrm.report.age_not_permitted` for any `ageFrom`/`ageTo`, any day, any grouping; the
+  guard is no longer limited to the employee master. Without an age filter the head count is answered as before (no loss of function: the strength screen and the
+  catalogue never offered an age filter on that report).
+- **Any other report with `ageFrom`/`ageTo`** (movements, celebrations, expiries, document expiry): the guard runs in `ResolveAsync` before any report, so all are refused
+  alike; none of them reads the age filter anyway.
+- **Export** of any report with an age filter: both branches of `HrReportExportReader.ReadPageAsync` carry `AgeFrom`/`AgeTo` into `ReadRowsAsync`, which goes through the
+  same `ResolveAsync`; a refusal gives no rows (the test checks the manager's file has no count and HR's has the member).
+- **The guard's own scope**: `BirthDatesReadableAsync` asks over every row in the caller's `hrm.employments` read scope placed by company, unit, branch, location and
+  employment, ignoring `asOf`, status, grade, gender and search, so it is never narrower than the report's rows; it judges each row by `RowsWhere` (R-611), so the
+  manager's own employee role (scope own) opens only their own row. A manager filtering their own employment by age is answered (their own date of birth), as intended.
+- **The belt predicate** in `EmployeesAsync`: the same `RowsWhere` predicate is added to the query whenever an age filter is present, so a count by age can never include a
+  row whose date of birth is hidden, even on a path that skipped `ResolveAsync`. It is null without an age filter, so the dashboard and the plain reports run the query they
+  ran before (no cost at the 50,000-employee dashboard).
+- **Dashboard**: `DashboardAsync` strips gender and age before resolving; the age mix is shown only when every row in view is readable; the age bands' drills carry
+  `ageFrom`/`ageTo` into the employee master, which applies the same guard.
+- **Birthdays (celebrations)**: birthday rows are removed by the row-by-row predicate before the window, kind and search filters, so a `from`/`days` sweep, `kind=birthday`
+  or a name search returns and counts only birthdays the caller may read; work anniversaries come from the joining date, not personal.
+- **Joining and leaving dates, expiries, movements**: none is derived from the date of birth (views checked); no retirement-age kind exists.
+- **Sort and search by date of birth**: the generated `hrm.persons` list sorts by `personNo` only and filters by nationality, photo and merge; the employment lists sort by
+  employee number, status or dates; `employee-list` has no birth filter; the reports order by employee number, unit or date of the event, never by date of birth; search
+  covers number and name only.
+- **Org chart and strength by position** (`OrgChartService`, `StrengthReportService`): read no date of birth.
+- **Policy rules** (eligibility, audiences): the S1.23 rule attributes have no age or birth date.
+- **HR regression**: HR (date of birth readable everywhere) passes both the guard and the predicate unchanged; the test shows HR's 0-to-1 sweep on the birthday and HR's
+  export carrying the member.
+
+### Low
+
+#### N5. A refused age filter in an export gives an empty "done" file instead of a refusal
+`ReadRowsAsync` returns no rows when `ResolveAsync` refuses, so the export job finishes `done` with only the header; the person is not told why. Safe (nothing leaks) and
+the same as the employee master's behaviour before this PR; the web screens never offer an age filter to someone who would be refused on strength. Recommendation: record
+on R-614; when exports learn to fail with a reason, pass the report's refusal key through.
+
+#### N6. The belt predicate has no test of its own
+It cannot be reached through the API while `ResolveAsync` refuses first, so the test proves the guard, not the predicate. Acceptable as defence in depth; if a later report
+calls `EmployeesAsync` without `ResolveAsync`, it should add a test then. N2 (a row no `hrm.persons` read part covers gets the merged answer) still applies to the predicate
+as it did before and stays recorded on R-614.
+
+### Verdict
+**Clean.** N1 is fixed: no route found by which a line manager, with or without the employee role, recovers a team member's date of birth through reports, exports, the
+dashboard, celebrations, lists, sorting, search or counts, and HR roles that may read dates of birth are not affected. The two lows need no change before the merge.
+Merge once CI at the branch head (`4b0649e`) is green.
