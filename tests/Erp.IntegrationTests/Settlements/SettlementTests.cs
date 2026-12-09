@@ -270,7 +270,9 @@ public sealed class SettlementTests(TenancyFixture fx) : IAsyncLifetime
         await r.GratuityPolicyAsync(grantsNone: true);
         var lastDay = r.Today.AddDays(6);
         var cutOff = await _h.ScalarAsync<DateOnly>("select cut_off_date from hrm.pay_periods where pay_group_id = $1 and start_date <= $2 and end_date >= $2", Ct, r.O.PayGroup, lastDay);
-        _h.Clock.Advance(TimeSpan.FromDays(cutOff.DayNumber - r.Today.DayNumber + 1)); // past the period's cut-off: the run may be calculated
+        // Past the period's cut-off the run may be calculated. Time only moves forward: once today is already past the cut-off (any day after the cut-off day of the month) the
+        // distance is negative, and going back would put the clock before the roles' start dates (a 403), so the test would pass or fail by the calendar date (R-620).
+        _h.Clock.Advance(TimeSpan.FromDays(Math.Max(0, cutOff.DayNumber - r.Today.DayNumber + 1)));
         await _h.ExecAsync("update hrm.employments set separation_date = $1 where id = $2", Ct, lastDay, leaver); // as S1.25b's completion job leaves it
         var ready = await r.CalculateAsync(id);
         Assert.Equal("calculated", ready.GetProperty("status").GetString());
