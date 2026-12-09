@@ -238,3 +238,129 @@ actually shown.
   for the four baseline roles, with the `HrReportService` merge settled) are fixed, and M1 to M3 are fixed or ruled on by the product owner.
 - The core of the slice (per-person encryption of names in new entries, erasure, the name rule in the database, migrations, tenancy, tests that are
   real) is sound and green in CI.
+
+## Re-review of fixes
+Fresh adversarial re-review, Opus 5.5, high effort, 2026-12-09. Scope: only the fixes since the review commit (`git diff e149d7d..136fcb1`: commits
+`cad02ec`, `033eea9`, `136fcb1`), register rows R-600 to R-609, and the code paths those fixes touch. The open R-534 branch (`origin/claude/r534-masking-defaults`,
+head `4d00b9a`) was read where it meets the same rules. No code was changed. Findings come from reading the code; no test was run locally. CI at `136fcb1`:
+`web`, `tenant-isolation` and its 8 shards, `dotnet-checks` and integration shards 1 to 3 are green. Integration shard 4 fails on one test only,
+`SettlementTests.FR_XM_29_each_of_the_six_open_item_kinds_...` (`SettlementTests.cs:275`). That is the failure on `main` since the date rolled over, and it is not part of this PR.
+
+### Verdict
+The five fixes do what they say, and I could not break them by the routes I tried:
+- a second role;
+- a wider data scope through another table;
+- name search;
+- export columns;
+- downloads;
+- the duplicate refusal.
+
+One medium gap remains. A change request's values are still copied in plain text into the approval record, so M1 is only partly closed there. It does not
+reopen anything H1 or H2 fixed. I recommend recording it for counsel next to R-606, as the other copies were, rather than holding the merge.
+
+**Safe to merge once the medium below is recorded or ruled on and CI is green apart from the known settlement test.** Whichever of this PR and #239 merges
+second must keep the per-row birth date of #239 (see the note at the end).
+
+| Level | Count |
+|---|---|
+| High | 0 |
+| Medium | 1 |
+| Low | 4 |
+
+### How each fix held up
+- **H1, names judged row by row: holds.**
+  - **Reports.** The HR reports, the dashboard expiries tile and the report name search now ask the field plan of `hrm.persons` for each row, as
+    `FieldAccessPlans.RowsWhere` does. The rows are located by company, employment, unit and branch (`HrReportService.cs` `PersonFieldWhereAsync`,
+    `ShapeNamesAsync`, `SearchAsync`). A role counts for a row only when its own `hrm.persons` scope covers that row. So the employee role (scope own)
+    opens only the caller's own row.
+  - **Locating rows.** The report target gives the same answer as the real person target for own, direct team, subtree, units and branches. A scope
+    with conditions matches nothing on either target, so it cannot widen access.
+  - **In-memory check.** The predicates compile to plain id-set tests, so evaluating them in memory is safe (`AccessEngine.cs` `Match`).
+  - **Search.** A name is searched only on rows where both names are readable, so typing a masked name finds nothing.
+  - **Export.** The column list keeps the per-company upper bound, but the rows reach the export engine already shaped. Upper bound "visible" passes
+    the shaped values through. "Masked" or "hidden" is chosen only when no row is readable.
+  - **Chart and drill-down.** The org chart and the strength drill-down now resolve each person's map (`StrengthData.CardsAsync`, `plan.ResolveAsync`)
+    and show `name_local` by its own rule.
+  - **Other name readers.** No report row carries a middle name, local name, manager name or father's name. No report or chart sorts by a person's name.
+  - **Test.** `R533_review_H1_...` uses the realistic two-role user and covers the report, its search, its export, the chart and its CSV.
+- **H2, the four baseline roles: holds, and matches the ruling.**
+  - **Rules shipped.** `line_manager`, `payroll_approver`, `finance_approver` and `auditor` get `read_only` field rules on `first_name`, `middle_name`,
+    `last_name` and `name_local` of `hrm.persons`. A field rule beats a class rule within a role (`AccessSnapshot.cs` `FieldLevel`), so the names
+    survive #239's `hrm.persons class:personal hidden` and `* class:personal masked`. Every other personal field stays masked and restricted fields stay
+    hidden.
+  - **Line manager.** The rule acts only through a grant whose scope covers the row. For the line manager that is the direct team (persons,
+    employments and reports share the scope `*: direct_team`), so names show only for people in its own scope, as the ruling says.
+  - **Auditor.** The HR auditor holds `hrm.*.read` with scope all, so record history and audit search (`ForEveryRowAsync`) open names.
+  - **No exception, as ruled.** `father_or_spouse_name` and a relative's `full_name` get no exception.
+  - **Existing customers.** `migrate` adds missing field rules (`AccessSetup.cs:303`), so existing customers receive them.
+  - **Test.** `R533_review_H2_...` checks the shipped rules and a role built like #239's line manager.
+- **M1, letters and change requests: holds for the change log; see the medium for the approval record.**
+  - **Change log.** `hrm.change_requests` `proposed` and `current_snapshot`, and `hrm.employee_letters` `data`, are classed `personal`, and the generated
+    audit catalogue carries them. So new change-log entries keep them under the employee's key, or leave out the values when the person is not yet
+    known (`AuditValueProtector`).
+  - **Readers.** The letter service returns `data` unshaped by field rules, so classing it changes no screen.
+  - **Regex.** The GHR-02 regex now includes name columns, and the three exceptions it found are reviewed.
+- **M2, access logging: holds.**
+  - **Report screen.** A report page that shows a date of birth lists it with the names and is written every time.
+  - **Downloads.** The org chart CSV is logged as `export` and the PDF as `print`, every time.
+  - **Dashboard.** The dashboard logs the rows it showed.
+  - **Test.** The test also covers the export every time and a new name field the same day.
+- **M3, duplicates: holds.**
+  - **Queue.** The queue and both duplicate refusals (name and birth date, identifier) shape names by each person's plan (`PersonNames`, `ShownNamesAsync`).
+  - **Logging.** The queue is logged as a name list. A refusal is logged with the matching person every time.
+  - **Masked readers.** A masked reader gets `****` and writes no row.
+
+### Medium
+**RM1. A change request's values are still kept in plain text in the approval record, so after an erasure they stay readable.**
+- `MeService.Changes.cs:220-221` puts `summary` and `current` into the workflow values (`SelfServiceRules.Summary`: every proposed property as text). For
+  a dependant or emergency-contact change that text holds the relative's full name, phone, address and date of birth, and it is the same for the old
+  values.
+- The kernel stores these values in two places:
+  - `wf.workflow_instances.context` (`WorkflowEngine.cs:100-104`). The privacy catalogue keeps that table as "decisions" (`KernelPersonalData.cs:44`).
+  - `wf.workflow_history` (append-only, `HistoryAsync(... new { values })`, `WorkflowEngine.cs:108`). It locates no person, so no erasure reaches it.
+- Neither copy is under the person's key. R-605 says the M1 fix means "an erasure makes them unreadable". That is true of the change log and of
+  `hrm.change_requests`, but not of these two copies. Requests a manager makes on someone's behalf take the same path.
+- The change log itself is safe here:
+  - The instance's create entry leaves `context` out.
+  - The one place the engine logs `context` is a resubmission (`WorkflowEngine.cs:156`), and change requests are withdrawn, never resubmitted.
+
+**Fix or ruling (the product owner chooses):**
+- keep only the employment and the kind in the workflow values, and have the approval screen read the values through the HR service when shown (as
+  `PersonMerger.DescribeAsync` does for merges); or
+- record it in R-606 for counsel, with the payment-line title and the held bank-account plan.
+
+The second is enough for this PR.
+
+### Low
+**RL1. A row that no `hrm.persons` grant covers takes the most open level of all of them.** This is the engine's existing rule (`FieldSecurity.cs:206-208`).
+In the reports the rows come from another table's scope, so the rule can apply.
+
+Example (a customer set-up):
+- one role reads employments and reports for the whole company, without `hrm.persons.read`;
+- a second role reads persons in unit X only and masks the personal class;
+- the user also holds the employee role.
+
+Names of people outside unit X are then readable in the report. Without the employee role they are masked. Readable is consistent with R-601 ("a caller
+who reads no person record has no field rule on names"). But nothing states the rule for this mixed case, and no test pins it. No baseline role is
+affected, because each baseline role uses one scope for every resource. Recommendation: add one sentence to R-601.
+
+**RL2. Birthdays.** The celebrations report shows each person's birthday (day and month of birth) next to their name. It is logged only as a name list,
+once a day. The date-of-birth line of rule R-600 would have it logged every time. Recommendation: add `date_of_birth` to the logged fields when birthday
+rows are shown, as M2a does for the employee master.
+
+**RL3. Org chart PDF log row.** The PDF is logged as `print` before the size check (`StrengthData.CardsAsync` runs inside `BuildAsync`). So a chart refused
+as too large for a PDF still writes a print row. The row count also includes holders beyond the box limit. This errs on the safe side. Note it, or log after
+the check.
+
+**RL4. No letter test.** No test checks that a letter's `data` is kept under the person's key. Only change requests are tested (`R533_review_M1_...`). The
+generated catalogue line is the same mechanism, so the risk is low.
+
+### Note for the merge with #239 (not a finding of this PR)
+On this branch the birth date in the HR reports and the celebrations filter (`CanReadBirthDateAsync`) is still decided per company (`PersonFieldAsync`, the
+upper bound). So a user's employee role still reopens dates of birth there. #239 fixes that row by row (R-611). Both branches change `HrReportService.cs`:
+- the merge must keep #239's per-row birth date together with this branch's per-row names;
+- the M2a logging tests `DateOfBirth != null` on the rows, so it works with either version.
+
+### Report
+- High 0, medium 1, low 4. H1, H2, M2 and M3 are fixed. M1 is fixed for the change log; one copy route remains (RM1).
+- Safe to merge once RM1 is recorded for counsel (R-606) or ruled on, with CI green apart from the known `SettlementTests.FR_XM_29_...` failure on `main`.
