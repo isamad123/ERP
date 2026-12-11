@@ -126,6 +126,23 @@ sudo bash -c 'cd /var/lib/erp/trial && set -a && . /var/lib/erp/migrator.env && 
 The customer's first administrator's activation link is printed at the end, and also e-mailed: `grep -o 'https://[^ ]*activate[^ ]*' ~/mails/*.eml | tail -1`, again changed to
 `http://demo.erp.localhost:5080/activate?...`. Wait 30 seconds after provisioning: the API learns new host names within its host cache time.
 
+## 9b. Publish the Pakistan pack (needed for acceptance step 1.3)
+Windows run: the customer's Settings > Packs list stays empty until the vendor publishes a pack; the release does not do it. You play the vendor again: a test pack key, then build, sign, publish (the publish needs the provisioning person's code, so have the phone app open):
+```bash
+sudo sh -c 'cd /etc/erp/keys && openssl ecparam -name prime256v1 -genkey -noout | openssl pkcs8 -topk8 -nocrypt -out pack-private.pem && openssl ec -in pack-private.pem -pubout -out pack-public.pem && chmod 644 pack-public.pem'
+sudo cp -r ~/erp/packs/country-pk /var/lib/erp/trial/ && sudo chown -R erp /var/lib/erp/trial/country-pk
+~/m.sh signing-key add --key-id pack-local-1 --public-key /etc/erp/keys/pack-public.pem --purpose pack
+~/m.sh pack build --folder country-pk --out country-pk.zip
+sudo bash -c 'cd /var/lib/erp/trial && set -a && . /var/lib/erp/migrator.env && set +a && dotnet /opt/erp/erp-1.0.0/migrator/Erp.Host.Migrator.dll pack sign --pack country-pk.zip --key-id pack-local-1 --private-key /etc/erp/keys/pack-private.pem --out country-pk-signed.zip && chown erp country-pk-signed.zip && chmod 644 country-pk-signed.zip'
+~/m.sh pack publish --file country-pk-signed.zip --as prov@erp.local --otp <6-digit code of prov@erp.local>
+```
+`~/m.sh pack list` must show `country-pk 1.1.0`. Reload Settings > Packs as the customer's administrator and install it (an impact preview comes first).
+
+## Known blocker: the first administrator cannot give module roles
+Windows run (R-622, CR-132): the first administrator holds Tenant Admin, which has no `hrm.*` permissions, so "nobody grants what they do not hold" refuses every HR and payroll role
+("You cannot give access that you do not have yourself."). Acceptance step 1.2 cannot be done through the screens until CR-132 is ruled and built. For a trial only, the roles of the test people can be written directly into
+`iam.user_roles` of the customer database (`erp_t_<code>`) with a reason that says so; this bypasses the access rule and its audit and must be noted as a workaround on the acceptance sheet.
+
 ## 10. Check, then accept
 ```bash
 /opt/erp/erp-1.0.0/deploy/smoke.sh --url http://127.0.0.1:5080 --console console.erp.localhost --customer demo.erp.localhost
