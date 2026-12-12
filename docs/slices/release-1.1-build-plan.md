@@ -31,7 +31,7 @@ one slice part per fresh session; at most three build sessions at once started o
 | 2 | **S1.64a/b/c** L1 locations, geo-fences, policy modes, capture and evidence, exceptions (class B: privacy, fresh review) · **S1.65** mobile app shell (sign-in, device registration, home, navigation, offline store, sync status; Android first, MOB-01/03) · **S1.66** R1 recruitment | Opus (S1.64), Sonnet | wave 1 (S1.61 for 64, 65) |
 | 3 | **S1.67** T1 field tasks server and web · **S1.68** M2 mobile attendance, leave, profile, documents, payslips · **S1.69** W1 workspaces and executive dashboard | Sonnet | wave 2 |
 | 4 | **S1.70** T1 mobile task flows and camera evidence · **S1.71** M2 remaining (requests, learning, performance, announcements, resignation) · **S1.72** E1 relations, helpdesk, assets · **S1.73** H1 remaining HR · **S1.74** K1 remainder · **S1.75** P1 remainder | Sonnet | wave 3 |
-| 5 | **S1.76** mobile security review, penetration test brief and offline test suite (MSEC-16, OFF-16, API-12), 1.1 load test, release package, previous-app-version tests (ROA-02) | Opus | everything |
+| 5 | **S1.76** (`S1.76-release-1.1-assurance.md`, draft awaiting approval) mobile security review, penetration test brief and offline test suite (MSEC-16, OFF-16, API-12), 1.1 load test, release package, previous-app-version tests (ROA-02) | Opus | everything |
 Longest chain: S1.60 > S1.61 > S1.64/S1.65 > S1.67/S1.68 > S1.70 > S1.76. iOS is not in this plan: ROA-03 and MOB-03 require parity before an iOS release, so iOS needs its own ruling.
 
 ## Points where I need a ruling (recommendation in bold; silence means it stands, CR-083)
