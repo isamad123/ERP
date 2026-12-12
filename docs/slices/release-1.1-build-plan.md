@@ -63,7 +63,7 @@ Lanes: wave 1 runs S1.61, S1.62 and S1.63 together; wave 2 runs S1.64, S1.65 and
 | S1.69 | `S1.69-workspaces-and-executive-dashboard.md` | C; Opus and fresh review for c | a inbox and bulk approval; b HR workspace; c executive; d mobile reports and workspace screens |
 Wave 3 needs S1.61 and S1.64 (S1.67, S1.68), S1.65 (S1.68), and for S1.69 parts c and d S1.64c, S1.65c, S1.67b; S1.69 a and b can start as soon as a lane is free. S1.70 (task flows on the phone) and S1.71 (remaining mobile functions) are wave 4.
 
-## Slice files written for wave 4 (draft, awaiting product owner approval; CR-132)
+## Slice files written for wave 4 (approved by the product owner 2026-12-12; CR-132)
 | Slice | File | Parts | Model |
 | --- | --- | --- | --- |
 | S1.70 | `S1.70-mobile-tasks.md` | a list, detail, offline queue; b camera, signature, location events, map | Sonnet; Opus review for b |
