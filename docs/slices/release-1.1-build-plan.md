@@ -55,7 +55,7 @@ No slice file beyond this plan, no table, no code, no build session. Per CLAUDE.
 | S1.66 | `S1.66-recruitment.md` | B (part a), Opus for a, Sonnet for b to d; fresh review of a | a requisitions and public careers; b pipeline and scorecards; c offers and hire; d analytics and internal jobs |
 Lanes: wave 1 runs S1.61, S1.62 and S1.63 together; wave 2 runs S1.64, S1.65 and S1.66 (S1.64 and S1.65 need S1.61 first; S1.66 needs nothing from 1.1). The 1.1 data design is carried inside each slice file as a table proposal; the build turns it into `docs/data-design/*.yaml` entries (D-35: no table before its slice is approved).
 
-## Slice files written for wave 3 (drafts awaiting approval)
+## Slice files written for wave 3 (approved by the product owner 2026-12-12)
 | Slice | File | Class and model | Parts |
 | --- | --- | --- | --- |
 | S1.67 | `S1.67-field-tasks.md` | B, Opus for a, Sonnet for b and c; fresh review of a | a data, status machine, assignment, review, evidence, location events; b notifications, reports, privacy; c web screens |
