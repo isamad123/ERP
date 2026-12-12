@@ -61,4 +61,14 @@ Lanes: wave 1 runs S1.61, S1.62 and S1.63 together; wave 2 runs S1.64, S1.65 and
 | S1.67 | `S1.67-field-tasks.md` | B, Opus for a, Sonnet for b and c; fresh review of a | a data, status machine, assignment, review, evidence, location events; b notifications, reports, privacy; c web screens |
 | S1.68 | `S1.68-mobile-employee-functions.md` | C; Opus and fresh review for a and d | a attendance; b leave; c profile and documents; d payslips and payroll views |
 | S1.69 | `S1.69-workspaces-and-executive-dashboard.md` | C; Opus and fresh review for c | a inbox and bulk approval; b HR workspace; c executive; d mobile reports and workspace screens |
-Wave 3 needs S1.61 and S1.64 (S1.67, S1.68), S1.65 (S1.68), and for S1.69 parts c and d S1.64c, S1.65c, S1.67b; S1.69 a and b can start as soon as a lane is free. S1.70 (task flows on the phone) and S1.71 (remaining mobile functions) are wave 4 and not yet written.
+Wave 3 needs S1.61 and S1.64 (S1.67, S1.68), S1.65 (S1.68), and for S1.69 parts c and d S1.64c, S1.65c, S1.67b; S1.69 a and b can start as soon as a lane is free. S1.70 (task flows on the phone) and S1.71 (remaining mobile functions) are wave 4.
+
+## Slice files written for wave 4 (draft, awaiting product owner approval; CR-132)
+| Slice | File | Parts | Model |
+| --- | --- | --- | --- |
+| S1.70 | `S1.70-mobile-tasks.md` | a list, detail, offline queue; b camera, signature, location events, map | Sonnet; Opus review for b |
+| S1.71 | `S1.71-mobile-remaining-functions.md` | a requests, announcements, directory, search; b learning, performance, jobs, assets, benefits; c resignation, exit, helpdesk | Sonnet; review for confidential parts |
+| S1.72 | `S1.72-employee-relations-helpdesk-assets.md` | a cases; b discipline, anonymous reporting; c helpdesk, surveys, announcements; d assets | Opus a, b (fresh review); Sonnet c, d |
+| S1.73 | `S1.73-remaining-hr.md` | a policies, records, positions; b leave, onboarding; c performance; d learning, planning | Sonnet |
+| S1.74 | `S1.74-kernel-admin-remainder.md` | a security, tenancy, entitlements, audit; b platform, integrations; c documents, organisation, workflow; d navigation, settings | Opus a (fresh review); Sonnet b to d |
+| S1.75 | `S1.75-payroll-remainder.md` | a what-if, archival; b multi-entity and currency (mechanism only); c loan, expense, compliance | Opus b (fresh review); Sonnet a, c |
