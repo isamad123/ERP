@@ -1,6 +1,6 @@
 # Release 1.1 build plan (approved 2026-12-12)
 
-Status: **approved by the product owner 2026-12-12** (CR-132); MD-02 and iOS still to rule. Nothing is built yet. Release 1.0 is complete on `main` (`docs/release/release-notes-1.0.md`); this plan is the
+Status: **approved by the product owner 2026-12-12** (CR-132); MD-02 ruled: both channels (R-622); iOS out of 1.1 (R-622). Nothing is built yet. Release 1.0 is complete on `main` (`docs/release/release-notes-1.0.md`); this plan is the
 planning step CLAUDE.md requires before any 1.1 code. Scope is fixed by the `release` column of `docs/registers/requirements.csv`: **486 requirements are 1.1**
 (D-48, D-49, CR-082, CR-124); nothing marked Later or Not planned is in it. Slice numbers continue after S1.54 (S1.47 stays the parallel-run tool).
 
@@ -36,7 +36,7 @@ Longest chain: S1.60 > S1.61 > S1.64/S1.65 > S1.67/S1.68 > S1.70 > S1.76. iOS is
 
 ## Points where I need a ruling (recommendation in bold; silence means it stands, CR-083)
 1. **Start with S1.60 (design addendum and slice files), then wave 1.** Alternative: start with the web-only items (recruitment, relations) while mobile is designed.
-2. MD-02 distribution channel for the Android app (Play Store, private distribution, or both): the register names the decision but I found no answer; **I recommend asking you now, it blocks S1.65**.
+2. RULED (R-622): both public store and private distribution, tenant endpoint by code or managed configuration; iOS out of 1.1. Original question: MD-02 distribution channel for the Android app (Play Store, private distribution, or both): the register names the decision but I found no answer; **I recommend asking you now, it blocks S1.65**.
 3. Location data is class B because it is personal data under GHR-11 and the privacy rules; **Opus with a fresh review, and no location slice merges before the 1.0 privacy tools are in place (they are, S1.53a).**
 4. Geo-fence storage stays circle-only in application code (D-36, KRN-GEO-01); polygons (ATT-25, ATT-31/32) are computed in the application too, with no geospatial database extension. **Confirm.**
 5. Statutory content: none of the 1.1 payroll extras (P1) may carry values; multi-currency payroll needs your payroll professional before S1.75.
