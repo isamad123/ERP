@@ -1,6 +1,6 @@
-# Release 1.1 build plan (DRAFT for product owner approval)
+# Release 1.1 build plan (approved 2026-12-12)
 
-Status: **draft, written 2026-12-12** (CR-132). Nothing is built yet. Release 1.0 is complete on `main` (`docs/release/release-notes-1.0.md`); this plan is the
+Status: **approved by the product owner 2026-12-12** (CR-132); MD-02 and iOS still to rule. Nothing is built yet. Release 1.0 is complete on `main` (`docs/release/release-notes-1.0.md`); this plan is the
 planning step CLAUDE.md requires before any 1.1 code. Scope is fixed by the `release` column of `docs/registers/requirements.csv`: **486 requirements are 1.1**
 (D-48, D-49, CR-082, CR-124); nothing marked Later or Not planned is in it. Slice numbers continue after S1.54 (S1.47 stays the parallel-run tool).
 
