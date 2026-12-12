@@ -43,3 +43,14 @@ Longest chain: S1.60 > S1.61 > S1.64/S1.65 > S1.67/S1.68 > S1.70 > S1.76. iOS is
 
 ## Not started
 No slice file beyond this plan, no table, no code, no build session. Per CLAUDE.md only the coordinator session starts build sessions; this session is not the coordinator.
+
+## Slice files written for waves 1 and 2 (S1.60 deliverable, drafts awaiting approval)
+| Slice | File | Class and model | Parts |
+| --- | --- | --- | --- |
+| S1.61 | `S1.61-mobile-platform-server.md` | B, Opus, fresh review | a registry, trust, sessions, wipe, minimum version; b conventions, idempotency, sync, uploads, push tokens |
+| S1.62 | `S1.62-parallel-run-and-offcycle-payment.md` | B (part b), Opus for b, Sonnet for a; fresh review of b | a parallel-run tool; b `expense_payment` and `held_release` run kinds (R-179, R-385) |
+| S1.63 | `S1.63-fleet-environments-and-sod.md` | B, Opus, fresh review of a and b | a fleet and canaries; b environments, masking, support grants; c SoD and temporary access |
+| S1.64 | `S1.64-location-and-geo-attendance.md` | B, Opus, fresh review of a and c | a locations and policy modes; b evidence and exceptions; c map, permission, retention, privacy |
+| S1.65 | `S1.65-mobile-app-shell.md` | C, Sonnet (Opus and review for part b) | a spike, workspace, CI; b secure sign-in and device; c shell, offline, distribution |
+| S1.66 | `S1.66-recruitment.md` | B (part a), Opus for a, Sonnet for b to d; fresh review of a | a requisitions and public careers; b pipeline and scorecards; c offers and hire; d analytics and internal jobs |
+Lanes: wave 1 runs S1.61, S1.62 and S1.63 together; wave 2 runs S1.64, S1.65 and S1.66 (S1.64 and S1.65 need S1.61 first; S1.66 needs nothing from 1.1). The 1.1 data design is carried inside each slice file as a table proposal; the build turns it into `docs/data-design/*.yaml` entries (D-35: no table before its slice is approved).
