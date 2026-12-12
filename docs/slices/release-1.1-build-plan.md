@@ -44,7 +44,7 @@ Longest chain: S1.60 > S1.61 > S1.64/S1.65 > S1.67/S1.68 > S1.70 > S1.76. iOS is
 ## Not started
 No slice file beyond this plan, no table, no code, no build session. Per CLAUDE.md only the coordinator session starts build sessions; this session is not the coordinator.
 
-## Slice files written for waves 1 and 2 (S1.60 deliverable, drafts awaiting approval)
+## Slice files written for waves 1 and 2 (S1.60 deliverable, approved by the product owner 2026-12-12)
 | Slice | File | Class and model | Parts |
 | --- | --- | --- | --- |
 | S1.61 | `S1.61-mobile-platform-server.md` | B, Opus, fresh review | a registry, trust, sessions, wipe, minimum version; b conventions, idempotency, sync, uploads, push tokens |
