@@ -40,6 +40,7 @@ public sealed partial class PrivacyTests
         ["iam.login_attempts.ip_address"] = "security log (sign-in evidence), kept append-only (R-534)",
         ["iam.one_time_tokens.token_hash"] = "a secret's one-way hash, never shown or exported",
         ["iam.trusted_devices.token_hash"] = "a secret's one-way hash, never shown or exported",
+        ["ntf.push_tokens.token_hash"] = "a push token's one-way hash (S1.61b), never shown or exported; finds the same token on another phone",
         ["iam.api_clients.secret_hash"] = "an integration's secret hash, not a person's",
         ["iam.api_clients.previous_secret_hash"] = "an integration's secret hash, not a person's",
         ["org.company_bank_accounts.salary_file_format"] = "a template code, not personal",
@@ -66,6 +67,7 @@ public sealed partial class PrivacyTests
         ["org.company_bank_accounts.iban"] = "a company's account, not a person's",
         ["cfg.form_drafts.data"] = "an unsaved form of the user, encrypted; deleted with the account by an erasure",
         ["ntf.outbound_messages.secret"] = "a one-time secret of an e-mail (sign-in link or code), never shown",
+        ["ntf.push_tokens.token"] = "a push provider's token (S1.61b), sealed and read only by the push sender; never answered, logged, audited or exported",
     };
 
     [GeneratedRegex(@"(^|_)(cnic|nicop|passport|national_id|ntn|tax_no|iban|account_number|account_no|date_of_birth|birth|religion|blood|medical|disab|phone|mobile|email|address|marital|biometric|fingerprint|latitude|longitude|gps|geo|photo|ip_address|user_agent|union|caste|ethnic|sexual|health|identifier|registration_no|salary|password|secret|token|answers|rehire|first_name|middle_name|last_name|full_name|name_local|father_or_spouse_name|account_title|display_name|holder_name|payee_name)(_|$)")]

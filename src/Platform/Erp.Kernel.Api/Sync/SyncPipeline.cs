@@ -112,7 +112,7 @@ public static class SyncPipeline
         if (!await gate.CompleteAsync(status, title, context.RequestAborted).ConfigureAwait(false))
         {
             context.Response.Clear();
-            await Results.Problem(statusCode: StatusCodes.Status500InternalServerError, title: "errors.sync.not_recorded").ExecuteAsync(context).ConfigureAwait(false);
+            await Results.Problem(statusCode: StatusCodes.Status500InternalServerError, title: SyncErrors.NotRecorded).ExecuteAsync(context).ConfigureAwait(false);
             return;
         }
 

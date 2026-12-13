@@ -130,6 +130,7 @@ never leaves through a generated read; its module's purpose-built endpoint masks
 | `iam.devices.risk_signals` | personal | plain | not audited | role rules | generated |
 | `iam.mfa_devices.secret` | unclassed: an authenticator secret, never shown or exported | encrypted | changed only | not in API | service |
 | `ntf.outbound_messages.secret` | unclassed: a one-time secret of an e-mail (sign-in link or code), never shown | encrypted | not audited | not in API | service |
+| `ntf.push_tokens.token` | unclassed: a push provider's token (S1.61b), sealed and read only by the push sender; never answered, logged, audited or exported | encrypted | not audited | not in API | service |
 | `org.company_bank_accounts.account_number` | unclassed: a company's account, not a person's | encrypted | changed only | not in API | service |
 | `org.company_bank_accounts.iban` | unclassed: a company's account, not a person's | encrypted | changed only | not in API | service |
 | `org.company_registrations.value` | unclassed: a company's registration number, not a person's | encrypted | changed only | not in API | service |

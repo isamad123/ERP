@@ -82,6 +82,7 @@ public static class SyncErrors
     public const string OnlineOnly = "errors.sync.online_only";
     public const string NotEmployedAtCapture = "errors.sync.not_employed_at_capture";
     public const string Conflict = "errors.sync.conflict";
+    public const string NotRecorded = "errors.sync.not_recorded";
     public const string EntityUnknown = "errors.sync.entity_unknown";
     public const string TokenInvalid = "errors.sync.token_invalid";
     public const string RateLimited = "errors.api.rate_limited";
@@ -99,7 +100,7 @@ public static class SyncErrors
     /// <summary>Every key, so the language gate and the runbook's error list can be checked against it.</summary>
     public static IReadOnlyList<string> All { get; } =
     [
-        DeviceRequired, KeyInvalid, KeyReused, KeyNotSupported, InProgress, HeaderInvalid, CaptureInFuture, OutsideWindow, OnlineOnly, NotEmployedAtCapture, Conflict, EntityUnknown,
+        DeviceRequired, KeyInvalid, KeyReused, KeyNotSupported, InProgress, HeaderInvalid, CaptureInFuture, OutsideWindow, OnlineOnly, NotEmployedAtCapture, Conflict, NotRecorded, EntityUnknown,
         TokenInvalid, RateLimited, UploadInvalid, UploadTooLarge, UploadClosed, ChunkOutOfRange, ChunkLength, ChunkMismatch, UploadIncomplete, UploadChecksum,
         PushProviderUnknown, PushTokenInvalid,
     ];

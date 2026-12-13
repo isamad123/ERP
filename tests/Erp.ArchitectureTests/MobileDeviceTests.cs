@@ -8,9 +8,12 @@ namespace Erp.ArchitectureTests;
 /// </summary>
 [Trait("Requirement", "FR-KRN-SYN-01")]
 [Trait("Requirement", "FR-KRN-IAM-19")]
+[Trait("Requirement", "FR-KRN-SYN-03")]
+[Trait("Requirement", "FR-KRN-NTF-08")]
 public sealed class MobileDeviceTests
 {
-    private static readonly string[] KernelOnly = ["iam.devices", "iam.sessions"];
+    /// <summary>S1.61b adds the receipts, uploads and push tokens: a module records a receipt through <c>IClientActions</c> and offers data through <c>IMobileSyncSource</c>.</summary>
+    private static readonly string[] KernelOnly = ["iam.devices", "iam.sessions", "itg.client_actions", "itg.upload_sessions", "ntf.push_tokens"];
 
     [Fact]
     public void S161a_D10_the_hr_module_never_names_the_device_registry_or_the_session_tables()
