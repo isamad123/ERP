@@ -48,7 +48,9 @@ public sealed class PlatformHarness(TenancyFixture fx, WebApplication app, TestC
 
     public WebApplication App => app;
 
-    public static async Task<PlatformHarness> StartAsync(TenancyFixture fx, CancellationToken ct)
+    /// <summary>S1.63b: <paramref name="realAccess"/> runs the customers' endpoints on the real access engine (support grants are checked by it);
+    /// <paramref name="filesRoot"/> gives the host a file store (a customer's file endpoints answer instead of failing on the missing configuration).</summary>
+    public static async Task<PlatformHarness> StartAsync(TenancyFixture fx, CancellationToken ct, bool realAccess = false, string? filesRoot = null)
     {
         var clock = new TestClock();
         var mail = new TestMailServer();
@@ -57,7 +59,12 @@ public sealed class PlatformHarness(TenancyFixture fx, WebApplication app, TestC
             services.RemoveAll<IClock>();
             services.AddSingleton<IClock>(clock);
             TestMailServer.Use(services, mail.Port);
-        });
+            if (filesRoot is not null)
+            {
+                services.RemoveAll<Erp.Kernel.Infrastructure.Documents.IFileStore>();
+                services.AddSingleton<Erp.Kernel.Infrastructure.Documents.IFileStore>(new Erp.Kernel.Infrastructure.Documents.LocalFolderFileStore(filesRoot));
+            }
+        }, realAccess: realAccess);
         return new PlatformHarness(fx, app, clock, mail);
     }
 

@@ -74,11 +74,12 @@ public static class SupportGrantGate
         });
     }
 
-    /// <summary>A path the grant may read: an API path outside the denied prefixes without a denied segment.</summary>
+    /// <summary>A path the grant may read: an API path outside the denied areas (whole segments: <c>/api/hrm/me</c> is not <c>/api/hrm/metrics</c>) without a denied segment.</summary>
     public static bool InScope(string path)
     {
         ArgumentNullException.ThrowIfNull(path);
-        if (!path.StartsWith("/api/", StringComparison.OrdinalIgnoreCase) || DeniedPrefixes.Any(p => path.StartsWith(p, StringComparison.OrdinalIgnoreCase)))
+        if (!path.StartsWith("/api/", StringComparison.OrdinalIgnoreCase)
+            || DeniedPrefixes.Any(p => path.Equals(p, StringComparison.OrdinalIgnoreCase) || path.StartsWith(p + "/", StringComparison.OrdinalIgnoreCase)))
         {
             return false;
         }

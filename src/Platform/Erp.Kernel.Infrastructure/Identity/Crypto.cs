@@ -377,7 +377,7 @@ public sealed class JwtAccessTokenIssuer(TokenSigningKeys keys, string issuer, s
             Audience = audience,
             Subject = new ClaimsIdentity([new Claim("sub", grantId.ToString()), new Claim("tenant", tenantCode), new Claim(Erp.Kernel.Contracts.Access.SupportGrantCodes.GrantClaim, grantId.ToString())]),
             IssuedAt = now.UtcDateTime,
-            NotBefore = now.UtcDateTime,
+            // No "not before": the console's clock issues it and the customer's host checks its life; the grant itself is checked on every request (R-762).
             Expires = expires.UtcDateTime,
             SigningCredentials = new SigningCredentials(keys.Current, SecurityAlgorithms.EcdsaSha256),
         });
