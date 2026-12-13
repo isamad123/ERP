@@ -49,7 +49,8 @@ public sealed class LicenceService(
 
         return new CapabilitiesView(
             licence.Claims is null ? [] : ["kernel", .. licence.Claims.Modules.Where(tenant.InstalledModules.Contains)],
-            licence.Claims?.Features ?? [],
+            // Slice S1.61a (R-630): add-on keys (the mobile apps) are licensed keys too; the shell shows their screens and tabs.
+            licence.Claims is null ? [] : [.. licence.Claims.Features, .. licence.Claims.Addons],
             flags,
             licence.State,
             licence.NextState,
