@@ -49,8 +49,9 @@ internal sealed class ParallelMappingService(
             return PeopleResult.Forbidden();
         }
 
-        var probe = new ParallelRunMapping { CompanyId = companyId, Kind = "component", LegacyCode = string.Empty };
-        if (!await scope.AllowsAsync(probe, ParallelRunMappingAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
+        // The right to read comparisons (the code of this call) is what names the scope; the mapping table has no grant of its own to ask.
+        var probe = new ParallelRun { CompanyId = companyId, CurrencyCode = string.Empty, Status = ParallelStatuses.Draft };
+        if (!await scope.AllowsAsync(probe, ParallelRunAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }
