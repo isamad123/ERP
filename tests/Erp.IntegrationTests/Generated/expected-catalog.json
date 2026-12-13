@@ -32473,7 +32473,8 @@
       "triggers": [
         "tg_pay_result_reversals_append_only",
         "tg_pay_result_reversals_no_truncate",
-        "tg_pay_result_reversals_before_payment"
+        "tg_pay_result_reversals_before_payment",
+        "tg_pay_result_reversals_released"
       ],
       "append_only_updatable": [],
       "has_api": true,

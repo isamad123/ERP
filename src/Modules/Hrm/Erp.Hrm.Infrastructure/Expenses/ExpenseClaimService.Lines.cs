@@ -1,7 +1,6 @@
 using System.Text.Json;
 using Erp.Hrm.Application.Expenses;
 using Erp.Hrm.Application.People;
-using Erp.Hrm.Application.Payroll;
 using Erp.Hrm.Contracts.Expenses;
 using Erp.Hrm.Domain.Generated;
 using Erp.Hrm.Infrastructure.Employments;
@@ -295,15 +294,6 @@ internal sealed partial class ExpenseClaimService
             return MixedComponents;
         }
 
-        var id = components[0]!.Value;
-        var component = await db.Set<PayComponent>().AsNoTracking().FirstOrDefaultAsync(c => c.Id == id && c.CompanyId == claim.CompanyId && !c.IsDeleted && c.IsActive, ct).ConfigureAwait(false);
-        if (component is null)
-        {
-            return NoComponent;
-        }
-
-        var version = await db.Set<PayComponentVersion>().AsNoTracking().Where(v => v.ComponentId == id && v.ValidFrom <= today && (v.ValidTo == null || v.ValidTo > today)).OrderByDescending(v => v.ValidFrom).FirstOrDefaultAsync(ct).ConfigureAwait(false);
-        var statutory = version?.StatutoryFlags.RootElement.TryGetProperty(SnapshotVersion.StatutoryFlag, out var flag) == true && flag.ValueKind == JsonValueKind.True;
-        return version is null || statutory || (!component.IsOneTimeAllowed && version.Method != "manual") ? ComponentNotAllowed : null;
+        return await ExpensePayrollInputs.ComponentProblemAsync(db, claim.CompanyId, components[0], today, ct).ConfigureAwait(false);
     }
 }

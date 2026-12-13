@@ -571,5 +571,16 @@
   "errors.hrm.pay.fund.workers_hidden": "You need access to salary figures to see the workers' wages and shares.",
   "errors.hrm.pay.fund.rule.distribution_needs_workers": "A distribution to workers needs the worker list (who is eligible).",
   "errors.hrm.pay.fund.rule.base_kind_repeated": "Each kind of base can be listed once.",
-  "errors.hrm.pay.fund.rule.rounding_unit_not_positive": "The rounding unit must be more than zero."
+  "errors.hrm.pay.fund.rule.rounding_unit_not_positive": "The rounding unit must be more than zero.",
+  "errors.hrm.pay.run.claim_not_waiting": "Some of the chosen claims no longer wait for a payment run: they are not approved, not routed to a payment batch, paid already, in another run, in another currency or of an employee outside the pay group in this period.",
+  "errors.hrm.pay.run.claim_component": "Some claims cannot be paid by a run: a category of theirs has no reimbursement component that is active, in force, not statutory and open to one-time amounts.",
+  "errors.hrm.pay.run.hold_not_waiting": "Some of the chosen holds no longer wait for a release run: they are not released for a separate run, are paid already, are in another run, or their result was reversed.",
+  "errors.hrm.pay.run.release_component": "Choose the component a held-salary release run pays with: an earning or a reimbursement of the company, active, in force, not statutory and counted in no tax, contribution or other base.",
+  "errors.hrm.pay.run.separate_run_off": "Paying a released salary by its own run is not offered for this company (setting: paying a released salary).",
+  "errors.hrm.pay.run.source_changed": "A claim or hold of this run was taken by another run, paid or changed meanwhile; nothing was made. Load the list again.",
+  "errors.hrm.pay.run.own_pay": "Nobody makes the run that pays their own claim or released salary; somebody else must do it.",
+  "errors.hrm.pay.hold.pay_with_unknown": "Choose how the released salary is paid: with the next regular run or by a run of its own.",
+  "errors.hrm.pay.reversal.payment_run": "A result of an expense payment or held-salary release run is not reversed; before payment, reopen that run instead.",
+  "hrm.pay.hold.paid_with.separate_run": "A held-salary release run of its own (the original result, not recalculated)",
+  "permissions.hrm.pay.expense_payment.create": "List the approved expense claims waiting for a payment batch and make an expense payment run of them"
 }

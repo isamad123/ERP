@@ -202,6 +202,9 @@ internal sealed class PayRunFinalizeService(
         await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         await PayRunStageService.MirrorAsync(db, run, now, user, cancellationToken).ConfigureAwait(false);
 
+        // S1.62b: the holds a held-release run pays are paid by it (released_paid), in this transaction.
+        var holdsPaid = await OffCycle.PaymentRunSources.LockedAsync(db, run, now, user, cancellationToken).ConfigureAwait(false);
+
         // S1.39a: the retroactive adjustments the results paid become applied in this run, once (FR-HRM-PAY-16; database rule hrm.tg_retro_adjustments_apply_once).
         await Retro.RetroLocking.ApplyAsync(db, run.Id, retroUsed, now, user, cancellationToken).ConfigureAwait(false);
 
@@ -241,6 +244,7 @@ internal sealed class PayRunFinalizeService(
             ["locked_by"] = user,
             ["loans"] = new Dictionary<string, object?> { ["recovered"] = posted.Recovered, ["skipped"] = posted.Skipped, ["settled"] = posted.Settled },
             ["advances_paid_out"] = advances,
+            ["holds_paid"] = holdsPaid,
         };
         await PayRunStageService.PublishAsync(db, run, PayRunEvents.Finalized, now, user, extra, cancellationToken).ConfigureAwait(false);
         await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);

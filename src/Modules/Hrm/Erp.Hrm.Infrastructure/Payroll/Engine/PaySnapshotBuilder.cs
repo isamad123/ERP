@@ -138,7 +138,8 @@ internal sealed class PaySnapshotBuilder(
 
         // What each statutory calculator needs, frozen once for the batch.
         var statutory = new Dictionary<string, IReadOnlyDictionary<Guid, JsonElement>>(StringComparer.Ordinal);
-        foreach (var calculator in calculators.OrderBy(c => c.Code, StringComparer.Ordinal))
+        var passThrough = PayRunKinds.PassThrough(run.Kind); // S1.62b: a held_release run asks no calculator and keeps no structure (the held run worked it all out)
+        foreach (var calculator in calculators.Where(_ => !passThrough).OrderBy(c => c.Code, StringComparer.Ordinal))
         {
             statutory[calculator.Code] = await calculator.FreezeAsync(
                 new StatutoryFreezeRequest(run.CompanyId, run.Id, run.PayPeriodId, ctx.Period.TaxYear, ctx.Period.PeriodNo, start, end, ids), ct).ConfigureAwait(false);
@@ -155,7 +156,7 @@ internal sealed class PaySnapshotBuilder(
 
             var own = assignments.Where(a => a.EmploymentId == id).ToList();
             var employed = Employed(e, own, ctx.Group.Id, start, end);
-            var comp = compensation.Where(c => c.EmploymentId == id).ToList();
+            var comp = passThrough ? [] : compensation.Where(c => c.EmploymentId == id).ToList();
             var structures = comp.Select(c => c.StructureId).ToHashSet();
             var rowsOf = structureRows.Where(r => structures.Contains(r.StructureId)).ToList();
             var mine = inputs.Where(i => i.EmploymentId == id).OrderBy(i => i.Provider, StringComparer.Ordinal).ThenBy(i => i.Source, StringComparer.Ordinal)
@@ -189,7 +190,7 @@ internal sealed class PaySnapshotBuilder(
                 [.. tables.Where(t => ownComponents.SelectMany(c => c.Versions).Any(v => v.TableCode == t.Code))],
                 mine,
                 [.. ownDays.Where(d => d.PolicyVersionId is not null).Select(d => d.PolicyVersionId!.Value).Distinct().Order().Select(v => new SnapshotPolicy("attendance", v))],
-                frozen) { Scope = full.Contains(id) ? null : PayMemberScopes.Inputs, RecoveryCapPercent = full.Contains(id) ? ctx.RecoveryCapPercent : null };
+                frozen) { Scope = passThrough ? PayMemberScopes.PassThrough : full.Contains(id) ? null : PayMemberScopes.Inputs, RecoveryCapPercent = full.Contains(id) ? ctx.RecoveryCapPercent : null };
         }
 
         return snapshots;

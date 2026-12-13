@@ -5,9 +5,13 @@ namespace Erp.Hrm.Application.Payroll;
 /// <summary>
 /// Body of <c>POST /api/hrm/pay-runs</c>: the pay group and the period of a run. S1.39b (Build item 6): <paramref name="Kind"/> (default <c>regular</c>) may be an
 /// off-cycle kind (<c>correction</c>, <c>advance</c>, <c>final_settlement</c>; a <c>bonus</c> run is made by its released bonus batch) with its employees
-/// (<paramref name="EmploymentIds"/>, or the kind's rule when empty) and, for an advance run, the component that pays the advances.
+/// (<paramref name="EmploymentIds"/>, or the kind's rule when empty) and, for an advance run, the component that pays the advances. S1.62b: an <c>expense_payment</c> run
+/// names the approved claims it pays (<paramref name="ClaimIds"/>, every waiting one of the pay group when empty; needs <c>hrm.pay.expense_payment.create</c>), a
+/// <c>held_release</c> run the released holds (<paramref name="HoldIds"/>, every waiting one when empty) and the pass-through component (<paramref name="ReleaseComponentId"/>;
+/// needs <c>hrm.pay.hold.manage</c>).
 /// </summary>
-public sealed record PayRunCreateRequest(Guid? PayGroupId, Guid? PayPeriodId, string? Kind = null, IReadOnlyList<Guid>? EmploymentIds = null, Guid? AdvanceComponentId = null);
+public sealed record PayRunCreateRequest(Guid? PayGroupId, Guid? PayPeriodId, string? Kind = null, IReadOnlyList<Guid>? EmploymentIds = null, Guid? AdvanceComponentId = null,
+    IReadOnlyList<Guid>? ClaimIds = null, IReadOnlyList<Guid>? HoldIds = null, Guid? ReleaseComponentId = null);
 
 /// <summary>
 /// Body of <c>POST /api/hrm/pay-runs/{id}/calculate</c>: whether the attendance lock may accept days not processed and open exceptions (FR-XM-26; the

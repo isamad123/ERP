@@ -2,7 +2,6 @@ using System.Data.Common;
 using System.Text.Json;
 using Erp.BuildingBlocks.Application.Security;
 using Erp.BuildingBlocks.Domain.Time;
-using Erp.Hrm.Application.Payroll;
 using Erp.Hrm.Contracts.Expenses;
 using Erp.Hrm.Domain.Generated;
 using Erp.Hrm.Infrastructure.Employments;
@@ -184,24 +183,7 @@ internal sealed class ExpenseClaimHandler(IServiceProvider services, IClock cloc
             .OrderBy(p => p.StartDate).FirstOrDefaultAsync(ct).ConfigureAwait(false) ?? throw new WorkflowException(NoOpenPeriod);
         var componentId = await db.Set<ExpenseCategory>().AsNoTracking().Where(c => c.Id == lines[0].CategoryId).Select(c => c.ReimbursementComponentId).FirstAsync(ct).ConfigureAwait(false) ?? throw new WorkflowException(ComponentGone);
         var component = await db.Set<PayComponent>().AsNoTracking().FirstOrDefaultAsync(c => c.Id == componentId && !c.IsDeleted && c.IsActive, ct).ConfigureAwait(false) ?? throw new WorkflowException(ComponentGone);
-        var input = new PayInput
-        {
-            Id = Guid.CreateVersion7(now),
-            CompanyId = claim.CompanyId,
-            EmploymentId = claim.EmploymentId,
-            PayPeriodId = period.Id,
-            ComponentId = component.Id,
-            Amount = PayRounding.Internal(total),
-            CurrencyCode = claim.CurrencyCode,
-            SourceType = ExpenseEvents.PayInputSource,
-            SourceId = claim.Id,
-            Status = "pending",
-            CreatedAt = now,
-            CreatedBy = actor.UserId,
-            UpdatedAt = now,
-            UpdatedBy = actor.UserId,
-            RowVersion = 1,
-        };
+        var input = ExpensePayrollInputs.New(claim, component.Id, period.Id, total, null, now, actor.UserId);
         db.Add(input);
         await db.SaveChangesAsync(ct).ConfigureAwait(false); // the input first: the claim refers to it
         claim.PayInputId = input.Id;

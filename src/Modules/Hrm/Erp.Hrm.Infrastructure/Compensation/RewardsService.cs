@@ -95,7 +95,7 @@ internal sealed class RewardsStatementReader(
         var results = await (from r in db.Set<PayResult>().AsNoTracking()
                              join run in db.Set<PayRun>().AsNoTracking() on r.PayRunId equals run.Id
                              join p in db.Set<PayPeriod>().AsNoTracking() on r.PayPeriodId equals p.Id
-                             where r.EmploymentId == employmentId && r.TaxYear == year && Final.Contains(run.Status) && !reversed.Contains(r.Id)
+                             where r.EmploymentId == employmentId && r.TaxYear == year && Final.Contains(run.Status) && !reversed.Contains(r.Id) && run.Kind != Erp.Hrm.Contracts.Payroll.PayRunKinds.HeldRelease
                              select new { r.Id, r.Gross, r.Deductions, r.Net, r.EmployerCost, r.PayPeriodId, run.CurrencyCode, run.Kind, p.StartDate, p.EndDate }).ToListAsync(ct).ConfigureAwait(false);
         var currency = results.Select(r => r.CurrencyCode).FirstOrDefault() ?? string.Empty;
         DateOnly? from = results.Count == 0 ? null : results.Min(r => r.StartDate);

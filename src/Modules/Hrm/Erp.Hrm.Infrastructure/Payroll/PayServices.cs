@@ -58,6 +58,7 @@ public static class PayServices
         services.AddScoped<IBonusBatchService, OffCycle.BonusBatchService>();
         services.AddScoped<IRetroAdjustmentService, Retro.RetroAdjustmentService>();
         services.AddScoped<IOffCycleRunService, OffCycle.OffCycleRunService>();
+        services.AddScoped<IPaymentRunQueries, OffCycle.PaymentRunQueries>(); // S1.62b: claims and holds waiting for an expense payment or held-salary release run
         services.AddScoped<IHeldChangeHandler, OffCycle.SalaryHoldReleaseHandler>();
         services.AddScoped<IHeldChangeHandler, OffCycle.ResultReversalHandler>();
         services.AddScoped<IHeldChangeHandler, OffCycle.BonusBatchHandler>();

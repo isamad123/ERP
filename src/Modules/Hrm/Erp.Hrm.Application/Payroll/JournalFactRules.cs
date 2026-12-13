@@ -9,7 +9,8 @@ public sealed record JournalEventDraft(string SourceType, Guid SourceId, string 
 
 /// <summary>
 /// Turns the HR events that have a financial effect into the facts of an accounting event (slice S1.45, FR-HRM-PAY-30, FR-XM-27, FR-HRM-LON-07, FR-HRM-EXP-06). Pure: the payloads are
-/// read as the events carry them. A payroll run gives one fact per component and cost allocation (employee detail stays in payroll); a loan payout, a repayment received outside
+/// read as the events carry them. A payroll run gives one fact per component and cost allocation (employee detail stays in payroll; S1.62b: of the kind its run's kind names,
+/// <see cref="FactKindOf"/>); a loan payout, a repayment received outside
 /// payroll and an approved expense claim give theirs. A recovery taken through a run is not repeated here: the run's deduction component already carries it.
 /// </summary>
 public static class JournalFactRules
@@ -18,6 +19,23 @@ public static class JournalFactRules
     public const string KindLoan = "loan";
     public const string KindExpense = "expense";
     public const string KindLiability = "liability";
+
+    /// <summary>S1.62b: a fact of an <c>expense_payment</c> run (the claim's expense was booked when it was approved; this is its payment).</summary>
+    public const string KindExpenseReimbursement = "expense_reimbursement";
+
+    /// <summary>S1.62b: a fact of a <c>held_release</c> run (the salary was booked when the held run locked; this is its payment after the release).</summary>
+    public const string KindHeldSalaryRelease = "held_salary_release";
+
+    /// <summary>
+    /// The fact kind of a run's component totals by the run's kind (S1.62b, slice S1.62 Build item 12): an expense payment run's and a held-salary release run's facts have kinds of their
+    /// own, so the customer maps them apart from pay (a payment of an amount booked earlier, never a second expense); every other kind books pay components.
+    /// </summary>
+    public static string FactKindOf(string? runKind) => runKind switch
+    {
+        "expense_payment" => KindExpenseReimbursement,
+        "held_release" => KindHeldSalaryRelease,
+        _ => KindComponent,
+    };
     public const string LoanDisbursement = "disbursement";
     public const string LoanReceipt = "receipt";
     public const string LoanInterest = "interest";
@@ -69,6 +87,7 @@ public static class JournalFactRules
         }
 
         var facts = new List<JournalFact>();
+        var factKind = FactKindOf(Text(p, "kind"));
         if (p.TryGetProperty("by_allocation", out var rows) && rows.ValueKind == JsonValueKind.Array)
         {
             foreach (var r in rows.EnumerateArray())
@@ -86,7 +105,7 @@ public static class JournalFactRules
 
                 var department = Guid(r, "department_id");
                 var allocation = Text(r, "cost_center_ref") ?? (department is { } d && departmentCodes.TryGetValue(d, out var dc) ? dc : null);
-                facts.Add(new JournalFact(KindComponent, code, allocation, Text(r, "project"), Amount(r, "amount"), code));
+                facts.Add(new JournalFact(factKind, code, allocation, Text(r, "project"), Amount(r, "amount"), code));
             }
         }
 

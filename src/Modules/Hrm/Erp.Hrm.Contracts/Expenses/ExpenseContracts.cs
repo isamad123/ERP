@@ -78,8 +78,11 @@ public interface IExpenseOpenClaims
     Task<IReadOnlyList<OpenExpenseClaim>> OpenForAsync(Guid employmentId, CancellationToken cancellationToken);
 }
 
-/// <summary>What a payment says about a claim (FR-HRM-EXP-06): paid or failed, with the payment's own reference and, when known, the user whose payment it was.</summary>
-public sealed record ExpensePaymentReturn(Guid ClaimId, string Status, string? Reference, DateTimeOffset At, Guid? By = null);
+/// <summary>
+/// What a payment says about a claim (FR-HRM-EXP-06): paid or failed, with the payment's own reference and, when known, the user whose payment it was. S1.62b (version 2,
+/// additive): <paramref name="PaymentLineId"/>, the payment line of an <c>expense_payment</c> run that paid or failed it (kept in <c>payment_line_id</c>).
+/// </summary>
+public sealed record ExpensePaymentReturn(Guid ClaimId, string Status, string? Reference, DateTimeOffset At, Guid? By = null, Guid? PaymentLineId = null);
 
 /// <summary>
 /// The payment's answer to a claim (FR-HRM-EXP-06): the pay run that pays a claim (S1.38) or the payment batch (S1.40a) calls this in the transaction

@@ -116,7 +116,16 @@ internal sealed class PayRunService(
         var kind = string.IsNullOrWhiteSpace(request.Kind) ? PayRunKinds.Regular : request.Kind.Trim();
         if (kind != PayRunKinds.Regular)
         {
-            var made = await offCycle.CreateAsync(new OffCycleRunCreate(group.Id, request.PayPeriodId!.Value, kind, request.EmploymentIds ?? [], request.AdvanceComponentId), allowBonus: false, cancellationToken).ConfigureAwait(false);
+            // S1.62b: paying claims and released salaries needs its own right besides making runs; nobody makes the run that pays their own claim or salary (FR-XM-32).
+            var extra = kind switch { PayRunKinds.ExpensePayment => OffCyclePermissions.ExpensePaymentCreate, PayRunKinds.HeldRelease => OffCyclePermissions.HoldManage, _ => null };
+            if (extra is not null && !await permissions.HasPermissionAsync(extra, cancellationToken).ConfigureAwait(false))
+            {
+                return PeopleResult.Forbidden();
+            }
+
+            var sources = kind == PayRunKinds.ExpensePayment ? request.ClaimIds : kind == PayRunKinds.HeldRelease ? request.HoldIds : null;
+            var made = await offCycle.CreateAsync(new OffCycleRunCreate(group.Id, request.PayPeriodId!.Value, kind, request.EmploymentIds ?? [], request.AdvanceComponentId, sources, request.ReleaseComponentId),
+                allowBonus: false, cancellationToken, refuseOwnPayOf: extra is null ? null : actor.UserId).ConfigureAwait(false);
             if (made.ErrorKey is { } refused)
             {
                 return refused is OffCycle.OffCycleRunCreator.KindUnknown

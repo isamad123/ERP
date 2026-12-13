@@ -160,3 +160,25 @@ create trigger tg_expense_claims_payment_run before insert or update on hrm.expe
     for each row execute function hrm.tg_expense_claims_payment_run();
 create unique index if not exists uq_pay_inputs_expense_claim_live on hrm.pay_inputs (company_id, source_id, component_id)
     where source_type = 'expense_claim' and status <> 'cancelled';
+
+-- hrm.tg_pay_result_reversals_released: A held result paid or reserved by a held_release run is never reversed (it would be paid twice); refused with constraint ck_pay_result_reversal_released.
+create or replace function hrm.tg_pay_result_reversals_released() returns trigger
+language plpgsql as $fn$
+declare
+    v_run uuid;
+    v_employment uuid;
+    v_kind text;
+begin
+    select x.pay_run_id, x.employment_id into v_run, v_employment from hrm.pay_results x where x.id = new.result_id for no key update;
+    select r.kind into v_kind from hrm.pay_runs r where r.id = v_run;
+    if v_kind in ('expense_payment', 'held_release')
+       or exists (select 1 from hrm.salary_holds h where h.held_from_run_id = v_run and h.employment_id = v_employment and h.release_run_id is not null) then
+        raise exception 'result reversal %: the result pays a claim or a released salary, or a held_release run pays it; reopen that run before payment instead (FR-XM-27)', new.id
+            using errcode = '23514', constraint = 'ck_pay_result_reversal_released';
+    end if;
+    return new;
+end
+$fn$;
+drop trigger if exists tg_pay_result_reversals_released on hrm.pay_result_reversals;
+create trigger tg_pay_result_reversals_released before insert on hrm.pay_result_reversals
+    for each row execute function hrm.tg_pay_result_reversals_released();
