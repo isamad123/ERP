@@ -92,7 +92,9 @@ public static class Validator
 
         if (table.AddedIn is null)
         {
-            foreach (var fk in table.ForeignKeys.Where(f => model.TryGetTable(f.TargetTable, out var target) && target.AddedIn is not null))
+            // A column added later may reference a table the same slice adds (S1.61a, CR-133: iam.sessions.device_id): its design migration creates the
+            // table first and the key after it, so the frozen first migrations never name the later table.
+            foreach (var fk in table.ForeignKeys.Where(f => model.TryGetTable(f.TargetTable, out var target) && target.AddedIn is not null && table.ForeignKeyAddedIn(f) != target.AddedIn))
             {
                 yield return $"{table}: frozen table references {fk.TargetTable}, which is added later";
             }
