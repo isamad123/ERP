@@ -177,4 +177,6 @@ internal sealed class NoMail : Erp.Kernel.Application.ControlPlane.PlatformConso
     public Task<bool> SendActivationAsync(string email, string displayName, string url, DateTimeOffset expiresAt, bool reset, CancellationToken cancellationToken) => Task.FromResult(false);
 
     public Task<bool> SendCustomerAdminInvitationAsync(string email, string displayName, string customerName, string url, DateTimeOffset expiresAt, CancellationToken cancellationToken) => Task.FromResult(false);
+
+    public Task<bool> SendOnCallAsync(string email, string subject, string text, CancellationToken cancellationToken) => Task.FromResult(false);
 }

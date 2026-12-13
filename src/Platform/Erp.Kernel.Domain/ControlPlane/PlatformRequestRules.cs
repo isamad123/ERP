@@ -10,7 +10,16 @@ public static class PlatformRequestKinds
     public const string TenantSuspend = "tenant_suspend";
     public const string TenantResume = "tenant_resume";
 
-    public static readonly IReadOnlyList<string> All = [UserCreate, UserReset, UserRole, EntitlementChange, TenantSuspend, TenantResume];
+    /// <summary>Starting a fleet run whose plan holds a production database (S1.63a, R-671).</summary>
+    public const string FleetRun = "fleet_run";
+
+    /// <summary>Putting a database into maintenance or taking it out by hand (S1.63a, R-676).</summary>
+    public const string TenantMaintenance = "tenant_maintenance";
+
+    /// <summary>Restoring a failed tenant's pre-migration backup (S1.63a, R-674).</summary>
+    public const string FleetRollback = "fleet_rollback";
+
+    public static readonly IReadOnlyList<string> All = [UserCreate, UserReset, UserRole, EntitlementChange, TenantSuspend, TenantResume, FleetRun, TenantMaintenance, FleetRollback];
 }
 
 /// <summary>Statuses of a platform request (<c>cp.platform_requests.status</c>).</summary>
@@ -46,6 +55,7 @@ public static class PlatformRequestRules
         PlatformRequestKinds.UserCreate or PlatformRequestKinds.UserReset or PlatformRequestKinds.UserRole => PlatformPermissions.UsersManage,
         PlatformRequestKinds.EntitlementChange => PlatformPermissions.EntitlementsManage,
         PlatformRequestKinds.TenantSuspend or PlatformRequestKinds.TenantResume => PlatformPermissions.TenantsLifecycle,
+        PlatformRequestKinds.FleetRun or PlatformRequestKinds.TenantMaintenance or PlatformRequestKinds.FleetRollback => PlatformPermissions.FleetRun,
         _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "Unknown request kind."),
     };
 

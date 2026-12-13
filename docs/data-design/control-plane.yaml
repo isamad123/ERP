@@ -56,7 +56,11 @@
     - [size_bytes, big, opt]
     - [last_backup_at, ts, opt]
     - [last_restore_test_at, ts, opt]
+    - [is_canary, bool, opt, "S1.63a (CR-135, slice finding 2): true puts the database in a fleet run's first, canary batches; empty is not a canary (a table changed later gains only optional columns)"]
+    - [maintenance_reason, text, opt, "S1.63a (CR-135, finding 3): why the database is in maintenance (a fleet run's error code, or an operator's reason); no customer value"]
+    - [maintenance_since, ts, opt, "S1.63a: when the database went into maintenance"]
   unique: [[db_cluster_id, database_name], [tenant_id, env_type]]
+  added_in: {S1.63a: [is_canary, maintenance_reason, maintenance_since]}
   reqs: [KRN-TEN-02, KRN-TEN-03, ADM-DAT-08]
 
 - table: cp.entitlements
@@ -262,7 +266,7 @@
   traits: [std]
   status: [pending, approved, rejected, withdrawn, expired, applied, failed]
   columns:
-    - [kind, "enum(platform_user_create,platform_user_reset,platform_user_role,entitlement_change,tenant_suspend,tenant_resume)", req]
+    - [kind, "enum(platform_user_create,platform_user_reset,platform_user_role,entitlement_change,tenant_suspend,tenant_resume,fleet_run,tenant_maintenance,fleet_rollback)", req]
     - [tenant_id, uuid, opt, fk cp.tenants]
     - [target_user_id, uuid, opt, fk cp.platform_users]
     - [reason, text, req]
@@ -280,7 +284,61 @@
   # S1.17b (CR-073 S1.17b detail): the console holds adding or resetting a platform_admin or licensing person (review finding 4), entitlement
   # changes, suspend and resume for a second platform user; nobody decides their own request (database check and service rule).
   added_in: S1.17b
+  # S1.63a (CR-135, R-671, R-674, R-676): starting a fleet run over production databases, putting a database into maintenance or out of it,
+  # and rolling a tenant back to its pre-migration backup wait for a second platform person.
+  enum_added_in: {S1.63a: {kind: [fleet_run, tenant_maintenance, fleet_rollback]}}
   reqs: [ADM-PLT-03, ADM-PLT-10, ADM-PLT-11]
+
+- table: cp.fleet_runs
+  purpose: A planned release of the migrations across customer databases, in batches with canaries first (FR-KRN-TEN-11; slice S1.63a, CR-135)
+  traits: [std]
+  status: [planned, approval, running, paused, completed, aborted]
+  columns:
+    - [run_no, int, req, "sequence per installation, shown to people (run 12)"]
+    - [target_version, text, req, "highest migration version of the release that planned the run"]
+    - [plan, json, req, "batches: [{no, canary, databases [tenant_database_id]}], batch size, environments; written once by the planner"]
+    - [canary_rule, json, req, "{codes [customer codes named], flagged: databases with is_canary, nonProductionFirst}"]
+    - [failure_limit_percent, pct, req, "R-671: no default; the run stops after a batch when failed x 100 > limit x finished"]
+    - [max_parallel, int, req, "R-671: no default; tenants migrated at once within a batch"]
+    - [backup_first, bool, req, "default true; R-671: a pre-migration backup of each tenant before its migration"]
+    - [continue_on_canary_failure, bool, req, "default false; R-671, R-672"]
+    - [includes_production, bool, req, "default false; a production database in the plan: the start waits for a second platform person"]
+    - [request_id, uuid, opt, "fk cp.platform_requests; the approval of the start (kind fleet_run)"]
+    - [started_by, uuid, opt, fk cp.platform_users]
+    - [started_at, ts, opt]
+    - [finished_at, ts, opt]
+    - [stop_reason, code, opt, "canary_failed, failure_limit, paused, aborted"]
+    - [heartbeat_at, ts, opt, "R-670: the executor's last sign of life (every 30 seconds while it runs)"]
+  unique: [[run_no]]
+  indexes: [[status, created_at], [created_at]]
+  added_in: S1.63a
+  reqs: [KRN-TEN-11, ADM-PLT-05]
+
+- table: cp.fleet_run_tenants
+  purpose: What a fleet run did to one customer database; the run's checkpoint (FR-KRN-TEN-11; slice S1.63a, CR-135)
+  traits: [std]
+  status: [pending, running, succeeded, failed, maintenance, skipped]
+  columns:
+    - [fleet_run_id, uuid, req, fk cp.fleet_runs]
+    - [tenant_database_id, uuid, req, fk cp.tenant_databases]
+    - [batch_no, int, req, "1 is the first batch; canary batches come first"]
+    - [is_canary, bool, req]
+    - [attempts, int, req, "default 0; a retry counts again"]
+    - [started_at, ts, opt]
+    - [finished_at, ts, opt]
+    - [from_version, text, opt, "schema version before the migration"]
+    - [to_version, text, opt, "schema version after it"]
+    - [error_code, code, opt, "R-675: backup_failed, migration_failed, checksum_changed, setup_failed, unreachable, failed"]
+    - [error_text, text, opt, "R-675: file name, SQLSTATE and constraint only; never the database's message, never a customer value"]
+    - [backup_ref, text, opt, "file name of the pre-migration backup in the backup folder (no path, no key)"]
+    - [resolution, "enum(held,rolling_back,rolled_back,rollback_failed,released)", opt, "R-674, R-676: the operator's decision about a tenant in maintenance"]
+    - [resolved_by, uuid, opt, fk cp.platform_users]
+    - [resolved_at, ts, opt]
+    - [replaced_database, text, opt, "R-674: the database a rollback replaced (kept, never dropped by the product)"]
+  unique: [[fleet_run_id, tenant_database_id]]
+  indexes: [[fleet_run_id, batch_no], [status, finished_at]]
+  added_in: S1.63a
+  reqs: [KRN-TEN-11, ADM-PLT-05]
 
 - table: cp.platform_saved_views
   purpose: A platform user's saved filters of the customer list (FR-ADM-PLT-01)

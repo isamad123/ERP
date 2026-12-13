@@ -97,6 +97,22 @@ public static class OperatorCommands
                                                          the customer's own mail server (on-premises); password from ERP_MAIL_PASSWORD [as]
           mail clear --tenant <code>                     back to the operator relay and its sender address [as]
           mail show --tenant <code>
+          fleet plan --limit <percent> --parallel <n> [--batch-size <n>] [--canaries <code,...>] [--flagged yes|no]
+                     [--tenants <code,...>] [--backup yes|no] [--continue-after-canary yes|no]                [as]
+                                                         plans a release of pending migrations in batches, canaries first (S1.63a)
+          fleet start --run <n> [--reason <text>]      a run over production databases waits for a second platform
+                                                         person (console requests); otherwise it runs here, now   [as]
+          fleet status [--run <n>]                       runs, or one run's tenants with their outcome
+          fleet pause|resume|abort --run <n>             resume runs the rest here, now                             [as]
+          fleet retry --run <n> --tenant <code>          migrates a tenant the run left in maintenance again, here  [as]
+          fleet hold --run <n> --tenant <code>           keeps that tenant in maintenance on purpose                [as]
+          fleet maintenance --tenant <code> --on yes|no --reason <text>
+                                                         asks a second platform person to put the database into
+                                                         maintenance or take it out (console requests)            [as]
+          fleet rollback --run <n> --tenant <code> --reason <text>
+                                                         asks a second platform person to restore the tenant's
+                                                         pre-migration backup (console requests)                  [as]
+          (fleet backups: folder from --backup-folder or ERP_BACKUP_FOLDER, key from ERP_BACKUP_KEY, tools from ERP_PG_BIN)
         """;
 
     public static async Task<int> RunAsync(string[] args, TextWriter output, TextWriter errors, CancellationToken cancellationToken)
@@ -160,6 +176,9 @@ public static class OperatorCommands
                     }
                 }).ConfigureAwait(false),
                 "mail show" => await MailShowAsync(context, cancellationToken).ConfigureAwait(false),
+                "fleet plan" or "fleet start" or "fleet status" or "fleet pause" or "fleet resume" or "fleet abort" or "fleet retry" or "fleet hold" or "fleet maintenance" or "fleet rollback"
+                    => await FleetCommands.RunAsync(command, context.Output, context.Option, context.OptionalOption, Context.ControlPlane, context.Secrets, context.Clock, Context.Migrations,
+                        (permission, name, ct) => context.AuthorizedAsync(permission, name, ct), cancellationToken).ConfigureAwait(false),
                 _ => throw new ArgumentException($"Unknown command '{command}'.\n{Usage}"),
             };
         }

@@ -41,6 +41,18 @@ public sealed partial class PlatformMailer(MailOptions options, ISecretStore sec
         return SendAsync(from => ComposeInvitation(from, email, displayName, customerName, url, expiresAt), cancellationToken);
     }
 
+    public Task<bool> SendOnCallAsync(string email, string subject, string text, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(email);
+        ArgumentException.ThrowIfNullOrWhiteSpace(subject);
+        ArgumentNullException.ThrowIfNull(text);
+        return SendAsync(from =>
+        {
+            var domain = from.Contains('@', StringComparison.Ordinal) ? from[(from.IndexOf('@', StringComparison.Ordinal) + 1)..] : "localhost";
+            return new OutgoingEmail("Platform console", from, null, email, subject, text, $"<p>{WebUtility.HtmlEncode(text).Replace("\n", "<br>", StringComparison.Ordinal)}</p>", $"<oncall.{Guid.NewGuid():N}@{domain}>");
+        }, cancellationToken);
+    }
+
     private async Task<bool> SendAsync(Func<string, OutgoingEmail> compose, CancellationToken cancellationToken)
     {
         if (options.SmtpHost is null || options.FromAddress is not { } from)

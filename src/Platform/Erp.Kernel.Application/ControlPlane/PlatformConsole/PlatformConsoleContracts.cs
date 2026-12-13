@@ -138,4 +138,10 @@ public interface IPlatformMailer
 
     /// <summary>The same for a customer's first administrator after provisioning (the link points at the customer's own host; no vendor staff member sees it).</summary>
     Task<bool> SendCustomerAdminInvitationAsync(string email, string displayName, string customerName, string url, DateTimeOffset expiresAt, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// A notice to the platform's on-call address (slice S1.63a, R-678): a tenant a fleet run put into maintenance, a stopped run, a failed rollback.
+    /// Plain English text written by the caller from codes only; never a customer value or a secret.
+    /// </summary>
+    Task<bool> SendOnCallAsync(string email, string subject, string text, CancellationToken cancellationToken);
 }

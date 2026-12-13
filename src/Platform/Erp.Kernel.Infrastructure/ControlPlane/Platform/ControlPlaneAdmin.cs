@@ -108,6 +108,8 @@ public sealed class ControlPlaneAdmin(ControlPlaneOptions options, ISecretStore 
         ("cp.platform_audit", "select, insert"),
         ("cp.platform_requests", "select, insert, update"), // S1.17b: held requests of the console
         ("cp.platform_saved_views", "select, insert, update, delete"), // S1.17b: a person's own customer-list filters
+        ("cp.fleet_runs", "select"), // S1.63a: the fleet dashboard reads with the sign-in login; the console login writes
+        ("cp.fleet_run_tenants", "select"),
     ];
 
     /// <summary>
@@ -133,6 +135,8 @@ public sealed class ControlPlaneAdmin(ControlPlaneOptions options, ISecretStore 
         ("cp.audit_anchors", "select"),
         ("cp.platform_users", "select"),
         ("cp.platform_audit", "select, insert"),
+        ("cp.fleet_runs", "select, insert, update"), // S1.63a (R-670): fleet runs execute in the console's background
+        ("cp.fleet_run_tenants", "select, insert, update"),
     ];
 
     /// <summary>
