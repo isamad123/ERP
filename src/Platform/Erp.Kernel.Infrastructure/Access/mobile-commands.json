@@ -1,0 +1,8 @@
+{
+  "_comment": "The kernel's mobile command manifest (slice S1.61b Build item 8; FR-KRN-SYN-06). A command listed here may be sent by a phone with an Idempotency-Key; offline says whether it may have been captured offline (approvals and money never), review whether a late capture may wait for review, requiresEmployment whether the person must have been employed at the capture time. Entities declare the conflict rule of a sync entity (server_wins, merge_fields, last_write_wins with the fields they may apply, manual). The kernel offers no sync entity.",
+  "module": "kernel",
+  "commands": [
+    { "code": "sync.upload.open", "kind": "capture", "offline": false, "review": false, "requiresEmployment": false }
+  ],
+  "entities": []
+}

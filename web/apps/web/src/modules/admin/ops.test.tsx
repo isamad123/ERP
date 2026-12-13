@@ -10,7 +10,7 @@ import { I18nRoot } from '@erp/i18n';
 import { ToastProvider } from '@erp/ui';
 import { accessFacts } from '../../navigation/screens';
 import { ShellValueProvider, type ShellValue } from '../../shell/context';
-import type { Delivery, JobDefinition, JobRun, SystemHealth, Licence } from '../../api/ops';
+import type { Delivery, JobDefinition, JobRun, SystemHealth, Licence, SyncHealth } from '../../api/ops';
 import JobsScreen from './jobs';
 import LicenceScreen from './licence';
 import { kindOf, toForm, toSchedule } from './jobs-schedule';
@@ -51,6 +51,13 @@ const HEALTH: SystemHealth = {
     events: [{ schema: 'hrm', waiting: 4, failing: 1, oldestAt: '2026-11-24T09:30:00Z' }, { schema: 'org', waiting: 0, failing: 0, oldestAt: null }] },
   filesNotScanned: 2, oldestUnscannedAt: '2026-11-24T09:00:00Z', storageUsedBytes: 5 * 1024 * 1024, databaseSizeBytes: 3 * 1024 ** 3, lastBackupAt: '2026-11-24T02:00:00Z', lastRestoreTestAt: null, at: '2026-11-24T10:00:00Z',
 };
+const SYNC: SyncHealth = {
+  since: '2026-12-06T10:00:00Z', staleDays: 7, outcomesSince: { accepted: 40, rejected: 3 }, rejected: 3, conflicts: 1, inReview: 0, phonesBehind: 2, phonesNotSeen: 1, unconfirmedWipes: 1,
+  openUploads: 0, expiredUploads: 0, pushQueued: 0, pushFailed: 0, pushTokensEnded: 0, topErrors: [{ errorCode: 'errors.sync.online_only', count: 3 }],
+  devices: [{ deviceId: 'd1', userId: 'u1', userName: 'Field Officer', platform: 'android', appVersion: '1.4.0', trustState: 'revoked', lastSeenAt: '2026-12-10T08:00:00Z', lastSyncAt: null,
+    clockSkewSeconds: 7200, rejected: 2, conflicts: 1, problem: 'wipe_unconfirmed' }],
+  deviceDetails: true,
+};
 const LICENCE: Licence = {
   edition: 'Business', version: 3, deployment: 'saas', modules: ['kernel', 'hrm'], features: ['hrm.core'], packs: [], addons: [], supportTier: 'standard',
   limits: [{ key: 'users.named', max: 50, used: 47, percent: 94 }, { key: 'companies', max: 3, used: 3, percent: 100 }, { key: 'storage.gb', max: null, used: 12, percent: null }],
@@ -75,6 +82,7 @@ function serve(handler: (path: string, method: string, query: URLSearchParams) =
     if (path === '/api/jobs/runs') return json([run(), run({ id: 'r2', status: 'running', progressPct: 40, finishedAt: null, error: null })]);
     if (path === '/api/jobs/runs/r1') return json({ run: run(), logs: [{ at: '2026-11-24T03:00:30Z', level: 'error', message: 'Disk full on /data' }] });
     if (path === '/api/jobs/system-health') return json(HEALTH);
+    if (path === '/api/jobs/sync-health') return json(SYNC);
     if (path === '/api/ntf/deliveries') return json([MESSAGE]);
     if (path === '/api/ntf/deliveries/summary') return json({ queued: 1, retrying: 0, sent24h: 40, failed24h: 3, dead24h: 0, oldestQueuedAt: null });
     if (path === '/api/ntf/deliveries/daily') return json([{ day: '2026-11-24', sent: 40, failed: 3, dead: 0, queued: 1 }]);
@@ -183,6 +191,30 @@ describe('FR-ADM-OPS-01 job centre', () => {
     jobs('/admin/jobs', shell([]));
     expect((await screen.findAllByText('You do not have permission to see this page.')).length).toBeGreaterThan(0);
     expect(calls).toEqual([]);
+  });
+
+  it('FR-KRN-SYN-08 shows phone sync health only to a customer with the mobile apps', async () => {
+    serve(() => undefined);
+    const mobile = shell(ADMIN);
+    jobs('/admin/jobs/sync', { ...mobile, capabilities: { ...mobile.capabilities, features: ['mobile.apps'] } });
+    expect(await screen.findByText('Field Officer')).toBeTruthy();
+    expect(screen.getByText('Wipe not confirmed')).toBeTruthy();
+    expect(screen.getByText('errors.sync.online_only')).toBeTruthy();
+    expect(screen.getByText('7,200 seconds')).toBeTruthy();
+    cleanup();
+    serve(() => undefined);
+    jobs('/admin/jobs/sync');
+    expect(await screen.findByText('Daily clean-up')).toBeTruthy(); // no Phone sync tab without the licence: the first tab opens
+    expect(screen.queryByRole('tab', { name: 'Phone sync' })).toBeNull();
+    expect(calls.some((c) => c.includes('sync-health'))).toBe(false);
+  });
+
+  it('FR-KRN-SYN-08 tells a job-centre reader without the phone permission that phone details are not theirs to see', async () => {
+    serve((path) => (path === '/api/jobs/sync-health' ? json({ ...SYNC, devices: [], deviceDetails: false }) : undefined));
+    const mobile = shell(ADMIN);
+    jobs('/admin/jobs/sync', { ...mobile, capabilities: { ...mobile.capabilities, features: ['mobile.apps'] } });
+    expect(await screen.findByText('You do not have access to phone details. The counts above cover every phone.')).toBeTruthy();
+    expect(screen.queryByText('Field Officer')).toBeNull();
   });
 
   it('says a run does not exist and offers the way back', async () => {

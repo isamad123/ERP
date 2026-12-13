@@ -141,6 +141,9 @@ public sealed class TenancyFixture : IAsyncLifetime
         {
             Workflow.WorkflowRig.RegisterTestModule(services);
             Documents.DocumentTestServices.Register(services, Path.Combine(_folder, "files")); // the file store of the isolation suite (S1.11c1)
+            Sync.SyncTestSupport.Register(services); // S1.61b: the test sync entity, so the delta sync is probed with real rows
+            Sync.RecordingPushProvider.Register(services); // S1.61b: a push provider adapter, so push tokens are accepted
+            services.AddScoped<Erp.Kernel.Contracts.Documents.IAttachmentOwner, Sync.UserFilesOwner>(); // S1.61b: an owner for the probe of uploads
         });
     }
 

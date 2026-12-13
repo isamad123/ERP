@@ -80,6 +80,7 @@ public sealed partial class KernelDbContext(DbContextOptions<KernelDbContext> op
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Itg.AccountMappingConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Itg.AccountingEventExportConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Itg.AccountingEventConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Itg.ClientActionConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Itg.ConnectorConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Itg.ExportJobConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Itg.ImportBatchErrorConfiguration());
@@ -89,6 +90,7 @@ public sealed partial class KernelDbContext(DbContextOptions<KernelDbContext> op
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Itg.InboxMessageConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Itg.JournalExportConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Itg.OutboxMessageConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Itg.UploadSessionConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Job.DefinitionConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Job.InboxMessageConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Job.OutboxMessageConfiguration());
@@ -103,6 +105,7 @@ public sealed partial class KernelDbContext(DbContextOptions<KernelDbContext> op
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Ntf.OutboundMessageConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Ntf.OutboxMessageConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Ntf.PreferenceConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Ntf.PushTokenConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Ntf.SubscriptionConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Ntf.TemplateConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Org.BranchConfiguration());
@@ -184,6 +187,7 @@ public static class KernelGeneratedServices
         services.AddScoped<global::Erp.Kernel.Application.Generated.Iam.IUserRepository, global::Erp.Kernel.Infrastructure.Generated.Iam.UserRepository>();
         services.AddScoped<global::Erp.Kernel.Application.Generated.Itg.IAccountMappingRepository, global::Erp.Kernel.Infrastructure.Generated.Itg.AccountMappingRepository>();
         services.AddScoped<global::Erp.Kernel.Application.Generated.Itg.IAccountingEventRepository, global::Erp.Kernel.Infrastructure.Generated.Itg.AccountingEventRepository>();
+        services.AddScoped<global::Erp.Kernel.Application.Generated.Itg.IClientActionRepository, global::Erp.Kernel.Infrastructure.Generated.Itg.ClientActionRepository>();
         services.AddScoped<global::Erp.Kernel.Application.Generated.Itg.IConnectorRepository, global::Erp.Kernel.Infrastructure.Generated.Itg.ConnectorRepository>();
         services.AddScoped<global::Erp.Kernel.Application.Generated.Itg.IExportJobRepository, global::Erp.Kernel.Infrastructure.Generated.Itg.ExportJobRepository>();
         services.AddScoped<global::Erp.Kernel.Application.Generated.Itg.IImportBatchErrorRepository, global::Erp.Kernel.Infrastructure.Generated.Itg.ImportBatchErrorRepository>();
@@ -191,6 +195,7 @@ public static class KernelGeneratedServices
         services.AddScoped<global::Erp.Kernel.Application.Generated.Itg.IImportBatchRepository, global::Erp.Kernel.Infrastructure.Generated.Itg.ImportBatchRepository>();
         services.AddScoped<global::Erp.Kernel.Application.Generated.Itg.IImportTemplateRepository, global::Erp.Kernel.Infrastructure.Generated.Itg.ImportTemplateRepository>();
         services.AddScoped<global::Erp.Kernel.Application.Generated.Itg.IJournalExportRepository, global::Erp.Kernel.Infrastructure.Generated.Itg.JournalExportRepository>();
+        services.AddScoped<global::Erp.Kernel.Application.Generated.Itg.IUploadSessionRepository, global::Erp.Kernel.Infrastructure.Generated.Itg.UploadSessionRepository>();
         services.AddScoped<global::Erp.Kernel.Application.Generated.Job.IDefinitionRepository, global::Erp.Kernel.Infrastructure.Generated.Job.DefinitionRepository>();
         services.AddScoped<global::Erp.Kernel.Application.Generated.Job.IRunLogRepository, global::Erp.Kernel.Infrastructure.Generated.Job.RunLogRepository>();
         services.AddScoped<global::Erp.Kernel.Application.Generated.Job.IRunRepository, global::Erp.Kernel.Infrastructure.Generated.Job.RunRepository>();
@@ -198,6 +203,7 @@ public static class KernelGeneratedServices
         services.AddScoped<global::Erp.Kernel.Application.Generated.Meta.ISchemaHistoryRepository, global::Erp.Kernel.Infrastructure.Generated.Meta.SchemaHistoryRepository>();
         services.AddScoped<global::Erp.Kernel.Application.Generated.Ntf.IInAppItemRepository, global::Erp.Kernel.Infrastructure.Generated.Ntf.InAppItemRepository>();
         services.AddScoped<global::Erp.Kernel.Application.Generated.Ntf.IOutboundMessageRepository, global::Erp.Kernel.Infrastructure.Generated.Ntf.OutboundMessageRepository>();
+        services.AddScoped<global::Erp.Kernel.Application.Generated.Ntf.IPushTokenRepository, global::Erp.Kernel.Infrastructure.Generated.Ntf.PushTokenRepository>();
         services.AddScoped<global::Erp.Kernel.Application.Generated.Ntf.ISubscriptionRepository, global::Erp.Kernel.Infrastructure.Generated.Ntf.SubscriptionRepository>();
         services.AddScoped<global::Erp.Kernel.Application.Generated.Ntf.ITemplateRepository, global::Erp.Kernel.Infrastructure.Generated.Ntf.TemplateRepository>();
         services.AddScoped<global::Erp.Kernel.Application.Generated.Org.IBranchRepository, global::Erp.Kernel.Infrastructure.Generated.Org.BranchRepository>();

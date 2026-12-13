@@ -189,6 +189,7 @@ public static partial class ApiHost
         services.AddScoped<IAccountService, AccountService>();
         services.AddScoped<IUserAdministrationService, UserAdministrationService>();
         services.AddKernelDevices(); // S1.61a: device registry, device-bound sessions, step-up, mobile policy and the module gate
+        Erp.Kernel.Infrastructure.Sync.SyncRegistration.AddKernelSync(services); // S1.61b: receipts, delta sync, chunked uploads, push tokens, sync health, phone rate limits
 
         // Numbering (S1.08): one kernel service gives every document number; modules declare their document types.
         services.AddSingleton<IDocumentTypeSource, HrmNumberingTypes>();
@@ -358,6 +359,7 @@ public static partial class ApiHost
         app.UseAuthentication();
         app.UseErpTokenTenantCheck();
         app.UseErpDeviceSessions(); // S1.61a: every request of a device-bound session is checked against the registry
+        Erp.Kernel.Api.Sync.SyncPipeline.UseErpMobileConventions(app); // S1.61b: phone rate limits, the receipt filter of mobile commands, conditional reads
         app.UseErpApiClientGate();
         app.UseAuthorization();
         app.MapHealthChecks("/health");
@@ -371,6 +373,7 @@ public static partial class ApiHost
         api.MapAccessEndpoints();
         api.MapApiClientEndpoints(); // S1.27c
         api.MapDeviceEndpoints(); // S1.61a
+        Erp.Kernel.Api.Sync.SyncEndpoints.MapSyncEndpoints(api); // S1.61b
         api.MapUserConsoleEndpoints();
         api.MapOrganizationEndpoints();
         api.MapAccessConsoleEndpoints();

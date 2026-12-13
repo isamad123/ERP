@@ -2,7 +2,7 @@
      migrations ran (slice S1.02). Do not edit by hand. </auto-generated> -->
 # Data dictionary (generated from the live database)
 
-Release 1.0. Customer database: 263 tables. Control-plane database: 23 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
+Release 1.0. Customer database: 266 tables. Control-plane database: 23 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
 
 | Database | Schema | Tables |
 | --- | --- | --- |
@@ -11,10 +11,10 @@ Release 1.0. Customer database: 263 tables. Control-plane database: 23 tables. E
 | customer | doc | 7 |
 | customer | hrm | 148 |
 | customer | iam | 27 |
-| customer | itg | 12 |
+| customer | itg | 14 |
 | customer | job | 5 |
 | customer | meta | 4 |
-| customer | ntf | 7 |
+| customer | ntf | 8 |
 | customer | org | 11 |
 | customer | ref | 7 |
 | customer | wf | 7 |
@@ -8278,6 +8278,55 @@ Triggers:
 - `tg_accounting_events_append_only` CREATE TRIGGER tg_accounting_events_append_only BEFORE DELETE OR UPDATE ON itg.accounting_events FOR EACH ROW EXECUTE FUNCTION itg.tg_refuse_change()
 - `tg_accounting_events_no_truncate` CREATE TRIGGER tg_accounting_events_no_truncate BEFORE TRUNCATE ON itg.accounting_events FOR EACH STATEMENT EXECUTE FUNCTION itg.tg_refuse_change()
 
+### itg.client_actions
+
+Receipts of the actions phones send with an idempotency key: outcome and result of each, so a repeat never acts twice (S1.61b). Requirements: KRN-SYN-03, KRN-SYN-06, HRM-API-03, HRM-API-04, HRM-OFF-03, HRM-OFF-04, HRM-OFF-06, HRM-OFF-08, HRM-OFF-14. Source: kernel.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| device_id | uuid | no |  | fk iam.devices |
+| user_id | uuid | no |  | fk iam.users; the person signed in on the phone |
+| idempotency_key | text | no |  | the app's key of the action, 8 to 100 visible characters |
+| request_hash | text | no |  | SHA-256 (hex) of the method, path and body: the same key with another request is refused |
+| command | text | no |  | the command code of the module's mobile command manifest |
+| captured_at | timestamp with time zone | yes |  | when the person did it on the phone (X-Captured-At); judged against the backdating window |
+| device_time | timestamp with time zone | yes |  | the phone's clock when it sent the action (X-Device-Time) |
+| received_at | timestamp with time zone | no |  | the server's receipt time from the injected clock; authoritative for audit (SYN-10) |
+| clock_skew_seconds | integer | yes |  | device time minus receipt time |
+| outcome | text | no |  |  |
+| response_status | integer | no |  | the HTTP status of the first answer, repeated for every retry |
+| result_ref | text | yes |  | the id of what the action made or changed (the module's reference) |
+| error_code | text | yes |  | the localization key of a refusal or conflict |
+| conflict_rule | text | yes |  | the entity's declared conflict rule when the outcome is conflict (server_wins, merge_fields, last_write_wins, manual) |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_client_actions_command_code` CHECK ((((length(command) >= 1) AND (length(command) <= 40)) AND (command = btrim(command))))
+- `ck_client_actions_conflict_rule_code` CHECK ((((length(conflict_rule) >= 1) AND (length(conflict_rule) <= 40)) AND (conflict_rule = btrim(conflict_rule))))
+- `ck_client_actions_key_length` CHECK (((length(idempotency_key) >= 8) AND (length(idempotency_key) <= 100)))
+- `ck_client_actions_outcome` CHECK ((outcome = ANY (ARRAY['accepted'::text, 'rejected'::text, 'in_review'::text, 'duplicate'::text, 'conflict'::text])))
+- `ck_client_actions_response_status` CHECK (((response_status >= 200) AND (response_status <= 599)))
+- `fk_client_actions_device_id` FOREIGN KEY (device_id) REFERENCES iam.devices(id)
+- `fk_client_actions_user_id` FOREIGN KEY (user_id) REFERENCES iam.users(id)
+- `pk_client_actions` PRIMARY KEY (id)
+- `uq_client_actions_device_id_idempotency_key` UNIQUE (device_id, idempotency_key)
+
+Indexes:
+
+- `ix_client_actions_outcome_received_at` CREATE INDEX ix_client_actions_outcome_received_at ON itg.client_actions USING btree (outcome, received_at)
+- `ix_client_actions_received_at` CREATE INDEX ix_client_actions_received_at ON itg.client_actions USING btree (received_at)
+- `ix_client_actions_user_id` CREATE INDEX ix_client_actions_user_id ON itg.client_actions USING btree (user_id)
+
+Triggers:
+
+- `tg_client_actions_rules` CREATE TRIGGER tg_client_actions_rules BEFORE UPDATE ON itg.client_actions FOR EACH ROW EXECUTE FUNCTION itg.tg_client_actions_rules()
+
 ### itg.connectors
 
 Configured connectors (biometric devices, email gateway) in 1.0. Requirements: KRN-INT-05, HRM-ATT-03. Source: kernel.yaml.
@@ -8579,6 +8628,59 @@ Constraints:
 Indexes:
 
 - `ix_outbox_messages_occurred_at_unpublished` CREATE INDEX ix_outbox_messages_occurred_at_unpublished ON itg.outbox_messages USING btree (occurred_at) WHERE (published_at IS NULL)
+
+### itg.upload_sessions
+
+Chunked uploads from phones: declared size and checksum, chunks received, the file made at completion (S1.61b). Requirements: KRN-SYN-07, KRN-DOC-13, HRM-OFF-13. Source: kernel.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| device_id | uuid | no |  | fk iam.devices |
+| user_id | uuid | no |  | fk iam.users; the person signed in on the phone |
+| owner_type | text | no |  | attachment owner type the file will belong to (for example hrm.employee_documents) |
+| owner_ref | uuid | no |  | id of the owning record |
+| file_name | text | no |  |  |
+| document_type | text | yes |  |  |
+| is_sensitive | boolean | no | false |  |
+| declared_size | bigint | no |  | bytes of the whole file |
+| declared_sha256 | text | no |  | SHA-256 (hex) of the whole file |
+| chunk_size | integer | no |  | bytes of every chunk but the last |
+| chunk_count | integer | no |  |  |
+| chunk_hashes | jsonb | no |  | array of chunk_count entries: the SHA-256 of each chunk received, null while missing |
+| received_bytes | bigint | no |  |  |
+| expires_at | timestamp with time zone | no |  |  |
+| completed_at | timestamp with time zone | yes |  |  |
+| file_id | uuid | yes |  | fk doc.files; the attachment made at completion |
+| end_reason | text | yes |  | checksum_mismatch, size_mismatch, refused, expired, aborted |
+| status | text | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_upload_sessions_chunk_count` CHECK ((chunk_count > 0))
+- `ck_upload_sessions_chunk_hashes` CHECK ((jsonb_typeof(chunk_hashes) = 'array'::text))
+- `ck_upload_sessions_chunk_size` CHECK ((chunk_size > 0))
+- `ck_upload_sessions_declared_size` CHECK ((declared_size > 0))
+- `ck_upload_sessions_document_type_code` CHECK ((((length(document_type) >= 1) AND (length(document_type) <= 40)) AND (document_type = btrim(document_type))))
+- `ck_upload_sessions_end_reason_code` CHECK ((((length(end_reason) >= 1) AND (length(end_reason) <= 40)) AND (end_reason = btrim(end_reason))))
+- `ck_upload_sessions_received_bytes` CHECK (((received_bytes >= 0) AND (received_bytes <= declared_size)))
+- `ck_upload_sessions_status` CHECK ((status = ANY (ARRAY['open'::text, 'complete'::text, 'aborted'::text, 'expired'::text])))
+- `fk_upload_sessions_device_id` FOREIGN KEY (device_id) REFERENCES iam.devices(id)
+- `fk_upload_sessions_file_id` FOREIGN KEY (file_id) REFERENCES doc.files(id)
+- `fk_upload_sessions_user_id` FOREIGN KEY (user_id) REFERENCES iam.users(id)
+- `pk_upload_sessions` PRIMARY KEY (id)
+
+Indexes:
+
+- `ix_upload_sessions_device_id` CREATE INDEX ix_upload_sessions_device_id ON itg.upload_sessions USING btree (device_id)
+- `ix_upload_sessions_file_id` CREATE INDEX ix_upload_sessions_file_id ON itg.upload_sessions USING btree (file_id)
+- `ix_upload_sessions_status_expires_at` CREATE INDEX ix_upload_sessions_status_expires_at ON itg.upload_sessions USING btree (status, expires_at)
+- `ix_upload_sessions_user_id` CREATE INDEX ix_upload_sessions_user_id ON itg.upload_sessions USING btree (user_id)
 
 ### job.definitions
 
@@ -8959,6 +9061,45 @@ Constraints:
 - `ck_preferences_event_group_code` CHECK ((((length(event_group) >= 1) AND (length(event_group) <= 40)) AND (event_group = btrim(event_group))))
 - `fk_preferences_user_id` FOREIGN KEY (user_id) REFERENCES iam.users(id)
 - `pk_preferences` PRIMARY KEY (user_id, event_group, channel)
+
+### ntf.push_tokens
+
+Push tokens of registered phones, one per phone and provider; the token is sealed and only the push sender reads it (S1.61b). Requirements: KRN-NTF-08, HRM-NTF-15. Source: kernel.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| device_id | uuid | no |  | fk iam.devices |
+| user_id | uuid | no |  | fk iam.users; the phone's owner |
+| provider | text | no |  | code of the push provider adapter the token belongs to (configuration, never hard-coded) |
+| token | bytea | no |  | the provider's token, sealed with the customer's field key; never answered, logged or audited |
+| token_hash | text | no |  | SHA-256 (hex) of the token, so the same token moved to another phone or person is found and ended |
+| registered_at | timestamp with time zone | no |  |  |
+| last_used_at | timestamp with time zone | yes |  | last message handed to the provider |
+| failure_count | integer | no |  | provider failures in a row; reset by a delivery |
+| ended_at | timestamp with time zone | yes |  | when it became invalid or revoked |
+| end_reason | text | yes |  | provider_invalid, provider_unregistered, device_revoked, replaced, signed_out, moved |
+| status | text | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_push_tokens_end_reason_code` CHECK ((((length(end_reason) >= 1) AND (length(end_reason) <= 40)) AND (end_reason = btrim(end_reason))))
+- `ck_push_tokens_provider_code` CHECK ((((length(provider) >= 1) AND (length(provider) <= 40)) AND (provider = btrim(provider))))
+- `ck_push_tokens_status` CHECK ((status = ANY (ARRAY['active'::text, 'invalid'::text, 'revoked'::text])))
+- `fk_push_tokens_device_id` FOREIGN KEY (device_id) REFERENCES iam.devices(id)
+- `fk_push_tokens_user_id` FOREIGN KEY (user_id) REFERENCES iam.users(id)
+- `pk_push_tokens` PRIMARY KEY (id)
+- `uq_push_tokens_device_id_provider` UNIQUE (device_id, provider)
+
+Indexes:
+
+- `ix_push_tokens_token_hash` CREATE INDEX ix_push_tokens_token_hash ON ntf.push_tokens USING btree (token_hash)
+- `ix_push_tokens_user_id` CREATE INDEX ix_push_tokens_user_id ON ntf.push_tokens USING btree (user_id)
 
 ### ntf.subscriptions
 
@@ -9882,6 +10023,7 @@ Constraints:
 - `hrm.todo_provident_fund_accounts_transfer` Pending rule for hrm.provident_fund_accounts, owned by S1.44: On intra-group transfer the old account closes with a transfer entry and the new account opens with the balance (employment_events.carry_over).
 - `iam.tg_refuse_change` 
 - `iam.tg_users_username_email_clash` 
+- `itg.tg_client_actions_rules` 
 - `itg.tg_refuse_change` 
 - `job.tg_refuse_change` 
 - `meta.ensure_partitions` 
