@@ -189,7 +189,7 @@ public sealed record ApiEndpoint(string Method, string Pattern, string? Resource
 
             if (LicenceKind is not null)
             {
-                return LicenceKind is "capabilities" or "licence" or "usage" ? EndpointKind.Licence : EndpointKind.Unclassified;
+                return LicenceKind is "capabilities" or "licence" or "usage" or "version" ? EndpointKind.Licence : EndpointKind.Unclassified;
             }
 
             switch (SettingsKind)
