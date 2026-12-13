@@ -345,6 +345,18 @@
     "wf.outbox_messages": {
       "action": "clear",
       "reason": "events of production waiting or sent; their payloads copy people's values and they must not be dispatched from a copy (review H1)"
+    },
+    "ntf.push_tokens": {
+      "action": "clear",
+      "reason": "production phones' sealed push tokens; a copy has no phones (iam.devices is cleared) and must never push to them (S1.61b)"
+    },
+    "itg.client_actions": {
+      "action": "clear",
+      "reason": "receipts of production phones' actions with their results; the phones are cleared (S1.61b)"
+    },
+    "itg.upload_sessions": {
+      "action": "clear",
+      "reason": "production phones' uploads in progress with file names; the phones are cleared (S1.61b)"
     }
   }
 }
