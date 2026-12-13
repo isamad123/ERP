@@ -52,6 +52,26 @@ public sealed class SyncRulesTests
     public void S161b_FR_HRM_OFF_08_capture_timing(int minutesBefore, bool offline, bool review, string action, TimingVerdict expected) =>
         Assert.Equal(expected, CaptureTiming.Judge(Now.AddMinutes(-minutesBefore), Now, offline, review, 72, action));
 
+    /// <summary>Review S1.61b M1: the last page's position never passes "now minus the overlap"; an older position is kept.</summary>
+    [Fact]
+    [Trait("Requirement", "FR-KRN-SYN-02")]
+    public void S161b_M1_the_last_position_is_held_back_by_the_overlap()
+    {
+        var id = Guid.CreateVersion7();
+        Assert.Equal((Now.AddMinutes(-2), Guid.Empty), SyncTokens.Settled(Now, id, Now.AddMinutes(-2)));
+        Assert.Equal((Now.AddMinutes(-5), id), SyncTokens.Settled(Now.AddMinutes(-5), id, Now.AddMinutes(-2)));
+    }
+
+    /// <summary>Review S1.61b L2 (R-727): a late action is kept for review only while its receipt is kept (window plus margin); older, it is rejected.</summary>
+    [Theory]
+    [Trait("Requirement", "FR-HRM-OFF-08")]
+    [Trait("Requirement", "FR-HRM-OFF-06")]
+    [InlineData(95 * 60, TimingVerdict.OutsideWindowReview)]
+    [InlineData(96 * 60, TimingVerdict.OutsideWindowReview)]
+    [InlineData(97 * 60, TimingVerdict.OutsideWindowReject)]
+    public void S161b_R_727_review_stops_where_receipts_are_purged(int minutesBefore, TimingVerdict expected) =>
+        Assert.Equal(expected, CaptureTiming.Judge(Now.AddMinutes(-minutesBefore), Now, true, true, 72, BackdatingActions.Review, 72 + 24));
+
     [Fact]
     [Trait("Requirement", "FR-HRM-OFF-14")]
     [Trait("Requirement", "FR-KRN-SYN-10")]

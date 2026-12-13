@@ -88,6 +88,7 @@ public static class SyncErrors
     public const string RateLimited = "errors.api.rate_limited";
     public const string UploadInvalid = "errors.sync.upload.invalid";
     public const string UploadTooLarge = "errors.sync.upload.too_large";
+    public const string UploadLimit = "errors.sync.upload.too_many_open";
     public const string UploadClosed = "errors.sync.upload.closed";
     public const string ChunkOutOfRange = "errors.sync.upload.chunk_out_of_range";
     public const string ChunkLength = "errors.sync.upload.chunk_length";
@@ -101,7 +102,7 @@ public static class SyncErrors
     public static IReadOnlyList<string> All { get; } =
     [
         DeviceRequired, KeyInvalid, KeyReused, KeyNotSupported, InProgress, HeaderInvalid, CaptureInFuture, OutsideWindow, OnlineOnly, NotEmployedAtCapture, Conflict, NotRecorded, EntityUnknown,
-        TokenInvalid, RateLimited, UploadInvalid, UploadTooLarge, UploadClosed, ChunkOutOfRange, ChunkLength, ChunkMismatch, UploadIncomplete, UploadChecksum,
+        TokenInvalid, RateLimited, UploadInvalid, UploadTooLarge, UploadLimit, UploadClosed, ChunkOutOfRange, ChunkLength, ChunkMismatch, UploadIncomplete, UploadChecksum,
         PushProviderUnknown, PushTokenInvalid,
     ];
 }
@@ -158,7 +159,13 @@ public static class CaptureTiming
     /// The verdict on an action's timing. <paramref name="offlineAllowed"/> is the command's manifest flag and the customer's offline switch together
     /// (<c>itg.mobile.max_offline_hours</c> set); a command that may not be offline is accepted only within <see cref="OnlineToleranceSeconds"/>.
     /// </summary>
-    public static TimingVerdict Judge(DateTimeOffset effectiveCapture, DateTimeOffset receivedAt, bool offlineAllowed, bool reviewAllowed, int backdatingHours, string backdatingAction)
+    /// <summary>
+    /// The timing verdict of an action. <paramref name="reviewLimitHours"/> is how long receipts are kept (backdating window plus margin): an action captured earlier
+    /// than that is rejected even where the customer sends late actions to review, because its receipt may already be purged and a retry would then be kept for
+    /// review a second time (review S1.61b L2, R-727). Null means no limit (unit tests of the window alone).
+    /// </summary>
+    public static TimingVerdict Judge(DateTimeOffset effectiveCapture, DateTimeOffset receivedAt, bool offlineAllowed, bool reviewAllowed, int backdatingHours, string backdatingAction,
+        int? reviewLimitHours = null)
     {
         if (effectiveCapture > receivedAt.AddSeconds(FutureToleranceSeconds))
         {
@@ -173,7 +180,8 @@ public static class CaptureTiming
 
         if (age > TimeSpan.FromHours(Math.Max(1, backdatingHours)))
         {
-            return reviewAllowed && backdatingAction == BackdatingActions.Review ? TimingVerdict.OutsideWindowReview : TimingVerdict.OutsideWindowReject;
+            var reviewable = reviewAllowed && backdatingAction == BackdatingActions.Review && (reviewLimitHours is not { } limit || age <= TimeSpan.FromHours(limit));
+            return reviewable ? TimingVerdict.OutsideWindowReview : TimingVerdict.OutsideWindowReject;
         }
 
         return TimingVerdict.Accept;
@@ -389,6 +397,13 @@ public sealed record SyncTokenPayload(int Version, Guid UserId, Guid DeviceId, s
 public static class SyncTokens
 {
     public const int CurrentVersion = 1;
+
+    /// <summary>
+    /// The position sealed after a last page (review S1.61b M1): at most <paramref name="settledBefore"/> (now minus the overlap), with the smallest id, so the next
+    /// call reads again every change from that time on. A position already older is kept.
+    /// </summary>
+    public static (DateTimeOffset ChangedAt, Guid Id) Settled(DateTimeOffset changedAt, Guid id, DateTimeOffset settledBefore) =>
+        changedAt <= settledBefore ? (changedAt, id) : (settledBefore, Guid.Empty);
 
     /// <summary>
     /// Judges a token against the caller: it must be the same person's, phone's and entity's; it starts again when it was issued more than

@@ -287,6 +287,9 @@ public static class KernelSettingKeys
     /// <summary>The most rows one sync answer sends; the app asks again with the token for the rest.</summary>
     public const string ItgSyncPageSize = "itg.sync.page_size";
 
+    /// <summary>Each sync sends again the changes of this many recent seconds, so a change saved slowly is never missed.</summary>
+    public const string ItgSyncSettleSeconds = "itg.sync.settle_seconds";
+
     /// <summary>Days a sync token stays usable; an older one starts the entity again from the beginning.</summary>
     public const string ItgSyncMaxAgeDays = "itg.sync.max_age_days";
 
@@ -295,6 +298,9 @@ public static class KernelSettingKeys
 
     /// <summary>Bytes of each piece of a file a phone uploads; a broken upload resumes from the first missing piece.</summary>
     public const string ItgUploadChunkBytes = "itg.upload.chunk_bytes";
+
+    /// <summary>The most uploads one phone may keep open at a time; another is refused until one completes, is cancelled or expires.</summary>
+    public const string ItgUploadMaxOpenPerDevice = "itg.upload.max_open_per_device";
 
     /// <summary>Hours an unfinished upload waits for its missing pieces before it is removed.</summary>
     public const string ItgUploadExpiryHours = "itg.upload.expiry_hours";

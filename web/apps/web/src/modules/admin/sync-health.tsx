@@ -56,7 +56,8 @@ function Body({ h }: { h: SyncHealth }) {
 
       <section className="erp-stack" aria-labelledby="syh-devices">
         <h2 id="syh-devices" className="erp-h3">{t('syh.devices')}</h2>
-        {h.devices.length === 0 ? <EmptyState title={t('syh.devices')}>{t('syh.devices.empty')}</EmptyState> : (
+        {!h.deviceDetails ? <EmptyState title={t('syh.devices')}>{t('syh.devices.noAccess')}</EmptyState>
+          : h.devices.length === 0 ? <EmptyState title={t('syh.devices')}>{t('syh.devices.empty')}</EmptyState> : (
           <table className="erp-table">
             <caption className="erp-visually-hidden">{t('syh.devices')}</caption>
             <thead><tr>

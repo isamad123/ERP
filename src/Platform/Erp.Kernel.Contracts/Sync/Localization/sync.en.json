@@ -16,6 +16,7 @@
   "errors.api.rate_limited": "Too many requests from this phone. The app will try again shortly.",
   "errors.sync.upload.invalid": "The file details sent by the app are not complete. Try attaching the file again.",
   "errors.sync.upload.too_large": "The file is larger than allowed.",
+  "errors.sync.upload.too_many_open": "This phone has too many unfinished uploads. Finish or cancel one, then start again.",
   "errors.sync.upload.closed": "This upload has ended. Attach the file again.",
   "errors.sync.upload.chunk_out_of_range": "The app sent a part of the file that does not belong to it. Attach the file again.",
   "errors.sync.upload.chunk_length": "A part of the file has the wrong size. Attach the file again.",

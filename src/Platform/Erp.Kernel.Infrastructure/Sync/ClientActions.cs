@@ -1,8 +1,5 @@
-using System.Buffers.Binary;
 using System.Data.Common;
 using System.Globalization;
-using System.Security.Cryptography;
-using System.Text;
 using System.Text.Json;
 using Erp.BuildingBlocks.Application.Tenancy;
 using Erp.BuildingBlocks.Domain.Time;
@@ -62,6 +59,10 @@ internal static class ClientActionRows
         new(action.Key, action.Command ?? string.Empty, outcome, Trim(resultRef, 200), Trim(errorCode, 200), action.ReceivedAt, action.CapturedAt, action.DeviceTime, action.ClockFlagged, conflictRule,
             outcome == ClientActionOutcomes.Conflict ? ConflictRules.Choices : null, false);
 
+    /// <summary>The receipt of this phone and key already exists (another copy recorded it first).</summary>
+    public static bool IsDuplicate(PostgresException e) =>
+        e.SqlState == PostgresErrorCodes.UniqueViolation && string.Equals(e.ConstraintName, "uq_client_actions_device_id_idempotency_key", StringComparison.Ordinal);
+
     private static string? Trim(string? text, int max) => text is null ? null : text.Length <= max ? text : text[..max];
 }
 
@@ -101,7 +102,17 @@ public sealed class ClientActions(CurrentClientAction current, MobileCommandCata
             throw new ArgumentOutOfRangeException(nameof(result), "A receipt records an HTTP status.");
         }
 
-        await ClientActionRows.InsertAsync(tx.Connection, tx, current, outcome, result.Status, result.ResultRef, result.ErrorCode, rule, clock.UtcNow, cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await ClientActionRows.InsertAsync(tx.Connection, tx, current, outcome, result.Status, result.ResultRef, result.ErrorCode, rule, clock.UtcNow, cancellationToken).ConfigureAwait(false);
+        }
+        catch (PostgresException e) when (ClientActionRows.IsDuplicate(e))
+        {
+            // Another copy of this key committed its receipt first (the insert waited for it): this copy's transaction is aborted and the filter answers the first.
+            current.MarkSuperseded();
+            throw new ClientActionSupersededException("Another copy of this phone action recorded its receipt first.", e);
+        }
+
         var receipt = ClientActionRows.Receipt(current, outcome, result.ResultRef, result.ErrorCode, rule);
         current.MarkRecorded(receipt);
         return receipt;
@@ -118,9 +129,11 @@ public sealed class ClientActions(CurrentClientAction current, MobileCommandCata
 
 /// <summary>
 /// The receipt filter (contract <see cref="IClientActionGate"/>; slice S1.61b Build items 7 and 8; FR-KRN-SYN-03, FR-HRM-API-03, API-04, OFF-04, OFF-06, OFF-08, OFF-14).
-/// One phone's retries of one key wait for each other on a database advisory lock (held on a connection of its own for the life of the request, released at
-/// dispose or when the connection closes), so ten parallel copies make one result. The timing and the employment are judged at the capture time corrected by the
-/// phone's clock difference; the request's access date becomes the capture date.
+/// It holds no database connection while the command runs (review S1.61b H1: a lock connection per request exhausted the customer's pool under a burst): each
+/// step opens a connection, uses it and gives it back. Parallel copies of one key are kept apart by the receipt's unique key: the copy that records second waits
+/// for the first's transaction, is rolled back (<see cref="ClientActionSupersededException"/>) and is answered the first copy's receipt, so ten parallel copies
+/// make one result. The timing and the employment are judged at the capture time corrected by the phone's clock difference; the request's access date becomes
+/// the capture date.
 /// </summary>
 public sealed partial class ClientActionGate(
     ITenantConnectionProvider database,
@@ -133,11 +146,8 @@ public sealed partial class ClientActionGate(
     IClock clock,
     ILogger<ClientActionGate> logger) : IClientActionGate
 {
-    /// <summary>How long a retry waits for the first copy of its key before it is answered "in progress".</summary>
+    /// <summary>How long the filter's own receipt write waits for another copy of its key before it is answered "in progress".</summary>
     private const string LockTimeout = "30s";
-
-    private NpgsqlConnection? _lock;
-    private long _lockKey;
 
     public async Task<ClientActionAdmission> AdmitAsync(ClientActionRequest request, CancellationToken cancellationToken)
     {
@@ -159,34 +169,28 @@ public sealed partial class ClientActionGate(
         }
 
         var now = clock.UtcNow;
-        _lock = await IdentityDb.OpenAsync(database.DataSource, cancellationToken).ConfigureAwait(false);
-        _lockKey = LockKey(deviceId, request.Key);
-        try
+        var skew = CaptureTiming.SkewSeconds(deviceTime, now);
+        await using (var c = await IdentityDb.OpenAsync(database.DataSource, cancellationToken).ConfigureAwait(false))
         {
-            await IdentityDb.ExecuteAsync(_lock, null, $"set lock_timeout = '{LockTimeout}'", cancellationToken).ConfigureAwait(false);
-            await IdentityDb.ExecuteAsync(_lock, null, "select pg_advisory_lock($1)", cancellationToken, _lockKey).ConfigureAwait(false);
-        }
-        catch (PostgresException e) when (e.SqlState == PostgresErrorCodes.LockNotAvailable)
-        {
-            await ReleaseAsync().ConfigureAwait(false);
-            return Refuse(409, SyncErrors.InProgress);
-        }
+            var existing = await ClientActionRows.FindAsync(c, null, deviceId, request.Key, cancellationToken).ConfigureAwait(false);
+            if (existing is not null)
+            {
+                return Stored(existing, request.RequestHash);
+            }
 
-        var existing = await ClientActionRows.FindAsync(_lock, null, deviceId, request.Key, cancellationToken).ConfigureAwait(false);
-        if (existing is not null)
-        {
-            return string.Equals(existing.RequestHash, request.RequestHash, StringComparison.Ordinal)
-                ? new ClientActionAdmission(ClientActionAdmissionKind.Answer, existing.Status, existing.Receipt.ErrorCode, existing.Receipt)
-                : Refuse(422, SyncErrors.KeyReused);
+            if (skew is { } s)
+            {
+                await IdentityDb.ExecuteAsync(c, null, "update iam.devices set clock_skew_seconds = $2 where id = $1", cancellationToken, deviceId, s).ConfigureAwait(false);
+            }
         }
 
         var backdatingHours = await IntAsync(KernelSettingKeys.ItgMobileBackdatingHours, 72, cancellationToken).ConfigureAwait(false);
         var maxOffline = await IntAsync(KernelSettingKeys.ItgMobileMaxOfflineHours, 0, cancellationToken).ConfigureAwait(false);
         var skewFlag = await IntAsync(KernelSettingKeys.ItgSyncClockSkewFlagSeconds, 300, cancellationToken).ConfigureAwait(false);
+        var margin = await IntAsync(KernelSettingKeys.ItgSyncReceiptMarginHours, 24, cancellationToken).ConfigureAwait(false);
         var action = await TextAsync(KernelSettingKeys.ItgSyncBackdatingAction, BackdatingActions.Reject, cancellationToken).ConfigureAwait(false);
-        var skew = CaptureTiming.SkewSeconds(deviceTime, now);
         var effective = CaptureTiming.Effective(captured, skew, now);
-        var verdict = CaptureTiming.Judge(effective, now, spec.Offline && maxOffline > 0, spec.ReviewAllowed, backdatingHours, action);
+        var verdict = CaptureTiming.Judge(effective, now, spec.Offline && maxOffline > 0, spec.ReviewAllowed, backdatingHours, action, backdatingHours + margin);
         current.Bind(request.Key, request.Command, deviceId, userId, request.RequestHash, now, captured, deviceTime, effective, skew,
             verdict == TimingVerdict.OutsideWindowReview, baseVersion, CaptureTiming.SkewFlagged(skew, skewFlag));
 
@@ -205,8 +209,7 @@ public sealed partial class ClientActionGate(
 
         if (refusal is not null)
         {
-            var receipt = await RecordRejectionAsync(422, refusal, cancellationToken).ConfigureAwait(false);
-            return new ClientActionAdmission(ClientActionAdmissionKind.Answer, 422, refusal, receipt);
+            return await RecordRejectionAsync(422, refusal, cancellationToken).ConfigureAwait(false);
         }
 
         if (captured is not null)
@@ -217,78 +220,70 @@ public sealed partial class ClientActionGate(
         return ClientActionAdmission.Proceed;
     }
 
-    public async Task<bool> CompleteAsync(int status, string? errorKey, CancellationToken cancellationToken)
+    public async Task<ClientActionAdmission> CompleteAsync(int status, string? errorKey, CancellationToken cancellationToken)
     {
-        if (!current.IsPresent || _lock is null)
+        if (!current.IsPresent)
         {
-            return true;
+            return ClientActionAdmission.Proceed;
         }
 
-        try
+        if (current.Superseded)
         {
-            if (current.Recorded is null)
-            {
-                if (status is >= 400 and < 500)
-                {
-                    await RecordRejectionAsync(status, errorKey ?? "errors.http." + status.ToString(CultureInfo.InvariantCulture), cancellationToken).ConfigureAwait(false);
-                }
-                else if (status < 400)
-                {
-                    LogUnrecorded(logger, current.Command ?? string.Empty);
-                    return false;
-                }
-
-                // 5xx: nothing is recorded, so the phone's retry runs the command again.
-            }
-
-            if (current.SkewSeconds is { } skew)
-            {
-                await IdentityDb.ExecuteAsync(_lock, null, "update iam.devices set clock_skew_seconds = $2 where id = $1", cancellationToken, current.DeviceId, skew).ConfigureAwait(false);
-            }
-
-            return true;
+            return await FirstCopyAsync(cancellationToken).ConfigureAwait(false);
         }
-        finally
+
+        if (current.Recorded is not null || status >= 500)
         {
-            await ReleaseAsync().ConfigureAwait(false);
+            return ClientActionAdmission.Proceed; // 5xx: nothing is recorded, so the phone's retry runs the command again
         }
+
+        if (status >= 400)
+        {
+            return await RecordRejectionAsync(status, errorKey ?? "errors.http." + status.ToString(CultureInfo.InvariantCulture), cancellationToken).ConfigureAwait(false);
+        }
+
+        LogUnrecorded(logger, current.Command ?? string.Empty);
+        return Refuse(500, SyncErrors.NotRecorded);
     }
 
-    public async ValueTask DisposeAsync() => await ReleaseAsync().ConfigureAwait(false);
-
-    private async Task<ClientActionReceipt> RecordRejectionAsync(int status, string errorKey, CancellationToken ct)
+    /// <summary>A refusal the filter records itself, on a connection of its own; when another copy recorded first, that copy's answer.</summary>
+    private async Task<ClientActionAdmission> RecordRejectionAsync(int status, string errorKey, CancellationToken ct)
     {
-        var now = clock.UtcNow;
-        await using var tx = await _lock!.BeginTransactionAsync(ct).ConfigureAwait(false);
-        await ClientActionRows.InsertAsync(_lock, tx, current, ClientActionOutcomes.Rejected, status, null, errorKey, null, now, ct).ConfigureAwait(false);
-        await tx.CommitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            await using var c = await IdentityDb.OpenAsync(database.DataSource, ct).ConfigureAwait(false);
+            await using var tx = await c.BeginTransactionAsync(ct).ConfigureAwait(false);
+            await IdentityDb.ExecuteAsync(c, tx, $"set local lock_timeout = '{LockTimeout}'", ct).ConfigureAwait(false);
+            await ClientActionRows.InsertAsync(c, tx, current, ClientActionOutcomes.Rejected, status, null, errorKey, null, clock.UtcNow, ct).ConfigureAwait(false);
+            await tx.CommitAsync(ct).ConfigureAwait(false);
+        }
+        catch (PostgresException e) when (ClientActionRows.IsDuplicate(e))
+        {
+            return await FirstCopyAsync(ct).ConfigureAwait(false);
+        }
+        catch (PostgresException e) when (e.SqlState == PostgresErrorCodes.LockNotAvailable)
+        {
+            return Refuse(409, SyncErrors.InProgress);
+        }
+
         var receipt = ClientActionRows.Receipt(current, ClientActionOutcomes.Rejected, null, errorKey, null);
         current.MarkRecorded(receipt);
-        return receipt;
+        return new ClientActionAdmission(ClientActionAdmissionKind.Answer, status, errorKey, receipt);
     }
 
-    private async Task ReleaseAsync()
+    /// <summary>The receipt another copy of this key committed: its first answer, or 422 when that copy was another request.</summary>
+    private async Task<ClientActionAdmission> FirstCopyAsync(CancellationToken ct)
     {
-        if (_lock is null)
-        {
-            return;
-        }
-
-        var connection = _lock;
-        _lock = null;
-        try
-        {
-            await IdentityDb.ExecuteAsync(connection, null, "select pg_advisory_unlock_all()", CancellationToken.None).ConfigureAwait(false);
-        }
-        catch (NpgsqlException)
-        {
-            // The connection is broken: closing it below ends the session and its locks.
-        }
-        finally
-        {
-            await connection.DisposeAsync().ConfigureAwait(false);
-        }
+        await using var c = await IdentityDb.OpenAsync(database.DataSource, ct).ConfigureAwait(false);
+        var existing = await ClientActionRows.FindAsync(c, null, current.DeviceId!.Value, current.Key!, ct).ConfigureAwait(false)
+            ?? throw new InvalidOperationException("The receipt of the first copy of a phone action is missing.");
+        return Stored(existing, current.RequestHash!);
     }
+
+    private static ClientActionAdmission Stored(ClientActionRows.Row existing, string requestHash) =>
+        string.Equals(existing.RequestHash, requestHash, StringComparison.Ordinal)
+            ? new ClientActionAdmission(ClientActionAdmissionKind.Answer, existing.Status, existing.Receipt.ErrorCode, existing.Receipt)
+            : Refuse(422, SyncErrors.KeyReused);
 
     private async Task<int> IntAsync(string key, int fallback, CancellationToken ct)
     {
@@ -348,10 +343,6 @@ public sealed partial class ClientActionGate(
         return true;
     }
 
-    /// <summary>The advisory lock of one phone's key: the first eight bytes of SHA-256 over the phone and the key (a collision only makes two keys wait for each other).</summary>
-    internal static long LockKey(Guid deviceId, string key) =>
-        BinaryPrimitives.ReadInt64BigEndian(SHA256.HashData(Encoding.UTF8.GetBytes("itg.client_actions\n" + deviceId.ToString("N") + "\n" + key)));
-
-    [LoggerMessage(EventId = 6101, Level = LogLevel.Error, Message = "Mobile command {Command} answered success without recording its receipt; answered 500 so the phone retries.")]
+    [LoggerMessage(EventId = 6101, Level = LogLevel.Error, Message = "Mobile command {Command} answered success without recording its receipt; answered 500. The action may have been committed and may run again on the phone's retry: the command must record its receipt.")]
     private static partial void LogUnrecorded(ILogger logger, string command);
 }

@@ -285,6 +285,7 @@
   "syh.errors.col.count": "بار",
   "syh.devices": "مسئلے والے فون",
   "syh.devices.empty": "کسی فون میں مسئلہ نہیں۔",
+  "syh.devices.noAccess": "آپ کو فون کی تفصیلات تک رسائی نہیں۔ اوپر کی گنتی میں تمام فون شامل ہیں۔",
   "syh.col.person": "شخص",
   "syh.col.problem": "مسئلہ",
   "syh.col.version": "ایپ ورژن",

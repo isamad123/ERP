@@ -14,8 +14,8 @@ This page is the contract between the server and the mobile app (S1.65 and later
 - **Rate limits** (FR-HRM-API-07, MSEC-08): per phone `itg.mobile.rate_per_minute.device` (300), per person `itg.mobile.rate_per_minute.user` (600), per customer
   `itg.mobile.tenant_rate_per_minute` (30000), fixed one-minute windows counted on each API host (R-715). Over a limit: 429 `errors.api.rate_limited` with
   `Retry-After` (seconds) and `limit` (`device`, `user` or `tenant`). The app waits and retries.
-- **Conditional reads** (FR-HRM-API-08): every 200 answer to a phone's GET carries a weak `ETag`; send it back in `If-None-Match` and an unchanged answer is
-  304 with no body. Lists keep their keyset paging (`after` and `limit`, the `next` of the answer).
+- **Conditional reads** (FR-HRM-API-08): every 200 JSON answer to a phone's GET carries a weak `ETag`; send it back in `If-None-Match` and an unchanged answer is
+  304 with no body. Files and downloads stream through without a tag (range requests work), as does a JSON answer over 4 MB (R-719). Lists keep their keyset paging (`after` and `limit`, the `next` of the answer).
 - **Nothing sensitive in logs** (FR-HRM-API-13): the server never logs tokens, installation identifiers, idempotency keys, push tokens or file content; refusals
   log only the command code.
 
@@ -38,8 +38,14 @@ Rules:
   changed), `errorCode`, `receivedAt` (server), `capturedAt`, `deviceTime` (as sent), `clockFlagged`, `conflictRule` and `choices` for a conflict, `replayed`.
   The answer also carries `X-Received-At`. A refusal is problem details with the same status every time and the receipt in `receipt`.
 - A refusal (4xx) is recorded and repeated; a server failure (5xx) is not recorded, so a retry runs again.
+- Copies of one key sent at once make one result: the server holds no connection while a command runs, the copy that records second is rolled back and answered
+  the first copy's receipt (`Idempotent-Replayed: true`). 409 `errors.sync.in_progress` means another copy is still being decided: retry later with the same key.
+- **Module authors:** keep every effect of a command in its transaction (events through the outbox) and let `ClientActionSupersededException` from
+  `IClientActions.RecordAsync` pass (never catch it, never commit after it). A command that answers success without recording gets 500 and its committed
+  action may run again on the retry: always record (R-710).
 - Lost answer: `GET /api/sync/receipts?key=…&key=…` (up to 100) gives the receipts of the phone's own keys.
-- Receipts are kept for the backdating window plus `itg.sync.receipt_margin_hours` (24), then purged (job `kernel.client_action_purge`, R-712).
+- Receipts are kept for the backdating window plus `itg.sync.receipt_margin_hours` (24), then purged (job `kernel.client_action_purge`, R-712). An action captured
+  earlier than that is rejected even where late actions go to review (R-727).
 
 ## 3. Offline validation (FR-HRM-OFF-04, OFF-08, FR-KRN-SYN-06; Build item 8)
 Each module's `Access/mobile-commands.json`:
@@ -72,6 +78,9 @@ version and lets the person resubmit with a new key.
 - Rows carry only the declared columns the person may read in full: hidden and masked fields are never sent (unless the module allows a masked form).
 - A token of another person, phone or entity is 400 `errors.sync.token_invalid`; the app starts again without a token.
 - The phone's `last_sync_at` is set by every page.
+- **Rows may repeat.** The last page of a call (`hasMore` false) holds its position back by `itg.sync.settle_seconds` (120), so a change whose transaction
+  committed after a later change was sent still arrives; the app applies a row it already has (same `id`) as that row, keeping the later `changedAt`. A source
+  stamps a row's change time within that overlap of its commit (short transactions for synced records).
 
 ## 6. Chunked uploads (FR-KRN-SYN-07, FR-KRN-DOC-13, FR-HRM-OFF-13; Build item 10)
 1. `POST /api/sync/uploads` (a mobile command: send `Idempotency-Key`) with `{ownerType, ownerId, fileName, documentType, isSensitive, size, sha256}` → 201 receipt,
@@ -82,12 +91,15 @@ version and lets the person resubmit with a new key.
 4. `POST /api/sync/uploads/{id}/complete`: size and SHA-256 are checked, the file goes through the attachment service (kind, size, scan, sensitive-file rules);
    `fileId` is the attachment. Completing again answers the same file. A damaged file is 422 `errors.sync.upload.checksum_mismatch` and the upload ends.
 5. Unfinished uploads expire after `itg.upload.expiry_hours` (24; job `kernel.upload_expiry`). Pieces are kept sealed with the customer's key until then.
+6. A phone keeps at most `itg.upload.max_open_per_device` (10) uploads open; another open is 429 `errors.sync.upload.too_many_open` (recorded for that key: finish
+   or cancel one, then open again with a new key).
 
 ## 7. Push tokens (FR-KRN-NTF-08, FR-HRM-NTF-15; Build item 11)
 - `PUT /api/ntf/push-tokens` `{provider, token}` registers or replaces the phone's token; `GET` lists them (never the token); `DELETE /api/ntf/push-tokens/{provider}`.
 - The provider is an adapter (`IPushProvider`) registered by the host; **none ships** (R-716): until one is configured the answer is 400
   `errors.ntf.push.provider_unknown`.
-- Revoking or blocking the phone, and signing out on it, end its tokens; a provider's "invalid" or "unregistered" answer ends a token.
+- Revoking or blocking the phone, and signing out on it, end its tokens; a provider's "invalid" or "unregistered" answer ends a token. Each registration and
+  ending is a security event on the phone's history (`ntf.push_token.registered`, `ntf.push_token.ended` with the reason; never the token).
 - A push carries only `titleKey` (`notifications.push.<event code>`), `link` and `language`: never text, amounts or personal data. A catalogue event with
   `"push": true` pushes to the people it names; a customer's rule may add the channel `push`.
 
@@ -96,10 +108,11 @@ Texts in `src/Platform/Erp.Kernel.Contracts/Sync/Localization/sync.{en,ur}.json`
 `errors.sync.device_required`, `errors.sync.idempotency_key_invalid`, `errors.sync.idempotency_key_reused`, `errors.sync.idempotency_not_supported`, `errors.sync.in_progress`,
 `errors.sync.header_invalid`, `errors.sync.capture_in_future`, `errors.sync.outside_backdating_window`, `errors.sync.online_only`, `errors.sync.not_employed_at_capture`,
 `errors.sync.conflict`, `errors.sync.not_recorded`, `errors.sync.entity_unknown`, `errors.sync.token_invalid`, `errors.api.rate_limited`, `errors.sync.upload.invalid`,
-`errors.sync.upload.too_large`, `errors.sync.upload.closed`, `errors.sync.upload.chunk_out_of_range`, `errors.sync.upload.chunk_length`, `errors.sync.upload.chunk_mismatch`,
+`errors.sync.upload.too_large`, `errors.sync.upload.too_many_open`, `errors.sync.upload.closed`, `errors.sync.upload.chunk_out_of_range`, `errors.sync.upload.chunk_length`, `errors.sync.upload.chunk_mismatch`,
 `errors.sync.upload.incomplete`, `errors.sync.upload.checksum_mismatch`, `errors.ntf.push.provider_unknown`, `errors.ntf.push.token_invalid`, and the device refusals
 `errors.iam.device.*`, `errors.iam.session.ended`, `errors.iam.step_up.required` of S1.61a.
 
 ## 9. Sync health (FR-KRN-SYN-08)
 `GET /api/jobs/sync-health` (permission `job.runs.read`): receipts by outcome and the commonest refusal codes over `itg.sync.health_stale_days` (7), phones behind
-(no sync), not seen, unconfirmed wipes, uploads open and expired, push waiting and failed, tokens ended by the provider, and up to 100 phones with a problem.
+(no sync), not seen, unconfirmed wipes, uploads open and expired, push waiting and failed, tokens ended by the provider, and up to 100 phones with a problem. The phones (which name people) are listed only for a caller with `iam.devices.read`, within that
+grant's data scope; otherwise `deviceDetails` is false and the list is empty (R-722).

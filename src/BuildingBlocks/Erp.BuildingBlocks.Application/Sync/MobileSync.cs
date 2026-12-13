@@ -35,7 +35,8 @@ public interface IMobileSyncSource
     /// <summary>
     /// The rows changed after the position (<see cref="SyncQuery.AfterChangedAt"/>, <see cref="SyncQuery.AfterId"/>) in the order (changed at, id), at most
     /// <see cref="SyncQuery.Limit"/>, restricted to the caller's data scope, each with the field access of the roles whose scope covers that row
-    /// (<see cref="IFieldAccess.PlanAsync{T}"/>, never a merge across roles).
+    /// (<see cref="IFieldAccess.PlanAsync{T}"/>, never a merge across roles). A row's change time must be stamped within <c>itg.sync.settle_seconds</c> of its
+    /// commit (short transactions for synced records): the kernel holds the last page's position back by that overlap, so rows may be read again (review S1.61b M1).
     /// </summary>
     Task<IReadOnlyList<SyncSourceRow>> ReadAsync(SyncQuery query, CancellationToken cancellationToken);
 }

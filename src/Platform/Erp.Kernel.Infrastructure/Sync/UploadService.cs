@@ -121,7 +121,15 @@ public sealed class UploadService(
         var count = ChunkMath.Count(request.Size, chunk);
         var id = Guid.CreateVersion7(now);
         var hashes = new JsonArray([.. Enumerable.Range(0, count).Select(_ => (JsonNode?)null)]);
+        var maxOpen = await IntAsync(KernelSettingKeys.ItgUploadMaxOpenPerDevice, 10, cancellationToken).ConfigureAwait(false);
         await using var tx = await c.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        await IdentityDb.ExecuteAsync(c, tx, "select 1 from iam.devices where id = $1 for update", cancellationToken, phone).ConfigureAwait(false); // one phone's opens one at a time
+        if (await IdentityDb.ScalarAsync<long>(c, tx, "select count(*) from itg.upload_sessions where device_id = $1 and status = 'open' and expires_at > $2", cancellationToken, phone, now)
+                .ConfigureAwait(false) >= maxOpen)
+        {
+            throw new SyncRequestException(429, SyncErrors.UploadLimit); // review S1.61b L5
+        }
+
         await IdentityDb.ExecuteAsync(c, tx, """
             insert into itg.upload_sessions (id, device_id, user_id, owner_type, owner_ref, file_name, document_type, is_sensitive, declared_size, declared_sha256, chunk_size, chunk_count,
                 chunk_hashes, received_bytes, expires_at, status, created_at, created_by, updated_at, updated_by, row_version)

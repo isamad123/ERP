@@ -56,6 +56,7 @@ const SYNC: SyncHealth = {
   openUploads: 0, expiredUploads: 0, pushQueued: 0, pushFailed: 0, pushTokensEnded: 0, topErrors: [{ errorCode: 'errors.sync.online_only', count: 3 }],
   devices: [{ deviceId: 'd1', userId: 'u1', userName: 'Field Officer', platform: 'android', appVersion: '1.4.0', trustState: 'revoked', lastSeenAt: '2026-12-10T08:00:00Z', lastSyncAt: null,
     clockSkewSeconds: 7200, rejected: 2, conflicts: 1, problem: 'wipe_unconfirmed' }],
+  deviceDetails: true,
 };
 const LICENCE: Licence = {
   edition: 'Business', version: 3, deployment: 'saas', modules: ['kernel', 'hrm'], features: ['hrm.core'], packs: [], addons: [], supportTier: 'standard',
@@ -206,6 +207,14 @@ describe('FR-ADM-OPS-01 job centre', () => {
     expect(await screen.findByText('Daily clean-up')).toBeTruthy(); // no Phone sync tab without the licence: the first tab opens
     expect(screen.queryByRole('tab', { name: 'Phone sync' })).toBeNull();
     expect(calls.some((c) => c.includes('sync-health'))).toBe(false);
+  });
+
+  it('FR-KRN-SYN-08 tells a job-centre reader without the phone permission that phone details are not theirs to see', async () => {
+    serve((path) => (path === '/api/jobs/sync-health' ? json({ ...SYNC, devices: [], deviceDetails: false }) : undefined));
+    const mobile = shell(ADMIN);
+    jobs('/admin/jobs/sync', { ...mobile, capabilities: { ...mobile.capabilities, features: ['mobile.apps'] } });
+    expect(await screen.findByText('You do not have access to phone details. The counts above cover every phone.')).toBeTruthy();
+    expect(screen.queryByText('Field Officer')).toBeNull();
   });
 
   it('says a run does not exist and offers the way back', async () => {

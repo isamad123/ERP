@@ -27,6 +27,9 @@ public static class SyncPipeline
     /// <summary>The most bytes of a command's body hashed for the receipt (larger bodies are refused by the command's own limits first).</summary>
     private const int MaxCommandBody = 1024 * 1024;
 
+    /// <summary>The largest phone GET answer kept in memory for its <c>ETag</c>; a larger one streams without a tag.</summary>
+    private const int MaxTaggedBody = 4 * 1024 * 1024;
+
     public static IApplicationBuilder UseErpMobileConventions(this IApplicationBuilder app)
     {
         ArgumentNullException.ThrowIfNull(app);
@@ -82,25 +85,26 @@ public static class SyncPipeline
 
         var hash = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(context.Request.Method + "\n" + context.Request.Path + context.Request.QueryString + "\n").Concat(body).ToArray()));
         var headers = context.Request.Headers;
-        await using var gate = context.RequestServices.GetRequiredService<IClientActionGate>();
+        var gate = context.RequestServices.GetRequiredService<IClientActionGate>();
         var admission = await gate.AdmitAsync(new ClientActionRequest(command, key, hash, Header(headers, SyncCodes.CapturedAtHeader), Header(headers, SyncCodes.DeviceTimeHeader),
             Header(headers, "If-Match")), context.RequestAborted).ConfigureAwait(false);
-        switch (admission.Kind)
+        if (admission.Kind != ClientActionAdmissionKind.Proceed)
         {
-            case ClientActionAdmissionKind.Refuse:
-                await Results.Problem(statusCode: admission.Status, title: admission.ErrorKey).ExecuteAsync(context).ConfigureAwait(false);
-                return;
-            case ClientActionAdmissionKind.Answer:
-                await AnswerAsync(context, admission.Status, admission.Receipt!).ConfigureAwait(false);
-                return;
+            await SendAsync(context, admission).ConfigureAwait(false);
+            return;
         }
 
+        var current = context.RequestServices.GetRequiredService<CurrentClientAction>();
         var original = context.Response.Body;
         await using var buffer = new MemoryStream();
         context.Response.Body = buffer;
         try
         {
             await next(context).ConfigureAwait(false);
+        }
+        catch (ClientActionSupersededException) when (current.Superseded)
+        {
+            // Another copy of this key recorded first; this copy's transaction was rolled back. The first copy's receipt is answered below.
         }
         finally
         {
@@ -109,14 +113,14 @@ public static class SyncPipeline
 
         var status = context.Response.StatusCode;
         var title = status >= 400 ? ProblemTitle(buffer.ToArray()) : null;
-        if (!await gate.CompleteAsync(status, title, context.RequestAborted).ConfigureAwait(false))
+        var completion = await gate.CompleteAsync(status, title, context.RequestAborted).ConfigureAwait(false);
+        if (completion.Kind != ClientActionAdmissionKind.Proceed)
         {
             context.Response.Clear();
-            await Results.Problem(statusCode: StatusCodes.Status500InternalServerError, title: SyncErrors.NotRecorded).ExecuteAsync(context).ConfigureAwait(false);
+            await SendAsync(context, completion).ConfigureAwait(false);
             return;
         }
 
-        var current = context.RequestServices.GetRequiredService<CurrentClientAction>();
         if (current.IsPresent)
         {
             context.Response.Headers[SyncCodes.ReceivedAtHeader] = current.ReceivedAt.UtcDateTime.ToString("O", CultureInfo.InvariantCulture);
@@ -125,6 +129,11 @@ public static class SyncPipeline
         buffer.Position = 0;
         await buffer.CopyToAsync(original, context.RequestAborted).ConfigureAwait(false);
     }
+
+    private static Task SendAsync(HttpContext context, ClientActionAdmission answer) =>
+        answer.Kind == ClientActionAdmissionKind.Answer
+            ? AnswerAsync(context, answer.Status, answer.Receipt!)
+            : Results.Problem(statusCode: answer.Status, title: answer.ErrorKey).ExecuteAsync(context);
 
     /// <summary>The stored answer of a key (a retry, or a refusal the filter recorded): the first status and the receipt; a refusal as problem details carrying it.</summary>
     private static async Task AnswerAsync(HttpContext context, int status, ClientActionReceipt receipt)
@@ -146,6 +155,7 @@ public static class SyncPipeline
 
     /// <summary>
     /// A phone's GET answer carries a weak <c>ETag</c> of its body; a request whose <c>If-None-Match</c> names it is answered 304 without a body (FR-HRM-API-08).
+    /// Only JSON answers are hashed (review S1.61b L4): a file, a download or any other content passes straight through, unbuffered, with range requests intact.
     /// Other requests pass untouched.
     /// </summary>
     private static async Task ConditionalAsync(HttpContext context, RequestDelegate next, bool phone)
@@ -157,8 +167,8 @@ public static class SyncPipeline
         }
 
         var original = context.Response.Body;
-        await using var buffer = new MemoryStream();
-        context.Response.Body = buffer;
+        await using var tee = new JsonOnlyBuffer(context.Response, original);
+        context.Response.Body = tee;
         try
         {
             await next(context).ConfigureAwait(false);
@@ -168,9 +178,15 @@ public static class SyncPipeline
             context.Response.Body = original;
         }
 
+        if (!tee.Buffering)
+        {
+            return; // streamed through already (a file or a non-JSON answer)
+        }
+
+        var body = tee.Buffered;
         if (context.Response.StatusCode == StatusCodes.Status200OK && !context.Response.Headers.ContainsKey("ETag"))
         {
-            var tag = "W/\"" + Convert.ToHexStringLower(SHA256.HashData(buffer.ToArray()))[..32] + "\"";
+            var tag = "W/\"" + Convert.ToHexStringLower(SHA256.HashData(body.Span))[..32] + "\"";
             context.Response.Headers.ETag = tag;
             var asked = context.Request.Headers.IfNoneMatch.ToString();
             if (asked.Length > 0 && asked.Split(',').Select(t => t.Trim()).Any(t => t == tag || t == "*"))
@@ -182,8 +198,90 @@ public static class SyncPipeline
             }
         }
 
-        buffer.Position = 0;
-        await buffer.CopyToAsync(original, context.RequestAborted).ConfigureAwait(false);
+        await original.WriteAsync(body, context.RequestAborted).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Decides at the first write: a JSON answer without <c>Content-Disposition</c> (and at most <see cref="MaxTaggedBody"/> bytes) is kept in memory for its
+    /// <c>ETag</c>; anything else is written straight to the response.
+    /// </summary>
+    private sealed class JsonOnlyBuffer(HttpResponse response, Stream inner) : Stream
+    {
+        private MemoryStream? _buffer;
+        private bool _decided;
+
+        public bool Buffering => _buffer is not null || !_decided;
+
+        public ReadOnlyMemory<byte> Buffered => _buffer is null ? ReadOnlyMemory<byte>.Empty : _buffer.GetBuffer().AsMemory(0, (int)_buffer.Length);
+
+        public override bool CanRead => false;
+
+        public override bool CanSeek => false;
+
+        public override bool CanWrite => true;
+
+        public override long Length => throw new NotSupportedException();
+
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+
+        public override void Flush()
+        {
+        }
+
+        public override Task FlushAsync(CancellationToken cancellationToken) => _decided && _buffer is null ? inner.FlushAsync(cancellationToken) : Task.CompletedTask;
+
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        public override void Write(byte[] buffer, int offset, int count) => WriteAsync(buffer.AsMemory(offset, count)).AsTask().GetAwaiter().GetResult();
+
+        public override Task WriteAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) => WriteAsync(buffer.AsMemory(offset, count), cancellationToken).AsTask();
+
+        public override async ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            if (!_decided)
+            {
+                _decided = true;
+                var type = response.ContentType ?? string.Empty;
+                var json = type.StartsWith("application/json", StringComparison.OrdinalIgnoreCase) || type.StartsWith("application/problem+json", StringComparison.OrdinalIgnoreCase);
+                if (json && !response.Headers.ContainsKey("Content-Disposition") && (response.ContentLength is not { } n || n <= MaxTaggedBody))
+                {
+                    _buffer = new MemoryStream();
+                }
+            }
+
+            if (_buffer is null)
+            {
+                await inner.WriteAsync(buffer, cancellationToken).ConfigureAwait(false);
+                return;
+            }
+
+            if (_buffer.Length + buffer.Length > MaxTaggedBody)
+            {
+                // Too large to tag: send what was kept and stream the rest.
+                var kept = _buffer;
+                _buffer = null;
+                await inner.WriteAsync(kept.GetBuffer().AsMemory(0, (int)kept.Length), cancellationToken).ConfigureAwait(false);
+                await kept.DisposeAsync().ConfigureAwait(false);
+                await inner.WriteAsync(buffer, cancellationToken).ConfigureAwait(false);
+                return;
+            }
+
+            await _buffer.WriteAsync(buffer, cancellationToken).ConfigureAwait(false);
+        }
+
+        public override async ValueTask DisposeAsync()
+        {
+            if (_buffer is not null)
+            {
+                await _buffer.DisposeAsync().ConfigureAwait(false);
+            }
+
+            await base.DisposeAsync().ConfigureAwait(false);
+        }
     }
 
     private static async Task<byte[]?> ReadBodyAsync(HttpRequest request)

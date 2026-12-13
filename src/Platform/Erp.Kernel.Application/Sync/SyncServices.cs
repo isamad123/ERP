@@ -64,6 +64,12 @@ public sealed class CurrentClientAction : ICurrentClientAction
     /// <summary>The receipt the command recorded in its transaction; null until it records.</summary>
     public ClientActionReceipt? Recorded { get; private set; }
 
+    /// <summary>
+    /// True when another copy of this key recorded its receipt first (the unique key of <c>itg.client_actions</c>, review S1.61b H1): this copy's transaction is
+    /// rolled back and the filter answers the first copy's receipt.
+    /// </summary>
+    public bool Superseded { get; private set; }
+
     public void Bind(string key, string command, Guid deviceId, Guid userId, string requestHash, DateTimeOffset receivedAt, DateTimeOffset? capturedAt, DateTimeOffset? deviceTime,
         DateTimeOffset effectiveCaptureAt, int? skewSeconds, bool lateForReview, long? baseVersion, bool clockFlagged)
     {
@@ -84,6 +90,8 @@ public sealed class CurrentClientAction : ICurrentClientAction
     }
 
     public void MarkRecorded(ClientActionReceipt receipt) => Recorded = receipt;
+
+    public void MarkSuperseded() => Superseded = true;
 }
 
 /// <summary>
@@ -162,7 +170,7 @@ public sealed class MobileCommandCatalog
 /// <summary>What the receipt filter asks about a request (all text exactly as the phone sent it).</summary>
 public sealed record ClientActionRequest(string Command, string Key, string RequestHash, string? CapturedAt, string? DeviceTime, string? IfMatch);
 
-/// <summary>The receipt filter's answer before the command runs.</summary>
+/// <summary>The receipt filter's answer before the command runs, and after it (<see cref="ClientActionAdmissionKind.Proceed"/>: send the command's answer as it is).</summary>
 public sealed record ClientActionAdmission(ClientActionAdmissionKind Kind, int Status, string? ErrorKey, ClientActionReceipt? Receipt)
 {
     public static ClientActionAdmission Proceed { get; } = new(ClientActionAdmissionKind.Proceed, 0, null, null);
@@ -181,16 +189,20 @@ public enum ClientActionAdmissionKind
 }
 
 /// <summary>
-/// The receipt filter's work (slice S1.61b Build items 7 and 8), used by the API pipeline around a mobile command sent with an idempotency key: serialize the
-/// phone's retries of one key, answer a repeat, judge the timing and the employment at capture, bind <see cref="CurrentClientAction"/> and the access date; after
-/// the command, record a refusal it did not record, and fail when it answered success without a receipt. Scoped; disposing releases the key.
+/// The receipt filter's work (slice S1.61b Build items 7 and 8), used by the API pipeline around a mobile command sent with an idempotency key: answer a repeat,
+/// judge the timing and the employment at capture, bind <see cref="CurrentClientAction"/> and the access date; after the command, answer the first copy's receipt
+/// when another copy recorded first, record a refusal the command did not record, and fail when it answered success without a receipt. No database connection is
+/// held across the command (review S1.61b H1): parallel copies of one key are kept apart by the receipt's unique key, so only one copy's transaction commits.
 /// </summary>
-public interface IClientActionGate : IAsyncDisposable
+public interface IClientActionGate
 {
     Task<ClientActionAdmission> AdmitAsync(ClientActionRequest request, CancellationToken cancellationToken);
 
-    /// <summary>After the command answered <paramref name="status"/> (its problem title in <paramref name="errorKey"/>): true when the answer may go out as it is.</summary>
-    Task<bool> CompleteAsync(int status, string? errorKey, CancellationToken cancellationToken);
+    /// <summary>
+    /// After the command answered <paramref name="status"/> (its problem title in <paramref name="errorKey"/>): <see cref="ClientActionAdmissionKind.Proceed"/> when the
+    /// answer may go out as it is, otherwise the stored answer of the key or a refusal.
+    /// </summary>
+    Task<ClientActionAdmission> CompleteAsync(int status, string? errorKey, CancellationToken cancellationToken);
 }
 
 /// <summary>Writes a receipt in the caller's open transaction; shared by the commands' <see cref="IClientActions"/> and the filter's own rejections.</summary>
@@ -283,7 +295,11 @@ public interface IPushTokenService
     Task<bool> RemoveAsync(string provider, CancellationToken cancellationToken);
 }
 
-/// <summary>Sync health of the bound customer (FR-KRN-SYN-08): failures, phones behind, conflicts and phones not seen.</summary>
+/// <summary>
+/// Sync health of the bound customer (FR-KRN-SYN-08): failures, phones behind, conflicts and phones not seen. The counts need the job centre's read permission;
+/// the list of phones names people, so it is filled only for a caller with <c>iam.devices.read</c> and only with the phones of that grant's data scope
+/// (<see cref="DeviceDetails"/> false otherwise; review S1.61b M2).
+/// </summary>
 public sealed record SyncHealthView(
     DateTimeOffset Since,
     int StaleDays,
@@ -300,7 +316,8 @@ public sealed record SyncHealthView(
     int PushFailed,
     int PushTokensEnded,
     IReadOnlyList<SyncHealthDevice> Devices,
-    IReadOnlyList<SyncHealthError> TopErrors);
+    IReadOnlyList<SyncHealthError> TopErrors,
+    bool DeviceDetails);
 
 public sealed record SyncHealthDevice(Guid DeviceId, Guid UserId, string? UserName, string Platform, string AppVersion, string TrustState, DateTimeOffset LastSeenAt,
     DateTimeOffset? LastSyncAt, int? ClockSkewSeconds, int Rejected, int Conflicts, string Problem);

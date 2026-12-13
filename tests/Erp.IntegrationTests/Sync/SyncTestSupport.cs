@@ -4,6 +4,7 @@ using System.Text.Json.Nodes;
 using Erp.BuildingBlocks.Application.Security;
 using Erp.BuildingBlocks.Application.Sync;
 using Erp.BuildingBlocks.Application.Tenancy;
+using Erp.BuildingBlocks.Domain.Time;
 using Erp.Kernel.Application.Sync;
 using Erp.Kernel.Contracts.Access;
 using Erp.Kernel.Contracts.Sync;
@@ -28,6 +29,9 @@ public static class SyncTestSupport
     public const string Hired = "test.note.hired";
     public const string Online = "test.note.online";
     public const string Entity = "test.notes";
+
+    /// <summary>How long the slow command holds its transaction open.</summary>
+    public const double SlowSeconds = 0.5;
 
     /// <summary>A real permission the capture command asks for (the access test grants it for a period).</summary>
     public const string Permission = "ntf.subscriptions.read";
@@ -58,16 +62,20 @@ public static class SyncTestSupport
     public static void Map(WebApplication app)
     {
         app.MapPost("/api/test/sync/notes", (NoteBody body, HttpContext http, IPermissionChecker p, IClientActions actions, ICurrentClientAction current, ITenantConnectionProvider db,
-            CancellationToken ct) => CreateAsync(body, http, p, actions, current, db, true, ct)).WithMetadata(new MobileCommandMetadata(Capture));
+            IClock clock, CancellationToken ct) => CreateAsync(body, http, p, actions, current, db, clock, true, 0, ct)).WithMetadata(new MobileCommandMetadata(Capture));
         app.MapPost("/api/test/sync/hired-notes", (NoteBody body, HttpContext http, IPermissionChecker p, IClientActions actions, ICurrentClientAction current, ITenantConnectionProvider db,
-            CancellationToken ct) => CreateAsync(body, http, p, actions, current, db, false, ct)).WithMetadata(new MobileCommandMetadata(Hired));
+            IClock clock, CancellationToken ct) => CreateAsync(body, http, p, actions, current, db, clock, false, 0, ct)).WithMetadata(new MobileCommandMetadata(Hired));
         app.MapPost("/api/test/sync/online-notes", (NoteBody body, HttpContext http, IPermissionChecker p, IClientActions actions, ICurrentClientAction current, ITenantConnectionProvider db,
-            CancellationToken ct) => CreateAsync(body, http, p, actions, current, db, false, ct)).WithMetadata(new MobileCommandMetadata(Online));
+            IClock clock, CancellationToken ct) => CreateAsync(body, http, p, actions, current, db, clock, false, 0, ct)).WithMetadata(new MobileCommandMetadata(Online));
+
+        // A command that keeps its transaction open for a while (review S1.61b H1: a burst of these must not exhaust the customer's connection pool).
+        app.MapPost("/api/test/sync/slow-notes", (NoteBody body, HttpContext http, IPermissionChecker p, IClientActions actions, ICurrentClientAction current, ITenantConnectionProvider db,
+            IClock clock, CancellationToken ct) => CreateAsync(body, http, p, actions, current, db, clock, false, SlowSeconds, ct)).WithMetadata(new MobileCommandMetadata(Capture));
         app.MapPut("/api/test/sync/notes/{id:guid}", ChangeAsync).WithMetadata(new MobileCommandMetadata(Capture));
     }
 
     private static async Task<IResult> CreateAsync(NoteBody body, HttpContext http, IPermissionChecker permissions, IClientActions actions, ICurrentClientAction current, ITenantConnectionProvider db,
-        bool needsPermission, CancellationToken ct)
+        IClock clock, bool needsPermission, double holdSeconds, CancellationToken ct)
     {
         if (needsPermission && !await permissions.HasPermissionAsync(Permission, ct))
         {
@@ -80,8 +88,13 @@ public static class SyncTestSupport
         var id = Guid.CreateVersion7();
         await Exec(c, tx, """
             insert into ntf.in_app_items (id, user_id, event_code, title, body, created_at, created_by, updated_at, updated_by, row_version)
-            values ($1, $2, 'test.note', $3, $4, now(), $2, now(), $2, 1)
-            """, ct, id, user, body.Title ?? "note", body.Body ?? "secret body");
+            values ($1, $2, 'test.note', $3, $4, $5, $2, $5, $2, 1)
+            """, ct, id, user, body.Title ?? "note", body.Body ?? "secret body", clock.UtcNow); // stamped by the injected clock, as generated tables are
+        if (holdSeconds > 0)
+        {
+            await Exec(c, tx, "select pg_sleep($1)", ct, holdSeconds);
+        }
+
         var receipt = current.LateForReview
             ? await actions.RecordAsync(tx, new ClientActionResult(ClientActionOutcome.InReview, 202, id.ToString("D")), ct)
             : await actions.RecordAsync(tx, ClientActionResult.Accepted(id.ToString("D"), 201), ct);
@@ -90,7 +103,7 @@ public static class SyncTestSupport
     }
 
     /// <summary>A change of a note under the entity's conflict rule: the phone names the version it read in If-Match.</summary>
-    private static async Task<IResult> ChangeAsync(Guid id, NoteChange body, HttpContext http, IClientActions actions, ITenantConnectionProvider db, CancellationToken ct)
+    private static async Task<IResult> ChangeAsync(Guid id, NoteChange body, HttpContext http, IClientActions actions, ITenantConnectionProvider db, IClock clock, CancellationToken ct)
     {
         var user = Guid.Parse(http.User.FindFirstValue("sub")!);
         await using var c = (NpgsqlConnection)await db.DataSource.OpenConnectionAsync(ct);
@@ -122,8 +135,8 @@ public static class SyncTestSupport
             return Results.Problem(statusCode: 409, title: SyncCodes.ConflictError, extensions: new Dictionary<string, object?> { ["receipt"] = conflict, ["fields"] = decision.ConflictingFields });
         }
 
-        await Exec(c, tx, "update ntf.in_app_items set title = coalesce($2, title), body = coalesce($3, body), updated_at = now(), row_version = row_version + 1 where id = $1", ct,
-            id, decision.Fields.Contains("title") ? body.Title : null, decision.Fields.Contains("body") ? body.Body : null);
+        await Exec(c, tx, "update ntf.in_app_items set title = coalesce($2, title), body = coalesce($3, body), updated_at = $4, row_version = row_version + 1 where id = $1", ct,
+            id, decision.Fields.Contains("title") ? body.Title : null, decision.Fields.Contains("body") ? body.Body : null, clock.UtcNow);
         var receipt = await actions.RecordAsync(tx, ClientActionResult.Accepted(id.ToString("D")), ct);
         await tx.CommitAsync(ct);
         return Results.Json(receipt, ClientActionAnswers.Json);
@@ -224,6 +237,11 @@ public sealed class RecordingPushProvider : IPushProvider
 
     public Task<PushDelivery> SendAsync(PushMessage message, CancellationToken cancellationToken)
     {
+        if (message.Token.StartsWith("boom-", StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException("The adapter failed."); // review S1.61b L3: one bad message must not stop the queue
+        }
+
         Sent.Enqueue(message);
         return Task.FromResult(message.Token.StartsWith("invalid-", StringComparison.Ordinal) ? PushDelivery.InvalidToken : PushDelivery.Delivered);
     }

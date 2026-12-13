@@ -27,19 +27,37 @@ internal static class PushTokenRows
 
     public static string Purpose(Guid deviceId, string provider) => $"ntf.push_tokens.token:{deviceId:D}:{provider}";
 
-    /// <summary>Ends every active token of a phone (revoke, block, sign-out: FR-HRM-NTF-15). Runs in the caller's transaction.</summary>
-    public static Task<int> EndForDeviceAsync(NpgsqlConnection c, NpgsqlTransaction tx, Guid deviceId, string reason, DateTimeOffset now, CancellationToken ct) =>
-        IdentityDb.ExecuteAsync(c, tx, """
-            update ntf.push_tokens set status = 'revoked', ended_at = $3, end_reason = $2, updated_at = $3, row_version = row_version + 1
-            where device_id = $1 and status = 'active'
-            """, ct, deviceId, reason, now);
+    /// <summary>Security event of a token registered on a phone (review S1.61b M3): phone, provider and person, never the token or its hash.</summary>
+    public const string RegisteredEvent = "ntf.push_token.registered";
+
+    /// <summary>Security event of a token ended (moved to another phone, sign-out, revoke, block, the provider's answer), with the reason.</summary>
+    public const string EndedEvent = "ntf.push_token.ended";
+
+    /// <summary>Ends every active token of a phone (revoke, block, sign-out: FR-HRM-NTF-15), each with its security event. Runs in the caller's transaction.</summary>
+    public static Task<int> EndForDeviceAsync(NpgsqlConnection c, NpgsqlTransaction tx, Guid deviceId, string reason, Guid actor, DateTimeOffset now, CancellationToken ct) =>
+        EndAsync(c, tx, "device_id = $1 and status = 'active'", "revoked", reason, actor, now, ct, deviceId);
 
     /// <summary>Ends the tokens of the phone a session was bound to (sign-out of a phone).</summary>
-    public static Task<int> EndForSessionAsync(NpgsqlConnection c, NpgsqlTransaction tx, Guid sessionId, string reason, DateTimeOffset now, CancellationToken ct) =>
-        IdentityDb.ExecuteAsync(c, tx, """
-            update ntf.push_tokens set status = 'revoked', ended_at = $3, end_reason = $2, updated_at = $3, row_version = row_version + 1
-            where device_id = (select device_id from iam.sessions where id = $1) and status = 'active'
-            """, ct, sessionId, reason, now);
+    public static Task<int> EndForSessionAsync(NpgsqlConnection c, NpgsqlTransaction tx, Guid sessionId, string reason, Guid actor, DateTimeOffset now, CancellationToken ct) =>
+        EndAsync(c, tx, "device_id = (select device_id from iam.sessions where id = $1) and status = 'active'", "revoked", reason, actor, now, ct, sessionId);
+
+    /// <summary>Ends the active tokens the condition (over <c>$1</c>…) names, with status and reason, and raises one security event per token ended.</summary>
+    public static async Task<int> EndAsync(NpgsqlConnection c, NpgsqlTransaction tx, string where, string status, string reason, Guid actor, DateTimeOffset now, CancellationToken ct,
+        params object?[] values)
+    {
+        var n = values.Length;
+        var ended = await NotificationConsumer.ReadAsync(c, tx, $"""
+            update ntf.push_tokens set status = ${n + 1}, ended_at = ${n + 3}, end_reason = ${n + 2}, updated_at = ${n + 3}, row_version = row_version + 1
+            where {where}
+            returning id, device_id, user_id, provider
+            """, r => (Id: r.GetGuid(0), Device: r.GetGuid(1), User: r.GetGuid(2), Provider: r.GetString(3)), ct, [.. values, status, reason, now]).ConfigureAwait(false);
+        foreach (var t in ended)
+        {
+            await MobileDevices.RaiseAsync(c, tx, EndedEvent, t.Device, t.User, actor, now, new { user = t.User, token = t.Id, provider = t.Provider, reason }, ct).ConfigureAwait(false);
+        }
+
+        return ended.Count;
+    }
 }
 
 /// <summary>
@@ -73,10 +91,7 @@ public sealed class PushTokenService(
         var sealedToken = (await encryption.GetAsync(cancellationToken).ConfigureAwait(false)).Encrypt(Encoding.UTF8.GetBytes(token), PushTokenRows.Purpose(phone, provider));
         await using var c = await IdentityDb.OpenAsync(database.DataSource, cancellationToken).ConfigureAwait(false);
         await using var tx = await c.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-        await IdentityDb.ExecuteAsync(c, tx, """
-            update ntf.push_tokens set status = 'revoked', ended_at = $3, end_reason = 'moved', updated_at = $3, row_version = row_version + 1
-            where token_hash = $1 and device_id <> $2 and status = 'active'
-            """, cancellationToken, hash, phone, now).ConfigureAwait(false);
+        await PushTokenRows.EndAsync(c, tx, "token_hash = $1 and device_id <> $2 and status = 'active'", "revoked", "moved", user, now, cancellationToken, hash, phone).ConfigureAwait(false);
         var id = await IdentityDb.ScalarAsync<Guid>(c, tx, """
             insert into ntf.push_tokens (id, device_id, user_id, provider, token, token_hash, registered_at, failure_count, status, created_at, created_by, updated_at, updated_by, row_version)
             values ($1, $2, $3, $4, $5, $6, $7, 0, 'active', $7, $3, $7, $3, 1)
@@ -85,6 +100,7 @@ public sealed class PushTokenService(
                 row_version = ntf.push_tokens.row_version + 1
             returning id
             """, cancellationToken, Guid.CreateVersion7(now), phone, user, provider, sealedToken, hash, now).ConfigureAwait(false);
+        await MobileDevices.RaiseAsync(c, tx, PushTokenRows.RegisteredEvent, phone, user, user, now, new { user, token = id, provider }, cancellationToken).ConfigureAwait(false);
         await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
         return new PushTokenView(id, provider, "active", now, null);
     }
@@ -100,12 +116,13 @@ public sealed class PushTokenService(
 
     public async Task<bool> RemoveAsync(string provider, CancellationToken cancellationToken)
     {
-        var (_, phone) = Require();
+        var (user, phone) = Require();
         await using var c = await IdentityDb.OpenAsync(database.DataSource, cancellationToken).ConfigureAwait(false);
-        return await IdentityDb.ExecuteAsync(c, null, """
-            update ntf.push_tokens set status = 'revoked', ended_at = $3, end_reason = $4, updated_at = $3, row_version = row_version + 1
-            where device_id = $1 and provider = $2 and status = 'active'
-            """, cancellationToken, phone, provider, clock.UtcNow, PushTokenRows.SignedOut).ConfigureAwait(false) == 1;
+        await using var tx = await c.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        var ended = await PushTokenRows.EndAsync(c, tx, "device_id = $1 and provider = $2 and status = 'active'", "revoked", PushTokenRows.SignedOut, user, clock.UtcNow, cancellationToken,
+            phone, provider).ConfigureAwait(false);
+        await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
+        return ended == 1;
     }
 
     private (Guid User, Guid Device) Require() =>
@@ -181,17 +198,19 @@ public sealed class PushSendJob : IJobHandler
                 continue;
             }
 
-            using var payload = JsonDocument.Parse(m.Payload);
-            var root = payload.RootElement;
-            string? Text(string name) => root.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
-            var token = Encoding.UTF8.GetString(encryptor.Decrypt(m.Sealed, PushTokenRows.Purpose(m.Device, m.Provider)));
             PushDelivery result;
             try
             {
+                using var payload = JsonDocument.Parse(m.Payload);
+                var root = payload.RootElement;
+                string? Text(string name) => root.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+                var token = Encoding.UTF8.GetString(encryptor.Decrypt(m.Sealed, PushTokenRows.Purpose(m.Device, m.Provider)));
                 result = await provider.SendAsync(new PushMessage(token, Text("titleKey") ?? "notifications.push.generic", Text("link"), Text("language") ?? "en"), cancellationToken).ConfigureAwait(false);
             }
-            catch (Exception e) when (e is HttpRequestException or TimeoutException or IOException)
+            catch (Exception e) when (!cancellationToken.IsCancellationRequested && e is not OutOfMemoryException)
             {
+                // Review S1.61b L3: one bad message (a token that no longer opens, an adapter's own failure, a timeout) is tried again and given up after five tries;
+                // it never stops the queue. The exception text is not kept: it may carry the token.
                 result = PushDelivery.Retry;
             }
 
@@ -208,10 +227,7 @@ public sealed class PushSendJob : IJobHandler
                 case PushDelivery.InvalidToken or PushDelivery.Unregistered:
                     var reason = result == PushDelivery.InvalidToken ? "provider_invalid" : "provider_unregistered";
                     await MarkAsync(c, m.Id, m.At, "failed", attempts, reason, null, now, cancellationToken, tx).ConfigureAwait(false);
-                    await IdentityDb.ExecuteAsync(c, tx, """
-                        update ntf.push_tokens set status = 'invalid', ended_at = $2, end_reason = $3, failure_count = failure_count + 1, updated_at = $2, row_version = row_version + 1
-                        where id = $1 and status = 'active'
-                        """, cancellationToken, tokenId, now, reason).ConfigureAwait(false);
+                    await PushTokenRows.EndAsync(c, tx, "id = $1 and status = 'active'", "invalid", reason, BaselineSeed.SystemUserId, now, cancellationToken, tokenId).ConfigureAwait(false);
                     failed++;
                     break;
                 default:

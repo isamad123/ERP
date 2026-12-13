@@ -97,6 +97,16 @@ public sealed class SyncService(
         }
 
         var last = page.Count > 0 ? (page[^1].ChangedAt, page[^1].Id) : (after ?? DateTimeOffset.MinValue, afterId);
+        var more = rows.Count > size;
+        if (!more)
+        {
+            // Review S1.61b M1: a change becomes visible only when its transaction commits, which can be after a later change was sent. On the last page the
+            // position never passes "now minus the overlap", so the next call sends again the changes of that window (the app applies a row it has as the same
+            // row). A full page keeps its exact position, so paging through a backlog always moves on.
+            var settle = await IntAsync(KernelSettingKeys.ItgSyncSettleSeconds, 120, cancellationToken).ConfigureAwait(false);
+            last = SyncTokens.Settled(last.Item1, last.Item2, now.AddSeconds(-settle));
+        }
+
         var next = Seal(encryptor, new SyncTokenPayload(SyncTokens.CurrentVersion, user, phone, entity, last.Item1, last.Item2, now, scope));
         await using (var c = await IdentityDb.OpenAsync(database.DataSource, cancellationToken).ConfigureAwait(false))
         {
@@ -104,7 +114,7 @@ public sealed class SyncService(
         }
 
         return new SyncPage(entity, reset, [.. page.Select(r => new SyncRowView(r.Id, r.ChangedAt, r.Removed, r.Removed ? null : SyncShaping.Shape(r, source)))],
-            next, rows.Count > size, now);
+            next, more, now);
     }
 
     public async Task<IReadOnlyList<ClientActionReceipt>> ReceiptsAsync(IReadOnlyList<string> keys, CancellationToken cancellationToken)

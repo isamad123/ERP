@@ -115,7 +115,11 @@ public sealed record ConflictOutcome(bool Apply, string Rule, IReadOnlyList<stri
 /// <summary>
 /// What a command asks of the receipt machinery (slice S1.61b Build items 7 to 9). <see cref="RecordAsync"/> writes the receipt in the command's own transaction, so
 /// the action and its receipt commit together or not at all, and returns the receipt the command answers. A command of the manifest that answers success without
-/// recording fails loudly (500): a retry would otherwise act twice.
+/// recording fails loudly (500), and the action it committed may then run again on the phone's retry, so every command records (review S1.61b L1).
+/// <para>Parallel copies of one key may run the command at the same time (no lock is held across it, review S1.61b H1): the copy that writes its receipt second
+/// waits for the first copy's transaction and then gets <see cref="ClientActionSupersededException"/>. The command must let it pass (never catch it, never commit
+/// after it): its transaction is rolled back and the filter answers the first copy's receipt. So everything a command does must be in its transaction
+/// (events through the outbox); work outside it may happen once per copy.</para>
 /// </summary>
 public interface IClientActions
 {
@@ -155,4 +159,26 @@ public interface IPushProvider
     string Code { get; }
 
     Task<PushDelivery> SendAsync(PushMessage message, CancellationToken cancellationToken);
+}
+
+/// <summary>
+/// Thrown by <see cref="IClientActions.RecordAsync"/> when another copy of the same phone and idempotency key recorded its receipt first (review S1.61b H1). The
+/// command's transaction can no longer commit; the receipt filter answers the first copy's receipt instead.
+/// </summary>
+public sealed class ClientActionSupersededException : Exception
+{
+    public ClientActionSupersededException()
+        : base("Another copy of this phone action recorded its receipt first.")
+    {
+    }
+
+    public ClientActionSupersededException(string message)
+        : base(message)
+    {
+    }
+
+    public ClientActionSupersededException(string message, Exception innerException)
+        : base(message, innerException)
+    {
+    }
 }

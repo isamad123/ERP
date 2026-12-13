@@ -466,7 +466,7 @@ public sealed class AuthenticationService(
         if (await IdentityDb.RevokeSessionAsync(connection, tx, sessionId, userId, "sign_out", now, cancellationToken).ConfigureAwait(false) == 1)
         {
             await IdentityDb.RaiseAsync(connection, tx, IdentityEvents.SessionsRevoked, userId, userId, now, new { reason = "sign_out", session = sessionId }, cancellationToken).ConfigureAwait(false);
-            await Sync.PushTokenRows.EndForSessionAsync(connection, tx, sessionId, Sync.PushTokenRows.SignedOut, now, cancellationToken).ConfigureAwait(false); // S1.61b: a phone's sign-out ends its push tokens
+            await Sync.PushTokenRows.EndForSessionAsync(connection, tx, sessionId, Sync.PushTokenRows.SignedOut, userId, now, cancellationToken).ConfigureAwait(false); // S1.61b: a phone's sign-out ends its push tokens
         }
 
         await tx.CommitAsync(cancellationToken).ConfigureAwait(false);

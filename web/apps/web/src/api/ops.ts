@@ -55,6 +55,8 @@ export interface SyncHealth {
   since: string; staleDays: number; outcomesSince: Record<string, number>; rejected: number; conflicts: number; inReview: number; phonesBehind: number; phonesNotSeen: number;
   unconfirmedWipes: number; openUploads: number; expiredUploads: number; pushQueued: number; pushFailed: number; pushTokensEnded: number;
   devices: SyncHealthDevice[]; topErrors: { errorCode: string; count: number }[];
+  /** False when the caller may not read phones (iam.devices.read): the list is then empty and the tab says so. */
+  deviceDetails: boolean;
 }
 export interface Delivery {
   id: string; createdAt: string; channel: string; status: 'queued' | 'sent' | 'failed' | 'dead'; recipient: string; userId: string | null; eventCode: string | null;

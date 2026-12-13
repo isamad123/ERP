@@ -933,6 +933,16 @@ settings:
     name: {en: "Rows per sync page", ur: "ہم آہنگی کے ہر صفحے میں قطاریں"}
     description: {en: "The most rows one sync answer sends; the app asks again with the token for the rest", ur: "ایک ہم آہنگی جواب میں زیادہ سے زیادہ قطاریں؛ باقی کے لیے ایپ ٹوکن کے ساتھ دوبارہ پوچھتی ہے"}
     help: {en: "A module may send fewer for an entity with large rows. Smaller pages suit weak connections.", ur: "بڑی قطاروں والی چیز کے لیے ماڈیول کم بھیج سکتا ہے۔ کمزور کنکشن کے لیے چھوٹے صفحے بہتر ہیں۔"}
+  - key: itg.sync.settle_seconds
+    type: int
+    default: 120
+    validation: {min: 10, max: 3600}
+    layers: [tenant]
+    area: integration
+    unit: seconds
+    name: {en: "Sync overlap for late changes", ur: "تاخیر سے محفوظ تبدیلیوں کے لیے ہم آہنگی کا اوورلیپ"}
+    description: {en: "Each sync sends again the changes of this many recent seconds, so a change saved slowly is never missed", ur: "ہر ہم آہنگی پچھلے اتنے سیکنڈ کی تبدیلیاں دوبارہ بھیجتی ہے، تاکہ آہستہ محفوظ ہونے والی تبدیلی کبھی نہ چھوٹے"}
+    help: {en: "The app applies a repeated row as the same row. Raise it only if long-running saves of synced records are expected.", ur: "ایپ دہرائی گئی قطار کو وہی قطار سمجھتی ہے۔ اسے صرف اس صورت میں بڑھائیں جب ہم آہنگ ریکارڈ کی طویل محفوظ کاری متوقع ہو۔"}
   - key: itg.sync.max_age_days
     type: int
     default: 90
@@ -963,6 +973,15 @@ settings:
     name: {en: "Upload piece size", ur: "اپ لوڈ کے ٹکڑے کا سائز"}
     description: {en: "Bytes of each piece of a file a phone uploads; a broken upload resumes from the first missing piece", ur: "فون سے اپ لوڈ ہونے والی فائل کے ہر ٹکڑے کے بائٹس؛ ٹوٹا ہوا اپ لوڈ پہلے غائب ٹکڑے سے دوبارہ شروع ہوتا ہے"}
     help: {en: "The largest file a phone may send is the attachment size limit; this only decides how it is split.", ur: "فون سے بھیجی جانے والی سب سے بڑی فائل منسلکات کی حد ہے؛ یہ صرف یہ طے کرتا ہے کہ اسے کیسے تقسیم کیا جائے۔"}
+  - key: itg.upload.max_open_per_device
+    type: int
+    default: 10
+    validation: {min: 1, max: 100}
+    layers: [tenant]
+    area: integration
+    name: {en: "Open uploads per phone", ur: "ہر فون پر کھلی اپ لوڈز"}
+    description: {en: "The most uploads one phone may keep open at a time; another is refused until one completes, is cancelled or expires", ur: "ایک فون ایک وقت میں زیادہ سے زیادہ اتنی اپ لوڈز کھلی رکھ سکتا ہے؛ اس سے زیادہ تب تک مسترد ہوتی ہے جب تک کوئی مکمل، منسوخ یا ختم نہ ہو"}
+    help: {en: "Keeps a phone from filling the file store with unfinished uploads.", ur: "فون کو نامکمل اپ لوڈز سے فائل اسٹور بھرنے سے روکتا ہے۔"}
   - key: itg.upload.expiry_hours
     type: int
     default: 24

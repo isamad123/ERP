@@ -376,6 +376,7 @@ public sealed class SyncTests(TenancyFixture fx) : IAsyncLifetime
     public async Task FR_KRN_SYN_02_delta_sync_pages_resumes_by_token_never_sends_masked_fields_and_applies_the_conflict_rule()
     {
         var phone = await PhoneAsync();
+        var other = await SignInAsync(phone.User, phone.Username); // signed in before the test clock moves on
         var ids = new List<string>();
         foreach (var n in new[] { "one", "two", "three" })
         {
@@ -401,13 +402,18 @@ public sealed class SyncTests(TenancyFixture fx) : IAsyncLifetime
         Assert.False(second.Json.GetProperty("reset").GetBoolean());
         Assert.False(second.Json.GetProperty("hasMore").GetBoolean());
         Assert.Equal(["three"], second.Json.GetProperty("rows").EnumerateArray().Select(r => r.GetProperty("data").GetProperty("title").GetString()));
+        // The last page holds its position back by the overlap (itg.sync.settle_seconds, review S1.61b M1): once that time has passed, the next call sends the
+        // recent window again once (the app applies a row it has as the same row), and then nothing.
+        h.Clock.Advance(TimeSpan.FromSeconds(121));
         var third = await SendAsync(HttpMethod.Get, $"/api/sync/test.notes?token={second.Text("token")}", phone.Token);
-        Assert.Empty(third.Json.GetProperty("rows").EnumerateArray());
+        Assert.Equal(["one", "two", "three"], third.Json.GetProperty("rows").EnumerateArray().Select(r => r.GetProperty("data").GetProperty("title").GetString()));
+        var settled = await SendAsync(HttpMethod.Get, $"/api/sync/test.notes?token={third.Text("token")}", phone.Token);
+        Assert.Empty(settled.Json.GetProperty("rows").EnumerateArray());
         Assert.NotNull(await ScalarAsync<DateTime?>("select last_sync_at from iam.devices where id = $1", phone.Device));
 
         // A change under the conflict rule: the title (low risk, last write wins) applies though the note changed since; the body is a conflict with choices.
         var version = second.Json.GetProperty("rows")[0].GetProperty("data").GetProperty("version").GetInt64();
-        await ExecAsync("update ntf.in_app_items set row_version = row_version + 1, updated_at = now() where id = $1", Guid.Parse(ids[2])); // someone else changed it
+        await ExecAsync("update ntf.in_app_items set row_version = row_version + 1, updated_at = $2 where id = $1", Guid.Parse(ids[2]), h.Clock.UtcNow); // someone else changed it
         var stale = new Dictionary<string, string> { ["If-Match"] = $"\"{version}\"" };
         h.Clock.Advance(TimeSpan.FromSeconds(1));
         var lww = await SendAsync(HttpMethod.Put, $"/api/test/sync/notes/{ids[2]}", phone.Token, new { title = "three changed" }, Key(), headers: stale);
@@ -420,7 +426,7 @@ public sealed class SyncTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal("last_write_wins", await ScalarAsync<string>("select conflict_rule from itg.client_actions where idempotency_key = $1 and outcome = 'conflict'", conflictKey));
 
         // The changed note comes with the next delta; an unchanged answer is 304 with its ETag (FR-HRM-API-08).
-        var changed = await SendAsync(HttpMethod.Get, $"/api/sync/test.notes?token={third.Text("token")}", phone.Token);
+        var changed = await SendAsync(HttpMethod.Get, $"/api/sync/test.notes?token={settled.Text("token")}", phone.Token);
         Assert.Equal(["three changed"], changed.Json.GetProperty("rows").EnumerateArray().Select(r => r.GetProperty("data").GetProperty("title").GetString()));
         var policy = await SendAsync(HttpMethod.Get, "/api/iam/me/devices", phone.Token);
         var tag = policy.Header("ETag");
@@ -428,7 +434,6 @@ public sealed class SyncTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(HttpStatusCode.NotModified, (await SendAsync(HttpMethod.Get, "/api/iam/me/devices", phone.Token, headers: new Dictionary<string, string> { ["If-None-Match"] = tag! })).Status);
 
         // Another phone's token, a damaged token and an unknown entity are refused; a change of what the person may hold starts again.
-        var other = await SignInAsync(phone.User, phone.Username);
         Assert.Equal("errors.sync.token_invalid", (await SendAsync(HttpMethod.Get, $"/api/sync/test.notes?token={third.Text("token")}", other.Token)).Text("title"));
         Assert.Equal("errors.sync.token_invalid", (await SendAsync(HttpMethod.Get, $"/api/sync/test.notes?token={third.Text("token")![..^4]}AAAA", phone.Token)).Text("title"));
         Assert.Equal(HttpStatusCode.NotFound, (await SendAsync(HttpMethod.Get, "/api/sync/test.unknown", phone.Token)).Status);
@@ -439,6 +444,73 @@ public sealed class SyncTests(TenancyFixture fx) : IAsyncLifetime
 
         // A browser has no phone: the sync is refused.
         Assert.Equal("errors.sync.device_required", (await SendAsync(HttpMethod.Get, "/api/sync/test.notes", fx.Token(C, user: phone.User))).Text("title"));
+    }
+
+    /// <summary>
+    /// Review S1.61b M1: a change whose transaction commits after a later change was synced is still sent. The note is changed in a transaction that stays open
+    /// while another note is created and synced; after the commit, the next sync carries the change.
+    /// </summary>
+    [Fact]
+    [Trait("Requirement", "FR-KRN-SYN-02")]
+    [Trait("Requirement", "FR-HRM-API-09")]
+    public async Task S161b_M1_a_change_committed_after_a_later_one_is_still_synced()
+    {
+        var phone = await PhoneAsync();
+        var x = Guid.Parse((await NoteAsync(phone, Key(), "x before")).Text("resultRef")!);
+        var first = await SendAsync(HttpMethod.Get, "/api/sync/test.notes", phone.Token);
+        Assert.Equal(["x before"], first.Json.GetProperty("rows").EnumerateArray().Select(r => r.GetProperty("data").GetProperty("title").GetString()));
+
+        h.Clock.Advance(TimeSpan.FromSeconds(1));
+        await using (var slow = await h.OwnerAsync(C, Ct))
+        {
+            await using var tx = await slow.BeginTransactionAsync(Ct);
+            await using (var update = new Npgsql.NpgsqlCommand("update ntf.in_app_items set title = 'x after', updated_at = $2, row_version = row_version + 1 where id = $1", slow, tx))
+            {
+                update.Parameters.Add(new Npgsql.NpgsqlParameter { Value = x });
+                update.Parameters.Add(new Npgsql.NpgsqlParameter { Value = h.Clock.UtcNow });
+                await update.ExecuteNonQueryAsync(Ct);
+            }
+
+            h.Clock.Advance(TimeSpan.FromSeconds(1));
+            Assert.Equal(HttpStatusCode.Created, (await NoteAsync(phone, Key(), "y")).Status); // a later change, committed first
+            var middle = await SendAsync(HttpMethod.Get, $"/api/sync/test.notes?token={first.Text("token")}", phone.Token);
+            var titles = middle.Json.GetProperty("rows").EnumerateArray().Select(r => r.GetProperty("data").GetProperty("title").GetString()).ToList();
+            Assert.Contains("y", titles);
+            Assert.DoesNotContain("x after", titles); // not committed yet
+            await tx.CommitAsync(Ct);
+
+            var after = await SendAsync(HttpMethod.Get, $"/api/sync/test.notes?token={middle.Text("token")}", phone.Token);
+            Assert.Contains("x after", after.Json.GetProperty("rows").EnumerateArray().Select(r => r.GetProperty("data").GetProperty("title").GetString()));
+        }
+    }
+
+    /// <summary>
+    /// Review S1.61b H1: more parallel keyed commands than the customer's connection pool holds, each keeping its transaction open, all succeed (the filter holds
+    /// no connection across the command); parallel copies of one slow key still make one result.
+    /// </summary>
+    [Fact]
+    [Trait("Requirement", "FR-HRM-API-03")]
+    [Trait("Requirement", "FR-HRM-OFF-06")]
+    [Trait("Requirement", "FR-KRN-SYN-03")]
+    public async Task S161b_H1_a_burst_of_keyed_commands_larger_than_the_pool_never_exhausts_it()
+    {
+        var phones = new List<Phone>();
+        for (var i = 0; i < 4; i++)
+        {
+            phones.Add(await PhoneAsync());
+        }
+
+        var tag = Guid.NewGuid().ToString("N")[..8];
+        var distinct = phones.SelectMany((p, i) => Enumerable.Range(0, 20).Select(n => (Phone: p, Key: Key(), Title: $"burst {tag} {i}-{n}"))).ToList(); // 80 > pool of 20
+        var sameKey = Key();
+        var copies = Enumerable.Range(0, 10).Select(_ => (Phone: phones[0], Key: sameKey, Title: $"burst {tag} same")).ToList();
+        var replies = await Task.WhenAll(distinct.Concat(copies).Select(r => NoteAsync(r.Phone, r.Key, r.Title, path: "/api/test/sync/slow-notes")));
+
+        Assert.All(replies, r => Assert.True(r.Status == HttpStatusCode.Created, $"{(int)r.Status} {r.Body}"));
+        Assert.Equal(81L, await h.CountAsync(C, "select count(*) from ntf.in_app_items where title like $1", Ct, $"burst {tag} %")); // 80 actions and the copied one once
+        Assert.Single(replies.Skip(distinct.Count).Select(r => r.Text("resultRef")).Distinct());
+        Assert.Equal(9, replies.Skip(distinct.Count).Count(r => r.Header("Idempotent-Replayed") == "true"));
+        Assert.Equal(81L, await h.CountAsync(C, "select count(*) from itg.client_actions where device_id = any($1)", Ct, phones.Select(p => p.Device).ToArray()));
     }
 
     // ------------------------------------------------------------------ chunked uploads (Build item 10)
@@ -504,8 +576,26 @@ public sealed class SyncTests(TenancyFixture fx) : IAsyncLifetime
             var second = await SignInAsync(phone.User, phone.Username);
             Assert.Equal(HttpStatusCode.NotFound, (await SendAsync(HttpMethod.Get, $"/api/sync/uploads/{id}", second.Token)).Status);
 
+            // A phone keeps at most itg.upload.max_open_per_device uploads open (review S1.61b L5).
+            var restoreOpen = await SettingAsync("itg.upload.max_open_per_device", "1");
+            try
+            {
+                var busy = await PhoneAsync(); // another person: a further phone of this one would end an earlier phone's session
+                var own = _book.Add(company, [busy.User], [busy.User]);
+                Assert.Equal(HttpStatusCode.Created, (await OpenUploadAsync(busy, own, file, out _)).Status);
+                var over = await OpenUploadAsync(busy, own, file, out _);
+                Assert.Equal(HttpStatusCode.TooManyRequests, over.Status);
+                Assert.Equal("errors.sync.upload.too_many_open", over.Text("title"));
+            }
+            finally
+            {
+                await restoreOpen();
+            }
+
             // An unfinished upload expires by the job and its pieces go.
-            var left = Guid.Parse((await OpenUploadAsync(phone, record, file, out _)).Text("resultRef")!);
+            var leftOpen = await OpenUploadAsync(phone, record, file, out _);
+            Assert.True(leftOpen.Status == HttpStatusCode.Created, leftOpen.Body);
+            var left = Guid.Parse(leftOpen.Text("resultRef")!);
             Assert.Equal(HttpStatusCode.OK, (await ChunkAsync(phone, left, 0, file)).Status);
             h.Clock.Advance(TimeSpan.FromHours(25));
             await using var rig = await JobRig.ForExistingAsync(fx, C, h.Clock, Ct);
@@ -622,6 +712,39 @@ public sealed class SyncTests(TenancyFixture fx) : IAsyncLifetime
             Assert.Equal(HttpStatusCode.NoContent, (await SendAsync(HttpMethod.Post, "/api/iam/auth/sign-out", fourth.Token)).Status);
             Assert.Equal("signed_out", await ScalarAsync<string>("select end_reason from ntf.push_tokens where device_id = $1", fourth.Device));
 
+            // Every registration and ending is a security event on the phone's history, with the reason and never the token (review S1.61b M3).
+            async Task<long> EventsAsync(string type, Guid device, string? reason = null) => await h.CountAsync(C,
+                "select count(*) from aud.security_events where event_type = $1 and subject = 'iam.device:' || $2 and coalesce(details->'payload'->>'reason', '') = $3", Ct,
+                type, device.ToString(), reason ?? string.Empty);
+            Assert.Equal(1L, await EventsAsync("ntf.push_token.registered", phone.Device));
+            Assert.Equal(1L, await EventsAsync("ntf.push_token.ended", phone.Device, "moved"));
+            Assert.Equal(1L, await EventsAsync("ntf.push_token.ended", third.Device, "provider_invalid"));
+            Assert.Equal(1L, await EventsAsync("ntf.push_token.ended", second.Device, "device_revoked"));
+            Assert.Equal(1L, await EventsAsync("ntf.push_token.ended", fourth.Device, "signed_out"));
+
+            // One message whose adapter fails is tried again later; it never stops the queue (review S1.61b L3).
+            var fifth = await PhoneAsync(); // another person: this one's phones reached the limit
+            Assert.Equal(HttpStatusCode.OK, (await SendAsync(HttpMethod.Put, "/api/ntf/push-tokens", fifth.Token, new { provider = RecordingPushProvider.ProviderCode, token = "boom-" + Guid.NewGuid().ToString("N") })).Status);
+            var sixth = await SignInAsync(fifth.User, fifth.Username);
+            var good = "tok-" + Guid.NewGuid().ToString("N");
+            Assert.Equal(HttpStatusCode.OK, (await SendAsync(HttpMethod.Put, "/api/ntf/push-tokens", sixth.Token, new { provider = RecordingPushProvider.ProviderCode, token = good })).Status);
+            foreach (var d in new[] { fifth.Device, sixth.Device })
+            {
+                await ExecAsync("""
+                    insert into ntf.outbound_messages (id, created_at, channel, recipient, payload, dedup_key, attempts, status, user_id, event_code, created_by, updated_at, updated_by, row_version)
+                    select $1, now() - interval '1 day', 'push', id::text, '{"titleKey":"notifications.push.test"}'::jsonb, $1::text, 0, 'queued', user_id, 'test', $2, now(), $2, 1
+                    from ntf.push_tokens where device_id = $3 and status = 'active'
+                    """, Guid.CreateVersion7(), BaselineSeed.SystemUserId, d);
+            }
+
+            await rig.QueueAsync("kernel.push_send", ct: Ct);
+            await rig.RunUntilIdleAsync(provider.GetRequiredService<JobWorker>(), Ct);
+            Assert.Contains(RecordingPushProvider.Sent, m => m.Token == good);
+            Assert.Equal(1L, await h.CountAsync(C, """
+                select count(*) from ntf.outbound_messages m join ntf.push_tokens t on t.id::text = m.recipient
+                where t.device_id = $1 and m.status = 'queued' and m.attempts = 1 and m.error = 'provider_unavailable'
+                """, Ct, fifth.Device));
+
             // No token or key in any change-log entry, security event or answer of the person's phones.
             Assert.Equal(0L, await h.CountAsync(C, "select count(*) from aud.change_log where changes::text like '%' || $1 || '%'", Ct, secret));
             Assert.Equal(0L, await h.CountAsync(C, "select count(*) from aud.security_events where details::text like '%' || $1 || '%'", Ct, secret));
@@ -678,7 +801,21 @@ public sealed class SyncTests(TenancyFixture fx) : IAsyncLifetime
         Assert.True(health.Json.GetProperty("rejected").GetInt32() >= 1);
         Assert.Contains(health.Json.GetProperty("topErrors").EnumerateArray(), e => e.GetProperty("errorCode").GetString() == "errors.sync.online_only");
         Assert.Contains(health.Json.GetProperty("devices").EnumerateArray(), d => d.GetProperty("deviceId").GetString() == phone.Device.ToString());
+        Assert.True(health.Json.GetProperty("deviceDetails").GetBoolean());
         Assert.DoesNotContain(phone.Install, health.Body, StringComparison.Ordinal);
+
+        // Review S1.61b M2: a reader of the job centre without the phone permission sees the counts, never the phones or the people behind them.
+        await using (var real = await fx.StartAppAsync(SyncTestSupport.Map, Ct, services => Services(services, h.Clock), realAccess: true))
+        {
+            var (reader, _, _) = await h.ActiveUserAsync(C, Ct);
+            await GrantAsync(reader, await RoleWithPermissionAsync("job.runs.read"), DateOnly.FromDateTime(h.Clock.UtcNow.UtcDateTime).AddDays(-1), null);
+            var counts = await SendAsync(HttpMethod.Get, "/api/jobs/sync-health", fx.Token(C, user: reader), app: real);
+            Assert.True(counts.Status == HttpStatusCode.OK, counts.Body);
+            Assert.False(counts.Json.GetProperty("deviceDetails").GetBoolean());
+            Assert.Empty(counts.Json.GetProperty("devices").EnumerateArray());
+            Assert.True(counts.Json.GetProperty("rejected").GetInt32() >= 1);
+            Assert.DoesNotContain(phone.Device.ToString(), counts.Body, StringComparison.Ordinal);
+        }
 
         var policy = await SendAsync(HttpMethod.Get, "/api/kernel/mobile/policy", phone.Token);
         var sync = policy.Json.GetProperty("sync");

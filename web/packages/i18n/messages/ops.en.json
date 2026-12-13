@@ -285,6 +285,7 @@
   "syh.errors.col.count": "Times",
   "syh.devices": "Phones with a problem",
   "syh.devices.empty": "No phone has a problem.",
+  "syh.devices.noAccess": "You do not have access to phone details. The counts above cover every phone.",
   "syh.col.person": "Person",
   "syh.col.problem": "Problem",
   "syh.col.version": "App version",
