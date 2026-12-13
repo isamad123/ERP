@@ -147,9 +147,8 @@ describe('FR-HRM-PAY-35 the legacy-file import', () => {
 
   it('the preview shows the counts and nothing is stored; the commit then sends the same mapping', async () => {
     const REPORT_OK = { rows: 40, errors: 0, errorRows: [], employees: 10, unmatchedEmployees: 1, unmatchedKeys: ['L-99'], codes: 4, unmappedCodes: 1, unmappedCodeList: ['XYZ'] };
-    serveRuns({}, (m, u, b) => {
-      if (m !== 'POST' || !u.endsWith('/import')) return undefined;
-      return json({ ...REPORT_OK, ...(b ? {} : {}) }, 200);
+    serveRuns({}, (m, u) => {
+      return m === 'POST' && u.endsWith('/import') ? json(REPORT_OK) : undefined;
     });
     show(<ParallelScreen />, shell(MANAGE));
     await dialog();
