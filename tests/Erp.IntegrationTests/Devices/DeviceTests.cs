@@ -147,6 +147,9 @@ public sealed class DeviceTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(HttpStatusCode.OK, refreshed.Status);
         Assert.Equal(device, DeviceOf(refreshed.Text("accessToken")!));
 
+        // MOB-29: the owner is told about the new phone (the notification event names the owner as recipient, never the installation).
+        Assert.Equal(1L, await h.CountAsync(C, "select count(*) from iam.outbox_messages where event_type = 'iam.device.registered' and aggregate_id = $1 and payload ->> 'user' = $2", Ct, device, user.ToString()));
+
         // MSEC-13 / no secret anywhere: registration is a security event; the installation identifier and the tokens are in no answer, event, audit or log row.
         Assert.True(await h.CountAsync(C, "select count(*) from aud.security_events where event_type = 'iam.device.registered' and subject = $1", Ct, "iam.device:" + device) == 1);
         foreach (var secret in new[] { install, refresh, access })

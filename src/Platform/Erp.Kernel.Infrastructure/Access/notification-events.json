@@ -1376,6 +1376,41 @@
      "body": "{revoked_on} کو منسوخ کیے گئے ایک فون نے {days} دن میں ایپ کا ڈیٹا مٹانے کی تصدیق نہیں کی۔ ہو سکتا ہے یہ بند ہو یا رابطے سے باہر ہو۔ جانچنے کے لیے متعلقہ شخص کے آلات کھولیں۔"
     }
    }
+  },
+  {
+   "code": "iam.device.registered",
+   "source": "iam.device.registered",
+   "group": "system",
+   "mandatory": true,
+   "audited": false,
+   "link_template": "/",
+   "fields": [
+    {
+     "name": "platform",
+     "type": "text",
+     "class": "general"
+    },
+    {
+     "name": "app_version",
+     "type": "text",
+     "class": "general"
+    }
+   ],
+   "audience": {
+    "users": [
+     "user"
+    ]
+   },
+   "texts": {
+    "en": {
+     "title": "A new phone was registered for your account",
+     "body": "Your account was signed in to the mobile app on a new {platform} phone (app {app_version}). If this was not you, change your password at once and tell your administrator."
+    },
+    "ur": {
+     "title": "آپ کے اکاؤنٹ کے لیے ایک نیا فون رجسٹر ہوا",
+     "body": "آپ کے اکاؤنٹ سے ایک نئے {platform} فون پر موبائل ایپ میں سائن ان کیا گیا (ایپ {app_version})۔ اگر یہ آپ نہیں تھے تو فوراً اپنا پاس ورڈ تبدیل کریں اور اپنے منتظم کو بتائیں۔"
+    }
+   }
   }
  ]
 }
