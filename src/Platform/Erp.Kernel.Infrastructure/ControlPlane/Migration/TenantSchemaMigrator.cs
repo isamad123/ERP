@@ -9,7 +9,25 @@ public sealed record SchemaMigrationResult(int Applied, int AlreadyApplied, stri
 
 /// <summary>A migration file changed after it was applied (CLAUDE.md: never edit a migration after it is merged).</summary>
 public sealed class MigrationChecksumException(string script) :
-    Exception($"Migration {script} was changed after it was applied to this database; write a new migration instead.");
+    Exception($"Migration {script} was changed after it was applied to this database; write a new migration instead.")
+{
+    /// <summary>The file's name (slice S1.63a: a fleet run records it, never the database's words).</summary>
+    public string Script { get; } = script;
+}
+
+/// <summary>
+/// A migration file failed; the database's own error is the inner exception. Slice S1.63a (R-675): a fleet run records only the file, the SQLSTATE and the
+/// constraint name, because the database's message can quote customer values.
+/// </summary>
+public sealed class MigrationFailedException(string script, PostgresException inner) :
+    InvalidOperationException($"Migration {script} failed: {inner.MessageText} (SQLSTATE {inner.SqlState}).", inner)
+{
+    public string Script { get; } = script;
+
+    public string SqlState { get; } = inner.SqlState;
+
+    public string? ConstraintName { get; } = inner.ConstraintName;
+}
 
 /// <summary>
 /// Applies pending migration files to one customer database, each in its own transaction, and records every applied
@@ -111,7 +129,7 @@ internal static class RecordedSchemaMigrator
                 }
                 catch (PostgresException ex)
                 {
-                    throw new InvalidOperationException($"Migration {script.Name} failed: {ex.MessageText} (SQLSTATE {ex.SqlState}).", ex);
+                    throw new MigrationFailedException(script.Name, ex);
                 }
             }
 

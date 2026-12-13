@@ -18,11 +18,13 @@ public static class PlatformRoles
 
     private static readonly Dictionary<string, string[]> Grants = new(StringComparer.Ordinal)
     {
-        [PlatformAdmin] = [PlatformPermissions.UsersManage, PlatformPermissions.AuditRead, PlatformPermissions.TenantsRead, PlatformPermissions.Approve, PlatformPermissions.TenantAdminRecovery, PlatformPermissions.TenantsLegalHold],
-        [Provisioning] = [PlatformPermissions.TenantsRead, PlatformPermissions.TenantsProvision, PlatformPermissions.TenantsLifecycle, PlatformPermissions.TenantsMail, PlatformPermissions.PacksPublish],
+        [PlatformAdmin] = [PlatformPermissions.UsersManage, PlatformPermissions.AuditRead, PlatformPermissions.TenantsRead, PlatformPermissions.Approve, PlatformPermissions.TenantAdminRecovery, PlatformPermissions.TenantsLegalHold,
+            PlatformPermissions.FleetRead],
+        [Provisioning] = [PlatformPermissions.TenantsRead, PlatformPermissions.TenantsProvision, PlatformPermissions.TenantsLifecycle, PlatformPermissions.TenantsMail, PlatformPermissions.PacksPublish,
+            PlatformPermissions.FleetRead, PlatformPermissions.FleetRun, PlatformPermissions.FleetRetry],
         [Licensing] = [PlatformPermissions.TenantsRead, PlatformPermissions.EntitlementsManage, PlatformPermissions.Approve],
-        [Support] = [PlatformPermissions.TenantsRead, PlatformPermissions.AuditRead, PlatformPermissions.Backups],
-        [ReadOnly] = [PlatformPermissions.TenantsRead, PlatformPermissions.AuditRead],
+        [Support] = [PlatformPermissions.TenantsRead, PlatformPermissions.AuditRead, PlatformPermissions.Backups, PlatformPermissions.FleetRead],
+        [ReadOnly] = [PlatformPermissions.TenantsRead, PlatformPermissions.AuditRead, PlatformPermissions.FleetRead],
     };
 
     public static bool IsRole(string? role) => role is not null && Grants.ContainsKey(role);
@@ -52,6 +54,15 @@ public static class PlatformPermissions
     public const string EntitlementsManage = "platform.entitlements.manage";
     public const string Backups = "platform.backups";
     public const string PacksPublish = "platform.packs.publish";
+
+    /// <summary>The fleet dashboard: runs, tenants in maintenance, module versions (S1.63a, R-677).</summary>
+    public const string FleetRead = "platform.fleet.read";
+
+    /// <summary>Planning, starting, pausing, resuming and aborting fleet runs; asking for maintenance or a rollback (S1.63a, R-677).</summary>
+    public const string FleetRun = "platform.fleet.run";
+
+    /// <summary>Retrying or holding a tenant a fleet run left in maintenance (S1.63a, R-677).</summary>
+    public const string FleetRetry = "platform.fleet.retry";
 
     /// <summary>Approving another platform user's request (part S1.17b; never one's own, FR-XM-32 by analogy).</summary>
     public const string Approve = "platform.requests.approve";

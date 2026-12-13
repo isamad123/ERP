@@ -14,7 +14,8 @@ namespace Erp.Kernel.Infrastructure.ControlPlane.PlatformConsole;
 /// signed file with exactly the approved payload is applied. <paramref name="apiOptions"/> is the console's login for requests and users; suspend, resume and
 /// entitlements use the services' own login (the second control-plane login, R-099).
 /// </summary>
-public sealed class PlatformRequests(ControlPlaneOptions apiOptions, IClock clock, IPlatformUsers users, TenantLifecycle lifecycle, EntitlementApplier entitlements) : IPlatformRequests
+/// <remarks>Slice S1.63a: the fleet kinds (<c>fleet_run</c>, <c>tenant_maintenance</c>, <c>fleet_rollback</c>) are carried out by <paramref name="fleet"/> as the approver.</remarks>
+public sealed class PlatformRequests(ControlPlaneOptions apiOptions, IClock clock, IPlatformUsers users, TenantLifecycle lifecycle, EntitlementApplier entitlements, Fleet.FleetService? fleet = null) : IPlatformRequests
 {
     public async Task<IReadOnlyList<PlatformRequestRow>> ListAsync(PlatformCaller caller, string? view, string? tenantCode, PlatformRequestInfo request, CancellationToken cancellationToken)
     {
@@ -199,6 +200,9 @@ public sealed class PlatformRequests(ControlPlaneOptions apiOptions, IClock cloc
                     break;
                 case PlatformRequestKinds.EntitlementChange:
                     (error, result) = await ApplyEntitlementAsync(applier, row, signedJson, cancellationToken).ConfigureAwait(false);
+                    break;
+                case PlatformRequestKinds.FleetRun or PlatformRequestKinds.TenantMaintenance or PlatformRequestKinds.FleetRollback when fleet is not null:
+                    (error, result) = await fleet.ApplyApprovedAsync(new PlatformActor(applier.UserId, applier.Email, applier.Role), row, cancellationToken).ConfigureAwait(false);
                     break;
                 default:
                     error = PlatformErrors.InvalidRequest;
