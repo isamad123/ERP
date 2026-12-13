@@ -1,0 +1,73 @@
+// Client of the public careers page (slice S1.66a; FR-HRM-REC-03, BR-12): anonymous calls on the customer's own host (the server takes the customer from the host name only,
+// D-02). No access token is ever sent; the candidate's session lives in memory only and goes in the X-Candidate-Session header, never in a cookie or the browser's storage.
+import { CLIENT_HEADER, CLIENT_WEB, ApiProblem, problemOf } from './client';
+
+const base = '/api/public/careers';
+const enc = encodeURIComponent;
+
+export interface CareersSite { noticeVersion: string; notice: string; poolMonths: number | null; accountToken: string }
+export interface PostingSummary { publicId: string; title: string; location: string | null; department: string | null; employmentType: string | null; language: string; publishedAt: string; closesAt: string | null; summary: string }
+export interface PostingList {
+  total: number; page: number; pageSize: number; items: PostingSummary[];
+  filters: { locations: { id: string; name: string | null }[]; departments: { id: string; name: string | null }[]; employmentTypes: string[] };
+}
+export interface PostingDetail { publicId: string; title: string; description: string; location: string | null; department: string | null; employmentType: string | null; language: string; publishedAt: string; closesAt: string | null }
+export interface Question { id: string; kind: 'text' | 'choice' | 'number' | 'yes_no' | 'file'; required: boolean; text: Record<string, string>; options: { code: string; label: Record<string, string> }[] | null }
+export interface ApplyForm { formToken: string; noticeVersion: string; notice: string; poolMonths: number | null; uploadMaxMb: number; nationalIdKinds: string[]; questions: Question[] }
+export interface MyApplication { id: string; postingTitle: string; submittedAt: string; canWithdraw: boolean; status: string }
+export interface MyPage { firstName: string; applications: MyApplication[]; talentPool: { given: boolean; expiresAt: string | null; available: boolean; months: number | null }; noticeVersion: string; notice: string }
+
+export interface ApplyData {
+  firstName: string; lastName: string; email: string; phone?: string; city?: string; nationalIdKind?: string; nationalId?: string;
+  profile?: { education: string[]; experience: string[]; skills: string[] };
+  answers: Record<string, string | number | boolean>;
+  consentProcess: boolean; consentPool: boolean; noticeVersion: string; code: string; formToken: string; website: string;
+}
+
+async function call<T>(method: string, path: string, options: { body?: unknown; form?: FormData; session?: string | null; language: string; signal?: AbortSignal }): Promise<T> {
+  const headers: Record<string, string> = { [CLIENT_HEADER]: CLIENT_WEB, Accept: 'application/json' };
+  if (options.body !== undefined) headers['Content-Type'] = 'application/json';
+  if (options.session) headers['X-Candidate-Session'] = options.session;
+  const separator = path.includes('?') ? '&' : '?';
+  let response: Response;
+  try {
+    response = await fetch(`${path}${separator}lang=${options.language === 'ur' ? 'ur' : 'en'}`, {
+      method, headers, credentials: 'omit', cache: 'no-store', signal: options.signal ?? null,
+      body: options.form ?? (options.body === undefined ? null : JSON.stringify(options.body)),
+    });
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'AbortError') throw error;
+    throw new ApiProblem(0, 'error.network', [], {}, null);
+  }
+
+  if (!response.ok) throw await problemOf(response);
+  if (response.status === 204) return undefined as T;
+  const text = await response.text();
+  return (text ? JSON.parse(text) : undefined) as T;
+}
+
+export const careersApi = {
+  site: (language: string, signal?: AbortSignal) => call<CareersSite>('GET', base, { language, ...(signal ? { signal } : {}) }),
+  postings: (q: { search?: string; locationId?: string; departmentId?: string; employmentType?: string; page?: number }, language: string, signal?: AbortSignal) => {
+    const parts = [
+      q.search ? `search=${enc(q.search)}` : '', q.locationId ? `locationId=${enc(q.locationId)}` : '', q.departmentId ? `departmentId=${enc(q.departmentId)}` : '',
+      q.employmentType ? `employmentType=${enc(q.employmentType)}` : '', `page=${q.page ?? 1}`,
+    ].filter(Boolean);
+    return call<PostingList>('GET', `${base}/postings?${parts.join('&')}`, { language, ...(signal ? { signal } : {}) });
+  },
+  posting: (publicId: string, language: string, signal?: AbortSignal) => call<PostingDetail>('GET', `${base}/postings/${enc(publicId)}`, { language, ...(signal ? { signal } : {}) }),
+  form: (publicId: string, language: string, signal?: AbortSignal) => call<ApplyForm>('GET', `${base}/postings/${enc(publicId)}/form`, { language, ...(signal ? { signal } : {}) }),
+  code: (body: { email: string; purpose: 'apply' | 'sign_in'; for: string; formToken: string; website: string }, language: string) => call<{ received: boolean }>('POST', `${base}/codes`, { body, language }),
+  apply: (publicId: string, data: ApplyData, files: { field: string; file: File }[], language: string) => {
+    const form = new FormData();
+    form.append('data', JSON.stringify(data));
+    for (const { field, file } of files) form.append(field, file, file.name);
+    return call<{ received: boolean }>('POST', `${base}/postings/${enc(publicId)}/applications`, { form, language });
+  },
+  signIn: (body: { email: string; code: string; formToken: string; website: string }, language: string) => call<{ session: string; expiresAt: string }>('POST', `${base}/session`, { body, language }),
+  signOut: (session: string, language: string) => call<unknown>('DELETE', `${base}/session`, { session, language }),
+  me: (session: string, language: string, signal?: AbortSignal) => call<MyPage>('GET', `${base}/me`, { session, language, ...(signal ? { signal } : {}) }),
+  withdraw: (session: string, id: string, language: string) => call<{ id: string; status: string }>('POST', `${base}/me/applications/${enc(id)}/withdraw`, { session, body: {}, language }),
+  pool: (session: string, action: 'give' | 'withdraw', noticeVersion: string, language: string) =>
+    call<{ given: boolean; expiresAt: string | null }>('POST', `${base}/me/talent-pool`, { session, body: { action, noticeVersion }, language }),
+};
