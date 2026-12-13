@@ -55,5 +55,11 @@
   "errors.iam.session.ended": "Your session has ended. Sign in again.",
   "errors.iam.step_up.required": "Confirm your password or code to continue.",
   "errors.iam.step_up.not_mobile": "Confirming again is only asked for in the mobile app.",
-  "errors.iam.device.revoked": "This phone was removed from your account. Reinstall the app to register it again."
+  "errors.iam.device.revoked": "This phone was removed from your account. Reinstall the app to register it again.",
+  "errors.iam.support_grant.ended": "This support access has ended or was revoked. Ask the customer again if you still need it.",
+  "errors.iam.support_grant.read_only": "Support access is read only: nothing can be saved or changed.",
+  "errors.iam.support_grant.out_of_scope": "Support access does not reach this page. It covers only the areas the customer approved, never accounts, files, exports, payslips or anybody's own pages.",
+  "errors.iam.support_grant.own_request": "You cannot approve this request: the vendor person who asked for it signs in with your address.",
+  "errors.iam.support_grant.state": "This request has already been decided or has ended. Refresh the page to see its state.",
+  "errors.iam.support_grant.instruction": "The vendor's signed request could not be checked, so it cannot be approved. Reject it and ask the vendor to request again."
 }

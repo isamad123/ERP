@@ -95,7 +95,7 @@ public interface ISupportGrants
 }
 
 /// <summary>A support grant as the gate found it in the control plane on this request (slice S1.63b).</summary>
-public sealed record SupportGrantCheck(Guid GrantId, Guid TenantId, Guid PlatformUserId, string VendorName, IReadOnlyList<string> Areas, DateTimeOffset ExpiresAt);
+public sealed record SupportGrantCheck(Guid GrantId, Guid PlatformUserId, string VendorName, IReadOnlyList<string> Areas, DateTimeOffset ExpiresAt);
 
 /// <summary>What the support gate asks on every request under a grant (slice S1.63b): the grant now, its read permissions, and the record of each use.</summary>
 public interface ISupportGrantRuntime

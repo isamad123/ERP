@@ -225,7 +225,7 @@ public sealed class SupportGrantRuntime(ITenantContext tenantContext, ITenantCon
         await cp.OpenAsync(cancellationToken).ConfigureAwait(false);
 #pragma warning disable CA2100 // constant SQL text
         await using var command = new NpgsqlCommand("""
-            select g.id, g.tenant_id, g.platform_user_id, u.display_name, g.scope::text, g.expires_at
+            select g.id, g.platform_user_id, u.display_name, g.scope::text, g.expires_at
             from cp.support_grants g join cp.platform_users u on u.id = g.platform_user_id
             where g.id = $1 and g.tenant_database_id = $2 and g.status = 'approved' and g.revoked_at is null and g.expires_at > $3
               and u.status = 'active' and not u.is_deleted
@@ -236,7 +236,7 @@ public sealed class SupportGrantRuntime(ITenantContext tenantContext, ITenantCon
         command.Parameters.Add(new NpgsqlParameter { Value = clock.UtcNow });
         await using var r = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
         return await r.ReadAsync(cancellationToken).ConfigureAwait(false)
-            ? new SupportGrantCheck(r.GetGuid(0), r.GetGuid(1), r.GetGuid(2), r.GetString(3), SupportGrantService.Areas(r.GetString(4)), r.GetFieldValue<DateTimeOffset>(5))
+            ? new SupportGrantCheck(r.GetGuid(0), r.GetGuid(1), r.GetString(2), SupportGrantService.Areas(r.GetString(3)), r.GetFieldValue<DateTimeOffset>(4))
             : null;
     }
 
@@ -282,8 +282,10 @@ public sealed class SupportGrantRuntime(ITenantContext tenantContext, ITenantCon
         await using var cp = new NpgsqlConnection(controlPlane.ConnectionString);
         await cp.OpenAsync(cancellationToken).ConfigureAwait(false);
         await IdentityDb.ExecuteAsync(cp, null, "update cp.support_grants set last_used_at = $2 where id = $1 and (last_used_at is null or last_used_at < $2 - interval '1 minute')", cancellationToken, grant.GrantId, now).ConfigureAwait(false);
-        await ControlPlane.Platform.PlatformAudit.WriteAsync(cp, null, clock, grant.PlatformUserId, "platform.support.use", grant.TenantId,
-            new { grant = grant.GrantId, code = tenantContext.TenantCode, method, path, status }, ControlPlane.Platform.PlatformAudit.Success, null, null, cancellationToken).ConfigureAwait(false);
+        var customer = tenantContext is TenantContext { IsResolved: true } bound ? bound.Tenant.TenantId : (Guid?)null;
+        await ControlPlane.Platform.PlatformAudit.WriteAsync(cp, null, clock, grant.PlatformUserId, "platform.support.use", customer,
+            new { grant = grant.GrantId, code = tenantContext.TenantCode, method, path, status },
+            status < 400 ? ControlPlane.Platform.PlatformAudit.Success : ControlPlane.Platform.PlatformAudit.Refused, null, null, cancellationToken).ConfigureAwait(false);
     }
 }
 

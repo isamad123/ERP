@@ -36,7 +36,7 @@ public static class SupportGrantEndpoints
             {
                 var result = await run(grants, id, body?.Note, ct).ConfigureAwait(false);
                 return result.Done ? Results.Ok(result.Grant)
-                    : result.NotFound ? Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "errors.not_found")
+                    : result.NotFound ? Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "errors.data.not_found")
                     : result.Error == "errors.access.forbidden" ? Results.Problem(statusCode: StatusCodes.Status403Forbidden, title: result.Error)
                     : Results.Problem(statusCode: StatusCodes.Status409Conflict, title: result.Error);
             })
