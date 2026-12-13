@@ -42,7 +42,7 @@ public static class PayslipEndpoints
         Tag(app.MapPost("/api/hrm/payslips/{id:guid}/resend", async (Guid id, IPayslipService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.ResendAsync(id, ct).ConfigureAwait(false))), "record_action", Slips, PayslipPermissions.Resend);
         Tag(app.MapGet("/api/hrm/my/payslips", async (IPayslipService s, CancellationToken ct) =>
-            PersonEndpoints.Answer(await s.MineAsync(ct).ConfigureAwait(false))), "catalog", Slips, PayResultsRead);
+            PersonEndpoints.Answer(await s.MineAsync(ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView), "catalog", Slips, PayResultsRead); // the net of every slip (review S1.61a M1)
         Tag(app.MapGet("/api/hrm/my/payslip-password", async (IPayslipService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.PasswordStatusAsync(ct).ConfigureAwait(false))), "catalog", Slips, PayResultsRead);
         Tag(app.MapPut("/api/hrm/my/payslip-password", async (PayslipPasswordRequest body, IPayslipService s, CancellationToken ct) =>

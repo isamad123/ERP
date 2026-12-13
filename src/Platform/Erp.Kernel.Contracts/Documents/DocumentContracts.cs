@@ -119,6 +119,16 @@ public interface IAttachmentOwner
 }
 
 /// <summary>
+/// An attachment owner whose files are a function a phone may need to be trusted for, or that asks for a step-up (review S1.61a M1: a payslip PDF downloaded
+/// through the general file routes is a payslip view). The attachment service asks the kernel's device gate for <see cref="DeviceFunction"/> before it asks the
+/// owner; a refusal is 403 with the gate's key. A browser session passes untouched.
+/// </summary>
+public interface IDeviceGatedAttachmentOwner
+{
+    string DeviceFunction { get; }
+}
+
+/// <summary>
 /// The current files of a record (CR-114, first used by slice S1.32b): the ids of its attachments that are not deleted, archived, infected or
 /// quarantined (clean, or still waiting for the scan), newest first. For a module that keeps the file ids on its own document (the leave
 /// request's <c>file_ids</c>, FR-HRM-LVE-16). No access check: the caller has its own. Read on the caller's transaction when given.

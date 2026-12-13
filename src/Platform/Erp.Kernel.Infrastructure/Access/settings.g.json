@@ -2383,7 +2383,8 @@
       "type": "list",
       "default": [
         "hrm.payslip.view",
-        "hrm.bank_account.reveal"
+        "hrm.bank_account.reveal",
+        "hrm.registration.reveal"
       ],
       "validation": {
         "max_length": 80,
@@ -2681,7 +2682,8 @@
       "type": "list",
       "default": [
         "hrm.payslip.view",
-        "hrm.bank_account.reveal"
+        "hrm.bank_account.reveal",
+        "hrm.registration.reveal"
       ],
       "validation": {
         "max_length": 80,

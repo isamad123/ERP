@@ -55,3 +55,9 @@ public interface IDeviceSessionGate
 {
     Task<DeviceGateResult> CheckAsync(string functionCode, CancellationToken cancellationToken);
 }
+
+/// <summary>
+/// Endpoint metadata of a route that asks <see cref="IDeviceSessionGate"/> before it runs (review S1.61a M1): the integration tests find every reveal and payslip
+/// route by it, so a later route serving the same data cannot forget the gate.
+/// </summary>
+public sealed record DeviceGateMetadata(string FunctionCode);

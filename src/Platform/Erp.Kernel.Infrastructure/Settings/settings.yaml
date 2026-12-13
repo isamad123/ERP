@@ -746,7 +746,7 @@ settings:
     help: {en: "When on, trusting a phone is a request that another person with the right to manage phones approves. Nobody ever trusts their own phone.", ur: "فعال ہونے پر فون پر اعتماد ایک درخواست ہوتی ہے جسے فون سنبھالنے کا حق رکھنے والا کوئی دوسرا شخص منظور کرتا ہے۔ کوئی بھی اپنے فون پر خود اعتماد نہیں دے سکتا۔"}
   - key: iam.device.trusted_functions
     type: list
-    default: ["hrm.payslip.view", "hrm.bank_account.reveal"]
+    default: ["hrm.payslip.view", "hrm.bank_account.reveal", "hrm.registration.reveal"]
     validation: {max_items: 40, max_length: 80}
     layers: [tenant]
     area: security.devices
@@ -831,7 +831,7 @@ settings:
     help: {en: "Biometrics only unlock a session that was signed in with the password; they never replace sign-in, and the server stores nothing of them.", ur: "بایومیٹرکس صرف اس سیشن کو کھولتی ہیں جو پاس ورڈ سے سائن ان ہوا؛ یہ کبھی سائن ان کی جگہ نہیں لیتیں، اور سرور ان کا کچھ محفوظ نہیں کرتا۔"}
   - key: iam.step_up.actions
     type: list
-    default: ["hrm.payslip.view", "hrm.bank_account.reveal"]
+    default: ["hrm.payslip.view", "hrm.bank_account.reveal", "hrm.registration.reveal"]
     validation: {max_items: 40, max_length: 80}
     layers: [tenant]
     area: security.devices

@@ -182,7 +182,7 @@ public sealed class KernelPersonalData(ITenantConnectionProvider tenant, IClock 
         // Phones (slice S1.61a): the registry row stays for the security log (sessions name it) without anything that describes the phone or its owner's
         // choices; the installation hash is replaced, so the phone can never be matched again.
         var phones = await Notifications.NotificationConsumer.ReadAsync(c, tx, """
-            update iam.devices set install_id_hash = 'erased-' || replace(id::text, '-', ''), model = null, label = null, os_version = null, risk_signals = '{}'::jsonb,
+            update iam.devices set install_id_hash = 'erased-' || replace(id::text, '-', ''), model = null, label = null, os_version = null, risk_signals = '{}'::jsonb, revoked_reason = case when revoked_reason is null then null else 'erased' end,
                 updated_at = $2, updated_by = $3, row_version = row_version + 1
             where user_id = any($1) and user_id in (select id from iam.users where id = any($1) and username like 'erased-%') and install_id_hash not like 'erased-%'
             returning id

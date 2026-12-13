@@ -364,19 +364,18 @@ public sealed class UserAdministrationService(ITenantConnectionProvider database
                 await IdentityDb.SetFailuresAsync(c, tx, userId, status == UserStatuses.Active ? 0 : account.FailedAttempts, null, cancellationToken).ConfigureAwait(false);
             }
 
-            var revoked = UserStatuses.RevokesSessions(status)
-                ? await IdentityDb.RevokeAllSessionsAsync(c, tx, userId, "status_" + status, now, cancellationToken).ConfigureAwait(false)
+            // Deprovisioning revokes every phone with the wipe command (slice S1.61a Build item 4, OFF-12); a lock only ends the sessions. The phones go first, so
+            // their sessions are ended by the revoke and can learn of the wipe (review S1.61a M3).
+            var phoneSessions = status is UserStatuses.Disabled or UserStatuses.Archived
+                ? await MobileDevices.RevokeAllAsync(c, tx, userId, "user_" + status, by, now, cancellationToken).ConfigureAwait(false)
                 : 0;
+            var revoked = phoneSessions + (UserStatuses.RevokesSessions(status)
+                ? await IdentityDb.RevokeAllSessionsAsync(c, tx, userId, "status_" + status, now, cancellationToken).ConfigureAwait(false)
+                : 0);
             if (UserStatuses.RevokesSessions(status))
             {
                 // A status that ends the sessions also ends remembered browsers (slice S1.12a, ruling Q4: revoked sessions).
                 await TrustedDevices.RevokeAllAsync(c, tx, userId, TrustedDevices.SessionsRevoked, by, now, cancellationToken).ConfigureAwait(false);
-            }
-
-            if (status is UserStatuses.Disabled or UserStatuses.Archived)
-            {
-                // Deprovisioning revokes every phone with the wipe command (slice S1.61a Build item 4, OFF-12); a lock only ends the sessions.
-                await MobileDevices.RevokeAllAsync(c, tx, userId, "user_" + status, by, now, cancellationToken).ConfigureAwait(false);
             }
 
             await IdentityDb.RaiseAsync(c, tx, IdentityEvents.UserStatusChanged, userId, by, now, new { from = account.Status, to = status, reason, sessions_revoked = revoked }, cancellationToken).ConfigureAwait(false);
