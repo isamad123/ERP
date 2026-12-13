@@ -370,3 +370,255 @@
   api_actions: [read]
   # S1.50b2 (CR-105 S1.50b2 detail a): the bond service writes bonds (generated writes stay closed); the columns after recovery_rule are added by this part.
   added_in: {S1.50b-r1: [obligation_from, note, waiver_reason, waiver_requested_by, waiver_instance_id, waived_by, waived_at, recovered_amount, recovered_on]}
+
+# ---------------------------------------------------------------------------------------------------------------------------------
+# S1.66a (CR-136; slice docs/slices/S1.66-recruitment.md approved 2026-12-12, CR-132; data design addendum of the slice, D-35): recruitment part a,
+# requisitions, postings with screening questions, the public careers page's candidates, consents, e-mail verification and applications. A
+# candidate is not a person (finding 1): nothing is written to hrm.persons before the hire (part c). No foreign key to iam or org (plain uuid plus a
+# service check). Candidate personal values are classed personal (the change log records that they changed, never their value, because a
+# candidate has no person key: R-21 redaction), the national identifier is sealed with the customer's data key and matched by a keyed hash
+# (finding 5). Generated writes closed everywhere: the recruitment services and the public careers service write. The tables of parts b to d
+# (pipelines, interviews, scorecards, checks, offers, pools, requisition hires) come with their parts.
+- table: hrm.requisitions
+  purpose: "A request to hire against a position or a headcount budget, approved through document type hrm.requisition (REC-01)"
+  entitlement: hrm.recruitment
+  traits: [std, co]
+  added_in: S1.66a
+  never_deleted: true
+  status: [draft, pending, approved, rejected, open, filled, closed, cancelled]
+  columns:
+    - [requisition_no, text, req, "empty until approved, then numbered gap-free in the approval's transaction"]
+    - [position_id, uuid, opt, "fk hrm.positions; the position to fill (position model)"]
+    - [org_unit_id, uuid, req, "the unit of the vacancy (org.org_units; plain uuid, service check)"]
+    - [grade_id, uuid, opt, fk hrm.grades]
+    - [location_id, uuid, opt, "the work location (org.locations; plain uuid, service check)"]
+    - [job_title, text, req]
+    - [employment_type, code, opt, "an employment type code of the employment catalogue"]
+    - [headcount, int, req, "check > 0; people to hire"]
+    - [needed_by, date, opt]
+    - [justification, text, opt]
+    - [budget_check, json, opt, "the vacancy or budget check at submission: result (ok, no_vacancy, no_budget, not_checked), the figures and the reason"]
+    - [exception_reason, text, opt, "why the request goes ahead without vacancy or budget; the route then adds the budget owner's step"]
+    - [hiring_manager_employment_id, uuid, opt, fk hrm.employments]
+    - [recruiter_user_id, uuid, opt, "the recruiter (iam.users; plain uuid)"]
+    - [workflow_instance_id, uuid, opt, fk wf.workflow_instances]
+    - [submitted_at, ts, opt]
+    - [submitted_by, uuid, opt]
+    - [decided_at, ts, opt]
+    - [decided_by, uuid, opt]
+    - [end_reason, text, opt, "why it was rejected, cancelled or closed"]
+  numbering: {column: requisition_no, type: hrm.requisition_no, assign: post, gap_free: yes, default: "REQ-{yyyy}-{seq:5}", reset: yearly}
+  indexes: [[company_id, status], [position_id], [hiring_manager_employment_id], [org_unit_id]]
+  scope: {company: company_id, org_unit: org_unit_id, employment: hiring_manager_employment_id, attributes: [status]}
+  api_actions: [read]
+  reqs: [REC-01, FR-XM-32]
+
+- table: hrm.job_postings
+  purpose: "A job posting of an approved requisition: the text the careers page shows, dates and status (REC-02, REC-03)"
+  entitlement: hrm.recruitment
+  traits: [std, co, cust]
+  added_in: S1.66a
+  status: [draft, published, closed]
+  columns:
+    - [requisition_id, uuid, req, fk hrm.requisitions]
+    - [public_id, text, req, "random 128-bit identifier (32 hexadecimal characters), the only identifier the public careers page accepts"]
+    - [title, text, req]
+    - [description, text, req, "rich text, sanitised on every write and again on every public output"]
+    - [org_unit_id, uuid, req, "the department the careers page filters by (copied from the requisition)"]
+    - [location_id, uuid, opt, "the work location shown and filtered on the careers page"]
+    - [employment_type, code, opt]
+    - [template_code, code, opt, "the posting template it was drafted from (an item of the option list hrm.posting_templates)"]
+    - [language, "enum(en,ur)", req, "the language the posting is written in"]
+    - [opens_at, ts, opt, "from when the careers page shows it; empty means from publication"]
+    - [closes_at, ts, opt, "after this the posting takes no application; empty means until closed"]
+    - [internal_only, bool, req, "shown to employees only (part d), never on the public careers page"]
+    - [published_at, ts, opt]
+    - [published_by, uuid, opt]
+    - [closed_at, ts, opt]
+    - [closed_by, uuid, opt]
+  unique: [[public_id]]
+  indexes: [[company_id, status], [requisition_id], [org_unit_id]]
+  scope: {company: company_id, org_unit: org_unit_id, attributes: [status]}
+  api_actions: [read]
+  reqs: [REC-02, REC-03]
+
+- table: hrm.posting_questions
+  purpose: "Screening questions of a posting, with an optional knockout rule that sends an application to the recruiter's review queue (REC-02)"
+  entitlement: hrm.recruitment
+  traits: [std]
+  added_in: S1.66a
+  columns:
+    - [posting_id, uuid, req, fk hrm.job_postings]
+    - [sort_order, int, req]
+    - [kind, "enum(text,choice,number,yes_no,file)", req]
+    - [required, bool, req]
+    - [text_i18n, i18n, req, "the question in the posting's languages"]
+    - [options, json, opt, "choices of a choice question: [{code, label: {en, ur}}]"]
+    - [knockout, json, opt, "the answer that needs a recruiter's review: {op: eq|neq|lt|gt|in, value}; never rejects by itself"]
+  unique: [[posting_id, sort_order]]
+  scope: {via: posting_id}
+  api_actions: [read]
+  reqs: [REC-02, REC-05]
+
+- table: hrm.candidates
+  purpose: "A person who applied through the careers page; not an hrm.persons row until the hire (REC-04, finding 1)"
+  entitlement: hrm.recruitment
+  traits: [std]
+  added_in: S1.66a
+  columns:
+    - [first_name, text, req]
+    - [last_name, text, req]
+    - [email, text, req, "the verified e-mail address, lower case"]
+    - [email_hash, hmac, req, "keyed hash of the e-mail: one candidate per address, duplicate detection"]
+    - [phone, text, opt]
+    - [phone_hash, hmac, opt, "keyed hash of the phone digits (duplicate flag, part b)"]
+    - [city, text, opt]
+    - [national_id_kind, code, opt, "an identifier kind the customer's pack declares (setting hrm.rec.national_id_kinds)"]
+    - [national_id, enc, opt, "sealed with the customer's data key"]
+    - [national_id_hmac, hmac, opt, "keyed hash for duplicate detection"]
+    - [national_id_last4, text, opt]
+    - [profile, json, opt, "education, experience and skills as the candidate typed them (part b adds parsed suggestions)"]
+    - [source, code, opt, "careers_page, internal or the recruiter's entry"]
+    - [last_applied_at, ts, opt]
+    - [anonymised_at, ts, opt, "set when retention anonymised the candidate (part c)"]
+  unique: [[email_hash]]
+  indexes: [[national_id_hmac], [phone_hash]]
+  # R-691: the candidate's own id is the data subject (aud.subject_keys), so the change log keeps a candidate's values under the candidate's key and retention (part c) can erase them.
+  scope: {person: id}
+  field_class: {first_name: personal, last_name: personal, email: personal, phone: personal, city: personal, profile: personal, national_id: restricted, national_id_last4: restricted, national_id_kind: restricted}
+  names: [first_name, last_name]
+  api_actions: [read]
+  reqs: [REC-03, REC-04, BR-12]
+
+- table: hrm.candidate_accounts
+  purpose: "The candidate's own sign-in, separate from iam.users: no role, no scope; signs in with a one-time code to the verified e-mail (finding 2)"
+  entitlement: hrm.recruitment
+  traits: [std]
+  added_in: S1.66a
+  columns:
+    - [candidate_id, uuid, req, fk hrm.candidates]
+    - [email_verified_at, ts, req]
+    - [credential, text, opt, "Argon2id hash of a password; not used in part a (sign-in by e-mail code only, R-693)"]
+    - [failed_count, int, req, "default 0; wrong codes in a row"]
+    - [locked_until, ts, opt]
+    - [last_sign_in_at, ts, opt]
+    - [session_epoch, int, req, "default 1; raised to end every candidate session at once (withdrawal, lock)"]
+  unique: [[candidate_id]]
+  scope: {person: candidate_id}
+  field_class: {credential: restricted}
+  api_actions: [read]
+  reqs: [REC-03]
+
+- table: hrm.candidate_consents
+  purpose: "Consent records of a candidate: to process an application (required to apply) and to be kept in the talent pool (optional, with a period); append-only, a withdrawal is a new row (BR-12)"
+  entitlement: hrm.recruitment
+  traits: [app]
+  added_in: S1.66a
+  columns:
+    - [candidate_id, uuid, req, fk hrm.candidates]
+    - [kind, "enum(process_application,talent_pool)", req]
+    - [action, "enum(given,withdrawn)", req]
+    - [notice_version, text, req, "the privacy notice version in force when the candidate acted"]
+    - [application_id, uuid, opt, "fk hrm.applications; the application the consent was given with"]
+    - [given_at, ts, req, "when the candidate acted"]
+    - [expires_at, ts, opt, "end of the talent-pool period"]
+    - [channel, code, req, "careers_page or recruiter"]
+  indexes: [[candidate_id, kind, given_at], [application_id]]
+  audit: false
+  audit_reason: "append-only: the row itself is the consent record and is never changed; a withdrawal is a new row (S1.66a, BR-12)"
+  api_actions: [read]
+  reqs: [BR-12, REC-12]
+
+- table: hrm.candidate_verifications
+  purpose: "A one-time code sent to an e-mail address before an application is stored or a candidate signs in; holds only keyed hashes, removed when used or expired"
+  entitlement: hrm.recruitment
+  traits: [std]
+  added_in: S1.66a
+  columns:
+    - [email_hash, hmac, req]
+    - [purpose, "enum(apply,sign_in)", req]
+    - [code_hash, hmac, req, "keyed hash of the code with this row's id"]
+    - [expires_at, ts, req]
+    - [attempts, int, req, "default 0; wrong codes tried; the code is spent after the limit"]
+    - [consumed_at, ts, opt]
+  indexes: [[email_hash, purpose], [expires_at]]
+  audit: false
+  audit_reason: "short-lived one-time code holding only keyed hashes, deleted once used or expired; the application or sign-in it allowed is the record (S1.66a)"
+  api_actions: [read]
+  reqs: [REC-03]
+
+- table: hrm.applications
+  purpose: "One candidate's application to one posting (REC-03, REC-05)"
+  entitlement: hrm.recruitment
+  traits: [std, co]
+  added_in: S1.66a
+  never_deleted: true
+  status: [active, rejected, withdrawn, offered, hired]
+  columns:
+    - [candidate_id, uuid, req, fk hrm.candidates]
+    - [posting_id, uuid, req, fk hrm.job_postings]
+    - [requisition_id, uuid, req, fk hrm.requisitions]
+    - [org_unit_id, uuid, req, "the posting's department, the scope locator"]
+    - [source, code, req, "careers_page, internal or recruiter"]
+    - [submitted_at, ts, req]
+    - [review_needed, bool, req, "a knockout rule fired: the application waits in the recruiter's review queue"]
+    - [knockout, json, opt, "the rules that fired: [{questionId, reason}]"]
+    - [reviewed_at, ts, opt]
+    - [reviewed_by, uuid, opt]
+    - [disposition_reason, text, opt, "why it was rejected or withdrawn"]
+    - [recruiter_user_id, uuid, opt, "the recruiter of the requisition when the application came in (iam.users; plain uuid)"]
+    - [withdrawn_at, ts, opt]
+  unique: [[candidate_id, posting_id]]
+  indexes: [[company_id, posting_id, status], [requisition_id], [org_unit_id]]
+  scope: {company: company_id, org_unit: org_unit_id, person: candidate_id, attributes: [status]}
+  api_actions: [read]
+  reqs: [REC-03, REC-05]
+
+- table: hrm.application_answers
+  purpose: "A candidate's answer to a screening question"
+  entitlement: hrm.recruitment
+  traits: [std]
+  added_in: S1.66a
+  columns:
+    - [application_id, uuid, req, fk hrm.applications]
+    - [candidate_id, uuid, req, "fk hrm.candidates; the data subject of the answer (R-691)"]
+    - [question_id, uuid, req, fk hrm.posting_questions]
+    - [value, json, opt, "the answer: text, number, choice code or yes/no"]
+    - [file_id, uuid, opt, "fk doc.files; the file of a file question"]
+  unique: [[application_id, question_id]]
+  indexes: [[question_id]]
+  field_class: {value: personal}
+  scope: {person: candidate_id}
+  api_actions: [read]
+  reqs: [REC-02, REC-03]
+
+- table: hrm.application_files
+  purpose: "A resume or document uploaded with an application; readable only once the malware scan passed"
+  entitlement: hrm.recruitment
+  traits: [std]
+  added_in: S1.66a
+  columns:
+    - [application_id, uuid, req, fk hrm.applications]
+    - [file_id, uuid, req, fk doc.files]
+    - [kind, "enum(resume,answer,other)", req]
+  unique: [[application_id, file_id]]
+  indexes: [[file_id]]
+  scope: {via: application_id}
+  api_actions: [read]
+  reqs: [REC-03, REC-04]
+
+- table: hrm.public_rate_windows
+  purpose: "Calls to the public careers endpoints per minute, per client address (keyed hash) and for the whole customer; one row per key and minute, counted in the database so every host sees the same count (R-692)"
+  entitlement: hrm.recruitment
+  traits: [std]
+  added_in: S1.66a
+  columns:
+    - [key_hash, hmac, req, "keyed hash of 'address:<client address>' or the fixed key 'customer'; never the address itself"]
+    - [window_start, ts, req, "the minute"]
+    - [calls, int, req]
+  unique: [[key_hash, window_start]]
+  indexes: [[window_start]]
+  audit: false
+  audit_reason: "a counter of calls per minute holding no personal value (the address is a keyed hash); rows older than an hour are deleted (S1.66a)"
+  api_actions: [read]
+  reqs: [REC-03]

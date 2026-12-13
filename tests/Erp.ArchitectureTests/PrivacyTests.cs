@@ -54,6 +54,20 @@ public sealed partial class PrivacyTests
         ["hrm.payment_lines.account_title"] = "a payment record's snapshot of the account title paid, usually the employee's name (S1.40a); kept with the payment (FR-XM-05); the table has no person locator, so the change log cannot keep it under the person's key: risk for counsel R-606 (R-533 review M1)",
         ["iam.users.display_name"] = "the user's display name, usually the person's name; iam.users has no person locator, so the change log cannot keep it under the person's key: open question R-602 (R-533 review M1, L2)",
         ["org.company_bank_accounts.account_title"] = "a company's account title, not a person's",
+        ["hrm.candidate_accounts.email_verified_at"] = "the time a candidate's address was proved by a code (S1.66a), not personal",
+    };
+
+    /// <summary>
+    /// Keyed hashes (blind indexes) that have no encrypted value beside them, each with the reviewed reason (S1.66a): a hash of a plain value that is stored classed in the
+    /// same row (duplicate detection), or of a secret or an address that is never stored at all.
+    /// </summary>
+    private static readonly Dictionary<string, string> ReviewedLookupCodes = new(StringComparer.Ordinal)
+    {
+        ["hrm.candidates.email_hash"] = "keyed hash of the candidate's e-mail, which is stored in the same row classed personal (one candidate per address, R-691)",
+        ["hrm.candidates.phone_hash"] = "keyed hash of the phone digits, the phone stored in the same row classed personal (duplicate flag, S1.66b)",
+        ["hrm.candidate_verifications.email_hash"] = "keyed hash of the address a one-time code was sent to; the address itself is not stored with the code (S1.66a)",
+        ["hrm.candidate_verifications.code_hash"] = "keyed hash of a one-time code, a secret never stored (S1.66a)",
+        ["hrm.public_rate_windows.key_hash"] = "keyed hash of a client address for the careers call limit; the address is never stored (S1.66a, R-692)",
     };
 
     /// <summary>Encrypted columns without a field class, each with the reviewed reason (they are secrets or a company's own values, or never shown by the generated API).</summary>
@@ -198,7 +212,7 @@ public sealed partial class PrivacyTests
             foreach (var c in t.Columns.Where(c => c.Kind == ColumnKind.Hmac))
             {
                 var value = c.Name.EndsWith("_hmac", StringComparison.Ordinal) ? c.Name[..^5] : c.Name;
-                if (!t.Columns.Exists(v => v.Name == value && v.Kind == ColumnKind.Encrypted))
+                if (!t.Columns.Exists(v => v.Name == value && v.Kind == ColumnKind.Encrypted) && !ReviewedLookupCodes.ContainsKey(t.FullName + "." + c.Name))
                 {
                     problems.Add($"{t.FullName}.{c.Name}: a lookup code without its encrypted value {value}");
                 }

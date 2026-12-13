@@ -156,6 +156,14 @@ public sealed class RowFactory(NpgsqlConnection connection, NpgsqlTransaction tr
         ["itg.upload_sessions.declared_size"] = n => 1000L + n,
         ["itg.upload_sessions.chunk_size"] = _ => 262144,
         ["itg.upload_sessions.chunk_count"] = _ => 1,
+        // S1.66a: a requisition starts as a draft without a number and asks for at least one person; a posting starts as a draft with a 32-character hexadecimal public id
+        // (rules.yaml hrm.tg_requisitions_rules, hrm.tg_job_postings_rules).
+        ["hrm.requisitions.status"] = _ => "draft",
+        ["hrm.requisitions.requisition_no"] = _ => string.Empty,
+        ["hrm.requisitions.headcount"] = _ => 1,
+        ["hrm.job_postings.status"] = _ => "draft",
+        ["hrm.job_postings.public_id"] = _ => Convert.ToHexStringLower(Guid.NewGuid().ToByteArray()),
+        ["hrm.job_postings.language"] = _ => "en",
     };
 
     /// <summary>
@@ -241,6 +249,28 @@ public sealed class RowFactory(NpgsqlConnection connection, NpgsqlTransaction tr
             await using var publish = new NpgsqlCommand("update hrm.policy_publications set status = 'published', requires_ack = true, published_at = now() where id = @id and status = 'draft'", connection, transaction);
             publish.Parameters.Add(new NpgsqlParameter("id", NpgsqlDbType.Uuid) { Value = publication });
             await publish.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+        }
+
+        if (table.FullName == "hrm.applications" && values.TryGetValue("posting_id", out var posting))
+        {
+            // S1.66a: an application is made only, active, to a published posting of its own company and requisition (tg_applications_rules); the generated posting and its
+            // requisition start as drafts, so the requisition is approved (with its number) and the posting published the way the services move them.
+            await using var publish = new NpgsqlCommand("""
+                update hrm.requisitions r set status = 'pending' from hrm.job_postings p where p.id = @posting and r.id = p.requisition_id and r.status = 'draft';
+                update hrm.requisitions r set status = 'approved', requisition_no = 'REQ-T-' || left(replace(r.id::text, '-', ''), 12)
+                from hrm.job_postings p where p.id = @posting and r.id = p.requisition_id and r.status = 'pending';
+                update hrm.job_postings set status = 'published', published_at = coalesce(published_at, now()) where id = @posting and status = 'draft';
+                select requisition_id, company_id from hrm.job_postings where id = @posting;
+                """, connection, transaction);
+            publish.Parameters.Add(new NpgsqlParameter("posting", NpgsqlDbType.Uuid) { Value = posting });
+            await using var reader = await publish.ExecuteReaderAsync(ct).ConfigureAwait(false);
+            if (await reader.ReadAsync(ct).ConfigureAwait(false))
+            {
+                values["requisition_id"] = reader.GetGuid(0);
+                values["company_id"] = reader.GetGuid(1);
+            }
+
+            values["status"] = "active";
         }
 
         if (table.FullName == "hrm.retro_adjustments" && values.TryGetValue("original_run_id", out var run) && values.TryGetValue("employment_id", out var employment))

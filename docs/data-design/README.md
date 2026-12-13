@@ -16,7 +16,7 @@ the source for the generated data dictionary, which the build compares against t
 | `hrm-people.yaml` | Persons, employment, organization structure, policies, documents, self-service, onboarding and exit | 31 |
 | `hrm-time.yaml` | Devices, shifts, rosters, attendance, overtime, leave | 17 |
 | `hrm-pay.yaml` | Payroll, statutory tables, tax, payments, final settlement, loans, expenses, compensation and benefits, compliance, parallel run | 49 |
-| `hrm-talent.yaml` | Forms, performance management, learning | 15 |
+| `hrm-talent.yaml` | Forms, performance management, learning, recruitment (S1.66a) | 27 |
 | `diagrams.md` | Entity relationship diagrams per area | — |
 
 ## How to read a table entry
