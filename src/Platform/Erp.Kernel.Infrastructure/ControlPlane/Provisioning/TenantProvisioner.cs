@@ -396,8 +396,12 @@ public sealed class TenantProvisioner(ControlPlaneOptions options, ISecretStore 
         if (!await Sql.ScalarAsync<bool>(connection, transaction, "select exists (select 1 from cfg.setting_values where setting_key = $1 and layer = 'tenant')", cancellationToken,
             Contracts.Generated.KernelSettingKeys.IamDeviceMaxPerUser).ConfigureAwait(false))
         {
-            await Settings.SettingWrites.ApplyAsync(connection, transaction, Contracts.Generated.KernelSettingKeys.IamDeviceMaxPerUser, "tenant", null, "3",
-                "new customer default (S1.61a, R-631)", null, null, now, actor, cancellationToken).ConfigureAwait(false);
+            // Seeded like the other provisioning data (no entry in the customer's change log, which starts empty; the provisioning itself is the operator's
+            // recorded act in the control plane).
+            await Sql.ExecuteAsync(connection, transaction, """
+                insert into cfg.setting_values (id, setting_key, layer, scope_id, value, created_at, created_by, updated_at, updated_by)
+                values ($1, $2, 'tenant', null, '3'::jsonb, $3, $4, $3, $4)
+                """, cancellationToken, Guid.CreateVersion7(now), Contracts.Generated.KernelSettingKeys.IamDeviceMaxPerUser, now, actor).ConfigureAwait(false);
         }
 
         // First tenant administrator: invited, no password. Invitation e-mail and sign-in are slices S1.05 and S1.11.
