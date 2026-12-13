@@ -1307,6 +1307,33 @@
   scope: {user: user_id}
   reqs: [HRM-NTF-09]
 
+# S1.61b (CR-137; slice S1.61 Build item 11; FR-KRN-NTF-08, FR-HRM-NTF-15): the push tokens of registered phones. The token is sealed with the customer's field key
+# and read back only by the push sender; it is never answered, logged or written to the change log. One token per phone and provider; the provider is an adapter
+# chosen by configuration (no provider is built in, R-716).
+- table: ntf.push_tokens
+  purpose: "Push tokens of registered phones, one per phone and provider; the token is sealed and only the push sender reads it (S1.61b)"
+  traits: [std]
+  added_in: S1.61b
+  status: [active, invalid, revoked]
+  columns:
+    - [device_id, uuid, req, fk iam.devices]
+    - [user_id, uuid, req, "fk iam.users; the phone's owner"]
+    - [provider, code, req, "code of the push provider adapter the token belongs to (configuration, never hard-coded)"]
+    - [token, enc, req, "the provider's token, sealed with the customer's field key; never answered, logged or audited"]
+    - [token_hash, text, req, "SHA-256 (hex) of the token, so the same token moved to another phone or person is found and ended"]
+    - [registered_at, ts, req]
+    - [last_used_at, ts, opt, "last message handed to the provider"]
+    - [failure_count, int, req, "provider failures in a row; reset by a delivery"]
+    - [ended_at, ts, opt, "when it became invalid or revoked"]
+    - [end_reason, code, opt, "provider_invalid, provider_unregistered, device_revoked, replaced, signed_out, moved"]
+  unique: [[device_id, provider]]
+  indexes: [[user_id], [token_hash]]
+  scope: {user: user_id}
+  entitlement: mobile.apps
+  audit: false
+  audit_reason: "machinery: a sealed provider token; registration and ending are security events of the push token service (S1.61b, FR-HRM-MSEC-13)"
+  reqs: [KRN-NTF-08, HRM-NTF-15]
+
 - table: itg.import_templates
   traits: [std, name]
   columns:
@@ -1443,6 +1470,72 @@
   # S1.06 access keys: scope locators and field classes (CR-018), generated writes closed (CR-020, CR-021).
   scope: {company: company_id}
   reqs: [KRN-INT-09, ADM-INT-07]
+
+# S1.61b (CR-137; slice S1.61 Build items 7 and 8; FR-KRN-SYN-03, FR-KRN-SYN-06, FR-HRM-API-03, API-04, OFF-03, OFF-04, OFF-06, OFF-08, OFF-14): the receipt of every
+# action a phone sends with an Idempotency-Key, written in the same transaction as the action itself, so a repeat answers the first result and never acts twice.
+# Capture time, device time and the server's receipt time are kept apart (GHR-13). Rows are never changed; the purge job removes whole rows after the backdating
+# window plus a margin (R-712).
+- table: itg.client_actions
+  purpose: "Receipts of the actions phones send with an idempotency key: outcome and result of each, so a repeat never acts twice (S1.61b)"
+  traits: [std]
+  added_in: S1.61b
+  columns:
+    - [device_id, uuid, req, fk iam.devices]
+    - [user_id, uuid, req, "fk iam.users; the person signed in on the phone"]
+    - [idempotency_key, text, req, "the app's key of the action, 8 to 100 visible characters"]
+    - [request_hash, text, req, "SHA-256 (hex) of the method, path and body: the same key with another request is refused"]
+    - [command, code, req, "the command code of the module's mobile command manifest"]
+    - [captured_at, ts, opt, "when the person did it on the phone (X-Captured-At); judged against the backdating window"]
+    - [device_time, ts, opt, "the phone's clock when it sent the action (X-Device-Time)"]
+    - [received_at, ts, req, "the server's receipt time from the injected clock; authoritative for audit (SYN-10)"]
+    - [clock_skew_seconds, int, opt, "device time minus receipt time"]
+    - [outcome, "enum(accepted,rejected,in_review,duplicate,conflict)", req]
+    - [response_status, int, req, "the HTTP status of the first answer, repeated for every retry"]
+    - [result_ref, text, opt, "the id of what the action made or changed (the module's reference)"]
+    - [error_code, text, opt, "the localization key of a refusal or conflict"]
+    - [conflict_rule, code, opt, "the entity's declared conflict rule when the outcome is conflict (server_wins, merge_fields, last_write_wins, manual)"]
+  checks: ["length(idempotency_key) between 8 and 100", "response_status between 200 and 599"]
+  unique: [[device_id, idempotency_key]]
+  indexes: [[user_id], [received_at], [outcome, received_at]]
+  scope: {user: user_id}
+  entitlement: mobile.apps
+  audit: false
+  audit_reason: "machinery: the receipt is the record of arrival; the action it records writes its own change-log entries (S1.61b)"
+  reqs: [KRN-SYN-03, KRN-SYN-06, HRM-API-03, HRM-API-04, HRM-OFF-03, HRM-OFF-04, HRM-OFF-06, HRM-OFF-08, HRM-OFF-14]
+
+# S1.61b (CR-137; slice S1.61 Build item 10; FR-KRN-SYN-07, FR-KRN-DOC-13, FR-HRM-OFF-13): a chunked, resumable upload from a phone. The chunks are sealed with the
+# customer's field key and kept in the file store, never in the table; completing checks size and SHA-256 and hands the whole file to the attachment service
+# (kind, size, scan and sensitive-file rules unchanged). Abandoned uploads expire by job.
+- table: itg.upload_sessions
+  purpose: "Chunked uploads from phones: declared size and checksum, chunks received, the file made at completion (S1.61b)"
+  traits: [std]
+  added_in: S1.61b
+  status: [open, complete, aborted, expired]
+  columns:
+    - [device_id, uuid, req, fk iam.devices]
+    - [user_id, uuid, req, "fk iam.users; the person signed in on the phone"]
+    - [owner_type, text, req, "attachment owner type the file will belong to (for example hrm.employee_documents)"]
+    - [owner_ref, uuid, req, "id of the owning record"]
+    - [file_name, text, req]
+    - [document_type, code, opt]
+    - [is_sensitive, bool, req]
+    - [declared_size, big, req, "bytes of the whole file"]
+    - [declared_sha256, text, req, "SHA-256 (hex) of the whole file"]
+    - [chunk_size, int, req, "bytes of every chunk but the last"]
+    - [chunk_count, int, req]
+    - [chunk_hashes, json, req, "array of chunk_count entries: the SHA-256 of each chunk received, null while missing"]
+    - [received_bytes, big, req]
+    - [expires_at, ts, req]
+    - [completed_at, ts, opt]
+    - [file_id, uuid, opt, "fk doc.files; the attachment made at completion"]
+    - [end_reason, code, opt, "checksum_mismatch, size_mismatch, refused, expired, aborted"]
+  checks: ["declared_size > 0", "chunk_size > 0", "chunk_count > 0", "received_bytes between 0 and declared_size", "jsonb_typeof(chunk_hashes) = 'array'"]
+  indexes: [[user_id], [status, expires_at], [file_id]]
+  scope: {user: user_id}
+  entitlement: mobile.apps
+  audit: false
+  audit_reason: "machinery: transfer state; the file it makes is audited by the attachment service (S1.61b)"
+  reqs: [KRN-SYN-07, KRN-DOC-13, HRM-OFF-13]
 
 - table: itg.accounting_events
   purpose: "Posting stub (D-43). One event per finalized payroll run, loan disbursement, approved claim batch or liability accrual per company"
