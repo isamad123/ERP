@@ -2,7 +2,7 @@
      migrations ran (slice S1.02). Do not edit by hand. </auto-generated> -->
 # Data dictionary (generated from the live database)
 
-Release 1.0. Customer database: 263 tables. Control-plane database: 23 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
+Release 1.0. Customer database: 264 tables. Control-plane database: 25 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
 
 | Database | Schema | Tables |
 | --- | --- | --- |
@@ -10,7 +10,7 @@ Release 1.0. Customer database: 263 tables. Control-plane database: 23 tables. E
 | customer | cfg | 21 |
 | customer | doc | 7 |
 | customer | hrm | 148 |
-| customer | iam | 27 |
+| customer | iam | 28 |
 | customer | itg | 12 |
 | customer | job | 5 |
 | customer | meta | 4 |
@@ -18,7 +18,7 @@ Release 1.0. Customer database: 263 tables. Control-plane database: 23 tables. E
 | customer | org | 11 |
 | customer | ref | 7 |
 | customer | wf | 7 |
-| control plane | cp | 23 |
+| control plane | cp | 25 |
 
 ## Customer database
 
@@ -7980,6 +7980,51 @@ Triggers:
 - `tg_sessions_append_only` CREATE TRIGGER tg_sessions_append_only BEFORE DELETE OR UPDATE ON iam.sessions FOR EACH ROW EXECUTE FUNCTION iam.tg_refuse_change('last_seen_at', 'revoked_at', 'revoked_reason', 'refresh_token_hash', 'previous_refresh_hash', 'step_up_at')
 - `tg_sessions_no_truncate` CREATE TRIGGER tg_sessions_no_truncate BEFORE TRUNCATE ON iam.sessions FOR EACH STATEMENT EXECUTE FUNCTION iam.tg_refuse_change()
 
+### iam.support_grant_mirrors
+
+The customer's copy of a vendor support grant, for its administrators' approval, revocation and audit (FR-KRN-TEN-12, FR-ADM-SEC-09; slice S1.63b, CR-139); written from the control plane's signed instruction. Requirements: KRN-TEN-12, ADM-SEC-09. Source: kernel.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| grant_ref | uuid | no |  | the control plane's cp.support_grants id (no key across databases) |
+| platform_user_ref | text | no |  | opaque reference of the vendor person (the platform user id as text) |
+| platform_user_name | text | no |  | the vendor person's display name as the control plane sent it |
+| scope | jsonb | no |  | {areas: [configuration \| module code]} |
+| reason | text | no |  |  |
+| duration_minutes | integer | no |  |  |
+| requested_at | timestamp with time zone | no |  |  |
+| instruction | text | no |  | the signed control-plane instruction (compact JWS, ES256 of the platform console's key) the row was written from |
+| decided_by | uuid | yes |  | fk iam.users; the administrator who approved or rejected (never the vendor) |
+| decided_at | timestamp with time zone | yes |  |  |
+| decision_note | text | yes |  |  |
+| expires_at | timestamp with time zone | yes |  |  |
+| revoked_at | timestamp with time zone | yes |  |  |
+| revoked_by | uuid | yes |  | fk iam.users; empty when the vendor withdrew it or it expired |
+| last_used_at | timestamp with time zone | yes |  |  |
+| reminded_at | timestamp with time zone | yes |  | when the administrators were told the grant ends soon (once) |
+| status | text | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_support_grant_mirrors_duration` CHECK ((duration_minutes > 0))
+- `ck_support_grant_mirrors_status` CHECK ((status = ANY (ARRAY['requested'::text, 'approved'::text, 'rejected'::text, 'revoked'::text, 'expired'::text, 'withdrawn'::text])))
+- `fk_support_grant_mirrors_decided_by` FOREIGN KEY (decided_by) REFERENCES iam.users(id)
+- `fk_support_grant_mirrors_revoked_by` FOREIGN KEY (revoked_by) REFERENCES iam.users(id)
+- `pk_support_grant_mirrors` PRIMARY KEY (id)
+- `uq_support_grant_mirrors_grant_ref` UNIQUE (grant_ref)
+
+Indexes:
+
+- `ix_support_grant_mirrors_decided_by` CREATE INDEX ix_support_grant_mirrors_decided_by ON iam.support_grant_mirrors USING btree (decided_by)
+- `ix_support_grant_mirrors_revoked_by` CREATE INDEX ix_support_grant_mirrors_revoked_by ON iam.support_grant_mirrors USING btree (revoked_by)
+- `ix_support_grant_mirrors_status_expires_at` CREATE INDEX ix_support_grant_mirrors_status_expires_at ON iam.support_grant_mirrors USING btree (status, expires_at)
+
 ### iam.trusted_devices
 
 Browsers a person chose to remember after the second factor (remember-device, FR-ADM-USR-24). Requirements: ADM-USR-24, KRN-IAM-02. Source: kernel.yaml.
@@ -10113,6 +10158,30 @@ Triggers:
 - `tg_license_events_append_only` CREATE TRIGGER tg_license_events_append_only BEFORE DELETE OR UPDATE ON cp.license_events FOR EACH ROW EXECUTE FUNCTION cp.tg_refuse_change()
 - `tg_license_events_no_truncate` CREATE TRIGGER tg_license_events_no_truncate BEFORE TRUNCATE ON cp.license_events FOR EACH STATEMENT EXECUTE FUNCTION cp.tg_refuse_change()
 
+### cp.masking_profiles
+
+Versioned masking rules of one module: table and column to strategy (FR-KRN-TEN-05; slice S1.63b, CR-139); shipped with the release and recorded by migrate. Requirements: KRN-TEN-05. Source: control-plane.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| module_id | text | no |  | kernel, hrm |
+| version | integer | no |  | the profile's own version; a changed rule set is a new version |
+| rules | jsonb | no |  | {tables: {schema.table: {action: keep\|clear\|mask, columns: {column: strategy}}}} as shipped |
+| checksum | text | no |  | SHA-256 of the shipped file; a recorded version never changes |
+| released_at | timestamp with time zone | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_masking_profiles_module_id_code` CHECK ((((length(module_id) >= 1) AND (length(module_id) <= 40)) AND (module_id = btrim(module_id))))
+- `pk_masking_profiles` PRIMARY KEY (id)
+- `uq_masking_profiles_module_id_version` UNIQUE (module_id, version)
+
 ### cp.module_catalog
 
 Modules known to the platform, mirrors module manifests. Requirements: KRN-ENT-03. Source: control-plane.yaml.
@@ -10472,6 +10541,51 @@ Constraints:
 - `pk_signing_keys` PRIMARY KEY (id)
 - `uq_signing_keys_key_id` UNIQUE (key_id)
 
+### cp.support_grants
+
+A vendor person's time-boxed, scoped, read-only access to one customer database, approved by a customer administrator (FR-KRN-TEN-12, FR-ADM-PLT-09, FR-ADM-SEC-09; slice S1.63b, CR-139). Requirements: KRN-TEN-12, ADM-PLT-09, ADM-SEC-09. Source: control-plane.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| tenant_id | uuid | no |  | fk cp.tenants |
+| tenant_database_id | uuid | no |  | fk cp.tenant_databases |
+| platform_user_id | uuid | no |  | fk cp.platform_users; the vendor person the grant is for (the one who asked) |
+| scope | jsonb | no |  | {areas: [configuration \| module code]}: read only, never salary or restricted fields, never files |
+| reason | text | no |  |  |
+| duration_minutes | integer | no |  | at most support.grant_max_hours x 60 |
+| requested_at | timestamp with time zone | no |  |  |
+| decided_by_tenant_user | text | yes |  | the customer administrator's user id as text (no key across databases); never the vendor person |
+| decided_at | timestamp with time zone | yes |  |  |
+| decision_note | text | yes |  |  |
+| expires_at | timestamp with time zone | yes |  | decided_at + duration_minutes when approved; checked on every request |
+| revoked_at | timestamp with time zone | yes |  |  |
+| revoked_by | text | yes |  | tenant:<user id> or platform:<platform user id> |
+| last_used_at | timestamp with time zone | yes |  |  |
+| reminded_at | timestamp with time zone | yes |  | when the customer's administrators were told the grant ends soon (once) |
+| status | text | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_support_grants_duration` CHECK ((duration_minutes > 0))
+- `ck_support_grants_status` CHECK ((status = ANY (ARRAY['requested'::text, 'approved'::text, 'rejected'::text, 'revoked'::text, 'expired'::text, 'withdrawn'::text])))
+- `fk_support_grants_platform_user_id` FOREIGN KEY (platform_user_id) REFERENCES cp.platform_users(id)
+- `fk_support_grants_tenant_database_id` FOREIGN KEY (tenant_database_id) REFERENCES cp.tenant_databases(id)
+- `fk_support_grants_tenant_id` FOREIGN KEY (tenant_id) REFERENCES cp.tenants(id)
+- `pk_support_grants` PRIMARY KEY (id)
+
+Indexes:
+
+- `ix_support_grants_platform_user_id_requested_at` CREATE INDEX ix_support_grants_platform_user_id_requested_at ON cp.support_grants USING btree (platform_user_id, requested_at)
+- `ix_support_grants_status_expires_at` CREATE INDEX ix_support_grants_status_expires_at ON cp.support_grants USING btree (status, expires_at)
+- `ix_support_grants_tenant_database_id_status` CREATE INDEX ix_support_grants_tenant_database_id_status ON cp.support_grants USING btree (tenant_database_id, status)
+- `ix_support_grants_tenant_id` CREATE INDEX ix_support_grants_tenant_id ON cp.support_grants USING btree (tenant_id)
+
 ### cp.tenant_databases
 
 The one production database of each tenant (UAT and sandbox are Release 1.1). Requirements: KRN-TEN-02, KRN-TEN-03, ADM-DAT-08. Source: control-plane.yaml.
@@ -10497,16 +10611,30 @@ The one production database of each tenant (UAT and sandbox are Release 1.1). Re
 | is_canary | boolean | yes |  | S1.63a (CR-135, slice finding 2): true puts the database in a fleet run's first, canary batches; empty is not a canary (a table changed later gains only optional columns) |
 | maintenance_reason | text | yes |  | S1.63a (CR-135, finding 3): why the database is in maintenance (a fleet run's error code, or an operator's reason); no customer value |
 | maintenance_since | timestamp with time zone | yes |  | S1.63a: when the database went into maintenance |
+| parent_tenant_database_id | uuid | yes |  | fk cp.tenant_databases; S1.63b (CR-139): the production database a UAT or sandbox copy was made from |
+| source_taken_at | timestamp with time zone | yes |  | S1.63b: when the production backup the copy was restored from was taken |
+| masked_at | timestamp with time zone | yes |  | S1.63b: when the masking pass finished; a copy is served only when it is set (fails closed) |
+| masking_profile_version | text | yes |  | S1.63b: the masking profile versions the copy was masked with, e.g. hrm:1,kernel:1 |
+| masking_report | jsonb | yes |  | S1.63b: rows changed per table and the scan for production values (counts and hashes only, never a value) |
+| outbound_allowlist | jsonb | yes |  | S1.63b: e-mail addresses a UAT or sandbox copy may send to (test recipients); empty sends nothing |
+| expires_at | timestamp with time zone | yes |  | S1.63b: a sandbox is retired at this time by the expiry run |
 
 Constraints:
 
 - `ck_tenant_databases_env_type` CHECK ((env_type = ANY (ARRAY['production'::text, 'uat'::text, 'sandbox'::text])))
 - `ck_tenant_databases_status` CHECK ((status = ANY (ARRAY['creating'::text, 'ready'::text, 'migrating'::text, 'maintenance'::text, 'retired'::text])))
 - `fk_tenant_databases_db_cluster_id` FOREIGN KEY (db_cluster_id) REFERENCES cp.db_clusters(id)
+- `fk_tenant_databases_parent_tenant_database_id` FOREIGN KEY (parent_tenant_database_id) REFERENCES cp.tenant_databases(id)
 - `fk_tenant_databases_tenant_id` FOREIGN KEY (tenant_id) REFERENCES cp.tenants(id)
 - `pk_tenant_databases` PRIMARY KEY (id)
 - `uq_tenant_databases_db_cluster_id_database_name` UNIQUE (db_cluster_id, database_name)
-- `uq_tenant_databases_tenant_id_env_type` UNIQUE (tenant_id, env_type)
+
+Indexes:
+
+- `ix_tenant_databases_parent_tenant_database_id` CREATE INDEX ix_tenant_databases_parent_tenant_database_id ON cp.tenant_databases USING btree (parent_tenant_database_id)
+- `ix_tenant_databases_status_expires_at` CREATE INDEX ix_tenant_databases_status_expires_at ON cp.tenant_databases USING btree (status, expires_at)
+- `ix_tenant_databases_tenant_id` CREATE INDEX ix_tenant_databases_tenant_id ON cp.tenant_databases USING btree (tenant_id)
+- `uq_tenant_databases_tenant_id_env_type` CREATE UNIQUE INDEX uq_tenant_databases_tenant_id_env_type ON cp.tenant_databases USING btree (tenant_id, env_type) WHERE (status <> 'retired'::text)
 
 ### cp.tenant_domains
 
@@ -10524,16 +10652,19 @@ Host names that resolve to a tenant. Requirements: KRN-TEN-04. Source: control-p
 | updated_at | timestamp with time zone | no |  |  |
 | updated_by | uuid | no |  |  |
 | row_version | bigint | no | 1 |  |
+| tenant_database_id | uuid | yes |  | fk cp.tenant_databases; S1.63b (CR-139): the UAT or sandbox database this host serves; empty is the customer's production database |
 
 Constraints:
 
 - `ck_tenant_domains_host_lower_case` CHECK ((host = lower(host)))
+- `fk_tenant_domains_tenant_database_id` FOREIGN KEY (tenant_database_id) REFERENCES cp.tenant_databases(id)
 - `fk_tenant_domains_tenant_id` FOREIGN KEY (tenant_id) REFERENCES cp.tenants(id)
 - `pk_tenant_domains` PRIMARY KEY (id)
 - `uq_tenant_domains_host` UNIQUE (host)
 
 Indexes:
 
+- `ix_tenant_domains_tenant_database_id` CREATE INDEX ix_tenant_domains_tenant_database_id ON cp.tenant_domains USING btree (tenant_database_id)
 - `ix_tenant_domains_tenant_id` CREATE INDEX ix_tenant_domains_tenant_id ON cp.tenant_domains USING btree (tenant_id)
 
 ### cp.tenant_module_versions
