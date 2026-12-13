@@ -15,6 +15,9 @@ public sealed class PaymentRunUnitTests
     private static readonly DateOnly Start = new(2027, 4, 1);
     private static readonly DateOnly End = new(2027, 4, 30);
 
+    /// <summary>Stands for BASIC, a component whose version sets the flag <c>taxable</c>, in <see cref="Build"/>'s inputs.</summary>
+    private static readonly Guid Taxable = new("00000000-0000-0000-0000-000000000001");
+
     [Fact]
     public void S162b_FR_XM_26_the_payment_run_kinds_pay_only_their_own_inputs_lock_no_attendance_and_only_a_held_release_passes_amounts_through()
     {
@@ -56,7 +59,7 @@ public sealed class PaymentRunUnitTests
             rows,
             components,
             [],
-            [.. inputs.Select(i => i with { ComponentId = i.ComponentId == Guid.Empty ? release : i.ComponentId == Guid.AllBitsSet ? tax : i.ComponentId })],
+            [.. inputs.Select(i => i with { ComponentId = i.ComponentId == Guid.Empty ? release : i.ComponentId == Guid.AllBitsSet ? tax : i.ComponentId == Taxable ? basic : i.ComponentId })],
             [],
             new Dictionary<string, JsonElement>()) { Scope = scope };
         return (snapshot, release, tax);
@@ -99,6 +102,11 @@ public sealed class PaymentRunUnitTests
         var statutory = PayEngine.Calculate(Build(PayMemberScopes.PassThrough, Held(10m, Start, Guid.AllBitsSet)).Snapshot, []);
         Assert.Contains(statutory.Problems, p => p.Key == PayEngine.InputOnStatutory);
 
+        // Review S1.62 finding 6: a component whose version paid sets any flag (here taxable) is refused when the run is calculated, not only when it is made.
+        var flagged = PayEngine.Calculate(Build(PayMemberScopes.PassThrough, Held(10m, Start, Taxable)).Snapshot, []);
+        Assert.Contains(flagged.Problems, p => p.Key == PayEngine.PassThroughFlagged && p.Subject == "BASIC");
+        Assert.Empty(flagged.Lines);
+
         // A units-only input has no amount to pass on.
         var units = PayEngine.Calculate(Build(PayMemberScopes.PassThrough, new PayInputItem(Guid.Empty, "held_release", "hrm.salary_holds", Guid.CreateVersion7(), ComponentId: Guid.Empty, Units: 2m)).Snapshot, []);
         Assert.Contains(units.Problems, p => p.Key == PayEngine.InputRateMissing);
@@ -137,7 +145,8 @@ public sealed class PaymentRunUnitTests
             .Where(l => l.Contains("public const string", StringComparison.Ordinal) && l.Contains("P + \"", StringComparison.Ordinal))
             .Select(l => "errors.hrm.pay.run." + l[(l.IndexOf("P + \"", StringComparison.Ordinal) + 5)..l.LastIndexOf('"')]).ToList();
         Assert.Equal(7, keys.Count);
-        string[] more = ["errors.hrm.pay.hold.pay_with_unknown", "errors.hrm.pay.reversal.payment_run", "hrm.pay.hold.paid_with.separate_run", "permissions." + OffCyclePermissions.ExpensePaymentCreate];
+        string[] more = ["errors.hrm.pay.hold.pay_with_unknown", "errors.hrm.pay.reversal.payment_run", "hrm.pay.hold.paid_with.separate_run", "permissions." + OffCyclePermissions.ExpensePaymentCreate,
+            PayEngine.PassThroughFlagged, "errors.hrm.pay.run.reopen_released"];
         Assert.All(keys.Concat(more), k => Assert.True(en.ContainsKey(k) && ur.ContainsKey(k) && en[k] != ur[k], k));
     }
 

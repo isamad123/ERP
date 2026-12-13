@@ -102,7 +102,7 @@ internal sealed partial class OffCycleRunCreator
             return Refused(ReleaseComponent);
         }
 
-        var holds = await WaitingHoldsAsync(db, payGroup.Id, ct).ConfigureAwait(false);
+        var holds = await WaitingHoldsAsync(db, payGroup.Id, period.StartDate, ct).ConfigureAwait(false);
         var picked = asked.Count == 0 ? holds : holds.Where(h => asked.Contains(h.HoldId)).ToList();
         var absent = asked.Where(id => holds.All(h => h.HoldId != id)).Take(50).ToList();
         if (absent.Count > 0)
@@ -179,14 +179,16 @@ internal sealed partial class OffCycleRunCreator
 
     /// <summary>
     /// The holds of the pay group released for a separate run and paid by none yet: the held run is locked or later, its result has a net, is not reversed and has no payment line
-    /// that counts (the database refuses such a reservation too).
+    /// that counts (the database refuses such a reservation too). Review S1.62 finding 5: only holds of a period that starts on or before <paramref name="paidInPeriodStart"/>,
+    /// the start of the release run's period (as the next regular run pays them, <c>ReleasedToPayAsync</c>); null: every period (the waiting list without a period).
     /// </summary>
-    internal static async Task<List<WaitingHold>> WaitingHoldsAsync(HrmDbContext db, Guid payGroupId, CancellationToken ct) =>
+    internal static async Task<List<WaitingHold>> WaitingHoldsAsync(HrmDbContext db, Guid payGroupId, DateOnly? paidInPeriodStart, CancellationToken ct) =>
         await (from h in db.Set<SalaryHold>().AsNoTracking()
                join r in db.Set<PayRun>().AsNoTracking() on h.HeldFromRunId equals r.Id
                join p in db.Set<PayPeriod>().AsNoTracking() on r.PayPeriodId equals p.Id
                join x in db.Set<PayResult>().AsNoTracking() on new { RunId = r.Id, h.EmploymentId } equals new { RunId = x.PayRunId, x.EmploymentId }
                where h.Status == "released" && h.ReleaseMode == HoldReleaseModes.SeparateRun && h.ReleaseRunId == null && r.PayGroupId == payGroupId && FinalRun.Contains(r.Status)
+                     && (paidInPeriodStart == null || p.StartDate <= paidInPeriodStart)
                      && x.Net > 0m
                      && !db.Set<PayResultReversal>().Any(v => v.ResultId == x.Id)
                      && !db.Set<PaymentLine>().Any(l => l.ResultId == x.Id && l.Status != "failed" && l.Status != "reissued" && l.BatchStatus != "cancelled")

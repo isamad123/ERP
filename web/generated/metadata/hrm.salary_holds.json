@@ -11,14 +11,6 @@
     {
       "action": "read",
       "permission": "hrm.salary_holds.read"
-    },
-    {
-      "action": "create",
-      "permission": "hrm.salary_holds.create"
-    },
-    {
-      "action": "update",
-      "permission": "hrm.salary_holds.update"
     }
   ],
   "companyScoped": true,

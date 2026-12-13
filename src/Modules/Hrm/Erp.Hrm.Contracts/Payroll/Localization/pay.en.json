@@ -582,5 +582,7 @@
   "errors.hrm.pay.hold.pay_with_unknown": "Choose how the released salary is paid: with the next regular run or by a run of its own.",
   "errors.hrm.pay.reversal.payment_run": "A result of an expense payment or held-salary release run is not reversed; before payment, reopen that run instead.",
   "hrm.pay.hold.paid_with.separate_run": "A held-salary release run of its own (the original result, not recalculated)",
-  "permissions.hrm.pay.expense_payment.create": "List the approved expense claims waiting for a payment batch and make an expense payment run of them"
+  "permissions.hrm.pay.expense_payment.create": "List the approved expense claims waiting for a payment batch and make an expense payment run of them",
+  "errors.hrm.pay.calc.pass_through_flagged": "The component paying a released salary sets a flag in this period; a released salary must stay out of every base.",
+  "errors.hrm.pay.run.reopen_released": "A separate release run has taken or paid a salary held in this run; the run cannot be reopened."
 }

@@ -31,11 +31,16 @@ export function ReleaseRunPanel({ groupId, companyId, currency }: { groupId: str
   const calendar = useQuery({ queryKey: ['hrm', 'pay', 'calendar', groupId, null], queryFn: () => payApi.calendar(groupId, null), enabled: items.length > 0 && canMake });
   const components = useQuery({ queryKey: ['hrm', 'pay', 'components', companyId], queryFn: () => offCycleApi.components(companyId), enabled: items.length > 0 && canMake });
   const periods = (calendar.data?.items ?? []).filter((p) => p.status !== 'closed');
-  const chosenPeriod = periods.find((p) => p.id === period)?.id ?? periods[0]?.id ?? null;
+  // Review S1.62 finding 5: a release run pays only salaries held in its period or earlier, so the latest open period is the default and later holds wait.
+  const latest = periods.reduce<(typeof periods)[number] | undefined>((a, p) => (!a || p.startDate > a.startDate ? p : a), undefined);
+  const chosen = periods.find((p) => p.id === period) ?? latest;
+  const chosenPeriod = chosen?.id ?? null;
+  const payable = chosen ? items.filter((h) => h.periodStart <= chosen.startDate) : [];
+  const later = items.length - payable.length;
   const periodOptions: Option[] = periods.map((p) => ({ id: p.id, label: `${p.periodNo} · ${day(p.startDate)} – ${day(p.endDate)}` }));
   const componentOptions: Option[] = (components.data?.items ?? []).filter((c) => c.isActive !== false && (c.kind === 'earning' || c.kind === 'reimbursement')).map((c) => ({ id: c.id, label: c.code }));
   const making = useMutation({
-    mutationFn: () => offCycleApi.createRun({ payGroupId: groupId, payPeriodId: chosenPeriod ?? '', kind: 'held_release', holdIds: items.map((h) => h.holdId), releaseComponentId: component ?? '' }),
+    mutationFn: () => offCycleApi.createRun({ payGroupId: groupId, payPeriodId: chosenPeriod ?? '', kind: 'held_release', holdIds: payable.map((h) => h.holdId), releaseComponentId: component ?? '' }),
     onSuccess: async (run) => {
       setProblem(null);
       toast.success(t('ofc.release.made', { run: run.runNo ?? '', count: formatInteger(run.members ?? 0, numbers) }));
@@ -72,10 +77,11 @@ export function ReleaseRunPanel({ groupId, companyId, currency }: { groupId: str
       {canMake && (
         <>
           {periodOptions.length > 0 && chosenPeriod && <SelectField label={t('ofc.claims.period')} options={periodOptions} value={chosenPeriod} onChange={setPeriod} />}
+          {chosen && later > 0 && <p className="erp-muted">{t('ofc.release.later', { count: formatInteger(later, numbers) })}</p>}
           <SelectField label={t('ofc.release.component')} help={t('ofc.release.component.help')} options={componentOptions} {...(component ? { value: component } : {})} onChange={setComponent} isRequired />
           <div>
-            <Button variant="primary" isPending={making.isPending} isDisabled={!component || !chosenPeriod} onPress={() => making.mutate()}>
-              {t('ofc.release.make', { count: formatInteger(items.length, numbers) })}
+            <Button variant="primary" isPending={making.isPending} isDisabled={!component || !chosenPeriod || payable.length === 0} onPress={() => making.mutate()}>
+              {t('ofc.release.make', { count: formatInteger(payable.length, numbers) })}
             </Button>
           </div>
         </>

@@ -74,20 +74,20 @@ internal sealed class PaymentRunQueries(
         return new PeopleResult(PeopleOutcome.Done, Body: new { items, hidden = waiting.Count - claims.Count });
     }
 
-    public async Task<PeopleResult> WaitingHoldsAsync(Guid payGroupId, CancellationToken cancellationToken)
+    public async Task<PeopleResult> WaitingHoldsAsync(Guid payGroupId, Guid? payPeriodId, CancellationToken cancellationToken)
     {
         if (!await permissions.HasPermissionAsync(OffCyclePermissions.HoldManage, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.Forbidden();
         }
 
-        var (group, _) = await GroupAsync(payGroupId, null, cancellationToken).ConfigureAwait(false);
-        if (group is null)
+        var (group, period) = await GroupAsync(payGroupId, payPeriodId, cancellationToken).ConfigureAwait(false);
+        if (group is null || (payPeriodId is not null && period is null))
         {
             return Empty;
         }
 
-        var waiting = await OffCycleRunCreator.WaitingHoldsAsync(db, group.Id, cancellationToken).ConfigureAwait(false);
+        var waiting = await OffCycleRunCreator.WaitingHoldsAsync(db, group.Id, period?.StartDate, cancellationToken).ConfigureAwait(false);
         var holdIds = waiting.Select(w => w.HoldId).ToList();
         var visibleIds = (await (await scope.ApplyAsync(db.Set<SalaryHold>().AsNoTracking().Where(h => holdIds.Contains(h.Id)), SalaryHoldAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
             .Select(h => h.Id).ToListAsync(cancellationToken).ConfigureAwait(false)).ToHashSet();
@@ -121,6 +121,22 @@ internal sealed class PaymentRunQueries(
         }
 
         return new PeopleResult(PeopleOutcome.Done, Body: new { items, hidden = waiting.Count - rows.Count });
+    }
+
+    /// <summary>The ids among <paramref name="ids"/> of claims the caller's read scope covers (review S1.62 finding 4: a run pays only what its maker may see).</summary>
+    internal static async Task<HashSet<Guid>> VisibleClaimsAsync(HrmDbContext db, IDataScopeFilter scope, IReadOnlyCollection<Guid> ids, CancellationToken ct)
+    {
+        var list = ids.ToList();
+        var q = await scope.ApplyAsync(db.Set<ExpenseClaim>().AsNoTracking().Where(c => list.Contains(c.Id)), ExpenseClaimAccess.Scope, "read", new DbContextScopeSource(db), ct).ConfigureAwait(false);
+        return [.. await q.Select(c => c.Id).ToListAsync(ct).ConfigureAwait(false)];
+    }
+
+    /// <summary>The ids among <paramref name="ids"/> of holds the caller's read scope covers (review S1.62 finding 4).</summary>
+    internal static async Task<HashSet<Guid>> VisibleHoldsAsync(HrmDbContext db, IDataScopeFilter scope, IReadOnlyCollection<Guid> ids, CancellationToken ct)
+    {
+        var list = ids.ToList();
+        var q = await scope.ApplyAsync(db.Set<SalaryHold>().AsNoTracking().Where(h => list.Contains(h.Id)), SalaryHoldAccess.Scope, "read", new DbContextScopeSource(db), ct).ConfigureAwait(false);
+        return [.. await q.Select(h => h.Id).ToListAsync(ct).ConfigureAwait(false)];
     }
 
     /// <summary>The pay group (and period of it) when the caller's scope on pay runs reaches the group's company.</summary>

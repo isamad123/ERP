@@ -4118,19 +4118,6 @@ export interface SalaryHold
     rowVersion: number;
 }
 
-export interface SalaryHoldWrite
-{
-    companyId: string;
-    employmentId: string;
-    reason: string;
-    heldFromRunId: string;
-    releasedAt?: string | null;
-    releasedBy?: string | null;
-    releaseMode?: 'next_regular' | 'separate_run' | null;
-    releaseRunId?: string | null;
-    status: 'active' | 'released' | 'released_paid';
-}
-
 export interface SalaryHoldListQuery
 {
     after?: string;
@@ -4148,8 +4135,6 @@ export const salaryHolds =
 {
     list: (query: SalaryHoldListQuery = {}) => request<PagedResult<SalaryHold>>('GET', '/api/hrm/salary-holds', { query }),
     get: (id: string) => request<SalaryHold>('GET', `/api/hrm/salary-holds/${id}`),
-    create: (body: SalaryHoldWrite) => request<SalaryHold>('POST', '/api/hrm/salary-holds', { body }),
-    update: (id: string, body: SalaryHoldWrite & { rowVersion: number }) => request<SalaryHold>('PUT', `/api/hrm/salary-holds/${id}`, { body }),
 };
 
 /** hrm.salary_structure_components: SalaryStructureComponent. Field rules (S1.06) may leave a field out or mask it as text. */

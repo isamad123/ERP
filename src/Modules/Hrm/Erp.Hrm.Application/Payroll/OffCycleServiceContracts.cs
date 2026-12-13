@@ -109,5 +109,6 @@ public interface IPaymentRunQueries
 {
     Task<PeopleResult> WaitingClaimsAsync(Guid payGroupId, Guid payPeriodId, CancellationToken cancellationToken);
 
-    Task<PeopleResult> WaitingHoldsAsync(Guid payGroupId, CancellationToken cancellationToken);
+    /// <summary>S1.62b review finding 5: with <paramref name="payPeriodId"/>, only holds a release run of that period may pay (held period on or before it).</summary>
+    Task<PeopleResult> WaitingHoldsAsync(Guid payGroupId, Guid? payPeriodId, CancellationToken cancellationToken);
 }

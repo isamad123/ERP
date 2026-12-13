@@ -33417,7 +33417,8 @@
       ],
       "triggers": [
         "tg_pay_runs_lock",
-        "tg_pay_runs_lock_truncate"
+        "tg_pay_runs_lock_truncate",
+        "tg_pay_runs_released_hold"
       ],
       "append_only_updatable": [],
       "has_api": true,

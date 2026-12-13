@@ -317,7 +317,7 @@ describe('S1.62b FR-HRM-EXP-06 claims to pay and FR-HRM-PAY-09 held salaries pai
   });
 
   it('asks for a release to be paid now by its own run, and makes a release run of the salaries waiting for one with a chosen component', async () => {
-    serveAll({ releases: { items: [{ holdId: 'h7', employmentId: 'e7', employeeNo: 'E-7', heldRunId: 'r0', heldRunNo: 'PR-2026-10-001', resultId: 'x7', periodStart: '2026-10-01', net: 45000 }], hidden: 0 } });
+    serveAll({ holds: { items: [HOLD({ separateRunOffered: true })] }, releases: { items: [{ holdId: 'h7', employmentId: 'e7', employeeNo: 'E-7', heldRunId: 'r0', heldRunNo: 'PR-2026-10-001', resultId: 'x7', periodStart: '2026-10-01', net: 45000 }], hidden: 0 } });
     show(<OffCycleScreen />, shell(ALL), '/?tab=holds');
     const table = await screen.findByRole('table', { name: 'Salary holds' });
     await userEvent.click(within(table).getByRole('button', { name: 'Release the held pay of E-2' }));
@@ -333,6 +333,31 @@ describe('S1.62b FR-HRM-EXP-06 claims to pay and FR-HRM-PAY-09 held salaries pai
     await userEvent.click(screen.getByRole('button', { name: 'Make a held-salary release run (1 salaries)' }));
     await vi.waitFor(() => expect(post('/api/hrm/pay-runs')?.body).toEqual({ payGroupId: 'g1', payPeriodId: 'p1', kind: 'held_release', holdIds: ['h7'], releaseComponentId: 'k9' }));
 
+  });
+});
+
+describe('S1.62b review findings 5 and 7', () => {
+  it('offers "pay now" only where the company chose release runs', async () => {
+    serveAll({ holds: { items: [HOLD({ separateRunOffered: false })] } });
+    show(<OffCycleScreen />, shell(ALL), '/?tab=holds');
+    const table = await screen.findByRole('table', { name: 'Salary holds' });
+    await userEvent.click(within(table).getByRole('button', { name: 'Release the held pay of E-2' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).queryByRole('checkbox', { name: /Pay now with a release run of its own/ })).toBeNull();
+    await userEvent.type(within(dialog).getByRole('textbox', { name: /Reason/ }), 'Cleared');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Send for approval' }));
+    await vi.waitFor(() => expect(post('/salary-holds/h1/release')?.body).toEqual({ reason: 'Cleared' }));
+  });
+
+  it('a release run of a period pays only the salaries held in it or before, and says how many wait for a later one', async () => {
+    const waiting = (holdId: string, periodStart: string) => ({ holdId, employmentId: 'e' + holdId, employeeNo: 'E-' + holdId, heldRunId: 'r0', heldRunNo: 'PR-0', resultId: 'x' + holdId, periodStart, net: 1000 });
+    serveAll({ releases: { items: [waiting('h7', '2026-10-01'), waiting('h8', '2026-12-01')], hidden: 0 } });
+    show(<OffCycleScreen />, shell(ALL), '/?tab=holds');
+    await screen.findByRole('table', { name: 'Released salaries waiting for a release run' });
+    expect(await screen.findByText('1 of these salaries were held in a later period; a release run of that period or later pays them.')).toBeTruthy();
+    await pick(/Pay with component/, 'ADVANCE');
+    await userEvent.click(screen.getByRole('button', { name: 'Make a held-salary release run (1 salaries)' }));
+    await vi.waitFor(() => expect(post('/api/hrm/pay-runs')?.body).toEqual({ payGroupId: 'g1', payPeriodId: 'p1', kind: 'held_release', holdIds: ['h7'], releaseComponentId: 'k9' }));
   });
 });
 

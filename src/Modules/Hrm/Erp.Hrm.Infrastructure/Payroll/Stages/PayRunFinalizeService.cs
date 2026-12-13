@@ -72,6 +72,9 @@ internal sealed class PayRunFinalizeService(
     /// <summary>S1.39b (review finding 9, FR-XM-27): a run with a reversed result is final; the reversal's correction run pays the period again.</summary>
     public const string ReopenReversed = "errors.hrm.pay.run.reopen_reversed";
     public const string ReopenWaiting = "errors.hrm.pay.run.reopen_waiting";
+
+    /// <summary>S1.62b (review S1.62 finding 1): a held salary of the run is reserved or paid by a held_release run; the run stays final.</summary>
+    public const string ReopenReleased = "errors.hrm.pay.run.reopen_released";
     public const string ReasonLong = "errors.hrm.pay.run.reason_long";
     public const string NotClosable = "errors.hrm.pay.run.not_closable";
     public const string OtherRunsOpen = "errors.hrm.pay.run.other_runs_open";
@@ -409,6 +412,15 @@ internal sealed class PayRunFinalizeService(
         if (run.Kind == PayRunKinds.Advance && (await OffCycle.AdvanceInputProvider.PaidByAsync(db, run.Id, ct).ConfigureAwait(false)).Count is > 0 and var paidOut)
         {
             return PeopleResult.Conflict(ReopenAdvancesPaid, new Dictionary<string, object?> { ["advances"] = paidOut });
+        }
+
+        // S1.62b (review S1.62 finding 1): a held salary of the run that a held_release run reserved or paid is paid by that run; recalculating it would leave the payment,
+        // the hold and the release run's journal on a figure the run no longer has (the database refuses it too, ck_pay_run_released_hold).
+        var released = await db.Set<SalaryHold>().AsNoTracking().Where(h => h.CompanyId == run.CompanyId && h.HeldFromRunId == run.Id && h.ReleaseRunId != null)
+            .Select(h => h.Id).ToListAsync(ct).ConfigureAwait(false);
+        if (released.Count > 0)
+        {
+            return PeopleResult.Conflict(ReopenReleased, new Dictionary<string, object?> { ["holdIds"] = released });
         }
 
         // S1.39b (review finding 9): a reversed result keeps its reversal; recalculating the run would book new figures over the reversal's negated ones.

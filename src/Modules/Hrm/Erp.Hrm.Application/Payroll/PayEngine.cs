@@ -90,6 +90,7 @@ public static class PayEngine
     public const string NoCountedDays = P + "no_counted_days";
     public const string InputRateMissing = P + "input_rate_missing";
     public const string InputOnStatutory = P + "input_on_statutory";
+    public const string PassThroughFlagged = P + "pass_through_flagged";
     public const string StatutoryCalculatorMissing = P + "statutory_calculator_missing";
     public const string StatutoryCalculatorAmbiguous = P + "statutory_calculator_ambiguous";
     public const string StatutoryNegative = P + "statutory_negative";
@@ -502,6 +503,14 @@ public static class PayEngine
                 if (version.IsStatutory)
                 {
                     Add(new PayProblem(InputOnStatutory, c.Code));
+                    continue;
+                }
+
+                if (version.Flags.Values.Any(on => on))
+                {
+                    // R-736, review S1.62 finding 6: a released salary stays out of every base, so the paying component sets no flag in the version paid (a version
+                    // added after the run was made is checked here too).
+                    Add(new PayProblem(PassThroughFlagged, c.Code));
                     continue;
                 }
 

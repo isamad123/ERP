@@ -28,6 +28,8 @@ export interface HoldView {
   resultId: string | null; paidInRunId: string | null; paymentStatus: string | null; net?: number;
   /** S1.62b: how a release after the lock is paid (next_regular, separate_run) and the held-salary release run that pays it. */
   releaseMode?: string | null; releaseRunId?: string | null;
+  /** Review S1.62 finding 7: whether the hold's company offers "pay now" (setting hrm.pay.hold_release_mode = separate_run). */
+  separateRunOffered?: boolean;
 }
 
 /** S1.62b: an approved claim routed to a payment batch that no run pays yet (its approved total only with the salary class; a problem code when a run cannot pay it). */

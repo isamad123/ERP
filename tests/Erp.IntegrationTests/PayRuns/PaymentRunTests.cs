@@ -21,6 +21,12 @@ namespace Erp.IntegrationTests.PayRuns;
 public sealed class PaymentRunTests(TenancyFixture fx) : IAsyncLifetime
 {
     private const string Runs = PayRunRig.Runs;
+
+    /// <summary>The recorded reopen as the database lets it through by itself (FR-HRM-PAY-14): to calculated, with its reason as the newest stage of the log.</summary>
+    private const string ReopenSql = """
+        update hrm.pay_runs set status = 'calculated', reopened_reason = 'by hand', workflow_instance_id = null,
+            stage_log = stage_log || jsonb_build_array(jsonb_build_object('stage', 'reopened', 'reason', 'by hand')) where id = $1
+        """;
     private static readonly string[] Logins = [TenantLogins.Owner, TenantLogins.ReadWrite];
     private AccessHarness _h = null!;
 
@@ -306,6 +312,169 @@ public sealed class PaymentRunTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(before, await p.Rig.HashesAsync(first));
         Assert.Equal(0L, await _h.ScalarAsync<long>("select count(*) from hrm.payment_lines where result_id = $1", Ct, heldResult));
         Assert.Equal(0L, await _h.ScalarAsync<long>("select count(*) from hrm.pay_run_employees where pay_run_id = $1 and employment_id = $2", Ct, release, paid)); // members: the held only
+    }
+
+    // ------------------------------------------------------------------ review S1.62 (docs/reviews/S1.62-review.md)
+
+    [Fact]
+    public async Task FR_HRM_PAY_09_FR_XM_05_S162b_review_a_release_run_pays_only_earlier_held_periods_and_keeps_the_held_run_final_and_takes_no_hold()
+    {
+        var p = await PaymentRig.CreateAsync(_h, fx);
+        var held = await p.EmployeeAsync(40_000m, p.Offline("cash"));
+        var holder = await _h.UserAsync(Ct, null, "payroll_manager");
+        var asker = await _h.UserAsync(Ct, null, "payroll_manager");
+        var releaser = await _h.UserAsync(Ct, null, "payroll_manager");
+        await p.Rig.SettingAsync("hrm.pay.hold_release_mode", "separate_run");
+
+        // The salary is held in the month's run (locked), then released for a separate run; the month before is still open.
+        var earlierPeriod = await _h.ScalarAsync<Guid>("select id from hrm.pay_periods where pay_group_id = $1 and start_date = $2", Ct, p.Rig.Group, p.Rig.Period.Start.AddMonths(-1));
+        var first = await p.Rig.RunAsync();
+        await p.Rig.AskAsync(first);
+        await p.Rig.RunJobsAsync();
+        var hold = await _h.PostAsync(holder, $"{Runs}/{first}/holds", new { employmentId = held, reason = "Clearance first" }, Ct);
+        Assert.True(hold.Status == HttpStatusCode.Created, hold.Body);
+        var holdId = hold.Json.GetProperty("id").GetGuid();
+        await LockAsync(p, first);
+        var listedHold = (await _h.GetAsync(holder, $"/api/hrm/salary-hold-views?payGroupId={p.Rig.Group}", Ct)).Json.GetProperty("items").EnumerateArray().Single(i => i.GetProperty("id").GetGuid() == holdId);
+        Assert.True(listedHold.GetProperty("separateRunOffered").GetBoolean()); // finding 7: the dialog offers "pay now" from the company's setting
+        var asked = await _h.PostAsync(asker, $"/api/hrm/salary-holds/{holdId}/release", new { reason = "Cleared", payWith = "separate_run" }, Ct);
+        Assert.True(asked.Status == HttpStatusCode.Accepted, asked.Body);
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(releaser, $"/api/iam/maker-checker-requests/{asked.Json.GetProperty("requestId").GetGuid()}/approve", new { reason = "Agreed" }, Ct)).Status);
+
+        // Finding 5: a release run of the earlier open period neither lists nor pays it; one of the held period does.
+        var passThrough = await ReimbursementComponentAsync(p);
+        var earlier = await _h.GetAsync(holder, $"/api/hrm/held-releases/waiting?payGroupId={p.Rig.Group}&payPeriodId={earlierPeriod}", Ct);
+        Assert.True(earlier.Status == HttpStatusCode.OK, earlier.Body);
+        Assert.Empty(earlier.Json.GetProperty("items").EnumerateArray());
+        var tooEarly = await _h.PostAsync(asker, Runs, new { payGroupId = p.Rig.Group, payPeriodId = earlierPeriod, kind = PayRunKinds.HeldRelease, holdIds = new[] { holdId }, releaseComponentId = passThrough.Id }, Ct);
+        Assert.Equal(HttpStatusCode.Conflict, tooEarly.Status);
+        Assert.Contains("errors.hrm.pay.run.hold_not_waiting", tooEarly.Body, StringComparison.Ordinal);
+        var created = await _h.PostAsync(asker, Runs, new { payGroupId = p.Rig.Group, payPeriodId = p.Rig.Period.Id, kind = PayRunKinds.HeldRelease, releaseComponentId = passThrough.Id }, Ct);
+        Assert.True(created.Status == HttpStatusCode.Created, created.Body);
+        var release = created.Json.GetProperty("id").GetGuid();
+
+        // Finding 1: while a release run holds the salary, the held run never leaves its final status: the reopen is refused, and so is the database update.
+        var reopen = await _h.PostAsync(asker, $"{Runs}/{first}/reopen", new { reason = "Change the held run" }, Ct);
+        Assert.Equal(HttpStatusCode.Conflict, reopen.Status);
+        Assert.Contains("errors.hrm.pay.run.reopen_released", reopen.Body, StringComparison.Ordinal);
+        foreach (var login in Logins)
+        {
+            await RefusedAsync(login, "ck_pay_run_released_hold", ReopenSql, first); // a reopen the lock rule would let through
+        }
+
+        // Finding 2: nobody is held in a run that only pays what was decided elsewhere.
+        await p.Rig.AskAsync(release);
+        await p.Rig.RunJobsAsync();
+        var holdAgain = await _h.PostAsync(holder, $"{Runs}/{release}/holds", new { employmentId = held, reason = "Hold the release" }, Ct);
+        Assert.Equal(HttpStatusCode.Conflict, holdAgain.Status);
+        Assert.Contains("errors.hrm.pay.hold.run_not_holdable", holdAgain.Body, StringComparison.Ordinal);
+
+        // Cancelled before its review, the release run lets the salary go: the held run may be reopened again (only the database rule is asked here).
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(asker, $"{Runs}/{release}/cancel", new { reason = "made by mistake" }, Ct)).Status);
+        Assert.True(await _h.ScalarAsync<bool>("select release_run_id is null from hrm.salary_holds where id = $1", Ct, holdId));
+        await using (var c = await fx.OpenTenantAsync(_h.Code, TenantLogins.Owner, Ct))
+        await using (var tx = await c.BeginTransactionAsync(Ct))
+        {
+            await AccessHarness.ExecAsync(c, ReopenSql, Ct, first);
+            await tx.RollbackAsync(Ct);
+        }
+    }
+
+    [Fact]
+    public async Task FR_HRM_EXP_06_S162b_review_an_expense_payment_run_pays_only_claims_in_the_makers_scope_takes_no_hold_and_an_exclusion_lets_the_claims_go()
+    {
+        var p = await PaymentRig.CreateAsync(_h, fx);
+        var employee = await p.EmployeeAsync(30_000m, p.Offline("cash"));
+        var other = await p.EmployeeAsync(30_000m, p.Offline("cash"));
+        var category = await CategoryAsync(p, await ReimbursementComponentAsync(p));
+        var claim = await ApprovedClaimAsync(p, employee, category, 120m);
+        var otherClaim = await ApprovedClaimAsync(p, other, category, 80m);
+
+        // Finding 4: a maker whose scope on claims is their own sees no claim waiting and makes no run of other people's claims.
+        var narrow = await _h.UserAsync(Ct);
+        await _h.AssignAsync(narrow, await _h.RoleAsync(Ct, ["hrm.pay.run", "hrm.pay_runs.read", "hrm.pay.expense_payment.create", "hrm.expense_claims.read", "hrm.pay_groups.read", "hrm.pay_periods.read"],
+            [("hrm.pay_runs", "all"), ("hrm.pay_groups", "all"), ("hrm.pay_periods", "all"), ("hrm.expense_claims", "own")]), null, p.Rig.Today.AddDays(-1), null, Ct);
+        var seen = await _h.GetAsync(narrow, $"/api/hrm/expense-payments/waiting?payGroupId={p.Rig.Group}&payPeriodId={p.Rig.Period.Id}", Ct);
+        Assert.True(seen.Status == HttpStatusCode.OK, seen.Body);
+        Assert.Empty(seen.Json.GetProperty("items").EnumerateArray());
+        var named = await _h.PostAsync(narrow, Runs, new { payGroupId = p.Rig.Group, payPeriodId = p.Rig.Period.Id, kind = PayRunKinds.ExpensePayment, claimIds = new[] { claim } }, Ct);
+        Assert.Equal(HttpStatusCode.Conflict, named.Status);
+        Assert.Contains("errors.hrm.pay.run.claim_not_waiting", named.Body, StringComparison.Ordinal);
+        var all = await _h.PostAsync(narrow, Runs, new { payGroupId = p.Rig.Group, payPeriodId = p.Rig.Period.Id, kind = PayRunKinds.ExpensePayment }, Ct);
+        Assert.Equal(HttpStatusCode.Conflict, all.Status);
+        Assert.Contains("errors.hrm.pay.run.no_members", all.Body, StringComparison.Ordinal);
+        Assert.Equal(0L, await _h.ScalarAsync<long>("select count(*) from hrm.expense_claims where id = any($1) and payment_run_id is not null", Ct, new[] { claim, otherClaim }));
+
+        var payer = await _h.UserAsync(Ct, null, "payroll_manager");
+        var created = await _h.PostAsync(payer, Runs, new { payGroupId = p.Rig.Group, payPeriodId = p.Rig.Period.Id, kind = PayRunKinds.ExpensePayment }, Ct);
+        Assert.True(created.Status == HttpStatusCode.Created, created.Body);
+        var run = created.Json.GetProperty("id").GetGuid();
+        await p.Rig.AskAsync(run);
+        await p.Rig.RunJobsAsync();
+
+        // Finding 2: a person paid claims is never held in the run, so no claim is answered "reimbursed" without a payment.
+        var hold = await _h.PostAsync(payer, $"{Runs}/{run}/holds", new { employmentId = employee, reason = "Clearance first" }, Ct);
+        Assert.Equal(HttpStatusCode.Conflict, hold.Status);
+        Assert.Contains("errors.hrm.pay.hold.run_not_holdable", hold.Body, StringComparison.Ordinal);
+
+        // R-738: excluding a person before the review lets their claims go (input cancelled, reservation cleared); the other stays reserved.
+        var excluded = await _h.PostAsync(p.Rig.Manager, $"{Runs}/{run}/flags/resolve", new { action = "exclude", employmentIds = new[] { employee }, reason = "Pay with the next run" }, Ct);
+        Assert.True(excluded.Status == HttpStatusCode.OK, excluded.Body);
+        Assert.True(await _h.ScalarAsync<bool>("select payment_run_id is null from hrm.expense_claims where id = $1", Ct, claim));
+        Assert.Equal("cancelled", await _h.ScalarAsync<string>("select string_agg(distinct status, ',') from hrm.pay_inputs where source_id = $1", Ct, claim));
+        Assert.Equal(run, await _h.ScalarAsync<Guid>("select payment_run_id from hrm.expense_claims where id = $1", Ct, otherClaim));
+        var waiting = await _h.GetAsync(payer, $"/api/hrm/expense-payments/waiting?payGroupId={p.Rig.Group}&payPeriodId={p.Rig.Period.Id}", Ct);
+        Assert.Equal([claim], waiting.Json.GetProperty("items").EnumerateArray().Select(i => i.GetProperty("claimId").GetGuid()).ToArray());
+    }
+
+    [Fact]
+    public async Task FR_HRM_PAY_09_FR_XM_27_S162b_review_the_next_regular_run_never_pays_a_salary_its_own_run_or_a_release_run_pays()
+    {
+        var p = await PaymentRig.CreateAsync(_h, fx);
+        var early = await p.EmployeeAsync(50_000m, p.Offline("cash")); // held, released before the lock: paid by its own run
+        var separate = await p.EmployeeAsync(40_000m, p.Offline("cash")); // held, released after the lock for a separate run
+        var holder = await _h.UserAsync(Ct, null, "payroll_manager");
+        var asker = await _h.UserAsync(Ct, null, "payroll_manager");
+        var releaser = await _h.UserAsync(Ct, null, "payroll_manager");
+        await p.Rig.SettingAsync("hrm.pay.hold_release_mode", "separate_run");
+
+        var earlierPeriod = await _h.ScalarAsync<Guid>("select id from hrm.pay_periods where pay_group_id = $1 and start_date = $2", Ct, p.Rig.Group, p.Rig.Period.Start.AddMonths(-1));
+        var first = await p.Rig.RunAsync(earlierPeriod);
+        await p.Rig.AskAsync(first);
+        await p.Rig.RunJobsAsync();
+        async Task<Guid> HoldAsync(Guid employment)
+        {
+            var made = await _h.PostAsync(holder, $"{Runs}/{first}/holds", new { employmentId = employment, reason = "Clearance first" }, Ct);
+            Assert.True(made.Status == HttpStatusCode.Created, made.Body);
+            return made.Json.GetProperty("id").GetGuid();
+        }
+
+        async Task ReleaseAsync(Guid hold, string? payWith)
+        {
+            var asked = await _h.PostAsync(asker, $"/api/hrm/salary-holds/{hold}/release", payWith is null ? new { reason = "Cleared" } : new { reason = "Cleared", payWith }, Ct);
+            Assert.True(asked.Status == HttpStatusCode.Accepted, asked.Body);
+            Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(releaser, $"/api/iam/maker-checker-requests/{asked.Json.GetProperty("requestId").GetGuid()}/approve", new { reason = "Agreed" }, Ct)).Status);
+        }
+
+        var earlyHold = await HoldAsync(early);
+        var separateHold = await HoldAsync(separate);
+        await ReleaseAsync(earlyHold, null);
+        await LockAsync(p, first);
+        await ReleaseAsync(separateHold, "separate_run");
+        Assert.True((await p.BatchesAsync(first)).Status == HttpStatusCode.OK);
+        var earlyResult = await _h.ScalarAsync<Guid>("select id from hrm.pay_results where pay_run_id = $1 and employment_id = $2", Ct, first, early);
+        var separateResult = await _h.ScalarAsync<Guid>("select id from hrm.pay_results where pay_run_id = $1 and employment_id = $2", Ct, first, separate);
+        Assert.Equal(1L, await _h.ScalarAsync<long>("select count(*) from hrm.payment_lines where result_id = $1", Ct, earlyResult));
+
+        // The next period's regular run: its batches pay its own results only (finding 9 and the separate_run release, review item 10).
+        var next = await p.Rig.RunAsync();
+        await p.Rig.AskAsync(next);
+        await p.Rig.RunJobsAsync();
+        await LockAsync(p, next);
+        var batches = await p.BatchesAsync(next);
+        Assert.True(batches.Status == HttpStatusCode.OK, batches.Body);
+        Assert.Equal(1L, await _h.ScalarAsync<long>("select count(*) from hrm.payment_lines where result_id = $1", Ct, earlyResult));
+        Assert.Equal(0L, await _h.ScalarAsync<long>("select count(*) from hrm.payment_lines where result_id = $1", Ct, separateResult));
     }
 
     /// <summary>Validates, has a payroll approver who prepared nothing approve, makes the company live (once) and locks a calculated run.</summary>

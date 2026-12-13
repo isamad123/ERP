@@ -83,9 +83,9 @@ export function HoldsTab({ groupId, currency, companyId }: { groupId: string; cu
       )}
       {releasing && (
         <ReasonDialog title={t('ofc.hold.release.title')} help={t(before(releasing) ? 'ofc.hold.release.help.before' : 'ofc.hold.release.help.after', { employee: releasing.employeeNo })}
-          action={t('ofc.send')} onClose={() => { setReleasing(null); setPayNow(false); }} send={(reason) => offCycleApi.release(releasing.id, reason, payNow && !before(releasing))}
+          action={t('ofc.send')} onClose={() => { setReleasing(null); setPayNow(false); }} send={(reason) => offCycleApi.release(releasing.id, reason, payNow && !before(releasing) && releasing.separateRunOffered === true)}
           onDone={async () => { setReleasing(null); setPayNow(false); toast.success(t('ofc.sentForApproval')); await queryClient.invalidateQueries({ queryKey: ['hrm', 'offcycle', 'holds'] }); }}>
-          {!before(releasing) && <CheckboxField label={t('ofc.hold.release.payNow')} help={t('ofc.hold.release.payNow.help')} isSelected={payNow} onChange={setPayNow} />}
+          {!before(releasing) && releasing.separateRunOffered === true && <CheckboxField label={t('ofc.hold.release.payNow')} help={t('ofc.hold.release.payNow.help')} isSelected={payNow} onChange={setPayNow} />}
         </ReasonDialog>
       )}
     </div>

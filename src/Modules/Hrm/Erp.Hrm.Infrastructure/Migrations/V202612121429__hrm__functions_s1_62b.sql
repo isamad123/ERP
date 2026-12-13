@@ -57,7 +57,8 @@ begin
         end if;
         if new.release_run_id is not null then
             select * into v_run from hrm.pay_runs r where r.id = new.release_run_id;
-            select * into v_held from hrm.pay_runs r where r.id = old.held_from_run_id;
+            -- The held run is read with a share lock (review S1.62 finding 1): a reservation and a reopen of the held run never pass each other.
+            select * into v_held from hrm.pay_runs r where r.id = old.held_from_run_id for share;
             if old.release_mode is distinct from 'separate_run' or v_run.id is null or v_run.kind <> 'held_release' or v_run.company_id <> old.company_id
                or v_run.pay_group_id <> v_held.pay_group_id or v_run.status <> 'created'
                or v_held.status not in ('locked', 'paid', 'posted', 'closed') then
@@ -180,3 +181,19 @@ $fn$;
 drop trigger if exists tg_pay_result_reversals_released on hrm.pay_result_reversals;
 create trigger tg_pay_result_reversals_released before insert on hrm.pay_result_reversals
     for each row execute function hrm.tg_pay_result_reversals_released();
+
+-- hrm.tg_pay_runs_released_hold: A run with a held salary reserved or paid by a held_release run never leaves locked, paid, posted or closed (the reopen is refused); refused with constraint ck_pay_run_released_hold.
+create or replace function hrm.tg_pay_runs_released_hold() returns trigger
+language plpgsql as $fn$
+begin
+    if old.status in ('locked', 'paid', 'posted', 'closed') and new.status not in ('locked', 'paid', 'posted', 'closed')
+       and exists (select 1 from hrm.salary_holds h where h.company_id = old.company_id and h.held_from_run_id = old.id and h.release_run_id is not null) then
+        raise exception 'pay run %: a held salary of the run is paid by a held_release run; the run stays final, correct it by an adjustment (FR-XM-05)', old.id
+            using errcode = '23514', constraint = 'ck_pay_run_released_hold';
+    end if;
+    return new;
+end
+$fn$;
+drop trigger if exists tg_pay_runs_released_hold on hrm.pay_runs;
+create trigger tg_pay_runs_released_hold before update on hrm.pay_runs
+    for each row execute function hrm.tg_pay_runs_released_hold();

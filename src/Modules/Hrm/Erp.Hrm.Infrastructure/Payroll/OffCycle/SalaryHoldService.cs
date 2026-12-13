@@ -109,6 +109,13 @@ internal sealed class SalaryHoldService(
             return PeopleResult.Conflict(NotHoldable, new Dictionary<string, object?> { ["status"] = run.Status });
         }
 
+        // S1.62b (review S1.62 finding 2): an expense payment or held-salary release run pays what was decided elsewhere; to stop a payment there, take the employee out of
+        // the run before its review (their claims or holds wait for another run, R-738), never hold it.
+        if (run.Kind is PayRunKinds.ExpensePayment or PayRunKinds.HeldRelease)
+        {
+            return PeopleResult.Conflict(NotHoldable, new Dictionary<string, object?> { ["status"] = run.Status, ["kind"] = run.Kind });
+        }
+
         var row = await db.Set<PayRunEmployee>().FirstOrDefaultAsync(e => e.PayRunId == runId && e.EmploymentId == request.EmploymentId, cancellationToken).ConfigureAwait(false);
         if (row is null || result is null)
         {
@@ -241,6 +248,7 @@ internal sealed class SalaryHoldService(
             .Join(db.Set<PaymentBatch>().AsNoTracking(), l => l.BatchId, b => b.Id, (l, b) => new { l.ResultId, b.PayRunId, l.Status }).ToListAsync(cancellationToken).ConfigureAwait(false);
         var now = clock.UtcNow;
         var currentYears = new Dictionary<Guid, int?>();
+        var offeredBy = new Dictionary<Guid, bool>();
         var items = new List<Dictionary<string, object?>>();
         var shown = false;
         foreach (var x in rows)
@@ -251,6 +259,12 @@ internal sealed class SalaryHoldService(
                 year = await db.Set<PayPeriod>().AsNoTracking().Where(p => p.PayGroupId == x.PayGroupId && p.StartDate <= today && p.EndDate >= today)
                     .Select(p => (int?)p.TaxYear).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
                 currentYears[x.PayGroupId] = year;
+            }
+
+            if (!offeredBy.TryGetValue(x.CompanyId, out var offered))
+            {
+                offered = await SeparateRunOfferedAsync(settings, x.CompanyId, cancellationToken).ConfigureAwait(false);
+                offeredBy[x.CompanyId] = offered;
             }
 
             var index = results.FindIndex(r => r.PayRunId == x.Hold.HeldFromRunId && r.EmploymentId == x.Hold.EmploymentId);
@@ -275,6 +289,7 @@ internal sealed class SalaryHoldService(
                 ["releasedAt"] = x.Hold.ReleasedAt,
                 ["releaseMode"] = x.Hold.ReleaseMode,
                 ["releaseRunId"] = x.Hold.ReleaseRunId,
+                ["separateRunOffered"] = offered, // review S1.62 finding 7: the release dialog offers "pay now" only where the company chose it
                 ["resultId"] = index >= 0 ? results[index].Id : null,
                 ["paidInRunId"] = index >= 0 ? paidWith.FirstOrDefault(p => p.ResultId == results[index].Id)?.PayRunId : null,
                 ["paymentStatus"] = index >= 0 ? paidWith.FirstOrDefault(p => p.ResultId == results[index].Id)?.Status : null,
@@ -423,6 +438,9 @@ internal sealed class SalaryHoldService(
                       where h.CompanyId == paying.CompanyId && h.Status == "released" && r.PayGroupId == paying.PayGroupId && Final.Contains(r.Status) && p.StartDate <= start
                             // S1.62b: a release for a separate run is paid by its held_release run only (the database refuses a second payment too).
                             && h.ReleaseMode != HoldReleaseModes.SeparateRun && h.ReleaseRunId == null
+                            // Review S1.62 finding 9: a hold released before its run locked put the person back in the run, whose own batch pays them; only a
+                            // person still held in the finalized run is paid by a later run's batch.
+                            && db.Set<PayRunEmployee>().Any(e => e.PayRunId == r.Id && e.EmploymentId == h.EmploymentId && e.Status == "held")
                             && x.Net > 0m
                             && !db.Set<PayResultReversal>().Any(v => v.ResultId == x.Id)
                             && !db.Set<PaymentLine>().Any(l => l.ResultId == x.Id && l.Status != "failed" && l.Status != "reissued" && l.BatchStatus != "cancelled")
