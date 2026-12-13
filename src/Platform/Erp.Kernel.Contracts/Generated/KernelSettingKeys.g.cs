@@ -275,6 +275,45 @@ public static class KernelSettingKeys
     /// <summary>Hours an action captured offline may be older than its arrival at the server.</summary>
     public const string ItgMobileBackdatingHours = "itg.mobile.backdating_hours";
 
+    /// <summary>What happens to an action captured offline that arrives after the backdating window: rejected, or sent for review.</summary>
+    public const string ItgSyncBackdatingAction = "itg.sync.backdating_action";
+
+    /// <summary>Hours the receipts of phone actions are kept after the backdating window, so a late retry still finds its first answer.</summary>
+    public const string ItgSyncReceiptMarginHours = "itg.sync.receipt_margin_hours";
+
+    /// <summary>A phone whose clock differs from the server's by more than this is flagged on its actions.</summary>
+    public const string ItgSyncClockSkewFlagSeconds = "itg.sync.clock_skew_flag_seconds";
+
+    /// <summary>The most rows one sync answer sends; the app asks again with the token for the rest.</summary>
+    public const string ItgSyncPageSize = "itg.sync.page_size";
+
+    /// <summary>Each sync sends again the changes of this many recent seconds, so a change saved slowly is never missed.</summary>
+    public const string ItgSyncSettleSeconds = "itg.sync.settle_seconds";
+
+    /// <summary>Days a sync token stays usable; an older one starts the entity again from the beginning.</summary>
+    public const string ItgSyncMaxAgeDays = "itg.sync.max_age_days";
+
+    /// <summary>Days after which a phone that has not synced or connected is listed in sync health.</summary>
+    public const string ItgSyncHealthStaleDays = "itg.sync.health_stale_days";
+
+    /// <summary>Bytes of each piece of a file a phone uploads; a broken upload resumes from the first missing piece.</summary>
+    public const string ItgUploadChunkBytes = "itg.upload.chunk_bytes";
+
+    /// <summary>The most uploads one phone may keep open at a time; another is refused until one completes, is cancelled or expires.</summary>
+    public const string ItgUploadMaxOpenPerDevice = "itg.upload.max_open_per_device";
+
+    /// <summary>Hours an unfinished upload waits for its missing pieces before it is removed.</summary>
+    public const string ItgUploadExpiryHours = "itg.upload.expiry_hours";
+
+    /// <summary>The most requests one phone may make in a minute; more are answered 'try again' with the seconds to wait.</summary>
+    public const string ItgMobileRatePerMinuteDevice = "itg.mobile.rate_per_minute.device";
+
+    /// <summary>The most requests all phones of one person may make in a minute.</summary>
+    public const string ItgMobileRatePerMinuteUser = "itg.mobile.rate_per_minute.user";
+
+    /// <summary>The most requests all phones of the organisation may make in a minute.</summary>
+    public const string ItgMobileTenantRatePerMinute = "itg.mobile.tenant_rate_per_minute";
+
     /// <summary>Before a change is saved in the production system, the screen asks to confirm it.</summary>
     public const string CfgConfirmProductionEdits = "cfg.confirm_production_edits";
 

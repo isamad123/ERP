@@ -37,7 +37,8 @@ public sealed class KernelPersonalData(ITenantConnectionProvider tenant, IClock 
     public static IReadOnlyList<PersonalDataCategory> CategoryList { get; } =
     [
         new(Account, PersonalDataActions.Anonymise, ["iam.users", "iam.user_credentials", "iam.mfa_devices", "iam.mfa_recovery_codes", "iam.one_time_tokens", "iam.trusted_devices",
-            "iam.devices", "iam.user_roles", "iam.user_group_members", "iam.delegations", "cfg.saved_views", "cfg.form_drafts", "ntf.preferences", "ntf.in_app_items"], "identity"),
+            "iam.devices", "iam.user_roles", "iam.user_group_members", "iam.delegations", "cfg.saved_views", "cfg.form_drafts", "ntf.preferences", "ntf.in_app_items",
+            "ntf.push_tokens", "itg.client_actions", "itg.upload_sessions"], "identity"),
         new(AuditValues, PersonalDataActions.Erase, ["aud.subject_keys"], "identity"),
         new(SecurityLog, PersonalDataActions.Keep, ["iam.sessions", "iam.password_history", "iam.login_attempts", "aud.security_events", "aud.access_log", "aud.change_log"], SecurityLog,
             "privacy.keep.security_log"),
@@ -73,6 +74,12 @@ public sealed class KernelPersonalData(ITenantConnectionProvider tenant, IClock 
                 new Dictionary<string, string> { ["install_id_hash"] = PersonalDataWithheld.Secret }).ConfigureAwait(false);
             await AddAsync("iam.delegations", Account, "select scope, valid_from, valid_to, reason from iam.delegations where from_user_id = any($1) order by valid_from, id",
                 new Dictionary<string, string> { ["to_user_id"] = PersonalDataWithheld.OtherPerson }).ConfigureAwait(false);
+            // The phone's sync machinery (slice S1.61b): push tokens (never the token), receipts of its actions (what and when, never the content) and uploads.
+            await AddAsync("ntf.push_tokens", Account, "select provider, status, registered_at, last_used_at, ended_at, end_reason from ntf.push_tokens where user_id = any($1) order by registered_at, id",
+                new Dictionary<string, string> { ["token"] = PersonalDataWithheld.Secret, ["token_hash"] = PersonalDataWithheld.Secret }).ConfigureAwait(false);
+            await AddAsync("itg.client_actions", Account, "select command, outcome, captured_at, device_time, received_at, error_code from itg.client_actions where user_id = any($1) order by received_at desc, id",
+                new Dictionary<string, string> { ["idempotency_key"] = PersonalDataWithheld.Secret, ["request_hash"] = PersonalDataWithheld.Secret }).ConfigureAwait(false);
+            await AddAsync("itg.upload_sessions", Account, "select owner_type, file_name, declared_size, status, created_at, completed_at from itg.upload_sessions where user_id = any($1) order by created_at desc, id").ConfigureAwait(false);
             await AddAsync("ntf.preferences", Account, "select event_group, channel, enabled from ntf.preferences where user_id = any($1) order by event_group, channel").ConfigureAwait(false);
             // A notification's title and text can name other employees (a manager's approval requests): only what happened and when (review S1.53a finding 8).
             await AddAsync("ntf.in_app_items", Account, "select event_code, created_at, read_at from ntf.in_app_items where user_id = any($1) order by created_at desc, id",
@@ -193,7 +200,8 @@ public sealed class KernelPersonalData(ITenantConnectionProvider tenant, IClock 
         }
 
         var deleted = 0;
-        string[] tables = ["iam.user_credentials", "iam.mfa_devices", "iam.mfa_recovery_codes", "iam.one_time_tokens", "iam.trusted_devices", "cfg.saved_views", "cfg.form_drafts", "ntf.in_app_items"];
+        string[] tables = ["iam.user_credentials", "iam.mfa_devices", "iam.mfa_recovery_codes", "iam.one_time_tokens", "iam.trusted_devices", "cfg.saved_views", "cfg.form_drafts", "ntf.in_app_items",
+            "ntf.push_tokens", "itg.client_actions", "itg.upload_sessions"]; // S1.61b: the phone's sync machinery (a disabled user's phones are revoked, so nothing of it is in use)
         foreach (var table in tables)
         {
             var key = table == "iam.user_credentials" ? "user_id" : "id";

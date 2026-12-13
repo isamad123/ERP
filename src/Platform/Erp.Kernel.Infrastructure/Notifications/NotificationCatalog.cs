@@ -41,7 +41,8 @@ public sealed record NotificationEventSpec(
     IReadOnlyDictionary<string, IReadOnlyList<string>> Choices,
     NotificationAudienceSpec Audience,
     IReadOnlyDictionary<string, NotificationTextSpec> Texts,
-    bool Direct = false)
+    bool Direct = false,
+    bool Push = false)
 {
     /// <summary>
     /// A direct entry (the identity e-mails of slice S1.11b2) comes from no outbox event: the identity services queue its
@@ -178,7 +179,8 @@ public sealed partial class NotificationCatalog
                     audience.TryGetProperty("roles", out var roles) ? [.. roles.EnumerateArray().Select(x => x.GetString()!)] : [],
                     audience.TryGetProperty("role_property", out var rp) ? rp.GetString() : null),
                 texts,
-                e.TryGetProperty("direct", out var direct) && direct.GetBoolean()));
+                e.TryGetProperty("direct", out var direct) && direct.GetBoolean(),
+                e.TryGetProperty("push", out var push) && push.GetBoolean())); // S1.61b: the people the event names are also told by push
         }
 
         return specs;

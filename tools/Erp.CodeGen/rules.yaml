@@ -35,6 +35,28 @@ tables:
       - text: "(kind = 'component' and employment_id is null and (is_net or component_id is not null) and not (is_net and component_id is not null)) or (kind = 'employee' and component_id is null and not is_net and employment_id is not null)"
         check: { name: ck_parallel_run_mappings_target, sql: "(kind = 'component' and employment_id is null and (is_net or component_id is not null) and not (is_net and component_id is not null)) or (kind = 'employee' and component_id is null and not is_net and employment_id is not null)" }
 
+  # S1.61b (CR-137; slice S1.61 Build item 7): an idempotency key has 8 to 100 characters; the first answer's status is a real HTTP status.
+  itg.client_actions:
+    checks:
+      - text: "length(idempotency_key) between 8 and 100"
+        check: { name: ck_client_actions_key_length, sql: "length(idempotency_key) between 8 and 100" }
+      - text: "response_status between 200 and 599"
+        check: { name: ck_client_actions_response_status, sql: "response_status between 200 and 599" }
+
+  # S1.61b (CR-137; slice S1.61 Build item 10): a chunked upload declares a positive size and chunking, and never counts more bytes than declared.
+  itg.upload_sessions:
+    checks:
+      - text: "declared_size > 0"
+        check: { name: ck_upload_sessions_declared_size, sql: "declared_size > 0" }
+      - text: "chunk_size > 0"
+        check: { name: ck_upload_sessions_chunk_size, sql: "chunk_size > 0" }
+      - text: "chunk_count > 0"
+        check: { name: ck_upload_sessions_chunk_count, sql: "chunk_count > 0" }
+      - text: "received_bytes between 0 and declared_size"
+        check: { name: ck_upload_sessions_received_bytes, sql: "received_bytes between 0 and declared_size" }
+      - text: "jsonb_typeof(chunk_hashes) = 'array'"
+        check: { name: ck_upload_sessions_chunk_hashes, sql: "jsonb_typeof(chunk_hashes) = 'array'" }
+
   # S1.61a (CR-133; slice S1.61 Build item 2): the reported risk signals are an object of named booleans (checked again by the device service).
   iam.devices:
     checks:
@@ -1705,6 +1727,25 @@ tables:
 # Database functions written by a slice (S1.07). Reviewed SQL, emitted as V…03(30+n)__kernel__functions_<slice>.sql after
 # the slice's design file. Never edit a merged entry: a later change is a new entry with a new name or slice.
 functions:
+  # S1.61b (CR-137; slice S1.61 Build item 7, FR-HRM-OFF-06): a receipt is the record of what the first request did; it is never changed (a retry reads it, a new
+  # key makes a new one). Whole rows are removed only by the purge job after the backdating window plus the margin (R-712).
+  - slice: S1.61b
+    name: itg.tg_client_actions_rules
+    purpose: "A receipt of a phone's action is never changed; only whole rows are purged (FR-HRM-OFF-06, CR-137); refused with constraint ck_client_actions_frozen."
+    triggers:
+      - [itg.client_actions, tg_client_actions_rules]
+    sql: |
+      create or replace function itg.tg_client_actions_rules() returns trigger
+      language plpgsql as $fn$
+      begin
+          raise exception 'client action %: a receipt is never changed; a new key makes a new one', old.id
+              using errcode = '23514', constraint = 'ck_client_actions_frozen';
+      end
+      $fn$;
+      drop trigger if exists tg_client_actions_rules on itg.client_actions;
+      create trigger tg_client_actions_rules before update on itg.client_actions
+          for each row execute function itg.tg_client_actions_rules();
+
   # S1.19c (CR-127, Build item 9; R-551): the customer's own wording of a shipped text. The checks of a table made by a design change are not emitted into its create
   # statement, so they are a rule: language en or ur, a key of 1 to 200 characters, a value of 1 to 2000 characters, an unknown catalogue refused by the column's own check.
   - slice: S1.19c

@@ -62,7 +62,13 @@ public static class NotificationChannels
     public const string InApp = "in_app";
     public const string Email = "email";
 
+    /// <summary>A push message to the person's phones (slice S1.61b, FR-KRN-NTF-08): a rule may name it; a person's preferences cover in-app and e-mail only (R-717).</summary>
+    public const string Push = "push";
+
     public static IReadOnlyList<string> All { get; } = [InApp, Email];
+
+    /// <summary>The channels a customer's notification rule may name (S1.61b adds push).</summary>
+    public static IReadOnlyList<string> RuleChannels { get; } = [InApp, Email, Push];
 }
 
 /// <summary>Error keys of the notification services (texts in <c>notifications.*.json</c>).</summary>

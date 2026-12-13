@@ -318,7 +318,8 @@ public sealed class MobilePolicyService(ITenantConnectionProvider database, ICur
         IReadOnlyList<string> features = claims is null ? [] : [.. claims.Features.Concat(claims.Addons).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)];
         return new MobilePolicy(DevicePlatforms.Android, s.MinVersion, s.CurrentVersion, s.UpdateMode, version is null ? UpdateAdvice.None : DeviceRules.Advice(version, s.MinVersion, s.CurrentVersion, s.UpdateMode),
             s.MaxOfflineHours > 0 ? s.MaxOfflineHours : null, s.BackdatingHours, s.SessionIdleMinutes, s.SessionAbsoluteMinutes, s.InactivityLockMinutes, s.BiometricUnlock,
-            s.StepUpActions, s.StepUpMinutes, trust, s.TrustedFunctions, s.TrustRequired, features, now);
+            s.StepUpActions, s.StepUpMinutes, trust, s.TrustedFunctions, s.TrustRequired, features, now,
+            new MobileSyncLimits(s.SyncPageSize, s.SyncMaxAgeDays, s.UploadChunkBytes, s.BackdatingAction));
     }
 }
 

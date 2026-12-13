@@ -2907,6 +2907,424 @@
       }
     },
     {
+      "key": "itg.sync.backdating_action",
+      "module": "itg",
+      "type": "choice",
+      "default": "reject",
+      "validation": {
+        "choices": [
+          "reject",
+          "review"
+        ]
+      },
+      "layers": [
+        "tenant"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "integration",
+      "unit": null,
+      "name": {
+        "en": "Actions older than the window",
+        "ur": "حد سے پرانے عمل"
+      },
+      "description": {
+        "en": "What happens to an action captured offline that arrives after the backdating window: rejected, or sent for review",
+        "ur": "آف لائن درج کیا گیا عمل جو پچھلی تاریخ کی حد کے بعد پہنچے: مسترد ہو، یا جائزے کے لیے بھیجا جائے"
+      },
+      "help": {
+        "en": "Review applies only to actions whose module allows a review; every other late action is rejected with a reason the app shows.",
+        "ur": "جائزہ صرف ان اعمال پر لاگو ہوتا ہے جن کا ماڈیول جائزے کی اجازت دیتا ہے؛ ہر دوسرا تاخیر سے آنے والا عمل وجہ کے ساتھ مسترد ہوتا ہے جو ایپ دکھاتی ہے۔"
+      }
+    },
+    {
+      "key": "itg.sync.receipt_margin_hours",
+      "module": "itg",
+      "type": "int",
+      "default": 24,
+      "validation": {
+        "min": 1,
+        "max": 720
+      },
+      "layers": [
+        "tenant"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "integration",
+      "unit": "hours",
+      "name": {
+        "en": "Keep receipts beyond the window",
+        "ur": "حد کے بعد رسیدیں رکھنے کی مدت"
+      },
+      "description": {
+        "en": "Hours the receipts of phone actions are kept after the backdating window, so a late retry still finds its first answer",
+        "ur": "فون کے اعمال کی رسیدیں پچھلی تاریخ کی حد کے بعد کتنے گھنٹے رکھی جاتی ہیں، تاکہ تاخیر سے دوبارہ بھیجا گیا عمل اپنا پہلا جواب پائے"
+      },
+      "help": {
+        "en": "After the window plus this margin a receipt is removed; an action that old is refused by the window anyway.",
+        "ur": "حد اور اس اضافی مدت کے بعد رسید ہٹا دی جاتی ہے؛ اتنا پرانا عمل ویسے بھی حد کی وجہ سے مسترد ہوتا ہے۔"
+      }
+    },
+    {
+      "key": "itg.sync.clock_skew_flag_seconds",
+      "module": "itg",
+      "type": "int",
+      "default": 300,
+      "validation": {
+        "min": 30,
+        "max": 86400
+      },
+      "layers": [
+        "tenant"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "integration",
+      "unit": "seconds",
+      "name": {
+        "en": "Phone clock difference to flag",
+        "ur": "فون کی گھڑی کا فرق جس پر نشان لگے"
+      },
+      "description": {
+        "en": "A phone whose clock differs from the server's by more than this is flagged on its actions",
+        "ur": "جس فون کی گھڑی سرور سے اس سے زیادہ مختلف ہو، اس کے اعمال پر نشان لگایا جاتا ہے"
+      },
+      "help": {
+        "en": "The server's time is always the one recorded for audit; the difference is kept on the phone and on each action for review.",
+        "ur": "آڈٹ کے لیے ہمیشہ سرور کا وقت درج ہوتا ہے؛ فرق جائزے کے لیے فون اور ہر عمل پر محفوظ رہتا ہے۔"
+      }
+    },
+    {
+      "key": "itg.sync.page_size",
+      "module": "itg",
+      "type": "int",
+      "default": 200,
+      "validation": {
+        "min": 10,
+        "max": 1000
+      },
+      "layers": [
+        "tenant"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "integration",
+      "unit": null,
+      "name": {
+        "en": "Rows per sync page",
+        "ur": "ہم آہنگی کے ہر صفحے میں قطاریں"
+      },
+      "description": {
+        "en": "The most rows one sync answer sends; the app asks again with the token for the rest",
+        "ur": "ایک ہم آہنگی جواب میں زیادہ سے زیادہ قطاریں؛ باقی کے لیے ایپ ٹوکن کے ساتھ دوبارہ پوچھتی ہے"
+      },
+      "help": {
+        "en": "A module may send fewer for an entity with large rows. Smaller pages suit weak connections.",
+        "ur": "بڑی قطاروں والی چیز کے لیے ماڈیول کم بھیج سکتا ہے۔ کمزور کنکشن کے لیے چھوٹے صفحے بہتر ہیں۔"
+      }
+    },
+    {
+      "key": "itg.sync.settle_seconds",
+      "module": "itg",
+      "type": "int",
+      "default": 120,
+      "validation": {
+        "min": 10,
+        "max": 3600
+      },
+      "layers": [
+        "tenant"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "integration",
+      "unit": "seconds",
+      "name": {
+        "en": "Sync overlap for late changes",
+        "ur": "تاخیر سے محفوظ تبدیلیوں کے لیے ہم آہنگی کا اوورلیپ"
+      },
+      "description": {
+        "en": "Each sync sends again the changes of this many recent seconds, so a change saved slowly is never missed",
+        "ur": "ہر ہم آہنگی پچھلے اتنے سیکنڈ کی تبدیلیاں دوبارہ بھیجتی ہے، تاکہ آہستہ محفوظ ہونے والی تبدیلی کبھی نہ چھوٹے"
+      },
+      "help": {
+        "en": "The app applies a repeated row as the same row. Raise it only if long-running saves of synced records are expected.",
+        "ur": "ایپ دہرائی گئی قطار کو وہی قطار سمجھتی ہے۔ اسے صرف اس صورت میں بڑھائیں جب ہم آہنگ ریکارڈ کی طویل محفوظ کاری متوقع ہو۔"
+      }
+    },
+    {
+      "key": "itg.sync.max_age_days",
+      "module": "itg",
+      "type": "int",
+      "default": 90,
+      "validation": {
+        "min": 1,
+        "max": 3650
+      },
+      "layers": [
+        "tenant"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "integration",
+      "unit": "days",
+      "name": {
+        "en": "Oldest sync token",
+        "ur": "ہم آہنگی کا سب سے پرانا ٹوکن"
+      },
+      "description": {
+        "en": "Days a sync token stays usable; an older one starts the entity again from the beginning",
+        "ur": "ہم آہنگی کا ٹوکن کتنے دن قابل استعمال رہتا ہے؛ اس سے پرانا ٹوکن چیز کو شروع سے دوبارہ لاتا ہے"
+      },
+      "help": {
+        "en": "A phone that was away longer receives a fresh copy instead of a list of changes.",
+        "ur": "جو فون زیادہ دیر دور رہا اسے تبدیلیوں کی فہرست کے بجائے تازہ نقل ملتی ہے۔"
+      }
+    },
+    {
+      "key": "itg.sync.health_stale_days",
+      "module": "itg",
+      "type": "int",
+      "default": 7,
+      "validation": {
+        "min": 1,
+        "max": 365
+      },
+      "layers": [
+        "tenant"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "integration",
+      "unit": "days",
+      "name": {
+        "en": "Phone not seen after",
+        "ur": "فون نظر نہ آنے کی مدت"
+      },
+      "description": {
+        "en": "Days after which a phone that has not synced or connected is listed in sync health",
+        "ur": "کتنے دن بعد وہ فون جس نے ہم آہنگی یا رابطہ نہ کیا ہو ہم آہنگی کی صحت میں دکھایا جائے"
+      },
+      "help": {
+        "en": "Sync health lists failures, phones behind, conflicts and phones not seen; this sets 'behind' and 'not seen'.",
+        "ur": "ہم آہنگی کی صحت ناکامیاں، پیچھے رہ جانے والے فون، تضادات اور نظر نہ آنے والے فون دکھاتی ہے؛ یہ 'پیچھے' اور 'نظر نہ آنے' کو طے کرتا ہے۔"
+      }
+    },
+    {
+      "key": "itg.upload.chunk_bytes",
+      "module": "itg",
+      "type": "int",
+      "default": 262144,
+      "validation": {
+        "min": 65536,
+        "max": 4194304
+      },
+      "layers": [
+        "tenant"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "integration",
+      "unit": "bytes",
+      "name": {
+        "en": "Upload piece size",
+        "ur": "اپ لوڈ کے ٹکڑے کا سائز"
+      },
+      "description": {
+        "en": "Bytes of each piece of a file a phone uploads; a broken upload resumes from the first missing piece",
+        "ur": "فون سے اپ لوڈ ہونے والی فائل کے ہر ٹکڑے کے بائٹس؛ ٹوٹا ہوا اپ لوڈ پہلے غائب ٹکڑے سے دوبارہ شروع ہوتا ہے"
+      },
+      "help": {
+        "en": "The largest file a phone may send is the attachment size limit; this only decides how it is split.",
+        "ur": "فون سے بھیجی جانے والی سب سے بڑی فائل منسلکات کی حد ہے؛ یہ صرف یہ طے کرتا ہے کہ اسے کیسے تقسیم کیا جائے۔"
+      }
+    },
+    {
+      "key": "itg.upload.max_open_per_device",
+      "module": "itg",
+      "type": "int",
+      "default": 10,
+      "validation": {
+        "min": 1,
+        "max": 100
+      },
+      "layers": [
+        "tenant"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "integration",
+      "unit": null,
+      "name": {
+        "en": "Open uploads per phone",
+        "ur": "ہر فون پر کھلی اپ لوڈز"
+      },
+      "description": {
+        "en": "The most uploads one phone may keep open at a time; another is refused until one completes, is cancelled or expires",
+        "ur": "ایک فون ایک وقت میں زیادہ سے زیادہ اتنی اپ لوڈز کھلی رکھ سکتا ہے؛ اس سے زیادہ تب تک مسترد ہوتی ہے جب تک کوئی مکمل، منسوخ یا ختم نہ ہو"
+      },
+      "help": {
+        "en": "Keeps a phone from filling the file store with unfinished uploads.",
+        "ur": "فون کو نامکمل اپ لوڈز سے فائل اسٹور بھرنے سے روکتا ہے۔"
+      }
+    },
+    {
+      "key": "itg.upload.expiry_hours",
+      "module": "itg",
+      "type": "int",
+      "default": 24,
+      "validation": {
+        "min": 1,
+        "max": 168
+      },
+      "layers": [
+        "tenant"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "integration",
+      "unit": "hours",
+      "name": {
+        "en": "Unfinished upload kept",
+        "ur": "نامکمل اپ لوڈ رکھنے کی مدت"
+      },
+      "description": {
+        "en": "Hours an unfinished upload waits for its missing pieces before it is removed",
+        "ur": "نامکمل اپ لوڈ اپنے غائب ٹکڑوں کا کتنے گھنٹے انتظار کرے، اس کے بعد ہٹا دیا جائے"
+      },
+      "help": {
+        "en": "The pieces received are kept sealed until the upload completes or this time passes.",
+        "ur": "موصول شدہ ٹکڑے اپ لوڈ مکمل ہونے یا یہ وقت گزرنے تک مہر بند رکھے جاتے ہیں۔"
+      }
+    },
+    {
+      "key": "itg.mobile.rate_per_minute.device",
+      "module": "itg",
+      "type": "int",
+      "default": 300,
+      "validation": {
+        "min": 10,
+        "max": 100000
+      },
+      "layers": [
+        "tenant"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "integration",
+      "unit": "calls",
+      "name": {
+        "en": "Calls per minute per phone",
+        "ur": "فی فون فی منٹ کالز"
+      },
+      "description": {
+        "en": "The most requests one phone may make in a minute; more are answered 'try again' with the seconds to wait",
+        "ur": "ایک فون ایک منٹ میں زیادہ سے زیادہ کتنی درخواستیں کر سکتا ہے؛ زیادہ کو انتظار کے سیکنڈ کے ساتھ 'دوبارہ کوشش کریں' کہا جاتا ہے"
+      },
+      "help": {
+        "en": "Counted on each server; the app waits as told and retries.",
+        "ur": "ہر سرور پر گنا جاتا ہے؛ ایپ بتائے گئے وقت تک انتظار کرکے دوبارہ کوشش کرتی ہے۔"
+      }
+    },
+    {
+      "key": "itg.mobile.rate_per_minute.user",
+      "module": "itg",
+      "type": "int",
+      "default": 600,
+      "validation": {
+        "min": 10,
+        "max": 100000
+      },
+      "layers": [
+        "tenant"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "integration",
+      "unit": "calls",
+      "name": {
+        "en": "Phone calls per minute per person",
+        "ur": "فی شخص فی منٹ فون کالز"
+      },
+      "description": {
+        "en": "The most requests all phones of one person may make in a minute",
+        "ur": "ایک شخص کے تمام فون ایک منٹ میں زیادہ سے زیادہ کتنی درخواستیں کر سکتے ہیں"
+      },
+      "help": {
+        "en": "Counted on each server, like the limit per phone.",
+        "ur": "فی فون حد کی طرح ہر سرور پر گنا جاتا ہے۔"
+      }
+    },
+    {
+      "key": "itg.mobile.tenant_rate_per_minute",
+      "module": "itg",
+      "type": "int",
+      "default": 30000,
+      "validation": {
+        "min": 100,
+        "max": 1000000
+      },
+      "layers": [
+        "tenant"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "integration",
+      "unit": "calls",
+      "name": {
+        "en": "Phone calls per minute, all people",
+        "ur": "تمام افراد کی فی منٹ فون کالز"
+      },
+      "description": {
+        "en": "The most requests all phones of the organisation may make in a minute",
+        "ur": "ادارے کے تمام فون ایک منٹ میں زیادہ سے زیادہ کتنی درخواستیں کر سکتے ہیں"
+      },
+      "help": {
+        "en": "A ceiling that protects the service for everyone; counted on each server.",
+        "ur": "ایک حد جو سب کے لیے خدمت کی حفاظت کرتی ہے؛ ہر سرور پر گنی جاتی ہے۔"
+      }
+    },
+    {
       "key": "cfg.confirm_production_edits",
       "module": "cfg",
       "type": "bool",

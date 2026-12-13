@@ -59,6 +59,11 @@ public sealed class CrossTenantProbe(IsolationFixture fx, WebApplication app)
             return await new DeviceProbe(fx, app).RunAsync(endpoint, ct); // S1.61a
         }
 
+        if (SyncProbe.Covers(endpoint.Pattern))
+        {
+            return await new SyncProbe(fx, app).RunAsync(endpoint, ct); // S1.61b
+        }
+
         if (endpoint.Kind == EndpointKind.CareersPublic)
         {
             return await new CareersProbe(fx, app).RunAsync(endpoint, ct);

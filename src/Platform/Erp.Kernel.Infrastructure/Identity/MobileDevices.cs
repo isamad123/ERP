@@ -28,7 +28,11 @@ internal sealed record DeviceSettings(
     string? CurrentVersion,
     string UpdateMode,
     int MaxOfflineHours,
-    int BackdatingHours)
+    int BackdatingHours,
+    string BackdatingAction,
+    int SyncPageSize,
+    int SyncMaxAgeDays,
+    int UploadChunkBytes)
 {
     public static IReadOnlyList<string> Keys { get; } =
     [
@@ -37,6 +41,7 @@ internal sealed record DeviceSettings(
         KernelSettingKeys.IamMobileSessionInactiveMinutes, KernelSettingKeys.IamMobileSessionAbsoluteMinutes, KernelSettingKeys.IamMobileInactivityLockMinutes, KernelSettingKeys.IamMobileBiometricUnlock,
         KernelSettingKeys.IamStepUpActions, KernelSettingKeys.IamStepUpMinutes, KernelSettingKeys.ItgMobileMinVersionAndroid, KernelSettingKeys.ItgMobileCurrentVersionAndroid,
         KernelSettingKeys.ItgMobileUpdateMode, KernelSettingKeys.ItgMobileMaxOfflineHours, KernelSettingKeys.ItgMobileBackdatingHours,
+        KernelSettingKeys.ItgSyncBackdatingAction, KernelSettingKeys.ItgSyncPageSize, KernelSettingKeys.ItgSyncMaxAgeDays, KernelSettingKeys.ItgUploadChunkBytes, // S1.61b
     ];
 
     /// <summary>
@@ -73,7 +78,11 @@ internal sealed record DeviceSettings(
             Optional(KernelSettingKeys.ItgMobileCurrentVersionAndroid),
             Text(KernelSettingKeys.ItgMobileUpdateMode, UpdateAdvice.Prompt),
             Math.Max(0, Int(KernelSettingKeys.ItgMobileMaxOfflineHours, 0)),
-            Math.Max(1, Int(KernelSettingKeys.ItgMobileBackdatingHours, 72)));
+            Math.Max(1, Int(KernelSettingKeys.ItgMobileBackdatingHours, 72)),
+            Text(KernelSettingKeys.ItgSyncBackdatingAction, "reject"),
+            Math.Clamp(Int(KernelSettingKeys.ItgSyncPageSize, 200), 10, 1000),
+            Math.Max(1, Int(KernelSettingKeys.ItgSyncMaxAgeDays, 90)),
+            Math.Clamp(Int(KernelSettingKeys.ItgUploadChunkBytes, 262144), 65536, 4194304));
     }
 }
 
@@ -249,6 +258,7 @@ internal static class MobileDevices
             where id = $1
             """, ct, device.Id, now, Truncate(reason, 500), by).ConfigureAwait(false);
         var ended = await IdentityDb.ExecuteAsync(c, tx, "update iam.sessions set revoked_at = $2, revoked_reason = $3 where device_id = $1 and revoked_at is null", ct, device.Id, now, ReasonDeviceRevoked).ConfigureAwait(false);
+        await Sync.PushTokenRows.EndForDeviceAsync(c, tx, device.Id, Sync.PushTokenRows.DeviceRevoked, by, now, ct).ConfigureAwait(false); // S1.61b, FR-HRM-NTF-15
         await RaiseAsync(c, tx, RevokedEvent, device.Id, device.UserId, by, now, new { user = device.UserId, from = device.TrustState, to = DeviceTrustStates.Revoked, reason, sessions_revoked = ended, wipe_requested = true }, ct).ConfigureAwait(false);
         return true;
     }
@@ -290,6 +300,7 @@ internal static class MobileDevices
             where id = $1
             """, ct, device.Id, now, by).ConfigureAwait(false);
         var ended = await IdentityDb.ExecuteAsync(c, tx, "update iam.sessions set revoked_at = $2, revoked_reason = $3 where device_id = $1 and revoked_at is null", ct, device.Id, now, ReasonDeviceBlocked).ConfigureAwait(false);
+        await Sync.PushTokenRows.EndForDeviceAsync(c, tx, device.Id, Sync.PushTokenRows.DeviceBlocked, by, now, ct).ConfigureAwait(false); // S1.61b, FR-HRM-NTF-15
         await RaiseAsync(c, tx, BlockedEvent, device.Id, device.UserId, by, now, new { user = device.UserId, from = device.TrustState, to = DeviceTrustStates.Blocked, reason, sessions_revoked = ended }, ct).ConfigureAwait(false);
     }
 
