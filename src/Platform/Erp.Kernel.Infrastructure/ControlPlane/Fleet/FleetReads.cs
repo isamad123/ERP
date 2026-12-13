@@ -20,35 +20,34 @@ public sealed class FleetReads(FleetOptions o)
     public const int MaxPage = 100;
 
     /// <summary>
-    /// The highest migration version this release ships for each module (kernel always). Empty when the host has no migrations folder
+    /// The migration files this release ships for each module (kernel always), as sets (review H1). Empty when the host has no migrations folder
     /// (<c>Migrations:Root</c> not set): the dashboard then shows versions without "pending", and planning refuses (nothing to migrate).
     /// </summary>
-    public static IReadOnlyDictionary<string, string> ReleaseModules(MigrationSet migrations)
+    public static IReadOnlyDictionary<string, ModuleFiles> ReleaseModules(MigrationSet migrations)
     {
         ArgumentNullException.ThrowIfNull(migrations);
         try
         {
-            return migrations.TenantScripts(migrations.Modules).GroupBy(s => s.Module, StringComparer.Ordinal)
-                .ToDictionary(g => g.Key, g => g.Select(s => s.Version).Max(StringComparer.Ordinal)!, StringComparer.Ordinal);
+            return ModuleFiles.Of(migrations.TenantScripts(migrations.Modules));
         }
         catch (DirectoryNotFoundException)
         {
-            return new Dictionary<string, string>(StringComparer.Ordinal);
+            return new Dictionary<string, ModuleFiles>(StringComparer.Ordinal);
         }
     }
 
-    public static string ReleaseVersion(IReadOnlyDictionary<string, string> modules) =>
-        modules.Count == 0 ? "-" : modules.Values.Max(StringComparer.Ordinal)!;
+    public static string ReleaseVersion(IReadOnlyDictionary<string, ModuleFiles> modules) =>
+        modules.Count == 0 ? "-" : modules.Values.Select(m => m.Version).Max(StringComparer.Ordinal)!;
+
+    /// <summary>The release as the three array parameters of <see cref="PendingPredicate"/>.</summary>
+    internal static (string[] Modules, int[] Counts, string[] Digests) Parameters(IReadOnlyDictionary<string, ModuleFiles> release) =>
+        ([.. release.Keys], [.. release.Values.Select(m => m.Count)], [.. release.Values.Select(m => m.Digest)]);
 
     /// <summary>
-    /// SQL that is true when the database <c>d</c> has a module whose installed version is older than the release's (arrays of modules and versions in the
-    /// parameters named), or no versions recorded at all. Versions are fixed-width timestamps (spec 03 section 9), so text order is time order.
+    /// SQL that is true when the database <c>d</c> has an installed module that has not run every file of the release (<see cref="ModuleFiles.Pending"/>),
+    /// or no versions recorded at all. The set of files decides, never the highest name: names sort by slice, not by time (review H1).
     /// </summary>
-    internal static string PendingPredicate(string modules, string versions) => $"""
-        (not exists (select 1 from cp.tenant_module_versions m0 where m0.tenant_database_id = d.id)
-         or exists (select 1 from cp.tenant_module_versions m join unnest({modules}::text[], {versions}::text[]) as rel(module, version) on rel.module = m.module_id
-                    where m.tenant_database_id = d.id and m.installed_version < rel.version))
-        """;
+    internal static string PendingPredicate(string modules, string counts, string digests) => ModuleFiles.PendingSql(modules, counts, digests);
 
     private const string RunSelect = """
         select r.id, r.run_no, r.status, r.stop_reason, r.target_version, r.failure_limit_percent, r.max_parallel, r.backup_first, r.continue_on_canary_failure,
@@ -66,7 +65,7 @@ public sealed class FleetReads(FleetOptions o)
 
     private const string TenantSelect = """
         select x.id, x.fleet_run_id, r.run_no, t.code, d.env_type, x.batch_no, x.is_canary, x.status, x.attempts, x.started_at, x.finished_at, x.from_version, x.to_version,
-               x.error_code, x.error_text, x.backup_ref is not null, x.resolution, x.resolved_at, x.replaced_database, d.status
+               x.error_code, x.error_text, x.backup_ref is not null, x.resolution, x.resolved_at, x.replaced_database, d.status, x.backup_taken_at, d.maintenance_since
         from cp.fleet_run_tenants x
         join cp.fleet_runs r on r.id = x.fleet_run_id
         join cp.tenant_databases d on d.id = x.tenant_database_id
@@ -76,40 +75,45 @@ public sealed class FleetReads(FleetOptions o)
     public async Task<FleetOverview> OverviewAsync(CancellationToken ct)
     {
         var release = ReleaseModules(o.Migrations);
+        var (modules, files, digests) = Parameters(release);
         await using var c = await PlatformDb.OpenAsync(o.Requests, ct).ConfigureAwait(false);
         var counts = (await PlatformDb.ReadAsync(c, null, $"""
-            select count(*)::int, count(*) filter (where {PendingPredicate("$1", "$2")})::int, count(*) filter (where d.status = 'maintenance')::int
+            select count(*)::int, count(*) filter (where {PendingPredicate("$1", "$2", "$3")})::int, count(*) filter (where d.status = 'maintenance')::int
             from cp.tenant_databases d join cp.tenants t on t.id = d.tenant_id
             where t.status not in ('deleted') and d.status <> 'retired'
-            """, r => (r.GetInt32(0), r.GetInt32(1), r.GetInt32(2)), ct, release.Keys.ToArray(), release.Values.ToArray()).ConfigureAwait(false)).Single();
+            """, r => (r.GetInt32(0), r.GetInt32(1), r.GetInt32(2)), ct, modules, files, digests).ConfigureAwait(false)).Single();
         var open = (await PlatformDb.ReadAsync(c, null, RunSelect + " where r.status in ('planned', 'approval', 'running', 'paused') order by r.run_no desc limit 1", Run, ct).ConfigureAwait(false)).FirstOrDefault();
-        return new FleetOverview(ReleaseVersion(release), release, counts.Item1, counts.Item2, counts.Item3, open);
+        return new FleetOverview(ReleaseVersion(release), release.ToDictionary(m => m.Key, m => m.Value.Version, StringComparer.Ordinal), counts.Item1, counts.Item2, counts.Item3, open);
     }
 
     public async Task<FleetDatabasePage> DatabasesAsync(string? search, string? filter, string? after, int limit, CancellationToken ct)
     {
         var release = ReleaseModules(o.Migrations);
+        var (modules, files, digests) = Parameters(release);
         var take = Math.Clamp(limit, 1, MaxPage);
         var (afterCode, afterEnv) = after?.Split('|') is [var code, var env] ? (code, env) : (null, null);
         var q = string.IsNullOrWhiteSpace(search) ? null : search.Trim().ToLowerInvariant();
         await using var c = await PlatformDb.OpenAsync(o.Requests, ct).ConfigureAwait(false);
         var rows = await PlatformDb.ReadAsync(c, null, $"""
             select t.code, t.name, d.env_type, t.status, d.status, coalesce(d.is_canary, false), d.schema_version, d.maintenance_reason, d.maintenance_since,
-                   coalesce((select jsonb_object_agg(m.module_id, m.installed_version) from cp.tenant_module_versions m where m.tenant_database_id = d.id), jsonb_build_object())::text
+                   coalesce((select jsonb_object_agg(m.module_id, jsonb_build_object('V', m.installed_version, 'N', m.files_count, 'D', m.files_digest))
+                             from cp.tenant_module_versions m where m.tenant_database_id = d.id), jsonb_build_object())::text
             from cp.tenant_databases d join cp.tenants t on t.id = d.tenant_id
             where t.status <> 'deleted' and d.status <> 'retired'
               and ($1::text is null or (t.code, d.env_type) > ($1, $2::text))
               and ($3::text is null or t.code like '%' || $3 || '%' or lower(t.name) like '%' || $3 || '%')
-              and ($4::text is null or ($4 = 'maintenance' and d.status = 'maintenance') or ($4 = 'pending' and {PendingPredicate("$5", "$6")}))
+              and ($4::text is null or ($4 = 'maintenance' and d.status = 'maintenance') or ($4 = 'pending' and {PendingPredicate("$5", "$6", "$7")}))
             order by t.code, d.env_type
-            limit $7
+            limit $8
             """, r =>
             {
-                var modules = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, string>>(r.GetString(9)) ?? [];
-                var pending = release.Where(m => !modules.TryGetValue(m.Key, out var v) ? modules.Count == 0 : string.CompareOrdinal(v, m.Value) < 0).Select(m => m.Key).Order(StringComparer.Ordinal).ToList();
+                var installed = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, InstalledModule>>(r.GetString(9)) ?? [];
+                var pending = release.Where(m => installed.TryGetValue(m.Key, out var i) ? ModuleFiles.Pending(m.Value, i.N, i.D) : installed.Count == 0)
+                    .Select(m => m.Key).Order(StringComparer.Ordinal).ToList();
                 return new FleetDatabaseRow(r.GetString(0), r.GetString(1), r.GetString(2), r.GetString(3), r.GetString(4), r.GetBoolean(5), r.IsDBNull(6) ? null : r.GetString(6),
-                    r.IsDBNull(7) ? null : r.GetString(7), r.IsDBNull(8) ? null : r.GetFieldValue<DateTimeOffset>(8), modules, pending);
-            }, ct, afterCode, afterEnv, q, filter is "pending" or "maintenance" ? filter : null, release.Keys.ToArray(), release.Values.ToArray(), take + 1).ConfigureAwait(false);
+                    r.IsDBNull(7) ? null : r.GetString(7), r.IsDBNull(8) ? null : r.GetFieldValue<DateTimeOffset>(8),
+                    installed.ToDictionary(i => i.Key, i => i.Value.V, StringComparer.Ordinal), pending);
+            }, ct, afterCode, afterEnv, q, filter is "pending" or "maintenance" ? filter : null, modules, files, digests, take + 1).ConfigureAwait(false);
         var more = rows.Count > take;
         var page = rows.Take(take).ToList();
         return new FleetDatabasePage(page, more ? $"{page[^1].TenantCode}|{page[^1].EnvType}" : null);
@@ -179,6 +183,8 @@ public sealed class FleetReads(FleetOptions o)
             r => new FleetTenantState(r.GetInt32(0), r.GetBoolean(1), r.GetString(2), r.IsDBNull(3) ? null : r.GetString(3)), ct, runId).ConfigureAwait(false);
     }
 
+    private sealed record InstalledModule(string V, int? N, string? D);
+
     private FleetRunRow Run(NpgsqlDataReader r)
     {
         var now = o.Clock.UtcNow;
@@ -201,5 +207,9 @@ public sealed class FleetReads(FleetOptions o)
         r.GetGuid(0), r.GetGuid(1), r.GetInt32(2), r.GetString(3), r.GetString(4), r.GetInt32(5), r.GetBoolean(6), r.GetString(7), r.GetInt32(8),
         r.IsDBNull(9) ? null : r.GetFieldValue<DateTimeOffset>(9), r.IsDBNull(10) ? null : r.GetFieldValue<DateTimeOffset>(10), r.IsDBNull(11) ? null : r.GetString(11),
         r.IsDBNull(12) ? null : r.GetString(12), r.IsDBNull(13) ? null : r.GetString(13), r.IsDBNull(14) ? null : r.GetString(14), r.GetBoolean(15),
-        r.IsDBNull(16) ? null : r.GetString(16), r.IsDBNull(17) ? null : r.GetFieldValue<DateTimeOffset>(17), r.IsDBNull(18) ? null : r.GetString(18), r.GetString(19));
+        r.IsDBNull(16) ? null : r.GetString(16), r.IsDBNull(17) ? null : r.GetFieldValue<DateTimeOffset>(17), r.IsDBNull(18) ? null : r.GetString(18), r.GetString(19))
+    {
+        BackupTakenAt = r.IsDBNull(20) ? null : r.GetFieldValue<DateTimeOffset>(20),
+        MaintenanceSince = r.IsDBNull(21) ? null : r.GetFieldValue<DateTimeOffset>(21),
+    };
 }

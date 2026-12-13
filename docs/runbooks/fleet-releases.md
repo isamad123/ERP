@@ -34,18 +34,30 @@ FR-ADM-PLT-05; rulings R-670 to R-680 in `docs/registers/risks-and-changes.md`).
   To see the full message, run `migrate --tenant <code>` yourself: the terminal shows it.
 - **Pause** stops between customers. **Abandon** skips the customers not yet started.
 - **Interrupted** (no heartbeat for 5 minutes: the API host restarted): **Resume** in the console or `fleet resume --run N` on the migrator host. A customer
-  left half done is migrated again (checksums: nothing applied twice; the customer's own migration lock still applies). One process works on a run at a time.
+  left half done is migrated again (checksums: nothing applied twice; the customer's own migration lock still applies). One process works on a run at a time:
+  the executor writes its heartbeat through the connection that holds the run, and stops when that connection is lost; a resume of a run whose heartbeat
+  is fresh answers "busy" (R-684).
+- **Pending** means the customer's database has not run every migration file of the release, compared as a set of file names, not by the highest name
+  (file names sort by slice, not by date; R-681). Versions recorded before release 1.1 show as pending until that customer's next migration.
+- While a customer is backed up and migrated it keeps being served (migrations are expand-only). What it writes after its backup's snapshot is not in that
+  backup: see Roll back below.
 
 ## A customer in maintenance
 - **Retry** (role provisioning): migrates it again (the release corrected, or a passing cause). Allowed when the run is stopped, finished or abandoned.
-  Success takes it out of maintenance. Then **Resume** the run if it was stopped.
+  The customer **stays in maintenance while the retry runs** and is served again only when it succeeds (R-682). A retry takes no new backup: the row keeps
+  the one taken before the run first touched the database. Then **Resume** the run if it was stopped.
 - **Hold**: keep it in maintenance on purpose (a later retry is still possible).
 - **Roll back**: asks a second platform person; on approval the run's backup taken just before the migration is restored into a new database
   `erp_rb_<code>_<time>`, compared table by table with the backup, given the customer's logins, and the customer is switched to it. The customer **stays in
   maintenance** (the hosts run the new release): retry once the cause is fixed. The replaced database is kept and named on the row; drop it yourself
   after your retention period (`drop database "<name>"` as the cluster administrator).
+  **What a rollback loses** (R-683): anything the customer wrote between the backup (its time is on the row, the request and the dialog) and the start of
+  maintenance is not in the restored copy. It is still in the replaced database: before dropping that database, decide with the customer whether those
+  changes must be entered again or copied over.
 - **Maintenance by hand** (Fleet → Customers and versions, or `fleet maintenance --tenant <code> --on yes|no --reason ...`): asked by provisioning, approved by
   another platform admin. Taking a failed customer out of maintenance this way marks its row *released by two people*: it no longer counts as failed.
+- A plain `migrate` (without a fleet run) also migrates customers in maintenance, including one an operator put there by hand, and serves them again when
+  it succeeds. Name the customers with `--tenant` when some must stay off (review L3; R-686).
 
 ## After the run
 `fleet status --run N` (exit 3 when anything is not migrated) or the console's run page: each customer's outcome, versions, attempts. The platform audit
@@ -53,7 +65,9 @@ holds every step (`platform.fleet.*`, `tenant.migrate`, `tenant.migrate.failed`)
 
 ## The customer's view
 Customers see their versions on **Settings → Version** (`/settings/version`, permission `cfg.licence.read`): installed and shipped module versions, whether an
-update waits, the change log with the maintenance cover and, on premises, the check of the installation against its signed `release-manifest.json`.
+update waits, the change log with the maintenance cover and, on premises, the check of the installation against its `release-manifest.json` (every file
+listed, every checksum equal). The package writes that manifest unsigned on purpose (the archive's `SHA256SUMS.sig` is checked before unpacking), so the page
+passes such a folder with a neutral note; a manifest that carries a signature must verify (R-685).
 Each release adds its line to `src/Platform/Erp.Kernel.Infrastructure/ControlPlane/Releases/release-catalogue.json` with its notes in English and Urdu
 (`Erp.Kernel.Contracts/Releases/Localization/releases.{en,ur}.json`). The on-premises check needs the vendor's release key in `cp.signing_keys` with
 purpose `update` (`signing-key add --key-id <id> --public-key <pem> --purpose update`).

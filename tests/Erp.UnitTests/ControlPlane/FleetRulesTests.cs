@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using Erp.Kernel.Domain.ControlPlane;
 
 namespace Erp.UnitTests.ControlPlane;
@@ -107,15 +106,18 @@ public sealed class FleetRulesTests
     }
 
     [Fact]
-    public void FR_ADM_PLT_05_a_plan_for_200_tenants_builds_in_under_a_second()
+    public void FR_ADM_PLT_05_a_plan_for_200_tenants_places_each_once_in_batches_of_at_most_the_size_canaries_first()
     {
+        // Review L6: counted, never timed (CLAUDE.md: no wall-clock thresholds); the service writes the plan's rows in one statement.
         var candidates = Enumerable.Range(0, 200).Select(i => C($"t{i:D3}", env: i % 10 == 0 ? "uat" : "production", cluster: $"c{i % 4}", flagged: i % 25 == 0)).ToList();
-        var watch = Stopwatch.StartNew();
         var batches = FleetRules.Plan(candidates, Request(20, ["t001", "t002"]));
-        watch.Stop();
-        Assert.Equal(200, batches.Sum(b => b.Databases.Count));
-        Assert.True(batches.TakeWhile(b => b.Canary).Any());
-        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(1), $"planning took {watch.Elapsed}");
+        var placed = batches.SelectMany(b => b.Databases).ToList();
+        Assert.Equal(200, placed.Count);
+        Assert.Equal(candidates.Select(c => c.DatabaseId).Order(), placed.Order());
+        Assert.All(batches, b => Assert.InRange(b.Databases.Count, 1, 20));
+        Assert.True(batches[0].Canary);
+        Assert.Equal(batches.Count, batches.Select(b => b.No).Distinct().Count());
+        Assert.DoesNotContain(batches.SkipWhile(b => b.Canary), b => b.Canary); // canary batches come first, all of them
     }
 
     [Fact]

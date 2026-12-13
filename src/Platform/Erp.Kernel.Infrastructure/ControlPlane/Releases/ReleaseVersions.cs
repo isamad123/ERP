@@ -77,15 +77,15 @@ public sealed class ReleaseVersions(ControlPlaneOptions controlPlane, TenantCont
         var view = await licence.LicenceAsync(cancellationToken).ConfigureAwait(false);
         var modules = tenant.InstalledModules.Append(MigrationSet.Kernel).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
         var shipped = Shipped(modules);
-        var installed = new Dictionary<string, (string Version, DateTimeOffset At)>(StringComparer.Ordinal);
+        var installed = new Dictionary<string, (string Version, DateTimeOffset At, int? Files, string? Digest)>(StringComparer.Ordinal);
         await using (var c = new NpgsqlConnection(controlPlane.ConnectionString))
         {
             await c.OpenAsync(cancellationToken).ConfigureAwait(false);
-            await using var command = Sql.Command(c, null, "select module_id, installed_version, installed_at from cp.tenant_module_versions where tenant_database_id = $1", [tenant.Tenant.TenantDatabaseId]);
+            await using var command = Sql.Command(c, null, "select module_id, installed_version, installed_at, files_count, files_digest from cp.tenant_module_versions where tenant_database_id = $1", [tenant.Tenant.TenantDatabaseId]);
             await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
             while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
             {
-                installed[reader.GetString(0)] = (reader.GetString(1), reader.GetFieldValue<DateTimeOffset>(2));
+                installed[reader.GetString(0)] = (reader.GetString(1), reader.GetFieldValue<DateTimeOffset>(2), reader.IsDBNull(3) ? null : reader.GetInt32(3), reader.IsDBNull(4) ? null : reader.GetString(4));
             }
         }
 
@@ -93,57 +93,59 @@ public sealed class ReleaseVersions(ControlPlaneOptions controlPlane, TenantCont
         {
             var has = installed.TryGetValue(m, out var i);
             var ship = shipped.GetValueOrDefault(m);
-            return new ModuleVersion(m, has ? i.Version : null, has ? i.At : null, ship, ship is not null && (!has || string.CompareOrdinal(i.Version, ship) < 0));
+            // Review H1: the set of files decides, never the highest name (names sort by slice, not by time).
+            return new ModuleVersion(m, has ? i.Version : null, has ? i.At : null, ship?.Version, ship is not null && (!has || ModuleFiles.Pending(ship, i.Files, i.Digest)));
         }).ToList();
         var maintenance = view.MaintenanceExpiresAt;
         var log = Catalogue.Value.Where(e => !IsNewer(e.Version, installation.ReleaseVersion))
             .Select(e => new ReleaseNote(e.Version, e.ReleasedOn, e.NotesKey, maintenance is null || e.ReleasedOn <= maintenance.Value))
             .Reverse().ToList();
         var check = installation.ReleaseFolder is not null
-            ? await cache.GetAsync(clock.UtcNow, () => CheckAsync(installation.ReleaseFolder, cancellationToken)).ConfigureAwait(false)
+            ? await cache.GetAsync(clock.UtcNow, () => CheckFolderAsync(controlPlane.ConnectionString, installation.ReleaseFolder, clock.UtcNow, cancellationToken)).ConfigureAwait(false)
             : new ReleaseCheck(false, null, null, 0, [], null);
         return new VersionView(installation.ReleaseVersion, rows, rows.Any(r => r.UpdatePending), maintenance, log, check);
     }
 
-    private Dictionary<string, string> Shipped(IReadOnlyList<string> modules)
+    private IReadOnlyDictionary<string, ModuleFiles> Shipped(IReadOnlyList<string> modules)
     {
         if (installation.MigrationsRoot is not { Length: > 0 } root || !Directory.Exists(root))
         {
-            return new Dictionary<string, string>(StringComparer.Ordinal);
+            return new Dictionary<string, ModuleFiles>(StringComparer.Ordinal);
         }
 
         var set = MigrationSet.FromRoot(root);
         try
         {
-            return set.TenantScripts(modules.Where(set.Modules.Contains)).GroupBy(s => s.Module, StringComparer.Ordinal)
-                .ToDictionary(g => g.Key, g => g.Select(s => s.Version).Max(StringComparer.Ordinal)!, StringComparer.Ordinal);
+            return ModuleFiles.Of(set.TenantScripts(modules.Where(set.Modules.Contains)));
         }
         catch (DirectoryNotFoundException)
         {
-            return new Dictionary<string, string>(StringComparer.Ordinal);
+            return new Dictionary<string, ModuleFiles>(StringComparer.Ordinal);
         }
     }
 
-    /// <summary><c>release verify</c>, read only: the signature against the vendor's update keys of the control plane, then every file.</summary>
-    private async Task<ReleaseCheck> CheckAsync(string folder, CancellationToken cancellationToken)
+    /// <summary><c>release verify</c>, read only: the signature (when the manifest carries one) against the vendor's update keys of the control plane, then every file.</summary>
+    internal static async Task<ReleaseCheck> CheckFolderAsync(string controlPlaneConnection, string folder, DateTimeOffset now, CancellationToken cancellationToken)
     {
         var release = SignedRelease.Parse(await File.ReadAllTextAsync(Path.Combine(folder, ReleaseManifest.FileName), cancellationToken).ConfigureAwait(false));
         bool? signature = null;
         if (release.IsSigned)
         {
-            await using var c = new NpgsqlConnection(controlPlane.ConnectionString);
+            await using var c = new NpgsqlConnection(controlPlaneConnection);
             await c.OpenAsync(cancellationToken).ConfigureAwait(false);
             var key = await Sql.ScalarAsync<byte[]>(c, null, "select public_key from cp.signing_keys where key_id = $1 and purpose = 'update' and revoked_at is null", cancellationToken, release.KeyId).ConfigureAwait(false);
             signature = key is not null && release.Verify(PemEncoding.WriteString("PUBLIC KEY", key));
         }
 
+        // Review M5: the package writes the manifest unsigned on purpose (S1.53b; the archive's SHA256SUMS is signed and checked before unpacking), so an
+        // unsigned manifest is not a problem: the page says so in a neutral note (SignatureValid null). A signature that is there must verify.
         var problems = release.Manifest.Check(folder).Take(20).ToList();
-        if (signature is not true)
+        if (signature is false)
         {
-            problems.Insert(0, release.IsSigned ? "signature" : "unsigned");
+            problems.Insert(0, "signature");
         }
 
-        return new ReleaseCheck(true, release.Manifest.Version, signature, release.Manifest.Files.Count, problems, clock.UtcNow);
+        return new ReleaseCheck(true, release.Manifest.Version, signature, release.Manifest.Files.Count, problems, now);
     }
 
     /// <summary>True when <paramref name="version"/> is a later release than <paramref name="running"/> (versions compared as numbers; text otherwise).</summary>

@@ -66,8 +66,9 @@ export default function VersionScreen() {
                 <section className="erp-stack" aria-labelledby="ver-check">
                   <h2 id="ver-check" className="erp-h3">{t('ver.check')}</h2>
                   {v.check.problems.length === 0
-                    ? <Banner tone="success">{t('ver.check.passed', { files: f.int(v.check.files), version: v.check.version ?? '' })}</Banner>
+                    ? <Banner tone="success">{t(v.check.signatureValid === true ? 'ver.check.passed' : 'ver.check.passedUnsigned', { files: f.int(v.check.files), version: v.check.version ?? '' })}</Banner>
                     : <Banner tone="danger">{t('ver.check.failed', { count: f.int(v.check.problems.length) })}</Banner>}
+                  {v.check.signatureValid == null && <Banner tone="info">{t('ver.check.unsigned')}</Banner>}
                   {v.check.problems.length > 0 && <ul>{v.check.problems.map((p) => <li key={p}><bdi className="erp-code">{p}</bdi></li>)}</ul>}
                   <p className="erp-small erp-muted">{t('ver.check.when', { when: f.when(v.check.checkedAt) })}</p>
                 </section>

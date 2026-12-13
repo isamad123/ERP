@@ -115,15 +115,42 @@ public sealed class FleetClaim : IAsyncDisposable
         return null;
     }
 
+    /// <summary>
+    /// Keeps the claim while the work runs (review M4): every <paramref name="interval"/> the run's heartbeat is written through the claim's own
+    /// connection (a no-op unless the run is running). When that fails the connection is gone and its lock with it, so <paramref name="lost"/> is
+    /// cancelled and the work stops at its next step; a second process may now take the run.
+    /// </summary>
+    public async Task KeepAsync(Func<DateTimeOffset> now, TimeSpan interval, CancellationTokenSource lost, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(now);
+        ArgumentNullException.ThrowIfNull(lost);
+        using var timer = new PeriodicTimer(interval);
+        while (await timer.WaitForNextTickAsync(cancellationToken).ConfigureAwait(false))
+        {
+            try
+            {
+                await Platform.Sql.ExecuteAsync(_connection, null, "update cp.fleet_runs set heartbeat_at = $2 where id = $1 and status = 'running'", cancellationToken, RunId, now()).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is NpgsqlException or InvalidOperationException)
+            {
+                await lost.CancelAsync().ConfigureAwait(false);
+                return;
+            }
+        }
+    }
+
+    /// <summary>Test seam (review M4): closes the claim's connection as a lost network or a server limit would.</summary>
+    internal Task BreakAsync() => _connection.CloseAsync();
+
     public async ValueTask DisposeAsync()
     {
         try
         {
             await Platform.Sql.ExecuteAsync(_connection, null, "select pg_advisory_unlock($1)", CancellationToken.None, _key).ConfigureAwait(false);
         }
-        catch (NpgsqlException)
+        catch (Exception ex) when (ex is NpgsqlException or InvalidOperationException)
         {
-            // The connection is gone; the lock went with it.
+            // The connection is gone (or was closed); the lock went with it.
         }
 
         await _connection.DisposeAsync().ConfigureAwait(false);

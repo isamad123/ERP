@@ -295,6 +295,13 @@ public sealed class FleetRunTests(TenancyFixture fx)
         Assert.Equal(PlatformErrors.ReasonRequired, (await fleet.AskRollbackAsync(asker, row.Id, " ", PlatformRequestInfo.CommandLine, Ct)).Error);
         var asked = await fleet.AskRollbackAsync(asker, row.Id, "migration left it broken", PlatformRequestInfo.CommandLine, Ct);
         Assert.True(asked.Done, asked.Error);
+        // Review M3: the request names the window of writes the restore loses, so the approver decides knowingly.
+        Assert.NotNull(row.BackupTakenAt);
+        Assert.NotNull(row.MaintenanceSince);
+        Assert.Equal(1, await TenancyFixture.CountAsync(cp, """
+            select count(*) from cp.platform_requests
+            where id = $1 and payload -> 'lost' ->> 'backup_taken_at' is not null and payload -> 'lost' ->> 'maintenance_since' is not null
+            """, Ct, asked.RequestId!.Value));
         Assert.Equal(PlatformRequestErrors.AlreadyOpen, (await fleet.AskRollbackAsync(asker, row.Id, "again", PlatformRequestInfo.CommandLine, Ct)).Error);
         var requests = new PlatformRequests(fx.Options, fx.Clock, null!, new TenantLifecycle(fx.Options, fx.Clock), new EntitlementApplier(fx.Options, fx.Secrets, fx.Clock, release), fleet);
         var applied = await requests.ApproveAsync(new PlatformCaller(fx.Admin.Id, Guid.NewGuid(), fx.Admin.Email, "Admin", fx.Admin.Role), asked.RequestId!.Value, null, PlatformRequestInfo.CommandLine, Ct);
@@ -380,5 +387,124 @@ public sealed class FleetRunTests(TenancyFixture fx)
         var second = await fleet.Reads.DatabasesAsync("d", "pending", first.Next, 1, Ct);
         Assert.NotEqual(first.Rows[0].TenantCode, Assert.Single(second.Rows).TenantCode);
         Assert.Empty((await Fleet(fx.Migrations).Reads.DatabasesAsync(codes[0], "pending", null, 10, Ct)).Rows); // the shipped release: nothing pending
+    }
+
+    /// <summary>A release file that waits for the test's advisory lock in the customer's own database before it creates its table (a rendezvous).</summary>
+    private async Task<MigrationSet> ReleaseWaitingAsync(string version, long key)
+    {
+        var folder = Directory.CreateDirectory(fx.TempFile("fleet-" + Guid.NewGuid().ToString("N")[..8])).FullName;
+        await File.WriteAllTextAsync(Path.Combine(folder, $"V{version}__kernel__s163a_fleet_probe.sql"), $"""
+            select pg_advisory_xact_lock({key});
+            create table if not exists meta.s163a_fleet_probe_{version} (id int primary key);
+            """, Ct);
+        return MigrationSet.FromRoot(MigratedDatabases.Root, [folder]);
+    }
+
+    [Fact]
+    public async Task FR_KRN_TEN_11_S163a_review_H1_a_release_whose_only_new_file_sorts_below_the_installed_maximum_is_pending_planned_and_migrated()
+    {
+        await AbortOpenRunsAsync();
+        var code = "lo" + fx.Suffix;
+        await fx.ProvisionAsync(code, Ct);
+        // File names sort by slice, not by time: a later release may add a kernel file named below the highest one the database already ran.
+        var low = "202611150002";
+        Assert.True(string.CompareOrdinal(low, fx.Migrations.TenantScripts(["kernel"]).Max(x => x.Version)) < 0);
+        var fleet = Fleet(await ReleaseFailingForAsync(low));
+
+        var shown = Assert.Single((await fleet.Reads.DatabasesAsync(code, "pending", null, 10, Ct)).Rows);
+        Assert.Contains("kernel", shown.Pending);
+        var run = (await fleet.PlanAsync(fx.Admin, Plan([code]), PlatformRequestInfo.CommandLine, Ct)).Run;
+        Assert.NotNull(run);
+        await using var cp = await fx.OpenControlPlaneAsync(Ct);
+        await TenancyFixture.ExecAsync(cp, "update cp.fleet_runs set includes_production = false where id = $1", Ct, run.Id);
+        Assert.True((await fleet.StartAsync(fx.Admin, run.Id, null, PlatformRequestInfo.CommandLine, Ct)).Done);
+        Assert.Equal(FleetRunStatuses.Completed, (await fleet.Reads.RunAsync(run.Id, Ct))!.Status);
+        await using (var owner = await fx.OpenTenantAsync(code, TenantLogins.Owner, Ct))
+        {
+            Assert.Equal(1, await TenancyFixture.CountAsync(owner, $"select count(*) from meta.schema_history where script_name = 'V{low}__kernel__s163a_fleet_probe.sql'", Ct));
+        }
+
+        // Now the set matches: nothing is pending and planning finds nothing to migrate.
+        Assert.Empty((await fleet.Reads.DatabasesAsync(code, "pending", null, 10, Ct)).Rows);
+        Assert.Equal(FleetErrors.NothingToMigrate, (await fleet.PlanAsync(fx.Admin, Plan([code]), PlatformRequestInfo.CommandLine, Ct)).Error);
+    }
+
+    [Fact]
+    public async Task FR_KRN_TEN_11_S163a_review_M1_M2_a_retry_keeps_the_customer_in_maintenance_until_it_succeeds_and_keeps_the_first_backup()
+    {
+        await AbortOpenRunsAsync();
+        var code = "rk" + fx.Suffix;
+        await fx.ProvisionAsync(code, Ct);
+        var folder = Directory.CreateDirectory(fx.TempFile("fleet-backups-" + Guid.NewGuid().ToString("N")[..6])).FullName;
+        var key = Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
+        var version = "209912310600";
+        var fleet = Fleet(await ReleaseFailingForAsync(version, code), null, folder, key);
+        var run = (await fleet.PlanAsync(fx.Admin, Plan([code], backup: true), PlatformRequestInfo.CommandLine, Ct)).Run!;
+        await using var cp = await fx.OpenControlPlaneAsync(Ct);
+        await TenancyFixture.ExecAsync(cp, "update cp.fleet_runs set includes_production = false where id = $1", Ct, run.Id);
+        Assert.True((await fleet.StartAsync(fx.Admin, run.Id, null, PlatformRequestInfo.CommandLine, Ct)).Done);
+        var row = Assert.Single((await fleet.Reads.RunTenantsAsync(run.Id, null, null, 10, Ct))!.Rows);
+        Assert.Equal(FleetTenantStatuses.Maintenance, row.Status);
+        var first = (await PlatformDb.ReadAsync(cp, null, "select backup_ref, backup_taken_at from cp.fleet_run_tenants where id = $1",
+            r => (r.GetString(0), r.GetFieldValue<DateTimeOffset>(1)), Ct, row.Id)).Single();
+
+        // The retry's migration waits for the test's lock in the customer's database: while it waits, the customer is still switched off.
+        const long Gate = 0x53_31_36_33_4D_31; // "S163M1"
+        await using var holder = await fx.OpenTenantAsync(code, TenantLogins.Owner, Ct);
+        await TenancyFixture.ExecAsync(holder, "select pg_advisory_lock($1)", Ct, Gate);
+        var retry = Task.Run(async () => await Fleet(await ReleaseWaitingAsync(version, Gate), null, folder, key).RetryAsync(fx.Admin, row.Id, PlatformRequestInfo.CommandLine, Ct), Ct);
+        while (await TenancyFixture.CountAsync(holder, """
+            select count(*) from pg_locks where locktype = 'advisory' and not granted and database = (select oid from pg_database where datname = current_database())
+            """, Ct) == 0)
+        {
+            Assert.False(retry.IsCompleted, retry.IsCompleted ? (await retry).Error : null);
+            await Task.Delay(50, Ct);
+        }
+
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, await StatusOfAsync(code));
+        Assert.Equal("maintenance", (await fx.TenantAsync(code, Ct)).DatabaseStatus);
+        await TenancyFixture.ExecAsync(holder, "select pg_advisory_unlock($1)", Ct, Gate);
+        var retried = await retry;
+        Assert.True(retried.Done, retried.Error);
+        Assert.Equal(FleetTenantStatuses.Succeeded, (await fleet.Reads.TenantAsync(row.Id, Ct))!.Status);
+        Assert.Equal(HttpStatusCode.OK, await StatusOfAsync(code));
+
+        // The row still names the backup taken before the run touched the database; the retry took none of its own.
+        var kept = (await PlatformDb.ReadAsync(cp, null, "select backup_ref, backup_taken_at from cp.fleet_run_tenants where id = $1",
+            r => (r.GetString(0), r.GetFieldValue<DateTimeOffset>(1)), Ct, row.Id)).Single();
+        Assert.Equal(first, kept);
+        Assert.Single(Directory.GetFiles(folder, code + "-fleet*"));
+    }
+
+    [Fact]
+    public async Task FR_KRN_TEN_11_S163a_review_M4_a_lost_claim_stops_its_work_and_a_live_run_is_not_resumed_beside_its_executor()
+    {
+        await AbortOpenRunsAsync();
+        // The claim's connection is lost: its keeper cancels the work, and the run can be claimed again.
+        var runId = Guid.CreateVersion7();
+        var claim = await FleetClaim.TryAsync(fx.Options, runId, Ct);
+        Assert.NotNull(claim);
+        await using (claim)
+        {
+            using var lost = new CancellationTokenSource();
+            var keep = claim.KeepAsync(() => fx.Clock.UtcNow, TimeSpan.FromMilliseconds(20), lost, Ct);
+            await claim.BreakAsync();
+            await keep;
+            Assert.True(lost.IsCancellationRequested);
+            await using var again = await FleetClaim.TryAsync(fx.Options, runId, Ct);
+            Assert.NotNull(again);
+        }
+
+        // A run that is running with a fresh heartbeat has a live executor somewhere: a resume is refused even when this process could take the lock.
+        var code = "lc" + fx.Suffix;
+        await fx.ProvisionAsync(code, Ct);
+        var fleet = Fleet(await ReleaseFailingForAsync("209912310700"));
+        var run = (await fleet.PlanAsync(fx.Admin, Plan([code]), PlatformRequestInfo.CommandLine, Ct)).Run!;
+        await using var cp = await fx.OpenControlPlaneAsync(Ct);
+        await TenancyFixture.ExecAsync(cp, "update cp.fleet_runs set status = 'running', includes_production = false, heartbeat_at = $2 where id = $1", Ct, run.Id, fx.Clock.UtcNow);
+        Assert.Equal(FleetErrors.Busy, (await fleet.ResumeAsync(fx.Admin, run.Id, PlatformRequestInfo.CommandLine, Ct)).Error);
+        await TenancyFixture.ExecAsync(cp, "update cp.fleet_runs set heartbeat_at = $2 where id = $1", Ct, run.Id, fx.Clock.UtcNow - FleetReads.InterruptedAfter - TimeSpan.FromMinutes(1));
+        Assert.True((await fleet.ResumeAsync(fx.Admin, run.Id, PlatformRequestInfo.CommandLine, Ct)).Done);
+        Assert.Equal(FleetRunStatuses.Completed, (await fleet.Reads.RunAsync(run.Id, Ct))!.Status);
     }
 }

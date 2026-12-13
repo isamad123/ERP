@@ -30,62 +30,18 @@ public sealed partial class FleetService
         ArgumentNullException.ThrowIfNull(actor);
         await using (claim)
         {
+            // Review M4: the heartbeat is written through the claim's own connection; when that connection is lost the lock went with it, so the
+            // executor stops (at the next tenant) instead of working beside a second process that a resume may start.
+            using var lost = CancellationTokenSource.CreateLinkedTokenSource(ct);
             using var beat = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            var heartbeat = HeartbeatAsync(claim.RunId, beat.Token);
+            var heartbeat = claim.KeepAsync(() => o.Clock.UtcNow, HeartbeatInterval, lost, beat.Token);
             try
             {
-                try
-                {
-                    await new FleetMigrator(o.Customers, o.Secrets, o.Clock, o.Migrations).EnsureEntitlementsReadableAsync(null, ct).ConfigureAwait(false);
-                }
-                catch (InvalidOperationException)
-                {
-                    // The release cannot read a stored entitlement (S1.09b review finding 2): nothing is migrated.
-                    if (await SettingsAsync(claim.RunId, CancellationToken.None).ConfigureAwait(false) is { } stopped)
-                    {
-                        await StopAsync(stopped, "entitlement_check", actor, CancellationToken.None).ConfigureAwait(false);
-                    }
-
-                    return;
-                }
-
-                while (!ct.IsCancellationRequested)
-                {
-                    var run = await SettingsAsync(claim.RunId, ct).ConfigureAwait(false);
-                    if (run is null || run.Status != FleetRunStatuses.Running)
-                    {
-                        return;
-                    }
-
-                    var rows = await RowsAsync(claim.RunId, ct).ConfigureAwait(false);
-                    var open = rows.Where(r => r.Status is FleetTenantStatuses.Pending or FleetTenantStatuses.Running).ToList();
-                    if (open.Count == 0)
-                    {
-                        await CompleteAsync(run, actor, ct).ConfigureAwait(false);
-                        return;
-                    }
-
-                    var batch = open.Min(r => r.BatchNo);
-                    await Parallel.ForEachAsync(open.Where(r => r.BatchNo == batch), new ParallelOptions { MaxDegreeOfParallelism = run.MaxParallel, CancellationToken = ct }, async (row, token) =>
-                    {
-                        if (await StatusAsync(claim.RunId, token).ConfigureAwait(false) == FleetRunStatuses.Running)
-                        {
-                            await ProcessAsync(run, row.Id, actor, retry: false, token).ConfigureAwait(false);
-                        }
-                    }).ConfigureAwait(false);
-
-                    if (await StatusAsync(claim.RunId, ct).ConfigureAwait(false) != FleetRunStatuses.Running)
-                    {
-                        return; // paused or aborted while the batch ran
-                    }
-
-                    var states = (await RowsAsync(claim.RunId, ct).ConfigureAwait(false)).Select(r => new FleetTenantState(r.BatchNo, r.IsCanary, r.Status, r.Resolution)).ToList();
-                    if (FleetRules.StopReason(states, run.ContinueOnCanaryFailure, run.FailureLimitPercent) is { } stop)
-                    {
-                        await StopAsync(run, stop, actor, ct).ConfigureAwait(false);
-                        return;
-                    }
-                }
+                await RunBatchesAsync(claim, actor, lost.Token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (lost.IsCancellationRequested && !ct.IsCancellationRequested)
+            {
+                // The claim was lost: the run stays running and shows as interrupted until a resume takes it again.
             }
             finally
             {
@@ -97,6 +53,62 @@ public sealed partial class FleetService
                 catch (OperationCanceledException)
                 {
                 }
+            }
+        }
+    }
+
+    private async Task RunBatchesAsync(FleetClaim claim, PlatformActor actor, CancellationToken ct)
+    {
+        try
+        {
+            await new FleetMigrator(o.Customers, o.Secrets, o.Clock, o.Migrations).EnsureEntitlementsReadableAsync(null, ct).ConfigureAwait(false);
+        }
+        catch (InvalidOperationException)
+        {
+            // The release cannot read a stored entitlement (S1.09b review finding 2): nothing is migrated.
+            if (await SettingsAsync(claim.RunId, CancellationToken.None).ConfigureAwait(false) is { } stopped)
+            {
+                await StopAsync(stopped, "entitlement_check", actor, CancellationToken.None).ConfigureAwait(false);
+            }
+
+            return;
+        }
+
+        while (!ct.IsCancellationRequested)
+        {
+            var run = await SettingsAsync(claim.RunId, ct).ConfigureAwait(false);
+            if (run is null || run.Status != FleetRunStatuses.Running)
+            {
+                return;
+            }
+
+            var rows = await RowsAsync(claim.RunId, ct).ConfigureAwait(false);
+            var open = rows.Where(r => r.Status is FleetTenantStatuses.Pending or FleetTenantStatuses.Running).ToList();
+            if (open.Count == 0)
+            {
+                await CompleteAsync(run, actor, ct).ConfigureAwait(false);
+                return;
+            }
+
+            var batch = open.Min(r => r.BatchNo);
+            await Parallel.ForEachAsync(open.Where(r => r.BatchNo == batch), new ParallelOptions { MaxDegreeOfParallelism = run.MaxParallel, CancellationToken = ct }, async (row, token) =>
+            {
+                if (await StatusAsync(claim.RunId, token).ConfigureAwait(false) == FleetRunStatuses.Running)
+                {
+                    await ProcessAsync(run, row.Id, actor, retry: false, token).ConfigureAwait(false);
+                }
+            }).ConfigureAwait(false);
+
+            if (await StatusAsync(claim.RunId, ct).ConfigureAwait(false) != FleetRunStatuses.Running)
+            {
+                return; // paused or aborted while the batch ran
+            }
+
+            var states = (await RowsAsync(claim.RunId, ct).ConfigureAwait(false)).Select(r => new FleetTenantState(r.BatchNo, r.IsCanary, r.Status, r.Resolution)).ToList();
+            if (FleetRules.StopReason(states, run.ContinueOnCanaryFailure, run.FailureLimitPercent) is { } stop)
+            {
+                await StopAsync(run, stop, actor, ct).ConfigureAwait(false);
+                return;
             }
         }
     }
@@ -142,7 +154,28 @@ public sealed partial class FleetService
         {
             await using (claim!)
             {
-                await ProcessClaimedAsync(run!, tenantRowId, actor, token).ConfigureAwait(false);
+                using var lost = CancellationTokenSource.CreateLinkedTokenSource(token);
+                using var beat = CancellationTokenSource.CreateLinkedTokenSource(token);
+                var keep = claim!.KeepAsync(() => o.Clock.UtcNow, HeartbeatInterval, lost, beat.Token);
+                try
+                {
+                    await ProcessClaimedAsync(run!, tenantRowId, actor, lost.Token).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (lost.IsCancellationRequested && !token.IsCancellationRequested)
+                {
+                    // Review M4: the claim was lost; the row stays running and the next retry or resume takes it again.
+                }
+                finally
+                {
+                    await beat.CancelAsync().ConfigureAwait(false);
+                    try
+                    {
+                        await keep.ConfigureAwait(false);
+                    }
+                    catch (OperationCanceledException)
+                    {
+                    }
+                }
             }
         }).ConfigureAwait(false);
         return new FleetResult(true, Tenant: await _reads.TenantAsync(tenantRowId, CancellationToken.None).ConfigureAwait(false));
@@ -204,33 +237,39 @@ public sealed partial class FleetService
     {
         ResolvedTenant? tenant;
         string? fromVersion;
+        bool hasBackup;
         await using (var c = await PlatformDb.OpenAsync(o.Customers, ct).ConfigureAwait(false))
         {
-            var databaseId = await PlatformDb.ScalarAsync<Guid>(c, null, "select tenant_database_id from cp.fleet_run_tenants where id = $1", ct, rowId).ConfigureAwait(false);
+            (var databaseId, hasBackup) = (await PlatformDb.ReadAsync(c, null, "select tenant_database_id, backup_ref is not null from cp.fleet_run_tenants where id = $1",
+                r => (r.GetGuid(0), r.GetBoolean(1)), ct, rowId).ConfigureAwait(false)).Single();
             tenant = await TenantDirectory.FindByDatabaseIdAsync(c, databaseId, ct).ConfigureAwait(false);
             fromVersion = await PlatformDb.ScalarAsync<string>(c, null, "select schema_version from cp.tenant_databases where id = $1", ct, databaseId).ConfigureAwait(false);
         }
 
         if (tenant is null)
         {
-            await FinishAsync(rowId, FleetTenantStatuses.Failed, fromVersion, null, MigrationFailure.Unreachable, "the customer database is no longer registered", null, actor, ct).ConfigureAwait(false);
+            await FinishAsync(rowId, FleetTenantStatuses.Failed, fromVersion, null, MigrationFailure.Unreachable, "the customer database is no longer registered", null, null, actor, ct).ConfigureAwait(false);
             return;
         }
 
+        // Review M2: the row's first backup is the one taken before the run touched the database; a retry (of a database that stayed in maintenance
+        // since, review M1) keeps it, so a rollback restores the state before the release and never a half-migrated copy.
         string? backupRef = null;
-        if (run.BackupFirst)
+        DateTimeOffset? backupAt = null;
+        if (run.BackupFirst && !hasBackup)
         {
             var file = $"{tenant.Code}-fleet{run.RunNo}-{Stamp(o.Clock.UtcNow)}-{rowId.ToString("N")[..6]}.erpbak";
             try
             {
                 Directory.CreateDirectory(o.BackupFolder!);
+                var startedAt = o.Clock.UtcNow; // the snapshot is taken after this moment: what is written later is not in the backup (review M3)
                 await new TenantBackup(o.Customers, o.Secrets, o.Clock, o.PostgresBin).BackupAsync(actor, tenant.Code, Path.Combine(o.BackupFolder!, file), BackupCipher.KeyFromSetting(o.BackupKey), ct).ConfigureAwait(false);
-                backupRef = file;
+                (backupRef, backupAt) = (file, startedAt);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 var (_, text) = MigrationFailure.Describe(ex);
-                await FinishAsync(rowId, FleetTenantStatuses.Failed, fromVersion, null, MigrationFailure.BackupFailed, text, null, actor, ct).ConfigureAwait(false);
+                await FinishAsync(rowId, FleetTenantStatuses.Failed, fromVersion, null, MigrationFailure.BackupFailed, text, null, null, actor, ct).ConfigureAwait(false);
                 await o.Alerts.NotifyAsync(new FleetAlert(FleetAlert.TenantFailed, run.RunNo, tenant.Code, MigrationFailure.BackupFailed), CancellationToken.None).ConfigureAwait(false);
                 return;
             }
@@ -239,24 +278,25 @@ public sealed partial class FleetService
         var outcome = await new FleetMigrator(o.Customers, o.Secrets, o.Clock, o.Migrations).MigrateOneAsync(actor, tenant, $"fleet run {run.RunNo}", ct).ConfigureAwait(false);
         if (outcome.Succeeded)
         {
-            await FinishAsync(rowId, FleetTenantStatuses.Succeeded, fromVersion, outcome.SchemaVersion, null, null, backupRef, actor, ct).ConfigureAwait(false);
+            await FinishAsync(rowId, FleetTenantStatuses.Succeeded, fromVersion, outcome.SchemaVersion, null, null, backupRef, backupAt, actor, ct).ConfigureAwait(false);
             return;
         }
 
-        await FinishAsync(rowId, FleetTenantStatuses.Maintenance, fromVersion, null, outcome.ErrorCode, outcome.ErrorText, backupRef, actor, CancellationToken.None).ConfigureAwait(false);
+        await FinishAsync(rowId, FleetTenantStatuses.Maintenance, fromVersion, null, outcome.ErrorCode, outcome.ErrorText, backupRef, backupAt, actor, CancellationToken.None).ConfigureAwait(false);
         await o.Alerts.NotifyAsync(new FleetAlert(FleetAlert.TenantMaintenance, run.RunNo, tenant.Code, outcome.ErrorCode), CancellationToken.None).ConfigureAwait(false);
     }
 
-    private async Task FinishAsync(Guid rowId, string status, string? fromVersion, string? toVersion, string? errorCode, string? errorText, string? backupRef, PlatformActor actor, CancellationToken ct)
+    private async Task FinishAsync(Guid rowId, string status, string? fromVersion, string? toVersion, string? errorCode, string? errorText, string? backupRef, DateTimeOffset? backupAt, PlatformActor actor, CancellationToken ct)
     {
         await using var c = await PlatformDb.OpenAsync(o.Customers, ct).ConfigureAwait(false);
         var now = o.Clock.UtcNow;
         await PlatformDb.ExecuteAsync(c, null, """
             update cp.fleet_run_tenants
             set status = $2, finished_at = $3, from_version = coalesce(from_version, $4::text), to_version = $5::text, error_code = $6::text, error_text = $7::text,
-                backup_ref = coalesce($8::text, backup_ref), updated_at = $3, updated_by = $9, row_version = row_version + 1
+                backup_ref = coalesce(backup_ref, $8::text), backup_taken_at = case when backup_ref is null then $10::timestamptz else backup_taken_at end,
+                updated_at = $3, updated_by = $9, row_version = row_version + 1
             where id = $1
-            """, ct, rowId, status, now, fromVersion, toVersion, errorCode, errorText, backupRef, actor.Id).ConfigureAwait(false);
+            """, ct, rowId, status, now, fromVersion, toVersion, errorCode, errorText, backupRef, actor.Id, backupAt).ConfigureAwait(false);
     }
 
     private async Task CompleteAsync(RunSettings run, PlatformActor actor, CancellationToken ct)
@@ -281,23 +321,6 @@ public sealed partial class FleetService
         {
             await PlatformAudit.WriteAsync(c, null, o.Clock, actor, "platform.fleet.stopped", null, new { run = run.RunNo, reason }, ct).ConfigureAwait(false);
             await o.Alerts.NotifyAsync(new FleetAlert(FleetAlert.RunStopped, run.RunNo, null, reason), CancellationToken.None).ConfigureAwait(false);
-        }
-    }
-
-    private async Task HeartbeatAsync(Guid runId, CancellationToken ct)
-    {
-        using var timer = new PeriodicTimer(HeartbeatInterval);
-        while (await timer.WaitForNextTickAsync(ct).ConfigureAwait(false))
-        {
-            try
-            {
-                await using var c = await PlatformDb.OpenAsync(o.Customers, ct).ConfigureAwait(false);
-                await PlatformDb.ExecuteAsync(c, null, "update cp.fleet_runs set heartbeat_at = $2 where id = $1 and status = 'running'", ct, runId, o.Clock.UtcNow).ConfigureAwait(false);
-            }
-            catch (NpgsqlException)
-            {
-                // A missed beat only makes the dashboard call the run interrupted for a while.
-            }
         }
     }
 

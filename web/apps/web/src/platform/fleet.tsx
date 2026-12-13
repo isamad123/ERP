@@ -324,6 +324,7 @@ function AskDialog({ ask, onClose }: { ask: NonNullable<Ask>; onClose: () => voi
   const toast = useToast();
   const problem = useProblem();
   const client = useQueryClient();
+  const when = useWhen();
   const [reason, setReason] = useState('');
   const turnOn = ask.kind === 'maintenance' && ask.db.databaseStatus === 'ready';
   const run = useMutation({
@@ -344,6 +345,11 @@ function AskDialog({ ask, onClose }: { ask: NonNullable<Ask>; onClose: () => voi
       <div className="erp-stack">
         {run.isError && <Banner tone="danger">{problem(run.error)}</Banner>}
         <p>{t(`pcf.ask.help.${ask.kind}` as MessageKey)}</p>
+        {ask.kind === 'rollback' && (
+          <Banner tone="warning">{ask.tenant.backupTakenAt
+            ? t('pcf.ask.rollbackLoss', { backup: when(ask.tenant.backupTakenAt), since: when(ask.tenant.maintenanceSince) || '-' })
+            : t('pcf.ask.rollbackLossUnknown')}</Banner>
+        )}
         <TextAreaField label={t('pcf.ask.reason')} value={reason} onChange={setReason} maxLength={500} isRequired />
       </div>
     </Dialog>

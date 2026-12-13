@@ -29,6 +29,7 @@ internal sealed class FleetRunTenantConfiguration : IEntityTypeConfiguration<glo
         builder.Property(e => e.ErrorCode).HasColumnName("error_code").HasColumnType("text");
         builder.Property(e => e.ErrorText).HasColumnName("error_text").HasColumnType("text");
         builder.Property(e => e.BackupRef).HasColumnName("backup_ref").HasColumnType("text");
+        builder.Property(e => e.BackupTakenAt).HasColumnName("backup_taken_at").HasColumnType("timestamptz");
         builder.Property(e => e.Resolution).HasColumnName("resolution").HasColumnType("text");
         builder.Property(e => e.ResolvedBy).HasColumnName("resolved_by").HasColumnType("uuid");
         builder.Property(e => e.ResolvedAt).HasColumnName("resolved_at").HasColumnType("timestamptz");

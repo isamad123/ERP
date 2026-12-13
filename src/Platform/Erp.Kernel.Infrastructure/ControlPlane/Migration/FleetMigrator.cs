@@ -127,8 +127,9 @@ public sealed class FleetMigrator(ControlPlaneOptions options, ISecretStore secr
     }
 
     /// <summary>
-    /// Sets the database's status. Maintenance keeps its reason and start (S1.63a); ready clears them; migrating leaves them as they are, so a
-    /// failed retry keeps the first time the database went into maintenance.
+    /// Sets the database's status. Maintenance keeps its reason and start (S1.63a); ready clears them. Migrating never replaces maintenance (S1.63a
+    /// review M1): a database switched off because its schema may be half migrated stays switched off for its users while it is migrated again, and is
+    /// served only when the migration has succeeded.
     /// </summary>
     private async Task SetStatusAsync(ResolvedTenant tenant, string status, string? maintenanceReason, PlatformActor actor, CancellationToken cancellationToken)
     {
@@ -139,7 +140,7 @@ public sealed class FleetMigrator(ControlPlaneOptions options, ISecretStore secr
             set status = $2, updated_at = $3, updated_by = $4, row_version = row_version + 1,
                 maintenance_reason = case $2 when 'maintenance' then $5::text when 'ready' then null else maintenance_reason end,
                 maintenance_since = case $2 when 'maintenance' then coalesce(maintenance_since, $3) when 'ready' then null else maintenance_since end
-            where id = $1 and (status <> $2 or $2 = 'maintenance')
+            where id = $1 and (status <> $2 or $2 = 'maintenance') and not ($2 = 'migrating' and status = 'maintenance')
             """, cancellationToken, tenant.TenantDatabaseId, status, clock.UtcNow, actor.Id, maintenanceReason).ConfigureAwait(false);
     }
 

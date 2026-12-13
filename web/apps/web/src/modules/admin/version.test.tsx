@@ -89,6 +89,14 @@ describe('FR-ADM-OPS-09 version and release notes', () => {
     expect(screen.queryByText('Installation check')).toBeNull();
   });
 
+  it('passes a genuine archive install whose manifest is unsigned, with a neutral note instead of a failure (review M5)', async () => {
+    serve({ ...VIEW, check: { available: true, version: '1.1.0', signatureValid: null, files: 120, problems: [], checkedAt: '2026-12-13T09:00:00Z' } });
+    show(shell(['cfg.licence.read']));
+    expect(await screen.findByText(/match the release's list of files/)).toBeTruthy();
+    expect(screen.getByText(/The list of files in this folder is not signed/)).toBeTruthy();
+    expect(screen.queryByText(/problems were found/)).toBeNull();
+  });
+
   it('shows nothing and asks nothing without the licence permission', async () => {
     serve();
     show(shell(['job.runs.read']));

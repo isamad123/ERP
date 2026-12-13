@@ -132,6 +132,8 @@
   "pcf.ask.submit": "Ask",
   "pcf.ask.help.start": "This release changes production databases. It starts when another platform person approves it.",
   "pcf.ask.help.rollback": "The customer's backup from before the migration is restored into a new database and the customer is switched to it. The customer stays in maintenance until a retry succeeds or two people release it.",
+  "pcf.ask.rollbackLoss": "Anything the customer wrote between the backup ({backup}) and the start of maintenance ({since}) is not in the restored copy. It stays in the replaced database, which is kept.",
+  "pcf.ask.rollbackLossUnknown": "The backup's time is not known: anything the customer wrote after it is not in the restored copy. It stays in the replaced database, which is kept.",
   "pcf.ask.help.maintenance": "In maintenance every page and request of the customer answers that the system is under maintenance. Another platform person approves it first.",
   "pcf.ask.reason": "Reason"
 }
