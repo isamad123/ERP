@@ -7,8 +7,7 @@
     "companyId",
     "parallelRunId",
     "legacyEmployeeNo",
-    "componentCode",
-    "difference"
+    "componentCode"
   ],
   "properties": {
     "companyId": {
@@ -48,10 +47,28 @@
     "difference": {
       "type": "string",
       "format": "decimal",
-      "pattern": "^-?\\d{1,15}(\\.\\d{1,4})?$"
+      "pattern": "^-?\\d{1,15}(\\.\\d{1,4})?$",
+      "nullable": true
     },
     "explanation": {
       "type": "string",
+      "nullable": true
+    },
+    "rowNo": {
+      "type": "integer",
+      "minimum": -2147483648,
+      "maximum": 2147483647,
+      "nullable": true
+    },
+    "mappedComponentId": {
+      "type": "string",
+      "format": "uuid",
+      "nullable": true
+    },
+    "currencyCode": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 3,
       "nullable": true
     }
   }

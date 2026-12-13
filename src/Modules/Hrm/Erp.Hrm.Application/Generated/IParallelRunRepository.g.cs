@@ -12,7 +12,10 @@ public sealed record ParallelRunFilter
     public global::System.Guid? CompanyId { get; init; }
     public global::System.Guid? PayRunId { get; init; }
     public global::System.Guid? ImportBatchId { get; init; }
+    public global::System.Guid? FileId { get; init; }
     public string? Status { get; init; }
+    /// <summary>Sort key: versionNo, status; a leading minus sorts descending. Empty: by id (creation order).</summary>
+    public string? Sort { get; init; }
 }
 
 /// <summary>Generated repository of hrm.parallel_runs.</summary>
@@ -21,6 +24,9 @@ public interface IParallelRunRepository : global::Erp.BuildingBlocks.Application
     global::System.Threading.Tasks.Task<global::System.Collections.Generic.IReadOnlyList<global::Erp.Hrm.Domain.Generated.ParallelRun>> ListAsync(ParallelRunFilter filter, global::Erp.BuildingBlocks.Application.Data.PageRequest page, global::System.Threading.CancellationToken cancellationToken);
 
     global::System.Threading.Tasks.Task<global::System.Collections.Generic.IReadOnlyList<global::Erp.Hrm.Domain.Generated.ParallelRun>> ListByCompanyAsync(global::System.Guid companyId, global::Erp.BuildingBlocks.Application.Data.PageRequest page, global::System.Threading.CancellationToken cancellationToken);
+
+    /// <summary>Rows matching (pay_run_id, version_no); at most PageRequest.MaxLimit rows.</summary>
+    global::System.Threading.Tasks.Task<global::System.Collections.Generic.IReadOnlyList<global::Erp.Hrm.Domain.Generated.ParallelRun>> FindByPayRunIdAndVersionNoAsync(global::System.Guid payRunId, int versionNo, global::System.Threading.CancellationToken cancellationToken);
 }
 
 /// <summary>How data scopes locate rows of hrm.parallel_runs and which fields its API shows (slice S1.06, CR-018).</summary>
@@ -40,10 +46,25 @@ public static class ParallelRunAccess
         new("company_id", "CompanyId", null),
         new("pay_run_id", "PayRunId", null),
         new("import_batch_id", "ImportBatchId", null),
-        new("tolerance", "Tolerance", null),
-        new("summary", "Summary", null),
+        new("tolerance", "Tolerance", "salary"),
+        new("summary", "Summary", "salary"),
         new("signed_off_by", "SignedOffBy", null),
         new("currency_code", "CurrencyCode", null),
+        new("legacy_label", "LegacyLabel", null),
+        new("period_start", "PeriodStart", null),
+        new("period_end", "PeriodEnd", null),
+        new("tolerance_percent", "TolerancePercent", null),
+        new("version_no", "VersionNo", null),
+        new("compare_no", "CompareNo", null),
+        new("file_id", "FileId", null),
+        new("column_map", "ColumnMap", null),
+        new("row_count", "RowCount", null),
+        new("imported_by", "ImportedBy", null),
+        new("imported_at", "ImportedAt", null),
+        new("compared_by", "ComparedBy", null),
+        new("compared_at", "ComparedAt", null),
+        new("signed_off_at", "SignedOffAt", null),
+        new("superseded_at", "SupersededAt", null),
         new("status", "Status", null),
         new("created_at", "CreatedAt", null),
         new("created_by", "CreatedBy", null),

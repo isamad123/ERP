@@ -1158,8 +1158,9 @@
 
 - table: hrm.parallel_runs
   purpose: "Compare a pay run with the customer's legacy payroll results before go-live"
+  # S1.62a (CR-134; R-650 to R-655): one row is one import of the legacy file, a version of the comparison of one pay run; a new import is a new row and the earlier one is superseded, never edited (FR-XM-05). Read-only over the run: nothing here writes hrm.pay_*.
   traits: [std, co]
-  status: [imported, compared, signed_off]
+  status: [draft, imported, compared, signed_off, superseded]
   columns:
     - [pay_run_id, uuid, req, fk hrm.pay_runs]
     - [import_batch_id, uuid, req, fk itg.import_batches]
@@ -1167,11 +1168,36 @@
     - [summary, json, opt, "matched, mismatched, missing counts by component"]
     - [signed_off_by, uuid, opt]
     - [currency_code, char(3), req]
+    - [legacy_label, text, opt, "S1.62a: the customer's name for the legacy period (the service requires it)"]
+    - [period_start, date, opt, "S1.62a: the legacy period, copied from the pay run's period at the first import"]
+    - [period_end, date, opt]
+    - [tolerance_percent, pct, opt, "S1.62a: fraction of the legacy amount (0.01 is one percent); no default"]
+    - [version_no, int, req, "default 1; S1.62a: a new import of the same pay run is the next version"]
+    - [compare_no, int, req, "default 0; S1.62a: how many times the comparison was worked out; the current differences are those of this number, earlier ones stay as history"]
+    - [file_id, uuid, opt, "fk doc.files; S1.62a: the imported file, kept as a scanned sensitive attachment of the run"]
+    - [column_map, json, opt, "S1.62a: the mapping of the file's columns the import used"]
+    - [row_count, int, opt, "S1.62a: rows read from the file"]
+    - [imported_by, uuid, opt]
+    - [imported_at, ts, opt]
+    - [compared_by, uuid, opt, "S1.62a: who last worked the comparison out"]
+    - [compared_at, ts, opt]
+    - [signed_off_at, ts, opt]
+    - [superseded_at, ts, opt, "S1.62a: set when a newer import replaced this version; the only change a signed-off row allows"]
+  uniques_added_in: {S1.62a: [[pay_run_id, version_no]]}
+  indexes_added_in: {S1.62a: [[company_id, status], [file_id]]}
+  added_in: {S1.62a: [legacy_label, period_start, period_end, tolerance_percent, version_no, compare_no, file_id, column_map, row_count, imported_by, imported_at, compared_by, compared_at, signed_off_at, superseded_at]}
+  optional_added_in: {S1.62a: [import_batch_id, tolerance]}
+  enum_added_in: {S1.62a: {status: [draft, superseded]}}
   # S1.06 access keys: scope locators and field classes (CR-018), generated writes closed (CR-020, CR-021).
   scope: {company: company_id}
+  # S1.62a: the tolerance is an amount (salary class); the summary carries totals of pay (salary class). Generated writes closed: the parallel run service imports, compares and signs off.
+  field_class: {tolerance: salary, summary: salary}
+  api_actions: [read]
+  never_deleted: true
   reqs: [PAY-35]
 
 - table: hrm.parallel_run_lines
+  # S1.62a (R-651): a line of the customer\'s legacy results as imported; never updated or deleted. The baseline columns new_amount, difference and explanation are unused; difference is optional.
   traits: [std, co]
   columns:
     - [parallel_run_id, uuid, req, fk hrm.parallel_runs]
@@ -1182,9 +1208,66 @@
     - [new_amount, money, opt]
     - [difference, money, req]
     - [explanation, text, opt]
+    - [row_no, int, opt, "S1.62a: the row of the file"]
+    - [mapped_component_id, uuid, opt, "fk hrm.pay_components; S1.62a: the mapping in force at the import (the comparison reads the mapping again)"]
+    - [currency_code, char(3), opt, "S1.62a"]
   indexes: [[parallel_run_id, employment_id]]
+  indexes_added_in: {S1.62a: [[mapped_component_id]]}
+  added_in: {S1.62a: [row_no, mapped_component_id, currency_code]}
+  optional_added_in: {S1.62a: [difference]}
   # S1.06 access keys: scope locators and field classes (CR-018), generated writes closed (CR-020, CR-021).
   scope: {company: company_id, employment: employment_id}
+  field_class: {legacy_amount: salary, new_amount: salary, difference: salary}
+  api_actions: [read]
+  never_deleted: true
+  reqs: [PAY-35]
+
+- table: hrm.parallel_run_differences
+  purpose: "The result of one comparison (S1.62a): per employee and component, the legacy amount, ours, the difference, its class and the cause hints with their evidence. History is kept: a new comparison of the same version is a new compare_no. A signed-off comparison never changes."
+  traits: [std, co]
+  added_in: S1.62a
+  columns:
+    - [parallel_run_id, uuid, req, fk hrm.parallel_runs]
+    - [compare_no, int, req]
+    - [employment_id, uuid, opt, fk hrm.employments]
+    - [employee_key, text, opt, "the legacy key when no employee was matched, or the employee number"]
+    - [component_id, uuid, opt, fk hrm.pay_components]
+    - [component_code, text, opt, "our code, or the customer's when unmapped"]
+    - [is_net, bool, req, "default false; the line compares net pay"]
+    - [legacy_amount, money, opt]
+    - [our_amount, money, opt]
+    - [difference, money, opt]
+    - [currency_code, char(3), req]
+    - [class, "enum(match,within_tolerance,amount_difference,rounding,only_legacy,only_ours,unmapped,unmatched_employee)", req]
+    - [hints, json, req, "default '[]'; suggested causes with their evidence, never a conclusion"]
+    - [accepted, bool, req, "default false"]
+    - [accepted_reason, text, opt]
+    - [accepted_by, uuid, opt]
+    - [accepted_at, ts, opt]
+    - [assigned_to, uuid, opt]
+    - [comment, text, opt]
+  indexes: [[parallel_run_id, compare_no, class], [employment_id], [component_id]]
+  scope: {company: company_id, employment: employment_id}
+  field_class: {legacy_amount: salary, our_amount: salary, difference: salary, hints: salary}
+  api_actions: [read]
+  never_deleted: true
+  reqs: [PAY-35, FR-XM-32]
+
+- table: hrm.parallel_run_mappings
+  purpose: "The customer's mapping of its legacy component codes to our pay components (or to net pay) and of its employee keys to employments, effective-dated (S1.62a). The tool never guesses a mapping: an unmapped legacy component is reported, never counted as zero."
+  traits: [std, co, eff]
+  eff_key: [company_id, kind, legacy_code]
+  added_in: S1.62a
+  columns:
+    - [kind, "enum(component,employee)", req]
+    - [legacy_code, text, req, "the customer's component code or employee key (case as in the file)"]
+    - [component_id, uuid, opt, fk hrm.pay_components]
+    - [employment_id, uuid, opt, fk hrm.employments]
+    - [is_net, bool, req, "default false; a component mapping to net pay"]
+  checks: ["(kind = 'component' and employment_id is null and (is_net or component_id is not null) and not (is_net and component_id is not null)) or (kind = 'employee' and component_id is null and not is_net and employment_id is not null)"]
+  indexes: [[company_id, kind, legacy_code], [component_id], [employment_id]]
+  scope: {company: company_id}
+  api_actions: [read]
   reqs: [PAY-35]
 
 # S1.54d (CR-126 S1.54d detail a; slice S1.54 Build items 13 to 15, gaps G10 to G12; data design approved in the change request first, D-35): company-level funds,

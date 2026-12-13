@@ -12,6 +12,7 @@ public sealed record ParallelRunLineFilter
     public global::System.Guid? CompanyId { get; init; }
     public global::System.Guid? ParallelRunId { get; init; }
     public global::System.Guid? EmploymentId { get; init; }
+    public global::System.Guid? MappedComponentId { get; init; }
 }
 
 /// <summary>Generated repository of hrm.parallel_run_lines.</summary>
@@ -45,10 +46,13 @@ public static class ParallelRunLineAccess
         new("employment_id", "EmploymentId", null),
         new("legacy_employee_no", "LegacyEmployeeNo", null),
         new("component_code", "ComponentCode", null),
-        new("legacy_amount", "LegacyAmount", null),
-        new("new_amount", "NewAmount", null),
-        new("difference", "Difference", null),
+        new("legacy_amount", "LegacyAmount", "salary"),
+        new("new_amount", "NewAmount", "salary"),
+        new("difference", "Difference", "salary"),
         new("explanation", "Explanation", null),
+        new("row_no", "RowNo", null),
+        new("mapped_component_id", "MappedComponentId", null),
+        new("currency_code", "CurrencyCode", null),
         new("created_at", "CreatedAt", null),
         new("created_by", "CreatedBy", null),
         new("updated_at", "UpdatedAt", null),

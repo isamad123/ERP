@@ -85,7 +85,9 @@ public sealed partial class HrmDbContext(DbContextOptions<HrmDbContext> options)
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.OptionalHolidayChoiceConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.OutboxMessageConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.OvertimeEntryConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.ParallelRunDifferenceConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.ParallelRunLineConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.ParallelRunMappingConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.ParallelRunConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.PayComponentVersionConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.PayComponentConfiguration());
@@ -226,7 +228,9 @@ public static class HrmGeneratedServices
         services.AddScoped<global::Erp.Hrm.Application.Generated.INominationRepository, global::Erp.Hrm.Infrastructure.Generated.NominationRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IOptionalHolidayChoiceRepository, global::Erp.Hrm.Infrastructure.Generated.OptionalHolidayChoiceRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IOvertimeEntryRepository, global::Erp.Hrm.Infrastructure.Generated.OvertimeEntryRepository>();
+        services.AddScoped<global::Erp.Hrm.Application.Generated.IParallelRunDifferenceRepository, global::Erp.Hrm.Infrastructure.Generated.ParallelRunDifferenceRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IParallelRunLineRepository, global::Erp.Hrm.Infrastructure.Generated.ParallelRunLineRepository>();
+        services.AddScoped<global::Erp.Hrm.Application.Generated.IParallelRunMappingRepository, global::Erp.Hrm.Infrastructure.Generated.ParallelRunMappingRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IParallelRunRepository, global::Erp.Hrm.Infrastructure.Generated.ParallelRunRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IPayComponentVersionRepository, global::Erp.Hrm.Infrastructure.Generated.PayComponentVersionRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IPayComponentRepository, global::Erp.Hrm.Infrastructure.Generated.PayComponentRepository>();

@@ -6,8 +6,6 @@
   "required": [
     "companyId",
     "payRunId",
-    "importBatchId",
-    "tolerance",
     "currencyCode",
     "status"
   ],
@@ -22,12 +20,14 @@
     },
     "importBatchId": {
       "type": "string",
-      "format": "uuid"
+      "format": "uuid",
+      "nullable": true
     },
     "tolerance": {
       "type": "string",
       "format": "decimal",
-      "pattern": "^-?\\d{1,15}(\\.\\d{1,4})?$"
+      "pattern": "^-?\\d{1,15}(\\.\\d{1,4})?$",
+      "nullable": true
     },
     "summary": {
       "readOnly": true,
@@ -43,12 +43,89 @@
       "minLength": 1,
       "maxLength": 3
     },
+    "legacyLabel": {
+      "type": "string",
+      "nullable": true
+    },
+    "periodStart": {
+      "type": "string",
+      "format": "date",
+      "nullable": true
+    },
+    "periodEnd": {
+      "type": "string",
+      "format": "date",
+      "nullable": true
+    },
+    "tolerancePercent": {
+      "type": "string",
+      "format": "decimal",
+      "pattern": "^-?\\d{1,3}(\\.\\d{1,6})?$",
+      "nullable": true
+    },
+    "versionNo": {
+      "type": "integer",
+      "minimum": -2147483648,
+      "maximum": 2147483647
+    },
+    "compareNo": {
+      "type": "integer",
+      "minimum": -2147483648,
+      "maximum": 2147483647
+    },
+    "fileId": {
+      "type": "string",
+      "format": "uuid",
+      "nullable": true
+    },
+    "columnMap": {
+      "readOnly": true,
+      "nullable": true
+    },
+    "rowCount": {
+      "type": "integer",
+      "minimum": -2147483648,
+      "maximum": 2147483647,
+      "nullable": true
+    },
+    "importedBy": {
+      "type": "string",
+      "format": "uuid",
+      "nullable": true
+    },
+    "importedAt": {
+      "type": "string",
+      "format": "date-time",
+      "nullable": true
+    },
+    "comparedBy": {
+      "type": "string",
+      "format": "uuid",
+      "nullable": true
+    },
+    "comparedAt": {
+      "type": "string",
+      "format": "date-time",
+      "nullable": true
+    },
+    "signedOffAt": {
+      "type": "string",
+      "format": "date-time",
+      "nullable": true
+    },
+    "supersededAt": {
+      "type": "string",
+      "format": "date-time",
+      "nullable": true
+    },
     "status": {
       "type": "string",
       "enum": [
+        "draft",
         "imported",
         "compared",
-        "signed_off"
+        "signed_off",
+        "superseded"
       ]
     }
   }

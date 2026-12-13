@@ -11,14 +11,6 @@
     {
       "action": "read",
       "permission": "hrm.parallel_run_lines.read"
-    },
-    {
-      "action": "create",
-      "permission": "hrm.parallel_run_lines.create"
-    },
-    {
-      "action": "update",
-      "permission": "hrm.parallel_run_lines.update"
     }
   ],
   "companyScoped": true,
@@ -44,6 +36,7 @@
     "ck_parallel_run_lines_component_code_code": "componentCode",
     "fk_parallel_run_lines_company_id": "companyId",
     "fk_parallel_run_lines_employment_id": "employmentId",
+    "fk_parallel_run_lines_mapped_component_id": "mappedComponentId",
     "fk_parallel_run_lines_parallel_run_id": "parallelRunId"
   },
   "fields": [
@@ -119,7 +112,8 @@
       "readOnly": false,
       "system": false,
       "filter": false,
-      "labelKey": "fields.hrm.parallel_run_lines.legacy_amount"
+      "labelKey": "fields.hrm.parallel_run_lines.legacy_amount",
+      "fieldClass": "salary"
     },
     {
       "column": "new_amount",
@@ -129,17 +123,19 @@
       "readOnly": false,
       "system": false,
       "filter": false,
-      "labelKey": "fields.hrm.parallel_run_lines.new_amount"
+      "labelKey": "fields.hrm.parallel_run_lines.new_amount",
+      "fieldClass": "salary"
     },
     {
       "column": "difference",
       "field": "difference",
       "kind": "Money",
-      "required": true,
+      "required": false,
       "readOnly": false,
       "system": false,
       "filter": false,
-      "labelKey": "fields.hrm.parallel_run_lines.difference"
+      "labelKey": "fields.hrm.parallel_run_lines.difference",
+      "fieldClass": "salary"
     },
     {
       "column": "explanation",
@@ -150,6 +146,37 @@
       "system": false,
       "filter": false,
       "labelKey": "fields.hrm.parallel_run_lines.explanation"
+    },
+    {
+      "column": "row_no",
+      "field": "rowNo",
+      "kind": "Int4",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.parallel_run_lines.row_no"
+    },
+    {
+      "column": "mapped_component_id",
+      "field": "mappedComponentId",
+      "kind": "Uuid",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": true,
+      "labelKey": "fields.hrm.parallel_run_lines.mapped_component_id",
+      "references": "hrm.pay_components"
+    },
+    {
+      "column": "currency_code",
+      "field": "currencyCode",
+      "kind": "FixedText",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.parallel_run_lines.currency_code"
     },
     {
       "column": "created_at",

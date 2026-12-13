@@ -11,14 +11,6 @@
     {
       "action": "read",
       "permission": "hrm.parallel_runs.read"
-    },
-    {
-      "action": "create",
-      "permission": "hrm.parallel_runs.create"
-    },
-    {
-      "action": "update",
-      "permission": "hrm.parallel_runs.update"
     }
   ],
   "companyScoped": true,
@@ -35,12 +27,14 @@
     "tolerance",
     "signedOffBy",
     "currencyCode",
-    "status"
+    "legacyLabel",
+    "periodStart"
   ],
   "search": [],
   "constraints": {
     "ck_parallel_runs_status": "status",
     "fk_parallel_runs_company_id": "companyId",
+    "fk_parallel_runs_file_id": "fileId",
     "fk_parallel_runs_import_batch_id": "importBatchId",
     "fk_parallel_runs_pay_run_id": "payRunId",
     "uq_parallel_runs_company_id_id": "id"
@@ -82,7 +76,7 @@
       "column": "import_batch_id",
       "field": "importBatchId",
       "kind": "Uuid",
-      "required": true,
+      "required": false,
       "readOnly": false,
       "system": false,
       "filter": true,
@@ -93,11 +87,12 @@
       "column": "tolerance",
       "field": "tolerance",
       "kind": "Money",
-      "required": true,
+      "required": false,
       "readOnly": false,
       "system": false,
       "filter": false,
-      "labelKey": "fields.hrm.parallel_runs.tolerance"
+      "labelKey": "fields.hrm.parallel_runs.tolerance",
+      "fieldClass": "salary"
     },
     {
       "column": "summary",
@@ -107,7 +102,8 @@
       "readOnly": false,
       "system": false,
       "filter": false,
-      "labelKey": "fields.hrm.parallel_runs.summary"
+      "labelKey": "fields.hrm.parallel_runs.summary",
+      "fieldClass": "salary"
     },
     {
       "column": "signed_off_by",
@@ -130,6 +126,158 @@
       "labelKey": "fields.hrm.parallel_runs.currency_code"
     },
     {
+      "column": "legacy_label",
+      "field": "legacyLabel",
+      "kind": "Text",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.parallel_runs.legacy_label"
+    },
+    {
+      "column": "period_start",
+      "field": "periodStart",
+      "kind": "Date",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.parallel_runs.period_start"
+    },
+    {
+      "column": "period_end",
+      "field": "periodEnd",
+      "kind": "Date",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.parallel_runs.period_end"
+    },
+    {
+      "column": "tolerance_percent",
+      "field": "tolerancePercent",
+      "kind": "Pct",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.parallel_runs.tolerance_percent"
+    },
+    {
+      "column": "version_no",
+      "field": "versionNo",
+      "kind": "Int4",
+      "required": true,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.parallel_runs.version_no",
+      "sortable": true
+    },
+    {
+      "column": "compare_no",
+      "field": "compareNo",
+      "kind": "Int4",
+      "required": true,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.parallel_runs.compare_no"
+    },
+    {
+      "column": "file_id",
+      "field": "fileId",
+      "kind": "Uuid",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": true,
+      "labelKey": "fields.hrm.parallel_runs.file_id",
+      "references": "doc.files"
+    },
+    {
+      "column": "column_map",
+      "field": "columnMap",
+      "kind": "Json",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.parallel_runs.column_map"
+    },
+    {
+      "column": "row_count",
+      "field": "rowCount",
+      "kind": "Int4",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.parallel_runs.row_count"
+    },
+    {
+      "column": "imported_by",
+      "field": "importedBy",
+      "kind": "Uuid",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.parallel_runs.imported_by"
+    },
+    {
+      "column": "imported_at",
+      "field": "importedAt",
+      "kind": "Timestamp",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.parallel_runs.imported_at"
+    },
+    {
+      "column": "compared_by",
+      "field": "comparedBy",
+      "kind": "Uuid",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.parallel_runs.compared_by"
+    },
+    {
+      "column": "compared_at",
+      "field": "comparedAt",
+      "kind": "Timestamp",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.parallel_runs.compared_at"
+    },
+    {
+      "column": "signed_off_at",
+      "field": "signedOffAt",
+      "kind": "Timestamp",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.parallel_runs.signed_off_at"
+    },
+    {
+      "column": "superseded_at",
+      "field": "supersededAt",
+      "kind": "Timestamp",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.parallel_runs.superseded_at"
+    },
+    {
       "column": "status",
       "field": "status",
       "kind": "Enum",
@@ -139,6 +287,10 @@
       "filter": true,
       "labelKey": "fields.hrm.parallel_runs.status",
       "options": [
+        {
+          "value": "draft",
+          "labelKey": "options.hrm.parallel_runs.status.draft"
+        },
         {
           "value": "imported",
           "labelKey": "options.hrm.parallel_runs.status.imported"
@@ -150,8 +302,13 @@
         {
           "value": "signed_off",
           "labelKey": "options.hrm.parallel_runs.status.signed_off"
+        },
+        {
+          "value": "superseded",
+          "labelKey": "options.hrm.parallel_runs.status.superseded"
         }
-      ]
+      ],
+      "sortable": true
     },
     {
       "column": "created_at",

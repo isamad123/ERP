@@ -21,30 +21,16 @@ public sealed class ParallelRunLineResponse
     public string ComponentCode { get; init; } = null!;
     public decimal? LegacyAmount { get; init; }
     public decimal? NewAmount { get; init; }
-    public decimal Difference { get; init; }
+    public decimal? Difference { get; init; }
     public string? Explanation { get; init; }
+    public int? RowNo { get; init; }
+    public global::System.Guid? MappedComponentId { get; init; }
+    public string? CurrencyCode { get; init; }
     public global::System.DateTimeOffset CreatedAt { get; init; }
     public global::System.Guid CreatedBy { get; init; }
     public global::System.DateTimeOffset UpdatedAt { get; init; }
     public global::System.Guid UpdatedBy { get; init; }
     public long RowVersion { get; init; }
-}
-
-/// <summary>Body of create and update calls for hrm.parallel_run_lines. Server-owned columns (id, audit, row version, generated) are not accepted.</summary>
-public sealed class ParallelRunLineWriteRequest
-{
-    public global::System.Guid? CompanyId { get; init; }
-    public global::System.Guid? ParallelRunId { get; init; }
-    public global::System.Guid? EmploymentId { get; init; }
-    public string? LegacyEmployeeNo { get; init; }
-    public string? ComponentCode { get; init; }
-    public decimal? LegacyAmount { get; init; }
-    public decimal? NewAmount { get; init; }
-    public decimal? Difference { get; init; }
-    public string? Explanation { get; init; }
-
-    /// <summary>Required on update: the row_version the client read (optimistic concurrency).</summary>
-    public long? RowVersion { get; init; }
 }
 
 /// <summary>Query string of the list endpoint for hrm.parallel_run_lines.</summary>
@@ -59,9 +45,11 @@ public sealed class ParallelRunLineListQuery
     public global::System.Guid? ParallelRunId { get; init; }
 
     public global::System.Guid? EmploymentId { get; init; }
+
+    public global::System.Guid? MappedComponentId { get; init; }
 }
 
-/// <summary>Generated endpoints of hrm.parallel_run_lines: read, create, update. Answers pass through field security (S1.06).</summary>
+/// <summary>Generated endpoints of hrm.parallel_run_lines: read. Answers pass through field security (S1.06).</summary>
 internal static class ParallelRunLineEndpoints
 {
     private const string Resource = "hrm.parallel_run_lines";
@@ -71,15 +59,13 @@ internal static class ParallelRunLineEndpoints
         var group = app.MapGroup("/api/hrm/parallel-run-lines").WithTags(Resource);
         group.MapGet("/", ListAsync).WithName("hrm.parallel_run_lines.list").WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.GeneratedEndpointMetadata(Resource, "read", "hrm.parallel_run_lines.read"), new global::Erp.BuildingBlocks.Contracts.Api.EntitlementMetadata("hrm.payroll", "hrm"));
         group.MapGet("/{id:guid}", GetAsync).WithName("hrm.parallel_run_lines.get").WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.GeneratedEndpointMetadata(Resource, "read", "hrm.parallel_run_lines.read"), new global::Erp.BuildingBlocks.Contracts.Api.EntitlementMetadata("hrm.payroll", "hrm"));
-        group.MapPost("/", CreateAsync).WithName("hrm.parallel_run_lines.create").WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.GeneratedEndpointMetadata(Resource, "create", "hrm.parallel_run_lines.create"), new global::Erp.BuildingBlocks.Contracts.Api.EntitlementMetadata("hrm.payroll", "hrm"));
-        group.MapPut("/{id:guid}", UpdateAsync).WithName("hrm.parallel_run_lines.update").WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.GeneratedEndpointMetadata(Resource, "update", "hrm.parallel_run_lines.update"), new global::Erp.BuildingBlocks.Contracts.Api.EntitlementMetadata("hrm.payroll", "hrm"));
     }
 
     private static global::System.Threading.Tasks.Task<IResult> ListAsync([global::Microsoft.AspNetCore.Http.AsParameters] ParallelRunLineListQuery query, global::Erp.Hrm.Application.Generated.IParallelRunLineRepository repository, global::Erp.BuildingBlocks.Application.Security.IPermissionChecker permissions, global::Erp.BuildingBlocks.Application.Security.IFieldAccess fields, global::Erp.BuildingBlocks.Application.Security.ISensitiveAccessLog accessLog, global::System.Threading.CancellationToken cancellationToken) =>
         GeneratedEndpointSupport.RunAsync(permissions, "hrm.parallel_run_lines.read", async () =>
         {
             var page = global::Erp.BuildingBlocks.Application.Data.PageRequest.Create(query.After, query.Limit);
-            var rows = await repository.ListAsync(new global::Erp.Hrm.Application.Generated.ParallelRunLineFilter { CompanyId = query.CompanyId, ParallelRunId = query.ParallelRunId, EmploymentId = query.EmploymentId }, page, cancellationToken).ConfigureAwait(false);
+            var rows = await repository.ListAsync(new global::Erp.Hrm.Application.Generated.ParallelRunLineFilter { CompanyId = query.CompanyId, ParallelRunId = query.ParallelRunId, EmploymentId = query.EmploymentId, MappedComponentId = query.MappedComponentId }, page, cancellationToken).ConfigureAwait(false);
             var items = await GeneratedEndpointSupport.ShapeAsync(repository, fields, accessLog, global::Erp.Hrm.Application.Generated.ParallelRunLineAccess.Fields, rows, ToResponse, cancellationToken).ConfigureAwait(false);
             return TypedResults.Ok(new global::Erp.BuildingBlocks.Contracts.Api.PagedResult<global::System.Text.Json.Nodes.JsonObject>(items, rows.Count == page.Limit ? rows[^1].Id : null));
         }, cancellationToken);
@@ -89,53 +75,6 @@ internal static class ParallelRunLineEndpoints
         {
             var row = await repository.GetByIdAsync(id, cancellationToken).ConfigureAwait(false);
             return row is null ? GeneratedEndpointSupport.NotFound() : TypedResults.Ok(await GeneratedEndpointSupport.ShapeOneAsync(repository, fields, accessLog, global::Erp.Hrm.Application.Generated.ParallelRunLineAccess.Fields, row, ToResponse, cancellationToken).ConfigureAwait(false));
-        }, cancellationToken);
-
-    private static global::System.Threading.Tasks.Task<IResult> CreateAsync(ParallelRunLineWriteRequest request, global::Erp.Hrm.Application.Generated.IParallelRunLineRepository repository, global::Erp.BuildingBlocks.Application.Security.IPermissionChecker permissions, global::Erp.BuildingBlocks.Application.Security.IFieldAccess fields, global::Erp.BuildingBlocks.Application.Security.ISensitiveAccessLog accessLog, global::System.Threading.CancellationToken cancellationToken) =>
-        GeneratedEndpointSupport.RunAsync(permissions, "hrm.parallel_run_lines.create", async () =>
-        {
-            var access = await fields.ForAsync(global::Erp.Hrm.Application.Generated.ParallelRunLineAccess.Fields, "create", request.CompanyId, cancellationToken).ConfigureAwait(false);
-            var errors = Validate(request, update: false, access);
-            if (errors.Count > 0)
-            {
-                return GeneratedEndpointSupport.Invalid(errors);
-            }
-
-            var row = new global::Erp.Hrm.Domain.Generated.ParallelRunLine();
-            var denied = Apply(request, row, update: false, access);
-            if (denied.Count > 0)
-            {
-                return GeneratedEndpointSupport.NotEditable(denied);
-            }
-
-            await repository.AddAsync(row, cancellationToken).ConfigureAwait(false);
-            return TypedResults.Created("/api/hrm/parallel-run-lines/" + row.Id.ToString(), await GeneratedEndpointSupport.ShapeOneAsync(repository, fields, accessLog, global::Erp.Hrm.Application.Generated.ParallelRunLineAccess.Fields, row, ToResponse, cancellationToken).ConfigureAwait(false));
-        }, cancellationToken);
-
-    private static global::System.Threading.Tasks.Task<IResult> UpdateAsync(global::System.Guid id, ParallelRunLineWriteRequest request, global::Erp.Hrm.Application.Generated.IParallelRunLineRepository repository, global::Erp.BuildingBlocks.Application.Security.IPermissionChecker permissions, global::Erp.BuildingBlocks.Application.Security.IFieldAccess fields, global::Erp.BuildingBlocks.Application.Security.ISensitiveAccessLog accessLog, global::System.Threading.CancellationToken cancellationToken) =>
-        GeneratedEndpointSupport.RunAsync(permissions, "hrm.parallel_run_lines.update", async () =>
-        {
-            var row = await repository.GetForUpdateAsync(id, cancellationToken).ConfigureAwait(false);
-            if (row is null)
-            {
-                return GeneratedEndpointSupport.NotFound();
-            }
-
-            var access = (await repository.FieldAccessAsync([row], global::Erp.Hrm.Application.Generated.ParallelRunLineAccess.Fields, fields, "update", cancellationToken).ConfigureAwait(false))[0];
-            var errors = Validate(request, update: true, access);
-            if (errors.Count > 0)
-            {
-                return GeneratedEndpointSupport.Invalid(errors);
-            }
-
-            var denied = Apply(request, row, update: true, access);
-            if (denied.Count > 0)
-            {
-                return GeneratedEndpointSupport.NotEditable(denied);
-            }
-
-            await repository.UpdateAsync(row, request.RowVersion!.Value, cancellationToken).ConfigureAwait(false);
-            return TypedResults.Ok(await GeneratedEndpointSupport.ShapeOneAsync(repository, fields, accessLog, global::Erp.Hrm.Application.Generated.ParallelRunLineAccess.Fields, row, ToResponse, cancellationToken).ConfigureAwait(false));
         }, cancellationToken);
 
     private static ParallelRunLineResponse ToResponse(global::Erp.Hrm.Domain.Generated.ParallelRunLine row) => new()
@@ -150,125 +89,15 @@ internal static class ParallelRunLineEndpoints
         NewAmount = row.NewAmount,
         Difference = row.Difference,
         Explanation = row.Explanation,
+        RowNo = row.RowNo,
+        MappedComponentId = row.MappedComponentId,
+        CurrencyCode = row.CurrencyCode,
         CreatedAt = row.CreatedAt,
         CreatedBy = row.CreatedBy,
         UpdatedAt = row.UpdatedAt,
         UpdatedBy = row.UpdatedBy,
         RowVersion = row.RowVersion,
     };
-
-    /// <summary>Missing required values. A field the caller may not edit is not required on update: its stored value stays.</summary>
-    private static global::System.Collections.Generic.List<string> Validate(ParallelRunLineWriteRequest request, bool update, global::Erp.BuildingBlocks.Application.Security.FieldAccessMap access)
-    {
-        var errors = new global::System.Collections.Generic.List<string>();
-        if (!update && request.CompanyId is null)
-        {
-            errors.Add("companyId");
-        }
-        if (request.ParallelRunId is null && (!update || access.CanEdit("parallel_run_id")))
-        {
-            errors.Add("parallelRunId");
-        }
-        if (request.LegacyEmployeeNo is null && (!update || access.CanEdit("legacy_employee_no")))
-        {
-            errors.Add("legacyEmployeeNo");
-        }
-        if (request.ComponentCode is null && (!update || access.CanEdit("component_code")))
-        {
-            errors.Add("componentCode");
-        }
-        if (request.Difference is null && (!update || access.CanEdit("difference")))
-        {
-            errors.Add("difference");
-        }
-        if (update && request.RowVersion is null)
-        {
-            errors.Add("rowVersion");
-        }
-        return errors;
-    }
-
-    /// <summary>Copies the request onto the row. Returns the fields the caller tried to change without the right to edit them (FR-KRN-IAM-13).</summary>
-    private static global::System.Collections.Generic.List<string> Apply(ParallelRunLineWriteRequest request, global::Erp.Hrm.Domain.Generated.ParallelRunLine row, bool update, global::Erp.BuildingBlocks.Application.Security.FieldAccessMap access)
-    {
-        var denied = new global::System.Collections.Generic.List<string>();
-        if (!update)
-        {
-            if (access.CanEdit("company_id"))
-            {
-                row.CompanyId = request.CompanyId!.Value;
-            }
-            else if (request.CompanyId is not null)
-            {
-                denied.Add("companyId");
-            }
-        }
-        if (access.CanEdit("parallel_run_id"))
-        {
-            row.ParallelRunId = request.ParallelRunId!.Value;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.ParallelRunId, row.ParallelRunId, update))
-        {
-            denied.Add("parallelRunId");
-        }
-        if (access.CanEdit("employment_id"))
-        {
-            row.EmploymentId = request.EmploymentId;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.EmploymentId, row.EmploymentId, update))
-        {
-            denied.Add("employmentId");
-        }
-        if (access.CanEdit("legacy_employee_no"))
-        {
-            row.LegacyEmployeeNo = request.LegacyEmployeeNo!;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.LegacyEmployeeNo, row.LegacyEmployeeNo, update))
-        {
-            denied.Add("legacyEmployeeNo");
-        }
-        if (access.CanEdit("component_code"))
-        {
-            row.ComponentCode = request.ComponentCode!;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.ComponentCode, row.ComponentCode, update))
-        {
-            denied.Add("componentCode");
-        }
-        if (access.CanEdit("legacy_amount"))
-        {
-            row.LegacyAmount = request.LegacyAmount;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.LegacyAmount, row.LegacyAmount, update))
-        {
-            denied.Add("legacyAmount");
-        }
-        if (access.CanEdit("new_amount"))
-        {
-            row.NewAmount = request.NewAmount;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.NewAmount, row.NewAmount, update))
-        {
-            denied.Add("newAmount");
-        }
-        if (access.CanEdit("difference"))
-        {
-            row.Difference = request.Difference!.Value;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.Difference, row.Difference, update))
-        {
-            denied.Add("difference");
-        }
-        if (access.CanEdit("explanation"))
-        {
-            row.Explanation = request.Explanation;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.Explanation, row.Explanation, update))
-        {
-            denied.Add("explanation");
-        }
-        return denied;
-    }
 
     /// <summary>Reads pages of hrm.parallel_run_lines for an export through the list's own rules (S1.16b).</summary>
     internal sealed class ExportReader(global::System.IServiceProvider services) : global::Erp.Kernel.Contracts.Itg.IExportRowReader
@@ -290,7 +119,7 @@ internal static class ParallelRunLineEndpoints
             var fields = global::Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<global::Erp.BuildingBlocks.Application.Security.IFieldAccess>(services);
             var query = export.Filter.ValueKind == global::System.Text.Json.JsonValueKind.Object ? global::System.Text.Json.JsonSerializer.Deserialize<ParallelRunLineListQuery>(export.Filter.GetRawText(), global::System.Text.Json.JsonSerializerOptions.Web) ?? new ParallelRunLineListQuery() : new ParallelRunLineListQuery();
             var page = global::Erp.BuildingBlocks.Application.Data.PageRequest.Create(after is null ? null : global::System.Guid.Parse(after), limit);
-            var rows = await repository.ListAsync(new global::Erp.Hrm.Application.Generated.ParallelRunLineFilter { CompanyId = query.CompanyId, ParallelRunId = query.ParallelRunId, EmploymentId = query.EmploymentId }, page, cancellationToken).ConfigureAwait(false);
+            var rows = await repository.ListAsync(new global::Erp.Hrm.Application.Generated.ParallelRunLineFilter { CompanyId = query.CompanyId, ParallelRunId = query.ParallelRunId, EmploymentId = query.EmploymentId, MappedComponentId = query.MappedComponentId }, page, cancellationToken).ConfigureAwait(false);
             var maps = await repository.FieldAccessAsync(rows, global::Erp.Hrm.Application.Generated.ParallelRunLineAccess.Fields, fields, "read", cancellationToken).ConfigureAwait(false);
             var shaped = new global::System.Collections.Generic.List<global::System.Text.Json.Nodes.JsonObject>(rows.Count);
             for (var i = 0; i < rows.Count; i++)

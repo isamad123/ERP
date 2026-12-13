@@ -17,6 +17,12 @@
 #   comment:    descriptive text about behaviour (no rule for the database); kept as a table comment only.
 
 tables:
+  # S1.62a (CR-134; R-650 to R-655): a mapping row names exactly one target of its kind: a component or net pay (never both) for a component code, an employment for an employee key.
+  hrm.parallel_run_mappings:
+    checks:
+      - text: "(kind = 'component' and employment_id is null and (is_net or component_id is not null) and not (is_net and component_id is not null)) or (kind = 'employee' and component_id is null and not is_net and employment_id is not null)"
+        check: { name: ck_parallel_run_mappings_target, sql: "(kind = 'component' and employment_id is null and (is_net or component_id is not null) and not (is_net and component_id is not null)) or (kind = 'employee' and component_id is null and not is_net and employment_id is not null)" }
+
   # S1.53a (CR-129 detail a; GHR-05): every privacy request names its data subject; only a retention run (many subjects, listed in its plan) has none.
   hrm.privacy_requests:
     checks:

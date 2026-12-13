@@ -16,33 +16,32 @@ public sealed class ParallelRunResponse
     public global::System.Guid Id { get; init; }
     public global::System.Guid CompanyId { get; init; }
     public global::System.Guid PayRunId { get; init; }
-    public global::System.Guid ImportBatchId { get; init; }
-    public decimal Tolerance { get; init; }
+    public global::System.Guid? ImportBatchId { get; init; }
+    public decimal? Tolerance { get; init; }
     public global::System.Text.Json.JsonElement? Summary { get; init; }
     public global::System.Guid? SignedOffBy { get; init; }
     public string CurrencyCode { get; init; } = null!;
+    public string? LegacyLabel { get; init; }
+    public global::System.DateOnly? PeriodStart { get; init; }
+    public global::System.DateOnly? PeriodEnd { get; init; }
+    public decimal? TolerancePercent { get; init; }
+    public int VersionNo { get; init; }
+    public int CompareNo { get; init; }
+    public global::System.Guid? FileId { get; init; }
+    public global::System.Text.Json.JsonElement? ColumnMap { get; init; }
+    public int? RowCount { get; init; }
+    public global::System.Guid? ImportedBy { get; init; }
+    public global::System.DateTimeOffset? ImportedAt { get; init; }
+    public global::System.Guid? ComparedBy { get; init; }
+    public global::System.DateTimeOffset? ComparedAt { get; init; }
+    public global::System.DateTimeOffset? SignedOffAt { get; init; }
+    public global::System.DateTimeOffset? SupersededAt { get; init; }
     public string Status { get; init; } = null!;
     public global::System.DateTimeOffset CreatedAt { get; init; }
     public global::System.Guid CreatedBy { get; init; }
     public global::System.DateTimeOffset UpdatedAt { get; init; }
     public global::System.Guid UpdatedBy { get; init; }
     public long RowVersion { get; init; }
-}
-
-/// <summary>Body of create and update calls for hrm.parallel_runs. Server-owned columns (id, audit, row version, generated) are not accepted.</summary>
-public sealed class ParallelRunWriteRequest
-{
-    public global::System.Guid? CompanyId { get; init; }
-    public global::System.Guid? PayRunId { get; init; }
-    public global::System.Guid? ImportBatchId { get; init; }
-    public decimal? Tolerance { get; init; }
-    public global::System.Text.Json.JsonElement? Summary { get; init; }
-    public global::System.Guid? SignedOffBy { get; init; }
-    public string? CurrencyCode { get; init; }
-    public string? Status { get; init; }
-
-    /// <summary>Required on update: the row_version the client read (optimistic concurrency).</summary>
-    public long? RowVersion { get; init; }
 }
 
 /// <summary>Query string of the list endpoint for hrm.parallel_runs.</summary>
@@ -58,10 +57,15 @@ public sealed class ParallelRunListQuery
 
     public global::System.Guid? ImportBatchId { get; init; }
 
+    public global::System.Guid? FileId { get; init; }
+
     public string? Status { get; init; }
+
+    /// <summary>Sort key: versionNo, status; a leading minus sorts descending. Empty: by id (creation order).</summary>
+    public string? Sort { get; init; }
 }
 
-/// <summary>Generated endpoints of hrm.parallel_runs: read, create, update. Answers pass through field security (S1.06).</summary>
+/// <summary>Generated endpoints of hrm.parallel_runs: read. Answers pass through field security (S1.06).</summary>
 internal static class ParallelRunEndpoints
 {
     private const string Resource = "hrm.parallel_runs";
@@ -71,15 +75,13 @@ internal static class ParallelRunEndpoints
         var group = app.MapGroup("/api/hrm/parallel-runs").WithTags(Resource);
         group.MapGet("/", ListAsync).WithName("hrm.parallel_runs.list").WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.GeneratedEndpointMetadata(Resource, "read", "hrm.parallel_runs.read"), new global::Erp.BuildingBlocks.Contracts.Api.EntitlementMetadata("hrm.payroll", "hrm"));
         group.MapGet("/{id:guid}", GetAsync).WithName("hrm.parallel_runs.get").WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.GeneratedEndpointMetadata(Resource, "read", "hrm.parallel_runs.read"), new global::Erp.BuildingBlocks.Contracts.Api.EntitlementMetadata("hrm.payroll", "hrm"));
-        group.MapPost("/", CreateAsync).WithName("hrm.parallel_runs.create").WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.GeneratedEndpointMetadata(Resource, "create", "hrm.parallel_runs.create"), new global::Erp.BuildingBlocks.Contracts.Api.EntitlementMetadata("hrm.payroll", "hrm"));
-        group.MapPut("/{id:guid}", UpdateAsync).WithName("hrm.parallel_runs.update").WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.GeneratedEndpointMetadata(Resource, "update", "hrm.parallel_runs.update"), new global::Erp.BuildingBlocks.Contracts.Api.EntitlementMetadata("hrm.payroll", "hrm"));
     }
 
     private static global::System.Threading.Tasks.Task<IResult> ListAsync([global::Microsoft.AspNetCore.Http.AsParameters] ParallelRunListQuery query, global::Erp.Hrm.Application.Generated.IParallelRunRepository repository, global::Erp.BuildingBlocks.Application.Security.IPermissionChecker permissions, global::Erp.BuildingBlocks.Application.Security.IFieldAccess fields, global::Erp.BuildingBlocks.Application.Security.ISensitiveAccessLog accessLog, global::System.Threading.CancellationToken cancellationToken) =>
         GeneratedEndpointSupport.RunAsync(permissions, "hrm.parallel_runs.read", async () =>
         {
             var page = global::Erp.BuildingBlocks.Application.Data.PageRequest.Create(query.After, query.Limit);
-            var rows = await repository.ListAsync(new global::Erp.Hrm.Application.Generated.ParallelRunFilter { CompanyId = query.CompanyId, PayRunId = query.PayRunId, ImportBatchId = query.ImportBatchId, Status = query.Status }, page, cancellationToken).ConfigureAwait(false);
+            var rows = await repository.ListAsync(new global::Erp.Hrm.Application.Generated.ParallelRunFilter { CompanyId = query.CompanyId, PayRunId = query.PayRunId, ImportBatchId = query.ImportBatchId, FileId = query.FileId, Status = query.Status, Sort = query.Sort }, page, cancellationToken).ConfigureAwait(false);
             var items = await GeneratedEndpointSupport.ShapeAsync(repository, fields, accessLog, global::Erp.Hrm.Application.Generated.ParallelRunAccess.Fields, rows, ToResponse, cancellationToken).ConfigureAwait(false);
             return TypedResults.Ok(new global::Erp.BuildingBlocks.Contracts.Api.PagedResult<global::System.Text.Json.Nodes.JsonObject>(items, rows.Count == page.Limit ? rows[^1].Id : null));
         }, cancellationToken);
@@ -89,53 +91,6 @@ internal static class ParallelRunEndpoints
         {
             var row = await repository.GetByIdAsync(id, cancellationToken).ConfigureAwait(false);
             return row is null ? GeneratedEndpointSupport.NotFound() : TypedResults.Ok(await GeneratedEndpointSupport.ShapeOneAsync(repository, fields, accessLog, global::Erp.Hrm.Application.Generated.ParallelRunAccess.Fields, row, ToResponse, cancellationToken).ConfigureAwait(false));
-        }, cancellationToken);
-
-    private static global::System.Threading.Tasks.Task<IResult> CreateAsync(ParallelRunWriteRequest request, global::Erp.Hrm.Application.Generated.IParallelRunRepository repository, global::Erp.BuildingBlocks.Application.Security.IPermissionChecker permissions, global::Erp.BuildingBlocks.Application.Security.IFieldAccess fields, global::Erp.BuildingBlocks.Application.Security.ISensitiveAccessLog accessLog, global::System.Threading.CancellationToken cancellationToken) =>
-        GeneratedEndpointSupport.RunAsync(permissions, "hrm.parallel_runs.create", async () =>
-        {
-            var access = await fields.ForAsync(global::Erp.Hrm.Application.Generated.ParallelRunAccess.Fields, "create", request.CompanyId, cancellationToken).ConfigureAwait(false);
-            var errors = Validate(request, update: false, access);
-            if (errors.Count > 0)
-            {
-                return GeneratedEndpointSupport.Invalid(errors);
-            }
-
-            var row = new global::Erp.Hrm.Domain.Generated.ParallelRun();
-            var denied = Apply(request, row, update: false, access);
-            if (denied.Count > 0)
-            {
-                return GeneratedEndpointSupport.NotEditable(denied);
-            }
-
-            await repository.AddAsync(row, cancellationToken).ConfigureAwait(false);
-            return TypedResults.Created("/api/hrm/parallel-runs/" + row.Id.ToString(), await GeneratedEndpointSupport.ShapeOneAsync(repository, fields, accessLog, global::Erp.Hrm.Application.Generated.ParallelRunAccess.Fields, row, ToResponse, cancellationToken).ConfigureAwait(false));
-        }, cancellationToken);
-
-    private static global::System.Threading.Tasks.Task<IResult> UpdateAsync(global::System.Guid id, ParallelRunWriteRequest request, global::Erp.Hrm.Application.Generated.IParallelRunRepository repository, global::Erp.BuildingBlocks.Application.Security.IPermissionChecker permissions, global::Erp.BuildingBlocks.Application.Security.IFieldAccess fields, global::Erp.BuildingBlocks.Application.Security.ISensitiveAccessLog accessLog, global::System.Threading.CancellationToken cancellationToken) =>
-        GeneratedEndpointSupport.RunAsync(permissions, "hrm.parallel_runs.update", async () =>
-        {
-            var row = await repository.GetForUpdateAsync(id, cancellationToken).ConfigureAwait(false);
-            if (row is null)
-            {
-                return GeneratedEndpointSupport.NotFound();
-            }
-
-            var access = (await repository.FieldAccessAsync([row], global::Erp.Hrm.Application.Generated.ParallelRunAccess.Fields, fields, "update", cancellationToken).ConfigureAwait(false))[0];
-            var errors = Validate(request, update: true, access);
-            if (errors.Count > 0)
-            {
-                return GeneratedEndpointSupport.Invalid(errors);
-            }
-
-            var denied = Apply(request, row, update: true, access);
-            if (denied.Count > 0)
-            {
-                return GeneratedEndpointSupport.NotEditable(denied);
-            }
-
-            await repository.UpdateAsync(row, request.RowVersion!.Value, cancellationToken).ConfigureAwait(false);
-            return TypedResults.Ok(await GeneratedEndpointSupport.ShapeOneAsync(repository, fields, accessLog, global::Erp.Hrm.Application.Generated.ParallelRunAccess.Fields, row, ToResponse, cancellationToken).ConfigureAwait(false));
         }, cancellationToken);
 
     private static ParallelRunResponse ToResponse(global::Erp.Hrm.Domain.Generated.ParallelRun row) => new()
@@ -148,6 +103,21 @@ internal static class ParallelRunEndpoints
         Summary = row.Summary?.RootElement.Clone(),
         SignedOffBy = row.SignedOffBy,
         CurrencyCode = row.CurrencyCode,
+        LegacyLabel = row.LegacyLabel,
+        PeriodStart = row.PeriodStart,
+        PeriodEnd = row.PeriodEnd,
+        TolerancePercent = row.TolerancePercent,
+        VersionNo = row.VersionNo,
+        CompareNo = row.CompareNo,
+        FileId = row.FileId,
+        ColumnMap = row.ColumnMap?.RootElement.Clone(),
+        RowCount = row.RowCount,
+        ImportedBy = row.ImportedBy,
+        ImportedAt = row.ImportedAt,
+        ComparedBy = row.ComparedBy,
+        ComparedAt = row.ComparedAt,
+        SignedOffAt = row.SignedOffAt,
+        SupersededAt = row.SupersededAt,
         Status = row.Status,
         CreatedAt = row.CreatedAt,
         CreatedBy = row.CreatedBy,
@@ -155,115 +125,6 @@ internal static class ParallelRunEndpoints
         UpdatedBy = row.UpdatedBy,
         RowVersion = row.RowVersion,
     };
-
-    /// <summary>Missing required values. A field the caller may not edit is not required on update: its stored value stays.</summary>
-    private static global::System.Collections.Generic.List<string> Validate(ParallelRunWriteRequest request, bool update, global::Erp.BuildingBlocks.Application.Security.FieldAccessMap access)
-    {
-        var errors = new global::System.Collections.Generic.List<string>();
-        if (!update && request.CompanyId is null)
-        {
-            errors.Add("companyId");
-        }
-        if (request.PayRunId is null && (!update || access.CanEdit("pay_run_id")))
-        {
-            errors.Add("payRunId");
-        }
-        if (request.ImportBatchId is null && (!update || access.CanEdit("import_batch_id")))
-        {
-            errors.Add("importBatchId");
-        }
-        if (request.Tolerance is null && (!update || access.CanEdit("tolerance")))
-        {
-            errors.Add("tolerance");
-        }
-        if (request.CurrencyCode is null && (!update || access.CanEdit("currency_code")))
-        {
-            errors.Add("currencyCode");
-        }
-        if (request.Status is null && (!update || access.CanEdit("status")))
-        {
-            errors.Add("status");
-        }
-        if (update && request.RowVersion is null)
-        {
-            errors.Add("rowVersion");
-        }
-        return errors;
-    }
-
-    /// <summary>Copies the request onto the row. Returns the fields the caller tried to change without the right to edit them (FR-KRN-IAM-13).</summary>
-    private static global::System.Collections.Generic.List<string> Apply(ParallelRunWriteRequest request, global::Erp.Hrm.Domain.Generated.ParallelRun row, bool update, global::Erp.BuildingBlocks.Application.Security.FieldAccessMap access)
-    {
-        var denied = new global::System.Collections.Generic.List<string>();
-        if (!update)
-        {
-            if (access.CanEdit("company_id"))
-            {
-                row.CompanyId = request.CompanyId!.Value;
-            }
-            else if (request.CompanyId is not null)
-            {
-                denied.Add("companyId");
-            }
-        }
-        if (access.CanEdit("pay_run_id"))
-        {
-            row.PayRunId = request.PayRunId!.Value;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.PayRunId, row.PayRunId, update))
-        {
-            denied.Add("payRunId");
-        }
-        if (access.CanEdit("import_batch_id"))
-        {
-            row.ImportBatchId = request.ImportBatchId!.Value;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.ImportBatchId, row.ImportBatchId, update))
-        {
-            denied.Add("importBatchId");
-        }
-        if (access.CanEdit("tolerance"))
-        {
-            row.Tolerance = request.Tolerance!.Value;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.Tolerance, row.Tolerance, update))
-        {
-            denied.Add("tolerance");
-        }
-        if (access.CanEdit("summary"))
-        {
-            row.Summary = GeneratedEndpointSupport.ToDocument(request.Summary);
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.Summary, row.Summary, update))
-        {
-            denied.Add("summary");
-        }
-        if (access.CanEdit("signed_off_by"))
-        {
-            row.SignedOffBy = request.SignedOffBy;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.SignedOffBy, row.SignedOffBy, update))
-        {
-            denied.Add("signedOffBy");
-        }
-        if (access.CanEdit("currency_code"))
-        {
-            row.CurrencyCode = request.CurrencyCode!;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.CurrencyCode, row.CurrencyCode, update))
-        {
-            denied.Add("currencyCode");
-        }
-        if (access.CanEdit("status"))
-        {
-            row.Status = request.Status!;
-        }
-        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.Status, row.Status, update))
-        {
-            denied.Add("status");
-        }
-        return denied;
-    }
 
     /// <summary>Reads pages of hrm.parallel_runs for an export through the list's own rules (S1.16b).</summary>
     internal sealed class ExportReader(global::System.IServiceProvider services) : global::Erp.Kernel.Contracts.Itg.IExportRowReader
@@ -285,7 +146,7 @@ internal static class ParallelRunEndpoints
             var fields = global::Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<global::Erp.BuildingBlocks.Application.Security.IFieldAccess>(services);
             var query = export.Filter.ValueKind == global::System.Text.Json.JsonValueKind.Object ? global::System.Text.Json.JsonSerializer.Deserialize<ParallelRunListQuery>(export.Filter.GetRawText(), global::System.Text.Json.JsonSerializerOptions.Web) ?? new ParallelRunListQuery() : new ParallelRunListQuery();
             var page = global::Erp.BuildingBlocks.Application.Data.PageRequest.Create(after is null ? null : global::System.Guid.Parse(after), limit);
-            var rows = await repository.ListAsync(new global::Erp.Hrm.Application.Generated.ParallelRunFilter { CompanyId = query.CompanyId, PayRunId = query.PayRunId, ImportBatchId = query.ImportBatchId, Status = query.Status }, page, cancellationToken).ConfigureAwait(false);
+            var rows = await repository.ListAsync(new global::Erp.Hrm.Application.Generated.ParallelRunFilter { CompanyId = query.CompanyId, PayRunId = query.PayRunId, ImportBatchId = query.ImportBatchId, FileId = query.FileId, Status = query.Status, Sort = export.Sort ?? query.Sort }, page, cancellationToken).ConfigureAwait(false);
             var maps = await repository.FieldAccessAsync(rows, global::Erp.Hrm.Application.Generated.ParallelRunAccess.Fields, fields, "read", cancellationToken).ConfigureAwait(false);
             var shaped = new global::System.Collections.Generic.List<global::System.Text.Json.Nodes.JsonObject>(rows.Count);
             for (var i = 0; i < rows.Count; i++)

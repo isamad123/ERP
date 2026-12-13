@@ -471,39 +471,27 @@
       "sensitive": false
     },
     {
+      "code": "hrm.parallel_run_differences.read",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.parallel_run_differences.read",
+      "sensitive": true
+    },
+    {
       "code": "hrm.parallel_run_lines.read",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.parallel_run_lines.read",
       "sensitive": true
     },
     {
-      "code": "hrm.parallel_run_lines.create",
+      "code": "hrm.parallel_run_mappings.read",
       "module": "hrm",
-      "descriptionKey": "permissions.hrm.parallel_run_lines.create",
-      "sensitive": true
-    },
-    {
-      "code": "hrm.parallel_run_lines.update",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.parallel_run_lines.update",
-      "sensitive": true
+      "descriptionKey": "permissions.hrm.parallel_run_mappings.read",
+      "sensitive": false
     },
     {
       "code": "hrm.parallel_runs.read",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.parallel_runs.read",
-      "sensitive": true
-    },
-    {
-      "code": "hrm.parallel_runs.create",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.parallel_runs.create",
-      "sensitive": true
-    },
-    {
-      "code": "hrm.parallel_runs.update",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.parallel_runs.update",
       "sensitive": true
     },
     {

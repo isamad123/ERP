@@ -2577,6 +2577,55 @@ export const overtimeEntries =
     get: (id: string) => request<OvertimeEntry>('GET', `/api/hrm/overtime-entries/${id}`),
 };
 
+/** hrm.parallel_run_differences: The result of one comparison (S1.62a): per employee and component, the legacy amount, ours, the difference, its class and the cause hints with their evidence. History is kept: a new comparison of the same version is a new compare_no. A signed-off comparison never changes.. Field rules (S1.06) may leave a field out or mask it as text. */
+export interface ParallelRunDifference
+{
+    id: string;
+    companyId: string;
+    parallelRunId: string;
+    compareNo: number;
+    employmentId: string | null;
+    employeeKey: string | null;
+    componentId: string | null;
+    componentCode: string | null;
+    isNet: boolean;
+    legacyAmount?: number | string | null;
+    ourAmount?: number | string | null;
+    difference?: number | string | null;
+    currencyCode: string;
+    class: 'match' | 'within_tolerance' | 'amount_difference' | 'rounding' | 'only_legacy' | 'only_ours' | 'unmapped' | 'unmatched_employee';
+    hints?: unknown | string;
+    accepted: boolean;
+    acceptedReason: string | null;
+    acceptedBy: string | null;
+    acceptedAt: string | null;
+    assignedTo: string | null;
+    comment: string | null;
+    createdAt: string;
+    createdBy: string;
+    updatedAt: string;
+    updatedBy: string;
+    rowVersion: number;
+}
+
+export interface ParallelRunDifferenceListQuery
+{
+    after?: string;
+    limit?: number;
+    companyId?: string;
+    parallelRunId?: string;
+    employmentId?: string;
+    componentId?: string;
+    /** compareNo, class; a leading minus sorts descending. */
+    sort?: 'compareNo' | '-compareNo' | 'class' | '-class';
+}
+
+export const parallelRunDifferences =
+{
+    list: (query: ParallelRunDifferenceListQuery = {}) => request<PagedResult<ParallelRunDifference>>('GET', '/api/hrm/parallel-run-differences', { query }),
+    get: (id: string) => request<ParallelRunDifference>('GET', `/api/hrm/parallel-run-differences/${id}`),
+};
+
 /** hrm.parallel_run_lines: ParallelRunLine. Field rules (S1.06) may leave a field out or mask it as text. */
 export interface ParallelRunLine
 {
@@ -2586,28 +2635,18 @@ export interface ParallelRunLine
     employmentId: string | null;
     legacyEmployeeNo: string;
     componentCode: string;
-    legacyAmount: number | null;
-    newAmount: number | null;
-    difference: number;
+    legacyAmount?: number | string | null;
+    newAmount?: number | string | null;
+    difference?: number | string | null;
     explanation: string | null;
+    rowNo: number | null;
+    mappedComponentId: string | null;
+    currencyCode: string | null;
     createdAt: string;
     createdBy: string;
     updatedAt: string;
     updatedBy: string;
     rowVersion: number;
-}
-
-export interface ParallelRunLineWrite
-{
-    companyId: string;
-    parallelRunId: string;
-    employmentId?: string | null;
-    legacyEmployeeNo: string;
-    componentCode: string;
-    legacyAmount?: number | null;
-    newAmount?: number | null;
-    difference: number;
-    explanation?: string | null;
 }
 
 export interface ParallelRunLineListQuery
@@ -2617,14 +2656,51 @@ export interface ParallelRunLineListQuery
     companyId?: string;
     parallelRunId?: string;
     employmentId?: string;
+    mappedComponentId?: string;
 }
 
 export const parallelRunLines =
 {
     list: (query: ParallelRunLineListQuery = {}) => request<PagedResult<ParallelRunLine>>('GET', '/api/hrm/parallel-run-lines', { query }),
     get: (id: string) => request<ParallelRunLine>('GET', `/api/hrm/parallel-run-lines/${id}`),
-    create: (body: ParallelRunLineWrite) => request<ParallelRunLine>('POST', '/api/hrm/parallel-run-lines', { body }),
-    update: (id: string, body: ParallelRunLineWrite & { rowVersion: number }) => request<ParallelRunLine>('PUT', `/api/hrm/parallel-run-lines/${id}`, { body }),
+};
+
+/** hrm.parallel_run_mappings: The customer's mapping of its legacy component codes to our pay components (or to net pay) and of its employee keys to employments, effective-dated (S1.62a). The tool never guesses a mapping: an unmapped legacy component is reported, never counted as zero.. Field rules (S1.06) may leave a field out or mask it as text. */
+export interface ParallelRunMapping
+{
+    id: string;
+    companyId: string;
+    kind: 'component' | 'employee';
+    legacyCode: string;
+    componentId: string | null;
+    employmentId: string | null;
+    isNet: boolean;
+    validFrom: string;
+    validTo: string | null;
+    createdAt: string;
+    createdBy: string;
+    updatedAt: string;
+    updatedBy: string;
+    rowVersion: number;
+}
+
+export interface ParallelRunMappingListQuery
+{
+    after?: string;
+    limit?: number;
+    companyId?: string;
+    componentId?: string;
+    employmentId?: string;
+    /** kind, legacyCode; a leading minus sorts descending. */
+    sort?: 'kind' | '-kind' | 'legacyCode' | '-legacyCode';
+    /** Only the rows valid on this date (YYYY-MM-DD). */
+    asOf?: string;
+}
+
+export const parallelRunMappings =
+{
+    list: (query: ParallelRunMappingListQuery = {}) => request<PagedResult<ParallelRunMapping>>('GET', '/api/hrm/parallel-run-mappings', { query }),
+    get: (id: string) => request<ParallelRunMapping>('GET', `/api/hrm/parallel-run-mappings/${id}`),
 };
 
 /** hrm.parallel_runs: Compare a pay run with the customer's legacy payroll results before go-live. Field rules (S1.06) may leave a field out or mask it as text. */
@@ -2633,29 +2709,32 @@ export interface ParallelRun
     id: string;
     companyId: string;
     payRunId: string;
-    importBatchId: string;
-    tolerance: number;
-    summary: unknown | null;
+    importBatchId: string | null;
+    tolerance?: number | string | null;
+    summary?: unknown | string | null;
     signedOffBy: string | null;
     currencyCode: string;
-    status: 'imported' | 'compared' | 'signed_off';
+    legacyLabel: string | null;
+    periodStart: string | null;
+    periodEnd: string | null;
+    tolerancePercent: number | null;
+    versionNo: number;
+    compareNo: number;
+    fileId: string | null;
+    columnMap: unknown | null;
+    rowCount: number | null;
+    importedBy: string | null;
+    importedAt: string | null;
+    comparedBy: string | null;
+    comparedAt: string | null;
+    signedOffAt: string | null;
+    supersededAt: string | null;
+    status: 'draft' | 'imported' | 'compared' | 'signed_off' | 'superseded';
     createdAt: string;
     createdBy: string;
     updatedAt: string;
     updatedBy: string;
     rowVersion: number;
-}
-
-export interface ParallelRunWrite
-{
-    companyId: string;
-    payRunId: string;
-    importBatchId: string;
-    tolerance: number;
-    summary?: unknown | null;
-    signedOffBy?: string | null;
-    currencyCode: string;
-    status: 'imported' | 'compared' | 'signed_off';
 }
 
 export interface ParallelRunListQuery
@@ -2665,15 +2744,16 @@ export interface ParallelRunListQuery
     companyId?: string;
     payRunId?: string;
     importBatchId?: string;
-    status?: 'imported' | 'compared' | 'signed_off';
+    fileId?: string;
+    status?: 'draft' | 'imported' | 'compared' | 'signed_off' | 'superseded';
+    /** versionNo, status; a leading minus sorts descending. */
+    sort?: 'versionNo' | '-versionNo' | 'status' | '-status';
 }
 
 export const parallelRuns =
 {
     list: (query: ParallelRunListQuery = {}) => request<PagedResult<ParallelRun>>('GET', '/api/hrm/parallel-runs', { query }),
     get: (id: string) => request<ParallelRun>('GET', `/api/hrm/parallel-runs/${id}`),
-    create: (body: ParallelRunWrite) => request<ParallelRun>('POST', '/api/hrm/parallel-runs', { body }),
-    update: (id: string, body: ParallelRunWrite & { rowVersion: number }) => request<ParallelRun>('PUT', `/api/hrm/parallel-runs/${id}`, { body }),
 };
 
 /** hrm.pay_component_versions: Calculation definition of a component, effective-dated; runs record the version used. Field rules (S1.06) may leave a field out or mask it as text. */
