@@ -228,3 +228,24 @@ public sealed class RecordingPushProvider : IPushProvider
         return Task.FromResult(message.Token.StartsWith("invalid-", StringComparison.Ordinal) ? PushDelivery.InvalidToken : PushDelivery.Delivered);
     }
 }
+
+/// <summary>
+/// An attachment owner for the isolation probe of the uploads (slice S1.61b): the owning record is a user of the bound customer, and only that user may attach to it.
+/// The record is read from the customer's own database, so another customer's id is not found.
+/// </summary>
+public sealed class UserFilesOwner(ITenantConnectionProvider db, Erp.BuildingBlocks.Application.Security.ICurrentActor actor) : Erp.Kernel.Contracts.Documents.IAttachmentOwner
+{
+    public const string Type = "test.user_files";
+
+    public string OwnerType => Type;
+
+    public async Task<Erp.Kernel.Contracts.Documents.AttachmentOwnerAccess?> AccessAsync(Guid ownerId, CancellationToken cancellationToken)
+    {
+        await using var c = (NpgsqlConnection)await db.DataSource.OpenConnectionAsync(cancellationToken);
+        await using var command = new NpgsqlCommand("select (select id from org.companies where not is_deleted order by created_at limit 1) from iam.users where id = $1", c);
+        command.Parameters.Add(new NpgsqlParameter { Value = ownerId });
+        return await command.ExecuteScalarAsync(cancellationToken) is Guid company
+            ? new Erp.Kernel.Contracts.Documents.AttachmentOwnerAccess(company, ownerId == actor.UserId, ownerId == actor.UserId, false)
+            : null;
+    }
+}
