@@ -190,6 +190,12 @@ public sealed class EnvironmentTests(TenancyFixture fx)
             Assert.Equal(HttpStatusCode.Unauthorized, wrong.StatusCode);
         }
 
+        // R-757: the plain `migrate` of an upgrade reaches the copy by its runtime code, as its own database (production is migrated on its own).
+        var migrated = await new Erp.Kernel.Infrastructure.ControlPlane.Migration.FleetMigrator(fx.Options, fx.Secrets, fx.Clock, fx.Migrations).MigrateAsync(fx.Admin, result.Code, Ct);
+        var outcome = Assert.Single(migrated);
+        Assert.True(outcome.Succeeded, outcome.Error);
+        Assert.Equal(result.Code, outcome.Code);
+
         // Retired: the host stops answering and the database is gone.
         await service.RetireAsync(fx.Admin, result.Code, "test over", Ct);
         await using (var server = await AdminToAsync("postgres"))
