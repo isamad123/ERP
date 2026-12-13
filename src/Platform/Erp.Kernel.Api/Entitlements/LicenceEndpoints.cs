@@ -33,6 +33,10 @@ public static class LicenceEndpoints
         app.MapGet("/api/cfg/licence/usage", ([FromQuery] string? from, [FromQuery] string? to, ILicenceService s, IPermissionChecker p, CancellationToken ct) =>
                 RunAsync(p, LicencePermissions.Read, async () => Results.Ok(await s.UsageAsync(from, to, ct).ConfigureAwait(false)), ct))
             .WithTags("cfg.licence").WithMetadata(new LicenceEndpointMetadata("usage", LicencePermissions.Read), new AllowedWhenLockedMetadata()); // part of the licence page (S1.09b review finding 6, CR-057)
+        // Slice S1.63a (FR-ADM-OPS-09, R-679): the version page beside the licence page, read only, for the same people.
+        app.MapGet("/api/cfg/licence/version", (Erp.Kernel.Contracts.Releases.IReleaseVersions s, IPermissionChecker p, CancellationToken ct) =>
+                RunAsync(p, LicencePermissions.Read, async () => Results.Ok(await s.VersionAsync(ct).ConfigureAwait(false)), ct))
+            .WithTags("cfg.licence").WithMetadata(new LicenceEndpointMetadata("version", LicencePermissions.Read), new AllowedWhenLockedMetadata());
         return app;
     }
 

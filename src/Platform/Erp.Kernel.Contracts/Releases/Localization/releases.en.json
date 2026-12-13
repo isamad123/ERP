@@ -1,0 +1,3 @@
+{
+  "releases.notes.1.0.0": "First release: the platform (one database per customer, the vendor console, organisation, identity and access, settings, audit, numbering, English and Urdu, workflow, notifications, documents, jobs, entitlements, imports and exports, journal export files) and the HRMIS web application (people, positions, documents and letters, onboarding and separations, attendance and leave, Pakistan payroll with payslips, final settlement, loans, expenses, compensation and funds, compliance, self-service, reports, performance and learning, privacy tools)."
+}

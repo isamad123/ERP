@@ -1,0 +1,6 @@
+{
+  "_comment": "Slice S1.63a (FR-ADM-OPS-09, R-679): the releases of the product, newest last; each release adds its line when it is packaged. notesKey names its text in Erp.Kernel.Contracts/Releases/Localization/releases.{en,ur}.json.",
+  "releases": [
+    { "version": "1.0.0", "releasedOn": "2026-12-08", "notesKey": "releases.notes.1.0.0" }
+  ]
+}

@@ -75,7 +75,7 @@ public sealed class LicenceProbe(IsolationFixture fx, WebApplication app)
         {
             failures.Add($"{endpoint}: positive control failed: A was not served on its own host ({(int)own.Status}). {Short(own.Body)}");
         }
-        else if (endpoint.Pattern != "/api/kernel/capabilities" && !markers.Take(2).Any(m => own.Body.Contains(m, StringComparison.Ordinal)))
+        else if (endpoint.Pattern is not ("/api/kernel/capabilities" or "/api/cfg/licence/version") && !markers.Take(2).Any(m => own.Body.Contains(m, StringComparison.Ordinal)))
         {
             failures.Add($"{endpoint}: positive control failed: A's own answer does not show A's licence values. {Short(own.Body)}");
         }

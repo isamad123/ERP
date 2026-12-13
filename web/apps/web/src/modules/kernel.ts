@@ -55,6 +55,7 @@ const PacksScreen = lazy(() => import('./admin/packs'));
 const JobsScreen = lazy(() => import('./admin/jobs'));
 const MessagesScreen = lazy(() => import('./admin/jobs').then((m) => ({ default: m.MessagesScreen })));
 const HealthScreen = lazy(() => import('./admin/jobs').then((m) => ({ default: m.HealthScreen })));
+const VersionScreen = lazy(() => import('./admin/version'));
 const LicenceScreen = lazy(() => import('./admin/licence'));
 const LanguagesScreen = lazy(() => import('./admin/languages')); // S1.19a
 
@@ -103,6 +104,8 @@ export const kernelScreens: ScreenDeclaration[] = [
   // S1.16c (ruling Q1): "Licence", "Background jobs", "Notification log" and "System health" in the Administration group; the last two open the job centre's tabs
   // (the health path is the one the notification catalogue links to). The licence page answers in the locked state.
   { id: 'licence', path: '/settings/licence', labelKey: 'nav.licence', icon: KeyRound, group: 'administration', permission: 'cfg.licence.read', allowedWhenLocked: true, component: LicenceScreen },
+  // S1.63a (FR-ADM-OPS-09, R-679): the release notes and version page after "Licence", for the same people; it answers in the locked state too.
+  { id: 'version', path: '/settings/version', labelKey: 'nav.version', icon: Package, group: 'administration', permission: 'cfg.licence.read', allowedWhenLocked: true, component: VersionScreen },
   { id: 'languages', path: '/settings/languages', labelKey: 'nav.languages', icon: Languages, group: 'administration', permission: 'cfg.setting_values.read', component: LanguagesScreen },
   { id: 'notification-log', path: '/admin/jobs/messages', labelKey: 'nav.notificationLog', icon: Bell, group: 'administration', permission: 'ntf.outbound_messages.read', component: MessagesScreen },
   { id: 'system-health', path: '/admin/jobs/health', labelKey: 'nav.systemHealth', icon: Activity, group: 'administration', permission: 'job.runs.read', component: HealthScreen },
