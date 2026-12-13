@@ -147,6 +147,15 @@ public sealed class RowFactory(NpgsqlConnection connection, NpgsqlTransaction tr
         // S1.62a: a mapping of a component code names net pay or a component (ck_parallel_run_mappings_target); a difference is written for the comparison number its run has (tg_parallel_run_differences_rules).
         ["hrm.parallel_run_mappings.is_net"] = _ => true,
         ["hrm.parallel_run_differences.compare_no"] = _ => 0,
+        // S1.61b: an idempotency key has 8 to 100 characters and the first answer a real HTTP status (ck_client_actions_*); an upload names its chunks as an array
+        // and never counts more bytes than declared (ck_upload_sessions_*).
+        ["itg.client_actions.idempotency_key"] = n => "probe-key-" + n.ToString(CultureInfo.InvariantCulture),
+        ["itg.client_actions.response_status"] = _ => 201,
+        ["itg.upload_sessions.chunk_hashes"] = _ => new Json("[null]"),
+        ["itg.upload_sessions.received_bytes"] = _ => 0L,
+        ["itg.upload_sessions.declared_size"] = n => 1000L + n,
+        ["itg.upload_sessions.chunk_size"] = _ => 262144,
+        ["itg.upload_sessions.chunk_count"] = _ => 1,
     };
 
     /// <summary>
