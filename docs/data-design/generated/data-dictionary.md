@@ -2,14 +2,14 @@
      migrations ran (slice S1.02). Do not edit by hand. </auto-generated> -->
 # Data dictionary (generated from the live database)
 
-Release 1.0. Customer database: 251 tables. Control-plane database: 21 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
+Release 1.0. Customer database: 249 tables. Control-plane database: 23 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
 
 | Database | Schema | Tables |
 | --- | --- | --- |
 | customer | aud | 7 |
 | customer | cfg | 21 |
 | customer | doc | 7 |
-| customer | hrm | 137 |
+| customer | hrm | 135 |
 | customer | iam | 26 |
 | customer | itg | 12 |
 | customer | job | 5 |
@@ -18,7 +18,7 @@ Release 1.0. Customer database: 251 tables. Control-plane database: 21 tables. E
 | customer | org | 11 |
 | customer | ref | 7 |
 | customer | wf | 7 |
-| control plane | cp | 21 |
+| control plane | cp | 23 |
 
 ## Customer database
 
@@ -4115,62 +4115,6 @@ Triggers:
 - `tg_overtime_entries_lock` CREATE TRIGGER tg_overtime_entries_lock BEFORE INSERT OR DELETE OR UPDATE ON hrm.overtime_entries FOR EACH ROW EXECUTE FUNCTION hrm.tg_attendance_lock_guard()
 - `tg_overtime_entries_rules` CREATE TRIGGER tg_overtime_entries_rules BEFORE INSERT OR DELETE OR UPDATE ON hrm.overtime_entries FOR EACH ROW EXECUTE FUNCTION hrm.tg_overtime_entries_rules()
 
-### hrm.parallel_run_differences
-
-The result of one comparison (S1.62a): per employee and component, the legacy amount, ours, the difference, its class and the cause hints with their evidence. History is kept: a new comparison of the same version is a new compare_no. A signed-off comparison never changes. Requirements: PAY-35, FR-XM-32. Source: hrm-pay.yaml.
-
-| Column | Type | Null | Default | Notes |
-| --- | --- | --- | --- | --- |
-| id | uuid | no |  |  |
-| company_id | uuid | no |  |  |
-| parallel_run_id | uuid | no |  | fk hrm.parallel_runs |
-| compare_no | integer | no |  |  |
-| employment_id | uuid | yes |  | fk hrm.employments |
-| employee_key | text | yes |  | the legacy key when no employee was matched, or the employee number |
-| component_id | uuid | yes |  | fk hrm.pay_components |
-| component_code | text | yes |  | our code, or the customer's when unmapped |
-| is_net | boolean | no | false | default false; the line compares net pay |
-| legacy_amount | numeric(19,4) | yes |  |  |
-| our_amount | numeric(19,4) | yes |  |  |
-| difference | numeric(19,4) | yes |  |  |
-| currency_code | character(3) | no |  |  |
-| class | text | no |  |  |
-| hints | jsonb | no |  | default '[]'; suggested causes with their evidence, never a conclusion |
-| accepted | boolean | no | false | default false |
-| accepted_reason | text | yes |  |  |
-| accepted_by | uuid | yes |  |  |
-| accepted_at | timestamp with time zone | yes |  |  |
-| assigned_to | uuid | yes |  |  |
-| comment | text | yes |  |  |
-| created_at | timestamp with time zone | no |  |  |
-| created_by | uuid | no |  |  |
-| updated_at | timestamp with time zone | no |  |  |
-| updated_by | uuid | no |  |  |
-| row_version | bigint | no | 1 |  |
-
-Constraints:
-
-- `ck_parallel_run_differences_class` CHECK ((class = ANY (ARRAY['match'::text, 'within_tolerance'::text, 'amount_difference'::text, 'rounding'::text, 'only_legacy'::text, 'only_ours'::text, 'unmapped'::text, 'unmatched_employee'::text])))
-- `fk_parallel_run_differences_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
-- `fk_parallel_run_differences_component_id` FOREIGN KEY (company_id, component_id) REFERENCES hrm.pay_components(company_id, id)
-- `fk_parallel_run_differences_employment_id` FOREIGN KEY (company_id, employment_id) REFERENCES hrm.employments(company_id, id)
-- `fk_parallel_run_differences_parallel_run_id` FOREIGN KEY (company_id, parallel_run_id) REFERENCES hrm.parallel_runs(company_id, id)
-- `pk_parallel_run_differences` PRIMARY KEY (id)
-
-Indexes:
-
-- `ix_parallel_run_differences_company_id` CREATE INDEX ix_parallel_run_differences_company_id ON hrm.parallel_run_differences USING btree (company_id)
-- `ix_parallel_run_differences_company_id_component_id` CREATE INDEX ix_parallel_run_differences_company_id_component_id ON hrm.parallel_run_differences USING btree (company_id, component_id)
-- `ix_parallel_run_differences_company_id_employment_id` CREATE INDEX ix_parallel_run_differences_company_id_employment_id ON hrm.parallel_run_differences USING btree (company_id, employment_id)
-- `ix_parallel_run_differences_company_id_parallel_run_id` CREATE INDEX ix_parallel_run_differences_company_id_parallel_run_id ON hrm.parallel_run_differences USING btree (company_id, parallel_run_id)
-- `ix_parallel_run_differences_component_id` CREATE INDEX ix_parallel_run_differences_component_id ON hrm.parallel_run_differences USING btree (component_id)
-- `ix_parallel_run_differences_employment_id` CREATE INDEX ix_parallel_run_differences_employment_id ON hrm.parallel_run_differences USING btree (employment_id)
-- `ix_parallel_run_differences_parallel_run_id_compare_no_class` CREATE INDEX ix_parallel_run_differences_parallel_run_id_compare_no_class ON hrm.parallel_run_differences USING btree (parallel_run_id, compare_no, class)
-
-Triggers:
-
-- `tg_parallel_run_differences_rules` CREATE TRIGGER tg_parallel_run_differences_rules BEFORE INSERT OR DELETE OR UPDATE ON hrm.parallel_run_differences FOR EACH ROW EXECUTE FUNCTION hrm.tg_parallel_run_differences_rules()
-
 ### hrm.parallel_run_lines
 
 Requirements: PAY-35. Source: hrm-pay.yaml.
@@ -4185,23 +4129,19 @@ Requirements: PAY-35. Source: hrm-pay.yaml.
 | component_code | text | no |  |  |
 | legacy_amount | numeric(19,4) | yes |  |  |
 | new_amount | numeric(19,4) | yes |  |  |
-| difference | numeric(19,4) | yes |  |  |
+| difference | numeric(19,4) | no |  |  |
 | explanation | text | yes |  |  |
 | created_at | timestamp with time zone | no |  |  |
 | created_by | uuid | no |  |  |
 | updated_at | timestamp with time zone | no |  |  |
 | updated_by | uuid | no |  |  |
 | row_version | bigint | no | 1 |  |
-| row_no | integer | yes |  | S1.62a: the row of the file |
-| mapped_component_id | uuid | yes |  | fk hrm.pay_components; S1.62a: the mapping in force at the import (the comparison reads the mapping again) |
-| currency_code | character(3) | yes |  | S1.62a |
 
 Constraints:
 
 - `ck_parallel_run_lines_component_code_code` CHECK ((((length(component_code) >= 1) AND (length(component_code) <= 40)) AND (component_code = btrim(component_code))))
 - `fk_parallel_run_lines_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
 - `fk_parallel_run_lines_employment_id` FOREIGN KEY (company_id, employment_id) REFERENCES hrm.employments(company_id, id)
-- `fk_parallel_run_lines_mapped_component_id` FOREIGN KEY (company_id, mapped_component_id) REFERENCES hrm.pay_components(company_id, id)
 - `fk_parallel_run_lines_parallel_run_id` FOREIGN KEY (company_id, parallel_run_id) REFERENCES hrm.parallel_runs(company_id, id)
 - `pk_parallel_run_lines` PRIMARY KEY (id)
 
@@ -4209,54 +4149,8 @@ Indexes:
 
 - `ix_parallel_run_lines_company_id` CREATE INDEX ix_parallel_run_lines_company_id ON hrm.parallel_run_lines USING btree (company_id)
 - `ix_parallel_run_lines_company_id_employment_id` CREATE INDEX ix_parallel_run_lines_company_id_employment_id ON hrm.parallel_run_lines USING btree (company_id, employment_id)
-- `ix_parallel_run_lines_company_id_mapped_component_id` CREATE INDEX ix_parallel_run_lines_company_id_mapped_component_id ON hrm.parallel_run_lines USING btree (company_id, mapped_component_id)
 - `ix_parallel_run_lines_company_id_parallel_run_id` CREATE INDEX ix_parallel_run_lines_company_id_parallel_run_id ON hrm.parallel_run_lines USING btree (company_id, parallel_run_id)
-- `ix_parallel_run_lines_mapped_component_id` CREATE INDEX ix_parallel_run_lines_mapped_component_id ON hrm.parallel_run_lines USING btree (mapped_component_id)
 - `ix_parallel_run_lines_parallel_run_id_employment_id` CREATE INDEX ix_parallel_run_lines_parallel_run_id_employment_id ON hrm.parallel_run_lines USING btree (parallel_run_id, employment_id)
-
-Triggers:
-
-- `tg_parallel_run_lines_frozen` CREATE TRIGGER tg_parallel_run_lines_frozen BEFORE INSERT OR DELETE OR UPDATE ON hrm.parallel_run_lines FOR EACH ROW EXECUTE FUNCTION hrm.tg_parallel_run_lines_frozen()
-
-### hrm.parallel_run_mappings
-
-The customer's mapping of its legacy component codes to our pay components (or to net pay) and of its employee keys to employments, effective-dated (S1.62a). The tool never guesses a mapping: an unmapped legacy component is reported, never counted as zero. Requirements: PAY-35. Source: hrm-pay.yaml.
-
-| Column | Type | Null | Default | Notes |
-| --- | --- | --- | --- | --- |
-| id | uuid | no |  |  |
-| company_id | uuid | no |  |  |
-| kind | text | no |  |  |
-| legacy_code | text | no |  | the customer's component code or employee key (case as in the file) |
-| component_id | uuid | yes |  | fk hrm.pay_components |
-| employment_id | uuid | yes |  | fk hrm.employments |
-| is_net | boolean | no | false | default false; a component mapping to net pay |
-| valid_from | date | no |  |  |
-| valid_to | date | yes |  |  |
-| created_at | timestamp with time zone | no |  |  |
-| created_by | uuid | no |  |  |
-| updated_at | timestamp with time zone | no |  |  |
-| updated_by | uuid | no |  |  |
-| row_version | bigint | no | 1 |  |
-
-Constraints:
-
-- `ck_parallel_run_mappings_kind` CHECK ((kind = ANY (ARRAY['component'::text, 'employee'::text])))
-- `ck_parallel_run_mappings_target` CHECK ((((kind = 'component'::text) AND (employment_id IS NULL) AND (is_net OR (component_id IS NOT NULL)) AND (NOT (is_net AND (component_id IS NOT NULL)))) OR ((kind = 'employee'::text) AND (component_id IS NULL) AND (NOT is_net) AND (employment_id IS NOT NULL))))
-- `ck_parallel_run_mappings_valid_to` CHECK (((valid_to IS NULL) OR (valid_to > valid_from)))
-- `ex_parallel_run_mappings_company_id_kind_legacy_code` EXCLUDE USING gist (company_id WITH =, kind WITH =, legacy_code WITH =, daterange(valid_from, valid_to, '[)'::text) WITH &&)
-- `fk_parallel_run_mappings_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
-- `fk_parallel_run_mappings_component_id` FOREIGN KEY (company_id, component_id) REFERENCES hrm.pay_components(company_id, id)
-- `fk_parallel_run_mappings_employment_id` FOREIGN KEY (company_id, employment_id) REFERENCES hrm.employments(company_id, id)
-- `pk_parallel_run_mappings` PRIMARY KEY (id)
-
-Indexes:
-
-- `ix_parallel_run_mappings_company_id_component_id` CREATE INDEX ix_parallel_run_mappings_company_id_component_id ON hrm.parallel_run_mappings USING btree (company_id, component_id)
-- `ix_parallel_run_mappings_company_id_employment_id` CREATE INDEX ix_parallel_run_mappings_company_id_employment_id ON hrm.parallel_run_mappings USING btree (company_id, employment_id)
-- `ix_parallel_run_mappings_company_id_kind_legacy_code` CREATE INDEX ix_parallel_run_mappings_company_id_kind_legacy_code ON hrm.parallel_run_mappings USING btree (company_id, kind, legacy_code)
-- `ix_parallel_run_mappings_component_id` CREATE INDEX ix_parallel_run_mappings_component_id ON hrm.parallel_run_mappings USING btree (component_id)
-- `ix_parallel_run_mappings_employment_id` CREATE INDEX ix_parallel_run_mappings_employment_id ON hrm.parallel_run_mappings USING btree (employment_id)
 
 ### hrm.parallel_runs
 
@@ -4267,8 +4161,8 @@ Compare a pay run with the customer's legacy payroll results before go-live. Req
 | id | uuid | no |  |  |
 | company_id | uuid | no |  |  |
 | pay_run_id | uuid | no |  | fk hrm.pay_runs |
-| import_batch_id | uuid | yes |  | fk itg.import_batches |
-| tolerance | numeric(19,4) | yes |  | differences at or below are treated as matching |
+| import_batch_id | uuid | no |  | fk itg.import_batches |
+| tolerance | numeric(19,4) | no |  | differences at or below are treated as matching |
 | summary | jsonb | yes |  | matched, mismatched, missing counts by component |
 | signed_off_by | uuid | yes |  |  |
 | currency_code | character(3) | no |  |  |
@@ -4278,44 +4172,20 @@ Compare a pay run with the customer's legacy payroll results before go-live. Req
 | updated_at | timestamp with time zone | no |  |  |
 | updated_by | uuid | no |  |  |
 | row_version | bigint | no | 1 |  |
-| legacy_label | text | yes |  | S1.62a: the customer's name for the legacy period (the service requires it) |
-| period_start | date | yes |  | S1.62a: the legacy period, copied from the pay run's period at the first import |
-| period_end | date | yes |  |  |
-| tolerance_percent | numeric(9,6) | yes |  | S1.62a: fraction of the legacy amount (0.01 is one percent); no default |
-| version_no | integer | no | 1 | default 1; S1.62a: a new import of the same pay run is the next version |
-| compare_no | integer | no | 0 | default 0; S1.62a: how many times the comparison was worked out; the current differences are those of this number, earlier ones stay as history |
-| file_id | uuid | yes |  | fk doc.files; S1.62a: the imported file, kept as a scanned sensitive attachment of the run |
-| column_map | jsonb | yes |  | S1.62a: the mapping of the file's columns the import used |
-| row_count | integer | yes |  | S1.62a: rows read from the file |
-| imported_by | uuid | yes |  |  |
-| imported_at | timestamp with time zone | yes |  |  |
-| compared_by | uuid | yes |  | S1.62a: who last worked the comparison out |
-| compared_at | timestamp with time zone | yes |  |  |
-| signed_off_at | timestamp with time zone | yes |  |  |
-| superseded_at | timestamp with time zone | yes |  | S1.62a: set when a newer import replaced this version; the only change a signed-off row allows |
 
 Constraints:
 
-- `ck_parallel_runs_status` CHECK ((status = ANY (ARRAY['draft'::text, 'imported'::text, 'compared'::text, 'signed_off'::text, 'superseded'::text])))
+- `ck_parallel_runs_status` CHECK ((status = ANY (ARRAY['imported'::text, 'compared'::text, 'signed_off'::text])))
 - `fk_parallel_runs_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
-- `fk_parallel_runs_file_id` FOREIGN KEY (company_id, file_id) REFERENCES doc.files(company_id, id)
 - `fk_parallel_runs_import_batch_id` FOREIGN KEY (company_id, import_batch_id) REFERENCES itg.import_batches(company_id, id)
 - `fk_parallel_runs_pay_run_id` FOREIGN KEY (company_id, pay_run_id) REFERENCES hrm.pay_runs(company_id, id)
 - `pk_parallel_runs` PRIMARY KEY (id)
 - `uq_parallel_runs_company_id_id` UNIQUE (company_id, id)
-- `uq_parallel_runs_pay_run_id_version_no` UNIQUE (pay_run_id, version_no)
 
 Indexes:
 
-- `ix_parallel_runs_company_id_file_id` CREATE INDEX ix_parallel_runs_company_id_file_id ON hrm.parallel_runs USING btree (company_id, file_id)
 - `ix_parallel_runs_company_id_import_batch_id` CREATE INDEX ix_parallel_runs_company_id_import_batch_id ON hrm.parallel_runs USING btree (company_id, import_batch_id)
 - `ix_parallel_runs_company_id_pay_run_id` CREATE INDEX ix_parallel_runs_company_id_pay_run_id ON hrm.parallel_runs USING btree (company_id, pay_run_id)
-- `ix_parallel_runs_company_id_status` CREATE INDEX ix_parallel_runs_company_id_status ON hrm.parallel_runs USING btree (company_id, status)
-- `ix_parallel_runs_file_id` CREATE INDEX ix_parallel_runs_file_id ON hrm.parallel_runs USING btree (file_id)
-
-Triggers:
-
-- `tg_parallel_runs_rules` CREATE TRIGGER tg_parallel_runs_rules BEFORE INSERT OR DELETE OR UPDATE ON hrm.parallel_runs FOR EACH ROW EXECUTE FUNCTION hrm.tg_parallel_runs_rules()
 
 ### hrm.pay_component_versions
 
@@ -9372,9 +9242,6 @@ Constraints:
 - `hrm.tg_loan_transactions_recovery_within_balance` 
 - `hrm.tg_loans_rules` 
 - `hrm.tg_overtime_entries_rules` 
-- `hrm.tg_parallel_run_differences_rules` 
-- `hrm.tg_parallel_run_lines_frozen` 
-- `hrm.tg_parallel_runs_rules` 
 - `hrm.tg_pay_component_versions_bases` 
 - `hrm.tg_pay_groups_rules` 
 - `hrm.tg_pay_periods_closed_period_guard` 
@@ -9515,6 +9382,99 @@ Constraints:
 Indexes:
 
 - `uq_entitlements_tenant_id` CREATE UNIQUE INDEX uq_entitlements_tenant_id ON cp.entitlements USING btree (tenant_id) WHERE (status <> ALL (ARRAY['superseded'::text, 'scheduled'::text]))
+
+### cp.fleet_run_tenants
+
+What a fleet run did to one customer database; the run's checkpoint (FR-KRN-TEN-11; slice S1.63a, CR-135). Requirements: KRN-TEN-11, ADM-PLT-05. Source: control-plane.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| fleet_run_id | uuid | no |  | fk cp.fleet_runs |
+| tenant_database_id | uuid | no |  | fk cp.tenant_databases |
+| batch_no | integer | no |  | 1 is the first batch; canary batches come first |
+| is_canary | boolean | no | false |  |
+| attempts | integer | no | 0 | default 0; a retry counts again |
+| started_at | timestamp with time zone | yes |  |  |
+| finished_at | timestamp with time zone | yes |  |  |
+| from_version | text | yes |  | schema version before the migration |
+| to_version | text | yes |  | schema version after it |
+| error_code | text | yes |  | R-675: backup_failed, migration_failed, checksum_changed, setup_failed, unreachable, failed |
+| error_text | text | yes |  | R-675: file name, SQLSTATE and constraint only; never the database's message, never a customer value |
+| backup_ref | text | yes |  | file name of the pre-migration backup in the backup folder (no path, no key) |
+| resolution | text | yes |  | R-674, R-676: the operator's decision about a tenant in maintenance |
+| resolved_by | uuid | yes |  | fk cp.platform_users |
+| resolved_at | timestamp with time zone | yes |  |  |
+| replaced_database | text | yes |  | R-674: the database a rollback replaced (kept, never dropped by the product) |
+| status | text | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_fleet_run_tenants_error_code_code` CHECK ((((length(error_code) >= 1) AND (length(error_code) <= 40)) AND (error_code = btrim(error_code))))
+- `ck_fleet_run_tenants_resolution` CHECK ((resolution = ANY (ARRAY['held'::text, 'rolling_back'::text, 'rolled_back'::text, 'rollback_failed'::text, 'released'::text])))
+- `ck_fleet_run_tenants_status` CHECK ((status = ANY (ARRAY['pending'::text, 'running'::text, 'succeeded'::text, 'failed'::text, 'maintenance'::text, 'skipped'::text])))
+- `fk_fleet_run_tenants_fleet_run_id` FOREIGN KEY (fleet_run_id) REFERENCES cp.fleet_runs(id)
+- `fk_fleet_run_tenants_resolved_by` FOREIGN KEY (resolved_by) REFERENCES cp.platform_users(id)
+- `fk_fleet_run_tenants_tenant_database_id` FOREIGN KEY (tenant_database_id) REFERENCES cp.tenant_databases(id)
+- `pk_fleet_run_tenants` PRIMARY KEY (id)
+- `uq_fleet_run_tenants_fleet_run_id_tenant_database_id` UNIQUE (fleet_run_id, tenant_database_id)
+
+Indexes:
+
+- `ix_fleet_run_tenants_fleet_run_id_batch_no` CREATE INDEX ix_fleet_run_tenants_fleet_run_id_batch_no ON cp.fleet_run_tenants USING btree (fleet_run_id, batch_no)
+- `ix_fleet_run_tenants_resolved_by` CREATE INDEX ix_fleet_run_tenants_resolved_by ON cp.fleet_run_tenants USING btree (resolved_by)
+- `ix_fleet_run_tenants_status_finished_at` CREATE INDEX ix_fleet_run_tenants_status_finished_at ON cp.fleet_run_tenants USING btree (status, finished_at)
+- `ix_fleet_run_tenants_tenant_database_id` CREATE INDEX ix_fleet_run_tenants_tenant_database_id ON cp.fleet_run_tenants USING btree (tenant_database_id)
+
+### cp.fleet_runs
+
+A planned release of the migrations across customer databases, in batches with canaries first (FR-KRN-TEN-11; slice S1.63a, CR-135). Requirements: KRN-TEN-11, ADM-PLT-05. Source: control-plane.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| run_no | integer | no |  | sequence per installation, shown to people (run 12) |
+| target_version | text | no |  | highest migration version of the release that planned the run |
+| plan | jsonb | no |  | batches: [{no, canary, databases [tenant_database_id]}], batch size, environments; written once by the planner |
+| canary_rule | jsonb | no |  | {codes [customer codes named], flagged: databases with is_canary, nonProductionFirst} |
+| failure_limit_percent | numeric(9,6) | no |  | R-671: no default; the run stops after a batch when failed x 100 > limit x finished |
+| max_parallel | integer | no |  | R-671: no default; tenants migrated at once within a batch |
+| backup_first | boolean | no | true | default true; R-671: a pre-migration backup of each tenant before its migration |
+| continue_on_canary_failure | boolean | no | false | default false; R-671, R-672 |
+| includes_production | boolean | no | false | default false; a production database in the plan: the start waits for a second platform person |
+| request_id | uuid | yes |  | fk cp.platform_requests; the approval of the start (kind fleet_run) |
+| started_by | uuid | yes |  | fk cp.platform_users |
+| started_at | timestamp with time zone | yes |  |  |
+| finished_at | timestamp with time zone | yes |  |  |
+| stop_reason | text | yes |  | canary_failed, failure_limit, paused, aborted |
+| heartbeat_at | timestamp with time zone | yes |  | R-670: the executor's last sign of life (every 30 seconds while it runs) |
+| status | text | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_fleet_runs_status` CHECK ((status = ANY (ARRAY['planned'::text, 'approval'::text, 'running'::text, 'paused'::text, 'completed'::text, 'aborted'::text])))
+- `ck_fleet_runs_stop_reason_code` CHECK ((((length(stop_reason) >= 1) AND (length(stop_reason) <= 40)) AND (stop_reason = btrim(stop_reason))))
+- `fk_fleet_runs_request_id` FOREIGN KEY (request_id) REFERENCES cp.platform_requests(id)
+- `fk_fleet_runs_started_by` FOREIGN KEY (started_by) REFERENCES cp.platform_users(id)
+- `pk_fleet_runs` PRIMARY KEY (id)
+- `uq_fleet_runs_run_no` UNIQUE (run_no)
+
+Indexes:
+
+- `ix_fleet_runs_created_at` CREATE INDEX ix_fleet_runs_created_at ON cp.fleet_runs USING btree (created_at)
+- `ix_fleet_runs_request_id` CREATE INDEX ix_fleet_runs_request_id ON cp.fleet_runs USING btree (request_id)
+- `ix_fleet_runs_started_by` CREATE INDEX ix_fleet_runs_started_by ON cp.fleet_runs USING btree (started_by)
+- `ix_fleet_runs_status_created_at` CREATE INDEX ix_fleet_runs_status_created_at ON cp.fleet_runs USING btree (status, created_at)
 
 ### cp.license_events
 
@@ -9720,7 +9680,7 @@ A change one platform user asks for and another approves before it happens (make
 Constraints:
 
 - `ck_platform_requests_applied_after_decision` CHECK (((applied_by IS NULL) OR (decided_by IS NOT NULL)))
-- `ck_platform_requests_kind` CHECK ((kind = ANY (ARRAY['platform_user_create'::text, 'platform_user_reset'::text, 'platform_user_role'::text, 'entitlement_change'::text, 'tenant_suspend'::text, 'tenant_resume'::text])))
+- `ck_platform_requests_kind` CHECK ((kind = ANY (ARRAY['platform_user_create'::text, 'platform_user_reset'::text, 'platform_user_role'::text, 'entitlement_change'::text, 'tenant_suspend'::text, 'tenant_resume'::text, 'fleet_run'::text, 'tenant_maintenance'::text, 'fleet_rollback'::text])))
 - `ck_platform_requests_not_own` CHECK (((decided_by IS NULL) OR (decided_by <> requested_by)))
 - `ck_platform_requests_status` CHECK ((status = ANY (ARRAY['pending'::text, 'approved'::text, 'rejected'::text, 'withdrawn'::text, 'expired'::text, 'applied'::text, 'failed'::text])))
 - `fk_platform_requests_applied_by` FOREIGN KEY (applied_by) REFERENCES cp.platform_users(id)
@@ -9930,6 +9890,9 @@ The one production database of each tenant (UAT and sandbox are Release 1.1). Re
 | updated_at | timestamp with time zone | no |  |  |
 | updated_by | uuid | no |  |  |
 | row_version | bigint | no | 1 |  |
+| is_canary | boolean | yes |  | S1.63a (CR-135, slice finding 2): true puts the database in a fleet run's first, canary batches; empty is not a canary (a table changed later gains only optional columns) |
+| maintenance_reason | text | yes |  | S1.63a (CR-135, finding 3): why the database is in maintenance (a fleet run's error code, or an operator's reason); no customer value |
+| maintenance_since | timestamp with time zone | yes |  | S1.63a: when the database went into maintenance |
 
 Constraints:
 

@@ -37,7 +37,9 @@ public static class OperatorCommands
 {
     private const string Usage = """
         Usage: Erp.Host.Migrator <command> [options]
-          migrate [--tenant <code>]                      control-plane set-up, then pending migrations for every customer
+          migrate [--tenant <code>] [--control-plane-only yes]
+                                                         control-plane set-up, then pending migrations for every customer
+                                                         (control-plane only: before a fleet release, S1.63a)
           cluster add --name <n> --region <r> --host <h> --port <p> --max-databases <n> --admin-user <u>
                                                          [--change-address yes] (only to re-point a cluster that holds databases)
                                                          (password from ERP_CLUSTER_ADMIN_PASSWORD)
@@ -254,6 +256,13 @@ public static class OperatorCommands
         await TokenSigningKeys.EnsureAsync(c.Secrets, "ck-" + c.Clock.UtcNow.ToString("yyyyMMddHHmmss", CultureInfo.InvariantCulture), TokenSigningKeys.ConsolePrefix, cancellationToken).ConfigureAwait(false);
         await PlatformFieldKey.EnsureAsync(c.Secrets, cancellationToken).ConfigureAwait(false);
         await c.Output.WriteLineAsync($"control plane: up to date, {controlPlane?.Applied} applied, {controlPlane?.AlreadyApplied} already applied (token signing keys present)").ConfigureAwait(false);
+        if (c.OptionalOption("control-plane-only") == "yes")
+        {
+            // Slice S1.63a: the customers are migrated by a fleet release (fleet plan, fleet start), not all at once.
+            await c.Output.WriteLineAsync("customers: not migrated (control plane only); plan a fleet release next").ConfigureAwait(false);
+            return 0;
+        }
+
         var actor = Env("ERP_PLATFORM_ACTOR") is { } email ? await c.Admin.ActorAsync(email, cancellationToken).ConfigureAwait(false) : admin;
         var outcomes = await new FleetMigrator(Context.ControlPlane, c.Secrets, c.Clock, Context.Migrations).MigrateAsync(actor, c.OptionalOption("tenant"), cancellationToken).ConfigureAwait(false);
         foreach (var o in outcomes)
