@@ -303,7 +303,7 @@ describe('FR-HRM-PAY-35 the report', () => {
   });
 
   it('a person without the salary class sees "Not shown" for the money figures', async () => {
-    serve((method, url) => {
+    serve((_method, url) => {
       if (url.includes('/report')) return json({ ...REPORT, head: { ...HEAD, totalNetDifference: null }, byComponent: [{ ...REPORT.byComponent[0]!, totalDifference: null }], unexplained: [{ ...DIFF(), difference: undefined }] });
       if (url.includes('/parallel-runs')) return json({ companyId: COMPANY, runs: [RUN()] });
       return json({});
