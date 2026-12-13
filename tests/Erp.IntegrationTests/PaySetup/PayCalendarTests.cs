@@ -435,7 +435,7 @@ public sealed class PayCalendarTests(TenancyFixture fx) : IAsyncLifetime
         var first = await _h.GetAsync(payroll, $"/api/hrm/pay-periods/{period}/readiness", Ct);
         Assert.True(first.Status == HttpStatusCode.OK, first.Body);
         var items = first.Json.GetProperty("items").EnumerateArray().ToDictionary(i => i.GetProperty("code").GetString()!);
-        Assert.Equal(["attendance_locked", "loans_updated", "claims_approved", "bank_data_complete", "structures_assigned", "pay_checks_configured"], items.Keys.ToArray());
+        Assert.Equal(["attendance_locked", "loans_updated", "claims_approved", "bank_data_complete", "structures_assigned", "pay_checks_configured", "parallel_run_reviewed"], items.Keys.ToArray());
 
         // Items whose slice does not exist yet are "not available", never passed; S1.31 made the attendance item real: an unlocked period fails it. S1.41 made the loans item real:
         // with no approved loan waiting to be paid out it passes (LoanTests holds the failing case).
@@ -473,7 +473,7 @@ public sealed class PayCalendarTests(TenancyFixture fx) : IAsyncLifetime
     {
         // The registry lists what must be ready; a later slice registers a check with the item's code (here a stand-in for S1.31).
         var registry = new Erp.Hrm.Infrastructure.Payroll.PayReadinessRegistry(Erp.Hrm.Infrastructure.Payroll.PayServices.ReadinessManifest);
-        Assert.Equal(["attendance_locked", "loans_updated", "claims_approved", "bank_data_complete", "structures_assigned", "pay_checks_configured"], registry.Items.Select(i => i.Code).ToArray());
+        Assert.Equal(["attendance_locked", "loans_updated", "claims_approved", "bank_data_complete", "structures_assigned", "pay_checks_configured", "parallel_run_reviewed"], registry.Items.Select(i => i.Code).ToArray());
         Assert.Throws<InvalidOperationException>(() => new Erp.Hrm.Infrastructure.Payroll.PayReadinessRegistry("""{"items":[{"code":"a","labelKey":"k","slice":"s","requirement":"r"},{"code":"a","labelKey":"k","slice":"s","requirement":"r"}]}"""));
         await ValueTask.CompletedTask;
     }
