@@ -10,12 +10,13 @@ using Microsoft.AspNetCore.Routing;
 
 namespace Erp.Kernel.Api.Identity;
 
-public sealed record SignInRequest(string? Login, string? Password);
+/// <summary>A sign-in; <see cref="Device"/> makes it a mobile sign-in bound to that phone (slice S1.61a).</summary>
+public sealed record SignInRequest(string? Login, string? Password, MobileDeviceRequest? Device = null);
 
 /// <summary>The second factor; <see cref="RememberDevice"/> asks to remember this browser (slice S1.12a, ruling Q4).</summary>
-public sealed record MfaRequest(string? ChallengeToken, string? Code, string? RecoveryCode, bool? RememberDevice = null);
+public sealed record MfaRequest(string? ChallengeToken, string? Code, string? RecoveryCode, bool? RememberDevice = null, MobileDeviceRequest? Device = null);
 
-public sealed record RequiredPasswordRequest(string? ChallengeToken, string? NewPassword);
+public sealed record RequiredPasswordRequest(string? ChallengeToken, string? NewPassword, MobileDeviceRequest? Device = null);
 
 public sealed record ChallengeRequest(string? ChallengeToken);
 
@@ -23,7 +24,7 @@ public sealed record ChallengeRequest(string? ChallengeToken);
 public sealed record EnrolmentStartRequest(string? ChallengeToken, string? Kind);
 
 /// <summary>Confirm of the required enrolment; an authenticator also needs <see cref="EmailCode"/>, the code e-mailed at start (R-003).</summary>
-public sealed record EnrolmentConfirmRequest(string? ChallengeToken, Guid DeviceId, string? Code, string? EmailCode);
+public sealed record EnrolmentConfirmRequest(string? ChallengeToken, Guid DeviceId, string? Code, string? EmailCode, MobileDeviceRequest? Device = null);
 
 /// <summary>Forgot password (slice S1.11b2): the username or e-mail address.</summary>
 public sealed record ForgotPasswordRequest(string? Login);
@@ -38,7 +39,8 @@ public sealed record PendingChangeResponse(string Outcome, Guid RequestId);
 public sealed record ResetPasswordRequest(string? Token, string? NewPassword);
 
 /// <summary>A refresh; a browser (header <c>X-Erp-Client: web</c>) sends <c>{}</c> and the token travels in its cookie (S1.12a).</summary>
-public sealed record RefreshRequest(string? RefreshToken);
+/// <remarks>Slice S1.61a: the app also sends its phone's current details (<see cref="Device"/>), so a refresh records them and checks the app's version.</remarks>
+public sealed record RefreshRequest(string? RefreshToken, MobileDeviceRequest? Device = null);
 
 public sealed record ActivateRequest(string? Token, string? NewPassword);
 
@@ -95,15 +97,15 @@ public static class IdentityEndpoints
         ArgumentNullException.ThrowIfNull(app);
         var auth = app.MapGroup("/api/iam/auth").WithTags("iam.auth");
         Anonymous(auth.MapPost("/sign-in", (SignInRequest body, IAuthenticationService s, HttpContext http, CancellationToken ct) =>
-            Answer(s.SignInAsync(body.Login, body.Password, Client(http), ct), http)));
+            Answer(s.SignInAsync(body.Login, body.Password, Client(http, body.Device), ct), http)));
         Anonymous(auth.MapPost("/mfa", (MfaRequest body, IAuthenticationService s, HttpContext http, CancellationToken ct) =>
-            Answer(s.CompleteMfaAsync(body.ChallengeToken, body.Code, body.RecoveryCode, body.RememberDevice == true && BrowserCookies.IsBrowser(http), Client(http), ct), http)));
+            Answer(s.CompleteMfaAsync(body.ChallengeToken, body.Code, body.RecoveryCode, body.RememberDevice == true && BrowserCookies.IsBrowser(http), Client(http, body.Device), ct), http)));
         Anonymous(auth.MapPost("/password-change", (RequiredPasswordRequest body, IAuthenticationService s, HttpContext http, CancellationToken ct) =>
-            Answer(s.ChangeRequiredPasswordAsync(body.ChallengeToken, body.NewPassword, Client(http), ct), http)));
+            Answer(s.ChangeRequiredPasswordAsync(body.ChallengeToken, body.NewPassword, Client(http, body.Device), ct), http)));
         Anonymous(auth.MapPost("/mfa-enrolment", async (EnrolmentStartRequest body, IAuthenticationService s, CancellationToken ct) =>
             await s.StartRequiredEnrolmentAsync(body.ChallengeToken, body.Kind, ct).ConfigureAwait(false) is { } enrolment ? Results.Ok(enrolment) : FailedResult()));
         Anonymous(auth.MapPost("/mfa-enrolment/confirm", (EnrolmentConfirmRequest body, IAuthenticationService s, HttpContext http, CancellationToken ct) =>
-            Answer(s.ConfirmRequiredEnrolmentAsync(body.ChallengeToken, body.DeviceId, body.Code, body.EmailCode, Client(http), ct), http)));
+            Answer(s.ConfirmRequiredEnrolmentAsync(body.ChallengeToken, body.DeviceId, body.Code, body.EmailCode, Client(http, body.Device), ct), http)));
 
         // Identity e-mails (slice S1.11b2; KRN-IAM-01, KRN-IAM-02, ruling Q16). Links and codes go out by e-mail only.
         Anonymous(auth.MapPost("/password/forgot", async (ForgotPasswordRequest body, IIdentityEmailService s, CancellationToken ct) =>
@@ -131,7 +133,7 @@ public static class IdentityEndpoints
             await s.SendSignInCodeAsync(body.ChallengeToken, ct).ConfigureAwait(false) ? Results.Accepted() : FailedResult()));
         // Version 3 (slice S1.12a, ruling Q3): a browser's refresh token is read from its cookie only, never from the body.
         Anonymous(auth.MapPost("/refresh", (RefreshRequest body, IAuthenticationService s, HttpContext http, CancellationToken ct) =>
-            Answer(s.RefreshAsync(BrowserCookies.IsBrowser(http) ? BrowserCookies.RefreshToken(http) : body.RefreshToken, Client(http), ct), http)));
+            Answer(s.RefreshAsync(BrowserCookies.IsBrowser(http) ? BrowserCookies.RefreshToken(http) : body.RefreshToken, Client(http, body.Device), ct), http)));
         Anonymous(auth.MapPost("/activate", (ActivateRequest body, IAuthenticationService s, HttpContext http, CancellationToken ct) =>
             Answer(s.ActivateAsync(body.Token, body.NewPassword, Client(http), ct), http)));
 
@@ -362,8 +364,25 @@ public static class IdentityEndpoints
                 RememberDeviceDays: browser ? result.RememberDeviceDays : 0)),
             AuthOutcome.PasswordChangeRequired => Results.Ok(new AuthResponse("password_change_required", ChallengeToken: result.ChallengeToken)),
             AuthOutcome.MfaEnrolmentRequired => Results.Ok(new AuthResponse("mfa_enrolment_required", ChallengeToken: result.ChallengeToken)),
+            AuthOutcome.DeviceRefused => DeviceRefusal(result),
             _ => throw new InvalidOperationException("Unknown sign-in outcome."),
         };
+    }
+
+    /// <summary>
+    /// A phone refused (slice S1.61a): 426 with the lowest version for an old app, 401 when the phone must wipe or its session ended, 403 otherwise. The title is
+    /// the reason's localization key; the app maps it to its text.
+    /// </summary>
+    private static IResult DeviceRefusal(AuthResult result)
+    {
+        var key = result.Errors is { Count: > 0 } errors ? errors[0] : DeviceRefusals.Invalid;
+        var status = key switch
+        {
+            DeviceRefusals.UpdateRequired => StatusCodes.Status426UpgradeRequired,
+            DeviceRefusals.WipeRequired or DeviceRefusals.SessionEnded => StatusCodes.Status401Unauthorized,
+            _ => StatusCodes.Status403Forbidden,
+        };
+        return Results.Problem(statusCode: status, title: key, extensions: result.MinVersion is { } min ? new Dictionary<string, object?> { ["minVersion"] = min } : null);
     }
 
     /// <summary>The one answer for every failed sign-in step (no account enumeration, ruling P5).</summary>
@@ -381,9 +400,10 @@ public static class IdentityEndpoints
         Results.Problem(statusCode: status, title: title, extensions: errors is null ? null : new Dictionary<string, object?> { ["errors"] = errors });
 
     /// <summary>The caller's address from the connection (a trusted proxy configuration is a hosting setting).</summary>
-    private static ClientInfo Client(HttpContext http) =>
+    private static ClientInfo Client(HttpContext http, MobileDeviceRequest? device = null) =>
         new(http.Connection.RemoteIpAddress?.ToString(), http.Request.Headers.UserAgent.ToString() is { Length: > 0 } ua ? ua : null)
         {
             TrustedDeviceToken = BrowserCookies.DeviceToken(http), // a remembered browser (slice S1.12a, ruling Q4)
+            Device = BrowserCookies.IsBrowser(http) ? null : device?.ToInfo(), // a phone (slice S1.61a); a browser is never a device-bound session
         };
 }

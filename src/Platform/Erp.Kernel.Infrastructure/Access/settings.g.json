@@ -2280,6 +2280,629 @@
         "en": "A pack object may carry a validation record (who reviewed it, their qualification, the date and the source). Off by default. When on, an install or upgrade of a pack with any object that has no record, or taking the pack value of such an object, waits for another person with the pack approval permission; validated content is applied at once unless approval of every pack change is on.",
         "ur": "پیک کا کوئی جزو تصدیقی ریکارڈ رکھ سکتا ہے (کس نے جائزہ لیا، اس کی اہلیت، تاریخ اور ماخذ)۔ پہلے سے بند۔ آن ہونے پر، ایسے پیک کی تنصیب یا اپ گریڈ جس کے کسی جزو کا ریکارڈ نہ ہو، یا ایسے جزو کی پیک قدر اپنانا، پیک منظوری کی اجازت والے کسی دوسرے شخص کا منتظر رہتا ہے؛ تصدیق شدہ مواد فوراً لاگو ہوتا ہے جب تک ہر پیک تبدیلی کی منظوری آن نہ ہو۔"
       }
+    },
+    {
+      "key": "iam.device.max_per_user",
+      "module": "iam",
+      "type": "int",
+      "default": 0,
+      "validation": {
+        "min": 0,
+        "max": 50
+      },
+      "layers": [
+        "tenant",
+        "role"
+      ],
+      "roleRule": "highest",
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "security.devices",
+      "unit": "devices",
+      "name": {
+        "en": "Phones per person",
+        "ur": "فی شخص فون"
+      },
+      "description": {
+        "en": "How many phones one person may register for the mobile app; 0 means not set, and no phone can be registered",
+        "ur": "ایک شخص موبائل ایپ کے لیے کتنے فون رجسٹر کر سکتا ہے؛ 0 کا مطلب مقرر نہیں، اور کوئی فون رجسٹر نہیں ہو سکتا"
+      },
+      "help": {
+        "en": "No number is filled in for you: until you set one, signing in on a new phone is refused with a clear message. Revoked phones do not count. A role can allow more phones to the people who hold it; the highest number of a person's roles applies.",
+        "ur": "کوئی عدد خود سے نہیں بھرا جاتا: جب تک آپ مقرر نہ کریں، نئے فون پر سائن ان واضح پیغام کے ساتھ مسترد ہوتا ہے۔ منسوخ شدہ فون شمار نہیں ہوتے۔ کوئی کردار اپنے حاملین کو زیادہ فون کی اجازت دے سکتا ہے؛ شخص کے کرداروں میں سب سے بڑا عدد لاگو ہوتا ہے۔"
+      }
+    },
+    {
+      "key": "iam.device.new_device",
+      "module": "iam",
+      "type": "choice",
+      "default": "trusted",
+      "validation": {
+        "choices": [
+          "trusted",
+          "approval"
+        ]
+      },
+      "layers": [
+        "tenant"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "security.devices",
+      "unit": null,
+      "name": {
+        "en": "New phones",
+        "ur": "نئے فون"
+      },
+      "description": {
+        "en": "Whether a phone registered after a full sign-in is trusted at once or waits for an administrator's approval",
+        "ur": "مکمل سائن ان کے بعد رجسٹر ہونے والا فون فوراً قابل اعتماد ہو یا منتظم کی منظوری کا انتظار کرے"
+      },
+      "help": {
+        "en": "A phone is registered only after the password and, where the person has one, the second factor. With approval, the phone signs in but stays pending: functions that need a trusted phone are refused until an administrator trusts it.",
+        "ur": "فون صرف پاس ورڈ اور، جہاں شخص کے پاس ہو، دوسرے مرحلے کی تصدیق کے بعد رجسٹر ہوتا ہے۔ منظوری کی صورت میں فون سائن ان ہو جاتا ہے لیکن زیر التوا رہتا ہے: جن افعال کے لیے قابل اعتماد فون ضروری ہے وہ منتظم کے اعتماد دینے تک مسترد رہتے ہیں۔"
+      }
+    },
+    {
+      "key": "iam.device.trust_needs_second_person",
+      "module": "iam",
+      "type": "bool",
+      "default": false,
+      "validation": {},
+      "layers": [
+        "tenant"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "security.devices",
+      "unit": null,
+      "name": {
+        "en": "Second person to trust a phone",
+        "ur": "فون پر اعتماد کے لیے دوسرا شخص"
+      },
+      "description": {
+        "en": "An administrator's decision to trust a pending phone waits for a second administrator",
+        "ur": "زیر التوا فون پر اعتماد کا منتظم کا فیصلہ دوسرے منتظم کا انتظار کرتا ہے"
+      },
+      "help": {
+        "en": "When on, trusting a phone is a request that another person with the right to manage phones approves. Nobody ever trusts their own phone.",
+        "ur": "فعال ہونے پر فون پر اعتماد ایک درخواست ہوتی ہے جسے فون سنبھالنے کا حق رکھنے والا کوئی دوسرا شخص منظور کرتا ہے۔ کوئی بھی اپنے فون پر خود اعتماد نہیں دے سکتا۔"
+      }
+    },
+    {
+      "key": "iam.device.trusted_functions",
+      "module": "iam",
+      "type": "list",
+      "default": [
+        "hrm.payslip.view",
+        "hrm.bank_account.reveal"
+      ],
+      "validation": {
+        "max_length": 80,
+        "max_items": 40
+      },
+      "layers": [
+        "tenant"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "security.devices",
+      "unit": null,
+      "name": {
+        "en": "Functions that need a trusted phone",
+        "ur": "قابل اعتماد فون کے متقاضی افعال"
+      },
+      "description": {
+        "en": "The functions the mobile app may use only on a trusted phone",
+        "ur": "وہ افعال جو موبائل ایپ صرف قابل اعتماد فون پر استعمال کر سکتی ہے"
+      },
+      "help": {
+        "en": "Codes of the functions that a pending phone may not use (for example hrm.payslip.view). Browsers are not affected. Which people this applies to is the next setting.",
+        "ur": "ان افعال کے کوڈ جو زیر التوا فون استعمال نہیں کر سکتا (مثلاً hrm.payslip.view)۔ براؤزر متاثر نہیں ہوتے۔ یہ کن لوگوں پر لاگو ہوتا ہے، یہ اگلی ترتیب طے کرتی ہے۔"
+      }
+    },
+    {
+      "key": "iam.device.trust_required",
+      "module": "iam",
+      "type": "bool",
+      "default": true,
+      "validation": {},
+      "layers": [
+        "tenant",
+        "role"
+      ],
+      "roleRule": "any",
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "security.devices",
+      "unit": null,
+      "name": {
+        "en": "Trusted phone required",
+        "ur": "قابل اعتماد فون لازم"
+      },
+      "description": {
+        "en": "Whether the listed functions need a trusted phone for this person",
+        "ur": "کیا درج افعال کے لیے اس شخص کو قابل اعتماد فون درکار ہے"
+      },
+      "help": {
+        "en": "Turn it off for the customer and on for chosen roles to ask for a trusted phone from the holders of those roles only. When any of a person's roles requires it, it is required.",
+        "ur": "صرف مخصوص کرداروں کے حاملین سے قابل اعتماد فون طلب کرنے کے لیے اسے ادارے کے لیے بند اور ان کرداروں کے لیے فعال کریں۔ اگر شخص کا کوئی بھی کردار اسے لازم کرے تو یہ لازم ہے۔"
+      }
+    },
+    {
+      "key": "iam.device.compromised_action",
+      "module": "iam",
+      "type": "choice",
+      "default": "flag",
+      "validation": {
+        "choices": [
+          "block",
+          "flag",
+          "allow"
+        ]
+      },
+      "layers": [
+        "tenant"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "security.devices",
+      "unit": null,
+      "name": {
+        "en": "Rooted or emulated phones",
+        "ur": "روٹ شدہ یا نقلی فون"
+      },
+      "description": {
+        "en": "What happens when the app reports a rooted phone or an emulator: refuse, allow and flag for review, or allow",
+        "ur": "جب ایپ روٹ شدہ فون یا نقلی آلے کی اطلاع دے تو کیا ہو: مسترد، اجازت مع جائزے کا نشان، یا اجازت"
+      },
+      "help": {
+        "en": "The signal comes from the app and is recorded, never trusted alone. Refuse stops sign-in and refresh while the app reports it; flag lets the person in and marks the phone for an administrator to review.",
+        "ur": "یہ اشارہ ایپ سے آتا ہے اور درج کیا جاتا ہے، اکیلے اس پر کبھی بھروسہ نہیں کیا جاتا۔ مسترد کرنے سے، جب تک ایپ اس کی اطلاع دیتی رہے، سائن ان اور تجدید رک جاتے ہیں؛ نشان لگانے سے شخص اندر آ جاتا ہے اور فون منتظم کے جائزے کے لیے نشان زد ہو جاتا ہے۔"
+      }
+    },
+    {
+      "key": "iam.device.mock_location_action",
+      "module": "iam",
+      "type": "choice",
+      "default": "flag",
+      "validation": {
+        "choices": [
+          "block",
+          "flag",
+          "allow"
+        ]
+      },
+      "layers": [
+        "tenant"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "security.devices",
+      "unit": null,
+      "name": {
+        "en": "Mock location seen",
+        "ur": "جعلی مقام کا پتہ چلا"
+      },
+      "description": {
+        "en": "What happens when the app reports that a mock location was used on the phone: refuse, allow and flag for review, or allow",
+        "ur": "جب ایپ اطلاع دے کہ فون پر جعلی مقام استعمال ہوا تو کیا ہو: مسترد، اجازت مع جائزے کا نشان، یا اجازت"
+      },
+      "help": {
+        "en": "The signal comes from the app and is recorded, never trusted alone. Location evidence itself is not part of this setting.",
+        "ur": "یہ اشارہ ایپ سے آتا ہے اور درج کیا جاتا ہے، اکیلے اس پر کبھی بھروسہ نہیں کیا جاتا۔ مقام کا ثبوت خود اس ترتیب کا حصہ نہیں۔"
+      }
+    },
+    {
+      "key": "iam.device.wipe_reminder_days",
+      "module": "iam",
+      "type": "int",
+      "default": 3,
+      "validation": {
+        "min": 1,
+        "max": 90
+      },
+      "layers": [
+        "tenant"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "security.devices",
+      "unit": "days",
+      "name": {
+        "en": "Unconfirmed wipe reminder",
+        "ur": "غیر تصدیق شدہ صفائی کی یاد دہانی"
+      },
+      "description": {
+        "en": "Days after a phone was revoked before administrators are told that its data wipe is not confirmed",
+        "ur": "فون منسوخ ہونے کے کتنے دن بعد منتظمین کو بتایا جائے کہ اس کے ڈیٹا کی صفائی کی تصدیق نہیں ہوئی"
+      },
+      "help": {
+        "en": "A revoked phone erases the app's data at its next connection and confirms it. If it has not confirmed after this many days, the people who manage phones are told once.",
+        "ur": "منسوخ شدہ فون اپنے اگلے رابطے پر ایپ کا ڈیٹا مٹا کر اس کی تصدیق کرتا ہے۔ اگر اتنے دن بعد بھی تصدیق نہ ہو تو فون سنبھالنے والوں کو ایک بار بتایا جاتا ہے۔"
+      }
+    },
+    {
+      "key": "iam.mobile.session_idle_minutes",
+      "module": "iam",
+      "type": "int",
+      "default": 10080,
+      "validation": {
+        "min": 5,
+        "max": 129600
+      },
+      "layers": [
+        "tenant"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "security.devices",
+      "unit": "minutes",
+      "name": {
+        "en": "Mobile session idle limit",
+        "ur": "موبائل سیشن کی غیر فعالیت کی حد"
+      },
+      "description": {
+        "en": "Minutes a phone may stay unused before its session ends and the person signs in again",
+        "ur": "فون کتنے منٹ غیر استعمال رہ سکتا ہے، اس کے بعد سیشن ختم ہو جاتا ہے اور شخص دوبارہ سائن ان کرتا ہے"
+      },
+      "help": {
+        "en": "The phone renews its session while the app is used; after this many minutes without any renewal the session ends. 10080 minutes is a week.",
+        "ur": "ایپ استعمال ہوتے وقت فون اپنا سیشن تازہ کرتا ہے؛ اتنے منٹ کوئی تجدید نہ ہو تو سیشن ختم ہو جاتا ہے۔ 10080 منٹ ایک ہفتہ ہے۔"
+      }
+    },
+    {
+      "key": "iam.mobile.session_absolute_minutes",
+      "module": "iam",
+      "type": "int",
+      "default": 43200,
+      "validation": {
+        "min": 60,
+        "max": 525600
+      },
+      "layers": [
+        "tenant"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "security.devices",
+      "unit": "minutes",
+      "name": {
+        "en": "Mobile session length",
+        "ur": "موبائل سیشن کی مدت"
+      },
+      "description": {
+        "en": "Minutes after sign-in when a phone's session ends, even while it is in use",
+        "ur": "سائن ان کے کتنے منٹ بعد فون کا سیشن ختم ہو جاتا ہے، چاہے وہ استعمال میں ہو"
+      },
+      "help": {
+        "en": "The person signs in again with the password (and second factor) after this time. 43200 minutes is 30 days.",
+        "ur": "اس مدت کے بعد شخص پاس ورڈ (اور دوسرے مرحلے) سے دوبارہ سائن ان کرتا ہے۔ 43200 منٹ 30 دن ہیں۔"
+      }
+    },
+    {
+      "key": "iam.mobile.inactivity_lock_minutes",
+      "module": "iam",
+      "type": "int",
+      "default": 5,
+      "validation": {
+        "min": 1,
+        "max": 240
+      },
+      "layers": [
+        "tenant"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "security.devices",
+      "unit": "minutes",
+      "name": {
+        "en": "App lock after inactivity",
+        "ur": "غیر فعالیت کے بعد ایپ کا قفل"
+      },
+      "description": {
+        "en": "Minutes without use after which the app locks its screen; unlocking needs the phone's own lock or the password",
+        "ur": "استعمال کے بغیر کتنے منٹ بعد ایپ اپنی اسکرین بند کر دیتی ہے؛ کھولنے کے لیے فون کا اپنا قفل یا پاس ورڈ درکار ہے"
+      },
+      "help": {
+        "en": "The lock is applied by the app. Unlocking only reopens a session the server already signed in; the server keeps no fingerprint or face data.",
+        "ur": "قفل ایپ لگاتی ہے۔ کھولنے سے صرف وہ سیشن دوبارہ کھلتا ہے جو سرور پہلے سائن ان کر چکا؛ سرور انگلی کے نشان یا چہرے کا کوئی ڈیٹا نہیں رکھتا۔"
+      }
+    },
+    {
+      "key": "iam.mobile.biometric_unlock",
+      "module": "iam",
+      "type": "choice",
+      "default": "optional",
+      "validation": {
+        "choices": [
+          "off",
+          "optional",
+          "required"
+        ]
+      },
+      "layers": [
+        "tenant"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "security.devices",
+      "unit": null,
+      "name": {
+        "en": "Unlock with the phone's biometrics",
+        "ur": "فون کی بایومیٹرکس سے کھولنا"
+      },
+      "description": {
+        "en": "Whether the app may, or must, use the phone's fingerprint or face unlock to reopen a locked session",
+        "ur": "کیا ایپ بند سیشن دوبارہ کھولنے کے لیے فون کا انگلی کا نشان یا چہرہ استعمال کر سکتی ہے یا اسے لازماً کرنا ہوگا"
+      },
+      "help": {
+        "en": "Biometrics only unlock a session that was signed in with the password; they never replace sign-in, and the server stores nothing of them.",
+        "ur": "بایومیٹرکس صرف اس سیشن کو کھولتی ہیں جو پاس ورڈ سے سائن ان ہوا؛ یہ کبھی سائن ان کی جگہ نہیں لیتیں، اور سرور ان کا کچھ محفوظ نہیں کرتا۔"
+      }
+    },
+    {
+      "key": "iam.step_up.actions",
+      "module": "iam",
+      "type": "list",
+      "default": [
+        "hrm.payslip.view",
+        "hrm.bank_account.reveal"
+      ],
+      "validation": {
+        "max_length": 80,
+        "max_items": 40
+      },
+      "layers": [
+        "tenant"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "security.devices",
+      "unit": null,
+      "name": {
+        "en": "Actions that ask for the password again",
+        "ur": "وہ افعال جن کے لیے دوبارہ پاس ورڈ درکار ہے"
+      },
+      "description": {
+        "en": "On a phone, the actions for which the person proves the password or a code again first (step-up)",
+        "ur": "فون پر وہ افعال جن سے پہلے شخص دوبارہ پاس ورڈ یا کوڈ ثابت کرتا ہے"
+      },
+      "help": {
+        "en": "Codes of the actions (for example hrm.payslip.view). The proof lasts for the minutes of the next setting. Browsers are not affected.",
+        "ur": "افعال کے کوڈ (مثلاً hrm.payslip.view)۔ ثبوت اگلی ترتیب کے منٹوں تک رہتا ہے۔ براؤزر متاثر نہیں ہوتے۔"
+      }
+    },
+    {
+      "key": "iam.step_up.minutes",
+      "module": "iam",
+      "type": "int",
+      "default": 5,
+      "validation": {
+        "min": 1,
+        "max": 60
+      },
+      "layers": [
+        "tenant"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "security.devices",
+      "unit": "minutes",
+      "name": {
+        "en": "Step-up lasts",
+        "ur": "دوبارہ تصدیق کی مدت"
+      },
+      "description": {
+        "en": "Minutes a step-up allows the listed actions",
+        "ur": "دوبارہ تصدیق کتنے منٹ تک درج افعال کی اجازت دیتی ہے"
+      },
+      "help": {
+        "en": "After this many minutes the person proves the password or a code again before the next listed action.",
+        "ur": "اتنے منٹ بعد اگلے درج فعل سے پہلے شخص دوبارہ پاس ورڈ یا کوڈ ثابت کرتا ہے۔"
+      }
+    },
+    {
+      "key": "itg.mobile.min_version.android",
+      "module": "itg",
+      "type": "text",
+      "default": "",
+      "validation": {
+        "pattern": "^$|^[0-9]{1,4}\\.[0-9]{1,4}\\.[0-9]{1,4}$",
+        "max_length": 20
+      },
+      "layers": [
+        "tenant"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "integration",
+      "unit": null,
+      "name": {
+        "en": "Lowest Android app version",
+        "ur": "اینڈرائیڈ ایپ کا کم ترین ورژن"
+      },
+      "description": {
+        "en": "The oldest Android app version that may sign in (major.minor.patch); empty means no minimum",
+        "ur": "اینڈرائیڈ ایپ کا سب سے پرانا ورژن جو سائن ان کر سکتا ہے (major.minor.patch)؛ خالی کا مطلب کوئی حد نہیں"
+      },
+      "help": {
+        "en": "An older app is refused at sign-in, at refresh and on every request with 'update required'. Keep the previous version allowed so field staff are not stopped mid-shift.",
+        "ur": "پرانی ایپ کو سائن ان، تجدید اور ہر درخواست پر 'اپ ڈیٹ درکار' کے ساتھ مسترد کیا جاتا ہے۔ پچھلے ورژن کی اجازت رکھیں تاکہ فیلڈ عملہ شفٹ کے دوران نہ رکے۔"
+      }
+    },
+    {
+      "key": "itg.mobile.current_version.android",
+      "module": "itg",
+      "type": "text",
+      "default": "",
+      "validation": {
+        "pattern": "^$|^[0-9]{1,4}\\.[0-9]{1,4}\\.[0-9]{1,4}$",
+        "max_length": 20
+      },
+      "layers": [
+        "tenant"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "integration",
+      "unit": null,
+      "name": {
+        "en": "Current Android app version",
+        "ur": "اینڈرائیڈ ایپ کا موجودہ ورژن"
+      },
+      "description": {
+        "en": "The newest Android app version; an older app asks the person to update",
+        "ur": "اینڈرائیڈ ایپ کا تازہ ترین ورژن؛ پرانی ایپ شخص سے اپ ڈیٹ کرنے کو کہتی ہے"
+      },
+      "help": {
+        "en": "Empty means the app is not asked to update. Whether the app only suggests the update or waits for it is the update mode.",
+        "ur": "خالی کا مطلب ایپ سے اپ ڈیٹ نہیں کہا جاتا۔ ایپ صرف اپ ڈیٹ تجویز کرے یا اس کا انتظار کرے، یہ اپ ڈیٹ کا طریقہ طے کرتا ہے۔"
+      }
+    },
+    {
+      "key": "itg.mobile.update_mode",
+      "module": "itg",
+      "type": "choice",
+      "default": "prompt",
+      "validation": {
+        "choices": [
+          "prompt",
+          "force"
+        ]
+      },
+      "layers": [
+        "tenant"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "integration",
+      "unit": null,
+      "name": {
+        "en": "Update mode",
+        "ur": "اپ ڈیٹ کا طریقہ"
+      },
+      "description": {
+        "en": "When the app is older than the current version: suggest the update, or wait until it is installed",
+        "ur": "جب ایپ موجودہ ورژن سے پرانی ہو: اپ ڈیٹ تجویز کرے، یا انسٹال ہونے تک انتظار کرے"
+      },
+      "help": {
+        "en": "The server keeps answering every version from the lowest allowed one; this only tells the app how to ask.",
+        "ur": "سرور کم ترین اجازت یافتہ ورژن سے ہر ورژن کو جواب دیتا رہتا ہے؛ یہ صرف ایپ کو بتاتا ہے کہ کیسے کہے۔"
+      }
+    },
+    {
+      "key": "itg.mobile.max_offline_hours",
+      "module": "itg",
+      "type": "int",
+      "default": 0,
+      "validation": {
+        "min": 0,
+        "max": 2160
+      },
+      "layers": [
+        "tenant"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "integration",
+      "unit": "hours",
+      "name": {
+        "en": "Longest time offline",
+        "ur": "آف لائن رہنے کا طویل ترین وقت"
+      },
+      "description": {
+        "en": "Hours the app may work without reaching the server before its stored data locks; 0 means not set, and offline features stay off",
+        "ur": "ایپ سرور تک پہنچے بغیر کتنے گھنٹے کام کر سکتی ہے، اس کے بعد محفوظ ڈیٹا بند ہو جاتا ہے؛ 0 کا مطلب مقرر نہیں، اور آف لائن خصوصیات بند رہتی ہیں"
+      },
+      "help": {
+        "en": "No number is filled in for you: offline work is off until you set one. After this time the app locks sensitive data until the next successful sync.",
+        "ur": "کوئی عدد خود سے نہیں بھرا جاتا: جب تک آپ مقرر نہ کریں آف لائن کام بند رہتا ہے۔ اس مدت کے بعد ایپ اگلی کامیاب ہم آہنگی تک حساس ڈیٹا بند کر دیتی ہے۔"
+      }
+    },
+    {
+      "key": "itg.mobile.backdating_hours",
+      "module": "itg",
+      "type": "int",
+      "default": 72,
+      "validation": {
+        "min": 1,
+        "max": 720
+      },
+      "layers": [
+        "tenant"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "integration",
+      "unit": "hours",
+      "name": {
+        "en": "Backdating window",
+        "ur": "پچھلی تاریخ کی حد"
+      },
+      "description": {
+        "en": "Hours an action captured offline may be older than its arrival at the server",
+        "ur": "آف لائن درج کیا گیا عمل سرور تک پہنچنے سے کتنے گھنٹے پرانا ہو سکتا ہے"
+      },
+      "help": {
+        "en": "An older action is rejected or sent for review, as the module's rule says. Capture time and arrival time are always kept apart.",
+        "ur": "اس سے پرانا عمل ماڈیول کے اصول کے مطابق مسترد یا جائزے کے لیے بھیجا جاتا ہے۔ درج کرنے کا وقت اور پہنچنے کا وقت ہمیشہ الگ رکھے جاتے ہیں۔"
+      }
     }
   ],
   "flags": []

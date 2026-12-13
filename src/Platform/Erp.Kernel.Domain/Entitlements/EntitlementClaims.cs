@@ -42,6 +42,9 @@ public sealed record EntitlementClaims(
 
     public bool HasFeature(string key) => Features.Contains(key, StringComparer.Ordinal);
 
+    /// <summary>An add-on key of the D-24 catalogue held by the licence (slice S1.61a: <c>mobile.apps</c> gates the mobile endpoints, R-630).</summary>
+    public bool HasAddon(string key) => Addons.Contains(key, StringComparer.Ordinal);
+
     public bool HasModule(string module) => module == EntitlementKeyCatalog.KernelModule || Modules.Contains(module, StringComparer.Ordinal);
 
     /// <summary>The limit for <paramref name="key"/>, or null when the entitlement sets none (no limit).</summary>

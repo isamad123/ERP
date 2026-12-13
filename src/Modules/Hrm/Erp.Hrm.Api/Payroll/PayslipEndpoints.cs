@@ -33,12 +33,12 @@ public static class PayslipEndpoints
         Tag(app.MapGet("/api/hrm/employments/{id:guid}/payslips", async (Guid id, IPayslipService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.OfEmploymentAsync(id, ct).ConfigureAwait(false))), "record_action", Slips, PayslipPermissions.ReadAll);
         Tag(app.MapGet("/api/hrm/payslips/{id:guid}", async (Guid id, IPayslipService s, CancellationToken ct) =>
-            PersonEndpoints.Answer(await s.GetAsync(id, ct).ConfigureAwait(false))), "record_action", Slips, PayResultsRead);
+            PersonEndpoints.Answer(await s.GetAsync(id, ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView), "record_action", Slips, PayResultsRead); // S1.61a
         Tag(app.MapGet("/api/hrm/payslips/{id:guid}/file", async (Guid id, [FromQuery(Name = "protected")] bool? protectedCopy, IPayslipService s, CancellationToken ct) =>
         {
             var result = await s.FileAsync(id, protectedCopy ?? false, ct).ConfigureAwait(false);
             return result.Body is PayslipFile file ? Results.File(file.Content, "application/pdf", file.FileName) : PersonEndpoints.Answer(result);
-        }), "record_action", Slips, PayResultsRead);
+        }).RequireDeviceGate(DeviceGate.PayslipView), "record_action", Slips, PayResultsRead); // S1.61a
         Tag(app.MapPost("/api/hrm/payslips/{id:guid}/resend", async (Guid id, IPayslipService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.ResendAsync(id, ct).ConfigureAwait(false))), "record_action", Slips, PayslipPermissions.Resend);
         Tag(app.MapGet("/api/hrm/my/payslips", async (IPayslipService s, CancellationToken ct) =>

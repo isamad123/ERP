@@ -29,7 +29,17 @@ public sealed class IsolationFixture : IAsyncLifetime
     private readonly Dictionary<string, IReadOnlyDictionary<string, object?>> _seeded = new(StringComparer.Ordinal);
     private readonly SemaphoreSlim _seedLock = new(1, 1);
 
-    public ValueTask InitializeAsync() => Tenancy.InitializeAsync();
+    public async ValueTask InitializeAsync()
+    {
+        await Tenancy.InitializeAsync();
+
+        // Slice S1.61a: both customers hold the mobile licence (the D-24 add-on mobile.apps), so the device endpoints exist and are probed. Set before the
+        // first request: the suite's hosts cache a customer's entitlements for 30 seconds.
+        foreach (var code in new[] { CodeA, CodeB })
+        {
+            await Tenancy.SetClaimAsync(code, "addons", new System.Text.Json.Nodes.JsonArray("mobile.apps"), CancellationToken.None);
+        }
+    }
 
     public async ValueTask DisposeAsync()
     {

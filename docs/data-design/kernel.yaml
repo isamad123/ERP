@@ -89,11 +89,15 @@
     - [revoked_reason, text, opt]
     - [refresh_token_hash, text, opt, "SHA-256 (hex) of the current refresh token; replaced on every refresh"]
     - [previous_refresh_hash, text, opt, "SHA-256 (hex) of the refresh token replaced by the last rotation; only a match with it counts as reuse"]
+    - [device_id, uuid, opt, "fk iam.devices; set at sign-in for a mobile session (device-bound, KER-07); null for a browser session"]
+    - [step_up_at, ts, opt, "last step-up (password or code proven again) of this session; elevates the named actions for iam.step_up.minutes"]
   indexes: [[user_id, issued_at]]
+  indexes_added_in: {S1.61a: [[device_id]]}
   notes: "Not strictly append-only: last_seen_at and revoked_* are updatable by the session service role only."
   # CR-010 (S1.05): refresh-token hash on the session; rotation on every refresh (product owner, S1.05 plan P6).
   # CR-016 (S1.05 review finding 6): the previous hash, so a wrong secret is a plain failure and only a reused old token ends the session.
-  added_in: {S1.05: [refresh_token_hash], S1.05-r1: [previous_refresh_hash]}
+  # S1.61a (CR-133; slice S1.61 Build item 3, FR-KRN-IAM-19, FR-HRM-MOB-26): a mobile session names its device; a step-up is recorded on the session.
+  added_in: {S1.05: [refresh_token_hash], S1.05-r1: [previous_refresh_hash], S1.61a: [device_id, step_up_at]}
   updatable_added_in:
     S1.05:
       columns: [refresh_token_hash]
@@ -101,6 +105,9 @@
     S1.05-r1:
       columns: [previous_refresh_hash]
       note: "From S1.05-r1 it also keeps previous_refresh_hash, the token replaced by the last rotation (reuse detection, CR-016)."
+    S1.61a:
+      columns: [step_up_at]
+      note: "From S1.61a the session service also records step_up_at when the signed-in person proves the password or a code again (step-up, FR-KRN-IAM-19)."
   # S1.06 access keys: scope locators and field classes (CR-018), generated writes closed (CR-020, CR-021).
   scope: {user: user_id}
   # S1.07 audit key (CR-026): the change log skips this table, for the reason given.
@@ -179,6 +186,45 @@
   audit: false
   audit_reason: "machinery: device token hashes; adding, using and ending a trust are security events (S1.12a, ruling Q4)"
   reqs: [ADM-USR-24, KRN-IAM-02]
+
+# S1.61a (CR-133; slice S1.61 Build items 1, 2 and 4; FR-KRN-SYN-01, FR-KRN-SYN-12, FR-HRM-MOB-24, MOB-25, MOB-28, MSEC-04): the registry of phones that
+# sign in to the mobile app. A device is not a browser: iam.trusted_devices (remember this browser) stays as it is. The app's installation identifier is kept
+# only as a hash (never stored, logged or answered); no hardware serial is read. Trust, revoke and wipe are security events of the device service.
+- table: iam.devices
+  purpose: "Phones registered for mobile sign-in: owner, platform and versions, trust state, reported risk signals and the remote wipe command (S1.61a)"
+  traits: [std]
+  added_in: S1.61a
+  columns:
+    - [user_id, uuid, req, fk iam.users]
+    - [install_id_hash, text, req, "SHA-256 (hex) of the app installation's identifier; the identifier itself is never stored, logged or answered"]
+    - [platform, "enum(android)", req, "iOS is out of Release 1.1 (R-622)"]
+    - [app_version, text, req, "major.minor.patch as the app last reported it (sign-in or refresh)"]
+    - [os_version, text, opt, "as the app reports it, at most 40 characters"]
+    - [model, text, opt, "device model as the app reports it, at most 100 characters"]
+    - [label, text, opt, "a name for the device, at most 100 characters"]
+    - [trust_state, "enum(pending,trusted,blocked,revoked)", req, "pending until trusted by policy or an administrator; revoked is final"]
+    - [risk_signals, json, req, "booleans only (rooted, emulator, mock_location_seen) as the app last reported them; recorded, never trusted alone"]
+    - [risk_flagged_at, ts, opt, "when a reported risk signal was last flagged for review by iam.device.*_action"]
+    - [registered_at, ts, req]
+    - [last_seen_at, ts, req, "last sign-in or refresh of a session on the device"]
+    - [last_sync_at, ts, opt, "last delta sync (written by the sync endpoints of S1.61b)"]
+    - [clock_skew_seconds, int, opt, "device time minus server time at the last report (SYN-10); server time is authoritative"]
+    - [trust_decided_at, ts, opt]
+    - [trust_decided_by, uuid, opt, "fk iam.users; who trusted or blocked it (the system when policy trusted it)"]
+    - [revoked_at, ts, opt]
+    - [revoked_reason, text, opt, "the administrator's or person's reason, or the system cause (user disabled, separation)"]
+    - [wipe_requested_at, ts, opt, "set with the revoke: the app erases its local data at its next connection (OFF-12)"]
+    - [wipe_confirmed_at, ts, opt, "the app confirmed the erasure"]
+    - [wipe_reminded_at, ts, opt, "administrators were told the wipe is not confirmed (once per wipe)"]
+  checks: [jsonb_typeof(risk_signals) = 'object']
+  unique: [[user_id, install_id_hash]]
+  indexes: [[last_seen_at], [trust_decided_by]]
+  field_class: {model: personal, risk_signals: personal}
+  scope: {user: user_id}
+  entitlement: mobile.apps
+  audit: false
+  audit_reason: "registration, trust changes, risk flags, revoke and wipe are security events of the device service (S1.61a, FR-HRM-MSEC-13); last_seen_at is machinery"
+  reqs: [KRN-SYN-01, KRN-SYN-12, HRM-MOB-24, HRM-MOB-25, HRM-MOB-28, HRM-MSEC-04]
 
 - table: iam.permissions
   purpose: Registered from module manifests at start-up
