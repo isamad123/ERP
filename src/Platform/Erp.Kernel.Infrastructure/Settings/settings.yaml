@@ -790,14 +790,14 @@ settings:
     name: {en: "Unconfirmed wipe reminder", ur: "غیر تصدیق شدہ صفائی کی یاد دہانی"}
     description: {en: "Days after a phone was revoked before administrators are told that its data wipe is not confirmed", ur: "فون منسوخ ہونے کے کتنے دن بعد منتظمین کو بتایا جائے کہ اس کے ڈیٹا کی صفائی کی تصدیق نہیں ہوئی"}
     help: {en: "A revoked phone erases the app's data at its next connection and confirms it. If it has not confirmed after this many days, the people who manage phones are told once.", ur: "منسوخ شدہ فون اپنے اگلے رابطے پر ایپ کا ڈیٹا مٹا کر اس کی تصدیق کرتا ہے۔ اگر اتنے دن بعد بھی تصدیق نہ ہو تو فون سنبھالنے والوں کو ایک بار بتایا جاتا ہے۔"}
-  - key: iam.mobile.session_idle_minutes
+  - key: iam.mobile.session_inactive_minutes
     type: int
     default: 10080
     validation: {min: 5, max: 129600}
     layers: [tenant]
     area: security.devices
     unit: minutes
-    name: {en: "Mobile session idle limit", ur: "موبائل سیشن کی غیر فعالیت کی حد"}
+    name: {en: "Mobile session inactivity limit", ur: "موبائل سیشن کی غیر فعالیت کی حد"}
     description: {en: "Minutes a phone may stay unused before its session ends and the person signs in again", ur: "فون کتنے منٹ غیر استعمال رہ سکتا ہے، اس کے بعد سیشن ختم ہو جاتا ہے اور شخص دوبارہ سائن ان کرتا ہے"}
     help: {en: "The phone renews its session while the app is used; after this many minutes without any renewal the session ends. 10080 minutes is a week.", ur: "ایپ استعمال ہوتے وقت فون اپنا سیشن تازہ کرتا ہے؛ اتنے منٹ کوئی تجدید نہ ہو تو سیشن ختم ہو جاتا ہے۔ 10080 منٹ ایک ہفتہ ہے۔"}
   - key: iam.mobile.session_absolute_minutes

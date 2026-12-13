@@ -243,7 +243,7 @@ public static class KernelSettingKeys
     public const string IamDeviceWipeReminderDays = "iam.device.wipe_reminder_days";
 
     /// <summary>Minutes a phone may stay unused before its session ends and the person signs in again.</summary>
-    public const string IamMobileSessionIdleMinutes = "iam.mobile.session_idle_minutes";
+    public const string IamMobileSessionInactiveMinutes = "iam.mobile.session_inactive_minutes";
 
     /// <summary>Minutes after sign-in when a phone's session ends, even while it is in use.</summary>
     public const string IamMobileSessionAbsoluteMinutes = "iam.mobile.session_absolute_minutes";

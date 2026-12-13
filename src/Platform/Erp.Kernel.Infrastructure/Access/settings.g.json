@@ -2545,7 +2545,7 @@
       }
     },
     {
-      "key": "iam.mobile.session_idle_minutes",
+      "key": "iam.mobile.session_inactive_minutes",
       "module": "iam",
       "type": "int",
       "default": 10080,
@@ -2564,7 +2564,7 @@
       "area": "security.devices",
       "unit": "minutes",
       "name": {
-        "en": "Mobile session idle limit",
+        "en": "Mobile session inactivity limit",
         "ur": "موبائل سیشن کی غیر فعالیت کی حد"
       },
       "description": {
