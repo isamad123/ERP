@@ -74,6 +74,7 @@ public static class KernelJobs
         services.AddSingleton<IJobHandler, Itg.ExportExpireJob>();
         services.AddSingleton<IJobHandler, Access.ApiClientExpiryJob>(); // S1.27c
         services.AddSingleton<IJobHandler, Identity.DeviceWipeReminderJob>(); // S1.61a
+        services.AddSingleton<IJobHandler, Access.SupportGrantReminderJob>(); // S1.63b
         return services;
     }
 

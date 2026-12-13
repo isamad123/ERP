@@ -57,6 +57,7 @@ public static class SupportGrantMirrorAccess
         new("revoked_at", "RevokedAt", null),
         new("revoked_by", "RevokedBy", null),
         new("last_used_at", "LastUsedAt", null),
+        new("reminded_at", "RemindedAt", null),
         new("status", "Status", null),
         new("created_at", "CreatedAt", null),
         new("created_by", "CreatedBy", null),

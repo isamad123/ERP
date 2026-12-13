@@ -22,6 +22,7 @@ create table if not exists iam.support_grant_mirrors (
     revoked_at timestamptz,
     revoked_by uuid,
     last_used_at timestamptz,
+    reminded_at timestamptz,
     status text not null,
     created_at timestamptz not null,
     created_by uuid not null,
@@ -58,3 +59,4 @@ comment on column iam.support_grant_mirrors.scope is '{areas: [configuration | m
 comment on column iam.support_grant_mirrors.instruction is 'the signed control-plane instruction (compact JWS, ES256 of the platform console''s key) the row was written from';
 comment on column iam.support_grant_mirrors.decided_by is 'fk iam.users; the administrator who approved or rejected (never the vendor)';
 comment on column iam.support_grant_mirrors.revoked_by is 'fk iam.users; empty when the vendor withdrew it or it expired';
+comment on column iam.support_grant_mirrors.reminded_at is 'when the administrators were told the grant ends soon (once)';

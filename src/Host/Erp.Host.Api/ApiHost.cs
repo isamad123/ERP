@@ -180,7 +180,9 @@ public static partial class ApiHost
         var issuer = config["Auth:Issuer"] ?? throw new InvalidOperationException("Auth:Issuer is not set.");
         var audience = config["Auth:Audience"] ?? throw new InvalidOperationException("Auth:Audience is not set.");
         services.AddSingleton(signing);
-        services.AddSingleton<IAccessTokenIssuer>(new JwtAccessTokenIssuer(signing, issuer, audience));
+        var tokenIssuer = new JwtAccessTokenIssuer(signing, issuer, audience);
+        services.AddSingleton<IAccessTokenIssuer>(tokenIssuer);
+        services.AddSingleton(tokenIssuer); // S1.63b: also issues support tokens
         services.AddSingleton<IPasswordHasher, Argon2idPasswordHasher>();
         services.AddSingleton<FieldKeyCache>();
         services.AddScoped<IFieldEncryptorProvider, TenantFieldEncryptorProvider>();
@@ -287,6 +289,17 @@ public static partial class ApiHost
             options, sp.GetRequiredService<IClock>(), sp.GetRequiredService<IPasswordHasher>(), platformIssuer, platformEncryptor));
         AddPlatformOperations(services, config, options, secretStore, platformHosts);
 
+        // Slice S1.63b (Build item 10): support grants. The vendor asks and opens on the console; the customer decides on its own host; the gate checks the control
+        // plane on every request under a grant (the sign-in login of the control plane reads and writes cp.support_grants only).
+        services.AddScoped<Erp.Kernel.Contracts.Access.SupportGrantContext>();
+        services.AddScoped<Erp.Kernel.Contracts.Access.ISupportGrantRuntime>(sp => new Erp.Kernel.Infrastructure.Access.SupportGrantRuntime(sp.GetRequiredService<ITenantContext>(),
+            sp.GetRequiredService<ITenantConnectionProvider>(), sp.GetRequiredService<IClock>(), options));
+        services.AddScoped<Erp.Kernel.Contracts.Access.ISupportGrants>(sp => new Erp.Kernel.Infrastructure.Access.SupportGrantTenantService(sp.GetRequiredService<ITenantContext>(),
+            sp.GetRequiredService<ITenantConnectionProvider>(), sp.GetRequiredService<ICurrentActor>(), sp.GetRequiredService<IClock>(), options, consoleKeys,
+            sp.GetRequiredService<IPermissionChecker>()));
+        services.AddScoped<Erp.Kernel.Application.ControlPlane.PlatformConsole.IPlatformSupport>(sp => new Erp.Kernel.Infrastructure.ControlPlane.Support.SupportGrantService(
+            options, secretStore, sp.GetRequiredService<IClock>(), consoleKeys, tokenIssuer));
+
         var keys = signing.Validation.Concat((config.GetSection("Auth:SigningPublicKeys").Get<string[]>() ?? []).Select(ToKey)).ToList();
         services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             .AddScheme<Microsoft.AspNetCore.Authentication.AuthenticationSchemeOptions, Erp.Kernel.Api.Access.ApiKeyAuthenticationHandler>(Erp.Kernel.Contracts.Access.ApiClientCodes.Scheme, _ => { })
@@ -358,6 +371,7 @@ public static partial class ApiHost
         app.UseAuthentication();
         app.UseErpTokenTenantCheck();
         app.UseErpDeviceSessions(); // S1.61a: every request of a device-bound session is checked against the registry
+        app.UseErpSupportGrants(); // S1.63b: a support grant reads only, only its areas, only while the control plane says it is approved
         app.UseErpApiClientGate();
         app.UseAuthorization();
         app.MapHealthChecks("/health");
@@ -379,6 +393,7 @@ public static partial class ApiHost
         api.MapSettingsEndpoints();
         api.MapLicenceEndpoints();
         api.MapSessionContextEndpoints();
+        api.MapSupportGrantEndpoints(); // S1.63b
         api.MapViewEndpoints();
         api.MapDraftEndpoints();
         api.MapMetadataEndpoints();

@@ -60,6 +60,9 @@ public sealed partial class SupportGrantMirror : global::Erp.BuildingBlocks.Doma
     /// <summary>last_used_at</summary>
     public global::System.DateTimeOffset? LastUsedAt { get; set; }
 
+    /// <summary>reminded_at: when the administrators were told the grant ends soon (once)</summary>
+    public global::System.DateTimeOffset? RemindedAt { get; set; }
+
     /// <summary>status</summary>
     public string Status { get; set; } = null!;
 

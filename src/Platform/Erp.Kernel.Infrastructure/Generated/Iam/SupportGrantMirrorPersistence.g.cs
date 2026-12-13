@@ -32,6 +32,7 @@ internal sealed class SupportGrantMirrorConfiguration : IEntityTypeConfiguration
         builder.Property(e => e.RevokedAt).HasColumnName("revoked_at").HasColumnType("timestamptz");
         builder.Property(e => e.RevokedBy).HasColumnName("revoked_by").HasColumnType("uuid");
         builder.Property(e => e.LastUsedAt).HasColumnName("last_used_at").HasColumnType("timestamptz");
+        builder.Property(e => e.RemindedAt).HasColumnName("reminded_at").HasColumnType("timestamptz");
         builder.Property(e => e.Status).HasColumnName("status").HasColumnType("text").IsRequired();
         builder.Property(e => e.CreatedAt).HasColumnName("created_at").HasColumnType("timestamptz");
         builder.Property(e => e.CreatedBy).HasColumnName("created_by").HasColumnType("uuid");

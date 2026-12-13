@@ -38,6 +38,8 @@
   "errors.mfa.too_many_codes": "Too many codes were sent in the last hour. Try again later.",
   "permissions.iam.devices.read": "View people's registered phones",
   "permissions.iam.devices.manage": "Trust, block and revoke people's registered phones (the revoke erases the app's data on the phone)",
+  "permissions.iam.support_grants.read": "See vendor support access requests and grants",
+  "permissions.iam.support_grants.decide": "Approve, reject and revoke vendor support access (read only, never salary or restricted fields)",
   "errors.iam.device.invalid": "The app sent incomplete phone details. Update the app and try again.",
   "errors.iam.device.limit_not_set": "Phones cannot be registered yet: your administrator has not set how many phones a person may use.",
   "errors.iam.device.limit_reached": "You have registered as many phones as allowed. Remove a phone you no longer use, or ask your administrator.",

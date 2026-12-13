@@ -18,7 +18,8 @@ namespace Erp.Kernel.Infrastructure.Identity;
 /// second-factor state (the same rule as sign-in) and the number style in force (ruling Q6). Read only; the web shell uses
 /// it to show or hide things and the server keeps deciding every request.
 /// </summary>
-public sealed class SessionContextService(ITenantConnectionProvider tenant, ICurrentActor actor, AccessEngine access, ISettings settings, IClock clock, ITenantContext? tenantContext = null)
+public sealed class SessionContextService(ITenantConnectionProvider tenant, ICurrentActor actor, AccessEngine access, ISettings settings, IClock clock, ITenantContext? tenantContext = null,
+    Contracts.Access.SupportGrantContext? support = null)
     : ISessionContextService
 {
     public async Task<SessionContextView?> GetAsync(Guid? companyId, CancellationToken cancellationToken)
@@ -29,10 +30,13 @@ public sealed class SessionContextService(ITenantConnectionProvider tenant, ICur
 
         await using var connection = (NpgsqlConnection)await tenant.DataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using var tx = await connection.BeginTransactionAsync(System.Data.IsolationLevel.RepeatableRead, cancellationToken).ConfigureAwait(false);
-        var user = (await NotificationConsumer.ReadAsync(connection, tx,
-            "select display_name, btrim(language), time_zone, default_company_id from iam.users where id = $1",
-            r => (Name: r.GetString(0), Language: r.GetString(1), TimeZone: r.GetString(2), DefaultCompany: r.IsDBNull(3) ? (Guid?)null : r.GetGuid(3)),
-            cancellationToken, userId).ConfigureAwait(false)).SingleOrDefault();
+        // Slice S1.63b: a vendor person under a support grant is no user of the customer; the shell shows their name and the grant's end.
+        var user = support is { IsBound: true }
+            ? (Name: support.VendorName, Language: "en", TimeZone: "Asia/Karachi", DefaultCompany: (Guid?)null)
+            : (await NotificationConsumer.ReadAsync(connection, tx,
+                "select display_name, btrim(language), time_zone, default_company_id from iam.users where id = $1",
+                r => (Name: r.GetString(0), Language: r.GetString(1), TimeZone: r.GetString(2), DefaultCompany: r.IsDBNull(3) ? (Guid?)null : r.GetGuid(3)),
+                cancellationToken, userId).ConfigureAwait(false)).SingleOrDefault();
         if (user.Name is null)
         {
             return null; // a token of a person who no longer exists (never issued in practice): nothing to show
@@ -52,7 +56,7 @@ public sealed class SessionContextService(ITenantConnectionProvider tenant, ICur
         // The stored default company when it is still one of them, else the customer's oldest company among them.
         var defaultCompany = companies.FirstOrDefault(c => c.Id == user.DefaultCompany)?.Id
             ?? rows.OrderBy(r => r.Created).ThenBy(r => r.Company.Id).Select(r => (Guid?)r.Company.Id).FirstOrDefault();
-        var mfa = await MfaAsync(connection, tx, userId, now, cancellationToken).ConfigureAwait(false);
+        var mfa = support is { IsBound: true } ? new SessionMfaView(false, [], null) : await MfaAsync(connection, tx, userId, now, cancellationToken).ConfigureAwait(false);
         await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
 
         // The number style follows the company in hand when it is one of the person's companies (deviation h of CR-063).
@@ -70,6 +74,7 @@ public sealed class SessionContextService(ITenantConnectionProvider tenant, ICur
             new LanguageView(enabledList, defaultLanguage, fallbackLanguage))
         {
             Environment = await EnvironmentAsync(context, cancellationToken).ConfigureAwait(false),
+            Support = support is { IsBound: true } ? new SupportSessionView(support.GrantId, support.VendorName, support.ExpiresAt, support.Areas) : null,
         };
     }
 

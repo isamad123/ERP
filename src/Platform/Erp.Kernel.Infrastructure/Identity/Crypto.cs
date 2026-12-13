@@ -363,6 +363,27 @@ public sealed class TokenSigningKeys
 /// </summary>
 public sealed class JwtAccessTokenIssuer(TokenSigningKeys keys, string issuer, string audience) : IAccessTokenIssuer
 {
+    /// <summary>
+    /// A support token (slice S1.63b, R-762): <c>sub</c> and <c>sg</c> are the grant's id (no user of the customer has it, so the token opens nothing without
+    /// the support gate), <c>tenant</c> the customer database's runtime code; it ends with the grant or after 30 minutes, whichever is first, and is never refreshed.
+    /// </summary>
+    public (string Token, DateTimeOffset ExpiresAt) IssueSupport(Guid grantId, string tenantCode, DateTimeOffset now, DateTimeOffset grantEnds)
+    {
+        ArgumentNullException.ThrowIfNull(keys);
+        var expires = grantEnds < now.AddMinutes(30) ? grantEnds : now.AddMinutes(30);
+        var token = new JsonWebTokenHandler { SetDefaultTimesOnTokenCreation = false }.CreateToken(new SecurityTokenDescriptor
+        {
+            Issuer = issuer,
+            Audience = audience,
+            Subject = new ClaimsIdentity([new Claim("sub", grantId.ToString()), new Claim("tenant", tenantCode), new Claim(Erp.Kernel.Contracts.Access.SupportGrantCodes.GrantClaim, grantId.ToString())]),
+            IssuedAt = now.UtcDateTime,
+            NotBefore = now.UtcDateTime,
+            Expires = expires.UtcDateTime,
+            SigningCredentials = new SigningCredentials(keys.Current, SecurityAlgorithms.EcdsaSha256),
+        });
+        return (token, expires);
+    }
+
     public static readonly TimeSpan Lifetime = TimeSpan.FromMinutes(5);
 
     public (string Token, DateTimeOffset ExpiresAt) Issue(Guid userId, string tenantCode, Guid sessionId, DateTimeOffset now, Guid? deviceId = null)

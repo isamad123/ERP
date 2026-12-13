@@ -247,6 +247,7 @@
     - [revoked_at, ts, opt]
     - [revoked_by, uuid, opt, "fk iam.users; empty when the vendor withdrew it or it expired"]
     - [last_used_at, ts, opt]
+    - [reminded_at, ts, opt, "when the administrators were told the grant ends soon (once)"]
   checks: [duration_minutes > 0]
   unique: [[grant_ref]]
   indexes: [[status, expires_at]]
