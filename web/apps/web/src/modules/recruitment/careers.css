@@ -1,0 +1,19 @@
+/* The public careers page (slice S1.66a): one column on phones, a wider column on large screens; logical properties only, tokens only. */
+.erp-careers { display: flex; flex-direction: column; min-block-size: 100vh; background: var(--color-surface); }
+.erp-careers-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); padding-block: var(--space-3); padding-inline: var(--space-4); border-block-end: var(--border-width) solid var(--color-border); }
+.erp-careers-brand { display: inline-flex; align-items: center; gap: var(--space-2); font-size: var(--font-size-lg); font-weight: var(--font-weight-strong); }
+.erp-careers-nav { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
+.erp-careers-main { inline-size: 100%; max-inline-size: 60rem; margin-inline: auto; padding: var(--space-4); }
+.erp-careers-search { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-3); }
+.erp-careers-filters, .erp-careers-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: var(--space-3); }
+.erp-careers-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-3); }
+.erp-careers-card { padding: var(--space-4); border: var(--border-width) solid var(--color-border); border-radius: var(--radius-card); background: var(--color-surface-raised); }
+.erp-careers-card h2 { margin-block: 0 var(--space-2); font-size: var(--font-size-lg); }
+.erp-careers-description { line-height: var(--line-height-latin); }
+.erp-careers-apply { padding-block-start: var(--space-4); border-block-start: var(--border-width) solid var(--color-border); }
+.erp-careers-notice { padding: var(--space-3); border-inline-start: var(--space-1) solid var(--color-border); background: var(--color-surface-raised); }
+.erp-careers-notice-text { white-space: pre-line; }
+.erp-careers-actions { display: flex; flex-wrap: wrap; gap: var(--space-3); }
+.erp-careers-signin { max-inline-size: 28rem; }
+/* The hidden field a person never fills (Build item 5): off the screen and out of the tab order, not display:none (some scripts skip those). */
+.erp-careers-trap { position: absolute; inset-inline-start: -1000rem; inline-size: 0.0625rem; block-size: 0.0625rem; overflow: hidden; }

@@ -2,7 +2,7 @@
 // ruling 2026-11-21: People, Time and Payroll show now and open "not available yet" until their slices build them).
 // Features are D-24 keys of the licence; permissions are the read permission of each area's main table.
 import { lazy } from 'react';
-import { Activity, AlertTriangle, ArrowLeftRight, Banknote, BarChart3, BookOpen, Briefcase, CalendarCheck, CalendarClock, CalendarDays, CalendarRange, ClipboardCheck, ClipboardEdit, ClipboardList, Clock, Copy, FilePen, FileSearch, FileText, GitCompare, GitFork, Gift, GraduationCap, Grid3x3, HandCoins, HeartPulse, Landmark, LayoutGrid, ListChecks, ListTree, Lock, Mail, MailCheck, Megaphone, MonitorSmartphone, QrCode, Receipt, Router, ScrollText, ShieldCheck, Sigma, SunMoon, Tags, Target, Timer, TrendingUp, Upload, UserCheck, UserCog, UserMinus, UserRound, UserRoundX, Users, UsersRound, Wallet } from 'lucide-react';
+import { Activity, AlertTriangle, ArrowLeftRight, Banknote, BarChart3, BookOpen, Briefcase, CalendarCheck, CalendarClock, CalendarDays, CalendarRange, ClipboardCheck, ClipboardEdit, ClipboardList, Clock, Copy, FilePen, FileSearch, FileText, GitCompare, GitFork, Gift, GraduationCap, Grid3x3, HandCoins, HeartPulse, Landmark, LayoutGrid, ListChecks, ListTree, Lock, Mail, MailCheck, Megaphone, MonitorSmartphone, QrCode, Receipt, Router, ScrollText, ShieldCheck, Sigma, SunMoon, Tags, Target, Timer, TrendingUp, Upload, UserCheck, UserPlus, UserCog, UserMinus, UserRound, UserRoundX, Users, UsersRound, Wallet } from 'lucide-react';
 import type { ScreenDeclaration } from '../navigation/screens';
 import { registerApprovalCard } from './kernel/approval-cards';
 import { registerHomeWidget } from './home-widgets';
@@ -75,6 +75,8 @@ const PayRunsScreen = lazy(() => import('./payroll/runs'));
 const JournalsScreen = lazy(() => import('./payroll/journals'));
 // S1.44a: increment cycles (cycles with budget, proposals, recommendation, HR review, bulk application), loaded with its route.
 const IncrementsScreen = lazy(() => import('./payroll/increments'));
+// S1.66a: recruitment (requisitions, postings, applications, candidates), loaded with its route.
+const RecruitmentScreen = lazy(() => import('./recruitment/recruitment'));
 // S1.62a: the parallel-run comparison with the legacy payroll, loaded with its route.
 const ParallelScreen = lazy(() => import('./payroll/parallel'));
 // S1.44a items 3 and 4: benefits (plans, enrolments, claims), a person's own benefits and the allowances report, loaded with their routes.
@@ -202,6 +204,8 @@ export const hrmScreens: ScreenDeclaration[] = [
   { id: 'my-letters', path: '/me/letters', labelKey: 'nav.myLetters', icon: MailCheck, group: 'people', feature: 'hrm.core', permission: 'hrm.employee_letters.acknowledge', component: MyLettersScreen },
   // S1.24c (FR-HRM-DOC-06; slice S1.24 Build items 9 and 10): HR publishes policies to an audience and sees who accepted.
   { id: 'publications', path: '/people/policy-publications', labelKey: 'nav.publications', icon: Megaphone, group: 'people', feature: 'hrm.core', permission: 'hrm.policy_publications.create', component: PublicationsScreen },
+  // S1.66a (REC-01, REC-02): recruitment.
+  { id: 'recruitment', path: '/recruitment', labelKey: 'nav.recruitment', icon: UserPlus, group: 'people', feature: 'hrm.recruitment', permission: 'hrm.requisitions.read', component: RecruitmentScreen, tables: [] },
   { id: 'positions', path: '/hr/positions/*', labelKey: 'nav.positions', icon: Briefcase, group: 'people', feature: 'hrm.core', permission: 'hrm.positions.read', component: PositionsScreen, tables: ['hrm.positions'] },
   { id: 'headcount', path: '/hr/headcount/*', labelKey: 'nav.headcount', icon: Grid3x3, group: 'people', feature: 'hrm.core', permission: 'hrm.headcount_budgets.read', component: BudgetsScreen, tables: ['hrm.headcount_budgets'] },
   { id: 'grades', path: '/hr/grades/*', labelKey: 'nav.grades', icon: Sigma, group: 'people', feature: 'hrm.core', permission: 'hrm.grades.read', component: GradesScreen, tables: ['hrm.grades'] },
