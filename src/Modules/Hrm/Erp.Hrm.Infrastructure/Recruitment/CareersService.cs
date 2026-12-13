@@ -728,6 +728,13 @@ internal sealed class CareersService(
 
         var now = clock.UtcNow;
         var pool = await PoolStateAsync(account.CandidateId, cancellationToken).ConfigureAwait(false);
+        var last = await db.Set<CandidateConsent>().AsNoTracking().Where(c => c.CandidateId == account.CandidateId && c.Kind == RecruitmentCodes.PoolConsent)
+            .MaxAsync(c => (DateTimeOffset?)c.GivenAt, cancellationToken).ConfigureAwait(false);
+        if (last >= now)
+        {
+            now = last.Value.AddMilliseconds(1); // the newest record decides, so two acts in one instant still keep their order
+        }
+
         if (request.Action == "give")
         {
             if (s.PoolMonths <= 0)

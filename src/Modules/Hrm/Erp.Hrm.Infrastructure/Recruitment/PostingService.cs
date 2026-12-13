@@ -165,7 +165,7 @@ internal sealed class PostingService(
             return problem;
         }
 
-        if (!await scope.AllowsAsync(row, JobPostingAccess.Scope, "create", Source, cancellationToken).ConfigureAwait(false))
+        if (!await scope.AllowsAsync(row, JobPostingAccess.Scope, "manage", Source, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.Forbidden(AccessDeniedException.OutOfScope);
         }
@@ -453,7 +453,7 @@ internal sealed class PostingService(
 
         await db.Database.ExecuteSqlInterpolatedAsync($"select 1 from hrm.job_postings where id = {id} for update", ct).ConfigureAwait(false);
         var row = await db.Set<JobPosting>().FirstOrDefaultAsync(p => p.Id == id, ct).ConfigureAwait(false);
-        if (row is null || !await scope.AllowsAsync(row, JobPostingAccess.Scope, "update", Source, ct).ConfigureAwait(false))
+        if (row is null || !await scope.AllowsAsync(row, JobPostingAccess.Scope, "manage", Source, ct).ConfigureAwait(false))
         {
             return (null, PeopleResult.NotFound);
         }
