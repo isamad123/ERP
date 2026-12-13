@@ -30,7 +30,7 @@ internal static class RecruitmentErrors
     public const string NotActive = "errors.hrm.application.not_active";
     public const string Required = PersonService.Required;
     public const string TooLong = PersonService.TooLong;
-    public const string Invalid = "errors.data.invalid_value";
+    public const string Invalid = "errors.hrm.recruitment.invalid_value";
 }
 
 internal static class RecruitmentSupport

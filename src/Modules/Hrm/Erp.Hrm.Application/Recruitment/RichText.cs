@@ -58,8 +58,9 @@ public static class RichText
             var close = TagEnd(s, lt + 1);
             if (close < 0)
             {
-                Text(output, s[lt..]); // an unfinished tag is text
-                break;
+                output.Append("&lt;"); // a '<' that starts no tag is text; scanning goes on after it
+                i = lt + 1;
+                continue;
             }
 
             var body = s[(lt + 1)..close];

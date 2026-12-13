@@ -26,7 +26,7 @@ internal sealed class CandidateConfiguration : IEntityTypeConfiguration<global::
         builder.Property(e => e.City).HasColumnName("city").HasColumnType("text");
         builder.Property(e => e.NationalIdKind).HasColumnName("national_id_kind").HasColumnType("text");
         builder.Property(e => e.NationalId).HasColumnName("national_id").HasColumnType("bytea");
-        builder.Property(e => e.NationalIdHash).HasColumnName("national_id_hash").HasColumnType("bytea");
+        builder.Property(e => e.NationalIdHmac).HasColumnName("national_id_hmac").HasColumnType("bytea");
         builder.Property(e => e.NationalIdLast4).HasColumnName("national_id_last4").HasColumnType("text");
         builder.Property(e => e.Profile).HasColumnName("profile").HasColumnType("jsonb");
         builder.Property(e => e.Source).HasColumnName("source").HasColumnType("text");

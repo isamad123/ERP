@@ -13306,7 +13306,7 @@
           "enum_values": []
         },
         {
-          "name": "national_id_hash",
+          "name": "national_id_hmac",
           "kind": "Hmac",
           "type": "bytea",
           "not_null": false,
@@ -13426,7 +13426,7 @@
       "exclusions": [],
       "foreign_keys": [],
       "indexes": [
-        "ix_candidates_national_id_hash",
+        "ix_candidates_national_id_hmac",
         "ix_candidates_phone_hash"
       ],
       "triggers": [],

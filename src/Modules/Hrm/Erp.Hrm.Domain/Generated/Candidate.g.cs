@@ -42,8 +42,8 @@ public sealed partial class Candidate : global::Erp.BuildingBlocks.Domain.Entiti
     /// <summary>national_id: sealed with the customer's data key (ciphertext; see IFieldEncryptor)</summary>
     public byte[]? NationalId { get; set; }
 
-    /// <summary>national_id_hash: keyed hash for duplicate detection</summary>
-    public byte[]? NationalIdHash { get; set; }
+    /// <summary>national_id_hmac: keyed hash for duplicate detection</summary>
+    public byte[]? NationalIdHmac { get; set; }
 
     /// <summary>national_id_last4</summary>
     public string? NationalIdLast4 { get; set; }
