@@ -319,5 +319,21 @@
   "errors.platform.request_may_not_approve": "آپ کا پلیٹ فارم کردار اس قسم کی درخواست منظور نہیں کرتا۔",
   "errors.platform.request_asker_made_approver": "درخواست دہندہ نے آپ کا اکاؤنٹ بنایا یا ری سیٹ کیا تھا، اس لیے فیصلہ کوئی اور کرے۔",
   "errors.platform.request_already_open": "اس گاہک کے لیے اس قسم کی درخواست پہلے سے کھلی ہے۔",
-  "errors.platform.request_not_approved": "یہ درخواست منظور شدہ نہیں۔"
+  "errors.platform.request_not_approved": "یہ درخواست منظور شدہ نہیں۔",
+  "pcc.kind.fleet_run": "فلیٹ ریلیز شروع کریں",
+  "pcc.kind.tenant_maintenance": "گاہک کی مینٹیننس",
+  "pcc.kind.fleet_rollback": "گاہک کو اس کے بیک اپ پر واپس لائیں",
+  "pcc.requests.fleetRun": "ریلیز {no}",
+  "errors.platform.fleet_limit_required": "ناکامی کی حد فیصد میں دیں، 0 سے 100، زیادہ سے زیادہ چھ اعشاریہ۔",
+  "errors.platform.fleet_parallel_required": "بتائیں کہ ایک وقت میں کتنے گاہک مائیگریٹ ہوں، 1 سے 32۔",
+  "errors.platform.fleet_batch_size": "ایک بیچ میں 1 سے 500 گاہک ہوتے ہیں۔",
+  "errors.platform.fleet_nothing_to_migrate": "اس ریلیز کے لیے کسی گاہک کے ڈیٹا بیس کا اپ ڈیٹ باقی نہیں۔",
+  "errors.platform.fleet_unknown_canary": "کینری گاہک کا کوڈ کسی رجسٹرڈ گاہک کا نہیں۔",
+  "errors.platform.fleet_run_state": "ریلیز ایسی حالت میں نہیں جو اس کی اجازت دے۔",
+  "errors.platform.fleet_tenant_state": "گاہک ایسی حالت میں نہیں جو اس کی اجازت دے۔",
+  "errors.platform.fleet_canary_failed": "ایک کینری گاہک ناکام رہا۔ اسے کامیاب ہونے تک دوبارہ آزمائیں، یا ریلیز ترک کریں۔",
+  "errors.platform.fleet_failure_limit": "ریلیز کی حد سے زیادہ گاہک ناکام ہوئے۔ پہلے انہیں دوبارہ آزمائیں، یا ریلیز ترک کریں۔",
+  "errors.platform.fleet_busy": "اس وقت کوئی اور عمل اس ریلیز پر کام کر رہا ہے۔",
+  "errors.platform.fleet_no_backup": "اس گاہک کا مائیگریشن سے پہلے کا کوئی بیک اپ نہیں۔",
+  "errors.platform.fleet_open_run": "ایک اور ریلیز ابھی کھلی ہے۔ پہلے اسے مکمل یا ترک کریں۔"
 }

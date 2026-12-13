@@ -26,6 +26,7 @@
     <InternalsVisibleTo Include="Erp.IntegrationTests" />
   </ItemGroup>
   <ItemGroup>
+    <EmbeddedResource Include="ControlPlane/Releases/release-catalogue.json" LogicalName="Erp.Kernel.Infrastructure.ControlPlane.Releases.release-catalogue.json" />
     <EmbeddedResource Include="ControlPlane/Provisioning/baseline-seed.json" LogicalName="Erp.Kernel.Infrastructure.ControlPlane.Provisioning.baseline-seed.json" />
     <EmbeddedResource Include="Settings/country-defaults.json" LogicalName="Erp.Kernel.Infrastructure.Settings.country-defaults.json" />
     <EmbeddedResource Include="Access/settings.g.json" LogicalName="Erp.Kernel.Infrastructure.Access.settings.g.json" />

@@ -19,12 +19,22 @@ public sealed class FleetReads(FleetOptions o)
 
     public const int MaxPage = 100;
 
-    /// <summary>The highest migration version this release ships for each module (kernel always).</summary>
+    /// <summary>
+    /// The highest migration version this release ships for each module (kernel always). Empty when the host has no migrations folder
+    /// (<c>Migrations:Root</c> not set): the dashboard then shows versions without "pending", and planning refuses (nothing to migrate).
+    /// </summary>
     public static IReadOnlyDictionary<string, string> ReleaseModules(MigrationSet migrations)
     {
         ArgumentNullException.ThrowIfNull(migrations);
-        return migrations.TenantScripts(migrations.Modules).GroupBy(s => s.Module, StringComparer.Ordinal)
-            .ToDictionary(g => g.Key, g => g.Select(s => s.Version).Max(StringComparer.Ordinal)!, StringComparer.Ordinal);
+        try
+        {
+            return migrations.TenantScripts(migrations.Modules).GroupBy(s => s.Module, StringComparer.Ordinal)
+                .ToDictionary(g => g.Key, g => g.Select(s => s.Version).Max(StringComparer.Ordinal)!, StringComparer.Ordinal);
+        }
+        catch (DirectoryNotFoundException)
+        {
+            return new Dictionary<string, string>(StringComparer.Ordinal);
+        }
     }
 
     public static string ReleaseVersion(IReadOnlyDictionary<string, string> modules) =>

@@ -141,9 +141,12 @@ export function ShellDataProvider({ children }: { children: ReactNode }) {
   // out, S1.12a review finding 2) keeps the data already shown.
   if ((me.isError && !me.data) || (capabilities.isError && !capabilities.data)) {
     const problem = me.error ?? capabilities.error;
+    // S1.63a (R-673): a customer database in maintenance answers every call with this key; the page says so, with nothing else to do but try later.
+    const maintenance = problem instanceof ApiProblem && problem.key === 'errors.tenant.maintenance';
     return (
       <main className="erp-auth-main" id="main">
-        <ErrorPanel level={1} title={t('shell.loadError.title')} message={t('shell.loadError.body')} reference={problem instanceof ApiProblem ? problem.reference : null}
+        <ErrorPanel level={1} title={t(maintenance ? 'error.maintenance.title' : 'shell.loadError.title')} message={t(maintenance ? 'error.maintenance' : 'shell.loadError.body')}
+          reference={problem instanceof ApiProblem ? problem.reference : null}
           action={<Button variant="primary" onPress={() => { void me.refetch(); void capabilities.refetch(); }}>{t('common.retry')}</Button>} />
       </main>
     );

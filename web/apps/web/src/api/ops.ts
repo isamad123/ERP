@@ -82,5 +82,17 @@ export const opsApi = {
   deliverySummary: () => requestJson<DeliverySummary>('GET', '/api/ntf/deliveries/summary'),
   deliveryDaily: (days = 14) => requestJson<DeliveryDay[]>('GET', `/api/ntf/deliveries/daily${query({ days })}`),
   licence: () => requestJson<Licence>('GET', '/api/cfg/licence'),
+  version: () => requestJson<VersionView>('GET', '/api/cfg/licence/version'),
   usage: (from: string, to: string) => requestJson<UsageStatement[]>('GET', `/api/cfg/licence/usage${query({ from, to })}`),
 };
+
+/** The version page (slice S1.63a, FR-ADM-OPS-09). */
+export interface ModuleVersion { module: string; installed: string | null; installedAt: string | null; shipped: string | null; updatePending: boolean }
+
+export interface ReleaseNote { version: string; releasedOn: string; notesKey: string; coveredByMaintenance: boolean }
+
+export interface ReleaseCheck { available: boolean; version: string | null; signatureValid: boolean | null; files: number; problems: string[]; checkedAt: string | null }
+
+export interface VersionView {
+  releaseVersion: string; modules: ModuleVersion[]; updatePending: boolean; maintenanceExpiresAt: string | null; changeLog: ReleaseNote[]; check: ReleaseCheck;
+}

@@ -1,11 +1,11 @@
 // The vendor platform console (slice S1.17a; FR-ADM-PLT-10): sign-in (password, then authenticator), activation from a one-time
 // link, and the pages the person's platform role allows (customers with their wizard, entitlements and lifecycle actions, requests waiting for a second
-// person, platform users, platform audit; S1.17b). Server data is cached per tab by React Query and forgotten at sign-out.
+// person, platform users, platform audit; S1.17b; the fleet dashboard, S1.63a). Server data is cached per tab by React Query and forgotten at sign-out.
 import { createContext, lazy, Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createBrowserRouter, createRoutesFromElements, Navigate, Outlet, Route, RouterProvider, useHref, useLocation, useNavigate } from 'react-router';
 import { RouterProvider as AriaRouterProvider } from 'react-aria-components';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { Building2, ClipboardList, Home, Inbox, Users } from 'lucide-react';
+import { Building2, ClipboardList, Home, Inbox, Layers, Users } from 'lucide-react';
 import { Banner, Button, ErrorPanel, NavList, Spinner, ToastProvider } from '@erp/ui';
 import { useText, type MessageKey } from '@erp/i18n';
 import { DisplayProvider, useDisplay } from '../app/display-context';
@@ -19,6 +19,7 @@ const CustomersPage = lazy(() => import('./customers'));
 const CustomerPage = lazy(() => import('./customer'));
 const WizardPage = lazy(() => import('./wizard'));
 const RequestsPage = lazy(() => import('./requests'));
+const FleetPage = lazy(() => import('./fleet'));
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 15_000, refetchOnWindowFocus: false } } });
 
@@ -138,6 +139,7 @@ function Layout() {
     { id: 'home', href: '/', label: t('pc.nav.home'), icon: Home, current: location.pathname === '/' },
     ...(can('platform.tenants.read') ? [{ id: 'customers', href: '/customers', label: t('pc.nav.customers'), icon: Building2, current: location.pathname.startsWith('/customers') }] : []),
     ...(can('platform.tenants.read') ? [{ id: 'requests', href: '/requests', label: t('pc.nav.requests'), icon: Inbox, current: location.pathname.startsWith('/requests') }] : []),
+    ...(can('platform.fleet.read') ? [{ id: 'fleet', href: '/fleet', label: t('pc.nav.fleet'), icon: Layers, current: location.pathname.startsWith('/fleet') }] : []),
     ...(can('platform.users.manage') ? [{ id: 'users', href: '/users', label: t('pc.nav.users'), icon: Users, current: location.pathname.startsWith('/users') }] : []),
     ...(can('platform.audit.read') ? [{ id: 'audit', href: '/audit', label: t('pc.nav.audit'), icon: ClipboardList, current: location.pathname.startsWith('/audit') }] : []),
   ];
@@ -194,6 +196,7 @@ const routes = createRoutesFromElements(
       <Route path="/customers/new" element={<Gate permission="platform.tenants.provision"><WizardPage /></Gate>} />
       <Route path="/customers/:code" element={<Gate permission="platform.tenants.read"><CustomerPage /></Gate>} />
       <Route path="/requests" element={<Gate permission="platform.tenants.read"><RequestsPage /></Gate>} />
+      <Route path="/fleet" element={<Gate permission="platform.fleet.read"><FleetPage /></Gate>} />
       <Route path="/users" element={<Gate permission="platform.users.manage"><UsersPage /></Gate>} />
       <Route path="/audit" element={<Gate permission="platform.audit.read"><AuditPage /></Gate>} />
       <Route path="*" element={<NotFound />} />

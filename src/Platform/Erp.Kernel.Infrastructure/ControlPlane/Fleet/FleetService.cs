@@ -57,6 +57,11 @@ public sealed partial class FleetService(FleetOptions o, FleetLauncher launch)
         }
 
         var release = FleetReads.ReleaseModules(o.Migrations);
+        if (error is null && release.Count == 0)
+        {
+            error = FleetErrors.NothingToMigrate; // no migrations folder on this host
+        }
+
         var (modules, versions) = (release.Keys.ToArray(), release.Values.ToArray());
         var candidates = error is not null ? [] : await PlatformDb.ReadAsync(c, tx, $"""
             select d.id, t.code, d.env_type, cl.name, coalesce(d.is_canary, false), d.status

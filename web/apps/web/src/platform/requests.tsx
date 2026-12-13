@@ -54,7 +54,9 @@ export default function RequestsPage() {
               {rows.map((r) => (
                 <tr key={r.id}>
                   <th scope="row">{t(`pcc.kind.${r.kind}` as MessageKey)}</th>
-                  <td>{r.tenantCode ? <RouterLink to={`/customers/${r.tenantCode}`}><bdi className="erp-code">{r.tenantCode}</bdi></RouterLink> : <bdi>{(r.payload.email as string | undefined) ?? r.targetEmail ?? ''}</bdi>}</td>
+                  <td>{r.tenantCode ? <RouterLink to={`/customers/${r.tenantCode}`}><bdi className="erp-code">{r.tenantCode}</bdi></RouterLink>
+                    : r.kind === 'fleet_run' ? <RouterLink to="/fleet">{t('pcc.requests.fleetRun', { no: String(r.payload.run_no ?? '') })}</RouterLink>
+                      : <bdi>{(r.payload.email as string | undefined) ?? r.targetEmail ?? ''}</bdi>}</td>
                   <td><bdi>{r.reason}</bdi></td>
                   <td><bdi>{r.requestedByEmail}</bdi><br /><span className="erp-muted">{formatDateTime(r.requestedAt, lang, 'UTC', numbers)}</span></td>
                   <td><StatusChip status={CHIP[r.status] ?? 'info'} label={t(`pcc.requests.status.${r.status}` as MessageKey)} /></td>
