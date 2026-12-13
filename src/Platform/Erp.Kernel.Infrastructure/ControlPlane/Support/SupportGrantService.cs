@@ -186,7 +186,7 @@ public sealed class SupportGrantService(ControlPlaneOptions options, ISecretStor
             }
             catch (NpgsqlException)
             {
-                // The customer's copy says "approved" until its reminder job sees the control plane's answer; the gate already refuses.
+                // The customer's copy is behind; its list shows the control plane's state (review M3) and the gate already refuses.
             }
         }
 

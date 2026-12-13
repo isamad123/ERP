@@ -546,8 +546,15 @@ public sealed class EnvironmentService(ControlPlaneOptions options, ISecretStore
         var retired = new List<string>();
         foreach (var (code, by) in due)
         {
-            await RetireAsync(new PlatformActor(by, string.Empty, "expiry"), code, "sandbox expired", cancellationToken).ConfigureAwait(false);
-            retired.Add(code);
+            try
+            {
+                await RetireAsync(new PlatformActor(by, string.Empty, "expiry"), code, "sandbox expired", cancellationToken).ConfigureAwait(false);
+                retired.Add(code);
+            }
+            catch (Exception ex) when (ex is NpgsqlException or EnvironmentException or InvalidOperationException)
+            {
+                // Review L9: one sandbox that cannot be retired now (another host retiring it, a busy database) does not stop the others; the next run tries again.
+            }
         }
 
         return retired;

@@ -105,4 +105,15 @@ public interface ISupportGrantRuntime
     Task<IReadOnlySet<string>> PermissionsAsync(IReadOnlyList<string> areas, CancellationToken cancellationToken);
 
     Task RecordAsync(SupportGrantCheck grant, string method, string path, int status, CancellationToken cancellationToken);
+
+    /// <summary>A request under a grant the control plane refuses (ended, revoked, unknown): recorded on both sides at most once a minute per grant (review M4).</summary>
+    Task RecordRefusedAsync(Guid grantId, string method, string path, CancellationToken cancellationToken);
 }
+
+/// <summary>
+/// The reviewed list of a module's read permissions a support grant may hold (slice S1.63b review H2 and M2, R-762): a grant holds only codes listed in
+/// <see cref="Readable"/> (and not sensitive in the customer's catalogue); every other non-sensitive read of the module must be in <see cref="Excluded"/> with the
+/// reason, so a new read permission is closed to support until somebody decides (test <c>…every_read_permission_is_decided_for_support</c>). Each module registers
+/// one in the API host.
+/// </summary>
+public sealed record SupportReadable(string Module, IReadOnlyList<string> Readable, IReadOnlyDictionary<string, string> Excluded);

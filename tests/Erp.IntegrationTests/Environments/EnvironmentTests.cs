@@ -57,6 +57,36 @@ public sealed class EnvironmentTests(TenancyFixture fx)
         return (person, [first, last, relative, email, cnic, $"{cnic[..5]}-{cnic[5..12]}-{cnic[12..]}", phone]);
     }
 
+    /// <summary>
+    /// Review H1 (R-759): people's values kept outside classed columns: a custom field of the person, an approval route's values and history (a self-service change
+    /// writes "phone: …" there), a held change's payload. Returns the seeded values.
+    /// </summary>
+    internal static async Task<IReadOnlyList<string>> SeedUnclassedAsync(AccessHarness h, Guid person, Guid company, Guid requester)
+    {
+        var custom = Marker("passport");
+        var routePhone = "0321-" + Random.Shared.Next(1_000_000, 9_999_999).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        var routeReason = Marker("reason");
+        var held = Marker("title");
+        var system = Erp.Kernel.Infrastructure.ControlPlane.Provisioning.BaselineSeed.SystemUserId;
+        await using var owner = await h.OwnerAsync(ct: Ct);
+        await TenancyFixture.ExecAsync(owner, "update hrm.persons set custom = jsonb_build_object('passport_no', $2::text, 'blood_group', 'B+') where id = $1", Ct, person, custom);
+        var instance = Guid.CreateVersion7();
+        await TenancyFixture.ExecAsync(owner, """
+            insert into wf.workflow_instances (id, company_id, version_id, document_type, document_id, requester_user_id, started_at, context, status, created_at, created_by, updated_at, updated_by)
+            select $1, $2, v.id, 'hrm.change_request', $1, $3, now(), jsonb_build_object('summary', 'phone: ' || $4, 'line_manager', $3::text, 'amount', '1250.5000', 'on', '2026-01-05'), 'approved', now(), $5, now(), $5
+            from wf.workflow_versions v order by v.id limit 1
+            """, Ct, instance, company, requester, routePhone, system);
+        await TenancyFixture.ExecAsync(owner, """
+            insert into wf.workflow_history (id, instance_id, event, actor_id, details, created_at, created_by)
+            values ($1, $2, 'submitted', $3, jsonb_build_object('reason', $4::text, 'values', jsonb_build_array($5::text)), now(), $3)
+            """, Ct, Guid.CreateVersion7(), instance, requester, routeReason, routePhone);
+        await TenancyFixture.ExecAsync(owner, """
+            insert into iam.maker_checker_requests (id, action_type, subject_type, subject_id, payload, requested_by, status, created_at, created_by, updated_at, updated_by)
+            values ($1, 'hrm.bank_account.change', 'hrm.persons', $2, jsonb_build_object('accountTitle', $3::text, 'last4', '4321'), $4, 'pending', now(), $4, now(), $4)
+            """, Ct, Guid.CreateVersion7(), person, held, requester);
+        return [custom, routePhone, routeReason, held];
+    }
+
     private static async Task<(Guid Id, string Name, byte[] Content)> UploadAsync(AccessHarness h, Guid user, Guid company)
     {
         var marker = Marker("file");
@@ -124,7 +154,8 @@ public sealed class EnvironmentTests(TenancyFixture fx)
         var (person, values) = await SeedPersonAsync(h, hr);
         var file = await UploadAsync(h, admin, company);
         var userEmail = await h.ScalarAsync<string>("select email from iam.users where id = $1", Ct, hr);
-        var seeded = values.Append(file.Name).Append(userEmail!).ToList();
+        var unclassed = await SeedUnclassedAsync(h, person, company, hr);
+        var seeded = values.Concat(unclassed).Append(file.Name).Append(userEmail!).ToList();
 
         var service = Service(fx, h);
         var result = await service.CreateAsync(fx.Admin, new EnvironmentRequest(h.Code, "uat", [], "tester@qa.example.test", ["second@qa.example.test"], null), null, Ct);
@@ -142,6 +173,18 @@ public sealed class EnvironmentTests(TenancyFixture fx)
         {
             var leaks = await FindAsync(copy, seeded);
             Assert.True(leaks.Count == 0, string.Join("; ", leaks));
+
+            // R-759: a route keeps its shape for the copy's approvals (ids, amounts, dates stay; text goes).
+            var context = await AccessHarness.ScalarAsync<string>(copy, "select context::text from wf.workflow_instances where requester_user_id = $1 and document_type = 'hrm.change_request'", Ct, hr);
+            using (var route = JsonDocument.Parse(context!))
+            {
+                Assert.Equal(hr.ToString(), route.RootElement.GetProperty("line_manager").GetString());
+                Assert.Equal("1250.5000", route.RootElement.GetProperty("amount").GetString());
+                Assert.Equal("2026-01-05", route.RootElement.GetProperty("on").GetString());
+                Assert.Equal("[masked]", route.RootElement.GetProperty("summary").GetString());
+            }
+
+            Assert.Equal(0L, await AccessHarness.ScalarAsync<long>(copy, "select count(*) from hrm.outbox_messages", Ct));
 
             // The copy's encrypted identifier opens with the copy's key, not production's, and is not the original.
             var cipher = await AccessHarness.ScalarAsync<byte[]>(copy, "select value from hrm.person_identifiers where person_id = $1", Ct, person);

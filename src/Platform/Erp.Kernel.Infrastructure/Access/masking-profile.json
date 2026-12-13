@@ -1,6 +1,6 @@
 {
   "module": "kernel",
-  "version": 1,
+  "version": 2,
   "about": "Masking profile of the kernel tables (slice S1.63b, FR-KRN-TEN-05). Strategies: ruling R-759 (docs/registers/risks-and-changes.md); guide docs/runbooks/environments.md. A new personal, restricted or binary column needs a rule here (integration test FR_KRN_TEN_05_S163b_the_shipped_masking_profiles_cover_every_classed_and_binary_column).",
   "tables": {
     "iam.users": {
@@ -83,6 +83,9 @@
       "columns": {
         "reason": {
           "strategy": "text"
+        },
+        "payload": {
+          "strategy": "json_text"
         }
       }
     },
@@ -260,6 +263,88 @@
           "value": "disabled"
         }
       }
+    },
+    "wf.workflow_instances": {
+      "columns": {
+        "context": {
+          "strategy": "json_text"
+        }
+      }
+    },
+    "wf.workflow_history": {
+      "columns": {
+        "details": {
+          "strategy": "json_text"
+        }
+      }
+    },
+    "job.runs": {
+      "columns": {
+        "parameters": {
+          "strategy": "json_text"
+        },
+        "error": {
+          "strategy": "text"
+        }
+      }
+    },
+    "job.run_logs": {
+      "columns": {
+        "message": {
+          "strategy": "text"
+        }
+      }
+    },
+    "org.org_units": {
+      "columns": {
+        "custom": {
+          "strategy": "json_text"
+        }
+      }
+    },
+    "aud.outbox_messages": {
+      "action": "clear",
+      "reason": "events of production waiting or sent; their payloads copy people's values and they must not be dispatched from a copy (review H1)"
+    },
+    "cfg.outbox_messages": {
+      "action": "clear",
+      "reason": "events of production waiting or sent; their payloads copy people's values and they must not be dispatched from a copy (review H1)"
+    },
+    "doc.outbox_messages": {
+      "action": "clear",
+      "reason": "events of production waiting or sent; their payloads copy people's values and they must not be dispatched from a copy (review H1)"
+    },
+    "iam.outbox_messages": {
+      "action": "clear",
+      "reason": "events of production waiting or sent; their payloads copy people's values and they must not be dispatched from a copy (review H1)"
+    },
+    "itg.outbox_messages": {
+      "action": "clear",
+      "reason": "events of production waiting or sent; their payloads copy people's values and they must not be dispatched from a copy (review H1)"
+    },
+    "job.outbox_messages": {
+      "action": "clear",
+      "reason": "events of production waiting or sent; their payloads copy people's values and they must not be dispatched from a copy (review H1)"
+    },
+    "meta.outbox_messages": {
+      "action": "clear",
+      "reason": "events of production waiting or sent; their payloads copy people's values and they must not be dispatched from a copy (review H1)"
+    },
+    "ntf.outbox_messages": {
+      "action": "clear",
+      "reason": "events of production waiting or sent; their payloads copy people's values and they must not be dispatched from a copy (review H1)"
+    },
+    "org.outbox_messages": {
+      "action": "clear",
+      "reason": "events of production waiting or sent; their payloads copy people's values and they must not be dispatched from a copy (review H1)"
+    },
+    "ref.outbox_messages": {
+      "action": "clear",
+      "reason": "events of production waiting or sent; their payloads copy people's values and they must not be dispatched from a copy (review H1)"
+    },
+    "wf.outbox_messages": {
+      "action": "clear",
+      "reason": "events of production waiting or sent; their payloads copy people's values and they must not be dispatched from a copy (review H1)"
     }
   }
 }

@@ -198,6 +198,12 @@ public static class MaskingStrategies
     /// <summary>A json value replaced by an empty object or array.</summary>
     public const string Json = "json";
 
+    /// <summary>
+    /// A json value whose structure stays and whose text leaves are replaced by a placeholder (review H1, R-759): ids, ISO dates, decimal amounts, numbers and
+    /// yes-or-no values stay, so approval routes and custom fields keep their shape; names, addresses, numbers written as text and free text go.
+    /// </summary>
+    public const string JsonText = "json_text";
+
     public const string DateShift = "date_shift";
     public const string FileName = "file_name";
 
@@ -223,6 +229,6 @@ public static class MaskingStrategies
 
     public static readonly IReadOnlySet<string> All = new HashSet<string>(StringComparer.Ordinal)
     {
-        Keep, Null, Name, LocalName, Email, Username, Phone, Contact, Shape, Iban, Text, Json, DateShift, FileName, Set, RandomSecret, EncryptedShape, EncryptedIban, Rekey, Derived,
+        Keep, Null, Name, LocalName, Email, Username, Phone, Contact, Shape, Iban, Text, Json, JsonText, DateShift, FileName, Set, RandomSecret, EncryptedShape, EncryptedIban, Rekey, Derived,
     };
 }

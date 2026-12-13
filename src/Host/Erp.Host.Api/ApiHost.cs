@@ -292,8 +292,9 @@ public static partial class ApiHost
         // Slice S1.63b (Build item 10): support grants. The vendor asks and opens on the console; the customer decides on its own host; the gate checks the control
         // plane on every request under a grant (the sign-in login of the control plane reads and writes cp.support_grants only).
         services.AddScoped<Erp.Kernel.Contracts.Access.SupportGrantContext>();
+        services.AddSingleton(Erp.Kernel.Infrastructure.Access.KernelSupportReadable.List); // review H2/M2 (R-762): each module's reviewed list of what a grant may read
         services.AddScoped<Erp.Kernel.Contracts.Access.ISupportGrantRuntime>(sp => new Erp.Kernel.Infrastructure.Access.SupportGrantRuntime(sp.GetRequiredService<ITenantContext>(),
-            sp.GetRequiredService<ITenantConnectionProvider>(), sp.GetRequiredService<IClock>(), options));
+            sp.GetRequiredService<ITenantConnectionProvider>(), sp.GetRequiredService<IClock>(), options, sp.GetServices<Erp.Kernel.Contracts.Access.SupportReadable>()));
         services.AddScoped<Erp.Kernel.Contracts.Access.ISupportGrants>(sp => new Erp.Kernel.Infrastructure.Access.SupportGrantTenantService(sp.GetRequiredService<ITenantContext>(),
             sp.GetRequiredService<ITenantConnectionProvider>(), sp.GetRequiredService<ICurrentActor>(), sp.GetRequiredService<IClock>(), options, consoleKeys,
             sp.GetRequiredService<IPermissionChecker>()));

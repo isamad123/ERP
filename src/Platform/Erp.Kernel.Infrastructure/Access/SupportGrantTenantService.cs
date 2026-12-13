@@ -26,10 +26,31 @@ public sealed class SupportGrantTenantService(ITenantContext tenantContext, ITen
     {
         await using var c = await OpenAsync(cancellationToken).ConfigureAwait(false);
         var rows = await ReadAsync(c, null, Select + " order by m.requested_at desc limit 200", cancellationToken).ConfigureAwait(false);
+
+        // Review M3 (R-763): the control plane decides; where the customer's copy is behind (a commit after the control plane's failed, a vendor's withdrawal
+        // while this database was unreachable) the list shows the control plane's state, so an open grant is always shown open and can be revoked.
+        var states = new Dictionary<Guid, (string Status, DateTimeOffset? ExpiresAt)>();
+        if (rows.Count > 0 && tenantContext is TenantContext { IsResolved: true } bound)
+        {
+            await using var cp = new NpgsqlConnection(controlPlane.ConnectionString);
+            await cp.OpenAsync(cancellationToken).ConfigureAwait(false);
+#pragma warning disable CA2100 // constant SQL text
+            await using var command = new NpgsqlCommand("select id, status, expires_at from cp.support_grants where id = any($1) and tenant_database_id = $2", cp);
+#pragma warning restore CA2100
+            command.Parameters.Add(new NpgsqlParameter { Value = rows.Select(r => r.GrantRef).ToArray() });
+            command.Parameters.Add(new NpgsqlParameter { Value = bound.Tenant.TenantDatabaseId });
+            await using var r = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+            while (await r.ReadAsync(cancellationToken).ConfigureAwait(false))
+            {
+                states[r.GetGuid(0)] = (r.GetString(1), r.IsDBNull(2) ? null : r.GetFieldValue<DateTimeOffset>(2));
+            }
+        }
+
         var list = new List<SupportGrantView>();
         foreach (var row in rows)
         {
-            list.Add(await ViewAsync(row).ConfigureAwait(false));
+            list.Add(await ViewAsync(states.TryGetValue(row.GrantRef, out var state) && state.Status != row.Status && row.Status != "expired"
+                ? row with { Status = state.Status, ExpiresAt = state.ExpiresAt ?? row.ExpiresAt } : row).ConfigureAwait(false));
         }
 
         return list;
@@ -67,7 +88,7 @@ public sealed class SupportGrantTenantService(ITenantContext tenantContext, ITen
         var allowed = decision switch
         {
             "approve" or "reject" => row.Status == "requested",
-            _ => row.Status is "approved" or "requested",
+            _ => row.Status is "approved" or "requested" or "withdrawn" or "rejected", // a revoke asks the control plane (review M3)
         };
         if (!allowed)
         {
@@ -96,24 +117,39 @@ public sealed class SupportGrantTenantService(ITenantContext tenantContext, ITen
         {
             await cp.OpenAsync(ct).ConfigureAwait(false);
             var database = ((TenantContext)tenantContext).Tenant.TenantDatabaseId;
-            var changed = status switch
+            int changed;
+            if (decision == "revoke")
             {
-                "approved" => await IdentityDb.ExecuteAsync(cp, null, """
-                    update cp.support_grants set status = 'approved', decided_by_tenant_user = $2, decided_at = $3, decision_note = $4, expires_at = $5,
-                        updated_at = $3, updated_by = platform_user_id, row_version = row_version + 1
-                    where id = $1 and status = 'requested' and tenant_database_id = $6
-                    """, ct, row.GrantRef, me.ToString(), now, note, expires!.Value, database).ConfigureAwait(false),
-                "rejected" => await IdentityDb.ExecuteAsync(cp, null, """
-                    update cp.support_grants set status = 'rejected', decided_by_tenant_user = $2, decided_at = $3, decision_note = $4,
-                        updated_at = $3, updated_by = platform_user_id, row_version = row_version + 1
-                    where id = $1 and status = 'requested' and tenant_database_id = $5
-                    """, ct, row.GrantRef, me.ToString(), now, note, database).ConfigureAwait(false),
-                _ => await IdentityDb.ExecuteAsync(cp, null, """
-                    update cp.support_grants set status = 'revoked', revoked_at = $3, revoked_by = 'tenant:' || $2, decision_note = coalesce($4, decision_note),
-                        updated_at = $3, updated_by = platform_user_id, row_version = row_version + 1
-                    where id = $1 and status = 'approved' and tenant_database_id = $5
-                    """, ct, row.GrantRef, me.ToString(), now, note, database).ConfigureAwait(false),
-            };
+                // Review M3 (R-763): a revoke follows the control plane's state, whatever the customer's copy shows (a copy that missed an approval still revokes).
+                var ended = await IdentityDb.ScalarAsync<string>(cp, null, """
+                    update cp.support_grants set status = case when status = 'approved' then 'revoked' else 'rejected' end,
+                        revoked_at = case when status = 'approved' then $3 else revoked_at end, revoked_by = case when status = 'approved' then 'tenant:' || $2 else revoked_by end,
+                        decided_by_tenant_user = case when status = 'requested' then $2 else decided_by_tenant_user end, decided_at = case when status = 'requested' then $3 else decided_at end,
+                        decision_note = coalesce($4, decision_note), updated_at = $3, updated_by = platform_user_id, row_version = row_version + 1
+                    where id = $1 and status in ('requested', 'approved') and tenant_database_id = $5
+                    returning status
+                    """, ct, row.GrantRef, me.ToString(), now, note, database).ConfigureAwait(false);
+                changed = ended is null ? 0 : 1;
+                status = ended ?? status;
+            }
+            else
+            {
+                changed = status switch
+                {
+                    // Review L5: the control-plane row must still say what the customer approved (areas and length), not only be in the requested state.
+                    "approved" => await IdentityDb.ExecuteAsync(cp, null, """
+                        update cp.support_grants set status = 'approved', decided_by_tenant_user = $2, decided_at = $3, decision_note = $4, expires_at = $5,
+                            updated_at = $3, updated_by = platform_user_id, row_version = row_version + 1
+                        where id = $1 and status = 'requested' and tenant_database_id = $6 and scope -> 'areas' = $7::jsonb and duration_minutes = $8
+                        """, ct, row.GrantRef, me.ToString(), now, note, expires!.Value, database, System.Text.Json.JsonSerializer.Serialize(row.Areas), row.Minutes).ConfigureAwait(false),
+                    _ => await IdentityDb.ExecuteAsync(cp, null, """
+                        update cp.support_grants set status = 'rejected', decided_by_tenant_user = $2, decided_at = $3, decision_note = $4,
+                            updated_at = $3, updated_by = platform_user_id, row_version = row_version + 1
+                        where id = $1 and status = 'requested' and tenant_database_id = $5
+                        """, ct, row.GrantRef, me.ToString(), now, note, database).ConfigureAwait(false),
+                };
+            }
+
             if (changed == 0)
             {
                 return new SupportGrantResult(false, Error: SupportGrantCodes.ErrorState);
@@ -209,7 +245,7 @@ public sealed class SupportGrantTenantService(ITenantContext tenantContext, ITen
 /// revoked, not past its end on the injected clock, for exactly this customer database, the vendor person still active); the read permissions of its areas
 /// (never a sensitive one); and the record of each use in the customer's audit and the platform audit (method, path and answer; never a value).
 /// </summary>
-public sealed class SupportGrantRuntime(ITenantContext tenantContext, ITenantConnectionProvider tenant, IClock clock, ControlPlaneOptions controlPlane) : ISupportGrantRuntime
+public sealed class SupportGrantRuntime(ITenantContext tenantContext, ITenantConnectionProvider tenant, IClock clock, ControlPlaneOptions controlPlane, IEnumerable<SupportReadable> readable) : ISupportGrantRuntime
 {
     /// <summary>Modules of the <c>configuration</c> area (the kernel's settings, organisation, workflows, templates, notifications, reference lists, jobs, imports).</summary>
     public static readonly IReadOnlyList<string> ConfigurationModules = ["cfg", "doc", "itg", "job", "ntf", "org", "ref", "wf"];
@@ -240,15 +276,19 @@ public sealed class SupportGrantRuntime(ITenantContext tenantContext, ITenantCon
             : null;
     }
 
-    /// <summary>The read permissions of the areas: <c>…read</c> codes of the area's modules that are not sensitive and not retired.</summary>
+    /// <summary>
+    /// The read permissions of the areas (review H2 and M2, R-762): the codes of the modules' reviewed <see cref="SupportReadable"/> lists that belong to the area's
+    /// modules and are, in this customer's catalogue, not sensitive and not retired. A permission on no list is never held (fail closed).
+    /// </summary>
     public async Task<IReadOnlySet<string>> PermissionsAsync(IReadOnlyList<string> areas, CancellationToken cancellationToken)
     {
+        var allowed = readable.SelectMany(r => r.Readable).ToHashSet(StringComparer.Ordinal);
         var modules = areas.SelectMany(a => a == SupportGrantCodes.Configuration ? ConfigurationModules : [a]).Distinct(StringComparer.Ordinal).ToArray();
         await using var c = (NpgsqlConnection)await tenant.DataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         var codes = await Notifications.NotificationConsumer.ReadAsync(c, null, """
             select code from iam.permissions where module_id = any($1) and not is_sensitive and retired_at is null and code like '%.read'
             """, r => r.GetString(0), cancellationToken, (object)modules).ConfigureAwait(false);
-        return codes.ToHashSet(StringComparer.Ordinal);
+        return codes.Where(allowed.Contains).ToHashSet(StringComparer.Ordinal);
     }
 
     /// <summary>One use: a security event of the customer naming the vendor person, a platform audit row, and the last-use time (at most once a minute).</summary>
@@ -286,6 +326,44 @@ public sealed class SupportGrantRuntime(ITenantContext tenantContext, ITenantCon
         await ControlPlane.Platform.PlatformAudit.WriteAsync(cp, null, clock, grant.PlatformUserId, "platform.support.use", customer,
             new { grant = grant.GrantId, code = tenantContext.TenantCode, method, path, status },
             status < 400 ? ControlPlane.Platform.PlatformAudit.Success : ControlPlane.Platform.PlatformAudit.Refused, null, null, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, long> RefusedMinutes = new();
+
+    /// <summary>
+    /// Review M4 (R-762): a token naming a grant the control plane no longer allows is recorded as a security event of the customer (<c>support.grant.refused</c>,
+    /// with method and path) and a platform audit row of the vendor person, at most once a minute per grant and host.
+    /// </summary>
+    public async Task RecordRefusedAsync(Guid grantId, string method, string path, CancellationToken cancellationToken)
+    {
+        var now = clock.UtcNow;
+        var minute = now.ToUnixTimeSeconds() / 60;
+        if (RefusedMinutes.TryGetValue(grantId, out var last) && last == minute)
+        {
+            return;
+        }
+
+        RefusedMinutes[grantId] = minute;
+        if (tenantContext is not TenantContext { IsResolved: true } bound)
+        {
+            return;
+        }
+
+        Guid? vendor = null;
+        await using (var cp = new NpgsqlConnection(controlPlane.ConnectionString))
+        {
+            await cp.OpenAsync(cancellationToken).ConfigureAwait(false);
+            vendor = await IdentityDb.ScalarAsync<Guid?>(cp, null, "select platform_user_id from cp.support_grants where id = $1 and tenant_database_id = $2",
+                cancellationToken, grantId, bound.Tenant.TenantDatabaseId).ConfigureAwait(false);
+            await ControlPlane.Platform.PlatformAudit.WriteAsync(cp, null, clock, vendor, "platform.support.use", bound.Tenant.TenantId,
+                new { grant = grantId, code = tenantContext.TenantCode, method, path, status = 401 }, ControlPlane.Platform.PlatformAudit.Refused, null, null, cancellationToken).ConfigureAwait(false);
+        }
+
+        await using var c = (NpgsqlConnection)await tenant.DataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        await using var tx = await c.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        await AuditDb.AppendSecurityEventAsync(c, tx, new SecurityEventRecord(now, "support.grant.refused", vendor is { } v ? "support:" + v : "support:unknown", grantId.ToString(), Severities.Warning,
+            new System.Text.Json.Nodes.JsonObject { ["method"] = method, ["path"] = path }, ControlPlane.Provisioning.BaselineSeed.SystemUserId), cancellationToken).ConfigureAwait(false);
+        await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
     }
 }
 

@@ -46,6 +46,7 @@ public static class SupportGrantGate
             var grant = await runtime.CheckAsync(grantId, context.RequestAborted).ConfigureAwait(false);
             if (grant is null)
             {
+                await runtime.RecordRefusedAsync(grantId, context.Request.Method, context.Request.Path.Value ?? string.Empty, CancellationToken.None).ConfigureAwait(false);
                 await Results.Problem(statusCode: StatusCodes.Status401Unauthorized, title: SupportGrantCodes.ErrorEnded).ExecuteAsync(context).ConfigureAwait(false);
                 return;
             }
@@ -55,6 +56,7 @@ public static class SupportGrantGate
             var refusal = !(HttpMethods.IsGet(method) || HttpMethods.IsHead(method)) ? SupportGrantCodes.ErrorReadOnly
                 : !InScope(path) ? SupportGrantCodes.ErrorOutOfScope
                 : null;
+            var failed = false;
             try
             {
                 if (refusal is not null)
@@ -67,9 +69,14 @@ public static class SupportGrantGate
                 context.RequestServices.GetRequiredService<SupportGrantContext>().Bind(grant.GrantId, grant.VendorName, grant.ExpiresAt, grant.Areas, permissions);
                 await next(context).ConfigureAwait(false);
             }
+            catch
+            {
+                failed = true; // review L7: a request that throws is recorded as the server error it becomes, not as the 200 not yet sent
+                throw;
+            }
             finally
             {
-                await runtime.RecordAsync(grant, method, path, context.Response.StatusCode, CancellationToken.None).ConfigureAwait(false);
+                await runtime.RecordAsync(grant, method, path, failed ? StatusCodes.Status500InternalServerError : context.Response.StatusCode, CancellationToken.None).ConfigureAwait(false);
             }
         });
     }

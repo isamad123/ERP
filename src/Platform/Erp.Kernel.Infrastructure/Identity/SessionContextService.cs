@@ -30,13 +30,17 @@ public sealed class SessionContextService(ITenantConnectionProvider tenant, ICur
 
         await using var connection = (NpgsqlConnection)await tenant.DataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using var tx = await connection.BeginTransactionAsync(System.Data.IsolationLevel.RepeatableRead, cancellationToken).ConfigureAwait(false);
-        // Slice S1.63b: a vendor person under a support grant is no user of the customer; the shell shows their name and the grant's end.
-        var user = support is { IsBound: true }
-            ? (Name: support.VendorName, Language: "en", TimeZone: "Asia/Karachi", DefaultCompany: (Guid?)null)
-            : (await NotificationConsumer.ReadAsync(connection, tx,
+        // Slice S1.63b: a vendor person under a support grant is no user of the customer; the shell shows their name and the grant's end, in the customer's own
+        // language and time zone (those of its system account, set at provisioning; review L4), never a value built into the code.
+        var supported = support is { IsBound: true };
+        var user = (await NotificationConsumer.ReadAsync(connection, tx,
                 "select display_name, btrim(language), time_zone, default_company_id from iam.users where id = $1",
                 r => (Name: r.GetString(0), Language: r.GetString(1), TimeZone: r.GetString(2), DefaultCompany: r.IsDBNull(3) ? (Guid?)null : r.GetGuid(3)),
-                cancellationToken, userId).ConfigureAwait(false)).SingleOrDefault();
+                cancellationToken, supported ? ControlPlane.Provisioning.BaselineSeed.SystemUserId : userId).ConfigureAwait(false)).SingleOrDefault();
+        if (supported && user.Name is not null)
+        {
+            user = (support!.VendorName, user.Language, user.TimeZone, null);
+        }
         if (user.Name is null)
         {
             return null; // a token of a person who no longer exists (never issued in practice): nothing to show

@@ -73,7 +73,8 @@ public sealed class MaskingEngine
     /// <summary>Rows of one table the scan reads at most (a larger table is reported as partly scanned).</summary>
     public const long ScanRowLimit = 2_000_000;
 
-    private static readonly string[] Schemas = ["ref", "org", "iam", "cfg", "wf", "aud", "doc", "ntf", "itg", "job", "meta", "hrm", "syn"];
+    // Every schema of the copy is read except the server's own (pg_*, information_schema; review M1, R-759): a module added later, or a helper schema, is
+    // checked and scanned without a change here.
 
     private readonly MaskingValues _values;
     private readonly List<string> _sample = [];
@@ -182,6 +183,23 @@ public sealed class MaskingEngine
             problems.Add($"{column.Table}.{column.Column}: a binary value (ciphertext, keyed hash or secret) without a masking rule");
         }
 
+        // Review H1 (R-759): the customer's own custom fields have no class, and an event table copies people's values into its payloads.
+        foreach (var column in columns.Where(c => c.Column == "custom" && c.Type == "jsonb" && !Covered(c.Table, c.Column)))
+        {
+            problems.Add($"{column.Table}.custom: the customer's custom fields without a masking rule");
+        }
+
+        foreach (var table in columns.Select(c => c.Table).Distinct(StringComparer.Ordinal).Where(t => t.EndsWith(".outbox_messages", StringComparison.Ordinal) && !rules.ContainsKey(t)))
+        {
+            problems.Add($"{table}: event payloads without a masking rule");
+        }
+
+        // Review M1 (R-759): a module whose tables are in the copy has a profile.
+        foreach (var module in inputs.InstalledModules.Where(m => !inputs.Profiles.Any(p => p.Module == m)))
+        {
+            problems.Add($"module {module}: installed but has no masking profile");
+        }
+
         // A row that stays may not point at a cleared one unless the pointer can be emptied.
         foreach (var key in keys.Where(k => rules.TryGetValue(k.Target, out var t) && t.Clears && !(rules.TryGetValue(k.Table, out var s) && s.Clears)))
         {
@@ -214,6 +232,7 @@ public sealed class MaskingEngine
         var files = 0;
         await using var tx = await copy.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         await Sql.ExecuteAsync(copy, tx, "set local session_replication_role = replica", cancellationToken).ConfigureAwait(false);
+        await Sql.ExecuteAsync(copy, tx, JsonTextFunction, cancellationToken).ConfigureAwait(false);
 
         foreach (var table in rules.Values.Where(t => t.Clears).OrderBy(t => t.Table, StringComparer.Ordinal))
         {
@@ -412,6 +431,27 @@ public sealed class MaskingEngine
         }
     }
 
+    /// <summary>
+    /// The <see cref="MaskingStrategies.JsonText"/> rule as a function of the pass's session only (review H1): the structure and keys stay; a text leaf stays only
+    /// when it is an id, an ISO date or time, or a decimal amount, and every other text becomes the placeholder.
+    /// </summary>
+    private const string JsonTextFunction = """
+        create or replace function pg_temp.erp_mask_json_text(j jsonb) returns jsonb language plpgsql immutable as $f$
+        begin
+            return case jsonb_typeof(j)
+                when 'object' then coalesce((select jsonb_object_agg(e.key, pg_temp.erp_mask_json_text(e.value)) from jsonb_each(j) as e), '{}'::jsonb)
+                when 'array' then coalesce((select jsonb_agg(pg_temp.erp_mask_json_text(a.value) order by a.n) from jsonb_array_elements(j) with ordinality as a(value, n)), '[]'::jsonb)
+                when 'string' then case
+                    when (j #>> '{}') ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then j
+                    when (j #>> '{}') ~ '^\d{4}-\d{2}-\d{2}([T ][0-9:.]+(Z|[+-]\d{2}:?\d{2})?)?$' then j
+                    when (j #>> '{}') ~ '^-?\d+\.\d+$' then j
+                    when (j #>> '{}') = '' then j
+                    else to_jsonb('[masked]'::text) end
+                else j end;
+        end
+        $f$
+        """;
+
     /// <summary>The strategies done in one statement per column (they need no original): empty, placeholder text, empty json, a fixed value, a random secret.</summary>
     private static async Task<long> MaskSetBasedAsync(NpgsqlConnection c, NpgsqlTransaction tx, TableRule table, IReadOnlyDictionary<string, ColumnInfo> present, CancellationToken ct)
     {
@@ -426,6 +466,7 @@ public sealed class MaskingEngine
                 MaskingStrategies.Null => ($"update {target} set {column} = null where {column} is not null{except}", (object?)null),
                 MaskingStrategies.Text => ($"update {target} set {column} = $1 where {column} is not null and {column} <> ''{except}", MaskingValues.TextPlaceholder),
                 MaskingStrategies.Json => ($"update {target} set {column} = case jsonb_typeof({column}) when 'array' then '[]'::jsonb else '{{}}'::jsonb end where {column} is not null{except}", null),
+                MaskingStrategies.JsonText => ($"update {target} set {column} = pg_temp.erp_mask_json_text({column}) where {column} is not null{except}", null),
                 MaskingStrategies.Set => ($"update {target} set {column} = $1::{present[rule.Column].Type} where {column} is distinct from $1::{present[rule.Column].Type}{except}", rule.Value),
                 MaskingStrategies.RandomSecret => ($"update {target} set {column} = 'masked:' || replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', '') where {column} is not null{except}", null),
                 _ => (null, null),
@@ -613,9 +654,9 @@ public sealed class MaskingEngine
             select n.nspname || '.' || cl.relname, a.attname, format_type(a.atttypid, a.atttypmod), not a.attnotnull, a.attgenerated <> ''
             from pg_class cl join pg_namespace n on n.oid = cl.relnamespace
             join pg_attribute a on a.attrelid = cl.oid and a.attnum > 0 and not a.attisdropped
-            where cl.relkind in ('r', 'p') and not cl.relispartition and n.nspname = any($1)
+            where cl.relkind in ('r', 'p') and not cl.relispartition and n.nspname not like 'pg\_%' and n.nspname <> 'information_schema'
             order by 1, a.attnum
-            """, [Schemas]);
+            """, []);
         await using var reader = await command.ExecuteReaderAsync(ct).ConfigureAwait(false);
         while (await reader.ReadAsync(ct).ConfigureAwait(false))
         {
@@ -634,9 +675,9 @@ public sealed class MaskingEngine
             join pg_class sc on sc.oid = k.conrelid join pg_namespace sn on sn.oid = sc.relnamespace
             join pg_class tc on tc.oid = k.confrelid join pg_namespace tn on tn.oid = tc.relnamespace
             join pg_attribute a on a.attrelid = k.conrelid and a.attnum = any(k.conkey)
-            where k.contype = 'f' and k.conparentid = 0 and not sc.relispartition and sn.nspname = any($1)
+            where k.contype = 'f' and k.conparentid = 0 and not sc.relispartition and sn.nspname not like 'pg\_%' and sn.nspname <> 'information_schema'
             order by 1, 3
-            """, [Schemas]))
+            """, []))
         await using (var reader = await command.ExecuteReaderAsync(ct).ConfigureAwait(false))
         {
             while (await reader.ReadAsync(ct).ConfigureAwait(false))

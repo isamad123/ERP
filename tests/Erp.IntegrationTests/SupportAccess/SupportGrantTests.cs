@@ -158,6 +158,12 @@ public sealed partial class SupportGrantTests(TenancyFixture fx)
         Assert.DoesNotContain(rig.RestrictedMarker, one.Body, StringComparison.Ordinal);
         var groups = await rig.Console.GetAsync(rig.Host, "/api/hrm/pay-groups", token, Ct);
         Assert.Equal(HttpStatusCode.Forbidden, groups.Status);
+
+        // Review H2 (R-762): approval routes keep copies of amounts and people's values, so their records are not on the reviewed list; definitions are.
+        Assert.Equal(HttpStatusCode.Forbidden, (await rig.Console.GetAsync(rig.Host, "/api/wf/workflow-instances", token, Ct)).Status);
+        Assert.Equal(HttpStatusCode.Forbidden, (await rig.Console.GetAsync(rig.Host, "/api/wf/workflow-history", token, Ct)).Status);
+        Assert.Equal(HttpStatusCode.Forbidden, (await rig.Console.GetAsync(rig.Host, "/api/hrm/change-requests", token, Ct)).Status);
+        Assert.Equal(HttpStatusCode.OK, (await rig.Console.GetAsync(rig.Host, "/api/wf/workflow-definitions", token, Ct)).Status);
         var settings = await rig.Console.GetAsync(rig.Host, "/api/cfg/settings", token, Ct);
         Assert.True(settings.Status == HttpStatusCode.OK, settings.Body);
 
@@ -188,6 +194,45 @@ public sealed partial class SupportGrantTests(TenancyFixture fx)
         var after = await rig.Console.GetAsync(rig.Host, "/api/kernel/me", token, Ct);
         Assert.Equal(HttpStatusCode.Unauthorized, after.Status);
         Assert.Equal(SupportGrantCodes.ErrorEnded, after.Text("title"));
+
+        // Review M4: the refused request is recorded on both sides (the customer's security events and the platform audit).
+        await using (var owner = await rig.Customer.OwnerAsync(ct: Ct))
+        {
+            Assert.Equal(1L, await CountAsync(owner, "select count(*) from aud.security_events where event_type = 'support.grant.refused' and subject = $1", grant.ToString()));
+        }
+
+        await using (var cp = await rig.Console.OpenControlPlaneAsync(Ct))
+        {
+            Assert.True(await CountAsync(cp, "select count(*) from cp.platform_audit where platform_user_id = $1 and action = 'platform.support.use' and outcome = 'refused'", rig.Vendor.Id) >= 1);
+        }
+    }
+
+    /// <summary>Review M3 (R-763): the customer's copy missed the approval (a failed second commit); the list shows the grant open and a revoke still ends it.</summary>
+    [Fact]
+    [Trait("Requirement", "FR-ADM-SEC-09")]
+    public async Task FR_KRN_TEN_12_S163b_a_revoke_follows_the_control_plane_when_the_customers_copy_is_behind()
+    {
+        var rig = await RigAsync();
+        await using var _ = rig.Console;
+        var grant = await AskAsync(rig, 30);
+        Assert.Equal(HttpStatusCode.OK, (await DecideAsync(rig, rig.Admin, grant, "approve")).Status);
+        var token = await OpenAsync(rig, grant);
+        await using (var owner = await rig.Customer.OwnerAsync(ct: Ct))
+        {
+            await TenancyFixture.ExecAsync(owner, "update iam.support_grant_mirrors set status = 'requested', expires_at = null where grant_ref = $1", Ct, grant);
+        }
+
+        var list = await rig.Console.GetAsync(rig.Host, "/api/iam/support-grants", rig.Customer.Token(rig.Admin), Ct);
+        Assert.Equal("approved", list.Json.GetProperty("items").EnumerateArray().Single(i => i.GetProperty("id").GetGuid() == grant).GetProperty("status").GetString());
+        var revoked = await DecideAsync(rig, rig.Admin, grant, "revoke");
+        Assert.True(revoked.Status == HttpStatusCode.OK, revoked.Body);
+        Assert.Equal("revoked", revoked.Text("status"));
+        await using (var cp = await rig.Console.OpenControlPlaneAsync(Ct))
+        {
+            Assert.Equal(1L, await CountAsync(cp, "select count(*) from cp.support_grants where id = $1 and status = 'revoked'", grant));
+        }
+
+        Assert.Equal(HttpStatusCode.Unauthorized, (await rig.Console.GetAsync(rig.Host, "/api/kernel/me", token, Ct)).Status);
     }
 
     [Fact]
@@ -310,4 +355,39 @@ public sealed partial class SupportGrantTests(TenancyFixture fx)
     [InlineData("/index.html", false)]
     public void FR_KRN_TEN_12_the_support_gate_reads_only_its_paths(string path, bool allowed) =>
         Assert.Equal(allowed, SupportGrantGate.InScope(path));
+
+    /// <summary>
+    /// Review M2 (R-762): every read permission a grant's areas could reach is decided: on a module's reviewed list of what support may read, or excluded with a
+    /// reason. A new read permission fails here until somebody decides; until then a grant never holds it (fail closed).
+    /// </summary>
+    [Fact]
+    public async Task FR_KRN_TEN_12_S163b_every_read_permission_is_decided_for_support()
+    {
+        var customer = await AccessHarness.ForTenantAsync(fx, "sg");
+        var lists = new[] { Kernel.Infrastructure.Access.KernelSupportReadable.List, Hrm.Infrastructure.Access.HrmSupportReadable.List };
+        var readable = lists.SelectMany(l => l.Readable).ToList();
+        var excluded = lists.SelectMany(l => l.Excluded.Keys).ToList();
+        Assert.Equal(readable.Count, readable.Distinct(StringComparer.Ordinal).Count());
+        Assert.Empty(readable.Intersect(excluded, StringComparer.Ordinal));
+        Assert.All(lists.SelectMany(l => l.Excluded), e => Assert.False(string.IsNullOrWhiteSpace(e.Value), e.Key));
+        var modules = Kernel.Infrastructure.Access.SupportGrantRuntime.ConfigurationModules.Append("hrm").ToArray();
+        var reads = new List<(string Code, bool Sensitive)>();
+        await using (var owner = await customer.OwnerAsync(ct: Ct))
+        await using (var command = new NpgsqlCommand("select code, is_sensitive from iam.permissions where module_id = any($1) and code like '%.read' and retired_at is null", owner))
+        {
+            command.Parameters.Add(new NpgsqlParameter { Value = modules });
+            await using var r = await command.ExecuteReaderAsync(Ct);
+            while (await r.ReadAsync(Ct))
+            {
+                reads.Add((r.GetString(0), r.GetBoolean(1)));
+            }
+        }
+
+        var undecided = reads.Where(p => !p.Sensitive && !readable.Contains(p.Code) && !excluded.Contains(p.Code)).Select(p => p.Code).ToList();
+        Assert.True(undecided.Count == 0, "not decided for support: " + string.Join(", ", undecided));
+        var sensitiveListed = reads.Where(p => p.Sensitive && readable.Contains(p.Code)).Select(p => p.Code).ToList();
+        Assert.True(sensitiveListed.Count == 0, "sensitive but listed as readable: " + string.Join(", ", sensitiveListed));
+        var unknown = readable.Concat(excluded).Except(reads.Select(p => p.Code), StringComparer.Ordinal).ToList();
+        Assert.True(unknown.Count == 0, "listed but not a permission: " + string.Join(", ", unknown));
+    }
 }

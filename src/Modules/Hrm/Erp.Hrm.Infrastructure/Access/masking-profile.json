@@ -1,6 +1,6 @@
 {
   "module": "hrm",
-  "version": 1,
+  "version": 2,
   "about": "Masking profile of the HR tables (slice S1.63b, FR-KRN-TEN-05). Strategies: ruling R-759 (docs/registers/risks-and-changes.md); guide docs/runbooks/environments.md. A new personal, restricted or binary column needs a rule here (integration test FR_KRN_TEN_05_S163b_the_shipped_masking_profiles_cover_every_classed_and_binary_column).",
   "tables": {
     "hrm.persons": {
@@ -26,6 +26,9 @@
         "religion": {
           "strategy": "keep",
           "reason": "an option code that leave and holiday rules read; identifies nobody once names are masked"
+        },
+        "custom": {
+          "strategy": "json_text"
         }
       }
     },
@@ -374,6 +377,9 @@
       "columns": {
         "reason": {
           "strategy": "text"
+        },
+        "custom": {
+          "strategy": "json_text"
         }
       }
     },
@@ -467,6 +473,12 @@
       "columns": {
         "reason": {
           "strategy": "text"
+        },
+        "plan": {
+          "strategy": "json_text"
+        },
+        "outcome": {
+          "strategy": "json_text"
         }
       }
     },
@@ -491,6 +503,9 @@
       "columns": {
         "reason": {
           "strategy": "text"
+        },
+        "title": {
+          "strategy": "json_text"
         }
       }
     },
@@ -504,6 +519,59 @@
           "value": "offline"
         }
       }
+    },
+    "hrm.service_requests": {
+      "columns": {
+        "details": {
+          "strategy": "json_text"
+        }
+      }
+    },
+    "hrm.employments": {
+      "columns": {
+        "custom": {
+          "strategy": "json_text"
+        }
+      }
+    },
+    "hrm.positions": {
+      "columns": {
+        "custom": {
+          "strategy": "json_text"
+        }
+      }
+    },
+    "hrm.job_postings": {
+      "columns": {
+        "custom": {
+          "strategy": "json_text"
+        }
+      }
+    },
+    "hrm.person_qualifications": {
+      "columns": {
+        "details": {
+          "strategy": "json_text"
+        }
+      }
+    },
+    "hrm.learning_records": {
+      "columns": {
+        "feedback": {
+          "strategy": "json_text"
+        }
+      }
+    },
+    "hrm.session_enrollments": {
+      "columns": {
+        "feedback": {
+          "strategy": "json_text"
+        }
+      }
+    },
+    "hrm.outbox_messages": {
+      "action": "clear",
+      "reason": "events of production waiting or sent; their payloads copy people's values and they must not be dispatched from a copy (review H1)"
     }
   }
 }
