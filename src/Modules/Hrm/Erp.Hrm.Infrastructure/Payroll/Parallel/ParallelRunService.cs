@@ -125,7 +125,7 @@ internal sealed partial class ParallelRunService(
         }
 
         var probe = new ParallelRun { CompanyId = payRun.CompanyId, CurrencyCode = payRun.CurrencyCode, Status = ParallelStatuses.Draft };
-        if (!await scope.AllowsAsync(probe, ParallelRunAccess.Scope, "create", Source, cancellationToken).ConfigureAwait(false))
+        if (!await scope.AllowsAsync(probe, ParallelRunAccess.Scope, "manage", Source, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.Forbidden(AccessDeniedException.OutOfScope);
         }
@@ -137,7 +137,7 @@ internal sealed partial class ParallelRunService(
 
         if (request.ToleranceAmount is not null)
         {
-            var map = await fields.ForAsync(ParallelRunAccess.Fields, "create", payRun.CompanyId, cancellationToken).ConfigureAwait(false);
+            var map = await fields.ForAsync(ParallelRunAccess.Fields, "manage", payRun.CompanyId, cancellationToken).ConfigureAwait(false);
             if (!map.CanEdit("tolerance"))
             {
                 return new PeopleResult(PeopleOutcome.Invalid, FieldShaping.NotEditable, FieldErrors: new Dictionary<string, string[]> { ["toleranceAmount"] = [FieldShaping.NotEditable] });
@@ -190,7 +190,7 @@ internal sealed partial class ParallelRunService(
             return PeopleResult.Conflict(NotEditable, new Dictionary<string, object?> { ["status"] = run.Status });
         }
 
-        var map = await fields.ForAsync(ParallelRunAccess.Fields, "update", run.CompanyId, cancellationToken).ConfigureAwait(false);
+        var map = await fields.ForAsync(ParallelRunAccess.Fields, "manage", run.CompanyId, cancellationToken).ConfigureAwait(false);
         if (!map.CanEdit("tolerance"))
         {
             return new PeopleResult(PeopleOutcome.Invalid, FieldShaping.NotEditable, FieldErrors: new Dictionary<string, string[]> { ["amount"] = [FieldShaping.NotEditable] });
@@ -213,7 +213,7 @@ internal sealed partial class ParallelRunService(
         }
 
         var run = await db.Set<ParallelRun>().FirstOrDefaultAsync(r => r.Id == id, cancellationToken).ConfigureAwait(false);
-        if (run is null || !await scope.AllowsAsync(run, ParallelRunAccess.Scope, action == "read" ? "read" : action, Source, cancellationToken).ConfigureAwait(false))
+        if (run is null || !await scope.AllowsAsync(run, ParallelRunAccess.Scope, permission[(permission.LastIndexOf('.') + 1)..], Source, cancellationToken).ConfigureAwait(false))
         {
             return (null, PeopleResult.NotFound);
         }

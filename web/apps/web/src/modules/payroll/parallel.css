@@ -1,0 +1,33 @@
+/* The parallel-run comparison screens (slice S1.62a). Tokens and logical properties only; the report prints through the browser (R-656). */
+.erp-par-filters {
+  align-items: flex-end;
+  gap: var(--space-3);
+}
+
+.erp-par-hint {
+  margin: 0;
+  padding-inline-start: var(--space-4);
+}
+
+.erp-par-num {
+  text-align: end;
+}
+
+.erp-par-current {
+  font-weight: 600;
+}
+
+@media print {
+  @page {
+    size: A4 landscape;
+    margin: 1rem;
+  }
+
+  .erp-page .erp-par-noprint,
+  .erp-page [role='tablist'],
+  body .erp-topbar,
+  body .erp-shell-side,
+  body .erp-shell-banners {
+    display: none;
+  }
+}

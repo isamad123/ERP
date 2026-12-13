@@ -118,9 +118,14 @@ internal sealed partial class ParallelRunService
         var found2 = ParallelRules.Compare(legacy, [.. ours.Select(o => new ParallelOurResult(o.Key, o.Value.No, o.Value.Components, o.Value.Net))], codes, facts, tolerance);
 
         // Acceptances carry over for the same pair of amounts (history is kept: earlier numbers stay).
-        var earlier = run.CompareNo == 0
+        // The source is this version's last comparison, or, for a version never worked out, the latest earlier version of the run that was.
+        var source = run.CompareNo > 0
+            ? (run.Id, run.CompareNo)
+            : await db.Set<ParallelRun>().AsNoTracking().Where(r => r.PayRunId == run.PayRunId && r.VersionNo < run.VersionNo && r.CompareNo > 0).OrderByDescending(r => r.VersionNo)
+                .Select(r => new ValueTuple<Guid, int>(r.Id, r.CompareNo)).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
+        var earlier = source.Item2 == 0
             ? []
-            : await db.Set<ParallelRunDifference>().AsNoTracking().Where(d => d.ParallelRunId == run.Id && d.CompareNo == run.CompareNo && d.Accepted).ToListAsync(cancellationToken).ConfigureAwait(false);
+            : await db.Set<ParallelRunDifference>().AsNoTracking().Where(d => d.ParallelRunId == source.Item1 && d.CompareNo == source.Item2 && d.Accepted).ToListAsync(cancellationToken).ConfigureAwait(false);
         string KeyOf(Guid? employment, string? key, Guid? component, string? code, bool net) => $"{employment}|{(employment is null ? key : string.Empty)}|{component}|{(component is null && !net ? code : string.Empty)}|{net}";
         var accepted = earlier.GroupBy(d => KeyOf(d.EmploymentId, d.EmployeeKey, d.ComponentId, d.ComponentCode, d.IsNet)).ToDictionary(g => g.Key, g => g.First());
 

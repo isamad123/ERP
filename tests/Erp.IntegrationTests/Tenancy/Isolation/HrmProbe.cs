@@ -123,6 +123,15 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             path = made.Path;
             body = made.Body ?? body;
         }
+        else if (ParallelRoutes.Contains(endpoint.Method + " " + endpoint.Pattern))
+        {
+            // S1.62a: A's parallel-run comparison (made by SQL in the status the action needs, with a legacy line and a difference where it works on one) over A's run, which is locked or
+            // given a result as the route needs; the record routes are re-pointed at it, the other customer's calls name it.
+            var made = await ParallelSetupAsync(a, endpoint, ct);
+            markers.AddRange(made.Markers);
+            path = made.Path;
+            body = made.Body ?? body;
+        }
         else if (BenefitRoutes.Contains(endpoint.Method + " " + endpoint.Pattern))
         {
             // S1.44a item 3: A's plan, enrolment and claim (made by SQL, so no worker or pay run is needed); the record routes are re-pointed at them and the create routes name them.
@@ -760,6 +769,105 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
                 markers.Add(id.ToString());
                 return ($"/api/hrm/privacy-requests/{id}/complete", Json(new { }), markers);
         }
+    }
+
+    private static readonly HashSet<string> ParallelRoutes =
+    [
+        "POST /api/hrm/parallel-runs", "GET /api/hrm/parallel-runs/{id:guid}", "PUT /api/hrm/parallel-runs/{id:guid}/tolerance", "POST /api/hrm/parallel-runs/{id:guid}/import",
+        "POST /api/hrm/parallel-runs/{id:guid}/compare", "GET /api/hrm/parallel-runs/{id:guid}/differences", "POST /api/hrm/parallel-runs/{id:guid}/accept",
+        "POST /api/hrm/parallel-runs/{id:guid}/assign", "GET /api/hrm/parallel-runs/{id:guid}/report", "POST /api/hrm/parallel-runs/{id:guid}/signoff-request",
+        "POST /api/hrm/parallel-mappings/{id:guid}/end",
+    ];
+
+    /// <summary>
+    /// A's parallel-run material (slice S1.62a; TEST ONLY amounts): a comparison of A's run in the status the action needs (draft for the tolerance and the import, imported with one legacy line
+    /// for the comparison, compared with a difference for the review, the report and the sign-off request), a mapping to end, and, for the comparison, a result of A's employee in the run.
+    /// </summary>
+    private async Task<(string Path, string? Body, List<string> Markers)> ParallelSetupAsync(Material a, ApiEndpoint endpoint, CancellationToken ct)
+    {
+        var pattern = endpoint.Pattern;
+        var by = BaselineSeed.SystemUserId;
+        var markers = new List<string>();
+        if (pattern == "/api/hrm/parallel-runs" && endpoint.Method == "POST")
+        {
+            await PayRunStageAsync(a, "locked", ct); // only a locked run is compared
+            return ("/api/hrm/parallel-runs", Json(new { payRunId = a.PayRun, legacyLabel = "Probe " + Guid.NewGuid().ToString("N")[..6], toleranceAmount = 1m, tolerancePercent = 0.01m }), markers);
+        }
+
+        if (pattern.StartsWith("/api/hrm/parallel-mappings/", StringComparison.Ordinal))
+        {
+            var mapping = Guid.CreateVersion7();
+            await using var mc = await fx.OpenAdminAsync(fx.CodeA, ct);
+            await using var insert = new NpgsqlCommand("""
+                insert into hrm.parallel_run_mappings (id, company_id, kind, legacy_code, component_id, is_net, valid_from, created_at, created_by, updated_at, updated_by, row_version)
+                values ($1, $2, 'component', 'PROBE' || right($1::text, 8), null, true, date '2020-01-01', now(), $3, now(), $3, 1)
+                """, mc);
+            insert.Parameters.Add(new NpgsqlParameter { Value = mapping });
+            insert.Parameters.Add(new NpgsqlParameter { Value = a.Org.Company });
+            insert.Parameters.Add(new NpgsqlParameter { Value = by });
+            Assert.Equal(1, await insert.ExecuteNonQueryAsync(ct));
+            markers.Add(mapping.ToString());
+            return ($"/api/hrm/parallel-mappings/{mapping}/end", Json(new { validTo = "2031-01-01" }), markers);
+        }
+
+        var status = pattern.EndsWith("/compare", StringComparison.Ordinal) ? "imported"
+            : pattern.EndsWith("/differences", StringComparison.Ordinal) || pattern.EndsWith("/accept", StringComparison.Ordinal) || pattern.EndsWith("/assign", StringComparison.Ordinal)
+              || pattern.EndsWith("/report", StringComparison.Ordinal) || pattern.EndsWith("/signoff-request", StringComparison.Ordinal) ? "compared" : "draft";
+        if (status == "imported")
+        {
+            await TraceRowAsync(a, ct); // a result of A's employee in A's run, so the comparison has our side to read
+        }
+
+        var run = Guid.CreateVersion7();
+        var difference = Guid.CreateVersion7();
+        await using var c = await fx.OpenAdminAsync(fx.CodeA, ct);
+        async Task Run(string sql, params object[] values)
+        {
+            await using var command = new NpgsqlCommand(sql, c);
+            foreach (var value in values)
+            {
+                command.Parameters.Add(new NpgsqlParameter { Value = value });
+            }
+
+            Assert.Equal(1, await command.ExecuteNonQueryAsync(ct));
+        }
+
+        await Run("""
+            insert into hrm.parallel_runs (id, company_id, pay_run_id, currency_code, legacy_label, period_start, period_end, tolerance, tolerance_percent, version_no, compare_no, status, created_at, created_by, updated_at, updated_by, row_version)
+            select $1, r.company_id, r.id, r.currency_code, 'Probe', pp.start_date, pp.end_date, 5, 0.01,
+                   coalesce((select max(x.version_no) from hrm.parallel_runs x where x.pay_run_id = r.id), 0) + 1, 0, 'draft', now(), $2, now(), $2, 1
+            from hrm.pay_runs r join hrm.pay_periods pp on pp.id = r.pay_period_id where r.id = $3
+            """, run, by, a.PayRun);
+        markers.Add(run.ToString());
+        if (status != "draft")
+        {
+            await Run("""
+                insert into hrm.parallel_run_lines (id, company_id, parallel_run_id, employment_id, legacy_employee_no, component_code, legacy_amount, row_no, currency_code, created_at, created_by, updated_at, updated_by, row_version)
+                select $1, company_id, id, $3, 'PROBE-1', 'PROBE', 10, 2, currency_code, now(), $2, now(), $2, 1 from hrm.parallel_runs where id = $4
+                """, Guid.CreateVersion7(), by, a.Unlinked, run);
+            await Run("update hrm.parallel_runs set status = 'imported', imported_by = $2, imported_at = now(), row_count = 1 where id = $1", run, by);
+        }
+
+        if (status == "compared")
+        {
+            await Run("update hrm.parallel_runs set status = 'compared', compare_no = 1, compared_by = $2, compared_at = now(), summary = '{}'::jsonb where id = $1", run, by);
+            await Run("""
+                insert into hrm.parallel_run_differences (id, company_id, parallel_run_id, compare_no, employment_id, employee_key, component_code, legacy_amount, our_amount, difference, currency_code, class, hints, created_at, created_by, updated_at, updated_by, row_version)
+                select $1, company_id, id, 1, $3, 'PROBE-1', 'PROBE', 10, 20, 10, currency_code, 'amount_difference', '[]'::jsonb, now(), $2, now(), $2, 1 from hrm.parallel_runs where id = $4
+                """, difference, by, a.Unlinked, run);
+        }
+
+        var root = $"/api/hrm/parallel-runs/{run}";
+        return pattern switch
+        {
+            "/api/hrm/parallel-runs/{id:guid}/tolerance" => ($"{root}/tolerance", Json(new { amount = 2m, percent = 0.02m }), markers),
+            "/api/hrm/parallel-runs/{id:guid}/import" => ($"{root}/import", Json(new { csv = "EmpNo,Code,Amount\nPROBE-1,PROBE,1\n", mapping = new { employeeKey = "EmpNo", componentCode = "Code", amount = "Amount" }, preview = true }), markers),
+            "/api/hrm/parallel-runs/{id:guid}/accept" => ($"{root}/accept", Json(new { differenceIds = new[] { difference }, reason = "probe" }), markers),
+            "/api/hrm/parallel-runs/{id:guid}/assign" => ($"{root}/assign", Json(new { differenceIds = new[] { difference }, comment = "probe" }), markers),
+            "/api/hrm/parallel-runs/{id:guid}/compare" => ($"{root}/compare", null, markers),
+            "/api/hrm/parallel-runs/{id:guid}/signoff-request" => ($"{root}/signoff-request", null, markers),
+            _ => (pattern.Replace("{id:guid}", run.ToString(), StringComparison.Ordinal), null, markers),
+        };
     }
 
     private static readonly HashSet<string> BenefitRoutes =
@@ -1714,6 +1822,11 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             "PUT /api/hrm/pay-groups/{id:guid}" => ($"/api/hrm/pay-groups/{m.PayGroup}", Json(new { cutOffDay = 2, rowVersion = m.PayGroupVersion })),
             "POST /api/hrm/pay-groups/{id:guid}/periods/generate" => ($"/api/hrm/pay-groups/{m.PayGroup}/periods/generate", Json(new { taxYear = 2030 })),
             "PUT /api/hrm/pay-periods/{id:guid}" => ($"/api/hrm/pay-periods/{m.Period}", Json(new { cutOffDate = m.PeriodCutOff, rowVersion = m.PeriodVersion })),
+            // S1.62a: parallel-run lists and mappings; the record routes are re-pointed at A's comparison by ParallelSetupAsync.
+            "GET /api/hrm/parallel-runs" => ($"/api/hrm/parallel-runs?companyId={m.Org.Company}", null),
+            "GET /api/hrm/parallel-mappings" => ($"/api/hrm/parallel-mappings?companyId={m.Org.Company}", null),
+            "POST /api/hrm/parallel-mappings" => ("/api/hrm/parallel-mappings", Json(new { companyId = m.Org.Company, kind = "component", legacyCode = "PROBE" + Guid.NewGuid().ToString("N")[..8], isNet = true, validFrom = "2020-01-01" })),
+            "POST /api/hrm/parallel-mappings/import" => ("/api/hrm/parallel-mappings/import", Json(new { companyId = m.Org.Company, csv = "kind,legacy_code,target,from\ncomponent,PROBE" + Guid.NewGuid().ToString("N")[..8] + ",net,2020-01-01\n", preview = true })),
             // S1.44a: pay ranges and the compa-ratio report.
             "GET /api/hrm/comp/bands" => ($"/api/hrm/comp/bands?companyId={m.Org.Company}", null),
             "POST /api/hrm/comp/bands" => ("/api/hrm/comp/bands", Json(new { companyId = m.Org.Company, gradeId = m.CompGrade, minimum = 100m, midpoint = 150m, maximum = 200m, validFrom = "2030-01-01" })),
@@ -3342,6 +3455,26 @@ ckTemplate.GetProperty("id").GetGuid(), ckTemplate.GetProperty("rowVersion").Get
             var pdf = new ByteArrayContent(Encoding.ASCII.GetBytes("%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n"));
             pdf.Headers.ContentType = new MediaTypeHeaderValue("application/pdf");
             form.Add(pdf, "file", "probe.pdf");
+            request.Content = form;
+        }
+        else if (body is not null && method == HttpMethod.Post && pathAndQuery.StartsWith("/api/hrm/parallel-", StringComparison.Ordinal) && (pathAndQuery.EndsWith("/import", StringComparison.Ordinal) || pathAndQuery.Contains("/import?", StringComparison.Ordinal)))
+        {
+            // S1.62a: the legacy file or the mapping file is sent as the screen sends it (a form with the file, the column mapping and "preview").
+            var write = JsonDocument.Parse(body).RootElement;
+            var form = new MultipartFormDataContent { { new StringContent("true"), "preview" } };
+            if (write.TryGetProperty("companyId", out var company))
+            {
+                form.Add(new StringContent(company.GetString()!), "companyId");
+            }
+
+            if (write.TryGetProperty("mapping", out var mapping))
+            {
+                form.Add(new StringContent(mapping.GetRawText()), "mapping");
+            }
+
+            var csv = new ByteArrayContent(Encoding.UTF8.GetBytes(write.GetProperty("csv").GetString()!));
+            csv.Headers.ContentType = new MediaTypeHeaderValue("text/csv");
+            form.Add(csv, "file", "probe.csv");
             request.Content = form;
         }
         else if (body is not null)

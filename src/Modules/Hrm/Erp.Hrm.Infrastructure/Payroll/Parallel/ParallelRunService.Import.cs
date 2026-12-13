@@ -148,14 +148,27 @@ internal sealed partial class ParallelRunService
             return PeopleResult.Conflict(ImportHasErrors, report);
         }
 
-        // Commit: the draft takes the lines, or a new version is made and the earlier one is superseded (R-651).
+        // Commit: the draft takes the lines, or a new version is made and the earlier one is superseded (R-651). The file is stored first, on its own connection and before this transaction
+        // takes the audit log's lock (a second connection that writes an audited row while this one holds the lock would wait for it); a refused or failed import leaves a file nobody owns.
         var now = clock.UtcNow;
+        var targetId = run.Status == ParallelStatuses.Draft ? run.Id : Guid.CreateVersion7(now);
+        AttachmentInfo info;
+        try
+        {
+            using var _ = uploading.Begin(targetId, run.CompanyId);
+            info = await uploader.UploadAsync(new AttachmentUpload(ParallelNames.OwnerType, targetId, SafeName(request.FileName), request.Content, "parallel_run", null, true, null), cancellationToken).ConfigureAwait(false);
+        }
+        catch (AttachmentUploadException ex)
+        {
+            return ex.Status == 403 ? PeopleResult.Forbidden() : PeopleResult.Fields(new Dictionary<string, string[]> { ["file"] = [ex.ErrorKey] });
+        }
+
         await using var tx = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             await db.Database.ExecuteSqlInterpolatedAsync($"select 1 from hrm.parallel_runs where id = {run.Id} for update", cancellationToken).ConfigureAwait(false);
             await db.Entry(run).ReloadAsync(cancellationToken).ConfigureAwait(false);
-            if (run.Status == ParallelStatuses.Superseded)
+            if (run.Status == ParallelStatuses.Superseded || (run.Status == ParallelStatuses.Draft) != (targetId == run.Id))
             {
                 return PeopleResult.Conflict(NotEditable, new Dictionary<string, object?> { ["status"] = run.Status });
             }
@@ -166,7 +179,7 @@ internal sealed partial class ParallelRunService
                 var latest = await db.Set<ParallelRun>().Where(r => r.PayRunId == run.PayRunId).MaxAsync(r => r.VersionNo, cancellationToken).ConfigureAwait(false);
                 target = new ParallelRun
                 {
-                    Id = Guid.CreateVersion7(now), CompanyId = run.CompanyId, PayRunId = run.PayRunId, CurrencyCode = run.CurrencyCode, LegacyLabel = run.LegacyLabel, PeriodStart = run.PeriodStart,
+                    Id = targetId, CompanyId = run.CompanyId, PayRunId = run.PayRunId, CurrencyCode = run.CurrencyCode, LegacyLabel = run.LegacyLabel, PeriodStart = run.PeriodStart,
                     PeriodEnd = run.PeriodEnd, Tolerance = run.Tolerance, TolerancePercent = run.TolerancePercent, VersionNo = latest + 1, CompareNo = 0, Status = ParallelStatuses.Draft,
                     CreatedAt = now, CreatedBy = actor.UserId, UpdatedAt = now, UpdatedBy = actor.UserId, RowVersion = 1,
                 };
@@ -200,19 +213,6 @@ internal sealed partial class ParallelRunService
             }
 
             await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-            AttachmentInfo info;
-            try
-            {
-                using var _ = uploading.Begin(target.Id, target.CompanyId);
-                info = await uploader.UploadAsync(new AttachmentUpload(ParallelNames.OwnerType, target.Id, SafeName(request.FileName), request.Content, "parallel_run", null, true, null), cancellationToken).ConfigureAwait(false);
-            }
-            catch (AttachmentUploadException ex)
-            {
-                await tx.RollbackAsync(cancellationToken).ConfigureAwait(false);
-                db.ChangeTracker.Clear();
-                return ex.Status == 403 ? PeopleResult.Forbidden() : PeopleResult.Fields(new Dictionary<string, string[]> { ["file"] = [ex.ErrorKey] });
-            }
-
             target = await db.Set<ParallelRun>().FirstAsync(x => x.Id == target.Id, cancellationToken).ConfigureAwait(false);
             target.Status = ParallelStatuses.Imported;
             target.ImportedBy = actor.UserId;

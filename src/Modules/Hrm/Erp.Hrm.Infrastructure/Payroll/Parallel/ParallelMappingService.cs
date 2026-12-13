@@ -94,8 +94,8 @@ internal sealed class ParallelMappingService(
         }
 
         var company = request.CompanyId!.Value;
-        var probe = new ParallelRunMapping { CompanyId = company, Kind = "component", LegacyCode = string.Empty };
-        if (!await scope.AllowsAsync(probe, ParallelRunMappingAccess.Scope, "create", Source, cancellationToken).ConfigureAwait(false))
+        var probe = new ParallelRun { CompanyId = company, CurrencyCode = string.Empty, Status = ParallelStatuses.Draft };
+        if (!await scope.AllowsAsync(probe, ParallelRunAccess.Scope, "manage", Source, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.Forbidden(AccessDeniedException.OutOfScope);
         }
@@ -134,7 +134,7 @@ internal sealed class ParallelMappingService(
         }
 
         var row = await db.Set<ParallelRunMapping>().FirstOrDefaultAsync(m => m.Id == id, cancellationToken).ConfigureAwait(false);
-        if (row is null || !await scope.AllowsAsync(row, ParallelRunMappingAccess.Scope, "update", Source, cancellationToken).ConfigureAwait(false))
+        if (row is null || !await scope.AllowsAsync(new ParallelRun { CompanyId = row.CompanyId, CurrencyCode = string.Empty, Status = ParallelStatuses.Draft }, ParallelRunAccess.Scope, "manage", Source, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }
@@ -159,8 +159,8 @@ internal sealed class ParallelMappingService(
             return PeopleResult.Forbidden();
         }
 
-        var probe = new ParallelRunMapping { CompanyId = companyId, Kind = "component", LegacyCode = string.Empty };
-        if (!await scope.AllowsAsync(probe, ParallelRunMappingAccess.Scope, "create", Source, cancellationToken).ConfigureAwait(false))
+        var probe = new ParallelRun { CompanyId = companyId, CurrencyCode = string.Empty, Status = ParallelStatuses.Draft };
+        if (!await scope.AllowsAsync(probe, ParallelRunAccess.Scope, "manage", Source, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.Forbidden(AccessDeniedException.OutOfScope);
         }
@@ -302,7 +302,7 @@ internal sealed class ParallelMappingService(
             var employmentId = request.EmploymentId;
             if (employmentId is null && target is { Length: > 0 })
             {
-                var found = await db.Set<Employment>().AsNoTracking().Where(e => e.CompanyId == company && string.Equals(e.EmployeeNo, target, StringComparison.OrdinalIgnoreCase)).Select(e => e.Id).ToListAsync(cancellationToken).ConfigureAwait(false);
+                var found = await db.Set<Employment>().AsNoTracking().Where(e => e.CompanyId == company && EF.Functions.ILike(e.EmployeeNo, Like(target))).Select(e => e.Id).ToListAsync(cancellationToken).ConfigureAwait(false);
                 employmentId = found.Count == 1 ? found[0] : null;
             }
 
@@ -313,6 +313,8 @@ internal sealed class ParallelMappingService(
 
         return new Checked(errors.Count > 0 ? null : row, errors);
     }
+
+    private static string Like(string text) => text.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("%", "\\%", StringComparison.Ordinal).Replace("_", "\\_", StringComparison.Ordinal);
 
     private void Fill(ParallelRunMapping row, Guid company, DateTimeOffset now)
     {

@@ -1,4 +1,7 @@
+using System.Text.Json;
+using System.Text.RegularExpressions;
 using Erp.Hrm.Application.Payroll;
+using Erp.Hrm.Contracts.Payroll;
 
 namespace Erp.UnitTests.Payroll;
 
@@ -6,8 +9,13 @@ namespace Erp.UnitTests.Payroll;
 /// The parallel-run comparison rules (slice S1.62a, FR-HRM-PAY-35, FR-XM-32): tolerance, rounding detection, every class, cause hints and the report head on hand-worked examples.
 /// Amounts are fictional TEST figures; no statutory value anywhere.
 /// </summary>
-public sealed class ParallelUnitTests
+public sealed partial class ParallelUnitTests
 {
+    private static string Root => Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../.."));
+
+    [GeneratedRegex("\"(errors\\.hrm\\.parallel\\.[a-z_]+)\"")]
+    private static partial Regex ParallelKey();
+
     private static readonly ParallelTolerance Tol = new(Amount: 5m, Percent: 0.01m, RoundingUnit: 1m);
     private static readonly Guid Basic = Guid.Parse("00000000-0000-0000-0000-0000000000a1");
     private static readonly Guid Allowance = Guid.Parse("00000000-0000-0000-0000-0000000000a2");
@@ -195,4 +203,24 @@ public sealed class ParallelUnitTests
     [InlineData(2, 3, ParallelReadiness.Passed)]
     public void FR_HRM_PAY_35_the_readiness_item_is_not_configured_until_the_cycles_setting_is_set_and_passes_only_with_that_many_signed_off(int? required, int signedOff, ParallelReadiness expected) =>
         Assert.Equal(expected, ParallelRules.Readiness(required, signedOff));
+
+    [Fact]
+    public void FR_HRM_ROL_01_the_parallel_permissions_are_in_the_manifest_and_every_text_and_error_key_exists_in_english_and_urdu()
+    {
+        using var manifest = JsonDocument.Parse(File.ReadAllText(Path.Combine(Root, "src/Modules/Hrm/Erp.Hrm.Infrastructure/Access/permissions.json")));
+        var declared = manifest.RootElement.GetProperty("permissions").EnumerateArray().Select(p => p.GetProperty("code").GetString()!).ToHashSet(StringComparer.Ordinal);
+        Assert.All(ParallelPermissions.HandWritten, c => Assert.Contains(c, declared));
+        var folder = Path.Combine(Root, "src/Modules/Hrm/Erp.Hrm.Contracts/Payroll/Localization");
+        var en = JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(Path.Combine(folder, "parallel.en.json")))!;
+        var ur = JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(Path.Combine(folder, "parallel.ur.json")))!;
+        Assert.Equal(en.Keys.Order(StringComparer.Ordinal), ur.Keys.Order(StringComparer.Ordinal));
+        Assert.All(ur.Values, v => Assert.Matches(@"\p{IsArabic}", v));
+        Assert.All(ParallelPermissions.HandWritten, c => Assert.True(en.ContainsKey("permissions." + c), c));
+
+        // Every error key the tool answers with has a text.
+        var sources = Directory.GetFiles(Path.Combine(Root, "src/Modules/Hrm"), "*.cs", SearchOption.AllDirectories).Where(f => f.Contains("Parallel", StringComparison.Ordinal) && !f.Contains("/Generated/", StringComparison.Ordinal));
+        var used = sources.SelectMany(f => ParallelKey().Matches(File.ReadAllText(f)).Select(m => m.Groups[1].Value)).ToHashSet(StringComparer.Ordinal);
+        Assert.NotEmpty(used);
+        Assert.All(used, k => Assert.True(en.ContainsKey(k), k));
+    }
 }
