@@ -14,7 +14,18 @@ export function useShown() {
     count: (value: number) => formatDecimal(String(value), numbers),
     /** A fraction 0..1 as a percentage with one place; display only. */
     fraction: (value: number | null | undefined) => (value === null || value === undefined ? '' : formatDecimal((Math.round(value * 1000) / 10).toFixed(1), numbers)),
-    percent: (value: Amount | null | undefined) => (value === null || value === undefined || value === '' ? '' : formatDecimal(String(value), numbers)),
+    /** A fraction as exact decimal text (0.0125) shown as a percentage (1.25): the decimal point moves two places, nothing is calculated. */
+    percentOfFraction: (value: Amount | null | undefined) => {
+      if (value === null || value === undefined || value === '') return '';
+      const text = String(value);
+      const m = /^(\d+)(?:\.(\d+))?$/.exec(text);
+      if (!m) return formatDecimal(text, numbers);
+      const whole = m[1] ?? '0';
+      const fraction = (m[2] ?? '').padEnd(2, '0');
+      const moved = (whole + fraction.slice(0, 2)).replace(/^0+(?=\d)/, '');
+      const rest = fraction.slice(2).replace(/0+$/, '');
+      return formatDecimal(rest ? `${moved}.${rest}` : moved, numbers);
+    },
   };
 }
 

@@ -27510,7 +27510,7 @@
         "tg_parallel_run_differences_rules"
       ],
       "append_only_updatable": [],
-      "has_api": true,
+      "has_api": false,
       "full_name": "hrm.parallel_run_differences"
     },
     {
@@ -27776,7 +27776,7 @@
         "tg_parallel_run_lines_frozen"
       ],
       "append_only_updatable": [],
-      "has_api": true,
+      "has_api": false,
       "full_name": "hrm.parallel_run_lines"
     },
     {
@@ -27995,7 +27995,7 @@
       ],
       "triggers": [],
       "append_only_updatable": [],
-      "has_api": true,
+      "has_api": false,
       "full_name": "hrm.parallel_run_mappings"
     },
     {
@@ -28379,7 +28379,7 @@
         "tg_parallel_runs_rules"
       ],
       "append_only_updatable": [],
-      "has_api": true,
+      "has_api": false,
       "full_name": "hrm.parallel_runs"
     },
     {

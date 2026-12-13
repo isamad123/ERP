@@ -7,8 +7,15 @@ namespace Erp.Hrm.Contracts.Payroll;
 /// </summary>
 public static class ParallelPermissions
 {
-    /// <summary>Read comparisons, differences and reports (the generated read's code; rows by the data scope, amounts by the salary class).</summary>
+    /// <summary>Read comparisons, differences and reports (rows by the data scope, amounts by the salary class). The generated endpoints of the four tables are excluded (the tool serves its own reads), so the codes are declared by hand.</summary>
     public const string Read = "hrm.parallel_runs.read";
+
+    /// <summary>Read the legacy lines, the differences and the mappings (the data scope of each table is named by its own read code).</summary>
+    public const string LinesRead = "hrm.parallel_run_lines.read";
+
+    public const string DifferencesRead = "hrm.parallel_run_differences.read";
+
+    public const string MappingsRead = "hrm.parallel_run_mappings.read";
 
     /// <summary>Make a comparison, import the legacy file, set the tolerance, work the comparison out, review and accept differences, keep the mappings.</summary>
     public const string Manage = "hrm.parallel_runs.manage";
@@ -16,7 +23,7 @@ public static class ParallelPermissions
     /// <summary>Sign off a comparison (never the person who imported, compared or accepted a difference of it: FR-XM-32).</summary>
     public const string Signoff = "hrm.parallel_runs.signoff";
 
-    public static IReadOnlyList<string> HandWritten { get; } = [Manage, Signoff];
+    public static IReadOnlyList<string> HandWritten { get; } = [Read, LinesRead, DifferencesRead, MappingsRead, Manage, Signoff];
 }
 
 /// <summary>Names the parallel-run tool uses outside the service: the approval document type, the file owner type, the export type and the readiness item.</summary>

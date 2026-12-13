@@ -2275,6 +2275,8 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             "POST /api/hrm/journals/events/{id:guid}/reverse" => ($"/api/hrm/journals/events/{Guid.NewGuid()}/reverse?companyId={m.Org.Company}", null),
             "GET /api/hrm/pay-runs/{id:guid}/journal" => ($"/api/hrm/pay-runs/{m.PayRun}/journal", null),
             "POST /api/hrm/pay-runs/{id:guid}/journal/export" => ($"/api/hrm/pay-runs/{m.PayRun}/journal/export", Json(new { format = "neutral_csv" })),
+            // S1.62a: the id routes of the parallel-run tool; ParallelSetupAsync re-points them at A's comparison.
+            var key when key.Contains("/api/hrm/parallel-", StringComparison.Ordinal) => (endpoint.Pattern.Replace("{id:guid}", Guid.NewGuid().ToString(), StringComparison.Ordinal), null),
             var key => throw new InvalidOperationException($"No probe target for HR endpoint {key}; extend HrmProbe."),
         };
     }

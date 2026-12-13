@@ -26,5 +26,9 @@
  "errors.hrm.parallel.salary_class_required": "موازنے کے لیے پے رول رن کی تنخواہ کی رقمیں دیکھنے کا حق درکار ہے۔",
  "errors.hrm.parallel.scope_incomplete": "آپ کو پے رول رن کا صرف حصہ نظر آتا ہے، اس لیے اس کا موازنہ نہیں ہو سکتا: جزوی موازنہ ان لوگوں کو غائب کہے گا جو صرف آپ کی رسائی سے باہر ہیں۔",
  "errors.hrm.parallel.tolerance_invalid": "رواداری منفی نہیں ہو سکتی اور فیصد 0 اور 1 کے درمیان ہو (0.01 ایک فیصد ہے)۔",
- "errors.hrm.parallel.tolerance_required": "موازنہ تیار کرنے سے پہلے رواداری (رقم اور فیصد) چنیں۔"
+ "errors.hrm.parallel.tolerance_required": "موازنہ تیار کرنے سے پہلے رواداری (رقم اور فیصد) چنیں۔",
+ "permissions.hrm.parallel_runs.read": "پے رول رن کے پرانے نظام سے موازنے اور ان کی رپورٹیں دیکھنا",
+ "permissions.hrm.parallel_run_lines.read": "پرانے نظام سے درآمد کی گئی قطاریں دیکھنا",
+ "permissions.hrm.parallel_run_differences.read": "پرانے نظام اور اس نظام کے درمیان فرق دیکھنا",
+ "permissions.hrm.parallel_run_mappings.read": "پرانے نظام کے کوڈز کی میپنگ دیکھنا"
 }

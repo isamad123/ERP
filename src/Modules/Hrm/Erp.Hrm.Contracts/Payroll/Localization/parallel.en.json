@@ -26,5 +26,9 @@
  "errors.hrm.parallel.salary_class_required": "Comparing needs the right to see pay amounts of the payroll run.",
  "errors.hrm.parallel.scope_incomplete": "You can see only part of the payroll run, so it cannot be compared: a partial comparison would call people missing who are only outside your access.",
  "errors.hrm.parallel.tolerance_invalid": "The tolerance must not be negative and the percent must be between 0 and 1 (0.01 is one percent).",
- "errors.hrm.parallel.tolerance_required": "Choose the tolerance (an amount and a percent) before the comparison is worked out."
+ "errors.hrm.parallel.tolerance_required": "Choose the tolerance (an amount and a percent) before the comparison is worked out.",
+ "permissions.hrm.parallel_runs.read": "See comparisons of payroll runs with the old system and their reports",
+ "permissions.hrm.parallel_run_lines.read": "See the lines imported from the old system",
+ "permissions.hrm.parallel_run_differences.read": "See the differences between the old system and this one",
+ "permissions.hrm.parallel_run_mappings.read": "See the mappings of the old system's codes"
 }

@@ -214,7 +214,7 @@ export function ReportPanel({ run, companyId }: { run: ParallelRun; companyId: s
         <dt>{t('par.report.netDifference')}</dt><dd>{h.totalNetDifference === null || h.totalNetDifference === undefined ? t('par.notShown') : shown.money(h.totalNetDifference, currency)}</dd>
         <dt>{t('par.report.unexplained')}</dt><dd>{shown.count(h.unexplained)}</dd>
         <dt>{t('par.report.tolerance')}</dt>
-        <dd>{r.tolerance.tolerancePercent === null || r.tolerance.tolerancePercent === undefined ? t('par.tolerance.none') : t('par.percent', { value: shown.percent(r.tolerance.tolerancePercent) })}
+        <dd>{r.tolerance.tolerancePercent === null || r.tolerance.tolerancePercent === undefined ? t('par.tolerance.none') : t('par.percent', { value: shown.percentOfFraction(r.tolerance.tolerancePercent) })}
           {r.tolerance.toleranceAmount !== null && r.tolerance.toleranceAmount !== undefined ? ` · ${shown.money(r.tolerance.toleranceAmount, currency)}` : ''}</dd>
       </dl>
       <ScrollRegion label={t('par.report.byClass')}>

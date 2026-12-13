@@ -87,7 +87,7 @@ function Comparisons({ companyId, runs, selectedId, onSelect, onOpen }: { compan
                   <td>{shown.count(r.versionNo)}{r.current ? <span className="erp-par-current"> · {t('par.current')}</span> : null}</td>
                   <td>{t(`par.status.${r.status}` as MessageKey)}</td>
                   <td className="erp-par-num">{shown.count(r.rowCount)}</td>
-                  <td>{r.toleranceSet ? `${t('par.percent', { value: shown.percent(r.tolerancePercent) })}${r.tolerance?.amount != null ? ` · ${shown.money(r.tolerance.amount, r.currencyCode)}` : ''}` : t('par.tolerance.none')}</td>
+                  <td>{r.toleranceSet ? `${t('par.percent', { value: shown.percentOfFraction(r.tolerancePercent) })}${r.tolerance?.amount != null ? ` · ${shown.money(r.tolerance.amount, r.currencyCode)}` : ''}` : t('par.tolerance.none')}</td>
                   <td><Button variant="secondary" aria-label={`${t('par.open')} ${r.legacyLabel} ${shown.count(r.versionNo)}`} onPress={() => onSelect(r.id)}>{t('par.open')}</Button></td>
                 </tr>
               ))}
@@ -122,6 +122,7 @@ function Actions({ run, companyId, onOpen }: { run: ParallelRun; companyId: stri
   const mayWrite = writable && can('hrm.parallel_runs.manage', companyId);
   const maySignoff = writable && can('hrm.parallel_runs.signoff', companyId) && run.status === 'compared' && run.current;
   const editable = run.current && run.status !== 'signed_off' && run.status !== 'superseded';
+  const canImport = run.current; // a signed-off comparison takes a new file as its next version
   return (
     <section className="erp-stack" aria-label={`${run.legacyLabel} ${run.versionNo}`}>
       <h2>{run.legacyLabel}</h2>
@@ -129,7 +130,7 @@ function Actions({ run, companyId, onOpen }: { run: ParallelRun; companyId: stri
       {requested && <Banner tone="info">{t('par.signoff.where')} <Link href="/approvals">{t('par.signoff.link')}</Link></Banner>}
       <div className="erp-row erp-wrap">
         {mayWrite && editable && <ToleranceDialog run={run} />}
-        {mayWrite && editable && <ImportRun run={run} />}
+        {mayWrite && canImport && <ImportRun run={run} />}
         {mayWrite && editable && run.rowCount > 0 && <Button variant="primary" isPending={compare.isPending} onPress={() => compare.mutate()}>{t('par.compare')}</Button>}
         {maySignoff && <Button variant="primary" isPending={signoff.isPending} onPress={() => signoff.mutate()}>{t('par.signoff')}</Button>}
         <Button variant="secondary" onPress={() => onOpen(run.id, 'differences')}>{t('par.tab.differences')}</Button>
@@ -167,8 +168,8 @@ function NewComparison({ companyId, onCreated }: { companyId: string; onCreated:
         <SelectField label={t('par.new.payRun')} isRequired options={(payRuns.data ?? []).map((r) => ({ id: r.id, label: r.runNo, detail: r.status }))} value={payRun} onChange={setPayRun}
           help={payRuns.isSuccess && payRuns.data.length === 0 ? t('par.new.noRuns') : undefined} />
         <TextField label={t('par.new.label')} isRequired value={label} onChange={setLabel} />
-        <TextField label={t('par.new.amount')} help={t('par.new.tolerance.help')} inputMode="decimal" value={amount} onChange={setAmount} />
-        <TextField label={t('par.new.percent')} inputMode="decimal" value={percent} onChange={setPercent} />
+        <TextField label={t('par.new.amount')} help={t('par.new.tolerance.help')} inputMode="numeric" value={amount} onChange={setAmount} />
+        <TextField label={t('par.new.percent')} inputMode="numeric" value={percent} onChange={setPercent} />
         {problem && <Banner tone="danger">{problem}</Banner>}
       </div>
     </Dialog>
@@ -198,8 +199,8 @@ function ToleranceDialog({ run }: { run: ParallelRun }) {
       )}>
       <div className="erp-stack">
         <p className="erp-muted">{t('par.new.tolerance.help')}</p>
-        <TextField label={t('par.new.amount')} inputMode="decimal" value={amount} onChange={setAmount} />
-        <TextField label={t('par.new.percent')} inputMode="decimal" value={percent} onChange={setPercent} />
+        <TextField label={t('par.new.amount')} inputMode="numeric" value={amount} onChange={setAmount} />
+        <TextField label={t('par.new.percent')} inputMode="numeric" value={percent} onChange={setPercent} />
         {problem && <Banner tone="danger">{problem}</Banner>}
       </div>
     </Dialog>
