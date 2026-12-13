@@ -34,7 +34,7 @@ internal sealed record DeviceSettings(
     [
         KernelSettingKeys.IamDeviceMaxPerUser, KernelSettingKeys.IamDeviceNewDevice, KernelSettingKeys.IamDeviceTrustNeedsSecondPerson, KernelSettingKeys.IamDeviceTrustedFunctions,
         KernelSettingKeys.IamDeviceTrustRequired, KernelSettingKeys.IamDeviceCompromisedAction, KernelSettingKeys.IamDeviceMockLocationAction, KernelSettingKeys.IamDeviceWipeReminderDays,
-        KernelSettingKeys.IamMobileSessionIdleMinutes, KernelSettingKeys.IamMobileSessionAbsoluteMinutes, KernelSettingKeys.IamMobileInactivityLockMinutes, KernelSettingKeys.IamMobileBiometricUnlock,
+        KernelSettingKeys.IamMobileSessionInactiveMinutes, KernelSettingKeys.IamMobileSessionAbsoluteMinutes, KernelSettingKeys.IamMobileInactivityLockMinutes, KernelSettingKeys.IamMobileBiometricUnlock,
         KernelSettingKeys.IamStepUpActions, KernelSettingKeys.IamStepUpMinutes, KernelSettingKeys.ItgMobileMinVersionAndroid, KernelSettingKeys.ItgMobileCurrentVersionAndroid,
         KernelSettingKeys.ItgMobileUpdateMode, KernelSettingKeys.ItgMobileMaxOfflineHours, KernelSettingKeys.ItgMobileBackdatingHours,
     ];
@@ -63,7 +63,7 @@ internal sealed record DeviceSettings(
             Text(KernelSettingKeys.IamDeviceCompromisedAction, DeviceRiskActions.Flag),
             Text(KernelSettingKeys.IamDeviceMockLocationAction, DeviceRiskActions.Flag),
             Math.Max(1, Int(KernelSettingKeys.IamDeviceWipeReminderDays, 3)),
-            Math.Max(5, Int(KernelSettingKeys.IamMobileSessionIdleMinutes, 10080)),
+            Math.Max(5, Int(KernelSettingKeys.IamMobileSessionInactiveMinutes, 10080)),
             Math.Max(60, Int(KernelSettingKeys.IamMobileSessionAbsoluteMinutes, 43200)),
             Math.Max(1, Int(KernelSettingKeys.IamMobileInactivityLockMinutes, 5)),
             Text(KernelSettingKeys.IamMobileBiometricUnlock, "optional"),
