@@ -1985,6 +1985,53 @@ export const incrementProposals =
     get: (id: string) => request<IncrementProposal>('GET', `/api/hrm/increment-proposals/${id}`),
 };
 
+/** hrm.job_postings: A job posting of an approved requisition: the text the careers page shows, dates and status (REC-02, REC-03). Field rules (S1.06) may leave a field out or mask it as text. */
+export interface JobPosting
+{
+    id: string;
+    companyId: string;
+    requisitionId: string;
+    publicId: string;
+    title: string;
+    description: string;
+    orgUnitId: string;
+    locationId: string | null;
+    employmentType: string | null;
+    templateCode: string | null;
+    language: 'en' | 'ur';
+    opensAt: string | null;
+    closesAt: string | null;
+    internalOnly: boolean;
+    publishedAt: string | null;
+    publishedBy: string | null;
+    closedAt: string | null;
+    closedBy: string | null;
+    status: 'draft' | 'published' | 'closed';
+    custom: unknown;
+    createdAt: string;
+    createdBy: string;
+    updatedAt: string;
+    updatedBy: string;
+    rowVersion: number;
+}
+
+export interface JobPostingListQuery
+{
+    after?: string;
+    limit?: number;
+    companyId?: string;
+    requisitionId?: string;
+    status?: 'draft' | 'published' | 'closed';
+    /** publicId, status; a leading minus sorts descending. */
+    sort?: 'publicId' | '-publicId' | 'status' | '-status';
+}
+
+export const jobPostings =
+{
+    list: (query: JobPostingListQuery = {}) => request<PagedResult<JobPosting>>('GET', '/api/hrm/job-postings', { query }),
+    get: (id: string) => request<JobPosting>('GET', `/api/hrm/job-postings/${id}`),
+};
+
 /** hrm.learning_records: Completed learning per employee, including external training and certificates. Field rules (S1.06) may leave a field out or mask it as text. */
 export interface LearningRecord
 {
@@ -3499,6 +3546,39 @@ export const positions =
     get: (id: string) => request<Position>('GET', `/api/hrm/positions/${id}`),
 };
 
+/** hrm.posting_questions: Screening questions of a posting, with an optional knockout rule that sends an application to the recruiter's review queue (REC-02). Field rules (S1.06) may leave a field out or mask it as text. */
+export interface PostingQuestion
+{
+    id: string;
+    postingId: string;
+    sortOrder: number;
+    kind: 'text' | 'choice' | 'number' | 'yes_no' | 'file';
+    required: boolean;
+    textI18n: Record<string, string>;
+    options: unknown | null;
+    knockout: unknown | null;
+    createdAt: string;
+    createdBy: string;
+    updatedAt: string;
+    updatedBy: string;
+    rowVersion: number;
+}
+
+export interface PostingQuestionListQuery
+{
+    after?: string;
+    limit?: number;
+    postingId?: string;
+    /** sortOrder; a leading minus sorts descending. */
+    sort?: 'sortOrder' | '-sortOrder';
+}
+
+export const postingQuestions =
+{
+    list: (query: PostingQuestionListQuery = {}) => request<PagedResult<PostingQuestion>>('GET', '/api/hrm/posting-questions', { query }),
+    get: (id: string) => request<PostingQuestion>('GET', `/api/hrm/posting-questions/${id}`),
+};
+
 /** hrm.previous_employer_income: PreviousEmployerIncome. Field rules (S1.06) may leave a field out or mask it as text. */
 export interface PreviousEmployerIncome
 {
@@ -3725,6 +3805,59 @@ export const regularizationRequests =
 {
     list: (query: RegularizationRequestListQuery = {}) => request<PagedResult<RegularizationRequest>>('GET', '/api/hrm/regularization-requests', { query }),
     get: (id: string) => request<RegularizationRequest>('GET', `/api/hrm/regularization-requests/${id}`),
+};
+
+/** hrm.requisitions: A request to hire against a position or a headcount budget, approved through document type hrm.requisition (REC-01). Field rules (S1.06) may leave a field out or mask it as text. */
+export interface Requisition
+{
+    id: string;
+    companyId: string;
+    requisitionNo: string;
+    positionId: string | null;
+    orgUnitId: string;
+    gradeId: string | null;
+    locationId: string | null;
+    jobTitle: string;
+    employmentType: string | null;
+    headcount: number;
+    neededBy: string | null;
+    justification: string | null;
+    budgetCheck: unknown | null;
+    exceptionReason: string | null;
+    hiringManagerEmploymentId: string | null;
+    recruiterUserId: string | null;
+    workflowInstanceId: string | null;
+    submittedAt: string | null;
+    submittedBy: string | null;
+    decidedAt: string | null;
+    decidedBy: string | null;
+    endReason: string | null;
+    status: 'draft' | 'pending' | 'approved' | 'rejected' | 'open' | 'filled' | 'closed' | 'cancelled';
+    createdAt: string;
+    createdBy: string;
+    updatedAt: string;
+    updatedBy: string;
+    rowVersion: number;
+}
+
+export interface RequisitionListQuery
+{
+    after?: string;
+    limit?: number;
+    companyId?: string;
+    positionId?: string;
+    gradeId?: string;
+    hiringManagerEmploymentId?: string;
+    workflowInstanceId?: string;
+    status?: 'draft' | 'pending' | 'approved' | 'rejected' | 'open' | 'filled' | 'closed' | 'cancelled';
+    /** status; a leading minus sorts descending. */
+    sort?: 'status' | '-status';
+}
+
+export const requisitions =
+{
+    list: (query: RequisitionListQuery = {}) => request<PagedResult<Requisition>>('GET', '/api/hrm/requisitions', { query }),
+    get: (id: string) => request<Requisition>('GET', `/api/hrm/requisitions/${id}`),
 };
 
 /** hrm.retro_adjustments: Changes discovered after lock (attendance, salary, leave) carried to the next open run (PAY-16, FR-XM-26). Field rules (S1.06) may leave a field out or mask it as text. */

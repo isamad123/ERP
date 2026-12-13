@@ -5445,3 +5445,163 @@ functions:
       drop trigger if exists tg_parallel_run_differences_rules on hrm.parallel_run_differences;
       create trigger tg_parallel_run_differences_rules before insert or update or delete on hrm.parallel_run_differences
           for each row execute function hrm.tg_parallel_run_differences_rules();
+
+  # S1.66a (CR-136; slice S1.66 Build item 1, FR-HRM-REC-01, FR-XM-05, FR-XM-32): a requisition asks for at least one person; it is never deleted; once approved its number, target, title,
+  # headcount, budget check and exception are fixed (a change is a new requisition), the number is given at approval and never changes or goes, and its status moves only forward
+  # (draft and returned-to-draft to pending; pending to approved, rejected, draft (returned) or cancelled; approved to open, closed or cancelled; open to filled or closed; filled to closed).
+  # Refused with constraint ck_requisitions_rules.
+  - slice: S1.66a
+    name: hrm.tg_requisitions_rules
+    purpose: "A requisition asks for at least one person, is never deleted, keeps its number and approved content and moves only forward; refused with constraint ck_requisitions_rules."
+    triggers:
+      - [hrm.requisitions, tg_requisitions_rules]
+    sql: |
+      create or replace function hrm.tg_requisitions_rules() returns trigger
+      language plpgsql as $fn$
+      begin
+          if tg_op = 'DELETE' then
+              raise exception 'requisition %: a requisition is never deleted; cancel it (FR-XM-05)', old.id
+                  using errcode = '23514', constraint = 'ck_requisitions_rules';
+          end if;
+          if new.headcount is null or new.headcount < 1 then
+              raise exception 'requisition: the headcount is at least one'
+                  using errcode = '23514', constraint = 'ck_requisitions_rules';
+          end if;
+          if (new.status in ('approved', 'open', 'filled', 'closed') and new.requisition_no = '')
+             or (new.status in ('draft', 'pending', 'rejected') and new.requisition_no <> '') then
+              raise exception 'requisition: the number is given when it is approved, and only then'
+                  using errcode = '23514', constraint = 'ck_requisitions_rules';
+          end if;
+          if tg_op = 'INSERT' then
+              if new.status <> 'draft' then
+                  raise exception 'requisition %: a requisition starts as a draft', new.id
+                      using errcode = '23514', constraint = 'ck_requisitions_rules';
+              end if;
+              return new;
+          end if;
+          if old.status <> new.status and not (
+                 (old.status = 'draft' and new.status in ('pending', 'cancelled'))
+              or (old.status = 'pending' and new.status in ('approved', 'rejected', 'draft', 'cancelled'))
+              or (old.status = 'approved' and new.status in ('open', 'closed', 'cancelled'))
+              or (old.status = 'open' and new.status in ('filled', 'closed'))
+              or (old.status = 'filled' and new.status = 'closed')) then
+              raise exception 'requisition %: status % cannot become %', old.id, old.status, new.status
+                  using errcode = '23514', constraint = 'ck_requisitions_rules';
+          end if;
+          if old.status in ('rejected', 'closed', 'cancelled') and to_jsonb(new) - 'updated_at' - 'updated_by' - 'row_version' <> to_jsonb(old) - 'updated_at' - 'updated_by' - 'row_version' then
+              raise exception 'requisition %: a % requisition never changes (FR-XM-05)', old.id, old.status
+                  using errcode = '23514', constraint = 'ck_requisitions_rules';
+          end if;
+          if old.requisition_no <> '' and new.requisition_no <> old.requisition_no then
+              raise exception 'requisition %: a number is never changed or reused (FR-XM-06)', old.id
+                  using errcode = '23514', constraint = 'ck_requisitions_rules';
+          end if;
+          if old.status not in ('draft', 'pending')
+             and (new.position_id is distinct from old.position_id or new.org_unit_id <> old.org_unit_id or new.grade_id is distinct from old.grade_id
+                  or new.job_title <> old.job_title or new.headcount <> old.headcount or new.budget_check is distinct from old.budget_check
+                  or new.exception_reason is distinct from old.exception_reason or new.company_id <> old.company_id) then
+              raise exception 'requisition %: an approved requisition keeps what was approved; ask for a new one (FR-XM-05)', old.id
+                  using errcode = '23514', constraint = 'ck_requisitions_rules';
+          end if;
+          return new;
+      end
+      $fn$;
+      drop trigger if exists tg_requisitions_rules on hrm.requisitions;
+      create trigger tg_requisitions_rules before insert or update or delete on hrm.requisitions
+          for each row execute function hrm.tg_requisitions_rules();
+
+  # S1.66a (CR-136; slice S1.66 Build items 2 and 3, FR-HRM-REC-02, FR-HRM-REC-03): a posting's public id is 32 lower-case hexadecimal characters (128 random bits) and never changes; a posting
+  # is published only for an approved or open requisition of the same company; a closed posting never reopens and is never deleted once it was published. Refused with constraint
+  # ck_job_postings_rules.
+  - slice: S1.66a
+    name: hrm.tg_job_postings_rules
+    purpose: "A posting keeps its random public id, is published only for an approved or open requisition, never reopens once closed and is never deleted once published; refused with constraint ck_job_postings_rules."
+    triggers:
+      - [hrm.job_postings, tg_job_postings_rules]
+    sql: |
+      create or replace function hrm.tg_job_postings_rules() returns trigger
+      language plpgsql as $fn$
+      declare
+          v_status text;
+          v_company uuid;
+      begin
+          if tg_op = 'DELETE' then
+              if old.published_at is not null then
+                  raise exception 'posting %: a posting that was published is never deleted; close it', old.id
+                      using errcode = '23514', constraint = 'ck_job_postings_rules';
+              end if;
+              return old;
+          end if;
+          if new.public_id !~ '^[0-9a-f]{32}$' then
+              raise exception 'posting: the public id is 32 hexadecimal characters'
+                  using errcode = '23514', constraint = 'ck_job_postings_rules';
+          end if;
+          if tg_op = 'INSERT' and new.status <> 'draft' then
+              raise exception 'posting %: a posting starts as a draft', new.id
+                  using errcode = '23514', constraint = 'ck_job_postings_rules';
+          end if;
+          if tg_op = 'UPDATE' then
+              if new.public_id <> old.public_id or new.requisition_id <> old.requisition_id or new.company_id <> old.company_id then
+                  raise exception 'posting %: the public id, requisition and company never change', old.id
+                      using errcode = '23514', constraint = 'ck_job_postings_rules';
+              end if;
+              if old.status = 'closed' and new.status <> 'closed' then
+                  raise exception 'posting %: a closed posting never reopens; post again', old.id
+                      using errcode = '23514', constraint = 'ck_job_postings_rules';
+              end if;
+          end if;
+          if new.status = 'published' then
+              select r.status, r.company_id into v_status, v_company from hrm.requisitions r where r.id = new.requisition_id;
+              if v_company is distinct from new.company_id or v_status not in ('approved', 'open') then
+                  raise exception 'posting: only a posting of an approved or open requisition of the same company is published'
+                      using errcode = '23514', constraint = 'ck_job_postings_rules';
+              end if;
+          end if;
+          return new;
+      end
+      $fn$;
+      drop trigger if exists tg_job_postings_rules on hrm.job_postings;
+      create trigger tg_job_postings_rules before insert or update or delete on hrm.job_postings
+          for each row execute function hrm.tg_job_postings_rules();
+
+  # S1.66a (CR-136; slice S1.66 Build item 3, FR-HRM-REC-03): an application is made only to a published posting of its own company and requisition, never moves to another
+  # candidate, posting or company, is never deleted (retention anonymises it, part c) and a withdrawn one stays withdrawn. Refused with constraint ck_applications_rules.
+  - slice: S1.66a
+    name: hrm.tg_applications_rules
+    purpose: "An application is made only to a published posting of the same company and requisition, keeps its candidate and posting, is never deleted, and a withdrawn one stays withdrawn; refused with constraint ck_applications_rules."
+    triggers:
+      - [hrm.applications, tg_applications_rules]
+    sql: |
+      create or replace function hrm.tg_applications_rules() returns trigger
+      language plpgsql as $fn$
+      declare
+          v_posting hrm.job_postings%rowtype;
+      begin
+          if tg_op = 'DELETE' then
+              raise exception 'application %: an application is never deleted (retention anonymises it)', old.id
+                  using errcode = '23514', constraint = 'ck_applications_rules';
+          end if;
+          if tg_op = 'INSERT' then
+              select * into v_posting from hrm.job_postings p where p.id = new.posting_id;
+              if v_posting.id is null or v_posting.status <> 'published' or v_posting.company_id <> new.company_id
+                 or v_posting.requisition_id <> new.requisition_id or new.status <> 'active' then
+                  raise exception 'application: only an active application to a published posting of the same company and requisition is made'
+                      using errcode = '23514', constraint = 'ck_applications_rules';
+              end if;
+              return new;
+          end if;
+          if new.candidate_id <> old.candidate_id or new.posting_id <> old.posting_id or new.company_id <> old.company_id or new.requisition_id <> old.requisition_id
+             or new.submitted_at <> old.submitted_at then
+              raise exception 'application %: the candidate, posting, company and submission never change', old.id
+                  using errcode = '23514', constraint = 'ck_applications_rules';
+          end if;
+          if old.status = 'withdrawn' and new.status <> 'withdrawn' then
+              raise exception 'application %: a withdrawn application stays withdrawn', old.id
+                  using errcode = '23514', constraint = 'ck_applications_rules';
+          end if;
+          return new;
+      end
+      $fn$;
+      drop trigger if exists tg_applications_rules on hrm.applications;
+      create trigger tg_applications_rules before insert or update or delete on hrm.applications
+          for each row execute function hrm.tg_applications_rules();

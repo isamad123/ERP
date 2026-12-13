@@ -381,6 +381,12 @@
       "sensitive": true
     },
     {
+      "code": "hrm.job_postings.read",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.job_postings.read",
+      "sensitive": false
+    },
+    {
       "code": "hrm.learning_records.read",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.learning_records.read",
@@ -627,6 +633,12 @@
       "sensitive": false
     },
     {
+      "code": "hrm.posting_questions.read",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.posting_questions.read",
+      "sensitive": false
+    },
+    {
       "code": "hrm.previous_employer_income.read",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.previous_employer_income.read",
@@ -660,6 +672,12 @@
       "code": "hrm.regularization_requests.read",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.regularization_requests.read",
+      "sensitive": false
+    },
+    {
+      "code": "hrm.requisitions.read",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.requisitions.read",
       "sensitive": false
     },
     {
