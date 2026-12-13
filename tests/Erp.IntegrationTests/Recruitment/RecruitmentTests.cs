@@ -35,7 +35,7 @@ public sealed class RecruitmentTests(TenancyFixture fx) : IAsyncLifetime
         var company = await _h.CompanyAsync(Ct);
         var (unit, _) = await _h.PlaceAsync(company, Ct);
         await _h.ExecAsync("update org.org_units set is_active = true where id = $1", Ct, unit); // the generic row may be inactive; a request names an active unit
-        return new Org(company, unit, await _h.UserAsync(Ct, null, "recruiter"), await _h.UserAsync(Ct, null, "hr_admin"));
+        return new Org(company, unit, await _h.UserAsync(Ct, null, "recruiter"), await _h.UserAsync(Ct, null, "hr_admin", "finance_approver")); // the budget step goes to the finance approvers when the customer has any (other tests make them), else to HR
     }
 
     private async Task<JsonElement> DraftAsync(Org o, object? extra = null)
