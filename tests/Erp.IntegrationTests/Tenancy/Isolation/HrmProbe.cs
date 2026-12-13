@@ -123,6 +123,15 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             path = made.Path;
             body = made.Body ?? body;
         }
+        else if (endpoint.Pattern.StartsWith("/api/hrm/recruitment/", StringComparison.Ordinal))
+        {
+            // S1.66a: A's requisitions, postings, candidate and application (made by SQL in the status the action needs, in A's company); the record routes are re-pointed at them,
+            // the lists and creates name A's company and requisition.
+            var made = await RecruitmentSetupAsync(a, endpoint, tokenA, ct);
+            markers.AddRange(made.Markers);
+            path = made.Path;
+            body = made.Body;
+        }
         else if (ParallelRoutes.Contains(endpoint.Method + " " + endpoint.Pattern))
         {
             // S1.62a: A's parallel-run comparison (made by SQL in the status the action needs, with a legacy line and a difference where it works on one) over A's run, which is locked or
@@ -868,6 +877,127 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             "/api/hrm/parallel-runs/{id:guid}/signoff-request" => ($"{root}/signoff-request", null, markers),
             _ => (pattern.Replace("{id:guid}", run.ToString(), StringComparison.Ordinal), null, markers),
         };
+    }
+
+    /// <summary>
+    /// A's recruitment material (slice S1.66a): a requisition in the status the action needs (draft, or approved), a posting (draft or published) with a question, and a candidate with an
+    /// application waiting for review, made by SQL in A's company as somebody else than the token user.
+    /// </summary>
+    private async Task<(string Path, string? Body, List<string> Markers)> RecruitmentSetupAsync(Material a, ApiEndpoint endpoint, string tokenA, CancellationToken ct)
+    {
+        var key = endpoint.Method + " " + endpoint.Pattern;
+        var company = a.Org.Company;
+        var root = "/api/hrm/recruitment";
+        var markers = new List<string>();
+        await using var c = await fx.OpenAdminAsync(fx.CodeA, ct);
+        var unit = a.Org.OrgUnit;
+        await Recruitment.CareersSupport.ExecAsync(c, "update org.org_units set is_active = true, is_deleted = false where id = $1 and (not is_active or is_deleted)", ct, unit); // a requisition names an active unit
+        async Task<Guid> DraftRequisitionAsync()
+        {
+            var id = Guid.CreateVersion7();
+            await Recruitment.CareersSupport.ExecAsync(c, """
+                insert into hrm.requisitions (id, company_id, requisition_no, org_unit_id, job_title, headcount, status, created_at, created_by, updated_at, updated_by, row_version)
+                values ($1, $2, '', $3, 'Probe requisition', 1, 'draft', now(), $4, now(), $4, 1)
+                """, ct, id, company, unit, BaselineSeed.SystemUserId);
+            markers.Add(id.ToString());
+            return id;
+        }
+
+        async Task<long> VersionAsync(string table, Guid id) => await Recruitment.CareersSupport.ScalarAsync<long>(c, $"select row_version from hrm.{table} where id = $1", ct, id);
+
+        switch (key)
+        {
+            case "GET /api/hrm/recruitment/requisitions" or "GET /api/hrm/recruitment/postings" or "GET /api/hrm/recruitment/candidates" or "GET /api/hrm/recruitment/applications":
+            {
+                var listed = await Recruitment.CareersSupport.PostingAsync(c, company, ct);
+                markers.AddRange([listed.Requisition.ToString(), listed.Posting.ToString()]);
+                var candidate = await CandidateAsync(c, listed, markers, ct);
+                markers.Add(candidate.ToString());
+                return ($"{endpoint.Pattern}?companyId={company}", null, markers);
+            }
+
+            case "POST /api/hrm/recruitment/requisitions":
+                return ($"{root}/requisitions", Json(new { companyId = company, orgUnitId = unit, jobTitle = "Probe hire", headcount = 1 }), markers);
+            case "GET /api/hrm/recruitment/requisitions/{id:guid}" or "PUT /api/hrm/recruitment/requisitions/{id:guid}" or "GET /api/hrm/recruitment/requisitions/{id:guid}/check"
+                or "POST /api/hrm/recruitment/requisitions/{id:guid}/cancel" or "POST /api/hrm/recruitment/requisitions/{id:guid}/submit":
+            {
+                var id = await DraftRequisitionAsync();
+                var path = endpoint.Pattern.Replace("{id:guid}", id.ToString(), StringComparison.Ordinal);
+                if (key.EndsWith("/submit", StringComparison.Ordinal))
+                {
+                    // A free place or none decides whether an exception reason is needed; A's own check answers it.
+                    var check = await SendAsync(fx.HostA, tokenA, HttpMethod.Get, $"{root}/requisitions/{id}/check", null, hints: false, ct);
+                    Assert.True(check.Status == HttpStatusCode.OK, check.Body);
+                    var needed = JsonDocument.Parse(check.Body).RootElement.GetProperty("exceptionNeeded").GetBoolean();
+                    return (path, Json(new { exceptionReason = needed ? "probe" : null, rowVersion = 1 }), markers);
+                }
+
+                return (path, key.StartsWith("PUT", StringComparison.Ordinal) ? Json(new { jobTitle = "Changed", rowVersion = 1 }) : Json(new { rowVersion = 1, reason = "probe" }), markers);
+            }
+
+            case "POST /api/hrm/recruitment/requisitions/{id:guid}/close":
+            {
+                var made = await Recruitment.CareersSupport.PostingAsync(c, company, ct, status: "draft");
+                markers.AddRange([made.Requisition.ToString(), made.Posting.ToString()]);
+                return ($"{root}/requisitions/{made.Requisition}/close", Json(new { rowVersion = await VersionAsync("requisitions", made.Requisition), reason = "probe" }), markers);
+            }
+
+            case "POST /api/hrm/recruitment/postings":
+            {
+                var made = await Recruitment.CareersSupport.PostingAsync(c, company, ct, status: "draft");
+                markers.AddRange([made.Requisition.ToString(), made.Posting.ToString()]);
+                return ($"{root}/postings", Json(new { requisitionId = made.Requisition, title = "Probe posting", description = "<p>Probe</p>" }), markers);
+            }
+
+            case "PUT /api/hrm/recruitment/postings/{id:guid}" or "PUT /api/hrm/recruitment/postings/{id:guid}/questions" or "POST /api/hrm/recruitment/postings/{id:guid}/publish":
+            {
+                var made = await Recruitment.CareersSupport.PostingAsync(c, company, ct, status: "draft");
+                markers.AddRange([made.Requisition.ToString(), made.Posting.ToString()]);
+                var version = await VersionAsync("job_postings", made.Posting);
+                var path = endpoint.Pattern.Replace("{id:guid}", made.Posting.ToString(), StringComparison.Ordinal);
+                return key switch
+                {
+                    "PUT /api/hrm/recruitment/postings/{id:guid}" => (path, Json(new { title = "Changed", rowVersion = version }), markers),
+                    "PUT /api/hrm/recruitment/postings/{id:guid}/questions" => (path, Json(new { rowVersion = version, questions = new[] { new { kind = "text", required = false, text = new { en = "Why?", ur = "کیوں؟" } } } }), markers),
+                    _ => (path, Json(new { rowVersion = version }), markers),
+                };
+            }
+
+            case "GET /api/hrm/recruitment/postings/{id:guid}" or "POST /api/hrm/recruitment/postings/{id:guid}/unpublish" or "POST /api/hrm/recruitment/postings/{id:guid}/close":
+            {
+                var made = await Recruitment.CareersSupport.PostingAsync(c, company, ct);
+                markers.AddRange([made.Requisition.ToString(), made.Posting.ToString()]);
+                return (endpoint.Pattern.Replace("{id:guid}", made.Posting.ToString(), StringComparison.Ordinal), Json(new { rowVersion = await VersionAsync("job_postings", made.Posting) }), markers);
+            }
+
+            default:
+            {
+                var made = await Recruitment.CareersSupport.PostingAsync(c, company, ct);
+                markers.AddRange([made.Requisition.ToString(), made.Posting.ToString()]);
+                var candidate = await CandidateAsync(c, made, markers, ct);
+                var application = await Recruitment.CareersSupport.ScalarAsync<Guid>(c, "select id from hrm.applications where candidate_id = $1", ct, candidate);
+                var path = endpoint.Pattern.Replace("{id:guid}", (key.Contains("/candidates/", StringComparison.Ordinal) ? candidate : application).ToString(), StringComparison.Ordinal);
+                return (path, key.EndsWith("/review", StringComparison.Ordinal) ? Json(new { decision = "keep", reason = "probe", rowVersion = 1 }) : key.StartsWith("POST", StringComparison.Ordinal) ? Json(new { }) : null, markers);
+            }
+        }
+    }
+
+    /// <summary>A candidate of A with an application to the posting that waits for a recruiter's review (made by SQL).</summary>
+    private static async Task<Guid> CandidateAsync(NpgsqlConnection c, Recruitment.CareersPosting posting, List<string> markers, CancellationToken ct)
+    {
+        var candidate = Guid.CreateVersion7();
+        var application = Guid.CreateVersion7();
+        var name = "Cand" + Guid.NewGuid().ToString("N")[..10];
+        await Recruitment.CareersSupport.ExecAsync(c, """
+            insert into hrm.candidates (id, first_name, last_name, email, email_hash, source, last_applied_at, created_at, created_by, updated_at, updated_by, row_version)
+            values ($1, $2, 'Probe', lower($2) || '@probe.test', $3, 'careers_page', now(), now(), $4, now(), $4, 1)
+            """, ct, candidate, name, Guid.NewGuid().ToByteArray(), BaselineSeed.SystemUserId);
+        await Recruitment.CareersSupport.ExecAsync(c, """
+            insert into hrm.applications (id, company_id, candidate_id, posting_id, requisition_id, org_unit_id, source, submitted_at, review_needed, knockout, status, created_at, created_by, updated_at, updated_by, row_version)
+            select $1, p.company_id, $2, p.id, p.requisition_id, p.org_unit_id, 'careers_page', now(), true, '[]'::jsonb, 'active', now(), $3, now(), $3, 1 from hrm.job_postings p where p.id = $4
+            """, ct, application, candidate, BaselineSeed.SystemUserId, posting.Posting);
+        markers.AddRange([candidate.ToString(), application.ToString(), name]);
+        return candidate;
     }
 
     private static readonly HashSet<string> BenefitRoutes =
@@ -2277,6 +2407,8 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             "POST /api/hrm/pay-runs/{id:guid}/journal/export" => ($"/api/hrm/pay-runs/{m.PayRun}/journal/export", Json(new { format = "neutral_csv" })),
             // S1.62a: the id routes of the parallel-run tool; ParallelSetupAsync re-points them at A's comparison.
             var key when key.Contains("/api/hrm/parallel-", StringComparison.Ordinal) => (endpoint.Pattern.Replace("{id:guid}", Guid.NewGuid().ToString(), StringComparison.Ordinal), null),
+            // S1.66a: recruitment; RecruitmentSetupAsync makes the real target.
+            var key when key.Contains("/api/hrm/recruitment/", StringComparison.Ordinal) => (endpoint.Pattern, null),
             var key => throw new InvalidOperationException($"No probe target for HR endpoint {key}; extend HrmProbe."),
         };
     }

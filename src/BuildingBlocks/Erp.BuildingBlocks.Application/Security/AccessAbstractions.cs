@@ -191,6 +191,19 @@ public interface ICurrentActor
 }
 
 /// <summary>
+/// The actor of a public, unauthenticated request (slice S1.66a, R-696): an endpoint that serves people who are not users (the careers page) puts
+/// <see cref="SystemUserId"/> under <see cref="ItemKey"/> in the request's items before it calls a service, so rows it writes are created by the
+/// system, never by a user; a request that carries a signed-in user is never affected. Nothing else sets the item.
+/// </summary>
+public static class PublicRequestActor
+{
+    public const string ItemKey = "erp.public_request_actor";
+
+    /// <summary>The system user of every customer database (the provisioning seed's system user).</summary>
+    public static readonly Guid SystemUserId = new("019a8a00-0000-7000-8000-000000000001");
+}
+
+/// <summary>
 /// Field-level envelope encryption for <c>enc</c> columns (README "Types"; spec 03 section 3.3). Implemented with the
 /// key service in S1.06/S1.07. Generated code stores and returns ciphertext only and never pretends to decrypt.
 /// </summary>

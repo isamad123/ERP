@@ -26,6 +26,16 @@ control_plane_schemas: [cp]
 # keys and internal machinery get purpose-built code in their own slices. Outbox and inbox tables, control-plane
 # tables (cp.*) and tables without a single `id` key are excluded automatically.
 api_excluded:
+  # S1.66a (CR-136, R-690): candidates, their sign-in, consents, codes and applications are read only through the recruitment services (/api/hrm/recruitment/*)
+  # and the public careers service (/api/public/careers/*): a candidate has no company, so a generated read could not apply the recruiter's company scope.
+  - hrm.candidates
+  - hrm.candidate_accounts
+  - hrm.candidate_consents
+  - hrm.candidate_verifications
+  - hrm.applications
+  - hrm.application_answers
+  - hrm.application_files
+  - hrm.public_rate_windows
   # S1.62a (R-650): the parallel-run tool serves its own reads under /api/hrm/parallel-runs and /api/hrm/parallel-mappings (the generated list of the same address would be ambiguous), with the salary class and the audit of what is shown.
   - hrm.parallel_runs
   - hrm.parallel_run_lines

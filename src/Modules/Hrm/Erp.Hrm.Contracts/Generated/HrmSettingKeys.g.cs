@@ -286,6 +286,39 @@ public static class HrmSettingKeys
 
     /// <summary>A difference of at most this amount between the old system and this one is called a rounding difference; 0 means not set.</summary>
     public const string HrmParallelRoundingUnit = "hrm.parallel.rounding_unit";
+
+    /// <summary>Whether the public careers page lists postings and takes applications on this customer's address.</summary>
+    public const string HrmRecCareersEnabled = "hrm.rec.careers_enabled";
+
+    /// <summary>How many calls one client address may make to the public careers page in a minute; 0 means not set and keeps the page closed.</summary>
+    public const string HrmRecPublicRatePerMinute = "hrm.rec.public_rate_per_minute";
+
+    /// <summary>How many calls all addresses together may make to the public careers page in a minute; 0 means not set and keeps the page closed.</summary>
+    public const string HrmRecPublicCustomerRatePerMinute = "hrm.rec.public_customer_rate_per_minute";
+
+    /// <summary>The version label of the privacy notice candidates accept; every consent records it; empty keeps the careers page closed.</summary>
+    public const string HrmRecPrivacyNoticeVersion = "hrm.rec.privacy_notice_version";
+
+    /// <summary>The notice every careers page shows in English: what is kept, why, for how long and how to withdraw.</summary>
+    public const string HrmRecPrivacyNoticeEn = "hrm.rec.privacy_notice_en";
+
+    /// <summary>The same notice in Urdu; when empty the English notice is shown on the Urdu page.</summary>
+    public const string HrmRecPrivacyNoticeUr = "hrm.rec.privacy_notice_ur";
+
+    /// <summary>The largest file a candidate may upload with an application; PDF, DOC and DOCX only.</summary>
+    public const string HrmRecUploadMaxMb = "hrm.rec.upload_max_mb";
+
+    /// <summary>The identity document kinds (codes of the country pack) a candidate may enter; empty means the careers form asks for none.</summary>
+    public const string HrmRecNationalIdKinds = "hrm.rec.national_id_kinds";
+
+    /// <summary>A hiring request without a free place in the position or headcount budget needs an approved exception.</summary>
+    public const string HrmRecRequisitionBudgetCheck = "hrm.rec.requisition_budget_check";
+
+    /// <summary>How long a candidate who agrees is kept in the talent pool after applying; 0 means not set and the careers page does not offer the talent pool.</summary>
+    public const string HrmRecPoolDefaultMonths = "hrm.rec.pool_default_months";
+
+    /// <summary>How long the data of a candidate who was not hired is kept after the posting closes, unless they agreed to the talent pool; 0 means not set (30 days, the safe floor of the privacy notice).</summary>
+    public const string HrmRecRetentionDaysAfterClose = "hrm.rec.retention_days_after_close";
 }
 
 /// <summary>Keys of the feature flags declared in the hrm settings manifest (FR-KRN-SET-05).</summary>

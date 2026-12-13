@@ -47,6 +47,7 @@ internal sealed partial class HrmPersonalData(
     public const string Time = "time";
     public const string Payroll = "payroll";
     public const string Talent = "talent";
+    public const string Recruitment = "recruitment";
 
     public const string ErasedName = "Erased";
     public const string UnreadableValue = "privacy.withheld.unreadable";
@@ -99,7 +100,7 @@ internal sealed partial class HrmPersonalData(
         new(EmploymentRecords, PersonalDataActions.Keep,
             ["hrm.employments", "hrm.employment_assignments", "hrm.employment_events", "hrm.contracts", "hrm.probation_records", "hrm.employee_letters", "hrm.strength_exceptions",
              "hrm.policy_audience", "hrm.policy_acknowledgements", "hrm.checklists", "hrm.checklist_items", "hrm.compliance_tasks", "hrm.separations", "hrm.person_duplicate_cases",
-             "hrm.privacy_requests"],
+             "hrm.privacy_requests", "hrm.requisitions"],
             EmploymentRecords, "privacy.keep.employment", AttributesIdentity: true),
         new(Time, PersonalDataActions.Keep,
             ["hrm.device_user_maps", "hrm.roster_lines", "hrm.optional_holiday_choices", "hrm.attendance_events", "hrm.attendance_days", "hrm.attendance_month_totals", "hrm.attendance_exceptions",
@@ -116,6 +117,10 @@ internal sealed partial class HrmPersonalData(
             ["hrm.form_responses", "hrm.review_participants", "hrm.review_assignments", "hrm.goals", "hrm.session_enrollments", "hrm.learning_records", "hrm.training_requirements",
              "hrm.training_bonds"],
             Talent, "privacy.keep.talent"),
+
+        // S1.66a (CR-136, R-691): a candidate is not a person of HR; the candidate's own id is the data subject of these rows, so an employee's privacy request never
+        // reaches them. Recruitment's retention (BR-12) and the candidate as a privacy subject are part c (slice S1.66 item 20).
+        new(Recruitment, PersonalDataActions.Keep, ["hrm.candidates", "hrm.candidate_accounts", "hrm.candidate_consents", "hrm.applications", "hrm.application_answers", "hrm.application_files"], Recruitment, "privacy.keep.recruitment"),
     ];
 
     // ------------------------------------------------------------------ export

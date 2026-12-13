@@ -132,6 +132,12 @@ public enum EndpointKind
 
     /// <summary>A signed-in platform console endpoint (S1.17a): unreachable on customer hosts, refuses customer tokens on the console host.</summary>
     PlatformSigned,
+
+    /// <summary>
+    /// A public careers endpoint (slice S1.66a, D-02): anonymous on the customer's own host; A's posting ids, form tokens, candidate sessions and application ids are
+    /// refused on B's host (404, 400 or 401) and nothing of A's is answered or changed.
+    /// </summary>
+    CareersPublic,
 }
 
 /// <summary>One API endpoint as the API host maps it: method, route and the table it serves.</summary>
@@ -161,6 +167,7 @@ public sealed record ApiEndpoint(string Method, string Pattern, string? Resource
                 case "create": return EndpointKind.HrmCreate;
                 case "record_action": return EndpointKind.HrmRecordAction;
                 case "catalog": return EndpointKind.HrmCatalog;
+                case "public": return EndpointKind.CareersPublic;
                 case not null: return EndpointKind.Unclassified;
             }
 
@@ -324,6 +331,27 @@ public static class EndpointInventory
         "POST /api/platform/auth/refresh",
         "POST /api/platform/auth/activation",
         "POST /api/platform/auth/activation/complete",
+    };
+
+    /// <summary>
+    /// The public careers page of a customer (slice S1.66a, Build items 3 to 5; finding 3 of the slice, approved by the product owner 2026-12-12, CR-132). They answer
+    /// without a login on the customer's own host (the customer comes from the host name only, D-02), take no tenant, company or user id, only a posting's random public
+    /// id, pass the careers gate (switch, notice, call limits per address and per customer) and are probed by <see cref="CareersProbe"/>. Reviewed list: a new public
+    /// endpoint fails the suite until it is added here (security decision, noted in the slice report and the fresh review docs/reviews/S1.66-review.md).
+    /// </summary>
+    public static readonly IReadOnlySet<string> CareersPublic = new HashSet<string>(StringComparer.Ordinal)
+    {
+        "GET /api/public/careers",
+        "GET /api/public/careers/postings",
+        "GET /api/public/careers/postings/{publicId}",
+        "GET /api/public/careers/postings/{publicId}/form",
+        "POST /api/public/careers/codes",
+        "POST /api/public/careers/postings/{publicId}/applications",
+        "POST /api/public/careers/session",
+        "DELETE /api/public/careers/session",
+        "GET /api/public/careers/me",
+        "POST /api/public/careers/me/applications/{id:guid}/withdraw",
+        "POST /api/public/careers/me/talent-pool",
     };
 
     private static readonly Lazy<IReadOnlyList<ApiEndpoint>> Discovered = new(DiscoverFromHost);

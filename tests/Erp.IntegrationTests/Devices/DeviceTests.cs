@@ -357,11 +357,13 @@ public sealed class DeviceTests(TenancyFixture fx) : IAsyncLifetime
     public void FR_HRM_MOB_61_MOB_81_every_reveal_and_payslip_route_asks_the_device_gate()
     {
         // Review S1.61a M1: a later route that reveals a number in full, or serves a payslip, cannot forget the gate (it is found by its endpoint metadata).
-        var endpoints = ((IEndpointRouteBuilder)h.App).DataSources.SelectMany(d => d.Endpoints).OfType<RouteEndpoint>()
-            .Where(e => e.Metadata.GetMetadata<HttpMethodMetadata>()?.HttpMethods.Contains("GET") == true).ToList();
+        // Review S1.66 M4: every method, not only GET (the candidate identifier is revealed by a POST).
+        var endpoints = ((IEndpointRouteBuilder)h.App).DataSources.SelectMany(d => d.Endpoints).OfType<RouteEndpoint>().ToList();
         var guarded = endpoints.Where(e => e.RoutePattern.RawText!.EndsWith("/reveal", StringComparison.Ordinal)
-            || e.RoutePattern.RawText!.StartsWith("/api/hrm/payslips/", StringComparison.Ordinal) || e.RoutePattern.RawText == "/api/hrm/my/payslips").ToList();
-        Assert.True(guarded.Count >= 6, string.Join(", ", guarded.Select(e => e.RoutePattern.RawText)));
+            || (e.Metadata.GetMetadata<HttpMethodMetadata>()?.HttpMethods.Contains("GET") == true
+                && (e.RoutePattern.RawText!.StartsWith("/api/hrm/payslips/", StringComparison.Ordinal) || e.RoutePattern.RawText == "/api/hrm/my/payslips"))).ToList();
+        Assert.True(guarded.Count >= 7, string.Join(", ", guarded.Select(e => e.RoutePattern.RawText)));
+        Assert.Contains(guarded, e => e.RoutePattern.RawText == "/api/hrm/recruitment/candidates/{id:guid}/national-id/reveal");
         Assert.All(guarded, e => Assert.True(e.Metadata.GetMetadata<DeviceGateMetadata>() is not null, e.RoutePattern.RawText + " has no device gate"));
         // The payslip files' owner is a gated attachment owner (the refusal itself is shown over HTTP in the step-up test).
         var owner = AppDomain.CurrentDomain.GetAssemblies().Single(a => a.GetName().Name == "Erp.Hrm.Infrastructure").GetTypes().Single(t => t.Name == "PayslipFileOwner");

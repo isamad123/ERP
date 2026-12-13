@@ -2,14 +2,14 @@
      migrations ran (slice S1.02). Do not edit by hand. </auto-generated> -->
 # Data dictionary (generated from the live database)
 
-Release 1.0. Customer database: 252 tables. Control-plane database: 23 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
+Release 1.0. Customer database: 263 tables. Control-plane database: 23 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
 
 | Database | Schema | Tables |
 | --- | --- | --- |
 | customer | aud | 7 |
 | customer | cfg | 21 |
 | customer | doc | 7 |
-| customer | hrm | 137 |
+| customer | hrm | 148 |
 | customer | iam | 27 |
 | customer | itg | 12 |
 | customer | job | 5 |
@@ -1008,6 +1008,117 @@ Indexes:
 - `ix_templates_id_active_version_id` CREATE INDEX ix_templates_id_active_version_id ON doc.templates USING btree (id, active_version_id)
 - `uq_templates_code_company_id_language` CREATE UNIQUE INDEX uq_templates_code_company_id_language ON doc.templates USING btree (lower(code), company_id, language) NULLS NOT DISTINCT
 
+### hrm.application_answers
+
+A candidate's answer to a screening question. Requirements: REC-02, REC-03. Source: hrm-talent.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| application_id | uuid | no |  | fk hrm.applications |
+| candidate_id | uuid | no |  | fk hrm.candidates; the data subject of the answer (R-691) |
+| question_id | uuid | no |  | fk hrm.posting_questions |
+| value | jsonb | yes |  | the answer: text, number, choice code or yes/no |
+| file_id | uuid | yes |  | fk doc.files; the file of a file question |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `fk_application_answers_application_id` FOREIGN KEY (application_id) REFERENCES hrm.applications(id)
+- `fk_application_answers_candidate_id` FOREIGN KEY (candidate_id) REFERENCES hrm.candidates(id)
+- `fk_application_answers_file_id` FOREIGN KEY (file_id) REFERENCES doc.files(id)
+- `fk_application_answers_question_id` FOREIGN KEY (question_id) REFERENCES hrm.posting_questions(id)
+- `pk_application_answers` PRIMARY KEY (id)
+- `uq_application_answers_application_id_question_id` UNIQUE (application_id, question_id)
+
+Indexes:
+
+- `ix_application_answers_candidate_id` CREATE INDEX ix_application_answers_candidate_id ON hrm.application_answers USING btree (candidate_id)
+- `ix_application_answers_file_id` CREATE INDEX ix_application_answers_file_id ON hrm.application_answers USING btree (file_id)
+- `ix_application_answers_question_id` CREATE INDEX ix_application_answers_question_id ON hrm.application_answers USING btree (question_id)
+
+### hrm.application_files
+
+A resume or document uploaded with an application; readable only once the malware scan passed. Requirements: REC-03, REC-04. Source: hrm-talent.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| application_id | uuid | no |  | fk hrm.applications |
+| file_id | uuid | no |  | fk doc.files |
+| kind | text | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_application_files_kind` CHECK ((kind = ANY (ARRAY['resume'::text, 'answer'::text, 'other'::text])))
+- `fk_application_files_application_id` FOREIGN KEY (application_id) REFERENCES hrm.applications(id)
+- `fk_application_files_file_id` FOREIGN KEY (file_id) REFERENCES doc.files(id)
+- `pk_application_files` PRIMARY KEY (id)
+- `uq_application_files_application_id_file_id` UNIQUE (application_id, file_id)
+
+Indexes:
+
+- `ix_application_files_file_id` CREATE INDEX ix_application_files_file_id ON hrm.application_files USING btree (file_id)
+
+### hrm.applications
+
+One candidate's application to one posting (REC-03, REC-05). Requirements: REC-03, REC-05. Source: hrm-talent.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| candidate_id | uuid | no |  | fk hrm.candidates |
+| posting_id | uuid | no |  | fk hrm.job_postings |
+| requisition_id | uuid | no |  | fk hrm.requisitions |
+| org_unit_id | uuid | no |  | the posting's department, the scope locator |
+| source | text | no |  | careers_page, internal or recruiter |
+| submitted_at | timestamp with time zone | no |  |  |
+| review_needed | boolean | no | false | a knockout rule fired: the application waits in the recruiter's review queue |
+| knockout | jsonb | yes |  | the rules that fired: [{questionId, reason}] |
+| reviewed_at | timestamp with time zone | yes |  |  |
+| reviewed_by | uuid | yes |  |  |
+| disposition_reason | text | yes |  | why it was rejected or withdrawn |
+| recruiter_user_id | uuid | yes |  | the recruiter of the requisition when the application came in (iam.users; plain uuid) |
+| withdrawn_at | timestamp with time zone | yes |  |  |
+| status | text | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_applications_source_code` CHECK ((((length(source) >= 1) AND (length(source) <= 40)) AND (source = btrim(source))))
+- `ck_applications_status` CHECK ((status = ANY (ARRAY['active'::text, 'rejected'::text, 'withdrawn'::text, 'offered'::text, 'hired'::text])))
+- `fk_applications_candidate_id` FOREIGN KEY (candidate_id) REFERENCES hrm.candidates(id)
+- `fk_applications_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `fk_applications_posting_id` FOREIGN KEY (company_id, posting_id) REFERENCES hrm.job_postings(company_id, id)
+- `fk_applications_requisition_id` FOREIGN KEY (company_id, requisition_id) REFERENCES hrm.requisitions(company_id, id)
+- `pk_applications` PRIMARY KEY (id)
+- `uq_applications_candidate_id_posting_id` UNIQUE (candidate_id, posting_id)
+
+Indexes:
+
+- `ix_applications_company_id_posting_id_status` CREATE INDEX ix_applications_company_id_posting_id_status ON hrm.applications USING btree (company_id, posting_id, status)
+- `ix_applications_company_id_requisition_id` CREATE INDEX ix_applications_company_id_requisition_id ON hrm.applications USING btree (company_id, requisition_id)
+- `ix_applications_org_unit_id` CREATE INDEX ix_applications_org_unit_id ON hrm.applications USING btree (org_unit_id)
+- `ix_applications_requisition_id` CREATE INDEX ix_applications_requisition_id ON hrm.applications USING btree (requisition_id)
+
+Triggers:
+
+- `tg_applications_rules` CREATE TRIGGER tg_applications_rules BEFORE INSERT OR DELETE OR UPDATE ON hrm.applications FOR EACH ROW EXECUTE FUNCTION hrm.tg_applications_rules()
+
 ### hrm.attendance_adjustments
 
 A change to attendance or leave of a locked period, carried into the next open payroll period; the locked days stay as they were (S1.31, CR-091, FR-XM-26). Requirements: ATT-17, FR-XM-26. Source: hrm-time.yaml.
@@ -1552,6 +1663,138 @@ Indexes:
 - `ix_benefit_plans_company_id_employee_premium_component_id` CREATE INDEX ix_benefit_plans_company_id_employee_premium_component_id ON hrm.benefit_plans USING btree (company_id, employee_premium_component_id)
 - `ix_benefit_plans_company_id_employer_premium_component_id` CREATE INDEX ix_benefit_plans_company_id_employer_premium_component_id ON hrm.benefit_plans USING btree (company_id, employer_premium_component_id)
 - `uq_benefit_plans_company_id_code` CREATE UNIQUE INDEX uq_benefit_plans_company_id_code ON hrm.benefit_plans USING btree (company_id, lower(code)) WHERE (NOT is_deleted)
+
+### hrm.candidate_accounts
+
+The candidate's own sign-in, separate from iam.users: no role, no scope; signs in with a one-time code to the verified e-mail (finding 2). Requirements: REC-03. Source: hrm-talent.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| candidate_id | uuid | no |  | fk hrm.candidates |
+| email_verified_at | timestamp with time zone | no |  |  |
+| credential | text | yes |  | Argon2id hash of a password; not used in part a (sign-in by e-mail code only, R-693) |
+| failed_count | integer | no | 0 | default 0; wrong codes in a row |
+| locked_until | timestamp with time zone | yes |  |  |
+| last_sign_in_at | timestamp with time zone | yes |  |  |
+| session_epoch | integer | no | 1 | default 1; raised to end every candidate session at once (withdrawal, lock) |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `fk_candidate_accounts_candidate_id` FOREIGN KEY (candidate_id) REFERENCES hrm.candidates(id)
+- `pk_candidate_accounts` PRIMARY KEY (id)
+- `uq_candidate_accounts_candidate_id` UNIQUE (candidate_id)
+
+### hrm.candidate_consents
+
+Consent records of a candidate: to process an application (required to apply) and to be kept in the talent pool (optional, with a period); append-only, a withdrawal is a new row (BR-12). Requirements: BR-12, REC-12. Source: hrm-talent.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| candidate_id | uuid | no |  | fk hrm.candidates |
+| kind | text | no |  |  |
+| action | text | no |  |  |
+| notice_version | text | no |  | the privacy notice version in force when the candidate acted |
+| application_id | uuid | yes |  | fk hrm.applications; the application the consent was given with |
+| given_at | timestamp with time zone | no |  | when the candidate acted |
+| expires_at | timestamp with time zone | yes |  | end of the talent-pool period |
+| channel | text | no |  | careers_page or recruiter |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+
+Constraints:
+
+- `ck_candidate_consents_action` CHECK ((action = ANY (ARRAY['given'::text, 'withdrawn'::text])))
+- `ck_candidate_consents_channel_code` CHECK ((((length(channel) >= 1) AND (length(channel) <= 40)) AND (channel = btrim(channel))))
+- `ck_candidate_consents_kind` CHECK ((kind = ANY (ARRAY['process_application'::text, 'talent_pool'::text])))
+- `fk_candidate_consents_application_id` FOREIGN KEY (application_id) REFERENCES hrm.applications(id)
+- `fk_candidate_consents_candidate_id` FOREIGN KEY (candidate_id) REFERENCES hrm.candidates(id)
+- `pk_candidate_consents` PRIMARY KEY (id)
+
+Indexes:
+
+- `ix_candidate_consents_application_id` CREATE INDEX ix_candidate_consents_application_id ON hrm.candidate_consents USING btree (application_id)
+- `ix_candidate_consents_candidate_id_kind_given_at` CREATE INDEX ix_candidate_consents_candidate_id_kind_given_at ON hrm.candidate_consents USING btree (candidate_id, kind, given_at)
+
+Triggers:
+
+- `tg_candidate_consents_append_only` CREATE TRIGGER tg_candidate_consents_append_only BEFORE DELETE OR UPDATE ON hrm.candidate_consents FOR EACH ROW EXECUTE FUNCTION hrm.tg_refuse_change()
+- `tg_candidate_consents_no_truncate` CREATE TRIGGER tg_candidate_consents_no_truncate BEFORE TRUNCATE ON hrm.candidate_consents FOR EACH STATEMENT EXECUTE FUNCTION hrm.tg_refuse_change()
+
+### hrm.candidate_verifications
+
+A one-time code sent to an e-mail address before an application is stored or a candidate signs in; holds only keyed hashes, removed when used or expired. Requirements: REC-03. Source: hrm-talent.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| email_hash | bytea | no |  |  |
+| purpose | text | no |  |  |
+| code_hash | bytea | no |  | keyed hash of the code with this row's id |
+| expires_at | timestamp with time zone | no |  |  |
+| attempts | integer | no | 0 | default 0; wrong codes tried; the code is spent after the limit |
+| consumed_at | timestamp with time zone | yes |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_candidate_verifications_purpose` CHECK ((purpose = ANY (ARRAY['apply'::text, 'sign_in'::text])))
+- `pk_candidate_verifications` PRIMARY KEY (id)
+
+Indexes:
+
+- `ix_candidate_verifications_email_hash_purpose` CREATE INDEX ix_candidate_verifications_email_hash_purpose ON hrm.candidate_verifications USING btree (email_hash, purpose)
+- `ix_candidate_verifications_expires_at` CREATE INDEX ix_candidate_verifications_expires_at ON hrm.candidate_verifications USING btree (expires_at)
+
+### hrm.candidates
+
+A person who applied through the careers page; not an hrm.persons row until the hire (REC-04, finding 1). Requirements: REC-03, REC-04, BR-12. Source: hrm-talent.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| first_name | text | no |  |  |
+| last_name | text | no |  |  |
+| email | text | no |  | the verified e-mail address, lower case |
+| email_hash | bytea | no |  | keyed hash of the e-mail: one candidate per address, duplicate detection |
+| phone | text | yes |  |  |
+| phone_hash | bytea | yes |  | keyed hash of the phone digits (duplicate flag, part b) |
+| city | text | yes |  |  |
+| national_id_kind | text | yes |  | an identifier kind the customer's pack declares (setting hrm.rec.national_id_kinds) |
+| national_id | bytea | yes |  | sealed with the customer's data key |
+| national_id_hmac | bytea | yes |  | keyed hash for duplicate detection |
+| national_id_last4 | text | yes |  |  |
+| profile | jsonb | yes |  | education, experience and skills as the candidate typed them (part b adds parsed suggestions) |
+| source | text | yes |  | careers_page, internal or the recruiter's entry |
+| last_applied_at | timestamp with time zone | yes |  |  |
+| anonymised_at | timestamp with time zone | yes |  | set when retention anonymised the candidate (part c) |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_candidates_national_id_kind_code` CHECK ((((length(national_id_kind) >= 1) AND (length(national_id_kind) <= 40)) AND (national_id_kind = btrim(national_id_kind))))
+- `ck_candidates_source_code` CHECK ((((length(source) >= 1) AND (length(source) <= 40)) AND (source = btrim(source))))
+- `pk_candidates` PRIMARY KEY (id)
+- `uq_candidates_email_hash` UNIQUE (email_hash)
+
+Indexes:
+
+- `ix_candidates_national_id_hmac` CREATE INDEX ix_candidates_national_id_hmac ON hrm.candidates USING btree (national_id_hmac)
+- `ix_candidates_phone_hash` CREATE INDEX ix_candidates_phone_hash ON hrm.candidates USING btree (phone_hash)
 
 ### hrm.certification_reminders
 
@@ -3424,6 +3667,61 @@ Indexes:
 - `ix_increment_proposals_company_id_cycle_id` CREATE INDEX ix_increment_proposals_company_id_cycle_id ON hrm.increment_proposals USING btree (company_id, cycle_id)
 - `ix_increment_proposals_company_id_employment_id` CREATE INDEX ix_increment_proposals_company_id_employment_id ON hrm.increment_proposals USING btree (company_id, employment_id)
 - `ix_increment_proposals_company_id_promotion_grade_id` CREATE INDEX ix_increment_proposals_company_id_promotion_grade_id ON hrm.increment_proposals USING btree (company_id, promotion_grade_id)
+
+### hrm.job_postings
+
+A job posting of an approved requisition: the text the careers page shows, dates and status (REC-02, REC-03). Requirements: REC-02, REC-03. Source: hrm-talent.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| requisition_id | uuid | no |  | fk hrm.requisitions |
+| public_id | text | no |  | random 128-bit identifier (32 hexadecimal characters), the only identifier the public careers page accepts |
+| title | text | no |  |  |
+| description | text | no |  | rich text, sanitised on every write and again on every public output |
+| org_unit_id | uuid | no |  | the department the careers page filters by (copied from the requisition) |
+| location_id | uuid | yes |  | the work location shown and filtered on the careers page |
+| employment_type | text | yes |  |  |
+| template_code | text | yes |  | the posting template it was drafted from (an item of the option list hrm.posting_templates) |
+| language | text | no |  | the language the posting is written in |
+| opens_at | timestamp with time zone | yes |  | from when the careers page shows it; empty means from publication |
+| closes_at | timestamp with time zone | yes |  | after this the posting takes no application; empty means until closed |
+| internal_only | boolean | no | false | shown to employees only (part d), never on the public careers page |
+| published_at | timestamp with time zone | yes |  |  |
+| published_by | uuid | yes |  |  |
+| closed_at | timestamp with time zone | yes |  |  |
+| closed_by | uuid | yes |  |  |
+| status | text | no |  |  |
+| custom | jsonb | no | '{}'::jsonb |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_job_postings_employment_type_code` CHECK ((((length(employment_type) >= 1) AND (length(employment_type) <= 40)) AND (employment_type = btrim(employment_type))))
+- `ck_job_postings_language` CHECK ((language = ANY (ARRAY['en'::text, 'ur'::text])))
+- `ck_job_postings_status` CHECK ((status = ANY (ARRAY['draft'::text, 'published'::text, 'closed'::text])))
+- `ck_job_postings_template_code_code` CHECK ((((length(template_code) >= 1) AND (length(template_code) <= 40)) AND (template_code = btrim(template_code))))
+- `fk_job_postings_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `fk_job_postings_requisition_id` FOREIGN KEY (company_id, requisition_id) REFERENCES hrm.requisitions(company_id, id)
+- `pk_job_postings` PRIMARY KEY (id)
+- `uq_job_postings_company_id_id` UNIQUE (company_id, id)
+- `uq_job_postings_public_id` UNIQUE (public_id)
+
+Indexes:
+
+- `ix_job_postings_company_id_requisition_id` CREATE INDEX ix_job_postings_company_id_requisition_id ON hrm.job_postings USING btree (company_id, requisition_id)
+- `ix_job_postings_company_id_status` CREATE INDEX ix_job_postings_company_id_status ON hrm.job_postings USING btree (company_id, status)
+- `ix_job_postings_org_unit_id` CREATE INDEX ix_job_postings_org_unit_id ON hrm.job_postings USING btree (org_unit_id)
+- `ix_job_postings_requisition_id` CREATE INDEX ix_job_postings_requisition_id ON hrm.job_postings USING btree (requisition_id)
+
+Triggers:
+
+- `tg_job_postings_rules` CREATE TRIGGER tg_job_postings_rules BEFORE INSERT OR DELETE OR UPDATE ON hrm.job_postings FOR EACH ROW EXECUTE FUNCTION hrm.tg_job_postings_rules()
 
 ### hrm.learning_records
 
@@ -5585,6 +5883,34 @@ Triggers:
 - `tg_positions_reporting_cycle` CREATE TRIGGER tg_positions_reporting_cycle AFTER INSERT OR UPDATE OF reports_to_position_id, position_code, valid_from, valid_to ON hrm.positions FOR EACH ROW EXECUTE FUNCTION hrm.tg_positions_reporting_cycle()
 - `tg_positions_value_checks` CREATE TRIGGER tg_positions_value_checks BEFORE INSERT OR UPDATE OF budgeted_fte ON hrm.positions FOR EACH ROW EXECUTE FUNCTION hrm.tg_positions_value_checks()
 
+### hrm.posting_questions
+
+Screening questions of a posting, with an optional knockout rule that sends an application to the recruiter's review queue (REC-02). Requirements: REC-02, REC-05. Source: hrm-talent.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| posting_id | uuid | no |  | fk hrm.job_postings |
+| sort_order | integer | no |  |  |
+| kind | text | no |  |  |
+| required | boolean | no | false |  |
+| text_i18n | jsonb | no |  | the question in the posting's languages |
+| options | jsonb | yes |  | choices of a choice question: [{code, label: {en, ur}}] |
+| knockout | jsonb | yes |  | the answer that needs a recruiter's review: {op: eq\|neq\|lt\|gt\|in, value}; never rejects by itself |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_posting_questions_kind` CHECK ((kind = ANY (ARRAY['text'::text, 'choice'::text, 'number'::text, 'yes_no'::text, 'file'::text])))
+- `ck_posting_questions_text_i18n_object` CHECK ((jsonb_typeof(text_i18n) = 'object'::text))
+- `fk_posting_questions_posting_id` FOREIGN KEY (posting_id) REFERENCES hrm.job_postings(id)
+- `pk_posting_questions` PRIMARY KEY (id)
+- `uq_posting_questions_posting_id_sort_order` UNIQUE (posting_id, sort_order)
+
 ### hrm.previous_employer_income
 
 Requirements: PAY-22. Source: hrm-pay.yaml.
@@ -5787,6 +6113,31 @@ Triggers:
 - `tg_provident_fund_ledger_balance` CREATE TRIGGER tg_provident_fund_ledger_balance BEFORE INSERT ON hrm.provident_fund_ledger FOR EACH ROW EXECUTE FUNCTION hrm.tg_provident_fund_ledger_balance()
 - `tg_provident_fund_ledger_no_truncate` CREATE TRIGGER tg_provident_fund_ledger_no_truncate BEFORE TRUNCATE ON hrm.provident_fund_ledger FOR EACH STATEMENT EXECUTE FUNCTION hrm.tg_refuse_change()
 
+### hrm.public_rate_windows
+
+Calls to the public careers endpoints per minute, per client address (keyed hash) and for the whole customer; one row per key and minute, counted in the database so every host sees the same count (R-692). Requirements: REC-03. Source: hrm-talent.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| key_hash | bytea | no |  | keyed hash of 'address:<client address>' or the fixed key 'customer'; never the address itself |
+| window_start | timestamp with time zone | no |  | the minute |
+| calls | integer | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `pk_public_rate_windows` PRIMARY KEY (id)
+- `uq_public_rate_windows_key_hash_window_start` UNIQUE (key_hash, window_start)
+
+Indexes:
+
+- `ix_public_rate_windows_window_start` CREATE INDEX ix_public_rate_windows_window_start ON hrm.public_rate_windows USING btree (window_start)
+
 ### hrm.regularization_requests
 
 Requirements: ATT-11. Source: hrm-time.yaml.
@@ -5829,6 +6180,69 @@ Indexes:
 Triggers:
 
 - `tg_regularization_requests_lock` CREATE TRIGGER tg_regularization_requests_lock BEFORE INSERT OR UPDATE ON hrm.regularization_requests FOR EACH ROW EXECUTE FUNCTION hrm.tg_attendance_lock_guard()
+
+### hrm.requisitions
+
+A request to hire against a position or a headcount budget, approved through document type hrm.requisition (REC-01). Requirements: REC-01, FR-XM-32. Source: hrm-talent.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| requisition_no | text | no |  | empty until approved, then numbered gap-free in the approval's transaction |
+| position_id | uuid | yes |  | fk hrm.positions; the position to fill (position model) |
+| org_unit_id | uuid | no |  | the unit of the vacancy (org.org_units; plain uuid, service check) |
+| grade_id | uuid | yes |  | fk hrm.grades |
+| location_id | uuid | yes |  | the work location (org.locations; plain uuid, service check) |
+| job_title | text | no |  |  |
+| employment_type | text | yes |  | an employment type code of the employment catalogue |
+| headcount | integer | no |  | check > 0; people to hire |
+| needed_by | date | yes |  |  |
+| justification | text | yes |  |  |
+| budget_check | jsonb | yes |  | the vacancy or budget check at submission: result (ok, no_vacancy, no_budget, not_checked), the figures and the reason |
+| exception_reason | text | yes |  | why the request goes ahead without vacancy or budget; the route then adds the budget owner's step |
+| hiring_manager_employment_id | uuid | yes |  | fk hrm.employments |
+| recruiter_user_id | uuid | yes |  | the recruiter (iam.users; plain uuid) |
+| workflow_instance_id | uuid | yes |  | fk wf.workflow_instances |
+| submitted_at | timestamp with time zone | yes |  |  |
+| submitted_by | uuid | yes |  |  |
+| decided_at | timestamp with time zone | yes |  |  |
+| decided_by | uuid | yes |  |  |
+| end_reason | text | yes |  | why it was rejected, cancelled or closed |
+| status | text | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_requisitions_employment_type_code` CHECK ((((length(employment_type) >= 1) AND (length(employment_type) <= 40)) AND (employment_type = btrim(employment_type))))
+- `ck_requisitions_headcount_rule` CHECK ((headcount > 0))
+- `ck_requisitions_status` CHECK ((status = ANY (ARRAY['draft'::text, 'pending'::text, 'approved'::text, 'rejected'::text, 'open'::text, 'filled'::text, 'closed'::text, 'cancelled'::text])))
+- `fk_requisitions_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `fk_requisitions_grade_id` FOREIGN KEY (company_id, grade_id) REFERENCES hrm.grades(company_id, id)
+- `fk_requisitions_hiring_manager_employment_id` FOREIGN KEY (company_id, hiring_manager_employment_id) REFERENCES hrm.employments(company_id, id)
+- `fk_requisitions_position_id` FOREIGN KEY (company_id, position_id) REFERENCES hrm.positions(company_id, id)
+- `fk_requisitions_workflow_instance_id` FOREIGN KEY (company_id, workflow_instance_id) REFERENCES wf.workflow_instances(company_id, id)
+- `pk_requisitions` PRIMARY KEY (id)
+- `uq_requisitions_company_id_id` UNIQUE (company_id, id)
+
+Indexes:
+
+- `ix_requisitions_company_id_grade_id` CREATE INDEX ix_requisitions_company_id_grade_id ON hrm.requisitions USING btree (company_id, grade_id)
+- `ix_requisitions_company_id_hiring_manager_employment_id` CREATE INDEX ix_requisitions_company_id_hiring_manager_employment_id ON hrm.requisitions USING btree (company_id, hiring_manager_employment_id)
+- `ix_requisitions_company_id_position_id` CREATE INDEX ix_requisitions_company_id_position_id ON hrm.requisitions USING btree (company_id, position_id)
+- `ix_requisitions_company_id_status` CREATE INDEX ix_requisitions_company_id_status ON hrm.requisitions USING btree (company_id, status)
+- `ix_requisitions_company_id_workflow_instance_id` CREATE INDEX ix_requisitions_company_id_workflow_instance_id ON hrm.requisitions USING btree (company_id, workflow_instance_id)
+- `ix_requisitions_hiring_manager_employment_id` CREATE INDEX ix_requisitions_hiring_manager_employment_id ON hrm.requisitions USING btree (hiring_manager_employment_id)
+- `ix_requisitions_org_unit_id` CREATE INDEX ix_requisitions_org_unit_id ON hrm.requisitions USING btree (org_unit_id)
+- `ix_requisitions_position_id` CREATE INDEX ix_requisitions_position_id ON hrm.requisitions USING btree (position_id)
+
+Triggers:
+
+- `tg_requisitions_rules` CREATE TRIGGER tg_requisitions_rules BEFORE INSERT OR DELETE OR UPDATE ON hrm.requisitions FOR EACH ROW EXECUTE FUNCTION hrm.tg_requisitions_rules()
 
 ### hrm.retro_adjustments
 
@@ -9383,6 +9797,7 @@ Constraints:
 - `hrm.rpt_att_absenteeism_between` 
 - `hrm.rpt_att_muster_monthly_between` 
 - `hrm.statutory_table_fixed_reason` 
+- `hrm.tg_applications_rules` 
 - `hrm.tg_attendance_adjustments_rules` 
 - `hrm.tg_attendance_days_lock` 
 - `hrm.tg_attendance_days_versions` 
@@ -9414,6 +9829,7 @@ Constraints:
 - `hrm.tg_goals_weight_sum` 
 - `hrm.tg_grades_value_checks` 
 - `hrm.tg_headcount_budgets_value_checks` 
+- `hrm.tg_job_postings_rules` 
 - `hrm.tg_learning_records_append_only` 
 - `hrm.tg_leave_ledger_lock` 
 - `hrm.tg_leave_ledger_reversal` 
@@ -9450,6 +9866,7 @@ Constraints:
 - `hrm.tg_positions_value_checks` 
 - `hrm.tg_provident_fund_ledger_balance` 
 - `hrm.tg_refuse_change` 
+- `hrm.tg_requisitions_rules` 
 - `hrm.tg_retro_adjustments_apply_once` 
 - `hrm.tg_review_assignments_rules` 
 - `hrm.tg_review_cycle_closed` 

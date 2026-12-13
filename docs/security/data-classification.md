@@ -16,10 +16,21 @@ never leaves through a generated read; its module's purpose-built endpoint masks
 | Column | Class | Stored | Change log | Default | Access log |
 | --- | --- | --- | --- | --- | --- |
 | `cfg.form_drafts.data` | unclassed: an unsaved form of the user, encrypted; deleted with the account by an erasure | encrypted | not audited | not in API | service |
+| `hrm.application_answers.value` | personal | plain | per person | role rules | generated |
 | `hrm.benefit_claims.amount_approved` | salary | plain | customer key | hidden | generated |
 | `hrm.benefit_claims.amount_claimed` | salary | plain | customer key | hidden | generated |
 | `hrm.benefit_enrollments.employee_premium` | salary | plain | customer key | hidden | generated |
 | `hrm.benefit_enrollments.employer_premium` | salary | plain | customer key | hidden | generated |
+| `hrm.candidate_accounts.credential` | restricted | plain | per person | role rules | generated |
+| `hrm.candidates.city` | personal | plain | per person | role rules | generated |
+| `hrm.candidates.email` | personal | plain | per person | role rules | generated |
+| `hrm.candidates.first_name` | personal | plain | per person | role rules | generated, names rule |
+| `hrm.candidates.last_name` | personal | plain | per person | role rules | generated, names rule |
+| `hrm.candidates.national_id` | restricted | encrypted | changed only | role rules | service |
+| `hrm.candidates.national_id_kind` | restricted | plain | per person | role rules | generated |
+| `hrm.candidates.national_id_last4` | restricted | plain | per person | role rules | generated |
+| `hrm.candidates.phone` | personal | plain | per person | role rules | generated |
+| `hrm.candidates.profile` | personal | plain | per person | role rules | generated |
 | `hrm.change_requests.current_snapshot` | personal | plain | per person | role rules | generated |
 | `hrm.change_requests.proposed` | personal | plain | per person | role rules | generated |
 | `hrm.company_contribution_workers.share_amount` | salary | plain | customer key | hidden | generated |

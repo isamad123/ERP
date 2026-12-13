@@ -48,7 +48,7 @@ public sealed class JobPolicyTests(TenancyFixture fx) : IAsyncLifetime
         await _rig.ExecAsync("update job.definitions set is_enabled = true where code in ('test.scheduled', 'test.health', 'test.suspended', 'test.unlicensed')", Ct);
         var worker = _rig.Worker();
 
-        // Full: every licensed job runs; the job of an unlicensed feature (hrm.recruitment) does not even get a run.
+        // Full: every licensed job runs; the job of an unlicensed feature (hrm.relations; recruitment is licensed since S1.66a) does not even get a run.
         await _rig.RunUntilIdleAsync(worker, Ct);
         var full = await RunsByJobAsync();
         Assert.Equal(1, full["test.scheduled"]);

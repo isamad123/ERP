@@ -29,6 +29,7 @@
   "privacy.keep.employment": "Employment records are kept: they are the employer's record of the employment and are made anonymous once the identity is.",
   "privacy.keep.time": "Attendance and leave records are kept for payroll and legal records; punches are removed month by month by the attendance purge.",
   "privacy.keep.payroll": "Payroll records are never erased (they are statutory and append-only); they become anonymous when the identity is, after their retention period.",
+  "privacy.keep.recruitment": "Candidate data is not an employee's data: recruitment keeps and erases it by its own retention rules and the candidate's consent (BR-12).",
   "privacy.keep.talent": "Signed reviews and learning records never change; they become anonymous when the identity is.",
   "privacy.keep.security_log": "Sign-in and security records are kept as append-only security evidence.",
   "privacy.keep.decisions": "Approval decisions are kept as the record of who decided what.",
