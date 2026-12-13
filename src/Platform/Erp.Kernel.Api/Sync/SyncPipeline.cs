@@ -47,7 +47,7 @@ public static class SyncPipeline
                 }
             }
 
-            var key = context.Request.Headers[SyncCodes.IdempotencyKeyHeader].ToString();
+            var key = context.User.Identity?.IsAuthenticated == true ? context.Request.Headers[SyncCodes.IdempotencyKeyHeader].ToString() : string.Empty; // unauthenticated: the endpoint's own 401
             var command = context.GetEndpoint()?.Metadata.GetMetadata<MobileCommandMetadata>();
             if (key.Length > 0 && command is null)
             {
