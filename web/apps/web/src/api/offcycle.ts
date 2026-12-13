@@ -1,6 +1,7 @@
 // Hand-written client of off-cycle pay (slice S1.39b Build items 6 to 10; FR-HRM-PAY-08, -09, -15, -16, FR-XM-27): pending retroactive adjustments of a pay group with their deferral
 // and cancellation, bonus batches (preview, release request, released list), salary holds and their release, reversals of results before payment, and the off-cycle run actions.
 // Every request that changes money waits for a second person (the answer is 202 with the request); amounts are salary-class and absent from an answer the person may not read.
+// S1.62b: the claims and released salaries an expense payment or held-salary release run would pay, and those runs' creation.
 import { requestJson } from './client';
 
 const enc = encodeURIComponent;
@@ -25,7 +26,17 @@ export interface HoldView {
   id: string; employmentId: string; employeeNo: string; reason: string; status: 'active' | 'released' | string; heldFromRunId: string; runNo: string; runStatus: string; payGroupId: string;
   periodStart: string; periodEnd: string; taxYear: number; crossesTaxYear: boolean; heldBy: string; heldAt: string; releasedBy: string | null; releasedAt: string | null;
   resultId: string | null; paidInRunId: string | null; paymentStatus: string | null; net?: number;
+  /** S1.62b: how a release after the lock is paid (next_regular, separate_run) and the held-salary release run that pays it. */
+  releaseMode?: string | null; releaseRunId?: string | null;
 }
+
+/** S1.62b: an approved claim routed to a payment batch that no run pays yet (its approved total only with the salary class; a problem code when a run cannot pay it). */
+export interface WaitingClaim {
+  claimId: string; claimNo: string; employmentId: string; employeeNo: string | null; title: string | null; currencyCode: string; submittedAt: string | null; problem: string | null; approvedTotal?: number;
+}
+
+/** S1.62b: a salary released for a separate run that no run pays yet (the held result's net only with the salary class). */
+export interface WaitingHold { holdId: string; employmentId: string; employeeNo: string | null; heldRunId: string; heldRunNo: string; resultId: string; periodStart: string; net?: number }
 
 export interface ReversalView {
   id: string; resultId: string; reason: string; approvedBy: string; reversedAt: string; employmentId: string; employeeNo: string; payRunId: string; runNo: string; payPeriodId: string;
@@ -52,7 +63,13 @@ export const offCycleApi = {
   holds: (status: string | null, payGroupId: string | null, signal?: AbortSignal) =>
     requestJson<{ items: HoldView[] }>('GET', `/api/hrm/salary-hold-views?${new URLSearchParams({ ...(status ? { status } : {}), ...(payGroupId ? { payGroupId } : {}) }).toString()}`, { signal }),
   hold: (runId: string, employmentId: string, reason: string) => requestJson<{ id: string }>('POST', `/api/hrm/pay-runs/${enc(runId)}/holds`, { body: { employmentId, reason } }),
-  release: (holdId: string, reason: string) => requestJson<Pending>('POST', `/api/hrm/salary-holds/${enc(holdId)}/release`, { body: { reason } }),
+  release: (holdId: string, reason: string, payNow = false) =>
+    requestJson<Pending>('POST', `/api/hrm/salary-holds/${enc(holdId)}/release`, { body: payNow ? { reason, payWith: 'separate_run' } : { reason } }),
+  // S1.62b: what an expense payment run and a held-salary release run of a pay group would pay.
+  waitingClaims: (payGroupId: string, payPeriodId: string, signal?: AbortSignal) =>
+    requestJson<{ items: WaitingClaim[]; hidden: number }>('GET', `/api/hrm/expense-payments/waiting?payGroupId=${enc(payGroupId)}&payPeriodId=${enc(payPeriodId)}`, { signal }),
+  waitingHolds: (payGroupId: string, signal?: AbortSignal) =>
+    requestJson<{ items: WaitingHold[]; hidden: number }>('GET', `/api/hrm/held-releases/waiting?payGroupId=${enc(payGroupId)}`, { signal }),
   reverse: (resultId: string, reason: string) => requestJson<Pending>('POST', `/api/hrm/pay-results/${enc(resultId)}/reverse`, { body: { reason } }),
   reversals: (runId: string, signal?: AbortSignal) => requestJson<{ items: ReversalView[] }>('GET', `/api/hrm/pay-result-reversal-views?runId=${enc(runId)}`, { signal }),
   workedOut: (employmentId: string, from: string, signal?: AbortSignal) =>
@@ -62,7 +79,7 @@ export const offCycleApi = {
     requestJson<{ items: RunResult[]; more?: boolean; next?: number | null }>('GET',
       `/api/hrm/pay-runs/${enc(runId)}/results?${new URLSearchParams({ limit: String(limit), offset: String(offset), ...(search ? { search } : {}) }).toString()}`, { signal }),
   cancelRun: (runId: string, reason: string) => requestJson<{ status: string }>('POST', `/api/hrm/pay-runs/${enc(runId)}/cancel`, { body: { reason } }),
-  createRun: (body: { payGroupId: string; payPeriodId: string; kind?: string; advanceComponentId?: string }) =>
+  createRun: (body: { payGroupId: string; payPeriodId: string; kind?: string; advanceComponentId?: string; claimIds?: string[]; holdIds?: string[]; releaseComponentId?: string }) =>
     requestJson<{ id: string; runNo?: string; members?: number }>('POST', '/api/hrm/pay-runs', { body }),
   runs: (payGroupId: string, signal?: AbortSignal) => requestJson<{ items: RunRow[] }>('GET', `/api/hrm/pay-runs?payGroupId=${enc(payGroupId)}&limit=100`, { signal }),
   components: (companyId: string) => requestJson<{ items: ComponentOption[] }>('GET', `/api/hrm/pay-components?companyId=${enc(companyId)}&limit=200`),

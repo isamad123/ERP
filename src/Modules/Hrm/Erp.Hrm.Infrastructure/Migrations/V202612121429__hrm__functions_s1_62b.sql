@@ -118,7 +118,7 @@ drop trigger if exists tg_payment_lines_paid_once on hrm.payment_lines;
 create trigger tg_payment_lines_paid_once before insert or update on hrm.payment_lines
     for each row execute function hrm.tg_payment_lines_paid_once();
 
--- hrm.tg_expense_claims_payment_run: A claim routed payment_batch joins one expense_payment run of its company while approved and unpaid, set once and cleared only before that run's review or at its cancellation; one live payroll input per claim and component; refused with constraint ck_expense_claims_payment_run.
+-- hrm.tg_expense_claims_payment_run: A claim routed payment_batch joins one expense_payment run of its company while approved and unpaid, set once and cleared only before that run's review or at its cancellation; refused with constraint ck_expense_claims_payment_run.
 create or replace function hrm.tg_expense_claims_payment_run() returns trigger
 language plpgsql as $fn$
 declare
@@ -158,8 +158,6 @@ $fn$;
 drop trigger if exists tg_expense_claims_payment_run on hrm.expense_claims;
 create trigger tg_expense_claims_payment_run before insert or update on hrm.expense_claims
     for each row execute function hrm.tg_expense_claims_payment_run();
-create unique index if not exists uq_pay_inputs_expense_claim_live on hrm.pay_inputs (company_id, source_id, component_id)
-    where source_type = 'expense_claim' and status <> 'cancelled';
 
 -- hrm.tg_pay_result_reversals_released: A held result paid or reserved by a held_release run is never reversed (it would be paid twice); refused with constraint ck_pay_result_reversal_released.
 create or replace function hrm.tg_pay_result_reversals_released() returns trigger

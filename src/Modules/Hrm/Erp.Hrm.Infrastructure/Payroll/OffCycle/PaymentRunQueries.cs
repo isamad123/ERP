@@ -22,6 +22,8 @@ internal sealed class PaymentRunQueries(
     IFieldAccess fields,
     ISensitiveAccessLog accessLog) : IPaymentRunQueries
 {
+    private static PeopleResult Empty => new(PeopleOutcome.Done, Body: new { items = Array.Empty<object>(), hidden = 0 });
+
     private DbContextScopeSource Source => new(db);
 
     public async Task<PeopleResult> WaitingClaimsAsync(Guid payGroupId, Guid payPeriodId, CancellationToken cancellationToken)
@@ -34,7 +36,7 @@ internal sealed class PaymentRunQueries(
         var (group, period) = await GroupAsync(payGroupId, payPeriodId, cancellationToken).ConfigureAwait(false);
         if (group is null || period is null)
         {
-            return PeopleResult.NotFound;
+            return Empty; // a list: a pay group or period the caller cannot see has nothing waiting
         }
 
         var waiting = await OffCycleRunCreator.WaitingClaimsAsync(db, group, period, cancellationToken).ConfigureAwait(false);
@@ -82,7 +84,7 @@ internal sealed class PaymentRunQueries(
         var (group, _) = await GroupAsync(payGroupId, null, cancellationToken).ConfigureAwait(false);
         if (group is null)
         {
-            return PeopleResult.NotFound;
+            return Empty;
         }
 
         var waiting = await OffCycleRunCreator.WaitingHoldsAsync(db, group.Id, cancellationToken).ConfigureAwait(false);

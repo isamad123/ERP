@@ -5783,11 +5783,11 @@ functions:
 
   # S1.62b (CR-138; slice S1.62 Build item 9, FR-HRM-EXP-06, FR-XM-27): an approved claim routed payment_batch is paid by one expense_payment run at most. The run is set once, while
   # the claim is approved and unpaid, to an expense_payment run of the claim's company still being made; it is cleared only while that run is cancelled or before its review;
-  # never moved from one run to another. A claim has at most one live payroll input per component (unique index), so it is never paid both through payroll and a run, nor twice
-  # by one. Refused with constraint ck_expense_claims_payment_run.
+  # never moved from one run to another. A claim has at most one live payroll input per component (the baseline key uq_pay_inputs_source_type_source_id_component_id), so it is
+  # never paid both through payroll and a run, nor twice by one. Refused with constraint ck_expense_claims_payment_run.
   - slice: S1.62b
     name: hrm.tg_expense_claims_payment_run
-    purpose: "A claim routed payment_batch joins one expense_payment run of its company while approved and unpaid, set once and cleared only before that run's review or at its cancellation; one live payroll input per claim and component; refused with constraint ck_expense_claims_payment_run."
+    purpose: "A claim routed payment_batch joins one expense_payment run of its company while approved and unpaid, set once and cleared only before that run's review or at its cancellation; refused with constraint ck_expense_claims_payment_run."
     triggers:
       - [hrm.expense_claims, tg_expense_claims_payment_run]
     sql: |
@@ -5830,8 +5830,6 @@ functions:
       drop trigger if exists tg_expense_claims_payment_run on hrm.expense_claims;
       create trigger tg_expense_claims_payment_run before insert or update on hrm.expense_claims
           for each row execute function hrm.tg_expense_claims_payment_run();
-      create unique index if not exists uq_pay_inputs_expense_claim_live on hrm.pay_inputs (company_id, source_id, component_id)
-          where source_type = 'expense_claim' and status <> 'cancelled';
 
   # S1.62b (CR-138; slice S1.62 Build item 10, FR-XM-27, FR-HRM-PAY-09): a held result that a held_release run pays, or has reserved, is never reversed: the release run's result is
   # its payment, so a reversal and its correction run would pay the period again. The result row is held for no key update, as the hold's reservation holds it. Refused with
