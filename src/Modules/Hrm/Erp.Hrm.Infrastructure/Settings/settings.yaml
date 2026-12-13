@@ -924,3 +924,86 @@ settings:
     name: {en: "Parallel-run rounding unit", ur: "متوازی رن کی راؤنڈنگ اکائی"}
     description: {en: "A difference of at most this amount between the old system and this one is called a rounding difference; 0 means not set", ur: "پرانے نظام اور اس نظام کے درمیان اس رقم تک کے فرق کو راؤنڈنگ کا فرق کہا جاتا ہے؛ 0 کا مطلب مقرر نہیں"}
     help: {en: "Set by the customer, never by the product. While it is 0 no difference is called a rounding difference: every difference above zero is compared with the tolerance chosen for the comparison.", ur: "یہ مقدار صارف طے کرتا ہے، پروڈکٹ نہیں۔ جب تک یہ 0 ہے کسی فرق کو راؤنڈنگ کا فرق نہیں کہا جاتا: صفر سے اوپر ہر فرق کا موازنہ اس رواداری سے ہوتا ہے جو موازنے کے لیے چنی گئی ہو۔"}
+  # S1.66a (CR-136; slice S1.66 Build items 3 to 5, findings 3 and 6, R-694): the public careers page and its hardening. The page stays closed until a person switches it on and sets the
+  # privacy notice and both call limits: no limit, notice or retention number is the product's (AS-4). Urdu texts to be reviewed by a native speaker (R-062).
+  - key: hrm.rec.careers_enabled
+    type: bool
+    default: false
+    layers: [tenant]
+    area: hr.recruitment
+    name: {en: "Careers page open", ur: "کیریئر صفحہ کھلا"}
+    description: {en: "Whether the public careers page lists postings and takes applications on this customer's address", ur: "کیا عوامی کیریئر صفحہ اس صارف کے پتے پر اسامیاں دکھاتا اور درخواستیں لیتا ہے"}
+    help: {en: "The abuse switch: off closes every public careers address at once. The page also stays closed while the privacy notice or a call limit is not set.", ur: "غلط استعمال کا سوئچ: بند کرنے سے کیریئر کے تمام عوامی پتے فوراً بند ہو جاتے ہیں۔ جب تک رازداری کا نوٹس یا کالوں کی حد مقرر نہ ہو، صفحہ بند ہی رہتا ہے۔"}
+  - key: hrm.rec.public_rate_per_minute
+    type: int
+    default: 0
+    validation: {min: 0, max: 10000}
+    layers: [tenant]
+    area: hr.recruitment
+    name: {en: "Careers calls per address per minute", ur: "فی پتہ فی منٹ کیریئر کالیں"}
+    description: {en: "How many calls one client address may make to the public careers page in a minute; 0 means not set and keeps the page closed", ur: "ایک کلائنٹ پتہ ایک منٹ میں عوامی کیریئر صفحے پر کتنی کالیں کر سکتا ہے؛ 0 کا مطلب مقرر نہیں اور صفحہ بند رہتا ہے"}
+    help: {en: "A call over the limit is answered 'try again later'. Sending and checking e-mail codes count three times.", ur: "حد سے زائد کال کا جواب 'بعد میں کوشش کریں' ہوتا ہے۔ ای میل کوڈ بھیجنا اور جانچنا تین کالوں کے برابر شمار ہوتا ہے۔"}
+  - key: hrm.rec.public_customer_rate_per_minute
+    type: int
+    default: 0
+    validation: {min: 0, max: 1000000}
+    layers: [tenant]
+    area: hr.recruitment
+    name: {en: "Careers calls per minute for the whole customer", ur: "پورے صارف کے لیے فی منٹ کیریئر کالیں"}
+    description: {en: "How many calls all addresses together may make to the public careers page in a minute; 0 means not set and keeps the page closed", ur: "تمام پتے مل کر ایک منٹ میں عوامی کیریئر صفحے پر کتنی کالیں کر سکتے ہیں؛ 0 کا مطلب مقرر نہیں اور صفحہ بند رہتا ہے"}
+    help: {en: "Protects the customer's database from a flood of calls from many addresses.", ur: "بہت سے پتوں سے کالوں کے سیلاب سے صارف کے ڈیٹابیس کی حفاظت کرتا ہے۔"}
+  - key: hrm.rec.privacy_notice_version
+    type: text
+    default: ""
+    validation: {max_length: 40}
+    layers: [tenant]
+    area: hr.recruitment
+    name: {en: "Candidate privacy notice version", ur: "امیدوار کے رازداری نوٹس کا ورژن"}
+    description: {en: "The version label of the privacy notice candidates accept; every consent records it; empty keeps the careers page closed", ur: "رازداری نوٹس کا ورژن جسے امیدوار قبول کرتے ہیں؛ ہر رضامندی میں یہ درج ہوتا ہے؛ خالی ہونے پر کیریئر صفحہ بند رہتا ہے"}
+    help: {en: "Change the version whenever the notice text changes, so each consent names the text the candidate saw.", ur: "جب بھی نوٹس کا متن بدلے ورژن بدلیں، تاکہ ہر رضامندی اس متن کا حوالہ دے جو امیدوار نے دیکھا۔"}
+  - key: hrm.rec.privacy_notice_en
+    type: text
+    default: ""
+    validation: {max_length: 4000}
+    layers: [tenant]
+    area: hr.recruitment
+    name: {en: "Candidate privacy notice (English)", ur: "امیدوار کا رازداری نوٹس (انگریزی)"}
+    description: {en: "The notice every careers page shows in English: what is kept, why, for how long and how to withdraw", ur: "وہ نوٹس جو ہر کیریئر صفحہ انگریزی میں دکھاتا ہے: کیا رکھا جاتا ہے، کیوں، کتنی مدت اور رضامندی کیسے واپس لیں"}
+    help: {en: "Written by the customer with its own advice. State the retention period; while no retention is set, data of a candidate who is not hired is kept for 30 days after the posting closes.", ur: "صارف اپنے مشورے سے لکھتا ہے۔ مدتِ حفاظت بیان کریں؛ جب تک کوئی مدت مقرر نہ ہو، غیر منتخب امیدوار کے کوائف اسامی بند ہونے کے بعد 30 دن رکھے جاتے ہیں۔"}
+  - key: hrm.rec.privacy_notice_ur
+    type: text
+    default: ""
+    validation: {max_length: 4000}
+    layers: [tenant]
+    area: hr.recruitment
+    name: {en: "Candidate privacy notice (Urdu)", ur: "امیدوار کا رازداری نوٹس (اردو)"}
+    description: {en: "The same notice in Urdu; when empty the English notice is shown on the Urdu page", ur: "یہی نوٹس اردو میں؛ خالی ہونے پر اردو صفحے پر انگریزی نوٹس دکھایا جاتا ہے"}
+    help: {en: "Keep it the same in meaning as the English notice; both share one version label.", ur: "اسے معنی میں انگریزی نوٹس جیسا رکھیں؛ دونوں کا ورژن ایک ہی ہے۔"}
+  - key: hrm.rec.upload_max_mb
+    type: int
+    default: 5
+    validation: {min: 1, max: 20}
+    layers: [tenant]
+    area: hr.recruitment
+    unit: MB
+    name: {en: "Largest resume or document (MB)", ur: "سب سے بڑی سی وی یا دستاویز (ایم بی)"}
+    description: {en: "The largest file a candidate may upload with an application; PDF, DOC and DOCX only", ur: "سب سے بڑی فائل جو امیدوار درخواست کے ساتھ اپ لوڈ کر سکتا ہے؛ صرف پی ڈی ایف، ڈاک اور ڈاکس"}
+    help: {en: "Every file is scanned for malware before anyone can open it; a file that fails the scan stops the application.", ur: "ہر فائل کو کھولنے سے پہلے میلویئر کے لیے جانچا جاتا ہے؛ جانچ میں ناکام فائل درخواست کو روک دیتی ہے۔"}
+  - key: hrm.rec.national_id_kinds
+    type: list
+    default: []
+    validation: {max_items: 10}
+    layers: [pack, tenant]
+    area: hr.recruitment
+    name: {en: "Identifier kinds candidates may give", ur: "شناخت کی اقسام جو امیدوار دے سکتے ہیں"}
+    description: {en: "The identity document kinds (codes of the country pack) a candidate may enter; empty means the careers form asks for none", ur: "شناختی دستاویز کی اقسام (ملکی پیک کے کوڈ) جو امیدوار درج کر سکتا ہے؛ خالی کا مطلب کیریئر فارم کوئی نہیں مانگتا"}
+    help: {en: "The number is sealed with the customer's key and shown only to recruiters allowed to read it. The product checks no format: the pack's identifier kinds do.", ur: "نمبر صارف کی کلید سے مہر بند ہوتا ہے اور صرف ان بھرتی کنندگان کو دکھایا جاتا ہے جنہیں اجازت ہو۔ پروڈکٹ کوئی فارمیٹ نہیں جانچتا: پیک کی شناختی اقسام جانچتی ہیں۔"}
+  - key: hrm.rec.requisition_budget_check
+    type: bool
+    default: true
+    layers: [tenant, company]
+    requires_approval: true
+    area: hr.recruitment
+    name: {en: "Requisitions need a vacancy or budget", ur: "ضرورت کی درخواست کے لیے خالی جگہ یا بجٹ لازم"}
+    description: {en: "A hiring request without a free place in the position or headcount budget needs an approved exception", ur: "عہدے یا افرادی قوت کے بجٹ میں خالی جگہ کے بغیر بھرتی کی درخواست کے لیے منظور شدہ استثنا درکار ہے"}
+    help: {en: "On: the request states why it goes ahead and the route adds the budget owner's step. Off: the check is still shown but nothing is added to the route. Changing it needs a second person.", ur: "آن: درخواست بتاتی ہے کہ یہ کیوں آگے بڑھ رہی ہے اور منظوری کے راستے میں بجٹ کے مالک کا مرحلہ شامل ہوتا ہے۔ آف: جانچ دکھائی جاتی ہے مگر راستے میں کچھ شامل نہیں ہوتا۔ اسے بدلنے کے لیے دوسرے شخص کی منظوری درکار ہے۔"}

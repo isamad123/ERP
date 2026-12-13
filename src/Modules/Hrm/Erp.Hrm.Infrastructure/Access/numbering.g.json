@@ -120,6 +120,19 @@
       "hasBranch": false
     },
     {
+      "code": "hrm.requisition_no",
+      "module": "hrm",
+      "table": "hrm.requisitions",
+      "column": "requisition_no",
+      "assign": "post",
+      "gapFreeAllowed": true,
+      "overrideAllowed": false,
+      "tenantWide": false,
+      "defaultPattern": "REQ-{yyyy}-{seq:5}",
+      "defaultReset": "yearly",
+      "hasBranch": false
+    },
+    {
       "code": "hrm.service_request_no",
       "module": "hrm",
       "table": "hrm.service_requests",

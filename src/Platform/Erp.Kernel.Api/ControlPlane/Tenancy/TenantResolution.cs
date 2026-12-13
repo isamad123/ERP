@@ -216,5 +216,7 @@ public sealed class ClaimsCurrentActor(IHttpContextAccessor accessor) : ICurrent
     public Guid UserId =>
         Guid.TryParse(accessor.HttpContext?.User.FindFirstValue("sub") ?? accessor.HttpContext?.User.FindFirstValue(ClaimTypes.NameIdentifier), out var id)
             ? id
-            : throw new InvalidOperationException("The request has no signed-in user.");
+            : accessor.HttpContext?.Items[Erp.BuildingBlocks.Application.Security.PublicRequestActor.ItemKey] is Guid publicActor
+                ? publicActor // S1.66a (R-696): a public request marked by its endpoint acts as the system
+                : throw new InvalidOperationException("The request has no signed-in user.");
 }
