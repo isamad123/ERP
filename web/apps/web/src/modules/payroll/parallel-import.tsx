@@ -17,7 +17,7 @@ const reportOf = (e: unknown): ImportReport | null => (e instanceof ApiProblem &
 
 function FilePicker({ id, label, accept, onFile }: { id: string; label: string; accept: string; onFile: (file: File | null) => void }) {
   return (
-    <div className="erp-field">
+    <div className="erp-stack">
       <label htmlFor={id}>{label}</label>
       <input id={id} type="file" accept={accept} onChange={(e) => onFile(e.target.files?.[0] ?? null)} />
     </div>
