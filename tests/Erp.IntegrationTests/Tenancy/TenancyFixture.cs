@@ -408,6 +408,30 @@ public sealed class TenancyFixture : IAsyncLifetime
         });
     }
 
+    /// <summary>
+    /// A customer token of a session (slice S1.61a): <c>sub</c>, <c>tenant</c> and <c>sid</c>, plus <c>did</c> for a device-bound session, signed with the
+    /// fixture's trusted key, as the API's own issuer would make it.
+    /// </summary>
+    public string SessionToken(string tenantCode, Guid user, Guid session, Guid? device = null)
+    {
+        var now = DateTime.UtcNow;
+        List<Claim> claims = [new Claim("sub", user.ToString()), new Claim("tenant", tenantCode), new Claim("sid", session.ToString())];
+        if (device is { } d)
+        {
+            claims.Add(new Claim("did", d.ToString()));
+        }
+
+        return new JsonWebTokenHandler().CreateToken(new SecurityTokenDescriptor
+        {
+            Issuer = Issuer,
+            Audience = Audience,
+            Subject = new ClaimsIdentity(claims),
+            NotBefore = now.AddMinutes(-1),
+            Expires = now.AddMinutes(10),
+            SigningCredentials = new SigningCredentials(new ECDsaSecurityKey(_tokenKey), SecurityAlgorithms.EcdsaSha256),
+        });
+    }
+
     public static async Task<long> CountAsync(NpgsqlConnection connection, string sql, CancellationToken cancellationToken, params object[] values)
     {
 #pragma warning disable CA2100 // test SQL text

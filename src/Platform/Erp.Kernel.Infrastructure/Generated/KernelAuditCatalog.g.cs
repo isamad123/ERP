@@ -51,6 +51,7 @@ public static class KernelAuditCatalog
         new(typeof(global::Erp.Kernel.Domain.Generated.Iam.ApiClient), "iam.api_clients", true, null, "id", null, null, null, null),
         new(typeof(global::Erp.Kernel.Domain.Generated.Iam.DataScope), "iam.data_scopes", true, null, "id", null, null, null, null),
         new(typeof(global::Erp.Kernel.Domain.Generated.Iam.Delegation), "iam.delegations", true, null, "id", null, null, null, null),
+        new(typeof(global::Erp.Kernel.Domain.Generated.Iam.Device), "iam.devices", false, "registration, trust changes, risk flags, revoke and wipe are security events of the device service (S1.61a, FR-HRM-MSEC-13); last_seen_at is machinery", "id", null, null, null, new global::System.Collections.Generic.Dictionary<string, string>(global::System.StringComparer.Ordinal) { ["model"] = "personal", ["risk_signals"] = "personal" }),
         new(typeof(global::Erp.Kernel.Domain.Generated.Iam.FieldPolicy), "iam.field_policies", true, null, "id", null, null, null, null),
         new(typeof(global::Erp.Kernel.Domain.Generated.Iam.InboxMessage), "iam.inbox_messages", false, "machinery: transactional outbox and inbox (S1.07 Q4)", "message_id", null, null, null, null),
         new(typeof(global::Erp.Kernel.Domain.Generated.Iam.LoginAttempt), "iam.login_attempts", false, "append-only: the row itself is the record and is never changed (S1.07 Q4)", "id", null, null, null, null),

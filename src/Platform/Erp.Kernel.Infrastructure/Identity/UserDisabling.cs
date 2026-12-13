@@ -40,6 +40,7 @@ public sealed class UserDisabling(ITenantConnectionProvider database, IClock clo
 
         var revoked = await IdentityDb.RevokeAllSessionsAsync(connection, tx, userId, "status_" + UserStatuses.Disabled, now, cancellationToken).ConfigureAwait(false);
         await TrustedDevices.RevokeAllAsync(connection, tx, userId, TrustedDevices.SessionsRevoked, by, now, cancellationToken).ConfigureAwait(false);
+        await MobileDevices.RevokeAllAsync(connection, tx, userId, "user_" + UserStatuses.Disabled, by, now, cancellationToken).ConfigureAwait(false); // slice S1.61a: separation revokes every phone with the wipe command
         await IdentityDb.RaiseAsync(connection, tx, IdentityEvents.UserStatusChanged, userId, by, now, new { from = account.Status, to = UserStatuses.Disabled, reason, sessions_revoked = revoked }, cancellationToken).ConfigureAwait(false);
         await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
         return UserDisableOutcome.Disabled;

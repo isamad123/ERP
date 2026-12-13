@@ -391,6 +391,15 @@ public sealed class TenantProvisioner(ControlPlaneOptions options, ISecretStore 
         await Documents.Templates.TemplateSeedSetup.EnsureAsync(connection, transaction, migrations.AccessFolders(modules), now, cancellationToken).ConfigureAwait(false);
         await Setup.SetupTaskSetup.EnsureAsync(connection, transaction, migrations.AccessFolders(modules), now, cancellationToken).ConfigureAwait(false);
 
+        // Slice S1.61a (open point 1, R-631): a new customer starts with three phones per person; a customer that existed before keeps "not set" until it
+        // chooses its own number. A provisioning run again never overwrites the customer's value.
+        if (!await Sql.ScalarAsync<bool>(connection, transaction, "select exists (select 1 from cfg.setting_values where setting_key = $1 and layer = 'tenant')", cancellationToken,
+            Contracts.Generated.KernelSettingKeys.IamDeviceMaxPerUser).ConfigureAwait(false))
+        {
+            await Settings.SettingWrites.ApplyAsync(connection, transaction, Contracts.Generated.KernelSettingKeys.IamDeviceMaxPerUser, "tenant", null, "3",
+                "new customer default (S1.61a, R-631)", null, null, now, actor, cancellationToken).ConfigureAwait(false);
+        }
+
         // First tenant administrator: invited, no password. Invitation e-mail and sign-in are slices S1.05 and S1.11.
         await Sql.ExecuteAsync(connection, transaction, """
             insert into iam.users (id, username, email, display_name, default_company_id, language, time_zone, is_system, status, created_at, created_by, updated_at, updated_by)

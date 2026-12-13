@@ -37,7 +37,7 @@ public sealed class KernelPersonalData(ITenantConnectionProvider tenant, IClock 
     public static IReadOnlyList<PersonalDataCategory> CategoryList { get; } =
     [
         new(Account, PersonalDataActions.Anonymise, ["iam.users", "iam.user_credentials", "iam.mfa_devices", "iam.mfa_recovery_codes", "iam.one_time_tokens", "iam.trusted_devices",
-            "iam.user_roles", "iam.user_group_members", "iam.delegations", "cfg.saved_views", "cfg.form_drafts", "ntf.preferences", "ntf.in_app_items"], "identity"),
+            "iam.devices", "iam.user_roles", "iam.user_group_members", "iam.delegations", "cfg.saved_views", "cfg.form_drafts", "ntf.preferences", "ntf.in_app_items"], "identity"),
         new(AuditValues, PersonalDataActions.Erase, ["aud.subject_keys"], "identity"),
         new(SecurityLog, PersonalDataActions.Keep, ["iam.sessions", "iam.password_history", "iam.login_attempts", "aud.security_events", "aud.access_log", "aud.change_log"], SecurityLog,
             "privacy.keep.security_log"),
@@ -68,6 +68,9 @@ public sealed class KernelPersonalData(ITenantConnectionProvider tenant, IClock 
                 new Dictionary<string, string> { ["secret"] = PersonalDataWithheld.Secret }).ConfigureAwait(false);
             await AddAsync("iam.trusted_devices", Account, "select label, created_at, expires_at, last_used_at, revoked_at from iam.trusted_devices where user_id = any($1) order by created_at, id",
                 new Dictionary<string, string> { ["token_hash"] = PersonalDataWithheld.Secret }).ConfigureAwait(false);
+            // Phones of the mobile app (slice S1.61a): what the person registered; the hash of the installation is a secret and never exported.
+            await AddAsync("iam.devices", Account, "select platform, app_version, os_version, model, label, trust_state, registered_at, last_seen_at, revoked_at, wipe_requested_at, wipe_confirmed_at from iam.devices where user_id = any($1) order by registered_at, id",
+                new Dictionary<string, string> { ["install_id_hash"] = PersonalDataWithheld.Secret }).ConfigureAwait(false);
             await AddAsync("iam.delegations", Account, "select scope, valid_from, valid_to, reason from iam.delegations where from_user_id = any($1) order by valid_from, id",
                 new Dictionary<string, string> { ["to_user_id"] = PersonalDataWithheld.OtherPerson }).ConfigureAwait(false);
             await AddAsync("ntf.preferences", Account, "select event_group, channel, enabled from ntf.preferences where user_id = any($1) order by event_group, channel").ConfigureAwait(false);
@@ -176,6 +179,19 @@ public sealed class KernelPersonalData(ITenantConnectionProvider tenant, IClock 
             ]);
         }
 
+        // Phones (slice S1.61a): the registry row stays for the security log (sessions name it) without anything that describes the phone or its owner's
+        // choices; the installation hash is replaced, so the phone can never be matched again.
+        var phones = await Notifications.NotificationConsumer.ReadAsync(c, tx, """
+            update iam.devices set install_id_hash = 'erased-' || replace(id::text, '-', ''), model = null, label = null, os_version = null, risk_signals = '{}'::jsonb,
+                updated_at = $2, updated_by = $3, row_version = row_version + 1
+            where user_id = any($1) and user_id in (select id from iam.users where id = any($1) and username like 'erased-%') and install_id_hash not like 'erased-%'
+            returning id
+            """, r => r.GetGuid(0), ct, users, now, subject.ActorId).ConfigureAwait(false);
+        foreach (var id in phones)
+        {
+            Log("iam.devices", id, "update", [new JsonObject { ["field"] = "privacy_erasure", ["after"] = "anonymised" }]);
+        }
+
         var deleted = 0;
         string[] tables = ["iam.user_credentials", "iam.mfa_devices", "iam.mfa_recovery_codes", "iam.one_time_tokens", "iam.trusted_devices", "cfg.saved_views", "cfg.form_drafts", "ntf.in_app_items"];
         foreach (var table in tables)
@@ -194,7 +210,7 @@ public sealed class KernelPersonalData(ITenantConnectionProvider tenant, IClock 
         deleted += await IdentityDb.ExecuteAsync(c, tx, "delete from ntf.preferences where user_id = any($1) and user_id in (select id from iam.users where id = any($1) and username like 'erased-%')", ct, users).ConfigureAwait(false);
         await AuditDb.AppendChangesAsync(c, tx, entries, ct).ConfigureAwait(false);
         await tx.CommitAsync(ct).ConfigureAwait(false);
-        return new PersonalDataErased(Account, deleted, anonymised.Count);
+        return new PersonalDataErased(Account, deleted, anonymised.Count + phones.Count);
     }
 
     private static async Task<int> CountAsync(NpgsqlConnection c, string sql, CancellationToken ct, params object[] args) =>

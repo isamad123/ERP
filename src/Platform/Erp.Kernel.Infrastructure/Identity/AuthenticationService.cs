@@ -5,6 +5,8 @@ using Erp.BuildingBlocks.Application.Tenancy;
 using Erp.BuildingBlocks.Domain.Time;
 using Erp.Kernel.Application.Identity;
 using Erp.Kernel.Contracts.Entitlements;
+using Erp.Kernel.Contracts.Identity;
+using Erp.Kernel.Contracts.Settings;
 using Erp.Kernel.Domain.Identity;
 using Npgsql;
 
@@ -27,7 +29,8 @@ public sealed class AuthenticationService(
     IAccessTokenIssuer issuer,
     IFieldEncryptorProvider encryptors,
     ILimitGuard limits,
-    Notifications.NotificationCatalog catalog) : IAuthenticationService
+    Notifications.NotificationCatalog catalog,
+    ILicensedFeatures licensed) : IAuthenticationService
 {
     private const int MaxLoginLength = 320;
     private const int MaxPasswordLength = 1024;
@@ -45,6 +48,13 @@ public sealed class AuthenticationService(
         {
             // Malformed attempts are recorded too (every attempt is written, S1.05 review finding 9).
             return await FailAsync(connection, tx, login ?? string.Empty, "bad_password", client, now, cancellationToken).ConfigureAwait(false);
+        }
+
+        // A mobile sign-in (slice S1.61a): the phone's details, the licence and the app's version are checked before the password, since they say
+        // nothing about the account; a refusal here costs no password try.
+        if (client.Device is not null && await DevicePrecheckAsync(connection, tx, client.Device, null, now, cancellationToken).ConfigureAwait(false) is { } refused)
+        {
+            return refused;
         }
 
         var account = await IdentityDb.FindForSignInAsync(connection, tx, login.Trim(), cancellationToken).ConfigureAwait(false);
@@ -303,9 +313,18 @@ public sealed class AuthenticationService(
 
         var account = await IdentityDb.GetAccountAsync(connection, tx, owner, cancellationToken).ConfigureAwait(false);
         var session = await IdentityDb.GetSessionAsync(connection, tx, sessionId, cancellationToken).ConfigureAwait(false);
-        if (session is null || session.RevokedAt is not null)
+        if (session is null)
         {
             return AuthResult.Failed;
+        }
+
+        if (session.RevokedAt is not null)
+        {
+            // A phone whose session a revoke or block ended learns why from its own current refresh token (slice S1.61a Build item 4): it erases its data
+            // and confirms. Any other token, or a session ended otherwise, is a plain failure.
+            return session.DeviceId is { } ended && Matches(session.RefreshTokenHash, OpaqueTokens.Hash(refreshToken!))
+                ? await EndedDeviceAnswerAsync(connection, tx, ended, cancellationToken).ConfigureAwait(false)
+                : AuthResult.Failed;
         }
 
         async Task<AuthResult> EndAsync(string reason)
@@ -334,7 +353,9 @@ public sealed class AuthenticationService(
         }
 
         var policy = await IdentitySettings.ReadAsync(connection, tx, session.UserId, clock.UtcNow, cancellationToken).ConfigureAwait(false);
-        if (now - session.LastSeenAt >= TimeSpan.FromMinutes(policy.Session.IdleMinutes))
+        var devices = session.DeviceId is null ? null : await DeviceSettings.ReadAsync(connection, tx, session.UserId, now, cancellationToken).ConfigureAwait(false);
+        var idleMinutes = devices?.SessionIdleMinutes ?? policy.Session.IdleMinutes; // a phone's session has its own idle limit (slice S1.61a, MOB-26)
+        if (now - session.LastSeenAt >= TimeSpan.FromMinutes(idleMinutes))
         {
             return await EndAsync("idle_timeout").ConfigureAwait(false);
         }
@@ -351,11 +372,80 @@ public sealed class AuthenticationService(
             return await EndAsync("password_change_required").ConfigureAwait(false);
         }
 
+        // A device-bound session (slice S1.61a Build items 2, 3 and 5): the phone must still be its own, not revoked or blocked, its app not below the lowest
+        // version, the customer still licensed for the mobile apps; what the app reports now is recorded. A phone refused for its app version or a risk signal
+        // keeps its session (an updated app refreshes with the same token); the record of the refusal is kept.
+        if (session.DeviceId is { } deviceId)
+        {
+            var refusal = !await licensed.IsLicensedAsync(MobileCodes.Entitlement, cancellationToken).ConfigureAwait(false)
+                ? DeviceRefusals.NotLicensed
+                : await MobileDevices.CheckAtRefreshAsync(connection, tx, deviceId, session.UserId, client.Device, devices!, now, cancellationToken).ConfigureAwait(false);
+            if (refusal is not null)
+            {
+                await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
+                return AuthResult.DeviceRefused(refusal, refusal == DeviceRefusals.UpdateRequired ? devices!.MinVersion : null);
+            }
+        }
+
         var refresh = SessionTokens.New(session.Id);
         await IdentityDb.RotateRefreshAsync(connection, tx, session.Id, OpaqueTokens.Hash(refresh), now, cancellationToken).ConfigureAwait(false);
-        var (access, expires) = issuer.Issue(session.UserId, tenant.TenantCode, session.Id, now);
+        var (access, expires) = issuer.Issue(session.UserId, tenant.TenantCode, session.Id, now, session.DeviceId);
         await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
-        return new AuthResult(AuthOutcome.Tokens, new TokenPair(access, expires, refresh, session.Id)) { IdleTimeoutMinutes = policy.Session.IdleMinutes };
+        return new AuthResult(AuthOutcome.Tokens, new TokenPair(access, expires, refresh, session.Id)) { IdleTimeoutMinutes = idleMinutes };
+    }
+
+    public async Task<bool> ConfirmWipeAsync(string? refreshToken, CancellationToken cancellationToken)
+    {
+        if (!SessionTokens.TryParse(refreshToken, out var sessionId))
+        {
+            return false;
+        }
+
+        var now = clock.UtcNow;
+        await using var connection = await IdentityDb.OpenAsync(database.DataSource, cancellationToken).ConfigureAwait(false);
+        await using var tx = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        if (!await MobileDevices.ConfirmWipeAsync(connection, tx, sessionId, OpaqueTokens.Hash(refreshToken!), now, cancellationToken).ConfigureAwait(false))
+        {
+            return false;
+        }
+
+        await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
+        return true;
+    }
+
+    /// <summary>The answer to the current refresh token of a phone's ended session: wipe after a revoke whose wipe is not confirmed, blocked, else a plain failure.</summary>
+    private static async Task<AuthResult> EndedDeviceAnswerAsync(NpgsqlConnection connection, NpgsqlTransaction tx, Guid deviceId, CancellationToken cancellationToken)
+    {
+        var state = await IdentityDb.ScalarAsync<string?>(connection, tx,
+            "select trust_state || case when wipe_requested_at is not null and wipe_confirmed_at is null then ':wipe' else '' end from iam.devices where id = $1", cancellationToken, deviceId).ConfigureAwait(false);
+        return state switch
+        {
+            "revoked:wipe" => AuthResult.DeviceRefused(DeviceRefusals.WipeRequired),
+            DeviceTrustStates.Blocked => AuthResult.DeviceRefused(DeviceRefusals.Blocked),
+            _ => AuthResult.Failed,
+        };
+    }
+
+    /// <summary>
+    /// The checks of a phone that need no account (slice S1.61a): usable details, the customer licensed for the mobile apps, and the app not below the
+    /// lowest version (FR-KRN-SYN-09, MOB-08). Null when the sign-in may go on.
+    /// </summary>
+    private async Task<AuthResult?> DevicePrecheckAsync(NpgsqlConnection connection, NpgsqlTransaction tx, MobileDeviceInfo device, Guid? userId, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        if (!MobileDevices.Valid(device))
+        {
+            return AuthResult.Invalid(DeviceRefusals.Invalid);
+        }
+
+        if (!await licensed.IsLicensedAsync(MobileCodes.Entitlement, cancellationToken).ConfigureAwait(false))
+        {
+            return AuthResult.DeviceRefused(DeviceRefusals.NotLicensed);
+        }
+
+        var settings = await DeviceSettings.ReadAsync(connection, tx, userId, now, cancellationToken).ConfigureAwait(false);
+        return DeviceRules.Advice(device.AppVersion, settings.MinVersion, settings.CurrentVersion, settings.UpdateMode) == UpdateAdvice.Refused
+            ? AuthResult.DeviceRefused(DeviceRefusals.UpdateRequired, settings.MinVersion)
+            : null;
     }
 
     public async Task SignOutAsync(Guid userId, Guid sessionId, CancellationToken cancellationToken)
@@ -448,17 +538,46 @@ public sealed class AuthenticationService(
             enrolBy = graceEnd;
         }
 
+        // A mobile sign-in (slice S1.61a Build items 1 to 3; MOB-24, IAM-19): only now, with the password and second factor proven, is the phone found or
+        // registered; the session is bound to it and lives by the mobile session settings. A refusal issues no session.
+        Guid? deviceId = null;
+        var absoluteMinutes = policy.Session.AbsoluteMinutes;
+        var idleMinutes = policy.Session.IdleMinutes;
+        if (client.Device is { } device)
+        {
+            if (await DevicePrecheckAsync(connection, tx, device, account.Id, now, cancellationToken).ConfigureAwait(false) is { } refused)
+            {
+                return refused;
+            }
+
+            var settings = await DeviceSettings.ReadAsync(connection, tx, account.Id, now, cancellationToken).ConfigureAwait(false);
+            var (bound, refusal) = await MobileDevices.BindAtSignInAsync(connection, tx, account.Id, device, settings, now, cancellationToken).ConfigureAwait(false);
+            if (refusal is not null)
+            {
+                return AuthResult.DeviceRefused(refusal);
+            }
+
+            deviceId = bound;
+            absoluteMinutes = settings.SessionAbsoluteMinutes;
+            idleMinutes = settings.SessionIdleMinutes;
+        }
+
         await IdentityDb.ResetFailuresAsync(connection, tx, account.Id, cancellationToken).ConfigureAwait(false);
         // Concurrent users (FR-ADM-USR-08; ruling Q7, B2): a new session needs a seat unless the user already holds one.
         await limits.TakeAsync(LimitKeys.ConcurrentUsers, tx, account.Id, cancellationToken).ConfigureAwait(false);
         var sessionId = Guid.CreateVersion7(now);
         var refresh = SessionTokens.New(sessionId);
-        await IdentityDb.InsertSessionAsync(connection, tx, sessionId, account.Id, now, now.AddMinutes(policy.Session.AbsoluteMinutes), client, OpaqueTokens.Hash(refresh), cancellationToken).ConfigureAwait(false);
+        await IdentityDb.InsertSessionAsync(connection, tx, sessionId, account.Id, now, now.AddMinutes(absoluteMinutes), client, OpaqueTokens.Hash(refresh), cancellationToken, deviceId).ConfigureAwait(false);
+        if (deviceId is { } phone)
+        {
+            await MobileDevices.EndOtherSessionsAsync(connection, tx, phone, sessionId, now, cancellationToken).ConfigureAwait(false);
+        }
+
         await IdentityDb.EnforceConcurrentLimitAsync(connection, tx, account.Id, sessionId, policy.Session.MaxConcurrent, TimeSpan.FromMinutes(policy.Session.IdleMinutes), now, cancellationToken).ConfigureAwait(false);
         await IdentityDb.ExecuteAsync(connection, tx, "update iam.users set last_login_at = $2 where id = $1", cancellationToken, account.Id, now).ConfigureAwait(false);
         await IdentityDb.LogAttemptAsync(connection, tx, account.Username, "success", client, account.Id, now, cancellationToken).ConfigureAwait(false);
-        var (access, expires) = issuer.Issue(account.Id, tenant.TenantCode, sessionId, now);
-        return new AuthResult(AuthOutcome.Tokens, new TokenPair(access, expires, refresh, sessionId), MfaEnrolBy: enrolBy) { IdleTimeoutMinutes = policy.Session.IdleMinutes };
+        var (access, expires) = issuer.Issue(account.Id, tenant.TenantCode, sessionId, now, deviceId);
+        return new AuthResult(AuthOutcome.Tokens, new TokenPair(access, expires, refresh, sessionId), MfaEnrolBy: enrolBy) { IdleTimeoutMinutes = idleMinutes };
     }
 
     /// <summary>A valid challenge token of the purpose and its user, who must still be active.</summary>

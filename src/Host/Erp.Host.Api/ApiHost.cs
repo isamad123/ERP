@@ -187,6 +187,7 @@ public static class ApiHost
         services.AddScoped<IIdentityEmailService, IdentityEmailService>();
         services.AddScoped<IAccountService, AccountService>();
         services.AddScoped<IUserAdministrationService, UserAdministrationService>();
+        services.AddKernelDevices(); // S1.61a: device registry, device-bound sessions, step-up, mobile policy and the module gate
 
         // Numbering (S1.08): one kernel service gives every document number; modules declare their document types.
         services.AddSingleton<IDocumentTypeSource, HrmNumberingTypes>();
@@ -348,16 +349,19 @@ public static class ApiHost
         app.UseErpApiClientMetering();
         app.UseAuthentication();
         app.UseErpTokenTenantCheck();
+        app.UseErpDeviceSessions(); // S1.61a: every request of a device-bound session is checked against the registry
         app.UseErpApiClientGate();
         app.UseAuthorization();
         app.MapHealthChecks("/health");
         app.MapIdentityAuthEndpoints();
+        app.MapDeviceAuthEndpoints(); // S1.61a: the phone's wipe confirmation
         app.MapBrandingEndpoints(); // S1.15a: the public sign-in page's branding
         Erp.Kernel.Api.Platform.PlatformEndpoints.MapPlatformEndpoints(app); // S1.17a: the vendor platform console (platform hosts and tokens only)
         var api = app.MapGroup(string.Empty).RequireAuthorization();
         api.MapIdentityAccountEndpoints();
         api.MapAccessEndpoints();
         api.MapApiClientEndpoints(); // S1.27c
+        api.MapDeviceEndpoints(); // S1.61a
         api.MapUserConsoleEndpoints();
         api.MapOrganizationEndpoints();
         api.MapAccessConsoleEndpoints();

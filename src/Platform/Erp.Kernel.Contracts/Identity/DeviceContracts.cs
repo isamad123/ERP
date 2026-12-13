@@ -1,0 +1,57 @@
+using Erp.BuildingBlocks.Contracts.Security;
+
+namespace Erp.Kernel.Contracts.Identity;
+
+/// <summary>
+/// Permissions of the device registry (slice S1.61a Build items 1, 2 and 4; FR-KRN-SYN-01, FR-HRM-MOB-24, MOB-25, MOB-28): reading the phones of the
+/// customer's people and managing them (trust, block, revoke with the wipe command). A person's own phones are read and revoked with <c>iam.self.manage</c>.
+/// </summary>
+public static class DevicePermissions
+{
+    public const string Read = "iam.devices.read";
+    public const string Manage = "iam.devices.manage";
+
+    public static IReadOnlyList<PermissionDefinition> All { get; } =
+    [
+        new(Read, "iam", "permissions.iam.devices.read", true),
+        new(Manage, "iam", "permissions.iam.devices.manage", true),
+    ];
+}
+
+/// <summary>Codes of the mobile platform shared by the kernel's pipeline and the modules (slice S1.61a).</summary>
+public static class MobileCodes
+{
+    /// <summary>The access-token claim that names the registered phone of a device-bound session (KER-07); absent on a browser session.</summary>
+    public const string DeviceClaim = "did";
+
+    /// <summary>The D-24 entitlement key of the mobile apps (the existing add-on key of the catalogue); every mobile endpoint and device sign-in needs it.</summary>
+    public const string Entitlement = "mobile.apps";
+
+    /// <summary>The held-change kind of trusting a phone while <c>iam.device.trust_needs_second_person</c> is on.</summary>
+    public const string HeldTrust = "iam.device.trust";
+
+    /// <summary>The daily job that tells administrators about wipes the phone has not confirmed.</summary>
+    public const string WipeReminderJob = "kernel.device_wipe_reminders";
+
+    public const string ErrorNotTrusted = "errors.iam.device.not_trusted";
+    public const string ErrorStepUpRequired = "errors.iam.step_up.required";
+}
+
+/// <summary>The answer of <see cref="IDeviceSessionGate"/>: allowed, or refused with a localization key (the endpoint answers 403 with it).</summary>
+public sealed record DeviceGateResult(bool Allowed, string? ErrorKey)
+{
+    public static DeviceGateResult Yes { get; } = new(true, null);
+}
+
+/// <summary>
+/// The gate a module asks before a function a phone may need to be trusted for, or that asks the person to prove the password again (slice S1.61a Build
+/// items 2 and 3; FR-HRM-MOB-25, MSEC-09, FR-KRN-IAM-19). It answers for the signed-in request only: a browser session is always allowed (the Release 1.0
+/// web rules are unchanged); a device-bound session is refused <see cref="MobileCodes.ErrorNotTrusted"/> when the function is in
+/// <c>iam.device.trusted_functions</c>, a trusted phone is required for the person and the phone is not trusted, and
+/// <see cref="MobileCodes.ErrorStepUpRequired"/> when the function is in <c>iam.step_up.actions</c> and the session has no step-up within
+/// <c>iam.step_up.minutes</c>. In-process; the module still checks its own permission, scope and field rules.
+/// </summary>
+public interface IDeviceSessionGate
+{
+    Task<DeviceGateResult> CheckAsync(string functionCode, CancellationToken cancellationToken);
+}

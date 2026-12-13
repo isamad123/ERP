@@ -66,7 +66,7 @@ public static class EmploymentEndpoints
         Tag(app.MapPost("/api/hrm/employments/{id:guid}/bank-accounts", async (Guid id, BankAccountsRequest body, IEmployeeBankAccountService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.ChangeAsync(id, body, ct).ConfigureAwait(false))), "record_action", Employments, EmploymentPermissions.BankAccountsUpdate);
         Tag(app.MapGet("/api/hrm/bank-accounts/{id:guid}/reveal", async (Guid id, IEmployeeBankAccountService s, CancellationToken ct) =>
-            PersonEndpoints.Answer(await s.RevealAsync(id, ct).ConfigureAwait(false))), "record_action", BankAccounts, EmploymentPermissions.BankAccountsReveal);
+            PersonEndpoints.Answer(await s.RevealAsync(id, ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.BankAccountReveal), "record_action", BankAccounts, EmploymentPermissions.BankAccountsReveal); // S1.61a
         Tag(app.MapGet("/api/hrm/employments/{id:guid}/statutory-registrations", async (Guid id, [FromQuery] DateOnly? asOf, IStatutoryRegistrationService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.ListAsync(id, asOf, ct).ConfigureAwait(false))), "record_action", Employments, EmploymentPermissions.RegistrationsRead);
         Tag(app.MapPost("/api/hrm/employments/{id:guid}/statutory-registrations", async (Guid id, StatutoryRegistrationRequest body, IStatutoryRegistrationService s, CancellationToken ct) =>
