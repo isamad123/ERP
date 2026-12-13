@@ -265,7 +265,7 @@ internal sealed class CandidateService(
         {
             await db.Database.ExecuteSqlInterpolatedAsync($"select 1 from hrm.applications where id = {id} for update", cancellationToken).ConfigureAwait(false);
             var row = await db.Set<JobApplication>().FirstOrDefaultAsync(a => a.Id == id, cancellationToken).ConfigureAwait(false);
-            if (row is null || !await scope.AllowsAsync(row, ApplicationAccess.Scope, "update", Source, cancellationToken).ConfigureAwait(false))
+            if (row is null || !await scope.AllowsAsync(row, ApplicationAccess.Scope, "manage", Source, cancellationToken).ConfigureAwait(false))
             {
                 return PeopleResult.NotFound;
             }
@@ -334,7 +334,7 @@ internal sealed class CandidateService(
 
     private async Task LogAsync(FieldCatalog catalog, List<JsonObject> shaped, FieldAccessMap access, Guid? entity, CancellationToken ct)
     {
-        var shown = FieldShaping.SensitiveShown(shaped, catalog, [access]);
+        var shown = FieldShaping.SensitiveShown(shaped, catalog, [.. shaped.Select(_ => access)]); // one access map per row
         if (shown.Count > 0)
         {
             await accessLog.RecordAsync(catalog.Resource, entity, shown, "view", shaped.Count, ct).ConfigureAwait(false);

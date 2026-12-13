@@ -45,7 +45,7 @@ internal sealed class ApplicationFileOwner(HrmDbContext db, IPermissionChecker p
     {
         if (uploading.Id == ownerId)
         {
-            return new AttachmentOwnerAccess(uploading.CompanyId, false, true, false);
+            return new AttachmentOwnerAccess(uploading.CompanyId, true, true, false); // the kernel asks read access of every owner; only the careers service sets this, for the file it stores
         }
 
         var row = await db.Set<JobApplication>().AsNoTracking().FirstOrDefaultAsync(a => a.Id == ownerId, cancellationToken).ConfigureAwait(false);

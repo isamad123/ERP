@@ -147,6 +147,14 @@ public sealed class RowFactory(NpgsqlConnection connection, NpgsqlTransaction tr
         // S1.62a: a mapping of a component code names net pay or a component (ck_parallel_run_mappings_target); a difference is written for the comparison number its run has (tg_parallel_run_differences_rules).
         ["hrm.parallel_run_mappings.is_net"] = _ => true,
         ["hrm.parallel_run_differences.compare_no"] = _ => 0,
+        // S1.66a: a requisition starts as a draft without a number and asks for at least one person; a posting starts as a draft with a 32-character hexadecimal public id
+        // (rules.yaml hrm.tg_requisitions_rules, hrm.tg_job_postings_rules).
+        ["hrm.requisitions.status"] = _ => "draft",
+        ["hrm.requisitions.requisition_no"] = _ => string.Empty,
+        ["hrm.requisitions.headcount"] = _ => 1,
+        ["hrm.job_postings.status"] = _ => "draft",
+        ["hrm.job_postings.public_id"] = _ => Convert.ToHexStringLower(Guid.NewGuid().ToByteArray()),
+        ["hrm.job_postings.language"] = _ => "en",
     };
 
     /// <summary>

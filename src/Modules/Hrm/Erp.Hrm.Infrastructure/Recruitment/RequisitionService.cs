@@ -114,7 +114,7 @@ internal sealed class RequisitionService(
             return refusal;
         }
 
-        if (!await scope.AllowsAsync(row, RequisitionAccess.Scope, "create", Source, cancellationToken).ConfigureAwait(false))
+        if (!await scope.AllowsAsync(row, RequisitionAccess.Scope, "manage", Source, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.Forbidden(AccessDeniedException.OutOfScope);
         }
@@ -154,7 +154,7 @@ internal sealed class RequisitionService(
                 return problem;
             }
 
-            if (!await scope.AllowsAsync(row, RequisitionAccess.Scope, "update", Source, cancellationToken).ConfigureAwait(false))
+            if (!await scope.AllowsAsync(row, RequisitionAccess.Scope, "manage", Source, cancellationToken).ConfigureAwait(false))
             {
                 return PeopleResult.Forbidden(AccessDeniedException.OutOfScope);
             }
@@ -211,7 +211,7 @@ internal sealed class RequisitionService(
                     return PeopleResult.Conflict(RecruitmentErrors.NotDraft);
                 }
 
-                if (!await scope.AllowsAsync(row, RequisitionAccess.Scope, "update", Source, cancellationToken).ConfigureAwait(false))
+                if (!await scope.AllowsAsync(row, RequisitionAccess.Scope, "manage", Source, cancellationToken).ConfigureAwait(false))
                 {
                     return PeopleResult.Forbidden(AccessDeniedException.OutOfScope);
                 }
@@ -327,7 +327,7 @@ internal sealed class RequisitionService(
                 return PeopleResult.Conflict(RecruitmentErrors.BadStatus);
             }
 
-            if (!await scope.AllowsAsync(row, RequisitionAccess.Scope, "update", Source, cancellationToken).ConfigureAwait(false))
+            if (!await scope.AllowsAsync(row, RequisitionAccess.Scope, "manage", Source, cancellationToken).ConfigureAwait(false))
             {
                 return PeopleResult.Forbidden(AccessDeniedException.OutOfScope);
             }
