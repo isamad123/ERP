@@ -235,6 +235,14 @@ internal static class MobileDevices
             return false;
         }
 
+        // A blocked phone's sessions were ended by its block: they become the revoke's own, so the phone still learns of the wipe and can confirm it
+        // (re-check of review S1.61a, R1). Only the current block's (the phone is blocked now, ended at or after that decision); sessions that ended for any
+        // other reason stay excluded. Done before the phone's decision time is overwritten below.
+        await IdentityDb.ExecuteAsync(c, tx, """
+            update iam.sessions s set revoked_reason = $2
+            from iam.devices d
+            where d.id = $1 and s.device_id = d.id and d.trust_state = 'blocked' and s.revoked_reason = $3 and s.revoked_at >= d.trust_decided_at
+            """, ct, device.Id, ReasonDeviceRevoked, ReasonDeviceBlocked).ConfigureAwait(false);
         await IdentityDb.ExecuteAsync(c, tx, """
             update iam.devices set trust_state = 'revoked', revoked_at = $2, revoked_reason = $3, wipe_requested_at = coalesce(wipe_requested_at, $2),
                 trust_decided_at = $2, trust_decided_by = $4, updated_at = $2, updated_by = $4, row_version = row_version + 1

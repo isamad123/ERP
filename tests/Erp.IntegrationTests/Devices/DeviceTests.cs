@@ -418,6 +418,17 @@ public sealed class DeviceTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(HttpStatusCode.NoContent, (await h.PostAsync(C, "/api/iam/auth/device-wipe", new { refreshToken = second.Text("refreshToken") }, ct: Ct)).Status);
         Assert.Equal(1L, await h.CountAsync(C, "select count(*) from iam.devices where id = $1 and wipe_confirmed_at is not null", Ct, device));
         Assert.Equal(1L, await h.CountAsync(C, "select count(*) from iam.outbox_messages where aggregate_id = $1 and event_type = 'iam.device.wipe_confirmed' and payload ->> 'session' = $2", Ct, device, second.Text("sessionId")!));
+
+        // Re-check R1: a phone blocked while it is looked into and then revoked still learns of the wipe and confirms it with its own token, once.
+        var other = NewInstall();
+        var held = await MobileSignInAsync(name, other);
+        var blocked = DeviceOf(held.Text("accessToken")!);
+        Assert.Equal(HttpStatusCode.NoContent, (await h.PostAsync(C, $"/api/iam/devices/{blocked}/block", new { reason = "check" }, h.AdminToken(C), Ct)).Status);
+        Assert.Equal(HttpStatusCode.NoContent, (await h.PostAsync(C, $"/api/iam/devices/{blocked}/revoke", new { reason = "lost" }, h.AdminToken(C), Ct)).Status);
+        Assert.Equal("errors.iam.device.wipe_required", (await PhoneRefreshAsync(held.Text("refreshToken")!, other)).Text("title"));
+        Assert.Equal(HttpStatusCode.NoContent, (await h.PostAsync(C, "/api/iam/auth/device-wipe", new { refreshToken = held.Text("refreshToken") }, ct: Ct)).Status);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await h.PostAsync(C, "/api/iam/auth/device-wipe", new { refreshToken = held.Text("refreshToken") }, ct: Ct)).Status);
+        Assert.Equal(1L, await h.CountAsync(C, "select count(*) from iam.devices where id = $1 and wipe_confirmed_at is not null", Ct, blocked));
     }
 
     [Fact]
