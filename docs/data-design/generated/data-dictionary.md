@@ -2,7 +2,7 @@
      migrations ran (slice S1.02). Do not edit by hand. </auto-generated> -->
 # Data dictionary (generated from the live database)
 
-Release 1.0. Customer database: 249 tables. Control-plane database: 21 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
+Release 1.0. Customer database: 249 tables. Control-plane database: 23 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
 
 | Database | Schema | Tables |
 | --- | --- | --- |
@@ -18,7 +18,7 @@ Release 1.0. Customer database: 249 tables. Control-plane database: 21 tables. E
 | customer | org | 11 |
 | customer | ref | 7 |
 | customer | wf | 7 |
-| control plane | cp | 21 |
+| control plane | cp | 23 |
 
 ## Customer database
 
@@ -9383,6 +9383,99 @@ Indexes:
 
 - `uq_entitlements_tenant_id` CREATE UNIQUE INDEX uq_entitlements_tenant_id ON cp.entitlements USING btree (tenant_id) WHERE (status <> ALL (ARRAY['superseded'::text, 'scheduled'::text]))
 
+### cp.fleet_run_tenants
+
+What a fleet run did to one customer database; the run's checkpoint (FR-KRN-TEN-11; slice S1.63a, CR-135). Requirements: KRN-TEN-11, ADM-PLT-05. Source: control-plane.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| fleet_run_id | uuid | no |  | fk cp.fleet_runs |
+| tenant_database_id | uuid | no |  | fk cp.tenant_databases |
+| batch_no | integer | no |  | 1 is the first batch; canary batches come first |
+| is_canary | boolean | no | false |  |
+| attempts | integer | no | 0 | default 0; a retry counts again |
+| started_at | timestamp with time zone | yes |  |  |
+| finished_at | timestamp with time zone | yes |  |  |
+| from_version | text | yes |  | schema version before the migration |
+| to_version | text | yes |  | schema version after it |
+| error_code | text | yes |  | R-675: backup_failed, migration_failed, checksum_changed, setup_failed, unreachable, failed |
+| error_text | text | yes |  | R-675: file name, SQLSTATE and constraint only; never the database's message, never a customer value |
+| backup_ref | text | yes |  | file name of the pre-migration backup in the backup folder (no path, no key) |
+| resolution | text | yes |  | R-674, R-676: the operator's decision about a tenant in maintenance |
+| resolved_by | uuid | yes |  | fk cp.platform_users |
+| resolved_at | timestamp with time zone | yes |  |  |
+| replaced_database | text | yes |  | R-674: the database a rollback replaced (kept, never dropped by the product) |
+| status | text | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_fleet_run_tenants_error_code_code` CHECK ((((length(error_code) >= 1) AND (length(error_code) <= 40)) AND (error_code = btrim(error_code))))
+- `ck_fleet_run_tenants_resolution` CHECK ((resolution = ANY (ARRAY['held'::text, 'rolling_back'::text, 'rolled_back'::text, 'rollback_failed'::text, 'released'::text])))
+- `ck_fleet_run_tenants_status` CHECK ((status = ANY (ARRAY['pending'::text, 'running'::text, 'succeeded'::text, 'failed'::text, 'maintenance'::text, 'skipped'::text])))
+- `fk_fleet_run_tenants_fleet_run_id` FOREIGN KEY (fleet_run_id) REFERENCES cp.fleet_runs(id)
+- `fk_fleet_run_tenants_resolved_by` FOREIGN KEY (resolved_by) REFERENCES cp.platform_users(id)
+- `fk_fleet_run_tenants_tenant_database_id` FOREIGN KEY (tenant_database_id) REFERENCES cp.tenant_databases(id)
+- `pk_fleet_run_tenants` PRIMARY KEY (id)
+- `uq_fleet_run_tenants_fleet_run_id_tenant_database_id` UNIQUE (fleet_run_id, tenant_database_id)
+
+Indexes:
+
+- `ix_fleet_run_tenants_fleet_run_id_batch_no` CREATE INDEX ix_fleet_run_tenants_fleet_run_id_batch_no ON cp.fleet_run_tenants USING btree (fleet_run_id, batch_no)
+- `ix_fleet_run_tenants_resolved_by` CREATE INDEX ix_fleet_run_tenants_resolved_by ON cp.fleet_run_tenants USING btree (resolved_by)
+- `ix_fleet_run_tenants_status_finished_at` CREATE INDEX ix_fleet_run_tenants_status_finished_at ON cp.fleet_run_tenants USING btree (status, finished_at)
+- `ix_fleet_run_tenants_tenant_database_id` CREATE INDEX ix_fleet_run_tenants_tenant_database_id ON cp.fleet_run_tenants USING btree (tenant_database_id)
+
+### cp.fleet_runs
+
+A planned release of the migrations across customer databases, in batches with canaries first (FR-KRN-TEN-11; slice S1.63a, CR-135). Requirements: KRN-TEN-11, ADM-PLT-05. Source: control-plane.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| run_no | integer | no |  | sequence per installation, shown to people (run 12) |
+| target_version | text | no |  | highest migration version of the release that planned the run |
+| plan | jsonb | no |  | batches: [{no, canary, databases [tenant_database_id]}], batch size, environments; written once by the planner |
+| canary_rule | jsonb | no |  | {codes [customer codes named], flagged: databases with is_canary, nonProductionFirst} |
+| failure_limit_percent | numeric(9,6) | no |  | R-671: no default; the run stops after a batch when failed x 100 > limit x finished |
+| max_parallel | integer | no |  | R-671: no default; tenants migrated at once within a batch |
+| backup_first | boolean | no | true | default true; R-671: a pre-migration backup of each tenant before its migration |
+| continue_on_canary_failure | boolean | no | false | default false; R-671, R-672 |
+| includes_production | boolean | no | false | default false; a production database in the plan: the start waits for a second platform person |
+| request_id | uuid | yes |  | fk cp.platform_requests; the approval of the start (kind fleet_run) |
+| started_by | uuid | yes |  | fk cp.platform_users |
+| started_at | timestamp with time zone | yes |  |  |
+| finished_at | timestamp with time zone | yes |  |  |
+| stop_reason | text | yes |  | canary_failed, failure_limit, paused, aborted |
+| heartbeat_at | timestamp with time zone | yes |  | R-670: the executor's last sign of life (every 30 seconds while it runs) |
+| status | text | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_fleet_runs_status` CHECK ((status = ANY (ARRAY['planned'::text, 'approval'::text, 'running'::text, 'paused'::text, 'completed'::text, 'aborted'::text])))
+- `ck_fleet_runs_stop_reason_code` CHECK ((((length(stop_reason) >= 1) AND (length(stop_reason) <= 40)) AND (stop_reason = btrim(stop_reason))))
+- `fk_fleet_runs_request_id` FOREIGN KEY (request_id) REFERENCES cp.platform_requests(id)
+- `fk_fleet_runs_started_by` FOREIGN KEY (started_by) REFERENCES cp.platform_users(id)
+- `pk_fleet_runs` PRIMARY KEY (id)
+- `uq_fleet_runs_run_no` UNIQUE (run_no)
+
+Indexes:
+
+- `ix_fleet_runs_created_at` CREATE INDEX ix_fleet_runs_created_at ON cp.fleet_runs USING btree (created_at)
+- `ix_fleet_runs_request_id` CREATE INDEX ix_fleet_runs_request_id ON cp.fleet_runs USING btree (request_id)
+- `ix_fleet_runs_started_by` CREATE INDEX ix_fleet_runs_started_by ON cp.fleet_runs USING btree (started_by)
+- `ix_fleet_runs_status_created_at` CREATE INDEX ix_fleet_runs_status_created_at ON cp.fleet_runs USING btree (status, created_at)
+
 ### cp.license_events
 
 Entitlement state changes and limit breaches. Requirements: KRN-ENT-04. Source: control-plane.yaml.
@@ -9587,7 +9680,7 @@ A change one platform user asks for and another approves before it happens (make
 Constraints:
 
 - `ck_platform_requests_applied_after_decision` CHECK (((applied_by IS NULL) OR (decided_by IS NOT NULL)))
-- `ck_platform_requests_kind` CHECK ((kind = ANY (ARRAY['platform_user_create'::text, 'platform_user_reset'::text, 'platform_user_role'::text, 'entitlement_change'::text, 'tenant_suspend'::text, 'tenant_resume'::text])))
+- `ck_platform_requests_kind` CHECK ((kind = ANY (ARRAY['platform_user_create'::text, 'platform_user_reset'::text, 'platform_user_role'::text, 'entitlement_change'::text, 'tenant_suspend'::text, 'tenant_resume'::text, 'fleet_run'::text, 'tenant_maintenance'::text, 'fleet_rollback'::text])))
 - `ck_platform_requests_not_own` CHECK (((decided_by IS NULL) OR (decided_by <> requested_by)))
 - `ck_platform_requests_status` CHECK ((status = ANY (ARRAY['pending'::text, 'approved'::text, 'rejected'::text, 'withdrawn'::text, 'expired'::text, 'applied'::text, 'failed'::text])))
 - `fk_platform_requests_applied_by` FOREIGN KEY (applied_by) REFERENCES cp.platform_users(id)
@@ -9797,6 +9890,9 @@ The one production database of each tenant (UAT and sandbox are Release 1.1). Re
 | updated_at | timestamp with time zone | no |  |  |
 | updated_by | uuid | no |  |  |
 | row_version | bigint | no | 1 |  |
+| is_canary | boolean | yes |  | S1.63a (CR-135, slice finding 2): true puts the database in a fleet run's first, canary batches; empty is not a canary (a table changed later gains only optional columns) |
+| maintenance_reason | text | yes |  | S1.63a (CR-135, finding 3): why the database is in maintenance (a fleet run's error code, or an operator's reason); no customer value |
+| maintenance_since | timestamp with time zone | yes |  | S1.63a: when the database went into maintenance |
 
 Constraints:
 

@@ -1,0 +1,59 @@
+# Fleet releases: migrating many customers safely (S1.63a)
+
+A new release changes every customer's database. A **fleet run** does that in batches: a few chosen **canary** customers first, the rest only if
+they succeed, and a customer whose migration fails is put aside in **maintenance** while every other customer goes on working (FR-KRN-TEN-11,
+FR-ADM-PLT-05; rulings R-670 to R-680 in `docs/registers/risks-and-changes.md`). Nothing is rolled back automatically.
+
+## Before a release
+1. Install the new release on the hosts (`docs/runbooks/release-and-install.md`). Migrations are expand-only, so the new hosts keep serving every
+   customer whose database is not yet migrated.
+2. Bring the control plane up to date without touching any customer: `Erp.Host.Migrator migrate --control-plane-only yes` (plain `migrate` would migrate
+   every customer at once, without canaries).
+3. Mark canaries: `update cp.tenant_databases set is_canary = true where ...` (or name them in the plan). Non-production copies (S1.63b) go first anyway.
+4. Backups: the API host and the migrator need the same backup folder (`Backup__Folder` / `ERP_BACKUP_FOLDER`), key (`ERP_BACKUP_KEY`) and
+   PostgreSQL 16 tools (`Backup__PostgresBin` / `ERP_PG_BIN`). A rollback reads the backup a run took, so the folder must be the same place.
+5. Set `Platform__OnCallEmail` on the API host for the on-call notices (R-678).
+
+## Plan and start
+- Console: **Fleet → Plan a release** (role provisioning). Required: **failure limit** (percent, 0 to 100, up to six decimals) and **customers at once**
+  (1 to 32); neither has a default (R-671). Optional: batch size (10), canaries by code, also flagged databases (on), only these customers,
+  backup first (on), go on after a canary fails (off).
+- Command line: `fleet plan --limit 10 --parallel 4 [--batch-size 10] [--canaries acme,beta] [--tenants ...] [--backup yes|no] [--continue-after-canary yes|no] --as <email> --otp <code>`.
+- Only customers whose installed module versions are older than this release are taken. A customer **in maintenance is taken only when you name it**.
+- One run is open at a time: finish or abandon it before planning another.
+- **Start**: a run that holds a production database waits for **a second platform person** (request `fleet_run` on the Requests page; a platform admin
+  who did not ask). The approval starts it in the API host's background. Without production databases it starts at once.
+
+## While it runs
+- Batches run in order; within a batch up to "customers at once" are migrated together. Each customer's row is the checkpoint.
+- **Canary failed** (and "go on" off): the run stops before any other customer (status *Stopped*, reason *a canary customer failed*).
+- **Failure limit**: after each batch the run stops when failed × 100 > limit × finished (exact decimal, whole run).
+- A failed customer is in **maintenance**: every request of that customer answers 503 `errors.tenant.maintenance` (with `Retry-After: 300`) and its
+  pages say "under maintenance"; every other customer is served. The reason is on the database row (`fleet run N: migration_failed`).
+- The error recorded is the migration file, the SQLSTATE and the constraint, never the database's own words (they can quote customer data, R-675).
+  To see the full message, run `migrate --tenant <code>` yourself: the terminal shows it.
+- **Pause** stops between customers. **Abandon** skips the customers not yet started.
+- **Interrupted** (no heartbeat for 5 minutes: the API host restarted): **Resume** in the console or `fleet resume --run N` on the migrator host. A customer
+  left half done is migrated again (checksums: nothing applied twice; the customer's own migration lock still applies). One process works on a run at a time.
+
+## A customer in maintenance
+- **Retry** (role provisioning): migrates it again (the release corrected, or a passing cause). Allowed when the run is stopped, finished or abandoned.
+  Success takes it out of maintenance. Then **Resume** the run if it was stopped.
+- **Hold**: keep it in maintenance on purpose (a later retry is still possible).
+- **Roll back**: asks a second platform person; on approval the run's backup taken just before the migration is restored into a new database
+  `erp_rb_<code>_<time>`, compared table by table with the backup, given the customer's logins, and the customer is switched to it. The customer **stays in
+  maintenance** (the hosts run the new release): retry once the cause is fixed. The replaced database is kept and named on the row; drop it yourself
+  after your retention period (`drop database "<name>"` as the cluster administrator).
+- **Maintenance by hand** (Fleet → Customers and versions, or `fleet maintenance --tenant <code> --on yes|no --reason ...`): asked by provisioning, approved by
+  another platform admin. Taking a failed customer out of maintenance this way marks its row *released by two people*: it no longer counts as failed.
+
+## After the run
+`fleet status --run N` (exit 3 when anything is not migrated) or the console's run page: each customer's outcome, versions, attempts. The platform audit
+holds every step (`platform.fleet.*`, `tenant.migrate`, `tenant.migrate.failed`).
+
+## The customer's view
+Customers see their versions on **Settings → Version** (`/settings/version`, permission `cfg.licence.read`): installed and shipped module versions, whether an
+update waits, the change log with the maintenance cover and, on premises, the check of the installation against its signed `release-manifest.json`.
+Each release adds its line to `src/Platform/Erp.Kernel.Infrastructure/ControlPlane/Releases/release-catalogue.json` with its notes in English and Urdu
+(`Erp.Kernel.Contracts/Releases/Localization/releases.{en,ur}.json`). The on-premises check needs the vendor's release key in `cp.signing_keys` with
+purpose `update` (`signing-key add --key-id <id> --public-key <pem> --purpose update`).

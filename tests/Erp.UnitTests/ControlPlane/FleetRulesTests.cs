@@ -121,8 +121,8 @@ public sealed class FleetRulesTests
     [Fact]
     public void FR_ADM_PLT_05_fleet_permissions_follow_the_role_matrix_and_fleet_requests_are_approved_by_another_admin()
     {
-        Assert.All(PlatformRoles.All.Except([PlatformRoles.Licensing]), r => Assert.True(PlatformRoles.Allows(r, PlatformPermissions.FleetRead)));
-        Assert.False(PlatformRoles.Allows(PlatformRoles.Licensing, PlatformPermissions.FleetRead));
+        // R-677 as built: read_only keeps exactly tenants and audit (S1.17 fixed matrix), licensing has no fleet duty.
+        Assert.Equal([PlatformRoles.PlatformAdmin, PlatformRoles.Provisioning, PlatformRoles.Support], PlatformRoles.All.Where(r => PlatformRoles.Allows(r, PlatformPermissions.FleetRead)));
         Assert.Equal([PlatformRoles.Provisioning], PlatformRoles.All.Where(r => PlatformRoles.Allows(r, PlatformPermissions.FleetRun)));
         Assert.Equal([PlatformRoles.Provisioning], PlatformRoles.All.Where(r => PlatformRoles.Allows(r, PlatformPermissions.FleetRetry)));
         foreach (var kind in new[] { PlatformRequestKinds.FleetRun, PlatformRequestKinds.TenantMaintenance, PlatformRequestKinds.FleetRollback })
