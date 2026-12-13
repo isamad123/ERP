@@ -132,10 +132,13 @@ public enum EndpointKind
 
     /// <summary>A signed-in platform console endpoint (S1.17a): unreachable on customer hosts, refuses customer tokens on the console host.</summary>
     PlatformSigned,
+
+    /// <summary>A sync endpoint of phones or the sync health (S1.61b): probed by <see cref="SyncProbe"/>; B's phone never reaches A's receipts, uploads or tokens.</summary>
+    Sync,
 }
 
 /// <summary>One API endpoint as the API host maps it: method, route and the table it serves.</summary>
-public sealed record ApiEndpoint(string Method, string Pattern, string? Resource, bool Anonymous, string? IdentityKind = null, string? AccessKind = null, string? AuditKind = null, string? NumberingKind = null, string? SettingsKind = null, string? LicenceKind = null, string? WorkflowKind = null, string? JobKind = null, string? NotificationKind = null, string? HrmKind = null, string? SetupKind = null, string? PackKind = null, string? PlatformKind = null, string? PlatformPermission = null)
+public sealed record ApiEndpoint(string Method, string Pattern, string? Resource, bool Anonymous, string? IdentityKind = null, string? AccessKind = null, string? AuditKind = null, string? NumberingKind = null, string? SettingsKind = null, string? LicenceKind = null, string? WorkflowKind = null, string? JobKind = null, string? NotificationKind = null, string? HrmKind = null, string? SetupKind = null, string? PackKind = null, string? PlatformKind = null, string? PlatformPermission = null, string? SyncKind = null)
 {
     private const string IdSegment = "/{id:guid}";
 
@@ -149,6 +152,11 @@ public sealed record ApiEndpoint(string Method, string Pattern, string? Resource
     {
         get
         {
+            if (SyncKind is "device" or "catalog")
+            {
+                return EndpointKind.Sync; // S1.61b
+            }
+
             switch (PlatformKind)
             {
                 case "anonymous": return EndpointKind.PlatformAnonymous;
@@ -365,13 +373,14 @@ public static class EndpointInventory
             var setup = endpoint.Metadata.GetMetadata<SetupEndpointMetadata>();
             var pack = endpoint.Metadata.GetMetadata<PackEndpointMetadata>();
             var platform = endpoint.Metadata.GetMetadata<PlatformEndpointMetadata>();
+            var sync = endpoint.Metadata.GetMetadata<Erp.Kernel.Contracts.Sync.SyncEndpointMetadata>(); // S1.61b
             var resource = endpoint.Metadata.GetMetadata<GeneratedEndpointMetadata>()?.Resource ?? access?.Resource ?? audit?.Resource ?? numbering?.Resource ?? settings?.Resource ?? workflow?.Resource ?? job?.Resource ?? notification?.Resource ?? hrm?.Resource ?? setup?.Resource ?? pack?.Resource
-                ?? (licence is null ? null : "cp.entitlements") ?? (platform is null ? null : "cp.platform_users");
+                ?? (licence is null ? null : "cp.entitlements") ?? (platform is null ? null : "cp.platform_users") ?? (sync is null ? null : "itg.client_actions");
             var identity = endpoint.Metadata.GetMetadata<IdentityEndpointMetadata>()?.Kind;
             var anonymous = endpoint.Metadata.GetMetadata<IAllowAnonymous>() is not null || endpoint.Metadata.GetMetadata<IAuthorizeData>() is null;
             foreach (var method in methods is { Count: > 0 } ? methods : ["*"])
             {
-                list.Add(new ApiEndpoint(method, "/" + endpoint.RoutePattern.RawText!.TrimStart('/'), resource, anonymous, identity, access?.Kind, audit?.Kind, numbering?.Kind, settings?.Kind, licence?.Kind, workflow?.Kind, job?.Kind, notification?.Kind, hrm?.Kind, setup?.Kind, pack?.Kind, platform?.Kind, platform?.Permission));
+                list.Add(new ApiEndpoint(method, "/" + endpoint.RoutePattern.RawText!.TrimStart('/'), resource, anonymous, identity, access?.Kind, audit?.Kind, numbering?.Kind, settings?.Kind, licence?.Kind, workflow?.Kind, job?.Kind, notification?.Kind, hrm?.Kind, setup?.Kind, pack?.Kind, platform?.Kind, platform?.Permission, sync?.Kind));
             }
         }
 
