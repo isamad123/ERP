@@ -2905,6 +2905,67 @@
         "en": "An older action is rejected or sent for review, as the module's rule says. Capture time and arrival time are always kept apart.",
         "ur": "اس سے پرانا عمل ماڈیول کے اصول کے مطابق مسترد یا جائزے کے لیے بھیجا جاتا ہے۔ درج کرنے کا وقت اور پہنچنے کا وقت ہمیشہ الگ رکھے جاتے ہیں۔"
       }
+    },
+    {
+      "key": "cfg.confirm_production_edits",
+      "module": "cfg",
+      "type": "bool",
+      "default": false,
+      "validation": {},
+      "layers": [
+        "tenant"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "general",
+      "unit": null,
+      "name": {
+        "en": "Confirm changes in production",
+        "ur": "پروڈکشن میں تبدیلیوں کی تصدیق"
+      },
+      "description": {
+        "en": "Before a change is saved in the production system, the screen asks to confirm it",
+        "ur": "پروڈکشن سسٹم میں تبدیلی محفوظ کرنے سے پہلے اسکرین تصدیق مانگتی ہے"
+      },
+      "help": {
+        "en": "Use it while people also work in a test copy (UAT or sandbox), so a change meant for the copy is not made in production by mistake. Test copies never ask.",
+        "ur": "اسے اس وقت استعمال کریں جب لوگ ٹیسٹ کاپی (UAT یا سینڈ باکس) میں بھی کام کر رہے ہوں، تاکہ کاپی کے لیے کی گئی تبدیلی غلطی سے پروڈکشن میں نہ ہو۔ ٹیسٹ کاپیاں کبھی نہیں پوچھتیں۔"
+      }
+    },
+    {
+      "key": "iam.support.grant_max_hours",
+      "module": "iam",
+      "type": "int",
+      "default": 8,
+      "validation": {
+        "min": 1,
+        "max": 72
+      },
+      "layers": [
+        "tenant"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "security.support",
+      "unit": "hours",
+      "name": {
+        "en": "Longest support access",
+        "ur": "سپورٹ رسائی کی زیادہ سے زیادہ مدت"
+      },
+      "description": {
+        "en": "Hours a vendor support grant may last at most",
+        "ur": "وینڈر سپورٹ رسائی زیادہ سے زیادہ کتنے گھنٹے رہ سکتی ہے"
+      },
+      "help": {
+        "en": "A support person of the vendor sees your data only after one of your administrators approves their request, only for this long at most, read only, never salary or restricted fields, and every look is in your audit log.",
+        "ur": "وینڈر کا سپورٹ عملہ آپ کا ڈیٹا صرف اس وقت دیکھ سکتا ہے جب آپ کا کوئی ایڈمن اس کی درخواست منظور کرے، زیادہ سے زیادہ اتنی مدت کے لیے، صرف پڑھنے کے لیے، تنخواہ یا محدود فیلڈز کبھی نہیں، اور ہر رسائی آپ کے آڈٹ لاگ میں درج ہوتی ہے۔"
+      }
     }
   ],
   "flags": []

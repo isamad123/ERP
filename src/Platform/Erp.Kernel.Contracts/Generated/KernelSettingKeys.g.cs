@@ -274,6 +274,12 @@ public static class KernelSettingKeys
 
     /// <summary>Hours an action captured offline may be older than its arrival at the server.</summary>
     public const string ItgMobileBackdatingHours = "itg.mobile.backdating_hours";
+
+    /// <summary>Before a change is saved in the production system, the screen asks to confirm it.</summary>
+    public const string CfgConfirmProductionEdits = "cfg.confirm_production_edits";
+
+    /// <summary>Hours a vendor support grant may last at most.</summary>
+    public const string IamSupportGrantMaxHours = "iam.support.grant_max_hours";
 }
 
 /// <summary>Keys of the feature flags declared in the kernel settings manifest (FR-KRN-SET-05).</summary>

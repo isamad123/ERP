@@ -18,7 +18,7 @@ namespace Erp.Kernel.Infrastructure.Identity;
 /// second-factor state (the same rule as sign-in) and the number style in force (ruling Q6). Read only; the web shell uses
 /// it to show or hide things and the server keeps deciding every request.
 /// </summary>
-public sealed class SessionContextService(ITenantConnectionProvider tenant, ICurrentActor actor, AccessEngine access, ISettings settings, IClock clock)
+public sealed class SessionContextService(ITenantConnectionProvider tenant, ICurrentActor actor, AccessEngine access, ISettings settings, IClock clock, ITenantContext? tenantContext = null)
     : ISessionContextService
 {
     public async Task<SessionContextView?> GetAsync(Guid? companyId, CancellationToken cancellationToken)
@@ -67,7 +67,22 @@ public sealed class SessionContextService(ITenantConnectionProvider tenant, ICur
         var fallbackLanguage = (await settings.GetAsync(KernelSettingKeys.LocLanguageFallback, context, cancellationToken).ConfigureAwait(false)).Value.GetString() ?? "en";
 
         return new SessionContextView(userId, user.Name, user.Language, user.TimeZone, defaultCompany, companies, grants, mfa, new NumberFormatView(digits, grouping),
-            new LanguageView(enabledList, defaultLanguage, fallbackLanguage));
+            new LanguageView(enabledList, defaultLanguage, fallbackLanguage))
+        {
+            Environment = await EnvironmentAsync(context, cancellationToken).ConfigureAwait(false),
+        };
+    }
+
+    /// <summary>Slice S1.63b (FR-ADM-NAV-05): the environment banner's facts from the server's own tenant answer, never from the request.</summary>
+    private async Task<EnvironmentView> EnvironmentAsync(SettingContext context, CancellationToken cancellationToken)
+    {
+        if (tenantContext is Application.ControlPlane.Tenancy.TenantContext { IsResolved: true } bound && !bound.Tenant.IsProduction)
+        {
+            return new EnvironmentView(bound.Tenant.EnvType, bound.Tenant.SourceTakenAt, bound.Tenant.ExpiresAt, false);
+        }
+
+        var confirm = (await settings.GetAsync(KernelSettingKeys.CfgConfirmProductionEdits, context, cancellationToken).ConfigureAwait(false)).Value;
+        return new EnvironmentView(Application.ControlPlane.Tenancy.EnvironmentTypes.Production, null, null, confirm.ValueKind == System.Text.Json.JsonValueKind.True);
     }
 
     /// <summary>The second-factor state as sign-in works it out (<c>AuthenticationService.ContinueAsync</c>).</summary>
