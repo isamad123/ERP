@@ -5,7 +5,11 @@ using Npgsql;
 namespace Erp.Kernel.Infrastructure.ControlPlane.Migration;
 
 /// <summary>Result of migrating one customer database.</summary>
-public sealed record SchemaMigrationResult(int Applied, int AlreadyApplied, string? SchemaVersion, IReadOnlyDictionary<string, string> ModuleVersions);
+public sealed record SchemaMigrationResult(int Applied, int AlreadyApplied, string? SchemaVersion, IReadOnlyDictionary<string, string> ModuleVersions)
+{
+    /// <summary>Slice S1.63a (review H1): the set of files of each module the database has now run.</summary>
+    public IReadOnlyDictionary<string, ModuleFiles> Files { get; init; } = new Dictionary<string, ModuleFiles>(StringComparer.Ordinal);
+}
 
 /// <summary>A migration file changed after it was applied (CLAUDE.md: never edit a migration after it is merged).</summary>
 public sealed class MigrationChecksumException(string script) :
@@ -136,7 +140,7 @@ internal static class RecordedSchemaMigrator
             var versions = scripts.GroupBy(s => s.Module, StringComparer.Ordinal)
                 .ToDictionary(g => g.Key, g => g.Select(s => s.Version).Max(StringComparer.Ordinal)!, StringComparer.Ordinal);
             var schemaVersion = scripts.Count == 0 ? null : scripts.Select(s => s.Version).Max(StringComparer.Ordinal);
-            return new SchemaMigrationResult(applied, skipped, schemaVersion, versions);
+            return new SchemaMigrationResult(applied, skipped, schemaVersion, versions) { Files = ModuleFiles.Of(scripts) };
         }
         finally
         {

@@ -38,6 +38,8 @@ public static class TenantModuleVersionAccess
         new("module_id", "ModuleId", null),
         new("installed_version", "InstalledVersion", null),
         new("installed_at", "InstalledAt", null),
+        new("files_count", "FilesCount", null),
+        new("files_digest", "FilesDigest", null),
         new("created_at", "CreatedAt", null),
         new("created_by", "CreatedBy", null),
         new("updated_at", "UpdatedAt", null),

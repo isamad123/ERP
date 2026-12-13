@@ -21,7 +21,14 @@ public sealed record FleetRunRow(
 /// <summary>One tenant of a run: what happened, the failure's code and text (never a customer value), the backup taken, the operator's decision.</summary>
 public sealed record FleetTenantRow(
     Guid Id, Guid RunId, int RunNo, string TenantCode, string EnvType, int BatchNo, bool IsCanary, string Status, int Attempts, DateTimeOffset? StartedAt, DateTimeOffset? FinishedAt,
-    string? FromVersion, string? ToVersion, string? ErrorCode, string? ErrorText, bool HasBackup, string? Resolution, DateTimeOffset? ResolvedAt, string? ReplacedDatabase, string DatabaseStatus);
+    string? FromVersion, string? ToVersion, string? ErrorCode, string? ErrorText, bool HasBackup, string? Resolution, DateTimeOffset? ResolvedAt, string? ReplacedDatabase, string DatabaseStatus)
+{
+    /// <summary>Review M3: when the row's backup snapshot was taken; a rollback loses what was written between it and <see cref="MaintenanceSince"/>.</summary>
+    public DateTimeOffset? BackupTakenAt { get; init; }
+
+    /// <summary>When the customer's database went into maintenance (writes stop there).</summary>
+    public DateTimeOffset? MaintenanceSince { get; init; }
+}
 
 /// <summary>One customer database on the dashboard: module versions installed, modules with newer migrations in this release, maintenance state.</summary>
 public sealed record FleetDatabaseRow(

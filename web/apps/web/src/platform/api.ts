@@ -245,6 +245,7 @@ export interface FleetTenant {
   id: string; runId: string; runNo: number; tenantCode: string; envType: string; batchNo: number; isCanary: boolean; status: string; attempts: number;
   startedAt: string | null; finishedAt: string | null; fromVersion: string | null; toVersion: string | null; errorCode: string | null; errorText: string | null;
   hasBackup: boolean; resolution: string | null; resolvedAt: string | null; replacedDatabase: string | null; databaseStatus: string;
+  backupTakenAt: string | null; maintenanceSince: string | null;
 }
 
 export interface FleetDatabase {

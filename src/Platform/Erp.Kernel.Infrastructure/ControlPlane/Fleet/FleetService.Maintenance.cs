@@ -67,8 +67,10 @@ public sealed partial class FleetService
             return FleetResult.Refused(error);
         }
 
-        var requestId = await AskAsync(actor, PlatformRequestKinds.FleetRollback, tenantId, reason!.Trim(), new { row = tenantRowId, run = row.RunNo, tenant = row.TenantCode }, ct).ConfigureAwait(false);
-        await AuditAsync(c, null, actor, "platform.fleet.rollback.ask", tenantId, new { run = row.RunNo, tenant = row.TenantCode, request = requestId }, PlatformAudit.Success, info, ct).ConfigureAwait(false);
+        // Review M3: the restore loses what the customer wrote after the backup's snapshot; the request names that window so the approver decides knowingly.
+        var lost = new { backup_taken_at = row.BackupTakenAt, maintenance_since = row.MaintenanceSince, replaced_database_kept = true };
+        var requestId = await AskAsync(actor, PlatformRequestKinds.FleetRollback, tenantId, reason!.Trim(), new { row = tenantRowId, run = row.RunNo, tenant = row.TenantCode, lost }, ct).ConfigureAwait(false);
+        await AuditAsync(c, null, actor, "platform.fleet.rollback.ask", tenantId, new { run = row.RunNo, tenant = row.TenantCode, request = requestId, lost }, PlatformAudit.Success, info, ct).ConfigureAwait(false);
         return new FleetResult(true, Tenant: row, RequestId: requestId);
     }
 
@@ -180,7 +182,7 @@ public sealed partial class FleetService
                 throw new InvalidDataException($"The restored copy differs from the backup in {verification.Differences.Count} table(s).");
             }
 
-            Dictionary<string, string> versions;
+            IReadOnlyDictionary<string, ModuleFiles> versions;
             var admin = new ClusterAdministrator(o.Secrets);
             await using (var server = await admin.OpenAdminAsync(cluster, "postgres", ct).ConfigureAwait(false))
             {
@@ -189,8 +191,8 @@ public sealed partial class FleetService
 
             await using (var restored = await admin.OpenAdminAsync(cluster, target, ct).ConfigureAwait(false))
             {
-                versions = (await PlatformDb.ReadAsync(restored, null, "select module_id, max(version) from meta.schema_history group by module_id", r => (r.GetString(0), r.GetString(1)), ct).ConfigureAwait(false))
-                    .ToDictionary(x => x.Item1, x => x.Item2, StringComparer.Ordinal);
+                // The set of files the restored copy ran (review H1), so the dashboard and the next run see it as pending again.
+                versions = ModuleFiles.Of(await PlatformDb.ReadAsync(restored, null, "select module_id, script_name, version from meta.schema_history", r => (r.GetString(0), r.GetString(1), r.GetString(2)), ct).ConfigureAwait(false));
             }
 
             await using (var c = await PlatformDb.OpenAsync(o.Customers, ct).ConfigureAwait(false))
@@ -200,18 +202,15 @@ public sealed partial class FleetService
                 var switched = await PlatformDb.ExecuteAsync(c, tx, """
                     update cp.tenant_databases set database_name = $2, schema_version = $3, maintenance_reason = $4, updated_at = $5, updated_by = $6, row_version = row_version + 1
                     where id = $1 and status = 'maintenance' and database_name = $7
-                    """, ct, databaseId, target, versions.Count == 0 ? null : versions.Values.Max(StringComparer.Ordinal), $"fleet run {runNo}: rolled back", now, actor.Id, tenant.DatabaseName).ConfigureAwait(false);
+                    """, ct, databaseId, target, versions.Count == 0 ? null : versions.Values.Select(v => v.Version).Max(StringComparer.Ordinal), $"fleet run {runNo}: rolled back", now, actor.Id, tenant.DatabaseName).ConfigureAwait(false);
                 if (switched == 0)
                 {
                     throw new InvalidOperationException("The customer database changed while it was being restored.");
                 }
 
-                foreach (var (module, version) in versions)
+                foreach (var (module, files) in versions)
                 {
-                    await PlatformDb.ExecuteAsync(c, tx, """
-                        update cp.tenant_module_versions set installed_version = $3, installed_at = $4, updated_at = $4, updated_by = $5, row_version = row_version + 1
-                        where tenant_database_id = $1 and module_id = $2
-                        """, ct, databaseId, module, version, now, actor.Id).ConfigureAwait(false);
+                    await TenantProvisioner.RecordModuleAsync(c, tx, databaseId, module, files.Version, files.Count, files.Digest, now, actor.Id, ct).ConfigureAwait(false);
                 }
 
                 await PlatformDb.ExecuteAsync(c, tx, """

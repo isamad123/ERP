@@ -9401,7 +9401,8 @@ What a fleet run did to one customer database; the run's checkpoint (FR-KRN-TEN-
 | to_version | text | yes |  | schema version after it |
 | error_code | text | yes |  | R-675: backup_failed, migration_failed, checksum_changed, setup_failed, unreachable, failed |
 | error_text | text | yes |  | R-675: file name, SQLSTATE and constraint only; never the database's message, never a customer value |
-| backup_ref | text | yes |  | file name of the pre-migration backup in the backup folder (no path, no key) |
+| backup_ref | text | yes |  | file name of the pre-migration backup in the backup folder (no path, no key); the first one of the row is kept (review M2) |
+| backup_taken_at | timestamp with time zone | yes |  | review M3: when that backup's snapshot was taken; a rollback loses what was written after it |
 | resolution | text | yes |  | R-674, R-676: the operator's decision about a tenant in maintenance |
 | resolved_by | uuid | yes |  | fk cp.platform_users |
 | resolved_at | timestamp with time zone | yes |  |  |
@@ -9948,6 +9949,8 @@ Which module versions each tenant database runs. Requirements: KRN-TEN-11. Sourc
 | updated_at | timestamp with time zone | no |  |  |
 | updated_by | uuid | no |  |  |
 | row_version | bigint | no | 1 |  |
+| files_count | integer | yes |  | S1.63a (review H1): how many of the module's migration files the database has run |
+| files_digest | text | yes |  | S1.63a (review H1): SHA-256 of the sorted names of those files; a release whose set differs is pending (file names sort by slice, not by time) |
 
 Constraints:
 

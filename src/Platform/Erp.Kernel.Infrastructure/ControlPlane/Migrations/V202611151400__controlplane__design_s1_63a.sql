@@ -19,6 +19,7 @@ create table if not exists cp.fleet_run_tenants (
     error_code text,
     error_text text,
     backup_ref text,
+    backup_taken_at timestamptz,
     resolution text,
     resolved_by uuid,
     resolved_at timestamptz,
@@ -79,6 +80,8 @@ alter table cp.platform_requests add constraint ck_platform_requests_kind check 
 alter table cp.tenant_databases add column if not exists is_canary boolean;
 alter table cp.tenant_databases add column if not exists maintenance_reason text;
 alter table cp.tenant_databases add column if not exists maintenance_since timestamptz;
+alter table cp.tenant_module_versions add column if not exists files_count integer;
+alter table cp.tenant_module_versions add column if not exists files_digest text;
 do $do$ begin
     if not exists (select 1 from pg_constraint where conname = 'fk_fleet_run_tenants_fleet_run_id' and conrelid = 'cp.fleet_run_tenants'::regclass) then
         alter table cp.fleet_run_tenants add constraint fk_fleet_run_tenants_fleet_run_id foreign key (fleet_run_id) references cp.fleet_runs (id);
@@ -114,7 +117,8 @@ comment on column cp.fleet_run_tenants.from_version is 'schema version before th
 comment on column cp.fleet_run_tenants.to_version is 'schema version after it';
 comment on column cp.fleet_run_tenants.error_code is 'R-675: backup_failed, migration_failed, checksum_changed, setup_failed, unreachable, failed';
 comment on column cp.fleet_run_tenants.error_text is 'R-675: file name, SQLSTATE and constraint only; never the database''s message, never a customer value';
-comment on column cp.fleet_run_tenants.backup_ref is 'file name of the pre-migration backup in the backup folder (no path, no key)';
+comment on column cp.fleet_run_tenants.backup_ref is 'file name of the pre-migration backup in the backup folder (no path, no key); the first one of the row is kept (review M2)';
+comment on column cp.fleet_run_tenants.backup_taken_at is 'review M3: when that backup''s snapshot was taken; a rollback loses what was written after it';
 comment on column cp.fleet_run_tenants.resolution is 'R-674, R-676: the operator''s decision about a tenant in maintenance';
 comment on column cp.fleet_run_tenants.resolved_by is 'fk cp.platform_users';
 comment on column cp.fleet_run_tenants.replaced_database is 'R-674: the database a rollback replaced (kept, never dropped by the product)';
@@ -149,3 +153,7 @@ comment on column cp.tenant_databases.schema_version is 'highest applied migrati
 comment on column cp.tenant_databases.is_canary is 'S1.63a (CR-135, slice finding 2): true puts the database in a fleet run''s first, canary batches; empty is not a canary (a table changed later gains only optional columns)';
 comment on column cp.tenant_databases.maintenance_reason is 'S1.63a (CR-135, finding 3): why the database is in maintenance (a fleet run''s error code, or an operator''s reason); no customer value';
 comment on column cp.tenant_databases.maintenance_since is 'S1.63a: when the database went into maintenance';
+comment on table cp.tenant_module_versions is 'Which module versions each tenant database runs. Requirements: KRN-TEN-11. Source: control-plane.yaml.';
+comment on column cp.tenant_module_versions.tenant_database_id is 'fk cp.tenant_databases';
+comment on column cp.tenant_module_versions.files_count is 'S1.63a (review H1): how many of the module''s migration files the database has run';
+comment on column cp.tenant_module_versions.files_digest is 'S1.63a (review H1): SHA-256 of the sorted names of those files; a release whose set differs is pending (file names sort by slice, not by time)';

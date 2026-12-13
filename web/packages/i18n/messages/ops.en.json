@@ -259,6 +259,8 @@
   "ver.notesMissing": "The notes of this release are not available in this language.",
   "ver.check": "Installation check",
   "ver.check.passed": "All {files} files of release {version} match the vendor's signed list.",
+  "ver.check.passedUnsigned": "All {files} files of release {version} match the release's list of files.",
+  "ver.check.unsigned": "The list of files in this folder is not signed. The release archive's signed checksum file is checked before the archive is unpacked (see the install runbook).",
   "ver.check.failed": "{count} problems were found. Do not install over this folder; ask your operator to check it with release verify.",
   "ver.check.when": "Checked {when}.",
   "ver.readOnly": "This page only shows versions. Updates are applied by your provider, or on premises by your operator with the update package; nothing is installed from here."

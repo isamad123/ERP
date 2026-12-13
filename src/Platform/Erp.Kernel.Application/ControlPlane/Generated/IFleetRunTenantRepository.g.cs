@@ -55,6 +55,7 @@ public static class FleetRunTenantAccess
         new("error_code", "ErrorCode", null),
         new("error_text", "ErrorText", null),
         new("backup_ref", "BackupRef", null),
+        new("backup_taken_at", "BackupTakenAt", null),
         new("resolution", "Resolution", null),
         new("resolved_by", "ResolvedBy", null),
         new("resolved_at", "ResolvedAt", null),

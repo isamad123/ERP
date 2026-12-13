@@ -292,6 +292,21 @@ public sealed class TenantProvisioner(ControlPlaneOptions options, ISecretStore 
 
     // ------------------------------------------------------------------ step 3: migrations recorded in the control plane
 
+    /// <summary>
+    /// One module's installed version and, since S1.63a (review H1), the set of files it ran (count and digest); also used by a fleet rollback, which
+    /// records what the restored copy ran.
+    /// </summary>
+    internal static Task RecordModuleAsync(NpgsqlConnection connection, NpgsqlTransaction? transaction, Guid tenantDatabaseId, string module, string version, int? filesCount, string? filesDigest, DateTimeOffset now, Guid actor, CancellationToken cancellationToken) =>
+        Sql.ExecuteAsync(connection, transaction, """
+            insert into cp.tenant_module_versions (id, tenant_database_id, module_id, installed_version, installed_at, files_count, files_digest, created_at, created_by, updated_at, updated_by)
+            values ($1, $2, $3, $4, $5, $6, $7, $5, $8, $5, $8)
+            on conflict (tenant_database_id, module_id) do update set installed_version = excluded.installed_version, installed_at = excluded.installed_at,
+                files_count = excluded.files_count, files_digest = excluded.files_digest,
+                updated_at = excluded.updated_at, updated_by = excluded.updated_by, row_version = cp.tenant_module_versions.row_version + 1
+            where cp.tenant_module_versions.installed_version is distinct from excluded.installed_version
+               or cp.tenant_module_versions.files_digest is distinct from excluded.files_digest
+            """, cancellationToken, Guid.CreateVersion7(now), tenantDatabaseId, module, version, now, filesCount, filesDigest, actor);
+
     internal async Task RecordVersionsAsync(PlatformActor actor, ResolvedTenant tenant, SchemaMigrationResult result, CancellationToken cancellationToken)
     {
         await using var connection = await OpenControlPlaneAsync(cancellationToken).ConfigureAwait(false);
@@ -299,13 +314,8 @@ public sealed class TenantProvisioner(ControlPlaneOptions options, ISecretStore 
         var now = clock.UtcNow;
         foreach (var (module, version) in result.ModuleVersions)
         {
-            await Sql.ExecuteAsync(connection, transaction, """
-                insert into cp.tenant_module_versions (id, tenant_database_id, module_id, installed_version, installed_at, created_at, created_by, updated_at, updated_by)
-                values ($1, $2, $3, $4, $5, $5, $6, $5, $6)
-                on conflict (tenant_database_id, module_id) do update set installed_version = excluded.installed_version, installed_at = excluded.installed_at,
-                    updated_at = excluded.updated_at, updated_by = excluded.updated_by, row_version = cp.tenant_module_versions.row_version + 1
-                where cp.tenant_module_versions.installed_version is distinct from excluded.installed_version
-                """, cancellationToken, Guid.CreateVersion7(now), tenant.TenantDatabaseId, module, version, now, actor.Id).ConfigureAwait(false);
+            var files = result.Files.GetValueOrDefault(module);
+            await RecordModuleAsync(connection, transaction, tenant.TenantDatabaseId, module, version, files?.Count, files?.Digest, now, actor.Id, cancellationToken).ConfigureAwait(false);
         }
 
         await Sql.ExecuteAsync(connection, transaction, """

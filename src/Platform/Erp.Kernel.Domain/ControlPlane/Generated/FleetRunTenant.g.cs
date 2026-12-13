@@ -48,8 +48,11 @@ public sealed partial class FleetRunTenant : global::Erp.BuildingBlocks.Domain.E
     /// <summary>error_text: R-675: file name, SQLSTATE and constraint only; never the database's message, never a customer value</summary>
     public string? ErrorText { get; set; }
 
-    /// <summary>backup_ref: file name of the pre-migration backup in the backup folder (no path, no key)</summary>
+    /// <summary>backup_ref: file name of the pre-migration backup in the backup folder (no path, no key); the first one of the row is kept (review M2)</summary>
     public string? BackupRef { get; set; }
+
+    /// <summary>backup_taken_at: review M3: when that backup's snapshot was taken; a rollback loses what was written after it</summary>
+    public global::System.DateTimeOffset? BackupTakenAt { get; set; }
 
     /// <summary>resolution: R-674, R-676: the operator's decision about a tenant in maintenance</summary>
     public string? Resolution { get; set; }

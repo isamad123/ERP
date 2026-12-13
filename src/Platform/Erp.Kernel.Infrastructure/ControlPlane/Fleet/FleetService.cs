@@ -62,7 +62,7 @@ public sealed partial class FleetService(FleetOptions o, FleetLauncher launch)
             error = FleetErrors.NothingToMigrate; // no migrations folder on this host
         }
 
-        var (modules, versions) = (release.Keys.ToArray(), release.Values.ToArray());
+        var (modules, files, digests) = FleetReads.Parameters(release);
         var candidates = error is not null ? [] : await PlatformDb.ReadAsync(c, tx, $"""
             select d.id, t.code, d.env_type, cl.name, coalesce(d.is_canary, false), d.status
             from cp.tenant_databases d
@@ -70,10 +70,10 @@ public sealed partial class FleetService(FleetOptions o, FleetLauncher launch)
             join cp.db_clusters cl on cl.id = d.db_cluster_id
             where t.status in ('active', 'suspended') and d.status in ('ready', 'migrating', 'maintenance')
               and (cardinality($1::text[]) = 0 or t.code = any($1))
-              and {FleetReads.PendingPredicate("$2", "$3")}
+              and {FleetReads.PendingPredicate("$2", "$3", "$4")}
               and (d.status <> 'maintenance' or t.code = any($1))
             """, r => (Candidate: new FleetCandidate(r.GetGuid(0), r.GetString(1), r.GetString(2), r.GetString(3), r.GetBoolean(4)), Status: r.GetString(5)),
-            ct, named.ToArray(), modules, versions).ConfigureAwait(false);
+            ct, named.ToArray(), modules, files, digests).ConfigureAwait(false);
         if (error is null && candidates.Count == 0)
         {
             error = FleetErrors.NothingToMigrate;
@@ -103,16 +103,14 @@ public sealed partial class FleetService(FleetOptions o, FleetLauncher launch)
             values ($1, $2, $3, $4::jsonb, $5::jsonb, $6, $7, $8, $9, $10, 'planned', $11, $12, $11, $12)
             """, ct, id, runNo, FleetReads.ReleaseVersion(release), plan.ToJsonString(), rule.ToJsonString(), request.FailureLimitPercent!.Value, request.MaxParallel!.Value,
             backupFirst, body.ContinueOnCanaryFailure ?? false, production, now, actor.Id).ConfigureAwait(false);
-        foreach (var batch in batches)
-        {
-            foreach (var database in batch.Databases)
-            {
-                await PlatformDb.ExecuteAsync(c, tx, """
-                    insert into cp.fleet_run_tenants (id, fleet_run_id, tenant_database_id, batch_no, is_canary, attempts, status, created_at, created_by, updated_at, updated_by)
-                    values ($1, $2, $3, $4, $5, 0, 'pending', $6, $7, $6, $7)
-                    """, ct, Guid.CreateVersion7(now), id, database, batch.No, batch.Canary, now, actor.Id).ConfigureAwait(false);
-            }
-        }
+        // Review L6: every tenant row of the plan in one statement.
+        var placed = batches.SelectMany(b => b.Databases.Select(d => (Batch: b, Database: d))).ToList();
+        await PlatformDb.ExecuteAsync(c, tx, """
+            insert into cp.fleet_run_tenants (id, fleet_run_id, tenant_database_id, batch_no, is_canary, attempts, status, created_at, created_by, updated_at, updated_by)
+            select x.id, $2, x.database_id, x.batch_no, x.is_canary, 0, 'pending', $3, $4, $3, $4
+            from unnest($1::uuid[], $5::uuid[], $6::int[], $7::bool[]) as x(id, database_id, batch_no, is_canary)
+            """, ct, placed.Select(_ => Guid.CreateVersion7(now)).ToArray(), id, now, actor.Id, placed.Select(p => p.Database).ToArray(),
+            placed.Select(p => p.Batch.No).ToArray(), placed.Select(p => p.Batch.Canary).ToArray()).ConfigureAwait(false);
 
         await AuditAsync(c, tx, actor, "platform.fleet.plan", null, new
         {
@@ -238,7 +236,10 @@ public sealed partial class FleetService(FleetOptions o, FleetLauncher launch)
             return FleetResult.Missing;
         }
 
-        string? error = run.Status is not (FleetRunStatuses.Paused or FleetRunStatuses.Running) ? FleetErrors.RunState : null;
+        // Review M4: a running run is taken over only when its executor stopped writing its heartbeat (interrupted); otherwise it is busy.
+        string? error = run.Status is not (FleetRunStatuses.Paused or FleetRunStatuses.Running) ? FleetErrors.RunState
+            : run.Status == FleetRunStatuses.Running && !run.Interrupted ? FleetErrors.Busy
+            : null;
         if (error is null && FleetRules.StopReason(await _reads.StatesAsync(runId, ct).ConfigureAwait(false), run.ContinueOnCanaryFailure, run.FailureLimitPercent) is { } stop)
         {
             error = FleetRules.ResumeRefusal(stop); // R-672: retry the failed tenant first, or abort
