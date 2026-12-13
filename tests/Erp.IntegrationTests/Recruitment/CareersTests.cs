@@ -1,6 +1,7 @@
 #pragma warning disable CA1861 // literal test data arrays, each used once
 using System.Net;
 using System.Text;
+using Erp.Hrm.Application.Recruitment;
 using Erp.IntegrationTests.Access;
 using Erp.IntegrationTests.Tenancy;
 
@@ -209,9 +210,14 @@ public sealed class CareersTests(TenancyFixture fx) : IAsyncLifetime
         await CareersSupport.SetAsync(c, "hrm.rec.upload_max_mb", "1", Ct);
         try
         {
+            // Review S1.66 M2: a file over the customer's limit is refused while the body is read (413), before anything else is looked at.
             var big = await Send(HttpMethod.Post, $"{B}/postings/{p.PublicId}/applications", content: CareersSupport.Form(Data(p, email, code, token), ("resume", "cv.pdf", CareersSupport.Pdf(new string('x', 1_200_000)))));
-            Assert.Equal(HttpStatusCode.BadRequest, big.Status);
+            Assert.Equal(HttpStatusCode.RequestEntityTooLarge, big.Status);
             Assert.Contains("errors.hrm.careers.file_too_large", big.Body, StringComparison.Ordinal);
+
+            // An unknown posting is answered "not found" before the body is looked at, whatever its size.
+            var unknown = await Send(HttpMethod.Post, $"{B}/postings/{new string('a', 32)}/applications", content: CareersSupport.Form(Data(p, email, code, token), ("resume", "cv.pdf", CareersSupport.Pdf(new string('x', 7_000_000)))));
+            Assert.Equal(HttpStatusCode.NotFound, unknown.Status);
         }
         finally
         {
@@ -318,16 +324,118 @@ public sealed class CareersTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(HttpStatusCode.NoContent, (await Send(HttpMethod.Delete, $"{B}/session", session: s)).Status);
         Assert.Equal(HttpStatusCode.Unauthorized, (await Send(HttpMethod.Get, $"{B}/me", session: s)).Status);
 
-        // Wrong codes lock the account for a while.
+        // Wrong codes lock the address for a while (review S1.66 M1): the lock answers exactly as a wrong code does, even to the right code of a new e-mail, and it
+        // ends no open session; a quarter of an hour later the right code works again.
         _h.Clock.Advance(TimeSpan.FromSeconds(5));
         Assert.Equal(HttpStatusCode.Accepted, (await Send(HttpMethod.Post, $"{B}/codes", new { email, purpose = "sign_in", @for = "account", formToken = account })).Status);
-        var real = await CareersSupport.CodeAsync(fx, c, _h.Code, email, Ct);
-        var bad = real == "000000" ? "999999" : "000000";
+        var opened = await Send(HttpMethod.Post, $"{B}/session", new { email, code = await CareersSupport.CodeAsync(fx, c, _h.Code, email, Ct), formToken = account });
+        Assert.True(opened.Status == HttpStatusCode.OK, opened.Body);
+        var live = opened.Json.GetProperty("session").GetString()!;
         for (var i = 0; i < 5; i++)
         {
-            Assert.Equal(HttpStatusCode.BadRequest, (await Send(HttpMethod.Post, $"{B}/session", new { email, code = bad, formToken = account })).Status);
+            var wrong = await Send(HttpMethod.Post, $"{B}/session", new { email, code = "000000", formToken = account });
+            Assert.Equal(HttpStatusCode.BadRequest, wrong.Status);
+            Assert.Equal("errors.hrm.careers.code_invalid", wrong.Title);
         }
 
-        Assert.Equal((HttpStatusCode)423, (await Send(HttpMethod.Post, $"{B}/session", new { email, code = real, formToken = account })).Status);
+        Assert.Equal(HttpStatusCode.Accepted, (await Send(HttpMethod.Post, $"{B}/codes", new { email, purpose = "sign_in", @for = "account", formToken = account })).Status);
+        var real = await CareersSupport.CodeAsync(fx, c, _h.Code, email, Ct);
+        var locked = await Send(HttpMethod.Post, $"{B}/session", new { email, code = real, formToken = account });
+        Assert.Equal(HttpStatusCode.BadRequest, locked.Status);
+        Assert.Equal("errors.hrm.careers.code_invalid", locked.Title);
+        Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Get, $"{B}/me", session: live)).Status); // the candidate's open session goes on
+        _h.Clock.Advance(TimeSpan.FromMinutes(RecruitmentRules.SignInLockMinutes));
+        Assert.Equal(HttpStatusCode.Accepted, (await Send(HttpMethod.Post, $"{B}/codes", new { email, purpose = "sign_in", @for = "account", formToken = await AccountTokenAsync() })).Status);
+        var again = await Send(HttpMethod.Post, $"{B}/session", new { email, code = await CareersSupport.CodeAsync(fx, c, _h.Code, email, Ct), formToken = await AccountTokenAsync() });
+        Assert.True(again.Status == HttpStatusCode.OK, again.Body);
+    }
+
+    private async Task<string> AccountTokenAsync()
+    {
+        var site = await Send(HttpMethod.Get, B);
+        var token = site.Json.GetProperty("accountToken").GetString()!;
+        _h.Clock.Advance(TimeSpan.FromSeconds(5));
+        return token;
+    }
+
+    [Fact]
+    public async Task FR_HRM_REC_03_BR_12_sign_in_codes_and_wrong_codes_answer_alike_for_an_address_that_applied_and_one_that_did_not()
+    {
+        // Review S1.66 M1: six code requests and six wrong codes give the same answers for an address with an application and for one without.
+        var p = await PostingAsync();
+        var known = Email();
+        var (token, code) = await PrepareAsync(p, known);
+        Assert.Equal(HttpStatusCode.Accepted, (await Send(HttpMethod.Post, $"{B}/postings/{p.PublicId}/applications", content: CareersSupport.Form(Data(p, known, code, token), ("resume", "cv.pdf", CareersSupport.Pdf())))).Status);
+        var unknown = Email();
+        var account = await AccountTokenAsync();
+        foreach (var address in new[] { known, unknown })
+        {
+            var codes = new List<HttpStatusCode>();
+            var signIns = new List<(HttpStatusCode, string?)>();
+            for (var i = 0; i < 6; i++)
+            {
+                codes.Add((await Send(HttpMethod.Post, $"{B}/codes", new { email = address, purpose = "sign_in", @for = "account", formToken = account }, address: "198.51.100.61")).Status);
+                var wrong = await Send(HttpMethod.Post, $"{B}/session", new { email = address, code = "000000", formToken = account }, address: "198.51.100.61");
+                signIns.Add((wrong.Status, wrong.Title));
+            }
+
+            Assert.Equal([.. Enumerable.Repeat(HttpStatusCode.Accepted, 5), (HttpStatusCode)429], codes);
+            Assert.All(signIns, x => Assert.Equal((HttpStatusCode.BadRequest, "errors.hrm.careers.code_invalid"), x));
+        }
+    }
+
+    [Fact]
+    public async Task FR_HRM_REC_04_R_611_candidate_fields_are_decided_per_application_by_the_roles_whose_scope_covers_it()
+    {
+        // Review S1.66 M3: a user with a masked "hiring panel" role for one unit and an unmasked role for another sees the panel unit's candidates masked
+        // and the other unit's in full, also in the lists without a company filter.
+        var p = await PostingAsync();
+        await using var c = await _h.OwnerAsync(ct: Ct);
+        var panelUnit = await AccessHarness.ScalarAsync<Guid>(c, "select org_unit_id from hrm.job_postings where id = $1", Ct, p.Posting);
+        var (otherUnit, _) = await Employments.EmploymentTestSupport.PlaceAsync(_h, _company, Ct);
+        await _h.ExecAsync("update org.org_units set is_active = true where id = $1", Ct, otherUnit);
+        async Task<(Guid Candidate, string Email)> CandidateInAsync(Guid unit)
+        {
+            var id = Guid.CreateVersion7();
+            var email = Email();
+            await AccessHarness.ExecAsync(c, """
+                insert into hrm.candidates (id, first_name, last_name, email, email_hash, source, last_applied_at, created_at, created_by, updated_at, updated_by, row_version)
+                values ($1, 'Mask', 'Test', $2, $3, 'careers_page', now(), now(), $4, now(), $4, 1)
+                """, Ct, id, email, Guid.NewGuid().ToByteArray(), SystemUser);
+            await AccessHarness.ExecAsync(c, """
+                insert into hrm.applications (id, company_id, candidate_id, posting_id, requisition_id, org_unit_id, source, submitted_at, review_needed, status, created_at, created_by, updated_at, updated_by, row_version)
+                select $1, p.company_id, $2, p.id, p.requisition_id, $3, 'careers_page', now(), false, 'active', now(), $4, now(), $4, 1 from hrm.job_postings p where p.id = $5
+                """, Ct, Guid.CreateVersion7(), id, unit, SystemUser, p.Posting);
+            return (id, email);
+        }
+
+        var panel = await CandidateInAsync(panelUnit);
+        var open = await CandidateInAsync(otherUnit);
+        string[] reads = ["hrm.candidates.read", "hrm.applications.read"];
+        var panelRole = await _h.RoleAsync(Ct, reads, [("hrm.applications", await _h.ScopeAsync("org_units", new { org_unit_ids = new[] { panelUnit } }, Ct))], [("hrm.candidates", "class:personal", "masked")]);
+        var openRole = await _h.RoleAsync(Ct, reads, [("hrm.applications", await _h.ScopeAsync("org_units", new { org_unit_ids = new[] { otherUnit } }, Ct))]);
+        var user = await _h.UserAsync(Ct);
+        var from = DateOnly.FromDateTime(_h.Clock.UtcNow.UtcDateTime).AddDays(-2);
+        await _h.AssignAsync(user, panelRole, null, from, null, Ct);
+        await _h.AssignAsync(user, openRole, null, from, null, Ct);
+
+        var list = await _h.GetAsync(user, "/api/hrm/recruitment/candidates?pageSize=100&search=Mask", Ct);
+        Assert.True(list.Status == HttpStatusCode.OK, list.Body);
+        var items = list.Json.GetProperty("items").EnumerateArray().ToDictionary(i => i.GetProperty("id").GetGuid());
+        Assert.NotEqual(panel.Email, items[panel.Candidate].GetProperty("email").GetString());
+        Assert.Equal(open.Email, items[open.Candidate].GetProperty("email").GetString());
+        Assert.NotEqual(panel.Email, (await _h.GetAsync(user, $"/api/hrm/recruitment/candidates/{panel.Candidate}", Ct)).Json.GetProperty("email").GetString());
+        Assert.Equal(open.Email, (await _h.GetAsync(user, $"/api/hrm/recruitment/candidates/{open.Candidate}", Ct)).Json.GetProperty("email").GetString());
+    }
+
+    [Fact]
+    public void FR_HRM_REC_03_the_call_limit_counts_an_IPv6_caller_by_its_64_network()
+    {
+        // Review S1.66 L8: one subscriber usually holds a whole /64, so every address in it shares one window; IPv4 (also written as IPv6) counts as it is.
+        var key = Erp.Hrm.Infrastructure.Recruitment.CareersGate.AddressKey;
+        Assert.Equal(key("2001:db8:1:2:aaaa::1"), key("2001:db8:1:2:bbbb:cccc:dddd:9"));
+        Assert.NotEqual(key("2001:db8:1:2::1"), key("2001:db8:1:3::1"));
+        Assert.Equal("198.51.100.7", key("::ffff:198.51.100.7"));
+        Assert.Equal("198.51.100.7", key("198.51.100.7"));
     }
 }

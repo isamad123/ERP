@@ -217,7 +217,8 @@ internal sealed class RequisitionService(
                 }
 
                 // Two requests for the same target are checked one after the other, so they cannot both take the last place.
-                await db.Database.ExecuteSqlInterpolatedAsync($"select pg_advisory_xact_lock(hashtextextended({"requisition:" + row.CompanyId + ":" + TargetKey(row)}, 0))", cancellationToken).ConfigureAwait(false);
+                var target = await TargetKeyAsync(row, cancellationToken).ConfigureAwait(false);
+                await db.Database.ExecuteSqlInterpolatedAsync($"select pg_advisory_xact_lock(hashtextextended({"requisition:" + row.CompanyId + ":" + target}, 0))", cancellationToken).ConfigureAwait(false);
                 var (decision, refusal) = await DecideAsync(row, cancellationToken).ConfigureAwait(false);
                 if (refusal is not null)
                 {
@@ -276,6 +277,8 @@ internal sealed class RequisitionService(
                     values["recruiter"] = RecruitmentSupport.Json(recruiter.ToString());
                     subjects.Add(recruiter);
                 }
+
+                subjects.Add(row.CreatedBy); // review S1.66 L3: the person who drafted it never decides it, whoever sends it
 
                 var tx = db.Database.CurrentTransaction!.GetDbTransaction();
                 var started = resubmit
@@ -485,7 +488,12 @@ internal sealed class RequisitionService(
         return null;
     }
 
-    private static string TargetKey(Requisition row) => row.PositionId is { } p ? "p:" + p : "u:" + row.OrgUnitId + ":" + row.GradeId;
+    /// <summary>
+    /// The lock of a vacancy decision: the position by its code, as the check counts every version of it (review S1.66 L2), else the unit and grade.
+    /// </summary>
+    private async Task<string> TargetKeyAsync(Requisition row, CancellationToken ct) => row.PositionId is { } p
+        ? "p:" + await db.Set<Position>().AsNoTracking().Where(x => x.Id == p).Select(x => x.PositionCodeLower).FirstAsync(ct).ConfigureAwait(false)
+        : "u:" + row.OrgUnitId + ":" + row.GradeId;
 
     /// <summary>The vacancy or budget decision of the row on the later of the company's today and the position's first day (R-697).</summary>
     private async Task<(BudgetDecision? Decision, PeopleResult? Refusal)> DecideAsync(Requisition row, CancellationToken ct)

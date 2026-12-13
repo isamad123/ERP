@@ -67,13 +67,13 @@ internal sealed class CandidateService(
         var total = await candidates.CountAsync(cancellationToken).ConfigureAwait(false);
         var rows = await candidates.OrderByDescending(c => c.LastAppliedAt).ThenBy(c => c.Id).Skip((page - 1) * size).Take(size).ToListAsync(cancellationToken).ConfigureAwait(false);
         var ids = rows.Select(c => c.Id).ToList();
-        var counts = await applications.Where(a => ids.Contains(a.CandidateId)).GroupBy(a => a.CandidateId).Select(g => new { g.Key, Count = g.Count() })
-            .ToDictionaryAsync(x => x.Key, x => x.Count, cancellationToken).ConfigureAwait(false);
-        var access = await fields.ForAsync(CandidateAccess.Fields, "read", query.CompanyId, cancellationToken).ConfigureAwait(false);
-        var shaped = rows.Select(c =>
+        var inView = await applications.Where(a => ids.Contains(a.CandidateId)).ToListAsync(cancellationToken).ConfigureAwait(false);
+        var maps = await CandidateMapsAsync(inView, cancellationToken).ConfigureAwait(false);
+        var access = rows.Select(c => maps[c.Id]).ToList();
+        var shaped = rows.Select((c, i) =>
         {
-            var o = FieldShaping.Shape(CandidateJson(c), CandidateAccess.Fields, access);
-            o["applications"] = counts.GetValueOrDefault(c.Id);
+            var o = FieldShaping.Shape(CandidateJson(c), CandidateAccess.Fields, access[i]);
+            o["applications"] = inView.Count(a => a.CandidateId == c.Id);
             return o;
         }).ToList();
         await LogAsync(CandidateAccess.Fields, shaped, access, null, cancellationToken).ConfigureAwait(false);
@@ -95,9 +95,9 @@ internal sealed class CandidateService(
             return PeopleResult.NotFound;
         }
 
-        var access = await fields.ForAsync(CandidateAccess.Fields, "read", applications[0].CompanyId, cancellationToken).ConfigureAwait(false);
+        var access = (await CandidateMapsAsync(applications, cancellationToken).ConfigureAwait(false))[candidate.Id];
         var shaped = FieldShaping.Shape(CandidateJson(candidate), CandidateAccess.Fields, access);
-        await LogAsync(CandidateAccess.Fields, [shaped], access, candidate.Id, cancellationToken).ConfigureAwait(false);
+        await LogAsync(CandidateAccess.Fields, [shaped], [access], candidate.Id, cancellationToken).ConfigureAwait(false);
         var postingIds = applications.Select(a => a.PostingId).ToList();
         var titles = await db.Set<JobPosting>().AsNoTracking().Where(p => postingIds.Contains(p.Id)).ToDictionaryAsync(p => p.Id, p => p.Title, cancellationToken).ConfigureAwait(false);
         var consents = await db.Set<CandidateConsent>().AsNoTracking().Where(c => c.CandidateId == id).OrderBy(c => c.GivenAt).ToListAsync(cancellationToken).ConfigureAwait(false);
@@ -120,15 +120,15 @@ internal sealed class CandidateService(
             return PeopleResult.Forbidden();
         }
 
-        var application = await (await ScopedApplicationsAsync(null, null, null, null, cancellationToken).ConfigureAwait(false))
-            .Where(a => a.CandidateId == id).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
-        var candidate = application is null ? null : await db.Set<Candidate>().AsNoTracking().FirstOrDefaultAsync(c => c.Id == id, cancellationToken).ConfigureAwait(false);
+        var inView = await (await ScopedApplicationsAsync(null, null, null, null, cancellationToken).ConfigureAwait(false))
+            .Where(a => a.CandidateId == id).ToListAsync(cancellationToken).ConfigureAwait(false);
+        var candidate = inView.Count == 0 ? null : await db.Set<Candidate>().AsNoTracking().FirstOrDefaultAsync(c => c.Id == id, cancellationToken).ConfigureAwait(false);
         if (candidate is null)
         {
             return PeopleResult.NotFound;
         }
 
-        var access = await fields.ForAsync(CandidateAccess.Fields, "read", application!.CompanyId, cancellationToken).ConfigureAwait(false);
+        var access = (await CandidateMapsAsync(inView, cancellationToken).ConfigureAwait(false))[candidate.Id];
         if (access.Of("national_id_last4") < FieldAccessLevel.ReadOnly)
         {
             return PeopleResult.Forbidden();
@@ -162,14 +162,14 @@ internal sealed class CandidateService(
                           orderby a.SubmittedAt descending, a.Id
                           select new { a, c, p.Title }).Skip((page - 1) * size).Take(size).ToListAsync(cancellationToken).ConfigureAwait(false);
         var canNames = await permissions.HasPermissionAsync(RecruitmentPermissions.CandidatesRead, cancellationToken).ConfigureAwait(false);
-        var access = canNames ? await fields.ForAsync(CandidateAccess.Fields, "read", query.CompanyId, cancellationToken).ConfigureAwait(false) : null;
+        var access = canNames ? await MapsAsync(CandidateAccess.Fields, [.. list.Select(x => x.a)], cancellationToken).ConfigureAwait(false) : null;
         var shapedCandidates = new List<JsonObject>();
-        var items = list.Select(x =>
+        var items = list.Select((x, i) =>
         {
             var o = ApplicationJson(x.a, x.Title);
             if (access is not null)
             {
-                var person = FieldShaping.Shape(new JsonObject { ["id"] = x.c.Id, ["firstName"] = x.c.FirstName, ["lastName"] = x.c.LastName }, CandidateAccess.Fields, access);
+                var person = FieldShaping.Shape(new JsonObject { ["id"] = x.c.Id, ["firstName"] = x.c.FirstName, ["lastName"] = x.c.LastName }, CandidateAccess.Fields, access[i]);
                 shapedCandidates.Add(person);
                 o["candidate"] = person;
             }
@@ -202,12 +202,12 @@ internal sealed class CandidateService(
         if (await permissions.HasPermissionAsync(RecruitmentPermissions.CandidatesRead, cancellationToken).ConfigureAwait(false))
         {
             var candidate = await db.Set<Candidate>().AsNoTracking().FirstAsync(c => c.Id == row.CandidateId, cancellationToken).ConfigureAwait(false);
-            var access = await fields.ForAsync(CandidateAccess.Fields, "read", row.CompanyId, cancellationToken).ConfigureAwait(false);
+            var access = (await MapsAsync(CandidateAccess.Fields, [row], cancellationToken).ConfigureAwait(false))[0];
             var shaped = FieldShaping.Shape(CandidateJson(candidate), CandidateAccess.Fields, access);
-            await LogAsync(CandidateAccess.Fields, [shaped], access, candidate.Id, cancellationToken).ConfigureAwait(false);
+            await LogAsync(CandidateAccess.Fields, [shaped], [access], candidate.Id, cancellationToken).ConfigureAwait(false);
             body["candidate"] = shaped;
 
-            var answerAccess = await fields.ForAsync(ApplicationAnswerAccess.Fields, "read", row.CompanyId, cancellationToken).ConfigureAwait(false);
+            var answerAccess = (await MapsAsync(ApplicationAnswerAccess.Fields, [row], cancellationToken).ConfigureAwait(false))[0];
             var answers = await (from a in db.Set<ApplicationAnswer>().AsNoTracking()
                                  join q in db.Set<PostingQuestion>().AsNoTracking() on a.QuestionId equals q.Id
                                  where a.ApplicationId == row.Id
@@ -218,7 +218,7 @@ internal sealed class CandidateService(
                 ["id"] = x.a.Id, ["questionId"] = x.q.Id, ["kind"] = x.q.Kind, ["question"] = JsonNode.Parse(x.q.TextI18n.RootElement.GetRawText()),
                 ["value"] = x.a.Value is null ? null : JsonNode.Parse(x.a.Value.RootElement.GetRawText()), ["fileId"] = x.a.FileId,
             }, ApplicationAnswerAccess.Fields, answerAccess)).ToList();
-            await LogAsync(ApplicationAnswerAccess.Fields, shapedAnswers, answerAccess, row.Id, cancellationToken).ConfigureAwait(false);
+            await LogAsync(ApplicationAnswerAccess.Fields, shapedAnswers, [.. shapedAnswers.Select(_ => answerAccess)], row.Id, cancellationToken).ConfigureAwait(false);
             body["answers"] = new JsonArray([.. shapedAnswers]);
             var stored = await files.CurrentDetailsAsync(RecruitmentNames.ApplicationOwnerType, row.Id, null, cancellationToken).ConfigureAwait(false);
             var kinds = await db.Set<ApplicationFile>().AsNoTracking().Where(f => f.ApplicationId == row.Id).ToDictionaryAsync(f => f.FileId, f => f.Kind, cancellationToken).ConfigureAwait(false);
@@ -332,9 +332,27 @@ internal sealed class CandidateService(
         return await scope.ApplyAsync(rows, ApplicationAccess.Scope, "read", Source, ct).ConfigureAwait(false);
     }
 
-    private async Task LogAsync(FieldCatalog catalog, List<JsonObject> shaped, FieldAccessMap access, Guid? entity, CancellationToken ct)
+    /// <summary>
+    /// Field access of each application's candidate data (review S1.66 M3, R-611): only the roles granting the read whose data scope covers that application count,
+    /// never one map merged across roles and companies.
+    /// </summary>
+    private async Task<IReadOnlyList<FieldAccessMap>> MapsAsync(FieldCatalog catalog, IReadOnlyList<JobApplication> applications, CancellationToken ct)
     {
-        var shown = FieldShaping.SensitiveShown(shaped, catalog, [.. shaped.Select(_ => access)]); // one access map per row
+        var plan = await fields.PlanAsync(catalog, ApplicationAccess.Scope, "read", Source, ct).ConfigureAwait(false);
+        return await plan.ResolveAsync(applications, Source, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>A candidate's field access: the most open of the maps of their applications in the caller's view (each decided by the roles covering it).</summary>
+    private async Task<Dictionary<Guid, FieldAccessMap>> CandidateMapsAsync(IReadOnlyList<JobApplication> inView, CancellationToken ct)
+    {
+        var maps = await MapsAsync(CandidateAccess.Fields, inView, ct).ConfigureAwait(false);
+        return inView.Select((a, i) => (a.CandidateId, Map: maps[i])).GroupBy(x => x.CandidateId)
+            .ToDictionary(g => g.Key, g => FieldAccessMap.Merge([.. g.Select(x => x.Map)]));
+    }
+
+    private async Task LogAsync(FieldCatalog catalog, List<JsonObject> shaped, IReadOnlyList<FieldAccessMap> access, Guid? entity, CancellationToken ct)
+    {
+        var shown = FieldShaping.SensitiveShown(shaped, catalog, access); // one access map per row
         if (shown.Count > 0)
         {
             await accessLog.RecordAsync(catalog.Resource, entity, shown, "view", shaped.Count, ct).ConfigureAwait(false);

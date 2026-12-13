@@ -54,7 +54,7 @@ internal sealed class CareersGate(HrmDbContext db, ISettings settings, IClock cl
         var minute = new DateTimeOffset(now.Year, now.Month, now.Day, now.Hour, now.Minute, 0, TimeSpan.Zero);
         var enc = await encryptors.GetAsync(ct).ConfigureAwait(false);
         var customerKey = enc.BlindIndex("customer"u8, KeyPurpose);
-        var addressKey = enc.BlindIndex(Encoding.UTF8.GetBytes("address:" + (address ?? "unknown")), KeyPurpose);
+        var addressKey = enc.BlindIndex(Encoding.UTF8.GetBytes("address:" + AddressKey(address)), KeyPurpose);
         var customerCalls = await CountAsync(customerKey, minute, weight, now, ct).ConfigureAwait(false);
         var addressCalls = await CountAsync(addressKey, minute, weight, now, ct).ConfigureAwait(false);
         if (addressCalls == weight && RandomNumberGenerator.GetInt32(50) == 0)
@@ -69,6 +69,54 @@ internal sealed class CareersGate(HrmDbContext db, ISettings settings, IClock cl
 
         return null;
     }
+
+    /// <summary>
+    /// The caller's address as the call limit counts it: an IPv6 address by its /64 network (one subscriber usually holds a whole /64, review S1.66 L8), an IPv4
+    /// address (also one written as IPv6) as it is.
+    /// </summary>
+    internal static string AddressKey(string? address)
+    {
+        if (address is null || !System.Net.IPAddress.TryParse(address, out var ip))
+        {
+            return address ?? "unknown";
+        }
+
+        if (ip.IsIPv4MappedToIPv6)
+        {
+            return ip.MapToIPv4().ToString();
+        }
+
+        if (ip.AddressFamily != System.Net.Sockets.AddressFamily.InterNetworkV6)
+        {
+            return ip.ToString();
+        }
+
+        var bytes = ip.GetAddressBytes();
+        Array.Clear(bytes, 8, 8);
+        return new System.Net.IPAddress(bytes) + "/64";
+    }
+
+    /// <summary>Wrong sign-in codes of an address (its keyed e-mail hash) in the current quarter hour (review S1.66 M1).</summary>
+    public async Task<int> SignInFailuresAsync(byte[] emailHash, CancellationToken ct)
+    {
+        var key = await FailureKeyAsync(emailHash, ct).ConfigureAwait(false);
+        var window = Quarter(clock.UtcNow);
+        return await db.Set<global::Erp.Hrm.Domain.Generated.PublicRateWindow>().AsNoTracking().Where(w => w.KeyHash == key && w.WindowStart == window)
+            .Select(w => w.Calls).FirstOrDefaultAsync(ct).ConfigureAwait(false);
+    }
+
+    /// <summary>Counts one wrong sign-in code of an address, known or not.</summary>
+    public async Task CountSignInFailureAsync(byte[] emailHash, CancellationToken ct)
+    {
+        var now = clock.UtcNow;
+        await CountAsync(await FailureKeyAsync(emailHash, ct).ConfigureAwait(false), Quarter(now), 1, now, ct).ConfigureAwait(false);
+    }
+
+    private async Task<byte[]> FailureKeyAsync(byte[] emailHash, CancellationToken ct) =>
+        (await encryptors.GetAsync(ct).ConfigureAwait(false)).BlindIndex(Encoding.UTF8.GetBytes("sign-in-failures:" + Convert.ToHexString(emailHash)), KeyPurpose);
+
+    private static DateTimeOffset Quarter(DateTimeOffset now) =>
+        new(now.Year, now.Month, now.Day, now.Hour, now.Minute / RecruitmentRules.SignInLockMinutes * RecruitmentRules.SignInLockMinutes, 0, TimeSpan.Zero);
 
     private async Task<int> CountAsync(byte[] key, DateTimeOffset minute, int weight, DateTimeOffset now, CancellationToken ct)
     {

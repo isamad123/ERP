@@ -58,6 +58,9 @@ internal sealed class CareersService(
     public const string AccountForm = "account";
 
     private const int ListWeight = 1;
+    private const int MaxApplicationFiles = 6;
+    private const long MaxApplicationData = 64 * 1024;
+    private bool admitted;
     private const int CodeWeight = 3;
     private const int ProfileItems = 20;
     private const int ProfileItemLength = 200;
@@ -254,12 +257,11 @@ internal sealed class CareersService(
             return new CareersResult(429, Error: "errors.hrm.careers.too_many", RetryAfter: 3600);
         }
 
-        if (purpose == RecruitmentCodes.PurposeSignIn
-            && !await (from a in db.Set<CandidateAccount>().AsNoTracking() join c in db.Set<Candidate>().AsNoTracking() on a.CandidateId equals c.Id where c.EmailHash == emailHash select a.Id)
-                .AnyAsync(cancellationToken).ConfigureAwait(false))
-        {
-            return CareersResult.Received; // the same answer whether or not the address has an account (no enumeration)
-        }
+        // Review S1.66 M1: an address without an account gets a code row too (it is never e-mailed), so the hourly limit trips the same way for every address
+        // and the answer never tells whether the address has applied.
+        var send = purpose != RecruitmentCodes.PurposeSignIn
+            || await (from a in db.Set<CandidateAccount>().AsNoTracking() join c in db.Set<Candidate>().AsNoTracking() on a.CandidateId equals c.Id where c.EmailHash == emailHash select a.Id)
+                .AnyAsync(cancellationToken).ConfigureAwait(false);
 
         var code = RandomNumberGenerator.GetInt32(0, 1_000_000).ToString("D6", CultureInfo.InvariantCulture);
         var id = Guid.CreateVersion7(now);
@@ -280,20 +282,42 @@ internal sealed class CareersService(
             RowVersion = 1,
         });
         await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        await emails.QueueAsync(new DirectEmail(email, RecruitmentNames.CodeEvent, null, caller.Language,
-            new Dictionary<string, JsonElement>(StringComparer.Ordinal) { ["minutes"] = JsonSerializer.SerializeToElement(RecruitmentRules.CodeMinutes) },
-            new Dictionary<string, string>(StringComparer.Ordinal) { ["code"] = code }), tx.GetDbTransaction(), cancellationToken).ConfigureAwait(false);
+        if (send)
+        {
+            await emails.QueueAsync(new DirectEmail(email, RecruitmentNames.CodeEvent, null, caller.Language,
+                new Dictionary<string, JsonElement>(StringComparer.Ordinal) { ["minutes"] = JsonSerializer.SerializeToElement(RecruitmentRules.CodeMinutes) },
+                new Dictionary<string, string>(StringComparer.Ordinal) { ["code"] = code }), tx.GetDbTransaction(), cancellationToken).ConfigureAwait(false);
+        }
+
         await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
         return CareersResult.Received;
     }
 
     // ------------------------------------------------------------------ apply
 
+    public async Task<(CareersResult? Refusal, long MaxFileBytes, long MaxBodyBytes)> AdmitApplicationAsync(CareersCaller caller, string publicId, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(caller);
+        if (await gate.EnterAsync(caller.Address, CodeWeight, cancellationToken).ConfigureAwait(false) is { } refused)
+        {
+            return (refused, 0, 0);
+        }
+
+        admitted = true;
+        if (await PublicPostingAsync(publicId, cancellationToken).ConfigureAwait(false) is null)
+        {
+            return (CareersResult.NotFound, 0, 0);
+        }
+
+        var maxFile = (long)gate.Current!.UploadMaxMb * 1024 * 1024;
+        return (null, maxFile, (MaxApplicationFiles * maxFile) + MaxApplicationData);
+    }
+
     public async Task<CareersResult> ApplyAsync(CareersCaller caller, string publicId, ApplyData? data, IReadOnlyList<CareerFile> files, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(caller);
         ArgumentNullException.ThrowIfNull(files);
-        if (await gate.EnterAsync(caller.Address, CodeWeight, cancellationToken).ConfigureAwait(false) is { } refused)
+        if (!admitted && await gate.EnterAsync(caller.Address, CodeWeight, cancellationToken).ConfigureAwait(false) is { } refused)
         {
             return refused;
         }
@@ -584,30 +608,21 @@ internal sealed class CareersService(
         }
 
         var emailHash = await keys.HashAsync(email, CareersKeys.EmailPurpose, cancellationToken).ConfigureAwait(false);
-        var account = await (from a in db.Set<CandidateAccount>() join c in db.Set<Candidate>() on a.CandidateId equals c.Id where c.EmailHash == emailHash select a)
-            .FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
         var now = clock.UtcNow;
-        if (account is { LockedUntil: { } until } && until > now)
+
+        // Review S1.66 M1: wrong codes are counted per address (its keyed hash), whether or not the address has an account, and the limit answers exactly as a wrong
+        // code does; nothing is locked on the account and no open session ends, so neither the answers nor a lock tell anyone whether the address has applied.
+        if (await gate.SignInFailuresAsync(emailHash, cancellationToken).ConfigureAwait(false) >= RecruitmentRules.SignInFailuresBeforeLock)
         {
-            return new CareersResult(423, Error: Locked);
+            return CareersResult.Invalid(CodeInvalid);
         }
 
+        var account = await (from a in db.Set<CandidateAccount>() join c in db.Set<Candidate>() on a.CandidateId equals c.Id where c.EmailHash == emailHash select a)
+            .FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
         var verification = await CheckCodeAsync(emailHash, RecruitmentCodes.PurposeSignIn, request.Code, cancellationToken).ConfigureAwait(false);
         if (verification is null || account is null)
         {
-            if (account is not null)
-            {
-                account.FailedCount++;
-                if (account.FailedCount >= RecruitmentRules.SignInFailuresBeforeLock)
-                {
-                    account.LockedUntil = now.AddMinutes(RecruitmentRules.SignInLockMinutes);
-                    account.FailedCount = 0;
-                }
-
-                EmploymentApplier.Bump(account, now, PublicRequestActor.SystemUserId);
-                await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-            }
-
+            await gate.CountSignInFailureAsync(emailHash, cancellationToken).ConfigureAwait(false);
             return CareersResult.Invalid(CodeInvalid);
         }
 
@@ -617,8 +632,6 @@ internal sealed class CareersService(
             return CareersResult.Invalid(CodeInvalid);
         }
 
-        account.FailedCount = 0;
-        account.LockedUntil = null;
         account.LastSignInAt = now;
         EmploymentApplier.Bump(account, now, PublicRequestActor.SystemUserId);
         await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
@@ -818,35 +831,37 @@ internal sealed class CareersService(
         }
 
         var account = await db.Set<CandidateAccount>().FirstOrDefaultAsync(a => a.CandidateId == t.CandidateId, ct).ConfigureAwait(false);
-        return account is null || account.SessionEpoch != t.Epoch || account.LockedUntil > clock.UtcNow ? null : account;
+        return account is null || account.SessionEpoch != t.Epoch ? null : account;
     }
 
     /// <summary>
-    /// The newest unspent, unexpired code of the address and purpose when <paramref name="code"/> matches it; a wrong code counts an attempt (committed at once)
-    /// and a code with the attempts used up is spent. Null when there is no match.
+    /// The newest unspent, unexpired code of the address and purpose when <paramref name="code"/> matches it. Every try first takes one of the code's attempts in
+    /// one statement (review S1.66 L1: parallel guesses cannot exceed the limit, and none fails with a concurrency error); a code whose attempts are used up is never
+    /// compared again. Null when there is no match.
     /// </summary>
     private async Task<Guid?> CheckCodeAsync(byte[] emailHash, string purpose, string? code, CancellationToken ct)
     {
         var now = clock.UtcNow;
-        var row = await db.Set<CandidateVerification>()
+        var row = await db.Set<CandidateVerification>().AsNoTracking()
             .Where(v => v.EmailHash == emailHash && v.Purpose == purpose && v.ConsumedAt == null && v.ExpiresAt > now && v.Attempts < RecruitmentRules.CodeAttempts)
-            .OrderByDescending(v => v.CreatedAt).FirstOrDefaultAsync(ct).ConfigureAwait(false);
+            .OrderByDescending(v => v.CreatedAt).Select(v => new { v.Id, v.CodeHash }).FirstOrDefaultAsync(ct).ConfigureAwait(false);
         if (row is null)
+        {
+            return null;
+        }
+
+        var taken = await db.Set<CandidateVerification>()
+            .Where(v => v.Id == row.Id && v.ConsumedAt == null && v.Attempts < RecruitmentRules.CodeAttempts)
+            .ExecuteUpdateAsync(u => u.SetProperty(v => v.Attempts, v => v.Attempts + 1).SetProperty(v => v.UpdatedAt, now).SetProperty(v => v.RowVersion, v => v.RowVersion + 1), ct)
+            .ConfigureAwait(false);
+        if (taken != 1)
         {
             return null;
         }
 
         var given = code?.Trim() ?? string.Empty;
         var expected = await keys.HashAsync(row.Id.ToString("N") + ":" + given, CareersKeys.CodePurpose, ct).ConfigureAwait(false);
-        if (given.Length == 6 && CryptographicOperations.FixedTimeEquals(expected, row.CodeHash))
-        {
-            return row.Id;
-        }
-
-        row.Attempts++;
-        EmploymentApplier.Bump(row, now, PublicRequestActor.SystemUserId);
-        await db.SaveChangesAsync(ct).ConfigureAwait(false);
-        return null;
+        return given.Length == 6 && CryptographicOperations.FixedTimeEquals(expected, row.CodeHash) ? row.Id : null;
     }
 
     /// <summary>Spends the code in the caller's transaction; false when another request spent it first.</summary>

@@ -385,7 +385,16 @@ function ApplicationDialog({ id, companyId, onClose }: { id: string; companyId: 
     mutationFn: (decision: 'keep' | 'reject') => recruitmentApi.review(id, decision, reason, row.data?.rowVersion ?? 0),
     onSuccess: async () => { await queryClient.invalidateQueries({ queryKey: KEY }); onClose(); },
   });
-  const open = async (fileId: string) => { const blob = await applicationFile(fileId); window.open(URL.createObjectURL(blob), '_blank', 'noopener'); };
+  // Review S1.66 L6: a file sent by an anonymous person is saved, never opened in the application's own origin.
+  const open = async (fileId: string, fileName: string) => {
+    const url = URL.createObjectURL(await applicationFile(fileId));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = fileName;
+    link.rel = 'noopener';
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 0);
+  };
   return (
     <Dialog title={t('rec.app.dialog')} isOpen onOpenChange={(o) => { if (!o) onClose(); }} drawer>
       {row.isPending && <Loading />}
@@ -422,7 +431,7 @@ function ApplicationDialog({ id, companyId, onClose }: { id: string; companyId: 
             {(a.files ?? []).length > 0 && (
               <section aria-labelledby="files-title">
                 <h4 id="files-title">{t('rec.app.files')}</h4>
-                <ul>{(a.files ?? []).map((f) => <li key={f.id}>{f.status === 'clean' ? <Button variant="quiet" onPress={() => { void open(f.id); }}>{f.fileName}</Button> : <span>{f.fileName} · {t('rec.app.fileWaiting')}</span>}</li>)}</ul>
+                <ul>{(a.files ?? []).map((f) => <li key={f.id}>{f.status === 'clean' ? <Button variant="quiet" onPress={() => { void open(f.id, f.fileName); }}>{f.fileName}</Button> : <span>{f.fileName} · {t('rec.app.fileWaiting')}</span>}</li>)}</ul>
               </section>
             )}
             {writable && can('hrm.applications.manage', companyId) && a.reviewNeeded && a.status === 'active' && (

@@ -7,6 +7,7 @@ using Erp.Hrm.Contracts;
 using Erp.Hrm.Contracts.Recruitment;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
 
@@ -46,8 +47,27 @@ public static class CareersEndpoints
         }), JsonLimit);
         Public(app.MapPost(Prefix + "/postings/{publicId}/applications", async (HttpContext http, string publicId, ICareersService s, CancellationToken ct) =>
         {
-            var read = await ReadApplicationAsync(http, ct).ConfigureAwait(false);
-            return read.Failure is { } failure ? Answer(http, failure) : Answer(http, await s.ApplyAsync(Caller(http), publicId, read.Data, read.Files, ct).ConfigureAwait(false));
+            // Review S1.66 M2: the switch, the call limits and the posting are checked before a byte of the body is read, and the body may be no larger than the
+            // customer's upload limit allows (each file at most that limit), read once into one buffer per file.
+            var caller = Caller(http);
+            var (refusal, maxFile, maxBody) = await s.AdmitApplicationAsync(caller, publicId, ct).ConfigureAwait(false);
+            if (refusal is not null)
+            {
+                return Answer(http, refusal);
+            }
+
+            if (http.Request.ContentLength > maxBody)
+            {
+                return Answer(http, new CareersResult(413, Error: "errors.hrm.careers.file_too_large"));
+            }
+
+            if (http.Features.Get<IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } size)
+            {
+                size.MaxRequestBodySize = Math.Min(maxBody, ApplyLimit);
+            }
+
+            var read = await ReadApplicationAsync(http, maxFile, ct).ConfigureAwait(false);
+            return read.Failure is { } failure ? Answer(http, failure) : Answer(http, await s.ApplyAsync(caller, publicId, read.Data, read.Files, ct).ConfigureAwait(false));
         }).DisableAntiforgery().WithMetadata(new RequestFormLimitsAttribute { MultipartBodyLengthLimit = ApplyLimit, ValueLengthLimit = MaxData, ValueCountLimit = 8 }), ApplyLimit);
         Public(app.MapPost(Prefix + "/session", async (HttpContext http, ICareersService s, CancellationToken ct) =>
         {
@@ -144,7 +164,7 @@ public static class CareersEndpoints
     private sealed record ApplicationRead(ApplyData? Data, IReadOnlyList<CareerFile> Files, CareersResult? Failure);
 
     /// <summary>Reads the application form: part <c>data</c> (JSON) and the files <c>resume</c> and <c>file_&lt;question id&gt;</c>.</summary>
-    private static async Task<ApplicationRead> ReadApplicationAsync(HttpContext http, CancellationToken ct)
+    private static async Task<ApplicationRead> ReadApplicationAsync(HttpContext http, long maxFile, CancellationToken ct)
     {
         if (!http.Request.HasFormContentType)
         {
@@ -180,10 +200,15 @@ public static class CareersEndpoints
         var files = new List<CareerFile>();
         foreach (var file in form.Files)
         {
+            if (file.Length > maxFile)
+            {
+                return new ApplicationRead(null, [], new CareersResult(413, Error: "errors.hrm.careers.file_too_large"));
+            }
+
+            var content = new byte[file.Length];
             await using var stream = file.OpenReadStream();
-            using var buffer = new MemoryStream();
-            await stream.CopyToAsync(buffer, ct).ConfigureAwait(false);
-            files.Add(new CareerFile(file.Name, file.FileName, buffer.ToArray()));
+            await stream.ReadExactlyAsync(content, ct).ConfigureAwait(false);
+            files.Add(new CareerFile(file.Name, file.FileName, content));
         }
 
         return new ApplicationRead(data, files, data is null ? CareersResult.Invalid("errors.data.invalid_request") : null);

@@ -45,7 +45,7 @@ begin
         raise exception 'requisition %: a number is never changed or reused (FR-XM-06)', old.id
             using errcode = '23514', constraint = 'ck_requisitions_rules';
     end if;
-    if old.status not in ('draft', 'pending')
+    if old.status <> 'draft' -- review S1.66 L9: a pending request is frozen for its approvers too
        and (new.position_id is distinct from old.position_id or new.org_unit_id <> old.org_unit_id or new.grade_id is distinct from old.grade_id
             or new.job_title <> old.job_title or new.headcount <> old.headcount or new.budget_check is distinct from old.budget_check
             or new.exception_reason is distinct from old.exception_reason or new.company_id <> old.company_id) then

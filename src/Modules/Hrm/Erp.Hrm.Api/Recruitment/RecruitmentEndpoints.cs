@@ -67,7 +67,7 @@ public static class RecruitmentEndpoints
         Tag(app.MapGet(Base + "/candidates/{id:guid}", async (Guid id, ICandidateService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.CandidateAsync(id, ct).ConfigureAwait(false))), "record_action", "hrm.candidates", RecruitmentPermissions.CandidatesRead);
         Tag(app.MapPost(Base + "/candidates/{id:guid}/national-id/reveal", async (Guid id, ICandidateService s, CancellationToken ct) =>
-            PersonEndpoints.Answer(await s.RevealIdAsync(id, ct).ConfigureAwait(false))), "record_action", "hrm.candidates", RecruitmentPermissions.CandidatesRevealId);
+            PersonEndpoints.Answer(await s.RevealIdAsync(id, ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.RegistrationReveal), "record_action", "hrm.candidates", RecruitmentPermissions.CandidatesRevealId); // review S1.66 M4: an identifier in full, gated as a registration number is
         Tag(app.MapGet(Base + "/applications", async (Guid? companyId, Guid? postingId, string? status, bool? reviewNeeded, int? page, int? pageSize, ICandidateService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.ApplicationsAsync(new ApplicationQuery(companyId, postingId, status, reviewNeeded, page ?? 1, pageSize ?? 50), ct).ConfigureAwait(false))),
             "catalog", "hrm.applications", RecruitmentPermissions.ApplicationsRead);

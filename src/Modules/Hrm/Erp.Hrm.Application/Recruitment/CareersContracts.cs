@@ -70,6 +70,12 @@ public interface ICareersService
 
     Task<CareersResult> SendCodeAsync(CareersCaller caller, CodeRequest request, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Checks an application before its body is read (review S1.66 M2): the switch, the call limits and that the posting takes applications; on success gives the
+    /// largest file and the largest body the customer's upload limit allows, and <see cref="ApplyAsync"/> of the same request does not count the call again.
+    /// </summary>
+    Task<(CareersResult? Refusal, long MaxFileBytes, long MaxBodyBytes)> AdmitApplicationAsync(CareersCaller caller, string publicId, CancellationToken cancellationToken);
+
     Task<CareersResult> ApplyAsync(CareersCaller caller, string publicId, ApplyData? data, IReadOnlyList<CareerFile> files, CancellationToken cancellationToken);
 
     Task<CareersResult> SignInAsync(CareersCaller caller, SignInRequest request, CancellationToken cancellationToken);
