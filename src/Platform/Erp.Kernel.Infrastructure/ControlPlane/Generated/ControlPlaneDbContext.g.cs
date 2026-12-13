@@ -18,6 +18,8 @@ public sealed partial class ControlPlaneDbContext(DbContextOptions<ControlPlaneD
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.ControlPlane.Generated.AuditAnchorConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.ControlPlane.Generated.DbClusterConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.ControlPlane.Generated.EntitlementConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.ControlPlane.Generated.FleetRunTenantConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.ControlPlane.Generated.FleetRunConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.ControlPlane.Generated.LicenseEventConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.ControlPlane.Generated.ModuleCatalogConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.ControlPlane.Generated.PackCatalogConfiguration());
@@ -47,6 +49,8 @@ public static class ControlPlaneGeneratedServices
         services.AddScoped<global::Erp.Kernel.Application.ControlPlane.Generated.IAuditAnchorRepository, global::Erp.Kernel.Infrastructure.ControlPlane.Generated.AuditAnchorRepository>();
         services.AddScoped<global::Erp.Kernel.Application.ControlPlane.Generated.IDbClusterRepository, global::Erp.Kernel.Infrastructure.ControlPlane.Generated.DbClusterRepository>();
         services.AddScoped<global::Erp.Kernel.Application.ControlPlane.Generated.IEntitlementRepository, global::Erp.Kernel.Infrastructure.ControlPlane.Generated.EntitlementRepository>();
+        services.AddScoped<global::Erp.Kernel.Application.ControlPlane.Generated.IFleetRunTenantRepository, global::Erp.Kernel.Infrastructure.ControlPlane.Generated.FleetRunTenantRepository>();
+        services.AddScoped<global::Erp.Kernel.Application.ControlPlane.Generated.IFleetRunRepository, global::Erp.Kernel.Infrastructure.ControlPlane.Generated.FleetRunRepository>();
         services.AddScoped<global::Erp.Kernel.Application.ControlPlane.Generated.ILicenseEventRepository, global::Erp.Kernel.Infrastructure.ControlPlane.Generated.LicenseEventRepository>();
         services.AddScoped<global::Erp.Kernel.Application.ControlPlane.Generated.IModuleCatalogRepository, global::Erp.Kernel.Infrastructure.ControlPlane.Generated.ModuleCatalogRepository>();
         services.AddScoped<global::Erp.Kernel.Application.ControlPlane.Generated.IPackCatalogRepository, global::Erp.Kernel.Infrastructure.ControlPlane.Generated.PackCatalogRepository>();

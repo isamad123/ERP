@@ -13,13 +13,19 @@ public sealed record TenantMigrationOutcome(string Code, bool Succeeded, int App
 {
     /// <summary>Problems found but not repaired, for example the protected Tenant Admin role missing a mandatory permission (CR-024).</summary>
     public IReadOnlyList<string> Warnings { get; init; } = [];
+
+    /// <summary>Slice S1.63a (R-675): the kind of failure (<see cref="MigrationFailure"/>).</summary>
+    public string? ErrorCode { get; init; }
+
+    /// <summary>Slice S1.63a (R-675): file, SQLSTATE and constraint only; never the database's message.</summary>
+    public string? ErrorText { get; init; }
 }
 
 /// <summary>
 /// The migrator command (S1.03 build item 5): applies pending migrations to every customer database one at a time.
 /// A failure puts that customer's database in <c>maintenance</c> (no requests are served for it), is recorded in
 /// cp.platform_audit, and the migrator continues with the next customer. A database in maintenance is retried on
-/// the next run. Canary batches are Release 1.1 (FR-KRN-TEN-11). Before anything is changed, every stored entitlement must
+/// the next run. Canary batches are the fleet run of slice S1.63a (FR-KRN-TEN-11), which calls <see cref="MigrateOneAsync"/> per tenant. Before anything is changed, every stored entitlement must
 /// still pass this release's key catalogue (S1.09b review finding 2); otherwise the run stops and names the customers.
 /// </summary>
 public sealed class FleetMigrator(ControlPlaneOptions options, ISecretStore secrets, IClock clock, MigrationSet migrations)
@@ -28,53 +34,69 @@ public sealed class FleetMigrator(ControlPlaneOptions options, ISecretStore secr
     {
         ArgumentNullException.ThrowIfNull(actor);
 
-        // The release must still read every stored entitlement, or its customers would be locked (S1.09b review finding 2).
-        await using (var controlPlane = new NpgsqlConnection(options.ConnectionString))
-        {
-            await controlPlane.OpenAsync(cancellationToken).ConfigureAwait(false);
-            await Entitlements.StoredEntitlementCheck.EnsureReadableAsync(controlPlane, onlyTenantCode, cancellationToken).ConfigureAwait(false);
-        }
-
-        var provisioner = new TenantProvisioner(options, secrets, clock, migrations);
+        await EnsureEntitlementsReadableAsync(onlyTenantCode, cancellationToken).ConfigureAwait(false);
         var outcomes = new List<TenantMigrationOutcome>();
         foreach (var tenant in await TenantsAsync(onlyTenantCode, cancellationToken).ConfigureAwait(false))
         {
             cancellationToken.ThrowIfCancellationRequested();
-            await SetStatusAsync(tenant, "migrating", actor, cancellationToken).ConfigureAwait(false);
-            try
-            {
-                IEnumerable<string> modules = tenant.InstalledModules.Count == 0 ? [MigrationSet.Kernel] : tenant.InstalledModules;
-                SchemaMigrationResult result;
-                Access.AccessSetupResult access;
-                await using (var owner = await provisioner.OpenTenantAsync(tenant, TenantLogins.Owner, cancellationToken).ConfigureAwait(false))
-                {
-                    result = await TenantSchemaMigrator.ApplyAsync(owner, migrations.TenantScripts(modules), clock, BaselineSeed.SystemUserId, cancellationToken).ConfigureAwait(false);
-                    await Identity.IdentitySetup.EnsureAsync(owner, secrets, tenant.Code, migrations.AccessFolders(modules), cancellationToken).ConfigureAwait(false);
-                    access = await Access.AccessSetup.EnsureAsync(owner, null, migrations.AccessFolders(modules), clock.UtcNow, cancellationToken).ConfigureAwait(false);
-                    await Numbering.NumberingSetup.EnsureAsync(owner, null, migrations.AccessFolders(modules), clock.UtcNow, cancellationToken).ConfigureAwait(false);
-                    await Workflow.WorkflowSetup.EnsureAsync(owner, null, migrations.AccessFolders(modules), clock.UtcNow, cancellationToken).ConfigureAwait(false);
-                    await Jobs.JobSetup.EnsureAsync(owner, null, migrations.AccessFolders(modules), clock.UtcNow, cancellationToken).ConfigureAwait(false);
-                    await Notifications.NotificationSetup.EnsureAsync(owner, null, migrations.AccessFolders(modules), clock.UtcNow, cancellationToken).ConfigureAwait(false);
-                    await Itg.ImportSetup.EnsureAsync(owner, null, migrations.AccessFolders(modules), clock.UtcNow, cancellationToken).ConfigureAwait(false);
-                    await Metadata.OptionListSetup.EnsureAsync(owner, null, migrations.AccessFolders(modules), clock.UtcNow, cancellationToken).ConfigureAwait(false);
-                    await Documents.Templates.TemplateSeedSetup.EnsureAsync(owner, null, migrations.AccessFolders(modules), clock.UtcNow, cancellationToken).ConfigureAwait(false);
-                    await Setup.SetupTaskSetup.EnsureAsync(owner, null, migrations.AccessFolders(modules), clock.UtcNow, cancellationToken).ConfigureAwait(false);
-                }
-
-                await provisioner.RecordVersionsAsync(actor, tenant, result, cancellationToken).ConfigureAwait(false);
-                await SetStatusAsync(tenant, "ready", actor, cancellationToken).ConfigureAwait(false);
-                await AuditAsync(actor, "tenant.migrate", tenant, new { code = tenant.Code, applied = result.Applied, schema_version = result.SchemaVersion, warnings = access.ProtectedRoleProblems }, cancellationToken).ConfigureAwait(false);
-                outcomes.Add(new TenantMigrationOutcome(tenant.Code, true, result.Applied, result.SchemaVersion, null) { Warnings = access.ProtectedRoleProblems });
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                await SetStatusAsync(tenant, "maintenance", actor, CancellationToken.None).ConfigureAwait(false);
-                await AuditAsync(actor, "tenant.migrate.failed", tenant, new { code = tenant.Code, error = ex.Message }, CancellationToken.None).ConfigureAwait(false);
-                outcomes.Add(new TenantMigrationOutcome(tenant.Code, false, 0, null, ex.Message));
-            }
+            outcomes.Add(await MigrateOneAsync(actor, tenant, "migrate", cancellationToken).ConfigureAwait(false));
         }
 
         return outcomes;
+    }
+
+    /// <summary>
+    /// One customer database: pending migrations and the module set-up steps, its versions recorded, back to <c>ready</c> (maintenance cleared).
+    /// On a failure the database goes into <c>maintenance</c> with <paramref name="maintenanceSource"/> and the error code as its reason, and the
+    /// platform audit records the file, SQLSTATE and constraint only (slice S1.63a, R-675). A fleet run (S1.63a) calls this per tenant; the
+    /// stored-entitlement check is the caller's (<see cref="EnsureEntitlementsReadableAsync"/>).
+    /// </summary>
+    public async Task<TenantMigrationOutcome> MigrateOneAsync(PlatformActor actor, ResolvedTenant tenant, string maintenanceSource, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(actor);
+        ArgumentNullException.ThrowIfNull(tenant);
+        var provisioner = new TenantProvisioner(options, secrets, clock, migrations);
+        await SetStatusAsync(tenant, "migrating", null, actor, cancellationToken).ConfigureAwait(false);
+        try
+        {
+            IEnumerable<string> modules = tenant.InstalledModules.Count == 0 ? [MigrationSet.Kernel] : tenant.InstalledModules;
+            SchemaMigrationResult result;
+            Access.AccessSetupResult access;
+            await using (var owner = await provisioner.OpenTenantAsync(tenant, TenantLogins.Owner, cancellationToken).ConfigureAwait(false))
+            {
+                result = await TenantSchemaMigrator.ApplyAsync(owner, migrations.TenantScripts(modules), clock, BaselineSeed.SystemUserId, cancellationToken).ConfigureAwait(false);
+                await Identity.IdentitySetup.EnsureAsync(owner, secrets, tenant.Code, migrations.AccessFolders(modules), cancellationToken).ConfigureAwait(false);
+                access = await Access.AccessSetup.EnsureAsync(owner, null, migrations.AccessFolders(modules), clock.UtcNow, cancellationToken).ConfigureAwait(false);
+                await Numbering.NumberingSetup.EnsureAsync(owner, null, migrations.AccessFolders(modules), clock.UtcNow, cancellationToken).ConfigureAwait(false);
+                await Workflow.WorkflowSetup.EnsureAsync(owner, null, migrations.AccessFolders(modules), clock.UtcNow, cancellationToken).ConfigureAwait(false);
+                await Jobs.JobSetup.EnsureAsync(owner, null, migrations.AccessFolders(modules), clock.UtcNow, cancellationToken).ConfigureAwait(false);
+                await Notifications.NotificationSetup.EnsureAsync(owner, null, migrations.AccessFolders(modules), clock.UtcNow, cancellationToken).ConfigureAwait(false);
+                await Itg.ImportSetup.EnsureAsync(owner, null, migrations.AccessFolders(modules), clock.UtcNow, cancellationToken).ConfigureAwait(false);
+                await Metadata.OptionListSetup.EnsureAsync(owner, null, migrations.AccessFolders(modules), clock.UtcNow, cancellationToken).ConfigureAwait(false);
+                await Documents.Templates.TemplateSeedSetup.EnsureAsync(owner, null, migrations.AccessFolders(modules), clock.UtcNow, cancellationToken).ConfigureAwait(false);
+                await Setup.SetupTaskSetup.EnsureAsync(owner, null, migrations.AccessFolders(modules), clock.UtcNow, cancellationToken).ConfigureAwait(false);
+            }
+
+            await provisioner.RecordVersionsAsync(actor, tenant, result, cancellationToken).ConfigureAwait(false);
+            await SetStatusAsync(tenant, "ready", null, actor, cancellationToken).ConfigureAwait(false);
+            await AuditAsync(actor, "tenant.migrate", tenant, new { code = tenant.Code, applied = result.Applied, schema_version = result.SchemaVersion, warnings = access.ProtectedRoleProblems }, cancellationToken).ConfigureAwait(false);
+            return new TenantMigrationOutcome(tenant.Code, true, result.Applied, result.SchemaVersion, null) { Warnings = access.ProtectedRoleProblems };
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            var (code, text) = MigrationFailure.Describe(ex);
+            await SetStatusAsync(tenant, "maintenance", $"{maintenanceSource}: {code}", actor, CancellationToken.None).ConfigureAwait(false);
+            await AuditAsync(actor, "tenant.migrate.failed", tenant, new { code = tenant.Code, error_code = code, error = text }, CancellationToken.None).ConfigureAwait(false);
+            return new TenantMigrationOutcome(tenant.Code, false, 0, null, ex.Message) { ErrorCode = code, ErrorText = text };
+        }
+    }
+
+    /// <summary>The release must still read every stored entitlement, or its customers would be locked (S1.09b review finding 2).</summary>
+    public async Task EnsureEntitlementsReadableAsync(string? onlyTenantCode, CancellationToken cancellationToken)
+    {
+        await using var controlPlane = new NpgsqlConnection(options.ConnectionString);
+        await controlPlane.OpenAsync(cancellationToken).ConfigureAwait(false);
+        await Entitlements.StoredEntitlementCheck.EnsureReadableAsync(controlPlane, onlyTenantCode, cancellationToken).ConfigureAwait(false);
     }
 
     private async Task<List<ResolvedTenant>> TenantsAsync(string? onlyTenantCode, CancellationToken cancellationToken)
@@ -104,13 +126,22 @@ public sealed class FleetMigrator(ControlPlaneOptions options, ISecretStore secr
         return tenants;
     }
 
-    private async Task SetStatusAsync(ResolvedTenant tenant, string status, PlatformActor actor, CancellationToken cancellationToken)
+    /// <summary>
+    /// Sets the database's status. Maintenance keeps its reason and start (S1.63a); ready clears them. Migrating never replaces maintenance (S1.63a
+    /// review M1): a database switched off because its schema may be half migrated stays switched off for its users while it is migrated again, and is
+    /// served only when the migration has succeeded.
+    /// </summary>
+    private async Task SetStatusAsync(ResolvedTenant tenant, string status, string? maintenanceReason, PlatformActor actor, CancellationToken cancellationToken)
     {
         await using var connection = new NpgsqlConnection(options.ConnectionString);
         await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
-        await Sql.ExecuteAsync(connection, null,
-            "update cp.tenant_databases set status = $2, updated_at = $3, updated_by = $4, row_version = row_version + 1 where id = $1 and status <> $2",
-            cancellationToken, tenant.TenantDatabaseId, status, clock.UtcNow, actor.Id).ConfigureAwait(false);
+        await Sql.ExecuteAsync(connection, null, """
+            update cp.tenant_databases
+            set status = $2, updated_at = $3, updated_by = $4, row_version = row_version + 1,
+                maintenance_reason = case $2 when 'maintenance' then $5::text when 'ready' then null else maintenance_reason end,
+                maintenance_since = case $2 when 'maintenance' then coalesce(maintenance_since, $3) when 'ready' then null else maintenance_since end
+            where id = $1 and (status <> $2 or $2 = 'maintenance') and not ($2 = 'migrating' and status = 'maintenance')
+            """, cancellationToken, tenant.TenantDatabaseId, status, clock.UtcNow, actor.Id, maintenanceReason).ConfigureAwait(false);
     }
 
     private async Task AuditAsync(PlatformActor actor, string action, ResolvedTenant tenant, object details, CancellationToken cancellationToken)

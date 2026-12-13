@@ -38,7 +38,8 @@ public sealed class TenantResolutionOptions
 /// request's host name looked up in cp.tenant_domains; the body, query string and other headers are never read.
 /// Unknown host → 404. Slice S1.12a: the web application's files are served for a known host in every access mode. Slice S1.09b: the licence is worked out for the customer's day (FR-KRN-ENT-04); an endpoint of a
 /// module or feature the customer is not licensed for, or whose module is not installed, answers exactly like a path that
-/// does not exist (FR-KRN-ENT-03, ruling Q9). The access mode (FR-KRN-TEN-09) is then enforced: unavailable → 503;
+/// does not exist (FR-KRN-ENT-03, ruling Q9). The access mode (FR-KRN-TEN-09) is then enforced: unavailable → 503 (a database in maintenance:
+/// the fixed body <see cref="Maintenance"/> with Retry-After, slice S1.63a);
 /// locked licence or suspended customer → 403 except sign-in steps and endpoints marked allowed when locked (ruling Q5);
 /// read-only → 403 for any method that changes data, except sign-in steps. Titles are localization keys.
 /// </summary>
@@ -46,6 +47,12 @@ public static class TenantResolution
 {
     public const string NotFound = "errors.tenant.not_found";
     public const string Unavailable = "errors.tenant.unavailable";
+
+    /// <summary>Slice S1.63a (R-673): the customer's database is in maintenance (a failed migration, or an operator's decision).</summary>
+    public const string Maintenance = "errors.tenant.maintenance";
+
+    /// <summary>Seconds a client is asked to wait before it tries a customer in maintenance again (<c>Retry-After</c>).</summary>
+    public const int MaintenanceRetryAfterSeconds = 300;
     public const string Locked = "errors.tenant.locked";
     public const string LicenceLocked = "errors.licence.locked";
     public const string ReadOnly = "errors.tenant.read_only";
@@ -94,6 +101,19 @@ public static class TenantResolution
             {
                 case TenantAccessMode.NotFound:
                     await ProblemAsync(context, StatusCodes.Status404NotFound, NotFound).ConfigureAwait(false);
+                    return;
+                case TenantAccessMode.Unavailable when tenant.DatabaseStatus == "maintenance" && tenant.Status is "active" or "suspended":
+                    // Slice S1.63a (R-673): every customer endpoint answers the same fixed body, administrators' too (the schema may be half migrated);
+                    // the web application's files still load (no data is read), so the page can say so. The vendor's console and migrator keep working.
+                    if (context.GetEndpoint() is null && !context.Request.Path.StartsWithSegments("/api", StringComparison.OrdinalIgnoreCase)
+                        && settings.IsWebApplicationRequest?.Invoke(context) == true)
+                    {
+                        await next(context).ConfigureAwait(false);
+                        return;
+                    }
+
+                    context.Response.Headers.RetryAfter = MaintenanceRetryAfterSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                    await ProblemAsync(context, StatusCodes.Status503ServiceUnavailable, Maintenance).ConfigureAwait(false);
                     return;
                 case TenantAccessMode.Unavailable:
                     await ProblemAsync(context, StatusCodes.Status503ServiceUnavailable, Unavailable).ConfigureAwait(false);

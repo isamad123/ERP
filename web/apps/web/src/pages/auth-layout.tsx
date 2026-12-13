@@ -47,6 +47,7 @@ export function useProblemText() {
   return (error: unknown): { message: string; reference: string | null } => {
     if (error instanceof ApiProblem) {
       if (error.status === 0) return { message: t('error.network'), reference: null };
+      if (error.key === 'errors.tenant.maintenance') return { message: t('error.maintenance'), reference: error.reference }; // S1.63a (R-673)
       return { message: server(error.key) ?? (error.status === 503 ? t('error.busy') : t('error.generic')), reference: error.reference };
     }
     return { message: t('error.generic'), reference: null };

@@ -86,7 +86,7 @@ namespace Erp.Host.Api;
 /// Composition of the API host (S1.03): tenant resolution by host name, token checks, per-customer DbContexts and the
 /// generated endpoints. Used by Program and by the integration tests, so tests exercise the real pipeline.
 /// </summary>
-public static class ApiHost
+public static partial class ApiHost
 {
     /// <summary>
     /// Settings read: <c>ConnectionStrings:ControlPlane</c>; <c>ERP_SECRETS_FILE</c>, <c>ERP_SECRETS_KEY</c>;
@@ -205,6 +205,13 @@ public static class ApiHost
         services.AddSingleton<ILicenceResolver, LicenceResolver>();
         services.AddScoped<ILicensedFeatures, EntitlementFeatures>();
         services.AddScoped<ILicenceService, LicenceService>();
+        // The version page (S1.63a, FR-ADM-OPS-09, R-679): installed and shipped versions, the change log and, on premises, the release folder check.
+        services.AddSingleton(Erp.Kernel.Infrastructure.ControlPlane.Releases.ReleaseInstallation.Detect(config["Migrations:Root"] ?? config["ERP_MIGRATIONS_ROOT"] ?? Path.Combine(AppContext.BaseDirectory, "migrations")));
+        services.AddSingleton<Erp.Kernel.Infrastructure.ControlPlane.Releases.ReleaseCheckCache>();
+        services.AddScoped<Erp.Kernel.Contracts.Releases.IReleaseVersions>(sp => new Erp.Kernel.Infrastructure.ControlPlane.Releases.ReleaseVersions(
+            sp.GetRequiredService<ControlPlaneOptions>(), sp.GetRequiredService<global::Erp.Kernel.Application.ControlPlane.Tenancy.TenantContext>(), sp.GetRequiredService<ILicenceService>(),
+            sp.GetRequiredService<Erp.Kernel.Infrastructure.ControlPlane.Releases.ReleaseInstallation>(), sp.GetRequiredService<Erp.Kernel.Infrastructure.ControlPlane.Releases.ReleaseCheckCache>(),
+            sp.GetRequiredService<IClock>()));
         services.AddScoped<global::Erp.Kernel.Application.Jobs.ISystemHealth, global::Erp.Kernel.Infrastructure.Jobs.SystemHealthService>();
         // Session context of the web shell (S1.12b, S1.12 ruling Q9).
         services.AddScoped<ISessionContextService, SessionContextService>();
@@ -498,15 +505,51 @@ public static class ApiHost
             console, options, secretStore, sp.GetRequiredService<IClock>(), sp.GetRequiredService<Erp.Kernel.Infrastructure.ControlPlane.PlatformConsole.PlatformOperationRegistry>(),
             sp.GetRequiredService<Erp.Kernel.Application.ControlPlane.PlatformConsole.IPlatformMailer>(), sp.GetRequiredService<Erp.Kernel.Infrastructure.ControlPlane.PlatformConsole.IPlatformHttpProbe>(),
             packHandlers, sp.GetRequiredService<Microsoft.Extensions.Hosting.IHostApplicationLifetime>().ApplicationStopping));
+        // Slice S1.63a (R-670): fleet runs execute in this host's background, like provisioning, with the console login; the dashboard reads with the sign-in login.
+        var onCall = config["Platform:OnCallEmail"];
+        services.AddScoped(sp =>
+        {
+            var lifetime = sp.GetRequiredService<Microsoft.Extensions.Hosting.IHostApplicationLifetime>();
+            var log = sp.GetRequiredService<Microsoft.Extensions.Logging.ILoggerFactory>().CreateLogger("Erp.Fleet");
+            var fleetOptions = new Erp.Kernel.Infrastructure.ControlPlane.Fleet.FleetOptions(options, customers, secretStore, sp.GetRequiredService<IClock>(),
+                Erp.Kernel.Infrastructure.ControlPlane.Migration.MigrationSet.FromRoot(migrationsRoot), console.BackupFolder, console.BackupKey, console.PostgresBin,
+                new Erp.Kernel.Infrastructure.ControlPlane.Fleet.MailFleetAlerts(sp.GetRequiredService<Erp.Kernel.Application.ControlPlane.PlatformConsole.IPlatformMailer>(), onCall));
+            return new Erp.Kernel.Infrastructure.ControlPlane.Fleet.FleetService(fleetOptions, work =>
+            {
+                _ = Task.Run(async () =>
+                {
+                    try
+                    {
+                        await work(lifetime.ApplicationStopping).ConfigureAwait(false);
+                    }
+                    catch (Exception ex) when (ex is not OperationCanceledException)
+                    {
+                        // The run's rows say how far it got; resume continues it (R-670). Only the kind of error is logged, never its words.
+                        FleetWorkFailed(log, ex.GetType().Name);
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        // The host is stopping: the run shows as interrupted until it is resumed.
+                    }
+                }, CancellationToken.None);
+                return Task.CompletedTask;
+            });
+        });
+        services.AddScoped<Erp.Kernel.Application.ControlPlane.PlatformConsole.IPlatformFleet>(sp =>
+            new Erp.Kernel.Infrastructure.ControlPlane.Fleet.PlatformFleet(sp.GetRequiredService<Erp.Kernel.Infrastructure.ControlPlane.Fleet.FleetService>()));
         services.AddScoped<Erp.Kernel.Application.ControlPlane.PlatformConsole.IPlatformRequests>(sp =>
         {
             var clock = sp.GetRequiredService<IClock>();
             var migrations = Erp.Kernel.Infrastructure.ControlPlane.Migration.MigrationSet.FromRoot(migrationsRoot);
             return new Erp.Kernel.Infrastructure.ControlPlane.PlatformConsole.PlatformRequests(options, clock, sp.GetRequiredService<Erp.Kernel.Application.ControlPlane.PlatformConsole.IPlatformUsers>(),
                 new Erp.Kernel.Infrastructure.ControlPlane.Platform.TenantLifecycle(customers, clock),
-                new Erp.Kernel.Infrastructure.ControlPlane.Entitlements.EntitlementApplier(customers, secretStore, clock, migrations));
+                new Erp.Kernel.Infrastructure.ControlPlane.Entitlements.EntitlementApplier(customers, secretStore, clock, migrations),
+                sp.GetRequiredService<Erp.Kernel.Infrastructure.ControlPlane.Fleet.FleetService>());
         });
     }
+
+    [Microsoft.Extensions.Logging.LoggerMessage(EventId = 6301, Level = Microsoft.Extensions.Logging.LogLevel.Error, Message = "Fleet work stopped with {ErrorType}; resume the run from the fleet dashboard.")]
+    private static partial void FleetWorkFailed(Microsoft.Extensions.Logging.ILogger logger, string errorType);
 
     /// <summary>
     /// <c>Platform:HostNames</c> (a list, or one text with commas), normalized like customer host names. A name that is not a

@@ -107,6 +107,14 @@ public sealed class TenantDirectory(ControlPlaneOptions options, TimeProvider? t
         ReadAsync(connection, SelectTenant + " where t.code = $1", code, cancellationToken);
 
     /// <summary>
+    /// A customer database by its id, whatever its environment (slice S1.63a: a fleet run migrates each database of its plan). Control-plane
+    /// operations only; requests are always resolved by host name.
+    /// </summary>
+    public static Task<ResolvedTenant?> FindByDatabaseIdAsync(NpgsqlConnection connection, Guid tenantDatabaseId, CancellationToken cancellationToken) =>
+        ReadAsync(connection, SelectTenant.Replace("and d.env_type = 'production'", string.Empty, StringComparison.Ordinal) + " where d.id = $1::uuid",
+            tenantDatabaseId.ToString(), cancellationToken);
+
+    /// <summary>
     /// Codes of the customers background work serves now (slice S1.10b escalation): active, with a ready production
     /// database; only <paramref name="onlyCode"/> when given.
     /// </summary>

@@ -27,6 +27,12 @@ public sealed partial class TenantModuleVersion : global::Erp.BuildingBlocks.Dom
     /// <summary>installed_at</summary>
     public global::System.DateTimeOffset InstalledAt { get; set; }
 
+    /// <summary>files_count: S1.63a (review H1): how many of the module's migration files the database has run</summary>
+    public int? FilesCount { get; set; }
+
+    /// <summary>files_digest: S1.63a (review H1): SHA-256 of the sorted names of those files; a release whose set differs is pending (file names sort by slice, not by time)</summary>
+    public string? FilesDigest { get; set; }
+
     /// <summary>created_at</summary>
     public global::System.DateTimeOffset CreatedAt { get; set; }
 

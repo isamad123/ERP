@@ -37,7 +37,9 @@ public static class OperatorCommands
 {
     private const string Usage = """
         Usage: Erp.Host.Migrator <command> [options]
-          migrate [--tenant <code>]                      control-plane set-up, then pending migrations for every customer
+          migrate [--tenant <code>] [--control-plane-only yes]
+                                                         control-plane set-up, then pending migrations for every customer
+                                                         (control-plane only: before a fleet release, S1.63a)
           cluster add --name <n> --region <r> --host <h> --port <p> --max-databases <n> --admin-user <u>
                                                          [--change-address yes] (only to re-point a cluster that holds databases)
                                                          (password from ERP_CLUSTER_ADMIN_PASSWORD)
@@ -97,6 +99,22 @@ public static class OperatorCommands
                                                          the customer's own mail server (on-premises); password from ERP_MAIL_PASSWORD [as]
           mail clear --tenant <code>                     back to the operator relay and its sender address [as]
           mail show --tenant <code>
+          fleet plan --limit <percent> --parallel <n> [--batch-size <n>] [--canaries <code,...>] [--flagged yes|no]
+                     [--tenants <code,...>] [--backup yes|no] [--continue-after-canary yes|no]                [as]
+                                                         plans a release of pending migrations in batches, canaries first (S1.63a)
+          fleet start --run <n> [--reason <text>]      a run over production databases waits for a second platform
+                                                         person (console requests); otherwise it runs here, now   [as]
+          fleet status [--run <n>]                       runs, or one run's tenants with their outcome
+          fleet pause|resume|abort --run <n>             resume runs the rest here, now                             [as]
+          fleet retry --run <n> --tenant <code>          migrates a tenant the run left in maintenance again, here  [as]
+          fleet hold --run <n> --tenant <code>           keeps that tenant in maintenance on purpose                [as]
+          fleet maintenance --tenant <code> --on yes|no --reason <text>
+                                                         asks a second platform person to put the database into
+                                                         maintenance or take it out (console requests)            [as]
+          fleet rollback --run <n> --tenant <code> --reason <text>
+                                                         asks a second platform person to restore the tenant's
+                                                         pre-migration backup (console requests)                  [as]
+          (fleet backups: folder from --backup-folder or ERP_BACKUP_FOLDER, key from ERP_BACKUP_KEY, tools from ERP_PG_BIN)
         """;
 
     public static async Task<int> RunAsync(string[] args, TextWriter output, TextWriter errors, CancellationToken cancellationToken)
@@ -160,6 +178,9 @@ public static class OperatorCommands
                     }
                 }).ConfigureAwait(false),
                 "mail show" => await MailShowAsync(context, cancellationToken).ConfigureAwait(false),
+                "fleet plan" or "fleet start" or "fleet status" or "fleet pause" or "fleet resume" or "fleet abort" or "fleet retry" or "fleet hold" or "fleet maintenance" or "fleet rollback"
+                    => await FleetCommands.RunAsync(command, context.Output, context.Option, context.OptionalOption, Context.ControlPlane, context.Secrets, context.Clock, Context.Migrations,
+                        (permission, name, ct) => context.AuthorizedAsync(permission, name, ct), cancellationToken).ConfigureAwait(false),
                 _ => throw new ArgumentException($"Unknown command '{command}'.\n{Usage}"),
             };
         }
@@ -235,6 +256,13 @@ public static class OperatorCommands
         await TokenSigningKeys.EnsureAsync(c.Secrets, "ck-" + c.Clock.UtcNow.ToString("yyyyMMddHHmmss", CultureInfo.InvariantCulture), TokenSigningKeys.ConsolePrefix, cancellationToken).ConfigureAwait(false);
         await PlatformFieldKey.EnsureAsync(c.Secrets, cancellationToken).ConfigureAwait(false);
         await c.Output.WriteLineAsync($"control plane: up to date, {controlPlane?.Applied} applied, {controlPlane?.AlreadyApplied} already applied (token signing keys present)").ConfigureAwait(false);
+        if (c.OptionalOption("control-plane-only") == "yes")
+        {
+            // Slice S1.63a: the customers are migrated by a fleet release (fleet plan, fleet start), not all at once.
+            await c.Output.WriteLineAsync("customers: not migrated (control plane only); plan a fleet release next").ConfigureAwait(false);
+            return 0;
+        }
+
         var actor = Env("ERP_PLATFORM_ACTOR") is { } email ? await c.Admin.ActorAsync(email, cancellationToken).ConfigureAwait(false) : admin;
         var outcomes = await new FleetMigrator(Context.ControlPlane, c.Secrets, c.Clock, Context.Migrations).MigrateAsync(actor, c.OptionalOption("tenant"), cancellationToken).ConfigureAwait(false);
         foreach (var o in outcomes)

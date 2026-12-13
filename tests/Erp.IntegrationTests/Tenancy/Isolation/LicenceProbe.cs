@@ -21,6 +21,9 @@ public sealed class LicenceProbe(IsolationFixture fx, WebApplication app)
     private const long Marker = 424242;
     private const long UsageMarker = 4242421;
 
+    /// <summary>Review L5 of S1.63a: A's recorded kernel version, which only A's version page may show.</summary>
+    private const string VersionMarker = "209901010424";
+
     public async Task<IReadOnlyList<string>> RunAsync(ApiEndpoint endpoint, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(endpoint);
@@ -28,7 +31,7 @@ public sealed class LicenceProbe(IsolationFixture fx, WebApplication app)
         var failures = new List<string>();
         var tokenA = fx.Tenancy.Token(fx.CodeA);
         var tokenB = fx.Tenancy.Token(fx.CodeB);
-        var markers = new[] { Marker.ToString(CultureInfo.InvariantCulture), UsageMarker.ToString(CultureInfo.InvariantCulture), fx.CodeA };
+        var markers = new[] { Marker.ToString(CultureInfo.InvariantCulture), UsageMarker.ToString(CultureInfo.InvariantCulture), fx.CodeA, VersionMarker };
         var before = await fx.FingerprintAsync(fx.CodeA, ct);
 
         foreach (var hints in new[] { false, true })
@@ -75,7 +78,8 @@ public sealed class LicenceProbe(IsolationFixture fx, WebApplication app)
         {
             failures.Add($"{endpoint}: positive control failed: A was not served on its own host ({(int)own.Status}). {Short(own.Body)}");
         }
-        else if (endpoint.Pattern != "/api/kernel/capabilities" && !markers.Take(2).Any(m => own.Body.Contains(m, StringComparison.Ordinal)))
+        else if (endpoint.Pattern == "/api/cfg/licence/version" ? !own.Body.Contains(VersionMarker, StringComparison.Ordinal)
+                 : endpoint.Pattern != "/api/kernel/capabilities" && !markers.Take(2).Any(m => own.Body.Contains(m, StringComparison.Ordinal)))
         {
             failures.Add($"{endpoint}: positive control failed: A's own answer does not show A's licence values. {Short(own.Body)}");
         }
@@ -94,6 +98,10 @@ public sealed class LicenceProbe(IsolationFixture fx, WebApplication app)
             select $1, t.id, 'api_calls', $2, $3, now(), now(), $4, now(), $4 from cp.tenants t where t.code = $5
             on conflict (tenant_id, meter_key, period) do update set value = excluded.value
             """, ct, Guid.CreateVersion7(), period, UsageMarker, BaselineSeed.SystemUserId, fx.CodeA);
+        await TenancyFixture.ExecAsync(cp, """
+            update cp.tenant_module_versions set installed_version = $1
+            where module_id = 'kernel' and tenant_database_id = (select d.id from cp.tenant_databases d join cp.tenants t on t.id = d.tenant_id where t.code = $2 and d.env_type = 'production')
+            """, ct, VersionMarker, fx.CodeA);
         TenancyFixture.ForgetCachedHosts(app); // the host look-up carries the entitlements; the claim was changed with SQL
     }
 

@@ -43,8 +43,11 @@ public sealed partial class DataDesignTests(MigratedDatabases db)
         // S1.53a (CR-108, CR-129 detail a): the privacy requests.
         // S1.52b (CR-130 a): the monthly attendance totals (derived, kept by the day trigger).
         // S1.62a (CR-134): the differences and the mappings of the parallel-run tool; S1.61a (CR-133): the device registry of the mobile app (iam.devices).
-        Assert.Equal(249, design.Count);
+        // S1.63a (CR-135, R-670): the fleet runs and their per-customer checkpoints in the control plane.
+        Assert.Equal(251, design.Count);
         Assert.Contains(design, t => t.Schema == "iam" && t.Name == "devices");
+        Assert.Contains(design, t => t.Schema == "cp" && t.Name == "fleet_runs");
+        Assert.Contains(design, t => t.Schema == "cp" && t.Name == "fleet_run_tenants");
         Assert.Contains(design, t => t.Schema == "hrm" && t.Name == "attendance_month_totals");
         Assert.Contains(design, t => t.Schema == "hrm" && t.Name == "privacy_requests");
         Assert.Contains(design, t => t.Schema == "hrm" && t.Name == "company_contributions");
@@ -69,7 +72,7 @@ public sealed partial class DataDesignTests(MigratedDatabases db)
         Assert.Contains(design, t => t.Schema == "iam" && t.Name == "one_time_tokens");
         Assert.Contains(design, t => t.Schema == "iam" && t.Name == "mfa_recovery_codes");
         Assert.Contains(design, t => t.Schema == "iam" && t.Name == "user_group_roles");
-        Assert.Equal(21, design.Count(t => t.Database == "control_plane")); // 15 before S1.17a, which added the four platform sign-in tables, and S1.17b two more
+        Assert.Equal(23, design.Count(t => t.Database == "control_plane")); // 15 before S1.17a, which added the four platform sign-in tables, S1.17b two more and S1.63a the two fleet tables
         Assert.Equal(24, MigratedDatabases.Catalog.Tables.Count(t => t.Name is "outbox_messages" or "inbox_messages"));
     }
 

@@ -65,13 +65,14 @@ public sealed class PlatformHarness(TenancyFixture fx, WebApplication app, TestC
     /// A host that can also create customers, apply entitlements and back them up (S1.17b): the migration scripts, a backup folder and key, a web root
     /// (the customers' sign-in page) and a probe that asks this very host the way the smoke test asks a customer's address in production.
     /// </summary>
-    public static async Task<PlatformHarness> StartOperationsAsync(TenancyFixture fx, CancellationToken ct, bool backups = true)
+    /// <summary>S1.63a: <paramref name="migrationsRoot"/> is a release of the test's own (a failing migration); <paramref name="extra"/> adds services (a log capture).</summary>
+    public static async Task<PlatformHarness> StartOperationsAsync(TenancyFixture fx, CancellationToken ct, bool backups = true, string? migrationsRoot = null, Action<IServiceCollection>? extra = null)
     {
         var clock = new TestClock();
         var mail = new TestMailServer();
         var root = Directory.CreateTempSubdirectory("erp-s117b-web-").FullName;
         await File.WriteAllTextAsync(Path.Combine(root, "index.html"), "<!doctype html><title>sign in</title>", ct);
-        var settings = new Dictionary<string, string?> { ["Migrations:Root"] = MigratedDatabases.Root, ["Web:Root"] = root };
+        var settings = new Dictionary<string, string?> { ["Migrations:Root"] = migrationsRoot ?? MigratedDatabases.Root, ["Web:Root"] = root };
         if (backups)
         {
             settings["Backup:Folder"] = Path.Combine(root, "backups");
@@ -86,6 +87,7 @@ public sealed class PlatformHarness(TenancyFixture fx, WebApplication app, TestC
             TestMailServer.Use(services, mail.Port);
             services.RemoveAll<Erp.Kernel.Infrastructure.ControlPlane.PlatformConsole.IPlatformHttpProbe>();
             services.AddSingleton<Erp.Kernel.Infrastructure.ControlPlane.PlatformConsole.IPlatformHttpProbe>(new AppProbe(() => self!));
+            extra?.Invoke(services);
         }, settings: settings);
         self = app;
         return new PlatformHarness(fx, app, clock, mail) { WebRoot = root };

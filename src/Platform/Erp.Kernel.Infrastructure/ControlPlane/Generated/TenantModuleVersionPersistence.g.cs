@@ -21,6 +21,8 @@ internal sealed class TenantModuleVersionConfiguration : IEntityTypeConfiguratio
         builder.Property(e => e.ModuleId).HasColumnName("module_id").HasColumnType("text").IsRequired();
         builder.Property(e => e.InstalledVersion).HasColumnName("installed_version").HasColumnType("text").IsRequired();
         builder.Property(e => e.InstalledAt).HasColumnName("installed_at").HasColumnType("timestamptz");
+        builder.Property(e => e.FilesCount).HasColumnName("files_count").HasColumnType("integer");
+        builder.Property(e => e.FilesDigest).HasColumnName("files_digest").HasColumnType("text");
         builder.Property(e => e.CreatedAt).HasColumnName("created_at").HasColumnType("timestamptz");
         builder.Property(e => e.CreatedBy).HasColumnName("created_by").HasColumnType("uuid");
         builder.Property(e => e.UpdatedAt).HasColumnName("updated_at").HasColumnType("timestamptz");

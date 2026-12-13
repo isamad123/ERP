@@ -230,3 +230,42 @@ test('FR-ADM-PLT-01 Q9 the customer pages fit three widths and work in Urdu righ
     await context.close();
   }
 });
+
+// Slice S1.63a (FR-ADM-PLT-05, FR-KRN-TEN-11): the fleet dashboard shows the release and every customer database with its module versions; a provisioning person
+// may plan a release, and the plan dialog refuses a missing failure limit and parallelism (no defaults, R-671); a reader sees no plan button. Three widths, Urdu.
+test('FR-ADM-PLT-05 the fleet dashboard shows the release and the customers with their versions, and the plan needs a failure limit and a parallelism', async ({ browser }) => {
+  const { context, page } = await signIn(browser, people.provisioning);
+  await menu(page, 'Fleet').click();
+  await expect(page.getByRole('heading', { name: 'Fleet releases', level: 1 })).toBeVisible();
+  await expect(page.getByText('This release')).toBeVisible();
+  await page.getByRole('tab', { name: 'Customers and versions' }).click();
+  await expect(page.getByRole('region', { name: 'Customers and versions' }).getByText(customer.code, { exact: true })).toBeVisible();
+  await accessible(page, 'console-fleet-databases');
+  await page.getByRole('button', { name: 'Plan a release' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Plan a release' });
+  await expect(dialog.getByRole('button', { name: 'Plan', exact: true })).toBeDisabled();
+  await inside(dialog, 'Failure limit (percent)').fill('101');
+  await inside(dialog, 'Customers at once').fill('2');
+  await expect(dialog.getByRole('button', { name: 'Plan', exact: true })).toBeDisabled();
+  await inside(dialog, 'Failure limit (percent)').fill('12.5');
+  await expect(dialog.getByRole('button', { name: 'Plan', exact: true })).toBeEnabled();
+  await accessible(page, 'console-fleet-plan');
+  await shot(page, 'console-fleet-plan-en-1280');
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  noProblems(page);
+  await context.close();
+
+  for (const width of [1280, 768, 375]) {
+    const language = width === 768 ? 'ur' : 'en';
+    const admin = await signIn(browser, people.admin, width, language);
+    await admin.page.goto('/fleet');
+    await expect(admin.page.getByRole('heading', { name: language === 'ur' ? 'فلیٹ ریلیز' : 'Fleet releases', level: 1 })).toBeVisible();
+    await expect(admin.page.getByRole('button', { name: language === 'ur' ? 'ریلیز کی منصوبہ بندی کریں' : 'Plan a release' })).toHaveCount(0); // an admin approves, a provisioning person plans
+    if (language === 'ur') await expect(admin.page.locator('html')).toHaveAttribute('dir', 'rtl');
+    await fitsWidth(admin.page);
+    await accessible(admin.page, `console-fleet-${width}`);
+    await shot(admin.page, `console-fleet-${language}-${width}`);
+    noProblems(admin.page);
+    await admin.context.close();
+  }
+});
