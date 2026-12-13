@@ -245,7 +245,7 @@ public sealed class NumberingApiTests(TenancyFixture fx) : IAsyncLifetime
         var newCompany = await _h.CompanyAsync(Ct); // added after provisioning: the next migrate gives it its defaults
         var created = await NumberingSetup.EnsureAsync(owner, null, fx.Migrations.AccessFolders(["hrm"]), _h.Clock.UtcNow, Ct);
         Assert.True(created >= 9);
-        Assert.Equal(9L, await _h.ScalarAsync<long>("select count(*) from cfg.numbering_schemes where company_id = $1", Ct, newCompany));
+        Assert.Equal(10L, await _h.ScalarAsync<long>("select count(*) from cfg.numbering_schemes where company_id = $1", Ct, newCompany)); // S1.66a: + hrm.requisition_no
         Assert.Equal(0, await NumberingSetup.EnsureAsync(owner, null, fx.Migrations.AccessFolders(["hrm"]), _h.Clock.UtcNow, Ct));
     }
 }
