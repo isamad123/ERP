@@ -192,7 +192,8 @@ public sealed class NumberingApiTests(TenancyFixture fx) : IAsyncLifetime
         var types = await _h.GetAsync(admin, "/api/cfg/numbering/document-types?companyId=" + company, Ct);
         Assert.True(types.Status == HttpStatusCode.OK, types.Body);
         var byCode = types.Json.EnumerateArray().ToDictionary(t => t.GetProperty("code").GetString()!);
-        Assert.Equal(10, byCode.Count);
+        Assert.Equal(11, byCode.Count); // S1.66a: hrm.requisition_no
+        Assert.True(byCode.ContainsKey("hrm.requisition_no"));
         Assert.True(byCode["hrm.letter_no"].GetProperty("hasActiveScheme").GetBoolean());
         Assert.False(byCode["hrm.loan_no"].GetProperty("hasActiveScheme").GetBoolean());
         Assert.True(byCode["hrm.person_no"].GetProperty("tenantWide").GetBoolean());
@@ -231,7 +232,7 @@ public sealed class NumberingApiTests(TenancyFixture fx) : IAsyncLifetime
     public async Task FR_KRN_TEN_02_provisioning_seeds_a_default_scheme_per_company_and_document_type_and_a_second_run_changes_nothing()
     {
         var company = await _h.DefaultCompanyAsync(Ct);
-        Assert.Equal(9L, await _h.ScalarAsync<long>("select count(distinct document_type) from cfg.numbering_schemes where company_id = $1", Ct, company));
+        Assert.Equal(10L, await _h.ScalarAsync<long>("select count(distinct document_type) from cfg.numbering_schemes where company_id = $1", Ct, company)); // S1.66a: hrm.requisition_no
         Assert.Equal(1L, await _h.ScalarAsync<long>("select count(*) from cfg.numbering_schemes where company_id is null and document_type = 'hrm.person_no'", Ct));
         await using var owner = await _h.OwnerAsync(null, Ct);
 
