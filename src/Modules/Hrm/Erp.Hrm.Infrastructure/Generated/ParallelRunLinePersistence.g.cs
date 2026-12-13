@@ -26,6 +26,9 @@ internal sealed class ParallelRunLineConfiguration : IEntityTypeConfiguration<gl
         builder.Property(e => e.NewAmount).HasColumnName("new_amount").HasColumnType("numeric(19,4)");
         builder.Property(e => e.Difference).HasColumnName("difference").HasColumnType("numeric(19,4)");
         builder.Property(e => e.Explanation).HasColumnName("explanation").HasColumnType("text");
+        builder.Property(e => e.RowNo).HasColumnName("row_no").HasColumnType("integer");
+        builder.Property(e => e.MappedComponentId).HasColumnName("mapped_component_id").HasColumnType("uuid");
+        builder.Property(e => e.CurrencyCode).HasColumnName("currency_code").HasColumnType("char(3)");
         builder.Property(e => e.CreatedAt).HasColumnName("created_at").HasColumnType("timestamptz");
         builder.Property(e => e.CreatedBy).HasColumnName("created_by").HasColumnType("uuid");
         builder.Property(e => e.UpdatedAt).HasColumnName("updated_at").HasColumnType("timestamptz");
@@ -58,6 +61,10 @@ internal sealed class ParallelRunLineRepository(
         if (filter.EmploymentId is { } employmentIdFilter)
         {
             query = query.Where(e => e.EmploymentId == employmentIdFilter);
+        }
+        if (filter.MappedComponentId is { } mappedComponentIdFilter)
+        {
+            query = query.Where(e => e.MappedComponentId == mappedComponentIdFilter);
         }
         return await PageAsync(query, page, cancellationToken).ConfigureAwait(false);
     }

@@ -33,6 +33,7 @@ public sealed class AuditCoverageTests(MigratedDatabases db)
         ["hrm.payslips"] = "update hrm.payslips set status = 'superseded', superseded_at = now() where id = $1", // S1.40b: one current payslip per result
         ["hrm.final_settlements"] = "update hrm.final_settlements set status = 'cancelled', cancelled_at = now(), cancel_reason = 'TEST' where id = $1", // S1.43: one live settlement per employment
         ["hrm.tax_elections"] = "update hrm.tax_elections set status = 'withdrawn' where id = $1", // S1.54d: one live election per employment, tax year and kind
+        ["hrm.parallel_runs"] = "update hrm.parallel_runs set status = 'superseded', superseded_at = now() where id = $1", // S1.62a: a copy is the next version of the pay run's comparison
     };
 
     // A table whose rules accept no single-column change: the one update they allow, made through EF so its change-log entry is written (S1.39b: a hold is only
@@ -243,6 +244,10 @@ public sealed class AuditCoverageTests(MigratedDatabases db)
             else if (table.Table == "hrm.payslips" && property.Metadata.Name == "Version" && property.CurrentValue is int version)
             {
                 property.CurrentValue = version + 1; // S1.40b: a copy of a payslip is its next version (unique per result)
+            }
+            else if (table.Table == "hrm.parallel_runs" && property.Metadata.Name == "VersionNo" && property.CurrentValue is int number)
+            {
+                property.CurrentValue = number + 1; // S1.62a: unique per pay run
             }
             else if (property.CurrentValue is string text && column is { EnumValues.Count: 0, Kind: "Text" or "Code" } && !property.Metadata.IsForeignKey())
             {

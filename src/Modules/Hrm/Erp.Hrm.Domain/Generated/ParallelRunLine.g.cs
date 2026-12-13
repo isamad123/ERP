@@ -37,10 +37,19 @@ public sealed partial class ParallelRunLine : global::Erp.BuildingBlocks.Domain.
     public decimal? NewAmount { get; set; }
 
     /// <summary>difference</summary>
-    public decimal Difference { get; set; }
+    public decimal? Difference { get; set; }
 
     /// <summary>explanation</summary>
     public string? Explanation { get; set; }
+
+    /// <summary>row_no: S1.62a: the row of the file</summary>
+    public int? RowNo { get; set; }
+
+    /// <summary>mapped_component_id: fk hrm.pay_components; S1.62a: the mapping in force at the import (the comparison reads the mapping again)</summary>
+    public global::System.Guid? MappedComponentId { get; set; }
+
+    /// <summary>currency_code: S1.62a</summary>
+    public string? CurrencyCode { get; set; }
 
     /// <summary>created_at</summary>
     public global::System.DateTimeOffset CreatedAt { get; set; }

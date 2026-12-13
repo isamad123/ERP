@@ -193,6 +193,7 @@
   "permissions.hrm.pay.absent_deduction.approve": "Approve a payroll run's deductions for unpaid absent days (each month, in the run's review)",
   "permissions.hrm.pay.run.approve": "Approve payroll runs (never a run you prepared)",
   "hrm.pay.readiness.pay_checks_configured": "The payroll checks are set: the change warning, the second approver above a change and the tax identifier kinds",
+  "hrm.pay.readiness.parallel_run_reviewed": "A parallel run of the old system and this one has been reviewed and signed off for the number of periods the company chose (advice for the go-live decision)",
   "errors.hrm.pay.run.not_validatable": "The run can be validated only when it is calculated.",
   "errors.hrm.pay.run.not_resolvable": "The flags of this run cannot be resolved at its present stage.",
   "errors.hrm.pay.run.not_reviewable": "The run can be sent for review only when it has passed validation.",

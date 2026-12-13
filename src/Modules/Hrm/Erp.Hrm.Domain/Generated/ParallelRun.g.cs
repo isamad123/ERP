@@ -22,10 +22,10 @@ public sealed partial class ParallelRun : global::Erp.BuildingBlocks.Domain.Enti
     public global::System.Guid PayRunId { get; set; }
 
     /// <summary>import_batch_id: fk itg.import_batches</summary>
-    public global::System.Guid ImportBatchId { get; set; }
+    public global::System.Guid? ImportBatchId { get; set; }
 
     /// <summary>tolerance: differences at or below are treated as matching</summary>
-    public decimal Tolerance { get; set; }
+    public decimal? Tolerance { get; set; }
 
     /// <summary>summary: matched, mismatched, missing counts by component</summary>
     public global::System.Text.Json.JsonDocument? Summary { get; set; }
@@ -35,6 +35,51 @@ public sealed partial class ParallelRun : global::Erp.BuildingBlocks.Domain.Enti
 
     /// <summary>currency_code</summary>
     public string CurrencyCode { get; set; } = null!;
+
+    /// <summary>legacy_label: S1.62a: the customer's name for the legacy period (the service requires it)</summary>
+    public string? LegacyLabel { get; set; }
+
+    /// <summary>period_start: S1.62a: the legacy period, copied from the pay run's period at the first import</summary>
+    public global::System.DateOnly? PeriodStart { get; set; }
+
+    /// <summary>period_end</summary>
+    public global::System.DateOnly? PeriodEnd { get; set; }
+
+    /// <summary>tolerance_percent: S1.62a: fraction of the legacy amount (0.01 is one percent); no default</summary>
+    public decimal? TolerancePercent { get; set; }
+
+    /// <summary>version_no: default 1; S1.62a: a new import of the same pay run is the next version</summary>
+    public int VersionNo { get; set; } = 1;
+
+    /// <summary>compare_no: default 0; S1.62a: how many times the comparison was worked out; the current differences are those of this number, earlier ones stay as history</summary>
+    public int CompareNo { get; set; }
+
+    /// <summary>file_id: fk doc.files; S1.62a: the imported file, kept as a scanned sensitive attachment of the run</summary>
+    public global::System.Guid? FileId { get; set; }
+
+    /// <summary>column_map: S1.62a: the mapping of the file's columns the import used</summary>
+    public global::System.Text.Json.JsonDocument? ColumnMap { get; set; }
+
+    /// <summary>row_count: S1.62a: rows read from the file</summary>
+    public int? RowCount { get; set; }
+
+    /// <summary>imported_by</summary>
+    public global::System.Guid? ImportedBy { get; set; }
+
+    /// <summary>imported_at</summary>
+    public global::System.DateTimeOffset? ImportedAt { get; set; }
+
+    /// <summary>compared_by: S1.62a: who last worked the comparison out</summary>
+    public global::System.Guid? ComparedBy { get; set; }
+
+    /// <summary>compared_at</summary>
+    public global::System.DateTimeOffset? ComparedAt { get; set; }
+
+    /// <summary>signed_off_at</summary>
+    public global::System.DateTimeOffset? SignedOffAt { get; set; }
+
+    /// <summary>superseded_at: S1.62a: set when a newer import replaced this version; the only change a signed-off row allows</summary>
+    public global::System.DateTimeOffset? SupersededAt { get; set; }
 
     /// <summary>status</summary>
     public string Status { get; set; } = null!;

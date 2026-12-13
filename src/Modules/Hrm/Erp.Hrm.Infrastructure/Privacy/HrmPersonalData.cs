@@ -109,7 +109,7 @@ internal sealed partial class HrmPersonalData(
         new(Payroll, PersonalDataActions.Keep,
             ["hrm.compensation_assignments", "hrm.pay_run_employees", "hrm.pay_inputs", "hrm.pay_results", "hrm.pay_result_lines", "hrm.retro_adjustments", "hrm.salary_holds",
              "hrm.tax_declarations", "hrm.previous_employer_income", "hrm.payslips", "hrm.payslip_deliveries", "hrm.final_settlements", "hrm.loans", "hrm.expense_claims",
-             "hrm.increment_proposals", "hrm.benefit_enrollments", "hrm.provident_fund_accounts", "hrm.liability_accruals", "hrm.statutory_returns", "hrm.parallel_run_lines",
+             "hrm.increment_proposals", "hrm.benefit_enrollments", "hrm.provident_fund_accounts", "hrm.liability_accruals", "hrm.statutory_returns", "hrm.parallel_run_lines", "hrm.parallel_run_differences",
              "hrm.company_contribution_workers", "hrm.tax_elections", "hrm.taxpayer_class_records"],
             Payroll, "privacy.keep.payroll", AttributesIdentity: true),
         new(Talent, PersonalDataActions.Keep,

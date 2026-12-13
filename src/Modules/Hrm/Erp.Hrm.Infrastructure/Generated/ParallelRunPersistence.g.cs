@@ -24,6 +24,21 @@ internal sealed class ParallelRunConfiguration : IEntityTypeConfiguration<global
         builder.Property(e => e.Summary).HasColumnName("summary").HasColumnType("jsonb");
         builder.Property(e => e.SignedOffBy).HasColumnName("signed_off_by").HasColumnType("uuid");
         builder.Property(e => e.CurrencyCode).HasColumnName("currency_code").HasColumnType("char(3)").IsRequired();
+        builder.Property(e => e.LegacyLabel).HasColumnName("legacy_label").HasColumnType("text");
+        builder.Property(e => e.PeriodStart).HasColumnName("period_start").HasColumnType("date");
+        builder.Property(e => e.PeriodEnd).HasColumnName("period_end").HasColumnType("date");
+        builder.Property(e => e.TolerancePercent).HasColumnName("tolerance_percent").HasColumnType("numeric(9,6)");
+        builder.Property(e => e.VersionNo).HasColumnName("version_no").HasColumnType("integer");
+        builder.Property(e => e.CompareNo).HasColumnName("compare_no").HasColumnType("integer");
+        builder.Property(e => e.FileId).HasColumnName("file_id").HasColumnType("uuid");
+        builder.Property(e => e.ColumnMap).HasColumnName("column_map").HasColumnType("jsonb");
+        builder.Property(e => e.RowCount).HasColumnName("row_count").HasColumnType("integer");
+        builder.Property(e => e.ImportedBy).HasColumnName("imported_by").HasColumnType("uuid");
+        builder.Property(e => e.ImportedAt).HasColumnName("imported_at").HasColumnType("timestamptz");
+        builder.Property(e => e.ComparedBy).HasColumnName("compared_by").HasColumnType("uuid");
+        builder.Property(e => e.ComparedAt).HasColumnName("compared_at").HasColumnType("timestamptz");
+        builder.Property(e => e.SignedOffAt).HasColumnName("signed_off_at").HasColumnType("timestamptz");
+        builder.Property(e => e.SupersededAt).HasColumnName("superseded_at").HasColumnType("timestamptz");
         builder.Property(e => e.Status).HasColumnName("status").HasColumnType("text").IsRequired();
         builder.Property(e => e.CreatedAt).HasColumnName("created_at").HasColumnType("timestamptz");
         builder.Property(e => e.CreatedBy).HasColumnName("created_by").HasColumnType("uuid");
@@ -58,13 +73,26 @@ internal sealed class ParallelRunRepository(
         {
             query = query.Where(e => e.ImportBatchId == importBatchIdFilter);
         }
+        if (filter.FileId is { } fileIdFilter)
+        {
+            query = query.Where(e => e.FileId == fileIdFilter);
+        }
         if (filter.Status is { } statusFilter)
         {
             query = query.Where(e => e.Status == statusFilter);
         }
-        return await PageAsync(query, page, cancellationToken).ConfigureAwait(false);
+        return await Sorts.PageAsync(Context.Set<global::Erp.Hrm.Domain.Generated.ParallelRun>().AsNoTracking(), query, filter.Sort, page, cancellationToken).ConfigureAwait(false);
     }
+
+    /// <summary>Sort keys of the list endpoint: indexed columns (S1.12c, ruling Q11).</summary>
+    private static readonly global::Erp.BuildingBlocks.Infrastructure.Persistence.ListSorts<global::Erp.Hrm.Domain.Generated.ParallelRun> Sorts = new global::Erp.BuildingBlocks.Infrastructure.Persistence.ListSorts<global::Erp.Hrm.Domain.Generated.ParallelRun>().Key("versionNo", e => e.VersionNo).Key("status", e => e.Status);
 
     public async global::System.Threading.Tasks.Task<global::System.Collections.Generic.IReadOnlyList<global::Erp.Hrm.Domain.Generated.ParallelRun>> ListByCompanyAsync(global::System.Guid companyId, global::Erp.BuildingBlocks.Application.Data.PageRequest page, global::System.Threading.CancellationToken cancellationToken) =>
         await PageAsync((await QueryAsync(cancellationToken).ConfigureAwait(false)).Where(e => e.CompanyId == companyId), page, cancellationToken).ConfigureAwait(false);
+
+    public async global::System.Threading.Tasks.Task<global::System.Collections.Generic.IReadOnlyList<global::Erp.Hrm.Domain.Generated.ParallelRun>> FindByPayRunIdAndVersionNoAsync(global::System.Guid payRunId, int versionNo, global::System.Threading.CancellationToken cancellationToken)
+    {
+        var query = await QueryAsync(cancellationToken).ConfigureAwait(false);
+        return await query.Where(e => e.PayRunId == payRunId && e.VersionNo == versionNo).OrderBy(e => e.Id).Take(global::Erp.BuildingBlocks.Application.Data.PageRequest.MaxLimit).ToListAsync(cancellationToken).ConfigureAwait(false);
+    }
 }

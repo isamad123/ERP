@@ -19,6 +19,11 @@ control_plane_schemas: [cp]
 # keys and internal machinery get purpose-built code in their own slices. Outbox and inbox tables, control-plane
 # tables (cp.*) and tables without a single `id` key are excluded automatically.
 api_excluded:
+  # S1.62a (R-650): the parallel-run tool serves its own reads under /api/hrm/parallel-runs and /api/hrm/parallel-mappings (the generated list of the same address would be ambiguous), with the salary class and the audit of what is shown.
+  - hrm.parallel_runs
+  - hrm.parallel_run_lines
+  - hrm.parallel_run_differences
+  - hrm.parallel_run_mappings
   - iam.user_credentials
   - iam.password_history
   - iam.mfa_devices

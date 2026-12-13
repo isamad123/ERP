@@ -904,3 +904,23 @@ settings:
     name: {en: "Personal data copy available (days)", ur: "ذاتی کوائف کی نقل دستیاب (دن)"}
     description: {en: "How many days the copy of a person's data stays in the document vault before its files are destroyed", ur: "کسی شخص کے کوائف کی نقل کتنے دن دستاویزات کے خزانے میں رہتی ہے، اس کے بعد اس کی فائلیں ختم کر دی جاتی ہیں"}
     help: {en: "The nightly retention job destroys the files the day after this period and marks the request expired.", ur: "رات کا مدتِ حفاظت کا کام اس مدت کے اگلے دن فائلیں ختم کر دیتا ہے اور درخواست کو ختم شدہ قرار دیتا ہے۔"}
+  # S1.62a (CR-134; slice S1.62 Build items 3 and 5, finding 6, R-654, R-655; FR-HRM-PAY-35). No product number (AS-4): 0 (the default) means not set. Urdu texts to be reviewed by a native speaker (R-062).
+  - key: hrm.parallel.required_cycles
+    type: int
+    default: 0
+    validation: {min: 0, max: 24}
+    layers: [tenant, company]
+    area: hr.payroll
+    name: {en: "Parallel-run cycles required", ur: "متوازی رن کے مطلوبہ ادوار"}
+    description: {en: "How many pay periods must have a signed-off parallel-run comparison before the readiness item shows passed; 0 means not set", ur: "تیاری کی فہرست میں آئٹم کے پاس ہونے سے پہلے کتنے تنخواہی ادوار کا دستخط شدہ متوازی موازنہ ہونا چاہیے؛ 0 کا مطلب مقرر نہیں"}
+    help: {en: "Set by the customer, never by the product. While it is 0 the readiness checklist says the parallel-run item is not configured; it never shows passed. The item is advice for the go-live decision and never blocks a payroll run.", ur: "یہ تعداد صارف طے کرتا ہے، پروڈکٹ نہیں۔ جب تک یہ 0 ہے تیاری کی فہرست بتاتی ہے کہ متوازی رن کا آئٹم مقرر نہیں؛ وہ کبھی پاس نہیں دکھاتی۔ یہ آئٹم گو لائیو کے فیصلے کے لیے مشورہ ہے اور پے رول رن کو کبھی نہیں روکتا۔"}
+  - key: hrm.parallel.rounding_unit
+    type: decimal
+    default: 0
+    validation: {min: 0, max: 1000}
+    layers: [tenant, company]
+    area: hr.payroll
+    unit: amount
+    name: {en: "Parallel-run rounding unit", ur: "متوازی رن کی راؤنڈنگ اکائی"}
+    description: {en: "A difference of at most this amount between the old system and this one is called a rounding difference; 0 means not set", ur: "پرانے نظام اور اس نظام کے درمیان اس رقم تک کے فرق کو راؤنڈنگ کا فرق کہا جاتا ہے؛ 0 کا مطلب مقرر نہیں"}
+    help: {en: "Set by the customer, never by the product. While it is 0 no difference is called a rounding difference: every difference above zero is compared with the tolerance chosen for the comparison.", ur: "یہ مقدار صارف طے کرتا ہے، پروڈکٹ نہیں۔ جب تک یہ 0 ہے کسی فرق کو راؤنڈنگ کا فرق نہیں کہا جاتا: صفر سے اوپر ہر فرق کا موازنہ اس رواداری سے ہوتا ہے جو موازنے کے لیے چنی گئی ہو۔"}

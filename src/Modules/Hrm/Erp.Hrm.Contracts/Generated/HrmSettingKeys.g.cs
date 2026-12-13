@@ -280,6 +280,12 @@ public static class HrmSettingKeys
 
     /// <summary>How many days the copy of a person's data stays in the document vault before its files are destroyed.</summary>
     public const string HrmPrivacyExportDays = "hrm.privacy.export_days";
+
+    /// <summary>How many pay periods must have a signed-off parallel-run comparison before the readiness item shows passed; 0 means not set.</summary>
+    public const string HrmParallelRequiredCycles = "hrm.parallel.required_cycles";
+
+    /// <summary>A difference of at most this amount between the old system and this one is called a rounding difference; 0 means not set.</summary>
+    public const string HrmParallelRoundingUnit = "hrm.parallel.rounding_unit";
 }
 
 /// <summary>Keys of the feature flags declared in the hrm settings manifest (FR-KRN-SET-05).</summary>

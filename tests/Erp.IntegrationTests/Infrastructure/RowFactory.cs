@@ -144,6 +144,9 @@ public sealed class RowFactory(NpgsqlConnection connection, NpgsqlTransaction tr
         ["hrm.liability_accruals.kind"] = _ => "gratuity",
         // S1.53a: only a retention run has no data subject (ck_privacy_requests_subject); the generated row may leave the person empty.
         ["hrm.privacy_requests.kind"] = _ => "retention",
+        // S1.62a: a mapping of a component code names net pay or a component (ck_parallel_run_mappings_target); a difference is written for the comparison number its run has (tg_parallel_run_differences_rules).
+        ["hrm.parallel_run_mappings.is_net"] = _ => true,
+        ["hrm.parallel_run_differences.compare_no"] = _ => 0,
     };
 
     /// <summary>
@@ -153,6 +156,8 @@ public sealed class RowFactory(NpgsqlConnection connection, NpgsqlTransaction tr
     private static readonly Dictionary<string, IReadOnlyDictionary<string, object?>> ParentValues = new(StringComparer.Ordinal)
     {
         ["hrm.attendance_adjustments.period_id"] = new Dictionary<string, object?> { ["status"] = "locked" },
+        // S1.62a: differences are written only for an imported or compared comparison (tg_parallel_run_differences_rules).
+        ["hrm.parallel_run_differences.parallel_run_id"] = new Dictionary<string, object?> { ["status"] = "imported", ["compare_no"] = 0 },
         // S1.38b: a payment line is made only for a finalized run (tg_payment_lines_final_run).
         ["hrm.payment_lines.source_run_id"] = new Dictionary<string, object?> { ["status"] = "locked" },
         // S1.40b: a payslip is made only for a finalized run (tg_payslips_rules).

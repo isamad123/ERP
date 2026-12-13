@@ -300,19 +300,25 @@ internal sealed class PayCalendarService(
         {
             var check = checks.FirstOrDefault(c => string.Equals(c.Code, item.Code, StringComparison.Ordinal));
             var outcome = check is null ? new ReadinessOutcome(ReadinessStatus.NotAvailable) : await check.CheckAsync(context, cancellationToken).ConfigureAwait(false);
-            _ = outcome.Status switch
+            if (!item.Optional)
             {
-                ReadinessStatus.Passed => passed++,
-                ReadinessStatus.Failed => failed++,
-                _ => unavailable++,
-            };
+                // An optional item (S1.62a: the parallel-run review) is advice for the go-live decision: shown, never counted, never blocking.
+                _ = outcome.Status switch
+                {
+                    ReadinessStatus.Passed => passed++,
+                    ReadinessStatus.Failed => failed++,
+                    _ => unavailable++,
+                };
+            }
+
             items.Add(new
             {
                 code = item.Code,
                 labelKey = item.LabelKey,
                 slice = item.Slice,
                 requirement = item.Requirement,
-                status = outcome.Status switch { ReadinessStatus.Passed => "passed", ReadinessStatus.Failed => "failed", _ => "not_available" },
+                optional = item.Optional,
+                status = outcome.Status switch { ReadinessStatus.Passed => "passed", ReadinessStatus.Failed => "failed", ReadinessStatus.NotConfigured => "not_configured", _ => "not_available" },
                 count = outcome.Count,
                 employees = outcome.Employees?.Select(e => new { employmentId = e.EmploymentId, employeeNo = e.EmployeeNo }) ?? [],
             });

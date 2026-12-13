@@ -15,7 +15,7 @@ the source for the generated data dictionary, which the build compares against t
 | `kernel.yaml` | Shared foundation tables inside every customer database | 81 |
 | `hrm-people.yaml` | Persons, employment, organization structure, policies, documents, self-service, onboarding and exit | 31 |
 | `hrm-time.yaml` | Devices, shifts, rosters, attendance, overtime, leave | 17 |
-| `hrm-pay.yaml` | Payroll, statutory tables, tax, payments, final settlement, loans, expenses, compensation and benefits, compliance, parallel run | 47 |
+| `hrm-pay.yaml` | Payroll, statutory tables, tax, payments, final settlement, loans, expenses, compensation and benefits, compliance, parallel run | 49 |
 | `hrm-talent.yaml` | Forms, performance management, learning | 15 |
 | `diagrams.md` | Entity relationship diagrams per area | — |
 
