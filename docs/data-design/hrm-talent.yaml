@@ -474,14 +474,14 @@
     - [city, text, opt]
     - [national_id_kind, code, opt, "an identifier kind the customer's pack declares (setting hrm.rec.national_id_kinds)"]
     - [national_id, enc, opt, "sealed with the customer's data key"]
-    - [national_id_hash, hmac, opt, "keyed hash for duplicate detection"]
+    - [national_id_hmac, hmac, opt, "keyed hash for duplicate detection"]
     - [national_id_last4, text, opt]
     - [profile, json, opt, "education, experience and skills as the candidate typed them (part b adds parsed suggestions)"]
     - [source, code, opt, "careers_page, internal or the recruiter's entry"]
     - [last_applied_at, ts, opt]
     - [anonymised_at, ts, opt, "set when retention anonymised the candidate (part c)"]
   unique: [[email_hash]]
-  indexes: [[national_id_hash], [phone_hash]]
+  indexes: [[national_id_hmac], [phone_hash]]
   # R-691: the candidate's own id is the data subject (aud.subject_keys), so the change log keeps a candidate's values under the candidate's key and retention (part c) can erase them.
   scope: {person: id}
   field_class: {first_name: personal, last_name: personal, email: personal, phone: personal, city: personal, profile: personal, national_id: restricted, national_id_last4: restricted, national_id_kind: restricted}

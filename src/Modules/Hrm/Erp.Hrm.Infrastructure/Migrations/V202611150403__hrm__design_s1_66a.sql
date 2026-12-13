@@ -161,7 +161,7 @@ create table if not exists hrm.candidates (
     city text,
     national_id_kind text,
     national_id bytea,
-    national_id_hash bytea,
+    national_id_hmac bytea,
     national_id_last4 text,
     profile jsonb,
     source text,
@@ -177,7 +177,7 @@ create table if not exists hrm.candidates (
     constraint ck_candidates_national_id_kind_code check (length(national_id_kind) between 1 and 40 and national_id_kind = btrim(national_id_kind)),
     constraint ck_candidates_source_code check (length(source) between 1 and 40 and source = btrim(source))
 );
-create index if not exists ix_candidates_national_id_hash on hrm.candidates (national_id_hash); -- listed in the data design
+create index if not exists ix_candidates_national_id_hmac on hrm.candidates (national_id_hmac); -- listed in the data design
 create index if not exists ix_candidates_phone_hash on hrm.candidates (phone_hash); -- listed in the data design
 
 -- hrm.job_postings: A job posting of an approved requisition: the text the careers page shows, dates and status (REC-02, REC-03) [REC-02, REC-03]
@@ -460,7 +460,7 @@ comment on column hrm.candidates.email_hash is 'keyed hash of the e-mail: one ca
 comment on column hrm.candidates.phone_hash is 'keyed hash of the phone digits (duplicate flag, part b)';
 comment on column hrm.candidates.national_id_kind is 'an identifier kind the customer''s pack declares (setting hrm.rec.national_id_kinds)';
 comment on column hrm.candidates.national_id is 'sealed with the customer''s data key';
-comment on column hrm.candidates.national_id_hash is 'keyed hash for duplicate detection';
+comment on column hrm.candidates.national_id_hmac is 'keyed hash for duplicate detection';
 comment on column hrm.candidates.profile is 'education, experience and skills as the candidate typed them (part b adds parsed suggestions)';
 comment on column hrm.candidates.source is 'careers_page, internal or the recruiter''s entry';
 comment on column hrm.candidates.anonymised_at is 'set when retention anonymised the candidate (part c)';
