@@ -230,3 +230,53 @@ export const requestsApi = {
   withdraw: (id: string) => post<RequestRow>(`/api/platform/requests/${id}/withdraw`),
   apply: (id: string, signedEntitlement: string) => post<RequestRow>(`/api/platform/requests/${id}/apply`, { signedEntitlement }),
 };
+
+// ---------------------------------------------------------------------------------------------------------------- fleet (slice S1.63a)
+
+export interface FleetCounts { total: number; pending: number; running: number; succeeded: number; failed: number; maintenance: number; skipped: number }
+
+export interface FleetRun {
+  id: string; runNo: number; status: string; stopReason: string | null; targetVersion: string; failureLimitPercent: number; maxParallel: number; backupFirst: boolean;
+  continueOnCanaryFailure: boolean; includesProduction: boolean; batches: number; counts: FleetCounts; requestId: string | null; requestStatus: string | null;
+  createdByEmail: string | null; createdAt: string; startedAt: string | null; finishedAt: string | null; heartbeatAt: string | null; interrupted: boolean;
+}
+
+export interface FleetTenant {
+  id: string; runId: string; runNo: number; tenantCode: string; envType: string; batchNo: number; isCanary: boolean; status: string; attempts: number;
+  startedAt: string | null; finishedAt: string | null; fromVersion: string | null; toVersion: string | null; errorCode: string | null; errorText: string | null;
+  hasBackup: boolean; resolution: string | null; resolvedAt: string | null; replacedDatabase: string | null; databaseStatus: string;
+}
+
+export interface FleetDatabase {
+  tenantCode: string; tenantName: string; envType: string; tenantStatus: string; databaseStatus: string; canary: boolean; schemaVersion: string | null;
+  maintenanceReason: string | null; maintenanceSince: string | null; modules: Record<string, string>; pending: string[];
+}
+
+export interface FleetOverview { releaseVersion: string; releaseModules: Record<string, string>; databases: number; withPending: number; inMaintenance: number; openRun: FleetRun | null }
+
+export interface FleetPage<T> { rows: T[]; next: string | null }
+
+/** The plan's numbers are sent as text (exact decimal; the server reads JSON numbers from strings). */
+export interface FleetPlanInput {
+  canaryCodes: string[]; flaggedCanaries: boolean; batchSize: string; failureLimitPercent: string; maxParallel: string; backupFirst: boolean; continueOnCanaryFailure: boolean; tenantCodes: string[];
+}
+
+export interface FleetAnswer { run: FleetRun | null; tenant: FleetTenant | null; requestId: string | null }
+
+export const fleetApi = {
+  overview: (signal?: AbortSignal) => call<FleetOverview>('/api/platform/fleet', { signal }),
+  databases: (filter: { q?: string; filter?: string; after?: string }, signal?: AbortSignal) => call<FleetPage<FleetDatabase>>(`/api/platform/fleet/databases?${qs({ ...filter, limit: 25 })}`, { signal }),
+  maintenance: (signal?: AbortSignal) => call<FleetTenant[]>('/api/platform/fleet/maintenance', { signal }),
+  runs: (before?: string, signal?: AbortSignal) => call<FleetPage<FleetRun>>(`/api/platform/fleet/runs?${qs({ before, limit: 20 })}`, { signal }),
+  run: (id: string, signal?: AbortSignal) => call<FleetRun>(`/api/platform/fleet/runs/${id}`, { signal }),
+  tenants: (id: string, after?: string, signal?: AbortSignal) => call<FleetPage<FleetTenant>>(`/api/platform/fleet/runs/${id}/tenants?${qs({ after, limit: 50 })}`, { signal }),
+  plan: (input: FleetPlanInput) => post<FleetAnswer>('/api/platform/fleet/runs', input),
+  start: (id: string, reason: string) => post<FleetAnswer>(`/api/platform/fleet/runs/${id}/start`, { reason }),
+  pause: (id: string) => post<FleetAnswer>(`/api/platform/fleet/runs/${id}/pause`),
+  resume: (id: string) => post<FleetAnswer>(`/api/platform/fleet/runs/${id}/resume`),
+  abort: (id: string) => post<FleetAnswer>(`/api/platform/fleet/runs/${id}/abort`),
+  retry: (tenantId: string) => post<FleetAnswer>(`/api/platform/fleet/tenants/${tenantId}/retry`),
+  hold: (tenantId: string) => post<FleetAnswer>(`/api/platform/fleet/tenants/${tenantId}/hold`),
+  rollback: (tenantId: string, reason: string) => post<FleetAnswer>(`/api/platform/fleet/tenants/${tenantId}/rollback-request`, { reason }),
+  maintenanceRequest: (code: string, maintenance: boolean, reason: string) => post<FleetAnswer>(`/api/platform/customers/${encodeURIComponent(code)}/maintenance-request`, { maintenance, reason }),
+};

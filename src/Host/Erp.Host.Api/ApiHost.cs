@@ -205,6 +205,13 @@ public static partial class ApiHost
         services.AddSingleton<ILicenceResolver, LicenceResolver>();
         services.AddScoped<ILicensedFeatures, EntitlementFeatures>();
         services.AddScoped<ILicenceService, LicenceService>();
+        // The version page (S1.63a, FR-ADM-OPS-09, R-679): installed and shipped versions, the change log and, on premises, the release folder check.
+        services.AddSingleton(Erp.Kernel.Infrastructure.ControlPlane.Releases.ReleaseInstallation.Detect(config["Migrations:Root"] ?? config["ERP_MIGRATIONS_ROOT"] ?? Path.Combine(AppContext.BaseDirectory, "migrations")));
+        services.AddSingleton<Erp.Kernel.Infrastructure.ControlPlane.Releases.ReleaseCheckCache>();
+        services.AddScoped<Erp.Kernel.Contracts.Releases.IReleaseVersions>(sp => new Erp.Kernel.Infrastructure.ControlPlane.Releases.ReleaseVersions(
+            sp.GetRequiredService<ControlPlaneOptions>(), sp.GetRequiredService<global::Erp.Kernel.Application.ControlPlane.Tenancy.TenantContext>(), sp.GetRequiredService<ILicenceService>(),
+            sp.GetRequiredService<Erp.Kernel.Infrastructure.ControlPlane.Releases.ReleaseInstallation>(), sp.GetRequiredService<Erp.Kernel.Infrastructure.ControlPlane.Releases.ReleaseCheckCache>(),
+            sp.GetRequiredService<IClock>()));
         services.AddScoped<global::Erp.Kernel.Application.Jobs.ISystemHealth, global::Erp.Kernel.Infrastructure.Jobs.SystemHealthService>();
         // Session context of the web shell (S1.12b, S1.12 ruling Q9).
         services.AddScoped<ISessionContextService, SessionContextService>();

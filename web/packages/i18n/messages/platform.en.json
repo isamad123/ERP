@@ -132,5 +132,6 @@
   "pc.users.linkSent": "Saved. The activation link was e-mailed to the person.",
   "pc.users.linkNotSent": "Saved, but the e-mail could not be sent. Use \"Send the link again\" once the mail relay works.",
   "pc.nav.customers": "Customers",
-  "pc.nav.requests": "Requests"
+  "pc.nav.requests": "Requests",
+  "pc.nav.fleet": "Fleet"
 }
