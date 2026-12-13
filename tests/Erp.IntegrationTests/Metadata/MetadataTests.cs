@@ -271,7 +271,7 @@ public sealed class MetadataTests(TenancyFixture fx) : IAsyncLifetime
         var listed = await _h.GetAsync(_admin, "/api/cfg/custom-fields?entityType=org.org_units", Ct);
         Assert.Contains(listed.Json.GetProperty("items").EnumerateArray(), d => d.GetProperty("id").GetGuid() == def.Id);
         var entities = await _h.GetAsync(_admin, "/api/cfg/custom-field-entities", Ct);
-        Assert.Equal(["hrm.employments", "hrm.leave_requests", "hrm.persons", "hrm.positions", "org.org_units"], entities.Json.GetProperty("items").EnumerateArray().Select(e => e.GetProperty("entityType").GetString()));
+        Assert.Equal(["hrm.employments", "hrm.job_postings", "hrm.leave_requests", "hrm.persons", "hrm.positions", "org.org_units"], entities.Json.GetProperty("items").EnumerateArray().Select(e => e.GetProperty("entityType").GetString()));
     }
 
     [Fact]
