@@ -131,7 +131,14 @@ public sealed record MobilePolicy(
     IReadOnlyList<string> TrustedFunctions,
     bool TrustRequired,
     IReadOnlyList<string> Features,
-    DateTimeOffset ServerTime);
+    DateTimeOffset ServerTime,
+    MobileSyncLimits? Sync = null);
+
+/// <summary>
+/// The sync limits of the app (slice S1.61b; FR-KRN-SYN-11, FR-HRM-OFF-08): rows per page, oldest token, upload piece size and what an action older than the
+/// backdating window meets. The API versions served are in every answer's <c>Api-Supported-Versions</c> header (S1.53b).
+/// </summary>
+public sealed record MobileSyncLimits(int PageSize, int MaxAgeDays, int UploadChunkBytes, string BackdatingAction);
 
 public interface IMobilePolicyService
 {

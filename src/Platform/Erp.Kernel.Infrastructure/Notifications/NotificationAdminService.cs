@@ -256,7 +256,7 @@ public sealed class NotificationAdminService(
             throw new NotificationException(NotificationErrors.EventUnknown, 404);
         }
 
-        if (request.Channels is not { Count: > 0 } || request.Channels.Any(x => !NotificationChannels.All.Contains(x, StringComparer.Ordinal)))
+        if (request.Channels is not { Count: > 0 } || request.Channels.Any(x => !NotificationChannels.RuleChannels.Contains(x, StringComparer.Ordinal)))
         {
             throw new NotificationException(NotificationErrors.ChannelUnknown);
         }

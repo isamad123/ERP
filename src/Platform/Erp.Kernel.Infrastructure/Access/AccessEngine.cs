@@ -29,7 +29,12 @@ namespace Erp.Kernel.Infrastructure.Access;
 /// A background job acting as the job actor (slice S1.11 ruling Q4, R-009) gets exactly the permissions its manifest
 /// declares, with scope "all" and no field rights, instead of roles read from the database (<see cref="Jobs.JobRunContext"/>).
 /// </para>
-public sealed class AccessEngine(ITenantConnectionProvider tenant, IClock clock, ICurrentActor actor, IWorkforceDirectory workforce, Jobs.JobRunContext? job = null, ApiClientContext? client = null)
+/// <para>
+/// A phone's queued action is judged at its capture date (slice S1.61b, FR-HRM-OFF-04): the receipt filter sets <see cref="Application.Sync.AccessAsOf"/> before the
+/// first check, and the roles, data scope and field rules of the request are then those valid on that date.
+/// </para>
+public sealed class AccessEngine(ITenantConnectionProvider tenant, IClock clock, ICurrentActor actor, IWorkforceDirectory workforce, Jobs.JobRunContext? job = null, ApiClientContext? client = null,
+    Application.Sync.AccessAsOf? asOf = null)
     : IPermissionChecker, IDataScopeFilter, IFieldAccess, ICallerAccess
 {
     private static readonly MethodInfo GuidContains = ContainsOf<Guid?>();
@@ -39,13 +44,14 @@ public sealed class AccessEngine(ITenantConnectionProvider tenant, IClock clock,
     private WorkforcePosition? _position;
     private readonly Dictionary<string, IReadOnlyList<Guid>> _sets = new(StringComparer.Ordinal);
 
-    /// <summary>Today's business date (UTC date of the injected clock).</summary>
-    public DateOnly Today => DateOnly.FromDateTime(clock.UtcNow.UtcDateTime);
+    /// <summary>The business date of the request: today (UTC date of the injected clock), or the capture date of a phone's queued action (S1.61b).</summary>
+    public DateOnly Today => asOf?.Date ?? DateOnly.FromDateTime(clock.UtcNow.UtcDateTime);
 
     internal Task<AccessSnapshot> SnapshotAsync(CancellationToken cancellationToken) => _snapshot ??= LoadAsync(cancellationToken);
 
     private async Task<AccessSnapshot> LoadAsync(CancellationToken cancellationToken)
     {
+        asOf?.Freeze();
         if (job is { IsBound: true, Grant: { } grant })
         {
             return AccessSnapshot.ForGrant(grant);

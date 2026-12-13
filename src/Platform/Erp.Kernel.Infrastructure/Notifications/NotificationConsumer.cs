@@ -58,6 +58,13 @@ public sealed class NotificationConsumer(NotificationCatalog catalog, IClock clo
                 await QueueEmailAsync(c, tx, spec, message, values, recipient, company, now, cancellationToken).ConfigureAwait(false);
             }
 
+            // S1.61b (FR-KRN-NTF-08): one push per active token of each person the event names when the entry says push, or a rule's channels include push.
+            foreach (var recipient in recipients.Where(r => r.Push))
+            {
+                await Sync.PushOutbox.QueueAsync(c, tx, spec.Code, company, recipient.UserId, recipient.Language, LinkOf(spec, message, values, recipient.Language),
+                    message.Id.ToString("N") + ":" + recipient.UserId.ToString("N"), message.OccurredAt, now, cancellationToken).ConfigureAwait(false);
+            }
+
             if (spec.Code == OperatorAlert && mail.OperatorEmail is { Length: > 0 } operatorAddress)
             {
                 await EmailOutbox.QueueAsync(c, tx, spec, new QueuedEmail(null, operatorAddress, spec.Code, company, "en", values, LinkOf(spec, message, values, "en"),
@@ -136,7 +143,7 @@ public sealed class NotificationConsumer(NotificationCatalog catalog, IClock clo
         element.ValueKind == JsonValueKind.Object && element.TryGetProperty(property, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
 
     /// <summary>One person to tell: their language, whether they get the in-app item and whether the event is mandatory for them.</summary>
-    public sealed record Recipient(Guid UserId, string Language, bool InApp, bool Email, bool Mandatory);
+    public sealed record Recipient(Guid UserId, string Language, bool InApp, bool Email, bool Mandatory, bool Push = false);
 
     /// <summary>
     /// The recipients of an event: the people the catalogue entry names, plus the customer's rules (event, company,
@@ -146,23 +153,23 @@ public sealed class NotificationConsumer(NotificationCatalog catalog, IClock clo
         IReadOnlyDictionary<string, JsonElement> values, Guid? company, bool mandatory, DateTimeOffset now, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(spec);
-        var wanted = new Dictionary<Guid, (bool InApp, bool Email, bool Mandatory)>();
+        var wanted = new Dictionary<Guid, (bool InApp, bool Email, bool Mandatory, bool Push)>();
 
-        void Add(IEnumerable<Guid> users, bool inApp, bool email, bool isMandatory)
+        void Add(IEnumerable<Guid> users, bool inApp, bool email, bool isMandatory, bool push)
         {
             foreach (var id in users)
             {
-                var (i, e, m) = wanted.GetValueOrDefault(id);
-                wanted[id] = (i || inApp, e || email, m || isMandatory);
+                var (i, e, m, p) = wanted.GetValueOrDefault(id);
+                wanted[id] = (i || inApp, e || email, m || isMandatory, p || push);
             }
         }
 
         // 1: the people the event names by itself (in-app and e-mail, ruling Q14).
-        Add(spec.Audience.UserProperties.SelectMany(p => Guids(payload, p, spec.FieldsFrom)), true, true, mandatory);
+        Add(spec.Audience.UserProperties.SelectMany(p => Guids(payload, p, spec.FieldsFrom)), true, true, mandatory, spec.Push);
         var roleCodes = spec.Audience.Roles.Concat(spec.Audience.RoleProperty is { } rp ? Strings(payload, rp) : []).Distinct(StringComparer.Ordinal).ToArray();
         if (roleCodes.Length > 0)
         {
-            Add(await RoleHoldersAsync(c, tx, roleCodes, company, now, ct).ConfigureAwait(false), true, true, mandatory);
+            Add(await RoleHoldersAsync(c, tx, roleCodes, company, now, ct).ConfigureAwait(false), true, true, mandatory, spec.Push);
         }
 
         // 2: the customer's rules.
@@ -198,7 +205,8 @@ public sealed class NotificationConsumer(NotificationCatalog catalog, IClock clo
             }
 
             // "line_manager" is a relationship HR provides (S1.20); until then it names nobody.
-            Add(users, rule.Channels.Contains("in_app", StringComparer.Ordinal), rule.Channels.Contains("email", StringComparer.Ordinal), rule.Mandatory || mandatory);
+            Add(users, rule.Channels.Contains("in_app", StringComparer.Ordinal), rule.Channels.Contains("email", StringComparer.Ordinal), rule.Mandatory || mandatory,
+                rule.Channels.Contains(Contracts.Notifications.NotificationChannels.Push, StringComparer.Ordinal));
         }
 
         if (wanted.Count == 0)
@@ -209,7 +217,7 @@ public sealed class NotificationConsumer(NotificationCatalog catalog, IClock clo
         var people = await ReadAsync(c, tx, """
             select id, language from iam.users where id = any($1) and status = 'active' and not is_deleted and not is_system
             """, r => (Id: r.GetGuid(0), Language: r.GetString(1)), ct, wanted.Keys.ToArray()).ConfigureAwait(false);
-        return [.. people.OrderBy(p => p.Id).Select(p => new Recipient(p.Id, p.Language, wanted[p.Id].InApp, wanted[p.Id].Email, wanted[p.Id].Mandatory))];
+        return [.. people.OrderBy(p => p.Id).Select(p => new Recipient(p.Id, p.Language, wanted[p.Id].InApp, wanted[p.Id].Email, wanted[p.Id].Mandatory, wanted[p.Id].Push))];
     }
 
     private static async Task<List<Guid>> RoleHoldersAsync(NpgsqlConnection c, NpgsqlTransaction tx, string[] roleCodes, Guid? company, DateTimeOffset now, CancellationToken ct) =>
