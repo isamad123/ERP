@@ -32,6 +32,9 @@ is never changed by making a copy.
 - **Checked afterwards.** A sample of production's real values is hashed and searched for in every text column of the copy; one hit and the copy is dropped.
 - **The report** (Environments → Masking report, or `tenant environment list`) shows per table how many rows were masked or cleared, and the profile
   versions used. It never shows a value.
+- Values copied into other records are masked too: approval requests keep their ids, amounts and dates but their text is replaced (so a copied request
+  still routes, but a note or a proposed address reads `[masked]`); custom fields keep their numbers, dates and yes-or-no answers and lose their text;
+  waiting and sent events of production are removed, so nothing of production is dispatched from the copy.
 - Shipped configuration (settings, option lists, roles, templates, workflows) is copied as it is; it holds no personal data.
 
 ## Using a copy

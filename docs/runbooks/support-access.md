@@ -27,10 +27,15 @@ Only people with the platform role **support** can ask and open; platform admins
 - The longest grant is the setting `iam.support.grant_max_hours` (1 to 72 hours, default 8).
 
 ## What a grant can read
+A grant reads only what is on the product's reviewed list of each area (`KernelSupportReadable`, `HrmSupportReadable`); anything new stays closed until it is
+added on purpose.
+
 | Area | Reads | Never |
 | --- | --- | --- |
-| Configuration | settings, organisation, workflows and routes, templates, notification rules, reference lists, jobs, imports (their non-sensitive read permissions) | accounts, roles and sessions (`/api/iam`), exports, attachments and files |
-| Human resources | HR records through their non-sensitive read permissions, personal fields read only | salary-class and restricted fields, every salary-class table (their read permissions are sensitive), payslips, people's own pages |
+| Configuration | settings, organisation, numbering, option lists, labels, custom field definitions, packs, workflow definitions and versions, templates, notification rules, reference lists, job definitions, import templates, account mappings | accounts, roles and sessions (`/api/iam`), approval requests and their history, task comments, imported rows and errors, exports, job runs and logs, in-app messages, generated documents, setting history, attachments and files |
+| Human resources | HR set-up and the records support needs to follow a problem (people, employments, attendance, leave, rosters, policies, positions, learning, performance set-up), personal fields read only | salary-class and restricted fields, every salary-class table, change and service requests, privacy requests, tax declarations and elections, salary holds, pay reversals, fund accounts, the document vault, letters, biometric mappings, payslips, people's own pages |
+
+Requests after a grant ended or was revoked are refused and recorded too ("support.grant.refused" in the customer's audit, a refused row in the platform audit).
 
 ## Troubleshooting
 | What the support person sees | Why |
