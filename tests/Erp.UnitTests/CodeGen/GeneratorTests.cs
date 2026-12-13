@@ -219,6 +219,23 @@ public sealed class GeneratorTests
     }
 
     [Fact]
+    public void S161a_CR133_release_1_1_migrations_are_dated_after_every_release_1_0_file()
+    {
+        var files = Generator.Generate(Root).Files.Keys.Where(k => k.EndsWith(".sql", StringComparison.Ordinal)).Select(Path.GetFileName).ToList();
+        var design = files.Single(f => f!.EndsWith("__kernel__design_s1_61a.sql", StringComparison.Ordinal))!;
+        Assert.StartsWith("V20261212", design, StringComparison.Ordinal);
+        var releaseOne = files.Where(f => f!.StartsWith("V20261115", StringComparison.Ordinal)).ToList();
+        Assert.NotEmpty(releaseOne);
+        Assert.All(releaseOne, f => Assert.True(string.CompareOrdinal(f, design) < 0, $"{f} sorts after {design}"));
+
+        // The device table is created before the session column's key to it, in the same file (the frozen 1.0 files never name iam.devices).
+        var sql = Generator.Generate(Root).Files[SqlEmitter.KernelMigrations + "/" + design];
+        Assert.True(sql.IndexOf("create table if not exists iam.devices", StringComparison.Ordinal) < sql.IndexOf("add constraint fk_sessions_device_id", StringComparison.Ordinal));
+        Assert.Contains("'step_up_at'", sql, StringComparison.Ordinal);
+        Assert.DoesNotContain("'device_id'", sql[sql.IndexOf("tg_sessions_append_only", StringComparison.Ordinal)..], StringComparison.Ordinal); // a session's phone never changes
+    }
+
+    [Fact]
     public void S103_spec03_roles_app_rw_cannot_update_or_delete_append_only_tables()
     {
         var files = Generator.Generate(Root).Files;
