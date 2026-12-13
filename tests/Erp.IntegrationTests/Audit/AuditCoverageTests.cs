@@ -261,6 +261,10 @@ public sealed class AuditCoverageTests(MigratedDatabases db)
                 // S1.66a: the copy of the candidate NeverDeletedRetire made (unique per candidate and posting).
                 property.CurrentValue = Guid.Parse("cccc" + candidate.ToString()[4..]);
             }
+            else if (table.Table == "hrm.requisitions" && property.Metadata.Name == "RequisitionNo")
+            {
+                // S1.66a: a draft has no number (ck_requisitions_rules); the copy stays a draft without one.
+            }
             else if (property.CurrentValue is string text && column is { EnumValues.Count: 0, Kind: "Text" or "Code" } && !property.Metadata.IsForeignKey())
             {
                 property.CurrentValue = text.Length >= 30 ? text[..30] + "c" : text + "c";
