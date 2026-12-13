@@ -95,6 +95,14 @@
         {
           "value": "expense",
           "labelKey": "options.itg.account_mappings.source_kind.expense"
+        },
+        {
+          "value": "expense_reimbursement",
+          "labelKey": "options.itg.account_mappings.source_kind.expense_reimbursement"
+        },
+        {
+          "value": "held_salary_release",
+          "labelKey": "options.itg.account_mappings.source_kind.held_salary_release"
         }
       ],
       "sortable": true

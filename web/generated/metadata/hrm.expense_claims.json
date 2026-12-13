@@ -44,6 +44,7 @@
     "fk_expense_claims_employment_id": "employmentId",
     "fk_expense_claims_pay_input_id": "payInputId",
     "fk_expense_claims_pay_period_id": "payPeriodId",
+    "fk_expense_claims_payment_run_id": "paymentRunId",
     "fk_expense_claims_workflow_instance_id": "workflowInstanceId",
     "uq_expense_claims_company_id_claim_no": "claimNo",
     "uq_expense_claims_company_id_id": "id"
@@ -275,6 +276,17 @@
       "system": false,
       "filter": false,
       "labelKey": "fields.hrm.expense_claims.payment_line_id"
+    },
+    {
+      "column": "payment_run_id",
+      "field": "paymentRunId",
+      "kind": "Uuid",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": true,
+      "labelKey": "fields.hrm.expense_claims.payment_run_id",
+      "references": "hrm.pay_runs"
     },
     {
       "column": "status",

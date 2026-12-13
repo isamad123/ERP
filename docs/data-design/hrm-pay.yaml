@@ -187,7 +187,7 @@
     - [run_no, text, req]
     - [pay_group_id, uuid, req, fk hrm.pay_groups]
     - [pay_period_id, uuid, req, fk hrm.pay_periods]
-    - [kind, "enum(regular,bonus,correction,final_settlement,advance)", req]
+    - [kind, "enum(regular,bonus,correction,final_settlement,advance,expense_payment,held_release)", req]
     - [currency_code, char(3), req]
     - [snapshot_taken_at, ts, opt]
     - [calc_job_run_id, uuid, opt, fk job.runs]
@@ -200,6 +200,9 @@
     - [workflow_instance_id, uuid, opt, fk wf.workflow_instances]
   unique: [[company_id, run_no], [pay_group_id, pay_period_id, "where kind = 'regular' and status <> 'cancelled'"]]
   indexes: [[pay_group_id, pay_period_id]]
+  # S1.62b (CR-124, CR-138; R-179, R-385): an expense_payment run pays approved claims routed payment_batch, a held_release run pays released held salaries as calculated;
+  # both pay only their own inputs, never the period, and lock no attendance. Expand only.
+  enum_added_in: {S1.62b: {kind: [expense_payment, held_release]}}
   # S1.06 access keys: scope locators and field classes (CR-018), generated writes closed (CR-020, CR-021).
   scope: {company: company_id}
   # S1.08 numbering key (CR-033, Q1, Q7): the number comes from the kernel numbering service.
@@ -381,13 +384,17 @@
 
 - table: hrm.salary_holds
   traits: [std, co]
-  status: [active, released]
+  status: [active, released, released_paid]
   columns:
     - [employment_id, uuid, req, fk hrm.employments]
     - [reason, text, req]
     - [held_from_run_id, uuid, req, fk hrm.pay_runs]
     - [released_at, ts, opt]
     - [released_by, uuid, opt]
+    - [release_mode, "enum(next_regular,separate_run)", opt, "S1.62b: how a release after the held run's lock is paid: by the next regular run's batches or by a held_release run (the release request's choice, offered by hrm.pay.hold_release_mode); null when the held run itself paid it"]
+    - [release_run_id, uuid, opt, "fk hrm.pay_runs; S1.62b: the held_release run that pays the held result (set when the run is made, cleared when it is cancelled before review)"]
+  added_in: {S1.62b: [release_mode, release_run_id]}
+  enum_added_in: {S1.62b: {status: [released_paid]}}
   # S1.06 access keys: scope locators and field classes (CR-018), generated writes closed (CR-020, CR-021).
   scope: {company: company_id, employment: employment_id}
   # S1.39b: never deleted, facts fixed, released once and never by the holder (rules.yaml function hrm.tg_salary_holds_rules).
@@ -817,13 +824,14 @@
     - [payment_status, "enum(none,pending,paid,failed)", req, "default none; the payment batch route of S1.40a returns paid or failed here (S1.42, FR-HRM-EXP-06)"]
     - [payment_reference, text, opt, "reference of the payment line, set by the payment return (S1.40a)"]
     - [payment_line_id, uuid, opt, "reserved for the payment batch line of S1.40a (no foreign key until that table exists)"]
+    - [payment_run_id, uuid, opt, "fk hrm.pay_runs; S1.62b: the expense_payment run that pays a claim routed payment_batch (set when the run is made, cleared when it is cancelled before review)"]
   unique: [[company_id, claim_no]]
   # S1.06 access keys: scope locators and field classes (CR-018), generated writes closed (CR-020, CR-021).
   scope: {company: company_id, branch: branch_id, employment: employment_id}
   # S1.42 (CR-098 S1.42 detail a, FR-HRM-EXP-02, GHR-06): amounts are restricted data; generated writes closed, the claim service writes.
   field_class: {total_amount: salary, approved_total: salary}
   api_actions: [read]
-  added_in: {S1.42: [title, submitted_at, needs_finance, approved_total, pay_period_id, reimbursed_at, payment_status, payment_reference, payment_line_id]}
+  added_in: {S1.42: [title, submitted_at, needs_finance, approved_total, pay_period_id, reimbursed_at, payment_status, payment_reference, payment_line_id], S1.62b: [payment_run_id]}
   # S1.08 numbering key (CR-033, Q1, Q7): the number comes from the kernel numbering service.
   numbering: {column: claim_no, type: hrm.expense_claim_no, assign: post, gap_free: yes, default: "EXP-{yyyy}-{seq:5}", reset: yearly}
   reqs: [EXP-02, EXP-05, EXP-06]

@@ -5646,3 +5646,189 @@ functions:
       drop trigger if exists tg_applications_rules on hrm.applications;
       create trigger tg_applications_rules before insert or update or delete on hrm.applications
           for each row execute function hrm.tg_applications_rules();
+
+  # S1.62b (CR-138; slice S1.62 Build item 10, FR-HRM-PAY-09, FR-XM-05, FR-XM-32; replaces S1.39b's rule, expand only, a new file): a salary hold is never deleted; who is held, why and
+  # in which run never change; it is made active and is released once (who and when, never the person who placed it), choosing at that moment how a release after the held run's
+  # lock is paid (release_mode). A released hold changes only by its release run: release_run_id is set once, while the hold is released for a separate run, the run is a
+  # held_release run of the same company and pay group still being made, and the held result has no live payment line (the result row is held, so a line and the reservation
+  # never pass each other); it is cleared only while that run is cancelled or before its review; released_paid needs the release run locked or later and goes back only when the
+  # run was reopened. Refused with constraint ck_salary_holds_rules.
+  - slice: S1.62b
+    name: hrm.tg_salary_holds_rules
+    purpose: "A salary hold is never deleted; its employee, reason and run never change; it is released once, never by its holder, with the way a later payment is made; a released hold changes only by the one held_release run that pays it (reserved while unpaid, released_paid once that run is final); refused with constraint ck_salary_holds_rules."
+    triggers:
+      - [hrm.salary_holds, tg_salary_holds_rules]
+    sql: |
+      create or replace function hrm.tg_salary_holds_rules() returns trigger
+      language plpgsql as $fn$
+      declare
+          v_run hrm.pay_runs%rowtype;
+          v_held hrm.pay_runs%rowtype;
+          v_result uuid;
+      begin
+          if tg_op = 'DELETE' then
+              raise exception 'salary hold %: a hold is never deleted (FR-XM-05)', old.id
+                  using errcode = '23514', constraint = 'ck_salary_holds_rules';
+          end if;
+          if tg_op = 'INSERT' then
+              if new.status <> 'active' or new.released_at is not null or new.released_by is not null or length(btrim(new.reason)) = 0
+                 or new.release_mode is not null or new.release_run_id is not null then
+                  raise exception 'salary hold %: a new hold is active, with a reason and nobody released it', new.id
+                      using errcode = '23514', constraint = 'ck_salary_holds_rules';
+              end if;
+              return new;
+          end if;
+          if new.employment_id <> old.employment_id or new.company_id <> old.company_id or new.reason <> old.reason or new.held_from_run_id <> old.held_from_run_id
+             or new.created_by <> old.created_by then
+              raise exception 'salary hold %: who is held, why and in which run never change (FR-XM-05)', old.id
+                  using errcode = '23514', constraint = 'ck_salary_holds_rules';
+          end if;
+          if old.status = 'active' then
+              if new.release_run_id is not null or new.status = 'released_paid' then
+                  raise exception 'salary hold %: an active hold is paid by no run', old.id
+                      using errcode = '23514', constraint = 'ck_salary_holds_rules';
+              end if;
+              if new.status = 'released' and (new.released_at is null or new.released_by is null or new.released_by = old.created_by) then
+                  raise exception 'salary hold %: a release names who released it and when, and is never by the person who placed the hold (FR-XM-32)', old.id
+                      using errcode = '23514', constraint = 'ck_salary_holds_rules';
+              end if;
+              if new.status = 'active' and (new.released_at is not null or new.released_by is not null or new.release_mode is not null) then
+                  raise exception 'salary hold %: an active hold has no release', old.id
+                      using errcode = '23514', constraint = 'ck_salary_holds_rules';
+              end if;
+              return new;
+          end if;
+          -- Released (or released and paid by its run): the release itself never changes.
+          if new.status = 'active' or new.released_at is distinct from old.released_at or new.released_by is distinct from old.released_by
+             or new.release_mode is distinct from old.release_mode then
+              raise exception 'salary hold %: a release is final (FR-XM-05)', old.id
+                  using errcode = '23514', constraint = 'ck_salary_holds_rules';
+          end if;
+          if new.release_run_id is distinct from old.release_run_id then
+              if old.status <> 'released' or new.status <> 'released' or (old.release_run_id is not null and new.release_run_id is not null) then
+                  raise exception 'salary hold %: a hold is paid by one held_release run at most, reserved once', old.id
+                      using errcode = '23514', constraint = 'ck_salary_holds_rules';
+              end if;
+              if new.release_run_id is not null then
+                  select * into v_run from hrm.pay_runs r where r.id = new.release_run_id;
+                  select * into v_held from hrm.pay_runs r where r.id = old.held_from_run_id;
+                  if old.release_mode is distinct from 'separate_run' or v_run.id is null or v_run.kind <> 'held_release' or v_run.company_id <> old.company_id
+                     or v_run.pay_group_id <> v_held.pay_group_id or v_run.status <> 'created'
+                     or v_held.status not in ('locked', 'paid', 'posted', 'closed') then
+                      raise exception 'salary hold %: only a hold released for a separate run, of a locked run, joins a new held_release run of its pay group', old.id
+                          using errcode = '23514', constraint = 'ck_salary_holds_rules';
+                  end if;
+                  select x.id into v_result from hrm.pay_results x where x.pay_run_id = old.held_from_run_id and x.employment_id = old.employment_id for no key update;
+                  if v_result is null or exists (select 1 from hrm.payment_lines l where l.result_id = v_result and l.status not in ('failed', 'reissued') and l.batch_status <> 'cancelled')
+                     or exists (select 1 from hrm.pay_result_reversals v where v.result_id = v_result) then
+                      raise exception 'salary hold %: the held result is paid already, reversed or missing; it is never paid twice', old.id
+                          using errcode = '23514', constraint = 'ck_salary_holds_rules';
+                  end if;
+              else
+                  select * into v_run from hrm.pay_runs r where r.id = old.release_run_id;
+                  if v_run.status not in ('created', 'inputs_imported', 'calculated', 'validated', 'cancelled') then
+                      raise exception 'salary hold %: the release run is in review or final; the hold stays with it', old.id
+                          using errcode = '23514', constraint = 'ck_salary_holds_rules';
+                  end if;
+              end if;
+              return new;
+          end if;
+          if new.status <> old.status then
+              select * into v_run from hrm.pay_runs r where r.id = old.release_run_id;
+              if old.release_run_id is null or v_run.id is null
+                 or (new.status = 'released_paid' and v_run.status not in ('locked', 'paid', 'posted', 'closed'))
+                 or (new.status = 'released' and (v_run.status in ('locked', 'paid', 'posted', 'closed') or v_run.reopened_reason is null)) then
+                  raise exception 'salary hold %: paid by its release run only once that run is final, and back only when the run was reopened', old.id
+                      using errcode = '23514', constraint = 'ck_salary_holds_rules';
+              end if;
+          end if;
+          return new;
+      end
+      $fn$;
+      drop trigger if exists tg_salary_holds_rules on hrm.salary_holds;
+      create trigger tg_salary_holds_rules before insert or update or delete on hrm.salary_holds
+          for each row execute function hrm.tg_salary_holds_rules();
+
+  # S1.62b (CR-138; slice S1.62 Build item 10, FR-HRM-PAY-09, FR-XM-27): a held result is paid once. Once a held_release run pays a hold (release_run_id), no payment line is made
+  # for the original held result: its run's own batch and the next regular run's batches leave it out (the release run's result is lined instead). The result row is held for no
+  # key update, as the hold's reservation holds it, so the two never pass each other. FR-XM-27's rule hrm.tg_payment_lines_final_run is unchanged. Refused with constraint
+  # ck_payment_line_paid_once.
+  - slice: S1.62b
+    name: hrm.tg_payment_lines_paid_once
+    purpose: "No payment line for a held result that a held_release run pays (the release run's own result is paid instead), so a held salary is paid once; refused with constraint ck_payment_line_paid_once."
+    triggers:
+      - [hrm.payment_lines, tg_payment_lines_paid_once]
+    sql: |
+      create or replace function hrm.tg_payment_lines_paid_once() returns trigger
+      language plpgsql as $fn$
+      declare
+          v_run uuid;
+          v_employment uuid;
+      begin
+          if tg_op = 'UPDATE' and new.result_id is not distinct from old.result_id
+             and not (old.batch_status = 'cancelled' and new.batch_status <> 'cancelled') then
+              return new;
+          end if;
+          select x.pay_run_id, x.employment_id into v_run, v_employment from hrm.pay_results x where x.id = new.result_id for no key update;
+          if exists (select 1 from hrm.salary_holds h where h.held_from_run_id = v_run and h.employment_id = v_employment and h.release_run_id is not null) then
+              raise exception 'payment line %: the held result % is paid by its held_release run; a held salary is paid once (FR-HRM-PAY-09)', new.id, new.result_id
+                  using errcode = '23514', constraint = 'ck_payment_line_paid_once';
+          end if;
+          return new;
+      end
+      $fn$;
+      drop trigger if exists tg_payment_lines_paid_once on hrm.payment_lines;
+      create trigger tg_payment_lines_paid_once before insert or update on hrm.payment_lines
+          for each row execute function hrm.tg_payment_lines_paid_once();
+
+  # S1.62b (CR-138; slice S1.62 Build item 9, FR-HRM-EXP-06, FR-XM-27): an approved claim routed payment_batch is paid by one expense_payment run at most. The run is set once, while
+  # the claim is approved and unpaid, to an expense_payment run of the claim's company still being made; it is cleared only while that run is cancelled or before its review;
+  # never moved from one run to another. A claim has at most one live payroll input per component (unique index), so it is never paid both through payroll and a run, nor twice
+  # by one. Refused with constraint ck_expense_claims_payment_run.
+  - slice: S1.62b
+    name: hrm.tg_expense_claims_payment_run
+    purpose: "A claim routed payment_batch joins one expense_payment run of its company while approved and unpaid, set once and cleared only before that run's review or at its cancellation; one live payroll input per claim and component; refused with constraint ck_expense_claims_payment_run."
+    triggers:
+      - [hrm.expense_claims, tg_expense_claims_payment_run]
+    sql: |
+      create or replace function hrm.tg_expense_claims_payment_run() returns trigger
+      language plpgsql as $fn$
+      declare
+          v_run hrm.pay_runs%rowtype;
+      begin
+          if tg_op = 'INSERT' then
+              if new.payment_run_id is not null then
+                  raise exception 'expense claim %: a new claim is in no payment run', new.id
+                      using errcode = '23514', constraint = 'ck_expense_claims_payment_run';
+              end if;
+              return new;
+          end if;
+          if new.payment_run_id is not distinct from old.payment_run_id then
+              return new;
+          end if;
+          if old.payment_run_id is not null and new.payment_run_id is not null then
+              raise exception 'expense claim %: a claim is never moved from one payment run to another', old.id
+                  using errcode = '23514', constraint = 'ck_expense_claims_payment_run';
+          end if;
+          if new.payment_run_id is not null then
+              select * into v_run from hrm.pay_runs r where r.id = new.payment_run_id;
+              if v_run.id is null or v_run.kind <> 'expense_payment' or v_run.company_id <> new.company_id or v_run.status <> 'created'
+                 or new.status <> 'approved' or new.reimburse_via <> 'payment_batch' or new.payment_status not in ('pending', 'none') or new.currency_code <> v_run.currency_code then
+                  raise exception 'expense claim %: only an approved, unpaid claim routed payment_batch joins a new expense_payment run of its company and currency', old.id
+                      using errcode = '23514', constraint = 'ck_expense_claims_payment_run';
+              end if;
+          else
+              select * into v_run from hrm.pay_runs r where r.id = old.payment_run_id;
+              if v_run.status not in ('created', 'inputs_imported', 'calculated', 'validated', 'cancelled') or old.status <> 'approved' or old.payment_status not in ('pending', 'none') then
+                  raise exception 'expense claim %: the payment run is in review or final; the claim stays with it', old.id
+                      using errcode = '23514', constraint = 'ck_expense_claims_payment_run';
+              end if;
+          end if;
+          return new;
+      end
+      $fn$;
+      drop trigger if exists tg_expense_claims_payment_run on hrm.expense_claims;
+      create trigger tg_expense_claims_payment_run before insert or update on hrm.expense_claims
+          for each row execute function hrm.tg_expense_claims_payment_run();
+      create unique index if not exists uq_pay_inputs_expense_claim_live on hrm.pay_inputs (company_id, source_id, component_id)
+          where source_type = 'expense_claim' and status <> 'cancelled';

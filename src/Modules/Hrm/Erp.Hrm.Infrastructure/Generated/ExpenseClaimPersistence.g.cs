@@ -35,6 +35,7 @@ internal sealed class ExpenseClaimConfiguration : IEntityTypeConfiguration<globa
         builder.Property(e => e.PaymentStatus).HasColumnName("payment_status").HasColumnType("text").IsRequired();
         builder.Property(e => e.PaymentReference).HasColumnName("payment_reference").HasColumnType("text");
         builder.Property(e => e.PaymentLineId).HasColumnName("payment_line_id").HasColumnType("uuid");
+        builder.Property(e => e.PaymentRunId).HasColumnName("payment_run_id").HasColumnType("uuid");
         builder.Property(e => e.Status).HasColumnName("status").HasColumnType("text").IsRequired();
         builder.Property(e => e.CreatedAt).HasColumnName("created_at").HasColumnType("timestamptz");
         builder.Property(e => e.CreatedBy).HasColumnName("created_by").HasColumnType("uuid");
@@ -80,6 +81,10 @@ internal sealed class ExpenseClaimRepository(
         if (filter.PayPeriodId is { } payPeriodIdFilter)
         {
             query = query.Where(e => e.PayPeriodId == payPeriodIdFilter);
+        }
+        if (filter.PaymentRunId is { } paymentRunIdFilter)
+        {
+            query = query.Where(e => e.PaymentRunId == paymentRunIdFilter);
         }
         if (filter.Status is { } statusFilter)
         {

@@ -36,14 +36,17 @@
     "heldFromRunId",
     "releasedAt",
     "releasedBy",
-    "status"
+    "releaseMode",
+    "releaseRunId"
   ],
   "search": [],
   "constraints": {
+    "ck_salary_holds_release_mode": "releaseMode",
     "ck_salary_holds_status": "status",
     "fk_salary_holds_company_id": "companyId",
     "fk_salary_holds_employment_id": "employmentId",
     "fk_salary_holds_held_from_run_id": "heldFromRunId",
+    "fk_salary_holds_release_run_id": "releaseRunId",
     "uq_salary_holds_company_id_id": "id"
   },
   "fields": [
@@ -121,6 +124,37 @@
       "labelKey": "fields.hrm.salary_holds.released_by"
     },
     {
+      "column": "release_mode",
+      "field": "releaseMode",
+      "kind": "Enum",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.salary_holds.release_mode",
+      "options": [
+        {
+          "value": "next_regular",
+          "labelKey": "options.hrm.salary_holds.release_mode.next_regular"
+        },
+        {
+          "value": "separate_run",
+          "labelKey": "options.hrm.salary_holds.release_mode.separate_run"
+        }
+      ]
+    },
+    {
+      "column": "release_run_id",
+      "field": "releaseRunId",
+      "kind": "Uuid",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": true,
+      "labelKey": "fields.hrm.salary_holds.release_run_id",
+      "references": "hrm.pay_runs"
+    },
+    {
       "column": "status",
       "field": "status",
       "kind": "Enum",
@@ -137,6 +171,10 @@
         {
           "value": "released",
           "labelKey": "options.hrm.salary_holds.status.released"
+        },
+        {
+          "value": "released_paid",
+          "labelKey": "options.hrm.salary_holds.status.released_paid"
         }
       ],
       "sortable": true

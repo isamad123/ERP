@@ -1477,6 +1477,7 @@ export interface ExpenseClaim
     paymentStatus: 'none' | 'pending' | 'paid' | 'failed';
     paymentReference: string | null;
     paymentLineId: string | null;
+    paymentRunId: string | null;
     status: 'draft' | 'submitted' | 'approved' | 'rejected' | 'reimbursed' | 'cancelled';
     createdAt: string;
     createdBy: string;
@@ -1495,6 +1496,7 @@ export interface ExpenseClaimListQuery
     payInputId?: string;
     workflowInstanceId?: string;
     payPeriodId?: string;
+    paymentRunId?: string;
     status?: 'draft' | 'submitted' | 'approved' | 'rejected' | 'reimbursed' | 'cancelled';
     /** claimNo; a leading minus sorts descending. */
     sort?: 'claimNo' | '-claimNo';
@@ -2997,7 +2999,7 @@ export interface PayRun
     runNo: string;
     payGroupId: string;
     payPeriodId: string;
-    kind: 'regular' | 'bonus' | 'correction' | 'final_settlement' | 'advance';
+    kind: 'regular' | 'bonus' | 'correction' | 'final_settlement' | 'advance' | 'expense_payment' | 'held_release';
     currencyCode: string;
     snapshotTakenAt: string | null;
     calcJobRunId: string | null;
@@ -4106,7 +4108,9 @@ export interface SalaryHold
     heldFromRunId: string;
     releasedAt: string | null;
     releasedBy: string | null;
-    status: 'active' | 'released';
+    releaseMode: 'next_regular' | 'separate_run' | null;
+    releaseRunId: string | null;
+    status: 'active' | 'released' | 'released_paid';
     createdAt: string;
     createdBy: string;
     updatedAt: string;
@@ -4122,7 +4126,9 @@ export interface SalaryHoldWrite
     heldFromRunId: string;
     releasedAt?: string | null;
     releasedBy?: string | null;
-    status: 'active' | 'released';
+    releaseMode?: 'next_regular' | 'separate_run' | null;
+    releaseRunId?: string | null;
+    status: 'active' | 'released' | 'released_paid';
 }
 
 export interface SalaryHoldListQuery
@@ -4132,7 +4138,8 @@ export interface SalaryHoldListQuery
     companyId?: string;
     employmentId?: string;
     heldFromRunId?: string;
-    status?: 'active' | 'released';
+    releaseRunId?: string;
+    status?: 'active' | 'released' | 'released_paid';
     /** status; a leading minus sorts descending. */
     sort?: 'status' | '-status';
 }

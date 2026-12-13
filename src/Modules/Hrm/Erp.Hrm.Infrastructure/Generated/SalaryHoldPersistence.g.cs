@@ -23,6 +23,8 @@ internal sealed class SalaryHoldConfiguration : IEntityTypeConfiguration<global:
         builder.Property(e => e.HeldFromRunId).HasColumnName("held_from_run_id").HasColumnType("uuid");
         builder.Property(e => e.ReleasedAt).HasColumnName("released_at").HasColumnType("timestamptz");
         builder.Property(e => e.ReleasedBy).HasColumnName("released_by").HasColumnType("uuid");
+        builder.Property(e => e.ReleaseMode).HasColumnName("release_mode").HasColumnType("text");
+        builder.Property(e => e.ReleaseRunId).HasColumnName("release_run_id").HasColumnType("uuid");
         builder.Property(e => e.Status).HasColumnName("status").HasColumnType("text").IsRequired();
         builder.Property(e => e.CreatedAt).HasColumnName("created_at").HasColumnType("timestamptz");
         builder.Property(e => e.CreatedBy).HasColumnName("created_by").HasColumnType("uuid");
@@ -56,6 +58,10 @@ internal sealed class SalaryHoldRepository(
         if (filter.HeldFromRunId is { } heldFromRunIdFilter)
         {
             query = query.Where(e => e.HeldFromRunId == heldFromRunIdFilter);
+        }
+        if (filter.ReleaseRunId is { } releaseRunIdFilter)
+        {
+            query = query.Where(e => e.ReleaseRunId == releaseRunIdFilter);
         }
         if (filter.Status is { } statusFilter)
         {

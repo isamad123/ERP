@@ -20,6 +20,8 @@ public sealed class SalaryHoldResponse
     public global::System.Guid HeldFromRunId { get; init; }
     public global::System.DateTimeOffset? ReleasedAt { get; init; }
     public global::System.Guid? ReleasedBy { get; init; }
+    public string? ReleaseMode { get; init; }
+    public global::System.Guid? ReleaseRunId { get; init; }
     public string Status { get; init; } = null!;
     public global::System.DateTimeOffset CreatedAt { get; init; }
     public global::System.Guid CreatedBy { get; init; }
@@ -37,6 +39,8 @@ public sealed class SalaryHoldWriteRequest
     public global::System.Guid? HeldFromRunId { get; init; }
     public global::System.DateTimeOffset? ReleasedAt { get; init; }
     public global::System.Guid? ReleasedBy { get; init; }
+    public string? ReleaseMode { get; init; }
+    public global::System.Guid? ReleaseRunId { get; init; }
     public string? Status { get; init; }
 
     /// <summary>Required on update: the row_version the client read (optimistic concurrency).</summary>
@@ -55,6 +59,8 @@ public sealed class SalaryHoldListQuery
     public global::System.Guid? EmploymentId { get; init; }
 
     public global::System.Guid? HeldFromRunId { get; init; }
+
+    public global::System.Guid? ReleaseRunId { get; init; }
 
     public string? Status { get; init; }
 
@@ -80,7 +86,7 @@ internal static class SalaryHoldEndpoints
         GeneratedEndpointSupport.RunAsync(permissions, "hrm.salary_holds.read", async () =>
         {
             var page = global::Erp.BuildingBlocks.Application.Data.PageRequest.Create(query.After, query.Limit);
-            var rows = await repository.ListAsync(new global::Erp.Hrm.Application.Generated.SalaryHoldFilter { CompanyId = query.CompanyId, EmploymentId = query.EmploymentId, HeldFromRunId = query.HeldFromRunId, Status = query.Status, Sort = query.Sort }, page, cancellationToken).ConfigureAwait(false);
+            var rows = await repository.ListAsync(new global::Erp.Hrm.Application.Generated.SalaryHoldFilter { CompanyId = query.CompanyId, EmploymentId = query.EmploymentId, HeldFromRunId = query.HeldFromRunId, ReleaseRunId = query.ReleaseRunId, Status = query.Status, Sort = query.Sort }, page, cancellationToken).ConfigureAwait(false);
             var items = await GeneratedEndpointSupport.ShapeAsync(repository, fields, accessLog, global::Erp.Hrm.Application.Generated.SalaryHoldAccess.Fields, rows, ToResponse, cancellationToken).ConfigureAwait(false);
             return TypedResults.Ok(new global::Erp.BuildingBlocks.Contracts.Api.PagedResult<global::System.Text.Json.Nodes.JsonObject>(items, rows.Count == page.Limit ? rows[^1].Id : null));
         }, cancellationToken);
@@ -148,6 +154,8 @@ internal static class SalaryHoldEndpoints
         HeldFromRunId = row.HeldFromRunId,
         ReleasedAt = row.ReleasedAt,
         ReleasedBy = row.ReleasedBy,
+        ReleaseMode = row.ReleaseMode,
+        ReleaseRunId = row.ReleaseRunId,
         Status = row.Status,
         CreatedAt = row.CreatedAt,
         CreatedBy = row.CreatedBy,
@@ -242,6 +250,22 @@ internal static class SalaryHoldEndpoints
         {
             denied.Add("releasedBy");
         }
+        if (access.CanEdit("release_mode"))
+        {
+            row.ReleaseMode = request.ReleaseMode;
+        }
+        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.ReleaseMode, row.ReleaseMode, update))
+        {
+            denied.Add("releaseMode");
+        }
+        if (access.CanEdit("release_run_id"))
+        {
+            row.ReleaseRunId = request.ReleaseRunId;
+        }
+        else if (!global::Erp.BuildingBlocks.Application.Security.FieldShaping.Unchanged(request.ReleaseRunId, row.ReleaseRunId, update))
+        {
+            denied.Add("releaseRunId");
+        }
         if (access.CanEdit("status"))
         {
             row.Status = request.Status!;
@@ -273,7 +297,7 @@ internal static class SalaryHoldEndpoints
             var fields = global::Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<global::Erp.BuildingBlocks.Application.Security.IFieldAccess>(services);
             var query = export.Filter.ValueKind == global::System.Text.Json.JsonValueKind.Object ? global::System.Text.Json.JsonSerializer.Deserialize<SalaryHoldListQuery>(export.Filter.GetRawText(), global::System.Text.Json.JsonSerializerOptions.Web) ?? new SalaryHoldListQuery() : new SalaryHoldListQuery();
             var page = global::Erp.BuildingBlocks.Application.Data.PageRequest.Create(after is null ? null : global::System.Guid.Parse(after), limit);
-            var rows = await repository.ListAsync(new global::Erp.Hrm.Application.Generated.SalaryHoldFilter { CompanyId = query.CompanyId, EmploymentId = query.EmploymentId, HeldFromRunId = query.HeldFromRunId, Status = query.Status, Sort = export.Sort ?? query.Sort }, page, cancellationToken).ConfigureAwait(false);
+            var rows = await repository.ListAsync(new global::Erp.Hrm.Application.Generated.SalaryHoldFilter { CompanyId = query.CompanyId, EmploymentId = query.EmploymentId, HeldFromRunId = query.HeldFromRunId, ReleaseRunId = query.ReleaseRunId, Status = query.Status, Sort = export.Sort ?? query.Sort }, page, cancellationToken).ConfigureAwait(false);
             var maps = await repository.FieldAccessAsync(rows, global::Erp.Hrm.Application.Generated.SalaryHoldAccess.Fields, fields, "read", cancellationToken).ConfigureAwait(false);
             var shaped = new global::System.Collections.Generic.List<global::System.Text.Json.Nodes.JsonObject>(rows.Count);
             for (var i = 0; i < rows.Count; i++)
