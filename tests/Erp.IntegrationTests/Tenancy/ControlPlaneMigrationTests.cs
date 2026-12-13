@@ -101,7 +101,11 @@ public sealed class ControlPlaneMigrationTests(PostgresFixture fx)
         await using var cp = await NewControlPlaneAsync();
         var scripts = Migrations.ControlPlaneScripts;
         var earlier = scripts.Where(s => string.CompareOrdinal(s.Name, HistoryScript) < 0).Select(s => s.Path).ToList();
-        Assert.Equal(scripts.Count - 1, earlier.Count);
+        // Every file after the history file is a later release's (release 1.1 files are dated 2026-12-12, S1.61a R-639; the first is S1.63a's):
+        // new to such a control plane, applied by its first run like the rest.
+        var later = scripts.Where(s => string.CompareOrdinal(s.Name, HistoryScript) > 0).ToList();
+        Assert.All(later, s => Assert.StartsWith("V20261212", s.Name, StringComparison.Ordinal));
+        Assert.Equal(scripts.Count - 1, earlier.Count + later.Count);
         await SqlScriptRunner.ApplyAsync(cp.ConnectionString, earlier, Ct); // what the S1.03 migrator did
         var userId = Guid.CreateVersion7();
         await using (var c = await cp.OpenAsync())
