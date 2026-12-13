@@ -17,11 +17,14 @@ public static class DeviceGate
     /// <summary>Revealing a bank account in full (FR-HRM-MOB-61).</summary>
     public const string BankAccountReveal = "hrm.bank_account.reveal";
 
+    /// <summary>Revealing a statutory registration number in full (review S1.61a M1: personal, restricted, the same exposure as an account number).</summary>
+    public const string RegistrationReveal = "hrm.registration.reveal";
+
     /// <summary>Asks the kernel's device gate for <paramref name="functionCode"/> before the endpoint runs; a refusal is 403 with the gate's key.</summary>
     public static RouteHandlerBuilder RequireDeviceGate(this RouteHandlerBuilder endpoint, string functionCode)
     {
         ArgumentNullException.ThrowIfNull(endpoint);
-        return endpoint.AddEndpointFilter(async (context, next) =>
+        return endpoint.WithMetadata(new DeviceGateMetadata(functionCode)).AddEndpointFilter(async (context, next) =>
         {
             var gate = context.HttpContext.RequestServices.GetRequiredService<IDeviceSessionGate>();
             var result = await gate.CheckAsync(functionCode, context.HttpContext.RequestAborted).ConfigureAwait(false);

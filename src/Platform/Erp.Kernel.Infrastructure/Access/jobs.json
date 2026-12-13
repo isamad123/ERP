@@ -317,7 +317,7 @@
       "priority": 20,
       "concurrency": 1,
       "runs_in": ["full", "read_only", "locked"],
-      "entitlement": "mobile.apps",
+      "entitlement": "platform.base",
       "manual": true,
       "request_permission": "job.runs.create",
       "schedule_editable": false

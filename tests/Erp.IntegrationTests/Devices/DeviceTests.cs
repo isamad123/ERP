@@ -5,9 +5,12 @@ using Erp.BuildingBlocks.Application.Tenancy;
 using Erp.IntegrationTests.Identity;
 using Erp.IntegrationTests.Tenancy;
 using Erp.Kernel.Application.ControlPlane.Tenancy;
+using Erp.Kernel.Contracts.Documents;
+using Erp.Kernel.Contracts.Identity;
 using Erp.Kernel.Infrastructure.ControlPlane.Provisioning;
 using Erp.Kernel.Infrastructure.ControlPlane.Tenancy;
 using Erp.Kernel.Infrastructure.Identity;
+using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.IdentityModel.JsonWebTokens;
@@ -81,6 +84,10 @@ public sealed class DeviceTests(TenancyFixture fx) : IAsyncLifetime
     private Task<Answer> MobileSignInAsync(string username, string installId, string version = "1.4.0", object? signals = null, string password = IdentityHarness.Password) =>
         h.PostAsync(C, "/api/iam/auth/sign-in", new { login = username, password, device = Phone(installId, version, signals, h.Clock.UtcNow.AddSeconds(42)) }, ct: Ct);
 
+    /// <summary>A phone's refresh: the app always names its installation (review S1.61a M2).</summary>
+    private Task<Answer> PhoneRefreshAsync(string refreshToken, string installId, string model = "Pixel Test", string version = "1.4.0") =>
+        h.PostAsync(C, "/api/iam/auth/refresh", new { refreshToken, device = new { installId, platform = "android", appVersion = version, osVersion = "14", model } }, ct: Ct);
+
     private async Task<(Guid User, string Username)> PersonAsync()
     {
         var (user, username, _) = await h.ActiveUserAsync(C, Ct);
@@ -143,7 +150,7 @@ public sealed class DeviceTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(HttpStatusCode.OK, mine.Status);
         Assert.Equal(device, mine.Json[0].GetProperty("id").GetGuid());
         Assert.True(mine.Json[0].GetProperty("isCurrent").GetBoolean());
-        var refreshed = await h.RefreshAsync(C, again.Text("refreshToken")!, Ct);
+        var refreshed = await PhoneRefreshAsync(again.Text("refreshToken")!, install);
         Assert.Equal(HttpStatusCode.OK, refreshed.Status);
         Assert.Equal(device, DeviceOf(refreshed.Text("accessToken")!));
 
@@ -269,9 +276,10 @@ public sealed class DeviceTests(TenancyFixture fx) : IAsyncLifetime
     public async Task FR_KRN_IAM_19_MOB_26_a_reused_refresh_token_ends_the_phone_session_and_its_next_request_is_refused()
     {
         var (_, name) = await PersonAsync();
-        var signIn = await MobileSignInAsync(name, NewInstall());
+        var install = NewInstall();
+        var signIn = await MobileSignInAsync(name, install);
         var first = signIn.Text("refreshToken")!;
-        var rotated = await h.RefreshAsync(C, first, Ct);
+        var rotated = await PhoneRefreshAsync(first, install);
         Assert.Equal(HttpStatusCode.OK, rotated.Status);
         var access = rotated.Text("accessToken")!;
         Assert.Equal(HttpStatusCode.OK, (await h.GetAsync(C, "/api/iam/me/devices", access, Ct)).Status);
@@ -305,6 +313,16 @@ public sealed class DeviceTests(TenancyFixture fx) : IAsyncLifetime
             var browser = (await h.SignInAsync(C, name, IdentityHarness.Password, Ct)).Text("accessToken");
             Assert.NotEqual("errors.iam.device.not_trusted", (await h.GetAsync(C, payslip, browser, Ct)).Text("title"));
 
+            // Review S1.61a M1: every other door to the same data is closed too: the own payslip list (it carries each net), the payment-line and statutory
+            // registration reveals, and the payslip PDFs through the general file routes (the payslip owner is a gated attachment owner). A browser passes each.
+            var payslipFiles = $"/api/doc/attachments?ownerType=hrm.pay_results&ownerId={Guid.NewGuid()}";
+            foreach (var path in new[] { "/api/hrm/my/payslips", $"/api/hrm/payment-lines/{Guid.NewGuid()}/reveal", $"/api/hrm/statutory-registrations/{Guid.NewGuid()}/reveal", payslipFiles })
+            {
+                var refusedPath = await h.GetAsync(C, path, access, Ct);
+                Assert.True(refusedPath.Status == HttpStatusCode.Forbidden && refusedPath.Text("title") == "errors.iam.device.not_trusted", path + ": " + refusedPath.Body);
+                Assert.NotEqual("errors.iam.device.not_trusted", (await h.GetAsync(C, path, browser, Ct)).Text("title"));
+            }
+
             // Nobody trusts their own phone (FR-XM-32); an administrator does.
             var own = await h.PostAsync(C, $"/api/iam/devices/{device}/trust", new { reason = "mine" }, fx.Token(C, user: user), Ct);
             Assert.Equal(HttpStatusCode.Forbidden, own.Status);
@@ -333,6 +351,164 @@ public sealed class DeviceTests(TenancyFixture fx) : IAsyncLifetime
         {
             await restore();
         }
+    }
+
+    [Fact]
+    public void FR_HRM_MOB_61_MOB_81_every_reveal_and_payslip_route_asks_the_device_gate()
+    {
+        // Review S1.61a M1: a later route that reveals a number in full, or serves a payslip, cannot forget the gate (it is found by its endpoint metadata).
+        var endpoints = ((IEndpointRouteBuilder)h.App).DataSources.SelectMany(d => d.Endpoints).OfType<RouteEndpoint>()
+            .Where(e => e.Metadata.GetMetadata<HttpMethodMetadata>()?.HttpMethods.Contains("GET") == true).ToList();
+        var guarded = endpoints.Where(e => e.RoutePattern.RawText!.EndsWith("/reveal", StringComparison.Ordinal)
+            || e.RoutePattern.RawText!.StartsWith("/api/hrm/payslips/", StringComparison.Ordinal) || e.RoutePattern.RawText == "/api/hrm/my/payslips").ToList();
+        Assert.True(guarded.Count >= 6, string.Join(", ", guarded.Select(e => e.RoutePattern.RawText)));
+        Assert.All(guarded, e => Assert.True(e.Metadata.GetMetadata<DeviceGateMetadata>() is not null, e.RoutePattern.RawText + " has no device gate"));
+        // The payslip files' owner is a gated attachment owner (the refusal itself is shown over HTTP in the step-up test).
+        var owner = AppDomain.CurrentDomain.GetAssemblies().Single(a => a.GetName().Name == "Erp.Hrm.Infrastructure").GetTypes().Single(t => t.Name == "PayslipFileOwner");
+        Assert.True(typeof(IAttachmentOwner).IsAssignableFrom(owner) && typeof(IDeviceGatedAttachmentOwner).IsAssignableFrom(owner));
+    }
+
+    [Fact]
+    public async Task FR_KRN_IAM_19_MOB_26_a_refresh_token_works_only_on_the_installation_it_was_issued_to()
+    {
+        // Review S1.61a M2: a refresh token copied to another installation, or presented without one, ends the session; the phone's record is not rewritten.
+        var (_, name) = await PersonAsync();
+        var install = NewInstall();
+        var signIn = await MobileSignInAsync(name, install);
+        var device = DeviceOf(signIn.Text("accessToken")!);
+        var copied = await PhoneRefreshAsync(signIn.Text("refreshToken")!, NewInstall(), model: "Attacker Phone", version: "1.9.0");
+        Assert.Equal(HttpStatusCode.Unauthorized, copied.Status);
+        Assert.Equal("errors.auth.sign_in_failed", copied.Text("title"));
+        Assert.Equal("device_mismatch", await ScalarAsync<string>("select revoked_reason from iam.sessions where id = $1", Guid.Parse(signIn.Text("sessionId")!)));
+        Assert.Equal("Pixel Test", await ScalarAsync<string>("select model from iam.devices where id = $1", device));
+        Assert.Equal("1.4.0", await ScalarAsync<string>("select app_version from iam.devices where id = $1", device));
+        Assert.Contains("iam.device.binding_mismatch", await EventsOfAsync(device));
+        Assert.Equal(HttpStatusCode.Unauthorized, (await PhoneRefreshAsync(signIn.Text("refreshToken")!, install)).Status); // the real phone signs in again
+
+        // Without the device object the same: a phone's refresh always names its installation.
+        var again = await MobileSignInAsync(name, install);
+        var bare = await h.RefreshAsync(C, again.Text("refreshToken")!, Ct);
+        Assert.Equal(HttpStatusCode.Unauthorized, bare.Status);
+        Assert.Equal("device_mismatch", await ScalarAsync<string>("select revoked_reason from iam.sessions where id = $1", Guid.Parse(again.Text("sessionId")!)));
+
+        // The installation it was issued to refreshes.
+        var third = await MobileSignInAsync(name, install);
+        var ok = await PhoneRefreshAsync(third.Text("refreshToken")!, install, version: "1.5.0");
+        Assert.True(ok.Status == HttpStatusCode.OK, ok.Body);
+        Assert.Equal("1.5.0", await ScalarAsync<string>("select app_version from iam.devices where id = $1", device));
+    }
+
+    [Fact]
+    public async Task FR_HRM_MOB_28_OFF_12_only_a_session_the_revoke_ended_learns_of_the_wipe_and_confirms_it()
+    {
+        // Review S1.61a M3: a session of the phone that ended before the revoke (here replaced by a later sign-in) never confirms the wipe nor hears of it.
+        var (_, name) = await PersonAsync();
+        var install = NewInstall();
+        var first = await MobileSignInAsync(name, install);
+        var second = await MobileSignInAsync(name, install);
+        var device = DeviceOf(second.Text("accessToken")!);
+        Assert.Equal(HttpStatusCode.NoContent, (await h.PostAsync(C, $"/api/iam/devices/{device}/revoke", new { reason = "lost" }, h.AdminToken(C), Ct)).Status);
+
+        Assert.Equal("errors.auth.sign_in_failed", (await PhoneRefreshAsync(first.Text("refreshToken")!, install)).Text("title"));
+        Assert.Equal(HttpStatusCode.Unauthorized, (await h.PostAsync(C, "/api/iam/auth/device-wipe", new { refreshToken = first.Text("refreshToken") }, ct: Ct)).Status);
+        Assert.Equal(0L, await h.CountAsync(C, "select count(*) from iam.devices where id = $1 and wipe_confirmed_at is not null", Ct, device));
+
+        // The session the revoke ended hears of it and confirms.
+        Assert.Equal("errors.iam.device.wipe_required", (await PhoneRefreshAsync(second.Text("refreshToken")!, install)).Text("title"));
+        Assert.Equal(HttpStatusCode.NoContent, (await h.PostAsync(C, "/api/iam/auth/device-wipe", new { refreshToken = second.Text("refreshToken") }, ct: Ct)).Status);
+        Assert.Equal(1L, await h.CountAsync(C, "select count(*) from iam.devices where id = $1 and wipe_confirmed_at is not null", Ct, device));
+        Assert.Equal(1L, await h.CountAsync(C, "select count(*) from iam.outbox_messages where aggregate_id = $1 and event_type = 'iam.device.wipe_confirmed' and payload ->> 'session' = $2", Ct, device, second.Text("sessionId")!));
+    }
+
+    [Fact]
+    public async Task FR_HRM_MOB_25_FR_XM_32_the_administrators_phone_routes_follow_the_real_permissions_scopes_and_field_rules()
+    {
+        // Review S1.61a M4: the same customer behind a host with the real access engine (the other tests use the allow-all checker).
+        await using var real = await fx.StartAppAsync(null, Ct, services =>
+        {
+            services.RemoveAll<Erp.BuildingBlocks.Domain.Time.IClock>();
+            services.AddSingleton<Erp.BuildingBlocks.Domain.Time.IClock>(h.Clock);
+            Documents.DocumentTestServices.Register(services, _files);
+        }, realAccess: true);
+        var r = new IdentityHarness(fx, real, h.Clock);
+        var restore = await SettingAsync("iam.device.new_device", "\"approval\"");
+        try
+        {
+            // An employee (business user: no phone permission) has their own list, never the administrators'.
+            var (employee, employeeName) = await PersonAsync();
+            await GrantRoleAsync(employee, "business_user");
+            var employeePhone = await MobileSignInAsync(employeeName, NewInstall(), signals: new { rooted = true });
+            var phoneToken = employeePhone.Text("accessToken")!;
+            var phone = DeviceOf(phoneToken);
+            Assert.Equal(HttpStatusCode.OK, (await r.GetAsync(C, "/api/iam/me/devices", phoneToken, Ct)).Status);
+            var employeeToken = fx.Token(C, user: employee);
+            Assert.Equal(HttpStatusCode.Forbidden, (await r.GetAsync(C, "/api/iam/devices", employeeToken, Ct)).Status);
+            Assert.Equal(HttpStatusCode.Forbidden, (await r.GetAsync(C, $"/api/iam/devices/{phone}", employeeToken, Ct)).Status);
+            foreach (var action in new[] { "trust", "block", "revoke" })
+            {
+                Assert.Equal(HttpStatusCode.Forbidden, (await r.PostAsync(C, $"/api/iam/devices/{phone}/{action}", new { reason = "x" }, employeeToken, Ct)).Status);
+            }
+
+            // A tenant administrator never trusts their own phone (FR-XM-32), and trusts another person's.
+            var (admin, adminName) = await PersonAsync();
+            await GrantRoleAsync(admin, "tenant_admin");
+            var adminPhone = DeviceOf((await MobileSignInAsync(adminName, NewInstall())).Text("accessToken")!);
+            var adminToken = fx.Token(C, user: admin);
+            var own = await r.PostAsync(C, $"/api/iam/devices/{adminPhone}/trust", new { reason = "mine" }, adminToken, Ct);
+            Assert.Equal(HttpStatusCode.Forbidden, own.Status);
+            Assert.Equal("errors.iam.device.own_device", own.Text("title"));
+            Assert.Contains("rooted", (await r.GetAsync(C, $"/api/iam/devices/{phone}", adminToken, Ct)).Json.GetProperty("riskSignals").EnumerateArray().Select(e => e.GetString()));
+
+            // A role that reads phones only in the scope "own" sees its holder's phones, never the employee's.
+            var (narrow, narrowName) = await PersonAsync();
+            await GrantRoleAsync(narrow, await OwnScopedReaderRoleAsync());
+            var narrowPhone = DeviceOf((await MobileSignInAsync(narrowName, NewInstall())).Text("accessToken")!);
+            var narrowToken = fx.Token(C, user: narrow);
+            var listed = await r.GetAsync(C, "/api/iam/devices?limit=200", narrowToken, Ct);
+            Assert.True(listed.Status == HttpStatusCode.OK, listed.Body);
+            Assert.Contains(narrowPhone.ToString(), listed.Body, StringComparison.Ordinal);
+            Assert.DoesNotContain(phone.ToString(), listed.Body, StringComparison.Ordinal);
+            Assert.Equal(HttpStatusCode.NotFound, (await r.GetAsync(C, $"/api/iam/devices/{phone}", narrowToken, Ct)).Status);
+
+            // The auditor (R-534) reads the phone with its model masked and its risk signals hidden.
+            var auditor = Guid.CreateVersion7();
+            await ExecAsync("""
+                insert into iam.users (id, username, email, display_name, language, time_zone, is_system, status, created_at, created_by, updated_at, updated_by)
+                values ($1, $2, $2 || '@example.test', $2, 'en', 'Asia/Karachi', false, 'active', now(), $3, now(), $3)
+                """, auditor, "aud" + Guid.NewGuid().ToString("N")[..10], BaselineSeed.SystemUserId);
+            await GrantRoleAsync(auditor, "auditor");
+            var seen = await r.GetAsync(C, $"/api/iam/devices/{phone}", fx.Token(C, user: auditor), Ct);
+            Assert.True(seen.Status == HttpStatusCode.OK, seen.Body);
+            Assert.NotEqual("Pixel Test", seen.Json.TryGetProperty("model", out var model) && model.ValueKind == JsonValueKind.String ? model.GetString() : null);
+            Assert.DoesNotContain("rooted", seen.Body, StringComparison.Ordinal);
+
+            // The administrator trusts the employee's phone (the real engine lets the action through).
+            Assert.Equal(HttpStatusCode.NoContent, (await r.PostAsync(C, $"/api/iam/devices/{phone}/trust", new { reason = "known phone" }, adminToken, Ct)).Status);
+        }
+        finally
+        {
+            await restore();
+        }
+    }
+
+    private async Task GrantRoleAsync(Guid user, string roleCode) => await GrantRoleAsync(user, await ScalarAsync<Guid>("select id from iam.roles where code = $1 and not is_deleted", roleCode));
+
+    private Task GrantRoleAsync(Guid user, Guid role) => ExecAsync("""
+        insert into iam.user_roles (id, user_id, role_id, company_id, reason, valid_from, created_at, created_by, updated_at, updated_by)
+        values ($1, $2, $3, null, 'test', current_date - 1, now(), $4, now(), $4)
+        """, Guid.CreateVersion7(), user, role, BaselineSeed.SystemUserId);
+
+    /// <summary>A customer role holding <c>iam.devices.read</c> with the data scope "own" on the phones.</summary>
+    private async Task<Guid> OwnScopedReaderRoleAsync()
+    {
+        var id = Guid.CreateVersion7();
+        await ExecAsync("""
+            insert into iam.roles (id, code, name_i18n, source, created_at, created_by, updated_at, updated_by)
+            values ($1, $2, '{"en":"Phone reader"}', 'tenant', now(), $3, now(), $3)
+            """, id, "r" + Guid.NewGuid().ToString("N")[..12], BaselineSeed.SystemUserId);
+        await ExecAsync("insert into iam.role_permissions (role_id, permission_id) select $1, id from iam.permissions where code = 'iam.devices.read'", id);
+        await ExecAsync("insert into iam.role_data_scopes (role_id, resource_type, data_scope_id) select $1, 'iam.devices', id from iam.data_scopes where code = 'own'", id);
+        return id;
     }
 
     [Fact]
@@ -468,9 +644,13 @@ public sealed class DeviceTests(TenancyFixture fx) : IAsyncLifetime
     {
         var (user, name) = await PersonAsync();
         var phones = new List<Guid>();
+        var tokens = new List<(string Refresh, string Install)>();
         foreach (var _ in Enumerable.Range(0, 2))
         {
-            phones.Add(DeviceOf((await MobileSignInAsync(name, NewInstall())).Text("accessToken")!));
+            var install = NewInstall();
+            var signIn = await MobileSignInAsync(name, install);
+            phones.Add(DeviceOf(signIn.Text("accessToken")!));
+            tokens.Add((signIn.Text("refreshToken")!, install));
         }
 
         IdentityTests.AssertDisabled(await h.PostAsync(C, $"/api/iam/users/{user}/status", new { status = "disabled", reason = "left" }, h.AdminToken(C), Ct));
@@ -479,6 +659,10 @@ public sealed class DeviceTests(TenancyFixture fx) : IAsyncLifetime
             Assert.Equal("revoked", await ScalarAsync<string>("select trust_state from iam.devices where id = $1", phone));
             Assert.NotNull(await ScalarAsync<object>("select wipe_requested_at from iam.devices where id = $1", phone));
         }
+
+        // The phones' sessions were ended by the revoke, not by the status change, so each phone learns of the wipe at its next refresh (review S1.61a M3).
+        Assert.Equal("errors.iam.device.wipe_required", (await PhoneRefreshAsync(tokens[0].Refresh, tokens[0].Install)).Text("title"));
+        Assert.Equal(2L, await h.CountAsync(C, "select count(*) from iam.sessions where device_id = any($1) and revoked_reason = 'device_revoked'", Ct, phones.ToArray()));
 
         // Nothing is due before the reminder days; afterwards one reminder per phone, never twice.
         var admin = await AdminAsync(grantDevices: true);

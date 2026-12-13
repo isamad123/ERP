@@ -152,6 +152,13 @@ public static class DeviceSessionPipeline
 
             var services = context.RequestServices;
             var check = await ((IDeviceRequestChecker)services.GetService(typeof(IDeviceRequestChecker))!).CheckAsync(user, session, device, context.RequestAborted).ConfigureAwait(false);
+            if (check.Outcome == DeviceRequestOutcome.NotLicensed && HttpMethods.IsPost(context.Request.Method)
+                && string.Equals(context.Request.Path.Value, "/api/iam/auth/sign-out", StringComparison.OrdinalIgnoreCase))
+            {
+                await next(context).ConfigureAwait(false); // a phone can always sign out, also once the mobile licence has lapsed (review S1.61a L4)
+                return;
+            }
+
             var refusal = check.Outcome switch
             {
                 DeviceRequestOutcome.SessionEnded => (StatusCodes.Status401Unauthorized, DeviceRefusals.SessionEnded),

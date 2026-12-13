@@ -323,7 +323,7 @@ public sealed class AuthenticationService(
             // A phone whose session a revoke or block ended learns why from its own current refresh token (slice S1.61a Build item 4): it erases its data
             // and confirms. Any other token, or a session ended otherwise, is a plain failure.
             return session.DeviceId is { } ended && Matches(session.RefreshTokenHash, OpaqueTokens.Hash(refreshToken!))
-                ? await EndedDeviceAnswerAsync(connection, tx, ended, cancellationToken).ConfigureAwait(false)
+                ? await EndedDeviceAnswerAsync(connection, tx, ended, session.Id, cancellationToken).ConfigureAwait(false)
                 : AuthResult.Failed;
         }
 
@@ -380,6 +380,11 @@ public sealed class AuthenticationService(
             var refusal = !await licensed.IsLicensedAsync(MobileCodes.Entitlement, cancellationToken).ConfigureAwait(false)
                 ? DeviceRefusals.NotLicensed
                 : await MobileDevices.CheckAtRefreshAsync(connection, tx, deviceId, session.UserId, client.Device, devices!, now, cancellationToken).ConfigureAwait(false);
+            if (refusal == MobileDevices.ReasonDeviceMismatch)
+            {
+                return await EndAsync(MobileDevices.ReasonDeviceMismatch).ConfigureAwait(false); // another installation, or none named: the session ends (review S1.61a M2)
+            }
+
             if (refusal is not null)
             {
                 await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
@@ -413,11 +418,16 @@ public sealed class AuthenticationService(
         return true;
     }
 
-    /// <summary>The answer to the current refresh token of a phone's ended session: wipe after a revoke whose wipe is not confirmed, blocked, else a plain failure.</summary>
-    private static async Task<AuthResult> EndedDeviceAnswerAsync(NpgsqlConnection connection, NpgsqlTransaction tx, Guid deviceId, CancellationToken cancellationToken)
+    /// <summary>
+    /// The answer to the current refresh token of a phone's ended session: wipe after a revoke whose wipe is not confirmed, blocked, else a plain failure. The wipe
+    /// answer goes only to a session the revoke itself ended (review S1.61a M3), never to one that had ended before it.
+    /// </summary>
+    private static async Task<AuthResult> EndedDeviceAnswerAsync(NpgsqlConnection connection, NpgsqlTransaction tx, Guid deviceId, Guid sessionId, CancellationToken cancellationToken)
     {
-        var state = await IdentityDb.ScalarAsync<string?>(connection, tx,
-            "select trust_state || case when wipe_requested_at is not null and wipe_confirmed_at is null then ':wipe' else '' end from iam.devices where id = $1", cancellationToken, deviceId).ConfigureAwait(false);
+        var state = await IdentityDb.ScalarAsync<string?>(connection, tx, """
+            select d.trust_state || case when d.wipe_requested_at is not null and d.wipe_confirmed_at is null and s.revoked_reason = 'device_revoked' then ':wipe' else '' end
+            from iam.devices d join iam.sessions s on s.device_id = d.id where d.id = $1 and s.id = $2
+            """, cancellationToken, deviceId, sessionId).ConfigureAwait(false);
         return state switch
         {
             "revoked:wipe" => AuthResult.DeviceRefused(DeviceRefusals.WipeRequired),

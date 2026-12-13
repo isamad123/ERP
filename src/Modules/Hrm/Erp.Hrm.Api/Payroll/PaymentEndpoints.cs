@@ -46,7 +46,7 @@ public static class PaymentEndpoints
         Tag(app.MapPost("/api/hrm/payment-lines/{id:guid}/mark", async (Guid id, PaymentLineMarkRequest body, IPaymentStatusService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.MarkAsync(id, body, ct).ConfigureAwait(false))), "record_action", Lines, PaymentPermissions.StatusImport);
         Tag(app.MapGet("/api/hrm/payment-lines/{id:guid}/reveal", async (Guid id, IPaymentBatchService s, CancellationToken ct) =>
-            PersonEndpoints.Answer(await s.RevealAsync(id, ct).ConfigureAwait(false))), "record_action", Lines, PaymentPermissions.Reveal);
+            PersonEndpoints.Answer(await s.RevealAsync(id, ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.BankAccountReveal), "record_action", Lines, PaymentPermissions.Reveal); // the account in full (review S1.61a M1)
         Tag(app.MapGet("/api/hrm/payment-failed-queue", async ([FromQuery] Guid? runId, [FromQuery] int? limit, [FromQuery] int? offset, IPaymentStatusService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.FailedQueueAsync(runId, limit ?? 100, offset ?? 0, ct).ConfigureAwait(false))), "catalog", Lines, PaymentPermissions.LinesRead);
         return app;

@@ -76,7 +76,7 @@ public static class EmploymentEndpoints
         Tag(app.MapDelete("/api/hrm/statutory-registrations/{id:guid}", async (Guid id, [FromQuery] long? rowVersion, IStatutoryRegistrationService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.DeleteAsync(id, rowVersion, ct).ConfigureAwait(false))), "record_action", Registrations, EmploymentPermissions.RegistrationsDelete);
         Tag(app.MapGet("/api/hrm/statutory-registrations/{id:guid}/reveal", async (Guid id, IStatutoryRegistrationService s, CancellationToken ct) =>
-            PersonEndpoints.Answer(await s.RevealAsync(id, ct).ConfigureAwait(false))), "record_action", Registrations, EmploymentPermissions.RegistrationsReveal);
+            PersonEndpoints.Answer(await s.RevealAsync(id, ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.RegistrationReveal), "record_action", Registrations, EmploymentPermissions.RegistrationsReveal); // review S1.61a M1
         Tag(app.MapGet("/api/hrm/employment-catalogue", async (IEmploymentService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.CatalogueAsync(ct).ConfigureAwait(false))), "catalog", Employments, EmploymentPermissions.EmploymentsRead);
         return app;

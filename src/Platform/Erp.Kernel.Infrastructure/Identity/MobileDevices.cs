@@ -56,7 +56,7 @@ internal sealed record DeviceSettings(
 
         return new DeviceSettings(
             Int(KernelSettingKeys.IamDeviceMaxPerUser, 0),
-            Text(KernelSettingKeys.IamDeviceNewDevice, "approval"),
+            Text(KernelSettingKeys.IamDeviceNewDevice, "trusted"),
             Bool(KernelSettingKeys.IamDeviceTrustNeedsSecondPerson, false),
             List(KernelSettingKeys.IamDeviceTrustedFunctions),
             Bool(KernelSettingKeys.IamDeviceTrustRequired, true),
@@ -101,6 +101,10 @@ internal static class MobileDevices
     public const string ReasonDeviceRevoked = "device_revoked";
     public const string ReasonDeviceBlocked = "device_blocked";
     public const string ReasonDeviceReplaced = "device_new_session";
+
+    /// <summary>A refresh of a device-bound session from another installation, or naming none (review S1.61a M2): the session ends, the answer is a plain failure.</summary>
+    public const string ReasonDeviceMismatch = "device_mismatch";
+    public const string BindingMismatch = "iam.device.binding_mismatch";
 
     /// <summary>The checks of a phone's details that need no database: a usable installation identifier, a known platform and a readable version.</summary>
     public static bool Valid(MobileDeviceInfo? info) =>
@@ -182,6 +186,16 @@ internal static class MobileDevices
             return DeviceRefusals.SessionEnded;
         }
 
+        // The session lives on one installation (review S1.61a M2): a refresh names the installation and it must be the one the phone was registered with,
+        // compared on the hashes in fixed time; anything else ends the session before a reported detail is written. The caller ends it.
+        var registered = await IdentityDb.ScalarAsync<string?>(c, tx, "select install_id_hash from iam.devices where id = $1", ct, device.Id).ConfigureAwait(false);
+        if (info is null || !DeviceRules.ValidInstallId(info.InstallId) || registered is null
+            || !System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(System.Text.Encoding.ASCII.GetBytes(registered), System.Text.Encoding.ASCII.GetBytes(OpaqueTokens.Hash(info.InstallId!))))
+        {
+            await RaiseAsync(c, tx, BindingMismatch, device.Id, userId, userId, now, new { user = userId, reason = info is null ? "no_device" : "other_installation" }, ct).ConfigureAwait(false);
+            return ReasonDeviceMismatch;
+        }
+
         if (device.TrustState == DeviceTrustStates.Revoked)
         {
             return DeviceRefusals.WipeRequired;
@@ -192,16 +206,9 @@ internal static class MobileDevices
             return DeviceRefusals.Blocked;
         }
 
-        var signals = DeviceRules.NormalizeSignals(info?.RiskSignals);
-        var risk = info?.RiskSignals is null ? RiskOutcome.Allow : DeviceRules.DecideRisk(signals, settings.CompromisedAction, settings.MockLocationAction);
-        if (info is not null)
-        {
-            await ReportAsync(c, tx, device.Id, userId, info, signals, risk, now, ct).ConfigureAwait(false);
-        }
-        else
-        {
-            await IdentityDb.ExecuteAsync(c, tx, "update iam.devices set last_seen_at = $2 where id = $1", ct, device.Id, now).ConfigureAwait(false);
-        }
+        var signals = DeviceRules.NormalizeSignals(info.RiskSignals);
+        var risk = info.RiskSignals is null ? RiskOutcome.Allow : DeviceRules.DecideRisk(signals, settings.CompromisedAction, settings.MockLocationAction);
+        await ReportAsync(c, tx, device.Id, userId, info, signals, risk, now, ct).ConfigureAwait(false);
 
         if (risk == RiskOutcome.Block)
         {
@@ -209,7 +216,7 @@ internal static class MobileDevices
             return DeviceRefusals.RiskBlocked;
         }
 
-        var version = info?.AppVersion ?? device.AppVersion;
+        var version = info.AppVersion ?? device.AppVersion;
         return DeviceRules.Advice(version, settings.MinVersion, settings.CurrentVersion, settings.UpdateMode) == UpdateAdvice.Refused ? DeviceRefusals.UpdateRequired : null;
     }
 
@@ -238,17 +245,23 @@ internal static class MobileDevices
         return true;
     }
 
-    /// <summary>Every live phone of a user who is disabled or archived, or leaves (Build item 4: deprovisioning revokes every device, with the wipe command).</summary>
+    /// <summary>
+    /// Every live phone of a user who is disabled or archived, or leaves (Build item 4: deprovisioning revokes every device, with the wipe command). Called before
+    /// the user's other sessions are ended, so the phones' sessions are the revoke's own and can learn of the wipe (review S1.61a M3). Answers the number of
+    /// live sessions it ended.
+    /// </summary>
     public static async Task<int> RevokeAllAsync(NpgsqlConnection c, NpgsqlTransaction tx, Guid userId, string reason, Guid by, DateTimeOffset now, CancellationToken ct)
     {
         var devices = await ReadAsync(c, tx, "select id, user_id, trust_state, app_version, wipe_requested_at, wipe_confirmed_at from iam.devices where user_id = $1 and trust_state <> 'revoked' order by id for update",
+            ct, userId).ConfigureAwait(false);
+        var sessions = await IdentityDb.ScalarAsync<long>(c, tx, "select count(*) from iam.sessions s join iam.devices d on d.id = s.device_id where s.user_id = $1 and s.revoked_at is null and d.trust_state <> 'revoked'",
             ct, userId).ConfigureAwait(false);
         foreach (var device in devices)
         {
             await RevokeAsync(c, tx, device, reason, by, now, ct).ConfigureAwait(false);
         }
 
-        return devices.Count;
+        return (int)sessions;
     }
 
     /// <summary>Trusts a pending or blocked phone (the administrator's decision, or the approval of a held one).</summary>
@@ -274,7 +287,8 @@ internal static class MobileDevices
 
     /// <summary>
     /// The phone confirms its wipe with the refresh token of a session the revoke ended (Build item 4): recorded once; the token's hashes are cleared so it can
-    /// never be used again. False for any other token.
+    /// never be used again. False for any other token, also the token of a session of the phone that had ended before the revoke (a later sign-in, a timeout,
+    /// a refresh reuse: review S1.61a M3): only sessions the revoke itself ended carry the reason <c>device_revoked</c> (a phone is revoked once).
     /// </summary>
     public static async Task<bool> ConfirmWipeAsync(NpgsqlConnection c, NpgsqlTransaction tx, Guid sessionId, string presentedHash, DateTimeOffset now, CancellationToken ct)
     {
@@ -282,6 +296,7 @@ internal static class MobileDevices
             select s.device_id::text || '|' || s.user_id::text || '|' || coalesce(s.refresh_token_hash, '')
             from iam.sessions s join iam.devices d on d.id = s.device_id
             where s.id = $1 and s.revoked_at is not null and d.trust_state = 'revoked' and d.wipe_requested_at is not null
+              and s.revoked_reason = 'device_revoked'
             for update of s, d
             """, ct, sessionId).ConfigureAwait(false);
         if (row?.Split('|') is not [var device, var user, var hash] || hash.Length == 0
@@ -297,7 +312,7 @@ internal static class MobileDevices
             ct, deviceId, now, userId).ConfigureAwait(false);
         if (first == 1)
         {
-            await RaiseAsync(c, tx, WipeConfirmed, deviceId, userId, userId, now, new { user = userId }, ct).ConfigureAwait(false);
+            await RaiseAsync(c, tx, WipeConfirmed, deviceId, userId, userId, now, new { user = userId, session = sessionId }, ct).ConfigureAwait(false);
         }
 
         return true;

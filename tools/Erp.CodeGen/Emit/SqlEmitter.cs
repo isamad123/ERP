@@ -404,7 +404,7 @@ public static class SqlEmitter
     /// The file date of a slice's migrations (S1.61a, CR-133): release 1.0's date, or the 1.1 date for slices from <c>migration_date_1_1_from_slice</c> on, so a
     /// 1.1 file always sorts after every 1.0 file (a 1.1 design file may change what any 1.0 file made).
     /// </summary>
-    private static string DateOf(Settings s, string? slice)
+    public static string DateOf(Settings s, string? slice)
     {
         if (slice is null || s.LaterReleaseMigrationDate is null)
         {
@@ -412,7 +412,14 @@ public static class SqlEmitter
         }
 
         var number = slice.Split('-')[0];
-        var digits = number[(number.IndexOf('.', StringComparison.Ordinal) + 1)..].TrimEnd(PartLetters);
+        var dot = number.IndexOf('.', StringComparison.Ordinal);
+        if (dot > 1 && number[0] == 'S' && int.TryParse(number[1..dot], NumberStyles.None, CultureInfo.InvariantCulture, out var major) && major > 1)
+        {
+            // A later release's slice (S2.05) has no date yet: it must never take the 1.0 date and sort before the 1.1 files (review S1.61a L2).
+            throw new DesignException(slice, "no migration date is set for the release of this slice: add one to codegen-settings.yaml (change request)");
+        }
+
+        var digits = number[(dot + 1)..].TrimEnd(PartLetters);
         return int.TryParse(digits, NumberStyles.None, CultureInfo.InvariantCulture, out var n) && n >= s.LaterReleaseFromSlice ? s.LaterReleaseMigrationDate : s.MigrationDate;
     }
 

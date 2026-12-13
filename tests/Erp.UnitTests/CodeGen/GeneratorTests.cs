@@ -233,6 +233,15 @@ public sealed class GeneratorTests
         Assert.True(sql.IndexOf("create table if not exists iam.devices", StringComparison.Ordinal) < sql.IndexOf("add constraint fk_sessions_device_id", StringComparison.Ordinal));
         Assert.Contains("'step_up_at'", sql, StringComparison.Ordinal);
         Assert.DoesNotContain("'device_id'", sql[sql.IndexOf("tg_sessions_append_only", StringComparison.Ordinal)..], StringComparison.Ordinal); // a session's phone never changes
+
+        // The date rule reads the release as well as the slice number (review S1.61a L2): S1.05 and S1.05-r1 are 1.0, S1.61a is 1.1, and a later release's slice
+        // (S2.05) is refused until its release has a date, never given the 1.0 date.
+        var settings = Erp.CodeGen.Design.Settings.Load(Path.Combine(Root, "tools", "Erp.CodeGen", "codegen-settings.yaml"));
+        Assert.Equal("20261115", SqlEmitter.DateOf(settings, "S1.05"));
+        Assert.Equal("20261115", SqlEmitter.DateOf(settings, "S1.05-r1"));
+        Assert.Equal("20261115", SqlEmitter.DateOf(settings, "R-534"));
+        Assert.Equal("20261212", SqlEmitter.DateOf(settings, "S1.61a"));
+        Assert.Throws<DesignException>(() => { _ = SqlEmitter.DateOf(settings, "S2.05"); });
     }
 
     [Fact]
