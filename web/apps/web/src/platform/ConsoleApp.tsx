@@ -5,7 +5,7 @@ import { createContext, lazy, Suspense, useCallback, useContext, useEffect, useM
 import { createBrowserRouter, createRoutesFromElements, Navigate, Outlet, Route, RouterProvider, useHref, useLocation, useNavigate } from 'react-router';
 import { RouterProvider as AriaRouterProvider } from 'react-aria-components';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { Building2, ClipboardList, Home, Inbox, Layers, Users } from 'lucide-react';
+import { Building2, ClipboardList, Copy, Home, Inbox, Layers, LifeBuoy, Users } from 'lucide-react';
 import { Banner, Button, ErrorPanel, NavList, Spinner, ToastProvider } from '@erp/ui';
 import { useText, type MessageKey } from '@erp/i18n';
 import { DisplayProvider, useDisplay } from '../app/display-context';
@@ -20,6 +20,9 @@ const CustomerPage = lazy(() => import('./customer'));
 const WizardPage = lazy(() => import('./wizard'));
 const RequestsPage = lazy(() => import('./requests'));
 const FleetPage = lazy(() => import('./fleet'));
+// S1.63b: test environments (UAT and sandbox copies) and vendor support access.
+const EnvironmentsPage = lazy(() => import('./environments'));
+const SupportPage = lazy(() => import('./support'));
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 15_000, refetchOnWindowFocus: false } } });
 
@@ -140,12 +143,18 @@ function Layout() {
     ...(can('platform.tenants.read') ? [{ id: 'customers', href: '/customers', label: t('pc.nav.customers'), icon: Building2, current: location.pathname.startsWith('/customers') }] : []),
     ...(can('platform.tenants.read') ? [{ id: 'requests', href: '/requests', label: t('pc.nav.requests'), icon: Inbox, current: location.pathname.startsWith('/requests') }] : []),
     ...(can('platform.fleet.read') ? [{ id: 'fleet', href: '/fleet', label: t('pc.nav.fleet'), icon: Layers, current: location.pathname.startsWith('/fleet') }] : []),
+    ...(can('platform.environments.read') ? [{ id: 'environments', href: '/environments', label: t('pc.nav.environments'), icon: Copy, current: location.pathname.startsWith('/environments') }] : []),
+    ...(can('platform.support.read') ? [{ id: 'support', href: '/support', label: t('pc.nav.support'), icon: LifeBuoy, current: location.pathname.startsWith('/support') }] : []),
     ...(can('platform.users.manage') ? [{ id: 'users', href: '/users', label: t('pc.nav.users'), icon: Users, current: location.pathname.startsWith('/users') }] : []),
     ...(can('platform.audit.read') ? [{ id: 'audit', href: '/audit', label: t('pc.nav.audit'), icon: ClipboardList, current: location.pathname.startsWith('/audit') }] : []),
   ];
   const other = display.language === 'en' ? 'ur' : 'en';
   return (
     <div className="erp-console">
+      {/* S1.63b (NAV-05): the installation's own kind on every page of the console, from the server's answer. */}
+      <div className="erp-env-banner" data-env={me?.environment ?? 'production'} role="region" aria-label={t('pc.env.region')}>
+        <strong>{t(me?.environment === 'uat' ? 'pc.env.uat' : me?.environment === 'sandbox' ? 'pc.env.sandbox' : 'pc.env.production')}</strong>
+      </div>
       <header className="erp-console-top">
         <span className="erp-console-product">{t('pc.product')}</span>
         <span className="erp-console-who">{me ? t('pc.signedInAs', { name: me.displayName, role: t(`pc.role.${me.role}` as MessageKey) }) : null}</span>
@@ -197,6 +206,8 @@ const routes = createRoutesFromElements(
       <Route path="/customers/:code" element={<Gate permission="platform.tenants.read"><CustomerPage /></Gate>} />
       <Route path="/requests" element={<Gate permission="platform.tenants.read"><RequestsPage /></Gate>} />
       <Route path="/fleet" element={<Gate permission="platform.fleet.read"><FleetPage /></Gate>} />
+      <Route path="/environments" element={<Gate permission="platform.environments.read"><EnvironmentsPage /></Gate>} />
+      <Route path="/support" element={<Gate permission="platform.support.read"><SupportPage /></Gate>} />
       <Route path="/users" element={<Gate permission="platform.users.manage"><UsersPage /></Gate>} />
       <Route path="/audit" element={<Gate permission="platform.audit.read"><AuditPage /></Gate>} />
       <Route path="*" element={<NotFound />} />

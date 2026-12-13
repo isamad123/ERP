@@ -11,7 +11,7 @@ export class ConsoleProblem extends Error {
 
 export interface Tokens { accessToken: string; accessTokenExpiresAt: string }
 
-export interface Me { id: string; email: string; displayName: string; role: string; permissions: string[]; idleTimeoutMinutes: number }
+export interface Me { id: string; email: string; displayName: string; role: string; permissions: string[]; idleTimeoutMinutes: number; environment?: 'production' | 'uat' | 'sandbox' }
 
 export interface PlatformUser {
   id: string; email: string; displayName: string; role: string; status: 'active' | 'disabled';
@@ -281,3 +281,43 @@ export const fleetApi = {
   rollback: (tenantId: string, reason: string) => post<FleetAnswer>(`/api/platform/fleet/tenants/${tenantId}/rollback-request`, { reason }),
   maintenanceRequest: (code: string, maintenance: boolean, reason: string) => post<FleetAnswer>(`/api/platform/customers/${encodeURIComponent(code)}/maintenance-request`, { maintenance, reason }),
 };
+
+// ---------------------------------------------------------------------------------------------------------------- environments and support grants (slice S1.63b)
+
+export interface EnvironmentRow {
+  code: string; customerCode: string; envType: 'production' | 'uat' | 'sandbox'; status: string; databaseName: string; hosts: string[]; sourceTakenAt: string | null;
+  maskedAt: string | null; profileVersions: string | null; expiresAt: string | null; allowlistCount: number; createdAt: string;
+}
+
+export interface EnvironmentInput { kind: 'uat' | 'sandbox'; adminEmail: string; allowlist: string[]; hosts: string[]; sandboxDays: number | null }
+
+export interface SupportGrantRow {
+  id: string; customerCode: string; code: string; envType: string; platformUserId: string; vendorName: string; areas: string[]; reason: string; durationMinutes: number;
+  requestedAt: string; status: 'requested' | 'approved' | 'rejected' | 'revoked' | 'expired' | 'withdrawn'; decidedAt: string | null; expiresAt: string | null; revokedAt: string | null;
+  lastUsedAt: string | null;
+}
+
+export interface SupportInput { environment: string; areas: string[]; reason: string; durationMinutes: number }
+
+export interface SupportOpened { grant: SupportGrantRow; token: string; host: string; expiresAt: string }
+
+export const environmentsApi = {
+  list: (code?: string, signal?: AbortSignal) => call<{ items: EnvironmentRow[] }>(`/api/platform/environments?${qs({ code })}`, { signal }).then((a) => a.items),
+  report: (code: string, signal?: AbortSignal) => call<Record<string, unknown>>(`/api/platform/environments/${encodeURIComponent(code)}/report`, { signal }),
+  progress: (customer: string, kind: string, signal?: AbortSignal) =>
+    call<OperationState>(`/api/platform/customers/${encodeURIComponent(customer)}/environments/${encodeURIComponent(kind)}/progress`, { signal }),
+  create: (customer: string, input: EnvironmentInput) => post<OperationState>(`/api/platform/customers/${encodeURIComponent(customer)}/environments`, input),
+  retire: (code: string, reason: string) => post<undefined>(`/api/platform/environments/${encodeURIComponent(code)}/retire`, { reason }),
+};
+
+export const supportApi = {
+  list: (code?: string, signal?: AbortSignal) => call<{ items: SupportGrantRow[] }>(`/api/platform/support-grants?${qs({ code })}`, { signal }).then((a) => a.items),
+  request: (customer: string, input: SupportInput) => post<SupportGrantRow>(`/api/platform/customers/${encodeURIComponent(customer)}/support-grants`, input),
+  open: (id: string) => post<SupportOpened>(`/api/platform/support-grants/${encodeURIComponent(id)}/open`),
+  withdraw: (id: string) => post<SupportGrantRow>(`/api/platform/support-grants/${encodeURIComponent(id)}/withdraw`),
+};
+
+/** The customer's address that starts a read-only support session: the token travels in the fragment, which no server and no referrer ever sees. */
+export function supportSessionUrl(opened: Pick<SupportOpened, 'host' | 'token' | 'expiresAt'>): string {
+  return `https://${opened.host}/#${new URLSearchParams({ support: opened.token, until: opened.expiresAt }).toString()}`;
+}

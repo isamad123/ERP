@@ -34,7 +34,8 @@ public sealed record PlatformReasonRequest(string? Reason);
 public sealed record PlatformAuthResponse(string Outcome, string? AccessToken = null, DateTimeOffset? AccessTokenExpiresAt = null, string? RefreshToken = null,
     Guid? SessionId = null, string? ChallengeToken = null, int? IdleTimeoutMinutes = null);
 
-public sealed record PlatformMeResponse(Guid Id, string Email, string DisplayName, string Role, IReadOnlyList<string> Permissions, int IdleTimeoutMinutes);
+/// <summary>S1.63b (Build item 9): <c>Environment</c> is the installation's own kind from host setting <c>Platform:Environment</c> (production unless set), for the console's banner.</summary>
+public sealed record PlatformMeResponse(Guid Id, string Email, string DisplayName, string Role, IReadOnlyList<string> Permissions, int IdleTimeoutMinutes, string Environment);
 
 /// <summary>
 /// A platform user's answer: the person, whether the activation link was e-mailed to them (it is never shown; S1.17a review finding 4), or the
@@ -90,7 +91,8 @@ public static partial class PlatformEndpoints
 
         var api = app.MapGroup("/api/platform").WithTags("platform");
         Signed(api.MapGet("/me", (HttpContext http, CancellationToken ct) => AsCallerAsync(http, null, "platform.me", ct: ct, run: caller =>
-            Task.FromResult(Results.Ok(new PlatformMeResponse(caller.UserId, caller.Email, caller.DisplayName, caller.Role, PlatformRoles.PermissionsOf(caller.Role), PlatformSignInPolicy.IdleMinutes))))),
+            Task.FromResult(Results.Ok(new PlatformMeResponse(caller.UserId, caller.Email, caller.DisplayName, caller.Role, PlatformRoles.PermissionsOf(caller.Role), PlatformSignInPolicy.IdleMinutes,
+                ConsoleEnvironment(Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<Microsoft.Extensions.Configuration.IConfiguration>(http.RequestServices)["Platform:Environment"])))))),
             "self", null);
 
         const string Manage = PlatformPermissions.UsersManage;
@@ -310,6 +312,11 @@ public static partial class PlatformEndpoints
         : Problem(result.Error is PlatformErrors.LastAdmin or PlatformErrors.Self or PlatformErrors.EmailTaken ? StatusCodes.Status409Conflict : StatusCodes.Status400BadRequest, result.Error ?? PlatformErrors.InvalidRequest);
 
     private static IResult Failed() => Problem(StatusCodes.Status401Unauthorized, PlatformErrors.SignInFailed);
+
+    /// <summary>The console's own environment word: <c>production</c> unless the host setting names <c>uat</c> or <c>sandbox</c> (anything else is shown as UAT: never production by mistake).</summary>
+    internal static string ConsoleEnvironment(string? configured) =>
+        string.IsNullOrWhiteSpace(configured) || configured.Trim().Equals("production", StringComparison.OrdinalIgnoreCase) ? "production"
+        : configured.Trim().Equals("sandbox", StringComparison.OrdinalIgnoreCase) ? "sandbox" : "uat";
 
     private static IResult Problem(int status, string title, IReadOnlyList<string>? errors = null, PlatformRequestRow? request = null) =>
         Results.Problem(statusCode: status, title: title, extensions: errors is null && request is null ? null
