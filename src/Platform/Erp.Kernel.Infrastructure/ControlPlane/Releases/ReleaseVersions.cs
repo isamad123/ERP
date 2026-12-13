@@ -62,8 +62,8 @@ public sealed class ReleaseCheckCache : IDisposable
 /// The customer's version page (FR-ADM-OPS-09; slice S1.63a Build item 5, R-679). Installed module versions come from the control plane
 /// (<c>cp.tenant_module_versions</c> of the request's own database), shipped ones from the release's migrations; a module whose shipped version is newer
 /// waits for the provider's (or the on-premise operator's) migration run. The change log is the release catalogue shipped with the build, each release marked
-/// covered when it came out on or before the licence's maintenance end. On an on-premise installation the release folder is checked against its signed
-/// manifest, read only, as <c>release verify</c> does (the vendor's public key from <c>cp.signing_keys</c>, purpose <c>update</c>). Nothing is ever installed here.
+/// covered when it came out on or before the licence's maintenance end. An installation from the release archive (one with a signed manifest; the same
+/// build serves SaaS and on premises, NFR-20) is checked against that manifest, read only, as <c>release verify</c> does (the vendor's public key from <c>cp.signing_keys</c>, purpose <c>update</c>). Nothing is ever installed here.
 /// </summary>
 public sealed class ReleaseVersions(ControlPlaneOptions controlPlane, TenantContext tenant, ILicenceService licence, ReleaseInstallation installation, ReleaseCheckCache cache, IClock clock)
     : IReleaseVersions
@@ -99,7 +99,7 @@ public sealed class ReleaseVersions(ControlPlaneOptions controlPlane, TenantCont
         var log = Catalogue.Value.Where(e => !IsNewer(e.Version, installation.ReleaseVersion))
             .Select(e => new ReleaseNote(e.Version, e.ReleasedOn, e.NotesKey, maintenance is null || e.ReleasedOn <= maintenance.Value))
             .Reverse().ToList();
-        var check = view.Deployment == "on_prem" && installation.ReleaseFolder is not null
+        var check = installation.ReleaseFolder is not null
             ? await cache.GetAsync(clock.UtcNow, () => CheckAsync(installation.ReleaseFolder, cancellationToken)).ConfigureAwait(false)
             : new ReleaseCheck(false, null, null, 0, [], null);
         return new VersionView(installation.ReleaseVersion, rows, rows.Any(r => r.UpdatePending), maintenance, log, check);
