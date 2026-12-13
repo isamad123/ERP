@@ -126,6 +126,7 @@ public static partial class PlatformEndpoints
         MapCustomerEndpoints(api);
         MapRequestEndpoints(api);
         MapFleetEndpoints(api);
+        MapEnvironmentEndpoints(api); // S1.63b
         return app;
     }
 

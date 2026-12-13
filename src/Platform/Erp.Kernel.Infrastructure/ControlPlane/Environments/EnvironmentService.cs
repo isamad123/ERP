@@ -300,14 +300,18 @@ public sealed class EnvironmentService(ControlPlaneOptions options, ISecretStore
             }
         }
 
-        // Default privileges production's owner set (new sequences of cfg readable by the backup login, R-538): the same for the copy's owner.
+        // Default privileges production's owner set (new sequences of cfg readable by the backup login, R-538): the same for the copy's owner, and production's
+        // owner's own taken away, so the copy keeps nothing that depends on production's login.
         await using (var command = Sql.Command(copy, null, """
-            select 'alter default privileges for role ' || quote_ident($2) || coalesce(' in schema ' || quote_ident(n.nspname), '')
-                   || ' grant ' || a.privilege_type || ' on '
-                   || case d.defaclobjtype when 'r' then 'tables' when 'S' then 'sequences' when 'f' then 'functions' when 'T' then 'types' when 'n' then 'schemas' end
-                   || ' to ' || case when a.grantee = 0 then 'public' else quote_ident(pg_get_userbyid(a.grantee)) end
-            from pg_default_acl d left join pg_namespace n on n.oid = d.defaclnamespace, aclexplode(d.defaclacl) a
-            where d.defaclrole = (select oid from pg_roles where rolname = $1) and a.grantee <> d.defaclrole
+            with entry as (
+                select coalesce(' in schema ' || quote_ident(n.nspname), '') as schema_part, a.privilege_type,
+                       case d.defaclobjtype when 'r' then 'tables' when 'S' then 'sequences' when 'f' then 'functions' when 'T' then 'types' when 'n' then 'schemas' end as kind,
+                       case when a.grantee = 0 then 'public' else quote_ident(pg_get_userbyid(a.grantee)) end as grantee
+                from pg_default_acl d left join pg_namespace n on n.oid = d.defaclnamespace, aclexplode(d.defaclacl) a
+                where d.defaclrole = (select oid from pg_roles where rolname = $1) and a.grantee <> d.defaclrole)
+            select 'alter default privileges for role ' || quote_ident($2) || schema_part || ' grant ' || privilege_type || ' on ' || kind || ' to ' || grantee from entry
+            union all
+            select 'alter default privileges for role ' || quote_ident($1) || schema_part || ' revoke ' || privilege_type || ' on ' || kind || ' from ' || grantee from entry
             """, [productionOwner, copyOwner]))
         await using (var reader = await command.ExecuteReaderAsync(ct).ConfigureAwait(false))
         {
@@ -524,23 +528,25 @@ public sealed class EnvironmentService(ControlPlaneOptions options, ISecretStore
         }
     }
 
-    /// <summary>The sandbox expiry run (<c>cp.sandbox_expiry</c>): every sandbox past its date is retired. Returns the codes retired.</summary>
-    public async Task<IReadOnlyList<string>> ExpireAsync(PlatformActor actor, CancellationToken cancellationToken)
+    /// <summary>
+    /// The sandbox expiry run (<c>cp.sandbox_expiry</c>): every sandbox past its date (injected clock) is retired, in the name of the platform person who made it
+    /// (the audit says "sandbox expired"). Returns the codes retired.
+    /// </summary>
+    public async Task<IReadOnlyList<string>> ExpireAsync(CancellationToken cancellationToken)
     {
-        ArgumentNullException.ThrowIfNull(actor);
-        List<string> due;
+        List<(string Code, Guid By)> due;
         await using (var cp = await OpenControlPlaneAsync(cancellationToken).ConfigureAwait(false))
         {
             due = [.. await ReadAsync(cp, null, """
-                select t.code || '-' || d.env_type from cp.tenant_databases d join cp.tenants t on t.id = d.tenant_id
+                select t.code || '-' || d.env_type, d.created_by from cp.tenant_databases d join cp.tenants t on t.id = d.tenant_id
                 where d.env_type = 'sandbox' and d.status in ('ready', 'migrating', 'maintenance') and d.expires_at <= $1 order by 1
-                """, r => r.GetString(0), cancellationToken, clock.UtcNow).ConfigureAwait(false)];
+                """, r => (r.GetString(0), r.GetGuid(1)), cancellationToken, clock.UtcNow).ConfigureAwait(false)];
         }
 
         var retired = new List<string>();
-        foreach (var code in due)
+        foreach (var (code, by) in due)
         {
-            await RetireAsync(actor, code, "sandbox expired", cancellationToken).ConfigureAwait(false);
+            await RetireAsync(new PlatformActor(by, string.Empty, "expiry"), code, "sandbox expired", cancellationToken).ConfigureAwait(false);
             retired.Add(code);
         }
 

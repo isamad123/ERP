@@ -40,12 +40,22 @@ internal sealed class DeviceSyncJob(IClock clock, ConnectorBreakers breakers) : 
         var settings = job.Services.GetRequiredService<AttendanceSettingReader>();
         var now = clock.UtcNow;
         var tenantCode = job.Services.GetRequiredService<ITenantContext>().TenantCode;
+
+        // Slice S1.63b (Build item 8): a UAT or sandbox copy never reads production's devices (their addresses came with the copy); only a device whose address
+        // the operator put on the copy's allow-list is read.
+        var guard = job.Services.GetRequiredService<Kernel.Contracts.Notifications.IOutboundGuard>();
         var devices = await db.Set<AttendanceDevice>().AsNoTracking().Where(d => !d.IsDeleted && d.Status != "retired").OrderBy(d => d.Id).ToListAsync(cancellationToken).ConfigureAwait(false);
         var providers = await runtime.ProvidersAsync(devices.Select(d => d.ConnectorId), cancellationToken).ConfigureAwait(false);
         int pulled = 0, failed = 0, skipped = 0, stored = 0, unmapped = 0, paused = 0;
         foreach (var device in devices)
         {
             var offlineAfter = await settings.IntAsync(HrmSettingKeys.HrmAttDeviceOfflineMinutes, device.CompanyId, 30, cancellationToken).ConfigureAwait(false);
+            if (guard.IsCopy && !guard.MayReach(Kernel.Contracts.Notifications.OutboundChannels.Device, device.SerialNo))
+            {
+                skipped++;
+                continue;
+            }
+
             if (runtime.Driver(providers.GetValueOrDefault(device.ConnectorId)) is { CanPull: true } driver && await runtime.BiometricEnabledAsync(device.CompanyId, cancellationToken).ConfigureAwait(false))
             {
                 var every = await settings.IntAsync(HrmSettingKeys.HrmAttDevicePullMinutes, device.CompanyId, 5, cancellationToken).ConfigureAwait(false);

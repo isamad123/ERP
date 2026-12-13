@@ -538,6 +538,22 @@ public static partial class ApiHost
                 return Task.CompletedTask;
             });
         });
+        // Slice S1.63b (Build item 6): UAT and sandbox copies are made in this host's background with the console login, like provisioning; the sandbox expiry
+        // run (cp.sandbox_expiry) retires sandboxes past their date.
+        services.AddScoped(sp => new Erp.Kernel.Infrastructure.ControlPlane.Environments.EnvironmentService(customers, secretStore, sp.GetRequiredService<IClock>(),
+            Erp.Kernel.Infrastructure.ControlPlane.Migration.MigrationSet.FromRoot(migrationsRoot), [.. sp.GetRequiredService<Erp.BuildingBlocks.Application.Audit.AuditCatalog>().All],
+            sp.GetRequiredService<Erp.Kernel.Infrastructure.Documents.IFileStore>(), console.BackupFolder,
+            console.BackupKey is { Length: > 0 } backupKey ? Erp.Kernel.Infrastructure.ControlPlane.Backup.BackupCipher.KeyFromSetting(backupKey) : null, console.PostgresBin));
+        services.AddScoped<Erp.Kernel.Application.ControlPlane.PlatformConsole.IPlatformEnvironments>(sp => new Erp.Kernel.Infrastructure.ControlPlane.Environments.PlatformEnvironments(
+            sp.GetRequiredService<Erp.Kernel.Infrastructure.ControlPlane.Environments.EnvironmentService>(), options, sp.GetRequiredService<IClock>(),
+            sp.GetRequiredService<Erp.Kernel.Infrastructure.ControlPlane.PlatformConsole.PlatformOperationRegistry>(),
+            sp.GetRequiredService<Microsoft.Extensions.Hosting.IHostApplicationLifetime>().ApplicationStopping));
+        if (config.GetValue("Platform:SandboxExpiryMinutes", 10) is > 0 and var expiryMinutes)
+        {
+            services.AddHostedService(sp => new SandboxExpiryService(sp.GetRequiredService<IServiceScopeFactory>(), TimeSpan.FromMinutes(expiryMinutes),
+                sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<SandboxExpiryService>>()));
+        }
+
         services.AddScoped<Erp.Kernel.Application.ControlPlane.PlatformConsole.IPlatformFleet>(sp =>
             new Erp.Kernel.Infrastructure.ControlPlane.Fleet.PlatformFleet(sp.GetRequiredService<Erp.Kernel.Infrastructure.ControlPlane.Fleet.FleetService>()));
         services.AddScoped<Erp.Kernel.Application.ControlPlane.PlatformConsole.IPlatformRequests>(sp =>

@@ -249,6 +249,17 @@
     "meta.schema_history": {
       "scan": false,
       "reason": "the product's own texts and the customer's configuration words (names of settings, roles, permissions, templates, routes, lists); no person's record"
+    },
+    "itg.connectors": {
+      "columns": {
+        "credentials_ref": {
+          "strategy": "null"
+        },
+        "status": {
+          "strategy": "set",
+          "value": "disabled"
+        }
+      }
     }
   }
 }

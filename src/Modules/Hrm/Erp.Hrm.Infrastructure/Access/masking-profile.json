@@ -493,6 +493,17 @@
           "strategy": "text"
         }
       }
+    },
+    "hrm.attendance_devices": {
+      "columns": {
+        "credentials_ref": {
+          "strategy": "null"
+        },
+        "status": {
+          "strategy": "set",
+          "value": "offline"
+        }
+      }
     }
   }
 }
