@@ -217,6 +217,63 @@ public static class KernelSettingKeys
 
     /// <summary>Installing, upgrading or taking the value of pack content without a validation record needs a second person's approval.</summary>
     public const string CfgPacksRequireValidation = "cfg.packs.require_validation";
+
+    /// <summary>How many phones one person may register for the mobile app; 0 means not set, and no phone can be registered.</summary>
+    public const string IamDeviceMaxPerUser = "iam.device.max_per_user";
+
+    /// <summary>Whether a phone registered after a full sign-in is trusted at once or waits for an administrator's approval.</summary>
+    public const string IamDeviceNewDevice = "iam.device.new_device";
+
+    /// <summary>An administrator's decision to trust a pending phone waits for a second administrator.</summary>
+    public const string IamDeviceTrustNeedsSecondPerson = "iam.device.trust_needs_second_person";
+
+    /// <summary>The functions the mobile app may use only on a trusted phone.</summary>
+    public const string IamDeviceTrustedFunctions = "iam.device.trusted_functions";
+
+    /// <summary>Whether the listed functions need a trusted phone for this person.</summary>
+    public const string IamDeviceTrustRequired = "iam.device.trust_required";
+
+    /// <summary>What happens when the app reports a rooted phone or an emulator: refuse, allow and flag for review, or allow.</summary>
+    public const string IamDeviceCompromisedAction = "iam.device.compromised_action";
+
+    /// <summary>What happens when the app reports that a mock location was used on the phone: refuse, allow and flag for review, or allow.</summary>
+    public const string IamDeviceMockLocationAction = "iam.device.mock_location_action";
+
+    /// <summary>Days after a phone was revoked before administrators are told that its data wipe is not confirmed.</summary>
+    public const string IamDeviceWipeReminderDays = "iam.device.wipe_reminder_days";
+
+    /// <summary>Minutes a phone may stay unused before its session ends and the person signs in again.</summary>
+    public const string IamMobileSessionInactiveMinutes = "iam.mobile.session_inactive_minutes";
+
+    /// <summary>Minutes after sign-in when a phone's session ends, even while it is in use.</summary>
+    public const string IamMobileSessionAbsoluteMinutes = "iam.mobile.session_absolute_minutes";
+
+    /// <summary>Minutes without use after which the app locks its screen; unlocking needs the phone's own lock or the password.</summary>
+    public const string IamMobileInactivityLockMinutes = "iam.mobile.inactivity_lock_minutes";
+
+    /// <summary>Whether the app may, or must, use the phone's fingerprint or face unlock to reopen a locked session.</summary>
+    public const string IamMobileBiometricUnlock = "iam.mobile.biometric_unlock";
+
+    /// <summary>On a phone, the actions for which the person proves the password or a code again first (step-up).</summary>
+    public const string IamStepUpActions = "iam.step_up.actions";
+
+    /// <summary>Minutes a step-up allows the listed actions.</summary>
+    public const string IamStepUpMinutes = "iam.step_up.minutes";
+
+    /// <summary>The oldest Android app version that may sign in (major.minor.patch); empty means no minimum.</summary>
+    public const string ItgMobileMinVersionAndroid = "itg.mobile.min_version.android";
+
+    /// <summary>The newest Android app version; an older app asks the person to update.</summary>
+    public const string ItgMobileCurrentVersionAndroid = "itg.mobile.current_version.android";
+
+    /// <summary>When the app is older than the current version: suggest the update, or wait until it is installed.</summary>
+    public const string ItgMobileUpdateMode = "itg.mobile.update_mode";
+
+    /// <summary>Hours the app may work without reaching the server before its stored data locks; 0 means not set, and offline features stay off.</summary>
+    public const string ItgMobileMaxOfflineHours = "itg.mobile.max_offline_hours";
+
+    /// <summary>Hours an action captured offline may be older than its arrival at the server.</summary>
+    public const string ItgMobileBackdatingHours = "itg.mobile.backdating_hours";
 }
 
 /// <summary>Keys of the feature flags declared in the kernel settings manifest (FR-KRN-SET-05).</summary>

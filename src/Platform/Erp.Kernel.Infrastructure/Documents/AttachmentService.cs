@@ -32,7 +32,8 @@ public sealed class AttachmentService(
     IFileStore store,
     FileEncryption encryption,
     FileScanning scanning,
-    ICurrentLicence licence) : IAttachmentService
+    ICurrentLicence licence,
+    Erp.Kernel.Contracts.Identity.IDeviceSessionGate? deviceGate = null) : IAttachmentService
 {
     private const long BytesPerGb = 1024L * 1024 * 1024;
 
@@ -364,6 +365,13 @@ public sealed class AttachmentService(
         if (owner is null)
         {
             return throwUnknown ? throw new DocumentException(DocumentErrors.UnknownOwner) : new AttachmentOwnerAccess(Guid.Empty, false, false, false);
+        }
+
+        // The owner's files are a gated function on phones (slice S1.61a, review M1): asked before the owner, so the refusal says why.
+        if (owner is IDeviceGatedAttachmentOwner gated && deviceGate is not null
+            && await deviceGate.CheckAsync(gated.DeviceFunction, ct).ConfigureAwait(false) is { Allowed: false } refused)
+        {
+            throw new DocumentException(refused.ErrorKey!, 403);
         }
 
         return await owner.AccessAsync(ownerId, ct).ConfigureAwait(false) is { CanRead: true } found ? found : throw new DocumentException(DocumentErrors.NotFound, 404);

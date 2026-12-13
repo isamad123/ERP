@@ -42,7 +42,8 @@ public sealed record LicenceSnapshot(
     DateOnly? NextChange,
     string? NextState)
 {
-    public bool IsLicensed(string featureKey) => Claims?.HasFeature(featureKey) == true;
+    /// <remarks>Slice S1.61a (R-630): an add-on key (for example <c>mobile.apps</c>) is licensed when the licence holds it among its add-ons.</remarks>
+    public bool IsLicensed(string featureKey) => Claims?.HasFeature(featureKey) == true || Claims?.HasAddon(featureKey) == true;
 
     public bool HasModule(string module) => Claims?.HasModule(module) == true;
 

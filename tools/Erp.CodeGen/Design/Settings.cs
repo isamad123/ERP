@@ -7,6 +7,17 @@ public sealed class Settings
 
     public required string MigrationDate { get; init; }
 
+    /// <summary>
+    /// Release 1.1 (slice S1.61a, CR-133): the migration files of slices from <see cref="LaterReleaseFromSlice"/> on are dated
+    /// <see cref="LaterReleaseMigrationDate"/>, so every 1.1 file sorts after every 1.0 file (the 1.0 sequence band is nearly full).
+    /// </summary>
+    public string? LaterReleaseMigrationDate { get; init; }
+
+    public int LaterReleaseFromSlice { get; init; } = int.MaxValue;
+
+    /// <summary>1.1 slices whose files were merged with the 1.0 date before the 1.1 date rule existed: they keep it (a merged migration is never renamed).</summary>
+    public IReadOnlyList<string> ReleaseOneDateKept { get; init; } = [];
+
     public required DateOnly PartitionsFrom { get; init; }
 
     public required DateOnly PartitionsTo { get; init; }
@@ -35,6 +46,9 @@ public sealed class Settings
         {
             Release = Get("release"),
             MigrationDate = Get("migration_date"),
+            LaterReleaseMigrationDate = map.TryGetValue("migration_date_1_1", out var later) ? YamlNode.Text(later, "migration_date_1_1") : null,
+            ReleaseOneDateKept = map.TryGetValue("migration_date_1_0_kept", out var kept) ? YamlNode.Texts(kept, "migration_date_1_0_kept") : [],
+            LaterReleaseFromSlice = map.TryGetValue("migration_date_1_1_from_slice", out var from) ? int.Parse(YamlNode.Text(from, "migration_date_1_1_from_slice"), System.Globalization.CultureInfo.InvariantCulture) : int.MaxValue,
             PartitionsFrom = DateOnly.ParseExact(Get("partitions_from") + "-01", "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
             PartitionsTo = DateOnly.ParseExact(Get("partitions_to") + "-01", "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
             KernelSchemas = YamlNode.Texts(map["kernel_schemas"], "kernel_schemas"),

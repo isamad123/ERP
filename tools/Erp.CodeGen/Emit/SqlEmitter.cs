@@ -46,7 +46,7 @@ public static class SqlEmitter
         foreach (var slice in model.ImplementedStubs.Where(st => model.Table(st.Table).Module == "kernel").GroupBy(st => st.Implementation!.Slice).OrderBy(g => g.Key, StringComparer.Ordinal))
         {
             var sequence = 121 + RuleSliceOrder(slice.Key);
-            output.Add($"{KernelMigrations}/{FileName(s, sequence, "kernel", "rules_" + slice.Key.Replace(".", "_", StringComparison.Ordinal).ToLowerInvariant())}", RuleImplementations(model, slice.Key, slice));
+            output.Add($"{KernelMigrations}/{FileName(s, sequence, "kernel", "rules_" + slice.Key.Replace(".", "_", StringComparison.Ordinal).ToLowerInvariant(), slice.Key)}", RuleImplementations(model, slice.Key, slice));
         }
 
         // Design changes after the first migrations (data design key added_in): one new file per slice, never an edit.
@@ -57,7 +57,7 @@ public static class SqlEmitter
             // gets its own file ten hours later per part (S1.10a → 0307, S1.10b → 1307), for the same reason.
             var revision = slice.Contains("-r", StringComparison.Ordinal) ? int.Parse(slice[^1..], CultureInfo.InvariantCulture) : 0;
             var sequence = 180 + (60 * revision) + RuleSliceOrder(slice.Split('-')[0]) + LaterPartOffset(slice);
-            output.Add($"{KernelMigrations}/{FileName(s, sequence, "kernel", "design_" + slice.Replace(".", "_", StringComparison.Ordinal).Replace("-", "_", StringComparison.Ordinal).ToLowerInvariant())}", DesignChanges(model, slice, "kernel"));
+            output.Add($"{KernelMigrations}/{FileName(s, sequence, "kernel", "design_" + slice.Replace(".", "_", StringComparison.Ordinal).Replace("-", "_", StringComparison.Ordinal).ToLowerInvariant(), slice)}", DesignChanges(model, slice, "kernel"));
         }
 
         // Design changes of hrm tables (S1.11a onwards: the outbox retry columns, CR-045 item 2): the same sequence as the
@@ -66,7 +66,7 @@ public static class SqlEmitter
         {
             var revision = slice.Contains("-r", StringComparison.Ordinal) ? int.Parse(slice[^1..], CultureInfo.InvariantCulture) : 0;
             var sequence = 180 + (60 * revision) + RuleSliceOrder(slice.Split('-')[0]) + LaterPartOffset(slice);
-            output.Add($"{HrmMigrations}/{FileName(s, sequence, "hrm", "design_" + slice.Replace(".", "_", StringComparison.Ordinal).Replace("-", "_", StringComparison.Ordinal).ToLowerInvariant())}", DesignChanges(model, slice, "hrm"));
+            output.Add($"{HrmMigrations}/{FileName(s, sequence, "hrm", "design_" + slice.Replace(".", "_", StringComparison.Ordinal).Replace("-", "_", StringComparison.Ordinal).ToLowerInvariant(), slice)}", DesignChanges(model, slice, "hrm"));
         }
 
         // Database functions written by a slice (rules.yaml `functions`, S1.07): after that slice's design file. A function of
@@ -79,7 +79,7 @@ public static class SqlEmitter
             var revision = slice.Contains("-r", StringComparison.Ordinal) ? int.Parse(slice[^1..], CultureInfo.InvariantCulture) : 0;
             var sequence = 180 + (60 * revision) + 30 + RuleSliceOrder(slice.Split('-')[0]) + LaterPartOffset(slice);
             var folder = group.Key.Module == "hrm" ? HrmMigrations : KernelMigrations;
-            output.Add($"{folder}/{FileName(s, sequence, group.Key.Module, "functions_" + slice.Replace(".", "_", StringComparison.Ordinal).Replace("-", "_", StringComparison.Ordinal).ToLowerInvariant())}", Functions(slice, group));
+            output.Add($"{folder}/{FileName(s, sequence, group.Key.Module, "functions_" + slice.Replace(".", "_", StringComparison.Ordinal).Replace("-", "_", StringComparison.Ordinal).ToLowerInvariant(), slice)}", Functions(slice, group));
         }
 
         // Rules of HR tables that replace placeholders (rules.yaml `implemented`, S1.20b onwards): one file per slice in the HR
@@ -87,7 +87,7 @@ public static class SqlEmitter
         foreach (var slice in model.ImplementedStubs.Where(st => model.Table(st.Table).Module == "hrm").GroupBy(st => st.Implementation!.Slice).OrderBy(g => g.Key, StringComparer.Ordinal))
         {
             var sequence = 121 + RuleSliceOrder(slice.Key.Split('-')[0]) + LaterPartOffset(slice.Key);
-            output.Add($"{HrmMigrations}/{FileName(s, sequence, "hrm", "rules_" + slice.Key.Replace(".", "_", StringComparison.Ordinal).Replace("-", "_", StringComparison.Ordinal).ToLowerInvariant())}", RuleImplementations(model, slice.Key, slice));
+            output.Add($"{HrmMigrations}/{FileName(s, sequence, "hrm", "rules_" + slice.Key.Replace(".", "_", StringComparison.Ordinal).Replace("-", "_", StringComparison.Ordinal).ToLowerInvariant(), slice.Key)}", RuleImplementations(model, slice.Key, slice));
         }
 
         if (model.ImplementedStubs.Any(st => model.Table(st.Table).Module is not ("kernel" or "hrm")))
@@ -110,7 +110,7 @@ public static class SqlEmitter
             var sequence = slice == "S1.09b"
                 ? 180 + RuleSliceOrder(slice)
                 : 180 + (60 * revision) + RuleSliceOrder(slice.Split('-')[0]) + LaterPartOffset(slice);
-            output.Add($"{ControlPlaneMigrations}/{FileName(s, sequence, "controlplane", "design_" + slice.Replace(".", "_", StringComparison.Ordinal).Replace("-", "_", StringComparison.Ordinal).ToLowerInvariant())}", DesignChanges(model, slice, "controlplane"));
+            output.Add($"{ControlPlaneMigrations}/{FileName(s, sequence, "controlplane", "design_" + slice.Replace(".", "_", StringComparison.Ordinal).Replace("-", "_", StringComparison.Ordinal).ToLowerInvariant(), slice)}", DesignChanges(model, slice, "controlplane"));
         }
     }
 
@@ -394,11 +394,34 @@ public static class SqlEmitter
         return b.ToString().TrimEnd('\n') + "\n";
     }
 
-    private static string FileName(Settings s, int sequence, string module, string description) =>
+    private static string FileName(Settings s, int sequence, string module, string description, string? slice = null) =>
         sequence is < 0 or >= 6000
             // Two digits of "hours": a later key would get a three-digit field and sort before earlier files (S1.11f2 review finding 3).
             ? throw new DesignException(description, $"migration sequence {sequence} does not fit the V{{date}}{{hhmm}} file name; a new naming rule is needed (change request)")
-            : Naming.Invariant($"V{s.MigrationDate}{sequence / 60:00}{sequence % 60:00}__{module}__{description}.sql");
+            : Naming.Invariant($"V{DateOf(s, slice)}{sequence / 60:00}{sequence % 60:00}__{module}__{description}.sql");
+
+    /// <summary>
+    /// The file date of a slice's migrations (S1.61a, CR-133): release 1.0's date, or the 1.1 date for slices from <c>migration_date_1_1_from_slice</c> on, so a
+    /// 1.1 file always sorts after every 1.0 file (a 1.1 design file may change what any 1.0 file made).
+    /// </summary>
+    public static string DateOf(Settings s, string? slice)
+    {
+        if (slice is null || s.LaterReleaseMigrationDate is null || s.ReleaseOneDateKept.Contains(slice.Split('-')[0], StringComparer.Ordinal))
+        {
+            return s.MigrationDate;
+        }
+
+        var number = slice.Split('-')[0];
+        var dot = number.IndexOf('.', StringComparison.Ordinal);
+        if (dot > 1 && number[0] == 'S' && int.TryParse(number[1..dot], NumberStyles.None, CultureInfo.InvariantCulture, out var major) && major > 1)
+        {
+            // A later release's slice (S2.05) has no date yet: it must never take the 1.0 date and sort before the 1.1 files (review S1.61a L2).
+            throw new DesignException(slice, "no migration date is set for the release of this slice: add one to codegen-settings.yaml (change request)");
+        }
+
+        var digits = number[(dot + 1)..].TrimEnd(PartLetters);
+        return int.TryParse(digits, NumberStyles.None, CultureInfo.InvariantCulture, out var n) && n >= s.LaterReleaseFromSlice ? s.LaterReleaseMigrationDate : s.MigrationDate;
+    }
 
     private static string Header(string title) =>
         "-- <auto-generated>\n" +

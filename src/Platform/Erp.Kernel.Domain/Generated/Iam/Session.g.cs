@@ -45,6 +45,12 @@ public sealed partial class Session : global::Erp.BuildingBlocks.Domain.Entities
     /// <summary>previous_refresh_hash: SHA-256 (hex) of the refresh token replaced by the last rotation; only a match with it counts as reuse</summary>
     public string? PreviousRefreshHash { get; set; }
 
+    /// <summary>device_id: fk iam.devices; set at sign-in for a mobile session (device-bound, KER-07); null for a browser session</summary>
+    public global::System.Guid? DeviceId { get; set; }
+
+    /// <summary>step_up_at: last step-up (password or code proven again) of this session; elevates the named actions for iam.step_up.minutes</summary>
+    public global::System.DateTimeOffset? StepUpAt { get; set; }
+
     /// <summary>created_at</summary>
     public global::System.DateTimeOffset CreatedAt { get; set; }
 

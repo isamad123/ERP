@@ -649,6 +649,7 @@
   "users.tab.scopes": "Data scopes",
   "users.tab.delegations": "Delegations",
   "users.tab.sessions": "Sessions and browsers",
+  "users.tab.phones": "Phones",
   "users.tab.factors": "Second steps",
   "users.tab.signIns": "Sign-ins and security",
   "users.tab.activity": "Recent activity",

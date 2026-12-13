@@ -54,6 +54,11 @@ public sealed class CrossTenantProbe(IsolationFixture fx, WebApplication app)
     private async Task<IReadOnlyList<string>> RunCustomerAsync(ApiEndpoint endpoint, CancellationToken ct)
     {
 
+        if (DeviceProbe.Covers(endpoint.Pattern))
+        {
+            return await new DeviceProbe(fx, app).RunAsync(endpoint, ct); // S1.61a
+        }
+
         if (endpoint.Kind is EndpointKind.IdentityAnonymous or EndpointKind.IdentitySelf or EndpointKind.IdentityUserAction)
         {
             return await new IdentityProbe(fx, app).RunAsync(endpoint, ct);

@@ -38,7 +38,9 @@ public sealed class UserDisabling(ITenantConnectionProvider database, IClock clo
             return UserDisableOutcome.NotAllowed; // the transaction is not committed: the change is rolled back
         }
 
-        var revoked = await IdentityDb.RevokeAllSessionsAsync(connection, tx, userId, "status_" + UserStatuses.Disabled, now, cancellationToken).ConfigureAwait(false);
+        // Slice S1.61a: separation revokes every phone with the wipe command, before the other sessions end (so the phones' sessions learn of the wipe, review M3).
+        var phoneSessions = await MobileDevices.RevokeAllAsync(connection, tx, userId, "user_" + UserStatuses.Disabled, by, now, cancellationToken).ConfigureAwait(false);
+        var revoked = phoneSessions + await IdentityDb.RevokeAllSessionsAsync(connection, tx, userId, "status_" + UserStatuses.Disabled, now, cancellationToken).ConfigureAwait(false);
         await TrustedDevices.RevokeAllAsync(connection, tx, userId, TrustedDevices.SessionsRevoked, by, now, cancellationToken).ConfigureAwait(false);
         await IdentityDb.RaiseAsync(connection, tx, IdentityEvents.UserStatusChanged, userId, by, now, new { from = account.Status, to = UserStatuses.Disabled, reason, sessions_revoked = revoked }, cancellationToken).ConfigureAwait(false);
         await tx.CommitAsync(cancellationToken).ConfigureAwait(false);

@@ -199,6 +199,32 @@ public sealed class AccountService(
         return codes;
     }
 
+    public async Task<StepUpResult> StepUpAsync(Guid userId, Guid sessionId, Reauthentication proof, CancellationToken cancellationToken)
+    {
+        var now = clock.UtcNow;
+        await using var connection = await IdentityDb.OpenAsync(database.DataSource, cancellationToken).ConfigureAwait(false);
+        await using var tx = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+
+        // Only a live device-bound session steps up (slice S1.61a Build item 3): a browser keeps the Release 1.0 rules and is refused before any proof is counted.
+        var deviceId = await IdentityDb.ScalarAsync<Guid?>(connection, tx, "select device_id from iam.sessions where id = $1 and user_id = $2 and revoked_at is null and expires_at > $3", // no lock yet: user before session (S1.05 finding 3)
+            cancellationToken, sessionId, userId, now).ConfigureAwait(false);
+        if (deviceId is not { } device)
+        {
+            throw new DeviceRequestException(400, DeviceRefusals.StepUpNotMobile);
+        }
+
+        await ReauthenticateAsync(connection, tx, userId, proof, now, cancellationToken).ConfigureAwait(false);
+        var settings = await DeviceSettings.ReadAsync(connection, tx, userId, now, cancellationToken).ConfigureAwait(false);
+        if (await IdentityDb.ExecuteAsync(connection, tx, "update iam.sessions set step_up_at = $2 where id = $1 and revoked_at is null", cancellationToken, sessionId, now).ConfigureAwait(false) != 1)
+        {
+            throw new DeviceRequestException(401, DeviceRefusals.SessionEnded); // ended while the proof was checked
+        }
+
+        await MobileDevices.RaiseAsync(connection, tx, MobileDevices.StepUpGranted, device, userId, userId, now, new { user = userId, session = sessionId, minutes = settings.StepUpMinutes }, cancellationToken).ConfigureAwait(false);
+        await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
+        return new StepUpResult(now.AddMinutes(settings.StepUpMinutes), settings.StepUpActions);
+    }
+
     /// <summary>
     /// Proves the person is present (review finding 4): a current authenticator code when one is given, otherwise the
     /// current password. A wrong or missing proof counts towards lockout, is committed, and raises
@@ -338,9 +364,14 @@ public sealed class UserAdministrationService(ITenantConnectionProvider database
                 await IdentityDb.SetFailuresAsync(c, tx, userId, status == UserStatuses.Active ? 0 : account.FailedAttempts, null, cancellationToken).ConfigureAwait(false);
             }
 
-            var revoked = UserStatuses.RevokesSessions(status)
-                ? await IdentityDb.RevokeAllSessionsAsync(c, tx, userId, "status_" + status, now, cancellationToken).ConfigureAwait(false)
+            // Deprovisioning revokes every phone with the wipe command (slice S1.61a Build item 4, OFF-12); a lock only ends the sessions. The phones go first, so
+            // their sessions are ended by the revoke and can learn of the wipe (review S1.61a M3).
+            var phoneSessions = status is UserStatuses.Disabled or UserStatuses.Archived
+                ? await MobileDevices.RevokeAllAsync(c, tx, userId, "user_" + status, by, now, cancellationToken).ConfigureAwait(false)
                 : 0;
+            var revoked = phoneSessions + (UserStatuses.RevokesSessions(status)
+                ? await IdentityDb.RevokeAllSessionsAsync(c, tx, userId, "status_" + status, now, cancellationToken).ConfigureAwait(false)
+                : 0);
             if (UserStatuses.RevokesSessions(status))
             {
                 // A status that ends the sessions also ends remembered browsers (slice S1.12a, ruling Q4: revoked sessions).

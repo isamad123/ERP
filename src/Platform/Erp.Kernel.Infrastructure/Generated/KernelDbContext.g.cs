@@ -55,6 +55,7 @@ public sealed partial class KernelDbContext(DbContextOptions<KernelDbContext> op
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Iam.ApiClientConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Iam.DataScopeConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Iam.DelegationConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Iam.DeviceConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Iam.FieldPolicyConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Iam.InboxMessageConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Iam.LoginAttemptConfiguration());
@@ -165,6 +166,7 @@ public static class KernelGeneratedServices
         services.AddScoped<global::Erp.Kernel.Application.Generated.Iam.IApiClientRepository, global::Erp.Kernel.Infrastructure.Generated.Iam.ApiClientRepository>();
         services.AddScoped<global::Erp.Kernel.Application.Generated.Iam.IDataScopeRepository, global::Erp.Kernel.Infrastructure.Generated.Iam.DataScopeRepository>();
         services.AddScoped<global::Erp.Kernel.Application.Generated.Iam.IDelegationRepository, global::Erp.Kernel.Infrastructure.Generated.Iam.DelegationRepository>();
+        services.AddScoped<global::Erp.Kernel.Application.Generated.Iam.IDeviceRepository, global::Erp.Kernel.Infrastructure.Generated.Iam.DeviceRepository>();
         services.AddScoped<global::Erp.Kernel.Application.Generated.Iam.IFieldPolicyRepository, global::Erp.Kernel.Infrastructure.Generated.Iam.FieldPolicyRepository>();
         services.AddScoped<global::Erp.Kernel.Application.Generated.Iam.ILoginAttemptRepository, global::Erp.Kernel.Infrastructure.Generated.Iam.LoginAttemptRepository>();
         services.AddScoped<global::Erp.Kernel.Application.Generated.Iam.IMakerCheckerRequestRepository, global::Erp.Kernel.Infrastructure.Generated.Iam.MakerCheckerRequestRepository>();

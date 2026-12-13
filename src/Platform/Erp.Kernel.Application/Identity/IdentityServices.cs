@@ -5,6 +5,9 @@ public sealed record ClientInfo(string? IpAddress, string? UserAgent)
 {
     /// <summary>The device token from the browser's trust cookie, when it sent one (slice S1.12a, ruling Q4).</summary>
     public string? TrustedDeviceToken { get; init; }
+
+    /// <summary>The phone of a mobile sign-in or refresh (slice S1.61a): its presence makes the sign-in a device-bound one. Null for a browser.</summary>
+    public MobileDeviceInfo? Device { get; init; }
 }
 
 /// <summary>What a sign-in step produced.</summary>
@@ -27,6 +30,13 @@ public enum AuthOutcome
 
     /// <summary>The request was understood but refused for a stated reason (<see cref="AuthResult.Errors"/>, localization keys).</summary>
     Invalid,
+
+    /// <summary>
+    /// A mobile sign-in or refresh refused because of the phone (slice S1.61a): <see cref="AuthResult.Errors"/> holds one key of
+    /// <see cref="DeviceRefusals"/>. Only answered once the password (sign-in) or the refresh token (refresh) is proven, except the app's
+    /// version and the licence, which say nothing about the account.
+    /// </summary>
+    DeviceRefused,
 }
 
 public sealed record TokenPair(string AccessToken, DateTimeOffset AccessTokenExpiresAt, string RefreshToken, Guid SessionId);
@@ -56,7 +66,12 @@ public sealed record AuthResult(
     /// <summary>When the new trust ends (the cookie's lifetime).</summary>
     public DateTimeOffset? TrustedDeviceExpiresAt { get; init; }
 
+    /// <summary><c>device_refused</c> with <c>update_required</c>: the lowest app version the customer allows.</summary>
+    public string? MinVersion { get; init; }
+
     public static AuthResult Failed { get; } = new(AuthOutcome.Failed);
+
+    public static AuthResult DeviceRefused(string error, string? minVersion = null) => new(AuthOutcome.DeviceRefused, Errors: [error]) { MinVersion = minVersion };
 
     public static AuthResult Invalid(params string[] errors) => new(AuthOutcome.Invalid, Errors: errors);
 }
@@ -116,6 +131,12 @@ public interface IAuthenticationService
 
     /// <summary>The invited user sets the first password through the one-time activation token (slice step 8).</summary>
     Task<AuthResult> ActivateAsync(string? activationToken, string? newPassword, ClientInfo client, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The phone confirms that it erased the app's data after a revoke (slice S1.61a Build item 4, FR-HRM-MOB-28, OFF-12): proven by the refresh token of the
+    /// session the revoke ended, which stops working with the confirmation. False when the token does not belong to a phone waiting for a wipe.
+    /// </summary>
+    Task<bool> ConfirmWipeAsync(string? refreshToken, CancellationToken cancellationToken);
 }
 
 /// <summary>
@@ -153,6 +174,13 @@ public interface IAccountService
 
     /// <summary>Ends one of the person's own trusts; false when it is not theirs or already ended.</summary>
     Task<bool> RemoveTrustedDeviceAsync(Guid userId, Guid deviceId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Step-up of a device-bound session (slice S1.61a Build item 3, FR-KRN-IAM-19): the current password or a current code is proven again and the
+    /// session may use the actions of <c>iam.step_up.actions</c> until the returned time. A wrong proof counts towards lockout
+    /// (<see cref="ReauthenticationFailedException"/>); a browser session is refused with <see cref="DeviceRefusals.StepUpNotMobile"/>.
+    /// </summary>
+    Task<StepUpResult> StepUpAsync(Guid userId, Guid sessionId, Reauthentication proof, CancellationToken cancellationToken);
 }
 
 public enum AdminOutcome
@@ -201,7 +229,8 @@ public interface IUserAdministrationService
 /// <summary>Issues access tokens (ES256, key id in the header) for a session (S1.03 token contract: sub, tenant).</summary>
 public interface IAccessTokenIssuer
 {
-    (string Token, DateTimeOffset ExpiresAt) Issue(Guid userId, string tenantCode, Guid sessionId, DateTimeOffset now);
+    /// <remarks>Slice S1.61a: a device-bound session's token also names its phone (claim <c>did</c>), so every request of it is checked against the registry.</remarks>
+    (string Token, DateTimeOffset ExpiresAt) Issue(Guid userId, string tenantCode, Guid sessionId, DateTimeOffset now, Guid? deviceId = null);
 }
 
 /// <summary>Password hashing with an algorithm label so hashes can be upgraded at the next sign-in.</summary>

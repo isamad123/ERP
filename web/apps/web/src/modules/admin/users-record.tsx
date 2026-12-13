@@ -21,13 +21,15 @@ import { PersonPicker, ReasonDialog, UserStatusChip, accessKey, listKey, recordK
 
 // S1.21b (FR-HRM-EMP-17): the employee this user signs in as, shown to people who may read employees.
 const UserEmployeeLink = lazy(() => import('../hr/employee-userlink').then((m) => ({ default: m.UserEmployeeLink })));
+// S1.61a (FR-KRN-SYN-01, FR-HRM-MOB-28): the person's phones of the mobile app, shown with the mobile licence to people who may read them.
+const UserPhones = lazy(() => import('./users-phones').then((m) => ({ default: m.UserPhones })));
 const metadata = usersMetadata as unknown as TableMetadata;
 const USERS_PATH = '/admin/users';
 
 export function UserRecordScreen() {
   const { id = '' } = useParams();
   const { t } = useText();
-  const { can, writable } = useShell();
+  const { can, writable, capabilities } = useShell();
   const record = useQuery({ queryKey: recordKey(id), queryFn: () => users.get(id), refetchOnMount: 'always' });
   useDocumentTitle(record.data?.displayName ?? t('users.title'));
   if (record.isPending) return <div className="erp-page"><Skeleton lines={6} /></div>;
@@ -40,12 +42,12 @@ export function UserRecordScreen() {
       </div>
     );
   }
-  return <Record user={record.data} writable={writable} can={can} />;
+  return <Record user={record.data} writable={writable} can={can} mobile={capabilities.features.includes('mobile.apps')} />;
 }
 
 type Can = (code: string, companyId?: string | null) => boolean;
 
-function Record({ user, writable, can }: { user: UserRecord; writable: boolean; can: Can }) {
+function Record({ user, writable, can, mobile }: { user: UserRecord; writable: boolean; can: Can; mobile: boolean }) {
   const { t } = useText();
   const [tab, setTab] = useState('profile');
   const access = useQuery({ queryKey: accessKey(user.id), queryFn: () => users.access(user.id), refetchOnMount: 'always' });
@@ -56,6 +58,8 @@ function Record({ user, writable, can }: { user: UserRecord; writable: boolean; 
     { id: 'scopes', title: t('users.tab.scopes'), content: tab === 'scopes' ? <ScopesTab access={access} /> : null },
     { id: 'delegations', title: t('users.tab.delegations'), content: tab === 'delegations' ? <DelegationsTab access={access} userId={user.id} /> : null },
     ...(can('iam.users.read_sessions') ? [{ id: 'sessions', title: t('users.tab.sessions'), content: tab === 'sessions' ? <SessionsTab user={user} access={access} canRevoke={writable && can('iam.users.revoke_sessions')} /> : null }] : []),
+    ...(mobile && can('iam.devices.read') ? [{ id: 'phones', title: t('users.tab.phones'), content: tab === 'phones'
+      ? <Suspense fallback={<Skeleton />}><UserPhones userId={user.id} userName={user.displayName} canManage={writable && can('iam.devices.manage')} /></Suspense> : null }] : []),
     ...(can('hrm.employments.read') ? [{ id: 'employee', title: t('chg.user.employee'), content: tab === 'employee' ? <Suspense fallback={<Skeleton />}><UserEmployeeLink userId={user.id} /></Suspense> : null }] : []),
     { id: 'factors', title: t('users.tab.factors'), content: tab === 'factors' ? <FactorsTab access={access} /> : null },
     ...(can('aud.security_events.view') ? [{ id: 'signins', title: t('users.tab.signIns'), content: tab === 'signins' ? <SignIns user={user} /> : null }] : []),

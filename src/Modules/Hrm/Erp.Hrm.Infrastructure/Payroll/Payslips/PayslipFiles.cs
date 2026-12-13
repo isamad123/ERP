@@ -24,8 +24,14 @@ internal sealed class PayslipFiles
 /// Files of a pay result (owner type <c>hrm.pay_results</c>, slice S1.40b): the payslip PDFs. The employee reads their own; read_all holders read within their data scope and salary class; only
 /// the generator adds a file (while it is making one). Every file is stored as sensitive, so each download is in the access log (GHR-06).
 /// </summary>
-internal sealed class PayslipFileOwner(HrmDbContext db, PayslipAccess access, PayslipFiles files) : IAttachmentOwner
+internal sealed class PayslipFileOwner(HrmDbContext db, PayslipAccess access, PayslipFiles files) : IAttachmentOwner, IDeviceGatedAttachmentOwner
 {
+    /// <summary>
+    /// A payslip PDF through the general file routes is a payslip view: the kernel's device gate is asked for the payslip routes' code (review S1.61a M1), so a
+    /// phone that is not trusted, or has not proved the password again, is refused it. A browser and the generator pass.
+    /// </summary>
+    public string DeviceFunction => "hrm.payslip.view";
+
     public string OwnerType => PayslipEvents.OwnerType;
 
     public async Task<AttachmentOwnerAccess?> AccessAsync(Guid ownerId, CancellationToken cancellationToken)
@@ -38,6 +44,7 @@ internal sealed class PayslipFileOwner(HrmDbContext db, PayslipAccess access, Pa
 
         var writing = files.Allows(ownerId);
         var read = writing || await access.CanSeeAsync(result, cancellationToken).ConfigureAwait(false);
+
         return new AttachmentOwnerAccess(result.CompanyId, read, writing, read);
     }
 }

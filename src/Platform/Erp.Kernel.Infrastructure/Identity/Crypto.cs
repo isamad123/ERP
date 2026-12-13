@@ -365,19 +365,21 @@ public sealed class JwtAccessTokenIssuer(TokenSigningKeys keys, string issuer, s
 {
     public static readonly TimeSpan Lifetime = TimeSpan.FromMinutes(5);
 
-    public (string Token, DateTimeOffset ExpiresAt) Issue(Guid userId, string tenantCode, Guid sessionId, DateTimeOffset now)
+    public (string Token, DateTimeOffset ExpiresAt) Issue(Guid userId, string tenantCode, Guid sessionId, DateTimeOffset now, Guid? deviceId = null)
     {
         ArgumentNullException.ThrowIfNull(keys);
         var expires = now + Lifetime;
+        List<Claim> claims = [new Claim("sub", userId.ToString()), new Claim("tenant", tenantCode), new Claim("sid", sessionId.ToString())];
+        if (deviceId is { } device)
+        {
+            claims.Add(new Claim(Erp.Kernel.Contracts.Identity.MobileCodes.DeviceClaim, device.ToString())); // slice S1.61a: device-bound session
+        }
+
         var token = new JsonWebTokenHandler { SetDefaultTimesOnTokenCreation = false }.CreateToken(new SecurityTokenDescriptor
         {
             Issuer = issuer,
             Audience = audience,
-            Subject = new ClaimsIdentity([
-                new Claim("sub", userId.ToString()),
-                new Claim("tenant", tenantCode),
-                new Claim("sid", sessionId.ToString()),
-            ]),
+            Subject = new ClaimsIdentity(claims),
             IssuedAt = now.UtcDateTime,
             NotBefore = now.UtcDateTime,
             Expires = expires.UtcDateTime,

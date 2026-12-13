@@ -219,6 +219,33 @@ public sealed class GeneratorTests
     }
 
     [Fact]
+    public void S161a_CR133_release_1_1_migrations_are_dated_after_every_release_1_0_file()
+    {
+        var files = Generator.Generate(Root).Files.Keys.Where(k => k.EndsWith(".sql", StringComparison.Ordinal)).Select(Path.GetFileName).ToList();
+        var design = files.Single(f => f!.EndsWith("__kernel__design_s1_61a.sql", StringComparison.Ordinal))!;
+        Assert.StartsWith("V20261212", design, StringComparison.Ordinal);
+        var releaseOne = files.Where(f => f!.StartsWith("V20261115", StringComparison.Ordinal)).ToList();
+        Assert.NotEmpty(releaseOne);
+        Assert.All(releaseOne, f => Assert.True(string.CompareOrdinal(f, design) < 0, $"{f} sorts after {design}"));
+
+        // The device table is created before the session column's key to it, in the same file (the frozen 1.0 files never name iam.devices).
+        var sql = Generator.Generate(Root).Files[SqlEmitter.KernelMigrations + "/" + design];
+        Assert.True(sql.IndexOf("create table if not exists iam.devices", StringComparison.Ordinal) < sql.IndexOf("add constraint fk_sessions_device_id", StringComparison.Ordinal));
+        Assert.Contains("'step_up_at'", sql, StringComparison.Ordinal);
+        Assert.DoesNotContain("'device_id'", sql[sql.IndexOf("tg_sessions_append_only", StringComparison.Ordinal)..], StringComparison.Ordinal); // a session's phone never changes
+
+        // The date rule reads the release as well as the slice number (review S1.61a L2): S1.05 and S1.05-r1 are 1.0, S1.61a is 1.1, and a later release's slice
+        // (S2.05) is refused until its release has a date, never given the 1.0 date.
+        var settings = Erp.CodeGen.Design.Settings.Load(Path.Combine(Root, "tools", "Erp.CodeGen", "codegen-settings.yaml"));
+        Assert.Equal("20261115", SqlEmitter.DateOf(settings, "S1.05"));
+        Assert.Equal("20261115", SqlEmitter.DateOf(settings, "S1.05-r1"));
+        Assert.Equal("20261115", SqlEmitter.DateOf(settings, "R-534"));
+        Assert.Equal("20261212", SqlEmitter.DateOf(settings, "S1.61a"));
+        Assert.Equal("20261115", SqlEmitter.DateOf(settings, "S1.62a")); // merged with the 1.0 date before the rule: never renamed
+        Assert.Throws<DesignException>(() => { _ = SqlEmitter.DateOf(settings, "S2.05"); });
+    }
+
+    [Fact]
     public void S103_spec03_roles_app_rw_cannot_update_or_delete_append_only_tables()
     {
         var files = Generator.Generate(Root).Files;
@@ -640,7 +667,7 @@ public sealed class GeneratorTests
         var files = Generator.Generate(Root).Files;
         var manifest = System.Text.Json.JsonDocument.Parse(files["src/Platform/Erp.Kernel.Infrastructure/Access/settings.g.json"]).RootElement;
         var settings = manifest.GetProperty("settings").EnumerateArray().ToList();
-        Assert.Equal(70, settings.Count); // cfg.texts.requires_approval (S1.19c, CR-127, R-551: the customer's own wording of texts, off by default), cfg.packs.require_validation (S1.54d, R-460: optional, off by default), five of S1.19a (loc.languages.enabled, loc.language.default, loc.language.fallback, loc.week.first_day, loc.date.style: CR-075, ruling Q5 and Q6), iam.api_client.rotation_grace_minutes, iam.api_client.expiry_notice_days and itg.api.tenant_rate_per_minute (S1.27c), itg.export.max_rows, approval_rows, keep_days and requires_approval (S1.16b, Q6), itg.import.rollback_days and itg.import.max_rows (S1.16a, ruling Q5), cfg.packs.requires_approval (S1.23b, maker-checker of pack installs), one of S1.21a (cfg.drafts.keep_days), six of S1.15a (cfg.branding.product_name, logo_file_id, banner_en, banner_ur, terms_en, terms_ur: login branding, FR-ADM-SEC-08), iam.report.inactive_days (S1.13b, ruling Q8), loc.number.digits and loc.number.grouping (S1.12b, ruling Q6), two of S1.11c2 (doc.template.max_kb, doc.pdf.max_pages), four of S1.11c1 (doc.scan.mode, doc.upload.max_mb, doc.upload.allowed_types, doc.expiry.reminder_days), 22 of S1.09a, cfg.limits.warning_percent (S1.09b, ruling Q7), four of S1.10b (CR-041), two of S1.11a (Q9, P3), ntf.in_app.retention_days (S1.11b1), seven of S1.11b2 (P3, P9, P11)
+        Assert.Equal(89, settings.Count); // 19 of S1.61a (iam.device.*, iam.mobile.*, iam.step_up.*, itg.mobile.*: CR-133, R-631, R-635 to R-638), cfg.texts.requires_approval (S1.19c, CR-127, R-551: the customer's own wording of texts, off by default), cfg.packs.require_validation (S1.54d, R-460: optional, off by default), five of S1.19a (loc.languages.enabled, loc.language.default, loc.language.fallback, loc.week.first_day, loc.date.style: CR-075, ruling Q5 and Q6), iam.api_client.rotation_grace_minutes, iam.api_client.expiry_notice_days and itg.api.tenant_rate_per_minute (S1.27c), itg.export.max_rows, approval_rows, keep_days and requires_approval (S1.16b, Q6), itg.import.rollback_days and itg.import.max_rows (S1.16a, ruling Q5), cfg.packs.requires_approval (S1.23b, maker-checker of pack installs), one of S1.21a (cfg.drafts.keep_days), six of S1.15a (cfg.branding.product_name, logo_file_id, banner_en, banner_ur, terms_en, terms_ur: login branding, FR-ADM-SEC-08), iam.report.inactive_days (S1.13b, ruling Q8), loc.number.digits and loc.number.grouping (S1.12b, ruling Q6), two of S1.11c2 (doc.template.max_kb, doc.pdf.max_pages), four of S1.11c1 (doc.scan.mode, doc.upload.max_mb, doc.upload.allowed_types, doc.expiry.reminder_days), 22 of S1.09a, cfg.limits.warning_percent (S1.09b, ruling Q7), four of S1.10b (CR-041), two of S1.11a (Q9, P3), ntf.in_app.retention_days (S1.11b1), seven of S1.11b2 (P3, P9, P11)
         Assert.Equal(50, settings.Single(s => s.GetProperty("key").GetString() == "aud.alerts.sensitive_people_per_hour").GetProperty("default").GetInt32()); // S1.11 ruling Q9
         Assert.Equal(30, settings.Single(s => s.GetProperty("key").GetString() == "job.retention.run_days").GetProperty("default").GetInt32()); // S1.11a P3
         var off = settings.Single(s => s.GetProperty("key").GetString() == "org.weekly_off_days");

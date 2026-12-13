@@ -23,6 +23,12 @@ tables:
       - text: "(kind = 'component' and employment_id is null and (is_net or component_id is not null) and not (is_net and component_id is not null)) or (kind = 'employee' and component_id is null and not is_net and employment_id is not null)"
         check: { name: ck_parallel_run_mappings_target, sql: "(kind = 'component' and employment_id is null and (is_net or component_id is not null) and not (is_net and component_id is not null)) or (kind = 'employee' and component_id is null and not is_net and employment_id is not null)" }
 
+  # S1.61a (CR-133; slice S1.61 Build item 2): the reported risk signals are an object of named booleans (checked again by the device service).
+  iam.devices:
+    checks:
+      - text: "jsonb_typeof(risk_signals) = 'object'"
+        check: { name: ck_devices_risk_signals, sql: "jsonb_typeof(risk_signals) = 'object'" }
+
   # S1.53a (CR-129 detail a; GHR-05): every privacy request names its data subject; only a retention run (many subjects, listed in its plan) has none.
   hrm.privacy_requests:
     checks:

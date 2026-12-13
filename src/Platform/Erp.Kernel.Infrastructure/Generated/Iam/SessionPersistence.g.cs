@@ -27,6 +27,8 @@ internal sealed class SessionConfiguration : IEntityTypeConfiguration<global::Er
         builder.Property(e => e.RevokedReason).HasColumnName("revoked_reason").HasColumnType("text");
         builder.Property(e => e.RefreshTokenHash).HasColumnName("refresh_token_hash").HasColumnType("text");
         builder.Property(e => e.PreviousRefreshHash).HasColumnName("previous_refresh_hash").HasColumnType("text");
+        builder.Property(e => e.DeviceId).HasColumnName("device_id").HasColumnType("uuid");
+        builder.Property(e => e.StepUpAt).HasColumnName("step_up_at").HasColumnType("timestamptz");
         builder.Property(e => e.CreatedAt).HasColumnName("created_at").HasColumnType("timestamptz");
         builder.Property(e => e.CreatedBy).HasColumnName("created_by").HasColumnType("uuid");
     }
@@ -48,6 +50,10 @@ internal sealed class SessionRepository(
         if (filter.UserId is { } userIdFilter)
         {
             query = query.Where(e => e.UserId == userIdFilter);
+        }
+        if (filter.DeviceId is { } deviceIdFilter)
+        {
+            query = query.Where(e => e.DeviceId == deviceIdFilter);
         }
         return await Sorts.PageAsync(Context.Set<global::Erp.Kernel.Domain.Generated.Iam.Session>().AsNoTracking(), query, filter.Sort, page, cancellationToken).ConfigureAwait(false);
     }

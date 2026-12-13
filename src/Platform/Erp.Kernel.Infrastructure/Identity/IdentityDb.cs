@@ -22,7 +22,8 @@ internal sealed record UserAccount(
     int FailedAttempts,
     DateTimeOffset? LockedUntil);
 
-internal sealed record SessionRow(Guid Id, Guid UserId, DateTimeOffset IssuedAt, DateTimeOffset LastSeenAt, DateTimeOffset ExpiresAt, DateTimeOffset? RevokedAt, string? RefreshTokenHash, string? PreviousRefreshHash);
+/// <remarks>Slice S1.61a: <see cref="DeviceId"/> names the phone of a device-bound session (null for a browser).</remarks>
+internal sealed record SessionRow(Guid Id, Guid UserId, DateTimeOffset IssuedAt, DateTimeOffset LastSeenAt, DateTimeOffset ExpiresAt, DateTimeOffset? RevokedAt, string? RefreshTokenHash, string? PreviousRefreshHash, Guid? DeviceId = null);
 
 internal sealed record OneTimeToken(Guid Id, Guid UserId, string Purpose);
 
@@ -233,12 +234,12 @@ internal static class IdentityDb
 
     public static async Task<SessionRow?> GetSessionAsync(NpgsqlConnection c, NpgsqlTransaction tx, Guid sessionId, CancellationToken ct)
     {
-        await using var command = Command(c, tx, "select id, user_id, issued_at, last_seen_at, expires_at, revoked_at, refresh_token_hash, previous_refresh_hash from iam.sessions where id = $1 for update", sessionId);
+        await using var command = Command(c, tx, "select id, user_id, issued_at, last_seen_at, expires_at, revoked_at, refresh_token_hash, previous_refresh_hash, device_id from iam.sessions where id = $1 for update", sessionId);
         await using var reader = await command.ExecuteReaderAsync(ct).ConfigureAwait(false);
         return await reader.ReadAsync(ct).ConfigureAwait(false)
             ? new SessionRow(reader.GetGuid(0), reader.GetGuid(1), reader.GetFieldValue<DateTimeOffset>(2), reader.GetFieldValue<DateTimeOffset>(3),
                 reader.GetFieldValue<DateTimeOffset>(4), reader.IsDBNull(5) ? null : reader.GetFieldValue<DateTimeOffset>(5), reader.IsDBNull(6) ? null : reader.GetString(6),
-                reader.IsDBNull(7) ? null : reader.GetString(7))
+                reader.IsDBNull(7) ? null : reader.GetString(7), reader.IsDBNull(8) ? null : reader.GetGuid(8))
             : null;
     }
 
@@ -249,11 +250,11 @@ internal static class IdentityDb
     public static Task<Guid?> SessionOwnerAsync(NpgsqlConnection c, NpgsqlTransaction tx, Guid sessionId, CancellationToken ct) =>
         ScalarAsync<Guid?>(c, tx, "select user_id from iam.sessions where id = $1", ct, sessionId);
 
-    public static Task InsertSessionAsync(NpgsqlConnection c, NpgsqlTransaction tx, Guid sessionId, Guid userId, DateTimeOffset now, DateTimeOffset expiresAt, ClientInfo client, string refreshHash, CancellationToken ct) =>
+    public static Task InsertSessionAsync(NpgsqlConnection c, NpgsqlTransaction tx, Guid sessionId, Guid userId, DateTimeOffset now, DateTimeOffset expiresAt, ClientInfo client, string refreshHash, CancellationToken ct, Guid? deviceId = null) =>
         ExecuteAsync(c, tx, """
-            insert into iam.sessions (id, user_id, issued_at, last_seen_at, expires_at, ip_address, user_agent, revoked_at, revoked_reason, refresh_token_hash, created_at, created_by)
-            values ($1, $2, $3, $3, $4, $5, $6, null, null, $7, $3, $2)
-            """, ct, sessionId, userId, now, expiresAt, ParseIp(client.IpAddress), Truncate(client.UserAgent, 500), refreshHash);
+            insert into iam.sessions (id, user_id, issued_at, last_seen_at, expires_at, ip_address, user_agent, revoked_at, revoked_reason, refresh_token_hash, device_id, created_at, created_by)
+            values ($1, $2, $3, $3, $4, $5, $6, null, null, $7, $8, $3, $2)
+            """, ct, sessionId, userId, now, expiresAt, ParseIp(client.IpAddress), Truncate(client.UserAgent, 500), refreshHash, deviceId);
 
     /// <summary>New refresh token; the replaced one is kept so only its reuse ends the session (CR-016).</summary>
     public static Task RotateRefreshAsync(NpgsqlConnection c, NpgsqlTransaction tx, Guid sessionId, string refreshHash, DateTimeOffset now, CancellationToken ct) =>

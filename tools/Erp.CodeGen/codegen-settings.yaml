@@ -3,6 +3,13 @@ release: "1.0"
 # Migration file names follow spec 03 section 9: V{yyyymmddHHmm}__{module}__{description}.sql.
 # Release 1.0 uses 2026-11-15 (D-50 approval date); the last four digits order the files.
 migration_date: "20261115"
+# Release 1.1 (S1.61a, CR-133): slices from S1.60 on use 2026-12-12 (approval of the 1.1 plan, CR-132), so their files sort after every 1.0 file;
+# the last four digits keep the same per-slice order as in 1.0.
+migration_date_1_1: "20261212"
+migration_date_1_1_from_slice: "60"
+# Slices of 1.1 whose files were merged with the 1.0 date before this rule existed keep it: a merged migration is never renamed (S1.62a, merged as
+# V202611150359 and V202611150429 while S1.61a was in review).
+migration_date_1_0_kept: ["S1.62a"]
 
 # First and last month for which monthly partitions are created by the first migration; a default partition
 # catches anything outside. The maintenance job (S1.11) creates later months ahead of time.
@@ -33,6 +40,8 @@ api_excluded:
   - iam.mfa_recovery_codes
   # S1.12a (ruling Q4): device trust is read and removed only through /api/iam/me/trusted-devices (the caller's own).
   - iam.trusted_devices
+  # S1.61a (CR-133): the device registry is read and changed only through /api/iam/devices and /api/iam/me/devices (the hash of the installation is never answered).
+  - iam.devices
   # S1.49b (CR-113, CR-104 S1.49b detail a): who answered and who reviews is read only through the review service, which leaves the person out for an anonymous review.
   - hrm.form_responses
   - hrm.review_assignments

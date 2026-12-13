@@ -1336,6 +1336,81 @@
      "body": "API کلائنٹ {client_name} کی کلید {expires_on} کو، یعنی {days} دن میں ختم ہو جائے گی۔ جڑا ہوا نظام چلتا رہے اس کے لیے اس سے پہلے کلید تبدیل کریں۔"
     }
    }
+  },
+  {
+   "code": "iam.device.wipe_unconfirmed",
+   "source": "iam.device.wipe_unconfirmed",
+   "group": "system",
+   "mandatory": false,
+   "audited": false,
+   "link_template": "/admin/users/{user}",
+   "fields": [
+    {
+     "name": "user",
+     "type": "text",
+     "class": "general"
+    },
+    {
+     "name": "revoked_on",
+     "type": "text",
+     "class": "general"
+    },
+    {
+     "name": "days",
+     "type": "number",
+     "class": "general"
+    }
+   ],
+   "audience": {
+    "users": [
+     "recipients"
+    ]
+   },
+   "texts": {
+    "en": {
+     "title": "A revoked phone has not confirmed its wipe",
+     "body": "A phone revoked on {revoked_on} has not confirmed erasing the app's data in {days} days. It may be switched off or out of reach. Open the person's devices to check it."
+    },
+    "ur": {
+     "title": "ایک منسوخ شدہ فون نے صفائی کی تصدیق نہیں کی",
+     "body": "{revoked_on} کو منسوخ کیے گئے ایک فون نے {days} دن میں ایپ کا ڈیٹا مٹانے کی تصدیق نہیں کی۔ ہو سکتا ہے یہ بند ہو یا رابطے سے باہر ہو۔ جانچنے کے لیے متعلقہ شخص کے آلات کھولیں۔"
+    }
+   }
+  },
+  {
+   "code": "iam.device.registered",
+   "source": "iam.device.registered",
+   "group": "system",
+   "mandatory": true,
+   "audited": false,
+   "link_template": "/",
+   "fields": [
+    {
+     "name": "platform",
+     "type": "text",
+     "class": "general"
+    },
+    {
+     "name": "app_version",
+     "type": "text",
+     "class": "general"
+    }
+   ],
+   "audience": {
+    "users": [
+     "user"
+    ]
+   },
+   "texts": {
+    "en": {
+     "title": "A new phone was registered for your account",
+     "body": "Your account was signed in to the mobile app on a new {platform} phone (app {app_version}). If this was not you, change your password at once and tell your administrator."
+    },
+    "ur": {
+     "title": "آپ کے اکاؤنٹ کے لیے ایک نیا فون رجسٹر ہوا",
+     "body": "آپ کے اکاؤنٹ سے ایک نئے {platform} فون پر موبائل ایپ میں سائن ان کیا گیا (ایپ {app_version})۔ اگر یہ آپ نہیں تھے تو فوراً اپنا پاس ورڈ تبدیل کریں اور اپنے منتظم کو بتائیں۔"
+    }
+   }
   }
  ]
 }

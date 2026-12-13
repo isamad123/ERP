@@ -306,6 +306,10 @@ public static class EndpointInventory
         // the product owner (CR-071), noted in the slice report.
         "GET /api/kernel/branding",
         "GET /api/kernel/branding/logo",
+
+        // Slice S1.61a (Build item 4, FR-HRM-MOB-28, OFF-12): a revoked phone confirms that it erased the app's data; its session has ended, so it proves
+        // itself with that session's refresh token only. Security decision noted in the slice report (R-633).
+        "POST /api/iam/auth/device-wipe",
     };
 
     /// <summary>

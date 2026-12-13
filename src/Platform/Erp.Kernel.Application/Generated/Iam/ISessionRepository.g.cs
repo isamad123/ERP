@@ -10,6 +10,7 @@ namespace Erp.Kernel.Application.Generated.Iam;
 public sealed record SessionFilter
 {
     public global::System.Guid? UserId { get; init; }
+    public global::System.Guid? DeviceId { get; init; }
     /// <summary>Sort key: issuedAt; a leading minus sorts descending. Empty: by id (creation order).</summary>
     public string? Sort { get; init; }
 }
@@ -47,6 +48,8 @@ public static class SessionAccess
         new("revoked_reason", "RevokedReason", null),
         new("refresh_token_hash", "RefreshTokenHash", null),
         new("previous_refresh_hash", "PreviousRefreshHash", null),
+        new("device_id", "DeviceId", null),
+        new("step_up_at", "StepUpAt", null),
         new("created_at", "CreatedAt", null),
         new("created_by", "CreatedBy", null),
     ]);
