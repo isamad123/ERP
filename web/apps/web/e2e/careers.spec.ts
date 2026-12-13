@@ -3,7 +3,7 @@
 // an unknown posting is "not found". The recruitment screen opens from the menu for a person with the permission and its new hiring request dialog asks for what it needs.
 // Applying (code, files, consent) is covered by the integration tests of the server and the component tests of the page.
 import { expect, test } from '@playwright/test';
-import { accessible, freshContext, menu, noProblems, person, server } from './support';
+import { accessible, freshContext, menu, noProblems, openPage, person, server } from './support';
 
 test.describe.configure({ mode: 'serial' });
 
@@ -18,7 +18,7 @@ const CAREERS = [
 
 test('FR-HRM-REC-03 the careers page stays closed until set up, then opens without a sign-in', async ({ browser }) => {
   const context = await freshContext(browser);
-  const page = await context.newPage();
+  const page = await openPage(context);
   try {
     await page.goto('/careers');
     await expect(page.getByRole('heading', { name: 'Careers', level: 1 })).toBeVisible();
@@ -39,7 +39,9 @@ test('FR-HRM-REC-03 the careers page stays closed until set up, then opens witho
     await expect(page.getByRole('textbox', { name: 'E-mail' })).toBeVisible();
     await accessible(page, 'careers account');
     // Nothing of the candidate is kept in the browser's storage (BR-12).
-    expect(await page.evaluate(() => [localStorage.length, sessionStorage.length])).toEqual([0, 0]);
+    // (only the display preference the test itself set: language, theme and density).
+    expect(await page.evaluate(() => [Object.keys(localStorage).filter((k) => k !== 'erp.display'), sessionStorage.length])).toEqual([[], 0]);
+    noProblems(page);
   } finally {
     for (const [key] of CAREERS) await server.clearSetting(key);
     await context.close();

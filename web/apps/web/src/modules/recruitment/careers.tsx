@@ -4,7 +4,7 @@
 // sends a customer, company or user id; the server knows the customer from the address.
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { useParams } from 'react-router';
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider, useMutation, useQuery } from '@tanstack/react-query';
 import { Banner, Button, CheckboxField, EmptyState, ErrorPanel, Link, OneTimeCodeField, RadioGroupField, SelectField, Skeleton, TextAreaField, TextField } from '@erp/ui';
 import { formatDate, useLocaleSettings, useText } from '@erp/i18n';
 import { ApiProblem } from '../../api/client';
@@ -14,6 +14,15 @@ import { useDisplay } from '../../app/display-context';
 import { RichTextView } from './rich-text';
 import './recruitment-messages';
 import './careers.css';
+
+/**
+ * The careers pages keep their own query cache: the shell forgets its cache whenever nobody is signed in (SessionWatch), which would cancel a visitor's requests,
+ * and a candidate's answers never share a cache with a staff session in the same tab.
+ */
+function Isolated({ children }: { children: ReactNode }) {
+  const [client] = useState(() => new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 30_000, refetchOnWindowFocus: false } } }));
+  return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+}
 
 function useLang() {
   const { locale } = useLocaleSettings();
@@ -68,6 +77,10 @@ function Closed() {
 
 /** /careers: the open postings. */
 export function CareersListPage() {
+  return <Isolated><CareersListPageBody /></Isolated>;
+}
+
+function CareersListPageBody() {
   const { t } = useText();
   const lang = useLang();
   const { timeZone, numbers } = useLocaleSettings();
@@ -119,6 +132,10 @@ export function CareersListPage() {
 
 /** /careers/:publicId: one posting and its application form. */
 export function CareersPostingPage() {
+  return <Isolated><CareersPostingPageBody /></Isolated>;
+}
+
+function CareersPostingPageBody() {
   const { t } = useText();
   const lang = useLang();
   const { publicId = '' } = useParams();
@@ -287,6 +304,10 @@ function ApplySection({ publicId }: { publicId: string }) {
 
 /** /careers/account: the candidate's own applications, after a code to their e-mail. The session lives in this page's memory only. */
 export function CareersAccountPage() {
+  return <Isolated><CareersAccountPageBody /></Isolated>;
+}
+
+function CareersAccountPageBody() {
   const { t } = useText();
   const lang = useLang();
   const problem = useProblem();
