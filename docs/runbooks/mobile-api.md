@@ -97,7 +97,7 @@ version and lets the person resubmit with a new key.
 ## 7. Push tokens (FR-KRN-NTF-08, FR-HRM-NTF-15; Build item 11)
 - `PUT /api/ntf/push-tokens` `{provider, token}` registers or replaces the phone's token; `GET` lists them (never the token); `DELETE /api/ntf/push-tokens/{provider}`.
 - The provider is an adapter (`IPushProvider`) registered by the host; **none ships** (R-716): until one is configured the answer is 400
-  `errors.ntf.push.provider_unknown`.
+  `errors.ntf.push.provider_unknown`. Ruled (R-716): the provider is Firebase Cloud Messaging under the company's account (adapter with S1.65); on-premises servers push through the vendor's relay (R-728, release 1.1), otherwise not at all.
 - Revoking or blocking the phone, and signing out on it, end its tokens; a provider's "invalid" or "unregistered" answer ends a token. Each registration and
   ending is a security event on the phone's history (`ntf.push_token.registered`, `ntf.push_token.ended` with the reason; never the token).
 - A push carries only `titleKey` (`notifications.push.<event code>`), `link` and `language`: never text, amounts or personal data. A catalogue event with
