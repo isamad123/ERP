@@ -12,6 +12,9 @@ public static class RecruitmentPermissions
     public const string CandidatesRevealId = "hrm.candidates.reveal_id";
     public const string ApplicationsRead = "hrm.applications.read";
     public const string ApplicationsManage = "hrm.applications.manage";
+
+    /// <summary>The hand-written codes of the HR permission manifest (the two reads of requisitions and postings are generated).</summary>
+    public static IReadOnlyList<string> HandWritten { get; } = [RequisitionsManage, RequisitionsApprove, PostingsManage, CandidatesRead, CandidatesRevealId, ApplicationsRead, ApplicationsManage];
 }
 
 /// <summary>Codes recruitment shares with the kernel and the web (slice S1.66a).</summary>

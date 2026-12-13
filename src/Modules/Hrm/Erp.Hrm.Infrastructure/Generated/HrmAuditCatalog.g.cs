@@ -13,7 +13,7 @@ public static class HrmAuditCatalog
     [
         new(typeof(global::Erp.Hrm.Domain.Generated.ApplicationAnswer), "hrm.application_answers", true, null, "id", null, "candidate_id", null, new global::System.Collections.Generic.Dictionary<string, string>(global::System.StringComparer.Ordinal) { ["value"] = "personal" }),
         new(typeof(global::Erp.Hrm.Domain.Generated.ApplicationFile), "hrm.application_files", true, null, "id", null, null, null, null),
-        new(typeof(global::Erp.Hrm.Domain.Generated.Application), "hrm.applications", true, null, "id", "company_id", "candidate_id", null, null),
+        new(typeof(global::Erp.Hrm.Domain.Generated.Application), "hrm.applications", true, null, "id", "company_id", "candidate_id", null, null, true),
         new(typeof(global::Erp.Hrm.Domain.Generated.AttendanceAdjustment), "hrm.attendance_adjustments", false, "append-only status history: the facts never change, each status move is added to status_history with who and when, and the row is never removed (S1.31)", "id", "company_id", null, "employment_id", null),
         new(typeof(global::Erp.Hrm.Domain.Generated.AttendanceDay), "hrm.attendance_days", false, "row versions: each result is a new row that is never changed or deleted; superseded_at records when a newer one replaced it (S1.29a)", "id", "company_id", null, "employment_id", null),
         new(typeof(global::Erp.Hrm.Domain.Generated.AttendanceDevice), "hrm.attendance_devices", true, null, "id", "company_id", null, null, null),
@@ -131,7 +131,7 @@ public static class HrmAuditCatalog
         new(typeof(global::Erp.Hrm.Domain.Generated.ProvidentFundLedger), "hrm.provident_fund_ledger", false, "append-only: the row itself is the record and is never changed (S1.07 Q4)", "id", "company_id", null, null, new global::System.Collections.Generic.Dictionary<string, string>(global::System.StringComparer.Ordinal) { ["amount"] = "salary" }),
         new(typeof(global::Erp.Hrm.Domain.Generated.PublicRateWindow), "hrm.public_rate_windows", false, "a counter of calls per minute holding no personal value (the address is a keyed hash); rows older than an hour are deleted (S1.66a)", "id", null, null, null, null),
         new(typeof(global::Erp.Hrm.Domain.Generated.RegularizationRequest), "hrm.regularization_requests", true, null, "id", "company_id", null, "employment_id", null),
-        new(typeof(global::Erp.Hrm.Domain.Generated.Requisition), "hrm.requisitions", true, null, "id", "company_id", null, "hiring_manager_employment_id", null),
+        new(typeof(global::Erp.Hrm.Domain.Generated.Requisition), "hrm.requisitions", true, null, "id", "company_id", null, "hiring_manager_employment_id", null, true),
         new(typeof(global::Erp.Hrm.Domain.Generated.RetroAdjustment), "hrm.retro_adjustments", true, null, "id", "company_id", null, "employment_id", new global::System.Collections.Generic.Dictionary<string, string>(global::System.StringComparer.Ordinal) { ["amount"] = "salary" }, true),
         new(typeof(global::Erp.Hrm.Domain.Generated.ReviewAssignment), "hrm.review_assignments", true, null, "id", "company_id", null, "subject_employment_id", new global::System.Collections.Generic.Dictionary<string, string>(global::System.StringComparer.Ordinal) { ["reviewer_employment_id"] = "restricted" }),
         new(typeof(global::Erp.Hrm.Domain.Generated.ReviewCycle), "hrm.review_cycles", true, null, "id", "company_id", null, null, null),

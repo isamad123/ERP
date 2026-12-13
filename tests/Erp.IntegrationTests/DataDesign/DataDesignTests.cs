@@ -44,10 +44,13 @@ public sealed partial class DataDesignTests(MigratedDatabases db)
         // S1.52b (CR-130 a): the monthly attendance totals (derived, kept by the day trigger).
         // S1.62a (CR-134): the differences and the mappings of the parallel-run tool; S1.61a (CR-133): the device registry of the mobile app (iam.devices).
         // S1.63a (CR-135, R-670): the fleet runs and their per-customer checkpoints in the control plane.
-        Assert.Equal(251, design.Count);
+        // S1.66a (CR-136, R-692): recruitment part a, eleven tables (requisitions, postings, questions, candidates, accounts, consents, verifications, applications, answers, files, rate windows).
+        Assert.Equal(262, design.Count);
         Assert.Contains(design, t => t.Schema == "iam" && t.Name == "devices");
         Assert.Contains(design, t => t.Schema == "cp" && t.Name == "fleet_runs");
         Assert.Contains(design, t => t.Schema == "cp" && t.Name == "fleet_run_tenants");
+        Assert.Contains(design, t => t.Schema == "hrm" && t.Name == "candidates");
+        Assert.Contains(design, t => t.Schema == "hrm" && t.Name == "public_rate_windows");
         Assert.Contains(design, t => t.Schema == "hrm" && t.Name == "attendance_month_totals");
         Assert.Contains(design, t => t.Schema == "hrm" && t.Name == "privacy_requests");
         Assert.Contains(design, t => t.Schema == "hrm" && t.Name == "company_contributions");

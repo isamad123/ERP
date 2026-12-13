@@ -891,6 +891,7 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
         var markers = new List<string>();
         await using var c = await fx.OpenAdminAsync(fx.CodeA, ct);
         var unit = a.Org.OrgUnit;
+        await Recruitment.CareersSupport.ExecAsync(c, "update org.org_units set is_active = true, is_deleted = false where id = $1 and (not is_active or is_deleted)", ct, unit); // a requisition names an active unit
         async Task<Guid> DraftRequisitionAsync()
         {
             var id = Guid.CreateVersion7();

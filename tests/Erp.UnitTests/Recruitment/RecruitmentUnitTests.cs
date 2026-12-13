@@ -176,4 +176,30 @@ public sealed class RecruitmentUnitTests
     {
         Assert.Equal(BaselineSeed.SystemUserId, PublicRequestActor.SystemUserId);
     }
+
+    [Fact]
+    public void FR_HRM_ROL_01_FR_HRM_REC_01_the_recruitment_permissions_are_in_the_manifest_and_every_text_and_error_key_exists_in_english_and_urdu()
+    {
+        var root = AppContext.BaseDirectory;
+        while (!File.Exists(Path.Combine(root, "Erp.sln")))
+        {
+            root = Path.GetDirectoryName(root)!;
+        }
+
+        using var manifest = JsonDocument.Parse(File.ReadAllText(Path.Combine(root, "src/Modules/Hrm/Erp.Hrm.Infrastructure/Access/permissions.json")));
+        var declared = manifest.RootElement.GetProperty("permissions").EnumerateArray().Select(p => p.GetProperty("code").GetString()!).ToHashSet(StringComparer.Ordinal);
+        Assert.All(Erp.Hrm.Contracts.Recruitment.RecruitmentPermissions.HandWritten, c => Assert.Contains(c, declared));
+        var folder = Path.Combine(root, "src/Modules/Hrm/Erp.Hrm.Contracts/Recruitment/Localization");
+        var en = JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(Path.Combine(folder, "recruitment.en.json")))!;
+        var ur = JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(Path.Combine(folder, "recruitment.ur.json")))!;
+        Assert.Equal(en.Keys.Order(StringComparer.Ordinal), ur.Keys.Order(StringComparer.Ordinal));
+        Assert.All(ur.Values, v => Assert.Matches(@"\p{IsArabic}", v));
+        Assert.All(Erp.Hrm.Contracts.Recruitment.RecruitmentPermissions.HandWritten, c => Assert.True(en.ContainsKey("permissions." + c), c));
+
+        // Every recruitment or careers error key the services answer with has a text.
+        var sources = Directory.GetFiles(Path.Combine(root, "src/Modules/Hrm"), "*.cs", SearchOption.AllDirectories).Where(f => f.Contains("Recruitment", StringComparison.Ordinal) && !f.Contains("/Generated/", StringComparison.Ordinal));
+        var used = sources.SelectMany(f => System.Text.RegularExpressions.Regex.Matches(File.ReadAllText(f), "\"(errors\\.hrm\\.(?:recruitment|careers)\\.[a-z_.]+)\"").Select(m => m.Groups[1].Value)).ToHashSet(StringComparer.Ordinal);
+        Assert.NotEmpty(used);
+        Assert.All(used, k => Assert.True(en.ContainsKey(k), k));
+    }
 }
