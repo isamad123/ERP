@@ -42,8 +42,9 @@ public sealed partial class DataDesignTests(MigratedDatabases db)
         // S1.19c (CR-127): the customer's own wording of texts (cfg.text_overrides).
         // S1.53a (CR-108, CR-129 detail a): the privacy requests.
         // S1.52b (CR-130 a): the monthly attendance totals (derived, kept by the day trigger).
-        // S1.62a (CR-134): the differences and the mappings of the parallel-run tool.
-        Assert.Equal(248, design.Count);
+        // S1.62a (CR-134): the differences and the mappings of the parallel-run tool; S1.61a (CR-133): the device registry of the mobile app (iam.devices).
+        Assert.Equal(249, design.Count);
+        Assert.Contains(design, t => t.Schema == "iam" && t.Name == "devices");
         Assert.Contains(design, t => t.Schema == "hrm" && t.Name == "attendance_month_totals");
         Assert.Contains(design, t => t.Schema == "hrm" && t.Name == "privacy_requests");
         Assert.Contains(design, t => t.Schema == "hrm" && t.Name == "company_contributions");
