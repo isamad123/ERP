@@ -216,4 +216,24 @@ public sealed class EnvironmentTests(TenancyFixture fx)
         Assert.Contains(problems, p => p.StartsWith("hrm.persons.first_name: classed personal", StringComparison.Ordinal));
         Assert.Contains(problems, p => p.StartsWith("hrm.person_identifiers.value_hmac: a binary value", StringComparison.Ordinal));
     }
+
+    /// <summary>
+    /// The shipped profiles cover the whole data design (R-759): on a customer database migrated with every module, the kernel's and HR's
+    /// <c>Access/masking-profile.json</c> leave no classed, binary or cleared-table problem. A new personal or restricted column, or a new encrypted or keyed-hash
+    /// column, fails here until its module's profile has a rule for it.
+    /// </summary>
+    [Fact]
+    [Trait("Requirement", "FR-KRN-TEN-05")]
+    public async Task FR_KRN_TEN_05_S163b_the_shipped_masking_profiles_cover_every_classed_and_binary_column()
+    {
+        var h = await AccessHarness.ForTenantAsync(fx, "ef");
+        var profiles = fx.Migrations.AccessFolders(["kernel", "hrm"])
+            .Select(f => Path.Combine(f, "masking-profile.json")).Where(File.Exists)
+            .Select(f => Kernel.Application.ControlPlane.Masking.MaskingProfile.Parse(File.ReadAllText(f))).ToList();
+        Assert.Equal(["hrm", "kernel"], profiles.Select(p => p.Module).Order(StringComparer.Ordinal));
+        await using var owner = await h.OwnerAsync(null, Ct);
+        var key = new AesGcmFieldEncryptor(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32), 1);
+        var problems = await MaskingEngine.CoverageProblemsAsync(owner, new MaskingInputs(profiles, ["kernel", "hrm"], [.. KernelAuditCatalog.All, .. HrmAuditCatalog.All], key, key, new byte[32], null, h.Code + "-uat"), Ct);
+        Assert.True(problems.Count == 0, string.Join(Environment.NewLine, problems));
+    }
 }

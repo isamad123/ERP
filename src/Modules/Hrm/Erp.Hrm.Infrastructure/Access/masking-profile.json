@@ -1,7 +1,7 @@
 {
   "module": "hrm",
   "version": 1,
-  "about": "Masking profile of the HR tables (slice S1.63b, FR-KRN-TEN-05). Strategies: docs/runbooks/environments.md. A new personal, restricted or binary column needs a rule here (architecture test MaskingProfileTests).",
+  "about": "Masking profile of the HR tables (slice S1.63b, FR-KRN-TEN-05). Strategies: ruling R-759 (docs/registers/risks-and-changes.md); guide docs/runbooks/environments.md. A new personal, restricted or binary column needs a rule here (integration test FR_KRN_TEN_05_S163b_the_shipped_masking_profiles_cover_every_classed_and_binary_column).",
   "tables": {
     "hrm.persons": {
       "columns": {

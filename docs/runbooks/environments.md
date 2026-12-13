@@ -56,6 +56,6 @@ is never changed by making a copy.
 | --- | --- | --- |
 | "This customer's licence has no test environments" | add-on missing | add `platform.environments` to the customer's licence |
 | "already has a copy of this kind" | one UAT and one sandbox per customer | retire the old copy first |
-| Failed at **mask** with a column name | a new personal column has no masking rule | a product defect: the module's `masking-profile.json` needs the rule (the architecture test should have caught it); no copy can be made until it is fixed |
+| Failed at **mask** with a column name | a new personal column has no masking rule | a product defect: the module's `masking-profile.json` needs the rule (the test `FR_KRN_TEN_05_S163b_the_shipped_masking_profiles_cover_every_classed_and_binary_column` catches it in CI); no copy can be made until it is fixed |
 | Failed at **mask** with "production values found" | the scan found a real value | a product defect in a profile; report the table name (never the value) |
 | Failed at **backup** or **restore** | backup settings or disk | check `Backup__*`, `ERP_BACKUP_KEY`, free space on the cluster |

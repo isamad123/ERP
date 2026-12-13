@@ -7,6 +7,7 @@ using Erp.IntegrationTests.Jobs;
 using Erp.IntegrationTests.PlatformConsole;
 using Erp.IntegrationTests.Tenancy;
 using Erp.IntegrationTests.Tenancy.Isolation;
+using Erp.Kernel.Api.Access;
 using Erp.Kernel.Contracts.Access;
 using Erp.Kernel.Domain.ControlPlane;
 using Erp.Kernel.Infrastructure.ControlPlane.Provisioning;
@@ -288,4 +289,25 @@ public sealed partial class SupportGrantTests(TenancyFixture fx)
         Assert.True(failures.Count == 0, string.Join(Environment.NewLine, failures));
         Assert.True(answered >= 50, $"only {answered} of {reads.Count} reads answered under the grant: the probe would prove nothing");
     }
+
+    /// <summary>R-762: the support gate's path rule (whole segments; no file, reveal, export or identity path).</summary>
+    [Theory]
+    [Trait("Requirement", "FR-KRN-TEN-12")]
+    [InlineData("/api/kernel/me", true)]
+    [InlineData("/api/cfg/settings", true)]
+    [InlineData("/api/hrm/separations", true)]
+    [InlineData("/api/hrm/metrics", true)]
+    [InlineData("/api/iam/users", false)]
+    [InlineData("/api/iam", false)]
+    [InlineData("/API/IAM/support-grants", false)]
+    [InlineData("/api/platform/me", false)]
+    [InlineData("/api/hrm/me/profile", false)]
+    [InlineData("/api/hrm/my/payslips", false)]
+    [InlineData("/api/itg/exports", false)]
+    [InlineData("/api/doc/attachments/1/content", false)]
+    [InlineData("/api/hrm/employments/1/bank-accounts/2/reveal", false)]
+    [InlineData("/api/hrm/letters/1/pdf", false)]
+    [InlineData("/index.html", false)]
+    public void FR_KRN_TEN_12_the_support_gate_reads_only_its_paths(string path, bool allowed) =>
+        Assert.Equal(allowed, SupportGrantGate.InScope(path));
 }
