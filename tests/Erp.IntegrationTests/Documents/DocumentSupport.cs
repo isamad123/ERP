@@ -84,6 +84,8 @@ public sealed class FixedTenant(string code) : Erp.BuildingBlocks.Application.Te
     public Erp.BuildingBlocks.Application.Tenancy.TenantAccessMode AccessMode => Erp.BuildingBlocks.Application.Tenancy.TenantAccessMode.Full;
 
     public IReadOnlySet<string> InstalledModules => new HashSet<string>();
+
+    public string EnvironmentType => "production";
 }
 
 /// <summary>A binary answer of the API.</summary>

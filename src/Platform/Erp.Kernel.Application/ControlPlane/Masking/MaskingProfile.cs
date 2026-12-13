@@ -1,0 +1,228 @@
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+
+namespace Erp.Kernel.Application.ControlPlane.Masking;
+
+/// <summary>What the masking pass does with one column (slice S1.63b, Build item 7). The closed list of strategies is <see cref="MaskingStrategies"/>.</summary>
+public sealed record ColumnRule(
+    string Column,
+    string Strategy,
+    string? Reason = null,
+    bool Encrypted = false,
+    string? Purpose = null,
+    string? Last4 = null,
+    IndexRule? Index = null,
+    string? Value = null);
+
+/// <summary>A keyed lookup hash (blind index) worked out again from the fake value with the copy's own key: column, purpose and input template.</summary>
+public sealed record IndexRule(string Column, string Purpose, string Input);
+
+/// <summary>
+/// What the masking pass does with one table: <c>mask</c> its columns (the default) or <c>clear</c> every row (secrets, logs, the audit). <see cref="Except"/> names a
+/// boolean column whose true rows are not people and stay as they are (the system user). <see cref="Scan"/> false leaves a catalogue of the product's own
+/// texts (setting names, role names, templates) out of the scan for production values, with the reason: such texts hold ordinary words a name can share.
+/// </summary>
+public sealed record TableRule(string Table, string Action, string? Reason, IReadOnlyList<ColumnRule> Columns, bool Files, string? Except = null, bool Scan = true)
+{
+    public bool Clears => Action == MaskingStrategies.Clear;
+}
+
+/// <summary>One module's shipped masking profile (<c>Access/masking-profile.json</c>), recorded in cp.masking_profiles by version.</summary>
+public sealed record MaskingProfile(string Module, int Version, IReadOnlyList<TableRule> Tables, string Checksum)
+{
+    /// <summary>Reads and checks a profile file; a profile with an unknown strategy, a missing reason or a broken index template is refused.</summary>
+    public static MaskingProfile Parse(string json)
+    {
+        ArgumentNullException.ThrowIfNull(json);
+        using var document = JsonDocument.Parse(json);
+        var root = document.RootElement;
+        var module = root.GetProperty("module").GetString() ?? throw new FormatException("A masking profile names its module.");
+        var version = root.GetProperty("version").GetInt32();
+        var tables = new List<TableRule>();
+        foreach (var table in root.GetProperty("tables").EnumerateObject())
+        {
+            var action = table.Value.TryGetProperty("action", out var a) ? a.GetString() ?? MaskingStrategies.Mask : MaskingStrategies.Mask;
+            var reason = table.Value.TryGetProperty("reason", out var r) ? r.GetString() : null;
+            var files = table.Value.TryGetProperty("files", out var f) && f.GetBoolean();
+            var except = table.Value.TryGetProperty("except", out var x) ? x.GetString() : null;
+            var scan = !table.Value.TryGetProperty("scan", out var sc) || sc.GetBoolean();
+            var columns = new List<ColumnRule>();
+            if (table.Value.TryGetProperty("columns", out var cols))
+            {
+                foreach (var column in cols.EnumerateObject())
+                {
+                    var c = column.Value;
+                    IndexRule? index = null;
+                    if (c.TryGetProperty("index", out var ix))
+                    {
+                        index = new IndexRule(ix.GetProperty("column").GetString()!, ix.GetProperty("purpose").GetString()!, ix.GetProperty("input").GetString()!);
+                    }
+
+                    columns.Add(new ColumnRule(
+                        column.Name,
+                        c.GetProperty("strategy").GetString()!,
+                        c.TryGetProperty("reason", out var cr) ? cr.GetString() : null,
+                        c.TryGetProperty("encrypted", out var e) && e.GetBoolean(),
+                        c.TryGetProperty("purpose", out var p) ? p.GetString() : null,
+                        c.TryGetProperty("last4", out var l) ? l.GetString() : null,
+                        index,
+                        c.TryGetProperty("value", out var v) ? v.GetString() : null));
+                }
+            }
+
+            tables.Add(new TableRule(table.Name, action, reason, columns, files, except, scan));
+        }
+
+        var profile = new MaskingProfile(module, version, tables, Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(json))));
+        var problems = profile.Problems();
+        return problems.Count == 0 ? profile : throw new FormatException($"Masking profile {module} v{version}: " + string.Join("; ", problems));
+    }
+
+    /// <summary>Everything wrong with the profile itself (before any database is looked at).</summary>
+    public IReadOnlyList<string> Problems()
+    {
+        var problems = new List<string>();
+        foreach (var table in Tables)
+        {
+            if (table.Action is not (MaskingStrategies.Mask or MaskingStrategies.Clear))
+            {
+                problems.Add($"{table.Table}: action {table.Action} is not mask or clear");
+            }
+
+            if ((table.Clears || !table.Scan) && string.IsNullOrWhiteSpace(table.Reason))
+            {
+                problems.Add($"{table.Table}: a cleared table, or one left out of the scan, says why");
+            }
+
+            var derived = table.Columns.Where(c => c.Strategy == MaskingStrategies.Derived).Select(c => c.Column).ToHashSet(StringComparer.Ordinal);
+            var targets = table.Columns.SelectMany(c => new[] { c.Last4, c.Index?.Column }).OfType<string>().ToHashSet(StringComparer.Ordinal);
+            foreach (var column in table.Columns)
+            {
+                var where = $"{table.Table}.{column.Column}";
+                if (!MaskingStrategies.All.Contains(column.Strategy))
+                {
+                    problems.Add($"{where}: unknown strategy {column.Strategy}");
+                }
+
+                if (column.Strategy == MaskingStrategies.Keep && string.IsNullOrWhiteSpace(column.Reason))
+                {
+                    problems.Add($"{where}: a kept column says why");
+                }
+
+                if (column.Strategy == MaskingStrategies.Set && column.Value is null)
+                {
+                    problems.Add($"{where}: set needs a value");
+                }
+
+                if (column.Encrypted != MaskingStrategies.EncryptedOnes.Contains(column.Strategy) && column.Strategy is not (MaskingStrategies.Null or MaskingStrategies.Derived))
+                {
+                    problems.Add($"{where}: strategy {column.Strategy} {(column.Encrypted ? "cannot read" : "needs")} an encrypted value");
+                }
+
+                if (column.Encrypted && column.Strategy != MaskingStrategies.Null && string.IsNullOrWhiteSpace(column.Purpose))
+                {
+                    problems.Add($"{where}: an encrypted value names its purpose");
+                }
+
+                if (column.Index is { } index)
+                {
+                    try
+                    {
+                        _ = MaskingValues.Fill(index.Input, "X", new TokenProbe());
+                    }
+                    catch (FormatException ex)
+                    {
+                        problems.Add($"{where}: {ex.Message}");
+                    }
+                }
+            }
+
+            foreach (var column in derived.Where(d => !targets.Contains(d)))
+            {
+                problems.Add($"{table.Table}.{column}: derived, but no rule of the table works it out");
+            }
+
+            foreach (var column in targets.Where(t => !derived.Contains(t)))
+            {
+                problems.Add($"{table.Table}.{column}: worked out by another rule, so it is listed as derived");
+            }
+        }
+
+        return problems;
+    }
+
+    /// <summary>Accepts any column name (template syntax check only).</summary>
+    private sealed class TokenProbe : Dictionary<string, object?>, IReadOnlyDictionary<string, object?>
+    {
+        bool IReadOnlyDictionary<string, object?>.TryGetValue(string key, out object? value)
+        {
+            value = null;
+            return true;
+        }
+    }
+}
+
+/// <summary>The closed list of masking strategies (slice S1.63b, Build item 7).</summary>
+public static class MaskingStrategies
+{
+    public const string Mask = "mask";
+    public const string Clear = "clear";
+
+    /// <summary>Kept as it is; the rule says why (a code, an amount, a structure that identifies nobody once names are masked).</summary>
+    public const string Keep = "keep";
+
+    /// <summary>Emptied (the column must allow empty).</summary>
+    public const string Null = "null";
+
+    /// <summary>A person's name, word by word.</summary>
+    public const string Name = "name";
+
+    /// <summary>A name in the local script.</summary>
+    public const string LocalName = "local_name";
+
+    public const string Email = "email";
+    public const string Username = "username";
+    public const string Phone = "phone";
+
+    /// <summary>A contact value of any kind: an address is masked as <see cref="Email"/>, anything else as <see cref="Phone"/>.</summary>
+    public const string Contact = "contact";
+
+    /// <summary>Format-preserving: digits for digits, letters for letters (identifiers, account and registration numbers).</summary>
+    public const string Shape = "shape";
+    public const string Iban = "iban";
+
+    /// <summary>Free text replaced by a placeholder.</summary>
+    public const string Text = "text";
+
+    /// <summary>A json value replaced by an empty object or array.</summary>
+    public const string Json = "json";
+
+    public const string DateShift = "date_shift";
+    public const string FileName = "file_name";
+
+    /// <summary>A fixed value (an API client set to revoked).</summary>
+    public const string Set = "set";
+
+    /// <summary>A random secret nobody knows (a non-empty secret hash).</summary>
+    public const string RandomSecret = "random_secret";
+
+    /// <summary>Encrypted with production's key: decrypted, masked as <see cref="Shape"/>, encrypted with the copy's key.</summary>
+    public const string EncryptedShape = "encrypted_shape";
+
+    /// <summary>Encrypted with production's key: decrypted, masked as <see cref="Iban"/>, encrypted with the copy's key.</summary>
+    public const string EncryptedIban = "encrypted_iban";
+
+    /// <summary>Encrypted with production's key and not personal (a company's own account): the same value encrypted again with the copy's key.</summary>
+    public const string Rekey = "rekey";
+
+    /// <summary>Worked out by another rule of the table (a last-four column or a lookup hash).</summary>
+    public const string Derived = "derived";
+
+    public static readonly IReadOnlySet<string> EncryptedOnes = new HashSet<string>(StringComparer.Ordinal) { EncryptedShape, EncryptedIban, Rekey };
+
+    public static readonly IReadOnlySet<string> All = new HashSet<string>(StringComparer.Ordinal)
+    {
+        Keep, Null, Name, LocalName, Email, Username, Phone, Contact, Shape, Iban, Text, Json, DateShift, FileName, Set, RandomSecret, EncryptedShape, EncryptedIban, Rekey, Derived,
+    };
+}

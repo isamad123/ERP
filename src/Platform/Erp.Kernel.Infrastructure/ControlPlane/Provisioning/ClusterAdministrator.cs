@@ -46,12 +46,7 @@ public sealed partial class ClusterAdministrator(ISecretStore secrets)
         var database = TenantLogins.DatabaseName(tenantCode);
         await using (var connection = await OpenAdminAsync(cluster, "postgres", cancellationToken).ConfigureAwait(false))
         {
-            await EnsureGroupRolesAsync(connection, cancellationToken).ConfigureAwait(false);
-            foreach (var (kind, groupRole) in TenantLogins.All)
-            {
-                var credential = await EnsureCredentialAsync(TenantLogins.SecretRef(appSecretRef, kind), TenantLogins.LoginName(tenantCode, kind), cancellationToken).ConfigureAwait(false);
-                await EnsureLoginAsync(connection, credential, groupRole, cancellationToken).ConfigureAwait(false);
-            }
+            await EnsureLoginsAsync(connection, appSecretRef, kind => TenantLogins.LoginName(tenantCode, kind), cancellationToken).ConfigureAwait(false);
 
             // A database of this name is taken over only if it is the customer's own, from an earlier run of this step (S1.03
             // review finding 12); anything else on the server with that name stops provisioning.
@@ -75,20 +70,42 @@ public sealed partial class ClusterAdministrator(ISecretStore secrets)
     }
 
     /// <summary>
+    /// The group roles and one login of each kind (passwords to the secret store first), named by <paramref name="loginName"/>: a customer's logins at
+    /// provisioning, a UAT or sandbox copy's own logins (slice S1.63b, R-754).
+    /// </summary>
+    public async Task EnsureLoginsAsync(NpgsqlConnection connection, string appSecretRef, Func<string, string> loginName, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(loginName);
+        await EnsureGroupRolesAsync(connection, cancellationToken).ConfigureAwait(false);
+        foreach (var (kind, groupRole) in TenantLogins.All)
+        {
+            var credential = await EnsureCredentialAsync(TenantLogins.SecretRef(appSecretRef, kind), loginName(kind), cancellationToken).ConfigureAwait(false);
+            await EnsureLoginAsync(connection, credential, groupRole, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
     /// Closes a customer database to everyone else and gives the customer's own logins their database rights (connect; the owner also create and
     /// temporary). Provisioning uses it, and a fleet rollback (slice S1.63a, R-674) for the restored copy that replaces the customer's database.
     /// </summary>
-    public static async Task GrantDatabaseAsync(NpgsqlConnection connection, string database, string tenantCode, CancellationToken cancellationToken)
+    public static Task GrantDatabaseAsync(NpgsqlConnection connection, string database, string tenantCode, CancellationToken cancellationToken)
+    {
+        TenantCodes.Validate(tenantCode);
+        return GrantDatabaseAsync(connection, database, kind => TenantLogins.LoginName(tenantCode, kind), cancellationToken);
+    }
+
+    /// <summary>The same for the logins <paramref name="loginName"/> names (a UAT or sandbox copy's own, slice S1.63b).</summary>
+    public static async Task GrantDatabaseAsync(NpgsqlConnection connection, string database, Func<string, string> loginName, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(connection);
-        TenantCodes.Validate(tenantCode);
+        ArgumentNullException.ThrowIfNull(loginName);
         // GRANT cannot take parameters; the database name is the customer's own or a name the caller validated, quoted as an identifier.
         await Sql.ExecuteAsync(connection, null, $"revoke all on database {Sql.Identifier(database)} from public", cancellationToken).ConfigureAwait(false);
         foreach (var (kind, _) in TenantLogins.All)
         {
             var privileges = kind is TenantLogins.Owner ? "connect, create, temporary" : "connect";
             await Sql.ExecuteAsync(connection, null,
-                $"grant {privileges} on database {Sql.Identifier(database)} to {Sql.Identifier(TenantLogins.LoginName(tenantCode, kind))}",
+                $"grant {privileges} on database {Sql.Identifier(database)} to {Sql.Identifier(loginName(kind))}",
                 cancellationToken).ConfigureAwait(false);
         }
     }

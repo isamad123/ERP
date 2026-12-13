@@ -1,0 +1,498 @@
+{
+  "module": "hrm",
+  "version": 1,
+  "about": "Masking profile of the HR tables (slice S1.63b, FR-KRN-TEN-05). Strategies: docs/runbooks/environments.md. A new personal, restricted or binary column needs a rule here (architecture test MaskingProfileTests).",
+  "tables": {
+    "hrm.persons": {
+      "columns": {
+        "first_name": {
+          "strategy": "name"
+        },
+        "middle_name": {
+          "strategy": "name"
+        },
+        "last_name": {
+          "strategy": "name"
+        },
+        "name_local": {
+          "strategy": "local_name"
+        },
+        "father_or_spouse_name": {
+          "strategy": "name"
+        },
+        "date_of_birth": {
+          "strategy": "date_shift"
+        },
+        "religion": {
+          "strategy": "keep",
+          "reason": "an option code that leave and holiday rules read; identifies nobody once names are masked"
+        }
+      }
+    },
+    "hrm.person_identifiers": {
+      "columns": {
+        "value": {
+          "strategy": "encrypted_shape",
+          "encrypted": true,
+          "purpose": "hrm.person_identifiers.value",
+          "last4": "value_last4",
+          "index": {
+            "column": "value_hmac",
+            "purpose": "hrm.person_identifiers.value",
+            "input": "{value_alnum}"
+          }
+        },
+        "value_last4": {
+          "strategy": "derived"
+        },
+        "value_hmac": {
+          "strategy": "derived"
+        }
+      }
+    },
+    "hrm.person_contacts": {
+      "columns": {
+        "value": {
+          "strategy": "contact"
+        }
+      }
+    },
+    "hrm.person_addresses": {
+      "columns": {
+        "address": {
+          "strategy": "json"
+        }
+      }
+    },
+    "hrm.person_relations": {
+      "columns": {
+        "full_name": {
+          "strategy": "name"
+        },
+        "date_of_birth": {
+          "strategy": "date_shift"
+        },
+        "phone": {
+          "strategy": "phone"
+        },
+        "gender": {
+          "strategy": "keep",
+          "reason": "a code that dependant benefit rules read; identifies nobody once names are masked"
+        },
+        "identifier": {
+          "strategy": "encrypted_shape",
+          "encrypted": true,
+          "purpose": "hrm.person_relations.identifier"
+        }
+      }
+    },
+    "hrm.person_duplicate_cases": {
+      "columns": {
+        "decision_note": {
+          "strategy": "text"
+        }
+      }
+    },
+    "hrm.employee_bank_accounts": {
+      "columns": {
+        "account_title": {
+          "strategy": "name"
+        },
+        "account_number": {
+          "strategy": "encrypted_shape",
+          "encrypted": true,
+          "purpose": "hrm.employee_bank_accounts.account_number",
+          "index": {
+            "column": "account_number_hmac",
+            "purpose": "hrm.employee_bank_accounts.account_number",
+            "input": "{bank_id:N}:{value_alnum}"
+          }
+        },
+        "account_number_hmac": {
+          "strategy": "derived"
+        },
+        "iban": {
+          "strategy": "encrypted_iban",
+          "encrypted": true,
+          "purpose": "hrm.employee_bank_accounts.iban",
+          "index": {
+            "column": "iban_hmac",
+            "purpose": "hrm.employee_bank_accounts.iban",
+            "input": "{value}"
+          }
+        },
+        "iban_hmac": {
+          "strategy": "derived"
+        }
+      }
+    },
+    "hrm.employment_statutory_registrations": {
+      "columns": {
+        "registration_no": {
+          "strategy": "encrypted_shape",
+          "encrypted": true,
+          "purpose": "hrm.employment_statutory_registrations.registration_no",
+          "index": {
+            "column": "registration_no_hmac",
+            "purpose": "hrm.employment_statutory_registrations.registration_no",
+            "input": "{scheme}:{value_alnum}"
+          }
+        },
+        "registration_no_hmac": {
+          "strategy": "derived"
+        },
+        "exemption_reason": {
+          "strategy": "text"
+        }
+      }
+    },
+    "hrm.payment_lines": {
+      "columns": {
+        "account_title": {
+          "strategy": "name"
+        },
+        "iban": {
+          "strategy": "encrypted_iban",
+          "encrypted": true,
+          "purpose": "hrm.payment_lines.iban",
+          "index": {
+            "column": "iban_hmac",
+            "purpose": "hrm.employee_bank_accounts.iban",
+            "input": "{value}"
+          }
+        },
+        "iban_hmac": {
+          "strategy": "derived"
+        },
+        "account_number": {
+          "strategy": "encrypted_shape",
+          "encrypted": true,
+          "purpose": "hrm.payment_lines.account_number"
+        },
+        "split_note": {
+          "strategy": "text"
+        },
+        "failure_reason": {
+          "strategy": "text"
+        }
+      }
+    },
+    "hrm.payslip_passwords": {
+      "action": "clear",
+      "reason": "employees' own payslip passwords, encrypted with production's key"
+    },
+    "hrm.pay_run_employees": {
+      "columns": {
+        "snapshot_hash": {
+          "strategy": "keep",
+          "reason": "the hash of a run's frozen snapshot (ids and amounts only), not personal"
+        }
+      }
+    },
+    "hrm.pay_traces": {
+      "columns": {
+        "trace": {
+          "strategy": "keep",
+          "reason": "formula steps and amounts of a result, no name or identifier (amounts stay, finding 7)"
+        }
+      }
+    },
+    "hrm.change_requests": {
+      "columns": {
+        "proposed": {
+          "strategy": "json"
+        },
+        "current_snapshot": {
+          "strategy": "json"
+        }
+      }
+    },
+    "hrm.employee_letters": {
+      "columns": {
+        "data": {
+          "strategy": "json"
+        }
+      }
+    },
+    "hrm.separations": {
+      "columns": {
+        "rehire_note": {
+          "strategy": "text"
+        },
+        "reason_note": {
+          "strategy": "text"
+        },
+        "shortfall_waived_reason": {
+          "strategy": "text"
+        },
+        "is_rehire_eligible": {
+          "strategy": "keep",
+          "reason": "a yes or no that rehire screens read; identifies nobody once names are masked"
+        }
+      }
+    },
+    "hrm.form_responses": {
+      "columns": {
+        "answers": {
+          "strategy": "json"
+        },
+        "score": {
+          "strategy": "keep",
+          "reason": "a number the review results add up"
+        },
+        "respondent_employment_id": {
+          "strategy": "keep",
+          "reason": "the structure of a review; the people it points at have masked names"
+        }
+      }
+    },
+    "hrm.review_participants": {
+      "columns": {
+        "final_rating": {
+          "strategy": "keep",
+          "reason": "a rating code outcome rules read"
+        },
+        "final_score": {
+          "strategy": "keep",
+          "reason": "a number outcome rules read"
+        },
+        "acknowledgement_comment": {
+          "strategy": "text"
+        },
+        "reason": {
+          "strategy": "text"
+        }
+      }
+    },
+    "hrm.review_assignments": {
+      "columns": {
+        "reviewer_employment_id": {
+          "strategy": "keep",
+          "reason": "the structure of a review; the people it points at have masked names"
+        },
+        "decline_reason": {
+          "strategy": "text"
+        }
+      }
+    },
+    "hrm.goal_updates": {
+      "columns": {
+        "comment": {
+          "strategy": "text"
+        }
+      }
+    },
+    "hrm.candidates": {
+      "columns": {
+        "first_name": {
+          "strategy": "name"
+        },
+        "last_name": {
+          "strategy": "name"
+        },
+        "email": {
+          "strategy": "email",
+          "index": {
+            "column": "email_hash",
+            "purpose": "hrm.candidates.email_hash",
+            "input": "{value_lower}"
+          }
+        },
+        "email_hash": {
+          "strategy": "derived"
+        },
+        "phone": {
+          "strategy": "phone",
+          "index": {
+            "column": "phone_hash",
+            "purpose": "hrm.candidates.phone_hash",
+            "input": "{value_digits}"
+          }
+        },
+        "phone_hash": {
+          "strategy": "derived"
+        },
+        "city": {
+          "strategy": "text"
+        },
+        "national_id_kind": {
+          "strategy": "keep",
+          "reason": "the kind of identifier (a code)"
+        },
+        "national_id": {
+          "strategy": "encrypted_shape",
+          "encrypted": true,
+          "purpose": "hrm.candidates.national_id",
+          "last4": "national_id_last4",
+          "index": {
+            "column": "national_id_hmac",
+            "purpose": "hrm.candidates.national_id_hash",
+            "input": "{national_id_kind}:{value_alnum}"
+          }
+        },
+        "national_id_last4": {
+          "strategy": "derived"
+        },
+        "national_id_hmac": {
+          "strategy": "derived"
+        },
+        "profile": {
+          "strategy": "json"
+        }
+      }
+    },
+    "hrm.candidate_accounts": {
+      "columns": {
+        "credential": {
+          "strategy": "null"
+        }
+      }
+    },
+    "hrm.candidate_verifications": {
+      "action": "clear",
+      "reason": "one-time codes of production"
+    },
+    "hrm.public_rate_windows": {
+      "action": "clear",
+      "reason": "keyed hashes of callers' addresses"
+    },
+    "hrm.application_answers": {
+      "columns": {
+        "value": {
+          "strategy": "json"
+        }
+      }
+    },
+    "hrm.applications": {
+      "columns": {
+        "disposition_reason": {
+          "strategy": "text"
+        }
+      }
+    },
+    "hrm.leave_requests": {
+      "columns": {
+        "reason": {
+          "strategy": "text"
+        }
+      }
+    },
+    "hrm.regularization_requests": {
+      "columns": {
+        "reason": {
+          "strategy": "text"
+        }
+      }
+    },
+    "hrm.overtime_entries": {
+      "columns": {
+        "reason": {
+          "strategy": "text"
+        }
+      }
+    },
+    "hrm.attendance_adjustments": {
+      "columns": {
+        "reason": {
+          "strategy": "text"
+        }
+      }
+    },
+    "hrm.attendance_penalties": {
+      "columns": {
+        "waiver_reason": {
+          "strategy": "text"
+        }
+      }
+    },
+    "hrm.loans": {
+      "columns": {
+        "reason": {
+          "strategy": "text"
+        }
+      }
+    },
+    "hrm.salary_holds": {
+      "columns": {
+        "reason": {
+          "strategy": "text"
+        }
+      }
+    },
+    "hrm.expense_claims": {
+      "columns": {
+        "title": {
+          "strategy": "text"
+        }
+      }
+    },
+    "hrm.expense_claim_lines": {
+      "columns": {
+        "description": {
+          "strategy": "text"
+        },
+        "decision_reason": {
+          "strategy": "text"
+        }
+      }
+    },
+    "hrm.tax_declaration_lines": {
+      "columns": {
+        "decision_reason": {
+          "strategy": "text"
+        }
+      }
+    },
+    "hrm.tax_elections": {
+      "columns": {
+        "note": {
+          "strategy": "text"
+        },
+        "decision_reason": {
+          "strategy": "text"
+        }
+      }
+    },
+    "hrm.employee_documents": {
+      "columns": {
+        "request_note": {
+          "strategy": "text"
+        },
+        "rejected_reason": {
+          "strategy": "text"
+        }
+      }
+    },
+    "hrm.privacy_requests": {
+      "columns": {
+        "reason": {
+          "strategy": "text"
+        }
+      }
+    },
+    "hrm.training_bonds": {
+      "columns": {
+        "note": {
+          "strategy": "text"
+        },
+        "waiver_reason": {
+          "strategy": "text"
+        }
+      }
+    },
+    "hrm.final_settlement_lines": {
+      "columns": {
+        "note": {
+          "strategy": "text"
+        }
+      }
+    },
+    "hrm.final_settlement_items": {
+      "columns": {
+        "reason": {
+          "strategy": "text"
+        }
+      }
+    }
+  }
+}

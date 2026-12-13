@@ -51,6 +51,27 @@ public sealed partial class TenantDatabase : global::Erp.BuildingBlocks.Domain.E
     /// <summary>maintenance_since: S1.63a: when the database went into maintenance</summary>
     public global::System.DateTimeOffset? MaintenanceSince { get; set; }
 
+    /// <summary>parent_tenant_database_id: fk cp.tenant_databases; S1.63b (CR-139): the production database a UAT or sandbox copy was made from</summary>
+    public global::System.Guid? ParentTenantDatabaseId { get; set; }
+
+    /// <summary>source_taken_at: S1.63b: when the production backup the copy was restored from was taken</summary>
+    public global::System.DateTimeOffset? SourceTakenAt { get; set; }
+
+    /// <summary>masked_at: S1.63b: when the masking pass finished; a copy is served only when it is set (fails closed)</summary>
+    public global::System.DateTimeOffset? MaskedAt { get; set; }
+
+    /// <summary>masking_profile_version: S1.63b: the masking profile versions the copy was masked with, e.g. hrm:1,kernel:1</summary>
+    public string? MaskingProfileVersion { get; set; }
+
+    /// <summary>masking_report: S1.63b: rows changed per table and the scan for production values (counts and hashes only, never a value)</summary>
+    public global::System.Text.Json.JsonDocument? MaskingReport { get; set; }
+
+    /// <summary>outbound_allowlist: S1.63b: e-mail addresses a UAT or sandbox copy may send to (test recipients); empty sends nothing</summary>
+    public global::System.Text.Json.JsonDocument? OutboundAllowlist { get; set; }
+
+    /// <summary>expires_at: S1.63b: a sandbox is retired at this time by the expiry run</summary>
+    public global::System.DateTimeOffset? ExpiresAt { get; set; }
+
     /// <summary>status</summary>
     public string Status { get; set; } = null!;
 

@@ -81,6 +81,22 @@ public static class KernelJobs
         (NpgsqlConnection)await job.Services.GetRequiredService<ITenantConnectionProvider>().DataSource.OpenConnectionAsync(ct).ConfigureAwait(false);
 
     internal static string TenantCode(IJobExecution job) => job.Services.GetRequiredService<ITenantContext>().TenantCode;
+
+    /// <summary>
+    /// A UAT or sandbox copy (slice S1.63b, R-753): the licence, the usage readings and the audit anchors in the control plane are the production database's;
+    /// a copy's run of those jobs logs that it has nothing to do (no extra licensed users are counted for a copy, finding 5).
+    /// </summary>
+    internal static async Task<bool> SkippedInCopyAsync(IJobExecution job, CancellationToken cancellationToken)
+    {
+        var environment = job.Services.GetRequiredService<ITenantContext>().EnvironmentType;
+        if (environment == Application.ControlPlane.Tenancy.EnvironmentTypes.Production)
+        {
+            return false;
+        }
+
+        await job.LogAsync("info", $"not run in a {environment} copy: the production database's run covers the customer", cancellationToken).ConfigureAwait(false);
+        return true;
+    }
 }
 
 /// <summary>Hourly licence refresh of the run's customer (was <c>LicenceLoop</c>, S1.09b ruling Q6).</summary>
@@ -90,6 +106,11 @@ internal sealed class LicenceRefreshJob(LicenceMaintenance maintenance) : IJobHa
 
     public async Task RunAsync(IJobExecution job, CancellationToken cancellationToken)
     {
+        if (await KernelJobs.SkippedInCopyAsync(job, cancellationToken).ConfigureAwait(false))
+        {
+            return;
+        }
+
         var outcome = Assert(await maintenance.RunAsync(KernelJobs.TenantCode(job), cancellationToken).ConfigureAwait(false));
         await job.LogAsync("info", string.Create(CultureInfo.InvariantCulture,
             $"state {outcome.State}{(outcome.Changed ? $" (was {outcome.PreviousState})" : string.Empty)}; {outcome.Readings} usage reading(s); {outcome.LimitEventsCopied} limit event(s) copied{(outcome.Activated is { } v ? $"; entitlement version {v} in force" : string.Empty)}"), cancellationToken).ConfigureAwait(false);
@@ -126,6 +147,11 @@ internal sealed class AuditAnchorsPublishJob(ControlPlaneOptions controlPlane, I
 
     public async Task RunAsync(IJobExecution job, CancellationToken cancellationToken)
     {
+        if (await KernelJobs.SkippedInCopyAsync(job, cancellationToken).ConfigureAwait(false))
+        {
+            return;
+        }
+
         if (string.IsNullOrWhiteSpace(options.PlatformActorEmail))
         {
             await using var c = await KernelJobs.OpenAsync(job, cancellationToken).ConfigureAwait(false);

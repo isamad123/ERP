@@ -18,6 +18,9 @@ public sealed class TenantContext : ITenantContext, ITenantConnectionProvider, I
 
     public string TenantCode => Tenant.Code;
 
+    /// <summary>The bound database's environment (slice S1.63b); asking before a customer is bound throws, like <see cref="TenantCode"/>.</summary>
+    public string EnvironmentType => Tenant.EnvType;
+
     public TenantAccessMode AccessMode { get; private set; } = TenantAccessMode.NotFound;
 
     public IReadOnlySet<string> InstalledModules => _tenant?.InstalledModules ?? NoModules;

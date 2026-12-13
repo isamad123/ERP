@@ -4,36 +4,154 @@
     "hrm": "hrm.core"
   },
   "features": [
-    { "key": "platform.base", "parent": null, "module": "kernel" },
-    { "key": "hrm.core", "parent": "platform.base", "module": "hrm" },
-    { "key": "hrm.payroll", "parent": "hrm.core", "module": "hrm" },
-    { "key": "hrm.recruitment", "parent": "hrm.core", "module": "hrm" },
-    { "key": "hrm.performance", "parent": "hrm.core", "module": "hrm" },
-    { "key": "hrm.learning", "parent": "hrm.core", "module": "hrm" },
-    { "key": "hrm.relations", "parent": "hrm.core", "module": "hrm" },
-    { "key": "hrm.us", "parent": "hrm.core", "module": "hrm" }
+    {
+      "key": "platform.base",
+      "parent": null,
+      "module": "kernel"
+    },
+    {
+      "key": "hrm.core",
+      "parent": "platform.base",
+      "module": "hrm"
+    },
+    {
+      "key": "hrm.payroll",
+      "parent": "hrm.core",
+      "module": "hrm"
+    },
+    {
+      "key": "hrm.recruitment",
+      "parent": "hrm.core",
+      "module": "hrm"
+    },
+    {
+      "key": "hrm.performance",
+      "parent": "hrm.core",
+      "module": "hrm"
+    },
+    {
+      "key": "hrm.learning",
+      "parent": "hrm.core",
+      "module": "hrm"
+    },
+    {
+      "key": "hrm.relations",
+      "parent": "hrm.core",
+      "module": "hrm"
+    },
+    {
+      "key": "hrm.us",
+      "parent": "hrm.core",
+      "module": "hrm"
+    }
   ],
   "addons": [
-    { "key": "ai.gateway", "parent": "platform.base", "module": "kernel" },
-    { "key": "ai.assistant", "parent": "ai.gateway", "module": "kernel" },
-    { "key": "ai.nlq", "parent": "ai.gateway", "module": "kernel" },
-    { "key": "ai.docint", "parent": "ai.gateway", "module": "kernel" },
-    { "key": "ai.predictive", "parent": "ai.gateway", "module": "kernel" },
-    { "key": "ai.config", "parent": "ai.gateway", "module": "kernel" },
-    { "key": "ai.migration", "parent": "ai.gateway", "module": "kernel" },
-    { "key": "analytics.pro", "parent": "platform.base", "module": "kernel" },
-    { "key": "analytics.extract", "parent": "platform.base", "module": "kernel" },
-    { "key": "analytics.superset", "parent": "platform.base", "module": "kernel" },
-    { "key": "portal.supplier", "parent": "platform.base", "module": "kernel" },
-    { "key": "portal.customer", "parent": "platform.base", "module": "kernel" },
-    { "key": "portal.carrier", "parent": "platform.base", "module": "kernel" },
-    { "key": "mobile.apps", "parent": "platform.base", "module": "kernel" },
-    { "key": "integration.premium", "parent": "platform.base", "module": "kernel" }
+    {
+      "key": "ai.gateway",
+      "parent": "platform.base",
+      "module": "kernel"
+    },
+    {
+      "key": "ai.assistant",
+      "parent": "ai.gateway",
+      "module": "kernel"
+    },
+    {
+      "key": "ai.nlq",
+      "parent": "ai.gateway",
+      "module": "kernel"
+    },
+    {
+      "key": "ai.docint",
+      "parent": "ai.gateway",
+      "module": "kernel"
+    },
+    {
+      "key": "ai.predictive",
+      "parent": "ai.gateway",
+      "module": "kernel"
+    },
+    {
+      "key": "ai.config",
+      "parent": "ai.gateway",
+      "module": "kernel"
+    },
+    {
+      "key": "ai.migration",
+      "parent": "ai.gateway",
+      "module": "kernel"
+    },
+    {
+      "key": "analytics.pro",
+      "parent": "platform.base",
+      "module": "kernel"
+    },
+    {
+      "key": "analytics.extract",
+      "parent": "platform.base",
+      "module": "kernel"
+    },
+    {
+      "key": "analytics.superset",
+      "parent": "platform.base",
+      "module": "kernel"
+    },
+    {
+      "key": "portal.supplier",
+      "parent": "platform.base",
+      "module": "kernel"
+    },
+    {
+      "key": "portal.customer",
+      "parent": "platform.base",
+      "module": "kernel"
+    },
+    {
+      "key": "portal.carrier",
+      "parent": "platform.base",
+      "module": "kernel"
+    },
+    {
+      "key": "mobile.apps",
+      "parent": "platform.base",
+      "module": "kernel"
+    },
+    {
+      "key": "integration.premium",
+      "parent": "platform.base",
+      "module": "kernel"
+    },
+    {
+      "key": "platform.environments",
+      "parent": "platform.base",
+      "module": "kernel"
+    }
   ],
   "packs": [
-    { "key": "pack.country.pk", "parent": "platform.base", "module": "kernel" },
-    { "key": "pack.country.sa", "parent": "platform.base", "module": "kernel" },
-    { "key": "pack.country.us", "parent": "platform.base", "module": "kernel" }
+    {
+      "key": "pack.country.pk",
+      "parent": "platform.base",
+      "module": "kernel"
+    },
+    {
+      "key": "pack.country.sa",
+      "parent": "platform.base",
+      "module": "kernel"
+    },
+    {
+      "key": "pack.country.us",
+      "parent": "platform.base",
+      "module": "kernel"
+    }
   ],
-  "limits": ["users.named", "users.concurrent", "companies", "employees.active", "storage.gb", "api.calls", "ai.tokens", "portal.external_users"]
+  "limits": [
+    "users.named",
+    "users.concurrent",
+    "companies",
+    "employees.active",
+    "storage.gb",
+    "api.calls",
+    "ai.tokens",
+    "portal.external_users"
+  ]
 }

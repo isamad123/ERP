@@ -1,0 +1,213 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Erp.Hrm.Infrastructure.Generated;
+using Erp.IntegrationTests.Access;
+using Erp.IntegrationTests.Tenancy;
+using Erp.Kernel.Infrastructure.ControlPlane.Environments;
+using Erp.Kernel.Infrastructure.ControlPlane.Masking;
+using Erp.Kernel.Infrastructure.Documents;
+using Erp.Kernel.Infrastructure.Generated;
+using Erp.Kernel.Infrastructure.Identity;
+using Npgsql;
+
+namespace Erp.IntegrationTests.Environments;
+
+/// <summary>
+/// UAT and sandbox copies (slice S1.63b, Build items 6, 7 and 11; FR-KRN-TEN-05): a copy is a separate, masked database with its own host, logins and keys;
+/// the masked copy holds none of a seeded set of real-looking identifiers (the whole database and the file store are searched); production is unchanged.
+/// </summary>
+[Collection(TenancyGroup.Name)]
+[Trait("Requirement", "FR-KRN-TEN-05")]
+public sealed class EnvironmentTests(TenancyFixture fx)
+{
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    /// <summary>A word no fake list holds, so a hit can only be the original.</summary>
+    private static string Marker(string kind) => "Zq" + kind + Guid.NewGuid().ToString("N")[..8];
+
+    internal static EnvironmentService Service(TenancyFixture fx, AccessHarness h, string? backupFolder = null) =>
+        new(fx.Options, fx.Secrets, fx.Clock, fx.Migrations, [.. KernelAuditCatalog.All, .. HrmAuditCatalog.All], new LocalFolderFileStore(h.FilesRoot),
+            backupFolder ?? Directory.CreateTempSubdirectory("erp-env-").FullName, System.Security.Cryptography.RandomNumberGenerator.GetBytes(32), Environment.GetEnvironmentVariable("ERP_PG_BIN"));
+
+    internal static async Task LicenseAsync(TenancyFixture fx, string code) =>
+        await fx.SetClaimAsync(code, "addons", new JsonArray("platform.environments"), Ct);
+
+    /// <summary>A person with every kind of personal value, made through the HR API, and the values it was given.</summary>
+    internal static async Task<(Guid Person, IReadOnlyList<string> Secrets)> SeedPersonAsync(AccessHarness h, Guid hr)
+    {
+        var first = Marker("first");
+        var last = Marker("last");
+        var relative = Marker("relative");
+        var email = (Marker("mail") + "@corp-example.test").ToLowerInvariant();
+        var cnic = string.Concat(Enumerable.Range(0, 13).Select(_ => (char)('0' + Random.Shared.Next(10))));
+        var phone = "0333-" + Random.Shared.Next(1_000_000, 9_999_999).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        var answer = await h.PostAsync(hr, "/api/hrm/persons", new
+        {
+            firstName = first, lastName = last, gender = "female", dateOfBirth = "1984-03-07", nationalityCode = "PK",
+            identifiers = new[] { new { kind = "cnic", countryCode = "PK", value = cnic } },
+            contacts = new object[] { new { kind = "mobile", value = phone, isPrimary = true }, new { kind = "email_personal", value = email, isPrimary = false } },
+            addresses = new[] { new { kind = "permanent", address = new { line1 = Marker("street"), city = "Lahore" }, validFrom = "2015-01-01" } },
+            relations = new object[] { new { relation = "spouse", fullName = relative + " " + last, isDependent = false } },
+        }, Ct);
+        Assert.True(answer.Status == HttpStatusCode.Created, answer.Body);
+        var person = answer.Json.GetProperty("id").GetGuid();
+        return (person, [first, last, relative, email, cnic, $"{cnic[..5]}-{cnic[5..12]}-{cnic[12..]}", phone]);
+    }
+
+    private static async Task<(Guid Id, string Name, byte[] Content)> UploadAsync(AccessHarness h, Guid user, Guid company)
+    {
+        var marker = Marker("file");
+        var content = Encoding.ASCII.GetBytes("%PDF-1.7\nTEST " + marker + "\n");
+        using var client = TenancyFixture.Client(h.App, TenancyFixture.HostOf(h.Code), h.Token(user));
+        using var form = new MultipartFormDataContent { { new StringContent("org.companies"), "OwnerType" }, { new StringContent(company.ToString()), "OwnerId" } };
+        var file = new ByteArrayContent(content);
+        file.Headers.ContentType = new MediaTypeHeaderValue("application/pdf");
+        form.Add(file, "File", marker + ".pdf");
+        using var response = await client.PostAsync(new Uri("/api/doc/attachments", UriKind.Relative), form, Ct);
+        var text = await response.Content.ReadAsStringAsync(Ct);
+        Assert.True(response.StatusCode == HttpStatusCode.Created, text);
+        return (JsonDocument.Parse(text).RootElement.GetProperty("id").GetGuid(), marker, content);
+    }
+
+    /// <summary>Every row of every table as text, and every stored object of a folder, searched for each value (case-insensitive).</summary>
+    internal static async Task<List<string>> FindAsync(NpgsqlConnection c, IEnumerable<string> values)
+    {
+        var found = new List<string>();
+        var tables = new List<string>();
+        await using (var list = new NpgsqlCommand("""
+            select format('%I.%I', n.nspname, c.relname) from pg_class c join pg_namespace n on n.oid = c.relnamespace
+            where c.relkind in ('r', 'p') and not c.relispartition and n.nspname not in ('pg_catalog', 'information_schema') and n.nspname not like 'pg_%'
+            """, c))
+        await using (var r = await list.ExecuteReaderAsync(Ct))
+        {
+            while (await r.ReadAsync(Ct))
+            {
+                tables.Add(r.GetString(0));
+            }
+        }
+
+        foreach (var table in tables)
+        {
+            foreach (var value in values)
+            {
+                await using var command = new NpgsqlCommand($"select count(*) from {table} t where position(lower($1) in lower(t::text)) > 0", c);
+                command.Parameters.Add(new NpgsqlParameter { Value = value });
+                if ((long)(await command.ExecuteScalarAsync(Ct))! > 0)
+                {
+                    found.Add($"{table} holds {value}");
+                }
+            }
+        }
+
+        return found;
+    }
+
+    private async Task<NpgsqlConnection> AdminToAsync(string database)
+    {
+        var c = new NpgsqlConnection(new NpgsqlConnectionStringBuilder(fx.AdminConnectionString) { Database = database, Pooling = false }.ConnectionString);
+        await c.OpenAsync(Ct);
+        return c;
+    }
+
+    [Fact]
+    [Trait("Requirement", "FR-KRN-TEN-05")]
+    public async Task FR_KRN_TEN_05_S163b_a_uat_copy_is_a_separate_masked_database_with_its_own_host_logins_and_keys_and_holds_no_seeded_value()
+    {
+        var h = await AccessHarness.ForTenantAsync(fx, "ev");
+        await LicenseAsync(fx, h.Code);
+        var hr = await h.UserAsync(Ct, null, "hr_admin");
+        var admin = await h.UserAsync(Ct, null, "tenant_admin");
+        var company = await h.DefaultCompanyAsync(Ct);
+        var (person, values) = await SeedPersonAsync(h, hr);
+        var file = await UploadAsync(h, admin, company);
+        var userEmail = await h.ScalarAsync<string>("select email from iam.users where id = $1", Ct, hr);
+        var seeded = values.Append(file.Name).Append(userEmail!).ToList();
+
+        var service = Service(fx, h);
+        var result = await service.CreateAsync(fx.Admin, new EnvironmentRequest(h.Code, "uat", [], "tester@qa.example.test", ["second@qa.example.test"], null), null, Ct);
+
+        // A separate database with its own name, host and runtime code.
+        Assert.Equal(h.Code + "-uat", result.Code);
+        Assert.Equal("erp_e_" + h.Code + "_uat", result.DatabaseName);
+        Assert.Equal([h.Code + "-uat.erp.test"], result.Hosts);
+        Assert.Empty(result.Report.Found);
+        Assert.True(result.Report.SampledValues >= 5, $"only {result.Report.SampledValues} originals sampled");
+        Assert.True(result.Report.FilesReplaced >= 1);
+
+        // Nothing seeded is anywhere in the copy, its file store prefix holds only placeholders, and production is unchanged.
+        await using (var copy = await AdminToAsync(result.DatabaseName))
+        {
+            var leaks = await FindAsync(copy, seeded);
+            Assert.True(leaks.Count == 0, string.Join("; ", leaks));
+
+            // The copy's encrypted identifier opens with the copy's key, not production's, and is not the original.
+            var cipher = await AccessHarness.ScalarAsync<byte[]>(copy, "select value from hrm.person_identifiers where person_id = $1", Ct, person);
+            var copyKey = new AesGcmFieldEncryptor(Convert.FromBase64String((await fx.Secrets.GetAsync(TenantFieldKeys.Reference(result.Code), Ct))!), TenantFieldKeys.KeyVersion);
+            var prodKey = new AesGcmFieldEncryptor(Convert.FromBase64String((await fx.Secrets.GetAsync(TenantFieldKeys.Reference(h.Code), Ct))!), TenantFieldKeys.KeyVersion);
+            var masked = Encoding.UTF8.GetString(copyKey.Decrypt(cipher!, "hrm.person_identifiers.value"));
+            Assert.Matches(@"^\d{5}-\d{7}-\d$", masked);
+            Assert.DoesNotContain(masked, values);
+            Assert.ThrowsAny<System.Security.Cryptography.CryptographicException>(() => prodKey.Decrypt(cipher!, "hrm.person_identifiers.value"));
+
+            // Secrets and the audit are not copied.
+            Assert.Equal(0L, await AccessHarness.ScalarAsync<long>(copy, "select count(*) from iam.user_credentials", Ct));
+            Assert.Equal(1L, await AccessHarness.ScalarAsync<long>(copy, "select count(*) from aud.security_events", Ct));
+            Assert.Equal(0L, await AccessHarness.ScalarAsync<long>(copy, "select count(*) from aud.change_log", Ct));
+
+            // The copy is owned by its own logins; production's cannot connect.
+            Assert.Equal("erp_e_" + h.Code + "_uat_owner", await AccessHarness.ScalarAsync<string>(copy, "select pg_get_userbyid(datdba) from pg_database where datname = current_database()", Ct));
+            Assert.Equal(0L, await AccessHarness.ScalarAsync<long>(copy, "select count(*) from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'hrm' and pg_get_userbyid(c.relowner) = $1", Ct, "erp_t_" + h.Code + "_owner"));
+            Assert.False(await AccessHarness.ScalarAsync<bool>(copy, "select has_database_privilege($1, current_database(), 'connect')", Ct, "erp_t_" + h.Code + "_rw"));
+        }
+
+        foreach (var stored in Directory.EnumerateFiles(Path.Combine(h.FilesRoot, TenantFileKeys.Prefix(result.Code)), "*", SearchOption.AllDirectories))
+        {
+            var bytes = await File.ReadAllBytesAsync(stored, Ct);
+            Assert.DoesNotContain(file.Name, Encoding.Latin1.GetString(bytes), StringComparison.OrdinalIgnoreCase);
+        }
+
+        await using (var prod = await h.OwnerAsync(null, Ct))
+        {
+            Assert.Equal(values[0], await AccessHarness.ScalarAsync<string>(prod, "select first_name from hrm.persons where id = $1", Ct, person));
+            Assert.Equal(1L, await AccessHarness.ScalarAsync<long>(prod, "select count(*) from aud.security_events where event_type = 'environment.copied'", Ct));
+        }
+
+        // The copy answers on its own host with its own data; a production token is refused there.
+        using (var client = TenancyFixture.Client(h.App, result.Hosts[0], fx.Token(result.Code, user: hr)))
+        using (var me = await client.GetAsync(new Uri("/api/kernel/me", UriKind.Relative), Ct))
+        {
+            var body = await me.Content.ReadAsStringAsync(Ct);
+            Assert.True(me.StatusCode == HttpStatusCode.OK, body);
+            Assert.DoesNotContain(userEmail!, body, StringComparison.OrdinalIgnoreCase);
+        }
+
+        using (var client = TenancyFixture.Client(h.App, result.Hosts[0], h.Token(hr)))
+        using (var wrong = await client.GetAsync(new Uri("/api/kernel/me", UriKind.Relative), Ct))
+        {
+            Assert.Equal(HttpStatusCode.Unauthorized, wrong.StatusCode);
+        }
+
+        // Retired: the host stops answering and the database is gone.
+        await service.RetireAsync(fx.Admin, result.Code, "test over", Ct);
+        await using (var server = await AdminToAsync("postgres"))
+        {
+            Assert.False(await AccessHarness.ScalarAsync<bool>(server, "select exists (select 1 from pg_database where datname = $1)", Ct, result.DatabaseName));
+        }
+    }
+
+    [Fact]
+    [Trait("Requirement", "FR-KRN-TEN-05")]
+    public async Task FR_KRN_TEN_05_S163b_masking_fails_closed_when_a_classed_column_has_no_rule()
+    {
+        var h = await AccessHarness.ForTenantAsync(fx, "ef");
+        var profile = Kernel.Application.ControlPlane.Masking.MaskingProfile.Parse("""{"module":"kernel","version":99,"tables":{}}""");
+        await using var owner = await h.OwnerAsync(null, Ct);
+        var key = new AesGcmFieldEncryptor(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32), 1);
+        var problems = await MaskingEngine.CoverageProblemsAsync(owner, new MaskingInputs([profile], ["kernel", "hrm"], [.. KernelAuditCatalog.All, .. HrmAuditCatalog.All], key, key, new byte[32], null, h.Code + "-uat"), Ct);
+        Assert.Contains(problems, p => p.StartsWith("hrm.persons.first_name: classed personal", StringComparison.Ordinal));
+        Assert.Contains(problems, p => p.StartsWith("hrm.person_identifiers.value_hmac: a binary value", StringComparison.Ordinal));
+    }
+}

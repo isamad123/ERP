@@ -226,6 +226,33 @@
   audit_reason: "registration, trust changes, risk flags, revoke and wipe are security events of the device service (S1.61a, FR-HRM-MSEC-13); last_seen_at is machinery"
   reqs: [KRN-SYN-01, KRN-SYN-12, HRM-MOB-24, HRM-MOB-25, HRM-MOB-28, HRM-MSEC-04]
 
+- table: iam.support_grant_mirrors
+  purpose: "The customer's copy of a vendor support grant, for its administrators' approval, revocation and audit (FR-KRN-TEN-12, FR-ADM-SEC-09; slice S1.63b, CR-139); written from the control plane's signed instruction"
+  traits: [std]
+  status: [requested, approved, rejected, revoked, expired, withdrawn]
+  added_in: S1.63b
+  columns:
+    - [grant_ref, uuid, req, "the control plane's cp.support_grants id (no key across databases)"]
+    - [platform_user_ref, text, req, "opaque reference of the vendor person (the platform user id as text)"]
+    - [platform_user_name, text, req, "the vendor person's display name as the control plane sent it"]
+    - [scope, json, req, "{areas: [configuration | module code]}"]
+    - [reason, text, req]
+    - [duration_minutes, int, req]
+    - [requested_at, ts, req]
+    - [instruction, text, req, "the signed control-plane instruction (compact JWS, ES256 of the platform console's key) the row was written from"]
+    - [decided_by, uuid, opt, "fk iam.users; the administrator who approved or rejected (never the vendor)"]
+    - [decided_at, ts, opt]
+    - [decision_note, text, opt]
+    - [expires_at, ts, opt]
+    - [revoked_at, ts, opt]
+    - [revoked_by, uuid, opt, "fk iam.users; empty when the vendor withdrew it or it expired"]
+    - [last_used_at, ts, opt]
+  checks: [duration_minutes > 0]
+  unique: [[grant_ref]]
+  indexes: [[status, expires_at]]
+  scope: {user: decided_by}
+  reqs: [KRN-TEN-12, ADM-SEC-09]
+
 - table: iam.permissions
   purpose: Registered from module manifests at start-up
   traits: [std]
