@@ -313,6 +313,12 @@ public static class HrmSettingKeys
 
     /// <summary>A hiring request without a free place in the position or headcount budget needs an approved exception.</summary>
     public const string HrmRecRequisitionBudgetCheck = "hrm.rec.requisition_budget_check";
+
+    /// <summary>How long a candidate who agrees is kept in the talent pool after applying; 0 means not set and the careers page does not offer the talent pool.</summary>
+    public const string HrmRecPoolDefaultMonths = "hrm.rec.pool_default_months";
+
+    /// <summary>How long the data of a candidate who was not hired is kept after the posting closes, unless they agreed to the talent pool; 0 means not set (30 days, the safe floor of the privacy notice).</summary>
+    public const string HrmRecRetentionDaysAfterClose = "hrm.rec.retention_days_after_close";
 }
 
 /// <summary>Keys of the feature flags declared in the hrm settings manifest (FR-KRN-SET-05).</summary>
