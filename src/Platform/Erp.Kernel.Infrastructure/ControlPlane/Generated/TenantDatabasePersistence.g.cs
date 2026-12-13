@@ -26,6 +26,9 @@ internal sealed class TenantDatabaseConfiguration : IEntityTypeConfiguration<glo
         builder.Property(e => e.SizeBytes).HasColumnName("size_bytes").HasColumnType("bigint");
         builder.Property(e => e.LastBackupAt).HasColumnName("last_backup_at").HasColumnType("timestamptz");
         builder.Property(e => e.LastRestoreTestAt).HasColumnName("last_restore_test_at").HasColumnType("timestamptz");
+        builder.Property(e => e.IsCanary).HasColumnName("is_canary").HasColumnType("boolean");
+        builder.Property(e => e.MaintenanceReason).HasColumnName("maintenance_reason").HasColumnType("text");
+        builder.Property(e => e.MaintenanceSince).HasColumnName("maintenance_since").HasColumnType("timestamptz");
         builder.Property(e => e.Status).HasColumnName("status").HasColumnType("text").IsRequired();
         builder.Property(e => e.CreatedAt).HasColumnName("created_at").HasColumnType("timestamptz");
         builder.Property(e => e.CreatedBy).HasColumnName("created_by").HasColumnType("uuid");

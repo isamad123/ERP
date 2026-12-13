@@ -57,7 +57,7 @@ public sealed record PlatformApplyBody(string? SignedEntitlement);
 /// again (idle 15 minutes, absolute 8 hours, person active) and the role's permission; refusals are audited. Error titles are
 /// localization keys. Nothing here reads a customer's database.
 /// </summary>
-public static class PlatformEndpoints
+public static partial class PlatformEndpoints
 {
     public const string Scheme = "Platform";
     public const string RefreshCookie = "__Secure-erp_prt";
@@ -125,6 +125,7 @@ public static class PlatformEndpoints
             })), "action", Audit);
         MapCustomerEndpoints(api);
         MapRequestEndpoints(api);
+        MapFleetEndpoints(api);
         return app;
     }
 

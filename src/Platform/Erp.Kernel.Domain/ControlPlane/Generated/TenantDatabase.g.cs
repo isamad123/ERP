@@ -42,6 +42,15 @@ public sealed partial class TenantDatabase : global::Erp.BuildingBlocks.Domain.E
     /// <summary>last_restore_test_at</summary>
     public global::System.DateTimeOffset? LastRestoreTestAt { get; set; }
 
+    /// <summary>is_canary: S1.63a (CR-135, slice finding 2): true puts the database in a fleet run's first, canary batches; empty is not a canary (a table changed later gains only optional columns)</summary>
+    public bool? IsCanary { get; set; }
+
+    /// <summary>maintenance_reason: S1.63a (CR-135, finding 3): why the database is in maintenance (a fleet run's error code, or an operator's reason); no customer value</summary>
+    public string? MaintenanceReason { get; set; }
+
+    /// <summary>maintenance_since: S1.63a: when the database went into maintenance</summary>
+    public global::System.DateTimeOffset? MaintenanceSince { get; set; }
+
     /// <summary>status</summary>
     public string Status { get; set; } = null!;
 
