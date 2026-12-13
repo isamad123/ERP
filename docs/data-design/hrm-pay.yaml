@@ -1219,7 +1219,9 @@
   scope: {company: company_id, employment: employment_id}
   field_class: {legacy_amount: salary, new_amount: salary, difference: salary}
   api_actions: [read]
-  never_deleted: true
+  # S1.07 audit key (CR-026): the change log skips this table, for the reason given.
+  audit: false
+  audit_reason: "append-only: a legacy line is evidence, written once at the import and never changed or deleted (S1.62a, rules.yaml ck_parallel_run_lines_frozen); the import is audited through its comparison row"
   reqs: [PAY-35]
 
 - table: hrm.parallel_run_differences

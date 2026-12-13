@@ -62,9 +62,9 @@ never leaves through a generated read; its module's purpose-built endpoint masks
 | `hrm.parallel_run_differences.hints` | salary | plain | customer key | hidden | generated |
 | `hrm.parallel_run_differences.legacy_amount` | salary | plain | customer key | hidden | generated |
 | `hrm.parallel_run_differences.our_amount` | salary | plain | customer key | hidden | generated |
-| `hrm.parallel_run_lines.difference` | salary | plain | customer key | hidden | generated |
-| `hrm.parallel_run_lines.legacy_amount` | salary | plain | customer key | hidden | generated |
-| `hrm.parallel_run_lines.new_amount` | salary | plain | customer key | hidden | generated |
+| `hrm.parallel_run_lines.difference` | salary | plain | not audited | hidden | generated |
+| `hrm.parallel_run_lines.legacy_amount` | salary | plain | not audited | hidden | generated |
+| `hrm.parallel_run_lines.new_amount` | salary | plain | not audited | hidden | generated |
 | `hrm.parallel_runs.summary` | salary | plain | customer key | hidden | generated |
 | `hrm.parallel_runs.tolerance` | salary | plain | customer key | hidden | generated |
 | `hrm.pay_groups.approval_threshold` | salary | plain | customer key | hidden | generated |
