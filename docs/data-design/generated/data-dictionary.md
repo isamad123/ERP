@@ -2,7 +2,7 @@
      migrations ran (slice S1.02). Do not edit by hand. </auto-generated> -->
 # Data dictionary (generated from the live database)
 
-Release 1.0. Customer database: 249 tables. Control-plane database: 21 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
+Release 1.0. Customer database: 250 tables. Control-plane database: 21 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
 
 | Database | Schema | Tables |
 | --- | --- | --- |
@@ -10,7 +10,7 @@ Release 1.0. Customer database: 249 tables. Control-plane database: 21 tables. E
 | customer | cfg | 21 |
 | customer | doc | 7 |
 | customer | hrm | 135 |
-| customer | iam | 26 |
+| customer | iam | 27 |
 | customer | itg | 12 |
 | customer | job | 5 |
 | customer | meta | 4 |
@@ -7007,6 +7007,55 @@ Indexes:
 - `ix_delegations_from_user_id` CREATE INDEX ix_delegations_from_user_id ON iam.delegations USING btree (from_user_id)
 - `ix_delegations_to_user_id_valid_from` CREATE INDEX ix_delegations_to_user_id_valid_from ON iam.delegations USING btree (to_user_id, valid_from)
 
+### iam.devices
+
+Phones registered for mobile sign-in: owner, platform and versions, trust state, reported risk signals and the remote wipe command (S1.61a). Requirements: KRN-SYN-01, KRN-SYN-12, HRM-MOB-24, HRM-MOB-25, HRM-MOB-28, HRM-MSEC-04. Source: kernel.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| user_id | uuid | no |  | fk iam.users |
+| install_id_hash | text | no |  | SHA-256 (hex) of the app installation's identifier; the identifier itself is never stored, logged or answered |
+| platform | text | no |  | iOS is out of Release 1.1 (R-622) |
+| app_version | text | no |  | major.minor.patch as the app last reported it (sign-in or refresh) |
+| os_version | text | yes |  | as the app reports it, at most 40 characters |
+| model | text | yes |  | device model as the app reports it, at most 100 characters |
+| label | text | yes |  | a name for the device, at most 100 characters |
+| trust_state | text | no |  | pending until trusted by policy or an administrator; revoked is final |
+| risk_signals | jsonb | no |  | booleans only (rooted, emulator, mock_location_seen) as the app last reported them; recorded, never trusted alone |
+| risk_flagged_at | timestamp with time zone | yes |  | when a reported risk signal was last flagged for review by iam.device.*_action |
+| registered_at | timestamp with time zone | no |  |  |
+| last_seen_at | timestamp with time zone | no |  | last sign-in or refresh of a session on the device |
+| last_sync_at | timestamp with time zone | yes |  | last delta sync (written by the sync endpoints of S1.61b) |
+| clock_skew_seconds | integer | yes |  | device time minus server time at the last report (SYN-10); server time is authoritative |
+| trust_decided_at | timestamp with time zone | yes |  |  |
+| trust_decided_by | uuid | yes |  | fk iam.users; who trusted or blocked it (the system when policy trusted it) |
+| revoked_at | timestamp with time zone | yes |  |  |
+| revoked_reason | text | yes |  | the administrator's or person's reason, or the system cause (user disabled, separation) |
+| wipe_requested_at | timestamp with time zone | yes |  | set with the revoke: the app erases its local data at its next connection (OFF-12) |
+| wipe_confirmed_at | timestamp with time zone | yes |  | the app confirmed the erasure |
+| wipe_reminded_at | timestamp with time zone | yes |  | administrators were told the wipe is not confirmed (once per wipe) |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_devices_platform` CHECK ((platform = 'android'::text))
+- `ck_devices_risk_signals` CHECK ((jsonb_typeof(risk_signals) = 'object'::text))
+- `ck_devices_trust_state` CHECK ((trust_state = ANY (ARRAY['pending'::text, 'trusted'::text, 'blocked'::text, 'revoked'::text])))
+- `fk_devices_trust_decided_by` FOREIGN KEY (trust_decided_by) REFERENCES iam.users(id)
+- `fk_devices_user_id` FOREIGN KEY (user_id) REFERENCES iam.users(id)
+- `pk_devices` PRIMARY KEY (id)
+- `uq_devices_user_id_install_id_hash` UNIQUE (user_id, install_id_hash)
+
+Indexes:
+
+- `ix_devices_last_seen_at` CREATE INDEX ix_devices_last_seen_at ON iam.devices USING btree (last_seen_at)
+- `ix_devices_trust_decided_by` CREATE INDEX ix_devices_trust_decided_by ON iam.devices USING btree (trust_decided_by)
+
 ### iam.field_policies
 
 Field-level security per role. Requirements: KRN-IAM-13, ADM-ROL-07. Source: kernel.yaml.
@@ -7351,7 +7400,7 @@ Indexes:
 
 ### iam.sessions
 
-Durable record of sign-in sessions (active copies cached in Valkey). Requirements: KRN-IAM-04, ADM-USR-24. Not strictly append-only: last_seen_at and revoked_* are updatable by the session service role only. From S1.05 the session service also replaces refresh_token_hash on every refresh (rotation, CR-010). From S1.05-r1 it also keeps previous_refresh_hash, the token replaced by the last rotation (reuse detection, CR-016). Source: kernel.yaml.
+Durable record of sign-in sessions (active copies cached in Valkey). Requirements: KRN-IAM-04, ADM-USR-24. Not strictly append-only: last_seen_at and revoked_* are updatable by the session service role only. From S1.05 the session service also replaces refresh_token_hash on every refresh (rotation, CR-010). From S1.05-r1 it also keeps previous_refresh_hash, the token replaced by the last rotation (reuse detection, CR-016). From S1.61a the session service also records step_up_at when the signed-in person proves the password or a code again (step-up, FR-KRN-IAM-19). Source: kernel.yaml.
 
 | Column | Type | Null | Default | Notes |
 | --- | --- | --- | --- | --- |
@@ -7368,19 +7417,23 @@ Durable record of sign-in sessions (active copies cached in Valkey). Requirement
 | created_by | uuid | no |  |  |
 | refresh_token_hash | text | yes |  | SHA-256 (hex) of the current refresh token; replaced on every refresh |
 | previous_refresh_hash | text | yes |  | SHA-256 (hex) of the refresh token replaced by the last rotation; only a match with it counts as reuse |
+| device_id | uuid | yes |  | fk iam.devices; set at sign-in for a mobile session (device-bound, KER-07); null for a browser session |
+| step_up_at | timestamp with time zone | yes |  | last step-up (password or code proven again) of this session; elevates the named actions for iam.step_up.minutes |
 
 Constraints:
 
+- `fk_sessions_device_id` FOREIGN KEY (device_id) REFERENCES iam.devices(id)
 - `fk_sessions_user_id` FOREIGN KEY (user_id) REFERENCES iam.users(id)
 - `pk_sessions` PRIMARY KEY (id)
 
 Indexes:
 
+- `ix_sessions_device_id` CREATE INDEX ix_sessions_device_id ON iam.sessions USING btree (device_id)
 - `ix_sessions_user_id_issued_at` CREATE INDEX ix_sessions_user_id_issued_at ON iam.sessions USING btree (user_id, issued_at)
 
 Triggers:
 
-- `tg_sessions_append_only` CREATE TRIGGER tg_sessions_append_only BEFORE DELETE OR UPDATE ON iam.sessions FOR EACH ROW EXECUTE FUNCTION iam.tg_refuse_change('last_seen_at', 'revoked_at', 'revoked_reason', 'refresh_token_hash', 'previous_refresh_hash')
+- `tg_sessions_append_only` CREATE TRIGGER tg_sessions_append_only BEFORE DELETE OR UPDATE ON iam.sessions FOR EACH ROW EXECUTE FUNCTION iam.tg_refuse_change('last_seen_at', 'revoked_at', 'revoked_reason', 'refresh_token_hash', 'previous_refresh_hash', 'step_up_at')
 - `tg_sessions_no_truncate` CREATE TRIGGER tg_sessions_no_truncate BEFORE TRUNCATE ON iam.sessions FOR EACH STATEMENT EXECUTE FUNCTION iam.tg_refuse_change()
 
 ### iam.trusted_devices
