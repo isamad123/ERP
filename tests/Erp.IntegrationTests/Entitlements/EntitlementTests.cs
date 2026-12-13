@@ -246,8 +246,10 @@ public sealed class EntitlementTests(TenancyFixture fx)
         var hrm = endpoints.Where(e => e.RoutePattern.RawText!.TrimStart('/').StartsWith("api/hrm/", StringComparison.Ordinal)).ToList();
         Assert.NotEmpty(hrm);
         Assert.All(hrm, e => Assert.Equal("hrm", e.Metadata.GetMetadata<EntitlementMetadata>()?.Module));
+        // A feature key, or an add-on key of the D-24 catalogue (R-630: the phone endpoints of S1.61a are gated by the add-on mobile.apps).
         Assert.All(endpoints.Select(e => e.Metadata.GetMetadata<EntitlementMetadata>()).OfType<EntitlementMetadata>(),
-            m => Assert.True(EntitlementCatalogs.Keys.Features.TryGetValue(m.FeatureKey, out var key) && key.Module == m.Module, m.ToString()));
+            m => Assert.True((EntitlementCatalogs.Keys.Features.TryGetValue(m.FeatureKey, out var key) || EntitlementCatalogs.Keys.Addons.TryGetValue(m.FeatureKey, out key)) && key.Module == m.Module, m.ToString()));
+        Assert.Contains(endpoints, e => e.Metadata.GetMetadata<EntitlementMetadata>()?.FeatureKey == "mobile.apps");
     }
 
     // ------------------------------------------------------------------ licence states (Q4 to Q6)
