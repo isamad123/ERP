@@ -34,11 +34,11 @@ public sealed class AuditCoverageTests(MigratedDatabases db)
         ["hrm.final_settlements"] = "update hrm.final_settlements set status = 'cancelled', cancelled_at = now(), cancel_reason = 'TEST' where id = $1", // S1.43: one live settlement per employment
         ["hrm.tax_elections"] = "update hrm.tax_elections set status = 'withdrawn' where id = $1", // S1.54d: one live election per employment, tax year and kind
         ["hrm.parallel_runs"] = "update hrm.parallel_runs set status = 'superseded', superseded_at = now() where id = $1", // S1.62a: a copy is the next version of the pay run's comparison
-        // S1.66a: one application per candidate and posting, so the copy is the application of a copy of the candidate (new id md5(candidate id), its own e-mail hash).
+        // S1.66a: one application per candidate and posting, so the copy is the application of a copy of the candidate (its id with the first four digits 'cccc', its own e-mail hash).
         ["hrm.applications"] = """
             insert into hrm.candidates
             select r.* from hrm.candidates c join hrm.applications a on a.candidate_id = c.id,
-                 lateral jsonb_populate_record(null::hrm.candidates, to_jsonb(c) || jsonb_build_object('id', md5(c.id::text)::uuid, 'email_hash', '\x' || md5(c.id::text), 'email', 'copy-' || c.email)) r
+                 lateral jsonb_populate_record(null::hrm.candidates, to_jsonb(c) || jsonb_build_object('id', overlay(c.id::text placing 'cccc' from 1 for 4)::uuid, 'email_hash', '\x' || md5(c.id::text), 'email', 'copy-' || c.email)) r
             where a.id = $1
             """,
     };
@@ -259,7 +259,7 @@ public sealed class AuditCoverageTests(MigratedDatabases db)
             else if (table.Table == "hrm.applications" && property.Metadata.Name == "CandidateId" && property.CurrentValue is Guid candidate)
             {
                 // S1.66a: the copy of the candidate NeverDeletedRetire made (unique per candidate and posting).
-                property.CurrentValue = Guid.ParseExact(Convert.ToHexStringLower(System.Security.Cryptography.MD5.HashData(System.Text.Encoding.UTF8.GetBytes(candidate.ToString()))), "N");
+                property.CurrentValue = Guid.Parse("cccc" + candidate.ToString()[4..]);
             }
             else if (property.CurrentValue is string text && column is { EnumValues.Count: 0, Kind: "Text" or "Code" } && !property.Metadata.IsForeignKey())
             {
