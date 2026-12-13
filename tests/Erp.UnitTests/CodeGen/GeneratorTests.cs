@@ -241,6 +241,7 @@ public sealed class GeneratorTests
         Assert.Equal("20261115", SqlEmitter.DateOf(settings, "S1.05-r1"));
         Assert.Equal("20261115", SqlEmitter.DateOf(settings, "R-534"));
         Assert.Equal("20261212", SqlEmitter.DateOf(settings, "S1.61a"));
+        Assert.Equal("20261115", SqlEmitter.DateOf(settings, "S1.62a")); // merged with the 1.0 date before the rule: never renamed
         Assert.Throws<DesignException>(() => { _ = SqlEmitter.DateOf(settings, "S2.05"); });
     }
 

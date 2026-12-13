@@ -406,7 +406,7 @@ public static class SqlEmitter
     /// </summary>
     public static string DateOf(Settings s, string? slice)
     {
-        if (slice is null || s.LaterReleaseMigrationDate is null)
+        if (slice is null || s.LaterReleaseMigrationDate is null || s.ReleaseOneDateKept.Contains(slice.Split('-')[0], StringComparer.Ordinal))
         {
             return s.MigrationDate;
         }

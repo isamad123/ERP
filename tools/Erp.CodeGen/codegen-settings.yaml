@@ -7,6 +7,9 @@ migration_date: "20261115"
 # the last four digits keep the same per-slice order as in 1.0.
 migration_date_1_1: "20261212"
 migration_date_1_1_from_slice: "60"
+# Slices of 1.1 whose files were merged with the 1.0 date before this rule existed keep it: a merged migration is never renamed (S1.62a, merged as
+# V202611150359 and V202611150429 while S1.61a was in review).
+migration_date_1_0_kept: ["S1.62a"]
 
 # First and last month for which monthly partitions are created by the first migration; a default partition
 # catches anything outside. The maintenance job (S1.11) creates later months ahead of time.
