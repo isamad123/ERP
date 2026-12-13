@@ -1,0 +1,230 @@
+using System.Collections.Concurrent;
+using System.Security.Claims;
+using System.Text.Json.Nodes;
+using Erp.BuildingBlocks.Application.Security;
+using Erp.BuildingBlocks.Application.Sync;
+using Erp.BuildingBlocks.Application.Tenancy;
+using Erp.Kernel.Application.Sync;
+using Erp.Kernel.Contracts.Access;
+using Erp.Kernel.Contracts.Sync;
+using Erp.Kernel.Infrastructure.Sync;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Npgsql;
+
+namespace Erp.IntegrationTests.Sync;
+
+/// <summary>
+/// A test module for the mobile sync machinery (slice S1.61b: "no entity is registered here; a test source proves the mechanism"). Its manifest declares three
+/// commands (an offline capture that may wait for review, a capture that needs the person employed at the capture time, an online-only request) and the entity
+/// <c>test.notes</c> (last write wins on the title). A note is a row of <c>ntf.in_app_items</c> of the person (event <c>test.note</c>), written with its receipt in
+/// one transaction; the sync source answers the person's notes with their body masked, so it must never leave the server.
+/// </summary>
+public static class SyncTestSupport
+{
+    public const string Capture = "test.note.create";
+    public const string Hired = "test.note.hired";
+    public const string Online = "test.note.online";
+    public const string Entity = "test.notes";
+
+    /// <summary>A real permission the capture command asks for (the access test grants it for a period).</summary>
+    public const string Permission = "ntf.subscriptions.read";
+
+    public const string Manifest = """
+        {"module": "test",
+         "commands": [
+           {"code": "test.note.create", "kind": "capture", "offline": true, "review": true, "entity": "test.notes"},
+           {"code": "test.note.hired", "kind": "capture", "offline": true, "requiresEmployment": true},
+           {"code": "test.note.online", "kind": "request", "offline": false}],
+         "entities": [{"code": "test.notes", "conflict": "last_write_wins", "fields": ["title"]}]}
+        """;
+
+    /// <summary>The source's extra scope key: a test changes it to see the phone told to start again.</summary>
+    public static ConcurrentDictionary<Guid, string> ScopeKeys { get; } = new();
+
+    public static void Register(IServiceCollection services)
+    {
+        services.AddMobileManifest("test", Manifest);
+        services.AddScoped<IMobileSyncSource, NotesSource>();
+    }
+
+    public sealed record NoteBody(string? Title, string? Body);
+
+    public sealed record NoteChange(string? Title, string? Body);
+
+    /// <summary>Maps the test module's command endpoints (they are ordinary endpoints marked as mobile commands).</summary>
+    public static void Map(WebApplication app)
+    {
+        app.MapPost("/api/test/sync/notes", (NoteBody body, HttpContext http, IPermissionChecker p, IClientActions actions, ICurrentClientAction current, ITenantConnectionProvider db,
+            CancellationToken ct) => CreateAsync(body, http, p, actions, current, db, true, ct)).WithMetadata(new MobileCommandMetadata(Capture));
+        app.MapPost("/api/test/sync/hired-notes", (NoteBody body, HttpContext http, IPermissionChecker p, IClientActions actions, ICurrentClientAction current, ITenantConnectionProvider db,
+            CancellationToken ct) => CreateAsync(body, http, p, actions, current, db, false, ct)).WithMetadata(new MobileCommandMetadata(Hired));
+        app.MapPost("/api/test/sync/online-notes", (NoteBody body, HttpContext http, IPermissionChecker p, IClientActions actions, ICurrentClientAction current, ITenantConnectionProvider db,
+            CancellationToken ct) => CreateAsync(body, http, p, actions, current, db, false, ct)).WithMetadata(new MobileCommandMetadata(Online));
+        app.MapPut("/api/test/sync/notes/{id:guid}", ChangeAsync).WithMetadata(new MobileCommandMetadata(Capture));
+    }
+
+    private static async Task<IResult> CreateAsync(NoteBody body, HttpContext http, IPermissionChecker permissions, IClientActions actions, ICurrentClientAction current, ITenantConnectionProvider db,
+        bool needsPermission, CancellationToken ct)
+    {
+        if (needsPermission && !await permissions.HasPermissionAsync(Permission, ct))
+        {
+            return Results.Problem(statusCode: 403, title: "errors.access.forbidden");
+        }
+
+        var user = Guid.Parse(http.User.FindFirstValue("sub")!);
+        await using var c = (NpgsqlConnection)await db.DataSource.OpenConnectionAsync(ct);
+        await using var tx = await c.BeginTransactionAsync(ct);
+        var id = Guid.CreateVersion7();
+        await Exec(c, tx, """
+            insert into ntf.in_app_items (id, user_id, event_code, title, body, created_at, created_by, updated_at, updated_by, row_version)
+            values ($1, $2, 'test.note', $3, $4, now(), $2, now(), $2, 1)
+            """, ct, id, user, body.Title ?? "note", body.Body ?? "secret body");
+        var receipt = current.LateForReview
+            ? await actions.RecordAsync(tx, new ClientActionResult(ClientActionOutcome.InReview, 202, id.ToString("D")), ct)
+            : await actions.RecordAsync(tx, ClientActionResult.Accepted(id.ToString("D"), 201), ct);
+        await tx.CommitAsync(ct);
+        return Results.Json(receipt, ClientActionAnswers.Json, statusCode: current.LateForReview ? 202 : 201);
+    }
+
+    /// <summary>A change of a note under the entity's conflict rule: the phone names the version it read in If-Match.</summary>
+    private static async Task<IResult> ChangeAsync(Guid id, NoteChange body, HttpContext http, IClientActions actions, ITenantConnectionProvider db, CancellationToken ct)
+    {
+        var user = Guid.Parse(http.User.FindFirstValue("sub")!);
+        await using var c = (NpgsqlConnection)await db.DataSource.OpenConnectionAsync(ct);
+        await using var tx = await c.BeginTransactionAsync(ct);
+        await using var read = new NpgsqlCommand("select row_version from ntf.in_app_items where id = $1 and user_id = $2 for update", c, tx);
+        read.Parameters.Add(new NpgsqlParameter { Value = id });
+        read.Parameters.Add(new NpgsqlParameter { Value = user });
+        if (await read.ExecuteScalarAsync(ct) is not long version)
+        {
+            return Results.Problem(statusCode: 404, title: "errors.data.not_found");
+        }
+
+        var changed = new List<string>();
+        if (body.Title is not null)
+        {
+            changed.Add("title");
+        }
+
+        if (body.Body is not null)
+        {
+            changed.Add("body");
+        }
+
+        var decision = actions.ResolveConflict(Entity, version, changed, null);
+        if (!decision.Apply)
+        {
+            var conflict = await actions.RecordAsync(tx, new ClientActionResult(ClientActionOutcome.Conflict, 409, id.ToString("D"), SyncCodes.ConflictError), ct);
+            await tx.CommitAsync(ct);
+            return Results.Problem(statusCode: 409, title: SyncCodes.ConflictError, extensions: new Dictionary<string, object?> { ["receipt"] = conflict, ["fields"] = decision.ConflictingFields });
+        }
+
+        await Exec(c, tx, "update ntf.in_app_items set title = coalesce($2, title), body = coalesce($3, body), updated_at = now(), row_version = row_version + 1 where id = $1", ct,
+            id, decision.Fields.Contains("title") ? body.Title : null, decision.Fields.Contains("body") ? body.Body : null);
+        var receipt = await actions.RecordAsync(tx, ClientActionResult.Accepted(id.ToString("D")), ct);
+        await tx.CommitAsync(ct);
+        return Results.Json(receipt, ClientActionAnswers.Json);
+    }
+
+    private static async Task Exec(NpgsqlConnection c, NpgsqlTransaction tx, string sql, CancellationToken ct, params object?[] values)
+    {
+        await using var command = new NpgsqlCommand(sql, c, tx);
+        foreach (var v in values)
+        {
+            command.Parameters.Add(new NpgsqlParameter { Value = v ?? DBNull.Value });
+        }
+
+        await command.ExecuteNonQueryAsync(ct);
+    }
+
+    /// <summary>The person's notes in change order; the body is masked for everyone, so field security must keep it off the phone.</summary>
+    public sealed class NotesSource(ITenantConnectionProvider db) : IMobileSyncSource
+    {
+        private static readonly FieldCatalog NoteCatalog = new(SyncTestSupport.Entity, [new FieldInfo("title", "Title", null), new FieldInfo("body", "Body", "personal")]);
+
+        private static readonly FieldAccessMap NoteAccess = new(new Dictionary<string, FieldAccessLevel> { ["title"] = FieldAccessLevel.ReadOnly, ["body"] = FieldAccessLevel.Masked });
+
+        public string Entity => SyncTestSupport.Entity;
+
+        public string ReadPermission => Permission;
+
+        public FieldCatalog Catalog => NoteCatalog;
+
+        public IReadOnlyList<SyncColumn> Columns { get; } = [new SyncColumn("title", "title"), new SyncColumn("body", "body"), new SyncColumn("version")];
+
+        public int? MaxPageSize => null;
+
+        public Task<string> ScopeKeyAsync(Guid userId, CancellationToken cancellationToken) => Task.FromResult(ScopeKeys.GetValueOrDefault(userId, string.Empty));
+
+        public async Task<IReadOnlyList<SyncSourceRow>> ReadAsync(SyncQuery query, CancellationToken cancellationToken)
+        {
+            await using var c = (NpgsqlConnection)await db.DataSource.OpenConnectionAsync(cancellationToken);
+            await using var command = new NpgsqlCommand("""
+                select id, updated_at, title, body, row_version from ntf.in_app_items
+                where user_id = $1 and event_code = 'test.note' and ($2::timestamptz is null or (updated_at, id) > ($2, $3))
+                order by updated_at, id limit $4
+                """, c);
+            command.Parameters.Add(new NpgsqlParameter { Value = query.UserId });
+            command.Parameters.Add(new NpgsqlParameter { Value = (object?)query.AfterChangedAt ?? DBNull.Value, NpgsqlDbType = NpgsqlTypes.NpgsqlDbType.TimestampTz });
+            command.Parameters.Add(new NpgsqlParameter { Value = query.AfterId });
+            command.Parameters.Add(new NpgsqlParameter { Value = query.Limit });
+            var rows = new List<SyncSourceRow>();
+            await using var r = await command.ExecuteReaderAsync(cancellationToken);
+            while (await r.ReadAsync(cancellationToken))
+            {
+                rows.Add(new SyncSourceRow(r.GetGuid(0), r.GetFieldValue<DateTimeOffset>(1), false, null,
+                    new JsonObject { ["title"] = r.GetString(2), ["body"] = r.GetString(3), ["version"] = r.GetInt64(4), ["internal"] = "never sent" }, NoteAccess));
+            }
+
+            return rows;
+        }
+    }
+}
+
+/// <summary>The HR module's as-of reader for the tests: a person is employed from the day the test names (FR-HRM-OFF-04, "made before the person was hired").</summary>
+public sealed class TestWorkforce : IWorkforceDirectory
+{
+    public static ConcurrentDictionary<Guid, DateOnly> HiredOn { get; } = new();
+
+    public static void Register(IServiceCollection services)
+    {
+        services.RemoveAll<IWorkforceDirectory>();
+        services.AddScoped<IWorkforceDirectory, TestWorkforce>();
+    }
+
+    public Task<WorkforcePosition> PositionOfUserAsync(Guid userId, DateOnly asOf, CancellationToken cancellationToken) =>
+        Task.FromResult(HiredOn.TryGetValue(userId, out var hired) && asOf >= hired ? new WorkforcePosition([userId], [userId], []) : WorkforcePosition.None);
+
+    public Task<IReadOnlyList<Guid>> DirectReportsAsync(IReadOnlyCollection<Guid> managerEmploymentIds, DateOnly asOf, CancellationToken cancellationToken) => Empty();
+
+    public Task<IReadOnlyList<Guid>> InOrgUnitsAsync(IReadOnlyCollection<Guid> orgUnitIds, DateOnly asOf, CancellationToken cancellationToken) => Empty();
+
+    public Task<IReadOnlyList<Guid>> InBranchesAsync(IReadOnlyCollection<Guid> branchIds, DateOnly asOf, CancellationToken cancellationToken) => Empty();
+
+    public Task<IReadOnlyList<Guid>> InCompaniesAsync(IReadOnlyCollection<Guid> companyIds, CancellationToken cancellationToken) => Empty();
+
+    public Task<IReadOnlyList<Guid>> PersonsOfAsync(IReadOnlyCollection<Guid> employmentIds, CancellationToken cancellationToken) => Empty();
+
+    private static Task<IReadOnlyList<Guid>> Empty() => Task.FromResult<IReadOnlyList<Guid>>([]);
+}
+
+/// <summary>A push provider adapter that records what it is handed (FR-KRN-NTF-08 test double); a token starting <c>invalid-</c> is reported invalid.</summary>
+public sealed class RecordingPushProvider : IPushProvider
+{
+    public const string ProviderCode = "test_push";
+
+    public static ConcurrentQueue<PushMessage> Sent { get; } = new();
+
+    public string Code => ProviderCode;
+
+    public static void Register(IServiceCollection services) => services.AddSingleton<IPushProvider, RecordingPushProvider>();
+
+    public Task<PushDelivery> SendAsync(PushMessage message, CancellationToken cancellationToken)
+    {
+        Sent.Enqueue(message);
+        return Task.FromResult(message.Token.StartsWith("invalid-", StringComparison.Ordinal) ? PushDelivery.InvalidToken : PushDelivery.Delivered);
+    }
+}
