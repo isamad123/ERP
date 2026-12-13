@@ -131,6 +131,9 @@ describe('FR-HRM-REC-01 the internal recruitment screen', () => {
     const table = await screen.findByRole('table', { name: 'Hiring requests' });
     expect(within(table).getByText('TEST Clerk')).toBeTruthy();
     expect(within(table).getByText('Not numbered yet')).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'New hiring request' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByRole('button', { name: 'Save' }).hasAttribute('disabled') || within(dialog).getByRole('button', { name: 'Save' }).getAttribute('aria-disabled') === 'true').toBe(true);
   });
 
   it('says it is not available to a person without a recruitment permission', async () => {

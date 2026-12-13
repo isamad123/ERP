@@ -113,7 +113,9 @@ function NewRequisition({ companyId, onCreated }: { companyId: string; onCreated
     onSuccess: async (r) => { setOpen(false); await queryClient.invalidateQueries({ queryKey: [...KEY, 'requisitions'] }); onCreated(r.id); },
   });
   return (
-    <Dialog title={t('rec.req.new')} isOpen={isOpen} onOpenChange={setOpen} trigger={<Button variant="primary">{t('rec.req.new')}</Button>}
+    <>
+    <Button variant="primary" onPress={() => setOpen(true)}>{t('rec.req.new')}</Button>
+    <Dialog title={t('rec.req.new')} isOpen={isOpen} onOpenChange={setOpen}
       actions={() => <Button variant="primary" isPending={create.isPending} isDisabled={!unit || !title.trim()} onPress={() => create.mutate()}>{t('rec.save')}</Button>}>
       <div className="erp-stack">
         <UnitPicker companyId={companyId} label={t('rec.req.unit')} value={unit} onChange={setUnit} />
@@ -124,6 +126,7 @@ function NewRequisition({ companyId, onCreated }: { companyId: string; onCreated
         {create.isError && <Banner tone="danger">{refusal(create.error)}</Banner>}
       </div>
     </Dialog>
+    </>
   );
 }
 
