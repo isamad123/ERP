@@ -24,7 +24,7 @@ public static class PlatformRoles
             PlatformPermissions.FleetRead, PlatformPermissions.FleetRun, PlatformPermissions.FleetRetry],
         [Licensing] = [PlatformPermissions.TenantsRead, PlatformPermissions.EntitlementsManage, PlatformPermissions.Approve],
         [Support] = [PlatformPermissions.TenantsRead, PlatformPermissions.AuditRead, PlatformPermissions.Backups, PlatformPermissions.FleetRead],
-        [ReadOnly] = [PlatformPermissions.TenantsRead, PlatformPermissions.AuditRead, PlatformPermissions.FleetRead],
+        [ReadOnly] = [PlatformPermissions.TenantsRead, PlatformPermissions.AuditRead],
     };
 
     public static bool IsRole(string? role) => role is not null && Grants.ContainsKey(role);
