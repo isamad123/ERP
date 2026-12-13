@@ -155,6 +155,7 @@ public static class ApiHost
         services.AddHrmChecklists(); // S1.25a checklist templates, checklists and tasks
         services.AddHrmCompliance(); // S1.46a compliance calendar, return templates and registers
         services.AddHrmSeparations(); // S1.25b separations, probation outcome, clearance contract
+        Erp.Hrm.Infrastructure.Recruitment.RecruitmentServices.AddHrmRecruitment(services); // S1.66a requisitions, postings, candidates, the public careers page
         services.AddScoped<Erp.Kernel.Contracts.Identity.IRoleDirectory, Erp.Kernel.Infrastructure.Identity.RoleDirectory>(); // S1.25a owners by role
         services.AddScoped<Erp.Kernel.Contracts.Identity.IUserDisabling, Erp.Kernel.Infrastructure.Identity.UserDisabling>(); // S1.25b the user is disabled at separation
         services.AddSingleton<Erp.Kernel.Contracts.Workflow.IWorkflowDocumentTypeSource>(new WorkflowManifestSource(EmploymentServices.WorkflowManifest));
@@ -356,6 +357,7 @@ public static class ApiHost
         app.MapIdentityAuthEndpoints();
         app.MapDeviceAuthEndpoints(); // S1.61a: the phone's wipe confirmation
         app.MapBrandingEndpoints(); // S1.15a: the public sign-in page's branding
+        Erp.Hrm.Api.Recruitment.CareersEndpoints.MapHrmCareersEndpoints(app); // S1.66a: the public careers page (anonymous, host-name tenant only, reviewed list)
         Erp.Kernel.Api.Platform.PlatformEndpoints.MapPlatformEndpoints(app); // S1.17a: the vendor platform console (platform hosts and tokens only)
         var api = app.MapGroup(string.Empty).RequireAuthorization();
         api.MapIdentityAccountEndpoints();
@@ -421,6 +423,7 @@ public static class ApiHost
         Erp.Hrm.Api.Learning.LearningEndpoints.MapHrmLearningEndpoints(api); // S1.50a learning
         Erp.Hrm.Api.Compensation.CompensationEndpoints.MapHrmCompensationEndpoints(api); // S1.44a bands, increment cycles, benefits
         Erp.Hrm.Api.Payroll.ParallelEndpoints.MapHrmParallelEndpoints(api); // S1.62a the parallel-run comparison
+        Erp.Hrm.Api.Recruitment.RecruitmentEndpoints.MapHrmRecruitmentEndpoints(api); // S1.66a requisitions, postings, candidates and applications
         Erp.Hrm.Api.Compensation.FundEndpoints.MapHrmFundEndpoints(api); // S1.44b provident fund, liabilities, total rewards
         Erp.Hrm.Api.Learning.TrainingEndpoints.MapHrmTrainingEndpoints(api); // S1.50b mandatory training, certifications, learning reports
         Erp.Hrm.Api.Learning.BondEndpoints.MapHrmBondEndpoints(api); // S1.50b training bonds
