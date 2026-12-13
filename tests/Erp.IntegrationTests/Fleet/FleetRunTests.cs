@@ -430,7 +430,7 @@ public sealed class FleetRunTests(TenancyFixture fx)
     }
 
     [Fact]
-    public async Task FR_KRN_TEN_11_S163a_review_M1_M2_a_retry_keeps_the_customer_in_maintenance_until_it_succeeds_and_keeps_the_first_backup()
+    public async Task FR_KRN_TEN_11_S163a_review_M1_M2_N1_a_retry_keeps_the_customer_in_maintenance_until_it_succeeds_and_keeps_the_first_backup()
     {
         await AbortOpenRunsAsync();
         var code = "rk" + fx.Suffix;
@@ -463,6 +463,17 @@ public sealed class FleetRunTests(TenancyFixture fx)
 
         Assert.Equal(HttpStatusCode.ServiceUnavailable, await StatusOfAsync(code));
         Assert.Equal("maintenance", (await fx.TenantAsync(code, Ct)).DatabaseStatus);
+
+        // Review N1: two people cannot switch maintenance off while the retry's migration is running.
+        var asker = await PersonAsync(PlatformRoles.Provisioning);
+        var off = await fleet.AskMaintenanceAsync(asker, code, false, "serve it again", PlatformRequestInfo.CommandLine, Ct);
+        Assert.True(off.Done, off.Error);
+        var requests = new PlatformRequests(fx.Options, fx.Clock, null!, new TenantLifecycle(fx.Options, fx.Clock), new EntitlementApplier(fx.Options, fx.Secrets, fx.Clock, fx.Migrations), fleet);
+        var refused = await requests.ApproveAsync(new PlatformCaller(fx.Admin.Id, Guid.NewGuid(), fx.Admin.Email, "Admin", fx.Admin.Role), off.RequestId!.Value, null, PlatformRequestInfo.CommandLine, Ct);
+        Assert.False(refused.Done);
+        Assert.Equal(PlatformErrors.TenantState, refused.Error);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, await StatusOfAsync(code));
+
         await TenancyFixture.ExecAsync(holder, "select pg_advisory_unlock($1)", Ct, Gate);
         var retried = await retry;
         Assert.True(retried.Done, retried.Error);

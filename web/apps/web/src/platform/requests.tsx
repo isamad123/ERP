@@ -95,6 +95,10 @@ function DecisionDialog({ action, onClose, onDone }: { action: NonNullable<Actio
     onSuccess: () => onDone(kind === 'approve' ? 'pcc.requests.approved' : kind === 'reject' ? 'pcc.requests.rejected' : 'pcc.requests.applied'),
   });
   const payload = JSON.stringify(row.payload, null, 2);
+  const { locale, numbers } = useLocaleSettings();
+  const when = (value: unknown) => (typeof value === 'string' ? formatDateTime(value, locale === 'ur' ? 'ur' : 'en', 'UTC', numbers) : '-');
+  // Review N2 (R-683): the second person sees what a rollback loses before deciding.
+  const lost = row.kind === 'fleet_rollback' ? row.payload.lost as { backup_taken_at?: unknown; maintenance_since?: unknown } | undefined : undefined;
   return (
     <Dialog title={t(`pcc.requests.dialog.${kind}` as MessageKey)} isOpen onOpenChange={(open) => { if (!open) onClose(); }}
       actions={(close) => (<>
@@ -105,6 +109,7 @@ function DecisionDialog({ action, onClose, onDone }: { action: NonNullable<Actio
         {run.isError && <Banner tone="danger">{problem(run.error)}</Banner>}
         <p><strong>{t(`pcc.kind.${row.kind}` as MessageKey)}</strong>{row.tenantCode ? <> · <bdi className="erp-code">{row.tenantCode}</bdi></> : null}</p>
         <p><bdi>{row.reason}</bdi></p>
+        {row.kind === 'fleet_rollback' && <Banner tone="warning">{t('pcc.requests.rollbackLoss', { backup: when(lost?.backup_taken_at), since: when(lost?.maintenance_since) })}</Banner>}
         {row.kind === 'entitlement_change' && <ScrollRegion label={t('pcc.requests.payload')}><pre className="erp-code erp-console-json">{payload}</pre></ScrollRegion>}
         {kind !== 'apply' && <TextAreaField label={t('pcc.requests.note')} value={note} onChange={setNote} maxLength={500} />}
         {kind === 'apply' && (

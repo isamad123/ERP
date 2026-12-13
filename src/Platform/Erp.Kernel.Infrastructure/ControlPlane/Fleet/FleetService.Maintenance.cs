@@ -76,7 +76,8 @@ public sealed partial class FleetService
 
     /// <summary>
     /// Puts a database into maintenance or takes it out (applied at the approval). Out of maintenance marks the open fleet rows of the database
-    /// <c>released</c>: two people decided it may serve again (they no longer count as failed, <see cref="FleetRules.IsFailed"/>).
+    /// <c>released</c>: two people decided it may serve again (they no longer count as failed, <see cref="FleetRules.IsFailed"/>). It is refused while a
+    /// fleet row of the database is running (review N1): a retry keeps the database in maintenance until its migration is done.
     /// </summary>
     private async Task<string?> SetMaintenanceAsync(PlatformActor actor, Guid databaseId, bool on, string reason, PlatformRequestInfo info, CancellationToken ct)
     {
@@ -92,6 +93,7 @@ public sealed partial class FleetService
             : await PlatformDb.ExecuteAsync(c, tx, """
                 update cp.tenant_databases set status = 'ready', maintenance_reason = null, maintenance_since = null, updated_at = $2, updated_by = $3, row_version = row_version + 1
                 where id = $1 and status = 'maintenance'
+                  and not exists (select 1 from cp.fleet_run_tenants x where x.tenant_database_id = $1 and x.status = 'running')
                 """, ct, databaseId, now, actor.Id).ConfigureAwait(false);
         if (moved == 0)
         {

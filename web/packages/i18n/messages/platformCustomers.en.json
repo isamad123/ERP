@@ -298,6 +298,7 @@
   "pcc.requests.dialog.apply": "Apply the signed entitlement",
   "pcc.requests.note": "Note (optional)",
   "pcc.requests.payload": "The payload the issuer signs",
+  "pcc.requests.rollbackLoss": "Restoring loses what the customer wrote between the backup ({backup}) and the start of maintenance ({since}). It stays in the replaced database, which is kept.",
   "pcc.requests.applyHelp": "Choose the file the issuer signed for exactly this payload. A file with another payload or another key is refused.",
   "pcc.requests.file": "Signed entitlement file",
   "pcc.requests.chooseFile": "Choose the file",
