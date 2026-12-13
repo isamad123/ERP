@@ -27506,7 +27506,9 @@
         "ix_parallel_run_differences_company_id_employment_id",
         "ix_parallel_run_differences_company_id_component_id"
       ],
-      "triggers": [],
+      "triggers": [
+        "tg_parallel_run_differences_rules"
+      ],
       "append_only_updatable": [],
       "has_api": true,
       "full_name": "hrm.parallel_run_differences"
@@ -27770,7 +27772,9 @@
         "ix_parallel_run_lines_company_id_employment_id",
         "ix_parallel_run_lines_company_id_mapped_component_id"
       ],
-      "triggers": [],
+      "triggers": [
+        "tg_parallel_run_lines_frozen"
+      ],
       "append_only_updatable": [],
       "has_api": true,
       "full_name": "hrm.parallel_run_lines"
@@ -28371,7 +28375,9 @@
         "ix_parallel_runs_company_id_import_batch_id",
         "ix_parallel_runs_company_id_file_id"
       ],
-      "triggers": [],
+      "triggers": [
+        "tg_parallel_runs_rules"
+      ],
       "append_only_updatable": [],
       "has_api": true,
       "full_name": "hrm.parallel_runs"

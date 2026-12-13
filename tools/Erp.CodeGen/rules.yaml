@@ -5278,3 +5278,164 @@ functions:
       $fn$;
       revoke all on function aud.append_name_list_access(uuid, timestamptz, uuid, text, text[], integer, uuid) from public;
       grant execute on function aud.append_name_list_access(uuid, timestamptz, uuid, text, text[], integer, uuid) to app_rw, app_audit;
+
+  # S1.62a (CR-134; slice S1.62 Build items 4 and 5, R-651, R-655; FR-HRM-PAY-35, FR-XM-05, FR-XM-32): a comparison of a pay run with the legacy payroll. It starts as a draft or an
+  # import, moves only forward (draft, imported, compared, signed off), is never deleted and is superseded, never edited, by a newer import. A signed-off comparison never changes
+  # (the one allowed change is that a newer import supersedes it). The person who signs off is not the one who imported or compared it or accepted any difference of it, and the
+  # tolerance (both numbers) and the summary must exist first. Refused with constraint ck_parallel_runs_rules.
+  - slice: S1.62a
+    name: hrm.tg_parallel_runs_rules
+    purpose: "A parallel-run comparison moves forward only, a signed-off one never changes and is signed off by somebody who did not import, compare or accept a difference of it; refused with constraint ck_parallel_runs_rules."
+    triggers:
+      - [hrm.parallel_runs, tg_parallel_runs_rules]
+    sql: |
+      create or replace function hrm.tg_parallel_runs_rules() returns trigger
+      language plpgsql as $fn$
+      begin
+          if tg_op = 'DELETE' then
+              raise exception 'parallel run %: a comparison is never deleted; a newer import supersedes it (FR-XM-05)', old.id
+                  using errcode = '23514', constraint = 'ck_parallel_runs_rules';
+          end if;
+          if tg_op = 'INSERT' then
+              if new.status not in ('draft', 'imported') or new.signed_off_by is not null or new.signed_off_at is not null or new.superseded_at is not null then
+                  raise exception 'parallel run %: a comparison starts as a draft or an import, never signed off', new.id
+                      using errcode = '23514', constraint = 'ck_parallel_runs_rules';
+              end if;
+              return new;
+          end if;
+          if old.status = 'superseded' then
+              raise exception 'parallel run %: a superseded comparison never changes (FR-XM-05)', old.id
+                  using errcode = '23514', constraint = 'ck_parallel_runs_rules';
+          end if;
+          if old.status = 'signed_off' then
+              if old.superseded_at is not null or new.superseded_at is null
+                 or (to_jsonb(new) - 'superseded_at' - 'updated_at' - 'updated_by' - 'row_version') <> (to_jsonb(old) - 'superseded_at' - 'updated_at' - 'updated_by' - 'row_version') then
+                  raise exception 'parallel run %: a signed-off comparison never changes (FR-XM-05)', old.id
+                      using errcode = '23514', constraint = 'ck_parallel_runs_rules';
+              end if;
+              return new;
+          end if;
+          if new.pay_run_id <> old.pay_run_id or new.company_id <> old.company_id or new.version_no <> old.version_no or new.currency_code <> old.currency_code then
+              raise exception 'parallel run %: the pay run, company, version and currency of a comparison never change', old.id
+                  using errcode = '23514', constraint = 'ck_parallel_runs_rules';
+          end if;
+          if not (old.status = new.status
+                  or (old.status = 'draft' and new.status in ('imported', 'superseded'))
+                  or (old.status = 'imported' and new.status in ('compared', 'superseded'))
+                  or (old.status = 'compared' and new.status in ('signed_off', 'superseded'))) then
+              raise exception 'parallel run %: a comparison cannot move from % to %', old.id, old.status, new.status
+                  using errcode = '23514', constraint = 'ck_parallel_runs_rules';
+          end if;
+          if new.status = 'superseded' and new.superseded_at is null then
+              raise exception 'parallel run %: a superseded comparison says when', old.id
+                  using errcode = '23514', constraint = 'ck_parallel_runs_rules';
+          end if;
+          if new.status in ('compared', 'signed_off') and (new.tolerance is null or new.tolerance_percent is null) then
+              raise exception 'parallel run %: the tolerance (both numbers) is chosen before a comparison is worked out', old.id
+                  using errcode = '23514', constraint = 'ck_parallel_runs_rules';
+          end if;
+          if new.status = 'signed_off' then
+              if new.signed_off_by is null or new.signed_off_at is null or new.summary is null then
+                  raise exception 'parallel run %: a sign-off names the person, the time and the summary', old.id
+                      using errcode = '23514', constraint = 'ck_parallel_runs_rules';
+              end if;
+              if new.signed_off_by = new.imported_by or new.signed_off_by = new.compared_by
+                 or exists (select 1 from hrm.parallel_run_differences d where d.parallel_run_id = new.id and d.accepted_by = new.signed_off_by) then
+                  raise exception 'parallel run %: nobody signs off a comparison they imported, compared or accepted a difference of (FR-XM-32)', old.id
+                      using errcode = '23514', constraint = 'ck_parallel_runs_rules';
+              end if;
+          elsif new.signed_off_by is not null or new.signed_off_at is not null then
+              raise exception 'parallel run %: only a signed-off comparison names who signed it off', old.id
+                  using errcode = '23514', constraint = 'ck_parallel_runs_rules';
+          end if;
+          return new;
+      end
+      $fn$;
+      drop trigger if exists tg_parallel_runs_rules on hrm.parallel_runs;
+      create trigger tg_parallel_runs_rules before insert or update or delete on hrm.parallel_runs
+          for each row execute function hrm.tg_parallel_runs_rules();
+
+  # S1.62a (CR-134; slice S1.62 Build item 1, R-651): a legacy line is evidence. It is added only while its comparison is a draft (the import fills it, then marks the comparison
+  # imported) and is never changed or deleted. Refused with constraint ck_parallel_run_lines_frozen.
+  - slice: S1.62a
+    name: hrm.tg_parallel_run_lines_frozen
+    purpose: "A legacy line of a parallel run is added only while the comparison is a draft and never changes or goes; refused with constraint ck_parallel_run_lines_frozen."
+    triggers:
+      - [hrm.parallel_run_lines, tg_parallel_run_lines_frozen]
+    sql: |
+      create or replace function hrm.tg_parallel_run_lines_frozen() returns trigger
+      language plpgsql as $fn$
+      declare
+          v_status text;
+      begin
+          if tg_op <> 'INSERT' then
+              raise exception 'parallel run line %: a legacy line is never changed or deleted', old.id
+                  using errcode = '23514', constraint = 'ck_parallel_run_lines_frozen';
+          end if;
+          select r.status into v_status from hrm.parallel_runs r where r.id = new.parallel_run_id;
+          if v_status is distinct from 'draft' then
+              raise exception 'parallel run line: lines are added only while the comparison is a draft (%)', coalesce(v_status, 'missing')
+                  using errcode = '23514', constraint = 'ck_parallel_run_lines_frozen';
+          end if;
+          return new;
+      end
+      $fn$;
+      drop trigger if exists tg_parallel_run_lines_frozen on hrm.parallel_run_lines;
+      create trigger tg_parallel_run_lines_frozen before insert or update or delete on hrm.parallel_run_lines
+          for each row execute function hrm.tg_parallel_run_lines_frozen();
+
+  # S1.62a (CR-134; slice S1.62 Build items 3 and 4, R-651, R-655; FR-XM-32): the differences of a comparison are written only for the comparison's current compare number while
+  # it is imported or compared, never deleted, and change only in what a reviewer adds (accepted with a reason by a named person, assigned, comment); a signed-off or superseded
+  # comparison's differences never change. Refused with constraint ck_parallel_run_differences_rules.
+  - slice: S1.62a
+    name: hrm.tg_parallel_run_differences_rules
+    purpose: "Differences are written for the current comparison only, never deleted, and a reviewer changes only acceptance, assignment and comment; a signed-off comparison's never change; refused with constraint ck_parallel_run_differences_rules."
+    triggers:
+      - [hrm.parallel_run_differences, tg_parallel_run_differences_rules]
+    sql: |
+      create or replace function hrm.tg_parallel_run_differences_rules() returns trigger
+      language plpgsql as $fn$
+      declare
+          v_status text;
+          v_compare integer;
+      begin
+          if tg_op = 'DELETE' then
+              raise exception 'parallel run difference %: a difference is never deleted (history is kept, FR-XM-05)', old.id
+                  using errcode = '23514', constraint = 'ck_parallel_run_differences_rules';
+          end if;
+          select r.status, r.compare_no into v_status, v_compare from hrm.parallel_runs r where r.id = new.parallel_run_id;
+          if v_status is null or v_status not in ('imported', 'compared') then
+              raise exception 'parallel run difference: a comparison in status % takes no change (FR-XM-05)', coalesce(v_status, 'missing')
+                  using errcode = '23514', constraint = 'ck_parallel_run_differences_rules';
+          end if;
+          if tg_op = 'INSERT' then
+              if new.compare_no <> v_compare then
+                  raise exception 'parallel run difference: differences are written for the current comparison number only'
+                      using errcode = '23514', constraint = 'ck_parallel_run_differences_rules';
+              end if;
+          else
+              if (to_jsonb(new) - 'accepted' - 'accepted_reason' - 'accepted_by' - 'accepted_at' - 'assigned_to' - 'comment' - 'updated_at' - 'updated_by' - 'row_version')
+                 <> (to_jsonb(old) - 'accepted' - 'accepted_reason' - 'accepted_by' - 'accepted_at' - 'assigned_to' - 'comment' - 'updated_at' - 'updated_by' - 'row_version') then
+                  raise exception 'parallel run difference %: only acceptance, assignment and comment change', old.id
+                      using errcode = '23514', constraint = 'ck_parallel_run_differences_rules';
+              end if;
+              if new.compare_no <> v_compare then
+                  raise exception 'parallel run difference %: a difference of an earlier comparison is history and does not change', old.id
+                      using errcode = '23514', constraint = 'ck_parallel_run_differences_rules';
+              end if;
+          end if;
+          if new.accepted then
+              if new.accepted_by is null or new.accepted_at is null or coalesce(btrim(new.accepted_reason), '') = '' then
+                  raise exception 'parallel run difference: an accepted difference names who accepted it, when and why'
+                      using errcode = '23514', constraint = 'ck_parallel_run_differences_rules';
+              end if;
+          elsif new.accepted_by is not null or new.accepted_at is not null or new.accepted_reason is not null then
+              raise exception 'parallel run difference: only an accepted difference carries an acceptance'
+                  using errcode = '23514', constraint = 'ck_parallel_run_differences_rules';
+          end if;
+          return new;
+      end
+      $fn$;
+      drop trigger if exists tg_parallel_run_differences_rules on hrm.parallel_run_differences;
+      create trigger tg_parallel_run_differences_rules before insert or update or delete on hrm.parallel_run_differences
+          for each row execute function hrm.tg_parallel_run_differences_rules();

@@ -133,6 +133,9 @@ public enum ReadinessStatus
 
     /// <summary>The slice that owns the check does not exist yet: never shown as passed.</summary>
     NotAvailable,
+
+    /// <summary>The company has not set the number the check needs (S1.62a: the parallel-run cycles): never shown as passed.</summary>
+    NotConfigured,
 }
 
 /// <summary>Employees named by a failed check (an employment and its number).</summary>

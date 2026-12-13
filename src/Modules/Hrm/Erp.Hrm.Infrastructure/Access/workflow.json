@@ -409,6 +409,32 @@
       "default_route": {"steps": [{"key": "pay_approval", "name": {"en": "Payroll manager approval", "ur": "پے رول مینیجر کی منظوری"}, "approver": {"kind": "role", "role": "payroll_manager"}}]}
     },
     {
+      "code": "hrm.parallel_run_signoff",
+      "entitlement_key": "hrm.payroll",
+      "name": {"en": "Parallel-run sign-off", "ur": "متوازی رن کی منظوری"},
+      "fields": [
+        {"name": "company", "type": "company", "label": {"en": "Company", "ur": "کمپنی"}},
+        {"name": "legacy_label", "type": "text", "label": {"en": "Legacy period", "ur": "پرانے نظام کی مدت"}},
+        {"name": "run_no", "type": "text", "label": {"en": "Payroll run number", "ur": "پے رول رن نمبر"}},
+        {"name": "period_start", "type": "date", "label": {"en": "Period from", "ur": "مدت از"}},
+        {"name": "period_end", "type": "date", "label": {"en": "Period to", "ur": "مدت تا"}},
+        {"name": "employees", "type": "number", "label": {"en": "Employees compared", "ur": "موازنہ کیے گئے ملازمین"}},
+        {"name": "matching_percent", "type": "number", "label": {"en": "Employees matching (percent)", "ur": "مطابقت والے ملازمین (فیصد)"}},
+        {"name": "unexplained", "type": "number", "label": {"en": "Differences not explained", "ur": "غیر واضح فرق"}},
+        {"name": "compare_no", "type": "number", "label": {"en": "Comparison number", "ur": "موازنے کا نمبر"}}
+      ],
+      "company_field": "company",
+      "subject_fields": [],
+      "title": {"en": "Parallel run {legacy_label}: payroll {run_no}, {period_start} to {period_end}", "ur": "متوازی رن {legacy_label}: پے رول {run_no}، {period_start} تا {period_end}"},
+      "link": "/payroll/parallel/{document_id}",
+      "bulk_approval": false,
+      "requires_approval": true,
+      "decide_permission": "hrm.parallel_runs.signoff",
+      "default_route": {"steps": [
+        {"key": "signoff", "name": {"en": "Parallel-run sign-off", "ur": "متوازی رن کی منظوری"}, "approver": {"kind": "role", "role": "payroll_approver"}, "fallback": {"kind": "role", "role": "payroll_manager"}}
+      ]}
+    },
+    {
       "code": "hrm.form_response",
       "entitlement_key": "hrm.performance",
       "name": {"en": "Form response sign-off", "ur": "فارم کے جواب کی منظوری"},

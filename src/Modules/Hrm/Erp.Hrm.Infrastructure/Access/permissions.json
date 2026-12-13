@@ -1408,6 +1408,18 @@
       "sensitive": true
     },
     {
+      "code": "hrm.parallel_runs.manage",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.parallel_runs.manage",
+      "sensitive": true
+    },
+    {
+      "code": "hrm.parallel_runs.signoff",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.parallel_runs.signoff",
+      "sensitive": true
+    },
+    {
       "code": "hrm.comp.allowances.read",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.comp.allowances.read",

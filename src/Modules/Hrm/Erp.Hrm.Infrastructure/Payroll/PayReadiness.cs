@@ -10,7 +10,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Erp.Hrm.Infrastructure.Payroll;
 
 /// <summary>One item of the readiness registry (<c>Access/pay-readiness.json</c>).</summary>
-public sealed record ReadinessItem(string Code, string LabelKey, string Slice, string Requirement);
+public sealed record ReadinessItem(string Code, string LabelKey, string Slice, string Requirement, bool Optional = false);
 
 /// <summary>
 /// The readiness checklist registry (slice S1.34a, FR-HRM-PAY-38): the items of <c>pay-readiness.json</c> in order. The registry
@@ -25,7 +25,8 @@ public sealed class PayReadinessRegistry
         var items = new List<ReadinessItem>();
         foreach (var e in doc.RootElement.GetProperty("items").EnumerateArray())
         {
-            var item = new ReadinessItem(e.GetProperty("code").GetString()!, e.GetProperty("labelKey").GetString()!, e.GetProperty("slice").GetString()!, e.GetProperty("requirement").GetString()!);
+            var item = new ReadinessItem(e.GetProperty("code").GetString()!, e.GetProperty("labelKey").GetString()!, e.GetProperty("slice").GetString()!, e.GetProperty("requirement").GetString()!,
+                e.TryGetProperty("optional", out var optional) && optional.ValueKind == JsonValueKind.True);
             if (items.Exists(i => i.Code == item.Code))
             {
                 throw new InvalidOperationException($"Readiness item {item.Code} is listed twice.");

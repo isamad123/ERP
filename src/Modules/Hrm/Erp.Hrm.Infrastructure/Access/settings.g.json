@@ -3035,6 +3035,72 @@
         "en": "The nightly retention job destroys the files the day after this period and marks the request expired.",
         "ur": "رات کا مدتِ حفاظت کا کام اس مدت کے اگلے دن فائلیں ختم کر دیتا ہے اور درخواست کو ختم شدہ قرار دیتا ہے۔"
       }
+    },
+    {
+      "key": "hrm.parallel.required_cycles",
+      "module": "hrm",
+      "type": "int",
+      "default": 0,
+      "validation": {
+        "min": 0,
+        "max": 24
+      },
+      "layers": [
+        "tenant",
+        "company"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "hr.payroll",
+      "unit": null,
+      "name": {
+        "en": "Parallel-run cycles required",
+        "ur": "متوازی رن کے مطلوبہ ادوار"
+      },
+      "description": {
+        "en": "How many pay periods must have a signed-off parallel-run comparison before the readiness item shows passed; 0 means not set",
+        "ur": "تیاری کی فہرست میں آئٹم کے پاس ہونے سے پہلے کتنے تنخواہی ادوار کا دستخط شدہ متوازی موازنہ ہونا چاہیے؛ 0 کا مطلب مقرر نہیں"
+      },
+      "help": {
+        "en": "Set by the customer, never by the product. While it is 0 the readiness checklist says the parallel-run item is not configured; it never shows passed. The item is advice for the go-live decision and never blocks a payroll run.",
+        "ur": "یہ تعداد صارف طے کرتا ہے، پروڈکٹ نہیں۔ جب تک یہ 0 ہے تیاری کی فہرست بتاتی ہے کہ متوازی رن کا آئٹم مقرر نہیں؛ وہ کبھی پاس نہیں دکھاتی۔ یہ آئٹم گو لائیو کے فیصلے کے لیے مشورہ ہے اور پے رول رن کو کبھی نہیں روکتا۔"
+      }
+    },
+    {
+      "key": "hrm.parallel.rounding_unit",
+      "module": "hrm",
+      "type": "decimal",
+      "default": 0,
+      "validation": {
+        "min": 0,
+        "max": 1000
+      },
+      "layers": [
+        "tenant",
+        "company"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "hr.payroll",
+      "unit": "amount",
+      "name": {
+        "en": "Parallel-run rounding unit",
+        "ur": "متوازی رن کی راؤنڈنگ اکائی"
+      },
+      "description": {
+        "en": "A difference of at most this amount between the old system and this one is called a rounding difference; 0 means not set",
+        "ur": "پرانے نظام اور اس نظام کے درمیان اس رقم تک کے فرق کو راؤنڈنگ کا فرق کہا جاتا ہے؛ 0 کا مطلب مقرر نہیں"
+      },
+      "help": {
+        "en": "Set by the customer, never by the product. While it is 0 no difference is called a rounding difference: every difference above zero is compared with the tolerance chosen for the comparison.",
+        "ur": "یہ مقدار صارف طے کرتا ہے، پروڈکٹ نہیں۔ جب تک یہ 0 ہے کسی فرق کو راؤنڈنگ کا فرق نہیں کہا جاتا: صفر سے اوپر ہر فرق کا موازنہ اس رواداری سے ہوتا ہے جو موازنے کے لیے چنی گئی ہو۔"
+      }
     }
   ],
   "flags": []
