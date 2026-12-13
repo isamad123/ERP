@@ -14,6 +14,7 @@ import { opsApi, PAGE_SIZE, RUN_STATUSES, type JobDefinition, type JobRun, type 
 import { useShell } from '../../shell/context';
 import { dayAfter, dayStart, Loaded, useFormats, useProblemText } from './ops-parts';
 import { HealthBody } from './health';
+import { SyncHealthBody } from './sync-health';
 import { NotificationLogBody } from './notification-log';
 import { ScheduleDialog, useScheduleText } from './jobs-schedule';
 
@@ -38,12 +39,13 @@ export default function JobsScreen() {
       <Route path="runs/:id" element={<RunPage />} />
       <Route path="messages" element={<JobCentre tab="messages" />} />
       <Route path="health" element={<JobCentre tab="health" />} />
+      <Route path="sync" element={<JobCentre tab="sync" />} />
     </Routes>
   );
 }
 
-type Tab = 'jobs' | 'runs' | 'messages' | 'health';
-const TAB_PATH: Record<Tab, string> = { jobs: JOBS, runs: `${JOBS}/runs`, messages: `${JOBS}/messages`, health: `${JOBS}/health` };
+type Tab = 'jobs' | 'runs' | 'messages' | 'health' | 'sync';
+const TAB_PATH: Record<Tab, string> = { jobs: JOBS, runs: `${JOBS}/runs`, messages: `${JOBS}/messages`, health: `${JOBS}/health`, sync: `${JOBS}/sync` };
 
 /** The notification log and system health as screens of their own (their menu entries): the job centre opened on that tab. */
 export function MessagesScreen() { return <JobCentre tab="messages" />; }
@@ -51,7 +53,7 @@ export function HealthScreen() { return <JobCentre tab="health" />; }
 
 function JobCentre({ tab }: { tab: Tab }) {
   const { t } = useText();
-  const { can } = useShell();
+  const { can, capabilities } = useShell();
   const navigate = useNavigate();
   useDocumentTitle(t('jobs.title'));
   const tabs = [
@@ -59,6 +61,8 @@ function JobCentre({ tab }: { tab: Tab }) {
     ...(can('job.runs.read') ? [{ id: 'runs', title: t('jobs.tab.runs'), content: <Runs /> }] : []),
     ...(can('ntf.outbound_messages.read') ? [{ id: 'messages', title: t('ntl.title'), content: <NotificationLogBody /> }] : []),
     ...(can('job.runs.read') ? [{ id: 'health', title: t('hlt.title'), content: <HealthBody /> }] : []),
+    // S1.61b (FR-KRN-SYN-08): phone sync health, only for a customer that holds the mobile apps.
+    ...(can('job.runs.read') && capabilities.features.includes('mobile.apps') ? [{ id: 'sync', title: t('syh.title'), content: <SyncHealthBody /> }] : []),
   ];
   const selected = tabs.some((x) => x.id === tab) ? tab : tabs[0]?.id;
   return (
