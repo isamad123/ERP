@@ -384,6 +384,7 @@
   entitlement: hrm.recruitment
   traits: [std, co]
   added_in: S1.66a
+  never_deleted: true
   status: [draft, pending, approved, rejected, open, filled, closed, cancelled]
   columns:
     - [requisition_no, text, req, "empty until approved, then numbered gap-free in the approval's transaction"]
@@ -551,6 +552,7 @@
   entitlement: hrm.recruitment
   traits: [std, co]
   added_in: S1.66a
+  never_deleted: true
   status: [active, rejected, withdrawn, offered, hired]
   columns:
     - [candidate_id, uuid, req, fk hrm.candidates]
