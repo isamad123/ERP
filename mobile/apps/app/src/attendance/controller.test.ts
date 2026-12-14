@@ -1,7 +1,7 @@
 import { ApiClient, MonthCache, Outbox, OfflineStore, outboxStoreOf } from '@erp/mobile-api-client';
 import type { ClientEnvironment, Fix, HttpRequest, HttpResponse } from '@erp/mobile-api-client';
 import { sqlitePort } from '../../../../tests/support/sqlPort';
-import { AttendanceController, FIX_TIMEOUT_MS, GOOD_ENOUGH_M } from './controller';
+import { AttendanceController, FIX_TIMEOUT_MS, GOOD_ENOUGH_UNKNOWN_M, goodEnoughM } from './controller';
 import type { LocationPort, PermissionState } from './location';
 
 
@@ -28,6 +28,9 @@ function rig(options: { notice?: unknown; permission?: PermissionState; request?
       }
       if (request.path.startsWith('/api/hrm/attendance/location-notice')) return json(200, state.notice);
       if (request.path === '/api/hrm/attendance/mobile-punches') {
+        if ((state.notice as { acknowledged?: boolean }).acknowledged === false) {
+          return json(409, { title: 'errors.hrm.location.notice_not_acknowledged', status: 409, receipt: receipt(request.headers['idempotency-key'] as string, 'rejected', { errorCode: 'errors.hrm.location.notice_not_acknowledged' }) });
+        }
         return json(201, { ...receipt(request.headers['idempotency-key'] as string), punch: { eventId: 'e1', result: body.locationStatus === 'ok' ? 'inside' : null, locationChecked: body.locationStatus === 'ok', flagged: false } });
       }
       if (request.path === '/api/hrm/attendance/regularization-requests') return json(202, { ...receipt(request.headers['idempotency-key'] as string, 'accepted', { command: 'hrm.attendance.regularization' }), request: { id: 'r1' } });
@@ -71,11 +74,11 @@ describe('attendance controller (S1.68a; FR-HRM-MOB-40, MOB-43 to -47, ATT-43, A
     expect(await r.controller.acceptNotice()).toBe('acknowledged');
     const second = await r.controller.punch('in');
     expect(second).toMatchObject({ kind: 'sent', location: null, view: { state: 'accepted', result: 'inside', direction: 'in' } });
-    expect(r.asked).toEqual(['services', 'permission', `fix:${FIX_TIMEOUT_MS}:${GOOD_ENOUGH_M}`]);
+    expect(r.asked).toEqual(['services', 'permission', `fix:${FIX_TIMEOUT_MS}:${GOOD_ENOUGH_UNKNOWN_M}`]);
     expect(punchBodies(r.sent)).toEqual([{ companyId: 'c1', direction: 'in', locationStatus: 'ok', latitude: 24.8607, longitude: 67.0011, accuracyM: 9, mockLocation: false, offline: false }]);
   });
 
-  it('MOB-45: a second tap while a punch is being captured does nothing; one action, one key', async () => {
+  it('OFF-06, API-03: a second tap while a punch is being captured does nothing; one action, one key', async () => {
     const r = rig();
     await r.store.open();
     const [a, b] = await Promise.all([r.controller.punch('in'), r.controller.punch('in')]);
@@ -151,6 +154,61 @@ describe('attendance controller (S1.68a; FR-HRM-MOB-40, MOB-43 to -47, ATT-43, A
     expect(await r.controller.month('2026-12')).toMatchObject({ kind: 'cache', value: { days: [{ result: 'present' }] } });
     expect(await r.controller.month('2026-10')).toEqual({ kind: 'offline' });
     expect(await r.controller.day('2026-12-01')).toEqual({ kind: 'offline' });
+  });
+
+  it('MOB-45, R-1016: the phone listens until the accuracy the policy asks for (at most 20 m), and only to 5 m when the policy is not known', async () => {
+    expect(goodEnoughM(15)).toBe(15);
+    expect(goodEnoughM(50)).toBe(20);
+    expect(goodEnoughM(null)).toBe(GOOD_ENOUGH_UNKNOWN_M);
+    const r = rig({ notice: { ...notice(true), accuracyThresholdM: 12 } });
+    await r.store.open();
+    await r.controller.punch('in');
+    expect(r.asked).toContain(`fix:${FIX_TIMEOUT_MS}:12`);
+  });
+
+  it('ATT-46, PRV-06 (review M2): once the server answered, the phone keeps no coordinate of the punch, only its accuracy', async () => {
+    const r = rig();
+    await r.store.open();
+    await r.controller.punch('in');
+    const stored = JSON.stringify(await r.store.all());
+    expect(stored).not.toContain('24.8607');
+    expect(stored).not.toContain('67.0011');
+    expect((await r.store.all())[0]?.body).not.toHaveProperty('latitude');
+    expect((await r.controller.punches())[0]).toMatchObject({ state: 'accepted', accuracyM: 9 });
+  });
+
+  it('ATT-43 (review M3): a notice version published after the first acceptance is shown at the next punch, and a refusal for it shows it too', async () => {
+    const r = rig();
+    await r.store.open();
+    expect((await r.controller.punch('in')).kind).toBe('sent');
+    r.state.notice = { ...notice(false), notice: { versionNo: 4, language: 'en', title: 'New', body: 'Changed' } };
+    const next = await r.controller.punch('out');
+    expect(next).toMatchObject({ kind: 'notice', notice: { notice: { versionNo: 4 } } });
+    expect(punchBodies(r.sent)).toHaveLength(1); // no position taken or sent under a notice not accepted
+
+    // The server refuses for a notice the phone did not know of (published between the read and the send): the notice is shown, the refused capture removed.
+    const s = rig();
+    await s.store.open();
+    let reads = 0;
+    const realLoad = s.controller.loadNotice.bind(s.controller);
+    s.controller.loadNotice = async () => {
+      reads += 1;
+      const v = await realLoad();
+      if (reads === 1) s.state.notice = { ...notice(false), notice: { versionNo: 5, language: 'en', title: 'New', body: 'Changed' } };
+      return v;
+    };
+    const refused = await s.controller.punch('in');
+    expect(refused).toMatchObject({ kind: 'notice', notice: { notice: { versionNo: 5 } } });
+    expect(await s.outbox.list()).toHaveLength(0);
+  });
+
+  it('L4: a second tap on Send makes no second correction', async () => {
+    const r = rig();
+    await r.store.open();
+    const input = { workDate: '2026-12-13', inTime: '09:00', reason: 'Forgot' };
+    const [a, b] = await Promise.all([r.controller.requestCorrection(input), r.controller.requestCorrection(input)]);
+    expect([a.kind, b.kind].sort()).toEqual(['busy', 'sent']);
+    expect(await r.outbox.list()).toHaveLength(1);
   });
 
   it('ATT-56, ATT-63: a correction asks for what is missing, then is queued and sent as the regularization command', async () => {

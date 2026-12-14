@@ -1,14 +1,14 @@
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import { readMonth } from '@erp/mobile-api-client';
 import type { PunchView } from '@erp/mobile-api-client';
-import { translate } from '@erp/mobile-i18n';
+import { formatNumber, translate } from '@erp/mobile-i18n';
 import type { Language } from '@erp/mobile-i18n';
 import { LookProvider } from '../shell/ui';
 import type { AttendanceController } from './controller';
 import { AttendanceScreen } from './screens';
 
 const flagged: PunchView = {
-  key: 'k1', direction: 'in', state: 'flagged', tone: 'info', capturedAt: '2026-12-14T03:58:00Z', receivedAt: '2026-12-14T06:20:00Z', result: 'outside', distanceM: 412.4, locationChecked: true,
+  key: 'k1', direction: 'in', state: 'flagged', tone: 'info', capturedAt: '2026-12-14T03:58:00Z', receivedAt: '2026-12-14T06:20:00Z', result: 'outside', distanceM: 412.4, accuracyM: 11.6, locationChecked: true,
   exceptionKind: 'outside_fence', review: 'manager', reason: null, sentLater: true, clockFlagged: false, skewSeconds: 0, duplicate: false,
 };
 const refused: PunchView = { ...flagged, key: 'k2', state: 'rejected', tone: 'bad', reason: 'errors.hrm.attendance.request.period_locked', exceptionKind: null, review: null, sentLater: false };
@@ -54,6 +54,10 @@ describe('attendance screens (S1.68a items 1, 2, 5 and 7; FR-HRM-MOB-40, MOB-41,
       expect(screen.getAllByLabelText(t('att.state.flagged')).length).toBeGreaterThan(0); // text plus a mark, never colour alone
       expect(screen.getByText(t('att.flag.outside_fence'))).toBeTruthy();
       expect(screen.getByText(t('att.review.manager'))).toBeTruthy();
+      expect(screen.getByText(t('att.result.accuracy', { metres: formatNumber(language, 12) }))).toBeTruthy(); // MOB-45: the accuracy reached
+      const tabs = screen.getAllByRole('tab');
+      expect(tabs).toHaveLength(4);
+      expect(tabs.filter((tab) => tab.props.accessibilityState?.selected === true)).toHaveLength(1); // L7: TalkBack hears which tab is open
       expect(screen.getAllByText(t('att.reason.period_locked')).length).toBeGreaterThan(0); // a refusal in plain words, never its code
       expect(rendered()).not.toMatch(/"(att|errors)\.[a-z_.]+"/);
       expect(rendered()).toContain(language === 'ur' ? '"direction":"rtl"' : '"direction":"ltr"');
@@ -83,6 +87,22 @@ describe('attendance screens (S1.68a items 1, 2, 5 and 7; FR-HRM-MOB-40, MOB-41,
       expect(cells).toHaveLength(1);
       expect(String(cells[0]?.props.accessibilityLabel)).toContain(t('att.chip.present'));
       expect(screen.getAllByRole('button').some((b) => String(b.props.accessibilityLabel ?? '').includes(t('att.chip.not_processed')))).toBe(true); // never "absent"
+    });
+
+    it(`${language}: ATT-79: one day shows its result, punches and lock in the language's layout`, async () => {
+      const controller = fake({
+        month: jest.fn(async () => ({ kind: 'server', value: readMonth({ month: '2026-12', today: '2026-12-14', cacheMonths: 3, days: [{ date: '2026-12-01', result: 'late', flags: ['locked'] }], exceptions: [], requests: [] }) })),
+        day: jest.fn(async () => ({ kind: 'server', value: { date: '2026-12-01', locked: true, day: { result: 'late', firstIn: '2026-12-01T04:20:00Z', lastOut: '2026-12-01T12:00:00Z', workedMinutes: 460, lateMinutes: 20, earlyMinutes: 0, overtimeMinutes: 0, shift: { code: 'S1', name: { en: 'Day shift', ur: 'دن کی شفٹ' }, start: null, end: null }, processedAt: null }, events: [{ id: 'e1', at: '2026-12-01T04:20:00Z', receivedAt: null, direction: 'in', source: 'mobile', duplicate: false, correction: false, locationResult: 'inside', exception: false }], exceptions: [], requests: [] } })),
+      });
+      await wrap(language, controller);
+      await fireEvent.press(await screen.findByLabelText(t('att.tab.month')));
+      const cell = (await screen.findAllByRole('button')).find((b) => String(b.props.accessibilityLabel ?? '').includes(t('att.chip.late')));
+      await fireEvent.press(cell!);
+      expect(await screen.findByText(t('att.day.locked'))).toBeTruthy();
+      expect(screen.getByText(t('att.day.shift', { name: language === 'ur' ? 'دن کی شفٹ' : 'Day shift' }))).toBeTruthy();
+      expect(screen.queryByLabelText(t('att.day.correct'))).toBeNull(); // a locked day offers no correction: HR adjusts it
+      expect(rendered()).not.toMatch(/"(att|errors)\.[a-z_.]+"/);
+      expect(rendered()).toContain(language === 'ur' ? '"direction":"rtl"' : '"direction":"ltr"');
     });
 
     it(`${language}: ATT-56: an open exception can be explained from the exceptions list; the form says what is missing`, async () => {

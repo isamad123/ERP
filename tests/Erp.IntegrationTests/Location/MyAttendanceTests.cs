@@ -182,6 +182,46 @@ public sealed class MyAttendanceTests(TenancyFixture fx) : IAsyncLifetime
     }
 
     [Trait("Requirement", "FR-HRM-MOB-42")]
+    [Trait("Requirement", "FR-HRM-ATT-56")]
+    [Fact]
+    public async Task FR_HRM_ATT_56_an_explanation_from_the_phone_keeps_the_reason_of_a_field_refusal_and_is_accepted_with_a_time()
+    {
+        // Review S1.68 M1: the rig's employee punched in only yesterday, so the day has an open "check-out missing" exception the person explains from the phone.
+        var r = await LocationRig.CreateAsync(_h, LocationRig.Policy("C", reason: false));
+        var day = r.Org.Today.AddDays(-1);
+        await r.Org.RosterAsync(r.Employment, await r.Org.ShiftAsync("09:00", "17:00"), day);
+        await r.Org.PunchAsync(r.Employment, (ReportOrg.At(day, "09:00"), "in"));
+        await r.Org.ProcessAsync(r.Employment, day, day);
+        var exception = await _h.ScalarAsync<Guid>("select id from hrm.attendance_exceptions where employment_id = $1 and work_date = $2 and status = 'open' order by created_at limit 1", Ct, r.Employment, day);
+
+        // Without a time the server refuses; the phone's answer and its receipt carry the field's own reason, not the generic one.
+        var (noTime, _) = await PhoneRegularizeAsync(r, new { exceptionId = exception, reason = "Forgot to check out" }, "reg-" + Guid.NewGuid().ToString("N"), _h.Clock.UtcNow.AddMinutes(-1));
+        Assert.Equal(HttpStatusCode.BadRequest, noTime.Status);
+        Assert.Equal("errors.hrm.attendance.request.times_required", noTime.Text("title"));
+        Assert.Equal("errors.hrm.attendance.request.times_required", noTime.Json.GetProperty("receipt").GetProperty("errorCode").GetString());
+        // The web's call keeps the generic title with the field errors (unchanged).
+        var web = await _h.PostAsync(r.User, Regularize, new { exceptionId = exception, reason = "Forgot to check out" }, Ct);
+        Assert.Equal("errors.data.invalid_request", web.Text("title"));
+
+        var (explained, _) = await PhoneRegularizeAsync(r, new { exceptionId = exception, requestedOutTime = "17:10", reason = "Forgot to check out" }, "reg-" + Guid.NewGuid().ToString("N"), _h.Clock.UtcNow.AddMinutes(-1));
+        Assert.True(explained.Status == HttpStatusCode.Accepted, explained.Body);
+        Assert.Equal(exception, await _h.ScalarAsync<Guid>("select exception_id from hrm.regularization_requests where id = $1", Ct, Guid.Parse(explained.Text("resultRef")!)));
+    }
+
+    [Trait("Requirement", "FR-HRM-MOB-45")]
+    [Fact]
+    public async Task FR_HRM_MOB_45_the_notice_answer_names_the_accuracy_the_persons_policy_asks_for()
+    {
+        // Review S1.68 M5 (R-1016 as amended): the phone listens until this accuracy; the policy of the rig asks for 50 m.
+        var r = await LocationRig.CreateAsync(_h, LocationRig.Policy("A", reason: false));
+        var notice = await _h.GetAsync(r.User, LocationRig.Root + "/location-notice?language=en", Ct);
+        Assert.True(notice.Status == HttpStatusCode.OK, notice.Body);
+        Assert.Equal(50, notice.Json.GetProperty("accuracyThresholdM").GetInt32());
+        await r.SettingAsync("hrm.att.location_enabled", false);
+        Assert.Equal(System.Text.Json.JsonValueKind.Null, (await _h.GetAsync(r.User, LocationRig.Root + "/location-notice?language=en", Ct)).Json.GetProperty("accuracyThresholdM").ValueKind);
+    }
+
+    [Trait("Requirement", "FR-HRM-MOB-42")]
     [Trait("Requirement", "FR-XM-26")]
     [Fact]
     public async Task FR_XM_26_a_locked_day_is_flagged_its_phone_correction_is_refused_and_a_late_punch_leaves_the_result()

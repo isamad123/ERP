@@ -66,11 +66,10 @@ class ErpSecurityModule : Module() {
     AsyncFunction("currentPosition") { timeoutMs: Int, goodEnoughM: Double, promise: Promise ->
       val context = appContext.reactContext
       val manager = context?.getSystemService(Context.LOCATION_SERVICE) as? LocationManager
-      val granted = context != null && (
-        context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
-          context.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
-        )
-      val providers = if (manager != null && granted) enabledProviders(manager) else emptyList()
+      val fine = context?.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+      val coarse = context?.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+      // Review S1.68 L1: the GPS provider needs precise location; with approximate only, the network provider is asked alone.
+      val providers = if (manager == null || !(fine || coarse)) emptyList() else enabledProviders(manager).filter { fine || it != LocationManager.GPS_PROVIDER }
       if (manager == null || providers.isEmpty()) {
         promise.resolve(null)
         return@AsyncFunction
@@ -105,11 +104,18 @@ class ErpSecurityModule : Module() {
 
         override fun onProviderDisabled(provider: String) {}
       }
-      try {
-        for (provider in providers) {
+      var listening = 0
+      for (provider in providers) {
+        try {
           manager.requestLocationUpdates(provider, 0L, 0f, listener, Looper.getMainLooper())
+          listening++
+        } catch (e: SecurityException) {
+          // this provider is not allowed: the others still answer
+        } catch (e: IllegalArgumentException) {
+          // this provider is not on the phone
         }
-      } catch (e: SecurityException) {
+      }
+      if (listening == 0) {
         finished = true
         manager.removeUpdates(listener)
         promise.resolve(null)

@@ -3,6 +3,7 @@ using Erp.BuildingBlocks.Domain.Time;
 using Erp.Hrm.Application.Attendance;
 using Erp.Hrm.Application.People;
 using Erp.Hrm.Contracts.Attendance;
+using Erp.Hrm.Contracts.Policies;
 using Erp.Hrm.Contracts.Generated;
 using Erp.Hrm.Domain.Generated;
 using Erp.Hrm.Infrastructure.Employments;
@@ -51,7 +52,8 @@ internal sealed class LocationNoticeService(
     ICallerAccess caller,
     ICurrentDevice device,
     EmploymentApplier applier,
-    AttendanceSettingReader settings) : ILocationNoticeService
+    AttendanceSettingReader settings,
+    IPolicyResolver policies) : ILocationNoticeService
 {
     public const string CompanyRequired = "errors.hrm.location_notice.company_required";
     public const string EnglishRequired = "errors.hrm.location_notice.english_required";
@@ -256,10 +258,19 @@ internal sealed class LocationNoticeService(
         var employment = e.Row!;
         // The app asks for a position only while the company's switch is on (slice item 16; the kernel's mobile policy answer cannot read an HR setting, D-10).
         var enabled = await settings.BoolAsync(HrmSettingKeys.HrmAttLocationEnabled, employment.CompanyId, cancellationToken).ConfigureAwait(false);
+        // Review S1.68 M5 (R-1016 as amended): the accuracy the person's location policy of today asks for, so the phone listens until it reaches it (null: no policy).
+        int? threshold = null;
+        if (enabled)
+        {
+            var today = await applier.TodayAsync(employment.CompanyId, clock.UtcNow, cancellationToken).ConfigureAwait(false);
+            var resolution = await policies.ResolveAsync(employment.Id, AttendanceLocationPolicy.PolicyType, today, cancellationToken).ConfigureAwait(false);
+            threshold = resolution?.Policy is { } match ? AttendanceLocationPolicy.Parse(match.Parameters).AccuracyThresholdM : null;
+        }
+
         var version = await LocationNoticeStore.CurrentVersionAsync(db, employment.CompanyId, cancellationToken).ConfigureAwait(false);
         if (version is null)
         {
-            return new PeopleResult(PeopleOutcome.Done, Body: new { employmentId = employment.Id, companyId = employment.CompanyId, locationEnabled = enabled, notice = (object?)null, acknowledged = false });
+            return new PeopleResult(PeopleOutcome.Done, Body: new { employmentId = employment.Id, companyId = employment.CompanyId, locationEnabled = enabled, accuracyThresholdM = threshold, notice = (object?)null, acknowledged = false });
         }
 
         var rows = await db.Set<LocationNotice>().AsNoTracking().Where(n => n.CompanyId == employment.CompanyId && n.VersionNo == version && n.Status == "published")
@@ -273,6 +284,7 @@ internal sealed class LocationNoticeService(
             employmentId = employment.Id,
             companyId = employment.CompanyId,
             locationEnabled = enabled,
+            accuracyThresholdM = threshold,
             notice = new { id = shown.Id, versionNo = shown.VersionNo, language = shown.Language, title = shown.Title, body = shown.Body, publishedAt = shown.PublishedAt },
             acknowledged = acknowledgement is not null,
             acknowledgedAt = acknowledgement?.AcknowledgedAt,

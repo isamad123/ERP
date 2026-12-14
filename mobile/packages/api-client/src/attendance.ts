@@ -61,7 +61,8 @@ export function punchRequest(input: PunchInput): EnqueueRequest {
   }
   const reason = input.reason?.trim();
   if (reason) body.reason = reason;
-  return { command: PUNCH_COMMAND, path: PUNCH_PATH, body, capturedAt: input.capturedAt };
+  // Review S1.68 M2: the coordinates go to the server only; the phone's copy drops them once the server has answered (the accuracy alone is kept to show it).
+  return { command: PUNCH_COMMAND, path: PUNCH_PATH, body, capturedAt: input.capturedAt, redactOnSettle: ['latitude', 'longitude'] };
 }
 
 // ------------------------------------------------------------------ the location notice (ATT-43, Build item 4)
@@ -71,6 +72,8 @@ export interface NoticeView {
   locationEnabled: boolean;
   notice: { versionNo: number; language: string; title: string; body: string } | null;
   acknowledged: boolean;
+  /** The accuracy (metres) the person's location policy asks for today; null when no policy applies (review S1.68 M5, R-1016 as amended). */
+  accuracyThresholdM: number | null;
 }
 
 const str = (v: unknown): string | null => (typeof v === 'string' && v.length > 0 ? v : null);
@@ -85,6 +88,7 @@ export function readNotice(raw: unknown): NoticeView {
     locationEnabled: p.locationEnabled === true,
     notice: n && versionNo !== null ? { versionNo, language: str(n.language) ?? 'en', title: str(n.title) ?? '', body: str(n.body) ?? '' } : null,
     acknowledged: p.acknowledged === true,
+    accuracyThresholdM: num(p.accuracyThresholdM),
   };
 }
 
@@ -129,6 +133,8 @@ export interface PunchView {
   result: string | null;
   /** Metres outside the boundary, as the server measured it (S1.64b R-877); never worked out on the phone. */
   distanceM: number | null;
+  /** The accuracy of the position the phone sent, in metres (MOB-45: "the accuracy reached"); null when no position was sent. */
+  accuracyM: number | null;
   locationChecked: boolean;
   /** The exception the server raised (`outside_fence`, `mock_suspected`, `field_duty_outside`, ...), when flagged or in review. */
   exceptionKind: string | null;
@@ -172,6 +178,7 @@ export function punchView(item: OutboxItem): PunchView {
     receivedAt: received,
     result: str(punch.result) ?? str(detail?.result),
     distanceM: num(punch.distanceM) ?? num(detail?.distanceM),
+    accuracyM: body.locationStatus === 'ok' ? num(body.accuracyM) : null,
     locationChecked: punch.locationChecked === true,
     exceptionKind: str(punch.exceptionKind),
     review: str(punch.review),
@@ -454,7 +461,8 @@ export function regularizationGaps(input: RegularizationInput): ('workDate' | 'r
   const time = /^([01]\d|2[0-3]):[0-5]\d$/;
   const inOk = !input.inTime || time.test(input.inTime);
   const outOk = !input.outTime || time.test(input.outTime);
-  if (!inOk || !outOk || (!input.inTime && !input.outTime && !input.exceptionId)) gaps.push('times');
+  // The server needs a time in or a time out for every correction, an explanation of an exception included (review S1.68 M1).
+  if (!inOk || !outOk || (!input.inTime && !input.outTime)) gaps.push('times');
   return gaps;
 }
 
@@ -501,6 +509,9 @@ export function reasonCode(code: string | null): string {
     'errors.client.offline': 'offline',
   };
   if (known[code]) return known[code] as string;
+  if (code === 'errors.data.required') return 'required';
+  const request = /^errors\.hrm\.attendance\.request\.([a-z_]+)$/.exec(code);
+  if (request) return request[1] as string;
   const location = /^errors\.hrm\.location\.([a-z_]+)$/.exec(code);
   return location ? (location[1] as string) : 'generic';
 }

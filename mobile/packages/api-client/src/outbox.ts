@@ -44,6 +44,15 @@ export interface OutboxItem {
    * (`result`, `distanceM`, `mode`). Shown to the person; never a position (the server never answers one). Absent on items queued by an older app.
    */
   detail?: Record<string, unknown> | null;
+  /** Body fields removed once the server has answered (review S1.68 M2: a punch's coordinates are needed only to send it, never kept after). */
+  redact?: string[];
+}
+
+/** The body without the fields the item says to drop once the server has answered. */
+function redacted(item: OutboxItem): unknown {
+  if (!item.redact?.length || typeof item.body !== 'object' || item.body === null) return item.body;
+  const drop = new Set(item.redact);
+  return Object.fromEntries(Object.entries(item.body as Record<string, unknown>).filter(([field]) => !drop.has(field)));
 }
 
 /** Fields of a receipt and of problem details that are not the command's own answer. */
@@ -82,6 +91,8 @@ export interface EnqueueRequest {
   capturedAt?: Date;
   ifMatch?: number;
   evidence?: string[];
+  /** Body fields to drop from the phone's copy once the server has answered (S1.68a: a punch's coordinates). */
+  redactOnSettle?: string[];
 }
 
 export interface FlushResult {
@@ -136,6 +147,7 @@ export class Outbox {
       skewSeconds: null,
       resultRef: null,
       replacesKey,
+      ...(request.redactOnSettle?.length ? { redact: [...request.redactOnSettle] } : {}),
     };
     await this.store.put(item);
     return item;
@@ -203,7 +215,7 @@ export class Outbox {
         }
         if (error instanceof ApiError && error.status >= 400 && error.status < 500 && error.status !== 429 && error.status !== 409 && error.status !== 408) {
           // A refusal without a receipt (an unreadable request, a command the server does not know): final, shown with its reason.
-          await this.store.put({ ...sending, state: 'rejected', reason: error.code, detail: detailOf(error.extensions), nextAttemptAt: null });
+          await this.store.put({ ...sending, body: redacted(sending), state: 'rejected', reason: error.code, detail: detailOf(error.extensions), nextAttemptAt: null });
           result.rejected += 1;
           continue;
         }
@@ -229,6 +241,7 @@ export class Outbox {
   private async settle(item: OutboxItem, receipt: Receipt, error?: ApiError): Promise<OutboxItem> {
     const base: OutboxItem = {
       ...item,
+      body: redacted(item),
       detail: detailOf(error ? error.extensions : receipt),
       receivedAt: receipt.receivedAt ?? null,
       clockFlagged: receipt.clockFlagged === true,

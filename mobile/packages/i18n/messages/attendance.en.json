@@ -182,5 +182,11 @@
   "att.matrix.punch": "Check in and out (sent later)",
   "att.matrix.correction": "Ask for a correction (sent later)",
   "att.matrix.month": "Your month (copy on the phone)",
-  "att.matrix.day": "One day's punches and positions"
+  "att.matrix.day": "One day's punches and positions",
+  "att.result.accuracy": "Position accurate to about {metres} m.",
+  "att.reason.times_required": "Give a time in or a time out.",
+  "att.reason.times_order": "The time out must be after the time in.",
+  "att.reason.time_off_day": "A time is more than a day away from the day you are correcting.",
+  "att.reason.future": "That day has not come yet.",
+  "att.reason.required": "Something the request needs is missing. Ask HR if you work for more than one company."
 }

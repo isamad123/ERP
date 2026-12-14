@@ -10,9 +10,19 @@ import type {
 } from '@erp/mobile-api-client';
 import type { LocationPort } from './location';
 
-/** How long the phone listens for a position at a punch, and the accuracy at which it stops early (R-1016; the server judges the accuracy against the policy). */
+/**
+ * How long the phone listens for a position at a punch, and when it stops early (R-1016 as amended by review S1.68 M5): at the accuracy the person's policy asks for (served
+ * with the notice) or 20 m, whichever is smaller; when the policy's number is not known, only at 5 m, else it keeps the best fix of the whole window. The server judges.
+ */
 export const FIX_TIMEOUT_MS = 20_000;
 export const GOOD_ENOUGH_M = 20;
+export const GOOD_ENOUGH_UNKNOWN_M = 5;
+
+export function goodEnoughM(threshold: number | null): number {
+  return threshold !== null && threshold > 0 ? Math.min(threshold, GOOD_ENOUGH_M) : GOOD_ENOUGH_UNKNOWN_M;
+}
+
+const NOTICE_REFUSALS = new Set(['errors.hrm.location.notice_not_acknowledged']);
 const NOTICE_KEY = 'hrm.att.notice';
 
 export interface AttendanceDeps {
@@ -41,6 +51,7 @@ export type Loaded<T> = { kind: 'server'; value: T } | { kind: 'cache'; value: T
 
 export class AttendanceController {
   private busy = false;
+  private correcting = false;
   private notice: NoticeView | null = null;
 
   constructor(private readonly d: AttendanceDeps) {}
@@ -101,23 +112,33 @@ export class AttendanceController {
     try {
       const outbox = this.d.outbox();
       if (!outbox) return { kind: 'unavailable' };
-      const notice = this.notice ?? (await this.loadNotice());
+      // Asked again at every punch while online (review S1.68 M3: a new version published while the screen is open must be shown); the kept copy without a connection.
+      const notice = await this.loadNotice();
       if (notice && needsNotice(notice)) return { kind: 'notice', notice };
       let location: PunchViewLocation = 'not_asked';
-      if (notice?.locationEnabled) location = await this.position();
+      if (notice?.locationEnabled) location = await this.position(notice.accuracyThresholdM);
       const capturedAt = this.d.clock.now();
       const item = await outbox.enqueue(punchRequest({
         companyId: notice?.companyId ?? null, direction, location, offline: this.d.seemsOffline(), reason, capturedAt,
       }));
       await this.d.changed();
       const sent = await this.send(outbox, item);
+      // The server says a newer notice must be accepted first (published since the phone last asked): show it; the refused capture is removed, the person punches again.
+      if (sent.state === 'rejected' && sent.reason && NOTICE_REFUSALS.has(sent.reason)) {
+        const fresh = await this.loadNotice();
+        if (fresh && needsNotice(fresh)) {
+          await outbox.discard(sent.key);
+          await this.d.changed();
+          return { kind: 'notice', notice: fresh };
+        }
+      }
       return { kind: 'sent', view: punchView(sent), location: typeof location === 'object' ? null : location };
     } finally {
       this.busy = false;
     }
   }
 
-  private async position(): Promise<PunchViewLocation> {
+  private async position(threshold: number | null): Promise<PunchViewLocation> {
     const l = this.d.location;
     if (!(await l.servicesEnabled())) return 'services_disabled';
     let permission = await l.permission();
@@ -126,7 +147,7 @@ export class AttendanceController {
       permission = asked === 'granted' ? 'granted' : 'denied';
     }
     if (permission !== 'granted') return 'permission_denied';
-    return (await l.fix(FIX_TIMEOUT_MS, GOOD_ENOUGH_M)) ?? 'no_fix';
+    return (await l.fix(FIX_TIMEOUT_MS, goodEnoughM(threshold))) ?? 'no_fix';
   }
 
   /** Sends what is waiting (this item included) and reads the item back as the server left it. A session refusal stays the session's business (sign-in, wipe). */
@@ -157,14 +178,20 @@ export class AttendanceController {
   }
 
   /** A correction request (Build item 3): queued like a punch; the server checks it when it arrives and starts the approval. */
-  async requestCorrection(input: RegularizationInput): Promise<{ kind: 'gaps'; gaps: ReturnType<typeof regularizationGaps> } | { kind: 'unavailable' } | { kind: 'sent'; item: OutboxItem }> {
+  async requestCorrection(input: RegularizationInput): Promise<{ kind: 'gaps'; gaps: ReturnType<typeof regularizationGaps> } | { kind: 'unavailable' } | { kind: 'busy' } | { kind: 'sent'; item: OutboxItem }> {
     const gaps = regularizationGaps(input);
     if (gaps.length > 0) return { kind: 'gaps', gaps };
     const outbox = this.d.outbox();
     if (!outbox) return { kind: 'unavailable' };
-    const item = await outbox.enqueue(regularizationRequest({ ...input, capturedAt: this.d.clock.now() }));
-    await this.d.changed();
-    return { kind: 'sent', item: await this.send(outbox, item) };
+    if (this.correcting) return { kind: 'busy' }; // review S1.68 L4: a second tap makes no second request
+    this.correcting = true;
+    try {
+      const item = await outbox.enqueue(regularizationRequest({ ...input, capturedAt: this.d.clock.now() }));
+      await this.d.changed();
+      return { kind: 'sent', item: await this.send(outbox, item) };
+    } finally {
+      this.correcting = false;
+    }
   }
 
   /**

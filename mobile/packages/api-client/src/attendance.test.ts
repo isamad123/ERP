@@ -46,7 +46,8 @@ describe('attendance client (S1.68a; FR-HRM-MOB-40 to -47, ATT-43 to -47, OFF-05
     expect(open.notice).toEqual({ versionNo: 2, language: 'ur', title: 'T', body: 'B' });
     expect(needsNotice({ ...open, acknowledged: true })).toBe(false);
     expect(needsNotice(readNotice({ locationEnabled: false, notice: null, acknowledged: false }))).toBe(false);
-    expect(readNotice(null)).toEqual({ companyId: null, locationEnabled: false, notice: null, acknowledged: false });
+    expect(readNotice(null)).toEqual({ companyId: null, locationEnabled: false, notice: null, acknowledged: false, accuracyThresholdM: null });
+    expect(readNotice({ locationEnabled: true, accuracyThresholdM: 15 }).accuracyThresholdM).toBe(15);
   });
 
   it('OFF-05, MUX-05: the punch shows queued until the receipt, then the server\'s verdict with its distance; a flag and a review are their own states', async () => {
@@ -59,7 +60,10 @@ describe('attendance client (S1.68a; FR-HRM-MOB-40 to -47, ATT-43 to -47, OFF-05
     await r.outbox.flush();
     const [done] = await r.outbox.list();
     const view = punchView(done as OutboxItem);
-    expect(view).toMatchObject({ state: 'flagged', tone: 'info', result: 'outside', distanceM: 120.5, exceptionKind: 'outside_fence', review: 'supervisor', locationChecked: true, direction: 'in' });
+    expect(view).toMatchObject({ state: 'flagged', tone: 'info', result: 'outside', distanceM: 120.5, exceptionKind: 'outside_fence', review: 'supervisor', locationChecked: true, direction: 'in', accuracyM: 8 });
+    // Review S1.68 M2 (ATT-46, PRV-06): the coordinates went to the server only; the phone's copy keeps the accuracy, never the position, once the server answered.
+    expect(item.body).toMatchObject({ latitude: 1, longitude: 2 });
+    expect(done?.body).toEqual({ direction: 'in', locationStatus: 'ok', accuracyM: 8, mockLocation: false, offline: false });
     expect(JSON.stringify(done?.detail)).not.toContain('position'); // the answer never carries a position
   });
 
@@ -68,8 +72,10 @@ describe('attendance client (S1.68a; FR-HRM-MOB-40 to -47, ATT-43 to -47, OFF-05
     await r.store.open();
     await r.outbox.enqueue(punchRequest({ companyId: null, direction: 'in', location: { latitude: 1, longitude: 2, accuracyM: 8, mock: false }, offline: false }));
     await r.outbox.flush();
-    const view = punchView((await r.outbox.list())[0] as OutboxItem);
+    const refusedItem = (await r.outbox.list())[0] as OutboxItem;
+    const view = punchView(refusedItem);
     expect(view).toMatchObject({ state: 'rejected', tone: 'bad', reason: 'errors.hrm.location.outside', result: 'outside', distanceM: 300.2 });
+    expect(refusedItem.body).not.toHaveProperty('latitude'); // a refused punch keeps no position either (review S1.68 M2)
     expect(reasonCode(view.reason)).toBe('outside');
   });
 
@@ -122,13 +128,18 @@ describe('attendance client (S1.68a; FR-HRM-MOB-40 to -47, ATT-43 to -47, OFF-05
     expect(regularizationRequest({ workDate: null, exceptionId: 'x', reason: 'Explained' }).body).toEqual({ exceptionId: 'x', reason: 'Explained' });
     expect(regularizationGaps({ workDate: null, reason: ' ' })).toEqual(['workDate', 'reason', 'times']);
     expect(regularizationGaps({ workDate: '2026-12-13', inTime: '9:00', reason: 'r' })).toEqual(['times']);
-    expect(regularizationGaps({ workDate: null, exceptionId: 'x', reason: 'r' })).toEqual([]);
+    // Review S1.68 M1: the server needs a time for every correction, an explanation of an exception included.
+    expect(regularizationGaps({ workDate: null, exceptionId: 'x', reason: 'r' })).toEqual(['times']);
+    expect(regularizationGaps({ workDate: null, exceptionId: 'x', outTime: '18:00', reason: 'r' })).toEqual([]);
   });
 
   it('MUX-08: refusal codes map to plain-language reasons; an unknown code is never shown raw', () => {
     expect(reasonCode('errors.hrm.attendance.request.period_locked')).toBe('period_locked');
     expect(reasonCode('errors.hrm.location.mock_blocked')).toBe('mock_blocked');
     expect(reasonCode('errors.sync.outside_backdating_window')).toBe('too_old');
+    expect(reasonCode('errors.hrm.attendance.request.times_required')).toBe('times_required'); // review S1.68 M1: a field refusal keeps its reason
+    expect(reasonCode('errors.hrm.attendance.request.times_order')).toBe('times_order');
+    expect(reasonCode('errors.data.required')).toBe('required');
     expect(reasonCode('errors.something.new')).toBe('generic');
     expect(reasonCode(null)).toBe('generic');
   });

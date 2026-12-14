@@ -55,6 +55,16 @@ internal sealed class AttendanceRequestService(
 
     public async Task<PeopleResult> RequestRegularizationAsync(RegularizationRequestInput request, CancellationToken cancellationToken)
     {
+        var result = await RegularizeAsync(request, cancellationToken).ConfigureAwait(false);
+        // Review S1.68 M1: a phone keeps only the title and the receipt of a refusal (the receipt filter records the title as its error code), so a field refusal of the
+        // phone's command is titled with its first field key (times required, wrong order, future day ...); the field errors stay in the answer as for the web.
+        return current.IsPresent && result.FieldErrors is { Count: > 0 } fields && fields.First().Value is [var first, ..]
+            ? result with { Error = first }
+            : result;
+    }
+
+    private async Task<PeopleResult> RegularizeAsync(RegularizationRequestInput request, CancellationToken cancellationToken)
+    {
         ArgumentNullException.ThrowIfNull(request);
         if (!await permissions.HasPermissionAsync(AttendanceRequestPermissions.RegularizationCreate, cancellationToken).ConfigureAwait(false))
         {

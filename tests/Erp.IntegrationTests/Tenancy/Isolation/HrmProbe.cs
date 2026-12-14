@@ -2590,6 +2590,7 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             "GET /api/hrm/me/profile" => ("/api/hrm/me/profile", null),
             "GET /api/hrm/me/home" => ("/api/hrm/me/home", null),
             // S1.68a: the person's own attendance month and day (the token user's own; none of A's ids in the path).
+            // The suite calls the same path as B's own control call, so no id of A is named (review S1.68 L6: naming A's employment would refuse B's own call by design).
             "GET /api/hrm/me/attendance/month" => ("/api/hrm/me/attendance/month", null),
             "GET /api/hrm/me/attendance/days/{date}" => ($"/api/hrm/me/attendance/days/{Iso(DateOnly.FromDateTime(DateTime.UtcNow).AddDays(-1))}", null),
             "GET /api/hrm/me/change-rules" => ("/api/hrm/me/change-rules", null),

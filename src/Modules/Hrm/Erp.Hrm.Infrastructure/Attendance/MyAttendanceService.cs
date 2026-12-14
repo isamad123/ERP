@@ -71,8 +71,15 @@ internal sealed class MyAttendanceService(
         var locked = await LockedDaysAsync(e.Id, first, last, cancellationToken).ConfigureAwait(false);
         var byDate = days.ToDictionary(d => d.WorkDate);
         var lastShown = last < today ? last : today;
+        // Review S1.68 L3: only the days of the employment (from joining, to separation) are listed; a day before joining is not "not worked out yet".
+        var firstShown = e.JoiningDate > first ? e.JoiningDate : first;
+        if (e.SeparationDate is { } separated && separated < lastShown)
+        {
+            lastShown = separated;
+        }
+
         var list = new List<object>();
-        for (var day = first; day <= lastShown; day = day.AddDays(1))
+        for (var day = firstShown; day <= lastShown; day = day.AddDays(1))
         {
             byDate.TryGetValue(day, out var row);
             var flags = MyAttendanceRules.Flags(

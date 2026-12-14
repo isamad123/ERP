@@ -41,7 +41,7 @@ export function AttendanceScreen({ controller, timeZone }: AttendanceScreenProps
     <View style={styles.gap}>
       <View accessibilityRole="tablist" style={styles.row}>
         {tabs.map(([kind, label]) => (
-          <Button key={kind} label={t(label)} secondary={view.kind !== kind}
+          <Button key={kind} label={t(label)} secondary={view.kind !== kind} role="tab" selected={view.kind === kind}
             onPress={() => setView(kind === 'month' ? { kind: 'month', month: null } : kind === 'correct' ? { kind: 'correct', date: null, exception: null } : ({ kind } as View_))} />
         ))}
       </View>
@@ -162,6 +162,7 @@ function LastPunch({ view, location, timeZone, onSettings }: { view: PunchView; 
   const lines: string[] = [];
   if (view.result) lines.push(textOf(t, `att.result.${view.result}`, 'att.result.other'));
   if (view.distanceM !== null && view.result !== 'inside') lines.push(t('att.result.distance', { metres: formatNumber(language, Math.round(view.distanceM)) }));
+  if (view.accuracyM !== null) lines.push(t('att.result.accuracy', { metres: formatNumber(language, Math.max(1, Math.round(view.accuracyM))) }));
   if (view.state === 'rejected') lines.push(textOf(t, `att.reason.${reasonCode(view.reason)}`, 'att.reason.generic'));
   if (view.exceptionKind) lines.push(textOf(t, `att.flag.${view.exceptionKind}`, 'att.flag.other'));
   if (view.review) lines.push(textOf(t, `att.review.${view.review}`, 'att.review.other'));
@@ -351,8 +352,12 @@ function CorrectionForm({ controller, date, exception, onDone }: { controller: A
   const [nextDay, setNextDay] = useState(false);
   const [reason, setReason] = useState('');
   const [result, setResult] = useState<string | null>(null);
+  const [sending, setSending] = useState(false);
   const submit = async () => {
-    const answer = await controller.requestCorrection({ workDate: workDate || null, exceptionId: exception?.id ?? null, inTime: inTime || null, outTime: outTime || null, outNextDay: nextDay, reason });
+    setSending(true);
+    const answer = await controller.requestCorrection({ workDate: workDate || null, exceptionId: exception?.id ?? null, inTime: inTime || null, outTime: outTime || null, outNextDay: nextDay, reason })
+      .finally(() => setSending(false));
+    if (answer.kind === 'busy') return;
     if (answer.kind === 'gaps') setResult(answer.gaps.map((g) => t(`att.correct.gap.${g}` as MessageKey)).join(' '));
     else if (answer.kind === 'unavailable') setResult(t('att.unavailable'));
     else {
@@ -369,7 +374,7 @@ function CorrectionForm({ controller, date, exception, onDone }: { controller: A
       <Button label={nextDay ? t('att.correct.next_day_on') : t('att.correct.next_day_off')} secondary onPress={() => setNextDay(!nextDay)} />
       <TextInput accessibilityLabel={t('att.correct.reason')} value={reason} onChangeText={setReason} multiline maxLength={500} style={[styles.input, { borderColor: border, color: ink }]} />
       <Body muted>{t('att.correct.note')}</Body>
-      <Button label={t('att.correct.send')} onPress={() => void submit()} />
+      <Button label={t('att.correct.send')} busy={sending} onPress={() => void submit()} />
       {result ? <Body>{result}</Body> : null}
       <Button label={t('att.correct.back')} secondary onPress={onDone} />
     </Card>

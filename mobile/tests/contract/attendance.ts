@@ -135,9 +135,13 @@ export const attendanceScenarios: Record<string, (w: World) => Promise<void>> = 
   // OFF-06, API-03: the same capture sent again (a lost answer) is the same punch; a second tap a moment later under a new key is matched as a duplicate and kept once.
   async attendance_replayed_and_doubled_punch_is_kept_once(w) {
     const world = await attendanceWorld(w, { mode: 'C', acknowledged: true });
-    const first = await punch(world, 'in', world.s.inside);
+    const queued = await world.outbox.enqueue(world.c.punchRequest({ companyId: world.s.companyId, direction: 'in', location: fix(world.s.inside), offline: false }));
+    const sentBody = queued.body; // as sent: the phone's copy drops the coordinates once answered (review S1.68 M2)
+    await world.outbox.flush(true);
+    const first = (await world.outbox.list()).find((i: { key: string }) => i.key === queued.key);
     assert.equal(first.state, 'accepted');
-    const again = await world.api.command('POST', world.c.PUNCH_PATH, first.body, { idempotencyKey: first.key, capturedAt: new Date(first.capturedAt) });
+    assert.equal(first.body.latitude, undefined, 'no coordinate is kept after the answer');
+    const again = await world.api.command('POST', world.c.PUNCH_PATH, sentBody, { idempotencyKey: first.key, capturedAt: new Date(first.capturedAt) });
     assert.equal(again.headers['idempotent-replayed'], 'true');
     assert.equal(again.body.resultRef, first.resultRef, 'the same punch, not a second one');
     const doubled = world.c.punchView(await punch(world, 'in', world.s.inside));
@@ -162,6 +166,17 @@ export const attendanceScenarios: Record<string, (w: World) => Promise<void>> = 
     const day = month.days.find((d: { date: string }) => d.date === world.s.yesterday);
     assert.ok(day.flags.includes('request_pending'));
     assert.ok(month.requests.some((r: { id: string; status: string }) => r.id === sent.resultRef && r.status === 'submitted'));
+  },
+
+  // MUX-08 (review S1.68 M1): a correction the server refuses for a field (time out before time in) reaches the phone with that reason, not a generic one.
+  async attendance_correction_field_refusal_is_readable(w) {
+    const world = await attendanceWorld(w, { mode: 'C', acknowledged: true });
+    await world.outbox.enqueue(world.c.regularizationRequest({ workDate: world.s.yesterday, inTime: '17:00', outTime: '09:00', reason: 'Wrong order' }));
+    await world.outbox.flush(true);
+    const refused = (await world.outbox.list())[0];
+    assert.equal(refused.state, 'rejected');
+    assert.equal(refused.reason, 'errors.hrm.attendance.request.times_order');
+    assert.equal(world.c.reasonCode(refused.reason), 'times_order');
   },
 
   // FR-XM-26: a locked day is flagged; its correction is refused by the server and shown in plain words; a punch is still kept (HR adjusts a locked day) and the day says it is closed.

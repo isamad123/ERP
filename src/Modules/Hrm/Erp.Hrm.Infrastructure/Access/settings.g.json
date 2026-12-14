@@ -1950,8 +1950,8 @@
         "ur": "فون ایپ کسی شخص کی اپنی حاضری کے کتنے حالیہ مہینے کنکشن کے بغیر دیکھنے کے لیے اپنے خفیہ ذخیرے میں رکھے؛ 0 کا مطلب کچھ نہیں"
       },
       "help": {
-        "en": "Only the day results, shift names and request statuses are kept, never positions; they are erased at sign-out and when the phone is wiped (slice S1.68a).",
-        "ur": "صرف دن کے نتائج، شفٹ کے نام اور درخواستوں کی حالت رکھی جاتی ہے، کبھی جگہیں نہیں؛ سائن آؤٹ اور فون صاف ہونے پر یہ مٹا دی جاتی ہیں (سلائس S1.68a)۔"
+        "en": "The person's own day results, shift names, correction requests with their reasons and exceptions with their status are kept, never positions; they are erased at sign-out and when the phone is wiped (slice S1.68a).",
+        "ur": "اس شخص کے اپنے دن کے نتائج، شفٹ کے نام، درستی کی درخواستیں ان کی وجوہات سمیت اور استثنائات ان کی حالت سمیت رکھے جاتے ہیں، کبھی جگہیں نہیں؛ سائن آؤٹ اور فون صاف ہونے پر یہ مٹا دیے جاتے ہیں (سلائس S1.68a)۔"
       }
     },
     {
