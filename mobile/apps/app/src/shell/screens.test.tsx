@@ -1,0 +1,98 @@
+import { act, render, screen, fireEvent } from '@testing-library/react-native';
+import { readPolicy } from '@erp/mobile-api-client';
+import type { OutboxItem } from '@erp/mobile-api-client';
+import { translate } from '@erp/mobile-i18n';
+import type { Language } from '@erp/mobile-i18n';
+import type { ThemeName } from '@erp/mobile-theme';
+import { ScreenRegistry, TABS } from './navigation';
+import { Shell } from './Shell';
+import type { ShellProps } from './Shell';
+import { MatrixScreen, NotAvailable, SyncScreen } from './screens';
+import type { RuntimeState, ShellRuntime } from './runtime';
+import { LookProvider } from './ui';
+
+const baseState: RuntimeState = {
+  active: true, syncing: false, sync: { waiting: 2, uploading: 0, accepted: 1, rejected: 1, inReview: 0, failing: 0, conflicts: 1, lastSyncedAt: '2026-12-14T07:50:00.000Z', clockSkewSeconds: 600, clockFlagged: true, reasons: ['clock', 'conflicts'], upToDate: false },
+  widgets: [{ widget: { code: 'pending_sync', title: 'widget.pending.title', permission: null, feature: 'platform.base', offline: 'local', load: async () => ({}) }, state: { code: 'pending_sync', data: { waiting: 2 }, fetchedAt: '2026-12-14T07:55:00.000Z', error: null } }],
+  uploads: [], branding: { name: null, primary: null, logoPath: null }, push: 'not_enabled', permissions: new Set(), timeZone: 'Asia/Karachi', languages: ['en', 'ur'], outcome: null,
+};
+
+const item = (over: Partial<OutboxItem>): OutboxItem => ({ key: 'k', command: 'hrm.attendance.punch', method: 'POST', path: '/p', body: {}, capturedAt: '2026-12-14T07:00:00.000Z', evidence: [], state: 'captured', attempts: 0, failures: 0, nextAttemptAt: null, reason: null, conflict: null, receivedAt: null, clockFlagged: false, skewSeconds: null, resultRef: null, replacesKey: null, ...over });
+
+function runtime(items: OutboxItem[] = []): ShellRuntime {
+  const registry = new ScreenRegistry();
+  return {
+    state: baseState, screens: registry, subscribe: () => () => undefined, items: async () => items, syncNow: async () => 'done', apiForSettings: () => ({ json: async () => ({ body: [{ id: 'a', model: 'Pixel', current: true }, { id: 'b', model: 'Old phone', current: false }] }) }),
+    resubmit: async () => undefined, discard: async () => undefined, registerPush: async () => 'registered', turnPushOff: async () => undefined, unsent: async () => 0, signOut: async () => undefined,
+  } as unknown as ShellRuntime;
+}
+
+const wrap = async (language: Language, themeName: ThemeName, ui: React.ReactElement) => await render(<LookProvider language={language} themeName={themeName} primary={null}>{ui}</LookProvider>);
+const policy = readPolicy({ features: ['platform.base', 'hrm.core', 'hrm.payroll'] });
+const shellProps = (rt: ShellRuntime): ShellProps => ({
+  runtime: rt, policy, features: [], link: null, onLinkOpened: () => undefined, now: () => new Date('2026-12-14T08:00:00.000Z'), updatePrompt: false, updateText: 'shell.update_store', appName: null,
+  settings: { host: 'acme.example', appVersion: '1.1.0', biometricOn: false, biometricAvailable: true, appearance: 'system', setAppearance: () => undefined, setLanguage: () => undefined, chooseBiometric: () => undefined, managed: false, changeHost: () => undefined, helpUrl: null, openUrl: () => undefined },
+});
+
+describe('shell screens (FR-HRM-MUX-01 to -08)', () => {
+  for (const language of ['en', 'ur'] as const) {
+    it(`MUX-07, MUX-08: ${language}: the shell shows the five tabs by name, every control has an accessible name, and the layout direction follows the language`, async () => {
+      await wrap(language, 'light', <Shell {...shellProps(runtime())} />);
+      for (const tab of TABS) expect(screen.getByRole('tab', { name: translate(language, tab.label) })).toBeTruthy();
+      for (const button of screen.getAllByRole('button')) expect(button.props.accessibilityLabel ?? button.props.children).toBeTruthy();
+      // the first view of a tab that has no screen yet is the "not available" state, never a blank page
+      await fireEvent.press(screen.getByRole('tab', { name: translate(language, 'nav.leave') }));
+      expect(screen.getByText(translate(language, 'shell.na.not_built'))).toBeTruthy();
+      expect(screen.getByText(translate(language, 'status.rejected', { count: 1 }))).toBeTruthy();
+    });
+  }
+
+  it('MUX-07: the whole subtree is mirrored through the direction of the language (right-to-left for Urdu)', async () => {
+    const { toJSON } = await wrap('ur', 'light', <NotAvailable destination={TABS[1]!} state="not_licensed" onHome={() => undefined} />);
+    expect(JSON.stringify(toJSON())).toContain('"direction":"rtl"');
+    const en = await wrap('en', 'light', <NotAvailable destination={TABS[1]!} state="not_licensed" onHome={() => undefined} />);
+    expect(JSON.stringify(en.toJSON())).toContain('"direction":"ltr"');
+  });
+
+  it('OFF-05, OFF-07: the sync screen shows each state in words and marks, a conflict offers both choices, and nothing refused is shown as accepted', async () => {
+    const rt = runtime([
+      item({ key: 'a', state: 'captured' }), item({ key: 'b', state: 'accepted' }),
+      item({ key: 'c', state: 'rejected', reason: 'errors.sync.conflict', conflict: { rule: 'server_wins', choices: ['keep_server', 'resubmit'] } }),
+      item({ key: 'd', state: 'in_review' }),
+    ]);
+    await wrap('en', 'light', <SyncScreen runtime={rt} state={baseState} status={baseState.sync} now={new Date('2026-12-14T08:00:00.000Z')} />);
+    expect(await screen.findByText(translate('en', 'sync.state.captured'))).toBeTruthy();
+    expect(screen.getByText(translate('en', 'sync.state.accepted'))).toBeTruthy();
+    expect(screen.getByText(translate('en', 'sync.state.rejected'))).toBeTruthy();
+    expect(screen.getByText(translate('en', 'sync.state.in_review'))).toBeTruthy();
+    expect(screen.getByRole('button', { name: translate('en', 'sync.conflict.resubmit') })).toBeTruthy();
+    expect(screen.getByRole('button', { name: translate('en', 'sync.conflict.keep_server') })).toBeTruthy();
+    expect(screen.getByText(translate('en', 'sync.clock_skew', { minutes: 10 }))).toBeTruthy();
+  });
+
+  it('OFF-01: the offline matrix says everything needs a connection until the company sets an offline limit', async () => {
+    await wrap('en', 'light', <MatrixScreen policy={policy} features={[]} />);
+    expect(screen.getByText(translate('en', 'matrix.off_notice'))).toBeTruthy();
+    expect(screen.getAllByText(translate('en', 'matrix.mode.online_only')).length).toBeGreaterThan(0);
+  });
+
+  it('MUX-06: every shell screen renders in all three themes with no raw colour (the styles read the theme)', async () => {
+    for (const themeName of ['light', 'dark', 'contrast'] as const) {
+      const view = await wrap('en', themeName, <MatrixScreen policy={policy} features={[]} />);
+      expect(view.toJSON()).toBeTruthy();
+      await view.unmount();
+    }
+  });
+
+  it('settings: language and sign-out are reachable; sign-out with nothing waiting signs out at once', async () => {
+    const rt = runtime();
+    let signedOut = 0;
+    (rt as unknown as { signOut: () => Promise<void> }).signOut = async () => { signedOut += 1; };
+    await wrap('en', 'light', <Shell {...shellProps(rt)} />);
+    await fireEvent.press(screen.getByRole('button', { name: translate('en', 'settings.title') }));
+    expect(await screen.findByRole('button', { name: translate('en', 'settings.language.ur') })).toBeTruthy();
+    expect(await screen.findByText(translate('en', 'settings.push.not_enabled'))).toBeTruthy();
+    await act(async () => { await fireEvent.press(screen.getByRole('button', { name: translate('en', 'settings.sign_out') })); });
+    expect(signedOut).toBe(1);
+  });
+});

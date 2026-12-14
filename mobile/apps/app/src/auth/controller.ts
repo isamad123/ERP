@@ -84,6 +84,36 @@ export class SessionController {
     return this.screen;
   }
 
+  // ---- what the shell of S1.65c reads (no rule of its own: the controller stays the one way in and out of a session)
+  /** The client of the fixed host, or null before setup. The shell's sync and widgets use it; every request is still checked on the server. */
+  get shellApi(): ApiClient | null {
+    return this.api;
+  }
+
+  /** The last policy answer as the server sent it (branding, widget order and links are optional keys the shell reads), or null. */
+  async rawPolicy(): Promise<unknown> {
+    try {
+      const raw = await this.d.store.get(StoreKeys.policy);
+      return raw ? (JSON.parse(raw) as unknown) : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /** The phone is set up by the company's own configuration: the host cannot be changed here. */
+  get isManaged(): boolean {
+    return this.managed.locked;
+  }
+
+  async lastContactAt(): Promise<Date | null> {
+    return this.lastContact();
+  }
+
+  /** A synchronisation reached the server: that counts as contact for the offline limit (OFF-11), like the policy call does. */
+  async recordContact(): Promise<void> {
+    await this.contact();
+  }
+
   subscribe(listener: (s: Screen) => void): () => void {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
