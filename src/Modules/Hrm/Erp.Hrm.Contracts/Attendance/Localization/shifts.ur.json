@@ -70,5 +70,7 @@
   "permissions.hrm.shift_effective.read": "ملازم کسی دن کون سی شفٹ کرتا ہے اور کیوں، دیکھنا",
   "permissions.hrm.shift_patterns.read": "ملازم کی ہفتہ وار تعطیل کے دن دیکھنا",
   "permissions.hrm.shifts.create": "شفٹیں بنانا",
-  "permissions.hrm.shifts.update": "کسی تاریخ سے شفٹیں تبدیل کرنا"
+  "permissions.hrm.shifts.update": "کسی تاریخ سے شفٹیں تبدیل کرنا",
+  "errors.hrm.roster.site_unknown": "یہ حاضری کی جگہ روسٹر کی کمپنی کی ان جگہوں میں نہیں جو آپ دیکھ سکتے ہیں۔",
+  "errors.hrm.roster.site_not_in_force": "حاضری کی یہ جگہ اس دن نافذ نہیں۔"
 }

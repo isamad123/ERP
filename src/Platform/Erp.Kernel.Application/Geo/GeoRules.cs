@@ -89,7 +89,8 @@ public static class GeoRules
 
     /// <summary>
     /// The signed distance of a position from a valid boundary in metres (negative inside, positive outside), unrounded. A circle: distance from the centre less
-    /// the radius. A polygon: the distance to the nearest edge, negative when the position is inside (ray casting) — both in the flat plane around the position.
+    /// the radius. A polygon: the distance to the nearest edge, negative when the position is inside (ray casting) — both in the flat plane around the position; a position more
+    /// than twice <see cref="MaxExtentM"/> from the polygon's centre is outside, at a lower bound of its distance (review S1.64 M1).
     /// </summary>
     public static double SignedDistance(GeoShape shape, GeoPoint position)
     {
@@ -100,7 +101,18 @@ public static class GeoRules
             return Haversine(shape.Center!, position) - (double)shape.RadiusM!.Value;
         }
 
-        var plane = Project(Ring(shape.Vertices), position);
+        // Review S1.64 M1: far from the boundary the flat plane around the position would wrap longitudes (a position at the opposite meridian looked inside).
+        // A valid polygon lies within MaxExtentM of its centre, so a position beyond twice that is outside; its distance from the centre less the farthest
+        // corner's is a lower bound of the true distance, far above any tolerance or accuracy.
+        var ring = Ring(shape.Vertices);
+        var centre = Centre(shape);
+        var fromCentre = Haversine(centre, position);
+        if (fromCentre > 2 * (double)MaxExtentM)
+        {
+            return fromCentre - ring.Max(p => Haversine(centre, p));
+        }
+
+        var plane = Project(ring, position);
         var distance = double.MaxValue;
         for (var i = 0; i < plane.Count; i++)
         {
@@ -550,7 +562,7 @@ public static class GeoRules
     private static bool Feature(JsonElement f, string path, List<(JsonElement, string?, string)> into, out GeoProblem? problem)
     {
         problem = null;
-        if (f.ValueKind != JsonValueKind.Object || !f.TryGetProperty("type", out var t) || t.GetString() != "Feature"
+        if (f.ValueKind != JsonValueKind.Object || !f.TryGetProperty("type", out var t) || t.ValueKind != JsonValueKind.String || t.GetString() != "Feature"
             || !f.TryGetProperty("geometry", out var g) || g.ValueKind != JsonValueKind.Object)
         {
             problem = new GeoProblem(FileInvalid, path);

@@ -3,7 +3,7 @@
 // unless the customer set a tile address (the server's content security policy then allows that host only); without one the shapes are drawn on a
 // plain grid (the offline boundary fallback). The map itself is geographic and never mirrored in right-to-left layouts; its caption and table are.
 // Imported from '@erp/ui/map' by the screens that need it, so neither its code nor its styles are part of the shell.
-import { useMemo, useRef, type MouseEvent, type ReactNode } from 'react';
+import { useId, useMemo, useRef, type MouseEvent, type ReactNode } from 'react';
 import '../styles/map.css';
 
 /** A point in decimal degrees. */
@@ -141,6 +141,7 @@ export function MapView({ label, shapes = [], markers = [], tileUrl, attribution
   toolbar?: ReactNode;
 }) {
   const svg = useRef<SVGSVGElement>(null);
+  const gridId = `erp-map-grid-${useId().replace(/:/g, '')}`; // one pattern per map on a page (review S1.64 L7)
   const view = useMemo(() => fit([...shapes.flatMap(extent), ...markers.map((m) => m.point)]), [shapes, markers]);
   const at = (p: MapPoint) => { const q = project(p, view.zoom); return { x: q.x + view.dx, y: q.y + view.dy }; };
   const groups = clusters(markers, at);
@@ -179,12 +180,12 @@ export function MapView({ label, shapes = [], markers = [], tileUrl, attribution
       <div className="erp-map-frame" dir="ltr">
         <svg ref={svg} className="erp-map-canvas" viewBox={`0 0 ${WIDTH} ${HEIGHT}`} role="img" aria-label={label} data-pickable={onPick ? '' : undefined} onClick={pick}>
           <defs>
-            <pattern id="erp-map-grid" width="32" height="32" patternUnits="userSpaceOnUse">
+            <pattern id={gridId} width="32" height="32" patternUnits="userSpaceOnUse">
               <path d="M 32 0 L 0 0 0 32" className="erp-map-gridline" />
             </pattern>
           </defs>
           <rect className="erp-map-ground" width={WIDTH} height={HEIGHT} />
-          {tiles.length === 0 ? <rect width={WIDTH} height={HEIGHT} fill="url(#erp-map-grid)" /> : tiles.map((t) => <image key={t.key} href={t.href} x={t.x} y={t.y} width={TILE} height={TILE} />)}
+          {tiles.length === 0 ? <rect width={WIDTH} height={HEIGHT} fill={`url(#${gridId})`} /> : tiles.map((t) => <image key={t.key} href={t.href} x={t.x} y={t.y} width={TILE} height={TILE} />)}
           {shapes.map((s) => {
             const tone = s.tone ?? 'primary';
             if (s.kind === 'circle' && s.center && s.radiusM) {

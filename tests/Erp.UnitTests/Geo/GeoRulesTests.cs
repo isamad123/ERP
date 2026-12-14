@@ -346,4 +346,25 @@ public sealed class GeoRulesTests
         Assert.True(service.Overlaps(LShape(), LShape()));
         Assert.Single(service.ReadGeoJson(service.ToGeoJson(LShape(), "x"), 10_000, 1, NoLimits).Shapes);
     }
+
+    [Fact]
+    public void FR_KRN_GEO_01_review_M1_a_position_at_the_opposite_meridian_or_far_away_is_outside_a_polygon()
+    {
+        var square = GeoShape.Polygon([P("28.35", "70.2"), P("28.35", "70.4"), P("28.45", "70.4"), P("28.45", "70.2")]);
+        Assert.Empty(GeoRules.Validate(square, NoLimits));
+        var antipodal = GeoRules.Judge(square, P("28.4", "-109.7"), 10m, 0m, null);
+        Assert.Equal(GeoResults.Outside, antipodal.Result);
+        Assert.True(antipodal.BoundaryDistanceM > 10_000_000m, antipodal.BoundaryDistanceM.ToString(CultureInfo.InvariantCulture));
+        var thousandKm = GeoRules.Judge(square, North(P("28.4", "70.3"), 1_000_000), 10m, 0m, null);
+        Assert.Equal(GeoResults.Outside, thousandKm.Result);
+        Assert.InRange(thousandKm.BoundaryDistanceM, 980_000m, 1_000_000m);
+        Assert.Equal(GeoResults.Inside, GeoRules.Judge(square, P("28.4", "70.3"), 10m, 0m, null).Result);
+    }
+
+    [Fact]
+    public void FR_KRN_GEO_01_review_L1_a_feature_whose_type_is_not_text_is_an_invalid_file()
+    {
+        var read = GeoRules.ReadGeoJson("{\"type\":\"FeatureCollection\",\"features\":[{\"type\":1}]}", 1000, 2, NoLimits);
+        Assert.Equal(GeoRules.FileInvalid, Assert.Single(read.Problems).Key);
+    }
 }

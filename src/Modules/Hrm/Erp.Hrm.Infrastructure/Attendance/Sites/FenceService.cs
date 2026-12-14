@@ -98,6 +98,11 @@ internal sealed class FenceService(
             }
 
             await SiteSupport.LockSiteAsync(db, site.Id, cancellationToken).ConfigureAwait(false);
+            if (await MayChangeAsync(site.Id, cancellationToken).ConfigureAwait(false) is { } refused)
+            {
+                return refused;
+            }
+
             var all = await db.Set<GeoFence>().Where(f => f.SiteId == site.Id).ToListAsync(cancellationToken).ConfigureAwait(false);
             int fenceNo;
             if (write.FenceNo is { } asked)
@@ -119,7 +124,10 @@ internal sealed class FenceService(
             }
 
             var versions = all.Where(f => f.FenceNo == fenceNo).ToList();
-            var first = versions.All(v => v.WithdrawnAt is not null);
+            // A boundary's first version may start today only while the site itself is not yet in force (review S1.64 L4): a new boundary of a site already
+            // judging today's events starts tomorrow, like any change (R-794).
+            var siteStarted = site.Status is SiteStatuses.Active or SiteStatuses.Inactive && site.EffectiveFrom is { } started && started <= today;
+            var first = versions.All(v => v.WithdrawnAt is not null) && !siteStarted;
             var from = write.ValidFrom ?? (first ? today : today.AddDays(1));
             if (SiteRules.NewVersionProblem(from, today, first) is { } dateProblem)
             {
@@ -196,6 +204,11 @@ internal sealed class FenceService(
             }
 
             await SiteSupport.LockSiteAsync(db, probe.SiteId, cancellationToken).ConfigureAwait(false);
+            if (await MayChangeAsync(probe.SiteId, cancellationToken).ConfigureAwait(false) is { } refused)
+            {
+                return refused;
+            }
+
             var versions = await db.Set<GeoFence>().Where(f => f.SiteId == probe.SiteId && f.FenceNo == probe.FenceNo).ToListAsync(cancellationToken).ConfigureAwait(false);
             var row = versions.First(v => v.Id == fenceId);
             if (row.RowVersion != action.RowVersion)
@@ -298,6 +311,28 @@ internal sealed class FenceService(
 
     // ------------------------------------------------------------------ helpers
 
+    /// <summary>
+    /// Whether the caller may change this site's boundaries, read after the site's row is locked (review S1.64 M2; FR-HRM-ATT-29, FR-XM-32): never while a temporary
+    /// site waits for its approval (the approval covers the boundary asked for); HR (the site management right in scope) changes any other site's; a holder of only the
+    /// temporary right changes only the boundaries of their own temporary site while it is a draft, so an approved site's boundary is HR's (R-798).
+    /// </summary>
+    private async Task<PeopleResult?> MayChangeAsync(Guid siteId, CancellationToken ct)
+    {
+        var site = await db.Set<AttendanceSite>().AsNoTracking().FirstAsync(s => s.Id == siteId, ct).ConfigureAwait(false);
+        if (site.Status == SiteStatuses.Pending)
+        {
+            return PeopleResult.Conflict(SiteRules.NotDraft);
+        }
+
+        if (await SiteSupport.HasAsync(permissions, SitePermissions.SitesManage, ct).ConfigureAwait(false)
+            && await scope.AllowsAsync(site, AttendanceSiteAccess.Scope, "manage", Source, ct).ConfigureAwait(false))
+        {
+            return null;
+        }
+
+        return site.Temporary && site.Status == SiteStatuses.Draft && site.CreatedBy == actor.UserId ? null : PeopleResult.Conflict(SiteRules.FenceNotYours);
+    }
+
     private async Task<bool> InScopeAsync(Guid companyId, string action, CancellationToken ct) =>
         await scope.AllowsAsync(new GeoFence { CompanyId = companyId }, GeoFenceAccess.Scope, action, Source, ct).ConfigureAwait(false);
 
@@ -310,6 +345,18 @@ internal sealed class FenceService(
     }
 
     /// <summary>The other sites of the company whose live boundaries (in force on or after the day) overlap the shape (ATT-32: a warning, never a refusal).</summary>
+    private static GeoShape? OpenOrNull(GeoFence fence, IFieldEncryptor enc)
+    {
+        try
+        {
+            return FenceGeometry.Open(fence, enc);
+        }
+        catch (Exception e) when (e is System.Security.Cryptography.CryptographicException or System.Text.Json.JsonException or FormatException)
+        {
+            return null;
+        }
+    }
+
     private async Task<List<object>> OverlapsAsync(Guid companyId, Guid? exceptSite, GeoShape shape, DateOnly day, IFieldEncryptor enc, CancellationToken ct)
     {
         var others = await (from f in db.Set<GeoFence>().AsNoTracking()
@@ -317,7 +364,9 @@ internal sealed class FenceService(
                             where f.CompanyId == companyId && f.SiteId != exceptSite && f.WithdrawnAt == null && (f.ValidTo == null || f.ValidTo > day)
                                   && s.Status != SiteStatuses.Archived
                             select new { Fence = f, s.LocationId }).ToListAsync(ct).ConfigureAwait(false);
-        var hits = others.Where(o => geo.Overlaps(shape, FenceGeometry.Open(o.Fence, enc))).ToList();
+        // Overlap is only a warning (ATT-32): a boundary that cannot be read (a damaged row) is left out rather than blocking every boundary change of the company
+        // (review S1.64 L6).
+        var hits = others.Where(o => OpenOrNull(o.Fence, enc) is { } other && geo.Overlaps(shape, other)).ToList();
         if (hits.Count == 0)
         {
             return [];

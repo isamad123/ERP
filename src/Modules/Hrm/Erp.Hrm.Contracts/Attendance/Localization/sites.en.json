@@ -14,7 +14,7 @@
   "errors.hrm.site.expiry_not_temporary": "Only a temporary site expires.",
   "errors.hrm.site.from_in_past": "The date cannot be before today.",
   "errors.hrm.site.to_before_from": "The end must come after the start.",
-  "errors.hrm.site.no_fence": "Draw a fence for the site before it is activated.",
+  "errors.hrm.site.no_fence": "The site needs a fence in force on its first day before it is activated.",
   "errors.hrm.site.owner_unknown": "One of the administrators is not a user of this customer.",
   "errors.hrm.site.too_many_owners": "A site has at most 20 administrators.",
   "errors.hrm.site.not_in_company": "Choose a company you work with.",
@@ -30,5 +30,7 @@
   "errors.hrm.site_applicability.ended": "This row has already ended.",
   "errors.hrm.site_applicability.employee_unknown": "Choose an employee of the site's company.",
   "errors.hrm.site_import.circle_incomplete": "Give latitude, longitude and radius together, or none of them.",
-  "errors.hrm.site_import.no_site": "The location has no attendance site yet."
+  "errors.hrm.site_import.no_site": "The location has no attendance site yet.",
+  "errors.hrm.site.end_from_tomorrow": "A site ends from tomorrow at the earliest: today may already have punches judged by it.",
+  "errors.hrm.fence.not_yours": "Only HR changes this site's fences. You can change the fences of your own temporary site while it is a draft."
 }

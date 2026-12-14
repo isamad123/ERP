@@ -143,6 +143,9 @@ public sealed class DayChange
 
     public Guid? ShiftId { get; init; }
 
+    /// <summary>The attendance site of a working day (slice S1.64a, FR-HRM-ATT-28): it replaces the person's primary site that day. Optional; empty clears it.</summary>
+    public Guid? SiteId { get; init; }
+
     public string? Reason { get; init; }
 
     public bool? Remove { get; init; }

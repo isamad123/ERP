@@ -244,7 +244,7 @@ internal sealed class SiteApplicabilityService(
 
         var now = clock.UtcNow;
         var day = asOf ?? await applier.TodayAsync(site.CompanyId, now, cancellationToken).ConfigureAwait(false);
-        var resolved = await resolver.CompanyAsync(site.CompanyId, day, day == await applier.TodayAsync(site.CompanyId, now, cancellationToken).ConfigureAwait(false) ? now : DayEnd(day), cancellationToken).ConfigureAwait(false);
+        var resolved = await resolver.CompanyAsync(site.CompanyId, day, day == await applier.TodayAsync(site.CompanyId, now, cancellationToken).ConfigureAwait(false) ? now : await DayEndAsync(site.CompanyId, day, cancellationToken).ConfigureAwait(false), cancellationToken).ConfigureAwait(false);
         var reached = resolved.Select(p => (p.EmploymentId, Role: p.Resolution.PrimarySiteId == siteId ? (p.Resolution.RosterSiteId == siteId ? SiteRoles.Roster : SiteRoles.Primary)
                 : p.Resolution.SecondarySiteIds.Contains(siteId) ? SiteRoles.Secondary : null))
             .Where(p => p.Role is not null).ToList();
@@ -277,7 +277,7 @@ internal sealed class SiteApplicabilityService(
         var now = clock.UtcNow;
         var today = await applier.TodayAsync(employment.CompanyId, now, cancellationToken).ConfigureAwait(false);
         var day = asOf ?? today;
-        var sites = await resolver.SitesOfAsync(employmentId, day, day == today ? now : DayEnd(day), cancellationToken).ConfigureAwait(false);
+        var sites = await resolver.SitesOfAsync(employmentId, day, day == today ? now : await DayEndAsync(employment.CompanyId, day, cancellationToken).ConfigureAwait(false), cancellationToken).ConfigureAwait(false);
         var list = sites?.Sites ?? [];
         var locations = list.Count == 0 ? [] : (await org.FindAsync(OrgRecordKind.Location, [.. list.Select(s => s.LocationId).Distinct()], cancellationToken).ConfigureAwait(false)).ToDictionary(l => l.Id);
         return new PeopleResult(PeopleOutcome.Done, Body: new
@@ -300,8 +300,13 @@ internal sealed class SiteApplicabilityService(
 
     // ------------------------------------------------------------------ helpers
 
-    /// <summary>The last instant of a day that is not today (a temporary site's expiry is compared with it).</summary>
-    private static DateTimeOffset DayEnd(DateOnly day) => new(day.ToDateTime(new TimeOnly(23, 59, 59)), TimeSpan.Zero);
+    /// <summary>The last instant of a company day that is not today, in the company's time zone (a temporary site's expiry is compared with it; review S1.64 L3).</summary>
+    private async Task<DateTimeOffset> DayEndAsync(Guid companyId, DateOnly day, CancellationToken ct)
+    {
+        var zone = await applier.ZoneAsync(companyId, ct).ConfigureAwait(false);
+        var local = day.ToDateTime(new TimeOnly(23, 59, 59));
+        return new DateTimeOffset(local, zone.GetUtcOffset(local)).ToUniversalTime();
+    }
 
     private async Task<PeopleResult> ChangeAsync(Guid rowId, long? rowVersion, Func<SiteApplicability, DateOnly, Task<PeopleResult>> change, CancellationToken ct)
     {

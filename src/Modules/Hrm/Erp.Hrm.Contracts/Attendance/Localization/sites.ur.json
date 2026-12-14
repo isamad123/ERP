@@ -14,7 +14,7 @@
   "errors.hrm.site.expiry_not_temporary": "صرف عارضی جگہ ختم ہوتی ہے۔",
   "errors.hrm.site.from_in_past": "تاریخ آج سے پہلے کی نہیں ہو سکتی۔",
   "errors.hrm.site.to_before_from": "اختتام آغاز کے بعد ہونا چاہیے۔",
-  "errors.hrm.site.no_fence": "جگہ فعال کرنے سے پہلے اس کی باڑ کھینچیں۔",
+  "errors.hrm.site.no_fence": "جگہ فعال کرنے سے پہلے اس کے پہلے دن نافذ باڑ ضروری ہے۔",
   "errors.hrm.site.owner_unknown": "منتظمین میں سے ایک اس گاہک کا صارف نہیں۔",
   "errors.hrm.site.too_many_owners": "ایک جگہ کے زیادہ سے زیادہ 20 منتظم ہوتے ہیں۔",
   "errors.hrm.site.not_in_company": "ایسی کمپنی چنیں جس کے ساتھ آپ کام کرتے ہیں۔",
@@ -30,5 +30,7 @@
   "errors.hrm.site_applicability.ended": "یہ سطر ختم ہو چکی ہے۔",
   "errors.hrm.site_applicability.employee_unknown": "جگہ کی کمپنی کا کوئی ملازم چنیں۔",
   "errors.hrm.site_import.circle_incomplete": "عرض بلد، طول بلد اور رداس ایک ساتھ دیں، یا کوئی بھی نہیں۔",
-  "errors.hrm.site_import.no_site": "اس مقام کی ابھی کوئی حاضری کی جگہ نہیں۔"
+  "errors.hrm.site_import.no_site": "اس مقام کی ابھی کوئی حاضری کی جگہ نہیں۔",
+  "errors.hrm.site.end_from_tomorrow": "جگہ زیادہ سے زیادہ کل سے ختم ہو سکتی ہے: آج کی حاضریاں اس سے جانچی جا چکی ہوں گی۔",
+  "errors.hrm.fence.not_yours": "اس جگہ کی باڑیں صرف ایچ آر بدلتا ہے۔ آپ اپنی عارضی جگہ کی باڑیں صرف مسودے کی حالت میں بدل سکتے ہیں۔"
 }

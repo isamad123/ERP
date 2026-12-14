@@ -272,7 +272,13 @@ internal sealed class SiteService(
                     return PeopleResult.Fields(new Dictionary<string, string[]> { ["expiresAt"] = [SiteRules.ExpiryPassed] });
                 }
 
-                if (!await db.Set<GeoFence>().AnyAsync(f => f.SiteId == row.Id && f.WithdrawnAt == null && (f.ValidTo == null || f.ValidTo > from), cancellationToken).ConfigureAwait(false))
+                if (row.Temporary && row.ExpiresAt is { } expiry && from > await applier.TodayAsync(row.CompanyId, expiry, cancellationToken).ConfigureAwait(false))
+                {
+                    return PeopleResult.Fields(new Dictionary<string, string[]> { ["from"] = [SiteRules.ExpiryPassed] });
+                }
+
+                // A boundary must be in force on the first day itself (review S1.64 L4), not only later.
+                if (!await db.Set<GeoFence>().AnyAsync(f => f.SiteId == row.Id && f.WithdrawnAt == null && f.ValidFrom <= from && (f.ValidTo == null || f.ValidTo > from), cancellationToken).ConfigureAwait(false))
                 {
                     return PeopleResult.Conflict(SiteRules.NoFence);
                 }
@@ -349,10 +355,11 @@ internal sealed class SiteService(
 
             var now = clock.UtcNow;
             var today = await applier.TodayAsync(row.CompanyId, now, cancellationToken).ConfigureAwait(false);
-            var from = action.From ?? today;
-            if (from < today)
+            // From tomorrow at the earliest (review S1.64 M3, as for boundaries, R-794): today may already hold punches judged by this site.
+            var from = action.From ?? today.AddDays(1);
+            if (from <= today)
             {
-                return PeopleResult.Fields(new Dictionary<string, string[]> { ["from"] = [SiteRules.FromInPast] });
+                return PeopleResult.Fields(new Dictionary<string, string[]> { ["from"] = [SiteRules.EndFromTomorrow] });
             }
 
             if (from <= row.EffectiveFrom)

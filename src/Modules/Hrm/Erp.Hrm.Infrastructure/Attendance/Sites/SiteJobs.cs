@@ -44,8 +44,16 @@ internal sealed class TemporarySiteHandler(IServiceProvider services, IClock clo
             case WorkflowOutcomes.Approved when !expired:
                 var applier = services.GetRequiredService<EmploymentApplier>();
                 var today = await applier.TodayAsync(row.CompanyId, now, cancellationToken).ConfigureAwait(false);
+                var first = row.EffectiveFrom is { } asked && asked > today ? asked : today;
+
+                // The approval covers the boundary asked for (review S1.64 M2): boundaries cannot change while the request waits, and one must be in force on the first day.
+                if (!await db.Set<GeoFence>().AnyAsync(f => f.SiteId == row.Id && f.WithdrawnAt == null && f.ValidFrom <= first && (f.ValidTo == null || f.ValidTo > first), cancellationToken).ConfigureAwait(false))
+                {
+                    throw new WorkflowException(SiteRules.NoFence);
+                }
+
                 row.Status = SiteStatuses.Active;
-                row.EffectiveFrom = row.EffectiveFrom is { } asked && asked > today ? asked : today;
+                row.EffectiveFrom = first;
                 break;
             case WorkflowOutcomes.Approved:
             case WorkflowOutcomes.Rejected:
@@ -70,8 +78,8 @@ internal sealed class TemporarySiteHandler(IServiceProvider services, IClock clo
 }
 
 /// <summary>
-/// The job <c>hrm.site_expiry</c> (every 15 minutes; FR-HRM-ATT-29): an active temporary site whose expiry has passed becomes inactive from the company's today (or the day
-/// after its first day), and a draft or a pending one is archived. The site already validates nothing from its expiry instant, whether or not the job has run (the capture
+/// The job <c>hrm.site_expiry</c> (every 15 minutes; FR-HRM-ATT-29): an active temporary site whose expiry has passed becomes inactive from the company day after the one holding
+/// its expiry (or the day after its first day), and a draft or a pending one is archived. The site already validates nothing from its expiry instant, whether or not the job has run (the capture
 /// reads <c>expires_at</c>); the job keeps the lists and the lifecycle in step. A pending site's request stays with its approvers, whose decision then archives it.
 /// </summary>
 internal sealed class SiteExpiryJob(IClock clock) : IJobHandler
@@ -105,9 +113,11 @@ internal sealed class SiteExpiryJob(IClock clock) : IJobHandler
                     }
                     else
                     {
-                        var today = await context.TodayAsync(applier, site.CompanyId, ct).ConfigureAwait(false);
+                        // The day holding the expiry stays in force up to the expiry instant (InForce compares the instant), so the site ends on the day after it
+                        // (review S1.64 M3): the job never takes away hours a late offline punch may have been captured in.
+                        var expiryDay = await applier.TodayAsync(site.CompanyId, site.ExpiresAt!.Value, ct).ConfigureAwait(false);
                         site.Status = SiteStatuses.Inactive;
-                        site.EffectiveTo = site.EffectiveFrom is { } from && from >= today ? from.AddDays(1) : today;
+                        site.EffectiveTo = site.EffectiveFrom is { } from && from > expiryDay ? from.AddDays(1) : expiryDay.AddDays(1);
                         site.EndReason = "expired";
                         expired++;
                     }

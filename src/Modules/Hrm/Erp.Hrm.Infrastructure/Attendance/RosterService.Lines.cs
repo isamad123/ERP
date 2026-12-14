@@ -301,6 +301,7 @@ internal sealed partial class RosterService
         var existing = (await db.Set<RosterLine>().Where(l => l.RosterId == roster.Id && ids.Contains(l.EmploymentId)).ToListAsync(cancellationToken).ConfigureAwait(false))
             .ToDictionary(l => (l.EmploymentId, l.WorkDate));
         var versions = new Dictionary<Guid, ShiftVersions?>();
+        var sites = new Dictionary<Guid, AttendanceSite?>();
         var now = clock.UtcNow;
         var touched = new HashSet<Guid>();
         var counts = new Counts();
@@ -391,9 +392,40 @@ internal sealed partial class RosterService
                 continue;
             }
 
+            // The day's attendance site (S1.64a, FR-HRM-ATT-28; review S1.64 M4): a working day only, a site of the roster's company the caller may read, in force that day.
+            if (c.SiteId is { } siteId)
+            {
+                if (c.DayType != DayTypes.Working)
+                {
+                    errors[Field("siteId")] = [DayTypeInvalid];
+                    continue;
+                }
+
+                if (!sites.TryGetValue(siteId, out var site))
+                {
+                    var row = await db.Set<AttendanceSite>().AsNoTracking().FirstOrDefaultAsync(s => s.Id == siteId && s.CompanyId == roster.CompanyId, cancellationToken).ConfigureAwait(false);
+                    sites[siteId] = site = row is not null && await permissions.HasPermissionAsync(SitePermissions.SitesRead, cancellationToken).ConfigureAwait(false)
+                        && await scope.AllowsAsync(row, AttendanceSiteAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false) ? row : null;
+                }
+
+                if (site is null)
+                {
+                    errors[Field("siteId")] = [SiteUnknown];
+                    continue;
+                }
+
+                if (!SiteRules.InForce(new SiteState(site.Status, site.EffectiveFrom, site.EffectiveTo, site.Temporary, site.ExpiresAt), date,
+                        new DateTimeOffset(date.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero)))
+                {
+                    errors[Field("siteId")] = [SiteNotInForce];
+                    continue;
+                }
+            }
+
             if (line is null)
             {
                 line = NewLine(roster, employmentId, date, c.DayType, shiftRow, string.IsNullOrEmpty(reason) ? null : reason, now);
+                line.SiteId = c.SiteId;
                 db.Add(line);
                 existing[(employmentId, date)] = line;
                 counts.Created++;
@@ -402,6 +434,7 @@ internal sealed partial class RosterService
             {
                 line.DayType = c.DayType;
                 line.ShiftId = shiftRow;
+                line.SiteId = c.SiteId;
                 line.Reason = string.IsNullOrEmpty(reason) ? null : reason;
                 EmploymentApplier.Bump(line, now, actor.UserId);
                 counts.Replaced++;

@@ -56,6 +56,8 @@ public static class SiteRules
     public const string FromInPast = "errors.hrm.site.from_in_past";
     public const string ToBeforeFrom = "errors.hrm.site.to_before_from";
     public const string NoFence = "errors.hrm.site.no_fence";
+    public const string EndFromTomorrow = "errors.hrm.site.end_from_tomorrow";
+    public const string FenceNotYours = "errors.hrm.fence.not_yours";
     public const string OwnerUnknown = "errors.hrm.site.owner_unknown";
     public const string TooManyOwners = "errors.hrm.site.too_many_owners";
     public const string FenceFromInPast = "errors.hrm.fence.from_in_past";
@@ -84,13 +86,15 @@ public static class SiteRules
     };
 
     /// <summary>
-    /// True when the site may validate events on the day (FR-HRM-ATT-29, -30): it was activated, the day is within its effective dates, and a temporary site has not
+    /// True when the site may validate events on the day (FR-HRM-ATT-29, -30): it was activated (an archived site keeps the days it was in force), the day is within its effective dates, and a temporary site has not
     /// expired by the end of that day's instant (<paramref name="at"/>; the capture of part b passes the event's instant, a day view the day's end).
     /// </summary>
     public static bool InForce(SiteState site, DateOnly day, DateTimeOffset at)
     {
         ArgumentNullException.ThrowIfNull(site);
-        if (site.Status is not (SiteStatuses.Active or SiteStatuses.Inactive) || site.EffectiveFrom is not { } from || day < from || (site.EffectiveTo is { } to && day >= to))
+        // An archived site that was once in force keeps its past days (review S1.64 M3): only a site that was active has a first day (a refused or returned request clears it).
+        if (site.Status is not (SiteStatuses.Active or SiteStatuses.Inactive or SiteStatuses.Archived) || site.EffectiveFrom is not { } from || day < from
+            || (site.EffectiveTo is { } to && day >= to) || (site.Status == SiteStatuses.Archived && site.EffectiveTo is null))
         {
             return false;
         }
