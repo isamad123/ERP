@@ -45,8 +45,9 @@ internal sealed class ServiceRequestSource(WorkspaceReader r) : IWorkspaceSource
         rows = rows.Where(s => !(s.Details.RootElement.TryGetProperty("letterId", out var l) && l.ValueKind == JsonValueKind.String)).ToList();
         var who = await r.WhoAsync(rows.Select(x => x.EmploymentId).ToList(), ct).ConfigureAwait(false);
         var local = await r.LocalDateAsync(rows.Select(x => x.CompanyId), ct).ConfigureAwait(false);
+        var age = await r.AgeInDaysAsync(rows.Select(x => x.CompanyId), ct).ConfigureAwait(false);
         var items = rows.Take(query.Take).Select(s => new WorkspaceItem(Code, s.Kind, s.Id.ToString(), who.GetValueOrDefault(s.EmploymentId)?.EmployeeNo, who.GetValueOrDefault(s.EmploymentId)?.Name,
-            "role:hr", null, null, s.Status, "/me/requests", s.Status == "submitted" ? "start" : "open", local(s.CompanyId, s.CreatedAt))).ToList();
+            "role:hr", null, null, s.Status, "/me/requests", s.Status == "submitted" ? "start" : "open", local(s.CompanyId, s.CreatedAt), null, age(s.CompanyId, local(s.CompanyId, s.CreatedAt)))).ToList();
         return new WorkspaceSourceResult(Code, rows.Count, items);
     }
 }
@@ -73,8 +74,9 @@ internal sealed class ChangeRequestSource(WorkspaceReader r) : IWorkspaceSource
         var rows = await q.OrderBy(c => c.CreatedAt).Take(query.Take).ToListAsync(ct).ConfigureAwait(false);
         var who = await r.WhoAsync(rows.Select(x => x.EmploymentId).ToList(), ct).ConfigureAwait(false);
         var local = await r.LocalDateAsync(rows.Select(x => x.CompanyId), ct).ConfigureAwait(false);
+        var age = await r.AgeInDaysAsync(rows.Select(x => x.CompanyId), ct).ConfigureAwait(false);
         return new WorkspaceSourceResult(Code, total, rows.Select(c => new WorkspaceItem(Code, c.EntityType, c.Id.ToString(), who.GetValueOrDefault(c.EmploymentId)?.EmployeeNo, who.GetValueOrDefault(c.EmploymentId)?.Name,
-            "role:approver", null, null, c.Status, "/approvals", "open", local(c.CompanyId, c.CreatedAt), ChangeProof.StateOf(c.EntityType, c.FileIds.Length))).ToList());
+            "role:approver", null, null, c.Status, "/approvals", "open", local(c.CompanyId, c.CreatedAt), ChangeProof.StateOf(c.EntityType, c.FileIds.Length), age(c.CompanyId, local(c.CompanyId, c.CreatedAt)))).ToList());
     }
 }
 
@@ -105,8 +107,9 @@ internal sealed class LeaveRequestSource(WorkspaceReader r) : IWorkspaceSource
         var rows = await q.OrderBy(l => l.StartDate).ThenBy(l => l.Id).Take(query.Take).ToListAsync(ct).ConfigureAwait(false);
         var who = await r.WhoAsync(rows.Select(x => x.EmploymentId).ToList(), ct).ConfigureAwait(false);
         var local = await r.LocalDateAsync(rows.Select(x => x.CompanyId), ct).ConfigureAwait(false);
+        var age = await r.AgeInDaysAsync(rows.Select(x => x.CompanyId), ct).ConfigureAwait(false);
         return new WorkspaceSourceResult(Code, total, rows.Select(l => new WorkspaceItem(Code, l.Status == "cancel_requested" ? "leave_cancellation" : "leave", l.Id.ToString(), who.GetValueOrDefault(l.EmploymentId)?.EmployeeNo,
-            who.GetValueOrDefault(l.EmploymentId)?.Name, "role:approver", null, l.StartDate, l.Status, "/approvals", "open", local(l.CompanyId, l.CreatedAt))).ToList());
+            who.GetValueOrDefault(l.EmploymentId)?.Name, "role:approver", null, l.StartDate, l.Status, "/approvals", "open", local(l.CompanyId, l.CreatedAt), null, age(l.CompanyId, local(l.CompanyId, l.CreatedAt)))).ToList());
     }
 }
 
@@ -128,8 +131,9 @@ internal sealed class AttendanceExceptionSource(WorkspaceReader r) : IWorkspaceS
         var total = await q.CountAsync(ct).ConfigureAwait(false);
         var rows = await q.OrderBy(e => e.WorkDate).ThenBy(e => e.Id).Take(query.Take).ToListAsync(ct).ConfigureAwait(false);
         var who = await r.WhoAsync(rows.Select(x => x.EmploymentId).ToList(), ct).ConfigureAwait(false);
+        var age = await r.AgeInDaysAsync(rows.Select(x => x.CompanyId), ct).ConfigureAwait(false);
         return new WorkspaceSourceResult(Code, total, rows.Select(e => new WorkspaceItem(Code, e.Kind, e.Id.ToString(), who.GetValueOrDefault(e.EmploymentId)?.EmployeeNo,
-            who.GetValueOrDefault(e.EmploymentId)?.Name, "role:hr", null, e.WorkDate, e.Status, "/time/exceptions", "open", e.WorkDate)).ToList());
+            who.GetValueOrDefault(e.EmploymentId)?.Name, "role:hr", null, e.WorkDate, e.Status, "/time/exceptions", "open", e.WorkDate, null, age(e.CompanyId, e.WorkDate))).ToList());
     }
 }
 

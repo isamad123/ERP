@@ -31,8 +31,7 @@ public sealed record TeamChangeInput(string? Kind, Guid? EntityId, JsonElement? 
 public sealed record TeamServiceInput(string? Kind, string? Note, string? Language);
 
 /// <summary>
-/// One thing waiting in a workspace. Never carries a salary amount; the owner is the person or role who has to act. <see cref="Since"/> is the date it began waiting (the screen
-/// shows its age, slice S1.69b) and <see cref="Detail"/> a short code the screen has a text for (for example the verification state of a change).
+/// One thing waiting in a workspace. Never carries a salary amount; the owner is the person or role who has to act. <see cref="Since"/> is the company date it began waiting and <see cref="AgeDays"/> the whole days since then in the company's calendar (slice S1.69b) and <see cref="Detail"/> a short code the screen has a text for (for example the verification state of a change).
 /// </summary>
 public sealed record WorkspaceItem(
     string Source,
@@ -47,7 +46,8 @@ public sealed record WorkspaceItem(
     string Link,
     string? Action,
     DateOnly? Since = null,
-    string? Detail = null);
+    string? Detail = null,
+    int? AgeDays = null);
 
 /// <summary>What a source needs to read: the company-independent view of the caller, and the company's today is each source's own business.</summary>
 public sealed record WorkspaceQuery(string Workspace, int Take);
