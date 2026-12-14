@@ -54,7 +54,7 @@ internal sealed class ServiceRequestSource(WorkspaceReader r) : IWorkspaceSource
 
 /// <summary>
 /// Change requests of employees that wait for a decision (the decision itself is the approvals inbox). The verification state is shown for the kinds that carry proof
-/// (<see cref="ChangeProof.Kinds"/>): <c>proof_attached</c> when the request has a file, <c>proof_missing</c> when it has none (slice S1.69b, WSP-17; a recommendation, R-902).
+/// (<see cref="ChangeProof.Kinds"/>): <c>proof_attached</c> when the request has a file, <c>proof_missing</c> when it has none (slice S1.69b, WSP-17; a recommendation, R-900).
 /// </summary>
 internal sealed class ChangeRequestSource(WorkspaceReader r) : IWorkspaceSource
 {
