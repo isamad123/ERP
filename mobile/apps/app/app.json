@@ -46,12 +46,14 @@
         }
       ],
       "expo-secure-store",
+      "expo-notifications",
       "expo-background-task",
       "./plugins/no-google-scanners.js",
       "./plugins/erp-security.js"
     ],
     "extra": {
-      "endpointLookupHost": ""
+      "endpointLookupHost": "",
+      "distribution": "store"
     }
   }
 }
