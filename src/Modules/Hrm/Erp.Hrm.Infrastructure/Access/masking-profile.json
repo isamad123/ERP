@@ -548,6 +548,10 @@
       "columns": {
         "custom": {
           "strategy": "json_text"
+        },
+        "description": {
+          "strategy": "keep",
+          "reason": "the job's public description on the careers page, written about the job and not about a person (S1.63c, R-846)"
         }
       }
     },
@@ -700,6 +704,37 @@
     "hrm.training_requirements": {
       "columns": {
         "waived_reason": {
+          "strategy": "text"
+        }
+      }
+    },
+    "hrm.attendance_periods": {
+      "columns": {
+        "lock_reason": {
+          "strategy": "text"
+        },
+        "reopen_reason": {
+          "strategy": "text"
+        }
+      }
+    },
+    "hrm.pay_result_reversals": {
+      "columns": {
+        "reason": {
+          "strategy": "text"
+        }
+      }
+    },
+    "hrm.pay_runs": {
+      "columns": {
+        "reopened_reason": {
+          "strategy": "text"
+        }
+      }
+    },
+    "hrm.payment_batches": {
+      "columns": {
+        "cancel_reason": {
           "strategy": "text"
         }
       }

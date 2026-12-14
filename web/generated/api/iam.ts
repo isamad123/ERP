@@ -280,6 +280,8 @@ export interface UserRole
     roleId: string;
     companyId: string | null;
     reason: string | null;
+    approvedBy: string | null;
+    expiryNotifiedAt: string | null;
     validFrom: string;
     validTo: string | null;
     createdAt: string;
@@ -296,6 +298,7 @@ export interface UserRoleListQuery
     userId?: string;
     roleId?: string;
     companyId?: string;
+    approvedBy?: string;
     /** Only the rows valid on this date (YYYY-MM-DD). */
     asOf?: string;
 }

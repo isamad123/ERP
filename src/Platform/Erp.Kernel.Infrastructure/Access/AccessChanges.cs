@@ -37,6 +37,9 @@ internal sealed record AccessChange
 
     public const string DeleteBankAccount = "org.bank_account.delete";
 
+    /// <summary>A segregation-of-duties rule added, changed or ended (slice S1.63c Build item 16): held for a second person while sensitive-role approval is on.</summary>
+    public const string SodRuleChange = Contracts.Access.SodCodes.HeldKind;
+
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull };
 
     public required string Kind { get; init; }
@@ -100,6 +103,9 @@ internal sealed record AccessChange
     /// <summary>The bank account change of <see cref="SaveBankAccount"/> and <see cref="DeleteBankAccount"/>.</summary>
     public Org.BankAccountChange? BankAccount { get; init; }
 
+    /// <summary>The rule change of <see cref="SodRuleChange"/>.</summary>
+    public SodRuleEdit? Sod { get; init; }
+
     public IReadOnlyList<RoleScopeChange>? Scopes { get; init; }
 
     public IReadOnlyList<RoleFieldChange>? Fields { get; init; }
@@ -126,8 +132,32 @@ internal sealed record AccessChange
         SetSetting or ChangeSetting => ("cfg.setting_values", SettingRowId!.Value),
         ActivateWorkflowVersion => ("wf.workflow_versions", WorkflowVersionId!.Value),
         SaveBankAccount or DeleteBankAccount => ("org.company_bank_accounts", BankAccount!.Id),
+        SodRuleChange => ("iam.sod_rules", Sod!.RuleId),
         _ => ("iam.roles", RoleId!.Value),
     };
+}
+
+/// <summary>
+/// One segregation-of-duties rule change as data (slice S1.63c): <c>add</c> a new rule (its id chosen when asked), <c>change</c> the name, description or
+/// severity of the version read (<see cref="RowVersion"/>), or <c>end</c> it. The definition is checked again when a held change is approved.
+/// </summary>
+internal sealed record SodRuleEdit(
+    string Operation,
+    Guid RuleId,
+    string? Code = null,
+    IReadOnlyDictionary<string, string>? Name = null,
+    IReadOnlyDictionary<string, string>? Description = null,
+    string? Severity = null,
+    string? Scope = null,
+    string? Left = null,
+    string? Right = null,
+    string? Source = null,
+    string? Module = null,
+    long? RowVersion = null)
+{
+    public const string Add = "add";
+    public const string Change = "change";
+    public const string End = "end";
 }
 
 /// <summary>

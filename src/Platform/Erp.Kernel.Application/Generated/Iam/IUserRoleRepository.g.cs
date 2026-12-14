@@ -12,6 +12,7 @@ public sealed record UserRoleFilter
     public global::System.Guid? UserId { get; init; }
     public global::System.Guid? RoleId { get; init; }
     public global::System.Guid? CompanyId { get; init; }
+    public global::System.Guid? ApprovedBy { get; init; }
     /// <summary>Only the rows valid on this date (valid_from on or before it, valid_to after it or open).</summary>
     public global::System.DateOnly? AsOf { get; init; }
 }
@@ -41,6 +42,8 @@ public static class UserRoleAccess
         new("role_id", "RoleId", null),
         new("company_id", "CompanyId", null),
         new("reason", "Reason", null),
+        new("approved_by", "ApprovedBy", null),
+        new("expiry_notified_at", "ExpiryNotifiedAt", null),
         new("valid_from", "ValidFrom", null),
         new("valid_to", "ValidTo", null),
         new("created_at", "CreatedAt", null),

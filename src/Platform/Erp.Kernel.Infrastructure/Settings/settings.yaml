@@ -1045,5 +1045,17 @@ settings:
     description: {en: "Hours a vendor support grant may last at most", ur: "وینڈر سپورٹ رسائی زیادہ سے زیادہ کتنے گھنٹے رہ سکتی ہے"}
     help: {en: "A support person of the vendor sees your data only after one of your administrators approves their request, only for this long at most, read only, never salary or restricted fields, and every look is in your audit log.", ur: "وینڈر کا سپورٹ عملہ آپ کا ڈیٹا صرف اس وقت دیکھ سکتا ہے جب آپ کا کوئی ایڈمن اس کی درخواست منظور کرے، زیادہ سے زیادہ اتنی مدت کے لیے، صرف پڑھنے کے لیے، تنخواہ یا محدود فیلڈز کبھی نہیں، اور ہر رسائی آپ کے آڈٹ لاگ میں درج ہوتی ہے۔"}
 
+  # Slice S1.63c (FR-KRN-IAM-16, R-836): how many days before a temporary role ends the person and the assigner are told (once per end date).
+  - key: iam.temporary_access.notice_days
+    type: int
+    default: 3
+    validation: {min: 1, max: 30}
+    layers: [tenant]
+    area: security.approvals
+    unit: days
+    name: {en: "Warning before temporary access ends", ur: "عارضی رسائی ختم ہونے سے پہلے انتباہ"}
+    description: {en: "Days before a role given with an end date stops on which the person and whoever gave it are told", ur: "آخری تاریخ کے ساتھ دیا گیا کردار رکنے سے کتنے دن پہلے اس شخص اور دینے والے کو بتایا جاتا ہے"}
+    help: {en: "A role given with an end date stops by itself on that date. One notice goes this many days before, so it can be given again if still needed.", ur: "آخری تاریخ کے ساتھ دیا گیا کردار اسی تاریخ کو خود بخود رک جاتا ہے۔ اتنے دن پہلے ایک اطلاع جاتی ہے تاکہ ضرورت ہو تو دوبارہ دیا جا سکے۔"}
+
 # Release 1.0 has no requirement that needs a specific flag yet (ruling Q14): the mechanism ships with an empty list.
 flags: []

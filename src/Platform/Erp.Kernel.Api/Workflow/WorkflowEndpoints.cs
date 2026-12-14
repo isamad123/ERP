@@ -38,7 +38,7 @@ public static class WorkflowEndpoints
     };
 
     /// <summary>Refusals about the caller's rights: 403.</summary>
-    private static readonly HashSet<string> Forbidden = new(StringComparer.Ordinal) { "errors.workflow.no_decide_permission", "errors.workflow.own_request", "errors.workflow.all_companies_required", "errors.workflow.not_requester" };
+    private static readonly HashSet<string> Forbidden = new(StringComparer.Ordinal) { "errors.workflow.no_decide_permission", "errors.workflow.own_request", "errors.workflow.all_companies_required", "errors.workflow.not_requester", Contracts.Access.SodCodes.ErrorConflict };
 
     public static IEndpointRouteBuilder MapWorkflowEndpoints(this IEndpointRouteBuilder app)
     {

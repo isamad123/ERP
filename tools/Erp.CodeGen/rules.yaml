@@ -17,6 +17,12 @@
 #   comment:    descriptive text about behaviour (no rule for the database); kept as a table comment only.
 
 tables:
+  # S1.63c (CR-143; FR-KRN-IAM-15): a segregation-of-duties rule pairs two different codes.
+  iam.sod_rules:
+    checks:
+      - text: "left_code <> right_code"
+        check: { name: ck_sod_rules_sides, sql: "left_code <> right_code" }
+
   # S1.63b (CR-139; FR-KRN-TEN-12): a support grant lasts a positive number of minutes (the service caps it at support.grant_max_hours).
   cp.support_grants:
     checks:

@@ -42,7 +42,8 @@ public sealed partial class WorkflowEngine(
     ILicensedFeatures licence,
     WorkflowCatalog catalog,
     IApproverDirectory directory,
-    IEnumerable<IWorkflowOutcomeHandler> handlers)
+    IEnumerable<IWorkflowOutcomeHandler> handlers,
+    Access.SodRuntime? sod = null)
     : IWorkflowService, IWorkflowInbox, IWorkflowMonitor, IWorkflowQueries
 {
     public const string TaskNotFound = "errors.workflow.task_not_found";
@@ -345,6 +346,16 @@ public sealed partial class WorkflowEngine(
     private Task<DecisionResult> ApproveCoreAsync(Guid taskId, string? comment, bool bulk, CancellationToken cancellationToken) =>
         DecideAsync(taskId, async (work, req, task, actingFor, ct) =>
         {
+            // Segregation of duties (slice S1.63c, R-831): the person approving must not have done the other side of a document-scope rule to this document.
+            if (sod is not null)
+            {
+                var verdict = await sod.CheckApprovalAsync(work.Connection, work.Transaction, work.Actor, req.Instance.DocumentType, req.Instance.DocumentId, req.Instance.CompanyId, ct).ConfigureAwait(false);
+                if (verdict.Refused)
+                {
+                    throw new WorkflowException(Contracts.Access.SodCodes.ErrorConflict, [.. verdict.Blocks.Select(b => b.Code)]);
+                }
+            }
+
             await ActOnTaskAsync(work, req, task, "approved", comment, actingFor, ct).ConfigureAwait(false);
             await work.HistoryAsync(req.Instance.Id, task.Id, "approved", work.Actor, actingFor, new { step = task.StepKey, comment, bulk }, ct).ConfigureAwait(false);
             await CloseOthersAsync(work, req, task.Id, "decided_by_other", ct).ConfigureAwait(false);
@@ -679,7 +690,19 @@ public sealed partial class WorkflowEngine(
         var instance = await work.InstanceAsync(instanceId, lockRow: true, ct).ConfigureAwait(false) ?? throw new KeyNotFoundException(TaskNotFound);
         var task = await work.TaskAsync(taskId, lockRow: true, ct).ConfigureAwait(false) ?? throw new KeyNotFoundException(TaskNotFound);
         var request = await LoadAsync(work, instance, ct).ConfigureAwait(false) ?? throw new KeyNotFoundException(TaskNotFound);
-        var result = await action(work, request, task, ct).ConfigureAwait(false);
+        DecisionResult result;
+        try
+        {
+            result = await action(work, request, task, ct).ConfigureAwait(false);
+        }
+        catch (WorkflowException ex) when (ex.ErrorKey == Contracts.Access.SodCodes.ErrorConflict && sod is not null)
+        {
+            // The refused decision is rolled back; the refusal is recorded in a transaction of its own (slice S1.63c, R-832).
+            await tx.RollbackAsync(ct).ConfigureAwait(false);
+            await sod.RecordRefusalAsync(ct).ConfigureAwait(false);
+            throw;
+        }
+
         await work.FlushAsync(ct).ConfigureAwait(false);
         await tx.CommitAsync(ct).ConfigureAwait(false);
         return result;

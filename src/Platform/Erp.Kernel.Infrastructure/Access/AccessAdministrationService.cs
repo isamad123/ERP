@@ -393,6 +393,14 @@ public sealed partial class AccessAdministrationService(
         if (result.Outcome is AccessOutcome.Done or AccessOutcome.Pending)
         {
             await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
+            return WithWarnings(result);
+        }
+
+        if (result.Outcome is AccessOutcome.Forbidden && result.Error == Contracts.Access.SodCodes.ErrorConflict)
+        {
+            // Slice S1.63c: the refused change is rolled back, the refusal is recorded (R-832).
+            await tx.RollbackAsync(cancellationToken).ConfigureAwait(false);
+            await RecordSodRefusalsAsync(c, by, cancellationToken).ConfigureAwait(false);
         }
 
         return result;
@@ -409,6 +417,12 @@ public sealed partial class AccessAdministrationService(
         if (await CheckGrantsAsync(c, tx, change, ct).ConfigureAwait(false) is { } refused)
         {
             return refused;
+        }
+
+        // Segregation of duties (slice S1.63c Build item 13): a block rule refuses a change that gives one person both sides; a warn rule is recorded.
+        if (await SodGateAsync(c, tx, change, null, now, by, ct).ConfigureAwait(false) is { } conflict)
+        {
+            return conflict;
         }
 
         if (await NeedsSecondPersonAsync(c, tx, change, ct).ConfigureAwait(false))
@@ -471,6 +485,9 @@ public sealed partial class AccessAdministrationService(
 
             case AccessChange.ChangeSetting:
                 return await ValidateHeldSettingAsync(c, tx, change, ct).ConfigureAwait(false);
+
+            case AccessChange.SodRuleChange:
+                return await ValidateSodAsync(c, tx, change, ct).ConfigureAwait(false);
 
             case AccessChange.ChangeUserEmail:
                 // S1.11b2 review finding 2 (CR-062): the address is still the one the request replaced, and the new one is free.
@@ -652,6 +669,11 @@ public sealed partial class AccessAdministrationService(
         if (!await AccessDb.SettingOnAsync(c, tx, IdentitySettings.MakerCheckerSensitiveRoles, ct).ConfigureAwait(false))
         {
             return false;
+        }
+
+        if (change.Kind is AccessChange.SodRuleChange)
+        {
+            return true; // slice S1.63c Build item 16: a segregation-of-duties rule is a privileged change
         }
 
         if (change.Kind is AccessChange.AddMember or AccessChange.RemoveMember)

@@ -27,6 +27,12 @@ public sealed partial class UserRole : global::Erp.BuildingBlocks.Domain.Entitie
     /// <summary>reason</summary>
     public string? Reason { get; set; }
 
+    /// <summary>approved_by: fk iam.users; S1.63c: the second person who approved the assignment when it was held (FR-KRN-IAM-16); empty when it needed no approval</summary>
+    public global::System.Guid? ApprovedBy { get; set; }
+
+    /// <summary>expiry_notified_at: S1.63c: when the person and the assigner were told that this temporary assignment ends soon (once per end date)</summary>
+    public global::System.DateTimeOffset? ExpiryNotifiedAt { get; set; }
+
     /// <summary>valid_from</summary>
     public global::System.DateOnly ValidFrom { get; set; }
 

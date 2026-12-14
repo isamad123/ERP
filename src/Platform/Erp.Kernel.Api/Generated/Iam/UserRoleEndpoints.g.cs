@@ -18,6 +18,8 @@ public sealed class UserRoleResponse
     public global::System.Guid RoleId { get; init; }
     public global::System.Guid? CompanyId { get; init; }
     public string? Reason { get; init; }
+    public global::System.Guid? ApprovedBy { get; init; }
+    public global::System.DateTimeOffset? ExpiryNotifiedAt { get; init; }
     public global::System.DateOnly ValidFrom { get; init; }
     public global::System.DateOnly? ValidTo { get; init; }
     public global::System.DateTimeOffset CreatedAt { get; init; }
@@ -40,6 +42,8 @@ public sealed class UserRoleListQuery
 
     public global::System.Guid? CompanyId { get; init; }
 
+    public global::System.Guid? ApprovedBy { get; init; }
+
     /// <summary>Only the rows valid on this date (valid_from on or before it, valid_to after it or open).</summary>
     public global::System.DateOnly? AsOf { get; init; }
 }
@@ -60,7 +64,7 @@ internal static class UserRoleEndpoints
         GeneratedEndpointSupport.RunAsync(permissions, "iam.user_roles.read", async () =>
         {
             var page = global::Erp.BuildingBlocks.Application.Data.PageRequest.Create(query.After, query.Limit);
-            var rows = await repository.ListAsync(new global::Erp.Kernel.Application.Generated.Iam.UserRoleFilter { UserId = query.UserId, RoleId = query.RoleId, CompanyId = query.CompanyId, AsOf = query.AsOf }, page, cancellationToken).ConfigureAwait(false);
+            var rows = await repository.ListAsync(new global::Erp.Kernel.Application.Generated.Iam.UserRoleFilter { UserId = query.UserId, RoleId = query.RoleId, CompanyId = query.CompanyId, ApprovedBy = query.ApprovedBy, AsOf = query.AsOf }, page, cancellationToken).ConfigureAwait(false);
             var items = await GeneratedEndpointSupport.ShapeAsync(repository, fields, accessLog, global::Erp.Kernel.Application.Generated.Iam.UserRoleAccess.Fields, rows, ToResponse, cancellationToken).ConfigureAwait(false);
             return TypedResults.Ok(new global::Erp.BuildingBlocks.Contracts.Api.PagedResult<global::System.Text.Json.Nodes.JsonObject>(items, rows.Count == page.Limit ? rows[^1].Id : null));
         }, cancellationToken);
@@ -79,6 +83,8 @@ internal static class UserRoleEndpoints
         RoleId = row.RoleId,
         CompanyId = row.CompanyId,
         Reason = row.Reason,
+        ApprovedBy = row.ApprovedBy,
+        ExpiryNotifiedAt = row.ExpiryNotifiedAt,
         ValidFrom = row.ValidFrom,
         ValidTo = row.ValidTo,
         CreatedAt = row.CreatedAt,
@@ -108,7 +114,7 @@ internal static class UserRoleEndpoints
             var fields = global::Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<global::Erp.BuildingBlocks.Application.Security.IFieldAccess>(services);
             var query = export.Filter.ValueKind == global::System.Text.Json.JsonValueKind.Object ? global::System.Text.Json.JsonSerializer.Deserialize<UserRoleListQuery>(export.Filter.GetRawText(), global::System.Text.Json.JsonSerializerOptions.Web) ?? new UserRoleListQuery() : new UserRoleListQuery();
             var page = global::Erp.BuildingBlocks.Application.Data.PageRequest.Create(after is null ? null : global::System.Guid.Parse(after), limit);
-            var rows = await repository.ListAsync(new global::Erp.Kernel.Application.Generated.Iam.UserRoleFilter { UserId = query.UserId, RoleId = query.RoleId, CompanyId = query.CompanyId, AsOf = query.AsOf }, page, cancellationToken).ConfigureAwait(false);
+            var rows = await repository.ListAsync(new global::Erp.Kernel.Application.Generated.Iam.UserRoleFilter { UserId = query.UserId, RoleId = query.RoleId, CompanyId = query.CompanyId, ApprovedBy = query.ApprovedBy, AsOf = query.AsOf }, page, cancellationToken).ConfigureAwait(false);
             var maps = await repository.FieldAccessAsync(rows, global::Erp.Kernel.Application.Generated.Iam.UserRoleAccess.Fields, fields, "read", cancellationToken).ConfigureAwait(false);
             var shaped = new global::System.Collections.Generic.List<global::System.Text.Json.Nodes.JsonObject>(rows.Count);
             for (var i = 0; i < rows.Count; i++)

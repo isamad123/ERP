@@ -1556,6 +1556,51 @@
      "body": "{vendor} کی سپورٹ رسائی {until} (UTC) پر ختم ہو جائے گی۔ مزید وقت کے لیے وینڈر کو دوبارہ درخواست کرنی ہوگی؛ خود بخود کچھ نہیں بڑھتا۔"
     }
    }
+  },
+  {
+   "code": "iam.temporary_access.expiring",
+   "source": "iam.temporary_access.expiring",
+   "group": "system",
+   "mandatory": false,
+   "audited": false,
+   "link_template": "/admin/users/{user}",
+   "fields": [
+    {
+     "name": "user",
+     "type": "text",
+     "class": "general"
+    },
+    {
+     "name": "role",
+     "type": "text",
+     "class": "general"
+    },
+    {
+     "name": "person",
+     "type": "text",
+     "class": "general"
+    },
+    {
+     "name": "until",
+     "type": "text",
+     "class": "general"
+    }
+   ],
+   "audience": {
+    "users": [
+     "recipients"
+    ]
+   },
+   "texts": {
+    "en": {
+     "title": "Temporary access ends soon",
+     "body": "The role {role} of {person} ends on {until}. It stops by itself on that day; give it again with a new end date if it is still needed."
+    },
+    "ur": {
+     "title": "عارضی رسائی جلد ختم ہو رہی ہے",
+     "body": "{person} کا کردار {role} {until} کو ختم ہو جائے گا۔ اس دن یہ خود بخود رک جائے گا؛ اگر اب بھی ضرورت ہو تو نئی آخری تاریخ کے ساتھ دوبارہ دیں۔"
+    }
+   }
   }
  ]
 }
