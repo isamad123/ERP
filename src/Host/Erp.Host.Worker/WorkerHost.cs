@@ -106,6 +106,7 @@ public static class WorkerHost
         services.AddScoped<SettingsService>();
         services.AddScoped<ISettings>(sp => sp.GetRequiredService<SettingsService>());
         services.AddScoped<IFeatureFlags>(sp => sp.GetRequiredService<SettingsService>());
+        services.AddScoped<ISettingChanges>(sp => sp.GetRequiredService<SettingsService>()); // S1.64c (R-981)
 
         // Workflow (S1.10b): modules register their document types and, for HR, the approver directory here as in the API host.
         // Employments (S1.20b): the document type hrm.employment_event with its handler, the line-manager directory, the active

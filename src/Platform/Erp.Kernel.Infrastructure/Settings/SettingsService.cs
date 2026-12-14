@@ -21,8 +21,20 @@ public sealed class SettingsService(
     ICurrentActor actor,
     IClock clock,
     SettingsCache cache,
-    ILicensedFeatures licensed) : ISettings, IFeatureFlags
+    ILicensedFeatures licensed) : ISettings, IFeatureFlags, ISettingChanges
 {
+    /// <summary>The latest change of the key at the pack, tenant or the company's layer (slice S1.64c, R-981).</summary>
+    public async Task<DateTimeOffset?> LastChangedAsync(string key, Guid? companyId, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(key);
+        await using var c = await IdentityDb.OpenAsync(connections.DataSource, cancellationToken).ConfigureAwait(false);
+        var at = await IdentityDb.ScalarAsync<DateTime?>(c, null, """
+            select max(created_at) from cfg.setting_value_history
+            where setting_key = $1 and (layer in ('pack', 'tenant') or (layer = 'company' and scope_id = $2))
+            """, cancellationToken, key, (object?)companyId ?? DBNull.Value).ConfigureAwait(false);
+        return at is { } utc ? new DateTimeOffset(DateTime.SpecifyKind(utc, DateTimeKind.Utc)) : null;
+    }
+
     private readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, string?> _countries = new();
 
     public Task<EffectiveSetting> GetAsync(string key, Guid? companyId, CancellationToken cancellationToken) =>
