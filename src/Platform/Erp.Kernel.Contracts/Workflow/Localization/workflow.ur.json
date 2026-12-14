@@ -31,6 +31,8 @@
   "errors.workflow.bulk_empty": "کم از کم ایک کام منتخب کریں۔",
   "errors.workflow.bulk_not_allowed": "اس قسم کی دستاویز کے لیے اجتماعی منظوری کی اجازت نہیں۔",
   "errors.workflow.bulk_too_many": "ایک اجتماعی منظوری کے لیے بہت زیادہ کام۔",
+  "errors.workflow.bulk_disabled": "اس ادارے کے لیے اجتماعی منظوری بند ہے۔",
+  "errors.workflow.bulk_count_mismatch": "تصدیق شدہ تعداد منتخب کاموں کی تعداد سے مختلف ہے۔ کچھ بھی منظور نہیں ہوا۔",
   "errors.workflow.busy": "اسی لمحے کسی اور نے یہ درخواست تبدیل کی۔ براہ کرم دوبارہ کوشش کریں۔",
   "errors.workflow.condition_format": "شرط درست طریقے سے نہیں لکھی گئی۔",
   "errors.workflow.condition_operator": "شرط میں نامعلوم موازنہ۔",

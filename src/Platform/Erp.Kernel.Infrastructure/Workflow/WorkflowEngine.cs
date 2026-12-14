@@ -346,15 +346,7 @@ public sealed partial class WorkflowEngine(
     private Task<DecisionResult> ApproveCoreAsync(Guid taskId, string? comment, bool bulk, CancellationToken cancellationToken) =>
         DecideAsync(taskId, async (work, req, task, actingFor, ct) =>
         {
-            // Segregation of duties (slice S1.63c, R-831): the person approving must not have done the other side of a document-scope rule to this document.
-            if (sod is not null)
-            {
-                var verdict = await sod.CheckApprovalAsync(work.Connection, work.Transaction, work.Actor, req.Instance.DocumentType, req.Instance.DocumentId, req.Instance.CompanyId, ct).ConfigureAwait(false);
-                if (verdict.Refused)
-                {
-                    throw new WorkflowException(Contracts.Access.SodCodes.ErrorConflict, [.. verdict.Blocks.Select(b => b.Code)]);
-                }
-            }
+            await CheckSodAsync(work, req, ct).ConfigureAwait(false);
 
             await ActOnTaskAsync(work, req, task, "approved", comment, actingFor, ct).ConfigureAwait(false);
             await work.HistoryAsync(req.Instance.Id, task.Id, "approved", work.Actor, actingFor, new { step = task.StepKey, comment, bulk }, ct).ConfigureAwait(false);
@@ -587,9 +579,16 @@ public sealed partial class WorkflowEngine(
             throw new WorkflowException("errors.workflow.bulk_empty");
         }
 
+        await RequireBulkEnabledAsync(cancellationToken).ConfigureAwait(false);
         if (ids.Count > await IntSettingAsync(KernelSettingKeys.WfBulkApprovalMaxItems, 100, cancellationToken).ConfigureAwait(false))
         {
             throw new WorkflowException("errors.workflow.bulk_too_many");
+        }
+
+        // Slice S1.69a (FR-XM-32): the user confirms the exact number they were shown; a different number approves nothing.
+        if (request!.ConfirmedCount != ids.Count)
+        {
+            throw new WorkflowException("errors.workflow.bulk_count_mismatch");
         }
 
         var comment = Trim(request!.Comment);
@@ -600,6 +599,70 @@ public sealed partial class WorkflowEngine(
         }
 
         return new BulkResult(results.Count(r => r.Outcome == "approved"), results.Count(r => r.Outcome == "refused"), results);
+    }
+
+    /// <summary>Bulk approval is a tenant switch, off until the customer turns it on (slice S1.69a, open point 5).</summary>
+    private async Task RequireBulkEnabledAsync(CancellationToken ct)
+    {
+        if (!await BoolSettingAsync(KernelSettingKeys.WfBulkApprovalEnabled, ct).ConfigureAwait(false))
+        {
+            throw new WorkflowException("errors.workflow.bulk_disabled");
+        }
+    }
+
+    private async Task<bool> BoolSettingAsync(string key, CancellationToken ct)
+    {
+        await using var c = await IdentityDb.OpenAsync(tenant.DataSource, ct).ConfigureAwait(false);
+        var resolved = await Settings.SettingsStore.ResolveAsync(c, null, [key], null, null, DateOnly.FromDateTime(clock.UtcNow.UtcDateTime), ct).ConfigureAwait(false);
+        return resolved.TryGetValue(key, out var v) && v.Value.ValueKind == JsonValueKind.True;
+    }
+
+    /// <summary>
+    /// Which tasks a bulk approval would decide now (slice S1.69a): every task goes through the same checks as the real decision (its assignee or delegate, state,
+    /// the bulk flags of type and step, the decide permission and the segregation-of-duties rules), and nothing is written. The caller still decides with
+    /// <see cref="BulkApproveAsync"/>, which checks again.
+    /// </summary>
+    public async Task<BulkCheckResult> BulkCheckAsync(BulkCheckRequest request, CancellationToken cancellationToken)
+    {
+        var ids = (request?.TaskIds ?? []).Distinct().ToList();
+        if (ids.Count == 0)
+        {
+            throw new WorkflowException("errors.workflow.bulk_empty");
+        }
+
+        await RequireBulkEnabledAsync(cancellationToken).ConfigureAwait(false);
+        if (ids.Count > await IntSettingAsync(KernelSettingKeys.WfBulkApprovalMaxItems, 100, cancellationToken).ConfigureAwait(false))
+        {
+            throw new WorkflowException("errors.workflow.bulk_too_many");
+        }
+
+        var items = new List<BulkCheckItem>();
+        foreach (var id in ids)
+        {
+            var one = await OneAsync(id, () => DecideAsync(id, async (work, req, task, actingFor, ct) =>
+            {
+                await CheckSodAsync(work, req, ct).ConfigureAwait(false);
+                return new DecisionResult(req.Instance.Id, "eligible", []);
+            }, cancellationToken, requireBulk: true), done: "eligible").ConfigureAwait(false);
+            items.Add(new BulkCheckItem(id, one.Outcome, one.Error));
+        }
+
+        return new BulkCheckResult(items.Count(i => i.Outcome == "eligible"), items.Count(i => i.Outcome == "refused"), items);
+    }
+
+    /// <summary>Segregation of duties (slice S1.63c, R-831): the person approving must not have done the other side of a document-scope rule to this document.</summary>
+    private async Task CheckSodAsync(WorkflowWork work, Request req, CancellationToken ct)
+    {
+        if (sod is null)
+        {
+            return;
+        }
+
+        var verdict = await sod.CheckApprovalAsync(work.Connection, work.Transaction, work.Actor, req.Instance.DocumentType, req.Instance.DocumentId, req.Instance.CompanyId, ct).ConfigureAwait(false);
+        if (verdict.Refused)
+        {
+            throw new WorkflowException(Contracts.Access.SodCodes.ErrorConflict, [.. verdict.Blocks.Select(b => b.Code)]);
+        }
     }
 
     /// <summary>One task of a bulk action: its result, or the refusal's key (the other tasks go on).</summary>

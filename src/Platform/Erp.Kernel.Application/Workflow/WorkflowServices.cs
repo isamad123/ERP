@@ -142,8 +142,33 @@ public sealed record InboxTypeCount(string DocumentType, string Module, IReadOnl
 /// </summary>
 public sealed record InboxCounts(int Total, int Overdue, IReadOnlyList<InboxTypeCount> DocumentTypes, int ChangeApprovals);
 
-/// <summary>Approve several tasks at once (ruling Q12): each is checked and decided on its own.</summary>
-public sealed record BulkApproveRequest(IReadOnlyList<Guid>? TaskIds, string? Comment);
+/// <summary>
+/// Approve several tasks at once (ruling Q12): each is checked and decided on its own. <see cref="ConfirmedCount"/> is the number the user was shown and confirmed
+/// (slice S1.69a, FR-XM-32); it must equal the number of tasks sent.
+/// </summary>
+public sealed record BulkApproveRequest(IReadOnlyList<Guid>? TaskIds, string? Comment, int? ConfirmedCount = null);
+
+/// <summary>The tasks to check before a bulk approval is confirmed (slice S1.69a): nothing is decided.</summary>
+public sealed record BulkCheckRequest(IReadOnlyList<Guid>? TaskIds);
+
+/// <summary>One task of a bulk check: <c>eligible</c>, or <c>refused</c> with the localization key of the reason.</summary>
+public sealed record BulkCheckItem(Guid TaskId, string Outcome, string? Error);
+
+/// <summary>The bulk check: which tasks a bulk approval would decide now and which it would refuse (slice S1.69a).</summary>
+public sealed record BulkCheckResult(int Eligible, int Refused, IReadOnlyList<BulkCheckItem> Items);
+
+/// <summary>Filters of the inbox summary (slice S1.69a): module, document type, company and age in whole days of a task already waiting.</summary>
+public sealed record InboxSummaryQuery(string? Module = null, string? DocumentType = null, Guid? CompanyId = null, int? MinAgeDays = null, int? MaxAgeDays = null);
+
+/// <summary>Tasks of one age bucket (<c>0_1</c>, <c>2_3</c>, <c>4_7</c>, <c>8_plus</c> whole days since the task arrived).</summary>
+public sealed record InboxAgeBucket(string Bucket, int Count);
+
+/// <summary>One document type in the summary: its open tasks, those past their time limit, the ones that came by escalation or delegation, and its age buckets.</summary>
+public sealed record InboxSummaryType(
+    string DocumentType, string Module, IReadOnlyDictionary<string, string> Name, int Count, int Overdue, int Escalated, int Delegated, bool BulkApproval, IReadOnlyList<InboxAgeBucket> Ages);
+
+/// <summary>The workspace summary of the caller's inbox (slice S1.69a, FR-HRM-WSP-06): totals, by document type and by age; <see cref="BulkEnabled"/> is the tenant switch.</summary>
+public sealed record InboxSummary(int Total, int Overdue, int Escalated, int Delegated, bool BulkEnabled, IReadOnlyList<InboxSummaryType> DocumentTypes, IReadOnlyList<InboxAgeBucket> Ages);
 
 /// <summary>The result for one task: <c>approved</c>, or <c>refused</c> with the reason's localization key.</summary>
 public sealed record TaskActionResult(Guid TaskId, string Outcome, string? Status, string? Error);
@@ -261,6 +286,12 @@ public interface IWorkflowInbox
     Task<IReadOnlyList<InboxItem>> InboxAsync(InboxQuery query, CancellationToken cancellationToken);
 
     Task<InboxCounts> CountsAsync(CancellationToken cancellationToken);
+
+    /// <summary>The cross-module summary of the caller's inbox for the workspace (slice S1.69a): counts by document type and age, overdue, escalated and delegated.</summary>
+    Task<InboxSummary> SummaryAsync(InboxSummaryQuery query, CancellationToken cancellationToken);
+
+    /// <summary>Which of the tasks a bulk approval would decide now (nothing is decided or written; slice S1.69a).</summary>
+    Task<BulkCheckResult> BulkCheckAsync(BulkCheckRequest request, CancellationToken cancellationToken);
 
     Task<WorkflowTaskDetail?> TaskAsync(Guid taskId, CancellationToken cancellationToken);
 
