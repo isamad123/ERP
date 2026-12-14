@@ -251,6 +251,22 @@ public sealed partial class AccessAdministrationService
                 return (await Names(CompanyName, bank.CompanyId).ConfigureAwait(false), details);
             }
 
+            case AccessChange.SodRuleChange when change.Sod is { } edit:
+            {
+                // Slice S1.63c: a segregation-of-duties rule added, changed or ended; the rule's name, then what it pairs.
+                details.Add(new ChangeDetail("changes.detail.operation", "key", "changes.sod." + edit.Operation));
+                (string Name, string Severity, string Scope, string Left, string Right)? stored = edit.Operation == SodRuleEdit.Add ? null : (await Notifications.NotificationConsumer.ReadAsync(c, tx,
+                    "select name_i18n::text, severity, scope, left_code, right_code from iam.sod_rules where id = $1",
+                    r => ((string, string, string, string, string)?)(r.GetString(0), r.GetString(1), r.GetString(2), r.GetString(3), r.GetString(4)), ct, edit.RuleId).ConfigureAwait(false)).FirstOrDefault();
+                details.Add(new ChangeDetail("changes.detail.sodSides", "text", $"{edit.Left ?? stored?.Left} / {edit.Right ?? stored?.Right}"));
+                if ((edit.Severity ?? stored?.Severity) is { } severity)
+                {
+                    details.Add(new ChangeDetail("changes.detail.sodSeverity", "key", "changes.sod.severity." + severity));
+                }
+
+                return (edit.Name is { } name ? new Dictionary<string, string>(name, StringComparer.Ordinal) : Parse(stored?.Name), details);
+            }
+
             case AccessChange.ChangeUserEmail:
                 details.Add(new ChangeDetail("changes.detail.previousEmail", "text", change.PreviousEmail));
                 details.Add(new ChangeDetail("changes.detail.newEmail", "text", change.Email));
