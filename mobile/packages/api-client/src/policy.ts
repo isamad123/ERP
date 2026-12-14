@@ -70,14 +70,15 @@ export function offers(policy: PolicyView, feature: string, functionCode?: strin
 
 /**
  * Whether the stored data is locked because the phone has not reached the server for longer than the policy allows (OFF-11). `lastContact` is the last
- * time the server answered (any answer counts: it proves the session and the phone were checked). No limit set: never locked by time.
+ * time the server answered (any answer counts: it proves the session and the phone were checked). No limit set: never locked by time. A clock earlier than
+ * the last contact counts as locked, like the inactivity lock (S1.65b review M2).
  */
 export function offlineLocked(policy: Pick<PolicyView, 'maxOfflineHours'>, lastContact: Date | null, now: Date): boolean {
   if (policy.maxOfflineHours === null) {
     return false;
   }
-  if (lastContact === null) {
-    return true;
+  if (lastContact === null || now.getTime() < lastContact.getTime()) {
+    return true; // a phone clock set earlier than the last contact never reopens the data (review M2)
   }
   return now.getTime() - lastContact.getTime() > policy.maxOfflineHours * 3_600_000;
 }

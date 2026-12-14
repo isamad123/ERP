@@ -107,4 +107,25 @@ describe('Session vault (S1.65b item 9, MSEC-02, MSEC-03, MOB-23)', () => {
     expect(s.plain.size).toBe(0);
     expect(s.guarded.size).toBe(0);
   });
+
+  it('FR-HRM-MSEC-02 (review L1): a refresh that ends after the lock is sealed with the in-flight key and never put back in memory', async () => {
+    const s = store();
+    const vault = new SessionVault(s, gcmCipher(random), random, () => 'Unlock');
+    await vault.write(session(1));
+    await vault.enableBiometric();
+    vault.lock();
+    await vault.write(session(2)); // the rotated token arrives behind the lock screen
+    expect(await vault.read()).toBeNull();
+    expect(everything(s)).not.toContain('refresh-SECRET-2');
+    expect(await vault.unlockWithBiometric()).toBe('unlocked');
+    expect((await vault.read())?.refreshToken).toBe('refresh-SECRET-2');
+    // Plain mode: the rotated token is stored, the session stays closed.
+    const p = store();
+    const plain = new SessionVault(p, gcmCipher(random), random, () => 'Unlock');
+    await plain.write(session(1));
+    plain.lock();
+    await plain.write(session(2));
+    expect(await plain.read()).toBeNull();
+    expect(p.plain.get(VaultKeys.refresh)).toBe('refresh-SECRET-2');
+  });
 });

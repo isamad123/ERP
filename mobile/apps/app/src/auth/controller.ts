@@ -16,6 +16,8 @@ export const StoreKeys = {
   lastContact: 'erp.last_contact',
   biometricAsked: 'erp.biometric.asked',
   pendingWipe: 'erp.wipe.pending',
+  /** Erase steps that failed (review M3): retried at every start and on "OK" until they succeed; the app does nothing else meanwhile. */
+  erasePending: 'erp.wipe.erase_pending',
 } as const;
 
 export type Screen =
@@ -97,6 +99,12 @@ export class SessionController {
 
   // ================================================================== start and setup (item 6)
   async start(): Promise<Screen> {
+    if ((await this.d.store.get(StoreKeys.erasePending)) !== null) {
+      const left = await this.retryErase();
+      if (left.length > 0) {
+        return this.show({ name: 'wiped', discarded: 0, failed: left });
+      }
+    }
     await this.retryPendingWipe();
     this.managed = readManagedConfig(this.d.platform.managedConfig());
     this.host = await this.d.store.get(StoreKeys.host);
@@ -278,7 +286,7 @@ export class SessionController {
         return this.show({ name: 'enrol_on_web', host: this.hostName });
       default:
         this.challenge = null;
-        return step.signedIn ? this.afterSession() : this.show({ name: 'sign_in', host: this.hostName, managedLocked: this.managed.locked, error: 'errors.auth.sign_in_failed' });
+        return step.signedIn ? this.afterSession(true) : this.show({ name: 'sign_in', host: this.hostName, managedLocked: this.managed.locked, error: 'errors.auth.sign_in_failed' });
     }
   }
 
@@ -299,7 +307,14 @@ export class SessionController {
   }
 
   // ================================================================== after a session is open: policy, update, approval, biometric (items 8 to 10)
-  private async afterSession(): Promise<Screen> {
+  /**
+   * `opened` is true right after a sign-in step, the biometric prompt or the server's password check (review M1). From a screen reached without one (a poll of the
+   * approval, the biometric offer), the inactivity lock still applies: a phone left on the approval screen for hours locks before it shows company screens.
+   */
+  private async afterSession(opened: boolean): Promise<Screen> {
+    if (!opened && this.lock.shouldLock()) {
+      return this.lockNow();
+    }
     let policy: PolicyView;
     try {
       const body = (await this.client.policy()).body;
@@ -319,7 +334,11 @@ export class SessionController {
       }
     }
     this.lock.setMinutes(policy.inactivityLockMinutes);
-    this.lock.unlocked();
+    if (opened) {
+      this.lock.unlocked();
+    } else if (this.lock.shouldLock()) {
+      return this.lockNow();
+    }
     if (policy.update === 'force' || policy.update === 'refused') {
       return this.show({ name: 'update', mode: policy.update, minVersion: policy.minVersion });
     }
@@ -381,7 +400,7 @@ export class SessionController {
       return this.screen;
     }
     await this.d.store.set(StoreKeys.biometricAsked, '1');
-    return this.afterSession();
+    return this.afterSession(false);
   }
 
   private waitForApproval(attempt: number): Screen {
@@ -398,7 +417,7 @@ export class SessionController {
     try {
       const policy = readPolicy((await this.api.policy()).body);
       await this.contact();
-      return needsApproval(policy) ? this.waitForApproval(attempt) : this.afterSession();
+      return needsApproval(policy) ? this.waitForApproval(attempt) : this.afterSession(false);
     } catch (e) {
       if (isOffline(e)) {
         this.waitForApproval(attempt);
@@ -411,6 +430,7 @@ export class SessionController {
   // ================================================================== lock and unlock (item 9)
   lockNow(): Screen {
     this.d.vault.lock();
+    this.d.schedule(30_000, () => this.d.vault.dropPending()); // a refresh in flight at the lock has this long to be sealed (review L1)
     this.lock.lock();
     return this.show({ name: 'locked', method: this.d.vault.biometric ? 'biometric' : 'password' });
   }
@@ -419,15 +439,48 @@ export class SessionController {
     this.lock.touch();
   }
 
+  /** Screens shown while a session is open in memory: the inactivity lock watches all of them, not only `ready` (review M1). */
+  private holdsSession(): boolean {
+    return ['ready', 'approval', 'biometric', 'update'].includes(this.screen.name) && this.d.vault.isOpen;
+  }
+
   background(): void {
-    if (this.screen.name === 'ready' && this.lock.leave()) {
+    if (this.holdsSession() && this.lock.leave()) {
       this.lockNow();
     }
   }
 
   foreground(): void {
-    if (this.screen.name === 'ready' && this.lock.shouldLock()) {
+    if (!this.holdsSession()) {
+      return;
+    }
+    if (this.lock.shouldLock()) {
       this.lockNow();
+      return;
+    }
+    if (this.screen.name === 'ready') {
+      void this.resumePolicy(); // item 10: the policy is read again on resume (review L2)
+    }
+  }
+
+  /** On resume: a forced update, a new approval requirement or a changed lock time reaches an open app without waiting for a refused request. */
+  private async resumePolicy(): Promise<void> {
+    try {
+      const body = (await this.client.policy()).body;
+      const policy = readPolicy(body);
+      await this.d.store.set(StoreKeys.policy, JSON.stringify(body ?? null));
+      await this.contact();
+      if (this.screen.name !== 'ready') return;
+      this.lock.setMinutes(policy.inactivityLockMinutes);
+      if (policy.update === 'force' || policy.update === 'refused') {
+        this.show({ name: 'update', mode: policy.update, minVersion: policy.minVersion });
+      } else if (needsApproval(policy)) {
+        this.waitForApproval(0);
+      } else {
+        this.show({ ...this.screen, updatePrompt: policy.update === 'prompt', policy });
+      }
+    } catch {
+      // offline or refused: the cached policy stays; a refusal of the session is handled by the next request
     }
   }
 
@@ -470,7 +523,7 @@ export class SessionController {
       }
       return this.sessionFailed(e);
     }
-    return this.afterSession();
+    return this.afterSession(true);
   }
 
   /** After the biometric prompt: a fresh access token from the server when it can be reached; offline the app opens on its stored data within OFF-11. */
@@ -483,7 +536,7 @@ export class SessionController {
         return this.sessionFailed(e);
       }
     }
-    return this.afterSession();
+    return this.afterSession(true);
   }
 
   /** A gated function asked for a step-up (`errors.iam.step_up.required`): the person proves the password or an authenticator code again. */
@@ -511,8 +564,8 @@ export class SessionController {
   async changeHost(): Promise<Screen> {
     if (this.managed.locked) return this.screen;
     await this.api?.signOut();
-    await this.wipe('host_change');
-    return this.showSetup();
+    const after = await this.wipe('host_change');
+    return after.name === 'wiped' ? after : this.showSetup();
   }
 
   async wipe(cause: 'revoked' | 'host_change'): Promise<Screen> {
@@ -539,7 +592,12 @@ export class SessionController {
       });
       this.host = null;
       this.api = null;
-      return cause === 'revoked' ? this.show({ name: 'wiped', discarded: outcome.discardedUnsynced, failed: outcome.failed }) : this.screen;
+      if (outcome.failed.length > 0) {
+        await this.d.store.set(StoreKeys.erasePending, JSON.stringify(outcome.failed)).catch(() => undefined);
+      }
+      return cause === 'revoked' || outcome.failed.length > 0
+        ? this.show({ name: 'wiped', discarded: outcome.discardedUnsynced, failed: outcome.failed })
+        : this.screen;
     } finally {
       this.wiping = false;
     }
@@ -567,7 +625,39 @@ export class SessionController {
     }
   }
 
-  /** "OK" on the wiped screen: the phone starts again from setup. */
+  /** Runs the erase steps that failed before again; answers the steps still failing (an empty list clears the marker). */
+  private async retryErase(): Promise<string[]> {
+    const steps: Record<string, () => Promise<void>> = {
+      database: () => this.d.platform.eraseDatabase(),
+      files: () => this.d.platform.eraseFiles(),
+      keys: async () => {
+        await this.d.vault.clear();
+        for (const key of Object.values(StoreKeys)) {
+          if (key !== StoreKeys.erasePending && key !== StoreKeys.pendingWipe) await this.d.store.remove(key);
+        }
+      },
+    };
+    let names: string[];
+    try {
+      names = JSON.parse((await this.d.store.get(StoreKeys.erasePending)) ?? '[]') as string[];
+    } catch {
+      names = Object.keys(steps);
+    }
+    const left: string[] = [];
+    for (const name of Object.keys(steps)) {
+      if (!names.includes(name)) continue;
+      try {
+        await steps[name]?.();
+      } catch {
+        left.push(name);
+      }
+    }
+    if (left.length === 0) await this.d.store.remove(StoreKeys.erasePending);
+    else await this.d.store.set(StoreKeys.erasePending, JSON.stringify(left));
+    return left;
+  }
+
+  /** "OK" on the wiped screen: any erase step that failed runs again first (review M3); only a complete erase goes on to setup. */
   async acknowledgeWipe(): Promise<Screen> {
     return this.start();
   }

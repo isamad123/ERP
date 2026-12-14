@@ -59,6 +59,16 @@ describe('Sign-in steps (S1.65b item 7, MOB-20, MOB-22, MOB-27)', () => {
     expect(JSON.parse(r.sent[0]!.body as string).code).toBeUndefined();
   });
 
+  it.each([302, 307, 308])('FR-HRM-MSEC-01 (review L3): a %i answer to sign-in or refresh is refused and nothing is kept', async (status) => {
+    const r = rig([{ status, headers: { location: 'https://evil.example/api/iam/auth/sign-in' }, body: new Uint8Array() }]);
+    await expect(r.api.signIn('E-1001', PASSWORD)).rejects.toMatchObject({ status, code: 'errors.client.redirect_refused' });
+    expect(r.session()).toBeNull();
+    expect(r.sent).toHaveLength(1);
+    const refresh = rig([{ status, headers: { location: 'https://evil.example/' }, body: new Uint8Array() }], { accessToken: ACCESS, refreshToken: REFRESH, sessionId: 's' });
+    await expect(refresh.api.refresh()).rejects.toMatchObject({ code: 'errors.client.redirect_refused' });
+    expect(refresh.session()).toEqual({ accessToken: ACCESS, refreshToken: REFRESH, sessionId: 's' });
+  });
+
   it('FR-HRM-MOB-27: a failed sign-in is one answer, whatever the reason', async () => {
     const r = rig([json(401, { title: 'errors.auth.sign_in_failed' })]);
     await expect(r.api.signIn('nobody', 'x')).rejects.toMatchObject({ status: 401, code: 'errors.auth.sign_in_failed' });

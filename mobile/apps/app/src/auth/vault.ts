@@ -36,6 +36,9 @@ export class SessionVault implements TokenStore {
   private session: StoredSession | null = null;
   private wrappingKey: Uint8Array | null = null;
   private mode: VaultMode = 'plain';
+  /** After a lock, the wrapping key that seals a refresh still in flight (dropped at the next unlock or clear). */
+  private pendingKey: Uint8Array | null = null;
+  private lockedOnce = false;
 
   constructor(
     private readonly store: SecureKeyStore,
@@ -50,13 +53,26 @@ export class SessionVault implements TokenStore {
   }
 
   async write(session: StoredSession): Promise<void> {
-    this.session = session;
+    // A refresh that ends after the app locked (review L1): with biometric unlock the wrapping key is gone, so the rotated token is sealed with the key
+    // kept for in-flight refreshes; the session is never put back in memory behind the lock screen.
+    if (this.mode === 'biometric' && this.wrappingKey === null && this.pendingKey !== null) {
+      await this.store.set(VaultKeys.sessionId, session.sessionId);
+      await this.store.set(VaultKeys.sealedRefresh, this.cipher.seal(this.pendingKey, session.refreshToken));
+      this.pendingKey = null; // one rotation only
+      return;
+    }
+    const locked = this.session === null && this.mode === 'plain' && this.lockedOnce;
     await this.persist(session);
+    if (!locked) {
+      this.session = session;
+    }
   }
 
   async clear(): Promise<void> {
     this.session = null;
     this.wrappingKey = null;
+    this.pendingKey = null;
+    this.lockedOnce = false;
     for (const key of [VaultKeys.refresh, VaultKeys.sealedRefresh, VaultKeys.sessionId]) {
       await this.store.remove(key);
     }
@@ -94,6 +110,7 @@ export class SessionVault implements TokenStore {
       return false;
     }
     this.session = { accessToken: '', refreshToken: refresh, sessionId: (await this.store.get(VaultKeys.sessionId)) ?? '' };
+    this.lockedOnce = false;
     return true;
   }
 
@@ -118,14 +135,23 @@ export class SessionVault implements TokenStore {
       return 'invalidated';
     }
     this.wrappingKey = key;
+    this.pendingKey = null;
+    this.lockedOnce = false;
     this.session = { accessToken: '', refreshToken: refresh, sessionId: (await this.store.get(VaultKeys.sessionId)) ?? '' };
     return 'unlocked';
   }
 
   /** Drops the session and the wrapping key from memory (the inactivity lock, the app leaving the screen). Storage is untouched. */
   lock(): void {
+    this.pendingKey = this.wrappingKey;
     this.session = null;
     this.wrappingKey = null;
+    this.lockedOnce = true;
+  }
+
+  /** Forgets the key kept for a refresh in flight at the lock (the controller calls it shortly after locking). */
+  dropPending(): void {
+    this.pendingKey = null;
   }
 
   /** Turns biometric unlock on for the open session (one device prompt, when the Keystore key is made and used). */

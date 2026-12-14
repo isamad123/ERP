@@ -278,4 +278,76 @@ describe('Session controller (S1.65b items 6 to 10)', () => {
     expect(r.p.store.has(StoreKeys.installId)).toBe(false);
     expect(await r.controller.submitSetup('other.example.com')).toMatchObject({ name: 'sign_in', host: 'other.example.com' });
   });
+
+  it('FR-HRM-MOB-26 (review M1): a phone left on the approval screen locks before it shows company screens once approved', async () => {
+    const r = rig();
+    r.srv.s.trust = 'pending';
+    r.srv.s.trustRequired = true;
+    r.srv.s.biometric = 'off';
+    await r.controller.start();
+    await r.controller.submitSetup('acme');
+    expect((await r.controller.signIn('E-1001', 'pw')).name).toBe('approval');
+    r.controller.background();
+    r.advance(6 * 3_600_000);
+    r.controller.foreground();
+    expect(r.controller.state).toEqual({ name: 'locked', method: 'password' });
+    // Also when the poll itself is what finds the approval (the app never left the screen): the poll goes through the lock.
+    const p = rig();
+    p.srv.s.trust = 'pending';
+    p.srv.s.trustRequired = true;
+    p.srv.s.biometric = 'off';
+    await p.controller.start();
+    await p.controller.submitSetup('acme');
+    await p.controller.signIn('E-1001', 'pw');
+    p.advance(6 * 3_600_000);
+    p.srv.s.trust = 'trusted';
+    expect((await p.controller.checkApproval(4)).name).toBe('locked');
+    expect(await p.vault.read()).toBeNull();
+  });
+
+  it('FR-HRM-MOB-23 (review M1): an idle biometric offer does not open the app with "Not now"', async () => {
+    const r = rig();
+    await r.controller.start();
+    await r.controller.submitSetup('acme');
+    expect((await r.controller.signIn('E-1001', 'pw')).name).toBe('biometric');
+    r.advance(60 * 60_000);
+    expect((await r.controller.chooseBiometric(false)).name).toBe('locked');
+  });
+
+  it('FR-HRM-OFF-11 (review M2): a phone clock set earlier than the last contact does not reopen the stored data', async () => {
+    const r = rig();
+    r.srv.s.biometric = 'required';
+    await r.controller.start();
+    await r.controller.submitSetup('acme');
+    await r.controller.signIn('E-1001', 'pw');
+    await r.controller.chooseBiometric(true);
+    r.controller.lockNow();
+    r.srv.s.down = true;
+    r.advance(-60_000);
+    expect((await r.controller.unlockWithBiometric()).name).toBe('offline_locked');
+  });
+
+  it('FR-HRM-MOB-28 (review M3): an erase step that failed keeps the app on the wiped screen until a retry succeeds, also after a restart', async () => {
+    const r = await signedIn();
+    let failFiles = true;
+    r.p.platform.eraseFiles = async () => { if (failFiles) throw new Error('file in use'); r.p.log.push('erase:files'); };
+    r.srv.s.wipe = true;
+    r.controller.lockNow();
+    await r.controller.unlockWithPassword('pw');
+    expect(r.controller.state).toMatchObject({ name: 'wiped', failed: ['files'] });
+    expect(await r.controller.acknowledgeWipe()).toMatchObject({ name: 'wiped', failed: ['files'] });
+    expect(await r.controller.start()).toMatchObject({ name: 'wiped', failed: ['files'] }); // a restart does not skip it
+    failFiles = false;
+    expect((await r.controller.acknowledgeWipe()).name).toBe('setup');
+    expect(r.p.store.has(StoreKeys.erasePending)).toBe(false);
+  });
+
+  it('FR-HRM-MOB-08 (review L2): the policy is read again on resume; a forced update reaches an open app', async () => {
+    const r = await signedIn();
+    expect(r.controller.state.name).toBe('ready');
+    r.srv.s.update = 'force';
+    r.controller.foreground();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(r.controller.state).toMatchObject({ name: 'update', mode: 'force' });
+  });
 });
