@@ -22,6 +22,19 @@ internal static class LocationNoticeStore
 
     public static Task<bool> AcknowledgedAsync(HrmDbContext db, Guid employmentId, int versionNo, CancellationToken ct) =>
         db.Set<LocationAcknowledgement>().AsNoTracking().AnyAsync(a => a.EmploymentId == employmentId && a.VersionNo == versionNo, ct);
+
+    /// <summary>
+    /// The version in force at an instant: the highest published at or before it (it may be superseded since). Review S1.64b M2: a punch captured offline under the
+    /// version the person had accepted is judged by that version, not by one published while the phone was offline (R-872 as amended).
+    /// </summary>
+    public static async Task<int?> VersionAtAsync(HrmDbContext db, Guid companyId, DateTimeOffset at, CancellationToken ct) =>
+        await db.Set<LocationNotice>().AsNoTracking()
+            .Where(n => n.CompanyId == companyId && (n.Status == "published" || n.Status == "superseded") && n.PublishedAt != null && n.PublishedAt <= at)
+            .Select(n => (int?)n.VersionNo).MaxAsync(ct).ConfigureAwait(false);
+
+    /// <summary>The person acknowledged that version at or before the instant (a position captured before the acknowledgement stays refused).</summary>
+    public static Task<bool> AcknowledgedByAsync(HrmDbContext db, Guid employmentId, int versionNo, DateTimeOffset at, CancellationToken ct) =>
+        db.Set<LocationAcknowledgement>().AsNoTracking().AnyAsync(a => a.EmploymentId == employmentId && a.VersionNo == versionNo && a.AcknowledgedAt <= at, ct);
 }
 
 /// <summary>

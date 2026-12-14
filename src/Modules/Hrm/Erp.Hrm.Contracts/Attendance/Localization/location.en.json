@@ -34,5 +34,10 @@
   "errors.hrm.location_notice.no_draft": "There is no draft notice to publish.",
   "errors.hrm.location_notice.not_current": "A newer notice has been published. Read it and acknowledge that one.",
   "errors.hrm.location_notice.none": "No location notice is published for your company.",
-  "errors.hrm.location_notice.draft_exists": "A draft is already waiting; publish it first."
+  "errors.hrm.location_notice.draft_exists": "A draft is already waiting; publish it first.",
+  "permissions.hrm.attendance_exceptions.decide": "Accept or reject location exceptions that have no running review",
+  "errors.hrm.location.review_not_withdrawable": "The review of a location exception of your own punch cannot be withdrawn.",
+  "errors.hrm.location.decision_invalid": "Choose accept or reject.",
+  "errors.hrm.location.own_exception": "You cannot decide an exception of your own punch.",
+  "errors.hrm.location.review_running": "This exception's review is still running; it is decided in the reviewer's task."
 }

@@ -242,6 +242,95 @@ public sealed class LocationCaptureTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal("rejected", await _h.ScalarAsync<string>("select status from hrm.attendance_exceptions where id = $1", Ct, exceptionId));
     }
 
+    [Trait("Requirement", "FR-HRM-ATT-57")]
+    [Trait("Requirement", "FR-XM-32")]
+    [Trait("Requirement", "FR-HRM-ATT-51")]
+    [Fact]
+    public async Task FR_HRM_ATT_57_FR_XM_32_S164b_H1_M1_the_employee_cannot_withdraw_the_review_and_HR_decides_one_whose_review_does_not_run()
+    {
+        var r = await LocationRig.CreateAsync(_h);
+        await r.SettingAsync("hrm.att.mobile_sequence_rule", "refuse");
+        var flagged = await r.PunchAsync("in", LocationRig.North(200m), reason: "Gate closed");
+        Assert.True(flagged.Status == HttpStatusCode.Created, flagged.Body);
+        var exceptionId = LocationRig.Punch(flagged).GetProperty("exceptionId").GetGuid();
+        var instance = await _h.ScalarAsync<Guid>("select workflow_instance_id from hrm.attendance_exceptions where id = $1", Ct, exceptionId);
+        var decide = $"{LocationRig.Root}/location-exceptions/{exceptionId}/decide";
+
+        // Review H1: the employee is the requester, but the review of their own flagged punch is not theirs to withdraw; the task stays with the supervisor.
+        var withdrawn = await _h.PostAsync(r.User, $"/api/wf/instances/{instance}/withdraw", new { reason = "never mind" }, Ct);
+        Assert.NotEqual(HttpStatusCode.OK, withdrawn.Status);
+        Assert.Contains("errors.hrm.location.review_not_withdrawable", withdrawn.Body, StringComparison.Ordinal);
+        var (task, assignee, _) = await r.TaskAsync(instance);
+        Assert.Equal(r.ManagerUser, assignee);
+        Assert.Equal("open|running", await _h.ScalarAsync<string>(
+            "select x.status || '|' || i.status from hrm.attendance_exceptions x join wf.workflow_instances i on i.id = x.workflow_instance_id where x.id = $1", Ct, exceptionId));
+
+        // Review M1: HR decides only an exception whose review does not run (here: returned and not answered); never the employee's own.
+        Assert.Contains("errors.hrm.location.review_running", (await _h.PostAsync(r.Org.Approver, decide, new { decision = "reject" }, Ct)).Body, StringComparison.Ordinal);
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(r.ManagerUser, $"/api/wf/tasks/{task}/return", new { comment = "Say which gate" }, Ct)).Status);
+        Assert.Equal(HttpStatusCode.Forbidden, (await _h.PostAsync(r.User, decide, new { decision = "accept" }, Ct)).Status);
+        Assert.Equal(HttpStatusCode.BadRequest, (await _h.PostAsync(r.Org.Approver, decide, new { decision = "maybe" }, Ct)).Status);
+        var decided = await _h.PostAsync(r.Org.Approver, decide, new { decision = "reject" }, Ct);
+        Assert.True(decided.Status == HttpStatusCode.OK, decided.Body);
+        Assert.Equal("rejected", await _h.ScalarAsync<string>("select status from hrm.attendance_exceptions where id = $1", Ct, exceptionId));
+        Assert.Equal(HttpStatusCode.Conflict, (await _h.PostAsync(r.User, $"{LocationRig.Root}/location-exceptions/{exceptionId}/resubmit", new { reason = "late answer" }, Ct)).Status);
+        Assert.Contains("errors.hrm.location.exception_not_open", (await _h.PostAsync(r.Org.Approver, decide, new { decision = "accept" }, Ct)).Body, StringComparison.Ordinal);
+
+        // Review L2 (R-883): the rejected check-in no longer sets the order, so the next real check-in (half an hour later, not a duplicate) is accepted.
+        _h.Clock.Advance(TimeSpan.FromMinutes(30));
+        var next = await r.PunchAsync("in", LocationRig.North(10m));
+        Assert.True(next.Status == HttpStatusCode.Created, next.Body);
+    }
+
+    [Trait("Requirement", "FR-HRM-ATT-43")]
+    [Trait("Requirement", "FR-HRM-OFF-04")]
+    [Fact]
+    public async Task FR_HRM_ATT_43_OFF_04_S164b_M2_a_punch_sent_later_is_judged_by_the_notice_in_force_when_it_was_captured()
+    {
+        var r = await LocationRig.CreateAsync(_h);
+        var day = r.FirstDay.AddDays(1);
+        r.ClockTo(1, "08:00");
+        await r.PublishNoticeAsync("Location notice, new retention"); // version 2, not yet acknowledged
+        r.ClockTo(1, "10:00");
+
+        // Captured offline at 07:30 under version 1, which the person had acknowledged: accepted.
+        var before = await r.PunchAsync("in", LocationRig.North(10m), capturedAt: LocationRig.At(day, "07:30"), offline: true);
+        Assert.True(before.Status == HttpStatusCode.Created, before.Body);
+
+        // Captured at 09:00, after version 2 was published and before it was acknowledged: refused; so is a punch now.
+        Assert.Contains("errors.hrm.location.notice_not_acknowledged", (await r.PunchAsync("out", LocationRig.North(10m), capturedAt: LocationRig.At(day, "09:00"), offline: true)).Body, StringComparison.Ordinal);
+        Assert.Contains("errors.hrm.location.notice_not_acknowledged", (await r.PunchAsync("out", LocationRig.North(10m))).Body, StringComparison.Ordinal);
+    }
+
+    [Trait("Requirement", "FR-HRM-ATT-47")]
+    [Trait("Requirement", "FR-HRM-OFF-08")]
+    [Fact]
+    public async Task FR_HRM_ATT_47_OFF_08_S164b_M3_the_server_decides_a_punch_was_sent_later_whatever_the_phone_says()
+    {
+        var r = await LocationRig.CreateAsync(_h, LocationRig.Policy("A", reason: false, offline: false));
+        var lenient = await LocationRig.CreateAsync(_h, LocationRig.Policy("C", reason: false));
+        var day = r.FirstDay.AddDays(1);
+        r.ClockTo(1, "12:00");
+
+        // Captured at 09:00 and received at 12:00: offline for the policy, also when the phone says it was online.
+        foreach (var said in new[] { true, false })
+        {
+            var late = await r.PunchAsync("in", LocationRig.North(10m), capturedAt: LocationRig.At(day, "09:00"), offline: said);
+            Assert.Equal(HttpStatusCode.BadRequest, late.Status);
+            Assert.Contains("errors.hrm.location.offline_not_allowed", late.Body, StringComparison.Ordinal);
+        }
+
+        var now = await r.PunchAsync("in", LocationRig.North(10m));
+        Assert.True(now.Status == HttpStatusCode.Created, now.Body);
+        Assert.Equal("online", await _h.ScalarAsync<string>("select network_status from hrm.location_evidence where event_id = $1", Ct, LocationRig.EventOf(now)));
+
+        // With offline allowed, the punch the phone called online is stored as sent later, with the flag for the reviewer.
+        var kept = await lenient.PunchAsync("in", LocationRig.North(10m), capturedAt: LocationRig.At(day, "09:00"), offline: false);
+        Assert.True(kept.Status == HttpStatusCode.Created, kept.Body);
+        Assert.Equal("offline|true", await _h.ScalarAsync<string>(
+            "select network_status || '|' || (risk_flags ->> 'sent_later_said_online') from hrm.location_evidence where event_id = $1", Ct, LocationRig.EventOf(kept)));
+    }
+
     [Trait("Requirement", "FR-HRM-OFF-08")]
     [Trait("Requirement", "FR-HRM-ATT-47")]
     [Fact]

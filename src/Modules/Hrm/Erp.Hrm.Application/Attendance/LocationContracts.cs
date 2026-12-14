@@ -73,6 +73,9 @@ public sealed record OwnLocationQuery(Guid? CompanyId, DateOnly? From, DateOnly?
 /// <summary>The employee's answer to a returned review: a new reason (the proof files are attached to the exception through <c>/api/doc/attachments</c>).</summary>
 public sealed record LocationExceptionResubmit(string? Reason, long? RowVersion);
 
+/// <summary>HR's decision of an open location exception without a running review: <c>accept</c> or <c>reject</c> (review S1.64b M1).</summary>
+public sealed record LocationExceptionDecide(string? Decision, long? RowVersion);
+
 /// <summary>A filter of the advisory indicators (ATT-62).</summary>
 public sealed record LocationIndicatorQuery(Guid? CompanyId);
 
@@ -89,6 +92,12 @@ public interface ILocationExceptionService
     Task<PeopleResult> MyExceptionsAsync(Guid? companyId, CancellationToken cancellationToken);
 
     Task<PeopleResult> ResubmitAsync(Guid exceptionId, LocationExceptionResubmit resubmit, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// HR accepts or rejects an open location exception whose review is not running (none started, cancelled by an administrator, or returned and not answered), with
+    /// the same effect as the review's end (review S1.64b M1). Never the caller's own punch; within the data scope of <c>hrm.attendance_exceptions.decide</c>.
+    /// </summary>
+    Task<PeopleResult> DecideAsync(Guid exceptionId, LocationExceptionDecide decide, CancellationToken cancellationToken);
 
     /// <summary>People and sites with repeated location exceptions in the window (advisory only, ATT-62).</summary>
     Task<PeopleResult> IndicatorsAsync(LocationIndicatorQuery query, CancellationToken cancellationToken);

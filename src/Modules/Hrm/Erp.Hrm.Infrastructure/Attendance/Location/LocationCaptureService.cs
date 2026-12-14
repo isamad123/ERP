@@ -12,6 +12,7 @@ using Erp.Hrm.Contracts.Policies;
 using Erp.Hrm.Domain.Generated;
 using Erp.Hrm.Infrastructure.Employments;
 using Erp.Hrm.Infrastructure.Generated;
+using Erp.Kernel.Contracts.Generated;
 using Erp.Kernel.Contracts.Geo;
 using Erp.Kernel.Contracts.Identity;
 using Erp.Kernel.Contracts.Sync;
@@ -102,15 +103,20 @@ internal sealed class LocationCaptureService(
         var capturedAt = current.EffectiveCaptureAt;
         var eventDate = await applier.TodayAsync(e.CompanyId, capturedAt, cancellationToken).ConfigureAwait(false);
         var mode = await PolicyAsync(e, eventDate, cancellationToken).ConfigureAwait(false);
+        // Review S1.64b M3 (R-874 as amended): the server decides whether the punch was sent later, never the phone alone. The capture time with the phone's clock difference
+        // taken out is accurate to the kernel's clock-difference threshold, so a receipt later than that means the phone held the punch (offline for the policy).
+        var skew = await settings.IntAsync(KernelSettingKeys.ItgSyncClockSkewFlagSeconds, e.CompanyId, 300, cancellationToken).ConfigureAwait(false);
+        var sentLater = punch.Offline == true || current.ReceivedAt - capturedAt > TimeSpan.FromSeconds(skew);
         Judged? judged = null;
         if (mode is { } policy)
         {
-            if (await NoticeRefusalAsync(e, cancellationToken).ConfigureAwait(false) is { } noNotice)
+            // Review S1.64b M2 (R-872 as amended): the notice is judged as at the capture of a punch sent later (the version the person had accepted then), else as now.
+            if (await NoticeRefusalAsync(e, sentLater ? capturedAt : current.ReceivedAt, cancellationToken).ConfigureAwait(false) is { } noNotice)
             {
                 return noNotice;
             }
 
-            judged = await JudgeAsync(e, policy.Parsed, punch, phone, eventDate, capturedAt, cancellationToken).ConfigureAwait(false);
+            judged = await JudgeAsync(e, policy.Parsed, punch, phone, eventDate, capturedAt, sentLater, cancellationToken).ConfigureAwait(false);
             if (judged.Decision.Outcome == CaptureOutcome.Rejected)
             {
                 return await RefuseAsync(judged.Decision, policy.Parsed.Mode, cancellationToken).ConfigureAwait(false);
@@ -220,20 +226,20 @@ internal sealed class LocationCaptureService(
         return resolution?.Policy is { } match ? new AppliedPolicy(match.VersionId, AttendanceLocationPolicy.Parse(match.Parameters)) : null;
     }
 
-    private async Task<PeopleResult?> NoticeRefusalAsync(Employment e, CancellationToken ct)
+    private async Task<PeopleResult?> NoticeRefusalAsync(Employment e, DateTimeOffset at, CancellationToken ct)
     {
-        var version = await LocationNoticeStore.CurrentVersionAsync(db, e.CompanyId, ct).ConfigureAwait(false);
+        var version = await LocationNoticeStore.VersionAtAsync(db, e.CompanyId, at, ct).ConfigureAwait(false);
         if (version is null)
         {
             return PeopleResult.Conflict(NoticeMissing);
         }
 
-        return await LocationNoticeStore.AcknowledgedAsync(db, e.Id, version.Value, ct).ConfigureAwait(false)
+        return await LocationNoticeStore.AcknowledgedByAsync(db, e.Id, version.Value, at, ct).ConfigureAwait(false)
             ? null
             : PeopleResult.Conflict(NoticeNotAcknowledged, new Dictionary<string, object?> { ["versionNo"] = version.Value });
     }
 
-    private async Task<Judged> JudgeAsync(Employment e, AttendanceLocationPolicy policy, LocationPunch punch, CurrentDeviceFacts phone, DateOnly day, DateTimeOffset at, CancellationToken ct)
+    private async Task<Judged> JudgeAsync(Employment e, AttendanceLocationPolicy policy, LocationPunch punch, CurrentDeviceFacts phone, DateOnly day, DateTimeOffset at, bool sentLater, CancellationToken ct)
     {
         GeoPoint? position = punch.LocationStatus == LocationStatuses.Ok ? new GeoPoint(Math.Round(punch.Latitude!.Value, 6), Math.Round(punch.Longitude!.Value, 6)) : null;
         var mine = await sites.SitesOfAsync(e.Id, day, at, ct).ConfigureAwait(false);
@@ -249,7 +255,7 @@ internal sealed class LocationCaptureService(
 
         var inAssignment = policy.Mode == AttendanceLocationPolicy.ModeFieldDuty && await fieldDuty.CoversAsync(e.Id, at, position, ct).ConfigureAwait(false);
         var facts = new CaptureFacts(punch.Direction!, punch.LocationStatus!, judgements, mine is { Sites.Count: > 0 }, inAssignment, punch.MockLocation == true,
-            phone.RiskSignals.Contains("mock_location_seen", StringComparer.Ordinal), current.ClockFlagged, current.LateForReview, punch.Offline == true, punch.Reason);
+            phone.RiskSignals.Contains("mock_location_seen", StringComparer.Ordinal), current.ClockFlagged, current.LateForReview, sentLater, punch.Reason);
         return new Judged(LocationCaptureRules.Decide(policy, facts), position, facts);
     }
 
@@ -257,7 +263,10 @@ internal sealed class LocationCaptureService(
         await db.Set<AttendanceEvent>().AsNoTracking()
             .Where(x => x.EmploymentId == employmentId && x.EventDate == day && !x.IsDuplicate && x.EventAt <= before
                         && (x.Direction == AttendanceDirections.In || x.Direction == AttendanceDirections.Out)
-                        && !db.Set<AttendanceEvent>().Any(s => s.SupersedesEventId == x.Id))
+                        && !db.Set<AttendanceEvent>().Any(s => s.SupersedesEventId == x.Id)
+                        // review S1.64b L2 (R-883): a punch that does not count (its exception rejected, or held and not accepted) does not set the order either
+                        && !db.Set<AttendanceException>().Any(r => r.EventId == x.Id
+                            && (r.Status == "rejected" || (LocationExceptionKinds.Holding.Contains(r.Kind) && r.Status != "accepted"))))
             .OrderByDescending(x => x.EventAt).ThenByDescending(x => x.Id).Select(x => x.Direction).FirstOrDefaultAsync(ct).ConfigureAwait(false);
 
     private async Task<PeopleResult> WriteAsync(Employment e, LocationPunch punch, CurrentDeviceFacts phone, AppliedPolicy? applied, Judged? judged, DateOnly eventDate,
@@ -340,11 +349,12 @@ internal sealed class LocationCaptureService(
             ["mock_seen_on_device"] = judged.Facts.MockSeenOnDevice,
             ["clock_skew"] = judged.Facts.ClockFlagged,
             ["late_sync"] = judged.Facts.LateForReview,
+            ["sent_later_said_online"] = judged.Facts.Offline && punch.Offline != true, // review S1.64b M3: the phone said online, the times say otherwise
         }.ToJsonString();
         var d = judged.Decision;
         var id = Guid.CreateVersion7(now);
         var accuracy = punch.LocationStatus == LocationStatuses.Ok ? punch.AccuracyM : null;
-        var network = punch.Offline == true ? "offline" : "online";
+        var network = judged.Facts.Offline ? "offline" : "online";
         var reason = string.IsNullOrWhiteSpace(punch.Reason) ? null : punch.Reason.Trim();
         await db.Database.ExecuteSqlInterpolatedAsync($"""
             insert into hrm.location_evidence (id, company_id, event_id, event_date, employment_id, captured_at, device_time, received_at, position, accuracy_m, grid_cell,

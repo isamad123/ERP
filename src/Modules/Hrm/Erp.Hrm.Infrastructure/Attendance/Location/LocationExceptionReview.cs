@@ -72,13 +72,15 @@ internal static class LocationExceptionReview
 /// The end of a location exception's review (document type <c>hrm.location_exception</c>, slice S1.64b Build item 10; FR-HRM-ATT-57 to -60, BR-ATT-C, FR-XM-26, -32;
 /// R-875, R-876), on the deciding transaction. Approved: the exception is accepted (a held late punch now counts). Rejected: the exception is rejected and its punch no
 /// longer counts. Either way only the day's result changes: the day is processed again, the event and its evidence never change (ATT-60). A decision that would change
-/// a locked day is refused (the S1.31 adjustment is the way). Returned: the exception stays open for the employee to answer; cancelled: it stays open, listed only.
+/// a locked day is refused (the S1.31 adjustment is the way). Returned: the exception stays open for the employee to answer. Cancelled: refused when the employee
+/// withdraws it (review H1, R-875 as amended); cancelled by somebody else it stays open for HR's decide action.
 /// The proof files are kept as they stood when decided. The employee is told the decision.
 /// </summary>
 internal sealed class LocationExceptionHandler(IServiceProvider services, IClock clock, ICurrentActor actor) : IWorkflowOutcomeHandler
 {
-    public const string DayLocked = "errors.hrm.location.exception_day_locked";
-    public const string NotOpen = "errors.hrm.location.exception_not_open";
+    public const string DayLocked = LocationExceptionDecision.DayLocked;
+    public const string NotOpen = LocationExceptionDecision.NotOpen;
+    public const string NotWithdrawable = "errors.hrm.location.review_not_withdrawable";
 
     public string DocumentType => LocationNames.ExceptionDocumentType;
 
@@ -89,39 +91,71 @@ internal sealed class LocationExceptionHandler(IServiceProvider services, IClock
         await using var db = await AttendanceEngine.OnAsync(services, transaction.Connection!, transaction, cancellationToken).ConfigureAwait(false);
         var row = await db.Set<AttendanceException>().FirstOrDefaultAsync(x => x.Id == outcome.DocumentId && x.CompanyId == outcome.CompanyId && x.EventId != null, cancellationToken).ConfigureAwait(false)
             ?? throw new WorkflowException("errors.hrm.attendance.request.not_found");
-        if (outcome.Outcome is WorkflowOutcomes.Returned or WorkflowOutcomes.Cancelled)
+        if (outcome.Outcome == WorkflowOutcomes.Cancelled)
         {
-            return; // open: the employee answers a returned review; a withdrawn one stays in the list
+            // Review S1.64b H1 (R-875 as amended): the review of a flagged punch is not the employee's to withdraw; withdrawn, it could never be decided and the punch would
+            // keep counting. Somebody else (an administrator) may cancel it: the exception stays open and HR decides it with the decide action (M1).
+            var employee = await db.Set<Employment>().AsNoTracking().Where(e => e.Id == row.EmploymentId).Select(e => e.UserRef).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
+            if (row.Status == "open" && (outcome.DecidedBy == employee || outcome.ActingFor == employee))
+            {
+                throw new WorkflowException(NotWithdrawable);
+            }
+
+            return;
         }
 
+        if (outcome.Outcome == WorkflowOutcomes.Returned)
+        {
+            return; // open: the employee answers a returned review
+        }
+
+        if (await LocationExceptionDecision.ApplyAsync(services, db, row, outcome.Outcome == WorkflowOutcomes.Approved, transaction, clock.UtcNow, actor.UserId, cancellationToken).ConfigureAwait(false) is { } refusal)
+        {
+            throw new WorkflowException(refusal);
+        }
+    }
+}
+
+/// <summary>
+/// The decision of a location exception, shared by the end of its review and HR's decision of one without a running review (review S1.64b M1, R-875 as amended). Accepted: a held
+/// late punch now counts. Rejected: the punch no longer counts. Either way only the day's result changes: the day is processed again, the event and its evidence never
+/// change (ATT-60). A decision that would change a locked day is refused (the S1.31 adjustment is the way, FR-XM-26). The proof files are kept as they stood; the
+/// employee is told. Answers the refusal key, or null once applied (the caller saves nothing more and commits).
+/// </summary>
+internal static class LocationExceptionDecision
+{
+    public const string DayLocked = "errors.hrm.location.exception_day_locked";
+    public const string NotOpen = "errors.hrm.location.exception_not_open";
+
+    public static async Task<string?> ApplyAsync(IServiceProvider services, HrmDbContext db, AttendanceException row, bool approved, DbTransaction transaction, DateTimeOffset now,
+        Guid actorId, CancellationToken cancellationToken)
+    {
         if (row.Status != "open")
         {
-            throw new WorkflowException(NotOpen);
+            return NotOpen;
         }
 
-        var approved = outcome.Outcome == WorkflowOutcomes.Approved;
         var holding = LocationExceptionKinds.Holding.Contains(row.Kind);
         var changesDay = approved ? holding : !holding; // approving a held punch makes it count; rejecting a counted one takes it out
         if (changesDay && await services.GetRequiredService<IAttendancePeriodLock>().IsLockedAsync(row.EmploymentId, row.WorkDate, cancellationToken).ConfigureAwait(false))
         {
-            throw new WorkflowException(DayLocked);
+            return DayLocked;
         }
 
-        var now = clock.UtcNow;
         row.FileIds = [.. await services.GetRequiredService<IRecordFiles>().CurrentAsync(LocationNames.ExceptionOwnerType, row.Id, transaction, cancellationToken).ConfigureAwait(false)];
         row.Status = approved ? "accepted" : "rejected";
         row.DecidedAt = now;
         row.RowVersion++;
         row.UpdatedAt = now;
-        row.UpdatedBy = actor.UserId;
+        row.UpdatedBy = actorId;
         if (changesDay)
         {
-            AttendanceReprocessing.Add(db, row.EmploymentId, row.WorkDate.AddDays(-1), row.WorkDate, "location_review", now, actor.UserId);
+            AttendanceReprocessing.Add(db, row.EmploymentId, row.WorkDate.AddDays(-1), row.WorkDate, "location_review", now, actorId);
         }
 
         var applier = new EmploymentApplier(db, services.GetRequiredService<ISettings>(), PolicyResolver.For(db, services));
         var user = await db.Set<Employment>().AsNoTracking().Where(e => e.Id == row.EmploymentId).Select(e => e.UserRef).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
-        applier.RaiseFor(LocationNames.ExceptionDecided, LocationNames.AggregateType, row.Id, now, actor.UserId, new Dictionary<string, object?>
+        applier.RaiseFor(LocationNames.ExceptionDecided, LocationNames.AggregateType, row.Id, now, actorId, new Dictionary<string, object?>
         {
             ["exception_id"] = row.Id,
             ["employment_id"] = row.EmploymentId,
@@ -133,6 +167,7 @@ internal sealed class LocationExceptionHandler(IServiceProvider services, IClock
             ["link"] = "/time/punch",
         });
         await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        return null;
     }
 }
 

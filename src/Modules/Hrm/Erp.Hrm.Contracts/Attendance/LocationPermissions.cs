@@ -12,8 +12,14 @@ public static class LocationPermissions
     public const string IndicatorsRead = "hrm.location_indicators.read";
     public const string ExceptionsRead = "hrm.attendance_exceptions.read";
 
+    /// <summary>
+    /// Accept or reject an open location exception that has no running review (route none, a review cancelled by an administrator, or one returned and not answered;
+    /// review S1.64b M1, R-875 as amended): never one's own punch (FR-XM-32), within the data scope of this grant.
+    /// </summary>
+    public const string ExceptionsDecide = "hrm.attendance_exceptions.decide";
+
     /// <summary>The hand-written codes of the HR permission manifest.</summary>
-    public static IReadOnlyList<string> HandWritten { get; } = [NoticesManage, IndicatorsRead];
+    public static IReadOnlyList<string> HandWritten { get; } = [NoticesManage, IndicatorsRead, ExceptionsDecide];
 }
 
 /// <summary>Codes location capture shares with the kernel, the workflow, the notifications and the web (slice S1.64b).</summary>

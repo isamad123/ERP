@@ -43,6 +43,9 @@ public static class LocationEndpoints
             PersonEndpoints.Answer(await s.MyExceptionsAsync(companyId, ct).ConfigureAwait(false))), "catalog", "hrm.attendance_exceptions", AttendancePermissions.Punch);
         Tag(app.MapPost(Base + "/location-exceptions/{id:guid}/resubmit", async (Guid id, LocationExceptionResubmit body, ILocationExceptionService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.ResubmitAsync(id, body, ct).ConfigureAwait(false))), "record_action", "hrm.attendance_exceptions", AttendancePermissions.Punch);
+        // Review S1.64b M1: HR decides an open location exception whose review does not run (never one's own).
+        Tag(app.MapPost(Base + "/location-exceptions/{id:guid}/decide", async (Guid id, LocationExceptionDecide body, ILocationExceptionService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.DecideAsync(id, body, ct).ConfigureAwait(false))), "record_action", "hrm.attendance_exceptions", LocationPermissions.ExceptionsDecide);
 
         // HR: notices, indicators, simulator
         Tag(app.MapGet(Base + "/location-notices", async ([FromQuery] Guid? companyId, ILocationNoticeService s, CancellationToken ct) =>

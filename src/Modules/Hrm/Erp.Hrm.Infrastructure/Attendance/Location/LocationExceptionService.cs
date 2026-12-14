@@ -39,12 +39,16 @@ internal sealed class LocationExceptionService(
     EmploymentApplier applier,
     AttendanceSettingReader settings,
     IWorkflowService workflow,
-    IApproverDirectory approvers) : ILocationExceptionService
+    IApproverDirectory approvers,
+    IServiceProvider services) : ILocationExceptionService
 {
     public const string RangeTooLong = "errors.hrm.location.range_too_long";
     public const string NotReturned = "errors.hrm.location.exception_not_returned";
     public const string ReasonRequired = "errors.hrm.location.reason_required";
     public const string CompanyRequired = "errors.hrm.location.company_required";
+    public const string DecisionInvalid = "errors.hrm.location.decision_invalid";
+    public const string OwnPunch = "errors.hrm.location.own_exception";
+    public const string ReviewRunning = "errors.hrm.location.review_running";
     public const int MaxDays = 93;
     public const int MaxIndicatorRows = 200;
 
@@ -216,6 +220,76 @@ internal sealed class LocationExceptionService(
         }
 
         return answer!;
+    }
+
+    public async Task<PeopleResult> DecideAsync(Guid exceptionId, LocationExceptionDecide decide, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(decide);
+        if (!await permissions.HasPermissionAsync(LocationPermissions.ExceptionsDecide, cancellationToken).ConfigureAwait(false))
+        {
+            return PeopleResult.Forbidden();
+        }
+
+        var row = await db.Set<AttendanceException>().AsNoTracking().FirstOrDefaultAsync(x => x.Id == exceptionId && x.EventId != null, cancellationToken).ConfigureAwait(false);
+        if (row is null || !await scope.AllowsAsync(row, AttendanceExceptionAccess.Scope, "decide", new DbContextScopeSource(db), cancellationToken).ConfigureAwait(false))
+        {
+            return PeopleResult.NotFound;
+        }
+
+        if (decide.Decision is not ("accept" or "reject"))
+        {
+            return PeopleResult.Fields(new Dictionary<string, string[]> { ["decision"] = [DecisionInvalid] });
+        }
+
+        var employee = await db.Set<Employment>().AsNoTracking().Where(e => e.Id == row.EmploymentId).Select(e => e.UserRef).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
+        if (employee == actor.UserId)
+        {
+            return PeopleResult.Forbidden(OwnPunch); // FR-XM-32: nobody decides their own exception
+        }
+
+        if (row.Status != "open")
+        {
+            return PeopleResult.Conflict(LocationExceptionDecision.NotOpen);
+        }
+
+        // Review S1.64b M1: only an exception whose review does not run is decided here; a running review is decided in its task (the route's reviewer).
+        if (row.WorkflowInstanceId is { } instance && (await WorkflowStatesAsync([instance], cancellationToken).ConfigureAwait(false)).GetValueOrDefault(instance) == "running")
+        {
+            return PeopleResult.Conflict(ReviewRunning);
+        }
+
+        if (decide.RowVersion is { } version && version != row.RowVersion)
+        {
+            return PeopleResult.Conflict("errors.data.concurrency");
+        }
+
+        var now = clock.UtcNow;
+        string? refusal = null;
+        AttendanceException? decided = null;
+        var strategy = db.Database.CreateExecutionStrategy();
+        await strategy.ExecuteAsync(async () =>
+        {
+            db.ChangeTracker.Clear();
+            await using var tx = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+            var tracked = await db.Set<AttendanceException>().FromSql($"select * from hrm.attendance_exceptions where id = {exceptionId} for update").FirstAsync(cancellationToken).ConfigureAwait(false);
+            if (tracked.RowVersion != row.RowVersion)
+            {
+                refusal = "errors.data.concurrency";
+                return;
+            }
+
+            refusal = await LocationExceptionDecision.ApplyAsync(services, db, tracked, decide.Decision == "accept", db.Database.CurrentTransaction!.GetDbTransaction(), now, actor.UserId,
+                cancellationToken).ConfigureAwait(false);
+            if (refusal is null)
+            {
+                await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
+                decided = tracked;
+            }
+        }).ConfigureAwait(false);
+        db.ChangeTracker.Clear();
+        return refusal is not null
+            ? PeopleResult.Conflict(refusal)
+            : new PeopleResult(PeopleOutcome.Done, Body: new { id = decided!.Id, status = decided.Status, decidedAt = decided.DecidedAt, rowVersion = decided.RowVersion });
     }
 
     public async Task<PeopleResult> IndicatorsAsync(LocationIndicatorQuery query, CancellationToken cancellationToken)

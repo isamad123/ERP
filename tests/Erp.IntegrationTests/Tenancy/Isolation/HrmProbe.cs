@@ -1220,6 +1220,20 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
                 return ($"{root}/location-exceptions/{exception}/resubmit", Json(new { reason = "Probe answer" }), markers);
             }
 
+            case "POST /api/hrm/attendance/location-exceptions/{id:guid}/decide":
+            {
+                // Review S1.64b M1: an open location exception of another employee of A (never the token user's own) whose review does not run (none started).
+                var exception = Guid.CreateVersion7();
+                await using var c = await fx.OpenAdminAsync(fx.CodeA, ct);
+                var employmentCompany = await Recruitment.CareersSupport.ScalarAsync<Guid>(c, "select company_id from hrm.employments where id = $1", ct, a.Employment);
+                await Recruitment.CareersSupport.ExecAsync(c, """
+                    insert into hrm.attendance_exceptions (id, company_id, employment_id, work_date, kind, status, event_id, event_date, severity, route, distance_m, reason, created_at, created_by, updated_at, updated_by, row_version)
+                    values ($1, $2, $3, current_date, 'outside_fence', 'open', $4, current_date, 'low', 'hr', 120, 'probe', now(), $5, now(), $5, 1)
+                    """, ct, exception, employmentCompany, a.Employment, Guid.CreateVersion7(), BaselineSeed.SystemUserId);
+                markers.Add(exception.ToString());
+                return ($"{root}/location-exceptions/{exception}/decide", Json(new { decision = "accept" }), markers);
+            }
+
             default:
                 // GET my-locations, my-location-exceptions: the token user's own (none of A's ids in the path).
                 return (endpoint.Pattern, null, markers);

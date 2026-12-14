@@ -34,5 +34,10 @@
   "errors.hrm.location_notice.no_draft": "شائع کرنے کے لیے کوئی مسودہ نوٹس نہیں۔",
   "errors.hrm.location_notice.not_current": "نیا نوٹس شائع ہو چکا ہے۔ اسے پڑھیں اور اسی کو تسلیم کریں۔",
   "errors.hrm.location_notice.none": "آپ کی کمپنی کا کوئی جگہ کا نوٹس شائع نہیں ہوا۔",
-  "errors.hrm.location_notice.draft_exists": "ایک مسودہ پہلے سے منتظر ہے؛ پہلے اسے شائع کریں۔"
+  "errors.hrm.location_notice.draft_exists": "ایک مسودہ پہلے سے منتظر ہے؛ پہلے اسے شائع کریں۔",
+  "permissions.hrm.attendance_exceptions.decide": "ان جگہ کی استثناؤں کو قبول یا رد کریں جن کا جائزہ جاری نہیں",
+  "errors.hrm.location.review_not_withdrawable": "اپنی حاضری کی جگہ کی استثنا کا جائزہ واپس نہیں لیا جا سکتا۔",
+  "errors.hrm.location.decision_invalid": "قبول یا رد میں سے ایک چنیں۔",
+  "errors.hrm.location.own_exception": "آپ اپنی حاضری کی استثنا کا فیصلہ نہیں کر سکتے۔",
+  "errors.hrm.location.review_running": "اس استثنا کا جائزہ ابھی جاری ہے؛ اس کا فیصلہ جائزہ لینے والے کے کام میں ہوتا ہے۔"
 }
