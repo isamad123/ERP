@@ -15,6 +15,7 @@ public static class SelfServiceServices
         services.AddScoped<MeService>();
         services.AddScoped<IMeService>(sp => sp.GetRequiredService<MeService>());
         services.AddScoped<ITeamPortal>(sp => sp.GetRequiredService<MeService>());
+        services.AddScoped<ITeamDay, TeamDayService>(); // S1.69a: the manager's day view
 
         // S1.26b: the workspaces. A module adds a source by registering an IWorkspaceSource here or next to its own services.
         services.AddScoped<WorkspaceReader>();

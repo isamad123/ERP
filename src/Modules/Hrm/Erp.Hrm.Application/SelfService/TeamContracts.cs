@@ -98,3 +98,14 @@ public interface IWorkspaceService
     /// <summary>For each function: is it available for the web client (SSP-10)?</summary>
     Task<PeopleResult> FunctionsAsync(CancellationToken cancellationToken);
 }
+
+/// <summary>
+/// The manager's day view of the team (slice S1.69a, FR-HRM-WSP-01, -02, -09, -10, -11): who is in, late, absent, on leave or on duty today in the company's date, from the
+/// attendance dashboard's one classification, so a count equals its list. The people are the caller's team (the data scope of their role on employments, never their own record).
+/// A contact is offered only with the permission, the data scope and the field rule of the contact value; the client opens it with a <c>tel:</c> or <c>mailto:</c> link.
+/// </summary>
+public interface ITeamDay
+{
+    Task<PeopleResult> TodayAsync(string? status, int page, int pageSize, CancellationToken cancellationToken);
+}
+
