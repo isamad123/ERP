@@ -3525,6 +3525,82 @@ export const persons =
     get: (id: string) => request<Person>('GET', `/api/hrm/persons/${id}`),
 };
 
+/** hrm.pipeline_stages: A stage of a pipeline: its owner role, the actions that must be done before an application leaves it, the automatic rejection rule and the message the candidate is sent when an application moves in (REC-05). Field rules (S1.06) may leave a field out or mask it as text. */
+export interface PipelineStage
+{
+    id: string;
+    pipelineId: string;
+    code: string;
+    nameI18n: Record<string, string>;
+    sortOrder: number;
+    ownerRole: string | null;
+    requiredActions: unknown | null;
+    autoReject: unknown | null;
+    notifyCandidate: boolean;
+    messageI18n: Record<string, string> | null;
+    active: boolean;
+    createdAt: string;
+    createdBy: string;
+    updatedAt: string;
+    updatedBy: string;
+    rowVersion: number;
+}
+
+export interface PipelineStageListQuery
+{
+    after?: string;
+    limit?: number;
+    pipelineId?: string;
+    /** code, sortOrder; a leading minus sorts descending. */
+    sort?: 'code' | '-code' | 'sortOrder' | '-sortOrder';
+    search?: string;
+}
+
+export const pipelineStages =
+{
+    list: (query: PipelineStageListQuery = {}) => request<PagedResult<PipelineStage>>('GET', '/api/hrm/pipeline-stages', { query }),
+    get: (id: string) => request<PipelineStage>('GET', `/api/hrm/pipeline-stages/${id}`),
+};
+
+/** hrm.pipelines: A hiring pipeline: the ordered stages an application passes, per job type, with its switches for automatic rejection and blind scoring (REC-05). Field rules (S1.06) may leave a field out or mask it as text. */
+export interface Pipeline
+{
+    id: string;
+    companyId: string;
+    code: string;
+    nameI18n: Record<string, string>;
+    employmentType: string | null;
+    isDefault: boolean;
+    autoRejectEnabled: boolean;
+    blindScoring: boolean;
+    isActive: boolean;
+    isDeleted: boolean;
+    deletedAt: string | null;
+    deletedBy: string | null;
+    createdAt: string;
+    createdBy: string;
+    updatedAt: string;
+    updatedBy: string;
+    rowVersion: number;
+}
+
+export interface PipelineListQuery
+{
+    after?: string;
+    limit?: number;
+    companyId?: string;
+    isActive?: boolean;
+    /** code; a leading minus sorts descending. */
+    sort?: 'code' | '-code';
+    search?: string;
+}
+
+export const pipelines =
+{
+    list: (query: PipelineListQuery = {}) => request<PagedResult<Pipeline>>('GET', '/api/hrm/pipelines', { query }),
+    get: (id: string) => request<Pipeline>('GET', `/api/hrm/pipelines/${id}`),
+};
+
 /** hrm.policies: Named policies by type (leave, attendance, shift, overtime, pay, expense, loan, benefits, performance). Field rules (S1.06) may leave a field out or mask it as text. */
 export interface Policy
 {
@@ -4339,6 +4415,44 @@ export const salaryStructures =
 {
     list: (query: SalaryStructureListQuery = {}) => request<PagedResult<SalaryStructure>>('GET', '/api/hrm/salary-structures', { query }),
     get: (id: string) => request<SalaryStructure>('GET', `/api/hrm/salary-structures/${id}`),
+};
+
+/** hrm.scorecard_templates: A scorecard template: competencies with their weights and the rating scale, built on the form designer's rating idea (REC-07). Field rules (S1.06) may leave a field out or mask it as text. */
+export interface ScorecardTemplate
+{
+    id: string;
+    companyId: string;
+    code: string;
+    nameI18n: Record<string, string>;
+    competencies: unknown;
+    scaleMin: number;
+    scaleMax: number;
+    isActive: boolean;
+    isDeleted: boolean;
+    deletedAt: string | null;
+    deletedBy: string | null;
+    createdAt: string;
+    createdBy: string;
+    updatedAt: string;
+    updatedBy: string;
+    rowVersion: number;
+}
+
+export interface ScorecardTemplateListQuery
+{
+    after?: string;
+    limit?: number;
+    companyId?: string;
+    isActive?: boolean;
+    /** code; a leading minus sorts descending. */
+    sort?: 'code' | '-code';
+    search?: string;
+}
+
+export const scorecardTemplates =
+{
+    list: (query: ScorecardTemplateListQuery = {}) => request<PagedResult<ScorecardTemplate>>('GET', '/api/hrm/scorecard-templates', { query }),
+    get: (id: string) => request<ScorecardTemplate>('GET', `/api/hrm/scorecard-templates/${id}`),
 };
 
 /** hrm.service_requests: General HR requests from self-service (letters, documents, other). Field rules (S1.06) may leave a field out or mask it as text. */

@@ -79,6 +79,8 @@ const JournalsScreen = lazy(() => import('./payroll/journals'));
 const IncrementsScreen = lazy(() => import('./payroll/increments'));
 // S1.66a: recruitment (requisitions, postings, applications, candidates), loaded with its route.
 const RecruitmentScreen = lazy(() => import('./recruitment/recruitment'));
+// S1.66b: the interviews and scorecards of an interviewer.
+const MyInterviewsScreen = lazy(() => import('./recruitment/my-interviews'));
 // S1.62a: the parallel-run comparison with the legacy payroll, loaded with its route.
 const ParallelScreen = lazy(() => import('./payroll/parallel'));
 // S1.44a items 3 and 4: benefits (plans, enrolments, claims), a person's own benefits and the allowances report, loaded with their routes.
@@ -208,6 +210,8 @@ export const hrmScreens: ScreenDeclaration[] = [
   { id: 'publications', path: '/people/policy-publications', labelKey: 'nav.publications', icon: Megaphone, group: 'people', feature: 'hrm.core', permission: 'hrm.policy_publications.create', component: PublicationsScreen },
   // S1.66a (REC-01, REC-02): recruitment.
   { id: 'recruitment', path: '/recruitment', labelKey: 'nav.recruitment', icon: UserPlus, group: 'people', feature: 'hrm.recruitment', permission: 'hrm.requisitions.read', component: RecruitmentScreen, tables: [] },
+  // S1.66b (REC-06, REC-07, BR-13): my interviews and scorecards.
+  { id: 'my-interviews', path: '/me/interviews', labelKey: 'nav.myInterviews', icon: UserPlus, group: 'people', feature: 'hrm.recruitment', permission: 'hrm.scorecards.submit', component: MyInterviewsScreen, tables: [] },
   { id: 'positions', path: '/hr/positions/*', labelKey: 'nav.positions', icon: Briefcase, group: 'people', feature: 'hrm.core', permission: 'hrm.positions.read', component: PositionsScreen, tables: ['hrm.positions'] },
   { id: 'headcount', path: '/hr/headcount/*', labelKey: 'nav.headcount', icon: Grid3x3, group: 'people', feature: 'hrm.core', permission: 'hrm.headcount_budgets.read', component: BudgetsScreen, tables: ['hrm.headcount_budgets'] },
   { id: 'grades', path: '/hr/grades/*', labelKey: 'nav.grades', icon: Sigma, group: 'people', feature: 'hrm.core', permission: 'hrm.grades.read', component: GradesScreen, tables: ['hrm.grades'] },

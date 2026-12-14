@@ -17,3 +17,14 @@
 .erp-careers-signin { max-inline-size: 28rem; }
 /* The hidden field a person never fills (Build item 5): off the screen and out of the tab order, not display:none (some scripts skip those). */
 .erp-careers-trap { position: absolute; inset-inline-start: -1000rem; inline-size: 0.0625rem; block-size: 0.0625rem; overflow: hidden; }
+
+/* The recruitment pipeline board and panels (slice S1.66b): columns side by side, wrapping on phones; logical properties only, tokens only. */
+.erp-board { display: flex; gap: var(--space-3); align-items: flex-start; overflow-x: auto; padding-block-end: var(--space-3); }
+.erp-board-column { flex: 0 0 18rem; min-inline-size: 0; padding: var(--space-3); border: var(--border-width) solid var(--color-border); border-radius: var(--radius-card); background: var(--color-surface-raised); }
+.erp-board-column h3 { margin-block: 0 var(--space-2); font-size: var(--font-size-md); display: flex; gap: var(--space-2); align-items: center; justify-content: space-between; }
+.erp-board-cards { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
+.erp-board-card { padding: var(--space-3); border: var(--border-width) solid var(--color-border); border-radius: var(--radius-card); background: var(--color-surface); }
+.erp-board-card[draggable='true'] { cursor: grab; }
+.erp-board-empty { color: var(--color-text-muted); margin: 0; }
+.erp-timeline { margin: 0; padding-inline-start: var(--space-4); display: grid; gap: var(--space-2); }
+@media (max-width: 40rem) { .erp-board { flex-direction: column; overflow-x: visible; } .erp-board-column { flex-basis: auto; inline-size: 100%; } }

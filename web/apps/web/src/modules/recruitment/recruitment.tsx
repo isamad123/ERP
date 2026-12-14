@@ -1,7 +1,7 @@
 // The recruitment screens of staff (slice S1.66a; FR-HRM-REC-01 to -04, FR-XM-32): hiring requests with their vacancy or budget check and approval, job postings with their
 // screening questions and publication, applications with the recruiter's review queue, and candidates. The server decides every rule (the check, the route, who may
 // approve, the knockout, field security); these screens send and show, and show a refusal in the server's words.
-import { useMemo, useState, type ReactElement } from 'react';
+import { lazy, Suspense, useMemo, useState, type ReactElement } from 'react';
 import { parseDate } from '@internationalized/date';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Banner, Button, CheckboxField, DateField, Dialog, EmptyState, ErrorPanel, Link, PageHeader, ScrollRegion, SelectField, Skeleton, StatusChip, Tabs, TextAreaField, TextField, useToast, type Option } from '@erp/ui';
@@ -13,7 +13,13 @@ import { companyName, useShell } from '../../shell/context';
 import { UnitPicker } from '../hrm/performance-pickers';
 import { EmployeePicker } from '../hr/employee-pickers';
 import './recruitment-messages';
+import './recruitment-flow-messages';
 import './careers.css';
+
+// The pipeline screens of part b load with their tabs (slice S1.66b).
+const BoardTab = lazy(() => import('./recruitment-flow').then((m) => ({ default: m.BoardTab })));
+const InterviewsTab = lazy(() => import('./recruitment-flow').then((m) => ({ default: m.InterviewsTab })));
+const SetupTab = lazy(() => import('./recruitment-flow').then((m) => ({ default: m.SetupTab })));
 
 const KEY = ['hrm', 'recruitment'];
 
@@ -42,6 +48,9 @@ export default function RecruitmentScreen() {
     can('hrm.job_postings.read', companyId) && { id: 'postings', title: t('rec.tab.postings'), content: <Postings companyId={companyId} /> },
     can('hrm.applications.read', companyId) && { id: 'applications', title: t('rec.tab.applications'), content: <Applications companyId={companyId} /> },
     can('hrm.candidates.read', companyId) && { id: 'candidates', title: t('rec.tab.candidates'), content: <Candidates companyId={companyId} /> },
+    can('hrm.applications.read', companyId) && { id: 'board', title: t('flow.tab.board'), content: <Suspense fallback={<Loading />}><BoardTab companyId={companyId} /></Suspense> },
+    can('hrm.interviews.read', companyId) && { id: 'interviews', title: t('flow.tab.calendar'), content: <Suspense fallback={<Loading />}><InterviewsTab companyId={companyId} /></Suspense> },
+    (can('hrm.pipelines.read', companyId) || can('hrm.scorecard_templates.read', companyId)) && { id: 'setup', title: t('flow.tab.setup'), content: <Suspense fallback={<Loading />}><SetupTab companyId={companyId} /></Suspense> },
   ].filter((x): x is { id: string; title: string; content: ReactElement } => !!x);
   return (
     <div className="erp-page erp-stack">
