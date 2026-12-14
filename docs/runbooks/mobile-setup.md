@@ -43,3 +43,12 @@ without a dot, a user name or password, a path.
 - Biometric unlock (`iam.mobile.biometric_unlock`: off, optional, required) and the inactivity lock (`iam.mobile.inactivity_lock_minutes`) come from the
   company's settings through the policy answer.
 - Revoking a phone makes it erase the company's data at its next connection and confirm it; the Phones tab shows the confirmation.
+
+## Behaviour worth knowing (S1.65b review, R-868)
+- **Proxies in front of the setup host:** list them in `Network:TrustedProxies`, otherwise every phone counts as the proxy's one address for the lookup's
+  per-address limit; turn off query-string logging for `/api/public/tenant-endpoint` at the proxy (the code is in the query; the application never logs it).
+- **Sign-out from the lock screen** (and a host change pushed by device management) forgets the phone's tokens at once, but the server session ends by its own idle or
+  absolute time; to end it now, revoke or sign the phone out on the user's Phones tab.
+- **A password unlock is a step-up:** it also opens the functions that ask for one (payslip view, reveals) for `iam.step_up.minutes`; wrong passwords count towards
+  the account lockout.
+
