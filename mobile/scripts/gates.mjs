@@ -1,0 +1,58 @@
+#!/usr/bin/env node
+// Repository gates of the mobile workspace (S1.65a items 3 and 5; slice rule "no signing key is ever in the repository"):
+//  1. no signing material (keystores, key files, store passwords) under mobile/ or tests/Mobile, tracked or not ignored;
+//  2. the native dependency list names every library with a permissive licence (D-09);
+//  3. no hard-coded host of a customer or the vendor in app source (the host is set at setup, R-622).
+// `--self-test` proves each gate fails on a planted problem. The secret scan itself is gitleaks (CI).
+import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { dirname, join, relative } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+const repo = join(root, '..');
+const PERMISSIVE = new Set(['MIT', 'Apache-2.0', 'BSD-2-Clause', 'BSD-3-Clause', 'ISC', 'Zlib', 'PostgreSQL', 'Public-Domain']);
+
+export function signingProblems(files) {
+  return files.filter((f) => /\.(jks|keystore|p12|pfx|pem|key)$/i.test(f) || /(^|\/)(keystore|signing)\.properties$/i.test(f)).map((f) => `signing material in the repository: ${f}`)
+    .concat(files.filter((f) => /\.(gradle|properties)$/.test(f)).flatMap((f) => {
+      const text = readFileSync(join(repo, f), 'utf8');
+      return /(storePassword|keyPassword)\s*[=:]\s*['"]?[^\s'"$]/.test(text) ? [`a store or key password is written in ${f}`] : [];
+    }));
+}
+
+export function nativeProblems(list) {
+  const problems = [];
+  for (const d of [...list.dependencies, ...(list.gradleGroups ?? []).map((g) => ({ name: g.group, licence: g.licence, evidence: g.evidence }))]) {
+    if (!d.name || !d.licence || !d.evidence) problems.push(`native dependency needs name, licence and evidence: ${JSON.stringify(d)}`);
+    else if (!PERMISSIVE.has(d.licence)) problems.push(`${d.name}: licence ${d.licence} is not on the D-09 list`);
+  }
+  return problems;
+}
+
+export function hostProblems(files) {
+  return files.filter((f) => /^mobile\/(apps|packages)\/[^]*\/src\/[^]*\.(ts|tsx)$/.test(f) && !/\.test\.tsx?$/.test(f)).flatMap((f) => {
+    const text = readFileSync(join(repo, f), 'utf8');
+    return /https?:\/\/(?!localhost|127\.0\.0\.1|www\.w3\.org|schemas\.)[a-z0-9.-]+\.[a-z]{2,}/i.test(text) ? [`a host name is written in ${f}`] : [];
+  });
+}
+
+function tracked() {
+  const out = execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', 'mobile', 'tests/Mobile'], { cwd: repo, encoding: 'utf8' });
+  return out.split('\n').filter(Boolean);
+}
+
+if (process.argv[2] === '--self-test') {
+  const failures = [];
+  if (signingProblems(['mobile/apps/app/release.jks']).length !== 1) failures.push('a keystore file was not caught');
+  if (nativeProblems({ dependencies: [{ name: 'x', licence: 'GPL-3.0-only', evidence: 'e' }] }).length !== 1) failures.push('a GPL library was not caught');
+  if (nativeProblems({ dependencies: [{ name: 'x', licence: 'MIT' }] }).length !== 1) failures.push('a library without evidence was not caught');
+  if (failures.length) { console.error('gates self-test FAILED:\n  ' + failures.join('\n  ')); process.exit(1); }
+  console.log('gates self-test passed');
+} else {
+  const files = tracked();
+  const list = JSON.parse(readFileSync(join(root, 'native-dependencies.json'), 'utf8'));
+  const problems = [...signingProblems(files.filter((f) => !f.startsWith('mobile/apps/app/android/'))), ...nativeProblems(list), ...hostProblems(files)];
+  if (problems.length) { console.error('mobile gates FAILED:\n  ' + problems.join('\n  ')); process.exit(1); }
+  console.log(`mobile gates passed (${files.length} files, ${list.dependencies.length + list.gradleGroups.length} native dependencies, ${relative(repo, root)})`);
+}

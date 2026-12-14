@@ -1,0 +1,6 @@
+# Mobile workspace (slice S1.65a, ADR-mobile-stack). Exact versions only; the lockfile is committed and CI installs from it.
+# It is a workspace of its own beside web/ (own lockfile), so the web gates and lockfile are untouched; design tokens and the
+# message catalogues of web/ are read as data by scripts/, never imported as code.
+packages:
+  - apps/*
+  - packages/*
