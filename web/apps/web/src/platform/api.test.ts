@@ -1,7 +1,7 @@
 // The console's API client (slice S1.17a, review finding 2): one refresh at a time, so two calls that meet an expired access token
 // never present the same refresh cookie twice (the server would end the session as a reused token).
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { call, refresh, setAccess, supportSessionUrl } from './api';
+import { call, ConsoleProblem, pushRelayApi, refresh, setAccess, supportSessionUrl } from './api';
 
 function answer(status: number, body: unknown): Response {
   return new Response(status === 204 ? null : JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
@@ -54,5 +54,47 @@ describe('FR-KRN-TEN-12 the support session address (S1.63b)', () => {
     const values = new URLSearchParams(url.hash.slice(1));
     expect(values.get('support')).toBe('a.b+c/d');
     expect(values.get('until')).toBe('2026-12-13T10:00:00Z');
+  });
+});
+
+describe('the push relay client (S1.77a)', () => {
+  function record(status = 200, body: unknown = { detail: null, requestId: null }) {
+    const sent: { path: string; method: string; body: unknown; auth: string | undefined }[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (path: string, init: RequestInit) => {
+      sent.push({ path, method: init.method ?? 'GET', body: typeof init.body === 'string' ? JSON.parse(init.body) : undefined, auth: (init.headers as Record<string, string>).Authorization });
+      return answer(status, body);
+    }));
+    setAccess({ accessToken: 'tok', accessTokenExpiresAt: '2026-12-14T10:00:00Z' });
+    return sent;
+  }
+
+  it('reads the relay and a licence with the platform token', async () => {
+    const sent = record(200, { licences: [] });
+    await pushRelayApi.overview();
+    await pushRelayApi.licence('0193-a');
+    expect(sent.map((s) => `${s.method} ${s.path}`)).toEqual(['GET /api/platform/push-relay', 'GET /api/platform/push-relay/licences/0193-a']);
+    expect(sent.every((s) => s.auth === 'Bearer tok')).toBe(true);
+  });
+
+  it('sends block, the unblock request, limits and a key revocation with their reason', async () => {
+    const sent = record();
+    await pushRelayApi.block('l1', 'abuse reported');
+    await pushRelayApi.askUnblock('l1', 'fixed');
+    await pushRelayApi.limits('l1', { ratePerMinute: 120, ratePerDay: null }, 'busy season');
+    await pushRelayApi.revokeKey('k1', 'key leaked');
+    expect(sent.map((s) => [s.method, s.path, s.body])).toEqual([
+      ['POST', '/api/platform/push-relay/licences/l1/block', { reason: 'abuse reported' }],
+      ['POST', '/api/platform/push-relay/licences/l1/unblock-request', { reason: 'fixed' }],
+      ['POST', '/api/platform/push-relay/licences/l1/limits', { ratePerMinute: 120, ratePerDay: null, reason: 'busy season' }],
+      ['POST', '/api/platform/push-relay/keys/k1/revoke', { reason: 'key leaked' }],
+    ]);
+  });
+
+  it('turns a refusal into the server key', async () => {
+    record(409, { status: 409, title: 'errors.platform.push_relay.already_blocked' });
+    const refused = await pushRelayApi.block('l1', 'again').catch((e: unknown) => e);
+    expect(refused).toBeInstanceOf(ConsoleProblem);
+    expect((refused as ConsoleProblem).status).toBe(409);
+    expect((refused as ConsoleProblem).key).toBe('errors.platform.push_relay.already_blocked');
   });
 });
