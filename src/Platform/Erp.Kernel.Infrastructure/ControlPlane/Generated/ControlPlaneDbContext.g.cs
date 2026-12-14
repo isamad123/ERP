@@ -37,6 +37,7 @@ public sealed partial class ControlPlaneDbContext(DbContextOptions<ControlPlaneD
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.ControlPlane.Generated.PushRelayLicenceConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.ControlPlane.Generated.PushRelayNonceConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.ControlPlane.Generated.PushRelayUsageConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.ControlPlane.Generated.PushRelayWindowConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.ControlPlane.Generated.SchemaHistoryConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.ControlPlane.Generated.SigningKeyConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.ControlPlane.Generated.SupportGrantConfiguration());
@@ -74,6 +75,7 @@ public static class ControlPlaneGeneratedServices
         services.AddScoped<global::Erp.Kernel.Application.ControlPlane.Generated.IPushRelayLicenceRepository, global::Erp.Kernel.Infrastructure.ControlPlane.Generated.PushRelayLicenceRepository>();
         services.AddScoped<global::Erp.Kernel.Application.ControlPlane.Generated.IPushRelayNonceRepository, global::Erp.Kernel.Infrastructure.ControlPlane.Generated.PushRelayNonceRepository>();
         services.AddScoped<global::Erp.Kernel.Application.ControlPlane.Generated.IPushRelayUsageRepository, global::Erp.Kernel.Infrastructure.ControlPlane.Generated.PushRelayUsageRepository>();
+        services.AddScoped<global::Erp.Kernel.Application.ControlPlane.Generated.IPushRelayWindowRepository, global::Erp.Kernel.Infrastructure.ControlPlane.Generated.PushRelayWindowRepository>();
         services.AddScoped<global::Erp.Kernel.Application.ControlPlane.Generated.ISchemaHistoryRepository, global::Erp.Kernel.Infrastructure.ControlPlane.Generated.SchemaHistoryRepository>();
         services.AddScoped<global::Erp.Kernel.Application.ControlPlane.Generated.ISigningKeyRepository, global::Erp.Kernel.Infrastructure.ControlPlane.Generated.SigningKeyRepository>();
         services.AddScoped<global::Erp.Kernel.Application.ControlPlane.Generated.ISupportGrantRepository, global::Erp.Kernel.Infrastructure.ControlPlane.Generated.SupportGrantRepository>();

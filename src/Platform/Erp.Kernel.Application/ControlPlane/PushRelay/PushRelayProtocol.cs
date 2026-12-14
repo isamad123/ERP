@@ -224,7 +224,10 @@ public static partial class PushRelayContent
     /// <summary>A provider token: 1 to 4096 printable ASCII characters without spaces (the S1.61b rule of a registered token).</summary>
     public static bool IsToken(string? token) => token is { Length: > 0 and <= 4096 } && token.All(ch => ch is >= '!' and <= '~');
 
-    /// <summary>A link inside the app: a path of at most 300 characters that starts with one slash, with no scheme, host, space or back slash.</summary>
+    /// <summary>
+    /// A link inside the app as the notification catalogue writes it (review S1.77 L5): a lower-case path of at most 300 characters (letters, digits, hyphens,
+    /// underscores) and at most one query value that is an id (<c>?letter=&lt;id&gt;</c>), so no name, amount or free text can ride in it.
+    /// </summary>
     public static bool IsLink(string link) => link.Length is > 0 and <= 300 && LinkPattern().IsMatch(link);
 
     private sealed record Read(Dictionary<string, JsonElement> Values, List<string> Problems);
@@ -282,7 +285,7 @@ public static partial class PushRelayContent
     [GeneratedRegex(@"^notifications\.push\.[a-z0-9_]+(\.[a-z0-9_]+)*$", RegexOptions.CultureInvariant, 1000)]
     private static partial Regex TitleKeyPattern();
 
-    [GeneratedRegex(@"^/(?!/)[A-Za-z0-9\-._~/?=&%#:+,]*$", RegexOptions.CultureInvariant, 1000)]
+    [GeneratedRegex(@"^/([a-z0-9_-]+(/[a-z0-9_-]+)*)?(\?[a-z_]{1,40}=[0-9a-f-]{1,64})?$", RegexOptions.CultureInvariant, 1000)]
     private static partial Regex LinkPattern();
 
     [GeneratedRegex("^[a-z]{2,3}(-[A-Za-z0-9]{2,4})?$", RegexOptions.CultureInvariant, 1000)]
@@ -316,7 +319,20 @@ public static class PushRelayErrors
     public const string RateLimited = "errors.push_relay.rate_limited";
     public const string InProgress = "errors.push_relay.in_progress";
     public const string ProviderUnavailable = "errors.push_relay.provider_unavailable";
+
+    /// <summary>No key of the licence is in use and no registration window is open for it (review S1.77 H1, R-779).</summary>
+    public const string RegistrationClosed = "errors.push_relay.registration_closed";
+
+    /// <summary>The licence the relay holds must be presented again: the vendor issued a newer one, or the last check is older than the maximum age (review S1.77 M1).</summary>
+    public const string LicenceStale = "errors.push_relay.licence_stale";
 }
+
+/// <summary>
+/// A relay licence as a send sees it: the newest presented licence's facts and its signing key's state, and, when this control plane holds the vendor's own
+/// record of the customer's entitlement, that record's version, add-on and end date (null when there is none).
+/// </summary>
+public sealed record PushRelayLicenceState(bool Blocked, bool SigningKeyUsable, int Version, bool MobileApps, DateOnly? EndsOn, DateTimeOffset CheckedAt,
+    int? IssuedVersion, bool? IssuedMobileApps, DateOnly? IssuedEndsOn);
 
 /// <summary>Outcome codes of a delivery record and of the relay's answer (<c>cp.push_relay_deliveries.outcome_code</c>).</summary>
 public static class PushRelayOutcomes
@@ -398,6 +414,39 @@ public static class PushRelayRules
         : !mobileApps ? PushRelayErrors.NotLicensed
         : endsOn is { } end && DateOnly.FromDateTime(now.UtcDateTime) > end ? PushRelayErrors.LicenceExpired
         : null;
+
+    /// <summary>
+    /// How long a licence check holds (review S1.77 M1): the installation presents its licence again at every licence refresh (S1.77b); after this long without
+    /// one the relay stops sending for it. A fixed product rule, like <see cref="KeyOverlap"/>.
+    /// </summary>
+    public static readonly TimeSpan LicenceMaxAge = TimeSpan.FromDays(7);
+
+    /// <summary>
+    /// The refusal of a send for the licence as it stands now, or null (review S1.77 M1, ruling 3, R-771): blocked; the vendor key that signed the licence is
+    /// revoked or out of its validity; the vendor has since issued a newer version (its record in this control plane), or the last check is older than
+    /// <see cref="LicenceMaxAge"/>; no <c>mobile.apps</c> in the presented licence or in the vendor's record; ended by either end date.
+    /// </summary>
+    public static string? SendRefusal(PushRelayLicenceState s, DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(s);
+        if (s.Blocked)
+        {
+            return PushRelayErrors.LicenceBlocked;
+        }
+
+        if (!s.SigningKeyUsable)
+        {
+            return PushRelayErrors.LicenceInvalid;
+        }
+
+        if ((s.IssuedVersion is { } issued && issued > s.Version) || now - s.CheckedAt > LicenceMaxAge)
+        {
+            return PushRelayErrors.LicenceStale;
+        }
+
+        var ends = s.IssuedEndsOn is { } issuedEnd && (s.EndsOn is null || issuedEnd < s.EndsOn) ? issuedEnd : s.EndsOn;
+        return LicenceRefusal(false, s.MobileApps && s.IssuedMobileApps != false, ends, now);
+    }
 
     /// <summary>The limits in force for a licence: its own raised limits, else the relay's settings; null when either is not set (the relay then refuses).</summary>
     public static (int PerMinute, int PerDay)? Limits(int? licencePerMinute, int? licencePerDay, int? settingPerMinute, int? settingPerDay) =>

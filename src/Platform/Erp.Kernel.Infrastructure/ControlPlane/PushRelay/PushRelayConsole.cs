@@ -14,7 +14,7 @@ namespace Erp.Kernel.Infrastructure.ControlPlane.PushRelay;
 /// The console's push relay page (slice S1.77a Build item 3; R-770 ruling 3, R-778): the licences that registered, their keys, usage and refusals; a block takes
 /// effect at once and is done by one person; an unblock is a held request (<see cref="PlatformRequestKinds.PushRelayUnblock"/>) a second platform admin approves
 /// (<see cref="ApplyUnblockAsync"/> runs when approved); a key can be revoked; limits can be raised for one licence (R-771). Every change writes the platform audit.
-/// It runs on the console's own login (<c>cp_api</c>), never the relay's. The settings shown are this host's (the relay may run in a deployment of its own).
+/// A key registers with the licence alone only through a registration window opened here (review S1.77 H1, R-779). It runs on the console's own login (<c>cp_api</c>), never the relay's. The settings shown are this host's (the relay may run in a deployment of its own).
 /// </summary>
 public sealed class PushRelayConsole(ControlPlaneOptions apiOptions, PushRelayOptions relay, PushRelayUpstream upstream, IClock clock) : IPlatformPushRelay
 {
@@ -38,7 +38,8 @@ public sealed class PushRelayConsole(ControlPlaneOptions apiOptions, PushRelayOp
         await using var c = await PlatformDb.OpenAsync(apiOptions, cancellationToken).ConfigureAwait(false);
         var now = clock.UtcNow;
         var rows = await PlatformDb.ReadAsync(c, null, LicenceSelect + " order by l.licence_code", Licence, cancellationToken, now, PushRelayWindows.StartOf(PushRelayWindows.Day, now)).ConfigureAwait(false);
-        return new PushRelayOverview(relay.Enabled, upstream.Provider is not null, relay.RatePerMinute, relay.RatePerDay, relay.NonceWindowSeconds, relay.DeliveryRetentionDays, rows);
+        var windows = await WindowsAsync(c, " where w.used_at is null and w.closed_at is null and w.closes_at > $1", now, cancellationToken, now).ConfigureAwait(false);
+        return new PushRelayOverview(relay.Enabled, upstream.Provider is not null, relay.RatePerMinute, relay.RatePerDay, relay.NonceWindowSeconds, relay.DeliveryRetentionDays, rows, windows);
     }
 
     public async Task<PushRelayLicenceDetail?> GetAsync(PlatformCaller caller, Guid licenceId, CancellationToken cancellationToken)
@@ -180,6 +181,97 @@ public sealed class PushRelayConsole(ControlPlaneOptions apiOptions, PushRelayOp
         return new PushRelayConsoleResult(true, Detail: await DetailAsync(c, key.Licence, cancellationToken).ConfigureAwait(false));
     }
 
+    /// <summary>The longest a registration window stays open (review S1.77 H1).</summary>
+    public const int MaxWindowHours = 72;
+
+    private const string WindowSelect = """
+        select w.id, w.licence_code, w.opened_at, w.closes_at, ou.email, w.reason, w.used_at, w.used_key_id, w.closed_at, cu.email
+        from cp.push_relay_windows w left join cp.platform_users ou on ou.id = w.opened_by left join cp.platform_users cu on cu.id = w.closed_by
+        """;
+
+    public async Task<PushRelayConsoleResult> OpenWindowAsync(PlatformCaller caller, string? licenceCode, int? hours, string? reason, PlatformRequestInfo request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(caller);
+        ArgumentNullException.ThrowIfNull(request);
+        const string Action = "platform.push_relay.window_open";
+        var code = licenceCode?.Trim().ToLowerInvariant();
+        await using var c = await PlatformDb.OpenAsync(apiOptions, cancellationToken).ConfigureAwait(false);
+        var now = clock.UtcNow;
+        var error = string.IsNullOrWhiteSpace(reason) || reason.Length > 500 ? PlatformErrors.ReasonRequired
+            : code is not { Length: > 0 and <= 40 } || hours is not (> 0 and <= MaxWindowHours) ? PushRelayConsoleErrors.WindowInvalid
+            : null;
+        await using var tx = await c.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        if (error is null)
+        {
+            // One open window per licence at a time (two people opening one at the same moment wait for each other).
+            await PlatformDb.ExecuteAsync(c, tx, "select pg_advisory_xact_lock(hashtext('cp.push_relay_windows:' || $1))", cancellationToken, code!).ConfigureAwait(false);
+            if (await PlatformDb.ScalarAsync<bool>(c, tx, "select exists (select 1 from cp.push_relay_windows where licence_code = $1 and used_at is null and closed_at is null and closes_at > $2)",
+                    cancellationToken, code!, now).ConfigureAwait(false))
+            {
+                error = PlatformRequestErrors.AlreadyOpen;
+            }
+        }
+
+        if (error is not null)
+        {
+            await tx.RollbackAsync(cancellationToken).ConfigureAwait(false);
+            await AuditAsync(c, null, caller, Action, new { licence = code, error }, PlatformAudit.Refused, request, cancellationToken).ConfigureAwait(false);
+            return PushRelayConsoleResult.Refused(error);
+        }
+
+        var id = Guid.CreateVersion7(now);
+        await PlatformDb.ExecuteAsync(c, tx, """
+            insert into cp.push_relay_windows (id, licence_code, opened_by, opened_at, closes_at, reason, created_at, created_by, updated_at, updated_by, row_version)
+            values ($1, $2, $3, $4, $5, $6, $4, $3, $4, $3, 1)
+            """, cancellationToken, id, code!, caller.UserId, now, now.AddHours(hours!.Value), reason!.Trim()).ConfigureAwait(false);
+        await AuditAsync(c, tx, caller, Action, new { window = id, licence = code, hours, reason = reason.Trim() }, PlatformAudit.Success, request, cancellationToken).ConfigureAwait(false);
+        await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
+        return new PushRelayConsoleResult(true, Window: (await WindowsAsync(c, " where w.id = $1", now, cancellationToken, id).ConfigureAwait(false)).Single());
+    }
+
+    public async Task<PushRelayConsoleResult> CloseWindowAsync(PlatformCaller caller, Guid windowId, string? reason, PlatformRequestInfo request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(caller);
+        ArgumentNullException.ThrowIfNull(request);
+        const string Action = "platform.push_relay.window_close";
+        await using var c = await PlatformDb.OpenAsync(apiOptions, cancellationToken).ConfigureAwait(false);
+        await using var tx = await c.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        var now = clock.UtcNow;
+        var window = (await PlatformDb.ReadAsync(c, tx, "select licence_code, used_at is null and closed_at is null and closes_at > $2 from cp.push_relay_windows where id = $1 for update",
+            r => (Code: r.GetString(0), Open: r.GetBoolean(1)), cancellationToken, windowId, now).ConfigureAwait(false)).FirstOrDefault();
+        if (window.Code is null)
+        {
+            await tx.RollbackAsync(cancellationToken).ConfigureAwait(false);
+            return PushRelayConsoleResult.Missing;
+        }
+
+        var error = string.IsNullOrWhiteSpace(reason) || reason.Length > 500 ? PlatformErrors.ReasonRequired : !window.Open ? PushRelayConsoleErrors.WindowNotOpen : null;
+        if (error is not null)
+        {
+            await tx.RollbackAsync(cancellationToken).ConfigureAwait(false);
+            await AuditAsync(c, null, caller, Action, new { window = windowId, licence = window.Code, error }, PlatformAudit.Refused, request, cancellationToken).ConfigureAwait(false);
+            return PushRelayConsoleResult.Refused(error);
+        }
+
+        await PlatformDb.ExecuteAsync(c, tx, "update cp.push_relay_windows set closed_at = $2, closed_by = $3, updated_at = $2, updated_by = $3, row_version = row_version + 1 where id = $1",
+            cancellationToken, windowId, now, caller.UserId).ConfigureAwait(false);
+        await AuditAsync(c, tx, caller, Action, new { window = windowId, licence = window.Code, reason = reason!.Trim() }, PlatformAudit.Success, request, cancellationToken).ConfigureAwait(false);
+        await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
+        return new PushRelayConsoleResult(true, Window: (await WindowsAsync(c, " where w.id = $1", now, cancellationToken, windowId).ConfigureAwait(false)).Single());
+    }
+
+    /// <summary>Windows read with <see cref="WindowSelect"/> and <paramref name="where"/> over <paramref name="values"/>; <paramref name="now"/> decides open or expired.</summary>
+    private static Task<List<PushRelayWindowRow>> WindowsAsync(NpgsqlConnection c, string where, DateTimeOffset now, CancellationToken ct, params object?[] values) =>
+        PlatformDb.ReadAsync(c, null, WindowSelect + where + " order by w.opened_at desc limit 50", r =>
+        {
+            var closes = r.GetFieldValue<DateTimeOffset>(3);
+            var used = At(r, 6);
+            var closed = At(r, 8);
+            var state = used is not null ? "used" : closed is not null ? "closed" : closes > now ? "open" : "expired";
+            return new PushRelayWindowRow(r.GetGuid(0), r.GetString(1), state, r.GetFieldValue<DateTimeOffset>(2), closes, r.IsDBNull(4) ? null : r.GetString(4), r.GetString(5), used,
+                r.IsDBNull(7) ? null : r.GetString(7), closed, r.IsDBNull(9) ? null : r.GetString(9));
+        }, ct, values);
+
     public async Task<PushRelayConsoleResult> SetLimitsAsync(PlatformCaller caller, Guid licenceId, int? perMinute, int? perDay, string? reason, PlatformRequestInfo request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(caller);
@@ -244,7 +336,8 @@ public sealed class PushRelayConsole(ControlPlaneOptions apiOptions, PushRelayOp
         var outcomes = await PlatformDb.ReadAsync(c, null, """
             select outcome_code, count(*)::int from cp.push_relay_deliveries where push_relay_licence_id = $1 and sent_at > $2 group by outcome_code order by outcome_code
             """, r => new PushRelayOutcomeRow(r.GetString(0), r.GetInt32(1)), ct, licenceId, now.AddDays(-7)).ConfigureAwait(false);
-        return new PushRelayLicenceDetail(licence, keys, days, outcomes, await OpenUnblockAsync(c, null, licenceId, now, ct).ConfigureAwait(false));
+        return new PushRelayLicenceDetail(licence, keys, days, outcomes, await OpenUnblockAsync(c, null, licenceId, now, ct).ConfigureAwait(false),
+            await WindowsAsync(c, " where w.licence_code = $1", now, ct, licence.LicenceCode).ConfigureAwait(false));
     }
 
     /// <summary>The open (waiting, or approved and not applied) unblock request of a licence, if any.</summary>
@@ -277,7 +370,7 @@ public sealed class PushRelayConsole(ControlPlaneOptions apiOptions, PushRelayOp
 }
 
 /// <summary>
-/// The relay's purge (slice S1.77a Build item 4; R-780): nonces older than twice the time window (a request that old is refused by its time anyway), minute
+/// The relay's purge (slice S1.77a Build item 4; R-780): nonces older than twice the longest time window the relay accepts (a request that old is refused by its time anyway), minute
 /// counts older than two days, and delivery records and day counts older than <c>PushRelay:DeliveryRetentionDays</c>. Nothing is purged when the setting is
 /// not given (no default retention). Runs on the relay's own login.
 /// </summary>
@@ -295,9 +388,9 @@ public static class PushRelayPurge
 
         await using var c = new NpgsqlConnection(options.ConnectionString);
         await c.OpenAsync(cancellationToken).ConfigureAwait(false);
-        var nonces = options.NonceWindowSeconds is { } window
-            ? await PlatformDb.ExecuteAsync(c, null, "delete from cp.push_relay_nonces where seen_at < $1", cancellationToken, now.AddSeconds(-2 * window)).ConfigureAwait(false)
-            : 0;
+        // Review S1.77 L8: the longest window the relay can ever be set to, so raising the setting never reopens a replay whose nonce was purged.
+        var nonces = await PlatformDb.ExecuteAsync(c, null, "delete from cp.push_relay_nonces where seen_at < $1", cancellationToken,
+            now.AddSeconds(-2 * PushRelayRules.MaxWindowSeconds)).ConfigureAwait(false);
         var minutes = await PlatformDb.ExecuteAsync(c, null, "delete from cp.push_relay_usage where window_kind = 'minute' and window_start < $1", cancellationToken, now.AddDays(-2)).ConfigureAwait(false);
         int deliveries = 0, days = 0;
         if (options.DeliveryRetentionDays is { } keep)

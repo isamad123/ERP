@@ -92,15 +92,30 @@ public sealed class RelayRig : IAsyncDisposable
     public static string NewCode() => "rl" + Guid.NewGuid().ToString("N")[..10];
 
     /// <summary>A licence file signed with the fixture's entitlement key (as the vendor's issuer signs it), on-premises with the mobile apps add-on unless told otherwise.</summary>
-    public string Licence(string code, int version = 1, bool mobileApps = true, string deployment = "on_prem", DateOnly? endsOn = null, DateOnly? from = null, ECDsa? signer = null)
+    public string Licence(string code, int version = 1, bool mobileApps = true, string deployment = "on_prem", DateOnly? endsOn = null, DateOnly? from = null, ECDsa? signer = null,
+        string? keyId = null)
     {
         var claims = TenancyFixture.Claims(["hrm"]);
         claims["deployment"] = deployment;
         claims["addons"] = mobileApps ? new JsonArray("mobile.apps") : new JsonArray();
-        return Fx.Sign(new EntitlementPayload(code, version, "business", from ?? new DateOnly(2026, 11, 1), endsOn, claims), signer);
+        return Fx.Sign(new EntitlementPayload(code, version, "business", from ?? new DateOnly(2026, 11, 1), endsOn, claims), signer, keyId);
     }
 
     public Installation NewInstallation(string code) => new(this, code, "k" + Guid.NewGuid().ToString("N")[..12]);
+
+    /// <summary>
+    /// Opens a registration window for <paramref name="code"/> as the fixture's platform admin would on the console (review S1.77 H1): without one a key registers
+    /// with the licence alone only by rotation. The console path itself is tested in <c>PushRelayTests</c>.
+    /// </summary>
+    public async Task OpenWindowAsync(string code, CancellationToken ct)
+    {
+        await using var cp = await OpenAsync(ct);
+        var now = Clock.UtcNow;
+        await TenancyFixture.ExecAsync(cp, """
+            insert into cp.push_relay_windows (id, licence_code, opened_by, opened_at, closes_at, reason, created_at, created_by, updated_at, updated_by, row_version)
+            values ($1, $2, $3, $4, $5, 'test window', $4, $3, $4, $3, 1)
+            """, ct, Guid.CreateVersion7(now), code, Fx.Admin.Id, now, now.AddHours(1));
+    }
 
     /// <summary>A signed POST to the relay on the console host (or <paramref name="host"/>); every part can be overridden to build a bad request.</summary>
     public async Task<Answer> PostAsync(string path, byte[] body, string keyId, ECDsa key, long? time = null, string? nonce = null, string? host = null, string? signedPath = null,

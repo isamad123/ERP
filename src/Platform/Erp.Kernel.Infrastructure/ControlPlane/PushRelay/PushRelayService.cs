@@ -50,16 +50,31 @@ public sealed class PushRelayService(PushRelayOptions options, PushRelayUpstream
         }
 
         await using var c = await OpenAsync(cancellationToken).ConfigureAwait(false);
+        // The key, its licence, the vendor key that signed the licence, and the vendor's own record of the customer's entitlement when this control plane holds one
+        // (review S1.77 M1: the relay does not trust the presented file alone).
         var key = (await PlatformDb.ReadAsync(c, null, """
-            select i.id, i.public_key, i.revoked_at, i.retires_at, l.id, l.licence_code, l.status, l.mobile_apps, l.licence_ends_on, l.rate_per_minute, l.rate_per_day
+            select i.id, i.public_key, i.revoked_at, i.retires_at, l.id, l.licence_code, l.status, l.mobile_apps, l.licence_ends_on, l.rate_per_minute, l.rate_per_day,
+                   l.licence_version, l.licence_checked_at,
+                   exists (select 1 from cp.signing_keys k where k.key_id = l.licence_key_id and k.purpose = 'entitlement' and k.revoked_at is null
+                           and k.valid_from <= $2 and (k.valid_to is null or k.valid_to > $2)),
+                   v.version, v.mobile_apps, v.expires_at
             from cp.push_relay_installations i join cp.push_relay_licences l on l.id = i.push_relay_licence_id
+            left join lateral (
+                select e.version, coalesce(e.claims -> 'addons' ? 'mobile.apps', false) as mobile_apps, e.expires_at
+                from cp.entitlements e join cp.tenants t on t.id = e.tenant_id
+                where t.code = l.licence_code and e.status not in ('superseded', 'scheduled')
+                order by e.version desc limit 1) v on true
             where i.key_id = $1
-            """, r => new KeyRow(r.GetGuid(0), r.GetFieldValue<byte[]>(1), At(r, 2), At(r, 3), r.GetGuid(4), r.GetString(5), r.GetString(6), r.GetBoolean(7),
-                r.IsDBNull(8) ? null : r.GetFieldValue<DateOnly>(8), r.IsDBNull(9) ? null : r.GetInt32(9), r.IsDBNull(10) ? null : r.GetInt32(10)),
-            cancellationToken, h.KeyId).ConfigureAwait(false)).FirstOrDefault();
+            """, r => new KeyRow(r.GetGuid(0), r.GetFieldValue<byte[]>(1), At(r, 2), At(r, 3), r.GetGuid(4), r.GetString(5), r.IsDBNull(9) ? null : r.GetInt32(9),
+                r.IsDBNull(10) ? null : r.GetInt32(10),
+                new PushRelayLicenceState(r.GetString(6) == "blocked", r.GetBoolean(13), r.GetInt32(11), r.GetBoolean(7), r.IsDBNull(8) ? null : r.GetFieldValue<DateOnly>(8),
+                    r.GetFieldValue<DateTimeOffset>(12), r.IsDBNull(14) ? null : r.GetInt32(14), r.IsDBNull(15) ? null : r.GetBoolean(15),
+                    r.IsDBNull(16) ? null : r.GetFieldValue<DateOnly>(16))),
+            cancellationToken, h.KeyId, now).ConfigureAwait(false)).FirstOrDefault();
         if (key is null)
         {
-            return PushRelayAnswer.Refused(401, PushRelayErrors.KeyUnknown);
+            // Review S1.77 L9: an unknown key id answers like a wrong signature, so the relay never says which key ids are registered.
+            return PushRelayAnswer.Refused(401, PushRelayErrors.SignatureInvalid);
         }
 
         if (!PushRelayProtocol.Verify(key.PublicKey, PushRelayProtocol.StringToSign(request.Method, request.Path, h.KeyId, h.Time, h.Nonce, request.Body), h.Signature))
@@ -78,7 +93,7 @@ public sealed class PushRelayService(PushRelayOptions options, PushRelayUpstream
         }
 
         // From here the request is the installation's own: refusals are counted against its licence.
-        if (PushRelayRules.LicenceRefusal(key.Status == "blocked", key.MobileApps, key.EndsOn, now) is { } licenceRefusal)
+        if (PushRelayRules.SendRefusal(key.Licence, now) is { } licenceRefusal)
         {
             return await RefuseAsync(c, key.LicenceId, now, PushRelayAnswer.Refused(403, licenceRefusal), cancellationToken).ConfigureAwait(false);
         }
@@ -128,9 +143,10 @@ public sealed class PushRelayService(PushRelayOptions options, PushRelayUpstream
         PushDelivery delivery;
         try
         {
-            delivery = await upstream.Provider!.SendAsync(new PushMessage(message.Token, message.TitleKey, message.Link, message.Language), cancellationToken).ConfigureAwait(false);
+            // Review S1.77 L7: once the id is claimed the send finishes and its outcome is written even if the caller goes away (the adapter has its own timeout).
+            delivery = await upstream.Provider!.SendAsync(new PushMessage(message.Token, message.TitleKey, message.Link, message.Language), CancellationToken.None).ConfigureAwait(false);
         }
-        catch (Exception e) when (!cancellationToken.IsCancellationRequested && e is not OutOfMemoryException)
+        catch (Exception e) when (e is not OutOfMemoryException)
         {
             delivery = PushDelivery.Retry; // the adapter's failure is never echoed: its text may carry the token
         }
@@ -149,6 +165,14 @@ public sealed class PushRelayService(PushRelayOptions options, PushRelayUpstream
             """, CancellationToken.None, key.LicenceId, message.NotificationId, outcome, after).ConfigureAwait(false);
         await PlatformDb.ExecuteAsync(c, null, "update cp.push_relay_installations set last_used_at = $2, updated_at = $2, row_version = row_version + 1 where id = $1",
             CancellationToken.None, key.InstallationId, after).ConfigureAwait(false);
+        if (outcome == PushRelayOutcomes.Retry)
+        {
+            // Review S1.77 L6: a send the provider asked to try again uses no place in the limits, so an outage never leaves a licence limited once it is over.
+            await PlatformDb.ExecuteAsync(c, null, """
+                update cp.push_relay_usage set sent = sent - 1, updated_at = $4, row_version = row_version + 1
+                where push_relay_licence_id = $1 and sent > 0 and ((window_kind = 'minute' and window_start = $2) or (window_kind = 'day' and window_start = $3))
+                """, CancellationToken.None, key.LicenceId, PushRelayWindows.StartOf(PushRelayWindows.Minute, now), PushRelayWindows.StartOf(PushRelayWindows.Day, now), after).ConfigureAwait(false);
+        }
         return outcome == PushRelayOutcomes.Retry
             ? new PushRelayAnswer(503, PushRelayErrors.ProviderUnavailable, new PushRelaySendResult(outcome, false), ProviderRetrySeconds)
             : Sent(outcome, duplicate: false);
@@ -156,8 +180,8 @@ public sealed class PushRelayService(PushRelayOptions options, PushRelayUpstream
 
     private static PushRelayAnswer Sent(string outcome, bool duplicate) => new(200, Body: new PushRelaySendResult(outcome, duplicate));
 
-    private sealed record KeyRow(Guid InstallationId, byte[] PublicKey, DateTimeOffset? RevokedAt, DateTimeOffset? RetiresAt, Guid LicenceId, string LicenceCode, string Status,
-        bool MobileApps, DateOnly? EndsOn, int? RatePerMinute, int? RatePerDay);
+    private sealed record KeyRow(Guid InstallationId, byte[] PublicKey, DateTimeOffset? RevokedAt, DateTimeOffset? RetiresAt, Guid LicenceId, string LicenceCode,
+        int? RatePerMinute, int? RatePerDay, PushRelayLicenceState Licence);
 
     /// <summary>Adds one to the window's count unless it already reached <paramref name="limit"/>; false when it had (one statement, so two requests never both pass the last place).</summary>
     private static async Task<bool> ReserveAsync(NpgsqlConnection c, NpgsqlTransaction tx, Guid licenceId, string kind, int limit, DateTimeOffset now, CancellationToken ct)
@@ -274,16 +298,18 @@ public sealed class PushRelayService(PushRelayOptions options, PushRelayUpstream
         if (licence.Error is { } licenceError)
         {
             await tx.RollbackAsync(cancellationToken).ConfigureAwait(false);
-            return PushRelayAnswer.Refused(licenceError == PushRelayErrors.NotOnPremises ? 403 : 400, licenceError);
+            return licence.Facts is { } known
+                ? await RegistrationRefusedAsync(c, known.Code, body.KeyId, 409, licenceError, request, cancellationToken).ConfigureAwait(false)
+                : PushRelayAnswer.Refused(licenceError == PushRelayErrors.NotOnPremises ? 403 : 400, licenceError);
         }
 
         var facts = licence.Facts!;
         // One registration of a licence at a time: the row is made if it is new, then locked.
         var isNewLicence = await PlatformDb.ExecuteAsync(c, tx, """
-            insert into cp.push_relay_licences (id, licence_code, licence_version, mobile_apps, licence_ends_on, licence_checked_at, status, created_at, created_by, updated_at, updated_by, row_version)
-            values ($1, $2, $3, $4, $5, $6, 'active', $6, $7, $6, $7, 1)
+            insert into cp.push_relay_licences (id, licence_code, licence_version, mobile_apps, licence_ends_on, licence_checked_at, licence_key_id, status, created_at, created_by, updated_at, updated_by, row_version)
+            values ($1, $2, $3, $4, $5, $6, $8, 'active', $6, $7, $6, $7, 1)
             on conflict (licence_code) do nothing
-            """, cancellationToken, Guid.CreateVersion7(now), facts.Code, facts.Version, facts.MobileApps, facts.EndsOn, now, BaselineSeed.SystemUserId).ConfigureAwait(false) == 1;
+            """, cancellationToken, Guid.CreateVersion7(now), facts.Code, facts.Version, facts.MobileApps, facts.EndsOn, now, BaselineSeed.SystemUserId, facts.SigningKeyId).ConfigureAwait(false) == 1;
         var row = (await PlatformDb.ReadAsync(c, tx, "select id, licence_version, status from cp.push_relay_licences where licence_code = $1 for update",
             r => (Id: r.GetGuid(0), Version: r.GetInt32(1), Status: r.GetString(2)), cancellationToken, facts.Code).ConfigureAwait(false)).Single();
         if (isNewLicence && PushRelayRules.LicenceRefusal(false, facts.MobileApps, facts.EndsOn, now) is { } firstRefusal)
@@ -296,13 +322,13 @@ public sealed class PushRelayService(PushRelayOptions options, PushRelayUpstream
         if (facts.Version < row.Version)
         {
             await tx.RollbackAsync(cancellationToken).ConfigureAwait(false);
-            return PushRelayAnswer.Refused(409, PushRelayErrors.LicenceOlder);
+            return await RegistrationRefusedAsync(c, facts.Code, body.KeyId, 409, PushRelayErrors.LicenceOlder, request, cancellationToken).ConfigureAwait(false);
         }
 
         if (row.Status == "blocked")
         {
             await tx.RollbackAsync(cancellationToken).ConfigureAwait(false);
-            return PushRelayAnswer.Refused(403, PushRelayErrors.LicenceBlocked);
+            return await RegistrationRefusedAsync(c, facts.Code, body.KeyId, 403, PushRelayErrors.LicenceBlocked, request, cancellationToken).ConfigureAwait(false);
         }
 
         var existing = (await PlatformDb.ReadAsync(c, tx, """
@@ -311,12 +337,13 @@ public sealed class PushRelayService(PushRelayOptions options, PushRelayUpstream
         Guid installationId;
         string? replaced = null;
         DateTimeOffset? replacedRetires = null;
+        Guid? windowId = null;
         if (existing.Id != Guid.Empty)
         {
             if (existing.Licence != row.Id || !existing.Key.AsSpan().SequenceEqual(body.PublicKey))
             {
                 await tx.RollbackAsync(cancellationToken).ConfigureAwait(false);
-                return PushRelayAnswer.Refused(409, PushRelayErrors.KeyTaken);
+                return await RegistrationRefusedAsync(c, facts.Code, body.KeyId, 409, PushRelayErrors.KeyTaken, request, cancellationToken).ConfigureAwait(false);
             }
 
             if (PushRelayRules.KeyRefusal(existing.Revoked, existing.Retires, now) is { } keyRefusal)
@@ -338,7 +365,7 @@ public sealed class PushRelayService(PushRelayOptions options, PushRelayUpstream
                 if (body.ReplacesKeyId is null || body.Endorsement is null)
                 {
                     await tx.RollbackAsync(cancellationToken).ConfigureAwait(false);
-                    return PushRelayAnswer.Refused(409, PushRelayErrors.EndorsementRequired);
+                    return await RegistrationRefusedAsync(c, facts.Code, body.KeyId, 409, PushRelayErrors.EndorsementRequired, request, cancellationToken).ConfigureAwait(false);
                 }
 
                 var endorser = current.FirstOrDefault(k => string.Equals(k.KeyId, body.ReplacesKeyId, StringComparison.Ordinal));
@@ -346,7 +373,7 @@ public sealed class PushRelayService(PushRelayOptions options, PushRelayUpstream
                     || !PushRelayProtocol.Verify(endorser.Key, PushRelayProtocol.EndorsementToSign(facts.Code, body.KeyId, body.PublicKey, h.Time, h.Nonce), body.Endorsement))
                 {
                     await tx.RollbackAsync(cancellationToken).ConfigureAwait(false);
-                    return PushRelayAnswer.Refused(401, PushRelayErrors.EndorsementInvalid);
+                    return await RegistrationRefusedAsync(c, facts.Code, body.KeyId, 401, PushRelayErrors.EndorsementInvalid, request, cancellationToken).ConfigureAwait(false);
                 }
 
                 replaced = endorser.KeyId;
@@ -354,12 +381,39 @@ public sealed class PushRelayService(PushRelayOptions options, PushRelayUpstream
                 await PlatformDb.ExecuteAsync(c, tx, "update cp.push_relay_installations set retires_at = $2, updated_at = $3, row_version = row_version + 1 where id = $1",
                     cancellationToken, endorser.Id, replacedRetires, now).ConfigureAwait(false);
             }
+            else
+            {
+                // Review S1.77 H1 (R-779): with no key in use (a new customer, or after the console revoked the key) a key registers with the licence alone only
+                // through a registration window a platform person opened on the console; the window admits one key and closes.
+                windowId = await PlatformDb.ScalarAsync<Guid?>(c, tx, """
+                    select id from cp.push_relay_windows
+                    where licence_code = $1 and used_at is null and closed_at is null and closes_at > $2
+                    order by opened_at limit 1 for update
+                    """, cancellationToken, facts.Code, now).ConfigureAwait(false);
+                if (windowId is null)
+                {
+                    await tx.RollbackAsync(cancellationToken).ConfigureAwait(false);
+                    return await RegistrationRefusedAsync(c, facts.Code, body.KeyId, 403, PushRelayErrors.RegistrationClosed, request, cancellationToken).ConfigureAwait(false);
+                }
+
+                await PlatformDb.ExecuteAsync(c, tx, "update cp.push_relay_windows set used_at = $2, used_key_id = $3, updated_at = $2, row_version = row_version + 1 where id = $1",
+                    cancellationToken, windowId, now, body.KeyId).ConfigureAwait(false);
+            }
 
             installationId = Guid.CreateVersion7(now);
-            await PlatformDb.ExecuteAsync(c, tx, """
-                insert into cp.push_relay_installations (id, push_relay_licence_id, key_id, public_key, registered_at, replaces_key_id, created_at, created_by, updated_at, updated_by, row_version)
-                values ($1, $2, $3, $4, $5, $6, $5, $7, $5, $7, 1)
-                """, cancellationToken, installationId, row.Id, body.KeyId, body.PublicKey, now, replaced, BaselineSeed.SystemUserId).ConfigureAwait(false);
+            try
+            {
+                await PlatformDb.ExecuteAsync(c, tx, """
+                    insert into cp.push_relay_installations (id, push_relay_licence_id, key_id, public_key, registered_at, replaces_key_id, push_relay_window_id, created_at, created_by, updated_at, updated_by, row_version)
+                    values ($1, $2, $3, $4, $5, $6, $8, $5, $7, $5, $7, 1)
+                    """, cancellationToken, installationId, row.Id, body.KeyId, body.PublicKey, now, replaced, BaselineSeed.SystemUserId, windowId).ConfigureAwait(false);
+            }
+            catch (PostgresException e) when (e.SqlState == PostgresErrorCodes.UniqueViolation)
+            {
+                // Review S1.77 L2: another licence registered the same key id at the same moment.
+                await tx.RollbackAsync(cancellationToken).ConfigureAwait(false);
+                return PushRelayAnswer.Refused(409, PushRelayErrors.KeyTaken);
+            }
         }
 
         if (!await UseNonceAsync(c, tx, installationId, h.Nonce, now, cancellationToken).ConfigureAwait(false))
@@ -369,14 +423,16 @@ public sealed class PushRelayService(PushRelayOptions options, PushRelayUpstream
         }
 
         await PlatformDb.ExecuteAsync(c, tx, """
-            update cp.push_relay_licences set licence_version = $2, mobile_apps = $3, licence_ends_on = $4, licence_checked_at = $5, updated_at = $5, row_version = row_version + 1 where id = $1
-            """, cancellationToken, row.Id, facts.Version, facts.MobileApps, facts.EndsOn, now).ConfigureAwait(false);
+            update cp.push_relay_licences set licence_version = $2, mobile_apps = $3, licence_ends_on = $4, licence_checked_at = $5, licence_key_id = $6, updated_at = $5,
+                row_version = row_version + 1
+            where id = $1
+            """, cancellationToken, row.Id, facts.Version, facts.MobileApps, facts.EndsOn, now, facts.SigningKeyId).ConfigureAwait(false);
         if (existing.Id == Guid.Empty || facts.Version != row.Version || isNewLicence)
         {
             // A new key, a rotation or a newer licence is a vendor-side event: the platform audit records it (no person; the address of the caller).
             await PlatformAudit.WriteAsync(c, tx, clock, null, existing.Id == Guid.Empty ? "push_relay.key_registered" : "push_relay.licence_refreshed", null,
-                new { licence = facts.Code, key = body.KeyId, replaces = replaced, licence_version = facts.Version }, PlatformAudit.Success, request.IpAddress, request.CorrelationId,
-                cancellationToken).ConfigureAwait(false);
+                new { licence = facts.Code, key = body.KeyId, replaces = replaced, window = windowId, licence_version = facts.Version }, PlatformAudit.Success, request.IpAddress,
+                request.CorrelationId, cancellationToken).ConfigureAwait(false);
         }
 
         await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
@@ -387,7 +443,18 @@ public sealed class PushRelayService(PushRelayOptions options, PushRelayUpstream
             : new PushRelayAnswer(existing.Id == Guid.Empty ? 201 : 200, Body: result);
     }
 
-    private sealed record LicenceFacts(string Code, int Version, bool MobileApps, DateOnly? EndsOn);
+    /// <summary>
+    /// A registration refused after its licence was verified (review S1.77 L3): the refusal is written to the platform audit with the licence, the key id and the
+    /// caller's address, since repeated refusals are the sign of a copied licence file. The caller's transaction is already rolled back.
+    /// </summary>
+    private async Task<PushRelayAnswer> RegistrationRefusedAsync(NpgsqlConnection c, string licenceCode, string keyId, int status, string error, PushRelayRequest request, CancellationToken ct)
+    {
+        await PlatformAudit.WriteAsync(c, null, clock, null, "push_relay.registration_refused", null, new { licence = licenceCode, key = keyId, error }, PlatformAudit.Refused,
+            request.IpAddress, request.CorrelationId, ct).ConfigureAwait(false);
+        return PushRelayAnswer.Refused(status, error);
+    }
+
+    private sealed record LicenceFacts(string Code, int Version, bool MobileApps, DateOnly? EndsOn, string SigningKeyId);
 
     /// <summary>The licence file checked as the platform checks any entitlement it applies, then the relay's own rules: on-premises, in force, not a SaaS customer here.</summary>
     private static async Task<(LicenceFacts? Facts, string? Error)> VerifyLicenceAsync(NpgsqlConnection c, NpgsqlTransaction tx, string licenceJson, DateTimeOffset now, CancellationToken ct)
@@ -399,7 +466,7 @@ public sealed class PushRelayService(PushRelayOptions options, PushRelayUpstream
             signed = SignedEntitlement.Parse(licenceJson);
             claims = await EntitlementVerifier.VerifyAsync(c, tx, signed, now, ct).ConfigureAwait(false);
         }
-        catch (Exception e) when (e is InvalidDataException or InvalidOperationException or System.Text.Json.JsonException or FormatException or KeyNotFoundException)
+        catch (Exception e) when (e is InvalidDataException or InvalidOperationException or System.Text.Json.JsonException or FormatException or KeyNotFoundException or ArgumentException)
         {
             return (null, PushRelayErrors.LicenceInvalid); // the reason is not echoed: a refused file says only that it is not a valid licence
         }
@@ -422,7 +489,14 @@ public sealed class PushRelayService(PushRelayOptions options, PushRelayUpstream
             return (null, PushRelayErrors.NotOnPremises);
         }
 
-        return (new LicenceFacts(code, signed.Payload.Version, claims.HasAddon(Erp.Kernel.Contracts.Identity.MobileCodes.Entitlement), signed.Payload.ExpiresAt), null);
+        var facts = new LicenceFacts(code, signed.Payload.Version, claims.HasAddon(Erp.Kernel.Contracts.Identity.MobileCodes.Entitlement), signed.Payload.ExpiresAt, signed.KeyId);
+
+        // Review S1.77 M1: when the vendor's own record of this customer's entitlement is here, a presented licence older than it is refused (the customer must
+        // present the newest licence the vendor issued; a shortened or reduced licence cannot be dodged by keeping the old file).
+        var issued = await PlatformDb.ScalarAsync<int?>(c, tx, """
+            select max(e.version) from cp.entitlements e join cp.tenants t on t.id = e.tenant_id where t.code = $1 and e.status not in ('superseded', 'scheduled')
+            """, ct, code).ConfigureAwait(false);
+        return issued is { } version && facts.Version < version ? (facts, PushRelayErrors.LicenceOlder) : (facts, null);
     }
 
     // ------------------------------------------------------------------ shared

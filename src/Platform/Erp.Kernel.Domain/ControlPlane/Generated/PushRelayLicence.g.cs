@@ -27,8 +27,11 @@ public sealed partial class PushRelayLicence : global::Erp.BuildingBlocks.Domain
     /// <summary>licence_ends_on: the newest licence's end date; empty = no end date</summary>
     public global::System.DateOnly? LicenceEndsOn { get; set; }
 
-    /// <summary>licence_checked_at: when a licence was last verified at a registration</summary>
+    /// <summary>licence_checked_at: when a licence was last verified at a registration; sending stops when it is older than the relay's maximum age (review S1.77 M1)</summary>
     public global::System.DateTimeOffset LicenceCheckedAt { get; set; }
+
+    /// <summary>licence_key_id: the vendor signing key of the newest licence; sending stops when that key is revoked or no longer valid (review S1.77 M1)</summary>
+    public string LicenceKeyId { get; set; } = null!;
 
     /// <summary>rate_per_minute: a limit raised on request for this licence (R-771); empty = the relay's setting PushRelay:RatePerMinute</summary>
     public int? RatePerMinute { get; set; }

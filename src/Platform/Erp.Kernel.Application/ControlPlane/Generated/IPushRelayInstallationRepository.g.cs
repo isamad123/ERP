@@ -11,6 +11,7 @@ public sealed record PushRelayInstallationFilter
 {
     public global::System.Guid? PushRelayLicenceId { get; init; }
     public global::System.Guid? RevokedBy { get; init; }
+    public global::System.Guid? PushRelayWindowId { get; init; }
     /// <summary>Sort key: keyId; a leading minus sorts descending. Empty: by id (creation order).</summary>
     public string? Sort { get; init; }
 }
@@ -45,6 +46,7 @@ public static class PushRelayInstallationAccess
         new("revoked_by", "RevokedBy", null),
         new("revoke_reason", "RevokeReason", null),
         new("last_used_at", "LastUsedAt", null),
+        new("push_relay_window_id", "PushRelayWindowId", null),
         new("created_at", "CreatedAt", null),
         new("created_by", "CreatedBy", null),
         new("updated_at", "UpdatedAt", null),

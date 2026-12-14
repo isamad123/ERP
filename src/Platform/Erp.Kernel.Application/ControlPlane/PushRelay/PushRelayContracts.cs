@@ -68,18 +68,26 @@ public sealed record PushRelayDayRow(DateOnly Day, int Sent, int Refused);
 /// <summary>How many delivery records of the last days ended with each outcome.</summary>
 public sealed record PushRelayOutcomeRow(string Outcome, int Count);
 
-/// <summary>A licence's page: the licence, its keys, the last 14 days and the outcomes of the last 7, and the open unblock request, if any.</summary>
+/// <summary>
+/// A registration window (review S1.77 H1, R-779): while <c>open</c> one installation key of the licence may register with the licence alone; <c>used</c> names the
+/// key that did, <c>closed</c> was closed on the console, <c>expired</c> ran out unused.
+/// </summary>
+public sealed record PushRelayWindowRow(Guid Id, string LicenceCode, string State, DateTimeOffset OpenedAt, DateTimeOffset ClosesAt, string? OpenedBy, string Reason,
+    DateTimeOffset? UsedAt, string? UsedKeyId, DateTimeOffset? ClosedAt, string? ClosedBy);
+
+/// <summary>A licence's page: the licence, its keys, the last 14 days and the outcomes of the last 7, the open unblock request, if any, and its registration windows.</summary>
 public sealed record PushRelayLicenceDetail(PushRelayLicenceRow Licence, IReadOnlyList<PushRelayInstallationRow> Installations, IReadOnlyList<PushRelayDayRow> Days,
-    IReadOnlyList<PushRelayOutcomeRow> Outcomes, Guid? OpenUnblockRequestId);
+    IReadOnlyList<PushRelayOutcomeRow> Outcomes, Guid? OpenUnblockRequestId, IReadOnlyList<PushRelayWindowRow> Windows);
 
 /// <summary>
 /// The relay page: whether this installation runs the relay and has a provider, the relay's settings (null = not set, the relay then refuses), and the
 /// licences that registered.
 /// </summary>
 public sealed record PushRelayOverview(bool Enabled, bool ProviderConfigured, int? RatePerMinute, int? RatePerDay, int? NonceWindowSeconds, int? DeliveryRetentionDays,
-    IReadOnlyList<PushRelayLicenceRow> Licences);
+    IReadOnlyList<PushRelayLicenceRow> Licences, IReadOnlyList<PushRelayWindowRow> OpenWindows);
 
-public sealed record PushRelayConsoleResult(bool Done, string? Error = null, bool NotFound = false, PushRelayLicenceDetail? Detail = null, Guid? RequestId = null)
+public sealed record PushRelayConsoleResult(bool Done, string? Error = null, bool NotFound = false, PushRelayLicenceDetail? Detail = null, Guid? RequestId = null,
+    PushRelayWindowRow? Window = null)
 {
     public static PushRelayConsoleResult Missing { get; } = new(false, NotFound: true);
 
@@ -89,7 +97,7 @@ public sealed record PushRelayConsoleResult(bool Done, string? Error = null, boo
 /// <summary>
 /// The console's relay page (slice S1.77a Build item 3): licences using the relay, usage and refusals, block at once by one person, unblock only by a second
 /// platform admin (a held request of kind <c>push_relay_unblock</c>), revoking an installation key, and limits raised on request (R-771). Every action writes
-/// the platform audit.
+/// the platform audit. A key registers with the licence alone only through a registration window opened here (review S1.77 H1).
 /// </summary>
 public interface IPlatformPushRelay
 {
@@ -103,6 +111,11 @@ public interface IPlatformPushRelay
 
     Task<PushRelayConsoleResult> RevokeKeyAsync(PlatformCaller caller, Guid installationId, string? reason, PlatformRequestInfo request, CancellationToken cancellationToken);
 
+    /// <summary>Opens a registration window for a licence code (1 to 72 hours, with a reason): the only way a key registers with the licence alone (review H1).</summary>
+    Task<PushRelayConsoleResult> OpenWindowAsync(PlatformCaller caller, string? licenceCode, int? hours, string? reason, PlatformRequestInfo request, CancellationToken cancellationToken);
+
+    Task<PushRelayConsoleResult> CloseWindowAsync(PlatformCaller caller, Guid windowId, string? reason, PlatformRequestInfo request, CancellationToken cancellationToken);
+
     Task<PushRelayConsoleResult> SetLimitsAsync(PlatformCaller caller, Guid licenceId, int? perMinute, int? perDay, string? reason, PlatformRequestInfo request, CancellationToken cancellationToken);
 }
 
@@ -113,4 +126,6 @@ public static class PushRelayConsoleErrors
     public const string AlreadyBlocked = "errors.platform.push_relay.already_blocked";
     public const string KeyAlreadyRevoked = "errors.platform.push_relay.key_already_revoked";
     public const string LimitInvalid = "errors.platform.push_relay.limit_invalid";
+    public const string WindowInvalid = "errors.platform.push_relay.window_invalid";
+    public const string WindowNotOpen = "errors.platform.push_relay.window_not_open";
 }

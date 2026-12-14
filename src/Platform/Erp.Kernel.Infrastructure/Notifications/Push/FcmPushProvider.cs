@@ -122,12 +122,14 @@ public sealed class FcmPushProvider(FcmOptions options, ISecretStore secrets, IC
         }
     }
 
-    /// <summary>The provider's answer for an error status and FCM error code (pure; tested on its own).</summary>
+    /// <summary>
+    /// The provider's answer for an error status and FCM error code (pure; tested on its own). Only FCM's own error codes end a token: a 404 without one (a wrong
+    /// address, a proxy's page) is tried again, so a misconfiguration never ends every phone's token (review S1.77 L4).
+    /// </summary>
     public static PushDelivery Map(HttpStatusCode status, string? fcmErrorCode) => fcmErrorCode switch
     {
         "UNREGISTERED" => PushDelivery.Unregistered,
         "INVALID_ARGUMENT" or "SENDER_ID_MISMATCH" => PushDelivery.InvalidToken,
-        null when status == HttpStatusCode.NotFound => PushDelivery.Unregistered,
         _ => PushDelivery.Retry,
     };
 

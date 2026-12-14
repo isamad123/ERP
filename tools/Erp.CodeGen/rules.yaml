@@ -29,6 +29,10 @@ tables:
         check: { name: ck_push_relay_licences_version, sql: "licence_version > 0" }
       - text: "(status = 'blocked') = (blocked_at is not null)"
         check: { name: ck_push_relay_licences_blocked, sql: "(status = 'blocked') = (blocked_at is not null)" }
+  cp.push_relay_windows:
+    checks:
+      - text: "closes_at > opened_at"
+        check: { name: ck_push_relay_windows_closes, sql: "closes_at > opened_at" }
   cp.push_relay_usage:
     checks:
       - text: "sent >= 0"

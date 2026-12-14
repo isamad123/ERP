@@ -27,6 +27,7 @@ internal sealed class PushRelayInstallationConfiguration : IEntityTypeConfigurat
         builder.Property(e => e.RevokedBy).HasColumnName("revoked_by").HasColumnType("uuid");
         builder.Property(e => e.RevokeReason).HasColumnName("revoke_reason").HasColumnType("text");
         builder.Property(e => e.LastUsedAt).HasColumnName("last_used_at").HasColumnType("timestamptz");
+        builder.Property(e => e.PushRelayWindowId).HasColumnName("push_relay_window_id").HasColumnType("uuid");
         builder.Property(e => e.CreatedAt).HasColumnName("created_at").HasColumnType("timestamptz");
         builder.Property(e => e.CreatedBy).HasColumnName("created_by").HasColumnType("uuid");
         builder.Property(e => e.UpdatedAt).HasColumnName("updated_at").HasColumnType("timestamptz");
@@ -55,6 +56,10 @@ internal sealed class PushRelayInstallationRepository(
         if (filter.RevokedBy is { } revokedByFilter)
         {
             query = query.Where(e => e.RevokedBy == revokedByFilter);
+        }
+        if (filter.PushRelayWindowId is { } pushRelayWindowIdFilter)
+        {
+            query = query.Where(e => e.PushRelayWindowId == pushRelayWindowIdFilter);
         }
         return await Sorts.PageAsync(Context.Set<global::Erp.Kernel.Domain.ControlPlane.Generated.PushRelayInstallation>().AsNoTracking(), query, filter.Sort, page, cancellationToken).ConfigureAwait(false);
     }

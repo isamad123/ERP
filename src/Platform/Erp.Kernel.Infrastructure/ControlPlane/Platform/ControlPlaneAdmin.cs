@@ -118,6 +118,7 @@ public sealed class ControlPlaneAdmin(ControlPlaneOptions options, ISecretStore 
         ("cp.push_relay_installations", "select, update (revoked_at, revoked_by, revoke_reason, updated_at, updated_by, row_version)"),
         ("cp.push_relay_usage", "select"),
         ("cp.push_relay_deliveries", "select"),
+        ("cp.push_relay_windows", "select, insert, update (closed_at, closed_by, updated_at, updated_by, row_version)"), // review S1.77 H1
     ];
 
     /// <summary>
@@ -183,20 +184,23 @@ public sealed class ControlPlaneAdmin(ControlPlaneOptions options, ISecretStore 
     /// <summary>
     /// S1.77a (R-771, R-780): group role (no login) of the push relay's own control-plane login (<c>ConnectionStrings:ControlPlaneRelay</c>), so a fault in
     /// the relay reaches nothing else of the control plane: its five tables, the entitlement signing keys (to check a licence), the code and kind of a
-    /// registered customer (a SaaS customer never uses the relay) and inserts into the platform audit. Delete only where the purge needs it. Rebuilt exactly
+    /// registered customer (a SaaS customer never uses the relay) and the version, add-on and end of the vendor's own record of its entitlement (review M1), the
+    /// registration windows the console opened (review H1) and inserts into the platform audit. Delete only where the purge needs it. Rebuilt exactly
     /// on every <c>migrate</c>, like the worker's role.
     /// </summary>
     public const string RelayRole = "cp_relay";
 
     public static readonly IReadOnlyList<(string Table, string Privileges)> RelayGrants =
     [
-        ("cp.push_relay_licences", "select, insert, update (licence_version, mobile_apps, licence_ends_on, licence_checked_at, last_refusal_code, last_refusal_at, updated_at, row_version)"),
+        ("cp.push_relay_licences", "select, insert, update (licence_version, mobile_apps, licence_ends_on, licence_checked_at, licence_key_id, last_refusal_code, last_refusal_at, updated_at, row_version)"),
         ("cp.push_relay_installations", "select, insert, update (retires_at, last_used_at, updated_at, row_version)"),
         ("cp.push_relay_nonces", "select, insert, delete"),
         ("cp.push_relay_usage", "select, insert, update (sent, refused, updated_at, row_version), delete"),
         ("cp.push_relay_deliveries", "select, insert, update (outcome_code, attempts, sent_at, updated_at, row_version), delete"),
+        ("cp.push_relay_windows", "select, update (used_at, used_key_id, updated_at, row_version)"), // review S1.77 H1: a window admits one key
         ("cp.signing_keys", "select (key_id, purpose, public_key, valid_from, valid_to, revoked_at)"),
-        ("cp.tenants", "select (code, deployment_type)"),
+        ("cp.tenants", "select (id, code, deployment_type)"),
+        ("cp.entitlements", "select (tenant_id, version, claims, expires_at, status)"), // review S1.77 M1: the vendor's own record of the customer's licence
         ("cp.platform_audit", "insert"),
     ];
 

@@ -22,6 +22,7 @@ internal sealed class PushRelayLicenceConfiguration : IEntityTypeConfiguration<g
         builder.Property(e => e.MobileApps).HasColumnName("mobile_apps").HasColumnType("boolean");
         builder.Property(e => e.LicenceEndsOn).HasColumnName("licence_ends_on").HasColumnType("date");
         builder.Property(e => e.LicenceCheckedAt).HasColumnName("licence_checked_at").HasColumnType("timestamptz");
+        builder.Property(e => e.LicenceKeyId).HasColumnName("licence_key_id").HasColumnType("text").IsRequired();
         builder.Property(e => e.RatePerMinute).HasColumnName("rate_per_minute").HasColumnType("integer");
         builder.Property(e => e.RatePerDay).HasColumnName("rate_per_day").HasColumnType("integer");
         builder.Property(e => e.BlockedAt).HasColumnName("blocked_at").HasColumnType("timestamptz");

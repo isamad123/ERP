@@ -40,6 +40,7 @@ public static class PushRelayLicenceAccess
         new("mobile_apps", "MobileApps", null),
         new("licence_ends_on", "LicenceEndsOn", null),
         new("licence_checked_at", "LicenceCheckedAt", null),
+        new("licence_key_id", "LicenceKeyId", null),
         new("rate_per_minute", "RatePerMinute", null),
         new("rate_per_day", "RatePerDay", null),
         new("blocked_at", "BlockedAt", null),

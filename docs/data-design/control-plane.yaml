@@ -408,7 +408,8 @@
     - [licence_version, int, req, "the highest licence version presented; a lower version is refused"]
     - [mobile_apps, bool, req, "the newest licence holds the add-on mobile.apps"]
     - [licence_ends_on, date, opt, "the newest licence's end date; empty = no end date"]
-    - [licence_checked_at, ts, req, "when a licence was last verified at a registration"]
+    - [licence_checked_at, ts, req, "when a licence was last verified at a registration; sending stops when it is older than the relay's maximum age (review S1.77 M1)"]
+    - [licence_key_id, code, req, "the vendor signing key of the newest licence; sending stops when that key is revoked or no longer valid (review S1.77 M1)"]
     - [rate_per_minute, int, opt, "a limit raised on request for this licence (R-771); empty = the relay's setting PushRelay:RatePerMinute"]
     - [rate_per_day, int, opt, "a limit raised on request for this licence (R-771); empty = the relay's setting PushRelay:RatePerDay"]
     - [blocked_at, ts, opt]
@@ -435,7 +436,26 @@
     - [revoked_by, uuid, opt, fk cp.platform_users]
     - [revoke_reason, text, opt]
     - [last_used_at, ts, opt]
+    - [push_relay_window_id, uuid, opt, "fk cp.push_relay_windows; the registration window a key registered with the licence alone came through (empty: a rotation)"]
   unique: [[key_id]]
+  added_in: S1.77a
+  reqs: [KRN-NTF-09]
+
+- table: cp.push_relay_windows
+  purpose: "A registration window opened on the console (review S1.77 H1, R-779): while it is open, one installation key may register with the licence alone; it closes when used or at its end"
+  traits: [std]
+  columns:
+    - [licence_code, code, req, "the customer code of the licence the window is for"]
+    - [opened_by, uuid, req, fk cp.platform_users]
+    - [opened_at, ts, req]
+    - [closes_at, ts, req]
+    - [reason, text, req]
+    - [used_at, ts, opt]
+    - [used_key_id, code, opt, "the key that registered through the window"]
+    - [closed_at, ts, opt, "closed on the console before it was used"]
+    - [closed_by, uuid, opt, fk cp.platform_users]
+  indexes: [[licence_code, closes_at]]
+  checks: ["closes_at > opened_at"]
   added_in: S1.77a
   reqs: [KRN-NTF-09]
 

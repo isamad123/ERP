@@ -104,6 +104,8 @@ public sealed class PushRelayUnitTests
         Assert.Equal("notifications.push.hrm.leave_request.approved", ok.Value.TitleKey);
         Assert.Equal("ur", ok.Value.Language);
         Assert.NotNull(PushRelayContent.ParseSend(Body(Message(link: null))).Value); // a link may be null, but must be named
+        Assert.NotNull(PushRelayContent.ParseSend(Body(Message(link: "/people/letters?letter=" + Guid.CreateVersion7().ToString("D")))).Value); // the catalogue's one id query
+        Assert.NotNull(PushRelayContent.ParseSend(Body(Message(link: "/"))).Value);
 
         var extra = JsonSerializer.SerializeToNode(Message())!.AsObject();
         extra["employeeName"] = "Ayesha Khan";
@@ -132,6 +134,9 @@ public sealed class PushRelayUnitTests
             ("link", "//evil.example/x"),
             ("link", "/path with space"),
             ("link", "/" + new string('a', 300)),
+            ("link", "/people/letters?name=Ayesha"),
+            ("link", "/People/x"),
+            ("link", "/x?amount=1&b=2"),
             ("link", new JsonObject { ["x"] = 1 }),
             ("language", "english"),
             ("language", "en_US"),
@@ -205,6 +210,25 @@ public sealed class PushRelayUnitTests
     }
 
     [Fact]
+    public void FR_KRN_NTF_09_a_send_follows_the_vendors_own_record_the_signing_key_and_the_age_of_the_last_check()
+    {
+        var today = DateOnly.FromDateTime(Now.UtcDateTime);
+        PushRelayLicenceState State(bool keyOk = true, int version = 2, DateTimeOffset? checkedAt = null, int? issued = null, bool? issuedAddon = null, DateOnly? issuedEnds = null,
+            DateOnly? ends = null) =>
+            new(false, keyOk, version, true, ends, checkedAt ?? Now.AddDays(-1), issued, issuedAddon, issuedEnds);
+
+        Assert.Null(PushRelayRules.SendRefusal(State(), Now));
+        Assert.Null(PushRelayRules.SendRefusal(State(issued: 2, issuedAddon: true), Now));
+        Assert.Equal(PushRelayErrors.LicenceInvalid, PushRelayRules.SendRefusal(State(keyOk: false), Now)); // the vendor key was revoked
+        Assert.Equal(PushRelayErrors.LicenceStale, PushRelayRules.SendRefusal(State(issued: 3), Now)); // the vendor issued a newer licence
+        Assert.Equal(PushRelayErrors.LicenceStale, PushRelayRules.SendRefusal(State(checkedAt: Now - PushRelayRules.LicenceMaxAge - TimeSpan.FromSeconds(1)), Now));
+        Assert.Null(PushRelayRules.SendRefusal(State(checkedAt: Now - PushRelayRules.LicenceMaxAge), Now));
+        Assert.Equal(PushRelayErrors.NotLicensed, PushRelayRules.SendRefusal(State(issued: 2, issuedAddon: false), Now)); // the vendor's record lacks the add-on
+        Assert.Equal(PushRelayErrors.LicenceExpired, PushRelayRules.SendRefusal(State(issued: 2, issuedEnds: today.AddDays(-1), ends: today.AddYears(1)), Now)); // the earlier end wins
+        Assert.Equal(PushRelayErrors.LicenceBlocked, PushRelayRules.SendRefusal(State(keyOk: false) with { Blocked = true }, Now));
+    }
+
+    [Fact]
     public void FR_KRN_NTF_09_windows_start_on_the_utc_minute_and_day_and_say_how_long_to_wait()
     {
         Assert.Equal(new DateTimeOffset(2026, 12, 14, 10, 30, 0, TimeSpan.Zero), PushRelayWindows.StartOf(PushRelayWindows.Minute, Now));
@@ -232,7 +256,7 @@ public sealed class PushRelayUnitTests
     public void FR_KRN_NTF_08_fcm_answers_map_to_delivered_unregistered_invalid_or_retry()
     {
         Assert.Equal(PushDelivery.Unregistered, FcmPushProvider.Map(HttpStatusCode.NotFound, "UNREGISTERED"));
-        Assert.Equal(PushDelivery.Unregistered, FcmPushProvider.Map(HttpStatusCode.NotFound, null));
+        Assert.Equal(PushDelivery.Retry, FcmPushProvider.Map(HttpStatusCode.NotFound, null)); // review L4: no FCM code, no token ended
         Assert.Equal(PushDelivery.InvalidToken, FcmPushProvider.Map(HttpStatusCode.BadRequest, "INVALID_ARGUMENT"));
         Assert.Equal(PushDelivery.InvalidToken, FcmPushProvider.Map(HttpStatusCode.Forbidden, "SENDER_ID_MISMATCH"));
         Assert.Equal(PushDelivery.Retry, FcmPushProvider.Map(HttpStatusCode.TooManyRequests, "QUOTA_EXCEEDED"));

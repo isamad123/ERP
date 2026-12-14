@@ -33,6 +33,7 @@ public sealed class PushRelayTests(TenancyFixture fx) : IAsyncLifetime
     private async Task<Installation> RegisteredAsync(string? code = null, CancellationToken ct = default)
     {
         var inst = rig.NewInstallation(code ?? RelayRig.NewCode());
+        await rig.OpenWindowAsync(inst.Code, ct);
         var registered = await inst.RegisterAsync(rig.Licence(inst.Code), ct: ct);
         Assert.True(registered.Status == HttpStatusCode.Created, registered.Body);
         return inst;
@@ -42,6 +43,9 @@ public sealed class PushRelayTests(TenancyFixture fx) : IAsyncLifetime
     public async Task FR_KRN_NTF_09_an_installation_registers_with_its_signed_licence_and_the_relay_sends_only_the_allowed_fields_once_per_id()
     {
         using var inst = rig.NewInstallation(RelayRig.NewCode());
+        var closed = await inst.RegisterAsync(rig.Licence(inst.Code, endsOn: new DateOnly(2099, 12, 31)), ct: Ct);
+        Assert.Equal(PushRelayErrors.RegistrationClosed, closed.Text("title")); // a licence file alone never registers a first key (review H1)
+        await rig.OpenWindowAsync(inst.Code, Ct);
         var registered = await inst.RegisterAsync(rig.Licence(inst.Code, endsOn: new DateOnly(2099, 12, 31)), ct: Ct);
         Assert.True(registered.Status == HttpStatusCode.Created, registered.Body);
         Assert.Equal(inst.Code, registered.Text("licenceCode"));
@@ -71,6 +75,8 @@ public sealed class PushRelayTests(TenancyFixture fx) : IAsyncLifetime
             where l.licence_code = $1 and u.window_kind = 'day' and u.sent = 1 and u.refused = 0
             """, Ct, inst.Code));
         Assert.Equal(1, await TenancyFixture.CountAsync(cp, "select count(*) from cp.platform_audit where action = 'push_relay.key_registered' and details ->> 'licence' = $1 and platform_user_id is null", Ct, inst.Code));
+        Assert.Equal(1, await TenancyFixture.CountAsync(cp, "select count(*) from cp.platform_audit where action = 'push_relay.registration_refused' and details ->> 'licence' = $1 and outcome = 'refused'", Ct, inst.Code));
+        Assert.Equal(1, await TenancyFixture.CountAsync(cp, "select count(*) from cp.push_relay_windows where licence_code = $1 and used_key_id = $2", Ct, inst.Code, inst.KeyId));
 
         // No relay table holds the token, the title key, the link or the language (R-770 ruling 2, R-717): a scan of every text and byte column.
         foreach (var table in new[] { "push_relay_licences", "push_relay_installations", "push_relay_nonces", "push_relay_usage", "push_relay_deliveries" })
@@ -105,7 +111,7 @@ public sealed class PushRelayTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(PushRelayErrors.TimeOutsideWindow, Title(future));
 
         var unknown = await rig.PostAsync(PushRelayProtocol.SendPath, body, "unknown-key-0001", stranger, ct: Ct);
-        Assert.Equal(PushRelayErrors.KeyUnknown, Title(unknown));
+        Assert.Equal(PushRelayErrors.SignatureInvalid, Title(unknown)); // review L9: an unknown key id is not told apart from a wrong signature
         var twice = await rig.PostAsync(PushRelayProtocol.SendPath, body, inst.KeyId, inst.Key, headers: h => h.Add(PushRelayProtocol.NonceHeader, RelayRig.NewNonce()), ct: Ct);
         Assert.Equal(PushRelayErrors.SignatureMissing, Title(twice)); // a header given twice counts as missing
         using (var client = TenancyFixture.Client(rig.H.App, TenancyFixture.ConsoleHost))
@@ -128,6 +134,22 @@ public sealed class PushRelayTests(TenancyFixture fx) : IAsyncLifetime
             var onCustomer = await rig.PostAsync(PushRelayProtocol.SendPath, body, inst.KeyId, inst.Key, host: host, ct: Ct);
             Assert.Equal(HttpStatusCode.NotFound, onCustomer.Status);
             Assert.Equal(string.Empty, onCustomer.Body); // exactly a path that does not exist
+        }
+
+        // Review L1: on the console host of an enabled relay, a customer's token and a body naming customer A meet the relay's own refusal and change nothing.
+        await using (var cp = await rig.OpenAsync(Ct))
+        {
+            var before = await TenancyFixture.CountAsync(cp, "select (select count(*) from cp.push_relay_licences) + (select count(*) from cp.push_relay_installations) + (select count(*) from cp.push_relay_deliveries)", Ct);
+            foreach (var path in new[] { PushRelayProtocol.SendPath, PushRelayProtocol.RegisterPath })
+            {
+                using var withToken = TenancyFixture.Client(rig.H.App, TenancyFixture.ConsoleHost, fx.Token(fx.CodeA));
+                using var answer = await withToken.PostAsync(new Uri(path, UriKind.Relative),
+                    new StringContent($$"""{"licence":"{{fx.CodeA}}","tenant":"{{fx.CodeA}}","keyId":"probe-key-0001"}""", Encoding.UTF8, "application/json"), Ct);
+                Assert.Equal(HttpStatusCode.Unauthorized, answer.StatusCode);
+                Assert.Contains(PushRelayErrors.SignatureMissing, await answer.Content.ReadAsStringAsync(Ct), StringComparison.Ordinal);
+            }
+
+            Assert.Equal(before, await TenancyFixture.CountAsync(cp, "select (select count(*) from cp.push_relay_licences) + (select count(*) from cp.push_relay_installations) + (select count(*) from cp.push_relay_deliveries)", Ct));
         }
 
         Assert.Empty(rig.Provider.Sent);
@@ -158,6 +180,7 @@ public sealed class PushRelayTests(TenancyFixture fx) : IAsyncLifetime
 
         // A licence that ends tomorrow sends today and is refused once it has ended.
         var today = DateOnly.FromDateTime(rig.Clock.UtcNow.UtcDateTime);
+        await rig.OpenWindowAsync(code, Ct);
         Assert.Equal(HttpStatusCode.Created, (await inst.RegisterAsync(rig.Licence(code, version: 2, endsOn: today.AddDays(1)), ct: Ct)).Status);
         Assert.Equal(HttpStatusCode.OK, (await inst.SendAsync(ct: Ct)).Status);
         Assert.Equal(PushRelayErrors.LicenceOlder, Title(await inst.RegisterAsync(rig.Licence(code, version: 1), ct: Ct)));
@@ -246,6 +269,7 @@ public sealed class PushRelayTests(TenancyFixture fx) : IAsyncLifetime
     {
         await using var bare = await RelayRig.StartAsync(fx, Ct, new Dictionary<string, string?> { ["PushRelay:RatePerDay"] = null });
         using var inst = bare.NewInstallation(RelayRig.NewCode());
+        await bare.OpenWindowAsync(inst.Code, Ct);
         Assert.Equal(HttpStatusCode.Created, (await inst.RegisterAsync(bare.Licence(inst.Code), ct: Ct)).Status);
         var refused = await inst.SendAsync(ct: Ct);
         Assert.Equal(HttpStatusCode.ServiceUnavailable, refused.Status);
@@ -312,6 +336,7 @@ public sealed class PushRelayTests(TenancyFixture fx) : IAsyncLifetime
 
         // A key id is one installation's: another licence cannot take it, and the same id with another key is refused.
         using var squatter = new Installation(rig, RelayRig.NewCode(), next.KeyId);
+        await rig.OpenWindowAsync(squatter.Code, Ct);
         Assert.Equal(PushRelayErrors.KeyTaken, Title(await squatter.RegisterAsync(rig.Licence(squatter.Code), ct: Ct)));
 
         // The console revokes the key in use; the installation then registers a new one with its licence alone (the recovery path).
@@ -324,9 +349,26 @@ public sealed class PushRelayTests(TenancyFixture fx) : IAsyncLifetime
         var revoke = await rig.H.PostConsoleAsync($"/api/platform/push-relay/keys/{keys[next.KeyId].GetProperty("id").GetGuid()}/revoke", new { reason = "server stolen" }, admin.AccessToken, Ct);
         Assert.True(revoke.Status == HttpStatusCode.OK, revoke.Body);
         Assert.Equal(PushRelayErrors.KeyRevoked, Title(await next.SendAsync(ct: Ct)));
+        // Review H1: after the revoke a copy of the licence file alone registers nothing; a platform person opens a window on the console, which admits one key.
+        using var thief = rig.NewInstallation(first.Code);
+        Assert.Equal(PushRelayErrors.RegistrationClosed, Title(await thief.RegisterAsync(licence, ct: Ct)));
+        var support = await rig.H.PersonAsync(PlatformRoles.Support, Ct);
+        Assert.Equal(HttpStatusCode.Forbidden, (await rig.H.PostConsoleAsync("/api/platform/push-relay/windows", new { licenceCode = first.Code, hours = 4, reason = "x" }, support.AccessToken, Ct)).Status);
+        Assert.Equal(Erp.Kernel.Application.ControlPlane.PushRelay.PushRelayConsoleErrors.WindowInvalid,
+            Title(await rig.H.PostConsoleAsync("/api/platform/push-relay/windows", new { licenceCode = first.Code, hours = 100, reason = "new server" }, admin.AccessToken, Ct)));
+        var opened = await rig.H.PostConsoleAsync("/api/platform/push-relay/windows", new { licenceCode = first.Code, hours = 4, reason = "new server after theft" }, admin.AccessToken, Ct);
+        Assert.True(opened.Status == HttpStatusCode.Created, opened.Body);
+        Assert.Equal("open", opened.Json.GetProperty("window").GetProperty("state").GetString());
+        Assert.Equal(PlatformRequestErrors.AlreadyOpen, Title(await rig.H.PostConsoleAsync("/api/platform/push-relay/windows", new { licenceCode = first.Code, hours = 4, reason = "again" }, admin.AccessToken, Ct)));
         using var recovered = rig.NewInstallation(first.Code);
         Assert.Equal(HttpStatusCode.Created, (await recovered.RegisterAsync(licence, ct: Ct)).Status);
         Assert.Equal(HttpStatusCode.OK, (await recovered.SendAsync(ct: Ct)).Status);
+        Assert.Equal(PushRelayErrors.EndorsementRequired, Title(await thief.RegisterAsync(licence, ct: Ct))); // the window admitted one key and closed
+        var windowId = opened.Json.GetProperty("window").GetProperty("id").GetGuid();
+        Assert.Equal(Erp.Kernel.Application.ControlPlane.PushRelay.PushRelayConsoleErrors.WindowNotOpen,
+            Title(await rig.H.PostConsoleAsync($"/api/platform/push-relay/windows/{windowId}/close", new { reason = "done" }, admin.AccessToken, Ct)));
+        var page = await rig.H.GetConsoleAsync($"/api/platform/push-relay/licences/{await LicenceIdAsync(first.Code)}", admin.AccessToken, Ct);
+        Assert.Contains(page.Json.GetProperty("windows").EnumerateArray(), w => w.GetProperty("state").GetString() == "used" && w.GetProperty("usedKeyId").GetString() == recovered.KeyId);
     }
 
     [Fact]
@@ -351,6 +393,7 @@ public sealed class PushRelayTests(TenancyFixture fx) : IAsyncLifetime
     {
         using var inst = rig.NewInstallation(RelayRig.NewCode());
         var licence = rig.Licence(inst.Code);
+        await rig.OpenWindowAsync(inst.Code, Ct);
         await inst.RegisterAsync(licence, ct: Ct);
         await inst.SendAsync(token: "log-probe-token-XYZ", link: "/log/probe/path", ct: Ct);
         await rig.PostAsync(PushRelayProtocol.SendPath, Encoding.UTF8.GetBytes("""{"token":"log-probe-token-XYZ","extra":"log-probe-extra"}"""), inst.KeyId, inst.Key, ct: Ct);
@@ -423,6 +466,70 @@ public sealed class PushRelayTests(TenancyFixture fx) : IAsyncLifetime
             Assert.Equal(0, await TenancyFixture.CountAsync(cp, "select count(*) from cp.push_relay_deliveries where notification_id = $1", Ct, old));
             Assert.Equal(0, await TenancyFixture.CountAsync(cp, "select count(*) from cp.push_relay_usage where push_relay_licence_id = $1", Ct, licence));
         }
+    }
+
+    [Fact]
+    public async Task FR_KRN_NTF_09_the_relay_follows_the_vendors_record_a_revoked_signing_key_and_stops_without_a_licence_refresh()
+    {
+        var ct = Ct;
+        // A licence signed with a vendor key of its own, so revoking that key touches no other test.
+        using var signer = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        var keyId = "it-relay-" + Guid.NewGuid().ToString("N")[..8];
+        await using (var cp = await rig.OpenAsync(ct))
+        {
+            var at = rig.Clock.UtcNow.AddDays(-30);
+            await TenancyFixture.ExecAsync(cp, """
+                insert into cp.signing_keys (id, key_id, purpose, public_key, valid_from, created_at, created_by, updated_at, updated_by, row_version)
+                values ($1, $2, 'entitlement', $3, $4, $4, $5, $4, $5, 1)
+                """, ct, Guid.CreateVersion7(at), keyId, signer.ExportSubjectPublicKeyInfo(), at, fx.Admin.Id);
+        }
+
+        var inst = rig.NewInstallation(RelayRig.NewCode());
+        await rig.OpenWindowAsync(inst.Code, ct);
+        Assert.Equal(HttpStatusCode.Created, (await inst.RegisterAsync(rig.Licence(inst.Code, signer: signer, keyId: keyId), ct: ct)).Status);
+        Assert.Equal(HttpStatusCode.OK, (await inst.SendAsync(ct: ct)).Status);
+
+        // Seven days without a licence refresh: sending stops until the licence is presented again.
+        rig.Clock.Advance(PushRelayRules.LicenceMaxAge + TimeSpan.FromMinutes(1));
+        Assert.Equal(PushRelayErrors.LicenceStale, Title(await inst.SendAsync(ct: ct)));
+        Assert.Equal(HttpStatusCode.OK, (await inst.RegisterAsync(rig.Licence(inst.Code, signer: signer, keyId: keyId), ct: ct)).Status);
+        Assert.Equal(HttpStatusCode.OK, (await inst.SendAsync(ct: ct)).Status);
+
+        // The vendor revokes the key that signed the licence: sending stops at once.
+        await using (var cp = await rig.OpenAsync(ct))
+        {
+            await TenancyFixture.ExecAsync(cp, "update cp.signing_keys set revoked_at = $2 where key_id = $1", ct, keyId, rig.Clock.UtcNow);
+        }
+
+        Assert.Equal(PushRelayErrors.LicenceInvalid, Title(await inst.SendAsync(ct: ct)));
+
+        // The vendor's own record of the customer: a newer licence it issued without the add-on stops the relay at once, and the old file cannot be presented again.
+        using var other = rig.NewInstallation(RelayRig.NewCode());
+        await rig.OpenWindowAsync(other.Code, ct);
+        Assert.Equal(HttpStatusCode.Created, (await other.RegisterAsync(rig.Licence(other.Code), ct: ct)).Status);
+        Assert.Equal(HttpStatusCode.OK, (await other.SendAsync(ct: ct)).Status);
+        await using (var cp = await rig.OpenAsync(ct))
+        {
+            var now = rig.Clock.UtcNow;
+            var tenant = Guid.CreateVersion7(now);
+            await TenancyFixture.ExecAsync(cp, """
+                insert into cp.tenants (id, code, name, region_code, deployment_type, country_code, size_profile, legal_hold, status, created_at, created_by, updated_at, updated_by, row_version)
+                values ($1, $2, 'On-premises customer', 'pk-1', 'on_prem', 'PK', 'sme', false, 'active', $3, $4, $3, $4, 1)
+                """, ct, tenant, other.Code, now, fx.Admin.Id);
+            var claims = TenancyFixture.Claims(["hrm"]);
+            claims["deployment"] = "on_prem";
+            await TenancyFixture.ExecAsync(cp, """
+                insert into cp.entitlements (id, tenant_id, version, edition, claims, signature, signing_key_id, effective_from, expires_at, state_since, status, created_at, created_by, updated_at, updated_by, row_version)
+                values ($1, $2, 2, 'business', $3::jsonb, $4, $5, $6, null, $7, 'active', $7, $8, $7, $8, 1)
+                """, ct, Guid.CreateVersion7(now), tenant, claims.ToJsonString(), new byte[] { 1 }, fx.EntitlementKeyId, new DateOnly(2026, 11, 1), now, fx.Admin.Id);
+        }
+
+        Assert.Equal(PushRelayErrors.LicenceStale, Title(await other.SendAsync(ct: ct)));
+        Assert.Equal(PushRelayErrors.LicenceOlder, Title(await other.RegisterAsync(rig.Licence(other.Code), ct: ct)));
+        var renewed = await other.RegisterAsync(rig.Licence(other.Code, version: 2, mobileApps: false), ct: ct);
+        Assert.Equal(PushRelayErrors.NotLicensed, Title(renewed));
+        other.Dispose();
+        inst.Dispose();
     }
 
     private async Task<Guid> LicenceIdAsync(string code) => await ScalarGuidAsync("select id from cp.push_relay_licences where licence_code = $1", code);

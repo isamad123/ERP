@@ -45,6 +45,9 @@ public sealed partial class PushRelayInstallation : global::Erp.BuildingBlocks.D
     /// <summary>last_used_at</summary>
     public global::System.DateTimeOffset? LastUsedAt { get; set; }
 
+    /// <summary>push_relay_window_id: fk cp.push_relay_windows; the registration window a key registered with the licence alone came through (empty: a rotation)</summary>
+    public global::System.Guid? PushRelayWindowId { get; set; }
+
     /// <summary>created_at</summary>
     public global::System.DateTimeOffset CreatedAt { get; set; }
 

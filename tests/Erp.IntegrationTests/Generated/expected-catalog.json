@@ -7382,6 +7382,16 @@
           "enum_values": []
         },
         {
+          "name": "push_relay_window_id",
+          "kind": "Uuid",
+          "type": "uuid",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
           "name": "created_at",
           "kind": "Timestamp",
           "type": "timestamp with time zone",
@@ -7460,11 +7470,22 @@
           "target_columns": [
             "id"
           ]
+        },
+        {
+          "name": "fk_push_relay_installations_push_relay_window_id",
+          "columns": [
+            "push_relay_window_id"
+          ],
+          "target": "cp.push_relay_windows",
+          "target_columns": [
+            "id"
+          ]
         }
       ],
       "indexes": [
         "ix_push_relay_installations_push_relay_licence_id",
-        "ix_push_relay_installations_revoked_by"
+        "ix_push_relay_installations_revoked_by",
+        "ix_push_relay_installations_push_relay_window_id"
       ],
       "triggers": [],
       "append_only_updatable": [],
@@ -7541,6 +7562,16 @@
           "name": "licence_checked_at",
           "kind": "Timestamp",
           "type": "timestamp with time zone",
+          "not_null": true,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "licence_key_id",
+          "kind": "Code",
+          "type": "text",
           "not_null": true,
           "has_default": false,
           "generated": false,
@@ -7686,6 +7717,7 @@
       ],
       "checks": [
         "ck_push_relay_licences_licence_code_code",
+        "ck_push_relay_licences_licence_key_id_code",
         "ck_push_relay_licences_last_refusal_code_code",
         "ck_push_relay_licences_status",
         "ck_push_relay_licences_rate_per_minute",
@@ -8006,6 +8038,212 @@
       "append_only_updatable": [],
       "has_api": false,
       "full_name": "cp.push_relay_usage"
+    },
+    {
+      "database": "control_plane",
+      "schema": "cp",
+      "name": "push_relay_windows",
+      "module": "controlplane",
+      "traits": [
+        "std"
+      ],
+      "requirements": [
+        "KRN-NTF-09"
+      ],
+      "partition_column": null,
+      "primary_key": [
+        "id"
+      ],
+      "columns": [
+        {
+          "name": "id",
+          "kind": "Uuid",
+          "type": "uuid",
+          "not_null": true,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "licence_code",
+          "kind": "Code",
+          "type": "text",
+          "not_null": true,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "opened_by",
+          "kind": "Uuid",
+          "type": "uuid",
+          "not_null": true,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "opened_at",
+          "kind": "Timestamp",
+          "type": "timestamp with time zone",
+          "not_null": true,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "closes_at",
+          "kind": "Timestamp",
+          "type": "timestamp with time zone",
+          "not_null": true,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "reason",
+          "kind": "Text",
+          "type": "text",
+          "not_null": true,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "used_at",
+          "kind": "Timestamp",
+          "type": "timestamp with time zone",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "used_key_id",
+          "kind": "Code",
+          "type": "text",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "closed_at",
+          "kind": "Timestamp",
+          "type": "timestamp with time zone",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "closed_by",
+          "kind": "Uuid",
+          "type": "uuid",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "created_at",
+          "kind": "Timestamp",
+          "type": "timestamp with time zone",
+          "not_null": true,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "created_by",
+          "kind": "Uuid",
+          "type": "uuid",
+          "not_null": true,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "updated_at",
+          "kind": "Timestamp",
+          "type": "timestamp with time zone",
+          "not_null": true,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "updated_by",
+          "kind": "Uuid",
+          "type": "uuid",
+          "not_null": true,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "row_version",
+          "kind": "BigInteger",
+          "type": "bigint",
+          "not_null": true,
+          "has_default": true,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        }
+      ],
+      "uniques": [],
+      "checks": [
+        "ck_push_relay_windows_licence_code_code",
+        "ck_push_relay_windows_used_key_id_code",
+        "ck_push_relay_windows_closes"
+      ],
+      "exclusions": [],
+      "foreign_keys": [
+        {
+          "name": "fk_push_relay_windows_opened_by",
+          "columns": [
+            "opened_by"
+          ],
+          "target": "cp.platform_users",
+          "target_columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "fk_push_relay_windows_closed_by",
+          "columns": [
+            "closed_by"
+          ],
+          "target": "cp.platform_users",
+          "target_columns": [
+            "id"
+          ]
+        }
+      ],
+      "indexes": [
+        "ix_push_relay_windows_licence_code_closes_at",
+        "ix_push_relay_windows_opened_by",
+        "ix_push_relay_windows_closed_by"
+      ],
+      "triggers": [],
+      "append_only_updatable": [],
+      "has_api": false,
+      "full_name": "cp.push_relay_windows"
     },
     {
       "database": "control_plane",

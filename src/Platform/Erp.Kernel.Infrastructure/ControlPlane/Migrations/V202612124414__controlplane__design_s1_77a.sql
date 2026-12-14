@@ -37,6 +37,7 @@ create table if not exists cp.push_relay_installations (
     revoked_by uuid,
     revoke_reason text,
     last_used_at timestamptz,
+    push_relay_window_id uuid,
     created_at timestamptz not null,
     created_by uuid not null,
     updated_at timestamptz not null,
@@ -49,6 +50,7 @@ create table if not exists cp.push_relay_installations (
 );
 create index if not exists ix_push_relay_installations_push_relay_licence_id on cp.push_relay_installations (push_relay_licence_id); -- foreign key fk_push_relay_installations_push_relay_licence_id
 create index if not exists ix_push_relay_installations_revoked_by on cp.push_relay_installations (revoked_by); -- foreign key fk_push_relay_installations_revoked_by
+create index if not exists ix_push_relay_installations_push_relay_window_id on cp.push_relay_installations (push_relay_window_id); -- foreign key fk_push_relay_installations_push_relay_window_id
 
 -- cp.push_relay_licences: A licence that sends through the push relay: the newest verified licence facts, limits raised on request and the platform's block (FR-KRN-NTF-09; slice S1.77a, CR-140) [KRN-NTF-09]
 create table if not exists cp.push_relay_licences (
@@ -58,6 +60,7 @@ create table if not exists cp.push_relay_licences (
     mobile_apps boolean not null default false,
     licence_ends_on date,
     licence_checked_at timestamptz not null,
+    licence_key_id text not null,
     rate_per_minute integer,
     rate_per_day integer,
     blocked_at timestamptz,
@@ -74,6 +77,7 @@ create table if not exists cp.push_relay_licences (
     constraint pk_push_relay_licences primary key (id),
     constraint uq_push_relay_licences_licence_code unique (licence_code),
     constraint ck_push_relay_licences_licence_code_code check (length(licence_code) between 1 and 40 and licence_code = btrim(licence_code)),
+    constraint ck_push_relay_licences_licence_key_id_code check (length(licence_key_id) between 1 and 40 and licence_key_id = btrim(licence_key_id)),
     constraint ck_push_relay_licences_last_refusal_code_code check (length(last_refusal_code) between 1 and 40 and last_refusal_code = btrim(last_refusal_code)),
     constraint ck_push_relay_licences_status check (status in ('active', 'blocked')),
     constraint ck_push_relay_licences_rate_per_minute check (rate_per_minute is null or rate_per_minute > 0),
@@ -121,6 +125,32 @@ create table if not exists cp.push_relay_usage (
 );
 create index if not exists ix_push_relay_usage_window_kind_window_start on cp.push_relay_usage (window_kind, window_start); -- listed in the data design
 
+-- cp.push_relay_windows: A registration window opened on the console (review S1.77 H1, R-779): while it is open, one installation key may register with the licence alone; it closes when used or at its end [KRN-NTF-09]
+create table if not exists cp.push_relay_windows (
+    id uuid not null,
+    licence_code text not null,
+    opened_by uuid not null,
+    opened_at timestamptz not null,
+    closes_at timestamptz not null,
+    reason text not null,
+    used_at timestamptz,
+    used_key_id text,
+    closed_at timestamptz,
+    closed_by uuid,
+    created_at timestamptz not null,
+    created_by uuid not null,
+    updated_at timestamptz not null,
+    updated_by uuid not null,
+    row_version bigint not null default 1,
+    constraint pk_push_relay_windows primary key (id),
+    constraint ck_push_relay_windows_licence_code_code check (length(licence_code) between 1 and 40 and licence_code = btrim(licence_code)),
+    constraint ck_push_relay_windows_used_key_id_code check (length(used_key_id) between 1 and 40 and used_key_id = btrim(used_key_id)),
+    constraint ck_push_relay_windows_closes check (closes_at > opened_at)
+);
+create index if not exists ix_push_relay_windows_licence_code_closes_at on cp.push_relay_windows (licence_code, closes_at); -- listed in the data design
+create index if not exists ix_push_relay_windows_opened_by on cp.push_relay_windows (opened_by); -- foreign key fk_push_relay_windows_opened_by
+create index if not exists ix_push_relay_windows_closed_by on cp.push_relay_windows (closed_by); -- foreign key fk_push_relay_windows_closed_by
+
 alter table cp.platform_requests drop constraint if exists ck_platform_requests_kind;
 alter table cp.platform_requests add constraint ck_platform_requests_kind check (kind in ('platform_user_create', 'platform_user_reset', 'platform_user_role', 'entitlement_change', 'tenant_suspend', 'tenant_resume', 'fleet_run', 'tenant_maintenance', 'fleet_rollback', 'push_relay_unblock'));
 do $do$ begin
@@ -139,6 +169,11 @@ do $do$ begin
     end if;
 end $do$;
 do $do$ begin
+    if not exists (select 1 from pg_constraint where conname = 'fk_push_relay_installations_push_relay_window_id' and conrelid = 'cp.push_relay_installations'::regclass) then
+        alter table cp.push_relay_installations add constraint fk_push_relay_installations_push_relay_window_id foreign key (push_relay_window_id) references cp.push_relay_windows (id);
+    end if;
+end $do$;
+do $do$ begin
     if not exists (select 1 from pg_constraint where conname = 'fk_push_relay_licences_blocked_by' and conrelid = 'cp.push_relay_licences'::regclass) then
         alter table cp.push_relay_licences add constraint fk_push_relay_licences_blocked_by foreign key (blocked_by) references cp.platform_users (id);
     end if;
@@ -151,6 +186,16 @@ end $do$;
 do $do$ begin
     if not exists (select 1 from pg_constraint where conname = 'fk_push_relay_usage_push_relay_licence_id' and conrelid = 'cp.push_relay_usage'::regclass) then
         alter table cp.push_relay_usage add constraint fk_push_relay_usage_push_relay_licence_id foreign key (push_relay_licence_id) references cp.push_relay_licences (id);
+    end if;
+end $do$;
+do $do$ begin
+    if not exists (select 1 from pg_constraint where conname = 'fk_push_relay_windows_opened_by' and conrelid = 'cp.push_relay_windows'::regclass) then
+        alter table cp.push_relay_windows add constraint fk_push_relay_windows_opened_by foreign key (opened_by) references cp.platform_users (id);
+    end if;
+end $do$;
+do $do$ begin
+    if not exists (select 1 from pg_constraint where conname = 'fk_push_relay_windows_closed_by' and conrelid = 'cp.push_relay_windows'::regclass) then
+        alter table cp.push_relay_windows add constraint fk_push_relay_windows_closed_by foreign key (closed_by) references cp.platform_users (id);
     end if;
 end $do$;
 
@@ -174,12 +219,14 @@ comment on column cp.push_relay_installations.replaces_key_id is 'the key this o
 comment on column cp.push_relay_installations.retires_at is 'set when a newer key replaced this one: the end of the overlap window';
 comment on column cp.push_relay_installations.revoked_at is 'empty = active; set by the platform console';
 comment on column cp.push_relay_installations.revoked_by is 'fk cp.platform_users';
+comment on column cp.push_relay_installations.push_relay_window_id is 'fk cp.push_relay_windows; the registration window a key registered with the licence alone came through (empty: a rotation)';
 comment on table cp.push_relay_licences is 'A licence that sends through the push relay: the newest verified licence facts, limits raised on request and the platform''s block (FR-KRN-NTF-09; slice S1.77a, CR-140). Requirements: KRN-NTF-09. Source: control-plane.yaml.';
 comment on column cp.push_relay_licences.licence_code is 'the customer code of the signed licence (payload tenant); taken only from a licence whose signature the relay verified';
 comment on column cp.push_relay_licences.licence_version is 'the highest licence version presented; a lower version is refused';
 comment on column cp.push_relay_licences.mobile_apps is 'the newest licence holds the add-on mobile.apps';
 comment on column cp.push_relay_licences.licence_ends_on is 'the newest licence''s end date; empty = no end date';
-comment on column cp.push_relay_licences.licence_checked_at is 'when a licence was last verified at a registration';
+comment on column cp.push_relay_licences.licence_checked_at is 'when a licence was last verified at a registration; sending stops when it is older than the relay''s maximum age (review S1.77 M1)';
+comment on column cp.push_relay_licences.licence_key_id is 'the vendor signing key of the newest licence; sending stops when that key is revoked or no longer valid (review S1.77 M1)';
 comment on column cp.push_relay_licences.rate_per_minute is 'a limit raised on request for this licence (R-771); empty = the relay''s setting PushRelay:RatePerMinute';
 comment on column cp.push_relay_licences.rate_per_day is 'a limit raised on request for this licence (R-771); empty = the relay''s setting PushRelay:RatePerDay';
 comment on column cp.push_relay_licences.blocked_by is 'fk cp.platform_users';
@@ -188,3 +235,9 @@ comment on table cp.push_relay_nonces is 'Replay guard of the push relay: the on
 comment on column cp.push_relay_nonces.push_relay_installation_id is 'fk cp.push_relay_installations';
 comment on table cp.push_relay_usage is 'Messages sent and refused per relay licence per minute and per day (slice S1.77a, R-770 ruling 3): the limits are counted here. Requirements: KRN-NTF-09. Source: control-plane.yaml.';
 comment on column cp.push_relay_usage.push_relay_licence_id is 'fk cp.push_relay_licences';
+comment on table cp.push_relay_windows is 'A registration window opened on the console (review S1.77 H1, R-779): while it is open, one installation key may register with the licence alone; it closes when used or at its end. Requirements: KRN-NTF-09. Source: control-plane.yaml.';
+comment on column cp.push_relay_windows.licence_code is 'the customer code of the licence the window is for';
+comment on column cp.push_relay_windows.opened_by is 'fk cp.platform_users';
+comment on column cp.push_relay_windows.used_key_id is 'the key that registered through the window';
+comment on column cp.push_relay_windows.closed_at is 'closed on the console before it was used';
+comment on column cp.push_relay_windows.closed_by is 'fk cp.platform_users';
