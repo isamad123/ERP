@@ -29,7 +29,8 @@ public sealed partial class AccessAdministrationService : ISodService
     // ================================================================== checks at assignment (Build item 13)
 
     /// <summary>The conflicts a change brings, per person: what it adds against what each person holds now, later or in pending held assignments.</summary>
-    private async Task<List<(Guid UserId, SodConflict Conflict)>> SodConflictsAsync(NpgsqlConnection c, NpgsqlTransaction tx, AccessChange change, Guid? requestId, CancellationToken ct)
+    /// <remarks><paramref name="lockGate"/> false only for the read-only answer of the approvals inbox (review S1.63c re-check N1): it decides nothing, so it never waits for or holds up a change.</remarks>
+    private async Task<List<(Guid UserId, SodConflict Conflict)>> SodConflictsAsync(NpgsqlConnection c, NpgsqlTransaction tx, AccessChange change, Guid? requestId, CancellationToken ct, bool lockGate = true)
     {
         var found = new List<(Guid, SodConflict)>();
         if (change.Kind is not (AccessChange.Assign or AccessChange.AssignGroup or AccessChange.AddMember or AccessChange.SetPermissions))
@@ -46,7 +47,10 @@ public sealed partial class AccessAdministrationService : ISodService
         }
 
         // Review H1: decide one change at a time while a user rule is in force, so parallel changes cannot each give one side.
-        await IdentityDb.ExecuteAsync(c, tx, "select pg_advisory_xact_lock($1)", ct, SodStore.GateLock).ConfigureAwait(false);
+        if (lockGate)
+        {
+            await IdentityDb.ExecuteAsync(c, tx, "select pg_advisory_xact_lock($1)", ct, SodStore.GateLock).ConfigureAwait(false);
+        }
 
         // What the change adds, per person.
         var added = new Dictionary<Guid, List<SodHolding>>();
@@ -154,7 +158,7 @@ public sealed partial class AccessAdministrationService : ISodService
 
     /// <summary>The refusal the rules would give a held change now (the inbox), without recording anything.</summary>
     private async Task<string?> SodProblemAsync(NpgsqlConnection c, NpgsqlTransaction tx, AccessChange change, Guid? requestId, CancellationToken ct) =>
-        (await SodConflictsAsync(c, tx, change, requestId, ct).ConfigureAwait(false)).Any(x => x.Conflict.Rule.IsBlock) ? SodCodes.ErrorConflict : null;
+        (await SodConflictsAsync(c, tx, change, requestId, ct, lockGate: false).ConfigureAwait(false)).Any(x => x.Conflict.Rule.IsBlock) ? SodCodes.ErrorConflict : null;
 
     /// <summary>The answer with the warn rules met on the way (a done or held change).</summary>
     private AccessResult WithWarnings(AccessResult result) =>
