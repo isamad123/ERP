@@ -30,7 +30,10 @@ public sealed record TeamChangeInput(string? Kind, Guid? EntityId, JsonElement? 
 /// <summary>A service request made for a team member; a letter kind waits in HR's queue (HR drafts the letter).</summary>
 public sealed record TeamServiceInput(string? Kind, string? Note, string? Language);
 
-/// <summary>One thing waiting in a workspace. Never carries a salary amount; the owner is the person or role who has to act.</summary>
+/// <summary>
+/// One thing waiting in a workspace. Never carries a salary amount; the owner is the person or role who has to act. <see cref="Since"/> is the date it began waiting (the screen
+/// shows its age, slice S1.69b) and <see cref="Detail"/> a short code the screen has a text for (for example the verification state of a change).
+/// </summary>
 public sealed record WorkspaceItem(
     string Source,
     string Kind,
@@ -42,7 +45,9 @@ public sealed record WorkspaceItem(
     DateOnly? Due,
     string Status,
     string Link,
-    string? Action);
+    string? Action,
+    DateOnly? Since = null,
+    string? Detail = null);
 
 /// <summary>What a source needs to read: the company-independent view of the caller, and the company's today is each source's own business.</summary>
 public sealed record WorkspaceQuery(string Workspace, int Take);
@@ -107,5 +112,15 @@ public interface IWorkspaceService
 public interface ITeamDay
 {
     Task<PeopleResult> TodayAsync(string? status, int page, int pageSize, CancellationToken cancellationToken);
+}
+
+/// <summary>
+/// The HR workspace's workforce tiles (slice S1.69b, FR-HRM-WSP-18): headcount, attendance today, leave, exceptions and requests for the people in the caller's data scope (an HR business
+/// partner's assigned units are their data scope). Every count is worked out by the same scoped query as the list behind it, so a count equals its list; a tile the caller has no
+/// permission for is left out of the answer, never shown as zero.
+/// </summary>
+public interface IWorkforceTiles
+{
+    Task<PeopleResult> ReadAsync(CancellationToken cancellationToken);
 }
 

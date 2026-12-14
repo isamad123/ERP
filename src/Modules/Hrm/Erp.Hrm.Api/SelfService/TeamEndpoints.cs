@@ -41,6 +41,7 @@ public static class TeamEndpoints
 
         Tag(app.MapGet("/api/hrm/workspaces/{workspace}", async (string workspace, string? source, int? page, int? pageSize, IWorkspaceService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.ReadAsync(workspace, source, page ?? 1, pageSize ?? 25, ct).ConfigureAwait(false))), "catalog", "hrm.workspaces", SelfServicePermissions.WorkspaceHr);
+        Tag(app.MapGet("/api/hrm/workspaces/hr/workforce", async (IWorkforceTiles s, CancellationToken ct) => PersonEndpoints.Answer(await s.ReadAsync(ct).ConfigureAwait(false))), "catalog", "hrm.workspaces", SelfServicePermissions.WorkspaceHr);
         Tag(app.MapGet("/api/hrm/me/functions", async (IWorkspaceService s, CancellationToken ct) => PersonEndpoints.Answer(await s.FunctionsAsync(ct).ConfigureAwait(false))),
             "catalog", "hrm.employments", "hrm.employments.read");
         return app;

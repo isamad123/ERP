@@ -44,13 +44,17 @@ internal sealed class ServiceRequestSource(WorkspaceReader r) : IWorkspaceSource
             .Where(s => s.Status == "submitted" || s.Status == "in_progress").OrderBy(s => s.CreatedAt).Take(200).ToListAsync(ct).ConfigureAwait(false);
         rows = rows.Where(s => !(s.Details.RootElement.TryGetProperty("letterId", out var l) && l.ValueKind == JsonValueKind.String)).ToList();
         var who = await r.WhoAsync(rows.Select(x => x.EmploymentId).ToList(), ct).ConfigureAwait(false);
+        var local = await r.LocalDateAsync(rows.Select(x => x.CompanyId), ct).ConfigureAwait(false);
         var items = rows.Take(query.Take).Select(s => new WorkspaceItem(Code, s.Kind, s.Id.ToString(), who.GetValueOrDefault(s.EmploymentId)?.EmployeeNo, who.GetValueOrDefault(s.EmploymentId)?.Name,
-            "role:hr", null, null, s.Status, "/me/requests", s.Status == "submitted" ? "start" : "open")).ToList();
+            "role:hr", null, null, s.Status, "/me/requests", s.Status == "submitted" ? "start" : "open", local(s.CompanyId, s.CreatedAt))).ToList();
         return new WorkspaceSourceResult(Code, rows.Count, items);
     }
 }
 
-/// <summary>Change requests of employees that wait for a decision (the decision itself is the approvals inbox).</summary>
+/// <summary>
+/// Change requests of employees that wait for a decision (the decision itself is the approvals inbox). The verification state is shown for the kinds that carry proof
+/// (<see cref="ChangeProof.Kinds"/>): <c>proof_attached</c> when the request has a file, <c>proof_missing</c> when it has none (slice S1.69b, WSP-17; a recommendation, R-902).
+/// </summary>
 internal sealed class ChangeRequestSource(WorkspaceReader r) : IWorkspaceSource
 {
     public string Code => "change_requests";
@@ -68,8 +72,64 @@ internal sealed class ChangeRequestSource(WorkspaceReader r) : IWorkspaceSource
         var total = await q.CountAsync(ct).ConfigureAwait(false);
         var rows = await q.OrderBy(c => c.CreatedAt).Take(query.Take).ToListAsync(ct).ConfigureAwait(false);
         var who = await r.WhoAsync(rows.Select(x => x.EmploymentId).ToList(), ct).ConfigureAwait(false);
+        var local = await r.LocalDateAsync(rows.Select(x => x.CompanyId), ct).ConfigureAwait(false);
         return new WorkspaceSourceResult(Code, total, rows.Select(c => new WorkspaceItem(Code, c.EntityType, c.Id.ToString(), who.GetValueOrDefault(c.EmploymentId)?.EmployeeNo, who.GetValueOrDefault(c.EmploymentId)?.Name,
-            "role:approver", null, null, c.Status, "/approvals", "open")).ToList());
+            "role:approver", null, null, c.Status, "/approvals", "open", local(c.CompanyId, c.CreatedAt), ChangeProof.StateOf(c.EntityType, c.FileIds.Length))).ToList());
+    }
+}
+
+/// <summary>Which change kinds carry proof and the state a workspace shows for them (slice S1.69b).</summary>
+internal static class ChangeProof
+{
+    public static readonly string[] Kinds = ["address", "dependent", "marital_status"];
+
+    public static string StateOf(string kind, int files) => !Kinds.Contains(kind, StringComparer.Ordinal) ? "not_required" : files > 0 ? "proof_attached" : "proof_missing";
+}
+
+/// <summary>Leave requests that wait for a decision in the caller's scope, by the day the leave starts (slice S1.69b, WSP-16). The decision itself is the approvals inbox.</summary>
+internal sealed class LeaveRequestSource(WorkspaceReader r) : IWorkspaceSource
+{
+    public string Code => "leave_requests";
+
+    public string Workspace => TeamNames.WorkspaceHr;
+
+    public async Task<WorkspaceSourceResult> ReadAsync(WorkspaceQuery query, CancellationToken ct)
+    {
+        if (!await r.HasAsync("hrm.leave_requests.read", ct).ConfigureAwait(false))
+        {
+            return WorkspaceEmpty.For(Code);
+        }
+
+        var q = (await r.InScopeAsync(LeaveRequestAccess.Scope, ct).ConfigureAwait(false)).Where(l => l.Status == "submitted" || l.Status == "cancel_requested");
+        var total = await q.CountAsync(ct).ConfigureAwait(false);
+        var rows = await q.OrderBy(l => l.StartDate).ThenBy(l => l.Id).Take(query.Take).ToListAsync(ct).ConfigureAwait(false);
+        var who = await r.WhoAsync(rows.Select(x => x.EmploymentId).ToList(), ct).ConfigureAwait(false);
+        var local = await r.LocalDateAsync(rows.Select(x => x.CompanyId), ct).ConfigureAwait(false);
+        return new WorkspaceSourceResult(Code, total, rows.Select(l => new WorkspaceItem(Code, l.Status == "cancel_requested" ? "leave_cancellation" : "leave", l.Id.ToString(), who.GetValueOrDefault(l.EmploymentId)?.EmployeeNo,
+            who.GetValueOrDefault(l.EmploymentId)?.Name, "role:approver", null, l.StartDate, l.Status, "/approvals", "open", local(l.CompanyId, l.CreatedAt))).ToList());
+    }
+}
+
+/// <summary>Attendance exceptions nobody has dealt with yet, oldest first (slice S1.69b, WSP-15). Only the kind and the date are read.</summary>
+internal sealed class AttendanceExceptionSource(WorkspaceReader r) : IWorkspaceSource
+{
+    public string Code => "attendance_exceptions";
+
+    public string Workspace => TeamNames.WorkspaceHr;
+
+    public async Task<WorkspaceSourceResult> ReadAsync(WorkspaceQuery query, CancellationToken ct)
+    {
+        if (!await r.HasAsync("hrm.attendance_exceptions.read", ct).ConfigureAwait(false))
+        {
+            return WorkspaceEmpty.For(Code);
+        }
+
+        var q = (await r.InScopeAsync(AttendanceExceptionAccess.Scope, ct).ConfigureAwait(false)).Where(e => e.Status == "open");
+        var total = await q.CountAsync(ct).ConfigureAwait(false);
+        var rows = await q.OrderBy(e => e.WorkDate).ThenBy(e => e.Id).Take(query.Take).ToListAsync(ct).ConfigureAwait(false);
+        var who = await r.WhoAsync(rows.Select(x => x.EmploymentId).ToList(), ct).ConfigureAwait(false);
+        return new WorkspaceSourceResult(Code, total, rows.Select(e => new WorkspaceItem(Code, e.Kind, e.Id.ToString(), who.GetValueOrDefault(e.EmploymentId)?.EmployeeNo,
+            who.GetValueOrDefault(e.EmploymentId)?.Name, "role:hr", null, e.WorkDate, e.Status, "/time/exceptions", "open", e.WorkDate)).ToList());
     }
 }
 
