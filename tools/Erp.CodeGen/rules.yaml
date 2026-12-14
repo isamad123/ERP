@@ -49,6 +49,76 @@ tables:
         check: { name: ck_location_evidence_position_status, sql: "position is null or location_status = 'ok'" }
       - text: "distance_m is null or distance_m >= 0"
         check: { name: ck_location_evidence_distance, sql: "distance_m is null or distance_m >= 0" }
+      # S1.67a (CR-151; slice S1.67 finding 6, R-996): an evidence row is an attendance punch's (its mode and policy version, no task) or a task event's (its task and
+      # event kind, no attendance mode); added by the slice's design migration.
+      - text: "an attendance row has its mode and policy version and no task; a task row names its task and event kind"
+        check: { name: ck_location_evidence_subject, sql: "(subject_kind = 'attendance_event' and mode is not null and policy_version_id is not null and task_id is null and task_event_kind is null) or (subject_kind = 'task_event' and task_id is not null and task_event_kind is not null and mode is null and policy_version_id is null)" }
+  # S1.67a (CR-151; slice S1.67, data design docs/data-design/hrm-tasks.yaml): the literal checks of the task tables and of field-duty assignments.
+  hrm.task_types:
+    checks:
+      - text: "version_no >= 1"
+        check: { name: ck_task_types_version_no, sql: "version_no >= 1" }
+      - text: "jsonb_typeof(location_policy) = 'object' and jsonb_typeof(evidence_rules) = 'object' and jsonb_typeof(checkpoints) = 'array'"
+        check: { name: ck_task_types_json, sql: "jsonb_typeof(location_policy) = 'object' and jsonb_typeof(evidence_rules) = 'object' and jsonb_typeof(checkpoints) = 'array'" }
+      - text: "evidence_retention_months is null or evidence_retention_months between 1 and 240"
+        check: { name: ck_task_types_retention, sql: "evidence_retention_months is null or evidence_retention_months between 1 and 240" }
+  hrm.task_templates:
+    checks:
+      - text: "version_no >= 1"
+        check: { name: ck_task_templates_version_no, sql: "version_no >= 1" }
+      - text: "expected_minutes is null or expected_minutes > 0"
+        check: { name: ck_task_templates_expected_minutes, sql: "expected_minutes is null or expected_minutes > 0" }
+  hrm.tasks:
+    checks:
+      - text: "(assigned_point is null) = (assigned_radius_m is null)"
+        check: { name: ck_tasks_assigned_point, sql: "(assigned_point is null) = (assigned_radius_m is null)" }
+      - text: "assigned_radius_m is null or assigned_radius_m > 0"
+        check: { name: ck_tasks_assigned_radius, sql: "assigned_radius_m is null or assigned_radius_m > 0" }
+      - text: "jsonb_typeof(depends_on) = 'array' and jsonb_typeof(location_policy) = 'object' and jsonb_typeof(evidence_rules) = 'object'"
+        check: { name: ck_tasks_json, sql: "jsonb_typeof(depends_on) = 'array' and jsonb_typeof(location_policy) = 'object' and jsonb_typeof(evidence_rules) = 'object'" }
+      - text: "rework_count >= 0"
+        check: { name: ck_tasks_rework_count, sql: "rework_count >= 0" }
+      - text: "expected_minutes is null or expected_minutes > 0"
+        check: { name: ck_tasks_expected_minutes, sql: "expected_minutes is null or expected_minutes > 0" }
+      - text: "(status = 'closed') = (closure_reason is not null)"
+        check: { name: ck_tasks_closed_with_reason, sql: "(status = 'closed') = (closure_reason is not null)" }
+      - text: "not is_group or parent_task_id is null"
+        check: { name: ck_tasks_group, sql: "not is_group or parent_task_id is null" }
+  hrm.task_assignees:
+    checks:
+      - text: "active = (ended_at is null)"
+        check: { name: ck_task_assignees_active, sql: "active = (ended_at is null)" }
+  hrm.task_checkpoints:
+    checks:
+      - text: "sort_order >= 1"
+        check: { name: ck_task_checkpoints_sort_order, sql: "sort_order >= 1" }
+      - text: "(completed_at is null) = (completed_by is null)"
+        check: { name: ck_task_checkpoints_completed, sql: "(completed_at is null) = (completed_by is null)" }
+  hrm.task_activity:
+    checks:
+      - text: "work_minutes is null or work_minutes between 0 and 100000"
+        check: { name: ck_task_activity_work_minutes, sql: "work_minutes is null or work_minutes between 0 and 100000" }
+  hrm.task_submissions:
+    checks:
+      - text: "revision_no >= 1"
+        check: { name: ck_task_submissions_revision_no, sql: "revision_no >= 1" }
+      - text: "jsonb_typeof(file_ids) = 'array'"
+        check: { name: ck_task_submissions_file_ids, sql: "jsonb_typeof(file_ids) = 'array'" }
+      - text: "(signature_file_id is null) or (recipient_name is not null and signed_at is not null)"
+        check: { name: ck_task_submissions_signature, sql: "(signature_file_id is null) or (recipient_name is not null and signed_at is not null)" }
+  hrm.field_duty_assignments:
+    checks:
+      - text: "valid_to is null or valid_to > valid_from"
+        check: { name: ck_field_duty_assignments_dates, sql: "valid_to is null or valid_to > valid_from" }
+      - text: "jsonb_typeof(site_ids) = 'array'"
+        check: { name: ck_field_duty_assignments_site_ids, sql: "jsonb_typeof(site_ids) = 'array'" }
+      - text: "(area_point is null) = (area_radius_m is null)"
+        check: { name: ck_field_duty_assignments_area, sql: "(area_point is null) = (area_radius_m is null)" }
+      - text: "area_radius_m is null or area_radius_m > 0"
+        check: { name: ck_field_duty_assignments_radius, sql: "area_radius_m is null or area_radius_m > 0" }
+      - text: "jsonb_array_length(site_ids) > 0 or area_point is not null"
+        check: { name: ck_field_duty_assignments_place, sql: "jsonb_array_length(site_ids) > 0 or area_point is not null" }
+
   hrm.location_notices:
     checks:
       - text: "version_no >= 1"

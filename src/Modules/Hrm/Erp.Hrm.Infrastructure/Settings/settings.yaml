@@ -1137,3 +1137,41 @@ settings:
     name: {en: "Candidate data kept after a posting closes (days)", ur: "اسامی بند ہونے کے بعد امیدوار کے کوائف (دن)"}
     description: {en: "How long the data of a candidate who was not hired is kept after the posting closes, unless they agreed to the talent pool; 0 means not set (30 days, the safe floor of the privacy notice)", ur: "اسامی بند ہونے کے بعد غیر منتخب امیدوار کے کوائف کتنی مدت رکھے جاتے ہیں، سوائے اس کے کہ وہ ٹیلنٹ پول پر رضامند ہوں؛ 0 کا مطلب مقرر نہیں (30 دن، رازداری نوٹس کی محفوظ کم از کم حد)"}
     help: {en: "The retention job of recruitment part c erases or anonymises the data after this period; until then nothing is removed automatically.", ur: "بھرتی کے حصہ ج کا مدتِ حفاظت کا کام اس مدت کے بعد کوائف مٹاتا یا گمنام کرتا ہے؛ تب تک خودکار طور پر کچھ نہیں ہٹایا جاتا۔"}
+  # S1.67a (CR-151; slice S1.67 findings 4 and 9, R-1000, R-1001): field tasks. No number has a default: 0 means not set (no rework limit, no automatic close, no
+  # workload warning); tasks from another legal entity are refused until a company accepts them.
+  - key: hrm.tfa.rework_limit
+    type: int
+    default: 0
+    validation: {min: 0, max: 50}
+    layers: [tenant, company]
+    area: hr.tasks
+    name: {en: "Rework rounds before the review goes up", ur: "جائزہ اوپر جانے سے پہلے دوبارہ کام کے مرحلے"}
+    description: {en: "After this many returns for rework, the next review of the task goes to the reviewer's own manager; 0 means not set (no limit)", ur: "دوبارہ کام کے لیے اتنی بار واپسی کے بعد کام کا اگلا جائزہ جائزہ لینے والے کے اپنے مینیجر کے پاس جاتا ہے؛ 0 کا مطلب مقرر نہیں (کوئی حد نہیں)"}
+    help: {en: "The count of returns is kept on every task whatever this says; the setting only decides when a second opinion is asked.", ur: "واپسیوں کی گنتی ہر کام پر رکھی جاتی ہے؛ یہ ترتیب صرف یہ طے کرتی ہے کہ دوسری رائے کب لی جائے۔"}
+  - key: hrm.tfa.auto_close_days
+    type: int
+    default: 0
+    validation: {min: 0, max: 3650}
+    layers: [tenant, company]
+    area: hr.tasks
+    unit: days
+    name: {en: "Close approved tasks after (days)", ur: "منظور شدہ کام اتنے دن بعد بند کریں"}
+    description: {en: "An approved task is closed by the system this many days after its approval; 0 means not set (approved tasks stay open until a manager closes them)", ur: "منظور شدہ کام منظوری کے اتنے دن بعد سسٹم بند کر دیتا ہے؛ 0 کا مطلب مقرر نہیں (منظور شدہ کام مینیجر کے بند کرنے تک کھلے رہتے ہیں)"}
+    help: {en: "A closed task can still be reopened by a manager with the reopen permission, with a reason.", ur: "بند کام کو دوبارہ کھولنے کی اجازت والا مینیجر وجہ کے ساتھ دوبارہ کھول سکتا ہے۔"}
+  - key: hrm.tfa.workload_limit
+    type: int
+    default: 0
+    validation: {min: 0, max: 1000}
+    layers: [tenant, company]
+    area: hr.tasks
+    name: {en: "Open tasks per person before a warning", ur: "انتباہ سے پہلے فی شخص کھلے کام"}
+    description: {en: "Assigning a task to someone who already has this many open tasks shows a warning (never a refusal); 0 means not set (no warning)", ur: "جس شخص کے پاس پہلے ہی اتنے کھلے کام ہوں اسے کام دینے پر انتباہ دکھایا جاتا ہے (انکار نہیں)؛ 0 کا مطلب مقرر نہیں (کوئی انتباہ نہیں)"}
+    help: {en: "Leave, rest days and shift hours are also shown as warnings when a task is assigned; the person assigning decides.", ur: "کام دیتے وقت چھٹی، آرام کے دن اور شفٹ کے اوقات بھی انتباہ کے طور پر دکھائے جاتے ہیں؛ فیصلہ کام دینے والا کرتا ہے۔"}
+  - key: hrm.tfa.cross_entity_allowed
+    type: bool
+    default: false
+    layers: [tenant, company]
+    area: hr.tasks
+    name: {en: "Accept tasks assigned from other companies", ur: "دوسری کمپنیوں سے دیے گئے کام قبول کریں"}
+    description: {en: "On: people with the cross-company assignment permission may assign tasks to this company's employees from another company. Off: such assignments are refused", ur: "آن: دوسری کمپنی سے کام دینے کی اجازت والے لوگ اس کمپنی کے ملازمین کو کام دے سکتے ہیں۔ آف: ایسے کام رد کیے جاتے ہیں"}
+    help: {en: "Set it per company: the company whose employees receive the task decides.", ur: "اسے ہر کمپنی کے لیے مقرر کریں: جس کمپنی کے ملازمین کو کام ملتا ہے وہی فیصلہ کرتی ہے۔"}
