@@ -138,3 +138,24 @@ grant's data scope; otherwise `deviceDetails` is false and the list is empty (R-
   `.event_type_not_allowed`, `.offline_not_allowed`, `.sequence`, `.reason_required`, `.reason_too_long`, `.position_invalid`, `.accuracy_invalid`, `.status_invalid`,
   `.key_required`, `.exception_not_returned`, `.notice_missing`, `.notice_not_acknowledged`, `.phone_only`, `.review_not_withdrawable`; texts in
   `src/Modules/Hrm/Erp.Hrm.Contracts/Attendance/Localization/location.{en,ur}.json`.
+
+## 11. Field tasks (S1.67a, CR-151; FR-HRM-TFA-26 to -44, SYN-06, OFF-01, OFF-07)
+- The person's tasks: `GET /api/hrm/my/tasks` (filters `status`, `overdue`, `typeCode`, `search`, `limit`, `offset`), one task `GET /api/hrm/tasks/{id}` (with its
+  checkpoints, the location events its type asks for, `overdue` and `rowVersion`) and its history `GET /api/hrm/tasks/{id}/history` (the reviewers' notes are not shown
+  to the assignee).
+- The assignee's actions are commands with `Idempotency-Key`, `X-Captured-At` and `X-Device-Time` as in section 2, and `If-Match` as in section 3:
+  `POST /api/hrm/tasks/{id}/acknowledge`, `/start` {location}, `/progress` {comment, workMinutes, answers, location}, `/checkpoints/{checkpointId}/complete`
+  {note, location}, `/submit` {summary, workMinutes, answers, fileIds, signatureFileId, recipientName, location}, `/cannot-perform` {blocker, comment}, `/rework`
+  {comment} may be queued offline; `/hold` {reason} and `/resume` need the server. Review decisions, assignment, reassignment, cancel and reopen are never phone commands.
+- `location` is {status ok|unavailable|services_disabled, latitude, longitude, accuracyM, mockLocation, reason}. Send it only for the events the task's `locationEvents`
+  lists and only while `locationEnabled` (section 10) is true; the person acknowledges the location notice of section 10 first. Outside the assigned place a type
+  may refuse (400 `errors.hrm.task.location.outside` with `distanceM`, never a position), ask a reason (`errors.hrm.task.location.reason_required`) or accept it unchecked.
+- Evidence: photographs, documents and the recipient's signature are attachments of the task (owner type `hrm.tasks`, document types `task_photo`, `task_document`,
+  `task_signature`), uploaded first through `/api/doc/attachments` or the chunked uploads of section 6, then named in `submit`. The server removes the photographs'
+  metadata (the position lives only in the task's location event) and keeps every file sensitive. Submit is refused 400 `errors.hrm.task.submission_incomplete`
+  with the missing checkpoints and evidence, the same on a queued replay.
+- A queued action that meets a task cancelled, reassigned or otherwise moved while the phone was offline answers 409 `errors.hrm.task.changed` with `status`,
+  `closureReason`, `rowVersion`, `keptAsComment` and the receipt (outcome `conflict`): the server's version wins, and a queued progress text is kept as a comment.
+- Codes: `errors.hrm.task.*` (among them `.not_an_assignee`, `.transition_not_allowed`, `.reason_required`, `.comment_required`, `.dependency_open`,
+  `.checkpoint_out_of_order`, `.checkpoint_done`, `.evidence_file_invalid`, `.recipient_name_required`, `.blocker_invalid`, `.location.required`, `.location.outside`,
+  `.location.reason_required`, `.location.phone_only`, `.location.not_captured_for_event`, `.changed`); texts in `src/Modules/Hrm/Erp.Hrm.Contracts/Tasks/Localization/tasks.{en,ur}.json`.
