@@ -141,9 +141,9 @@ internal sealed class AttendanceEventStore(HrmDbContext db, IClock clock, ICurre
         var id = Guid.CreateVersion7(now);
         var created = await db.Database.ExecuteSqlInterpolatedAsync($"""
             insert into hrm.attendance_events (id, company_id, employment_id, event_date, event_at, direction, source, device_id, received_at,
-                idempotency_key, ip_address, is_duplicate, supersedes_event_id, created_at, created_by)
+                idempotency_key, ip_address, is_duplicate, supersedes_event_id, created_at, created_by, location_result, distance_band, is_exception)
             values ({id}, {companyId}, {input.EmploymentId}, {eventDate}, {eventAt}, {input.Direction}, {input.Source}, {input.DeviceId}, {now},
-                {key}, {ip}, {duplicate}, {input.SupersedesEventId}, {now}, {actor.UserId})
+                {key}, {ip}, {duplicate}, {input.SupersedesEventId}, {now}, {actor.UserId}, {input.Location?.Result}, {input.Location?.DistanceBand}, {input.Location?.IsException})
             on conflict (company_id, idempotency_key, event_date) do nothing
             """, ct).ConfigureAwait(false);
         if (created == 0)

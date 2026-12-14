@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.Json;
 using Erp.Kernel.Application.Workflow;
 using Erp.Kernel.Contracts.Access;
+using Erp.Kernel.Contracts.Generated;
 using Erp.Kernel.Contracts.Workflow;
 using Erp.Kernel.Infrastructure.Identity;
 
@@ -180,6 +181,31 @@ public sealed partial class WorkflowEngine
         }
 
         return new InboxCounts(types.Sum(t => t.Count), types.Sum(t => t.Overdue), types, changes);
+    }
+
+    private static readonly string[] AgeBuckets = ["0_1", "2_3", "4_7", "8_plus"];
+
+    private static string AgeBucket(int days) => days <= 1 ? "0_1" : days <= 3 ? "2_3" : days <= 7 ? "4_7" : "8_plus";
+
+    /// <summary>
+    /// The cross-module summary of the caller's inbox for the workspace (slice S1.69a, FR-HRM-WSP-06): the same tasks as the inbox (one query, so a count equals its list),
+    /// grouped by document type and age. Escalated tasks and tasks of a person who delegated to the caller are counted so the workspace can say why they are there.
+    /// </summary>
+    public async Task<InboxSummary> SummaryAsync(InboxSummaryQuery query, CancellationToken cancellationToken)
+    {
+        query ??= new InboxSummaryQuery();
+        var items = await InboxAsync(new InboxQuery(Module: query.Module, DocumentType: query.DocumentType, CompanyId: query.CompanyId), cancellationToken).ConfigureAwait(false);
+        var now = clock.UtcNow;
+        int Age(InboxItem i) => Math.Max(0, (int)Math.Floor((now - i.ReceivedAt).TotalDays));
+        var kept = items.Where(i => (query.MinAgeDays is not { } min || Age(i) >= min) && (query.MaxAgeDays is not { } max || Age(i) <= max)).ToList();
+        var licensed = (await LicensedTypesAsync(cancellationToken).ConfigureAwait(false)).ToDictionary(t => t.Code, StringComparer.Ordinal);
+        List<InboxAgeBucket> Ages(IEnumerable<InboxItem> from) =>
+            [.. AgeBuckets.Select(b => new InboxAgeBucket(b, from.Count(i => AgeBucket(Age(i)) == b)))];
+        var types = kept.GroupBy(i => i.DocumentType, StringComparer.Ordinal).OrderBy(g => g.Key, StringComparer.Ordinal)
+            .Select(g => new InboxSummaryType(g.Key, g.First().Module, licensed.TryGetValue(g.Key, out var t) ? t.Name : new Dictionary<string, string>(), g.Count(), g.Count(i => i.Overdue),
+                g.Count(i => i.EscalationLevel > 0), g.Count(i => i.ActingForUserId is not null), g.Any(i => i.BulkApproval), Ages(g))).ToList();
+        var bulk = await BoolSettingAsync(KernelSettingKeys.WfBulkApprovalEnabled, cancellationToken).ConfigureAwait(false);
+        return new InboxSummary(kept.Count, kept.Count(i => i.Overdue), kept.Count(i => i.EscalationLevel > 0), kept.Count(i => i.ActingForUserId is not null), bulk, types, Ages(kept));
     }
 
     /// <summary>The caller's own requests, newest first (ruling Q12): status, the tasks now open and questions waiting for them.</summary>

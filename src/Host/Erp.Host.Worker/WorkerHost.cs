@@ -139,6 +139,7 @@ public static class WorkerHost
         services.AddScoped<Erp.Kernel.Contracts.Identity.IUserDisabling, Erp.Kernel.Infrastructure.Identity.UserDisabling>(); // S1.25b the user is disabled at separation
         Erp.Kernel.Infrastructure.Identity.DeviceRegistration.AddKernelDevices(services); // S1.61a: phones revoked at separation, the wipe reminder job, the module gate
         Erp.Kernel.Infrastructure.Sync.SyncRegistration.AddKernelSync(services); // S1.61b: push sender, receipt purge, upload expiry
+        Erp.Kernel.Infrastructure.Sync.SyncRegistration.AddMobileManifest(services, "hrm", Erp.Hrm.Infrastructure.Attendance.Location.LocationServices.MobileManifest); // S1.64b: the phone punch command
         services.AddHrmPerformanceWorker(); // S1.49a review phase reminders
         services.AddSingleton<Erp.Kernel.Contracts.Workflow.IWorkflowDocumentTypeSource>(new WorkflowManifestSource(EmploymentServices.WorkflowManifest));
         services.AddSingleton(new NotificationManifestSource(EmploymentServices.NotificationManifest)); // S1.20c reminders

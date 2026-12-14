@@ -26,6 +26,9 @@ public sealed class AttendanceEventResponse
     public string? IpAddress { get; init; }
     public bool IsDuplicate { get; init; }
     public global::System.Guid? SupersedesEventId { get; init; }
+    public string? LocationResult { get; init; }
+    public string? DistanceBand { get; init; }
+    public bool? IsException { get; init; }
     public global::System.DateTimeOffset CreatedAt { get; init; }
     public global::System.Guid CreatedBy { get; init; }
 }
@@ -90,6 +93,9 @@ internal static class AttendanceEventEndpoints
         IpAddress = row.IpAddress?.ToString(),
         IsDuplicate = row.IsDuplicate,
         SupersedesEventId = row.SupersedesEventId,
+        LocationResult = row.LocationResult,
+        DistanceBand = row.DistanceBand,
+        IsException = row.IsException,
         CreatedAt = row.CreatedAt,
         CreatedBy = row.CreatedBy,
     };

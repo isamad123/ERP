@@ -31,7 +31,10 @@ public static class AttendanceSources
     /// <summary>A correction punch written when a regularization request is approved (slice S1.30a, FR-HRM-ATT-11); never accepted from a client.</summary>
     public const string Regularization = "regularization";
 
-    public static IReadOnlyList<string> All { get; } = [Web, Qr, Kiosk, Biometric, HrEntry, Import, Regularization];
+    /// <summary>A punch from the phone app, judged by the attendance location rules (slice S1.64b); only the location capture service writes it.</summary>
+    public const string Mobile = "mobile";
+
+    public static IReadOnlyList<string> All { get; } = [Web, Qr, Kiosk, Biometric, HrEntry, Import, Regularization, Mobile];
 }
 
 /// <summary>The directions of a punch (<c>hrm.attendance_events.direction</c>).</summary>
@@ -59,7 +62,11 @@ public sealed record AttendanceEventInput(
     string IdempotencyKey,
     Guid? DeviceId = null,
     string? IpAddress = null,
-    Guid? SupersedesEventId = null);
+    Guid? SupersedesEventId = null,
+    LocationMark? Location = null);
+
+/// <summary>What a phone punch carries on its event row (slice S1.64b): the server's location verdict, the distance band and whether it raised an exception; never a coordinate.</summary>
+public sealed record LocationMark(string? Result, string? DistanceBand, bool IsException);
 
 /// <summary>What became of one offered punch: <c>stored</c>, <c>already_received</c> (same key before) or <c>refused</c> with a localization key.</summary>
 public sealed record AttendanceEventOutcome(string IdempotencyKey, string Status, Guid? EventId, bool IsDuplicate, string? Error)

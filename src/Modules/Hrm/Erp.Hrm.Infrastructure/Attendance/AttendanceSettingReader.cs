@@ -21,6 +21,15 @@ internal sealed class AttendanceSettingReader(ISettings settings)
             : [];
     }
 
+    public async Task<bool> BoolAsync(string key, Guid companyId, CancellationToken ct) =>
+        (await settings.GetAsync(key, new SettingContext(companyId, null), ct).ConfigureAwait(false)).Value.ValueKind == JsonValueKind.True;
+
+    public async Task<string?> TextAsync(string key, Guid companyId, CancellationToken ct)
+    {
+        var value = (await settings.GetAsync(key, new SettingContext(companyId, null), ct).ConfigureAwait(false)).Value;
+        return value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+    }
+
     public Task<int> DuplicateWindowAsync(Guid companyId, CancellationToken ct) => IntAsync(HrmSettingKeys.HrmAttDuplicateWindowSeconds, companyId, 60, ct);
 
     public Task<int> FutureToleranceAsync(Guid companyId, CancellationToken ct) => IntAsync(HrmSettingKeys.HrmAttFutureToleranceMinutes, companyId, 5, ct);

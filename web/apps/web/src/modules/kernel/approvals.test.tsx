@@ -53,19 +53,25 @@ function shell(writable = true, permissions: string[] = ['wf.workflow_tasks.read
   };
 }
 
-interface Server { inbox?: InboxItem[]; task?: TaskDetail; changes?: PendingChanges; posted: { url: string; body: unknown }[] }
+interface Server { inbox?: InboxItem[]; task?: TaskDetail; changes?: PendingChanges; posted: { url: string; body: unknown }[]; bulkEnabled?: boolean; refuse?: string[] }
 
 function serve(server: Server) {
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
     const path = url.split('?')[0];
     if (init?.method === 'POST') {
       server.posted.push({ url: path ?? url, body: init.body ? JSON.parse(String(init.body)) : null });
+      if (path?.endsWith('/bulk-check')) {
+        const ids = ((init.body ? JSON.parse(String(init.body)) : {}) as { taskIds: string[] }).taskIds;
+        const items = ids.map((taskId) => (server.refuse?.includes(taskId) ? { taskId, outcome: 'refused', error: 'errors.workflow.task_not_found' } : { taskId, outcome: 'eligible', error: null }));
+        return json({ eligible: items.filter((i) => i.outcome === 'eligible').length, refused: items.filter((i) => i.outcome === 'refused').length, items });
+      }
       if (path?.endsWith('/bulk-approve')) {
         return json({ done: 1, refused: 1, results: [{ taskId: 't1', outcome: 'approved', status: 'approved', error: null }, { taskId: 't2', outcome: 'refused', status: null, error: 'errors.workflow.task_not_pending' }] });
       }
       return json({ instanceId: 'i-t1', status: 'running', openTaskIds: ['t9'] });
     }
     if (path === '/api/wf/inbox/counts') return json({ total: server.inbox?.length ?? 0, overdue: 0, documentTypes: [{ documentType: 'test.expense', module: 'test', name: { en: 'Expense claim' }, count: server.inbox?.length ?? 0, overdue: 0 }], changeApprovals: server.changes?.toDecide.length ?? 0 });
+    if (path === '/api/wf/inbox/summary') return json({ total: server.inbox?.length ?? 0, overdue: 0, escalated: 0, delegated: 0, bulkEnabled: server.bulkEnabled ?? true, documentTypes: [], ages: [{ bucket: '0_1', count: server.inbox?.length ?? 0 }, { bucket: '2_3', count: 0 }, { bucket: '4_7', count: 0 }, { bucket: '8_plus', count: 0 }] });
     if (path === '/api/wf/inbox') return json(server.inbox ?? []);
     if (path?.startsWith('/api/wf/tasks/')) return server.task ? json(server.task) : json({ status: 404, title: 'errors.workflow.task_not_found' }, 404);
     if (path === '/api/iam/maker-checker-requests/pending') return json(server.changes ?? { toDecide: [], mine: [] });
@@ -143,9 +149,33 @@ describe('FR-KRN-WFL-08 FR-XM-32 approval inbox', () => {
     expect(within(dialog).getByText(/2 requests will be approved/)).toBeTruthy();
     expect(within(dialog).getByText('Claim C')).toBeTruthy(); // decided on its own
     await userEvent.click(within(dialog).getByRole('button', { name: 'Approve 2 requests' }));
-    await waitFor(() => expect(server.posted).toEqual([{ url: '/api/wf/tasks/bulk-approve', body: { taskIds: ['t1', 't2'], comment: null } }]));
+    await waitFor(() => expect(server.posted).toEqual([
+      { url: '/api/wf/tasks/bulk-check', body: { taskIds: ['t1', 't2'] } },
+      { url: '/api/wf/tasks/bulk-approve', body: { taskIds: ['t1', 't2'], comment: null, confirmedCount: 2 } },
+    ]));
     expect(await within(dialog).findByText('Approved: 1. Not approved: 1.')).toBeTruthy();
     expect(within(dialog).getByText('This task has already been decided.')).toBeTruthy();
+  });
+
+  it('names a request the server refuses in the check and confirms only the number it would approve', async () => {
+    const server: Server = { inbox: [item('t1', 'Claim A', true), item('t2', 'My own claim', true)], posted: [], refuse: ['t2'] };
+    serve(server);
+    show('/approvals');
+    await screen.findByText('Claim A');
+    await userEvent.click(screen.getByRole('checkbox', { name: /Select all/i }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Approve selected' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Approve several requests' });
+    expect(await within(dialog).findByText(/1 request will be approved/)).toBeTruthy();
+    expect(within(dialog).getByText('My own claim')).toBeTruthy(); // refused by name, left as it is
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Approve 1 request' }));
+    await waitFor(() => expect(server.posted.at(-1)).toEqual({ url: '/api/wf/tasks/bulk-approve', body: { taskIds: ['t1'], comment: null, confirmedCount: 1 } }));
+  });
+
+  it('offers no bulk approval while the organisation has it switched off', async () => {
+    serve({ inbox: [item('t1', 'Claim A', true)], posted: [], bulkEnabled: false });
+    show('/approvals');
+    await screen.findByText('Claim A');
+    expect(screen.queryByRole('checkbox', { name: /Select all/i })).toBeNull();
   });
 });
 

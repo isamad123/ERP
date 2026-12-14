@@ -17,6 +17,7 @@ never leaves through a generated read; its module's purpose-built endpoint masks
 | --- | --- | --- | --- | --- | --- |
 | `cfg.form_drafts.data` | unclassed: an unsaved form of the user, encrypted; deleted with the account by an erasure | encrypted | not audited | not in API | service |
 | `hrm.application_answers.value` | personal | plain | per person | role rules | generated |
+| `hrm.attendance_exceptions.reason` | personal | plain | per person | role rules | generated |
 | `hrm.benefit_claims.amount_approved` | salary | plain | customer key | hidden | generated |
 | `hrm.benefit_claims.amount_claimed` | salary | plain | customer key | hidden | generated |
 | `hrm.benefit_enrollments.employee_premium` | salary | plain | customer key | hidden | generated |
@@ -70,6 +71,9 @@ never leaves through a generated read; its module's purpose-built endpoint masks
 | `hrm.loan_installments.principal_amount` | salary | plain | customer key | hidden | generated |
 | `hrm.loan_transactions.amount` | salary | plain | not audited | hidden | generated |
 | `hrm.loans.principal` | salary | plain | customer key | hidden | generated |
+| `hrm.location_evidence.grid_cell` | personal | plain | not audited | role rules | generated |
+| `hrm.location_evidence.position` | restricted | encrypted | not audited | role rules | service |
+| `hrm.location_evidence.reason` | personal | plain | not audited | role rules | generated |
 | `hrm.parallel_run_differences.difference` | salary | plain | customer key | hidden | generated |
 | `hrm.parallel_run_differences.hints` | salary | plain | customer key | hidden | generated |
 | `hrm.parallel_run_differences.legacy_amount` | salary | plain | customer key | hidden | generated |

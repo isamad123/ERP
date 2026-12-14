@@ -123,7 +123,7 @@ internal sealed class AbsenceInputProvider(HrmDbContext db) : IPayInputProvider
                 .Where(e => ids.Contains(e.EmploymentId) && e.EventDate >= first && e.EventDate <= last && !e.IsDuplicate)
                 .Select(e => new { e.EmploymentId, e.EventDate }).Distinct().ToListAsync(cancellationToken).ConfigureAwait(false))
             .Select(e => (e.EmploymentId, e.EventDate)).ToHashSet();
-        var flagged = (await db.Set<AttendanceException>().AsNoTracking().Where(x => dayIds.Contains(x.AttendanceDayId)).Select(x => x.AttendanceDayId).Distinct()
+        var flagged = (await db.Set<AttendanceException>().AsNoTracking().Where(x => x.AttendanceDayId != null && dayIds.Contains(x.AttendanceDayId.Value)).Select(x => x.AttendanceDayId!.Value).Distinct()
             .ToListAsync(cancellationToken).ConfigureAwait(false)).ToHashSet();
         var versionIds = days.Select(d => d.PolicyVersionId!.Value).Distinct().ToList();
         var policyOf = await db.Set<PolicyVersion>().AsNoTracking().Where(v => versionIds.Contains(v.Id)).ToDictionaryAsync(v => v.Id, v => v.PolicyId, cancellationToken).ConfigureAwait(false);

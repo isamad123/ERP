@@ -79,7 +79,9 @@ public static class AttendanceServices
         services.AddScoped<IAttendanceDayService, AttendanceDayService>(); // S1.29a
         services.AddScoped<IAttendanceRequestService, AttendanceRequestService>(); // S1.30a
         services.AddScoped<IAttendanceConsequenceService, AttendanceConsequenceService>(); // S1.29b
-        services.AddScoped<IAttendanceDashboardService, Reports.AttendanceDashboardService>(); // S1.30b live dashboard (the reports are registered for both hosts above)
+        services.AddScoped<Reports.AttendanceDashboardService>();
+        services.AddScoped<IAttendanceDashboardService>(sp => sp.GetRequiredService<Reports.AttendanceDashboardService>()); // S1.30b live dashboard (the reports are registered for both hosts above)
+        services.AddScoped<Reports.ITeamDayClassifier>(sp => sp.GetRequiredService<Reports.AttendanceDashboardService>()); // S1.69a: the team page uses the dashboard's classification
         services.AddScoped<IAttendanceLockService, AttendanceLockService>(); // S1.31 lock console and adjustments
         services.AddScoped<IAttendanceAdjustmentService, AttendanceAdjustmentService>();
         return services;

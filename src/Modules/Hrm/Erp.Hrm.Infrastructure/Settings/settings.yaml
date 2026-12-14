@@ -565,6 +565,73 @@ settings:
     description: {en: "A temporary field location takes attendance only after the approval route for temporary sites approves it", ur: "عارضی فیلڈ جگہ پر حاضری اسی وقت لگتی ہے جب عارضی جگہوں کا منظوری راستہ اسے منظور کرے"}
     help: {en: "On: a supervisor's temporary site waits for approval (the person who asked never approves it). Off: it is active as soon as it is created, until it expires.", ur: "آن: سپروائزر کی عارضی جگہ منظوری کی منتظر رہتی ہے (درخواست کرنے والا کبھی منظور نہیں کرتا)۔ آف: یہ بنتے ہی فعال ہو جاتی ہے، ختم ہونے تک۔"}
 
+  # S1.64b (CR-145; slice S1.64 Build items 7 to 11, 15 and 16; R-870 to R-889): location capture of phone punches. Off until a customer switches it on; no number is
+  # filled in (AS-4): without a retention no position is kept, without grid decimals no cell is kept, without a threshold no indicator is raised.
+  - key: hrm.att.location_enabled
+    type: bool
+    default: false
+    layers: [tenant, company]
+    area: hr.attendance
+    name: {en: "Take the phone's position at punches", ur: "حاضری لگاتے وقت فون کی جگہ لیں"}
+    description: {en: "On: a punch from the phone app is judged by the attendance location rules and its position is kept as evidence. Off: phone punches record time and device only", ur: "آن: فون ایپ سے لگی حاضری جگہ کے اصولوں کے مطابق جانچی جاتی ہے اور اس کی جگہ ثبوت کے طور پر رکھی جاتی ہے۔ آف: فون کی حاضری صرف وقت اور آلہ درج کرتی ہے"}
+    help: {en: "Switch it off for a company or country where location must not be taken. Nobody is followed between punches: the position is taken only at the moment of a punch. Before switching it on, publish a location notice and assign the attendance location rules.", ur: "جس کمپنی یا ملک میں جگہ نہیں لی جا سکتی وہاں اسے بند رکھیں۔ دو حاضریوں کے درمیان کسی کا پیچھا نہیں کیا جاتا: جگہ صرف حاضری کے لمحے لی جاتی ہے۔ آن کرنے سے پہلے جگہ کا نوٹس شائع کریں اور حاضری کی جگہ کے اصول تفویض کریں۔"}
+  - key: hrm.att.evidence_retention_months
+    type: int
+    default: 0
+    validation: {min: 0, max: 120}
+    layers: [tenant, company]
+    area: hr.attendance
+    unit: months
+    name: {en: "Keep punch positions (months)", ur: "حاضری کی جگہیں رکھنے کی مدت (مہینے)"}
+    description: {en: "How long the exact position of a phone punch is kept as evidence; 0 means not set, and then no position is kept at all, only the result (inside, outside and so on)", ur: "فون حاضری کی درست جگہ ثبوت کے طور پر کتنی مدت رکھی جائے؛ 0 کا مطلب مقرر نہیں، اور تب کوئی جگہ نہیں رکھی جاتی، صرف نتیجہ (اندر، باہر وغیرہ)"}
+    help: {en: "Choose the shortest period your purpose needs; your counsel should confirm it. The attendance result itself is kept with attendance records whatever this says. A change applies to punches recorded after it.", ur: "اپنے مقصد کے لیے کم سے کم مدت چنیں؛ آپ کے قانونی مشیر اس کی تصدیق کریں۔ حاضری کا نتیجہ خود حاضری کے ریکارڈ کے ساتھ رہتا ہے۔ تبدیلی اس کے بعد درج حاضریوں پر لاگو ہوتی ہے۔"}
+  - key: hrm.att.map_grid_decimals
+    type: int
+    default: 0
+    validation: {min: 0, max: 4}
+    layers: [tenant, company]
+    area: hr.attendance
+    name: {en: "Rounding of positions for reports (decimals)", ur: "رپورٹوں کے لیے جگہ کی گولائی (اعشاریہ)"}
+    description: {en: "Reports that count punches by area use the position rounded to this many decimals of a degree (2 is about one kilometre, 3 about one hundred metres); 0 means not set, and then no rounded copy is kept", ur: "علاقے کے لحاظ سے حاضری گننے والی رپورٹیں ڈگری کے اتنے اعشاریہ تک گول کی گئی جگہ استعمال کرتی ہیں (2 تقریباً ایک کلومیٹر، 3 تقریباً سو میٹر)؛ 0 کا مطلب مقرر نہیں، اور تب کوئی گول نقل نہیں رکھی جاتی"}
+    help: {en: "Fewer decimals protect people better. A change applies to punches recorded after it.", ur: "کم اعشاریہ لوگوں کی بہتر حفاظت کرتے ہیں۔ تبدیلی اس کے بعد درج حاضریوں پر لاگو ہوتی ہے۔"}
+  - key: hrm.att.mobile_sequence_rule
+    type: choice
+    default: "off"
+    validation: {choices: ["off", refuse]}
+    layers: [tenant, company]
+    area: hr.attendance
+    name: {en: "Order of phone punches", ur: "فون حاضریوں کی ترتیب"}
+    description: {en: "Refuse: a phone check-out needs a check-in before it on the same day, and a second check-in needs a check-out between them. Off: any order is accepted", ur: "رد کریں: فون سے روانگی کے لیے اسی دن پہلے آمد ضروری ہے، اور دوسری آمد کے لیے درمیان میں روانگی۔ آف: کوئی بھی ترتیب قبول ہے"}
+    help: {en: "The day's result is worked out from the punches either way; this only stops an obvious mistake at the moment of the punch.", ur: "دن کا نتیجہ ہر صورت حاضریوں سے نکالا جاتا ہے؛ یہ صرف حاضری کے لمحے واضح غلطی روکتا ہے۔"}
+  - key: hrm.att.location_exceptions_at_lock
+    type: choice
+    default: "warn"
+    validation: {choices: [warn, block]}
+    layers: [tenant, company]
+    area: hr.attendance
+    name: {en: "Open location exceptions at the attendance lock", ur: "حاضری بند کرتے وقت کھلی جگہ کی استثنائیں"}
+    description: {en: "Warn: the lock shows the open location exceptions of the period and goes on once they are accepted. Block: the period is not locked while any is open", ur: "خبردار: بندش مدت کی کھلی جگہ کی استثنائیں دکھاتی ہے اور انہیں قبول کرنے پر آگے بڑھتی ہے۔ روکیں: کوئی کھلی ہو تو مدت بند نہیں ہوتی"}
+    help: {en: "An exception still open at the lock keeps its punch counted as it was recorded.", ur: "بندش کے وقت کھلی استثنا کی حاضری ویسے ہی شمار رہتی ہے جیسے درج ہوئی تھی۔"}
+  - key: hrm.att.repeat_exception_threshold
+    type: int
+    default: 0
+    validation: {min: 0, max: 1000}
+    layers: [tenant, company]
+    area: hr.attendance
+    name: {en: "Repeated location exceptions to point out", ur: "بار بار کی جگہ کی استثنائیں جن کی نشاندہی ہو"}
+    description: {en: "HR is shown a person or a site with at least this many location exceptions in the window below; 0 means not set, and nothing is pointed out", ur: "ایچ آر کو وہ شخص یا جگہ دکھائی جاتی ہے جس کی نیچے کی مدت میں کم از کم اتنی جگہ کی استثنائیں ہوں؛ 0 کا مطلب مقرر نہیں، اور کچھ نہیں دکھایا جاتا"}
+    help: {en: "Advice only: nothing about pay or discipline follows from it.", ur: "صرف مشورہ: اس سے تنخواہ یا تادیب کا کوئی قدم نہیں اٹھتا۔"}
+  - key: hrm.att.repeat_exception_days
+    type: int
+    default: 0
+    validation: {min: 0, max: 366}
+    layers: [tenant, company]
+    area: hr.attendance
+    unit: days
+    name: {en: "Window for repeated location exceptions (days)", ur: "بار بار کی جگہ کی استثناؤں کی مدت (دن)"}
+    description: {en: "The number of days counted back from today for repeated location exceptions; 0 means not set, and nothing is pointed out", ur: "بار بار کی جگہ کی استثناؤں کے لیے آج سے پیچھے گنے جانے والے دن؛ 0 کا مطلب مقرر نہیں، اور کچھ نہیں دکھایا جاتا"}
+    help: {en: "Used together with the number of exceptions above.", ur: "اوپر دی گئی استثناؤں کی تعداد کے ساتھ استعمال ہوتا ہے۔"}
+
   # S1.24a (CR-122 detail; slice S1.24 Build items 2 to 4, rulings Q4 and Q2): the document vault. The limits are narrower than the file store's own
   # (doc.upload.*): a vault paper is a PDF, a JPEG or a PNG of at most 10 MB. Urdu texts to be reviewed by a native speaker (R-062).
   - key: hrm.documents.max_mb

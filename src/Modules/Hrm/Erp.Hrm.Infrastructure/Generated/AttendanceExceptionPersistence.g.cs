@@ -22,6 +22,15 @@ internal sealed class AttendanceExceptionConfiguration : IEntityTypeConfiguratio
         builder.Property(e => e.WorkDate).HasColumnName("work_date").HasColumnType("date");
         builder.Property(e => e.Kind).HasColumnName("kind").HasColumnType("text").IsRequired();
         builder.Property(e => e.AttendanceDayId).HasColumnName("attendance_day_id").HasColumnType("uuid");
+        builder.Property(e => e.EventId).HasColumnName("event_id").HasColumnType("uuid");
+        builder.Property(e => e.EventDate).HasColumnName("event_date").HasColumnType("date");
+        builder.Property(e => e.Severity).HasColumnName("severity").HasColumnType("text");
+        builder.Property(e => e.Route).HasColumnName("route").HasColumnType("text");
+        builder.Property(e => e.DistanceM).HasColumnName("distance_m").HasColumnType("numeric(12,2)");
+        builder.Property(e => e.Reason).HasColumnName("reason").HasColumnType("text");
+        builder.Property(e => e.FileIds).HasColumnName("file_ids").HasColumnType("uuid[]");
+        builder.Property(e => e.WorkflowInstanceId).HasColumnName("workflow_instance_id").HasColumnType("uuid");
+        builder.Property(e => e.DecidedAt).HasColumnName("decided_at").HasColumnType("timestamptz");
         builder.Property(e => e.Status).HasColumnName("status").HasColumnType("text").IsRequired();
         builder.Property(e => e.CreatedAt).HasColumnName("created_at").HasColumnType("timestamptz");
         builder.Property(e => e.CreatedBy).HasColumnName("created_by").HasColumnType("uuid");
@@ -59,6 +68,10 @@ internal sealed class AttendanceExceptionRepository(
         if (filter.AttendanceDayId is { } attendanceDayIdFilter)
         {
             query = query.Where(e => e.AttendanceDayId == attendanceDayIdFilter);
+        }
+        if (filter.WorkflowInstanceId is { } workflowInstanceIdFilter)
+        {
+            query = query.Where(e => e.WorkflowInstanceId == workflowInstanceIdFilter);
         }
         if (filter.Status is { } statusFilter)
         {

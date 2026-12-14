@@ -373,6 +373,14 @@ settings:
     name: {en: "Longest delegation", ur: "طویل ترین تفویض"}
     description: {en: "Most days one delegation of approvals may cover", ur: "منظوریوں کی ایک تفویض زیادہ سے زیادہ کتنے دنوں پر محیط ہو سکتی ہے"}
     help: {en: "A user handing their approvals to someone else (for example while on leave) may choose at most this many days at a time.", ur: "اپنی منظوریاں کسی اور کو سونپنے والا صارف (مثلاً چھٹی کے دوران) ایک وقت میں زیادہ سے زیادہ اتنے دن چن سکتا ہے۔"}
+  - key: wf.bulk_approval_enabled
+    type: bool
+    default: false
+    layers: [tenant]
+    area: workflow
+    name: {en: "Bulk approval", ur: "اجتماعی منظوری"}
+    description: {en: "Allow approving several waiting tasks in one go", ur: "کئی منتظر کاموں کو ایک ساتھ منظور کرنے کی اجازت"}
+    help: {en: "Off until you turn it on. Even then only document types and route steps that allow bulk approval can be approved this way, and every task is checked on its own: nobody approves their own request.", ur: "جب تک آپ آن نہ کریں بند رہتی ہے۔ آن ہونے پر بھی صرف وہ دستاویزی اقسام اور راستے کے مراحل جو اجتماعی منظوری کی اجازت دیں اس طرح منظور ہو سکتے ہیں، اور ہر کام کی الگ جانچ ہوتی ہے: کوئی اپنی درخواست خود منظور نہیں کرتا۔"}
   - key: wf.bulk_approval.max_items
     type: int
     default: 100

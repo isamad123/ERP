@@ -77,6 +77,10 @@ public static class WorkflowEndpoints
             RunAsync(p, WorkflowPermissions.TasksRead, async () => Results.Ok(await s.InboxAsync(q.ToQuery(), ct).ConfigureAwait(false)), ct)), "catalog", Tasks, WorkflowPermissions.TasksRead);
         Tag(g.MapGet("/inbox/counts", (IWorkflowInbox s, IPermissionChecker p, CancellationToken ct) =>
             RunAsync(p, WorkflowPermissions.TasksRead, async () => Results.Ok(await s.CountsAsync(ct).ConfigureAwait(false)), ct)), "catalog", Tasks, WorkflowPermissions.TasksRead);
+        Tag(g.MapGet("/inbox/summary", ([AsParameters] InboxSummaryParameters q, IWorkflowInbox s, IPermissionChecker p, CancellationToken ct) =>
+            RunAsync(p, WorkflowPermissions.TasksRead, async () => Results.Ok(await s.SummaryAsync(q.ToQuery(), ct).ConfigureAwait(false)), ct)), "catalog", Tasks, WorkflowPermissions.TasksRead);
+        Tag(g.MapPost("/tasks/bulk-check", (BulkCheckRequest body, IWorkflowInbox s, IPermissionChecker p, CancellationToken ct) =>
+            RunAsync(p, WorkflowPermissions.TasksDecide, async () => Results.Ok(await s.BulkCheckAsync(body, ct).ConfigureAwait(false)), ct)), "bulk", Tasks, WorkflowPermissions.TasksDecide);
         Tag(g.MapGet("/tasks/{id:guid}", (Guid id, IWorkflowInbox s, IPermissionChecker p, CancellationToken ct) =>
             RunAsync(p, WorkflowPermissions.TasksRead, async () => await s.TaskAsync(id, ct).ConfigureAwait(false) is { } t ? Results.Ok(t) : NotFound("errors.workflow.task_not_found"), ct)),
             "record_action", Tasks, WorkflowPermissions.TasksRead);
@@ -223,6 +227,22 @@ public static class WorkflowEndpoints
         public int? Limit { get; init; }
 
         public InboxQuery ToQuery() => new(Module, DocumentType, CompanyId, RequesterUserId, Step, Waiting, Overdue, ReceivedFrom, ReceivedTo, Sort, Limit);
+    }
+
+    /// <summary>Query string of <c>GET /api/wf/inbox/summary</c> (slice S1.69a).</summary>
+    public sealed class InboxSummaryParameters
+    {
+        public string? Module { get; init; }
+
+        public string? DocumentType { get; init; }
+
+        public Guid? CompanyId { get; init; }
+
+        public int? MinAgeDays { get; init; }
+
+        public int? MaxAgeDays { get; init; }
+
+        public InboxSummaryQuery ToQuery() => new(Module, DocumentType, CompanyId, MinAgeDays, MaxAgeDays);
     }
 
     /// <summary>Query string of <c>GET /api/wf/my-requests</c>.</summary>

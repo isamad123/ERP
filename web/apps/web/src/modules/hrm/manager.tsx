@@ -11,6 +11,8 @@ import { teamApi, type CalendarEvent, type TeamMember } from '../../api/team';
 import { useShell } from '../../shell/context';
 import { FunctionGate, useRefusal } from './me-parts';
 import { AskChange, AskService, TEAM_KEY } from './manager-parts';
+import { TeamToday } from './manager-today';
+import { DelegationPanel } from './me-delegation';
 import './manager-messages';
 import './live.css';
 
@@ -135,9 +137,11 @@ function ManagerInner() {
     <div className="erp-page">
       <PageHeader title={t('mgr.title')} description={t('mgr.description')} />
       <Tabs label={t('mgr.title')} tabs={[
+        { id: 'today', title: t('mgr.tab.today'), content: <TeamToday /> },
         { id: 'team', title: t('mgr.tab.team'), content: <Members /> },
         { id: 'calendar', title: t('mgr.tab.calendar'), content: <Calendar /> },
         { id: 'requests', title: t('mgr.tab.requests'), content: <Requests /> },
+        ...(can('iam.delegations.read') ? [{ id: 'delegation', title: t('mgr.tab.delegation'), content: <DelegationPanel /> }] : []),
       ]} />
     </div>
   );

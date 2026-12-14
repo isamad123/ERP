@@ -18,7 +18,16 @@ public sealed class AttendanceExceptionResponse
     public global::System.Guid EmploymentId { get; init; }
     public global::System.DateOnly WorkDate { get; init; }
     public string Kind { get; init; } = null!;
-    public global::System.Guid AttendanceDayId { get; init; }
+    public global::System.Guid? AttendanceDayId { get; init; }
+    public global::System.Guid? EventId { get; init; }
+    public global::System.DateOnly? EventDate { get; init; }
+    public string? Severity { get; init; }
+    public string? Route { get; init; }
+    public decimal? DistanceM { get; init; }
+    public string? Reason { get; init; }
+    public global::System.Guid[]? FileIds { get; init; }
+    public global::System.Guid? WorkflowInstanceId { get; init; }
+    public global::System.DateTimeOffset? DecidedAt { get; init; }
     public string Status { get; init; } = null!;
     public global::System.DateTimeOffset CreatedAt { get; init; }
     public global::System.Guid CreatedBy { get; init; }
@@ -42,6 +51,8 @@ public sealed class AttendanceExceptionListQuery
 
     public global::System.Guid? AttendanceDayId { get; init; }
 
+    public global::System.Guid? WorkflowInstanceId { get; init; }
+
     public string? Status { get; init; }
 
     /// <summary>Sort key: workDate, status; a leading minus sorts descending. Empty: by id (creation order).</summary>
@@ -64,7 +75,7 @@ internal static class AttendanceExceptionEndpoints
         GeneratedEndpointSupport.RunAsync(permissions, "hrm.attendance_exceptions.read", async () =>
         {
             var page = global::Erp.BuildingBlocks.Application.Data.PageRequest.Create(query.After, query.Limit);
-            var rows = await repository.ListAsync(new global::Erp.Hrm.Application.Generated.AttendanceExceptionFilter { CompanyId = query.CompanyId, EmploymentId = query.EmploymentId, WorkDate = query.WorkDate, AttendanceDayId = query.AttendanceDayId, Status = query.Status, Sort = query.Sort }, page, cancellationToken).ConfigureAwait(false);
+            var rows = await repository.ListAsync(new global::Erp.Hrm.Application.Generated.AttendanceExceptionFilter { CompanyId = query.CompanyId, EmploymentId = query.EmploymentId, WorkDate = query.WorkDate, AttendanceDayId = query.AttendanceDayId, WorkflowInstanceId = query.WorkflowInstanceId, Status = query.Status, Sort = query.Sort }, page, cancellationToken).ConfigureAwait(false);
             var items = await GeneratedEndpointSupport.ShapeAsync(repository, fields, accessLog, global::Erp.Hrm.Application.Generated.AttendanceExceptionAccess.Fields, rows, ToResponse, cancellationToken).ConfigureAwait(false);
             return TypedResults.Ok(new global::Erp.BuildingBlocks.Contracts.Api.PagedResult<global::System.Text.Json.Nodes.JsonObject>(items, rows.Count == page.Limit ? rows[^1].Id : null));
         }, cancellationToken);
@@ -84,6 +95,15 @@ internal static class AttendanceExceptionEndpoints
         WorkDate = row.WorkDate,
         Kind = row.Kind,
         AttendanceDayId = row.AttendanceDayId,
+        EventId = row.EventId,
+        EventDate = row.EventDate,
+        Severity = row.Severity,
+        Route = row.Route,
+        DistanceM = row.DistanceM,
+        Reason = row.Reason,
+        FileIds = row.FileIds,
+        WorkflowInstanceId = row.WorkflowInstanceId,
+        DecidedAt = row.DecidedAt,
         Status = row.Status,
         CreatedAt = row.CreatedAt,
         CreatedBy = row.CreatedBy,
@@ -112,7 +132,7 @@ internal static class AttendanceExceptionEndpoints
             var fields = global::Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<global::Erp.BuildingBlocks.Application.Security.IFieldAccess>(services);
             var query = export.Filter.ValueKind == global::System.Text.Json.JsonValueKind.Object ? global::System.Text.Json.JsonSerializer.Deserialize<AttendanceExceptionListQuery>(export.Filter.GetRawText(), global::System.Text.Json.JsonSerializerOptions.Web) ?? new AttendanceExceptionListQuery() : new AttendanceExceptionListQuery();
             var page = global::Erp.BuildingBlocks.Application.Data.PageRequest.Create(after is null ? null : global::System.Guid.Parse(after), limit);
-            var rows = await repository.ListAsync(new global::Erp.Hrm.Application.Generated.AttendanceExceptionFilter { CompanyId = query.CompanyId, EmploymentId = query.EmploymentId, WorkDate = query.WorkDate, AttendanceDayId = query.AttendanceDayId, Status = query.Status, Sort = export.Sort ?? query.Sort }, page, cancellationToken).ConfigureAwait(false);
+            var rows = await repository.ListAsync(new global::Erp.Hrm.Application.Generated.AttendanceExceptionFilter { CompanyId = query.CompanyId, EmploymentId = query.EmploymentId, WorkDate = query.WorkDate, AttendanceDayId = query.AttendanceDayId, WorkflowInstanceId = query.WorkflowInstanceId, Status = query.Status, Sort = export.Sort ?? query.Sort }, page, cancellationToken).ConfigureAwait(false);
             var maps = await repository.FieldAccessAsync(rows, global::Erp.Hrm.Application.Generated.AttendanceExceptionAccess.Fields, fields, "read", cancellationToken).ConfigureAwait(false);
             var shaped = new global::System.Collections.Generic.List<global::System.Text.Json.Nodes.JsonObject>(rows.Count);
             for (var i = 0; i < rows.Count; i++)

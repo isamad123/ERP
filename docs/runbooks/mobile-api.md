@@ -116,3 +116,25 @@ Texts in `src/Platform/Erp.Kernel.Contracts/Sync/Localization/sync.{en,ur}.json`
 `GET /api/jobs/sync-health` (permission `job.runs.read`): receipts by outcome and the commonest refusal codes over `itg.sync.health_stale_days` (7), phones behind
 (no sync), not seen, unconfirmed wipes, uploads open and expired, push waiting and failed, tokens ended by the provider, and up to 100 phones with a problem. The phones (which name people) are listed only for a caller with `iam.devices.read`, within that
 grant's data scope; otherwise `deviceDetails` is false and the list is empty (R-722).
+
+## 10. Phone punch with location (S1.64b, CR-145; FR-HRM-ATT-36 to -66, -79, OFF-04, OFF-08, PRV-06)
+- Before the first punch: `GET /api/hrm/attendance/location-notice?companyId&language` answers `locationEnabled`, the current notice in the asked language (else
+  English) and whether the person acknowledged it; `POST /api/hrm/attendance/location-notice/acknowledge` {companyId, versionNo, language} (201; a version that is
+  not the current one is 409 `errors.hrm.location_notice.not_current`). With `locationEnabled` false the app sends no position (the server keeps time and device only).
+- The punch is the command `hrm.attendance.mobile_punch`: `POST /api/hrm/attendance/mobile-punches` with `Idempotency-Key`, `X-Captured-At` and `X-Device-Time` as in
+  section 2, body {companyId, direction in|out|break_out|break_in, locationStatus ok|unavailable|services_disabled, latitude, longitude, accuracyM (with ok only),
+  mockLocation, offline, reason}. It may be queued offline. Answers: 201 accepted (also accepted with a flag: `punch.flagged`, `punch.exceptionKind`, `punch.review`),
+  202 in review (a late punch held for HR: counts once accepted), 200 a replay of the same key, 400 refused with `result`, `distanceM` and `mode` (never a position),
+  409 `errors.hrm.location.notice_missing` or `.notice_not_acknowledged`, 403 `errors.hrm.location.phone_only` without a phone session. The body is the receipt
+  plus `punch` {eventId, direction, capturedAt, receivedAt, locationChecked, result, distanceM, siteId, flagged, exceptionId, exceptionKind, review}.
+- The server decides whether a punch was sent later (review S1.64b M3, R-874): the body's `offline`, or a receipt more than `itg.sync.clock_skew_flag_seconds` after the
+  corrected capture time, makes it offline for the policy. A punch sent later is judged by the notice in force when it was captured (M2, R-872): a version published
+  while the phone was offline does not refuse it. A notice refusal (409) is the final answer of its key: once the person has acknowledged, send the punch again under
+  a **new** key (the same key answers the same 409).
+- The person may not withdraw the review of their own flagged punch (`POST /api/wf/instances/{id}/withdraw` answers 400 `errors.hrm.location.review_not_withdrawable`).
+- The person's own view: `GET /api/hrm/attendance/my-locations?from&to` (own position while it is kept), `GET /my-location-exceptions`, and the answer to a returned
+  review `POST /location-exceptions/{id}/resubmit` {reason, rowVersion} (proof files are attached to the exception first through `/api/doc/attachments`, owner type `hrm.attendance_exceptions`).
+- Codes: `errors.hrm.location.outside`, `.accuracy_insufficient`, `.unrecognized_location`, `.location_unavailable`, `.services_disabled`, `.mock_blocked`,
+  `.event_type_not_allowed`, `.offline_not_allowed`, `.sequence`, `.reason_required`, `.reason_too_long`, `.position_invalid`, `.accuracy_invalid`, `.status_invalid`,
+  `.key_required`, `.exception_not_returned`, `.notice_missing`, `.notice_not_acknowledged`, `.phone_only`, `.review_not_withdrawable`; texts in
+  `src/Modules/Hrm/Erp.Hrm.Contracts/Attendance/Localization/location.{en,ur}.json`.

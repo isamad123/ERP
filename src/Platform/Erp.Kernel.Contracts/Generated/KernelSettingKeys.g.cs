@@ -119,6 +119,9 @@ public static class KernelSettingKeys
     /// <summary>Most days one delegation of approvals may cover.</summary>
     public const string WfDelegationMaxDays = "wf.delegation.max_days";
 
+    /// <summary>Allow approving several waiting tasks in one go.</summary>
+    public const string WfBulkApprovalEnabled = "wf.bulk_approval_enabled";
+
     /// <summary>Most tasks approved in one bulk approval.</summary>
     public const string WfBulkApprovalMaxItems = "wf.bulk_approval.max_items";
 

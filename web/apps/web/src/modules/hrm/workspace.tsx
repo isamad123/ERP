@@ -10,13 +10,14 @@ import { meApi } from '../../api/me';
 import { teamApi, type WorkspaceCode, type WorkspaceItemRow } from '../../api/team';
 import { useShell } from '../../shell/context';
 import { FunctionGate, useRefusal } from './me-parts';
+import { ApprovalAlerts, DeviceSupport, WorkforceTiles } from './workspace-hr';
 import './workspace-messages';
 import './live.css';
 
 const PAGE_SIZE = 25;
 export const WORKSPACE_KEY = ['hrm', 'workspace'] as const;
 const TONE: Record<string, Status> = { overdue: 'rejected', failed: 'rejected', due: 'pending', submitted: 'pending', in_progress: 'on_hold' };
-const KNOWN_STATUS = new Set(['submitted', 'in_progress', 'verified', 'requested', 'active', 'on_notice', 'extended', 'open', 'due', 'overdue', 'failed', 'created', 'inputs_imported', 'calculated', 'validated', 'in_review', 'approved', 'locked', 'paid', 'posted']);
+const KNOWN_STATUS = new Set(['submitted', 'in_progress', 'verified', 'requested', 'active', 'on_notice', 'extended', 'open', 'due', 'overdue', 'failed', 'created', 'inputs_imported', 'calculated', 'validated', 'in_review', 'approved', 'locked', 'paid', 'posted', 'cancel_requested']);
 
 function Workspace({ code, permission, title, description }: { code: WorkspaceCode; permission: string; title: string; description: string }) {
   const { t } = useText();
@@ -51,6 +52,7 @@ function Workspace({ code, permission, title, description }: { code: WorkspaceCo
     <div className="erp-page">
       <PageHeader title={title} description={description} />
       <div className="erp-stack">
+        {code === 'hr' && <><ApprovalAlerts /><WorkforceTiles /></>}
         {list.data && <p className="erp-muted" aria-live="polite">{t('ws.total', { count: formatInteger(total, numbers) })}</p>}
         <SelectField label={t('ws.filter')} options={[{ id: '', label: t('ws.filter.all') }, ...(list.data?.sources ?? []).map((s) => ({ id: s.code, label: `${t(`ws.source.${s.code}` as MessageKey)} (${formatInteger(s.total, numbers)})` }))]} value={source} onChange={(v) => { setSource(v); setPage(1); }} />
         {list.isPending && <Skeleton />}
@@ -60,14 +62,15 @@ function Workspace({ code, permission, title, description }: { code: WorkspaceCo
           <ScrollRegion className="erp-live-scroll" label={title}>
             <table className="erp-pos-table">
               <caption className="erp-visually-hidden">{title}</caption>
-              <thead><tr><th scope="col">{t('ws.col.what')}</th><th scope="col">{t('ws.col.who')}</th><th scope="col">{t('ws.col.owner')}</th><th scope="col">{t('ws.col.due')}</th><th scope="col">{t('ws.col.status')}</th><th scope="col">{t('ws.col.action')}</th></tr></thead>
+              <thead><tr><th scope="col">{t('ws.col.what')}</th><th scope="col">{t('ws.col.who')}</th><th scope="col">{t('ws.col.owner')}</th><th scope="col">{t('ws.col.due')}</th><th scope="col">{t('ws.col.age')}</th><th scope="col">{t('ws.col.status')}</th><th scope="col">{t('ws.col.action')}</th></tr></thead>
               <tbody>{list.data.items.map((i) => (
                 <tr key={`${i.source}-${i.id}`}>
                   <td>{what(i)}</td>
                   <td><bdi>{[i.employeeNo, i.subject].filter(Boolean).join(' · ')}</bdi></td>
                   <td>{ownerText(i)}</td>
                   <td>{when(i.due)}</td>
-                  <td><StatusChip status={TONE[i.status] ?? 'inactive'} label={statusText(i.status)} /></td>
+                  <td>{i.ageDays != null && t('ws.age', { days: i.ageDays, shown: formatInteger(i.ageDays, numbers) })}</td>
+                  <td><StatusChip status={TONE[i.status] ?? 'inactive'} label={statusText(i.status)} />{i.detail && i.detail !== 'not_required' && <span className="erp-muted"> {t(`ws.detail.${i.detail}` as MessageKey)}</span>}</td>
                   <td>{i.action === 'start'
                     ? <Button variant="secondary" isPending={start.isPending && start.variables?.id === i.id} isDisabled={!writable} onPress={() => start.mutate(i)}>{t('ws.action.start')}</Button>
                     : <Link href={i.link}>{t(i.action === 'readiness' ? 'ws.action.readiness' : 'ws.action.open')}</Link>}</td>
@@ -80,6 +83,7 @@ function Workspace({ code, permission, title, description }: { code: WorkspaceCo
             <span>{t('ws.page', { page: formatInteger(page, numbers), pages: formatInteger(pages, numbers) })}</span>
             <Button variant="quiet" isDisabled={page >= pages} onPress={() => setPage(page + 1)}>{t('ws.next')}</Button>
           </nav>)}
+        {code === 'hr' && <DeviceSupport />}
         {start.isError && <Banner tone="danger" title={refusal(start.error)}>{null}</Banner>}
       </div>
     </div>

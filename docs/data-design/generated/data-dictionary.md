@@ -2,14 +2,14 @@
      migrations ran (slice S1.02). Do not edit by hand. </auto-generated> -->
 # Data dictionary (generated from the live database)
 
-Release 1.0. Customer database: 272 tables. Control-plane database: 25 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
+Release 1.0. Customer database: 275 tables. Control-plane database: 25 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
 
 | Database | Schema | Tables |
 | --- | --- | --- |
 | customer | aud | 7 |
 | customer | cfg | 21 |
 | customer | doc | 7 |
-| customer | hrm | 151 |
+| customer | hrm | 154 |
 | customer | iam | 30 |
 | customer | itg | 14 |
 | customer | job | 5 |
@@ -1311,11 +1311,16 @@ Partitioned by range; 37 partitions.
 | supersedes_event_id | uuid | yes |  | correction of an earlier event |
 | created_at | timestamp with time zone | no |  |  |
 | created_by | uuid | no |  |  |
+| location_result | text | yes |  | the server's location verdict of a phone punch (S1.64b) |
+| distance_band | text | yes |  | severity band of the distance outside the site by the policy's routes; none inside (S1.64b) |
+| is_exception | boolean | yes |  | the punch raised a location exception (S1.64b) |
 
 Constraints:
 
 - `ck_attendance_events_direction` CHECK ((direction = ANY (ARRAY['in'::text, 'out'::text, 'break_out'::text, 'break_in'::text, 'unknown'::text])))
-- `ck_attendance_events_source` CHECK ((source = ANY (ARRAY['web'::text, 'biometric'::text, 'kiosk'::text, 'hr_entry'::text, 'import'::text, 'qr'::text, 'regularization'::text])))
+- `ck_attendance_events_distance_band` CHECK ((distance_band = ANY (ARRAY['none'::text, 'low'::text, 'medium'::text, 'high'::text])))
+- `ck_attendance_events_location_result` CHECK ((location_result = ANY (ARRAY['inside'::text, 'outside'::text, 'accuracy_insufficient'::text, 'location_unavailable'::text, 'services_disabled'::text, 'mock_suspected'::text, 'unrecognized_location'::text])))
+- `ck_attendance_events_source` CHECK ((source = ANY (ARRAY['web'::text, 'biometric'::text, 'kiosk'::text, 'hr_entry'::text, 'import'::text, 'qr'::text, 'regularization'::text, 'mobile'::text])))
 - `fk_attendance_events_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
 - `fk_attendance_events_device_id` FOREIGN KEY (company_id, device_id) REFERENCES hrm.attendance_devices(company_id, id)
 - `fk_attendance_events_employment_id` FOREIGN KEY (company_id, employment_id) REFERENCES hrm.employments(company_id, id)
@@ -1345,21 +1350,33 @@ Requirements: ATT-11. Source: hrm-time.yaml.
 | employment_id | uuid | no |  | fk hrm.employments |
 | work_date | date | no |  |  |
 | kind | text | no |  |  |
-| attendance_day_id | uuid | no |  | fk hrm.attendance_days |
+| attendance_day_id | uuid | yes |  | fk hrm.attendance_days |
 | status | text | no |  |  |
 | created_at | timestamp with time zone | no |  |  |
 | created_by | uuid | no |  |  |
 | updated_at | timestamp with time zone | no |  |  |
 | updated_by | uuid | no |  |  |
 | row_version | bigint | no | 1 |  |
+| event_id | uuid | yes |  | the phone punch a location exception is about (plain uuid: the event table is partitioned; S1.64b) |
+| event_date | date | yes |  | the date of that punch (S1.64b) |
+| severity | text | yes |  | from the attendance_location policy (S1.64b) |
+| route | text | yes |  | who reviews it; empty when the policy asks for no review (S1.64b) |
+| distance_m | numeric(12,2) | yes |  | metres outside the nearest boundary (S1.64b) |
+| reason | text | yes |  | the employee's reason (S1.64b) |
+| file_ids | uuid[] | yes |  | the proof files as they stood when decided (S1.64b) |
+| workflow_instance_id | uuid | yes |  | fk wf.workflow_instances; the review (document type hrm.location_exception, S1.64b) |
+| decided_at | timestamp with time zone | yes |  | when the review ended (S1.64b) |
 
 Constraints:
 
-- `ck_attendance_exceptions_kind` CHECK ((kind = ANY (ARRAY['missing_in'::text, 'missing_out'::text, 'late'::text, 'early'::text, 'absent'::text, 'unscheduled'::text, 'odd_count'::text, 'outside_tolerance'::text])))
+- `ck_attendance_exceptions_kind` CHECK ((kind = ANY (ARRAY['missing_in'::text, 'missing_out'::text, 'late'::text, 'early'::text, 'absent'::text, 'unscheduled'::text, 'odd_count'::text, 'outside_tolerance'::text, 'outside_fence'::text, 'accuracy_insufficient'::text, 'location_unavailable'::text, 'services_disabled'::text, 'mock_suspected'::text, 'unrecognized_location'::text, 'field_duty_outside'::text, 'clock_skew'::text, 'late_sync'::text])))
+- `ck_attendance_exceptions_route` CHECK ((route = ANY (ARRAY['supervisor'::text, 'manager'::text, 'hr'::text])))
+- `ck_attendance_exceptions_severity` CHECK ((severity = ANY (ARRAY['low'::text, 'medium'::text, 'high'::text])))
 - `ck_attendance_exceptions_status` CHECK ((status = ANY (ARRAY['open'::text, 'regularized'::text, 'accepted'::text, 'rejected'::text, 'closed'::text])))
 - `fk_attendance_exceptions_attendance_day_id` FOREIGN KEY (company_id, attendance_day_id, work_date) REFERENCES hrm.attendance_days(company_id, id, work_date)
 - `fk_attendance_exceptions_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
 - `fk_attendance_exceptions_employment_id` FOREIGN KEY (company_id, employment_id) REFERENCES hrm.employments(company_id, id)
+- `fk_attendance_exceptions_workflow_instance_id` FOREIGN KEY (company_id, workflow_instance_id) REFERENCES wf.workflow_instances(company_id, id)
 - `pk_attendance_exceptions` PRIMARY KEY (id)
 - `uq_attendance_exceptions_company_id_id` UNIQUE (company_id, id)
 
@@ -1368,7 +1385,13 @@ Indexes:
 - `ix_attendance_exceptions_company_id_attendance_day_id_work_date` CREATE INDEX ix_attendance_exceptions_company_id_attendance_day_id_work_date ON hrm.attendance_exceptions USING btree (company_id, attendance_day_id, work_date)
 - `ix_attendance_exceptions_company_id_employment_id` CREATE INDEX ix_attendance_exceptions_company_id_employment_id ON hrm.attendance_exceptions USING btree (company_id, employment_id)
 - `ix_attendance_exceptions_company_id_status` CREATE INDEX ix_attendance_exceptions_company_id_status ON hrm.attendance_exceptions USING btree (company_id, status)
+- `ix_attendance_exceptions_company_id_workflow_instance_id` CREATE INDEX ix_attendance_exceptions_company_id_workflow_instance_id ON hrm.attendance_exceptions USING btree (company_id, workflow_instance_id)
 - `ix_attendance_exceptions_employment_id_work_date` CREATE INDEX ix_attendance_exceptions_employment_id_work_date ON hrm.attendance_exceptions USING btree (employment_id, work_date)
+- `ix_attendance_exceptions_event_id` CREATE INDEX ix_attendance_exceptions_event_id ON hrm.attendance_exceptions USING btree (event_id)
+
+Triggers:
+
+- `tg_attendance_exceptions_location` CREATE TRIGGER tg_attendance_exceptions_location BEFORE INSERT OR DELETE OR UPDATE ON hrm.attendance_exceptions FOR EACH ROW EXECUTE FUNCTION hrm.tg_attendance_exceptions_location()
 
 ### hrm.attendance_month_totals
 
@@ -4332,6 +4355,149 @@ Indexes:
 Triggers:
 
 - `tg_loans_rules` CREATE TRIGGER tg_loans_rules BEFORE INSERT OR DELETE OR UPDATE ON hrm.loans FOR EACH ROW EXECUTE FUNCTION hrm.tg_loans_rules()
+
+### hrm.location_acknowledgements
+
+An employee's acknowledgement of a location notice version (FR-HRM-ATT-43, PRV-06). Requirements: ATT-43, PRV-06. Source: hrm-time.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| employment_id | uuid | no |  | fk hrm.employments |
+| notice_id | uuid | no |  | fk hrm.location_notices; the language row shown |
+| version_no | integer | no |  |  |
+| language | text | no |  |  |
+| acknowledged_at | timestamp with time zone | no |  |  |
+| device_id | uuid | yes |  | the registered phone when acknowledged on one (the kernel's device id, plain uuid, D-10) |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+
+Constraints:
+
+- `fk_location_acknowledgements_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `fk_location_acknowledgements_employment_id` FOREIGN KEY (company_id, employment_id) REFERENCES hrm.employments(company_id, id)
+- `fk_location_acknowledgements_notice_id` FOREIGN KEY (company_id, notice_id) REFERENCES hrm.location_notices(company_id, id)
+- `pk_location_acknowledgements` PRIMARY KEY (id)
+- `uq_location_acknowledgements_employment_id_version_no` UNIQUE (employment_id, version_no)
+
+Indexes:
+
+- `ix_location_acknowledgements_company_id_employment_id` CREATE INDEX ix_location_acknowledgements_company_id_employment_id ON hrm.location_acknowledgements USING btree (company_id, employment_id)
+- `ix_location_acknowledgements_company_id_notice_id` CREATE INDEX ix_location_acknowledgements_company_id_notice_id ON hrm.location_acknowledgements USING btree (company_id, notice_id)
+- `ix_location_acknowledgements_company_id_version_no` CREATE INDEX ix_location_acknowledgements_company_id_version_no ON hrm.location_acknowledgements USING btree (company_id, version_no)
+
+Triggers:
+
+- `tg_location_acknowledgements_append_only` CREATE TRIGGER tg_location_acknowledgements_append_only BEFORE DELETE OR UPDATE ON hrm.location_acknowledgements FOR EACH ROW EXECUTE FUNCTION hrm.tg_refuse_change()
+- `tg_location_acknowledgements_no_truncate` CREATE TRIGGER tg_location_acknowledgements_no_truncate BEFORE TRUNCATE ON hrm.location_acknowledgements FOR EACH STATEMENT EXECUTE FUNCTION hrm.tg_refuse_change()
+
+### hrm.location_evidence
+
+Raw location and device facts of one phone punch, apart from the attendance result (FR-HRM-ATT-46, -49, -53, DAT-03, GHR-13). Requirements: ATT-46, ATT-47, ATT-48, ATT-49, ATT-53, ATT-54, DAT-01, DAT-03, DAT-06. Source: hrm-time.yaml.
+
+Partitioned by range; 37 partitions.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| event_id | uuid | no |  | the hrm.attendance_events row (plain uuid: the event table is partitioned; written in the same transaction as the event) |
+| event_date | date | no |  | the event's local date |
+| employment_id | uuid | no |  | fk hrm.employments |
+| captured_at | timestamp with time zone | no |  | capture time in the server's time (the phone's clock difference taken out); the event's event_at |
+| device_time | timestamp with time zone | yes |  | the phone's own clock at capture (GHR-13) |
+| received_at | timestamp with time zone | no |  | server receipt time |
+| position | bytea | yes |  | sealed JSON {lat, lon} at six decimals (purpose hrm.location_evidence.position); empty when not captured or not kept |
+| accuracy_m | numeric(9,2) | yes |  | reported accuracy of the position in metres |
+| grid_cell | text | yes |  | rounded cell for aggregates (hrm.att.map_grid_decimals); empty when not set or no position kept |
+| location_status | text | no |  | what the phone reported about its position |
+| result | text | no |  | the server's verdict (ATT-49) |
+| mode | text | no |  | mode of the attendance_location policy in force at capture (A, B, C or D) |
+| policy_version_id | uuid | no |  | fk hrm.policy_versions |
+| site_id | uuid | yes |  | fk hrm.attendance_sites; the site judged (nearest or the one containing the position) |
+| fence_id | uuid | yes |  | the hrm.geo_fences version judged (plain uuid: versions are never deleted, so no key is needed and the S1.64a table stays as merged) |
+| distance_m | numeric(12,2) | yes |  | metres outside the nearest boundary of the person's sites (0 inside) |
+| device_id | uuid | yes |  | the registered phone (the kernel's device id, plain uuid, D-10) |
+| platform | text | yes |  | the phone's platform as registered |
+| app_version | text | yes |  | the app version as registered |
+| network_status | text | no |  | offline when the phone captured it without a connection |
+| risk_flags | jsonb | no |  | booleans only: mock_reported, mock_seen_on_device, clock_skew, late_sync |
+| reason | text | yes |  | the employee's reason for a flagged punch |
+| retention_until | date | yes |  | the last day the position is kept (part c purges it); empty when no position is kept |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+
+Constraints:
+
+- `ck_location_evidence_distance` CHECK (((distance_m IS NULL) OR (distance_m >= (0)::numeric)))
+- `ck_location_evidence_location_status` CHECK ((location_status = ANY (ARRAY['ok'::text, 'unavailable'::text, 'services_disabled'::text])))
+- `ck_location_evidence_mode` CHECK ((mode = ANY (ARRAY['A'::text, 'B'::text, 'C'::text, 'D'::text])))
+- `ck_location_evidence_network_status` CHECK ((network_status = ANY (ARRAY['online'::text, 'offline'::text])))
+- `ck_location_evidence_position_status` CHECK ((("position" IS NULL) OR (location_status = 'ok'::text)))
+- `ck_location_evidence_result` CHECK ((result = ANY (ARRAY['inside'::text, 'outside'::text, 'accuracy_insufficient'::text, 'location_unavailable'::text, 'services_disabled'::text, 'mock_suspected'::text, 'unrecognized_location'::text])))
+- `ck_location_evidence_retention` CHECK ((("position" IS NULL) OR (retention_until IS NOT NULL)))
+- `ck_location_evidence_risk_flags` CHECK ((jsonb_typeof(risk_flags) = 'object'::text))
+- `fk_location_evidence_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `fk_location_evidence_employment_id` FOREIGN KEY (company_id, employment_id) REFERENCES hrm.employments(company_id, id)
+- `fk_location_evidence_policy_version_id` FOREIGN KEY (policy_version_id) REFERENCES hrm.policy_versions(id)
+- `fk_location_evidence_site_id` FOREIGN KEY (company_id, site_id) REFERENCES hrm.attendance_sites(company_id, id)
+- `pk_location_evidence` PRIMARY KEY (id, event_date)
+
+Indexes:
+
+- `ix_location_evidence_company_id_employment_id` CREATE INDEX ix_location_evidence_company_id_employment_id ON ONLY hrm.location_evidence USING btree (company_id, employment_id)
+- `ix_location_evidence_company_id_event_date` CREATE INDEX ix_location_evidence_company_id_event_date ON ONLY hrm.location_evidence USING btree (company_id, event_date)
+- `ix_location_evidence_company_id_site_id` CREATE INDEX ix_location_evidence_company_id_site_id ON ONLY hrm.location_evidence USING btree (company_id, site_id)
+- `ix_location_evidence_employment_id_event_date` CREATE INDEX ix_location_evidence_employment_id_event_date ON ONLY hrm.location_evidence USING btree (employment_id, event_date)
+- `ix_location_evidence_event_id` CREATE INDEX ix_location_evidence_event_id ON ONLY hrm.location_evidence USING btree (event_id)
+- `ix_location_evidence_policy_version_id` CREATE INDEX ix_location_evidence_policy_version_id ON ONLY hrm.location_evidence USING btree (policy_version_id)
+
+Triggers:
+
+- `tg_location_evidence_append_only` CREATE TRIGGER tg_location_evidence_append_only BEFORE DELETE OR UPDATE ON hrm.location_evidence FOR EACH ROW EXECUTE FUNCTION hrm.tg_refuse_change()
+- `tg_location_evidence_no_truncate` CREATE TRIGGER tg_location_evidence_no_truncate BEFORE TRUNCATE ON hrm.location_evidence FOR EACH STATEMENT EXECUTE FUNCTION hrm.tg_refuse_change()
+
+### hrm.location_notices
+
+The location notice an employee acknowledges before the first location-bearing punch, per company, version and language (FR-HRM-ATT-43, PRV-06). Requirements: ATT-43, PRV-06. Source: hrm-time.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| version_no | integer | no |  | 1, then one more per new version; the language rows of a version share it |
+| language | text | no |  | language code (en, ur, ...) |
+| title | text | no |  |  |
+| body | text | no |  | plain language: why the position is taken, when, who may see it and how long it is kept |
+| published_at | timestamp with time zone | yes |  |  |
+| published_by | uuid | yes |  |  |
+| status | text | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_location_notices_body` CHECK (((length(body) >= 1) AND (length(body) <= 20000)))
+- `ck_location_notices_language` CHECK ((language ~ '^[a-z]{2,3}$'::text))
+- `ck_location_notices_status` CHECK ((status = ANY (ARRAY['draft'::text, 'published'::text, 'superseded'::text])))
+- `ck_location_notices_title` CHECK (((length(title) >= 1) AND (length(title) <= 200)))
+- `ck_location_notices_version_no` CHECK ((version_no >= 1))
+- `fk_location_notices_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `pk_location_notices` PRIMARY KEY (id)
+- `uq_location_notices_company_id_id` UNIQUE (company_id, id)
+- `uq_location_notices_company_id_version_no_language` UNIQUE (company_id, version_no, language)
+
+Indexes:
+
+- `ix_location_notices_company_id_status` CREATE INDEX ix_location_notices_company_id_status ON hrm.location_notices USING btree (company_id, status)
+
+Triggers:
+
+- `tg_location_notices_rules` CREATE TRIGGER tg_location_notices_rules BEFORE INSERT OR DELETE OR UPDATE ON hrm.location_notices FOR EACH ROW EXECUTE FUNCTION hrm.tg_location_notices_rules()
 
 ### hrm.mandatory_training_rules
 
@@ -10233,6 +10399,7 @@ Constraints:
 - `hrm.tg_attendance_adjustments_rules` 
 - `hrm.tg_attendance_days_lock` 
 - `hrm.tg_attendance_days_versions` 
+- `hrm.tg_attendance_exceptions_location` 
 - `hrm.tg_attendance_lock_guard` 
 - `hrm.tg_attendance_month_totals` 
 - `hrm.tg_attendance_month_totals_guard` 
@@ -10275,6 +10442,7 @@ Constraints:
 - `hrm.tg_loan_installments_freeze` 
 - `hrm.tg_loan_transactions_recovery_within_balance` 
 - `hrm.tg_loans_rules` 
+- `hrm.tg_location_notices_rules` 
 - `hrm.tg_overtime_entries_rules` 
 - `hrm.tg_parallel_run_differences_rules` 
 - `hrm.tg_parallel_run_lines_frozen` 
