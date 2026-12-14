@@ -36,6 +36,8 @@ public sealed class AuditCoverageTests(MigratedDatabases db)
         ["hrm.parallel_runs"] = "update hrm.parallel_runs set status = 'superseded', superseded_at = now() where id = $1", // S1.62a: a copy is the next version of the pay run's comparison
         // S1.64a: one version in force per site and boundary where not withdrawn, so the original is withdrawn first (the one change its rules allow).
         ["hrm.geo_fences"] = "update hrm.geo_fences set withdrawn_at = now(), withdrawn_by = gen_random_uuid() where id = $1",
+        // S1.67a: one active assignee row per task and employment, so the original is ended first (as removing an assignee does).
+        ["hrm.task_assignees"] = "update hrm.task_assignees set active = false, ended_at = now() where id = $1",
         // S1.66a: one application per candidate and posting, so the copy is the application of a copy of the candidate (its id with the first four digits 'cccc', its own e-mail hash).
         ["hrm.applications"] = """
             insert into hrm.candidates
@@ -270,6 +272,10 @@ public sealed class AuditCoverageTests(MigratedDatabases db)
             else if (table.Table == "hrm.geo_fences" && property.Metadata.Name == "VersionNo" && property.CurrentValue is int fenceVersion)
             {
                 property.CurrentValue = fenceVersion + 1; // S1.64a: unique per site, boundary and version
+            }
+            else if (table.Table == "hrm.task_submissions" && property.Metadata.Name == "RevisionNo" && property.CurrentValue is int revision)
+            {
+                property.CurrentValue = revision + 1; // S1.67a: a copy of a submission is its next revision (unique per task)
             }
             else if (table.Table == "hrm.requisitions" && property.Metadata.Name == "RequisitionNo")
             {

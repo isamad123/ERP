@@ -1,0 +1,24 @@
+{
+  "_comment": "S1.67a (CR-151; slice S1.67 finding 2, R-991; FR-HRM-TFA-15 to -17): the status model of field tasks, read by the one state machine (Erp.Hrm.Application/Tasks/TaskStateMachine.cs). The ten statuses and the sixteen transitions of the specification's table (spec 06a section 9A.2), row by row: from, to, the actors who may make it, whether a reason or a comment is required, the closure reason it records and the permission a manager acts with. Any other move is refused. Actors: creator (made the draft), assigner (assigned the task), assignee (one of its active assignees), manager (holds the permission and the task's assignees are in the data scope of it), reviewer (only through the review's workflow, document type hrm.task_review), system (a job). Overdue is not a status: it is worked out from the due time (TFA-22).",
+  "statuses": ["draft", "assigned", "acknowledged", "in_progress", "on_hold", "submitted", "returned", "completed", "rejected", "closed"],
+  "open": ["assigned", "acknowledged", "in_progress", "on_hold", "returned"],
+  "closureReasons": ["cancelled", "completed_archived", "rejected_closed"],
+  "transitions": [
+    { "action": "assign", "from": ["draft"], "to": "assigned", "actors": ["assigner"], "permission": "hrm.tasks.assign", "condition": "assignees_due_reviewer" },
+    { "action": "cancel", "from": ["draft"], "to": "closed", "actors": ["creator"], "permission": "hrm.tasks.create", "reason": "optional", "closure": "cancelled" },
+    { "action": "acknowledge", "from": ["assigned"], "to": "acknowledged", "actors": ["assignee"] },
+    { "action": "hold", "from": ["assigned", "acknowledged"], "to": "on_hold", "actors": ["assigner", "manager"], "permission": "hrm.tasks.assign", "reason": "required" },
+    { "action": "cancel", "from": ["assigned", "acknowledged", "in_progress", "on_hold"], "to": "closed", "actors": ["assigner", "manager"], "permission": "hrm.tasks.cancel", "reason": "required", "closure": "cancelled" },
+    { "action": "start", "from": ["acknowledged"], "to": "in_progress", "actors": ["assignee"], "condition": "start_event" },
+    { "action": "hold", "from": ["in_progress"], "to": "on_hold", "actors": ["assignee", "manager"], "permission": "hrm.tasks.assign", "reason": "required" },
+    { "action": "resume", "from": ["on_hold"], "to": "in_progress", "actors": ["assignee", "manager"], "permission": "hrm.tasks.assign" },
+    { "action": "submit", "from": ["in_progress"], "to": "submitted", "actors": ["assignee"], "condition": "submission_complete" },
+    { "action": "approve", "from": ["submitted"], "to": "completed", "actors": ["reviewer"], "condition": "completion_criteria" },
+    { "action": "return", "from": ["submitted"], "to": "returned", "actors": ["reviewer"], "comment": "required" },
+    { "action": "reject", "from": ["submitted"], "to": "rejected", "actors": ["reviewer"], "reason": "required" },
+    { "action": "rework", "from": ["returned"], "to": "in_progress", "actors": ["assignee"] },
+    { "action": "close", "from": ["rejected"], "to": "closed", "actors": ["manager"], "permission": "hrm.tasks.cancel", "reason": "required", "closure": "rejected_closed" },
+    { "action": "close", "from": ["completed"], "to": "closed", "actors": ["system", "manager"], "permission": "hrm.tasks.cancel", "closure": "completed_archived" },
+    { "action": "reopen", "from": ["completed"], "to": "in_progress", "actors": ["manager"], "permission": "hrm.tasks.reopen", "reason": "required" }
+  ]
+}

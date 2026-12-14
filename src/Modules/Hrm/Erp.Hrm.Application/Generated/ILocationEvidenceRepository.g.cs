@@ -72,6 +72,9 @@ public static class LocationEvidenceAccess
         new("risk_flags", "RiskFlags", null),
         new("reason", "Reason", "personal"),
         new("retention_until", "RetentionUntil", null),
+        new("subject_kind", "SubjectKind", null),
+        new("task_id", "TaskId", null),
+        new("task_event_kind", "TaskEventKind", null),
         new("created_at", "CreatedAt", null),
         new("created_by", "CreatedBy", null),
     ]);

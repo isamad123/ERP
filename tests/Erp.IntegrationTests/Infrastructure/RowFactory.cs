@@ -98,6 +98,9 @@ public sealed class RowFactory(NpgsqlConnection connection, NpgsqlTransaction tr
     {
         ["hrm.geo_fences.radius_m"] = 100m,
         ["hrm.site_applicability.rule"] = new Json("{\"conditions\": []}"),
+        // S1.67a: a task event's evidence names its task (a plain uuid, no key) and the event (ck_location_evidence_subject).
+        ["hrm.location_evidence.task_id"] = Guid.Parse("01930000-0000-7000-8000-000000000067"),
+        ["hrm.location_evidence.task_event_kind"] = "start",
     };
 
     private static readonly Dictionary<string, Func<int, object>> KnownFormats = new(StringComparer.Ordinal)
@@ -187,6 +190,19 @@ public sealed class RowFactory(NpgsqlConnection connection, NpgsqlTransaction tr
         ["hrm.location_notices.status"] = _ => "draft",
         // S1.64b: the policy mode of an evidence row is one of the capital letters A to D (ck_location_evidence_mode).
         ["hrm.location_evidence.mode"] = _ => "B",
+        // S1.67a: mode and policy version are optional since tasks share the table; the generated row is a task event, which names its task and the event and leaves the
+        // mode and policy empty (ck_location_evidence_subject).
+        ["hrm.location_evidence.subject_kind"] = _ => "task_event",
+        // S1.67a: lists are JSON arrays and policies JSON objects (ck_task_types_json, ck_tasks_json, ck_task_submissions_file_ids, ck_field_duty_assignments_site_ids); a
+        // task starts as a draft, so it has no closure reason (ck_tasks_closed_with_reason); an assignee row is active until it is ended (ck_task_assignees_active); a
+        // field-duty assignment names at least one site or an area (ck_field_duty_assignments_place).
+        ["hrm.task_types.checkpoints"] = _ => new Json("[]"),
+        ["hrm.tasks.depends_on"] = _ => new Json("[]"),
+        ["hrm.tasks.status"] = _ => "draft",
+        ["hrm.task_assignees.active"] = _ => true,
+        ["hrm.task_checkpoints.evidence_kinds"] = _ => new Json("[]"),
+        ["hrm.task_submissions.file_ids"] = _ => new Json("[]"),
+        ["hrm.field_duty_assignments.site_ids"] = _ => new Json("[\"" + Guid.CreateVersion7() + "\"]"),
     };
 
     /// <summary>

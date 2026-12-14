@@ -50,13 +50,16 @@ public sealed partial class DataDesignTests(MigratedDatabases db)
         // S1.64a (CR-141): attendance sites, their geo-fence versions and who each site applies to.
         // S1.63c (CR-143, R-830): the segregation-of-duties rules and their append-only findings.
         // S1.64b (CR-145): location evidence of phone punches, the location notices and their acknowledgements.
+        // S1.67a (CR-151): field tasks part a, eight tables (types, templates, tasks, assignees, checkpoints, activity, submissions, field duty assignments).
         // S1.77a (CR-140, R-784): the push relay's six control-plane tables (licences, installations, nonces, usage, deliveries, registration windows).
-        Assert.Equal(282, design.Count);
+        Assert.Equal(290, design.Count);
         Assert.Contains(design, t => t.Schema == "cp" && t.Name == "push_relay_licences");
         Assert.Contains(design, t => t.Schema == "cp" && t.Name == "push_relay_windows");
         Assert.Contains(design, t => t.Schema == "iam" && t.Name == "sod_rules");
         Assert.Contains(design, t => t.Schema == "iam" && t.Name == "sod_findings");
         Assert.Contains(design, t => t.Schema == "hrm" && t.Name == "location_evidence");
+        Assert.Contains(design, t => t.Schema == "hrm" && t.Name == "tasks");
+        Assert.Contains(design, t => t.Schema == "hrm" && t.Name == "field_duty_assignments");
         Assert.Contains(design, t => t.Schema == "hrm" && t.Name == "geo_fences");
         Assert.Contains(design, t => t.Schema == "itg" && t.Name == "client_actions");
         Assert.Contains(design, t => t.Schema == "ntf" && t.Name == "push_tokens");

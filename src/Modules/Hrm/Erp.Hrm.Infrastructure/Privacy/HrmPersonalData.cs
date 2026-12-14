@@ -108,7 +108,10 @@ internal sealed partial class HrmPersonalData(
              "hrm.leave_requests", "hrm.leave_request_days", "hrm.site_applicability",
              // S1.64b (R-880): the evidence of a phone punch follows its punch until part c gives it its own retention, purge and erase path (slice item 15); the position
              // is kept only while hrm.att.evidence_retention_months is set, and the copy for the person decrypts their own positions.
-             "hrm.location_evidence"],
+             "hrm.location_evidence",
+             // S1.67a (CR-151, R-998): who a task is for, what they submitted and their field-duty allowances follow the time records until part b gives tasks a category,
+             // retention and erase path of their own (slice S1.67 item 15); the task history and the task are located through these rows.
+             "hrm.task_assignees", "hrm.task_submissions", "hrm.field_duty_assignments"],
             Time, "privacy.keep.time", AttributesIdentity: true),
         new(Payroll, PersonalDataActions.Keep,
             ["hrm.compensation_assignments", "hrm.pay_run_employees", "hrm.pay_inputs", "hrm.pay_results", "hrm.pay_result_lines", "hrm.retro_adjustments", "hrm.salary_holds",
