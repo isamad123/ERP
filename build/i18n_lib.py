@@ -176,6 +176,23 @@ def web_catalogues():
     return out
 
 
+def mobile_catalogues():
+    """[(name, en_path, ur_path)] of the mobile workspace (slice S1.65a): mobile/packages/i18n/messages, same naming as web."""
+    base = os.path.join(ROOT, "mobile", "packages", "i18n", "messages")
+    if not os.path.isdir(base):
+        return []
+    names = set()
+    for f in os.listdir(base):
+        m = re.match(r"^(.*?)\.?(en|ur)\.json$", f)
+        if m:
+            names.add(m.group(1) or "core")
+    out = []
+    for n in sorted(names):
+        stem = "" if n == "core" else n + "."
+        out.append((n, os.path.join(base, stem + "en.json"), os.path.join(base, stem + "ur.json")))
+    return out
+
+
 def server_catalogues():
     base = os.path.join(ROOT, "src")
     out = {}
