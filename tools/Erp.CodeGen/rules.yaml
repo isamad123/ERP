@@ -17,6 +17,33 @@
 #   comment:    descriptive text about behaviour (no rule for the database); kept as a table comment only.
 
 tables:
+  # S1.77a (CR-140, R-770 ruling 3, R-771): a raised limit is positive; a licence version counts from one; a blocked licence names when it was blocked;
+  # counters and attempts are never negative.
+  cp.push_relay_licences:
+    checks:
+      - text: "rate_per_minute is null or rate_per_minute > 0"
+        check: { name: ck_push_relay_licences_rate_per_minute, sql: "rate_per_minute is null or rate_per_minute > 0" }
+      - text: "rate_per_day is null or rate_per_day > 0"
+        check: { name: ck_push_relay_licences_rate_per_day, sql: "rate_per_day is null or rate_per_day > 0" }
+      - text: "licence_version > 0"
+        check: { name: ck_push_relay_licences_version, sql: "licence_version > 0" }
+      - text: "(status = 'blocked') = (blocked_at is not null)"
+        check: { name: ck_push_relay_licences_blocked, sql: "(status = 'blocked') = (blocked_at is not null)" }
+  cp.push_relay_windows:
+    checks:
+      - text: "closes_at > opened_at"
+        check: { name: ck_push_relay_windows_closes, sql: "closes_at > opened_at" }
+  cp.push_relay_usage:
+    checks:
+      - text: "sent >= 0"
+        check: { name: ck_push_relay_usage_sent, sql: "sent >= 0" }
+      - text: "refused >= 0"
+        check: { name: ck_push_relay_usage_refused, sql: "refused >= 0" }
+  cp.push_relay_deliveries:
+    checks:
+      - text: "attempts >= 0"
+        check: { name: ck_push_relay_deliveries_attempts, sql: "attempts >= 0" }
+
   # S1.63c (CR-143; FR-KRN-IAM-15): a segregation-of-duties rule pairs two different codes.
   iam.sod_rules:
     checks:

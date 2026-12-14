@@ -32,7 +32,7 @@ describe('the console customer catalogues', () => {
     const families: Record<string, readonly string[]> = {
       'pcc.status': [...STATUSES, 'deleted'], 'pcc.edition': EDITIONS, 'pcc.licence': LICENCE_STATES, 'pcc.health': HEALTHS, 'pcc.size': SIZE_PROFILES, 'pcc.sort': SORTS,
       'pcc.wizard.step': WIZARD_STEPS, 'pcc.entStatus': ['active', 'warning', 'grace', 'read_only', 'locked', 'superseded', 'scheduled'],
-      'pcc.kind': ['platform_user_create', 'platform_user_reset', 'platform_user_role', 'entitlement_change', 'tenant_suspend', 'tenant_resume', 'fleet_run', 'tenant_maintenance', 'fleet_rollback'],
+      'pcc.kind': ['platform_user_create', 'platform_user_reset', 'platform_user_role', 'entitlement_change', 'tenant_suspend', 'tenant_resume', 'fleet_run', 'tenant_maintenance', 'fleet_rollback', 'push_relay_unblock'],
       'pcc.op': ['running', 'succeeded', 'failed', 'unknown'], 'pcc.requests.status': ['pending', 'approved', 'rejected', 'withdrawn', 'expired', 'applied', 'failed'],
       'pcc.requests.view': ['open', 'mine', 'all'], 'pcc.requests.dialog': ['approve', 'reject', 'apply'], 'pcc.audit': ['success', 'refused', 'failed'],
       'pcc.run.step': ['register', 'database', 'migrate', 'entitlement', 'seed', 'packs', 'smoke_test', 'activate', 'invitation'],

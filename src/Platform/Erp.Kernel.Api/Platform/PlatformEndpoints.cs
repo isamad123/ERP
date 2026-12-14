@@ -130,6 +130,7 @@ public static partial class PlatformEndpoints
         MapFleetEndpoints(api);
         MapEnvironmentEndpoints(api); // S1.63b
         MapSupportEndpoints(api); // S1.63b
+        MapPushRelayEndpoints(api); // S1.77a
         return app;
     }
 

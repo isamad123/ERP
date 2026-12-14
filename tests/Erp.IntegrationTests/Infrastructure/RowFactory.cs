@@ -168,6 +168,8 @@ public sealed class RowFactory(NpgsqlConnection connection, NpgsqlTransaction tr
         ["hrm.parallel_run_differences.compare_no"] = _ => 0,
         // S1.61b: an idempotency key has 8 to 100 characters and the first answer a real HTTP status (ck_client_actions_*); an upload names its chunks as an array
         // and never counts more bytes than declared (ck_upload_sessions_*).
+        // S1.77a (review H1): a registration window closes after it opened (ck_push_relay_windows_closes); generated timestamps are 2026-01-15 09:00.
+        ["cp.push_relay_windows.closes_at"] = _ => new DateTimeOffset(2026, 1, 16, 9, 0, 0, TimeSpan.Zero),
         ["itg.client_actions.idempotency_key"] = n => "probe-key-" + n.ToString(CultureInfo.InvariantCulture),
         ["itg.client_actions.response_status"] = _ => 201,
         ["itg.upload_sessions.chunk_hashes"] = _ => new Json("[null]"),

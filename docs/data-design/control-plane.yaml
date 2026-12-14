@@ -283,7 +283,7 @@
   traits: [std]
   status: [pending, approved, rejected, withdrawn, expired, applied, failed]
   columns:
-    - [kind, "enum(platform_user_create,platform_user_reset,platform_user_role,entitlement_change,tenant_suspend,tenant_resume,fleet_run,tenant_maintenance,fleet_rollback)", req]
+    - [kind, "enum(platform_user_create,platform_user_reset,platform_user_role,entitlement_change,tenant_suspend,tenant_resume,fleet_run,tenant_maintenance,fleet_rollback,push_relay_unblock)", req]
     - [tenant_id, uuid, opt, fk cp.tenants]
     - [target_user_id, uuid, opt, fk cp.platform_users]
     - [reason, text, req]
@@ -303,7 +303,8 @@
   added_in: S1.17b
   # S1.63a (CR-135, R-671, R-674, R-676): starting a fleet run over production databases, putting a database into maintenance or out of it,
   # and rolling a tenant back to its pre-migration backup wait for a second platform person.
-  enum_added_in: {S1.63a: {kind: [fleet_run, tenant_maintenance, fleet_rollback]}}
+  # S1.77a (CR-140, R-778): unblocking a push relay licence the platform blocked waits for a second platform person.
+  enum_added_in: {S1.63a: {kind: [fleet_run, tenant_maintenance, fleet_rollback]}, S1.77a: {kind: [push_relay_unblock]}}
   reqs: [ADM-PLT-03, ADM-PLT-10, ADM-PLT-11]
 
 - table: cp.fleet_runs
@@ -395,6 +396,110 @@
   indexes: [[tenant_database_id, status], [platform_user_id, requested_at], [status, expires_at]]
   added_in: S1.63b
   reqs: [KRN-TEN-12, ADM-PLT-09, ADM-SEC-09]
+
+# S1.77a (CR-140, R-770, R-771, R-777 to R-789): the vendor's push relay for on-premises installations (FR-KRN-NTF-09). A relay licence is the customer code of a
+# signed licence the relay verified itself; the relay keeps no customer business data, no push token, no title and no link (R-717, R-770 ruling 5).
+- table: cp.push_relay_licences
+  purpose: "A licence that sends through the push relay: the newest verified licence facts, limits raised on request and the platform's block (FR-KRN-NTF-09; slice S1.77a, CR-140)"
+  traits: [std]
+  status: [active, blocked]
+  columns:
+    - [licence_code, code, req, "the customer code of the signed licence (payload tenant); taken only from a licence whose signature the relay verified"]
+    - [licence_version, int, req, "the highest licence version presented; a lower version is refused"]
+    - [mobile_apps, bool, req, "the newest licence holds the add-on mobile.apps"]
+    - [licence_ends_on, date, opt, "the newest licence's end date; empty = no end date"]
+    - [licence_checked_at, ts, req, "when a licence was last verified at a registration; sending stops when it is older than the relay's maximum age (review S1.77 M1)"]
+    - [licence_key_id, code, req, "the vendor signing key of the newest licence; sending stops when that key is revoked or no longer valid (review S1.77 M1)"]
+    - [rate_per_minute, int, opt, "a limit raised on request for this licence (R-771); empty = the relay's setting PushRelay:RatePerMinute"]
+    - [rate_per_day, int, opt, "a limit raised on request for this licence (R-771); empty = the relay's setting PushRelay:RatePerDay"]
+    - [blocked_at, ts, opt]
+    - [blocked_by, uuid, opt, fk cp.platform_users]
+    - [block_reason, text, opt]
+    - [last_refusal_code, code, opt, "the newest refusal of this licence's requests (a key, never request content)"]
+    - [last_refusal_at, ts, opt]
+  unique: [[licence_code]]
+  checks: ["rate_per_minute is null or rate_per_minute > 0", "rate_per_day is null or rate_per_day > 0", "licence_version > 0", "(status = 'blocked') = (blocked_at is not null)"]
+  added_in: S1.77a
+  reqs: [KRN-NTF-09]
+
+- table: cp.push_relay_installations
+  purpose: "A signing key of an on-premises installation that sends through the push relay (slice S1.77a, R-770 ruling 1); the private key never leaves the customer's secret store"
+  traits: [std]
+  columns:
+    - [push_relay_licence_id, uuid, req, fk cp.push_relay_licences]
+    - [key_id, code, req, "chosen by the installation (lower-case letters, digits and hyphens); unique across the relay"]
+    - [public_key, bytea, req, "ECDSA P-256 public key, SubjectPublicKeyInfo (DER)"]
+    - [registered_at, ts, req]
+    - [replaces_key_id, code, opt, "the key this one replaced: a rotation is signed by that key"]
+    - [retires_at, ts, opt, "set when a newer key replaced this one: the end of the overlap window"]
+    - [revoked_at, ts, opt, "empty = active; set by the platform console"]
+    - [revoked_by, uuid, opt, fk cp.platform_users]
+    - [revoke_reason, text, opt]
+    - [last_used_at, ts, opt]
+    - [push_relay_window_id, uuid, opt, "fk cp.push_relay_windows; the registration window a key registered with the licence alone came through (empty: a rotation)"]
+  unique: [[key_id]]
+  added_in: S1.77a
+  reqs: [KRN-NTF-09]
+
+- table: cp.push_relay_windows
+  purpose: "A registration window opened on the console (review S1.77 H1, R-779): while it is open, one installation key may register with the licence alone; it closes when used or at its end"
+  traits: [std]
+  columns:
+    - [licence_code, code, req, "the customer code of the licence the window is for"]
+    - [opened_by, uuid, req, fk cp.platform_users]
+    - [opened_at, ts, req]
+    - [closes_at, ts, req]
+    - [reason, text, req]
+    - [used_at, ts, opt]
+    - [used_key_id, code, opt, "the key that registered through the window"]
+    - [closed_at, ts, opt, "closed on the console before it was used"]
+    - [closed_by, uuid, opt, fk cp.platform_users]
+  indexes: [[licence_code, closes_at]]
+  checks: ["closes_at > opened_at"]
+  added_in: S1.77a
+  reqs: [KRN-NTF-09]
+
+- table: cp.push_relay_nonces
+  purpose: "Replay guard of the push relay: the one-use nonce of each signed request per key, purged after the timestamp window (slice S1.77a, R-770 ruling 1)"
+  traits: [std]
+  columns:
+    - [push_relay_installation_id, uuid, req, fk cp.push_relay_installations]
+    - [nonce, code, req]
+    - [seen_at, ts, req]
+  unique: [[push_relay_installation_id, nonce]]
+  indexes: [[seen_at]]
+  added_in: S1.77a
+  reqs: [KRN-NTF-09]
+
+- table: cp.push_relay_usage
+  purpose: "Messages sent and refused per relay licence per minute and per day (slice S1.77a, R-770 ruling 3): the limits are counted here"
+  traits: [std]
+  columns:
+    - [push_relay_licence_id, uuid, req, fk cp.push_relay_licences]
+    - [window_kind, "enum(minute,day)", req]
+    - [window_start, ts, req]
+    - [sent, int, req]
+    - [refused, int, req]
+  unique: [[push_relay_licence_id, window_kind, window_start]]
+  checks: ["sent >= 0", "refused >= 0"]
+  indexes: [[window_kind, window_start]]
+  added_in: S1.77a
+  reqs: [KRN-NTF-09]
+
+- table: cp.push_relay_deliveries
+  purpose: "A delivery record without content (slice S1.77a, R-770 ruling 2): licence, the customer's notification id, time and outcome; never a token, title key, link or language"
+  traits: [std]
+  columns:
+    - [push_relay_licence_id, uuid, req, fk cp.push_relay_licences]
+    - [notification_id, uuid, req, "the customer's message id: one record per licence and id, so a repeated request is never sent twice"]
+    - [sent_at, ts, req]
+    - [outcome_code, "enum(pending,delivered,invalid_token,unregistered,retry)", req]
+    - [attempts, int, req]
+  unique: [[push_relay_licence_id, notification_id]]
+  checks: ["attempts >= 0"]
+  indexes: [[sent_at]]
+  added_in: S1.77a
+  reqs: [KRN-NTF-09]
 
 - table: cp.platform_saved_views
   purpose: A platform user's saved filters of the customer list (FR-ADM-PLT-01)

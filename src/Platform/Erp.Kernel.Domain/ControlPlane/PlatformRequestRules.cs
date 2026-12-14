@@ -19,7 +19,10 @@ public static class PlatformRequestKinds
     /// <summary>Restoring a failed tenant's pre-migration backup (S1.63a, R-674).</summary>
     public const string FleetRollback = "fleet_rollback";
 
-    public static readonly IReadOnlyList<string> All = [UserCreate, UserReset, UserRole, EntitlementChange, TenantSuspend, TenantResume, FleetRun, TenantMaintenance, FleetRollback];
+    /// <summary>Unblocking a push relay licence the platform blocked (S1.77a, R-770 ruling 3, R-778): a second platform admin decides.</summary>
+    public const string PushRelayUnblock = "push_relay_unblock";
+
+    public static readonly IReadOnlyList<string> All = [UserCreate, UserReset, UserRole, EntitlementChange, TenantSuspend, TenantResume, FleetRun, TenantMaintenance, FleetRollback, PushRelayUnblock];
 }
 
 /// <summary>Statuses of a platform request (<c>cp.platform_requests.status</c>).</summary>
@@ -56,6 +59,7 @@ public static class PlatformRequestRules
         PlatformRequestKinds.EntitlementChange => PlatformPermissions.EntitlementsManage,
         PlatformRequestKinds.TenantSuspend or PlatformRequestKinds.TenantResume => PlatformPermissions.TenantsLifecycle,
         PlatformRequestKinds.FleetRun or PlatformRequestKinds.TenantMaintenance or PlatformRequestKinds.FleetRollback => PlatformPermissions.FleetRun,
+        PlatformRequestKinds.PushRelayUnblock => PlatformPermissions.PushRelayManage,
         _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "Unknown request kind."),
     };
 

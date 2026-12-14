@@ -1,11 +1,11 @@
 // The vendor platform console (slice S1.17a; FR-ADM-PLT-10): sign-in (password, then authenticator), activation from a one-time
 // link, and the pages the person's platform role allows (customers with their wizard, entitlements and lifecycle actions, requests waiting for a second
-// person, platform users, platform audit; S1.17b; the fleet dashboard, S1.63a). Server data is cached per tab by React Query and forgotten at sign-out.
+// person, platform users, platform audit; S1.17b; the fleet dashboard, S1.63a; the push relay, S1.77a). Server data is cached per tab by React Query and forgotten at sign-out.
 import { createContext, lazy, Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createBrowserRouter, createRoutesFromElements, Navigate, Outlet, Route, RouterProvider, useHref, useLocation, useNavigate } from 'react-router';
 import { RouterProvider as AriaRouterProvider } from 'react-aria-components';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { Building2, ClipboardList, Copy, Home, Inbox, Layers, LifeBuoy, Users } from 'lucide-react';
+import { BellRing, Building2, ClipboardList, Copy, Home, Inbox, Layers, LifeBuoy, Users } from 'lucide-react';
 import { Banner, Button, ErrorPanel, NavList, Spinner, ToastProvider } from '@erp/ui';
 import { useText, type MessageKey } from '@erp/i18n';
 import { DisplayProvider, useDisplay } from '../app/display-context';
@@ -23,12 +23,14 @@ const FleetPage = lazy(() => import('./fleet'));
 // S1.63b: test environments (UAT and sandbox copies) and vendor support access.
 const EnvironmentsPage = lazy(() => import('./environments'));
 const SupportPage = lazy(() => import('./support'));
+// S1.77a: the push relay of on-premises installations' phone notifications.
+const PushRelayPage = lazy(() => import('./push-relay'));
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 15_000, refetchOnWindowFocus: false } } });
 
 type Status = 'checking' | 'signedOut' | 'signedIn';
 
-interface SessionValue {
+export interface SessionValue {
   status: Status;
   me: Me | null;
   ended: boolean;
@@ -37,7 +39,8 @@ interface SessionValue {
   can: (permission: string) => boolean;
 }
 
-const SessionContext = createContext<SessionValue | null>(null);
+/** The signed-in session; exported so a page test can give one without signing in. */
+export const SessionContext = createContext<SessionValue | null>(null);
 
 export function useConsoleSession(): SessionValue {
   const value = useContext(SessionContext);
@@ -145,6 +148,7 @@ function Layout() {
     ...(can('platform.fleet.read') ? [{ id: 'fleet', href: '/fleet', label: t('pc.nav.fleet'), icon: Layers, current: location.pathname.startsWith('/fleet') }] : []),
     ...(can('platform.environments.read') ? [{ id: 'environments', href: '/environments', label: t('pc.nav.environments'), icon: Copy, current: location.pathname.startsWith('/environments') }] : []),
     ...(can('platform.support.read') ? [{ id: 'support', href: '/support', label: t('pc.nav.support'), icon: LifeBuoy, current: location.pathname.startsWith('/support') }] : []),
+    ...(can('platform.push_relay.read') ? [{ id: 'push-relay', href: '/push-relay', label: t('pc.nav.pushRelay'), icon: BellRing, current: location.pathname.startsWith('/push-relay') }] : []),
     ...(can('platform.users.manage') ? [{ id: 'users', href: '/users', label: t('pc.nav.users'), icon: Users, current: location.pathname.startsWith('/users') }] : []),
     ...(can('platform.audit.read') ? [{ id: 'audit', href: '/audit', label: t('pc.nav.audit'), icon: ClipboardList, current: location.pathname.startsWith('/audit') }] : []),
   ];
@@ -208,6 +212,8 @@ const routes = createRoutesFromElements(
       <Route path="/fleet" element={<Gate permission="platform.fleet.read"><FleetPage /></Gate>} />
       <Route path="/environments" element={<Gate permission="platform.environments.read"><EnvironmentsPage /></Gate>} />
       <Route path="/support" element={<Gate permission="platform.support.read"><SupportPage /></Gate>} />
+      <Route path="/push-relay" element={<Gate permission="platform.push_relay.read"><PushRelayPage /></Gate>} />
+      <Route path="/push-relay/:id" element={<Gate permission="platform.push_relay.read"><PushRelayPage /></Gate>} />
       <Route path="/users" element={<Gate permission="platform.users.manage"><UsersPage /></Gate>} />
       <Route path="/audit" element={<Gate permission="platform.audit.read"><AuditPage /></Gate>} />
       <Route path="*" element={<NotFound />} />
