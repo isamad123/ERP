@@ -119,6 +119,17 @@ public interface IAttachmentOwner
 }
 
 /// <summary>
+/// An attachment owner whose photographs must not keep the metadata a camera writes into them (slice S1.67a, CR-151; FR-HRM-TFA-64): before a JPEG or PNG of such an
+/// owner is stored, the attachment service removes its EXIF, XMP and text metadata (a phone's camera writes the position there), so the place of a task event
+/// lives only in the evidence the module keeps apart (DAT-03). The picture itself is unchanged.
+/// </summary>
+public interface IImageMetadataStrippingOwner
+{
+    /// <summary>True for an owner whose images lose their metadata at upload.</summary>
+    bool StripsImageMetadata { get; }
+}
+
+/// <summary>
 /// An attachment owner whose files are a function a phone may need to be trusted for, or that asks for a step-up (review S1.61a M1: a payslip PDF downloaded
 /// through the general file routes is a payslip view). The attachment service asks the kernel's device gate for <see cref="DeviceFunction"/> before it asks the
 /// owner; a refusal is 403 with the gate's key. A browser session passes untouched.
@@ -161,7 +172,14 @@ public interface IRecordFiles
 }
 
 /// <summary>One current file of a record as <see cref="IRecordFiles.CurrentDetailsAsync"/> answers (status as in <see cref="FileStatuses"/>).</summary>
-public sealed record RecordFileInfo(Guid Id, string FileName, string ContentType, long SizeBytes, bool IsSensitive, string Status, DateTimeOffset UploadedAt);
+public sealed record RecordFileInfo(Guid Id, string FileName, string ContentType, long SizeBytes, bool IsSensitive, string Status, DateTimeOffset UploadedAt)
+{
+    /// <summary>The kind the uploader gave the file (<c>documentType</c>), when any (S1.67a, CR-151: a task tells reference documents from evidence by it).</summary>
+    public string? DocumentType { get; init; }
+
+    /// <summary>The user who uploaded the file (S1.67a, CR-151: only an assignee's evidence counts for a submission).</summary>
+    public Guid UploadedBy { get; init; }
+}
 
 /// <summary>
 /// What a module may ask of the file mechanism to store a file it already holds (slice S1.24c, CR-080 detail; used by the HR policy publications, whose file is part of the

@@ -67,6 +67,13 @@ public sealed class AttachmentService(
             throw new DocumentException(DocumentErrors.TypeNotAllowed, 415);
         }
 
+        // S1.67a (CR-151, FR-HRM-TFA-64, R-999): an owner whose photographs must not keep their metadata (a phone camera writes the position there) gets them
+        // without it; a picture whose metadata cannot be read for certain is refused rather than stored as it is.
+        if (type is "jpeg" or "png" && owners.FirstOrDefault(o => string.Equals(o.OwnerType, upload.OwnerType, StringComparison.Ordinal)) is IImageMetadataStrippingOwner { StripsImageMetadata: true })
+        {
+            upload = upload with { Content = Erp.Kernel.Application.Documents.ImageMetadata.Strip(type, upload.Content) ?? throw new DocumentException(DocumentErrors.Invalid) };
+        }
+
         FileRow? previous = null;
         if (upload.ReplacesFileId is { } replaces)
         {
