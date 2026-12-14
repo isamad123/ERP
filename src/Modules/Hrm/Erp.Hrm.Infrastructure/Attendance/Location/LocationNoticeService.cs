@@ -93,6 +93,11 @@ internal sealed class LocationNoticeService(
             return PeopleResult.Forbidden();
         }
 
+        if (!await CompanyExistsAsync(company, cancellationToken).ConfigureAwait(false))
+        {
+            return PeopleResult.NotFound;
+        }
+
         var texts = write.Texts ?? [];
         var errors = new Dictionary<string, string[]>(StringComparer.Ordinal);
         var languages = new HashSet<string>(StringComparer.Ordinal);
@@ -180,6 +185,11 @@ internal sealed class LocationNoticeService(
         if (!await ManagerAsync(company, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.Forbidden();
+        }
+
+        if (!await CompanyExistsAsync(company, cancellationToken).ConfigureAwait(false))
+        {
+            return PeopleResult.NotFound;
         }
 
         var now = clock.UtcNow;
@@ -288,9 +298,13 @@ internal sealed class LocationNoticeService(
         return new PeopleResult(inserted == 1 ? PeopleOutcome.Created : PeopleOutcome.Done, Body: new { employmentId = employment.Id, versionNo = version, language = shown.Language, acknowledgedAt = at });
     }
 
+    /// <summary>The manage right in the company's scope, for a company of this customer (an unknown company is answered as not found by the callers).</summary>
     private async Task<bool> ManagerAsync(Guid company, CancellationToken ct) =>
         await permissions.HasPermissionAsync(LocationPermissions.NoticesManage, ct).ConfigureAwait(false)
         && await caller.CoversCompanyAsync(LocationPermissions.NoticesManage, company, ct).ConfigureAwait(false);
+
+    private async Task<bool> CompanyExistsAsync(Guid company, CancellationToken ct) =>
+        (await db.Database.SqlQuery<Guid>($"select id as \"Value\" from org.companies where id = {company} and not is_deleted").ToListAsync(ct).ConfigureAwait(false)).Count > 0;
 
     private Task<int> LockAsync(Guid company, CancellationToken ct) =>
         db.Database.ExecuteSqlInterpolatedAsync($"select pg_advisory_xact_lock(hashtextextended({"hrm.location_notice:" + company.ToString("D")}, 0))", ct);

@@ -180,6 +180,9 @@ public sealed class RowFactory(NpgsqlConnection connection, NpgsqlTransaction tr
         ["hrm.job_postings.status"] = _ => "draft",
         ["hrm.job_postings.public_id"] = _ => Convert.ToHexStringLower(Guid.NewGuid().ToByteArray()),
         ["hrm.job_postings.language"] = _ => "en",
+        // S1.64b: a notice's language is a two or three letter code (ck_location_notices_language); a draft row passes the notice rules.
+        ["hrm.location_notices.language"] = _ => "en",
+        ["hrm.location_notices.status"] = _ => "draft",
     };
 
     /// <summary>
