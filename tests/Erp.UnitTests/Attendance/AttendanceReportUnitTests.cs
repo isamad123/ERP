@@ -57,7 +57,7 @@ public sealed class AttendanceReportUnitTests
     [Fact]
     public void FR_HRM_ATT_19_every_standard_report_has_an_export_type_and_the_codes_are_unique()
     {
-        Assert.Equal(7, AttendanceReportCodes.All.Count);
+        Assert.Equal(9, AttendanceReportCodes.All.Count); // the seven of 1.0 and the two location reports of S1.64c
         Assert.Equal(AttendanceReportCodes.All.Count, AttendanceReportCodes.All.Distinct().Count());
         Assert.All(AttendanceReportCodes.All, c => Assert.Equal("hrm.rpt_att_" + c, AttendanceReportCodes.ExportType(c)));
     }
@@ -89,13 +89,14 @@ public sealed class AttendanceReportUnitTests
     {
         var rules = File.ReadAllText(Path.Combine(Root(), "tools/Erp.CodeGen/rules.yaml"));
         var views = System.Text.RegularExpressions.Regex.Matches(rules, @"create or replace view (hrm\.rpt_att_\w+)", System.Text.RegularExpressions.RegexOptions.None, TimeSpan.FromSeconds(5));
-        Assert.Equal(9, views.Count); // seven views and the two redefinitions of the monthly muster and absenteeism (R-318); every definition is checked
+        Assert.Equal(11, views.Count); // seven views, the two redefinitions of the monthly muster and absenteeism (R-318) and the two location views of S1.64c; every definition is checked
         foreach (System.Text.RegularExpressions.Match view in views)
         {
             var start = view.Index;
             var end = rules.IndexOf(';', start);
             var text = rules[start..end];
-            foreach (var forbidden in new[] { "salary", "pay_", "wage", "amount", "ctc", "bonus", "allowance", "compensation", "bank", "iban", "tax" })
+            // S1.64c (R-978, FR-HRM-ATT-81): no reporting view reads a punch's position or its grid cell, only counts.
+            foreach (var forbidden in new[] { "salary", "pay_", "wage", "amount", "ctc", "bonus", "allowance", "compensation", "bank", "iban", "tax", "position", "grid_cell" })
             {
                 Assert.DoesNotContain(forbidden, text, StringComparison.OrdinalIgnoreCase);
             }
