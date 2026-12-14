@@ -41,7 +41,7 @@ public sealed class CrossTenantProbe(IsolationFixture fx, WebApplication app)
     public async Task<IReadOnlyList<string>> RunAsync(ApiEndpoint endpoint, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(endpoint);
-        if (endpoint.Kind is EndpointKind.PlatformAnonymous or EndpointKind.PlatformSigned)
+        if (endpoint.Kind is EndpointKind.PlatformAnonymous or EndpointKind.PlatformSigned or EndpointKind.PlatformPublic)
         {
             return await new PlatformProbe(fx, app).RunAsync(endpoint, ct);
         }
