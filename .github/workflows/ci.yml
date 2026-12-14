@@ -357,9 +357,13 @@ jobs:
           # periods, payments, payslips, reports; 10.1 min), shard 8 takes policies, rosters, shifts, positions, salary and loans (8.5 min).
           # Shard 5 took 22.5 minutes of tests before S1.66a and passed the 30-minute limit with recruitment (2026-12-13, PR #253), so shard 9 takes recruitment,
           # settlements, company funds, the parallel run, tax elections and certificates and privacy (about 9 minutes measured from shard 5's results).
+          # Shard 1 took 23.7 minutes of tests before S1.64a and passed the 30-minute limit with the attendance sites (2026-12-14, PR #258), so shard 10 takes
+          # attendance (10.8 min with the sites, measured from shard 1's results) and shard 1 keeps employments, persons and leave (12.9 min).
           # Every case runs in exactly one shard; a new HR area lands in shard 5 without any change.
-          - name: 1 (HR, attendance, people, leave)
-            args: --filter-display-name "*/api/hrm/attendance*" "*/api/hrm/employments*" "*/api/hrm/persons*" "*/api/hrm/leave*"
+          - name: 1 (HR, people, leave)
+            args: --filter-display-name "*/api/hrm/employments*" "*/api/hrm/persons*" "*/api/hrm/leave*"
+          - name: 10 (HR, attendance)
+            args: --filter-display-name "*/api/hrm/attendance*"
           - name: 2 (HR, pay)
             args: --filter-display-name "*/api/hrm/pay*"
           - name: 8 (HR, policies, rosters, positions, salary, loans)
