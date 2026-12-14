@@ -1,0 +1,42 @@
+{
+  "name": "erp-mobile",
+  "private": true,
+  "type": "module",
+  "description": "Mobile application of the ERP product, Release 1.1 (slice S1.65a): Android app (React Native with Expo), the API client layer the contract tests run, and the tooling and gates.",
+  "packageManager": "pnpm@10.34.9",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "prepare-sources": "node packages/theme/scripts/theme.mjs && node scripts/catalogues.mjs",
+    "lint": "pnpm run prepare-sources && eslint --max-warnings 0 .",
+    "typecheck": "pnpm run prepare-sources && tsc -p tsconfig.json",
+    "test": "pnpm run prepare-sources && NODE_OPTIONS=--experimental-vm-modules jest --silent",
+    "contrast": "node packages/theme/scripts/theme.mjs --check",
+    "bundle": "pnpm run prepare-sources && node scripts/bundle.mjs",
+    "budget": "node scripts/budget.mjs",
+    "gates": "node scripts/gates.mjs",
+    "prebuild:android": "pnpm --filter @erp/mobile-app exec expo prebuild --platform android --no-install --clean",
+    "build:android": "node scripts/build-android.mjs"
+  },
+  "devDependencies": {
+    "@babel/core": "7.29.19",
+    "@eslint/js": "9.39.5",
+    "@types/jest": "30.0.0",
+    "@types/node": "22.20.5",
+    "@types/react": "19.3.0",
+    "babel-preset-expo": "58.0.30",
+    "eslint": "9.39.5",
+    "eslint-plugin-jsx-a11y": "6.10.2",
+    "eslint-plugin-react-hooks": "7.1.1",
+    "globals": "17.14.0",
+    "jest": "30.5.2",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.72.1"
+  },
+  "pnpm": {
+    "overrides": {
+      "@expo/fingerprint>minimatch": "11.0.13"
+    }
+  }
+}

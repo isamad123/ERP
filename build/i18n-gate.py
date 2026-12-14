@@ -150,7 +150,7 @@ def glossary_warnings():
     if not rules:
         return out
     pairs = []
-    for name, en, ur in L.web_catalogues() + L.server_catalogues():
+    for name, en, ur in L.web_catalogues() + L.mobile_catalogues() + L.server_catalogues():
         if en and ur and os.path.exists(en) and os.path.exists(ur):
             e, u = L.texts(L.load(en)), L.texts(L.load(ur))
             pairs += [(rel(ur), k, e[k], u[k]) for k in e if k in u]
@@ -168,6 +168,8 @@ def run(report_path, quiet, report_only=False):
     failures, report = [], []
     for name, en, ur in L.web_catalogues():
         check_pair("web", name, en, ur, failures, report)
+    for name, en, ur in L.mobile_catalogues():
+        check_pair("mobile", name, en, ur, failures, report)
     for name, en, ur in L.server_catalogues():
         check_pair("server", name, en, ur, failures, report)
     for name, path in L.label_catalogues():
