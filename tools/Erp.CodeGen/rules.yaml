@@ -6248,3 +6248,43 @@ functions:
       drop trigger if exists tg_attendance_exceptions_location on hrm.attendance_exceptions;
       create trigger tg_attendance_exceptions_location before insert or update or delete on hrm.attendance_exceptions
           for each row execute function hrm.tg_attendance_exceptions_location();
+
+  # S1.67a (CR-151; slice S1.67 Build items 1 to 3, FR-HRM-TFA-17, FR-XM-05): task types, templates, tasks, their assignees, submissions and field-duty assignments are
+  # never deleted (design key never_deleted): a type or template is retired, a task is cancelled or closed, an assignee is ended, a field-duty assignment is ended; the
+  # history and the evidence stay attributable. Refused with constraint ck_tasks_never_deleted.
+  - slice: S1.67a
+    name: hrm.tg_tasks_never_deleted
+    purpose: "Task types, templates, tasks, assignees, submissions and field-duty assignments are never deleted (FR-XM-05); refused with constraint ck_tasks_never_deleted."
+    triggers:
+      - [hrm.task_types, tg_task_types_never_deleted]
+      - [hrm.task_templates, tg_task_templates_never_deleted]
+      - [hrm.tasks, tg_tasks_never_deleted]
+      - [hrm.task_assignees, tg_task_assignees_never_deleted]
+      - [hrm.task_submissions, tg_task_submissions_never_deleted]
+      - [hrm.field_duty_assignments, tg_field_duty_assignments_never_deleted]
+    sql: |
+      create or replace function hrm.tg_tasks_never_deleted() returns trigger
+      language plpgsql as $fn$
+      begin
+          raise exception '%.% %: a task record is never deleted; retire, cancel, close or end it (FR-XM-05)', tg_table_schema, tg_table_name, old.id
+              using errcode = '23514', constraint = 'ck_tasks_never_deleted';
+      end
+      $fn$;
+      drop trigger if exists tg_task_types_never_deleted on hrm.task_types;
+      create trigger tg_task_types_never_deleted before delete on hrm.task_types
+          for each row execute function hrm.tg_tasks_never_deleted();
+      drop trigger if exists tg_task_templates_never_deleted on hrm.task_templates;
+      create trigger tg_task_templates_never_deleted before delete on hrm.task_templates
+          for each row execute function hrm.tg_tasks_never_deleted();
+      drop trigger if exists tg_tasks_never_deleted on hrm.tasks;
+      create trigger tg_tasks_never_deleted before delete on hrm.tasks
+          for each row execute function hrm.tg_tasks_never_deleted();
+      drop trigger if exists tg_task_assignees_never_deleted on hrm.task_assignees;
+      create trigger tg_task_assignees_never_deleted before delete on hrm.task_assignees
+          for each row execute function hrm.tg_tasks_never_deleted();
+      drop trigger if exists tg_task_submissions_never_deleted on hrm.task_submissions;
+      create trigger tg_task_submissions_never_deleted before delete on hrm.task_submissions
+          for each row execute function hrm.tg_tasks_never_deleted();
+      drop trigger if exists tg_field_duty_assignments_never_deleted on hrm.field_duty_assignments;
+      create trigger tg_field_duty_assignments_never_deleted before delete on hrm.field_duty_assignments
+          for each row execute function hrm.tg_tasks_never_deleted();

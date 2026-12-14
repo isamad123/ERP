@@ -23222,7 +23222,9 @@
         "ix_field_duty_assignments_task_id",
         "ix_field_duty_assignments_company_id_task_id"
       ],
-      "triggers": [],
+      "triggers": [
+        "tg_field_duty_assignments_never_deleted"
+      ],
       "append_only_updatable": [],
       "has_api": false,
       "full_name": "hrm.field_duty_assignments"
@@ -48221,7 +48223,9 @@
         "ix_task_assignees_company_id_task_id",
         "ix_task_assignees_company_id_replaced_by_id"
       ],
-      "triggers": [],
+      "triggers": [
+        "tg_task_assignees_never_deleted"
+      ],
       "append_only_updatable": [],
       "has_api": false,
       "full_name": "hrm.task_assignees"
@@ -48757,7 +48761,9 @@
         "ix_task_submissions_company_id_task_id",
         "ix_task_submissions_company_id_employment_id"
       ],
-      "triggers": [],
+      "triggers": [
+        "tg_task_submissions_never_deleted"
+      ],
       "append_only_updatable": [],
       "has_api": false,
       "full_name": "hrm.task_submissions"
@@ -49048,7 +49054,9 @@
         "ix_task_templates_previous_template_id",
         "ix_task_templates_company_id_previous_template_id"
       ],
-      "triggers": [],
+      "triggers": [
+        "tg_task_templates_never_deleted"
+      ],
       "append_only_updatable": [],
       "has_api": false,
       "full_name": "hrm.task_templates"
@@ -49341,7 +49349,9 @@
         "ix_task_types_previous_type_id",
         "ix_task_types_company_id_previous_type_id"
       ],
-      "triggers": [],
+      "triggers": [
+        "tg_task_types_never_deleted"
+      ],
       "append_only_updatable": [],
       "has_api": false,
       "full_name": "hrm.task_types"
@@ -50024,7 +50034,9 @@
         "ix_tasks_company_id_assigned_site_id",
         "ix_tasks_company_id_workflow_instance_id"
       ],
-      "triggers": [],
+      "triggers": [
+        "tg_tasks_never_deleted"
+      ],
       "append_only_updatable": [],
       "has_api": false,
       "full_name": "hrm.tasks"

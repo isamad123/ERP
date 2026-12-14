@@ -3234,6 +3234,10 @@ Indexes:
 - `ix_field_duty_assignments_employment_id` CREATE INDEX ix_field_duty_assignments_employment_id ON hrm.field_duty_assignments USING btree (employment_id)
 - `ix_field_duty_assignments_task_id` CREATE INDEX ix_field_duty_assignments_task_id ON hrm.field_duty_assignments USING btree (task_id)
 
+Triggers:
+
+- `tg_field_duty_assignments_never_deleted` CREATE TRIGGER tg_field_duty_assignments_never_deleted BEFORE DELETE ON hrm.field_duty_assignments FOR EACH ROW EXECUTE FUNCTION hrm.tg_tasks_never_deleted()
+
 ### hrm.final_settlement_items
 
 The open items of a leaver seen by the final settlement and their recorded resolution (S1.43, FR-XM-29). Requirements: FR-XM-29, PAY-26, LON-05. Source: hrm-pay.yaml.
@@ -7542,6 +7546,10 @@ Indexes:
 - `ix_task_assignees_replaced_by_id` CREATE INDEX ix_task_assignees_replaced_by_id ON hrm.task_assignees USING btree (replaced_by_id)
 - `uq_task_assignees_task_id_employment_id` CREATE UNIQUE INDEX uq_task_assignees_task_id_employment_id ON hrm.task_assignees USING btree (task_id, employment_id) WHERE active
 
+Triggers:
+
+- `tg_task_assignees_never_deleted` CREATE TRIGGER tg_task_assignees_never_deleted BEFORE DELETE ON hrm.task_assignees FOR EACH ROW EXECUTE FUNCTION hrm.tg_tasks_never_deleted()
+
 ### hrm.task_checkpoints
 
 The checkpoints of a task, completed by its assignee in order or freely, each with optional evidence and location (TFA-04, -30). Requirements: TFA-04, TFA-19, TFA-30. Source: hrm-tasks.yaml.
@@ -7628,6 +7636,10 @@ Indexes:
 - `ix_task_submissions_company_id_task_id` CREATE INDEX ix_task_submissions_company_id_task_id ON hrm.task_submissions USING btree (company_id, task_id)
 - `ix_task_submissions_employment_id` CREATE INDEX ix_task_submissions_employment_id ON hrm.task_submissions USING btree (employment_id)
 
+Triggers:
+
+- `tg_task_submissions_never_deleted` CREATE TRIGGER tg_task_submissions_never_deleted BEFORE DELETE ON hrm.task_submissions FOR EACH ROW EXECUTE FUNCTION hrm.tg_tasks_never_deleted()
+
 ### hrm.task_templates
 
 A reusable task: its type, instructions, checkpoints, evidence and review rules (TFA-08); a change is a new version. Requirements: TFA-08, TFA-66. Source: hrm-tasks.yaml.
@@ -7678,6 +7690,10 @@ Indexes:
 - `ix_task_templates_previous_template_id` CREATE INDEX ix_task_templates_previous_template_id ON hrm.task_templates USING btree (previous_template_id)
 - `uq_task_templates_company_id_code` CREATE UNIQUE INDEX uq_task_templates_company_id_code ON hrm.task_templates USING btree (company_id, code) WHERE (status = 'active'::text)
 
+Triggers:
+
+- `tg_task_templates_never_deleted` CREATE TRIGGER tg_task_templates_never_deleted BEFORE DELETE ON hrm.task_templates FOR EACH ROW EXECUTE FUNCTION hrm.tg_tasks_never_deleted()
+
 ### hrm.task_types
 
 A configurable kind of task with its defaults for location capture, evidence, checkpoints, completion mode and reviewer (TFA-07, -37, -41, -63); a change is a new version. Requirements: TFA-07, TFA-37, TFA-41, TFA-63, TFA-65, TFA-66. Source: hrm-tasks.yaml.
@@ -7727,6 +7743,10 @@ Indexes:
 - `ix_task_types_company_id_previous_type_id` CREATE INDEX ix_task_types_company_id_previous_type_id ON hrm.task_types USING btree (company_id, previous_type_id)
 - `ix_task_types_previous_type_id` CREATE INDEX ix_task_types_previous_type_id ON hrm.task_types USING btree (previous_type_id)
 - `uq_task_types_company_id_code` CREATE UNIQUE INDEX uq_task_types_company_id_code ON hrm.task_types USING btree (company_id, code) WHERE (status = 'active'::text)
+
+Triggers:
+
+- `tg_task_types_never_deleted` CREATE TRIGGER tg_task_types_never_deleted BEFORE DELETE ON hrm.task_types FOR EACH ROW EXECUTE FUNCTION hrm.tg_tasks_never_deleted()
 
 ### hrm.tasks
 
@@ -7829,6 +7849,10 @@ Indexes:
 - `ix_tasks_template_id` CREATE INDEX ix_tasks_template_id ON hrm.tasks USING btree (template_id)
 - `ix_tasks_type_id` CREATE INDEX ix_tasks_type_id ON hrm.tasks USING btree (type_id)
 - `ix_tasks_workflow_instance_id` CREATE INDEX ix_tasks_workflow_instance_id ON hrm.tasks USING btree (workflow_instance_id)
+
+Triggers:
+
+- `tg_tasks_never_deleted` CREATE TRIGGER tg_tasks_never_deleted BEFORE DELETE ON hrm.tasks FOR EACH ROW EXECUTE FUNCTION hrm.tg_tasks_never_deleted()
 
 ### hrm.tax_declaration_lines
 
@@ -10911,6 +10935,7 @@ Constraints:
 - `hrm.tg_separations_rules` 
 - `hrm.tg_site_applicability_rules` 
 - `hrm.tg_statutory_table_rows_lock` 
+- `hrm.tg_tasks_never_deleted` 
 - `hrm.tg_tax_declaration_lines_decided` 
 - `hrm.tg_tax_election_years_frozen` 
 - `hrm.tg_tax_elections_rules` 
