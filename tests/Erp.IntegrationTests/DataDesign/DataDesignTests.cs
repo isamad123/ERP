@@ -48,7 +48,9 @@ public sealed partial class DataDesignTests(MigratedDatabases db)
         // S1.63b (CR-139): the masking profiles and support grants of the control plane, and the customer's copy of a grant (iam.support_grant_mirrors).
         // S1.61b (CR-137): receipts of phone actions, chunked uploads and push tokens.
         // S1.64a (CR-141): attendance sites, their geo-fence versions and who each site applies to.
-        Assert.Equal(271, design.Count);
+        // S1.64b (CR-145): location evidence of phone punches, the location notices and their acknowledgements.
+        Assert.Equal(274, design.Count);
+        Assert.Contains(design, t => t.Schema == "hrm" && t.Name == "location_evidence");
         Assert.Contains(design, t => t.Schema == "hrm" && t.Name == "geo_fences");
         Assert.Contains(design, t => t.Schema == "itg" && t.Name == "client_actions");
         Assert.Contains(design, t => t.Schema == "ntf" && t.Name == "push_tokens");

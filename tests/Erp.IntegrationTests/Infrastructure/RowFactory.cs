@@ -183,6 +183,8 @@ public sealed class RowFactory(NpgsqlConnection connection, NpgsqlTransaction tr
         // S1.64b: a notice's language is a two or three letter code (ck_location_notices_language); a draft row passes the notice rules.
         ["hrm.location_notices.language"] = _ => "en",
         ["hrm.location_notices.status"] = _ => "draft",
+        // S1.64b: the policy mode of an evidence row is one of the capital letters A to D (ck_location_evidence_mode).
+        ["hrm.location_evidence.mode"] = _ => "B",
     };
 
     /// <summary>
