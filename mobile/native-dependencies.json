@@ -411,6 +411,31 @@
       "group": "com.google.errorprone",
       "licence": "Apache-2.0",
       "evidence": "error_prone_annotations (google/error-prone), Apache-2.0; compile-time annotations only, brought by the Firebase and Play services libraries; first seen in the CI list of S1.65c"
+    },
+    {
+      "group": "androidx.datastore",
+      "licence": "Apache-2.0",
+      "evidence": "POM licence: The Apache Software License, Version 2.0 (brought by expo-notifications; first seen in the CI list of S1.65c)"
+    },
+    {
+      "group": "androidx.legacy",
+      "licence": "Apache-2.0",
+      "evidence": "POM licence: The Apache Software License, Version 2.0 (brought by expo-notifications; first seen in the CI list of S1.65c)"
+    },
+    {
+      "group": "androidx.localbroadcastmanager",
+      "licence": "Apache-2.0",
+      "evidence": "POM licence: The Apache Software License, Version 2.0 (brought by expo-notifications; first seen in the CI list of S1.65c)"
+    },
+    {
+      "group": "androidx.print",
+      "licence": "Apache-2.0",
+      "evidence": "POM licence: The Apache Software License, Version 2.0 (brought by expo-notifications; first seen in the CI list of S1.65c)"
+    },
+    {
+      "group": "me.leolin",
+      "licence": "Apache-2.0",
+      "evidence": "ShortcutBadger 1.1.22, Apache-2.0 (github.com/leolin310148/ShortcutBadger); brought by expo-notifications for launcher badge counts"
     }
   ]
 }
