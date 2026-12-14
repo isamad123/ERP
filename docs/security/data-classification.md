@@ -50,6 +50,7 @@ never leaves through a generated read; its module's purpose-built endpoint masks
 | `hrm.expense_claim_lines.original_amount` | salary | plain | customer key | hidden | generated |
 | `hrm.expense_claims.approved_total` | salary | plain | customer key | hidden | generated |
 | `hrm.expense_claims.total_amount` | salary | plain | customer key | hidden | generated |
+| `hrm.field_duty_assignments.area_point` | unclassed: the centre of an area where field duty is allowed (S1.67a), a workplace, not a person's position; sealed at rest, never answered or logged | encrypted | changed only | not in API | service |
 | `hrm.final_settlement_items.amount` | salary | plain | customer key | hidden | generated |
 | `hrm.final_settlement_lines.amount` | salary | plain | customer key | hidden | generated |
 | `hrm.final_settlement_lines.steps` | salary | plain | customer key | hidden | generated |
@@ -131,6 +132,7 @@ never leaves through a generated read; its module's purpose-built endpoint masks
 | `hrm.separations.is_rehire_eligible` | restricted | plain | per person | role rules | generated |
 | `hrm.separations.rehire_note` | restricted | plain | per person | role rules | generated |
 | `hrm.statutory_returns.figures` | salary | plain | not audited | hidden | generated |
+| `hrm.tasks.assigned_point` | unclassed: a task's workplace (S1.67a, R-791 pattern): where the work is to be done, not a person's position; sealed at rest, answered only to people who see the task, never logged | encrypted | changed only | not in API | service |
 | `hrm.tax_declaration_lines.declared_amount` | salary | plain | customer key | hidden | generated |
 | `hrm.tax_declaration_lines.declared_units` | salary | plain | customer key | hidden | generated |
 | `hrm.tax_declaration_lines.verified_amount` | salary | plain | customer key | hidden | generated |

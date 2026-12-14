@@ -39,7 +39,9 @@ public static class TypeScriptEmitter
         // module (web/packages/i18n/labels), tenant overrides come from cfg.labels at run time.
         foreach (var module in model.Tables.Where(t => t.Database == DatabaseKind.Tenant).GroupBy(t => t.Module).OrderBy(g => g.Key, StringComparer.Ordinal))
         {
-            output.Add($"{Root}/labels/{module.Key}.en.json", Labels(module.Where(t => CSharpEmitter.HasApi(model, t)).ToList()));
+            // A table that takes custom fields is named on the custom-field screen (entities.<table>) even when its generated
+            // API is excluded (S1.67a: hrm.tasks), so it gets its labels too.
+            output.Add($"{Root}/labels/{module.Key}.en.json", Labels(module.Where(t => CSharpEmitter.HasApi(model, t) || t.Traits.Contains("cust")).ToList()));
         }
     }
 

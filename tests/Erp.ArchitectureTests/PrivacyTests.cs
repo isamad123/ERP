@@ -55,6 +55,7 @@ public sealed partial class PrivacyTests
         ["iam.users.display_name"] = "the user's display name, usually the person's name; iam.users has no person locator, so the change log cannot keep it under the person's key: open question R-602 (R-533 review M1, L2)",
         ["org.company_bank_accounts.account_title"] = "a company's account title, not a person's",
         ["hrm.candidate_accounts.email_verified_at"] = "the time a candidate's address was proved by a code (S1.66a), not personal",
+        ["hrm.task_submissions.answers"] = "a task's checklist answers about the work done (S1.67a, R-998), not about the person; read only with the task's evidence permission (hrm.tasks.view_evidence) or by its assignee and reviewer",
     };
 
     /// <summary>
@@ -83,6 +84,8 @@ public sealed partial class PrivacyTests
         ["ntf.outbound_messages.secret"] = "a one-time secret of an e-mail (sign-in link or code), never shown",
         ["ntf.push_tokens.token"] = "a push provider's token (S1.61b), sealed and read only by the push sender; never answered, logged, audited or exported",
         ["hrm.geo_fences.geometry"] = "a workplace boundary (S1.64a, R-791), not a person's position: sealed at rest, answered only to fence readers, never logged; the change log keeps the sealed value",
+        ["hrm.tasks.assigned_point"] = "a task's workplace (S1.67a, R-791 pattern): where the work is to be done, not a person's position; sealed at rest, answered only to people who see the task, never logged",
+        ["hrm.field_duty_assignments.area_point"] = "the centre of an area where field duty is allowed (S1.67a), a workplace, not a person's position; sealed at rest, never answered or logged",
     };
 
     [GeneratedRegex(@"(^|_)(cnic|nicop|passport|national_id|ntn|tax_no|iban|account_number|account_no|date_of_birth|birth|religion|blood|medical|disab|phone|mobile|email|address|marital|biometric|fingerprint|latitude|longitude|gps|geo|photo|ip_address|user_agent|union|caste|ethnic|sexual|health|identifier|registration_no|salary|password|secret|token|answers|rehire|first_name|middle_name|last_name|full_name|name_local|father_or_spouse_name|account_title|display_name|holder_name|payee_name)(_|$)")]

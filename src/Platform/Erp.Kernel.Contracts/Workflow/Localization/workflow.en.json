@@ -123,5 +123,6 @@
   "workflow.history.task_closed": "Task closed",
   "workflow.history.withdrawn": "Withdrawn by the requester",
   "workflow.skip_reasons.approver_excluded": "the approver is the requester or the person the request is about",
-  "workflow.skip_reasons.condition_not_met": "the step's condition does not apply"
+  "workflow.skip_reasons.condition_not_met": "the step's condition does not apply",
+  "workflow.history.restarted": "Closed and started again"
 }
