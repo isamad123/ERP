@@ -179,13 +179,16 @@
     - [event_date, date, req, local date at the location]
     - [event_at, ts, req]
     - [direction, "enum(in,out,break_out,break_in,unknown)", req]
-    - [source, "enum(web,biometric,kiosk,hr_entry,import,qr,regularization)", req]
+    - [source, "enum(web,biometric,kiosk,hr_entry,import,qr,regularization,mobile)", req]
     - [device_id, uuid, opt, fk hrm.attendance_devices]
     - [received_at, ts, req, server receipt time (GHR-13)]
     - [idempotency_key, text, req]
     - [ip_address, inet, opt]
     - [is_duplicate, bool, req]
     - [supersedes_event_id, uuid, opt, correction of an earlier event]
+    - [location_result, "enum(inside,outside,accuracy_insufficient,location_unavailable,services_disabled,mock_suspected,unrecognized_location)", opt, "the server's location verdict of a phone punch (S1.64b)"]
+    - [distance_band, "enum(none,low,medium,high)", opt, "severity band of the distance outside the site by the policy's routes; none inside (S1.64b)"]
+    - [is_exception, bool, opt, "the punch raised a location exception (S1.64b)"]
   unique: [[company_id, idempotency_key, event_date]]
   indexes: [[employment_id, event_date]]
   # S1.30b (CR-090 S1.30b detail b): the dashboard's first punch of a day and the punch log report read by day.
@@ -197,7 +200,10 @@
   audit_reason: "append-only: the row itself is the record and is never changed (S1.07 Q4)"
   # S1.27a (CR-088; slice S1.27 Build items 1 to 4): a punch scanned from a gate's QR code is source qr; generated writes closed, the
   # HR attendance services append events (idempotency, duplicate marking, future tolerance, time zone date).
-  enum_added_in: {S1.27a: {source: [qr]}, S1.30a: {source: [regularization]}}
+  enum_added_in: {S1.27a: {source: [qr]}, S1.30a: {source: [regularization]}, S1.64b: {source: [mobile]}}
+  # S1.64b (CR-145; slice S1.64 Build items 7 and 10, finding 2): a phone punch (source mobile) carries the server's location result, the distance band (the
+  # severity of the policy's distance route; none inside) and whether it raised an exception; the evidence is apart (hrm.location_evidence). Set at insert only.
+  added_in: {S1.64b: [location_result, distance_band, is_exception]}
   api_actions: [read]
   reqs: [ATT-01, ATT-03, DAT-01, DAT-02, DAT-04]
 
@@ -318,15 +324,31 @@
   columns:
     - [employment_id, uuid, req, fk hrm.employments]
     - [work_date, date, req]
-    - [kind, "enum(missing_in,missing_out,late,early,absent,unscheduled,odd_count,outside_tolerance)", req]
+    - [kind, "enum(missing_in,missing_out,late,early,absent,unscheduled,odd_count,outside_tolerance,outside_fence,accuracy_insufficient,location_unavailable,services_disabled,mock_suspected,unrecognized_location,field_duty_outside,clock_skew,late_sync)", req]
     - [attendance_day_id, uuid, req, fk hrm.attendance_days]
+    - [event_id, uuid, opt, "the phone punch a location exception is about (plain uuid: the event table is partitioned; S1.64b)"]
+    - [event_date, date, opt, "the date of that punch (S1.64b)"]
+    - [severity, "enum(low,medium,high)", opt, "from the attendance_location policy (S1.64b)"]
+    - [route, "enum(supervisor,manager,hr)", opt, "who reviews it; empty when the policy asks for no review (S1.64b)"]
+    - [distance_m, "numeric(12,2)", opt, "metres outside the nearest boundary (S1.64b)"]
+    - [reason, text, opt, "the employee's reason (S1.64b)"]
+    - [file_ids, "uuid[]", opt, "the proof files as they stood when decided (S1.64b)"]
+    - [workflow_instance_id, uuid, opt, "fk wf.workflow_instances; the review (document type hrm.location_exception, S1.64b)"]
+    - [decided_at, ts, opt, "when the review ended (S1.64b)"]
   indexes: [[employment_id, work_date], [company_id, status]]
   # S1.06 access keys: scope locators and field classes (CR-018), generated writes closed (CR-020, CR-021).
   scope: {company: company_id, employment: employment_id}
   reqs: [ATT-11]
   # S1.29a (CR-089 S1.29a detail; slice S1.29 Build item 4, FR-HRM-ATT-11): the engine raises an odd number of punches and a punch outside the
   # shift's window as exceptions too, and follows an open exception to the day's newest result; generated writes closed.
-  enum_added_in: {S1.29a: {kind: [odd_count, outside_tolerance]}}
+  enum_added_in: {S1.29a: {kind: [odd_count, outside_tolerance]}, S1.64b: {kind: [outside_fence, accuracy_insufficient, location_unavailable, services_disabled, mock_suspected, unrecognized_location, field_duty_outside, clock_skew, late_sync]}}
+  # S1.64b (CR-145; slice S1.64 Build item 10, FR-HRM-ATT-55 to -60): a flagged phone punch raises a location exception at capture, before its day is worked out,
+  # so the day is optional until the engine attaches it; the review (document type hrm.location_exception) is recorded on the row; a rejected exception's punch
+  # stops counting, the event and evidence never change (R-875).
+  added_in: {S1.64b: [event_id, event_date, severity, route, distance_m, reason, file_ids, workflow_instance_id, decided_at]}
+  optional_added_in: {S1.64b: [attendance_day_id]}
+  indexes_added_in: {S1.64b: [[event_id]]}
+  field_class: {reason: personal}
   api_actions: [read]
 
 - table: hrm.regularization_requests
@@ -663,3 +685,86 @@
   scope: {company: company_id, employment: employment_id}
   api_actions: [read]
   reqs: [ATT-27, ATT-28, ATT-33, ATT-34]
+
+# S1.64b (CR-145; slice S1.64 Build items 7 to 12; R-870 to R-889): the raw location and device facts of one phone punch, held apart from the attendance
+# result with stricter access and its own retention (DAT-03, ATT-53). The event row keeps only the result code, the distance band and the exception mark.
+# The position is sealed with the customer's data key (purpose hrm.location_evidence.position, field class restricted, MD-28) and is written only while
+# hrm.att.evidence_retention_months is set (unset = no position kept, only the result: slice item 15, R-873); the grid cell is the rounded copy for
+# aggregates (hrm.att.map_grid_decimals, empty when not set). Append-only; no generated API (the evidence permission, access log and purge are part c).
+- table: hrm.location_evidence
+  purpose: "Raw location and device facts of one phone punch, apart from the attendance result (FR-HRM-ATT-46, -49, -53, DAT-03, GHR-13)"
+  traits: [app, co]
+  added_in: S1.64b
+  partition: "range (event_date) monthly; key (id, event_date)"
+  columns:
+    - [event_id, uuid, req, "the hrm.attendance_events row (plain uuid: the event table is partitioned; written in the same transaction as the event)"]
+    - [event_date, date, req, "the event's local date"]
+    - [employment_id, uuid, req, fk hrm.employments]
+    - [captured_at, ts, req, "capture time in the server's time (the phone's clock difference taken out); the event's event_at"]
+    - [device_time, ts, opt, "the phone's own clock at capture (GHR-13)"]
+    - [received_at, ts, req, "server receipt time"]
+    - [position, enc, opt, "sealed JSON {lat, lon} at six decimals (purpose hrm.location_evidence.position); empty when not captured or not kept"]
+    - [accuracy_m, "numeric(9,2)", opt, "reported accuracy of the position in metres"]
+    - [grid_cell, text, opt, "rounded cell for aggregates (hrm.att.map_grid_decimals); empty when not set or no position kept"]
+    - [location_status, "enum(ok,unavailable,services_disabled)", req, "what the phone reported about its position"]
+    - [result, "enum(inside,outside,accuracy_insufficient,location_unavailable,services_disabled,mock_suspected,unrecognized_location)", req, "the server's verdict (ATT-49)"]
+    - [mode, text, req, "mode of the attendance_location policy in force at capture (A, B, C or D)"]
+    - [policy_version_id, uuid, req, fk hrm.policy_versions]
+    - [site_id, uuid, opt, "fk hrm.attendance_sites; the site judged (nearest or the one containing the position)"]
+    - [fence_id, uuid, opt, "the hrm.geo_fences version judged (plain uuid: versions are never deleted, so no key is needed and the S1.64a table stays as merged)"]
+    - [distance_m, "numeric(12,2)", opt, "metres outside the nearest boundary of the person's sites (0 inside)"]
+    - [device_id, uuid, opt, "the iam.devices row of the phone (plain uuid, D-10)"]
+    - [platform, text, opt, "the phone's platform as registered"]
+    - [app_version, text, opt, "the app version as registered"]
+    - [network_status, "enum(online,offline)", req, "offline when the phone captured it without a connection"]
+    - [risk_flags, json, req, "booleans only: mock_reported, mock_seen_on_device, clock_skew, late_sync"]
+    - [reason, text, opt, "the employee's reason for a flagged punch"]
+    - [retention_until, date, opt, "the last day the position is kept (part c purges it); empty when no position is kept"]
+  checks: ["mode in ('A', 'B', 'C', 'D')", "jsonb_typeof(risk_flags) = 'object'", "position is null or retention_until is not null", "position is null or location_status = 'ok'", "distance_m is null or distance_m >= 0"]
+  indexes: [[employment_id, event_date], [company_id, event_date], [event_id]]
+  scope: {company: company_id, employment: employment_id}
+  field_class: {position: restricted, grid_cell: personal, reason: personal}
+  audit: false
+  audit_reason: "append-only: the row itself is the evidence and is never changed (DAT-01, S1.64b)"
+  reqs: [ATT-46, ATT-47, ATT-48, ATT-49, ATT-53, ATT-54, DAT-01, DAT-03, DAT-06]
+
+# S1.64b (CR-145; slice S1.64 Build item 12; FR-HRM-ATT-43, PRV-06): the plain-language location notice of a company, in versions; each version has one row per
+# language. Publishing a version supersedes the one before, and everyone is asked again (a changed purpose or retention). Never deleted.
+- table: hrm.location_notices
+  purpose: "The location notice an employee acknowledges before the first location-bearing punch, per company, version and language (FR-HRM-ATT-43, PRV-06)"
+  traits: [std, co]
+  added_in: S1.64b
+  never_deleted: true
+  status: [draft, published, superseded]
+  columns:
+    - [version_no, int, req, "1, then one more per new version; the language rows of a version share it"]
+    - [language, text, req, "language code (en, ur, ...)"]
+    - [title, text, req]
+    - [body, text, req, "plain language: why the position is taken, when, who may see it and how long it is kept"]
+    - [published_at, ts, opt]
+    - [published_by, uuid, opt]
+  unique: [[company_id, version_no, language]]
+  checks: ["version_no >= 1", "language ~ '^[a-z]{2,3}$'", "length(title) between 1 and 200", "length(body) between 1 and 20000"]
+  indexes: [[company_id, status]]
+  scope: {company: company_id}
+  api_actions: [read]
+  reqs: [ATT-43, PRV-06]
+
+# S1.64b (CR-145; FR-HRM-ATT-43, PRV-06): the employee's acknowledgement of a notice version, kept with the identity. Append-only.
+- table: hrm.location_acknowledgements
+  purpose: "An employee's acknowledgement of a location notice version (FR-HRM-ATT-43, PRV-06)"
+  traits: [app, co]
+  added_in: S1.64b
+  columns:
+    - [employment_id, uuid, req, fk hrm.employments]
+    - [notice_id, uuid, req, "fk hrm.location_notices; the language row shown"]
+    - [version_no, int, req]
+    - [language, text, req]
+    - [acknowledged_at, ts, req]
+    - [device_id, uuid, opt, "the iam.devices row when acknowledged on a phone (plain uuid, D-10)"]
+  unique: [[employment_id, version_no]]
+  indexes: [[company_id, version_no]]
+  scope: {company: company_id, employment: employment_id}
+  audit: false
+  audit_reason: "append-only: the row itself is the proof of transparency and is never changed (S1.64b)"
+  reqs: [ATT-43, PRV-06]

@@ -49,7 +49,8 @@
         "hr_entry",
         "import",
         "qr",
-        "regularization"
+        "regularization",
+        "mobile"
       ]
     },
     "deviceId": {
@@ -74,6 +75,33 @@
     "supersedesEventId": {
       "type": "string",
       "format": "uuid",
+      "nullable": true
+    },
+    "locationResult": {
+      "type": "string",
+      "enum": [
+        "inside",
+        "outside",
+        "accuracy_insufficient",
+        "location_unavailable",
+        "services_disabled",
+        "mock_suspected",
+        "unrecognized_location"
+      ],
+      "nullable": true
+    },
+    "distanceBand": {
+      "type": "string",
+      "enum": [
+        "none",
+        "low",
+        "medium",
+        "high"
+      ],
+      "nullable": true
+    },
+    "isException": {
+      "type": "boolean",
       "nullable": true
     }
   }

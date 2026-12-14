@@ -27,14 +27,19 @@
     "workDate",
     "kind",
     "attendanceDayId",
-    "status"
+    "eventId",
+    "eventDate",
+    "severity"
   ],
   "search": [],
   "constraints": {
     "ck_attendance_exceptions_kind": "kind",
+    "ck_attendance_exceptions_route": "route",
+    "ck_attendance_exceptions_severity": "severity",
     "ck_attendance_exceptions_status": "status",
     "fk_attendance_exceptions_company_id": "companyId",
     "fk_attendance_exceptions_employment_id": "employmentId",
+    "fk_attendance_exceptions_workflow_instance_id": "workflowInstanceId",
     "uq_attendance_exceptions_company_id_id": "id"
   },
   "fields": [
@@ -123,6 +128,42 @@
         {
           "value": "outside_tolerance",
           "labelKey": "options.hrm.attendance_exceptions.kind.outside_tolerance"
+        },
+        {
+          "value": "outside_fence",
+          "labelKey": "options.hrm.attendance_exceptions.kind.outside_fence"
+        },
+        {
+          "value": "accuracy_insufficient",
+          "labelKey": "options.hrm.attendance_exceptions.kind.accuracy_insufficient"
+        },
+        {
+          "value": "location_unavailable",
+          "labelKey": "options.hrm.attendance_exceptions.kind.location_unavailable"
+        },
+        {
+          "value": "services_disabled",
+          "labelKey": "options.hrm.attendance_exceptions.kind.services_disabled"
+        },
+        {
+          "value": "mock_suspected",
+          "labelKey": "options.hrm.attendance_exceptions.kind.mock_suspected"
+        },
+        {
+          "value": "unrecognized_location",
+          "labelKey": "options.hrm.attendance_exceptions.kind.unrecognized_location"
+        },
+        {
+          "value": "field_duty_outside",
+          "labelKey": "options.hrm.attendance_exceptions.kind.field_duty_outside"
+        },
+        {
+          "value": "clock_skew",
+          "labelKey": "options.hrm.attendance_exceptions.kind.clock_skew"
+        },
+        {
+          "value": "late_sync",
+          "labelKey": "options.hrm.attendance_exceptions.kind.late_sync"
         }
       ]
     },
@@ -130,12 +171,132 @@
       "column": "attendance_day_id",
       "field": "attendanceDayId",
       "kind": "Uuid",
-      "required": true,
+      "required": false,
       "readOnly": false,
       "system": false,
       "filter": true,
       "labelKey": "fields.hrm.attendance_exceptions.attendance_day_id",
       "references": "hrm.attendance_days"
+    },
+    {
+      "column": "event_id",
+      "field": "eventId",
+      "kind": "Uuid",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.attendance_exceptions.event_id"
+    },
+    {
+      "column": "event_date",
+      "field": "eventDate",
+      "kind": "Date",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.attendance_exceptions.event_date"
+    },
+    {
+      "column": "severity",
+      "field": "severity",
+      "kind": "Enum",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.attendance_exceptions.severity",
+      "options": [
+        {
+          "value": "low",
+          "labelKey": "options.hrm.attendance_exceptions.severity.low"
+        },
+        {
+          "value": "medium",
+          "labelKey": "options.hrm.attendance_exceptions.severity.medium"
+        },
+        {
+          "value": "high",
+          "labelKey": "options.hrm.attendance_exceptions.severity.high"
+        }
+      ]
+    },
+    {
+      "column": "route",
+      "field": "route",
+      "kind": "Enum",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.attendance_exceptions.route",
+      "options": [
+        {
+          "value": "supervisor",
+          "labelKey": "options.hrm.attendance_exceptions.route.supervisor"
+        },
+        {
+          "value": "manager",
+          "labelKey": "options.hrm.attendance_exceptions.route.manager"
+        },
+        {
+          "value": "hr",
+          "labelKey": "options.hrm.attendance_exceptions.route.hr"
+        }
+      ]
+    },
+    {
+      "column": "distance_m",
+      "field": "distanceM",
+      "kind": "Numeric",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.attendance_exceptions.distance_m"
+    },
+    {
+      "column": "reason",
+      "field": "reason",
+      "kind": "Text",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.attendance_exceptions.reason",
+      "fieldClass": "personal"
+    },
+    {
+      "column": "file_ids",
+      "field": "fileIds",
+      "kind": "UuidArray",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.attendance_exceptions.file_ids"
+    },
+    {
+      "column": "workflow_instance_id",
+      "field": "workflowInstanceId",
+      "kind": "Uuid",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": true,
+      "labelKey": "fields.hrm.attendance_exceptions.workflow_instance_id",
+      "references": "wf.workflow_instances"
+    },
+    {
+      "column": "decided_at",
+      "field": "decidedAt",
+      "kind": "Timestamp",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.attendance_exceptions.decided_at"
     },
     {
       "column": "status",

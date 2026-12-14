@@ -29,6 +29,31 @@ tables:
       - text: "duration_minutes > 0"
         check: { name: ck_support_grant_mirrors_duration, sql: "duration_minutes > 0" }
 
+  # S1.64b (CR-145; slice S1.64 Build items 7 and 12, FR-HRM-ATT-46, -53, -43): evidence names its mode, its risk flags are an object, a kept position has a retention
+  # day and a reported position, a distance is never negative; a notice version counts from one, names a language code and has a title and a bounded text.
+  hrm.location_evidence:
+    checks:
+      - text: "mode in ('A', 'B', 'C', 'D')"
+        check: { name: ck_location_evidence_mode, sql: "mode in ('A', 'B', 'C', 'D')" }
+      - text: "jsonb_typeof(risk_flags) = 'object'"
+        check: { name: ck_location_evidence_risk_flags, sql: "jsonb_typeof(risk_flags) = 'object'" }
+      - text: "position is null or retention_until is not null"
+        check: { name: ck_location_evidence_retention, sql: "position is null or retention_until is not null" }
+      - text: "position is null or location_status = 'ok'"
+        check: { name: ck_location_evidence_position_status, sql: "position is null or location_status = 'ok'" }
+      - text: "distance_m is null or distance_m >= 0"
+        check: { name: ck_location_evidence_distance, sql: "distance_m is null or distance_m >= 0" }
+  hrm.location_notices:
+    checks:
+      - text: "version_no >= 1"
+        check: { name: ck_location_notices_version_no, sql: "version_no >= 1" }
+      - text: "language ~ '^[a-z]{2,3}$'"
+        check: { name: ck_location_notices_language, sql: "language ~ '^[a-z]{2,3}$'" }
+      - text: "length(title) between 1 and 200"
+        check: { name: ck_location_notices_title, sql: "length(title) between 1 and 200" }
+      - text: "length(body) between 1 and 20000"
+        check: { name: ck_location_notices_body, sql: "length(body) between 1 and 20000" }
+
   # S1.64a (CR-141; slice S1.64 Build items 2 and 3, FR-HRM-ATT-24, -25, -27, -29, -30): a site's administrators are a list, its effective dates run forward and a temporary site
   # has an expiry; a fence is boundary 1 to 20 of its site, versions count from one, a circle has a radius and no vertices and a polygon 3 to 200 vertices and no radius;
   # an applicability row names a rule or one employment, never both, with a precedence of 1 to 1000 and dates that run forward.
