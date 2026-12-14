@@ -139,6 +139,13 @@ public enum EndpointKind
     /// </summary>
     PlatformPublic,
 
+    /// <summary>
+    /// An endpoint of the vendor's push relay (S1.77a, R-770): anonymous at the token level on the console host names only (404 with no body on every customer
+    /// host), authenticated by the installation key's signature; probed by <see cref="PlatformProbe"/>: a customer's token or none gets the relay's own
+    /// refusal and no customer database changes.
+    /// </summary>
+    PlatformRelay,
+
     /// <summary>A sync endpoint of phones or the sync health (S1.61b): probed by <see cref="SyncProbe"/>; B's phone never reaches A's receipts, uploads or tokens.</summary>
     Sync,
 
@@ -173,6 +180,7 @@ public sealed record ApiEndpoint(string Method, string Pattern, string? Resource
             {
                 case "anonymous": return EndpointKind.PlatformAnonymous;
                 case "public": return EndpointKind.PlatformPublic;
+                case "relay": return EndpointKind.PlatformRelay;
                 case "self" or "action": return EndpointKind.PlatformSigned;
                 case not null: return EndpointKind.Unclassified;
             }
@@ -356,6 +364,17 @@ public static class EndpointInventory
     public static readonly IReadOnlySet<string> PlatformPublic = new HashSet<string>(StringComparer.Ordinal)
     {
         "GET /api/public/tenant-endpoint",
+    };
+
+    /// <summary>
+    /// The push relay's endpoints (slice S1.77a Build item 1, R-770): on the console host names only, no login, every request signed by a registered installation
+    /// key (time, one-use nonce, body hash). Reviewed list: a new relay endpoint fails the suite until it is added here (security decision, noted in the slice report
+    /// and the fresh review docs/reviews/S1.77-review.md).
+    /// </summary>
+    public static readonly IReadOnlySet<string> PlatformRelay = new HashSet<string>(StringComparer.Ordinal)
+    {
+        "POST /api/push-relay/send",
+        "POST /api/push-relay/installations",
     };
 
     /// <summary>
