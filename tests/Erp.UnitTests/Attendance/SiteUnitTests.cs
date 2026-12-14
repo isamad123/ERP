@@ -154,7 +154,7 @@ public sealed class SiteUnitTests
     private static JsonElement Params(string mode = "B", string mock = "flag", bool remote = false, string routes = """[{"fromDistanceM":0,"severity":"low","route":"supervisor"}]""", int tolerance = 10, string types = """["in","out"]""") =>
         JsonDocument.Parse($$"""
             {"mode":"{{mode}}","accuracyThresholdM":50,"defaultRadiusM":100,"toleranceM":{{tolerance}},"allowedEventTypes":{{types}},"offlineAllowed":false,
-             "photoRequired":false,"reasonMandatory":true,"mockLocation":"{{mock}}","remoteWork":{{(remote ? "true" : "false")}},"exceptionRoutes":{{routes}}}
+             "photoRequired":false,"reasonMandatory":true,"mockLocation":"{{mock}}","remoteWork":{{(remote ? "true" : "false")}},"exceptionRoutes":{{routes}},"exceptionTypes":[]}
             """).RootElement.Clone();
 
     [Trait("Requirement", "FR-HRM-ATT-40")]

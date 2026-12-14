@@ -110,7 +110,8 @@ public sealed class GeneratorTests
         var m = Model.Value;
         Assert.Equal(["id", "work_date"], m.Table("hrm.attendance_days").PrimaryKey);
         Assert.Null(m.Table("hrm.pay_result_lines").Partition); // "once volume requires" (rules.yaml)
-        Assert.Equal(7, m.Tables.Count(t => t.Partition is not null));
+        Assert.Equal(8, m.Tables.Count(t => t.Partition is not null)); // S1.64b: hrm.location_evidence, monthly like the punches it belongs to (FR-HRM-DAT-04)
+        Assert.Equal(["id", "event_date"], m.Table("hrm.location_evidence").PrimaryKey);
     }
 
     [Fact]

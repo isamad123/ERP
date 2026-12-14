@@ -57,6 +57,9 @@ public static class AttendanceEventAccess
         new("ip_address", "IpAddress", null),
         new("is_duplicate", "IsDuplicate", null),
         new("supersedes_event_id", "SupersedesEventId", null),
+        new("location_result", "LocationResult", null),
+        new("distance_band", "DistanceBand", null),
+        new("is_exception", "IsException", null),
         new("created_at", "CreatedAt", null),
         new("created_by", "CreatedBy", null),
     ]);

@@ -158,13 +158,16 @@ export interface AttendanceEvent
     eventDate: string;
     eventAt: string;
     direction: 'in' | 'out' | 'break_out' | 'break_in' | 'unknown';
-    source: 'web' | 'biometric' | 'kiosk' | 'hr_entry' | 'import' | 'qr' | 'regularization';
+    source: 'web' | 'biometric' | 'kiosk' | 'hr_entry' | 'import' | 'qr' | 'regularization' | 'mobile';
     deviceId: string | null;
     receivedAt: string;
     idempotencyKey: string;
     ipAddress: string | null;
     isDuplicate: boolean;
     supersedesEventId: string | null;
+    locationResult: 'inside' | 'outside' | 'accuracy_insufficient' | 'location_unavailable' | 'services_disabled' | 'mock_suspected' | 'unrecognized_location' | null;
+    distanceBand: 'none' | 'low' | 'medium' | 'high' | null;
+    isException: boolean | null;
     createdAt: string;
     createdBy: string;
 }
@@ -193,8 +196,17 @@ export interface AttendanceException
     companyId: string;
     employmentId: string;
     workDate: string;
-    kind: 'missing_in' | 'missing_out' | 'late' | 'early' | 'absent' | 'unscheduled' | 'odd_count' | 'outside_tolerance';
-    attendanceDayId: string;
+    kind: 'missing_in' | 'missing_out' | 'late' | 'early' | 'absent' | 'unscheduled' | 'odd_count' | 'outside_tolerance' | 'outside_fence' | 'accuracy_insufficient' | 'location_unavailable' | 'services_disabled' | 'mock_suspected' | 'unrecognized_location' | 'field_duty_outside' | 'clock_skew' | 'late_sync';
+    attendanceDayId: string | null;
+    eventId: string | null;
+    eventDate: string | null;
+    severity: 'low' | 'medium' | 'high' | null;
+    route: 'supervisor' | 'manager' | 'hr' | null;
+    distanceM: number | null;
+    reason: string | null;
+    fileIds: string[] | null;
+    workflowInstanceId: string | null;
+    decidedAt: string | null;
     status: 'open' | 'regularized' | 'accepted' | 'rejected' | 'closed';
     createdAt: string;
     createdBy: string;
@@ -211,6 +223,7 @@ export interface AttendanceExceptionListQuery
     employmentId?: string;
     workDate?: string;
     attendanceDayId?: string;
+    workflowInstanceId?: string;
     status?: 'open' | 'regularized' | 'accepted' | 'rejected' | 'closed';
     /** workDate, status; a leading minus sorts descending. */
     sort?: 'workDate' | '-workDate' | 'status' | '-status';
@@ -2557,6 +2570,41 @@ export const loans =
 {
     list: (query: LoanListQuery = {}) => request<PagedResult<Loan>>('GET', '/api/hrm/loans', { query }),
     get: (id: string) => request<Loan>('GET', `/api/hrm/loans/${id}`),
+};
+
+/** hrm.location_notices: The location notice an employee acknowledges before the first location-bearing punch, per company, version and language (FR-HRM-ATT-43, PRV-06). Field rules (S1.06) may leave a field out or mask it as text. */
+export interface LocationNotice
+{
+    id: string;
+    companyId: string;
+    versionNo: number;
+    language: string;
+    title: string;
+    body: string;
+    publishedAt: string | null;
+    publishedBy: string | null;
+    status: 'draft' | 'published' | 'superseded';
+    createdAt: string;
+    createdBy: string;
+    updatedAt: string;
+    updatedBy: string;
+    rowVersion: number;
+}
+
+export interface LocationNoticeListQuery
+{
+    after?: string;
+    limit?: number;
+    companyId?: string;
+    status?: 'draft' | 'published' | 'superseded';
+    /** versionNo, language, status; a leading minus sorts descending. */
+    sort?: 'versionNo' | '-versionNo' | 'language' | '-language' | 'status' | '-status';
+}
+
+export const locationNotices =
+{
+    list: (query: LocationNoticeListQuery = {}) => request<PagedResult<LocationNotice>>('GET', '/api/hrm/location-notices', { query }),
+    get: (id: string) => request<LocationNotice>('GET', `/api/hrm/location-notices/${id}`),
 };
 
 /** hrm.mandatory_training_rules: MandatoryTrainingRule. Field rules (S1.06) may leave a field out or mask it as text. */

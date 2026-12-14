@@ -190,6 +190,7 @@
   "errors.hrm.attendance.lock.no_pay_period": "ایسا کوئی پے پیریڈ نہیں ہے۔",
   "errors.hrm.attendance.lock.run_unknown": "یہ پے رول رن اس پے پیریڈ کا نہیں ہے، یا منسوخ ہو چکا ہے۔",
   "errors.hrm.attendance.lock.open_items": "{unprocessedDays} ملازم دن پراسیس نہیں ہوئے اور {openExceptions} استثنائیں کھلی ہیں۔ انہیں پراسیس یا حل کریں، یا لاک کے لیے قبول کریں۔",
+  "errors.hrm.attendance.lock.location_exceptions_open": "اس مدت کی کھلی جگہ کی استثناؤں کا فیصلہ بندش سے پہلے ضروری ہے (کمپنی کا اصول)۔",
   "errors.hrm.attendance.lock.not_locked": "اس مدت کی حاضری لاک نہیں ہے۔",
   "errors.hrm.attendance.lock.use_adjustment": "ایچ آر کی لاک کی ہوئی مدت کبھی دوبارہ نہیں کھلتی۔ اگلی کھلی پے رول مدت میں منتقل ہونے والی سابقہ درستی کی درخواست دیں۔",
   "errors.hrm.attendance.lock.run_open": "مدت لاک کرنے والا پے رول رن ابھی کھلا ہے؛ مدت صرف اس رن کی منسوخی پر دوبارہ کھلتی ہے۔",

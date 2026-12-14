@@ -13,6 +13,7 @@ public sealed record AttendanceExceptionFilter
     public global::System.Guid? EmploymentId { get; init; }
     public global::System.DateOnly? WorkDate { get; init; }
     public global::System.Guid? AttendanceDayId { get; init; }
+    public global::System.Guid? WorkflowInstanceId { get; init; }
     public string? Status { get; init; }
     /// <summary>Sort key: workDate, status; a leading minus sorts descending. Empty: by id (creation order).</summary>
     public string? Sort { get; init; }
@@ -52,6 +53,15 @@ public static class AttendanceExceptionAccess
         new("work_date", "WorkDate", null),
         new("kind", "Kind", null),
         new("attendance_day_id", "AttendanceDayId", null),
+        new("event_id", "EventId", null),
+        new("event_date", "EventDate", null),
+        new("severity", "Severity", null),
+        new("route", "Route", null),
+        new("distance_m", "DistanceM", null),
+        new("reason", "Reason", "personal"),
+        new("file_ids", "FileIds", null),
+        new("workflow_instance_id", "WorkflowInstanceId", null),
+        new("decided_at", "DecidedAt", null),
         new("status", "Status", null),
         new("created_at", "CreatedAt", null),
         new("created_by", "CreatedBy", null),

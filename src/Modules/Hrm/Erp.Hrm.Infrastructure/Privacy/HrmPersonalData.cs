@@ -100,12 +100,15 @@ internal sealed partial class HrmPersonalData(
         new(EmploymentRecords, PersonalDataActions.Keep,
             ["hrm.employments", "hrm.employment_assignments", "hrm.employment_events", "hrm.contracts", "hrm.probation_records", "hrm.employee_letters", "hrm.strength_exceptions",
              "hrm.policy_audience", "hrm.policy_acknowledgements", "hrm.checklists", "hrm.checklist_items", "hrm.compliance_tasks", "hrm.separations", "hrm.person_duplicate_cases",
-             "hrm.privacy_requests", "hrm.requisitions"],
+             "hrm.privacy_requests", "hrm.requisitions", "hrm.location_acknowledgements"],
             EmploymentRecords, "privacy.keep.employment", AttributesIdentity: true),
         new(Time, PersonalDataActions.Keep,
             ["hrm.device_user_maps", "hrm.roster_lines", "hrm.optional_holiday_choices", "hrm.attendance_events", "hrm.attendance_days", "hrm.attendance_month_totals", "hrm.attendance_exceptions",
              "hrm.regularization_requests", "hrm.duty_requests", "hrm.overtime_entries", "hrm.attendance_penalties", "hrm.attendance_adjustments", "hrm.leave_ledger",
-             "hrm.leave_requests", "hrm.leave_request_days", "hrm.site_applicability"],
+             "hrm.leave_requests", "hrm.leave_request_days", "hrm.site_applicability",
+             // S1.64b (R-880): the evidence of a phone punch follows its punch until part c gives it its own retention, purge and erase path (slice item 15); the position
+             // is kept only while hrm.att.evidence_retention_months is set, and the copy for the person decrypts their own positions.
+             "hrm.location_evidence"],
             Time, "privacy.keep.time", AttributesIdentity: true),
         new(Payroll, PersonalDataActions.Keep,
             ["hrm.compensation_assignments", "hrm.pay_run_employees", "hrm.pay_inputs", "hrm.pay_results", "hrm.pay_result_lines", "hrm.retro_adjustments", "hrm.salary_holds",

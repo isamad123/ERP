@@ -132,6 +132,20 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             path = made.Path;
             body = made.Body;
         }
+        else if (LocationRoute(endpoint.Pattern))
+        {
+            // S1.64b: the token user's own notice, locations and exceptions (A's notice published through A's API, a returned review of the token user's punch staged by SQL),
+            // HR's notices, indicators and simulator of A's company; the phone punch is sent by the token user's phone (device-bound sessions in both customers) with a key.
+            var made = await LocationSetupAsync(a, endpoint, tokenA, ct);
+            markers.AddRange(made.Markers);
+            path = made.Path;
+            body = made.Body;
+            if (endpoint.Pattern == "/api/hrm/attendance/mobile-punches")
+            {
+                tokenA = await PhoneTokenAsync(fx.CodeA, ct);
+                tokenB = await PhoneTokenAsync(fx.CodeB, ct);
+            }
+        }
         else if (endpoint.Pattern.StartsWith("/api/hrm/recruitment/", StringComparison.Ordinal))
         {
             // S1.66a: A's requisitions, postings, candidate and application (made by SQL in the status the action needs, in A's company); the record routes are re-pointed at them,
@@ -1104,6 +1118,125 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             default:
                 await SiteAsync(fence: true, status: "active");
                 return ($"/api/hrm/employments/{a.Employment}/attendance-sites", null, markers);
+        }
+    }
+
+    private static readonly string[] ProbePunchKinds = ["in", "out"];
+
+    private static bool LocationRoute(string pattern) =>
+        pattern is "/api/hrm/attendance/mobile-punches" or "/api/hrm/attendance/my-locations" or "/api/hrm/attendance/my-location-exceptions" or "/api/hrm/attendance/location-indicators"
+            or "/api/hrm/attendance/location-policy/simulate"
+        || pattern.StartsWith("/api/hrm/attendance/location-notice", StringComparison.Ordinal) || pattern.StartsWith("/api/hrm/attendance/location-exceptions/", StringComparison.Ordinal);
+
+    /// <summary>A registered phone and a device-bound session of the customer's token user (S1.61a), so a mobile command can be sent as that user.</summary>
+    private async Task<string> PhoneTokenAsync(string code, CancellationToken ct)
+    {
+        var device = Guid.CreateVersion7();
+        var session = Guid.CreateVersion7();
+        var user = BaselineSeed.SystemUserId;
+        await using var c = await fx.OpenAdminAsync(code, ct);
+        await Recruitment.CareersSupport.ExecAsync(c, """
+            insert into iam.devices (id, user_id, install_id_hash, platform, app_version, label, trust_state, risk_signals, registered_at, last_seen_at, created_at, created_by, updated_at, updated_by)
+            values ($1, $2, $3, 'android', '1.4.0', 'Probe phone', 'trusted', '{}'::jsonb, now(), now(), now(), $2, now(), $2)
+            """, ct, device, user, "probe-" + Guid.NewGuid().ToString("N"));
+        await Recruitment.CareersSupport.ExecAsync(c, """
+            insert into iam.sessions (id, user_id, issued_at, last_seen_at, expires_at, refresh_token_hash, device_id, created_at, created_by)
+            values ($1, $2, now(), now(), now() + interval '12 hours', $3, $4, now(), $2)
+            """, ct, session, user, "probe-" + Guid.NewGuid().ToString("N"), device);
+        return fx.Tenancy.SessionToken(code, user, session, device);
+    }
+
+    /// <summary>The target of a location route of S1.64b (A's notice, a returned review of the token user's own punch, A's company for HR's routes).</summary>
+    private async Task<(string Path, string? Body, List<string> Markers)> LocationSetupAsync(Material a, ApiEndpoint endpoint, string tokenA, CancellationToken ct)
+    {
+        var root = "/api/hrm/attendance";
+        var company = a.Org.Company;
+        var markers = new List<string>();
+
+        async Task<int> DraftAsync()
+        {
+            var reply = await SendAsync(fx.HostA, tokenA, HttpMethod.Post, root + "/location-notices",
+                Json(new { companyId = company, texts = new[] { new { language = "en", title = "Probe notice", body = "Why the position is taken at a punch." } } }), hints: false, ct);
+            Assert.True(reply.Status == HttpStatusCode.Created, reply.Body);
+            var version = JsonDocument.Parse(reply.Body).RootElement.GetProperty("versionNo").GetInt32();
+            await using var c = await fx.OpenAdminAsync(fx.CodeA, ct);
+            markers.Add((await Recruitment.CareersSupport.ScalarAsync<Guid>(c, "select id from hrm.location_notices where company_id = $1 and version_no = $2 limit 1", ct, company, version)).ToString());
+            return version;
+        }
+
+        switch (endpoint.Method + " " + endpoint.Pattern)
+        {
+            case "POST /api/hrm/attendance/mobile-punches":
+                return (root + "/mobile-punches", Json(new { direction = "in", locationStatus = "unavailable" }), markers);
+            case "GET /api/hrm/attendance/location-notice":
+                await DraftAsync();
+                return (root + "/location-notice", null, markers);
+            case "POST /api/hrm/attendance/location-notice/acknowledge":
+            {
+                var version = await DraftAsync();
+                var published = await SendAsync(fx.HostA, tokenA, HttpMethod.Post, root + "/location-notices/publish", Json(new { companyId = company, versionNo = version }), hints: false, ct);
+                Assert.True(published.Status == HttpStatusCode.OK, published.Body);
+                return (root + "/location-notice/acknowledge", Json(new { companyId = company, versionNo = version, language = "en" }), markers);
+            }
+
+            case "GET /api/hrm/attendance/location-notices":
+                await DraftAsync();
+                return ($"{root}/location-notices?companyId={company}", null, markers);
+            case "POST /api/hrm/attendance/location-notices":
+                return (root + "/location-notices", Json(new { companyId = company, texts = new[] { new { language = "en", title = "Probe", body = "Probe text." } } }), markers);
+            case "POST /api/hrm/attendance/location-notices/publish":
+                return (root + "/location-notices/publish", Json(new { companyId = company, versionNo = await DraftAsync() }), markers);
+            case "GET /api/hrm/attendance/location-indicators":
+                return ($"{root}/location-indicators?companyId={company}", null, markers);
+            case "POST /api/hrm/attendance/location-policy/simulate":
+                return (root + "/location-policy/simulate", Json(new
+                {
+                    companyId = company, days = 7,
+                    parameters = new
+                    {
+                        mode = "A", accuracyThresholdM = 50, defaultRadiusM = 100, toleranceM = 0, allowedEventTypes = ProbePunchKinds, offlineAllowed = false, photoRequired = false,
+                        reasonMandatory = false, mockLocation = "flag", remoteWork = false, exceptionRoutes = Array.Empty<object>(), exceptionTypes = Array.Empty<object>(),
+                    },
+                }), markers);
+            case "POST /api/hrm/attendance/location-exceptions/{id:guid}/resubmit":
+            {
+                // A returned review of the token user's own flagged punch (the token user's employment is the material's "Punching"), written as the engine leaves it.
+                var exception = Guid.CreateVersion7();
+                var instance = Guid.CreateVersion7();
+                var user = BaselineSeed.SystemUserId;
+                await using var c = await fx.OpenAdminAsync(fx.CodeA, ct);
+                var employmentCompany = await Recruitment.CareersSupport.ScalarAsync<Guid>(c, "select company_id from hrm.employments where id = $1", ct, a.Punching);
+                await Recruitment.CareersSupport.ExecAsync(c, """
+                    insert into hrm.attendance_exceptions (id, company_id, employment_id, work_date, kind, status, event_id, event_date, severity, route, distance_m, reason, created_at, created_by, updated_at, updated_by, row_version)
+                    values ($1, $2, $3, current_date, 'outside_fence', 'open', $4, current_date, 'low', 'hr', 120, 'probe', now(), $5, now(), $5, 1)
+                    """, ct, exception, employmentCompany, a.Punching, Guid.CreateVersion7(), user);
+                await Recruitment.CareersSupport.ExecAsync(c, """
+                    insert into wf.workflow_instances (id, company_id, version_id, document_type, document_id, requester_user_id, started_at, context, status, subject_user_ids, created_at, created_by, updated_at, updated_by)
+                    values ($1, $2, (select active_version_id from wf.workflow_definitions where code = 'hrm.location_exception'), 'hrm.location_exception', $3, $4, now(), '{}'::jsonb, 'returned', array[$4]::uuid[], now(), $4, now(), $4)
+                    """, ct, instance, employmentCompany, exception, user);
+                await Recruitment.CareersSupport.ExecAsync(c, "update hrm.attendance_exceptions set workflow_instance_id = $2 where id = $1", ct, exception, instance);
+                markers.Add(exception.ToString());
+                markers.Add(instance.ToString());
+                return ($"{root}/location-exceptions/{exception}/resubmit", Json(new { reason = "Probe answer" }), markers);
+            }
+
+            case "POST /api/hrm/attendance/location-exceptions/{id:guid}/decide":
+            {
+                // Review S1.64b M1: an open location exception of another employee of A (never the token user's own) whose review does not run (none started).
+                var exception = Guid.CreateVersion7();
+                await using var c = await fx.OpenAdminAsync(fx.CodeA, ct);
+                var employmentCompany = await Recruitment.CareersSupport.ScalarAsync<Guid>(c, "select company_id from hrm.employments where id = $1", ct, a.Employment);
+                await Recruitment.CareersSupport.ExecAsync(c, """
+                    insert into hrm.attendance_exceptions (id, company_id, employment_id, work_date, kind, status, event_id, event_date, severity, route, distance_m, reason, created_at, created_by, updated_at, updated_by, row_version)
+                    values ($1, $2, $3, current_date, 'outside_fence', 'open', $4, current_date, 'low', 'hr', 120, 'probe', now(), $5, now(), $5, 1)
+                    """, ct, exception, employmentCompany, a.Employment, Guid.CreateVersion7(), BaselineSeed.SystemUserId);
+                markers.Add(exception.ToString());
+                return ($"{root}/location-exceptions/{exception}/decide", Json(new { decision = "accept" }), markers);
+            }
+
+            default:
+                // GET my-locations, my-location-exceptions: the token user's own (none of A's ids in the path).
+                return (endpoint.Pattern, null, markers);
         }
     }
 
@@ -2566,6 +2699,8 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             var key when key.Contains("/api/hrm/parallel-", StringComparison.Ordinal) => (endpoint.Pattern.Replace("{id:guid}", Guid.NewGuid().ToString(), StringComparison.Ordinal), null),
             // S1.64a: attendance sites; SiteSetupAsync makes the real target.
             var key when SiteRoute(endpoint.Pattern) => (endpoint.Pattern, null),
+            // S1.64b: phone punches, location notices and exceptions; LocationSetupAsync makes the real target.
+            var key when LocationRoute(endpoint.Pattern) => (endpoint.Pattern, null),
             // S1.66a: recruitment; RecruitmentSetupAsync makes the real target.
             var key when key.Contains("/api/hrm/recruitment/", StringComparison.Ordinal) => (endpoint.Pattern, null),
             var key => throw new InvalidOperationException($"No probe target for HR endpoint {key}; extend HrmProbe."),
@@ -3779,6 +3914,11 @@ ckTemplate.GetProperty("id").GetGuid(), ckTemplate.GetProperty("rowVersion").Get
             && pushSecrets.TryGetValue(Guid.Parse(pathAndQuery.Split('/')[5]), out var secret))
         {
             request.Headers.Add("X-Erp-Signature", Erp.Hrm.Application.Attendance.DeviceRules.SignatureHeader(secret, DateTimeOffset.UtcNow.ToUnixTimeSeconds(), body));
+        }
+
+        if (pathAndQuery == "/api/hrm/attendance/mobile-punches")
+        {
+            request.Headers.Add("Idempotency-Key", "probe-" + Guid.NewGuid().ToString("N")); // a mobile command (S1.64b): each call is a new action
         }
 
         if (hints)

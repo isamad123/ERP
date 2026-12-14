@@ -66,10 +66,13 @@ public sealed class AccessHarness
     /// <param name="fx">The fixture.</param>
     /// <param name="prefix">The customer code's prefix (the fixture's suffix follows).</param>
     /// <param name="hostSettings">Host settings for this harness's host only (the load test runs its hosts with the production refresh interval of settings).</param>
-    public static Task<AccessHarness> ForTenantAsync(TenancyFixture fx, string prefix, IReadOnlyDictionary<string, string?>? hostSettings = null) =>
-        TenantInstances.GetOrAdd((fx, prefix), k => new Lazy<Task<AccessHarness>>(() => StartAsync(k.Item1, k.Item2, hostSettings))).Value;
+    /// <param name="services">Further services of this harness's host only, added by the first caller of the prefix (S1.64b: the location tests' log capture).</param>
+    public static Task<AccessHarness> ForTenantAsync(TenancyFixture fx, string prefix, IReadOnlyDictionary<string, string?>? hostSettings = null,
+        Action<IServiceCollection>? services = null) =>
+        TenantInstances.GetOrAdd((fx, prefix), k => new Lazy<Task<AccessHarness>>(() => StartAsync(k.Item1, k.Item2, hostSettings, services))).Value;
 
-    private static async Task<AccessHarness> StartAsync(TenancyFixture fx, string prefix, IReadOnlyDictionary<string, string?>? hostSettings = null)
+    private static async Task<AccessHarness> StartAsync(TenancyFixture fx, string prefix, IReadOnlyDictionary<string, string?>? hostSettings = null,
+        Action<IServiceCollection>? extra = null)
     {
         var clock = new TestClock();
         var code = prefix + fx.Suffix;
@@ -93,6 +96,7 @@ public sealed class AccessHarness
             // S1.22b: the chart's PDF export prints with Chromium, which needs --no-sandbox when the runner is root (as the template tests do).
             services.RemoveAll<Erp.Kernel.Infrastructure.Documents.Templates.PdfRendererOptions>();
             services.AddSingleton(new Erp.Kernel.Infrastructure.Documents.Templates.PdfRendererOptions(null, NoSandbox: true, TimeoutSeconds: 90, Parallel: 2));
+            extra?.Invoke(services);
         }, realAccess: true, settings: hostSettings);
         return new AccessHarness(fx, app, clock, code) { FilesRoot = filesRoot };
     }

@@ -377,6 +377,34 @@ public sealed class DeviceRequestChecker(ITenantConnectionProvider database, ISe
     }
 }
 
+/// <summary>The registered facts of the signed-in phone (contract <see cref="ICurrentDevice"/>, slice S1.64b): one read of its own row; null for a browser.</summary>
+public sealed class CurrentDevice(CurrentDeviceSession session, ITenantConnectionProvider tenant) : ICurrentDevice
+{
+    public async Task<CurrentDeviceFacts?> FactsAsync(CancellationToken cancellationToken)
+    {
+        if (session.DeviceId is not { } deviceId || session.UserId is not { } userId)
+        {
+            return null;
+        }
+
+        await using var c = (NpgsqlConnection)await tenant.DataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        await using var command = new NpgsqlCommand("select platform, app_version, risk_signals::text from iam.devices where id = $1 and user_id = $2", c);
+        command.Parameters.Add(new NpgsqlParameter { Value = deviceId });
+        command.Parameters.Add(new NpgsqlParameter { Value = userId });
+        await using var r = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        if (!await r.ReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            return null;
+        }
+
+        using var signals = JsonDocument.Parse(r.GetString(2));
+        var on = signals.RootElement.ValueKind == JsonValueKind.Object
+            ? signals.RootElement.EnumerateObject().Where(p => p.Value.ValueKind == JsonValueKind.True).Select(p => p.Name).Order(StringComparer.Ordinal).ToList()
+            : [];
+        return new CurrentDeviceFacts(deviceId, r.GetString(0), r.IsDBNull(1) ? null : r.GetString(1), on);
+    }
+}
+
 /// <summary>The module gate of a function on the signed-in request (contract <see cref="IDeviceSessionGate"/>, slice S1.61a Build items 2 and 3).</summary>
 public sealed class DeviceSessionGate(CurrentDeviceSession session, ISettings settings, IClock clock) : IDeviceSessionGate
 {
@@ -471,6 +499,7 @@ public static class DeviceRegistration
         services.TryAddScoped<IMobilePolicyService, MobilePolicyService>();
         services.TryAddScoped<IDeviceRequestChecker, DeviceRequestChecker>();
         services.TryAddScoped<IDeviceSessionGate, DeviceSessionGate>();
+        services.TryAddScoped<ICurrentDevice, CurrentDevice>();
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IHeldChangeHandler, DeviceTrustHandler>());
         return services;
     }

@@ -8,7 +8,6 @@
     "employmentId",
     "workDate",
     "kind",
-    "attendanceDayId",
     "status"
   ],
   "properties": {
@@ -34,12 +33,78 @@
         "absent",
         "unscheduled",
         "odd_count",
-        "outside_tolerance"
+        "outside_tolerance",
+        "outside_fence",
+        "accuracy_insufficient",
+        "location_unavailable",
+        "services_disabled",
+        "mock_suspected",
+        "unrecognized_location",
+        "field_duty_outside",
+        "clock_skew",
+        "late_sync"
       ]
     },
     "attendanceDayId": {
       "type": "string",
-      "format": "uuid"
+      "format": "uuid",
+      "nullable": true
+    },
+    "eventId": {
+      "type": "string",
+      "format": "uuid",
+      "nullable": true
+    },
+    "eventDate": {
+      "type": "string",
+      "format": "date",
+      "nullable": true
+    },
+    "severity": {
+      "type": "string",
+      "enum": [
+        "low",
+        "medium",
+        "high"
+      ],
+      "nullable": true
+    },
+    "route": {
+      "type": "string",
+      "enum": [
+        "supervisor",
+        "manager",
+        "hr"
+      ],
+      "nullable": true
+    },
+    "distanceM": {
+      "type": "string",
+      "format": "decimal",
+      "pattern": "^-?\\d{1,10}(\\.\\d{1,2})?$",
+      "nullable": true
+    },
+    "reason": {
+      "type": "string",
+      "nullable": true
+    },
+    "fileIds": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "format": "uuid"
+      },
+      "nullable": true
+    },
+    "workflowInstanceId": {
+      "type": "string",
+      "format": "uuid",
+      "nullable": true
+    },
+    "decidedAt": {
+      "type": "string",
+      "format": "date-time",
+      "nullable": true
     },
     "status": {
       "type": "string",
