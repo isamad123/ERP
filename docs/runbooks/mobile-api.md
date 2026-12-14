@@ -153,10 +153,14 @@ grant's data scope; otherwise `deviceDetails` is false and the list is empty (R-
   may refuse (400 `errors.hrm.task.location.outside` with `distanceM`, never a position), ask a reason (`errors.hrm.task.location.reason_required`) or accept it unchecked.
 - Evidence: photographs, documents and the recipient's signature are attachments of the task (owner type `hrm.tasks`, document types `task_photo`, `task_document`,
   `task_signature`), uploaded first through `/api/doc/attachments` or the chunked uploads of section 6, then named in `submit`. The server removes the photographs'
-  metadata (the position lives only in the task's location event) and keeps every file sensitive. Submit is refused 400 `errors.hrm.task.submission_incomplete`
-  with the missing checkpoints and evidence, the same on a queued replay.
+  metadata (the position lives only in the task's location event) and keeps every file sensitive. A photograph is a JPEG or PNG; the stored size and checksum are
+  those of the cleaned picture, not what the phone declared; a picture the server cannot read for certain is refused `errors.doc.invalid`. Once a submission names a
+  file it is on legal hold and can no longer be deleted or replaced. Submit is refused 400 `errors.hrm.task.submission_incomplete` with the missing checkpoints and
+  evidence, the same on a queued replay.
+- A queued command sends no `rowVersion` (a stale one answers `errors.data.concurrency`, which keeps no text); the task's status and assignment decide a conflict.
 - A queued action that meets a task cancelled, reassigned or otherwise moved while the phone was offline answers 409 `errors.hrm.task.changed` with `status`,
   `closureReason`, `rowVersion`, `keptAsComment` and the receipt (outcome `conflict`): the server's version wins, and a queued progress text is kept as a comment.
+  A person taken off the task gets this answer for their queued actions but can no longer read the task (404).
 - Codes: `errors.hrm.task.*` (among them `.not_an_assignee`, `.transition_not_allowed`, `.reason_required`, `.comment_required`, `.dependency_open`,
   `.checkpoint_out_of_order`, `.checkpoint_done`, `.evidence_file_invalid`, `.recipient_name_required`, `.blocker_invalid`, `.location.required`, `.location.outside`,
   `.location.reason_required`, `.location.phone_only`, `.location.not_captured_for_event`, `.changed`); texts in `src/Modules/Hrm/Erp.Hrm.Contracts/Tasks/Localization/tasks.{en,ur}.json`.
