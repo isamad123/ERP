@@ -11,6 +11,7 @@ import * as SQLite from 'expo-sqlite';
 import { translate } from '@erp/mobile-i18n';
 import type { Language, MessageKey } from '@erp/mobile-i18n';
 import { theme } from '@erp/mobile-theme';
+import { SPIKE_TASK } from './spike-task';
 import { backgroundProbe, cameraProbe, databaseProbe, secureStoreProbe } from './probes';
 import type { ProbeResult } from './probes';
 
@@ -44,7 +45,7 @@ export function SpikeScreen({ onClose }: { onClose?: () => void }) {
     next.database = await guard(() => databaseProbe(async (name) => (await SQLite.openDatabaseAsync(name)) as never, 'spike.db', key, wrong));
     next.secure = await guard(() => secureStoreProbe(SecureStore, hex(Crypto.getRandomBytes(16))));
     next.camera = await guard(() => cameraProbe({ requestPermissionAsync: async () => ({ granted: (await requestPermission()).granted }) }));
-    next.background = await guard(() => backgroundProbe({ registerTaskAsync: (name, options) => BackgroundTask.registerTaskAsync(name, options), getStatusAsync: async () => (await BackgroundTask.getStatusAsync()) as number, available: BackgroundTask.BackgroundTaskStatus.Available }, 'spike-sync'));
+    next.background = await guard(() => backgroundProbe({ registerTaskAsync: (name, options) => BackgroundTask.registerTaskAsync(name, options), getStatusAsync: async () => (await BackgroundTask.getStatusAsync()) as number, available: BackgroundTask.BackgroundTaskStatus.Available }, SPIKE_TASK));
     setResults(next);
     setRunning(false);
   }, [requestPermission]);
