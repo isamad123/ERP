@@ -595,6 +595,21 @@ public sealed class WebEndToEndTests(TenancyFixture fx)
             }
         });
 
+        // S1.64a: a location of the customer's company for an attendance site (the browser test makes the site, its boundary and its rule through the screens).
+        app.MapPost("/sites/seed", async () =>
+        {
+            await using var c = await fx.OpenTenantAsync(code, TenantLogins.Owner, Ct);
+            var company = (Guid)(await new NpgsqlCommand("select id from org.companies where lower(code) = lower($1)", c) { Parameters = { new NpgsqlParameter { Value = code } } }.ExecuteScalarAsync(Ct))!;
+            var branch = (Guid)(await new NpgsqlCommand("select id from org.branches where company_id = $1 order by created_at, id limit 1", c) { Parameters = { new NpgsqlParameter { Value = company } } }.ExecuteScalarAsync(Ct))!;
+            var id = Guid.CreateVersion7();
+            var location = "SITE" + Guid.NewGuid().ToString("N")[..6].ToUpperInvariant();
+            await new NpgsqlCommand("""
+                insert into org.locations (id, company_id, code, name_i18n, branch_id, address, region_code, time_zone, created_at, created_by, updated_at, updated_by)
+                values ($1, $2, $3, '{"en":"Browser factory","ur":"براؤزر فیکٹری"}', $4, '{}', 'SD', 'Asia/Karachi', now(), $5, now(), $5)
+                """, c) { Parameters = { new NpgsqlParameter { Value = id }, new NpgsqlParameter { Value = company }, new NpgsqlParameter { Value = location }, new NpgsqlParameter { Value = branch }, new NpgsqlParameter { Value = Erp.Kernel.Infrastructure.ControlPlane.Provisioning.BaselineSeed.SystemUserId } } }.ExecuteNonQueryAsync(Ct);
+            return Results.Ok(new { company, location });
+        });
+
         // S1.38c: a pay group, an open pay period and a regular run of it already calculated (no employees: the stages, not the arithmetic, are on show; the arithmetic is
         // proved by the integration tests of S1.35 and S1.38). Answers the ids the browser tests open.
         app.MapPost("/payroll/seed", async () =>

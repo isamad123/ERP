@@ -167,6 +167,15 @@ public static class HrmSettingKeys
     /// <summary>How often the live attendance dashboard asks the server for new counts while it is open.</summary>
     public const string HrmAttDashboardRefreshSeconds = "hrm.att.dashboard_refresh_seconds";
 
+    /// <summary>A circular geo-fence may not be smaller than this; 0 means no limit is set.</summary>
+    public const string HrmAttFenceMinRadiusM = "hrm.att.fence_min_radius_m";
+
+    /// <summary>A circular geo-fence may not be larger than this; 0 means no limit is set.</summary>
+    public const string HrmAttFenceMaxRadiusM = "hrm.att.fence_max_radius_m";
+
+    /// <summary>A temporary field location takes attendance only after the approval route for temporary sites approves it.</summary>
+    public const string HrmAttTemporarySiteApproval = "hrm.att.temporary_site_approval";
+
     /// <summary>Most megabytes one file of an employee's document may have.</summary>
     public const string HrmDocumentsMaxMb = "hrm.documents.max_mb";
 

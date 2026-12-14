@@ -1,5 +1,5 @@
 {
-  "_comment": "HR import types (slice S1.21b, Build item 9, CR-077, CR-123). One row is one new employee: the person, one identifier, one contact, the employment and the first assignment, written through the hire service inside the import transaction (FR-HRM-EMP-07). An exact identifier match stops the row; a possible match (same name and date of birth) stops it too and opens a review case in the duplicate queue (FR-HRM-EMP-18). Rows of this type are never deleted by a rollback (FR-XM-05). Urdu texts need a native speaker's review (R-062).",
+  "_comment": "HR import types (slice S1.21b, Build item 9, CR-077, CR-123). One row is one new employee: the person, one identifier, one contact, the employment and the first assignment, written through the hire service inside the import transaction (FR-HRM-EMP-07). An exact identifier match stops the row; a possible match (same name and date of birth) stops it too and opens a review case in the duplicate queue (FR-HRM-EMP-18). Rows of this type are never deleted by a rollback (FR-XM-05). Urdu texts need a native speaker's review (R-062). S1.64a (CR-141; slice S1.64 Build item 5, FR-HRM-ATT-34): hrm.sites makes attendance sites on existing locations with their first circular fence, and hrm.site_applicability says who they apply to (one employee, or a unit and an employee type), each through the site services in the import transaction; the check run is the preview. Sites are never deleted by a rollback.",
   "module": "hrm",
   "types": [
     {
@@ -262,6 +262,263 @@
       ],
       "commitReview": [
         "errors.hrm.person.possible_duplicates"
+      ]
+    },
+    {
+      "code": "hrm.sites",
+      "table": "hrm.attendance_sites",
+      "name": {
+        "en": "Attendance sites",
+        "ur": "حاضری کی جگہیں"
+      },
+      "permission": "hrm.attendance_sites.manage",
+      "keyColumns": [],
+      "canUpdate": false,
+      "writer": "hrm.sites",
+      "columns": [
+        {
+          "name": "company",
+          "field": "companyId",
+          "type": "text",
+          "required": true,
+          "label": {
+            "en": "Company code",
+            "ur": "کمپنی کا کوڈ"
+          },
+          "example": "MAIN",
+          "lookup": "org.companies"
+        },
+        {
+          "name": "location",
+          "field": "locationId",
+          "type": "text",
+          "required": true,
+          "label": {
+            "en": "Location code",
+            "ur": "مقام کا کوڈ"
+          },
+          "example": "KHI-HQ",
+          "lookup": "org.locations"
+        },
+        {
+          "name": "kind",
+          "field": "kind",
+          "type": "option",
+          "required": true,
+          "label": {
+            "en": "Kind of site",
+            "ur": "جگہ کی قسم"
+          },
+          "example": "office",
+          "options": [
+            "office",
+            "branch",
+            "factory",
+            "warehouse",
+            "project_site",
+            "customer_premises",
+            "construction_site",
+            "temporary_field",
+            "other"
+          ]
+        },
+        {
+          "name": "latitude",
+          "field": "latitude",
+          "type": "number",
+          "required": false,
+          "label": {
+            "en": "Fence centre latitude",
+            "ur": "باڑ کے مرکز کا عرض بلد"
+          },
+          "example": "24.860700"
+        },
+        {
+          "name": "longitude",
+          "field": "longitude",
+          "type": "number",
+          "required": false,
+          "label": {
+            "en": "Fence centre longitude",
+            "ur": "باڑ کے مرکز کا طول بلد"
+          },
+          "example": "67.001100"
+        },
+        {
+          "name": "radius_m",
+          "field": "radiusM",
+          "type": "number",
+          "required": false,
+          "label": {
+            "en": "Fence radius (metres)",
+            "ur": "باڑ کا رداس (میٹر)"
+          },
+          "example": "100"
+        },
+        {
+          "name": "valid_from",
+          "field": "validFrom",
+          "type": "date",
+          "required": false,
+          "label": {
+            "en": "Fence in force from",
+            "ur": "باڑ کب سے نافذ"
+          },
+          "example": "2027-01-01"
+        },
+        {
+          "name": "fence_label",
+          "field": "fenceLabel",
+          "type": "text",
+          "required": false,
+          "label": {
+            "en": "Fence label",
+            "ur": "باڑ کا عنوان"
+          },
+          "example": "Main gate"
+        },
+        {
+          "name": "note",
+          "field": "note",
+          "type": "text",
+          "required": false,
+          "label": {
+            "en": "Note",
+            "ur": "نوٹ"
+          },
+          "example": ""
+        }
+      ]
+    },
+    {
+      "code": "hrm.site_applicability",
+      "table": "hrm.site_applicability",
+      "name": {
+        "en": "Who attendance sites apply to",
+        "ur": "حاضری کی جگہیں کن پر لاگو ہیں"
+      },
+      "permission": "hrm.site_applicability.manage",
+      "keyColumns": [],
+      "canUpdate": false,
+      "writer": "hrm.site_applicability",
+      "columns": [
+        {
+          "name": "company",
+          "field": "companyId",
+          "type": "text",
+          "required": true,
+          "label": {
+            "en": "Company code",
+            "ur": "کمپنی کا کوڈ"
+          },
+          "example": "MAIN",
+          "lookup": "org.companies"
+        },
+        {
+          "name": "location",
+          "field": "locationId",
+          "type": "text",
+          "required": true,
+          "label": {
+            "en": "Site location code",
+            "ur": "جگہ کے مقام کا کوڈ"
+          },
+          "example": "KHI-HQ",
+          "lookup": "org.locations"
+        },
+        {
+          "name": "kind",
+          "field": "kind",
+          "type": "option",
+          "required": true,
+          "label": {
+            "en": "Primary or secondary",
+            "ur": "بنیادی یا ثانوی"
+          },
+          "example": "primary",
+          "options": [
+            "primary",
+            "secondary"
+          ]
+        },
+        {
+          "name": "employee_no",
+          "field": "employeeNo",
+          "type": "text",
+          "required": false,
+          "label": {
+            "en": "Employee number (one person)",
+            "ur": "ملازم نمبر (ایک فرد)"
+          },
+          "example": ""
+        },
+        {
+          "name": "unit",
+          "field": "unitId",
+          "type": "text",
+          "required": false,
+          "label": {
+            "en": "Unit code",
+            "ur": "یونٹ کا کوڈ"
+          },
+          "example": "PROD",
+          "lookup": "org.org_units"
+        },
+        {
+          "name": "with_sub_units",
+          "field": "withSubUnits",
+          "type": "bool",
+          "required": false,
+          "label": {
+            "en": "Include sub-units",
+            "ur": "ذیلی یونٹ شامل"
+          },
+          "example": "true"
+        },
+        {
+          "name": "employee_type",
+          "field": "employeeType",
+          "type": "text",
+          "required": false,
+          "label": {
+            "en": "Employee type",
+            "ur": "ملازم کی قسم"
+          },
+          "example": "permanent"
+        },
+        {
+          "name": "precedence",
+          "field": "precedence",
+          "type": "number",
+          "required": true,
+          "label": {
+            "en": "Precedence (1 wins)",
+            "ur": "ترجیح (1 غالب)"
+          },
+          "example": "10"
+        },
+        {
+          "name": "valid_from",
+          "field": "validFrom",
+          "type": "date",
+          "required": true,
+          "label": {
+            "en": "From",
+            "ur": "سے"
+          },
+          "example": "2027-01-01"
+        },
+        {
+          "name": "valid_to",
+          "field": "validTo",
+          "type": "date",
+          "required": false,
+          "label": {
+            "en": "Until (the day after the last day)",
+            "ur": "تک (آخری دن کے بعد کا دن)"
+          },
+          "example": ""
+        }
       ]
     }
   ]

@@ -46,7 +46,9 @@ public sealed partial class DataDesignTests(MigratedDatabases db)
         // S1.63a (CR-135, R-670): the fleet runs and their per-customer checkpoints in the control plane.
         // S1.66a (CR-136, R-692): recruitment part a, eleven tables (requisitions, postings, questions, candidates, accounts, consents, verifications, applications, answers, files, rate windows).
         // S1.61b (CR-137): receipts of phone actions, chunked uploads and push tokens.
-        Assert.Equal(265, design.Count);
+        // S1.64a (CR-141): attendance sites, their geo-fence versions and who each site applies to.
+        Assert.Equal(268, design.Count);
+        Assert.Contains(design, t => t.Schema == "hrm" && t.Name == "geo_fences");
         Assert.Contains(design, t => t.Schema == "itg" && t.Name == "client_actions");
         Assert.Contains(design, t => t.Schema == "ntf" && t.Name == "push_tokens");
         Assert.Contains(design, t => t.Schema == "iam" && t.Name == "devices");

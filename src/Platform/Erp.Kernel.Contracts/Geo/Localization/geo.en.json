@@ -1,0 +1,22 @@
+{
+  "errors.geo.kind": "Choose a circle or a polygon.",
+  "errors.geo.shape": "A circle has a centre and a radius and no corners; a polygon has corners and no centre or radius.",
+  "errors.geo.coordinate_range": "Latitude must be between -90 and 90 and longitude between -180 and 180.",
+  "errors.geo.near_pole": "Boundaries beyond 85 degrees north or south are not supported.",
+  "errors.geo.crosses_date_line": "A boundary cannot cross the 180-degree meridian.",
+  "errors.geo.radius_required": "Give the radius in metres.",
+  "errors.geo.radius_positive": "The radius must be more than 0 metres.",
+  "errors.geo.radius_below_minimum": "The radius is smaller than your company's smallest fence radius.",
+  "errors.geo.radius_above_maximum": "The radius is larger than your company's largest fence radius.",
+  "errors.geo.too_large": "A boundary may reach at most 100 km from its centre.",
+  "errors.geo.vertex_count": "A polygon has 3 to 200 corners.",
+  "errors.geo.repeated_vertex": "Two corners in a row are at the same place.",
+  "errors.geo.no_area": "The corners lie on one line: the polygon has no area.",
+  "errors.geo.self_intersecting": "The polygon's edges cross or touch each other.",
+  "errors.geo.file_too_large": "The file is too large.",
+  "errors.geo.file_invalid": "The file is not a valid GeoJSON file.",
+  "errors.geo.unsupported_geometry": "Only polygons and points with a radius can be read.",
+  "errors.geo.holes_not_supported": "Polygons with holes are not supported.",
+  "errors.geo.too_many_shapes": "The file holds too many shapes.",
+  "errors.geo.no_shapes": "The file holds no shape."
+}

@@ -43,7 +43,9 @@ public static class WebHosting
             context.Response.OnStarting(() =>
             {
                 var headers = context.Response.Headers;
-                headers["Content-Security-Policy"] = ContentSecurityPolicy;
+                headers["Content-Security-Policy"] = context.Items.TryGetValue(MapTileOrigin.ItemKey, out var tiles) && tiles is string origin
+                    ? MapTileOrigin.Policy(ContentSecurityPolicy, origin)
+                    : ContentSecurityPolicy;
                 headers["X-Content-Type-Options"] = "nosniff";
                 headers["X-Frame-Options"] = "DENY";
                 headers["Referrer-Policy"] = "no-referrer";
@@ -112,6 +114,11 @@ public static class WebHosting
                 return;
             }
 
+            if (!console)
+            {
+                await MapTileOrigin.AllowAsync(context).ConfigureAwait(false); // S1.64a: the customer's map tile host, when one is set
+            }
+
             context.Response.ContentType = "text/html; charset=utf-8";
             context.Response.Headers[HeaderNames.CacheControl] = "no-cache";
             if (HttpMethods.IsHead(context.Request.Method))
@@ -122,5 +129,75 @@ public static class WebHosting
 
             await context.Response.SendFileAsync(index, context.RequestAborted).ConfigureAwait(false);
         });
+    }
+}
+
+/// <summary>
+/// The customer's map tile host in the content security policy (slice S1.64a, FR-KRN-GEO-02, finding 7): no tile provider is built in and nothing is fetched from another
+/// host by default; when the kernel setting <c>cfg.map.tile_url</c> names one, the customer application's page lets images load from that https origin only.
+/// </summary>
+public static class MapTileOrigin
+{
+    public const string ItemKey = "erp.csp.map_tiles";
+    public const string SettingKey = "cfg.map.tile_url";
+
+    /// <summary>The https origin of a tile address (<c>https://host[:port]</c>), or null when it is empty or not a plain https address.</summary>
+    public static string? Of(string? url)
+    {
+        if (string.IsNullOrWhiteSpace(url) || !Uri.TryCreate(url.Replace("{z}", "0", StringComparison.Ordinal).Replace("{x}", "0", StringComparison.Ordinal).Replace("{y}", "0", StringComparison.Ordinal), UriKind.Absolute, out var uri)
+            || uri.Scheme != Uri.UriSchemeHttps || !string.IsNullOrEmpty(uri.UserInfo) || uri.HostNameType != UriHostNameType.Dns
+            || !uri.Host.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '-'))
+        {
+            return null;
+        }
+
+        return uri.IsDefaultPort ? "https://" + uri.Host : "https://" + uri.Host + ":" + uri.Port.ToString(System.Globalization.CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>The policy with the origin added to <c>img-src</c>.</summary>
+    public static string Policy(string policy, string origin)
+    {
+        ArgumentNullException.ThrowIfNull(policy);
+        return policy.Replace("img-src 'self' data:;", "img-src 'self' data: " + origin + ";", StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Reads the customer's tile address for the page about to be served. A page request binds no customer (S1.12a), so the one
+    /// setting row is read from the customer's database named by tenant resolution; no address, or a failed read, keeps the plain policy.
+    /// </summary>
+    public static async Task AllowAsync(HttpContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        if (!context.Items.TryGetValue(Erp.Kernel.Api.ControlPlane.Tenancy.TenantResolution.WebTenantItem, out var item)
+            || item is not Erp.Kernel.Application.ControlPlane.Tenancy.ResolvedTenant tenant
+            || context.RequestServices.GetService(typeof(Erp.Kernel.Application.ControlPlane.Tenancy.ITenantDataSourceFactory)) is not Erp.Kernel.Application.ControlPlane.Tenancy.ITenantDataSourceFactory factory)
+        {
+            return;
+        }
+
+        try
+        {
+            var source = await factory.GetAsync(tenant, context.RequestAborted).ConfigureAwait(false);
+            await using var command = source.CreateCommand("""
+                select value #>> '{}' from cfg.setting_values
+                where setting_key = $1 and layer in ('tenant', 'pack') and scope_id is null and jsonb_typeof(value) = 'string'
+                order by case layer when 'tenant' then 0 else 1 end limit 1
+                """);
+            var key = command.CreateParameter();
+            key.Value = SettingKey;
+            command.Parameters.Add(key);
+            if (Of(await command.ExecuteScalarAsync(context.RequestAborted).ConfigureAwait(false) as string) is { } origin)
+            {
+                context.Items[ItemKey] = origin;
+            }
+        }
+        catch (System.Data.Common.DbException)
+        {
+            // The customer's database did not answer: the page still loads with the plain policy (it reports the outage itself).
+        }
+        catch (InvalidOperationException)
+        {
+            // No data source for this customer in this host: the plain policy applies.
+        }
     }
 }

@@ -34,6 +34,8 @@ public sealed class AuditCoverageTests(MigratedDatabases db)
         ["hrm.final_settlements"] = "update hrm.final_settlements set status = 'cancelled', cancelled_at = now(), cancel_reason = 'TEST' where id = $1", // S1.43: one live settlement per employment
         ["hrm.tax_elections"] = "update hrm.tax_elections set status = 'withdrawn' where id = $1", // S1.54d: one live election per employment, tax year and kind
         ["hrm.parallel_runs"] = "update hrm.parallel_runs set status = 'superseded', superseded_at = now() where id = $1", // S1.62a: a copy is the next version of the pay run's comparison
+        // S1.64a: one version in force per site and boundary where not withdrawn, so the original is withdrawn first (the one change its rules allow).
+        ["hrm.geo_fences"] = "update hrm.geo_fences set withdrawn_at = now(), withdrawn_by = gen_random_uuid() where id = $1",
         // S1.66a: one application per candidate and posting, so the copy is the application of a copy of the candidate (its id with the first four digits 'cccc', its own e-mail hash).
         ["hrm.applications"] = """
             insert into hrm.candidates
@@ -260,6 +262,14 @@ public sealed class AuditCoverageTests(MigratedDatabases db)
             {
                 // S1.66a: the copy of the candidate NeverDeletedRetire made (unique per candidate and posting).
                 property.CurrentValue = Guid.Parse("cccc" + candidate.ToString()[4..]);
+            }
+            else if (table.Table == "hrm.attendance_sites" && property.Metadata.Name == "LocationId")
+            {
+                property.CurrentValue = Guid.CreateVersion7(); // S1.64a: one site per location (plain uuid, no foreign key: D-10)
+            }
+            else if (table.Table == "hrm.geo_fences" && property.Metadata.Name == "VersionNo" && property.CurrentValue is int fenceVersion)
+            {
+                property.CurrentValue = fenceVersion + 1; // S1.64a: unique per site, boundary and version
             }
             else if (table.Table == "hrm.requisitions" && property.Metadata.Name == "RequisitionNo")
             {
