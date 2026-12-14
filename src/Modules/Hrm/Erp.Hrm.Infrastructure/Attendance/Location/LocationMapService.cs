@@ -14,6 +14,7 @@ using Erp.Hrm.Infrastructure.Employments;
 using Erp.Hrm.Infrastructure.Generated;
 using Erp.Kernel.Contracts.Geo;
 using Erp.Kernel.Contracts.Org;
+using Erp.Kernel.Contracts.Settings;
 using Microsoft.EntityFrameworkCore;
 
 namespace Erp.Hrm.Infrastructure.Attendance.Location;
@@ -43,7 +44,8 @@ internal sealed class LocationMapService(
     ISensitiveAccessLog accessLog,
     IOrgStructure org,
     EmploymentApplier applier,
-    AttendanceSettingReader settings) : ILocationMapService
+    AttendanceSettingReader settings,
+    ISettings kernelSettings) : ILocationMapService
 {
     public const string CompanyRequired = "errors.hrm.location.company_required";
     public const string ExecutiveOff = "errors.hrm.location.executive_off";
@@ -198,6 +200,7 @@ internal sealed class LocationMapService(
             evidence,
             truncated,
             sites = await SitesAsync(company, siteIds, to, ct).ConfigureAwait(false),
+            map = await TilesAsync(ct).ConfigureAwait(false),
             counts = new
             {
                 points = points.Count,
@@ -496,6 +499,18 @@ internal sealed class LocationMapService(
         }
 
         return answer;
+    }
+
+    /// <summary>The customer's map tile source (kernel settings <c>cfg.map.*</c>, R-803): empty means the plain grid.</summary>
+    private async Task<object> TilesAsync(CancellationToken ct)
+    {
+        var url = (await kernelSettings.GetAsync("cfg.map.tile_url", SettingContext.Customer, ct).ConfigureAwait(false)).Value;
+        var attribution = (await kernelSettings.GetAsync("cfg.map.tile_attribution", SettingContext.Customer, ct).ConfigureAwait(false)).Value;
+        return new
+        {
+            tileUrl = url.ValueKind == JsonValueKind.String && url.GetString() is { Length: > 0 } u ? u : null,
+            attribution = attribution.ValueKind == JsonValueKind.String && attribution.GetString() is { Length: > 0 } a ? a : null,
+        };
     }
 
     private static ScopeTarget<Employment> EmploymentTarget(string resource) => new(
