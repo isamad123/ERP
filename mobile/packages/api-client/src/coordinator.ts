@@ -70,6 +70,10 @@ export class SyncCoordinator {
       const engine = new SyncEngine(this.api, this.store, this.store);
       const entities = await engine.entities();
       await this.store.ensureEntities(entities);
+      // Send first: what the person made here is then in the server's answer to the pull, not one round late.
+      const flushed = await this.outbox.flush(force);
+      out.sent = flushed.sent;
+      if (flushed.offline) throw new OfflineError(new Error('send failed'));
       for (const e of entities.filter((x) => x.allowed)) {
         try {
           const pulled = await engine.pull(e.entity, e.pageSize);
@@ -81,9 +85,6 @@ export class SyncCoordinator {
           out.failedEntities.push(e.entity);
         }
       }
-      const flushed = await this.outbox.flush(force);
-      out.sent = flushed.sent;
-      if (flushed.offline) throw new OfflineError(new Error('send failed'));
       await this.outbox.purgeAccepted(KEEP_ACCEPTED_MS);
       await this.store.set(LAST_SYNC, this.clock.now().toISOString());
       this.online = true;
