@@ -2094,6 +2094,8 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             "POST /api/hrm/policy-assignment-sets/activate" => ("/api/hrm/policy-assignment-sets/activate", Json(SetBody(m))),
             // S1.73a: simulation of a policy change (A's company and draft; read only).
             "POST /api/hrm/policies/simulate" => ("/api/hrm/policies/simulate", Json(new { companyId = m.Org.Company, policyType = "probation", assignments = Array.Empty<object>() })),
+            // S1.73a: the employee's own request for a copy of their data (the token user is A's own employee user of the probe: it names no person).
+            "POST /api/hrm/me/data-export" => ("/api/hrm/me/data-export", Json(new { reason = "probe", language = "en" })),
             "POST /api/hrm/policies/pack-impact" => ("/api/hrm/policies/pack-impact", Json(new { packId })),
             "GET /api/hrm/policy-resolution" => ($"/api/hrm/policy-resolution?employmentId={m.Employment}&policyType=probation", null),
             // S1.27a: punches of the token user's own employment, a kiosk punch for a mapped badge, a QR scan of A's location, A's QR code, the events batch of A's employment.

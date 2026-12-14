@@ -9,6 +9,12 @@ public static class PrivacyPermissions
     /// </summary>
     public const string Manage = "hrm.privacy_requests.manage";
 
+    /// <summary>
+    /// FR-HRM-EMP-19 (S1.73a, R-958): an employee asks for a copy of their own data. Never names another person; HR approves and completes it
+    /// (a second person decides, FR-XM-32).
+    /// </summary>
+    public const string RequestOwn = "hrm.privacy_requests.request_own";
+
     /// <summary>Read privacy requests and retention runs (generated permission).</summary>
     public const string Read = "hrm.privacy_requests.read";
 
