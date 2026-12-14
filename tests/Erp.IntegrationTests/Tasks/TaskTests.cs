@@ -124,6 +124,48 @@ public sealed class TaskTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Contains("The second photograph is blurred", history.Body, StringComparison.Ordinal);
     }
 
+    [Trait("Requirement", "FR-HRM-TFA-14")]
+    [Trait("Requirement", "FR-HRM-TFA-24")]
+    [Trait("Requirement", "FR-XM-32")]
+    [Fact]
+    public async Task FR_HRM_TFA_24_FR_XM_32_the_line_manager_who_assigned_reviews_and_a_returned_task_given_to_another_person_goes_to_review_again()
+    {
+        var r = await TaskRig.CreateAsync(_h);
+        var type = await r.TypeAsync();
+
+        // Review S1.67a M5 (slice line 7): HR made the task, the line manager (who also holds the HR administrator's role, so sees HR's draft) assigned it. The
+        // creator and the assignee are subjects; the assigner is not, so the employee's line manager has the review as a person, not through the HR queue.
+        await _h.AssignAsync(r.ManagerUser, await _h.RoleIdAsync("hr_admin", Ct), null, _h.Today.AddDays(-1), null, Ct);
+        var draft = await r.DraftAsync(type, user: r.Org.Hr);
+        Assert.True(draft.Status == HttpStatusCode.Created, draft.Body);
+        var task = draft.Json.GetProperty("id").GetGuid();
+        var assigned = await r.AssignAsync(task, [r.Employee]);
+        Assert.True(assigned.Status == HttpStatusCode.OK, assigned.Body);
+        await r.StartedAsync(r.EmployeeUser, task);
+        Assert.Equal(HttpStatusCode.OK, (await r.ActAsync(r.EmployeeUser, task, "submit", new { summary = "Done" })).Status);
+        var (review, holder) = await r.ReviewTaskAsync(task);
+        Assert.Equal(r.ManagerUser, holder);
+        Assert.NotEqual(HttpStatusCode.OK, (await _h.PostAsync(r.Org.Hr, $"/api/wf/tasks/{review}/approve", new { comment = "mine" }, Ct)).Status);
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(r.ManagerUser, $"/api/wf/tasks/{review}/return", new { comment = "Wrong meter" }, Ct)).Status);
+        Assert.Equal("returned", await r.StatusAsync(task));
+
+        // Review S1.67a M1 (TFA-14): the returned task is given to a colleague, who reworks and submits. The returned review is closed and a new one opened with
+        // the colleague as requester and today's subjects; the person taken off is no longer a subject.
+        var moved = await _h.PostAsync(r.ManagerUser, $"{TaskRig.Tasks}/{task}/reassign", new { fromEmploymentId = r.Employee, toEmploymentId = r.Colleague, reason = "Employee on leave" }, Ct);
+        Assert.True(moved.Status == HttpStatusCode.OK, moved.Body);
+        Assert.Equal(HttpStatusCode.OK, (await r.ActAsync(r.ColleagueUser, task, "rework")).Status);
+        var again = await r.ActAsync(r.ColleagueUser, task, "submit", new { summary = "Right meter" });
+        Assert.True(again.Status == HttpStatusCode.OK, again.Body);
+        Assert.Equal("cancelled|running", await _h.ScalarAsync<string>(
+            "select string_agg(status, '|' order by started_at) from wf.workflow_instances where document_type = 'hrm.task_review' and document_id = $1", Ct, task));
+        Assert.Equal(r.ColleagueUser, await _h.ScalarAsync<Guid>(
+            "select requester_user_id from wf.workflow_instances where document_type = 'hrm.task_review' and document_id = $1 and status = 'running'", Ct, task));
+        var (second, secondHolder) = await r.ReviewTaskAsync(task);
+        Assert.Equal(r.ManagerUser, secondHolder);
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(r.ManagerUser, $"/api/wf/tasks/{second}/approve", new { comment = "Good" }, Ct)).Status);
+        Assert.Equal("completed", await r.StatusAsync(task));
+    }
+
     [Trait("Requirement", "FR-HRM-TFA-64")]
     [Trait("Requirement", "FR-HRM-TFA-46")]
     [Fact]
@@ -156,6 +198,15 @@ public sealed class TaskTests(TenancyFixture fx) : IAsyncLifetime
         Assert.True(download.Status == HttpStatusCode.OK, download.Body);
         Assert.Equal(1, await CountAsync("select count(*) from aud.access_log where entity_type = 'doc.files' and entity_id = $1 and actor_user_id = $2", up.Id!.Value, r.ManagerUser));
         Assert.Equal(HttpStatusCode.NotFound, (await _h.GetAsync(r.OtherManagerUser, $"{TaskRig.Tasks}/{task}/submissions", Ct)).Status);
+
+        // FR-XM-05, review S1.67a M3: what a submission carried is on legal hold from the submission; nobody deletes it afterwards, whatever happens to the task.
+        Assert.True(await _h.ScalarAsync<bool>("select legal_hold from doc.files where id = $1", Ct, up.Id!.Value));
+        var delete = await _h.DeleteAsync(r.EmployeeUser, $"/api/doc/attachments/{up.Id!.Value}", Ct);
+        Assert.False(delete.Status is HttpStatusCode.OK or HttpStatusCode.NoContent, delete.Body);
+        var after = await _h.GetAsync(r.ManagerUser, $"{TaskRig.Tasks}/{task}/submissions", Ct);
+        Assert.Contains(up.Id!.Value.ToString(), after.Body, StringComparison.Ordinal);
+        Assert.DoesNotContain("\"removed\"", after.Body, StringComparison.Ordinal);
+        Assert.Equal(0, await CountAsync("select count(*) from doc.files where id = $1 and status = 'deleted'", up.Id!.Value));
     }
 
     [Trait("Requirement", "FR-HRM-TFA-09")]
@@ -247,7 +298,11 @@ public sealed class TaskTests(TenancyFixture fx) : IAsyncLifetime
         moved = await _h.PostAsync(r.ManagerUser, $"{TaskRig.Tasks}/{task}/reassign", new { fromEmploymentId = r.Colleague, toEmploymentId = third, reason = "Colleague on leave" }, Ct);
         Assert.True(moved.Status == HttpStatusCode.OK, moved.Body);
         Assert.Equal("Colleague on leave", await _h.ScalarAsync<string>("select ended_reason from hrm.task_assignees where task_id = $1 and employment_id = $2", Ct, task, r.Colleague));
-        Assert.Equal(HttpStatusCode.Forbidden, (await r.ActAsync(r.ColleagueUser, task, "hold", new { reason = "x" })).Status); // no longer on it (a former assignee still reads its history)
+        Assert.Equal(HttpStatusCode.NotFound, (await r.ActAsync(r.ColleagueUser, task, "hold", new { reason = "x" })).Status); // no longer on it
+        // R-992, review S1.67a M2: a person taken off the task no longer reads it, its history or its evidence.
+        Assert.Equal(HttpStatusCode.NotFound, (await _h.GetAsync(r.ColleagueUser, $"{TaskRig.Tasks}/{task}", Ct)).Status);
+        Assert.Equal(HttpStatusCode.NotFound, (await _h.GetAsync(r.ColleagueUser, $"{TaskRig.Tasks}/{task}/history", Ct)).Status);
+        Assert.Equal(HttpStatusCode.NotFound, (await _h.GetAsync(r.ColleagueUser, $"{TaskRig.Tasks}/{task}/submissions", Ct)).Status);
         Assert.Equal(HttpStatusCode.OK, (await r.ActAsync(thirdUser, task, "start")).Status);
 
         // TFA-06: a task that waits for this one cannot start before this one is completed.

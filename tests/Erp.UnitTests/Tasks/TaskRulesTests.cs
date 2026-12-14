@@ -73,6 +73,10 @@ public sealed class TaskRulesTests
         Assert.Equal((TaskLocationResults.MockSuspected, true), (mock.Result, mock.Flagged));
         var poor = TaskRules.DecideLocation(Policy("block"), Facts("accuracy_insufficient", 3m));
         Assert.Equal(("accuracy_insufficient", true, false), (poor.Result, poor.Flagged, poor.Refused));
+
+        // Review S1.67a L5: an assigned site that has no boundary in force that day is judged against nothing: flagged, not refused, never passed silently.
+        var nothing = TaskRules.DecideLocation(Policy("block"), new TaskLocationFacts("start", "ok", null, true, false, false, null));
+        Assert.Equal((TaskLocationResults.NotValidated, true, false), (nothing.Result, nothing.Flagged, nothing.Refused));
         var unassigned = TaskRules.DecideLocation(Policy("block"), Facts("outside", 9m, assigned: false));
         Assert.Equal((TaskLocationResults.NotValidated, false), (unassigned.Result, unassigned.Flagged));
     }

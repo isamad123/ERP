@@ -43,6 +43,7 @@ internal sealed partial class TaskService(
     INumberAllocator numbers,
     EmploymentApplier applier,
     IWorkflowService workflow,
+    IWorkflowRestart restart,
     IWorkflowQueries approvals,
     IApproverDirectory directory,
     ICurrentClientAction current,
@@ -114,9 +115,18 @@ internal sealed partial class TaskService(
             db.ChangeTracker.Clear();
             await using var tx = await db.Database.BeginTransactionAsync(ct).ConfigureAwait(false);
             var task = await LockAsync(id, ct).ConfigureAwait(false);
-            if (task is null || !await CanReadAsync(task, ct).ConfigureAwait(false))
+            if (task is null)
             {
                 answer = PeopleResult.NotFound;
+                return;
+            }
+
+            if (!await CanReadAsync(task, ct).ConfigureAwait(false))
+            {
+                // A person taken off the task no longer reads it (review S1.67a M2); their phone's queued action is still answered as a conflict with its text kept (R-1007).
+                answer = current.IsPresent && Machine.Transitions.Any(t => t.Action == action) && await WasAssigneeAsync(task.Id, ct).ConfigureAwait(false)
+                    ? await ConflictAsync(tx, task, keepAsComment, ct).ConfigureAwait(false)
+                    : PeopleResult.NotFound;
                 return;
             }
 
@@ -130,7 +140,7 @@ internal sealed partial class TaskService(
             var transition = Machine.Find(action, task.Status);
             if (transition is null)
             {
-                answer = current.IsPresent && Machine.Transitions.Any(t => t.Action == action)
+                answer = current.IsPresent && Machine.Transitions.Any(t => t.Action == action) && await IsOrWasAssigneeAsync(task.Id, ct).ConfigureAwait(false) // review S1.67a L8
                     ? await ConflictAsync(tx, task, keepAsComment, ct).ConfigureAwait(false)
                     : PeopleResult.Invalid(Machine.Decide(action, task.Status, TaskActorRoles.Of(), reason, comment).Error!);
                 return;
@@ -324,6 +334,10 @@ internal sealed partial class TaskService(
     private Task<List<TaskAssignee>> ActiveAssigneesAsync(Guid taskId, CancellationToken ct) =>
         db.Set<TaskAssignee>().Where(a => a.TaskId == taskId && a.Active).ToListAsync(ct);
 
+    /// <summary>Whether the caller works on the task or did (review S1.67a L8: only they get a queued action's conflict answer with its text kept).</summary>
+    private Task<bool> IsOrWasAssigneeAsync(Guid taskId, CancellationToken ct) =>
+        db.Set<TaskAssignee>().AnyAsync(a => a.TaskId == taskId && db.Set<Employment>().Any(e => e.Id == a.EmploymentId && e.UserRef == actor.UserId), ct);
+
     private Task<bool> WasAssigneeAsync(Guid taskId, CancellationToken ct) =>
         db.Set<TaskAssignee>().AnyAsync(a => a.TaskId == taskId && !a.Active && db.Set<Employment>().Any(e => e.Id == a.EmploymentId && e.UserRef == actor.UserId), ct);
 
@@ -393,7 +407,8 @@ internal sealed partial class TaskService(
         }
 
         var group = task.IsGroup ? task.Id : (Guid?)null;
-        var people = db.Set<TaskAssignee>().AsNoTracking().Where(a => a.TaskId == task.Id || (group != null && db.Set<WorkTask>().Any(c => c.Id == a.TaskId && c.ParentTaskId == group)));
+        // Only active assignees (R-992; review S1.67a M2): a person taken off the task no longer reads it.
+        var people = db.Set<TaskAssignee>().AsNoTracking().Where(a => a.Active && (a.TaskId == task.Id || (group != null && db.Set<WorkTask>().Any(c => c.Id == a.TaskId && c.ParentTaskId == group))));
         if (await people.AnyAsync(a => db.Set<Employment>().Any(e => e.Id == a.EmploymentId && e.UserRef == actor.UserId), ct).ConfigureAwait(false))
         {
             return true;

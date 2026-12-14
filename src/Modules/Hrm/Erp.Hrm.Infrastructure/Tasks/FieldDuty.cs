@@ -245,9 +245,12 @@ internal sealed class FieldDutyAssignments(HrmDbContext db, IGeoService geo, IFi
             }
         }
 
+        // R-1006, FR-XM-32, review S1.67a M4: a task the person made or assigned themselves never covers their own punches.
+        var user = await db.Set<Employment>().AsNoTracking().Where(e => e.Id == employmentId).Select(e => e.UserRef).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
         var zone = await applier.ZoneAsync(companyId, cancellationToken).ConfigureAwait(false);
         var tasks = await db.Set<WorkTask>().AsNoTracking()
             .Where(t => Working.Contains(t.Status) && db.Set<TaskType>().Any(x => x.Id == t.TypeId && x.FieldDuty)
+                && (user == null || (t.AssignerUserId != user && t.CreatedBy != user))
                 && db.Set<TaskAssignee>().Any(a => a.TaskId == t.Id && a.Active && a.EmploymentId == employmentId)
                 && (t.AssignedPoint != null || t.AssignedSiteId != null))
             .ToListAsync(cancellationToken).ConfigureAwait(false);

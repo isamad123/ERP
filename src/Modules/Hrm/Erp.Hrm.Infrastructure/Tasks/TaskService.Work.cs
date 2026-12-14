@@ -28,6 +28,9 @@ internal sealed partial class TaskService
     public const string NotWorking = "errors.hrm.task.not_in_progress";
     public const string CheckpointDone = "errors.hrm.task.checkpoint_done";
     public const string ResubmitByRequester = "errors.hrm.task.resubmit_by_requester";
+
+    /// <summary>The history reason (a text key) of a returned review closed because the task changed hands (review S1.67a M1).</summary>
+    private const string ReviewRestartReason = "hrm.task.review_restarted";
     public const string MinutesInvalid = "errors.hrm.task.work_minutes_invalid";
 
     private static readonly string[] HttpActions = [TaskActions.Cancel, TaskActions.Hold, TaskActions.Resume, TaskActions.Close, TaskActions.Reopen, TaskActions.Acknowledge, TaskActions.Rework];
@@ -198,7 +201,7 @@ internal sealed partial class TaskService
                 .Select(c => new TaskCheckpointState(c.SortOrder, c.Required, c.CompletedAt != null)).ToListAsync(ct).ConfigureAwait(false);
             var rules = TaskEvidenceRules.Parse(task.EvidenceRules.RootElement).Rules;
             var missing = TaskRules.Missing(rules, new TaskSubmissionFacts(checkpoints,
-                evidence.Count(f => f.DocumentType == TaskNames.EvidencePhoto), evidence.Count(f => f.DocumentType == TaskNames.EvidenceDocument),
+                evidence.Count(f => f.DocumentType == TaskNames.EvidencePhoto && f.ContentType is "image/jpeg" or "image/png"), evidence.Count(f => f.DocumentType == TaskNames.EvidenceDocument), // review S1.67a L1: a photograph is a cleaned picture
                 signature is not null, !string.IsNullOrWhiteSpace(submit.Summary), submit.WorkMinutes is not null));
             if (missing.Count > 0)
             {
@@ -236,6 +239,16 @@ internal sealed partial class TaskService
             };
             db.Add(submission);
             await db.SaveChangesAsync(ct).ConfigureAwait(false);
+
+            // FR-XM-05, review S1.67a M3: what a submission carried stays as it was sent; its files and signature are put on legal hold in the same transaction, so
+            // the kernel refuses to delete or replace them after a return or a reopen.
+            List<Guid> sent = [.. evidence.Select(f => f.Id)];
+            if (signature is not null)
+            {
+                sent.Add(signature.Id);
+            }
+
+            await files.HoldAsync(sent, $"{TaskNames.OwnerType}/{task.Id}/submission/{revision}", tx, ct).ConfigureAwait(false);
             step.WorkMinutes = submit.WorkMinutes;
             step.Details["submission_id"] = submission.Id;
             step.Details["revision"] = revision;
@@ -330,9 +343,16 @@ internal sealed partial class TaskService
             db.ChangeTracker.Clear();
             await using var tx = await db.Database.BeginTransactionAsync(ct).ConfigureAwait(false);
             var task = await LockAsync(id, ct).ConfigureAwait(false);
-            if (task is null || !await CanReadAsync(task, ct).ConfigureAwait(false))
+            if (task is null)
             {
                 answer = PeopleResult.NotFound;
+                return;
+            }
+
+            if (!await CanReadAsync(task, ct).ConfigureAwait(false))
+            {
+                // Review S1.67a M2: a former assignee no longer reads the task; their phone's queued work is a conflict with its text kept (R-1007).
+                answer = current.IsPresent && await WasAssigneeAsync(task.Id, ct).ConfigureAwait(false) ? await ConflictAsync(tx, task, text, ct).ConfigureAwait(false) : PeopleResult.NotFound;
                 return;
             }
 
@@ -433,15 +453,18 @@ internal sealed partial class TaskService
 
     /// <summary>
     /// Opens the review of a submission (document type <c>hrm.task_review</c>; FR-HRM-TFA-24, -20, FR-XM-32, R-997): the reviewer is the named one, else by the task's
-    /// rule the submitter's line manager or the assigner; once the returns reach <c>hrm.tfa.rework_limit</c>, that person's own manager. A reviewer who is a creator,
-    /// assigner or assignee of the task is left out (the step then falls back to HR administrators), and all of them are subjects the engine never lets decide.
+    /// rule the submitter's line manager or the assigner; once the returns reach <c>hrm.tfa.rework_limit</c>, that person's own manager. The subjects the engine never
+    /// lets decide are the creator and the active assignees (slice S1.67 line 7; review S1.67a M5: the assigner is a subject only when they made the task or work on
+    /// it, so a supervisor reviews work they handed to someone else); a reviewer who is a subject is left out (the step then falls back to HR administrators).
+    /// After a return, the same request goes round again; when the person submitting is not the one who submitted before, or the assignees changed since, the
+    /// returned request is closed and a new one opened with today's subjects (review S1.67a M1; kernel <see cref="IWorkflowRestart"/>).
     /// </summary>
     private async Task<(Guid? InstanceId, PeopleResult? Refusal)> ReviewAsync(WorkTask task, TaskSubmission submission, Guid employmentId, int revision, System.Data.Common.DbTransaction tx, CancellationToken ct)
     {
         var today = await TodayAsync(task.CompanyId, clock.UtcNow, ct).ConfigureAwait(false);
         var assignees = await db.Set<TaskAssignee>().AsNoTracking().Where(a => a.TaskId == task.Id && a.Active).Select(a => a.EmploymentId).ToListAsync(ct).ConfigureAwait(false);
         var assigneeUsers = await db.Set<Employment>().AsNoTracking().Where(e => assignees.Contains(e.Id) && e.UserRef != null).Select(e => e.UserRef!.Value).ToListAsync(ct).ConfigureAwait(false);
-        var subjects = assigneeUsers.Append(task.CreatedBy).Concat(task.AssignerUserId is { } assigner ? [assigner] : []).Distinct().ToList();
+        var subjects = assigneeUsers.Append(task.CreatedBy).Distinct().ToList();
         Guid? reviewer = task.ReviewerRule switch
         {
             "named" when task.ReviewerEmploymentId is { } named => await db.Set<Employment>().AsNoTracking().Where(e => e.Id == named).Select(e => e.UserRef).FirstOrDefaultAsync(ct).ConfigureAwait(false),
@@ -485,11 +508,26 @@ internal sealed partial class TaskService
 
         try
         {
-            var returned = revision > 1 && task.WorkflowInstanceId is not null
-                && await db.Set<TaskSubmission>().AsNoTracking().Where(s => s.TaskId == task.Id && s.RevisionNo == revision - 1).Select(s => s.Status).FirstOrDefaultAsync(ct).ConfigureAwait(false) == "returned";
-            var started = returned
-                ? await workflow.ResubmitAsync(TaskNames.ReviewDocumentType, task.Id, values, tx, ct).ConfigureAwait(false)
-                : await workflow.StartAsync(new WorkflowStartRequest(TaskNames.ReviewDocumentType, task.Id, task.CompanyId, subjects, values), tx, ct).ConfigureAwait(false);
+            var previous = revision > 1 && task.WorkflowInstanceId is not null
+                ? await db.Set<TaskSubmission>().AsNoTracking().Where(s => s.TaskId == task.Id && s.RevisionNo == revision - 1).FirstOrDefaultAsync(ct).ConfigureAwait(false)
+                : null;
+            var start = new WorkflowStartRequest(TaskNames.ReviewDocumentType, task.Id, task.CompanyId, subjects, values);
+            WorkflowStarted started;
+            if (previous is not { Status: "returned" })
+            {
+                started = await workflow.StartAsync(start, tx, ct).ConfigureAwait(false);
+            }
+            else if (previous.SubmittedBy != actor.UserId
+                || await db.Set<TaskAssignee>().AsNoTracking().AnyAsync(a => a.TaskId == task.Id
+                    && (a.CreatedAt > previous.SubmittedAt || (a.EndedAt != null && a.EndedAt > previous.SubmittedAt)), ct).ConfigureAwait(false))
+            {
+                started = await restart.RestartReturnedAsync(start, ReviewRestartReason, tx, ct).ConfigureAwait(false); // the task changed hands since the return
+            }
+            else
+            {
+                started = await workflow.ResubmitAsync(TaskNames.ReviewDocumentType, task.Id, values, tx, ct).ConfigureAwait(false);
+            }
+
             return (started.InstanceId, null);
         }
         catch (WorkflowException e) when (e.ErrorKey == "errors.workflow.not_requester")

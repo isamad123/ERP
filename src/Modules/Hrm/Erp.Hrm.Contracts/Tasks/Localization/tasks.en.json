@@ -72,5 +72,6 @@
   "permissions.hrm.tasks.reopen": "Reopen an approved task with a reason",
   "permissions.hrm.tasks.review": "Review task submissions in your scope",
   "permissions.hrm.tasks.update": "Work on your own tasks: acknowledge, start, record progress, complete checkpoints and submit",
-  "permissions.hrm.tasks.view_evidence": "See the photographs, documents, signatures and answers submitted for tasks in your scope"
+  "permissions.hrm.tasks.view_evidence": "See the photographs, documents, signatures and answers submitted for tasks in your scope",
+  "hrm.task.review_restarted": "The task changed hands after it was returned, so a new review was started."
 }

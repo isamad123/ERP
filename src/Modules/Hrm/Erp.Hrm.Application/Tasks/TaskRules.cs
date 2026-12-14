@@ -348,9 +348,14 @@ public static class TaskRules
             return new(false, null, TaskLocationResults.MockSuspected, true, null);
         }
 
-        if (policy.OutOfArea == TaskOutOfArea.Accept || !facts.HasAssignedLocation || facts.Judgement is null)
+        if (policy.OutOfArea == TaskOutOfArea.Accept || !facts.HasAssignedLocation)
         {
             return new(false, null, TaskLocationResults.NotValidated, false, null);
+        }
+
+        if (facts.Judgement is null)
+        {
+            return new(false, null, TaskLocationResults.NotValidated, true, null); // review S1.67a L5: an assigned site with no boundary that day is flagged, never a silent pass
         }
 
         var j = facts.Judgement;

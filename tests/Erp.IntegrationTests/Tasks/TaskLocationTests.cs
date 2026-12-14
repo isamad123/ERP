@@ -234,7 +234,7 @@ public sealed class TaskLocationTests(TenancyFixture fx) : IAsyncLifetime
 
     [Trait("Requirement", "FR-HRM-ATT-39")]
     [Fact]
-    public async Task FR_HRM_ATT_39_an_open_task_of_a_field_duty_type_covers_its_assigned_location_and_the_employee_cannot_assign_duty_to_themselves()
+    public async Task FR_HRM_ATT_39_FR_XM_32_an_open_task_of_a_field_duty_type_covers_its_assigned_location_and_never_the_punches_of_whoever_gave_it()
     {
         var geo = await LocationRig.CreateAsync(_h, LocationRig.Policy("D"));
         var code = TaskRig.Code("fd");
@@ -248,6 +248,23 @@ public sealed class TaskLocationTests(TenancyFixture fx) : IAsyncLifetime
 
         var mine = await _h.PostAsync(geo.User, "/api/hrm/field-duty-assignments", new { employmentId = geo.Employment, validFrom = ReportOrg.Iso(geo.Org.Today), siteIds = new[] { geo.Site } }, Ct);
         Assert.Equal(HttpStatusCode.Forbidden, mine.Status);
+
+        // Review S1.67a M4 (R-1006, FR-XM-32): a task of a field-duty type never covers the punches of the person who made or assigned it (here by SQL, as if the
+        // employee had assigned it to themselves) ...
+        var task = await _h.ScalarAsync<Guid>("select t.id from hrm.tasks t join hrm.task_assignees a on a.task_id = t.id where a.employment_id = $1 order by t.created_at desc limit 1", Ct, geo.Employment);
+        await _h.ExecAsync("update hrm.tasks set assigner_user_id = $2 where id = $1", Ct, task, geo.User);
+        _h.Clock.Advance(TimeSpan.FromMinutes(30));
+        var own = await geo.PunchAsync("out", (customer.Lat + 0.0005m, customer.Lon), reason: "At the customer");
+        Assert.True(own.Status == HttpStatusCode.Created, own.Body);
+        Assert.True(LocationRig.Punch(own).GetProperty("flagged").GetBoolean());
+
+        // ... and nobody, an HR administrator included, assigns a field-duty task to their own employment.
+        await _h.AssignAsync(geo.ManagerUser, await _h.RoleIdAsync("hr_admin", Ct), null, _h.Today.AddDays(-1), null, Ct);
+        var draft = await _h.PostAsync(geo.ManagerUser, TaskRig.Tasks, new { companyId = geo.Org.Company, typeCode = code, title = "Own visit", dueAt = _h.Clock.UtcNow.AddDays(1), assignedLocation = new { latitude = customer.Lat, longitude = customer.Lon, radiusM = 100_000m } }, Ct);
+        Assert.True(draft.Status == HttpStatusCode.Created, draft.Body);
+        var self = await _h.PostAsync(geo.ManagerUser, $"{TaskRig.Tasks}/{draft.Json.GetProperty("id").GetGuid()}/assign", new { assignees = new[] { new { kind = "employee", id = geo.ManagerEmployment } } }, Ct);
+        Assert.Equal(HttpStatusCode.Forbidden, self.Status);
+        Assert.Contains("errors.hrm.field_duty.own", self.Body, StringComparison.Ordinal);
     }
 
     private async Task<Guid> NewTaskAsync(LocationRig geo, string type, object? place)

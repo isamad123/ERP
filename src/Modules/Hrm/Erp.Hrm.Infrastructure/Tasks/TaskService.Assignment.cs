@@ -19,6 +19,7 @@ internal sealed partial class TaskService
     public const string AssigneesRequired = "errors.hrm.task.assignees_required";
     public const string AssigneeInvalid = "errors.hrm.task.assignee_invalid";
     public const string OutOfScope = "errors.hrm.task.assignee_out_of_scope";
+    public const string FieldDutyOwnRefused = "errors.hrm.field_duty.own";
     public const string CrossEntityRefused = "errors.hrm.task.cross_entity_refused";
     public const string DueRequired = "errors.hrm.task.due_required";
     public const string ReviewerIsAssignee = "errors.hrm.task.reviewer_is_assignee";
@@ -299,6 +300,16 @@ internal sealed partial class TaskService
         if (outside > 0)
         {
             return new(PeopleResult.Forbidden(OutOfScope) with { Extensions = new Dictionary<string, object?> { ["outside"] = outside } }, [], false);
+        }
+
+        // R-1006, FR-XM-32, review S1.67a M4: a task of a field-duty type gives attendance mode D cover, so nobody assigns one to their own employment.
+        if (await db.Set<TaskType>().AnyAsync(x => x.Id == task.TypeId && x.FieldDuty, ct).ConfigureAwait(false))
+        {
+            var ids = people.Keys.ToList();
+            if (await db.Set<Employment>().AnyAsync(e => ids.Contains(e.Id) && e.UserRef == actor.UserId, ct).ConfigureAwait(false))
+            {
+                return new(PeopleResult.Forbidden(FieldDutyOwnRefused), [], false);
+            }
         }
 
         // TFA-69: a company the caller does not work for is another legal entity: the explicit permission and that company's consent are both needed.

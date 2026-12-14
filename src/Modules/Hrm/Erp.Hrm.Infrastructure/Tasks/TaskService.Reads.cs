@@ -25,7 +25,7 @@ internal sealed partial class TaskService
             return PeopleResult.Forbidden();
         }
 
-        var scoped = await scope.ApplyAsync(db.Set<TaskAssignee>().AsNoTracking(), TaskScope.Assignees, "read", Source, cancellationToken).ConfigureAwait(false);
+        var scoped = await scope.ApplyAsync(db.Set<TaskAssignee>().AsNoTracking().Where(a => a.Active), TaskScope.Assignees, "read", Source, cancellationToken).ConfigureAwait(false);
         var me = actor.UserId;
         var tasks = db.Set<WorkTask>().AsNoTracking().Where(t => !t.IsGroup
             && (scoped.Any(a => a.TaskId == t.Id) || t.CreatedBy == me || t.AssignerUserId == me));
@@ -146,13 +146,13 @@ internal sealed partial class TaskService
     }
 
     /// <summary>
-    /// Evidence (files, signatures, answers; FR-HRM-TFA-46, -62) is seen by the task's assignees, the person who has its review to decide, its named reviewer, and holders of
+    /// Evidence (files, signatures, answers; FR-HRM-TFA-46, -62) is seen by the task's active assignees (review S1.67a M2), the person who has its review to decide, its named reviewer, and holders of
     /// <c>hrm.tasks.view_evidence</c> whose scope covers an assignee. Each download is the kernel's access-logged file route (sensitive files).
     /// </summary>
     internal async Task<bool> MaySeeEvidenceAsync(WorkTask task, CancellationToken ct)
     {
         var mine = await MyEmploymentsAsync(ct).ConfigureAwait(false);
-        if (await db.Set<TaskAssignee>().AsNoTracking().AnyAsync(a => a.TaskId == task.Id && mine.Contains(a.EmploymentId), ct).ConfigureAwait(false)
+        if (await db.Set<TaskAssignee>().AsNoTracking().AnyAsync(a => a.TaskId == task.Id && a.Active && mine.Contains(a.EmploymentId), ct).ConfigureAwait(false)
             || (task.ReviewerEmploymentId is { } r && mine.Contains(r)) || await IsReviewingAsync(task, ct).ConfigureAwait(false))
         {
             return true;
@@ -163,7 +163,7 @@ internal sealed partial class TaskService
             return false;
         }
 
-        var people = db.Set<TaskAssignee>().AsNoTracking().Where(a => a.TaskId == task.Id);
+        var people = db.Set<TaskAssignee>().AsNoTracking().Where(a => a.TaskId == task.Id && a.Active);
         return await (await scope.ApplyAsync(people, TaskScope.Assignees, "view_evidence", Source, ct).ConfigureAwait(false)).AnyAsync(ct).ConfigureAwait(false);
     }
 
