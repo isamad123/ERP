@@ -1,0 +1,38 @@
+# Mobile app threat model, first version (slice S1.65b item 11; input to S1.76)
+
+Scope: the Android app's setup, sign-in, device registration, session storage, lock, policy and wipe (S1.65b), and the one server endpoint it added (the
+company-code lookup). The server side of devices, sessions and sync is S1.61 (`docs/handoff/2026-12-13-S1.61a.md`, `-S1.61b.md`); the offline store and
+outbox are S1.65c. Rulings are R-850 to R-865 in `docs/registers/risks-and-changes.md`. This is a coding session's model, not the penetration test or the
+mobile security review of MSEC-16 (S1.76), which must challenge it.
+
+## Assets
+1. The person's password and second-factor codes (typed on the phone).
+2. Session tokens: the access token (minutes) and the refresh token (rotates on every use; a reused one ends the session, S1.05).
+3. The company's data on the phone (from S1.65c: the encrypted database and files).
+4. The phone's registration (installation identifier, trust state) and the server's view of it.
+5. Which companies are customers (the lookup must not list or confirm inactive ones).
+
+## Trust boundaries
+Phone ↔ the company's host (HTTPS, one fixed host); phone ↔ the vendor's control-plane host (company-code lookup only); app ↔ Android (Keystore, biometric
+prompt, file system); company's device management ↔ app (managed configuration).
+
+## Threats and controls
+
+| # | Threat | Control (where) | Residual / open |
+| --- | --- | --- | --- |
+| T1 | A person is tricked into pointing the app at a look-alike server that collects passwords | Host only from the vendor's lookup, a scanned `erp-setup:1;…` code, managed configuration or a typed name that passes `checkHost` (HTTPS only, no IP, no localhost, no credentials or path); the host is shown on the sign-in screen; changing it wipes first (`setup.ts`, `controller.ts`; R-852 to R-854) | A typed look-alike DNS name with a valid public certificate is still accepted: the person must read the host shown. Pinning (R-855) would not help against a different host |
+| T2 | Network attacker reads or changes traffic | HTTPS only; network security configuration: no plain text, system CAs only (user-installed CAs not trusted) (`plugins/erp-security.js`) | No certificate pinning yet (R-855, MSEC-01 is S) |
+| T3 | The server, a proxy or an attacker redirects a sign-in so the password or token is re-sent elsewhere | The app's HTTP client follows no redirect (`ErpSecurityPackage.kt`); the client layer refuses every 3xx answer (`client.ts`, `setup.ts`); the transport refuses a path naming another host (`fetchTransport.ts`) | — |
+| T4 | Tokens are read from storage of a lost, rooted or backed-up phone | Access token in memory only; refresh token in the Keystore-backed secure store; with biometric unlock it is also sealed (AES-256-GCM) under a key only the biometric prompt releases; `allowBackup` false (`vault.ts`, `crypto.ts`; R-856) | Without biometric unlock a rooted phone running the app's process can read the refresh token from the Keystore-backed store; the server's idle and absolute lifetimes and revoke limit the damage |
+| T5 | Tokens, passwords or codes leak into logs, crash reports, screenshots or the clipboard | No console output (lint rule); no third-party crash reporting; tokens never returned to screens (`SignInStep`); password and code fields are cleared after sending and hide the copy menu; FLAG_SECURE on every screen with company data (`screens.tsx`, `controller.ts`; R-861); unit test over every error surface (`session.test.ts`) | Android's own keyboard may learn typed text unless it honours the password field type |
+| T6 | Someone picks up an unlocked phone | Inactivity lock from the policy; a cold start is always locked; a clock set back locks; unlock by biometric prompt or the password checked by the server (R-857) | — |
+| T7 | A revoked or lost phone keeps the company's data | The server refuses a revoked phone on every request with `wipe_required`; the app erases database, files and every key, then confirms; an offline confirmation is retried with only that token kept (`wipe.ts`; R-862) | A phone that never connects again keeps its encrypted data; OFF-11's offline limit locks it (`offlineLocked`) and S1.65c binds the database key to that rule |
+| T8 | A rooted phone or an emulator is used to attack the API | Risk signals sent with every sign-in step and refresh; the server decides by setting (S1.61a; R-860) | Signals are the app's word: a repackaged app can lie. Attestation (MSEC-07) is later |
+| T9 | Probing the lookup to list customers or to tell suspended ones apart | One fixed answer for unknown, inactive and malformed codes, one query for every well-formed code, per-address (IPv6 /64) and per-host limits, no logging of the code (R-850) | Limits are per API host in memory (R-715 pattern): N hosts allow N times the global figure |
+| T10 | Brute force of passwords from the app | The server's lockout and suspicious sign-in rules (S1.05, MOB-29), the phone rate limits (S1.61b) | — |
+| T11 | Managed configuration pushed by a hostile device owner | Values pass the same host and code checks; the device owner already controls the phone | — |
+| T12 | QR code decoding is abused (huge image, crafted data) | At most 4 megapixels decoded, memory limit 64 MB (`qr.ts`); only the documented text form is accepted | — |
+
+## Open for the S1.76 review
+R-855 (pinning), R-858 (SMS), the real-device proof of MD-01 (`mobile-device-test` workflow), whether `flag` is the right default for rooted phones, and
+whether the access-token lifetime suits a phone.
