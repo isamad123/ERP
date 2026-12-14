@@ -130,6 +130,16 @@ public interface IImageMetadataStrippingOwner
 }
 
 /// <summary>
+/// An attachment owner every file of which is sensitive whatever the uploader said (slice S1.67a, CR-151; FR-HRM-TFA-29, -46): the attachment service stores the file
+/// with <c>is_sensitive</c> set, so every read of its content is written to the access log and needs the owner's sensitive read. Additive.
+/// </summary>
+public interface ISensitiveFilesOwner
+{
+    /// <summary>True for an owner whose files are always stored as sensitive.</summary>
+    bool FilesAreSensitive { get; }
+}
+
+/// <summary>
 /// An attachment owner whose files are a function a phone may need to be trusted for, or that asks for a step-up (review S1.61a M1: a payslip PDF downloaded
 /// through the general file routes is a payslip view). The attachment service asks the kernel's device gate for <see cref="DeviceFunction"/> before it asks the
 /// owner; a refusal is 403 with the gate's key. A browser session passes untouched.

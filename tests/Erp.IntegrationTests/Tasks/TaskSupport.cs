@@ -138,7 +138,7 @@ internal sealed class TaskRig
         using var client = TenancyFixture.Client(_h.App, TenancyFixture.HostOf(_h.Code), _h.Token(user));
         using var form = new MultipartFormDataContent
         {
-            { new StringContent("hrm.tasks"), "OwnerType" }, { new StringContent(task.ToString()), "OwnerId" }, { new StringContent("true"), "IsSensitive" }, { new StringContent(documentType), "DocumentType" },
+            { new StringContent("hrm.tasks"), "OwnerType" }, { new StringContent(task.ToString()), "OwnerId" }, { new StringContent("false"), "IsSensitive" }, { new StringContent(documentType), "DocumentType" },
         };
         var file = new ByteArrayContent(content);
         file.Headers.ContentType = new MediaTypeHeaderValue(contentType);

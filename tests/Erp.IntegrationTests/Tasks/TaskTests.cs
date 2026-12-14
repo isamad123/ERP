@@ -140,7 +140,8 @@ public sealed class TaskTests(TenancyFixture fx) : IAsyncLifetime
         var stripped = ImageMetadata.Strip("jpeg", original)!;
         Assert.Equal(Convert.ToHexStringLower(SHA256.HashData(stripped)), await _h.ScalarAsync<string>("select checksum from doc.files where id = $1", Ct, up.Id!.Value));
         Assert.Equal((long)stripped.Length, await _h.ScalarAsync<long>("select size_bytes from doc.files where id = $1", Ct, up.Id!.Value));
-        Assert.True(await _h.ScalarAsync<bool>("select is_sensitive from doc.files where id = $1", Ct, up.Id!.Value)); // every download is access-logged
+        // The phone sent the file as not sensitive; the task's files are evidence, so the owner keeps it sensitive and every read of it is access-logged.
+        Assert.True(await _h.ScalarAsync<bool>("select is_sensitive from doc.files where id = $1", Ct, up.Id!.Value));
 
         // A colleague who is not on the task cannot attach to it or read it; the outsider's manager cannot either.
         Assert.Equal(HttpStatusCode.NotFound, (await r.UploadAsync(r.OutsiderUser, task, original, "x.jpg", "image/jpeg", "task_photo")).Status);
@@ -151,6 +152,9 @@ public sealed class TaskTests(TenancyFixture fx) : IAsyncLifetime
         var seen = await _h.GetAsync(r.ManagerUser, $"{TaskRig.Tasks}/{task}/submissions", Ct); // the manager holds the evidence permission for the direct team
         Assert.True(seen.Status == HttpStatusCode.OK, seen.Body);
         Assert.Contains(up.Id!.Value.ToString(), seen.Body, StringComparison.Ordinal);
+        var download = await _h.GetAsync(r.ManagerUser, $"/api/doc/attachments/{up.Id!.Value}/content", Ct);
+        Assert.True(download.Status == HttpStatusCode.OK, download.Body);
+        Assert.Equal(1, await CountAsync("select count(*) from aud.access_log where entity_type = 'doc.files' and entity_id = $1 and actor_user_id = $2", up.Id!.Value, r.ManagerUser));
         Assert.Equal(HttpStatusCode.NotFound, (await _h.GetAsync(r.OtherManagerUser, $"{TaskRig.Tasks}/{task}/submissions", Ct)).Status);
     }
 

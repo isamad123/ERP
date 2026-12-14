@@ -69,9 +69,16 @@ public sealed class AttachmentService(
 
         // S1.67a (CR-151, FR-HRM-TFA-64, R-999): an owner whose photographs must not keep their metadata (a phone camera writes the position there) gets them
         // without it; a picture whose metadata cannot be read for certain is refused rather than stored as it is.
-        if (type is "jpeg" or "png" && owners.FirstOrDefault(o => string.Equals(o.OwnerType, upload.OwnerType, StringComparison.Ordinal)) is IImageMetadataStrippingOwner { StripsImageMetadata: true })
+        var uploadOwner = owners.FirstOrDefault(o => string.Equals(o.OwnerType, upload.OwnerType, StringComparison.Ordinal));
+        if (type is "jpeg" or "png" && uploadOwner is IImageMetadataStrippingOwner { StripsImageMetadata: true })
         {
             upload = upload with { Content = Erp.Kernel.Application.Documents.ImageMetadata.Strip(type, upload.Content) ?? throw new DocumentException(DocumentErrors.Invalid) };
+        }
+
+        // S1.67a (R-999): an owner whose files are evidence keeps every one sensitive, so each read of it is access-logged whatever the uploader sent.
+        if (uploadOwner is ISensitiveFilesOwner { FilesAreSensitive: true })
+        {
+            upload = upload with { IsSensitive = true };
         }
 
         FileRow? previous = null;

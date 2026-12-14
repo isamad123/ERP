@@ -115,7 +115,7 @@ internal sealed class TaskReviewHandler(IServiceProvider services, IClock clock)
 /// (reference documents) and by its active assignees while they work on it (evidence); the photographs lose their metadata at upload (the position lives only in the
 /// task's location evidence). Every file is sensitive, so every download is in the access log.
 /// </summary>
-internal sealed class TaskFileOwner(HrmDbContext db, ICurrentActor actor, IServiceProvider services) : IAttachmentOwner, IImageMetadataStrippingOwner
+internal sealed class TaskFileOwner(HrmDbContext db, ICurrentActor actor, IServiceProvider services) : IAttachmentOwner, IImageMetadataStrippingOwner, ISensitiveFilesOwner
 {
     private static readonly string[] Working = [TaskStatuses.Acknowledged, TaskStatuses.InProgress, TaskStatuses.Returned];
     private static readonly string[] OpenForReference = [TaskStatuses.Draft, TaskStatuses.Assigned, TaskStatuses.Acknowledged, TaskStatuses.InProgress, TaskStatuses.OnHold, TaskStatuses.Returned];
@@ -123,6 +123,8 @@ internal sealed class TaskFileOwner(HrmDbContext db, ICurrentActor actor, IServi
     public string OwnerType => TaskNames.OwnerType;
 
     public bool StripsImageMetadata => true;
+
+    public bool FilesAreSensitive => true;
 
     public async Task<AttachmentOwnerAccess?> AccessAsync(Guid ownerId, CancellationToken cancellationToken)
     {
