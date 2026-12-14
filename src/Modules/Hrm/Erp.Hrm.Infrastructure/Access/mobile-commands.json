@@ -1,8 +1,21 @@
 {
-  "_comment": "HR's mobile command manifest (slice S1.64b Build items 7 and 9; FR-HRM-ATT-45 to -47, OFF-04, OFF-08; S1.61b format). A phone punch may be captured offline and sent later; one that arrives after the backdating window is kept for review when itg.sync.backdating_action is review (it counts once approved, R-875); the person must have been employed at the capture time. HR offers no sync entity yet.",
+  "_comment": "HR's mobile command manifest (slice S1.64b Build items 7 and 9; FR-HRM-ATT-45 to -47, OFF-04, OFF-08; S1.61b format). A phone punch may be captured offline and sent later; one that arrives after the backdating window is kept for review when itg.sync.backdating_action is review (it counts once approved, R-875); the person must have been employed at the capture time. HR offers no sync entity yet. S1.68a (R-1012): a regularization request (the correction of a day, an explanation of an exception or missing attendance) is a request the phone may queue offline; the server checks it on arrival (period lock, pending request, reason) and it starts the approval route, never changing the day by itself.",
   "module": "hrm",
   "commands": [
-    { "code": "hrm.attendance.mobile_punch", "kind": "capture", "offline": true, "review": true, "requiresEmployment": true }
+    {
+      "code": "hrm.attendance.mobile_punch",
+      "kind": "capture",
+      "offline": true,
+      "review": true,
+      "requiresEmployment": true
+    },
+    {
+      "code": "hrm.attendance.regularization",
+      "kind": "request",
+      "offline": true,
+      "review": false,
+      "requiresEmployment": true
+    }
   ],
   "entities": []
 }

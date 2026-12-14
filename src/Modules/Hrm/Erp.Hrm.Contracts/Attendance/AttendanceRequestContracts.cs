@@ -35,5 +35,8 @@ public static class AttendanceRequestEvents
 
     public const string RegularizationDocumentType = "hrm.regularization";
 
+    /// <summary>The mobile command of a regularization request (slice S1.68a Build item 3, R-1012): a phone may queue it offline; the server validates it when it arrives and it never changes the day by itself.</summary>
+    public const string RegularizationCommand = "hrm.attendance.regularization";
+
     public const string DutyDocumentType = "hrm.duty_request";
 }

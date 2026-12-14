@@ -182,6 +182,9 @@ public static class HrmSettingKeys
     /// <summary>How long the exact position of a phone punch is kept as evidence; 0 means not set, and then no position is kept at all, only the result (inside, outside and so on).</summary>
     public const string HrmAttEvidenceRetentionMonths = "hrm.att.evidence_retention_months";
 
+    /// <summary>How many recent months of a person's own attendance the phone app keeps in its encrypted store for viewing without a connection; 0 keeps none.</summary>
+    public const string HrmMobileAttendanceCacheMonths = "hrm.mobile.attendance_cache_months";
+
     /// <summary>Reports that count punches by area use the position rounded to this many decimals of a degree (2 is about one kilometre, 3 about one hundred metres); 0 means not set, and then no rounded copy is kept.</summary>
     public const string HrmAttMapGridDecimals = "hrm.att.map_grid_decimals";
 

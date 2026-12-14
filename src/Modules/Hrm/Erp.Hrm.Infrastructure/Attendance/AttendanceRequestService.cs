@@ -12,6 +12,7 @@ using Erp.Hrm.Infrastructure.Employments;
 using Erp.Hrm.Infrastructure.Generated;
 using Erp.Hrm.Infrastructure.People;
 using Erp.Kernel.Contracts.Attendance;
+using Erp.Kernel.Contracts.Sync;
 using Erp.Kernel.Contracts.Workflow;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
@@ -25,7 +26,8 @@ namespace Erp.Hrm.Infrastructure.Attendance;
 /// <c>created_by</c> is the acting user and the person it is for is the employment, so an approval card shows both. A date in a locked attendance
 /// period is refused (a retroactive adjustment is S1.31's). The request is decided through the workflow engine (document types
 /// <c>hrm.regularization</c> and <c>hrm.duty_request</c>); the requester and the person it is for never approve it. Proof files are not part of this
-/// release (see R-161).
+/// release (see R-161). Since S1.68a a regularization request is also the mobile command <c>hrm.attendance.regularization</c> (R-1012): sent from a phone with an
+/// idempotency key, its receipt is recorded in the request's own transaction and answered with the request (a refusal is recorded by the receipt filter).
 /// </summary>
 internal sealed class AttendanceRequestService(
     HrmDbContext db,
@@ -35,7 +37,9 @@ internal sealed class AttendanceRequestService(
     IDataScopeFilter scope,
     EmploymentApplier applier,
     IAttendancePeriodLock locks,
-    IWorkflowService workflow) : IAttendanceRequestService
+    IWorkflowService workflow,
+    ICurrentClientAction current,
+    IClientActions actions) : IAttendanceRequestService
 {
     public const string PeriodLocked = "errors.hrm.attendance.request.period_locked";
     public const string ExceptionMismatch = "errors.hrm.attendance.request.exception_mismatch";
@@ -238,9 +242,11 @@ internal sealed class AttendanceRequestService(
             var strategy = db.Database.CreateExecutionStrategy();
             PeopleResult? refused = null;
             Guid instance = Guid.Empty;
+            ClientActionReceipt? receipt = null;
             await strategy.ExecuteAsync(async () =>
             {
                 refused = null;
+                receipt = null;
                 db.ChangeTracker.Clear();
                 await using var tx = await db.Database.BeginTransactionAsync(ct).ConfigureAwait(false);
                 await db.Database.ExecuteSqlInterpolatedAsync($"select pg_advisory_xact_lock(hashtextextended({"hrm.attendance_request:" + employment.Id.ToString("D")}, 0))", ct).ConfigureAwait(false);
@@ -263,6 +269,10 @@ internal sealed class AttendanceRequestService(
                 instance = started.InstanceId;
                 attach(started.InstanceId);
                 await db.SaveChangesAsync(ct).ConfigureAwait(false);
+                // S1.68a (R-1012): a phone's command records its receipt with the request (never caught: a parallel copy's ClientActionSupersededException rolls this back).
+                receipt = current.IsPresent
+                    ? await actions.RecordAsync(tx.GetDbTransaction(), new ClientActionResult(ClientActionOutcome.Accepted, 202, rowId.ToString("D")), ct).ConfigureAwait(false)
+                    : null;
                 await tx.CommitAsync(ct).ConfigureAwait(false);
             }).ConfigureAwait(false);
             if (refused is not null)
@@ -270,7 +280,7 @@ internal sealed class AttendanceRequestService(
                 return refused;
             }
 
-            return new PeopleResult(PeopleOutcome.Pending, Body: new
+            var made = new
             {
                 id = rowId,
                 employmentId = employment.Id,
@@ -278,7 +288,16 @@ internal sealed class AttendanceRequestService(
                 instanceId = instance,
                 onBehalf = employment.UserRef is { } u && u != actor.UserId,
                 rowVersion = version(),
-            });
+            };
+            if (receipt is null)
+            {
+                return new PeopleResult(PeopleOutcome.Pending, Body: made);
+            }
+
+            // The answer of a phone's command is its receipt (docs/runbooks/mobile-api.md section 2) with the request made.
+            var body = JsonSerializer.SerializeToNode(receipt, JsonSerializerOptions.Web)!.AsObject();
+            body["request"] = JsonSerializer.SerializeToNode(made, JsonSerializerOptions.Web);
+            return new PeopleResult(PeopleOutcome.Pending, Body: body);
         }
         catch (WorkflowException ex)
         {
