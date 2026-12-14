@@ -301,6 +301,22 @@ public sealed partial class PrivacyTests
         Assert.Equal(ColumnKind.Encrypted, fences.Columns.Single(c => c.Name == "geometry").Kind); // sealed at rest (slice S1.64 finding 5)
     }
 
+    [Fact]
+    public void GHR_14_S164b_a_person_s_position_is_kept_only_as_sealed_restricted_evidence_with_a_retention_date()
+    {
+        // Release 1.1 tables that point at a person and name a location column: only the evidence (slice S1.64b, R-871, R-880).
+        var withPerson = TenantTables(Design.Value).Where(t => Release11(t.AddedIn) && t.Columns.Any(c => c.Name is "employment_id" or "person_id" or "user_id")).ToList();
+        var located = withPerson.Where(t => t.Columns.Any(c => LocationName().IsMatch(c.Name))).Select(t => t.FullName).ToList();
+        Assert.Equal(["hrm.location_evidence"], located);
+
+        var evidence = withPerson.Single(t => t.FullName == "hrm.location_evidence");
+        var position = evidence.Columns.Single(c => c.Name == "position");
+        Assert.Equal((ColumnKind.Encrypted, "restricted"), (position.Kind, position.FieldClass)); // sealed with the customer's key, the most guarded class
+        Assert.Equal("personal", evidence.Columns.Single(c => c.Name == "grid_cell").FieldClass);
+        Assert.Contains(evidence.Columns, c => c.Name == "retention_until");
+        Assert.DoesNotContain(evidence.Columns, c => c.Name is "latitude" or "longitude" or "lat" or "lon"); // never a plain coordinate column
+    }
+
     /// <summary>True for a slice of release 1.1 (S1.60 onwards, the generator's <c>migration_date_1_1_from_slice</c>).</summary>
     private static bool Release11(string? slice) =>
         slice is not null && slice.StartsWith("S1.", StringComparison.Ordinal) && int.TryParse(new string([.. slice[3..].TakeWhile(char.IsDigit)]), out var n) && n >= 60;
