@@ -39,11 +39,11 @@ const HIDDEN = new Set(['employmentId', 'shiftId', 'deviceId', 'branchId', 'site
 const UNIT_COLUMNS = new Set(['orgUnitId', 'unitId']);
 const DAY_COLUMNS = new Set(['workDate', 'eventDate', 'weekStart']);
 /** Shares written as a decimal (a percentage or a fraction), shown as the exact decimal the server sent. */
-const DECIMAL_COLUMNS = new Set(['absencePercent', 'exceptionRate']);
+const DECIMAL_COLUMNS = new Set(['absencePercent', 'exceptionShare']);
 const KNOWN = new Set(['employeeNo', 'firstName', 'lastName', 'orgUnitId', 'unitId', 'locationId', 'workDate', 'dayType', 'result', 'firstIn', 'lastOut', 'workedMinutes', 'lateMinutes', 'earlyMinutes', 'overtimeMinutes',
   'month', 'presentDays', 'absentDays', 'lateDays', 'halfDays', 'leaveDays', 'holidayDays', 'weeklyOffDays', 'dutyDays', 'incompleteDays', 'scheduledDays', 'absencePercent', 'eventDate', 'eventAt', 'direction',
   'source', 'deviceSerialNo', 'receivedAt', 'isDuplicate', 'serialNo', 'model', 'status', 'lastSeenAt', 'lastSyncAt', 'lastError', 'syncCursorAt', 'openUnmappedPunches', 'kind', 'ageDays', 'createdAt',
-  'punches', 'people', 'inside', 'outside', 'accuracyInsufficient', 'unavailable', 'suspect', 'exceptions', 'sentLater', 'weekStart', 'exceptionRate']);
+  'punches', 'people', 'inside', 'outside', 'accuracyInsufficient', 'unavailable', 'suspect', 'exceptions', 'sentLater', 'weekStart', 'exceptionShare']);
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
 const ISO_MONTH = /^\d{4}-\d{2}$/;
 

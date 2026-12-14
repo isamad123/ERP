@@ -179,5 +179,5 @@ internal sealed class LocationWeekRow
     [Column("punches")] public long Punches { get; set; }
     [Column("people")] public long People { get; set; }
     [Column("exceptions")] public long Exceptions { get; set; }
-    [Column("exception_rate")] public decimal ExceptionRate { get; set; }
+    [Column("exception_share")] public decimal ExceptionShare { get; set; }
 }

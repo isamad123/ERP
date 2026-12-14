@@ -92,7 +92,7 @@ select v.company_id, v.site_id, s.location_id, date_trunc('week', v.event_date):
        count(*)::bigint as punches,
        count(distinct v.employment_id)::bigint as people,
        count(*) filter (where x.id is not null)::bigint as exceptions,
-       round(count(*) filter (where x.id is not null)::numeric / count(*), 4) as exception_rate
+       round(count(*) filter (where x.id is not null)::numeric / count(*), 4) as exception_share
 from hrm.location_evidence v
 left join hrm.attendance_sites s on s.id = v.site_id
 left join hrm.attendance_exceptions x on x.event_id = v.event_id and x.event_date = v.event_date

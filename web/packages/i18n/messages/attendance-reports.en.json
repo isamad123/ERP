@@ -163,5 +163,5 @@
   "arep.col.exceptions": "Exceptions",
   "arep.col.sentLater": "Sent later",
   "arep.col.weekStart": "Week from",
-  "arep.col.exceptionRate": "Exception share"
+  "arep.col.exceptionShare": "Exception share"
 }
