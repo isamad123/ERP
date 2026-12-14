@@ -12,6 +12,7 @@ public sealed record SalaryHoldFilter
     public global::System.Guid? CompanyId { get; init; }
     public global::System.Guid? EmploymentId { get; init; }
     public global::System.Guid? HeldFromRunId { get; init; }
+    public global::System.Guid? ReleaseRunId { get; init; }
     public string? Status { get; init; }
     /// <summary>Sort key: status; a leading minus sorts descending. Empty: by id (creation order).</summary>
     public string? Sort { get; init; }
@@ -49,6 +50,8 @@ public static class SalaryHoldAccess
         new("held_from_run_id", "HeldFromRunId", null),
         new("released_at", "ReleasedAt", null),
         new("released_by", "ReleasedBy", null),
+        new("release_mode", "ReleaseMode", null),
+        new("release_run_id", "ReleaseRunId", null),
         new("status", "Status", null),
         new("created_at", "CreatedAt", null),
         new("created_by", "CreatedBy", null),

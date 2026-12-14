@@ -82,6 +82,16 @@ public sealed class ReturnTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(1, (await _h.GetAsync(officer, Returns + "?periodLabel=TEST-1", Ct)).Json.GetProperty("items").GetArrayLength());
         Assert.Equal(2, (await _h.GetAsync(officer, Returns + "?periodLabel=TEST-1&includeSuperseded=true", Ct)).Json.GetProperty("items").GetArrayLength());
 
+        // S1.62b (review S1.62 finding 3, R-743): a held-salary release run pays a salary its held run reports already, so a return never takes it.
+        var release = Guid.CreateVersion7();
+        await _h.ExecAsync("""
+            insert into hrm.pay_runs select (jsonb_populate_record(null::hrm.pay_runs, to_jsonb(x) || jsonb_build_object('id', $2, 'run_no', $3, 'kind', 'held_release', 'workflow_instance_id', null))).*
+            from hrm.pay_runs x where x.id = $1
+            """, Ct, r.Run, release, "REL-" + Guid.NewGuid().ToString("N")[..8]);
+        var passThrough = await _h.PostAsync(officer, Returns + "/generate", new { templateId = template, payRunIds = new[] { r.Run, release }, periodLabel = "TEST-1" }, Ct);
+        Assert.Equal(HttpStatusCode.Conflict, passThrough.Status);
+        Assert.Equal("errors.hrm.return.run_pass_through", passThrough.Json.GetProperty("title").GetString());
+
         // The row is never changed or deleted by anybody (the generated append-only rule).
         await Assert.ThrowsAnyAsync<Exception>(() => _h.ExecAsync("update hrm.statutory_returns set period_label = 'X' where id = $1", Ct, first));
         await Assert.ThrowsAnyAsync<Exception>(() => _h.ExecAsync("delete from hrm.statutory_returns where id = $1", Ct, first));

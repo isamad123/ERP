@@ -33,6 +33,12 @@ public sealed partial class SalaryHold : global::Erp.BuildingBlocks.Domain.Entit
     /// <summary>released_by</summary>
     public global::System.Guid? ReleasedBy { get; set; }
 
+    /// <summary>release_mode: S1.62b: how a release after the held run's lock is paid: by the next regular run's batches or by a held_release run (the release request's choice, offered by hrm.pay.hold_release_mode); null when the held run itself paid it</summary>
+    public string? ReleaseMode { get; set; }
+
+    /// <summary>release_run_id: fk hrm.pay_runs; S1.62b: the held_release run that pays the held result (set when the run is made, cleared when it is cancelled before review)</summary>
+    public global::System.Guid? ReleaseRunId { get; set; }
+
     /// <summary>status</summary>
     public string Status { get; set; } = null!;
 

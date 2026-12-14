@@ -23,7 +23,7 @@ export function useAmount() {
   return (value: number | null | undefined, currency: string): string => (value === null || value === undefined ? '' : formatMoney(String(value), currency, lang, numbers));
 }
 
-const KINDS = new Set(['regular', 'bonus', 'correction', 'advance', 'final_settlement']);
+const KINDS = new Set(['regular', 'bonus', 'correction', 'advance', 'final_settlement', 'expense_payment', 'held_release']);
 const CAUSES = new Set(['hrm.compensation_assignments', 'hrm.attendance_adjustments', 'hrm.employment_events', 'hrm.retro_calculate', 'hrm.pay_runs']);
 
 /** Text of a run kind or a retro cause; a code this screen does not know is shown as it is (never hidden). */

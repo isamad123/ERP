@@ -991,6 +991,8 @@
   "options.iam.users.status.invited": "Invited",
   "options.iam.users.status.locked": "Locked",
   "options.itg.account_mappings.source_kind.expense": "Expense",
+  "options.itg.account_mappings.source_kind.expense_reimbursement": "Expense reimbursement",
+  "options.itg.account_mappings.source_kind.held_salary_release": "Held salary release",
   "options.itg.account_mappings.source_kind.liability": "Liability",
   "options.itg.account_mappings.source_kind.loan": "Loan",
   "options.itg.account_mappings.source_kind.pay_component": "Pay component",

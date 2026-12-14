@@ -69,6 +69,9 @@ public sealed partial class ExpenseClaim : global::Erp.BuildingBlocks.Domain.Ent
     /// <summary>payment_line_id: reserved for the payment batch line of S1.40a (no foreign key until that table exists)</summary>
     public global::System.Guid? PaymentLineId { get; set; }
 
+    /// <summary>payment_run_id: fk hrm.pay_runs; S1.62b: the expense_payment run that pays a claim routed payment_batch (set when the run is made, cleared when it is cancelled before review)</summary>
+    public global::System.Guid? PaymentRunId { get; set; }
+
     /// <summary>status</summary>
     public string Status { get; set; } = null!;
 

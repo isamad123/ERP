@@ -38,6 +38,7 @@ public static class PayEngineServices
         services.TryAddScoped<OffCycle.OffCycleRunCreator>();
         services.TryAddScoped<IOffCycleRuns>(sp => sp.GetRequiredService<OffCycle.OffCycleRunCreator>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IPayInputProvider, OffCycle.AdvanceInputProvider>());
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IPayInputProvider, OffCycle.HeldReleaseInputProvider>()); // S1.62b: held salaries of a held_release run
         services.TryAddScoped<IPayInputService, PayInputService>();
         services.TryAddScoped<IContributionLines, Contributions.ContributionLines>(); // S1.37a: a run's contribution shares (summary, S1.44b, S1.46b)
         services.TryAddScoped<IContributionService, Contributions.ContributionService>(); // S1.37a: the summary and the who-may-be-missing list

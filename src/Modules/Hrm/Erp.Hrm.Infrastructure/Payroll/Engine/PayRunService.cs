@@ -76,6 +76,36 @@ internal sealed class PayRunService(
 
     private DbContextScopeSource Source => new(db);
 
+    /// <summary>
+    /// The claims (or holds) a payment run of the caller may pay (review S1.62 finding 4): the named ones when every one is waiting and in the caller's read scope, else the
+    /// visible waiting ones of the pay group; a refusal when a named one is not, or when nothing visible waits.
+    /// </summary>
+    private async Task<(IReadOnlyList<Guid>? Ids, PeopleResult? Refusal)> ScopedSourcesAsync(string kind, PayGroup group, Guid periodId, IReadOnlyList<Guid>? named, CancellationToken ct)
+    {
+        var period = await db.Set<PayPeriod>().AsNoTracking().FirstOrDefaultAsync(p => p.Id == periodId && p.PayGroupId == group.Id, ct).ConfigureAwait(false);
+        if (period is null)
+        {
+            return (named, null); // the run creator answers an unknown or foreign period
+        }
+
+        var expense = kind == PayRunKinds.ExpensePayment;
+        var waiting = expense
+            ? (await OffCycle.OffCycleRunCreator.WaitingClaimsAsync(db, group, period, ct).ConfigureAwait(false)).Select(c => c.ClaimId).ToList()
+            : (await OffCycle.OffCycleRunCreator.WaitingHoldsAsync(db, group.Id, period.StartDate, ct).ConfigureAwait(false)).Select(h => h.HoldId).ToList();
+        var visible = expense
+            ? await OffCycle.PaymentRunQueries.VisibleClaimsAsync(db, scope, waiting, ct).ConfigureAwait(false)
+            : await OffCycle.PaymentRunQueries.VisibleHoldsAsync(db, scope, waiting, ct).ConfigureAwait(false);
+        var notWaiting = expense ? OffCycle.OffCycleRunCreator.ClaimNotWaiting : OffCycle.OffCycleRunCreator.HoldNotWaiting;
+        if (named is { Count: > 0 })
+        {
+            var outside = named.Distinct().Where(id => !visible.Contains(id)).Take(50).ToList();
+            return outside.Count > 0 ? (null, PeopleResult.Conflict(notWaiting, new Dictionary<string, object?> { [expense ? "claimIds" : "holdIds"] = outside })) : (named, null);
+        }
+
+        var ids = waiting.Where(visible.Contains).ToList();
+        return ids.Count == 0 ? (null, PeopleResult.Conflict(OffCycle.OffCycleRunCreator.NoMembers, new Dictionary<string, object?> { ["kind"] = kind })) : (ids, null);
+    }
+
     public async Task<PeopleResult> CreateAsync(PayRunCreateRequest request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -116,7 +146,29 @@ internal sealed class PayRunService(
         var kind = string.IsNullOrWhiteSpace(request.Kind) ? PayRunKinds.Regular : request.Kind.Trim();
         if (kind != PayRunKinds.Regular)
         {
-            var made = await offCycle.CreateAsync(new OffCycleRunCreate(group.Id, request.PayPeriodId!.Value, kind, request.EmploymentIds ?? [], request.AdvanceComponentId), allowBonus: false, cancellationToken).ConfigureAwait(false);
+            // S1.62b: paying claims and released salaries needs its own right besides making runs; nobody makes the run that pays their own claim or salary (FR-XM-32).
+            var extra = kind switch { PayRunKinds.ExpensePayment => OffCyclePermissions.ExpensePaymentCreate, PayRunKinds.HeldRelease => OffCyclePermissions.HoldManage, _ => null };
+            if (extra is not null && !await permissions.HasPermissionAsync(extra, cancellationToken).ConfigureAwait(false))
+            {
+                return PeopleResult.Forbidden();
+            }
+
+            var sources = kind == PayRunKinds.ExpensePayment ? request.ClaimIds : kind == PayRunKinds.HeldRelease ? request.HoldIds : null;
+            if (extra is not null)
+            {
+                // Review S1.62 finding 4: a payment run pays only the claims or holds its maker's read scope covers, as the waiting lists show them; a named one outside
+                // it is "not waiting" (no existence leak), and with no list the run takes the visible waiting ones.
+                var scoped = await ScopedSourcesAsync(kind, group, request.PayPeriodId!.Value, sources, cancellationToken).ConfigureAwait(false);
+                if (scoped.Refusal is not null)
+                {
+                    return scoped.Refusal;
+                }
+
+                sources = scoped.Ids;
+            }
+
+            var made = await offCycle.CreateAsync(new OffCycleRunCreate(group.Id, request.PayPeriodId!.Value, kind, request.EmploymentIds ?? [], request.AdvanceComponentId, sources, request.ReleaseComponentId),
+                allowBonus: false, cancellationToken, refuseOwnPayOf: extra is null ? null : actor.UserId).ConfigureAwait(false);
             if (made.ErrorKey is { } refused)
             {
                 return refused is OffCycle.OffCycleRunCreator.KindUnknown

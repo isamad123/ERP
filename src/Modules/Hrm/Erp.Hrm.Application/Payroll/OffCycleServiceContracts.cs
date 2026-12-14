@@ -15,17 +15,27 @@ public sealed record OffCycleReasonRequest(string? Reason)
 }
 
 /// <summary>
+/// Body of <c>POST /api/hrm/salary-holds/{id}/release</c>: why, and (S1.62b) how a release after the held run's lock is paid: <c>next_regular</c> (the default: the next regular
+/// run's batches) or <c>separate_run</c> ("pay now": a <c>held_release</c> run), offered only while the company's <c>hrm.pay.hold_release_mode</c> is <c>separate_run</c>.
+/// </summary>
+public sealed record HoldReleaseRequest(string? Reason, string? PayWith = null)
+{
+    public const int MaxReason = OffCycleReasonRequest.MaxReason;
+}
+
+/// <summary>
 /// Salary holds (slice S1.39b Build item 8; FR-HRM-PAY-09, ruling Q3; R-179 ruling of 2026-12-01): an employee of a run that is not yet in review is held with a reason:
 /// their result is calculated, approved, locked and finalized with the run, but no payment line is made for it while the hold is active (database rule). The release is
 /// asked by one person and decided by a second who is not the person who held it (maker-checker, FR-XM-32); a release before the run locks gives the employee back to
 /// the run; after it, the original result is paid, never recalculated, by the payment batches of the next regular run of the pay group (the payment-batch route of its
-/// own is Release 1.1, CR-124). A hold of an earlier tax year is listed for HR (<c>crossesTaxYear</c>).
+/// own is Release 1.1, CR-124). A hold of an earlier tax year is listed for HR (<c>crossesTaxYear</c>). S1.62b: the release may instead ask for a <c>held_release</c>
+/// run (<see cref="HoldReleaseRequest.PayWith"/>), which pays the original result unchanged through its own stages and batch.
 /// </summary>
 public interface ISalaryHoldService
 {
     Task<PeopleResult> HoldAsync(Guid runId, SalaryHoldRequest request, CancellationToken cancellationToken);
 
-    Task<PeopleResult> ReleaseAsync(Guid holdId, OffCycleReasonRequest request, CancellationToken cancellationToken);
+    Task<PeopleResult> ReleaseAsync(Guid holdId, HoldReleaseRequest request, CancellationToken cancellationToken);
 
     /// <summary>The holds in the caller's scope (<c>status</c> active or released, a pay group), newest first, with the held result's net by the salary class.</summary>
     Task<PeopleResult> ListAsync(string? status, Guid? payGroupId, CancellationToken cancellationToken);
@@ -88,4 +98,17 @@ public interface IRetroAdjustmentService
 public interface IOffCycleRunService
 {
     Task<PeopleResult> CancelAsync(Guid runId, OffCycleReasonRequest request, CancellationToken cancellationToken);
+}
+
+/// <summary>
+/// What an expense payment or held-salary release run of a pay group would pay (slice S1.62b Build item 13): the approved claims routed <c>payment_batch</c> no run pays yet (for the
+/// period: their employees are in the pay group then; permission <c>hrm.pay.expense_payment.create</c>), and the holds released for a separate run no run pays yet (permission
+/// <c>hrm.pay.hold.manage</c>). Rows in the caller's scope; amounts with the salary class only.
+/// </summary>
+public interface IPaymentRunQueries
+{
+    Task<PeopleResult> WaitingClaimsAsync(Guid payGroupId, Guid payPeriodId, CancellationToken cancellationToken);
+
+    /// <summary>S1.62b review finding 5: with <paramref name="payPeriodId"/>, only holds a release run of that period may pay (held period on or before it).</summary>
+    Task<PeopleResult> WaitingHoldsAsync(Guid payGroupId, Guid? payPeriodId, CancellationToken cancellationToken);
 }

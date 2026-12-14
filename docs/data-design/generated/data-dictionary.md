@@ -3053,6 +3053,7 @@ Requirements: EXP-02, EXP-05, EXP-06. Source: hrm-pay.yaml.
 | payment_status | text | no | 'none'::text | default none; the payment batch route of S1.40a returns paid or failed here (S1.42, FR-HRM-EXP-06) |
 | payment_reference | text | yes |  | reference of the payment line, set by the payment return (S1.40a) |
 | payment_line_id | uuid | yes |  | reserved for the payment batch line of S1.40a (no foreign key until that table exists) |
+| payment_run_id | uuid | yes |  | fk hrm.pay_runs; S1.62b: the expense_payment run that pays a claim routed payment_batch (set when the run is made, cleared when it is cancelled before review) |
 
 Constraints:
 
@@ -3064,6 +3065,7 @@ Constraints:
 - `fk_expense_claims_employment_id` FOREIGN KEY (company_id, employment_id) REFERENCES hrm.employments(company_id, id)
 - `fk_expense_claims_pay_input_id` FOREIGN KEY (company_id, pay_input_id) REFERENCES hrm.pay_inputs(company_id, id)
 - `fk_expense_claims_pay_period_id` FOREIGN KEY (company_id, pay_period_id) REFERENCES hrm.pay_periods(company_id, id)
+- `fk_expense_claims_payment_run_id` FOREIGN KEY (company_id, payment_run_id) REFERENCES hrm.pay_runs(company_id, id)
 - `fk_expense_claims_workflow_instance_id` FOREIGN KEY (company_id, workflow_instance_id) REFERENCES wf.workflow_instances(company_id, id)
 - `pk_expense_claims` PRIMARY KEY (id)
 - `uq_expense_claims_company_id_claim_no` UNIQUE (company_id, claim_no)
@@ -3075,7 +3077,12 @@ Indexes:
 - `ix_expense_claims_company_id_employment_id` CREATE INDEX ix_expense_claims_company_id_employment_id ON hrm.expense_claims USING btree (company_id, employment_id)
 - `ix_expense_claims_company_id_pay_input_id` CREATE INDEX ix_expense_claims_company_id_pay_input_id ON hrm.expense_claims USING btree (company_id, pay_input_id)
 - `ix_expense_claims_company_id_pay_period_id` CREATE INDEX ix_expense_claims_company_id_pay_period_id ON hrm.expense_claims USING btree (company_id, pay_period_id)
+- `ix_expense_claims_company_id_payment_run_id` CREATE INDEX ix_expense_claims_company_id_payment_run_id ON hrm.expense_claims USING btree (company_id, payment_run_id)
 - `ix_expense_claims_company_id_workflow_instance_id` CREATE INDEX ix_expense_claims_company_id_workflow_instance_id ON hrm.expense_claims USING btree (company_id, workflow_instance_id)
+
+Triggers:
+
+- `tg_expense_claims_payment_run` CREATE TRIGGER tg_expense_claims_payment_run BEFORE INSERT OR UPDATE ON hrm.expense_claims FOR EACH ROW EXECUTE FUNCTION hrm.tg_expense_claims_payment_run()
 
 ### hrm.expiry_reminders
 
@@ -4919,6 +4926,7 @@ Triggers:
 - `tg_pay_result_reversals_append_only` CREATE TRIGGER tg_pay_result_reversals_append_only BEFORE DELETE OR UPDATE ON hrm.pay_result_reversals FOR EACH ROW EXECUTE FUNCTION hrm.tg_refuse_change()
 - `tg_pay_result_reversals_before_payment` CREATE TRIGGER tg_pay_result_reversals_before_payment BEFORE INSERT ON hrm.pay_result_reversals FOR EACH ROW EXECUTE FUNCTION hrm.tg_pay_result_reversals_before_payment()
 - `tg_pay_result_reversals_no_truncate` CREATE TRIGGER tg_pay_result_reversals_no_truncate BEFORE TRUNCATE ON hrm.pay_result_reversals FOR EACH STATEMENT EXECUTE FUNCTION hrm.tg_refuse_change()
+- `tg_pay_result_reversals_released` CREATE TRIGGER tg_pay_result_reversals_released BEFORE INSERT ON hrm.pay_result_reversals FOR EACH ROW EXECUTE FUNCTION hrm.tg_pay_result_reversals_released()
 
 ### hrm.pay_results
 
@@ -5052,7 +5060,7 @@ Requirements: PAY-10, PAY-14, PAY-15, PAY-34. Rule (implemented in S1.35a): Lock
 
 Constraints:
 
-- `ck_pay_runs_kind` CHECK ((kind = ANY (ARRAY['regular'::text, 'bonus'::text, 'correction'::text, 'final_settlement'::text, 'advance'::text])))
+- `ck_pay_runs_kind` CHECK ((kind = ANY (ARRAY['regular'::text, 'bonus'::text, 'correction'::text, 'final_settlement'::text, 'advance'::text, 'expense_payment'::text, 'held_release'::text])))
 - `ck_pay_runs_status` CHECK ((status = ANY (ARRAY['created'::text, 'inputs_imported'::text, 'calculated'::text, 'validated'::text, 'in_review'::text, 'approved'::text, 'locked'::text, 'paid'::text, 'posted'::text, 'closed'::text, 'cancelled'::text])))
 - `fk_pay_runs_calc_job_run_id` FOREIGN KEY (calc_job_run_id) REFERENCES job.runs(id)
 - `fk_pay_runs_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
@@ -5076,6 +5084,7 @@ Triggers:
 
 - `tg_pay_runs_lock` CREATE TRIGGER tg_pay_runs_lock BEFORE DELETE OR UPDATE ON hrm.pay_runs FOR EACH ROW EXECUTE FUNCTION hrm.tg_pay_runs_lock()
 - `tg_pay_runs_lock_truncate` CREATE TRIGGER tg_pay_runs_lock_truncate BEFORE TRUNCATE ON hrm.pay_runs FOR EACH STATEMENT EXECUTE FUNCTION hrm.tg_pay_run_no_truncate()
+- `tg_pay_runs_released_hold` CREATE TRIGGER tg_pay_runs_released_hold BEFORE UPDATE ON hrm.pay_runs FOR EACH ROW EXECUTE FUNCTION hrm.tg_pay_runs_released_hold()
 
 ### hrm.pay_traces
 
@@ -5223,6 +5232,7 @@ Triggers:
 
 - `tg_payment_lines_final_run` CREATE TRIGGER tg_payment_lines_final_run BEFORE INSERT OR UPDATE ON hrm.payment_lines FOR EACH ROW EXECUTE FUNCTION hrm.tg_payment_lines_final_run()
 - `tg_payment_lines_immutable` CREATE TRIGGER tg_payment_lines_immutable BEFORE DELETE OR UPDATE ON hrm.payment_lines FOR EACH ROW EXECUTE FUNCTION hrm.tg_payment_lines_immutable()
+- `tg_payment_lines_paid_once` CREATE TRIGGER tg_payment_lines_paid_once BEFORE INSERT OR UPDATE ON hrm.payment_lines FOR EACH ROW EXECUTE FUNCTION hrm.tg_payment_lines_paid_once()
 - `tg_payment_lines_payable` CREATE TRIGGER tg_payment_lines_payable BEFORE INSERT OR UPDATE ON hrm.payment_lines FOR EACH ROW EXECUTE FUNCTION hrm.tg_payment_lines_payable()
 - `tg_payment_lines_sum_equals_net` CREATE CONSTRAINT TRIGGER tg_payment_lines_sum_equals_net AFTER INSERT OR UPDATE ON hrm.payment_lines DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION hrm.tg_payment_lines_sum_equals_net()
 
@@ -6574,13 +6584,17 @@ Requirements: PAY-09. A release pays the original result of the held run through
 | updated_at | timestamp with time zone | no |  |  |
 | updated_by | uuid | no |  |  |
 | row_version | bigint | no | 1 |  |
+| release_mode | text | yes |  | S1.62b: how a release after the held run's lock is paid: by the next regular run's batches or by a held_release run (the release request's choice, offered by hrm.pay.hold_release_mode); null when the held run itself paid it |
+| release_run_id | uuid | yes |  | fk hrm.pay_runs; S1.62b: the held_release run that pays the held result (set when the run is made, cleared when it is cancelled before review) |
 
 Constraints:
 
-- `ck_salary_holds_status` CHECK ((status = ANY (ARRAY['active'::text, 'released'::text])))
+- `ck_salary_holds_release_mode` CHECK ((release_mode = ANY (ARRAY['next_regular'::text, 'separate_run'::text])))
+- `ck_salary_holds_status` CHECK ((status = ANY (ARRAY['active'::text, 'released'::text, 'released_paid'::text])))
 - `fk_salary_holds_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
 - `fk_salary_holds_employment_id` FOREIGN KEY (company_id, employment_id) REFERENCES hrm.employments(company_id, id)
 - `fk_salary_holds_held_from_run_id` FOREIGN KEY (company_id, held_from_run_id) REFERENCES hrm.pay_runs(company_id, id)
+- `fk_salary_holds_release_run_id` FOREIGN KEY (company_id, release_run_id) REFERENCES hrm.pay_runs(company_id, id)
 - `pk_salary_holds` PRIMARY KEY (id)
 - `uq_salary_holds_company_id_id` UNIQUE (company_id, id)
 
@@ -6588,6 +6602,7 @@ Indexes:
 
 - `ix_salary_holds_company_id_employment_id` CREATE INDEX ix_salary_holds_company_id_employment_id ON hrm.salary_holds USING btree (company_id, employment_id)
 - `ix_salary_holds_company_id_held_from_run_id` CREATE INDEX ix_salary_holds_company_id_held_from_run_id ON hrm.salary_holds USING btree (company_id, held_from_run_id)
+- `ix_salary_holds_company_id_release_run_id` CREATE INDEX ix_salary_holds_company_id_release_run_id ON hrm.salary_holds USING btree (company_id, release_run_id)
 - `ix_salary_holds_employment_id_status` CREATE INDEX ix_salary_holds_employment_id_status ON hrm.salary_holds USING btree (employment_id, status) WHERE (status = 'active'::text)
 
 Triggers:
@@ -8213,7 +8228,7 @@ Constraints:
 
 - `ck_account_mappings_allocation_key_code` CHECK ((((length(allocation_key) >= 1) AND (length(allocation_key) <= 40)) AND (allocation_key = btrim(allocation_key))))
 - `ck_account_mappings_source_key_code` CHECK ((((length(source_key) >= 1) AND (length(source_key) <= 40)) AND (source_key = btrim(source_key))))
-- `ck_account_mappings_source_kind` CHECK ((source_kind = ANY (ARRAY['pay_component'::text, 'liability'::text, 'payment'::text, 'loan'::text, 'expense'::text])))
+- `ck_account_mappings_source_kind` CHECK ((source_kind = ANY (ARRAY['pay_component'::text, 'liability'::text, 'payment'::text, 'loan'::text, 'expense'::text, 'expense_reimbursement'::text, 'held_salary_release'::text])))
 - `fk_account_mappings_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
 - `pk_account_mappings` PRIMARY KEY (id)
 - `uq_account_mappings_company_id_source_kind_source_key_278e9789` UNIQUE NULLS NOT DISTINCT (company_id, source_kind, source_key, allocation_key)
@@ -9958,6 +9973,7 @@ Constraints:
 - `hrm.tg_employment_assignments_cost_allocation_sum` 
 - `hrm.tg_employment_assignments_manager_cycle` 
 - `hrm.tg_employment_events_fixed` 
+- `hrm.tg_expense_claims_payment_run` 
 - `hrm.tg_final_settlement_items_frozen` 
 - `hrm.tg_final_settlement_lines_frozen` 
 - `hrm.tg_final_settlements_approval_needs_clearance` 
@@ -9990,12 +10006,15 @@ Constraints:
 - `hrm.tg_pay_periods_closed_period_guard` 
 - `hrm.tg_pay_periods_fixed` 
 - `hrm.tg_pay_result_reversals_before_payment` 
+- `hrm.tg_pay_result_reversals_released` 
 - `hrm.tg_pay_run_no_truncate` 
 - `hrm.tg_pay_run_results_lock` 
 - `hrm.tg_pay_runs_lock` 
+- `hrm.tg_pay_runs_released_hold` 
 - `hrm.tg_payment_batches_guard` 
 - `hrm.tg_payment_lines_final_run` 
 - `hrm.tg_payment_lines_immutable` 
+- `hrm.tg_payment_lines_paid_once` 
 - `hrm.tg_payment_lines_payable` 
 - `hrm.tg_payment_lines_sum_equals_net` 
 - `hrm.tg_payslips_rules` 

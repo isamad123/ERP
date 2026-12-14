@@ -83,6 +83,8 @@
  "jrn.kind.payment": "Payment",
  "jrn.kind.loan": "Loan",
  "jrn.kind.expense": "Expense",
+ "jrn.kind.expense_reimbursement": "Expense reimbursement",
+ "jrn.kind.held_salary_release": "Held salary release",
  "jrn.error.network": "The server could not be reached. Nothing was changed. Try again.",
  "jrn.error.denied": "You may not do this.",
  "jrn.error.generic": "That could not be done.",

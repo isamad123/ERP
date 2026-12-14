@@ -90,6 +90,7 @@ public static class PayEngine
     public const string NoCountedDays = P + "no_counted_days";
     public const string InputRateMissing = P + "input_rate_missing";
     public const string InputOnStatutory = P + "input_on_statutory";
+    public const string PassThroughFlagged = P + "pass_through_flagged";
     public const string StatutoryCalculatorMissing = P + "statutory_calculator_missing";
     public const string StatutoryCalculatorAmbiguous = P + "statutory_calculator_ambiguous";
     public const string StatutoryNegative = P + "statutory_negative";
@@ -170,6 +171,12 @@ public static class PayEngine
         inputs[PayInputNames.UnpaidLeaveDays] = unpaid.Values.Sum();
         inputs[PayInputNames.PaidDays] = employed.Count - unpaid.Values.Sum();
         trace.Add(new PayTraceStep(null, "inputs", string.Join(", ", inputs.Select(kv => Invariant($"${kv.Key} = {kv.Value}")))));
+
+        if (s.PassThrough)
+        {
+            PassOn();
+            return Finish();
+        }
 
         if (employed.Count == 0)
         {
@@ -478,6 +485,48 @@ public static class PayEngine
         }
 
         void Add(PayProblem p) => problems.Add(p);
+
+        // S1.62b: a pass-through employee (a held_release run) is paid each input as it stands, one line per input: an amount a locked run worked out, never recalculated,
+        // never rounded again (a held net is already in the currency's unit), and never given to a statutory calculator.
+        void PassOn()
+        {
+            trace.Add(new PayTraceStep(null, "scope", "pass-through: amounts worked out by a locked run are paid unchanged; no recurring pay, no statutory component"));
+            foreach (var item in s.Inputs.Where(i => i.ComponentId is not null).OrderBy(i => i.Provider, StringComparer.Ordinal).ThenBy(i => i.SourceId))
+            {
+                var id = item.ComponentId!.Value;
+                if (!components.TryGetValue(id, out var c) || c.Versions.LastOrDefault(v => v.ValidFrom <= run.PeriodEnd) is not { } version || version.ValidTo is { } to && to <= run.PeriodStart)
+                {
+                    Add(new PayProblem(ComponentIncomplete, components.GetValueOrDefault(id)?.Code ?? id.ToString()));
+                    continue;
+                }
+
+                if (version.IsStatutory)
+                {
+                    Add(new PayProblem(InputOnStatutory, c.Code));
+                    continue;
+                }
+
+                if (version.Flags.Values.Any(on => on))
+                {
+                    // R-736, review S1.62 finding 6: a released salary stays out of every base, so the paying component sets no flag in the version paid (a version
+                    // added after the run was made is checked here too).
+                    Add(new PayProblem(PassThroughFlagged, c.Code));
+                    continue;
+                }
+
+                if (item.Amount is not { } amount || PayRounding.Line(amount, run.CurrencyDecimals, mode) != amount)
+                {
+                    Add(new PayProblem(InputRateMissing, c.Code)); // a pass-through amount is a finished amount in the currency's unit
+                    continue;
+                }
+
+                trace.Add(new PayTraceStep(c.Code, "pass_through", Invariant($"{item.Provider}/{item.Source} {item.SourceId}: {amount}{(item.PeriodStart is { } of ? $" of the period from {of:yyyy-MM-dd}" : string.Empty)}")));
+                if (amount != 0m)
+                {
+                    lines.Add(new PayLine(id, c.Code, c.Kind, c.PayslipOrder, amount, null, null, false, item.PeriodStart)); // the line names the held period
+                }
+            }
+        }
 
         // A line as a statutory calculator sees it: the flags and the irregular kind of the component version in force on the period's last day (S1.36b), and the
         // first day of the earlier period of an arrears line (S1.39a: StatutoryLine version 2's PeriodStart).

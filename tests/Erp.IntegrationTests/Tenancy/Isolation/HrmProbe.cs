@@ -1424,6 +1424,7 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
         "POST /api/hrm/pay-runs/{id:guid}/holds", "POST /api/hrm/salary-holds/{id:guid}/release", "GET /api/hrm/salary-hold-views", "POST /api/hrm/pay-results/{id:guid}/reverse",
         "GET /api/hrm/pay-result-reversal-views", "POST /api/hrm/bonus-batches/preview", "POST /api/hrm/bonus-batches", "GET /api/hrm/bonus-batches", "GET /api/hrm/retro-adjustment-views",
         "POST /api/hrm/retro-adjustments/{id:guid}/defer", "POST /api/hrm/retro-adjustments/{id:guid}/cancel", "POST /api/hrm/pay-runs/{id:guid}/cancel",
+        "GET /api/hrm/expense-payments/waiting", "GET /api/hrm/held-releases/waiting", // S1.62b
     };
 
     /// <summary>
@@ -1575,6 +1576,37 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
 
             case "POST /api/hrm/retro-adjustments/{id:guid}/cancel":
                 return ($"/api/hrm/retro-adjustments/{await AdjustmentAsync()}/cancel", Json(new { reason = "probe" }), markers);
+            case "GET /api/hrm/held-releases/waiting":
+            {
+                // S1.62b: a hold of A's locked run released for a separate run (its result has a net and no payment line).
+                await LockedResultAsync();
+                var hold = await HoldAsync();
+                await ExecAsync("update hrm.salary_holds set status = 'released', released_at = now(), released_by = $2, release_mode = 'separate_run' where id = $1", hold, Guid.CreateVersion7());
+                var group = await ScalarAsync<Guid>("select pay_group_id from hrm.pay_runs where id = $1", m.PayRun);
+                return ($"/api/hrm/held-releases/waiting?payGroupId={group}", null, markers);
+            }
+
+            case "GET /api/hrm/expense-payments/waiting":
+            {
+                // S1.62b: an approved claim routed payment_batch of an employee of A's pay group in the period, in the group's currency, that no run pays yet.
+                var group = await ScalarAsync<Guid>("select pay_group_id from hrm.pay_runs where id = $1", m.PayRun);
+                var employee = await ScalarAsync<Guid>("""
+                    select a.employment_id from hrm.employment_assignments a join hrm.employments e on e.id = a.employment_id join hrm.pay_periods p on p.id = $2
+                    where a.pay_group_id = $1 and a.valid_from <= p.end_date and (a.valid_to is null or a.valid_to > p.start_date) and e.status <> 'cancelled'
+                      and e.joining_date <= p.end_date and (e.separation_date is null or e.separation_date >= p.start_date)
+                    order by a.employment_id limit 1
+                    """, group, period);
+                var claim = Guid.CreateVersion7();
+                await ExecAsync("""
+                    insert into hrm.expense_claims (id, company_id, claim_no, employment_id, currency_code, total_amount, reimburse_via, status, approved_total, payment_status, needs_finance,
+                        created_at, created_by, updated_at, updated_by, row_version)
+                    select $1, g.company_id, 'PROBE-' || substr(md5(random()::text), 1, 8), $2, g.currency_code, 10, 'payment_batch', 'approved', 10, 'pending', false, now(), g.created_by, now(), g.created_by, 1
+                    from hrm.pay_groups g where g.id = $3
+                    """, claim, employee, group);
+                markers.Add(claim.ToString());
+                return ($"/api/hrm/expense-payments/waiting?payGroupId={group}&payPeriodId={period}", null, markers);
+            }
+
             default: // POST /api/hrm/pay-runs/{id:guid}/cancel: an off-cycle run of A's, made before its review
             {
                 var run = Guid.CreateVersion7();

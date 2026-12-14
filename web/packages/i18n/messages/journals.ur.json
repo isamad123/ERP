@@ -83,6 +83,8 @@
  "jrn.kind.payment": "ادائیگی",
  "jrn.kind.loan": "قرض",
  "jrn.kind.expense": "خرچ",
+ "jrn.kind.expense_reimbursement": "اخراجات کی واپسی",
+ "jrn.kind.held_salary_release": "روکی گئی تنخواہ کی ادائیگی",
  "jrn.error.network": "سرور تک رسائی نہیں ہو سکی۔ کچھ نہیں بدلا۔ دوبارہ کوشش کریں۔",
  "jrn.error.denied": "آپ کو اس کی اجازت نہیں۔",
  "jrn.error.generic": "یہ نہیں ہو سکا۔",

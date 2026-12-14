@@ -640,6 +640,41 @@
       }
     },
     {
+      "key": "hrm.pay.hold_release_mode",
+      "module": "hrm",
+      "type": "choice",
+      "default": "next_regular",
+      "validation": {
+        "choices": [
+          "next_regular",
+          "separate_run"
+        ]
+      },
+      "layers": [
+        "tenant",
+        "company"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "hr.payroll",
+      "unit": null,
+      "name": {
+        "en": "Paying a released salary",
+        "ur": "جاری کی گئی تنخواہ کی ادائیگی"
+      },
+      "description": {
+        "en": "How a salary held in a locked run is paid once its hold is released",
+        "ur": "مقفل رن میں روکی گئی تنخواہ روک ختم ہونے کے بعد کیسے ادا ہوتی ہے"
+      },
+      "help": {
+        "en": "Next regular run: the held salary is paid unchanged with the payment batches of the pay group's next regular run. Separate run: the release may also ask to pay now; a held-salary release run then pays it unchanged through its own review, approval and payment batch. A held salary is never calculated again and never paid twice.",
+        "ur": "اگلا باقاعدہ رن: روکی گئی تنخواہ بغیر تبدیلی کے پے گروپ کے اگلے باقاعدہ رن کے ادائیگی بیچ کے ساتھ ادا ہوتی ہے۔ الگ رن: روک ختم کرتے وقت ابھی ادائیگی بھی مانگی جا سکتی ہے؛ پھر روکی گئی تنخواہ کا رن اسے اپنے جائزے، منظوری اور ادائیگی بیچ کے ذریعے بغیر تبدیلی کے ادا کرتا ہے۔ روکی گئی تنخواہ کا دوبارہ حساب نہیں ہوتا اور یہ کبھی دو بار ادا نہیں ہوتی۔"
+      }
+    },
+    {
       "key": "hrm.pay.slip_password_rule",
       "module": "hrm",
       "type": "choice",

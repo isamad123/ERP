@@ -198,6 +198,17 @@ settings:
     name: {en: "Payroll rounding", ur: "پے رول میں رقم کی گولائی"}
     description: {en: "How payroll rounds each payslip amount to the currency's smallest unit and in round() of a formula", ur: "پے رول ہر پے سلپ رقم کو کرنسی کی سب سے چھوٹی اکائی تک اور فارمولے کے round() میں کیسے گول کرتا ہے"}
     help: {en: "Half away from zero: 0.5 goes up (2.345 becomes 2.35, -2.345 becomes -2.35). Half even (banker's rounding): 0.5 goes to the even digit (2.345 becomes 2.34, 2.355 becomes 2.36). Working values inside a calculation always keep four decimals.", ur: "صفر سے دور نصف: 0.5 اوپر جاتا ہے (2.345 سے 2.35، -2.345 سے -2.35)۔ جفت نصف (بینکر کی گولائی): 0.5 جفت ہندسے کی طرف جاتا ہے (2.345 سے 2.34، 2.355 سے 2.36)۔ حساب کے اندر کام کی قدریں ہمیشہ چار اعشاریہ رکھتی ہیں۔"}
+  # S1.62b (CR-138; slice S1.62 Build item 10, R-179): what the release of a hold offers once the held run is locked. Next regular run (the default, S1.39b behaviour) or,
+  # with separate_run, also "pay now": a held_release run pays the held result exactly as calculated. Urdu texts to be reviewed by a native speaker (R-062).
+  - key: hrm.pay.hold_release_mode
+    type: choice
+    default: "next_regular"
+    validation: {choices: [next_regular, separate_run]}
+    layers: [tenant, company]
+    area: hr.payroll
+    name: {en: "Paying a released salary", ur: "جاری کی گئی تنخواہ کی ادائیگی"}
+    description: {en: "How a salary held in a locked run is paid once its hold is released", ur: "مقفل رن میں روکی گئی تنخواہ روک ختم ہونے کے بعد کیسے ادا ہوتی ہے"}
+    help: {en: "Next regular run: the held salary is paid unchanged with the payment batches of the pay group's next regular run. Separate run: the release may also ask to pay now; a held-salary release run then pays it unchanged through its own review, approval and payment batch. A held salary is never calculated again and never paid twice.", ur: "اگلا باقاعدہ رن: روکی گئی تنخواہ بغیر تبدیلی کے پے گروپ کے اگلے باقاعدہ رن کے ادائیگی بیچ کے ساتھ ادا ہوتی ہے۔ الگ رن: روک ختم کرتے وقت ابھی ادائیگی بھی مانگی جا سکتی ہے؛ پھر روکی گئی تنخواہ کا رن اسے اپنے جائزے، منظوری اور ادائیگی بیچ کے ذریعے بغیر تبدیلی کے ادا کرتا ہے۔ روکی گئی تنخواہ کا دوبارہ حساب نہیں ہوتا اور یہ کبھی دو بار ادا نہیں ہوتی۔"}
   # S1.40b (CR-094 S1.40b detail c; slice S1.40 Q2, Q5): the protected payslip copy and the employer cost line on the slip. Urdu texts to be reviewed by a native speaker (R-062).
   - key: hrm.pay.slip_password_rule
     type: choice

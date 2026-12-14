@@ -131,8 +131,6 @@ public static class HrmPermissions
         new("hrm.rosters.read", "hrm", "permissions.hrm.rosters.read", false),
         new("hrm.salary_bands.read", "hrm", "permissions.hrm.salary_bands.read", true),
         new("hrm.salary_holds.read", "hrm", "permissions.hrm.salary_holds.read", false),
-        new("hrm.salary_holds.create", "hrm", "permissions.hrm.salary_holds.create", false),
-        new("hrm.salary_holds.update", "hrm", "permissions.hrm.salary_holds.update", false),
         new("hrm.salary_structure_components.read", "hrm", "permissions.hrm.salary_structure_components.read", true),
         new("hrm.salary_structures.read", "hrm", "permissions.hrm.salary_structures.read", false),
         new("hrm.service_requests.read", "hrm", "permissions.hrm.service_requests.read", false),
