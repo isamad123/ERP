@@ -50,6 +50,7 @@ public sealed class ControlPlaneAdmin(ControlPlaneOptions options, ISecretStore 
         await EnsureApiRoleAsync(connection, cancellationToken).ConfigureAwait(false);
         await EnsureConsoleRoleAsync(connection, cancellationToken).ConfigureAwait(false);
         await EnsureWorkerRoleAsync(connection, cancellationToken).ConfigureAwait(false);
+        await EnsureExactRoleAsync(connection, RelayRole, RelayGrants, cancellationToken).ConfigureAwait(false); // S1.77a
 
         var email = adminEmail.Trim().ToLowerInvariant();
         var now = clock.UtcNow;
@@ -112,6 +113,11 @@ public sealed class ControlPlaneAdmin(ControlPlaneOptions options, ISecretStore 
         ("cp.fleet_run_tenants", "select"),
         ("cp.masking_profiles", "select"), // S1.63b: the environments page reads the profiles and reports
         ("cp.support_grants", "select, insert, update"), // S1.63b (R-760): support grants are asked, decided, used and revoked through the API host
+        // S1.77a (R-778): the console's push relay page reads the relay's records and blocks, unblocks, revokes and raises limits; it never sends or deletes.
+        ("cp.push_relay_licences", "select, update (status, blocked_at, blocked_by, block_reason, rate_per_minute, rate_per_day, updated_at, updated_by, row_version)"),
+        ("cp.push_relay_installations", "select, update (revoked_at, revoked_by, revoke_reason, updated_at, updated_by, row_version)"),
+        ("cp.push_relay_usage", "select"),
+        ("cp.push_relay_deliveries", "select"),
     ];
 
     /// <summary>
@@ -171,6 +177,26 @@ public sealed class ControlPlaneAdmin(ControlPlaneOptions options, ISecretStore 
         ("cp.usage_meters", "select, insert, update (value, as_of, updated_at, updated_by, row_version)"),
         ("cp.audit_anchors", "select, insert"),
         ("cp.platform_users", "select (id, email, role, status, is_deleted)"),
+        ("cp.platform_audit", "insert"),
+    ];
+
+    /// <summary>
+    /// S1.77a (R-771, R-780): group role (no login) of the push relay's own control-plane login (<c>ConnectionStrings:ControlPlaneRelay</c>), so a fault in
+    /// the relay reaches nothing else of the control plane: its five tables, the entitlement signing keys (to check a licence), the code and kind of a
+    /// registered customer (a SaaS customer never uses the relay) and inserts into the platform audit. Delete only where the purge needs it. Rebuilt exactly
+    /// on every <c>migrate</c>, like the worker's role.
+    /// </summary>
+    public const string RelayRole = "cp_relay";
+
+    public static readonly IReadOnlyList<(string Table, string Privileges)> RelayGrants =
+    [
+        ("cp.push_relay_licences", "select, insert, update (licence_version, mobile_apps, licence_ends_on, licence_checked_at, last_refusal_code, last_refusal_at, updated_at, row_version)"),
+        ("cp.push_relay_installations", "select, insert, update (retires_at, last_used_at, updated_at, row_version)"),
+        ("cp.push_relay_nonces", "select, insert, delete"),
+        ("cp.push_relay_usage", "select, insert, update (sent, refused, updated_at, row_version), delete"),
+        ("cp.push_relay_deliveries", "select, insert, update (outcome_code, attempts, sent_at, updated_at, row_version), delete"),
+        ("cp.signing_keys", "select (key_id, purpose, public_key, valid_from, valid_to, revoked_at)"),
+        ("cp.tenants", "select (code, deployment_type)"),
         ("cp.platform_audit", "insert"),
     ];
 
@@ -251,6 +277,37 @@ public sealed class ControlPlaneAdmin(ControlPlaneOptions options, ISecretStore 
         foreach (var (table, privileges) in WorkerGrants)
         {
             await Sql.ExecuteAsync(connection, transaction, $"grant {privileges} on {table} to {WorkerRole}", cancellationToken).ConfigureAwait(false);
+        }
+
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// S1.77a: creates a group role when the migrating login may create roles, then makes its rights on the control-plane schema exactly
+    /// <paramref name="grants"/> in one transaction (the pattern of <see cref="EnsureWorkerRoleAsync"/>): a right added by hand does not survive <c>migrate</c>.
+    /// </summary>
+    private static async Task EnsureExactRoleAsync(NpgsqlConnection connection, string role, IReadOnlyList<(string Table, string Privileges)> grants, CancellationToken cancellationToken)
+    {
+        if (await Sql.ScalarAsync<bool>(connection, null, "select rolsuper or rolcreaterole from pg_roles where rolname = current_user", cancellationToken).ConfigureAwait(false))
+        {
+            await Provisioning.ClusterAdministrator.EnsureNoLoginRolesAsync(connection, [role], cancellationToken).ConfigureAwait(false);
+        }
+
+        if (!await Sql.ScalarAsync<bool>(connection, null, "select exists (select 1 from pg_roles where rolname = $1)", cancellationToken, role).ConfigureAwait(false))
+        {
+            return;
+        }
+
+        // Constant names only (RelayRole, RelayGrants); nothing from input. Revoking a table's rights also revokes its column rights.
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        await Sql.ExecuteAsync(connection, transaction, $"revoke all on all tables in schema cp from {role}", cancellationToken).ConfigureAwait(false);
+        await Sql.ExecuteAsync(connection, transaction, $"revoke all on all sequences in schema cp from {role}", cancellationToken).ConfigureAwait(false);
+        await Sql.ExecuteAsync(connection, transaction,
+            $"do $do$ begin execute format('grant connect on database %I to {role}', current_database()); end $do$", cancellationToken).ConfigureAwait(false);
+        await Sql.ExecuteAsync(connection, transaction, $"grant usage on schema cp to {role}", cancellationToken).ConfigureAwait(false);
+        foreach (var (table, privileges) in grants)
+        {
+            await Sql.ExecuteAsync(connection, transaction, $"grant {privileges} on {table} to {role}", cancellationToken).ConfigureAwait(false);
         }
 
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);

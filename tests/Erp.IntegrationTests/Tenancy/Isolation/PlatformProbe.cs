@@ -69,6 +69,21 @@ public sealed class PlatformProbe(IsolationFixture fx, WebApplication app)
                 }
             }
         }
+        else if (endpoint.Kind == EndpointKind.PlatformRelay)
+        {
+            // S1.77a (R-770): the relay takes no customer from a token or a body; A's token, no token and a body naming A all meet the relay's own refusal (no
+            // signature, or no relay on this host), never an answer, and nothing of A's is read or changed (the fingerprints below).
+            foreach (var (label, token) in new (string, string?)[] { ("console host + A token", tokenA), ("console host + no token", null) })
+            {
+                var reply = await SendAsync(console, token, method, path, new { licence = fx.CodeA, tenant = fx.CodeA, notificationId = Guid.CreateVersion7(), token = "probe", titleKey = "notifications.push.x", link = "/", language = "en" }, ct);
+                var refused = reply.Status is HttpStatusCode.Unauthorized or HttpStatusCode.ServiceUnavailable
+                    && reply.Body.Contains("\"errors.push_relay.", StringComparison.Ordinal);
+                if (!refused)
+                {
+                    failures.Add($"{endpoint} [{label}]: expected the relay's own refusal (401 or 503 errors.push_relay.*), got {(int)reply.Status}. {Short(reply.Body)}");
+                }
+            }
+        }
         else if (endpoint.Kind == EndpointKind.PlatformAnonymous)
         {
             // A sign-in step given a customer's token and a customer administrator's login: never a platform session.

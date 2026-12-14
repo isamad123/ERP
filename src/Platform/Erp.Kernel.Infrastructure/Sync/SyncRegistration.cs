@@ -31,6 +31,33 @@ public static class SyncRegistration
         return services;
     }
 
+    /// <summary>
+    /// The push provider adapter of this host, chosen by configuration and never hard-coded (S1.61b Build item 11; S1.77a, R-777): <c>Push:Provider</c> =
+    /// <c>fcm</c> registers the Firebase Cloud Messaging adapter with <c>Push:Fcm:ProjectId</c> and the secret-store reference <c>Push:Fcm:CredentialRef</c>
+    /// (both required; the key itself only in the secret store). Without a provider no token is accepted and nothing is sent. Both hosts call it (the API
+    /// accepts tokens of the provider; the worker sends).
+    /// </summary>
+    public static IServiceCollection AddPushProviders(this IServiceCollection services, Microsoft.Extensions.Configuration.IConfiguration config, Erp.BuildingBlocks.Application.Tenancy.ISecretStore secrets)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(config);
+        var provider = config["Push:Provider"]?.Trim();
+        if (string.IsNullOrEmpty(provider))
+        {
+            return services;
+        }
+
+        if (provider != Notifications.Push.FcmPushProvider.ProviderCode)
+        {
+            throw new InvalidOperationException($"Push:Provider names an adapter this host does not have: {provider} (docs/runbooks/mobile-api.md).");
+        }
+
+        var fcm = Notifications.Push.FcmOptions.From(config["Push:Fcm:ProjectId"], config["Push:Fcm:CredentialRef"])
+            ?? throw new InvalidOperationException("Push:Provider is fcm but Push:Fcm:ProjectId or Push:Fcm:CredentialRef is not set (docs/runbooks/mobile-api.md).");
+        services.AddSingleton<IPushProvider>(sp => new Notifications.Push.FcmPushProvider(fcm, secrets, sp.GetRequiredService<Erp.BuildingBlocks.Domain.Time.IClock>()));
+        return services;
+    }
+
     /// <summary>Adds a module's mobile manifest (<c>Access/mobile-commands.json</c>); every manifest is checked when the catalogue is first built.</summary>
     public static IServiceCollection AddMobileManifest(this IServiceCollection services, string module, string json)
     {
