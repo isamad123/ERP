@@ -14,16 +14,18 @@ import { useShell } from '../../shell/context';
 const KINDS = ['iam.role.set_permissions', 'iam.role.set_data_scopes', 'iam.role.set_field_policies', 'iam.role.assign', 'iam.role.end_assignment',
   'iam.group.assign', 'iam.group.end_role', 'iam.group.add_member', 'iam.group.remove_member', 'iam.setting.set', 'cfg.setting.change',
   'wf.version.activate', 'iam.user.change_email', 'org.bank_account.save', 'org.bank_account.delete', 'hrm.person.merge',
-  'hrm.policy.version_activation', 'hrm.policy.assignment_activation'] as const;
+  'hrm.policy.version_activation', 'hrm.policy.assignment_activation', 'iam.sod_rule.change'] as const;
 
 const LABELS = ['changes.detail.role', 'changes.detail.company', 'changes.detail.from', 'changes.detail.to', 'changes.detail.endDate', 'changes.detail.member',
   'changes.detail.permissionsAdded', 'changes.detail.permissionsRemoved', 'changes.detail.dataScopes', 'changes.detail.fieldRules', 'changes.detail.settingKey',
   'changes.detail.layer', 'changes.detail.newValue', 'changes.detail.version', 'changes.detail.previousEmail', 'changes.detail.newEmail',
   'changes.detail.operation', 'changes.detail.bankAccount', 'changes.detail.bankCode', 'changes.detail.accountTitle', 'changes.detail.accountNumber', 'changes.detail.iban', 'changes.detail.currency',
-  'changes.detail.mergeInto'] as const;
+  'changes.detail.mergeInto', 'changes.detail.sodSides', 'changes.detail.sodSeverity',
+  'changes.detail.sodRolesBoth', 'changes.detail.sodPeopleBoth'] as const;
 
 const KEYS = ['changes.detail.allCompanies', 'changes.detail.reset', 'changes.layer.tenant', 'changes.layer.company', 'changes.layer.role', 'changes.layer.user', 'changes.layer.pack',
-  'changes.operation.create', 'changes.operation.update', 'changes.operation.delete', 'changes.detail.removed', 'changes.detail.changed'] as const;
+  'changes.operation.create', 'changes.operation.update', 'changes.operation.delete', 'changes.detail.removed', 'changes.detail.changed',
+  'changes.sod.add', 'changes.sod.change', 'changes.sod.end', 'changes.sod.severity.block', 'changes.sod.severity.warn'] as const;
 
 export function ChangeApprovals() {
   const { t } = useText();

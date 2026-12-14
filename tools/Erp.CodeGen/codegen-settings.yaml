@@ -62,6 +62,9 @@ api_excluded:
   - ntf.push_tokens
   # S1.63b (CR-139): support grants are read and decided only through /api/iam/support-grants (the signed instruction is never answered).
   - iam.support_grant_mirrors
+  # S1.63c (CR-143): segregation-of-duties rules and findings are read and changed only through /api/iam/sod (rules held for a second person, findings append-only).
+  - iam.sod_rules
+  - iam.sod_findings
   # S1.49b (CR-113, CR-104 S1.49b detail a): who answered and who reviews is read only through the review service, which leaves the person out for an anonymous review.
   - hrm.form_responses
   - hrm.review_assignments

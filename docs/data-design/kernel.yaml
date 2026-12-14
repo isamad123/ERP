@@ -328,6 +328,9 @@
     - [role_id, uuid, req, fk iam.roles]
     - [company_id, uuid, opt, fk org.companies; null means all companies]
     - [reason, text, opt]
+    - [approved_by, uuid, opt, "fk iam.users; S1.63c: the second person who approved the assignment when it was held (FR-KRN-IAM-16); empty when it needed no approval"]
+    - [expiry_notified_at, ts, opt, "S1.63c: when the person and the assigner were told that this temporary assignment ends soon (once per end date)"]
+  added_in: {S1.63c: [approved_by, expiry_notified_at]}
   # S1.06 access keys: scope locators and field classes (CR-018), generated writes closed (CR-020, CR-021).
   scope: {company: company_id, user: user_id}
   api_actions: [read]
@@ -363,6 +366,54 @@
   scope: {company: company_id}
   api_actions: [read]
   reqs: [ADM-USR-06, KRN-IAM-11]
+
+# Slice S1.63c (CR-143; FR-KRN-IAM-15, FR-ADM-ROL-08): the customer's segregation-of-duties rules. A rule is a pair of codes one person must not hold together
+# (scope user: permission codes, checked when roles are given and in the conflict report) or must not both do to the same record (scope document: action codes
+# create:<table>, change:<table>, request:<kind>, approve:<kind>, checked when a request is approved). Shipped suggestions are inactive until the customer adds them.
+- table: iam.sod_rules
+  purpose: "Segregation-of-duties rules of the customer, one row per version (FR-KRN-IAM-15; slice S1.63c, CR-143)"
+  traits: [std, eff]
+  eff_key: [code]
+  added_in: S1.63c
+  columns:
+    - [code, code, req, "the rule's code; a suggestion keeps the shipped code"]
+    - [name_i18n, i18n, req]
+    - [description_i18n, i18n, opt]
+    - [severity, "enum(block,warn)", req, "block refuses; warn records a finding and tells the person"]
+    - [scope, "enum(user,document)", req, "user: one person must not hold both permissions; document: one person must not do both actions to the same record"]
+    - [left_code, text, req, "a permission code (scope user) or an action code (scope document)"]
+    - [right_code, text, req, "the other side, same kind as left_code"]
+    - [source, "enum(suggested,tenant)", req, "suggested: added from a module's shipped catalogue; tenant: written by the customer"]
+    - [module_id, code, req, "the module whose catalogue suggested it, or kernel"]
+    - [reason, text, opt, "why the version was added or ended"]
+  checks: [left_code <> right_code]
+  indexes: [[scope, valid_from]]
+  entitlement: iam.sod
+  reqs: [KRN-IAM-15, ADM-ROL-08]
+
+- table: iam.sod_findings
+  purpose: "Conflicts found and decided: an assignment refused or warned, a decision refused or warned, a reported conflict acknowledged (FR-KRN-IAM-15; slice S1.63c)"
+  traits: [app]
+  added_in: S1.63c
+  columns:
+    - [rule_id, uuid, req, fk iam.sod_rules]
+    - [user_id, uuid, req, "fk iam.users; the person holding or doing both"]
+    - [kind, "enum(assignment,runtime,report)", req]
+    - [outcome, "enum(refused,warned,acknowledged)", req]
+    - [left_code, text, req, "the rule's codes when it was found"]
+    - [right_code, text, req]
+    - [company_id, uuid, opt, fk org.companies]
+    - [action, text, opt, "what was being done: the access change kind or the action code"]
+    - [object_type, text, opt, "the record's table or document type (scope document)"]
+    - [object_id, uuid, opt, "the record (scope document) or the held request"]
+    - [detail, json, req, "the roles giving each side, the held request"]
+    - [note, text, opt, "the administrator's note on an acknowledged conflict"]
+  indexes: [[user_id, created_at], [rule_id, created_at]]
+  audit: false
+  audit_reason: "append-only: the row itself is the record and is never changed (S1.07 Q4)"
+  scope: {user: user_id}
+  entitlement: iam.sod
+  reqs: [KRN-IAM-15, ADM-ROL-08]
 
 - table: iam.delegations
   purpose: Approval delegation and out-of-office substitution

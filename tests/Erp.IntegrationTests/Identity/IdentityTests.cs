@@ -505,7 +505,7 @@ public sealed class IdentityTests(TenancyFixture fx) : IAsyncLifetime
                 Assert.False(policy.Mfa.Required);
             }
 
-            Assert.Equal(IdentitySettings.All.Count, await h.CountAsync(A, "select count(*) from cfg.settings where module_id = 'iam' and key not like 'iam.api_client.%' and key not like 'iam.device.%' and key not like 'iam.mobile.%' and key not like 'iam.step_up.%' and key not like 'iam.support.%'", ct)); // the identity settings only: the API client settings (S1.27c), the phone settings (S1.61a) and the support-grant length (S1.63b) are not identity policies
+            Assert.Equal(IdentitySettings.All.Count, await h.CountAsync(A, "select count(*) from cfg.settings where module_id = 'iam' and key not like 'iam.api_client.%' and key not like 'iam.device.%' and key not like 'iam.mobile.%' and key not like 'iam.step_up.%' and key not like 'iam.support.%' and key not like 'iam.temporary_access.%'", ct)); // the identity settings only: the API client settings (S1.27c), the phone settings (S1.61a), the support-grant length (S1.63b) and the temporary-access notice (S1.63c) are not identity policies
             Assert.Equal(14, await h.CountAsync(A, "select count(*) from cfg.settings where key like 'iam.device.%' or key like 'iam.mobile.%' or key like 'iam.step_up.%'", ct)); // S1.61a: eight device, four mobile session and two step-up settings
         }
         finally

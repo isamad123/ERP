@@ -89,6 +89,11 @@ public sealed class CrossTenantProbe(IsolationFixture fx, WebApplication app)
             return await new ApiClientProbe(fx, app).RunAsync(endpoint, ct);
         }
 
+        if (SodProbe.Covers(endpoint.Pattern))
+        {
+            return await new SodProbe(fx, app).RunAsync(endpoint, ct); // S1.63c
+        }
+
         if (endpoint.Pattern.StartsWith("/api/iam/support-grants", StringComparison.Ordinal))
         {
             return await new SupportGrantProbe(fx, app).RunAsync(endpoint, ct);

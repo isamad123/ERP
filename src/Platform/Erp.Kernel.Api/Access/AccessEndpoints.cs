@@ -35,8 +35,11 @@ public sealed record CreateScopeRequest(string? Code, Dictionary<string, string>
 
 public sealed record SettingRequest(string? Layer, Guid? ScopeId, System.Text.Json.JsonElement? Value, string? Reason);
 
-/// <summary>The answer of a change: the record it created or changed, or the maker-checker request it is waiting in.</summary>
-public sealed record AccessChangeResponse(string Outcome, Guid? Id, Guid? RequestId);
+/// <summary>
+/// The answer of a change: the record it created or changed, or the maker-checker request it is waiting in; <see cref="Warnings"/> names the warn rules of
+/// segregation of duties the change was recorded under (slice S1.63c), empty otherwise.
+/// </summary>
+public sealed record AccessChangeResponse(string Outcome, Guid? Id, Guid? RequestId, IReadOnlyList<SodHit>? Warnings = null);
 
 /// <summary>
 /// Access-control endpoints (slice S1.06): roles, assignments, groups, maker-checker decisions, the permission
@@ -144,15 +147,22 @@ public static class AccessEndpoints
     private static void Tag(RouteHandlerBuilder endpoint, string kind, string resource, string permission) =>
         endpoint.WithMetadata(new AccessEndpointMetadata(kind, resource, permission));
 
-    private static async Task<IResult> Answer(Task<AccessResult> work, string? created = null)
+    /// <summary>
+    /// The HTTP answer of an access result. A segregation-of-duties refusal is 403 <c>errors.access.sod_conflict</c> with the rules in the extension <c>sod</c>
+    /// (code, name, severity, the person); a done or held change that met warn rules lists them in <c>warnings</c> (slice S1.63c).
+    /// </summary>
+    internal static async Task<IResult> Answer(Task<AccessResult> work, string? created = null)
     {
         var result = await work.ConfigureAwait(false);
+        var warnings = result.Sod.Count == 0 ? null : result.Sod;
         return result.Outcome switch
         {
-            AccessOutcome.Done when created is not null && result.Id is { } id => Results.Created(created + id, new AccessChangeResponse("done", id, null)),
-            AccessOutcome.Done => Results.Ok(new AccessChangeResponse("done", result.Id, null)),
-            AccessOutcome.Pending => Results.Accepted(null, new AccessChangeResponse("pending", null, result.RequestId)),
+            AccessOutcome.Done when created is not null && result.Id is { } id => Results.Created(created + id, new AccessChangeResponse("done", id, null, warnings)),
+            AccessOutcome.Done => Results.Ok(new AccessChangeResponse("done", result.Id, null, warnings)),
+            AccessOutcome.Pending => Results.Accepted(null, new AccessChangeResponse("pending", null, result.RequestId, warnings)),
             AccessOutcome.NotFound => NotFoundResult(),
+            AccessOutcome.Forbidden when result.Sod.Count > 0 => Results.Problem(statusCode: StatusCodes.Status403Forbidden, title: result.Error,
+                extensions: new Dictionary<string, object?> { ["sod"] = result.Sod }),
             AccessOutcome.Forbidden => Results.Problem(statusCode: StatusCodes.Status403Forbidden, title: result.Error ?? "errors.access.forbidden"),
             AccessOutcome.Conflict => Results.Problem(statusCode: StatusCodes.Status409Conflict, title: result.Error),
             _ => Invalid(result.Error ?? "errors.data.invalid_request"),

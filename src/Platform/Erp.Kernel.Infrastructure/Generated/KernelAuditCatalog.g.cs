@@ -66,6 +66,8 @@ public static class KernelAuditCatalog
         new(typeof(global::Erp.Kernel.Domain.Generated.Iam.RolePermission), "iam.role_permissions", true, null, "role_id", null, null, null, null),
         new(typeof(global::Erp.Kernel.Domain.Generated.Iam.Role), "iam.roles", true, null, "id", null, null, null, null),
         new(typeof(global::Erp.Kernel.Domain.Generated.Iam.Session), "iam.sessions", false, "append-only: the row itself is the record and is never changed (S1.07 Q4); last_seen_at is machinery", "id", null, null, null, null),
+        new(typeof(global::Erp.Kernel.Domain.Generated.Iam.SodFinding), "iam.sod_findings", false, "append-only: the row itself is the record and is never changed (S1.07 Q4)", "id", "company_id", null, null, null),
+        new(typeof(global::Erp.Kernel.Domain.Generated.Iam.SodRule), "iam.sod_rules", true, null, "id", null, null, null, null),
         new(typeof(global::Erp.Kernel.Domain.Generated.Iam.SupportGrantMirror), "iam.support_grant_mirrors", true, null, "id", null, null, null, null),
         new(typeof(global::Erp.Kernel.Domain.Generated.Iam.TrustedDevice), "iam.trusted_devices", false, "machinery: device token hashes; adding, using and ending a trust are security events (S1.12a, ruling Q4)", "id", null, null, null, null),
         new(typeof(global::Erp.Kernel.Domain.Generated.Iam.UserCredential), "iam.user_credentials", false, "secrets and sign-in counters; password, lockout and credential changes are security events (S1.07 Q4, Q7)", "user_id", null, null, null, null),

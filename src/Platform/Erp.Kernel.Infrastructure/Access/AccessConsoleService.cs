@@ -68,7 +68,7 @@ public sealed class AccessConsoleService(ITenantConnectionProvider tenant, ICloc
                 var from = DateOnly.FromDateTime(reader.GetDateTime(5));
                 DateOnly? to = reader.IsDBNull(6) ? null : DateOnly.FromDateTime(reader.GetDateTime(6));
                 roles.Add(new UserRoleLine(reader.GetGuid(0), reader.GetGuid(1), reader.GetString(2), Names(reader.GetString(3)), reader.IsDBNull(4) ? null : reader.GetGuid(4),
-                    from, to, reader.IsDBNull(7) ? null : reader.GetString(7), from <= today && (to is null || to >= today)));
+                    from, to, reader.IsDBNull(7) ? null : reader.GetString(7), from <= today && (to is null || to > today))); // '[)' as the engine (S1.63c)
             }
         }
 

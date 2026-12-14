@@ -12,7 +12,7 @@ import { HistoryPanel, useDocumentTitle, type TableMetadata } from '@erp/engine'
 import { formatDate, formatDateTime, formatInteger, useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
 import usersMetadata from '@erp/generated/metadata/iam.users.json';
 import { ApiProblem } from '../../api/client';
-import { transitionsFrom, users, type AccountAction, type RoleLine, type UserAccess, type UserRecord, type UserStatus } from '../../api/users';
+import { transitionsFrom, users, type AccountAction, type RoleLine, type SodHit, type UserAccess, type UserRecord, type UserStatus } from '../../api/users';
 import { nameOf } from '../../api/workflow';
 import { companyName, useShell } from '../../shell/context';
 import { ProfileForm } from './users-form';
@@ -221,7 +221,14 @@ function RolesTab({ user, access, canAssign }: { user: UserRecord; access: Acces
                     <td>{company(r.companyId)}</td>
                     <td>{formatDate(r.validFrom, locale === 'ur' ? 'ur' : 'en', timeZone)}</td>
                     <td>{r.validTo ? formatDate(r.validTo, locale === 'ur' ? 'ur' : 'en', timeZone) : t('users.roles.open')}</td>
-                    <td>{r.reason ?? ''}</td>
+                    <td>
+                      <span className="erp-stack">
+                        <span>{r.reason ?? ''}</span>
+                        {r.validTo && <span className="erp-small erp-muted">{t('users.roles.temporary')}</span>}
+                        {r.assignedByName && <span className="erp-small erp-muted">{t('users.roles.assignedBy', { name: r.assignedByName })}</span>}
+                        {r.approvedByName && <span className="erp-small erp-muted">{t('users.roles.approvedBy', { name: r.approvedByName })}</span>}
+                      </span>
+                    </td>
                     <td>{r.inForce ? t('users.roles.inForce') : t('users.roles.ended')}</td>
                     {canAssign && <td>{r.inForce && <Button variant="quiet" onPress={() => setEnding(r)}>{t('users.roles.end')}</Button>}</td>}
                   </tr>
@@ -241,11 +248,14 @@ function useRoleAnswer(userId: string) {
   const { t } = useText();
   const toast = useToast();
   const queryClient = useQueryClient();
-  return (outcome: string, done: MessageKey) => {
+  const { locale } = useLocaleSettings();
+  return (outcome: string, done: MessageKey, warnings?: readonly SodHit[] | null) => {
     void queryClient.invalidateQueries({ queryKey: accessKey(userId) });
     void queryClient.invalidateQueries({ queryKey: listKey });
     if (outcome === 'pending') toast.info(t('users.roles.pending'));
     else toast.success(t(done));
+    // S1.63c: a warn rule of segregation of duties lets the change through; the person who gave the role is told which rule and that it was recorded.
+    if (warnings && warnings.length > 0) toast.warning(t('users.roles.sodWarning', { rules: warnings.map((w) => nameOf(w.name, locale) || w.code).join(', ') }));
   };
 }
 
@@ -265,7 +275,7 @@ function GiveRole({ user, onClose }: { user: UserRecord; onClose: () => void }) 
       onConfirm={async (reason) => {
         if (!roleId) return;
         const result = await users.assignRole({ userId: user.id, roleId, companyId: companyId === 'all' ? null : companyId, validFrom: from?.toString() ?? null, validTo: to?.toString() ?? null, reason });
-        answer(result.outcome, 'users.roles.given');
+        answer(result.outcome, 'users.roles.given', result.warnings);
       }}>
       <SelectField label={t('users.role')} isRequired value={roleId} onChange={setRoleId} options={(roles.data ?? []).map((r) => ({ id: r.id, label: nameOf(r.nameI18n, locale) || r.code, detail: r.code }))} />
       <SelectField label={t('users.company')} value={companyId} onChange={setCompanyId} options={[{ id: 'all', label: t('users.allCompanies') }, ...me.companies.map((c) => ({ id: c.id, label: companyName(c, locale), detail: c.code }))]} />

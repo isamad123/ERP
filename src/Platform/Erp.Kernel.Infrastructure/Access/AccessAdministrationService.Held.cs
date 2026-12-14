@@ -64,6 +64,12 @@ public sealed partial class AccessAdministrationService
                 return AccessResult.NotFound; // its records are outside the decider's data scope (review S1.20a finding 2)
             }
 
+            // Slice S1.63c (R-831): approving a module's held change is a decision the document-scope rules apply to.
+            if (approve && await SodApprovalAsync(c, tx, by, request.ActionType, request.SubjectId, cancellationToken).ConfigureAwait(false) is { } conflict)
+            {
+                return conflict;
+            }
+
             if (approve && await handler.ApplyAsync(change, tx, cancellationToken).ConfigureAwait(false) is { } problem)
             {
                 return problem.Forbidden ? AccessResult.Forbidden(problem.ErrorKey) : AccessResult.Invalid(problem.ErrorKey);

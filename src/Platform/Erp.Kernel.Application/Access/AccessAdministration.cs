@@ -24,6 +24,12 @@ public enum AccessOutcome
 /// <summary>The answer of an access-control service. <see cref="Id"/> is the created or changed record.</summary>
 public sealed record AccessResult(AccessOutcome Outcome, string? Error = null, Guid? Id = null, Guid? RequestId = null)
 {
+    /// <summary>
+    /// Segregation-of-duties rules the change met (slice S1.63c): the block rules that refused it (<see cref="AccessOutcome.Forbidden"/> with
+    /// <c>errors.access.sod_conflict</c>), or the warn rules a done or held change was recorded under.
+    /// </summary>
+    public IReadOnlyList<SodHit> Sod { get; init; } = [];
+
     public static AccessResult Done(Guid? id = null) => new(AccessOutcome.Done, Id: id);
 
     public static AccessResult Pending(Guid requestId) => new(AccessOutcome.Pending, RequestId: requestId);

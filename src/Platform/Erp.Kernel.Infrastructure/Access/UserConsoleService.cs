@@ -90,8 +90,9 @@ public sealed class UserConsoleService(ITenantConnectionProvider tenant, IClock 
 
         var roles = new List<UserRoleLine>();
         await using (var command = IdentityDb.Command(c, null, """
-            select ur.id, ur.role_id, r.code, r.name_i18n, ur.company_id, ur.valid_from, ur.valid_to, ur.reason
+            select ur.id, ur.role_id, r.code, r.name_i18n, ur.company_id, ur.valid_from, ur.valid_to, ur.reason, ur.created_by, cb.display_name, ur.approved_by, ab.display_name
             from iam.user_roles ur join iam.roles r on r.id = ur.role_id
+            left join iam.users cb on cb.id = ur.created_by left join iam.users ab on ab.id = ur.approved_by
             where ur.user_id = $1 order by ur.valid_from desc, r.code, ur.id
             """, userId))
         await using (var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false))
@@ -277,12 +278,23 @@ public sealed class UserConsoleService(ITenantConnectionProvider tenant, IClock 
         return true;
     }
 
+    /// <summary>
+    /// One assignment line. In force uses the access engine's '[)' range, so a role is shown ended on its end date, the day it stops (S1.63c, FR-KRN-IAM-16).
+    /// A person's own assignment also names who gave it and who approved it, when it was held (columns 8 to 11).
+    /// </summary>
     private static UserRoleLine ReadRole(NpgsqlDataReader reader, DateOnly today)
     {
         var from = DateOnly.FromDateTime(reader.GetDateTime(5));
         DateOnly? to = reader.IsDBNull(6) ? null : DateOnly.FromDateTime(reader.GetDateTime(6));
-        return new UserRoleLine(reader.GetGuid(0), reader.GetGuid(1), reader.GetString(2), Names(reader.GetString(3)), reader.IsDBNull(4) ? null : reader.GetGuid(4),
-            from, to, reader.IsDBNull(7) ? null : reader.GetString(7), from <= today && (to is null || to >= today));
+        var line = new UserRoleLine(reader.GetGuid(0), reader.GetGuid(1), reader.GetString(2), Names(reader.GetString(3)), reader.IsDBNull(4) ? null : reader.GetGuid(4),
+            from, to, reader.IsDBNull(7) ? null : reader.GetString(7), from <= today && (to is null || to > today));
+        return reader.FieldCount <= 8 ? line : line with
+        {
+            AssignedBy = reader.GetGuid(8),
+            AssignedByName = reader.IsDBNull(9) ? null : reader.GetString(9),
+            ApprovedBy = reader.IsDBNull(10) ? null : reader.GetGuid(10),
+            ApprovedByName = reader.IsDBNull(11) ? null : reader.GetString(11),
+        };
     }
 
     private static Dictionary<string, string> Names(string json)
