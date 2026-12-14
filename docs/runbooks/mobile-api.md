@@ -143,7 +143,8 @@ grant's data scope; otherwise `deviceDetails` is false and the list is empty (R-
 - The person's tasks: `GET /api/hrm/my/tasks` (filters `status`, `overdue`, `typeCode`, `search`, `limit`, `offset`), one task `GET /api/hrm/tasks/{id}` (with its
   checkpoints, the location events its type asks for, `overdue` and `rowVersion`) and its history `GET /api/hrm/tasks/{id}/history` (the reviewers' notes are not shown
   to the assignee).
-- The assignee's actions are commands with `Idempotency-Key`, `X-Captured-At` and `X-Device-Time` as in section 2, and `If-Match` as in section 3:
+- The assignee's actions are commands with `Idempotency-Key`, `X-Captured-At` and `X-Device-Time` as in section 2 and no `If-Match` (a task
+  command meets a conflict by the task's status and assignment, not its version, so a chain of queued actions on one task replays in order):
   `POST /api/hrm/tasks/{id}/acknowledge`, `/start` {location}, `/progress` {comment, workMinutes, answers, location}, `/checkpoints/{checkpointId}/complete`
   {note, location}, `/submit` {summary, workMinutes, answers, fileIds, signatureFileId, recipientName, location}, `/cannot-perform` {blocker, comment}, `/rework`
   {comment} may be queued offline; `/hold` {reason} and `/resume` need the server. Review decisions, assignment, reassignment, cancel and reopen are never phone commands.
