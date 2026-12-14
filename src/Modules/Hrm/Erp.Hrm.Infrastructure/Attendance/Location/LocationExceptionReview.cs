@@ -24,7 +24,7 @@ namespace Erp.Hrm.Infrastructure.Attendance.Location;
 internal static class LocationExceptionReview
 {
     /// <summary>
-    /// The reviewer of a route (R-876): <c>supervisor</c> is the line manager of the subject's employment on the day, <c>manager</c> the manager above that one, <c>hr</c> nobody
+    /// The reviewer of a route (R-875): <c>supervisor</c> is the line manager of the subject's employment on the day, <c>manager</c> the manager above that one, <c>hr</c> nobody
     /// named (the step falls back to HR administrators, as it does when no manager is found). The employee is never the reviewer (the workflow excludes the subject).
     /// </summary>
     public static async Task<Guid?> ReviewerAsync(IApproverDirectory directory, Guid employmentId, string route, DateOnly day, CancellationToken ct)

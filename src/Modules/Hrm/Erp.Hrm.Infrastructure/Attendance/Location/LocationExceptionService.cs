@@ -17,7 +17,7 @@ namespace Erp.Hrm.Infrastructure.Attendance.Location;
 
 /// <summary>
 /// The employee's own location record and exceptions, the answer to a returned review, and HR's advisory indicators (slice S1.64b Build items 10 to 12; FR-HRM-ATT-56,
-/// -62, -63, -79; R-881, R-882).
+/// -62, -63, -79; R-885, R-887).
 /// <list type="bullet">
 /// <item>An employee sees only their own phone punches, with the verdict and their own position when one was kept (ATT-79); every answer that shows a position is written
 /// to the access log.</item>

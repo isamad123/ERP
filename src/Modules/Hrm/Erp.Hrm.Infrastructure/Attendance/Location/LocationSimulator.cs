@@ -14,7 +14,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Erp.Hrm.Infrastructure.Attendance.Location;
 
 /// <summary>
-/// The simulator of an <c>attendance_location</c> policy change (slice S1.64b, R-801, R-883; FR-HRM-ATT-42, POL-07). Read only: every stored phone punch of the company in
+/// The simulator of an <c>attendance_location</c> policy change (slice S1.64b, R-801, R-886; FR-HRM-ATT-42, POL-07). Read only: every stored phone punch of the company in
 /// the last days (its evidence, at most <see cref="MaxPunches"/>) is judged again under the draft with the person's sites and the boundary versions in force on its day,
 /// exactly as the capture judged it then (the reported position, accuracy, signals and reason as stored); the answer counts how many results and outcomes would change,
 /// by verdict, with no coordinate, no name and no person. A punch whose position was not kept (no retention set) is judged on what was stored without it.

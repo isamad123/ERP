@@ -4,7 +4,7 @@ using Erp.Kernel.Contracts.Geo;
 
 namespace Erp.Hrm.Application.Attendance;
 
-/// <summary>The server's location verdicts of a phone punch (FR-HRM-ATT-49). <c>unverified_offline</c> is what a phone shows until the server answers; it is never stored (R-877).</summary>
+/// <summary>The server's location verdicts of a phone punch (FR-HRM-ATT-49). <c>unverified_offline</c> is what a phone shows until the server answers; it is never stored (R-879).</summary>
 public static class LocationResults
 {
     public const string Inside = "inside";
@@ -48,11 +48,11 @@ public static class LocationExceptionKinds
     public static IReadOnlyList<string> AboutPlace { get; } =
         [OutsideFence, AccuracyInsufficient, LocationUnavailable, ServicesDisabled, MockSuspected, UnrecognizedLocation, FieldDutyOutside];
 
-    /// <summary>Kinds whose punch does not count until the review approves it (R-875): a punch sent after the backdating window and routed to review.</summary>
+    /// <summary>Kinds whose punch does not count until the review approves it (R-874, R-876): a punch sent after the backdating window and routed to review.</summary>
     public static IReadOnlyList<string> Holding { get; } = [LateSync];
 }
 
-/// <summary>The reviewers a location exception may go to (R-876): the line manager, the manager one level above, HR administrators.</summary>
+/// <summary>The reviewers a location exception may go to (R-875): the line manager, the manager one level above, HR administrators.</summary>
 public static class LocationRoutes
 {
     public const string Supervisor = "supervisor";
@@ -232,7 +232,7 @@ public static class LocationCaptureRules
 
     /// <summary>
     /// The severity and reviewer of an exception (ATT-57, -66): for a distance kind a matching step of the distance routes wins; else the policy's entry for the kind
-    /// (reviewer <c>none</c> = listed only); a late punch held for review always has a reviewer, HR when the policy names none (R-875).
+    /// (reviewer <c>none</c> = listed only); a late punch held for review always has a reviewer, HR when the policy names none (R-878).
     /// </summary>
     public static (string? Severity, string? Route) Review(AttendanceLocationPolicy policy, string kind, decimal? distanceM)
     {
@@ -287,7 +287,7 @@ public static class LocationCaptureRules
             + Math.Round(point.Longitude, decimals, MidpointRounding.AwayFromZero).ToString(format, CultureInfo.InvariantCulture);
     }
 
-    /// <summary>The last day a position is kept: the punch's day plus the retention months (slice item 15, R-873).</summary>
+    /// <summary>The last day a position is kept: the punch's day plus the retention months (slice item 15, R-871).</summary>
     public static DateOnly RetentionUntil(DateOnly eventDate, int months) => eventDate.AddMonths(months);
 
     /// <summary>

@@ -22,7 +22,7 @@ public sealed record LocationPunch(
     string? Reason);
 
 /// <summary>
-/// The capture of a phone punch (slice S1.64b Build item 7; R-874): it resolves the <c>attendance_location</c> policy as of the capture date, the person's sites of
+/// The capture of a phone punch (slice S1.64b Build item 7; R-870, R-881): it resolves the <c>attendance_location</c> policy as of the capture date, the person's sites of
 /// that day with their boundaries in force, judges the position with the accuracy rule, and writes the event (through <c>IAttendanceEventStore</c>), the evidence
 /// and the exception with its review in one transaction with the S1.61 receipt. Answers accepted, accepted with a flag, in review, or refused with a key and the
 /// distance. Never logs or answers a boundary; answers the caller's own position only as the caller sent it.

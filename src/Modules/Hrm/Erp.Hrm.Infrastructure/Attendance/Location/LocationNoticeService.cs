@@ -25,7 +25,7 @@ internal static class LocationNoticeStore
 }
 
 /// <summary>
-/// The location notice (slice S1.64b Build item 12; FR-HRM-ATT-43, PRV-06; R-880). HR with <c>hrm.location_notices.manage</c> in the company's scope drafts a version with a
+/// The location notice (slice S1.64b Build item 12; FR-HRM-ATT-43, PRV-06; R-872). HR with <c>hrm.location_notices.manage</c> in the company's scope drafts a version with a
 /// text per language (English required, the other enabled languages as written) and publishes it: the version before becomes superseded and everybody must acknowledge
 /// the new one before their next punch with a position (a changed purpose or retention asks again). A published text never changes. The employee reads the current
 /// version in their language (else English) and acknowledges it once; the acknowledgement is kept with the identity.

@@ -151,7 +151,7 @@ public sealed record AttendanceLocationPolicy(
             }
         }
 
-        // S1.64b (R-878): photographs with punches are not built (FR-HRM-ATT-52 is Not planned), so a rule cannot ask for one.
+        // S1.64b (R-873): photographs with punches are not built (FR-HRM-ATT-52 is Not planned), so a rule cannot ask for one.
         if (p.TryGetProperty("photoRequired", out var photo) && photo.ValueKind == JsonValueKind.True)
         {
             errors["photoRequired"] = [PhotoNotAvailable];

@@ -27,11 +27,11 @@ namespace Erp.Hrm.Infrastructure.Attendance.Location;
 /// <item>Only the signed-in person's own employment on a registered phone, sent through the S1.61 receipt filter (<c>Idempotency-Key</c>): the capture time is the
 /// receipt's capture time with the phone's clock difference taken out, the receipt time is the server's.</item>
 /// <item>With <c>hrm.att.location_enabled</c> off, or no <c>attendance_location</c> policy for the person on the capture date, the punch records time and device only
-/// (FR-HRM-ATT-82): no position, no verdict (R-873).</item>
-/// <item>Otherwise the current location notice must be acknowledged (ATT-43, R-880); the policy in force on the capture date and the person's sites and boundaries of
+/// (FR-HRM-ATT-82): no position, no verdict (R-871).</item>
+/// <item>Otherwise the current location notice must be acknowledged (ATT-43, R-872); the policy in force on the capture date and the person's sites and boundaries of
 /// that day (<see cref="IAttendanceSites"/>) decide through <see cref="LocationCaptureRules"/>; a refusal stores nothing but the receipt.</item>
 /// <item>An accepted punch is written with its evidence, its exception and the exception's review in one transaction with the receipt; the position is sealed with the
-/// customer's key and kept only while <c>hrm.att.evidence_retention_months</c> is set (R-873).</item>
+/// customer's key and kept only while <c>hrm.att.evidence_retention_months</c> is set (R-871).</item>
 /// </list>
 /// No position, boundary or distance is written to a log; refusals carry only keys and the distance the person's own phone may show.
 /// </summary>
@@ -208,7 +208,7 @@ internal sealed class LocationCaptureService(
         };
     }
 
-    /// <summary>The policy of the capture date, or null when location is switched off for the company or no policy applies (time and device only, R-873).</summary>
+    /// <summary>The policy of the capture date, or null when location is switched off for the company or no policy applies (time and device only, R-871).</summary>
     private async Task<AppliedPolicy?> PolicyAsync(Employment e, DateOnly day, CancellationToken ct)
     {
         if (!await settings.BoolAsync(HrmSettingKeys.HrmAttLocationEnabled, e.CompanyId, ct).ConfigureAwait(false))
@@ -329,7 +329,7 @@ internal sealed class LocationCaptureService(
     private async Task EvidenceAsync(Employment e, Guid eventId, DateOnly eventDate, DateTimeOffset capturedAt, LocationPunch punch, CurrentDeviceFacts phone, AppliedPolicy applied,
         Judged judged, int retentionMonths, int gridDecimals, IFieldEncryptor enc, DateTimeOffset now, CancellationToken ct)
     {
-        // R-873: without a retention the position is not kept at all, only the verdict; with one it is sealed and kept until the retention day.
+        // R-871: without a retention the position is not kept at all, only the verdict; with one it is sealed and kept until the retention day.
         var keep = judged.Position is not null && retentionMonths > 0;
         byte[]? sealedPosition = keep ? LocationEvidenceCodec.Seal(judged.Position!, enc) : null;
         DateOnly? until = keep ? LocationCaptureRules.RetentionUntil(eventDate, retentionMonths) : null;

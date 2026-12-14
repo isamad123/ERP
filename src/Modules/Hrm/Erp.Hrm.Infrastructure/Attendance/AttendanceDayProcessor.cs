@@ -82,7 +82,7 @@ internal sealed class AttendanceDayProcessor(
         var superseded = (await db.Set<AttendanceEvent>().AsNoTracking().Where(x => x.EmploymentId == e.Id && x.SupersedesEventId != null)
             .Select(x => x.SupersedesEventId!.Value).ToListAsync(ct).ConfigureAwait(false)).ToHashSet();
 
-        // S1.64b (R-875): a phone punch whose location exception was rejected, or that waits for review because it came after the backdating window, is not counted
+        // S1.64b (R-876): a phone punch whose location exception was rejected, or that waits for review because it came after the backdating window, is not counted
         // (named, like a corrected punch); the event and its evidence never change, only the day's result (FR-HRM-ATT-60).
         superseded.UnionWith(await db.Set<AttendanceException>().AsNoTracking()
             .Where(x => x.EmploymentId == e.Id && x.EventId != null && x.EventDate >= from && x.EventDate <= to.AddDays(1)
