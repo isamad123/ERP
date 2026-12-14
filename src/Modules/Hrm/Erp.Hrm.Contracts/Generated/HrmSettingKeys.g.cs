@@ -355,6 +355,18 @@ public static class HrmSettingKeys
 
     /// <summary>How long the data of a candidate who was not hired is kept after the posting closes, unless they agreed to the talent pool; 0 means not set (30 days, the safe floor of the privacy notice).</summary>
     public const string HrmRecRetentionDaysAfterClose = "hrm.rec.retention_days_after_close";
+
+    /// <summary>After this many returns for rework, the next review of the task goes to the reviewer's own manager; 0 means not set (no limit).</summary>
+    public const string HrmTfaReworkLimit = "hrm.tfa.rework_limit";
+
+    /// <summary>An approved task is closed by the system this many days after its approval; 0 means not set (approved tasks stay open until a manager closes them).</summary>
+    public const string HrmTfaAutoCloseDays = "hrm.tfa.auto_close_days";
+
+    /// <summary>Assigning a task to someone who already has this many open tasks shows a warning (never a refusal); 0 means not set (no warning).</summary>
+    public const string HrmTfaWorkloadLimit = "hrm.tfa.workload_limit";
+
+    /// <summary>On: people with the cross-company assignment permission may assign tasks to this company's employees from another company. Off: such assignments are refused.</summary>
+    public const string HrmTfaCrossEntityAllowed = "hrm.tfa.cross_entity_allowed";
 }
 
 /// <summary>Keys of the feature flags declared in the hrm settings manifest (FR-KRN-SET-05).</summary>

@@ -1,0 +1,238 @@
+# HRMIS: employee tasks and field activities (Release 1.1). Spec 06a sections 9A (TFA-01 to -70), 27.2 (task entities), 34.2.
+#
+# S1.67a (CR-151; slice docs/slices/S1.67-field-tasks.md approved 2026-12-12, CR-132; data design addendum of the slice, D-35): task types and templates
+# (versioned: a change is a new version, a task keeps the version it was made from), tasks with their assignees, checkpoints, the append-only activity history
+# (status changes, progress, checkpoints, comments, evidence and location marks; R-994 folds the slice's task_comments table into it) and submissions, and the
+# dated field-duty assignments of attendance mode D (FR-HRM-ATT-39). A task worked by one person is one row; a task for several people completed by each
+# (`each`, TFA-11) is a group row with one instance row per person (`parent_task_id`); a task completed by any one of several (`shared`) is one row with
+# several assignees. The ten statuses and sixteen transitions are the status-model file Access/task-status-model.json, read by one state machine
+# (R-991); overdue is worked out from the due time and the status, never stored (TFA-22). Location of task events is kept apart in the S1.64 evidence table
+# (hrm.location_evidence, subject_kind task_event, DAT-03). Evidence files are kernel attachments with the task as owner (owner type hrm.tasks, R-995).
+# Every table: generated API excluded (codegen-settings.yaml api_excluded): visibility goes through the assignees' employments (R-992), which a generated
+# list cannot apply. No foreign key to another module's schema; kernel tables by key as HR does elsewhere. No column is classed (R-998): the free text of the
+# history and submissions is work communication read under the task permissions (evidence and submissions need hrm.tasks.view_evidence), and the test-copy masking
+# profile clears it (R-846).
+- defaults:
+  entitlement: hrm.tasks
+
+- table: hrm.task_types
+  purpose: "A configurable kind of task with its defaults for location capture, evidence, checkpoints, completion mode and reviewer (TFA-07, -37, -41, -63); a change is a new version"
+  traits: [std, co]
+  added_in: S1.67a
+  never_deleted: true
+  status: [active, superseded, retired]
+  columns:
+    - [code, code, req, "the type's code, the same for all its versions"]
+    - [version_no, int, req, "1, then one more per change"]
+    - [name_i18n, i18n, req]
+    - [description, text, opt]
+    - [location_policy, json, req, "when location is captured: {events: [start, progress, checkpoint, submission, other], outOfArea: block|flag|accept, requiresAssignedLocation, accuracyThresholdM, toleranceM}; {} means no location capture (TFA-37, -38)"]
+    - [evidence_rules, json, req, "what a submission needs: {photos, documents, signature, summaryRequired, workMinutesRequired}; {} means nothing"]
+    - [checkpoints, json, req, "the default checkpoints: [{title, required, evidenceKinds}], default []"]
+    - [checkpoints_ordered, bool, req, "checkpoints are completed in their order (TFA-30)"]
+    - [completion_mode, "enum(each,shared)", req, "the default for several assignees (TFA-11)"]
+    - [reviewer_rule, "enum(named,line_manager,assigner)", req, "who reviews when the task names nobody: a named person, the assignee's line manager or the assigner"]
+    - [field_duty, bool, req, "a task of this type is a field-duty assignment for attendance mode D (FR-HRM-ATT-39)"]
+    - [evidence_retention_months, int, opt, "how long evidence files are kept after the task closes (TFA-63); empty means not set"]
+    - [previous_type_id, uuid, opt, "fk hrm.task_types; the version this one replaced"]
+  unique: [[company_id, code, version_no], [company_id, code, "where status = 'active'"]]
+  checks: ["version_no >= 1", "jsonb_typeof(location_policy) = 'object' and jsonb_typeof(evidence_rules) = 'object' and jsonb_typeof(checkpoints) = 'array'", "evidence_retention_months is null or evidence_retention_months between 1 and 240"]
+  indexes: [[previous_type_id]]
+  scope: {company: company_id}
+  reqs: [TFA-07, TFA-37, TFA-41, TFA-63, TFA-65, TFA-66]
+
+- table: hrm.task_templates
+  purpose: "A reusable task: its type, instructions, checkpoints, evidence and review rules (TFA-08); a change is a new version"
+  traits: [std, co]
+  added_in: S1.67a
+  never_deleted: true
+  status: [active, superseded, retired]
+  columns:
+    - [code, code, req]
+    - [version_no, int, req]
+    - [name_i18n, i18n, req]
+    - [type_code, code, req, "the task type by code; a task made from the template takes the type's active version"]
+    - [title, text, req]
+    - [instructions, text, opt]
+    - [deliverables, text, opt]
+    - [priority, "enum(low,normal,high,urgent)", req]
+    - [expected_minutes, int, opt]
+    - [checkpoints, json, opt, "replaces the type's checkpoints when set: [{title, required, evidenceKinds}]"]
+    - [evidence_rules, json, opt, "replaces the type's evidence rules when set"]
+    - [reviewer_rule, "enum(named,line_manager,assigner)", opt, "replaces the type's reviewer rule when set"]
+    - [previous_template_id, uuid, opt, "fk hrm.task_templates; the version this one replaced"]
+  unique: [[company_id, code, version_no], [company_id, code, "where status = 'active'"]]
+  checks: ["version_no >= 1", "expected_minutes is null or expected_minutes > 0"]
+  indexes: [[previous_template_id]]
+  scope: {company: company_id}
+  reqs: [TFA-08, TFA-66]
+
+- table: hrm.tasks
+  purpose: "A unit of work assigned to employees: instructions, dates, reviewer, location and evidence rules and its status (TFA-01 to -04, -06, -11, -15 to -23)"
+  traits: [std, co, cust]
+  added_in: S1.67a
+  never_deleted: true
+  status: [draft, assigned, acknowledged, in_progress, on_hold, submitted, returned, completed, rejected, closed]
+  columns:
+    - [task_no, text, req, "numbered when made (gap-allowed scheme hrm.task_no)"]
+    - [type_id, uuid, req, "fk hrm.task_types; the type version the task was made with"]
+    - [template_id, uuid, opt, fk hrm.task_templates]
+    - [title, text, req]
+    - [description, text, opt]
+    - [instructions, text, opt]
+    - [deliverables, text, opt]
+    - [priority, "enum(low,normal,high,urgent)", req]
+    - [start_date, date, opt]
+    - [due_at, ts, opt, "required to assign; overdue is worked out from it, never stored (TFA-22)"]
+    - [expected_minutes, int, opt]
+    - [org_unit_id, uuid, opt, "fk org.org_units; the department the task is for (TFA-03)"]
+    - [location_id, uuid, opt, "fk org.locations; the location the task is about (TFA-03)"]
+    - [project_ref, uuid, opt, "a Finance project dimension value once Finance is licensed (plain uuid, D-10)"]
+    - [assigner_user_id, uuid, opt, "the person who assigned it (iam.users; plain uuid)"]
+    - [reviewer_rule, "enum(named,line_manager,assigner)", req]
+    - [reviewer_employment_id, uuid, opt, "fk hrm.employments; the named reviewer"]
+    - [completion_mode, "enum(each,shared)", req]
+    - [is_group, bool, req, "a group of each-mode instances: worked only through its instances"]
+    - [parent_task_id, uuid, opt, "fk hrm.tasks; the group an instance belongs to"]
+    - [location_policy, json, req, "the type's location policy as it was when the task was made, or the task's own (TFA-37); {} means no capture"]
+    - [evidence_rules, json, req, "the evidence the submission needs, fixed when the task is made"]
+    - [checkpoints_ordered, bool, req]
+    - [assigned_site_id, uuid, opt, "fk hrm.attendance_sites; the assigned location as an attendance site (TFA-40)"]
+    - [assigned_point, enc, opt, "the assigned location as a point, sealed with the customer's data key (purpose hrm.tasks.assigned_point): JSON {lat, lon}; a workplace, not a person's data (R-791)"]
+    - [assigned_radius_m, "numeric(9,2)", opt, "the radius around the assigned point in metres"]
+    - [depends_on, json, req, "ids of tasks of the same company that must be completed first (TFA-06), default []"]
+    - [block_start, bool, req, "the task cannot be started until every task it depends on is completed"]
+    - [rework_count, int, req, "default 0; reviews returned for rework (TFA-20)"]
+    - [workflow_instance_id, uuid, opt, "fk wf.workflow_instances; the review of the current submission"]
+    - [acknowledged_at, ts, opt]
+    - [started_at, ts, opt]
+    - [submitted_at, ts, opt]
+    - [completed_at, ts, opt]
+    - [closed_at, ts, opt]
+    - [closure_reason, "enum(cancelled,completed_archived,rejected_closed)", opt]
+    - [blocked_reason, code, opt, "the assignee reported that the task cannot be performed: an item of the option list hrm.task_blockers (TFA-36)"]
+    - [reassign_flagged_at, ts, opt, "an assignee left or became inactive: the task waits for reassignment (TFA-23)"]
+  numbering: {column: task_no, type: hrm.task_no, assign: post, default: "TSK-{yyyy}-{seq:6}", reset: yearly}
+  checks: ["(assigned_point is null) = (assigned_radius_m is null)", "assigned_radius_m is null or assigned_radius_m > 0", "jsonb_typeof(depends_on) = 'array' and jsonb_typeof(location_policy) = 'object' and jsonb_typeof(evidence_rules) = 'object'", "rework_count >= 0", "expected_minutes is null or expected_minutes > 0", "(status = 'closed') = (closure_reason is not null)", "not is_group or parent_task_id is null"]
+  indexes: [[company_id, status, due_at], [type_id], [template_id], [parent_task_id], [reviewer_employment_id], [org_unit_id], [location_id], [assigned_site_id], [workflow_instance_id], [assigner_user_id]]
+  scope: {company: company_id, org_unit: org_unit_id, attributes: [status]}
+  reqs: [TFA-01, TFA-02, TFA-03, TFA-04, TFA-06, TFA-11, TFA-15, TFA-16, TFA-19, TFA-20, TFA-21, TFA-22, TFA-23, TFA-36, TFA-40, TFA-65]
+
+- table: hrm.task_assignees
+  purpose: "Who a task is for: one row per employee, how they were chosen and when they acknowledged; an ended row is kept after a reassignment (TFA-02, -14)"
+  traits: [std, co]
+  added_in: S1.67a
+  never_deleted: true
+  columns:
+    - [task_id, uuid, req, fk hrm.tasks]
+    - [employment_id, uuid, req, fk hrm.employments]
+    - [assigned_via, "enum(employee,team,department,reassignment)", req, "a team or department is expanded to its members when assigned (frozen)"]
+    - [source_id, uuid, opt, "the team's manager employment or the department's unit it came from"]
+    - [active, bool, req, "default true; false once reassigned or removed"]
+    - [ended_at, ts, opt]
+    - [ended_reason, text, opt]
+    - [replaced_by_id, uuid, opt, "fk hrm.task_assignees; the assignee who took over"]
+  unique: [[task_id, employment_id, "where active"]]
+  checks: ["active = (ended_at is null)"]
+  indexes: [[company_id, employment_id], [employment_id], [replaced_by_id]]
+  scope: {company: company_id, employment: employment_id}
+  reqs: [TFA-02, TFA-09, TFA-11, TFA-14, TFA-23, TFA-69]
+
+- table: hrm.task_checkpoints
+  purpose: "The checkpoints of a task, completed by its assignee in order or freely, each with optional evidence and location (TFA-04, -30)"
+  traits: [std, co]
+  added_in: S1.67a
+  columns:
+    - [task_id, uuid, req, fk hrm.tasks]
+    - [sort_order, int, req]
+    - [title, text, req]
+    - [required, bool, req]
+    - [evidence_kinds, json, req, "kinds of evidence asked at the checkpoint (photo, document, signature), default []"]
+    - [completed_at, ts, opt, "capture time of the completion"]
+    - [completed_by, uuid, opt]
+    - [note, text, opt]
+    - [activity_id, uuid, opt, "the hrm.task_activity row that completed it (plain uuid)"]
+  unique: [[task_id, sort_order]]
+  checks: ["sort_order >= 1", "(completed_at is null) = (completed_by is null)"]
+  scope: {company: company_id}
+  reqs: [TFA-04, TFA-19, TFA-30]
+
+- table: hrm.task_activity
+  purpose: "The immutable history of a task: every status change with actor, time and reason, progress, checkpoints, comments, evidence and location marks (TFA-17, -27, -28, -53, -62)"
+  traits: [app, co]
+  added_in: S1.67a
+  columns:
+    - [task_id, uuid, req, fk hrm.tasks]
+    - [kind, "enum(created,status,assignment,progress,checkpoint,comment,evidence,cannot_perform,flag)", req]
+    - [actor_user_id, uuid, opt, "who acted; empty for the system"]
+    - [captured_at, ts, req, "when it happened (the phone's capture time corrected by the server, else the server's time)"]
+    - [received_at, ts, req, "server receipt time (GHR-13)"]
+    - [from_status, text, opt]
+    - [to_status, text, opt]
+    - [reason, text, opt, "required for on hold, returned, rejected and cancelled (TFA-17)"]
+    - [comment, text, opt]
+    - [visibility, "enum(all,reviewers)", req, "default all: who may read a comment (TFA-53)"]
+    - [work_minutes, int, opt, "time spent the assignee recorded (TFA-28)"]
+    - [details, json, opt, "ids and codes only: checkpoint, files, location result and distance, blocker code"]
+    - [device_id, uuid, opt, "the registered phone (plain uuid, D-10)"]
+    - [client_key, text, opt, "the phone's idempotency key, when sent from the phone"]
+  indexes: [[task_id, captured_at], [company_id, captured_at]]
+  checks: ["work_minutes is null or work_minutes between 0 and 100000"]
+  scope: {company: company_id}
+  audit: false
+  audit_reason: "append-only: the row itself is the task's history and is never changed (TFA-17, DAT-01, S1.67a)"
+  reqs: [TFA-17, TFA-27, TFA-28, TFA-32, TFA-33, TFA-36, TFA-53, TFA-62, DAT-01]
+
+- table: hrm.task_submissions
+  purpose: "A submission of a task for review: summary, work recorded, answers, the files it carried and the recipient's signature, one per revision (TFA-19, -29, -31)"
+  traits: [std, co]
+  added_in: S1.67a
+  never_deleted: true
+  status: [submitted, approved, returned, rejected]
+  columns:
+    - [task_id, uuid, req, fk hrm.tasks]
+    - [revision_no, int, req, "1, then one more per resubmission"]
+    - [submitted_at, ts, req]
+    - [submitted_by, uuid, req]
+    - [employment_id, uuid, req, "fk hrm.employments; the assignee who submitted (the data subject of the submission's text)"]
+    - [summary, text, opt]
+    - [work_minutes, int, opt]
+    - [answers, json, opt, "checklist answers by question code"]
+    - [file_ids, json, req, "the evidence files the submission carried (kernel attachments of the task), default []"]
+    - [recipient_name, text, opt, "the typed name of the person who signed"]
+    - [signature_file_id, uuid, opt, "the signature image (a kernel attachment of the task)"]
+    - [signed_at, ts, opt]
+    - [decided_at, ts, opt]
+    - [decided_by, uuid, opt]
+    - [decision_comment, text, opt]
+  unique: [[task_id, revision_no]]
+  checks: ["revision_no >= 1", "jsonb_typeof(file_ids) = 'array'", "(signature_file_id is null) or (recipient_name is not null and signed_at is not null)"]
+  indexes: [[employment_id]]
+  scope: {company: company_id, employment: employment_id}
+  reqs: [TFA-19, TFA-28, TFA-29, TFA-31, TFA-46, TFA-48]
+
+- table: hrm.field_duty_assignments
+  purpose: "A dated field-duty assignment of an employee for attendance mode D: the attendance sites where punches are accepted, optionally an area (FR-HRM-ATT-39)"
+  entitlement: hrm.core
+  traits: [std, co]
+  added_in: S1.67a
+  never_deleted: true
+  status: [active, cancelled]
+  columns:
+    - [employment_id, uuid, req, fk hrm.employments]
+    - [valid_from, date, req]
+    - [valid_to, date, opt, "the day after its last day; empty means open-ended"]
+    - [site_ids, json, req, "the attendance sites (hrm.attendance_sites ids) where a punch is inside the assignment, default []"]
+    - [area_point, enc, opt, "an allowed area's centre, sealed with the customer's data key (purpose hrm.field_duty_assignments.area_point): JSON {lat, lon}"]
+    - [area_radius_m, "numeric(9,2)", opt]
+    - [task_id, uuid, opt, "fk hrm.tasks; the task the duty is for"]
+    - [note, text, opt]
+    - [approved_by, uuid, req, "the person who made it (never the employee, FR-XM-32)"]
+    - [approved_at, ts, req]
+    - [cancelled_at, ts, opt]
+    - [cancelled_by, uuid, opt]
+    - [cancel_reason, text, opt]
+  checks: ["valid_to is null or valid_to > valid_from", "jsonb_typeof(site_ids) = 'array'", "(area_point is null) = (area_radius_m is null)", "area_radius_m is null or area_radius_m > 0", "jsonb_array_length(site_ids) > 0 or area_point is not null"]
+  indexes: [[company_id, employment_id, valid_from], [employment_id], [task_id]]
+  scope: {company: company_id, employment: employment_id}
+  reqs: [ATT-39]

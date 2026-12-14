@@ -97,8 +97,8 @@ export const attendanceScenarios: Record<string, (w: World) => Promise<void>> = 
     assert.notEqual(none.state, 'rejected');
   },
 
-  // Mode D until S1.67: a punch away from the person's sites waits for a review as field duty (the app says field duty sites are not checked yet).
-  async attendance_mode_d_flags_a_punch_until_field_duty_ships(w) {
+  // Mode D: a punch away from the person's sites and field assignments (none here) waits for a review as field duty; inside a site it is accepted.
+  async attendance_mode_d_flags_a_punch_outside_sites_and_assignments(w) {
     const world = await attendanceWorld(w, { mode: 'D' });
     await acceptNotice(world.c, world.api);
     const view = world.c.punchView(await punch(world, 'in', world.s.far));

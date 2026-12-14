@@ -123,5 +123,6 @@
   "workflow.history.task_closed": "کام بند کیا گیا",
   "workflow.history.withdrawn": "درخواست دہندہ نے واپس لے لی",
   "workflow.skip_reasons.approver_excluded": "منظور کنندہ خود درخواست دہندہ یا متعلقہ شخص ہے",
-  "workflow.skip_reasons.condition_not_met": "مرحلے کی شرط لاگو نہیں ہوتی"
+  "workflow.skip_reasons.condition_not_met": "مرحلے کی شرط لاگو نہیں ہوتی",
+  "workflow.history.restarted": "بند کر کے دوبارہ شروع کیا گیا"
 }

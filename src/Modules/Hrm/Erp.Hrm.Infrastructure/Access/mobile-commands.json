@@ -1,21 +1,20 @@
 {
-  "_comment": "HR's mobile command manifest (slice S1.64b Build items 7 and 9; FR-HRM-ATT-45 to -47, OFF-04, OFF-08; S1.61b format). A phone punch may be captured offline and sent later; one that arrives after the backdating window is kept for review when itg.sync.backdating_action is review (it counts once approved, R-875); the person must have been employed at the capture time. HR offers no sync entity yet. S1.68a (R-1012): a regularization request (the correction of a day, an explanation of an exception or missing attendance) is a request the phone may queue offline; the server checks it on arrival (period lock, pending request, reason) and it starts the approval route, never changing the day by itself.",
+  "_comment": "HR's mobile command manifest (slice S1.64b Build items 7 and 9; FR-HRM-ATT-45 to -47, OFF-04, OFF-08; S1.61b format). A phone punch may be captured offline and sent later; one that arrives after the backdating window is kept for review when itg.sync.backdating_action is review (it counts once approved, R-875); the person must have been employed at the capture time. S1.67a (CR-151, slice finding 10, FR-HRM-OFF-01, -07): the assignee's task actions may be queued offline (acknowledge, start, progress, checkpoint, submit, cannot perform, rework); hold and resume need the server; review decisions, assignment, reassignment, cancel and reopen are not commands at all. A queued action against a task changed meanwhile is a conflict (the server's version wins; its text is kept as a comment). The entity hrm.tasks declares the rule; HR offers no sync source yet (the phone screens are S1.70). S1.68a (R-1012): a regularization request (the correction of a day, an explanation of an exception or missing attendance) is a request the phone may queue offline; the server checks it on arrival (period lock, pending request, reason, times) and it starts the approval route, never changing the day by itself.",
   "module": "hrm",
   "commands": [
-    {
-      "code": "hrm.attendance.mobile_punch",
-      "kind": "capture",
-      "offline": true,
-      "review": true,
-      "requiresEmployment": true
-    },
-    {
-      "code": "hrm.attendance.regularization",
-      "kind": "request",
-      "offline": true,
-      "review": false,
-      "requiresEmployment": true
-    }
+    { "code": "hrm.attendance.mobile_punch", "kind": "capture", "offline": true, "review": true, "requiresEmployment": true },
+    { "code": "hrm.attendance.regularization", "kind": "request", "offline": true, "review": false, "requiresEmployment": true },
+    { "code": "hrm.task.acknowledge", "kind": "request", "offline": true, "review": false, "requiresEmployment": true, "entity": "hrm.tasks" },
+    { "code": "hrm.task.start", "kind": "capture", "offline": true, "review": false, "requiresEmployment": true, "entity": "hrm.tasks" },
+    { "code": "hrm.task.progress", "kind": "capture", "offline": true, "review": false, "requiresEmployment": true, "entity": "hrm.tasks" },
+    { "code": "hrm.task.checkpoint", "kind": "capture", "offline": true, "review": false, "requiresEmployment": true, "entity": "hrm.tasks" },
+    { "code": "hrm.task.submit", "kind": "request", "offline": true, "review": false, "requiresEmployment": true, "entity": "hrm.tasks" },
+    { "code": "hrm.task.cannot_perform", "kind": "request", "offline": true, "review": false, "requiresEmployment": true, "entity": "hrm.tasks" },
+    { "code": "hrm.task.rework", "kind": "request", "offline": true, "review": false, "requiresEmployment": true, "entity": "hrm.tasks" },
+    { "code": "hrm.task.hold", "kind": "request", "offline": false, "review": false, "requiresEmployment": true, "entity": "hrm.tasks" },
+    { "code": "hrm.task.resume", "kind": "request", "offline": false, "review": false, "requiresEmployment": true, "entity": "hrm.tasks" }
   ],
-  "entities": []
+  "entities": [
+    { "code": "hrm.tasks", "conflict": "server_wins", "fields": [] }
+  ]
 }

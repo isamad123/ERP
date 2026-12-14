@@ -20,6 +20,7 @@ public static class WorkflowRegistration
         services.AddScoped<Access.SodRuntime>(); // S1.63c: the segregation-of-duties check of approvals (both hosts)
         services.AddScoped<WorkflowEngine>();
         services.AddScoped<IWorkflowService>(sp => sp.GetRequiredService<WorkflowEngine>());
+        services.AddScoped<IWorkflowRestart>(sp => sp.GetRequiredService<WorkflowEngine>()); // S1.67a review M1: a returned request closed and opened again
         services.AddScoped<IWorkflowInbox>(sp => sp.GetRequiredService<WorkflowEngine>());
         services.AddScoped<IWorkflowMonitor>(sp => sp.GetRequiredService<WorkflowEngine>());
         services.AddScoped<IWorkflowQueries>(sp => sp.GetRequiredService<WorkflowEngine>());

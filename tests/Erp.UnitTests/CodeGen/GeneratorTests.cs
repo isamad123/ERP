@@ -44,7 +44,8 @@ public sealed class GeneratorTests
         var design = Model.Value.DesignTables.ToList();
         Assert.Equal(204, design.Count(t => t.AddedIn is null));
         Assert.Equal(["iam.mfa_recovery_codes", "iam.one_time_tokens"], design.Where(t => t.AddedIn == "S1.05").Select(t => t.FullName).Order(StringComparer.Ordinal));
-        Assert.Equal(6, design.Select(t => t.SourceFile).Distinct().Count());
+        Assert.Equal(6, design.Where(t => t.AddedIn is null).Select(t => t.SourceFile).Distinct().Count()); // the D-50 files
+        Assert.Equal(7, design.Select(t => t.SourceFile).Distinct().Count()); // S1.67a (CR-151): field tasks in a file of their own, hrm-tasks.yaml
     }
 
     [Fact]
@@ -544,7 +545,7 @@ public sealed class GeneratorTests
         Assert.Contains("numbers.CheckManualAsync(new NumberRequest(\"hrm.employee_no\", company, null, employment.JoiningDate), typed", hire, StringComparison.Ordinal);
 
         var registry = files["src/Modules/Hrm/Erp.Hrm.Infrastructure/Generated/HrmNumberingTypes.g.cs"];
-        Assert.Equal(11, Model.Value.Tables.Sum(t => t.Numbering.Count)); // S1.53a: hrm.privacy_request_no; S1.66a: hrm.requisition_no
+        Assert.Equal(12, Model.Value.Tables.Sum(t => t.Numbering.Count)); // S1.53a: hrm.privacy_request_no; S1.66a: hrm.requisition_no; S1.67a: hrm.task_no
         Assert.Contains("new(\"hrm.requisition_no\", \"hrm\", \"hrm.requisitions\", \"requisition_no\", \"post\", true,", registry, StringComparison.Ordinal);
         Assert.Contains("new(\"hrm.employee_no\", \"hrm\", \"hrm.employments\", \"employee_no\", \"create\", false, true, false, \"EMP-{seq:5}\", \"never\", false),", registry, StringComparison.Ordinal);
         Assert.Contains("\"hrm.person_no\"", files["src/Modules/Hrm/Erp.Hrm.Infrastructure/Access/numbering.g.json"], StringComparison.Ordinal);

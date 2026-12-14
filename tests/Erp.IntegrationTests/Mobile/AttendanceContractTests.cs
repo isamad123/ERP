@@ -59,7 +59,7 @@ public sealed class AttendanceContractTests(TenancyFixture fx) : IAsyncLifetime
     public static TheoryData<string> Cases() =>
     [
         "attendance_mode_a_refuses_far_and_accepts_inside", "attendance_mode_b_keeps_a_far_punch_flagged_for_review", "attendance_mode_c_keeps_every_place",
-        "attendance_mode_d_flags_a_punch_until_field_duty_ships", "attendance_offline_punch_keeps_both_times", "attendance_replayed_and_doubled_punch_is_kept_once",
+        "attendance_mode_d_flags_a_punch_outside_sites_and_assignments", "attendance_offline_punch_keeps_both_times", "attendance_replayed_and_doubled_punch_is_kept_once",
         "attendance_correction_queued_offline_then_synced", "attendance_locked_day_refuses_a_correction", "attendance_correction_field_refusal_is_readable",
     ];
 

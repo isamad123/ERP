@@ -55,7 +55,7 @@
   "att.flag.services_disabled": "Punch with location turned off",
   "att.flag.mock_suspected": "Your device reported a mocked location",
   "att.flag.unrecognized_location": "Punch away from your work sites",
-  "att.flag.field_duty_outside": "Field duty: the app cannot check field duty sites yet, so this punch waits for a review.",
+  "att.flag.field_duty_outside": "Field duty: this punch was not at one of your work sites or field assignments, so it waits for a review.",
   "att.flag.clock_skew": "Your phone's clock was wrong",
   "att.flag.late_sync": "Sent long after it was captured",
   "att.flag.other": "Needs a review",

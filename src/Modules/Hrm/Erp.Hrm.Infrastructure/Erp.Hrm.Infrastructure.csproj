@@ -12,6 +12,7 @@
     <EmbeddedResource Include="Employments/employment-catalogue.json" LogicalName="Erp.Hrm.Infrastructure.Employments.employment-catalogue.json" />
     <EmbeddedResource Include="Access/workflow.json" LogicalName="Erp.Hrm.Infrastructure.Access.workflow.json" />
     <EmbeddedResource Include="Access/mobile-commands.json" LogicalName="Erp.Hrm.Infrastructure.Access.mobile-commands.json" />
+    <EmbeddedResource Include="Access/task-status-model.json" LogicalName="Erp.Hrm.Infrastructure.Access.task-status-model.json" />
     <EmbeddedResource Include="Access/jobs.json" LogicalName="Erp.Hrm.Infrastructure.Access.jobs.json" />
     <EmbeddedResource Include="Access/imports.json" LogicalName="Erp.Hrm.Infrastructure.Access.imports.json" />
     <EmbeddedResource Include="Access/notification-events.json" LogicalName="Erp.Hrm.Infrastructure.Access.notification-events.json" />

@@ -55,7 +55,7 @@
   "att.flag.services_disabled": "لوکیشن بند ہوتے ہوئے حاضری",
   "att.flag.mock_suspected": "آپ کے آلے نے فرضی جگہ بتائی",
   "att.flag.unrecognized_location": "کام کی جگہوں سے دور حاضری",
-  "att.flag.field_duty_outside": "فیلڈ ڈیوٹی: ایپ ابھی فیلڈ ڈیوٹی کی جگہیں نہیں جانچ سکتی، اس لیے یہ حاضری جائزے کی منتظر ہے۔",
+  "att.flag.field_duty_outside": "فیلڈ ڈیوٹی: یہ حاضری آپ کی کسی کام کی جگہ یا فیلڈ اسائنمنٹ پر نہیں تھی، اس لیے جائزے کی منتظر ہے۔",
   "att.flag.clock_skew": "آپ کے فون کی گھڑی غلط تھی",
   "att.flag.late_sync": "درج ہونے کے کافی دیر بعد بھیجی گئی",
   "att.flag.other": "جائزہ درکار",
