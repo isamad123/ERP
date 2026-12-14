@@ -613,14 +613,14 @@ public static partial class ApiHost
 
     /// <summary>
     /// The vendor's push relay (slice S1.77a; R-770, R-771): served only where <c>PushRelay:Enabled</c> is on, on the relay's own control-plane login
-    /// (<c>ConnectionStrings:ControlPlaneRelay</c>, role <c>cp_relay</c>), sending through the FCM adapter of this deployment (<c>Push:Fcm:ProjectId</c>,
-    /// <c>Push:Fcm:CredentialRef</c>: the key only in the secret store). The endpoints exist on every host but answer only on the platform host names and refuse
+    /// (<c>ConnectionStrings:ControlPlaneRelay</c>, role <c>cp_relay</c>), sending through the FCM adapter of this deployment (the <c>Push:Fcm:*</c> settings:
+    /// the key only in the secret store). The endpoints exist on every host but answer only on the platform host names and refuse
     /// with <c>errors.push_relay.not_configured</c> where the relay is off. The console page uses the console's own login and is registered everywhere.
     /// </summary>
     private static void AddPushRelay(IServiceCollection services, ConfigurationManager config, ControlPlaneOptions options, ISecretStore secretStore)
     {
         var relay = Erp.Kernel.Infrastructure.ControlPlane.PushRelay.PushRelayOptions.From(config);
-        var fcm = Erp.Kernel.Infrastructure.Notifications.Push.FcmOptions.From(config["Push:Fcm:ProjectId"], config["Push:Fcm:CredentialRef"]);
+        var fcm = Erp.Kernel.Infrastructure.Notifications.Push.FcmOptions.From(config);
         services.AddSingleton(relay);
         services.AddSingleton(sp => new Erp.Kernel.Infrastructure.ControlPlane.PushRelay.PushRelayUpstream(relay.Enabled && fcm is not null
             ? new Erp.Kernel.Infrastructure.Notifications.Push.FcmPushProvider(fcm, secretStore, sp.GetRequiredService<IClock>())

@@ -11,22 +11,32 @@ using Erp.Kernel.Contracts.Sync;
 namespace Erp.Kernel.Infrastructure.Notifications.Push;
 
 /// <summary>
-/// Settings of the Firebase Cloud Messaging adapter (R-716, R-772, R-777): the Firebase project and the secret-store reference of its service-account key. The key
-/// itself is never in a setting or the repository: it is put into the secret store through the secure credential process (runbook). Host settings
-/// <c>Push:Fcm:ProjectId</c> and <c>Push:Fcm:CredentialRef</c>.
+/// Settings of the Firebase Cloud Messaging adapter (R-716, R-772, R-777): the Firebase project, the secret-store reference of its service-account key, and
+/// Google's addresses and OAuth scope. Every value is a host setting with no default (NFR-21: product code names no outside address; an installation that
+/// sets nothing reaches nothing): <c>Push:Fcm:ProjectId</c>, <c>Push:Fcm:CredentialRef</c>, <c>Push:Fcm:TokenEndpoint</c>, <c>Push:Fcm:ApiBaseAddress</c>,
+/// <c>Push:Fcm:Scope</c> (values in docs/runbooks/mobile-api.md). The key itself is never in a setting or the repository: it is put into the secret store
+/// through the secure credential process. The assertion is only ever sent to <see cref="TokenEndpoint"/>; a <c>token_uri</c> in the key file is not followed.
 /// </summary>
-public sealed record FcmOptions(string ProjectId, string CredentialRef)
+public sealed record FcmOptions(string ProjectId, string CredentialRef, Uri TokenEndpoint, Uri ApiBaseAddress, string Scope)
 {
-    /// <summary>Google's OAuth token endpoint; the assertion is only ever sent here (a <c>token_uri</c> in the key file is not followed).</summary>
-    public static readonly Uri TokenEndpoint = new("https://oauth2.googleapis.com/token");
+    public Uri SendEndpoint => new(ApiBaseAddress, $"v1/projects/{Uri.EscapeDataString(ProjectId)}/messages:send");
 
-    public const string Scope = "https://www.googleapis.com/auth/firebase.messaging";
+    /// <summary>The adapter's settings, or null when any is missing or an address is not an absolute https address (no FCM adapter is registered then).</summary>
+    public static FcmOptions? From(string? projectId, string? credentialRef, string? tokenEndpoint, string? apiBaseAddress, string? scope) =>
+        string.IsNullOrWhiteSpace(projectId) || string.IsNullOrWhiteSpace(credentialRef) || string.IsNullOrWhiteSpace(scope)
+            || Https(tokenEndpoint) is not { } token || Https(apiBaseAddress) is not { } api
+            ? null
+            : new FcmOptions(projectId.Trim(), credentialRef.Trim(), token, new Uri(api.ToString().TrimEnd('/') + "/"), scope.Trim());
 
-    public Uri SendEndpoint => new($"https://fcm.googleapis.com/v1/projects/{Uri.EscapeDataString(ProjectId)}/messages:send");
+    /// <summary>The adapter's settings from a host's configuration (<c>Push:Fcm:*</c>), or null.</summary>
+    public static FcmOptions? From(Microsoft.Extensions.Configuration.IConfiguration config)
+    {
+        ArgumentNullException.ThrowIfNull(config);
+        return From(config["Push:Fcm:ProjectId"], config["Push:Fcm:CredentialRef"], config["Push:Fcm:TokenEndpoint"], config["Push:Fcm:ApiBaseAddress"], config["Push:Fcm:Scope"]);
+    }
 
-    /// <summary>The adapter's settings, or null when the host has none (no FCM adapter is registered then).</summary>
-    public static FcmOptions? From(string? projectId, string? credentialRef) =>
-        string.IsNullOrWhiteSpace(projectId) || string.IsNullOrWhiteSpace(credentialRef) ? null : new FcmOptions(projectId.Trim(), credentialRef.Trim());
+    private static Uri? Https(string? text) =>
+        Uri.TryCreate(text?.Trim(), UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps && string.IsNullOrEmpty(uri.Query) ? uri : null;
 }
 
 /// <summary>
@@ -194,14 +204,14 @@ public sealed class FcmPushProvider(FcmOptions options, ISecretStore secrets, IC
         string assertion;
         try
         {
-            assertion = Assertion(credential, now);
+            assertion = Assertion(credential, now, options);
         }
         catch (Exception e) when (e is JsonException or CryptographicException or ArgumentException or InvalidDataException)
         {
             return null; // a key that cannot be read is treated like no key; the message is tried again later
         }
 
-        using var request = new HttpRequestMessage(HttpMethod.Post, FcmOptions.TokenEndpoint)
+        using var request = new HttpRequestMessage(HttpMethod.Post, options.TokenEndpoint)
         {
             Content = new FormUrlEncodedContent([
                 new KeyValuePair<string, string>("grant_type", "urn:ietf:params:oauth:grant-type:jwt-bearer"),
@@ -227,8 +237,8 @@ public sealed class FcmPushProvider(FcmOptions options, ISecretStore secrets, IC
         }
     }
 
-    /// <summary>The signed JWT assertion of the service account (RS256): issuer the account's e-mail, audience Google's token endpoint, one hour.</summary>
-    internal static string Assertion(string credentialJson, DateTimeOffset now)
+    /// <summary>The signed JWT assertion of the service account (RS256): issuer the account's e-mail, audience the configured token endpoint, one hour.</summary>
+    internal static string Assertion(string credentialJson, DateTimeOffset now, FcmOptions options)
     {
         var key = JsonNode.Parse(credentialJson) as JsonObject ?? throw new InvalidDataException("The FCM key is not a JSON object.");
         var email = key["client_email"]?.GetValue<string>() ?? throw new InvalidDataException("The FCM key has no client_email.");
@@ -243,8 +253,8 @@ public sealed class FcmPushProvider(FcmOptions options, ISecretStore secrets, IC
         var claims = new JsonObject
         {
             ["iss"] = email,
-            ["scope"] = FcmOptions.Scope,
-            ["aud"] = FcmOptions.TokenEndpoint.ToString(),
+            ["scope"] = options.Scope,
+            ["aud"] = options.TokenEndpoint.ToString(),
             ["iat"] = issued,
             ["exp"] = issued + 3600,
         };

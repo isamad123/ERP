@@ -186,6 +186,9 @@ public sealed class PushRelayUnitTests
         Assert.Equal(PushRelayErrors.KeyRevoked, PushRelayRules.KeyRefusal(null, Now, Now)); // the window is over
         Assert.Equal(PushRelayErrors.KeyRevoked, PushRelayRules.KeyRefusal(Now.AddDays(-1), null, Now));
         Assert.Equal(TimeSpan.FromHours(1), PushRelayRules.KeyOverlap);
+        Assert.True(PushRelayRules.MayUseRelay("on_prem"));
+        Assert.False(PushRelayRules.MayUseRelay("saas"));
+        Assert.False(PushRelayRules.MayUseRelay(null));
 
         var today = DateOnly.FromDateTime(Now.UtcDateTime);
         Assert.Null(PushRelayRules.LicenceRefusal(false, true, today, Now)); // the last day still sends
@@ -245,7 +248,7 @@ public sealed class PushRelayUnitTests
         var secrets = new Secrets { ["fcm/key"] = KeyFile(rsa, "push@test-project.iam.gserviceaccount.com") };
         var clock = new Clock(Now);
         var fake = new FakeGoogle();
-        using var provider = new FcmPushProvider(new FcmOptions("test-project", "fcm/key"), secrets, clock, fake);
+        using var provider = new FcmPushProvider(Fcm("fcm/key"), secrets, clock, fake);
 
         var result = await provider.SendAsync(new PushMessage("device-token-1", "notifications.push.hrm.leave_request.approved", "/leave/1", "ur"), TestContext.Current.CancellationToken);
         Assert.Equal(PushDelivery.Delivered, result);
@@ -266,7 +269,7 @@ public sealed class PushRelayUnitTests
         var claims = JsonNode.Parse(FromBase64Url(parts[1]))!.AsObject();
         Assert.Equal("push@test-project.iam.gserviceaccount.com", claims["iss"]!.GetValue<string>());
         Assert.Equal("https://oauth2.googleapis.com/token", claims["aud"]!.GetValue<string>());
-        Assert.Equal(FcmOptions.Scope, claims["scope"]!.GetValue<string>());
+        Assert.Equal("https://www.googleapis.com/auth/firebase.messaging", claims["scope"]!.GetValue<string>());
         Assert.Equal(3600, claims["exp"]!.GetValue<long>() - claims["iat"]!.GetValue<long>());
 
         // The access token is reused; a key changed in the secret store is read within the check interval and a new token is minted.
@@ -287,7 +290,7 @@ public sealed class PushRelayUnitTests
         using var rsa = RSA.Create(2048);
         var secrets = new Secrets { ["fcm/key"] = KeyFile(rsa, "push@test-project.iam.gserviceaccount.com") };
         var fake = new FakeGoogle();
-        using var provider = new FcmPushProvider(new FcmOptions("test-project", "fcm/key"), secrets, new Clock(Now), fake);
+        using var provider = new FcmPushProvider(Fcm("fcm/key"), secrets, new Clock(Now), fake);
         var ct = TestContext.Current.CancellationToken;
 
         fake.Next = (HttpStatusCode.NotFound, """{"error":{"code":404,"status":"NOT_FOUND","message":"Requested entity was not found: secret-device-token","details":[{"@type":"type.googleapis.com/google.firebase.fcm.v1.FcmError","errorCode":"UNREGISTERED"}]}}""");
@@ -299,11 +302,17 @@ public sealed class PushRelayUnitTests
         fake.Throw = true;
         Assert.Equal(PushDelivery.Retry, await provider.SendAsync(new PushMessage("t", "notifications.push.x", null, "en"), ct)); // a network failure is a retry, never an exception
 
-        using var empty = new FcmPushProvider(new FcmOptions("test-project", "fcm/missing"), secrets, new Clock(Now), new FakeGoogle());
+        using var empty = new FcmPushProvider(Fcm("fcm/missing"), secrets, new Clock(Now), new FakeGoogle());
         Assert.Equal(PushDelivery.Retry, await empty.SendAsync(new PushMessage("t", "notifications.push.x", null, "en"), ct)); // no key: nothing sent, tried later
-        Assert.Null(FcmOptions.From("project", " "));
-        Assert.Throws<InvalidDataException>(() => FcmPushProvider.Assertion("{}", Now));
+        Assert.Null(FcmOptions.From("project", " ", "https://oauth2.googleapis.com/token", "https://fcm.googleapis.com", "scope"));
+        Assert.Null(FcmOptions.From("project", "ref", "http://oauth2.googleapis.com/token", "https://fcm.googleapis.com", "scope")); // https only
+        Assert.Null(FcmOptions.From("project", "ref", "https://oauth2.googleapis.com/token", null, "scope")); // no default address
+        Assert.Throws<InvalidDataException>(() => FcmPushProvider.Assertion("{}", Now, Fcm("fcm/key")));
     }
+
+    /// <summary>The adapter's settings as the runbook gives them (Google's addresses are settings, never product code: NFR-21).</summary>
+    private static FcmOptions Fcm(string credentialRef) =>
+        FcmOptions.From("test-project", credentialRef, "https://oauth2.googleapis.com/token", "https://fcm.googleapis.com", "https://www.googleapis.com/auth/firebase.messaging")!;
 
     private static string KeyFile(RSA rsa, string email) => new JsonObject
     {

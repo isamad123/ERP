@@ -405,7 +405,7 @@ public sealed class PushRelayService(PushRelayOptions options, PushRelayUpstream
         }
 
         var code = signed.Payload.Tenant;
-        if (claims.Deployment != "on_prem")
+        if (!PushRelayRules.MayUseRelay(claims.Deployment))
         {
             return (null, PushRelayErrors.NotOnPremises);
         }
@@ -415,10 +415,11 @@ public sealed class PushRelayService(PushRelayOptions options, PushRelayUpstream
             return (null, PushRelayErrors.LicenceInvalid);
         }
 
-        var deployment = await PlatformDb.ScalarAsync<string?>(c, tx, "select deployment_type from cp.tenants where code = $1", ct, code).ConfigureAwait(false);
-        if (deployment == "saas")
+        // A customer this platform runs (any registry row that is not an on-premises one) sends directly, never through the relay.
+        var registered = await PlatformDb.ScalarAsync<string?>(c, tx, "select deployment_type from cp.tenants where code = $1", ct, code).ConfigureAwait(false);
+        if (registered is not null && !PushRelayRules.MayUseRelay(registered))
         {
-            return (null, PushRelayErrors.NotOnPremises); // a SaaS customer of this platform sends directly, never through the relay
+            return (null, PushRelayErrors.NotOnPremises);
         }
 
         return (new LicenceFacts(code, signed.Payload.Version, claims.HasAddon(Erp.Kernel.Contracts.Identity.MobileCodes.Entitlement), signed.Payload.ExpiresAt), null);

@@ -368,6 +368,16 @@ public static class PushRelayRules
     /// </summary>
     public static readonly TimeSpan KeyOverlap = TimeSpan.FromHours(1);
 
+    /// <summary>
+    /// The licence deployment claim (<c>claims.deployment</c> of a presented licence) that may use the relay: on-premises installations only (R-770, R-781; SaaS
+    /// customers send directly). This reads a fact of the licence the relay was handed, an entitlement, never the flavour of the installation running this
+    /// code (NFR-20: no product code branches on its own deployment).
+    /// </summary>
+    public const string RelayDeployment = "on_prem";
+
+    /// <summary>True when a presented licence's deployment claim may use the relay.</summary>
+    public static bool MayUseRelay(string? licenceDeployment) => string.Equals(licenceDeployment, RelayDeployment, StringComparison.Ordinal);
+
     /// <summary>The longest time window the relay accepts as a setting (a longer one would keep nonces, and the replay risk, for too long).</summary>
     public const int MaxWindowSeconds = 900;
 

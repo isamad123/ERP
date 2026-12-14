@@ -97,11 +97,19 @@ version and lets the person resubmit with a new key.
 ## 7. Push tokens (FR-KRN-NTF-08, FR-HRM-NTF-15; Build item 11)
 - `PUT /api/ntf/push-tokens` `{provider, token}` registers or replaces the phone's token; `GET` lists them (never the token); `DELETE /api/ntf/push-tokens/{provider}`.
 - The provider is an adapter (`IPushProvider`) registered by the host; **none ships** (R-716): until one is configured the answer is 400
-  `errors.ntf.push.provider_unknown`. Ruled (R-716): the provider is Firebase Cloud Messaging under the company's account (adapter with S1.65); on-premises servers push through the vendor's relay (R-728, release 1.1), otherwise not at all.
+  `errors.ntf.push.provider_unknown`. Ruled (R-716): the provider is Firebase Cloud Messaging under the company's account (server adapter built with S1.77a, R-777); on-premises servers push through the vendor's relay (R-728, release 1.1), otherwise not at all.
 - Revoking or blocking the phone, and signing out on it, end its tokens; a provider's "invalid" or "unregistered" answer ends a token. Each registration and
   ending is a security event on the phone's history (`ntf.push_token.registered`, `ntf.push_token.ended` with the reason; never the token).
 - A push carries only `titleKey` (`notifications.push.<event code>`), `link` and `language`: never text, amounts or personal data. A catalogue event with
   `"push": true` pushes to the people it names; a customer's rule may add the channel `push`.
+- **Provider settings (S1.77a, R-777).** A host sends push only when `Push:Provider` is `fcm` (API and worker hosts alike; any other value stops the start).
+  The FCM adapter needs every one of these host settings, none has a default (NFR-21: no outside address is in product code):
+  `Push:Fcm:ProjectId` (the Firebase project, test or real), `Push:Fcm:CredentialRef` (the secret-store reference of the service-account key, e.g.
+  `push/fcm-service-account`), `Push:Fcm:TokenEndpoint` = `https://oauth2.googleapis.com/token`, `Push:Fcm:ApiBaseAddress` = `https://fcm.googleapis.com`,
+  `Push:Fcm:Scope` = `https://www.googleapis.com/auth/firebase.messaging`. The service-account key (JSON) goes into the secret store only, through the secure
+  credential process (R-772): never in a setting, a file in the repository or a chat. The adapter reads the key again every 5 minutes, so a rotated key is used
+  without a restart (add the new key in Google, put it in the secret store, wait 5 minutes, then delete the old key in Google). On-premises installations never
+  hold this key: they send through the vendor's relay (S1.77; the customer side is S1.77b).
 
 ## 8. Stable error codes the app maps to text
 Texts in `src/Platform/Erp.Kernel.Contracts/Sync/Localization/sync.{en,ur}.json` and `Identity/Localization/identity.{en,ur}.json`:

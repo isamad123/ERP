@@ -33,8 +33,8 @@ public static class SyncRegistration
 
     /// <summary>
     /// The push provider adapter of this host, chosen by configuration and never hard-coded (S1.61b Build item 11; S1.77a, R-777): <c>Push:Provider</c> =
-    /// <c>fcm</c> registers the Firebase Cloud Messaging adapter with <c>Push:Fcm:ProjectId</c> and the secret-store reference <c>Push:Fcm:CredentialRef</c>
-    /// (both required; the key itself only in the secret store). Without a provider no token is accepted and nothing is sent. Both hosts call it (the API
+    /// <c>fcm</c> registers the Firebase Cloud Messaging adapter with the <c>Push:Fcm:*</c> settings (<see cref="Notifications.Push.FcmOptions"/>, all required,
+    /// no defaults; the key itself only in the secret store). Without a provider no token is accepted and nothing is sent. Both hosts call it (the API
     /// accepts tokens of the provider; the worker sends).
     /// </summary>
     public static IServiceCollection AddPushProviders(this IServiceCollection services, Microsoft.Extensions.Configuration.IConfiguration config, Erp.BuildingBlocks.Application.Tenancy.ISecretStore secrets)
@@ -52,8 +52,8 @@ public static class SyncRegistration
             throw new InvalidOperationException($"Push:Provider names an adapter this host does not have: {provider} (docs/runbooks/mobile-api.md).");
         }
 
-        var fcm = Notifications.Push.FcmOptions.From(config["Push:Fcm:ProjectId"], config["Push:Fcm:CredentialRef"])
-            ?? throw new InvalidOperationException("Push:Provider is fcm but Push:Fcm:ProjectId or Push:Fcm:CredentialRef is not set (docs/runbooks/mobile-api.md).");
+        var fcm = Notifications.Push.FcmOptions.From(config)
+            ?? throw new InvalidOperationException("Push:Provider is fcm but a Push:Fcm setting is missing or not an https address: ProjectId, CredentialRef, TokenEndpoint, ApiBaseAddress, Scope (docs/runbooks/mobile-api.md).");
         services.AddSingleton<IPushProvider>(sp => new Notifications.Push.FcmPushProvider(fcm, secrets, sp.GetRequiredService<Erp.BuildingBlocks.Domain.Time.IClock>()));
         return services;
     }
