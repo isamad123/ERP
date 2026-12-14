@@ -190,6 +190,7 @@
   "errors.hrm.attendance.lock.no_pay_period": "There is no such pay period.",
   "errors.hrm.attendance.lock.run_unknown": "The payroll run is not a run of this pay period, or it was cancelled.",
   "errors.hrm.attendance.lock.open_items": "{unprocessedDays} employee days are not processed and {openExceptions} exceptions are open. Process or resolve them, or accept them for the lock.",
+  "errors.hrm.attendance.lock.location_exceptions_open": "Open location exceptions of this period must be decided before it is locked (the company's rule).",
   "errors.hrm.attendance.lock.not_locked": "The attendance of this period is not locked.",
   "errors.hrm.attendance.lock.use_adjustment": "A period locked by HR never reopens. Ask for a retroactive adjustment carried into the next open payroll period.",
   "errors.hrm.attendance.lock.run_open": "The payroll run that locked the period is still open; the period reopens only when that run is cancelled.",

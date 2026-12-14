@@ -589,7 +589,10 @@
         "hrm.attendance_sites.manage",
         "hrm.attendance_sites.temporary",
         "hrm.geo_fences.manage",
-        "hrm.site_applicability.manage"
+        "hrm.site_applicability.manage",
+        "hrm.location_notices.read",
+        "hrm.location_notices.manage",
+        "hrm.location_indicators.read"
       ],
       "scopes": {
         "*": "all",

@@ -713,7 +713,7 @@
     - [site_id, uuid, opt, "fk hrm.attendance_sites; the site judged (nearest or the one containing the position)"]
     - [fence_id, uuid, opt, "the hrm.geo_fences version judged (plain uuid: versions are never deleted, so no key is needed and the S1.64a table stays as merged)"]
     - [distance_m, "numeric(12,2)", opt, "metres outside the nearest boundary of the person's sites (0 inside)"]
-    - [device_id, uuid, opt, "the iam.devices row of the phone (plain uuid, D-10)"]
+    - [device_id, uuid, opt, "the registered phone (the kernel's device id, plain uuid, D-10)"]
     - [platform, text, opt, "the phone's platform as registered"]
     - [app_version, text, opt, "the app version as registered"]
     - [network_status, "enum(online,offline)", req, "offline when the phone captured it without a connection"]
@@ -734,7 +734,6 @@
   purpose: "The location notice an employee acknowledges before the first location-bearing punch, per company, version and language (FR-HRM-ATT-43, PRV-06)"
   traits: [std, co]
   added_in: S1.64b
-  never_deleted: true
   status: [draft, published, superseded]
   columns:
     - [version_no, int, req, "1, then one more per new version; the language rows of a version share it"]
@@ -761,7 +760,7 @@
     - [version_no, int, req]
     - [language, text, req]
     - [acknowledged_at, ts, req]
-    - [device_id, uuid, opt, "the iam.devices row when acknowledged on a phone (plain uuid, D-10)"]
+    - [device_id, uuid, opt, "the registered phone when acknowledged on one (the kernel's device id, plain uuid, D-10)"]
   unique: [[employment_id, version_no]]
   indexes: [[company_id, version_no]]
   scope: {company: company_id, employment: employment_id}

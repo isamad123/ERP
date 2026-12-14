@@ -33,7 +33,7 @@ public sealed partial class LocationAcknowledgement : global::Erp.BuildingBlocks
     /// <summary>acknowledged_at</summary>
     public global::System.DateTimeOffset AcknowledgedAt { get; set; }
 
-    /// <summary>device_id: the iam.devices row when acknowledged on a phone (plain uuid, D-10)</summary>
+    /// <summary>device_id: the registered phone when acknowledged on one (the kernel's device id, plain uuid, D-10)</summary>
     public global::System.Guid? DeviceId { get; set; }
 
     /// <summary>created_at</summary>

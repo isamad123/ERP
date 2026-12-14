@@ -33,7 +33,8 @@ internal sealed class AttendanceLockService(
     IDataScopeFilter scope,
     EmploymentApplier applier,
     IWorkflowService workflow,
-    AttendancePeriodLocks locks) : IAttendanceLockService
+    AttendancePeriodLocks locks,
+    IServiceProvider services) : IAttendanceLockService
 {
     public const string BeforeCutOff = "errors.hrm.attendance.lock.before_cut_off";
     public const string AlreadyLocked = "errors.hrm.attendance.lock.already_locked";
@@ -149,6 +150,11 @@ internal sealed class AttendanceLockService(
             if ((unprocessed > 0 || exceptions > 0) && !request.AcceptOpenItems)
             {
                 return (PeopleResult.Conflict(AttendancePeriodLocks.OpenItems, new Dictionary<string, object?> { ["unprocessedDays"] = unprocessed, ["openExceptions"] = exceptions }), false);
+            }
+
+            if (await AttendancePeriodQueries.BlocksOnLocationAsync(db, services, period, cancellationToken).ConfigureAwait(false))
+            {
+                return (PeopleResult.Conflict(AttendancePeriodLocks.LocationExceptionsOpen), false);
             }
 
             var again = period.LockWorkflowInstanceId is not null; // a request sent back is sent again; one still waiting is refused by the workflow

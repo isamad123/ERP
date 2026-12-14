@@ -66,7 +66,7 @@ public sealed partial class LocationEvidence : global::Erp.BuildingBlocks.Domain
     /// <summary>distance_m: metres outside the nearest boundary of the person's sites (0 inside)</summary>
     public decimal? DistanceM { get; set; }
 
-    /// <summary>device_id: the iam.devices row of the phone (plain uuid, D-10)</summary>
+    /// <summary>device_id: the registered phone (the kernel's device id, plain uuid, D-10)</summary>
     public global::System.Guid? DeviceId { get; set; }
 
     /// <summary>platform: the phone's platform as registered</summary>

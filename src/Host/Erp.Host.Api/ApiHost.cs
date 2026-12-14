@@ -194,6 +194,7 @@ public static partial class ApiHost
         services.AddScoped<IUserAdministrationService, UserAdministrationService>();
         services.AddKernelDevices(); // S1.61a: device registry, device-bound sessions, step-up, mobile policy and the module gate
         Erp.Kernel.Infrastructure.Sync.SyncRegistration.AddKernelSync(services); // S1.61b: receipts, delta sync, chunked uploads, push tokens, sync health, phone rate limits
+        Erp.Kernel.Infrastructure.Sync.SyncRegistration.AddMobileManifest(services, "hrm", Erp.Hrm.Infrastructure.Attendance.Location.LocationServices.MobileManifest); // S1.64b: the phone punch command
 
         // Numbering (S1.08): one kernel service gives every document number; modules declare their document types.
         services.AddSingleton<IDocumentTypeSource, HrmNumberingTypes>();
@@ -453,6 +454,7 @@ public static partial class ApiHost
         Erp.Hrm.Api.Payroll.ParallelEndpoints.MapHrmParallelEndpoints(api); // S1.62a the parallel-run comparison
         Erp.Hrm.Api.Recruitment.RecruitmentEndpoints.MapHrmRecruitmentEndpoints(api); // S1.66a requisitions, postings, candidates and applications
         Erp.Hrm.Api.Attendance.SiteEndpoints.MapHrmSiteEndpoints(api); // S1.64a attendance sites, geo-fences and applicability
+        Erp.Hrm.Api.Attendance.LocationEndpoints.MapHrmLocationEndpoints(api); // S1.64b phone punches with location, notices, exceptions, simulator
         Erp.Hrm.Api.Compensation.FundEndpoints.MapHrmFundEndpoints(api); // S1.44b provident fund, liabilities, total rewards
         Erp.Hrm.Api.Learning.TrainingEndpoints.MapHrmTrainingEndpoints(api); // S1.50b mandatory training, certifications, learning reports
         Erp.Hrm.Api.Learning.BondEndpoints.MapHrmBondEndpoints(api); // S1.50b training bonds

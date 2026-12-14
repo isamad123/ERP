@@ -49,6 +49,9 @@ internal sealed class AttendanceDayProcessor(
     /// <summary>Statuses of an exception that stand for "this exception is known": a new one of the same kind is not raised beside them.</summary>
     private static readonly string[] Known = ["open", "accepted", "rejected"];
 
+    /// <summary>Location exception kinds whose punch counts only once approved (S1.64b).</summary>
+    private static readonly string[] HeldKinds = [.. LocationExceptionKinds.Holding];
+
     private readonly AttendancePolicyReader policies = new(db, resolver);
     private readonly AttendancePeriodLocator periods = new(db);
 
@@ -78,6 +81,13 @@ internal sealed class AttendanceDayProcessor(
             .Select(x => new DayPunch(x.Id, x.EventAt, x.Direction, x.IsDuplicate, x.SupersedesEventId)).ToListAsync(ct).ConfigureAwait(false);
         var superseded = (await db.Set<AttendanceEvent>().AsNoTracking().Where(x => x.EmploymentId == e.Id && x.SupersedesEventId != null)
             .Select(x => x.SupersedesEventId!.Value).ToListAsync(ct).ConfigureAwait(false)).ToHashSet();
+
+        // S1.64b (R-875): a phone punch whose location exception was rejected, or that waits for review because it came after the backdating window, is not counted
+        // (named, like a corrected punch); the event and its evidence never change, only the day's result (FR-HRM-ATT-60).
+        superseded.UnionWith(await db.Set<AttendanceException>().AsNoTracking()
+            .Where(x => x.EmploymentId == e.Id && x.EventId != null && x.EventDate >= from && x.EventDate <= to.AddDays(1)
+                        && (x.Status == "rejected" || (HeldKinds.Contains(x.Kind) && x.Status != "accepted")))
+            .Select(x => x.EventId!.Value).ToListAsync(ct).ConfigureAwait(false));
         var leave = (await leaves.ForAsync(e.Id, from, to, ct).ConfigureAwait(false)).GroupBy(l => l.Date).ToDictionary(g => g.Key, g => g.ToList());
         var duty = (await duties.ForAsync(e.Id, from, to, ct).ConfigureAwait(false)).GroupBy(d => d.Date).ToDictionary(g => g.Key, g => g.OrderBy(d => d.DutyRequestId).First());
         var current = await db.Set<AttendanceDay>().AsNoTracking().Where(d => d.EmploymentId == e.Id && d.WorkDate >= from && d.WorkDate <= to && d.SupersededAt == null)
@@ -181,12 +191,14 @@ internal sealed class AttendanceDayProcessor(
             var existing = current.GetValueOrDefault(date);
             if (existing is not null && Same(existing, outcome, explanation, answer.Reference!.VersionId, periodId))
             {
+                await AttachLocationAsync(e, date, existing.Id, owned, ct).ConfigureAwait(false);
                 runs.Add(new DayRun(date, DayRun.Unchanged, null, existing.Id, existing.Result, outcome));
                 continue;
             }
 
             var dayId = await WriteAsync(e, date, outcome, explanation, answer.Reference!.VersionId, periodId, existing, now, actor, ct).ConfigureAwait(false);
             await ExceptionsAsync(e, date, dayId, outcome.Exceptions, now, actor, ct).ConfigureAwait(false);
+            await AttachLocationAsync(e, date, dayId, owned, ct).ConfigureAwait(false);
             runs.Add(new DayRun(date, DayRun.Written, null, dayId, outcome.Result, outcome));
         }
 
@@ -275,6 +287,23 @@ internal sealed class AttendanceDayProcessor(
         await db.SaveChangesAsync(ct).ConfigureAwait(false);
         db.Entry(row).State = EntityState.Detached;
         return row.Id;
+    }
+
+    /// <summary>
+    /// The location exceptions of the punches a day owns follow the day's newest result (S1.64b): they name the day and its date (a night shift's punch after midnight
+    /// belongs to the day before), so the exception list and the lock count them with the day (FR-HRM-ATT-64). Their state is the review's, never the engine's.
+    /// </summary>
+    private async Task AttachLocationAsync(Employment e, DateOnly date, Guid dayId, IReadOnlyList<DayPunch> owned, CancellationToken ct)
+    {
+        var ids = owned.Select(p => p.Id).ToList();
+        if (ids.Count == 0)
+        {
+            return;
+        }
+
+        await db.Set<AttendanceException>().Where(x => x.EmploymentId == e.Id && x.EventId != null && ids.Contains(x.EventId.Value)
+                && (x.AttendanceDayId != dayId || x.AttendanceDayId == null || x.WorkDate != date))
+            .ExecuteUpdateAsync(u => u.SetProperty(x => x.AttendanceDayId, dayId).SetProperty(x => x.WorkDate, date), ct).ConfigureAwait(false);
     }
 
     /// <summary>

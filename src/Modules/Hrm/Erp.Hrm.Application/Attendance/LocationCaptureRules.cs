@@ -141,7 +141,7 @@ public static class LocationCaptureRules
     {
         ArgumentNullException.ThrowIfNull(policy);
         ArgumentNullException.ThrowIfNull(facts);
-        var (geometry, chosen, distance) = Geometry(facts);
+        var (geometry, chosen, distance) = Placement(facts);
         var mock = facts.MockReported || facts.MockSeenOnDevice;
         var result = facts.LocationStatus switch
         {
@@ -256,7 +256,7 @@ public static class LocationCaptureRules
     /// The verdict of the position against the person's boundaries (BR-ATT-A): inside when any boundary holds it (the nearest one named), else accuracy insufficient
     /// when any boundary cannot tell, else outside the nearest boundary with that distance; unrecognized when no boundary applies or no position was given.
     /// </summary>
-    public static (string Result, FenceJudgement? Chosen, decimal? DistanceM) Geometry(CaptureFacts facts)
+    public static (string Result, FenceJudgement? Chosen, decimal? DistanceM) Placement(CaptureFacts facts)
     {
         ArgumentNullException.ThrowIfNull(facts);
         if (facts.LocationStatus != LocationStatuses.Ok || facts.Judgements.Count == 0)

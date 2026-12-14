@@ -12219,7 +12219,9 @@
         "ix_attendance_exceptions_company_id_attendance_day_id_work_date",
         "ix_attendance_exceptions_company_id_workflow_instance_id"
       ],
-      "triggers": [],
+      "triggers": [
+        "tg_attendance_exceptions_location"
+      ],
       "append_only_updatable": [],
       "has_api": true,
       "full_name": "hrm.attendance_exceptions"
@@ -30512,7 +30514,9 @@
       "indexes": [
         "ix_location_notices_company_id_status"
       ],
-      "triggers": [],
+      "triggers": [
+        "tg_location_notices_rules"
+      ],
       "append_only_updatable": [],
       "has_api": true,
       "full_name": "hrm.location_notices"

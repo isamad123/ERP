@@ -263,7 +263,7 @@ comment on column hrm.attendance_exceptions.decided_at is 'when the review ended
 comment on table hrm.location_acknowledgements is 'An employee''s acknowledgement of a location notice version (FR-HRM-ATT-43, PRV-06). Requirements: ATT-43, PRV-06. Source: hrm-time.yaml.';
 comment on column hrm.location_acknowledgements.employment_id is 'fk hrm.employments';
 comment on column hrm.location_acknowledgements.notice_id is 'fk hrm.location_notices; the language row shown';
-comment on column hrm.location_acknowledgements.device_id is 'the iam.devices row when acknowledged on a phone (plain uuid, D-10)';
+comment on column hrm.location_acknowledgements.device_id is 'the registered phone when acknowledged on one (the kernel''s device id, plain uuid, D-10)';
 comment on table hrm.location_evidence is 'Raw location and device facts of one phone punch, apart from the attendance result (FR-HRM-ATT-46, -49, -53, DAT-03, GHR-13). Requirements: ATT-46, ATT-47, ATT-48, ATT-49, ATT-53, ATT-54, DAT-01, DAT-03, DAT-06. Source: hrm-time.yaml.';
 comment on column hrm.location_evidence.event_id is 'the hrm.attendance_events row (plain uuid: the event table is partitioned; written in the same transaction as the event)';
 comment on column hrm.location_evidence.event_date is 'the event''s local date';
@@ -281,7 +281,7 @@ comment on column hrm.location_evidence.policy_version_id is 'fk hrm.policy_vers
 comment on column hrm.location_evidence.site_id is 'fk hrm.attendance_sites; the site judged (nearest or the one containing the position)';
 comment on column hrm.location_evidence.fence_id is 'the hrm.geo_fences version judged (plain uuid: versions are never deleted, so no key is needed and the S1.64a table stays as merged)';
 comment on column hrm.location_evidence.distance_m is 'metres outside the nearest boundary of the person''s sites (0 inside)';
-comment on column hrm.location_evidence.device_id is 'the iam.devices row of the phone (plain uuid, D-10)';
+comment on column hrm.location_evidence.device_id is 'the registered phone (the kernel''s device id, plain uuid, D-10)';
 comment on column hrm.location_evidence.platform is 'the phone''s platform as registered';
 comment on column hrm.location_evidence.app_version is 'the app version as registered';
 comment on column hrm.location_evidence.network_status is 'offline when the phone captured it without a connection';
