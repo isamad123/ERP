@@ -32,6 +32,11 @@ public sealed partial class ControlPlaneDbContext(DbContextOptions<ControlPlaneD
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.ControlPlane.Generated.PlatformSessionConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.ControlPlane.Generated.PlatformTokenConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.ControlPlane.Generated.PlatformUserConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.ControlPlane.Generated.PushRelayDeliveryConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.ControlPlane.Generated.PushRelayInstallationConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.ControlPlane.Generated.PushRelayLicenceConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.ControlPlane.Generated.PushRelayNonceConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.ControlPlane.Generated.PushRelayUsageConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.ControlPlane.Generated.SchemaHistoryConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.ControlPlane.Generated.SigningKeyConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.ControlPlane.Generated.SupportGrantConfiguration());
@@ -64,6 +69,11 @@ public static class ControlPlaneGeneratedServices
         services.AddScoped<global::Erp.Kernel.Application.ControlPlane.Generated.IPlatformSessionRepository, global::Erp.Kernel.Infrastructure.ControlPlane.Generated.PlatformSessionRepository>();
         services.AddScoped<global::Erp.Kernel.Application.ControlPlane.Generated.IPlatformTokenRepository, global::Erp.Kernel.Infrastructure.ControlPlane.Generated.PlatformTokenRepository>();
         services.AddScoped<global::Erp.Kernel.Application.ControlPlane.Generated.IPlatformUserRepository, global::Erp.Kernel.Infrastructure.ControlPlane.Generated.PlatformUserRepository>();
+        services.AddScoped<global::Erp.Kernel.Application.ControlPlane.Generated.IPushRelayDeliveryRepository, global::Erp.Kernel.Infrastructure.ControlPlane.Generated.PushRelayDeliveryRepository>();
+        services.AddScoped<global::Erp.Kernel.Application.ControlPlane.Generated.IPushRelayInstallationRepository, global::Erp.Kernel.Infrastructure.ControlPlane.Generated.PushRelayInstallationRepository>();
+        services.AddScoped<global::Erp.Kernel.Application.ControlPlane.Generated.IPushRelayLicenceRepository, global::Erp.Kernel.Infrastructure.ControlPlane.Generated.PushRelayLicenceRepository>();
+        services.AddScoped<global::Erp.Kernel.Application.ControlPlane.Generated.IPushRelayNonceRepository, global::Erp.Kernel.Infrastructure.ControlPlane.Generated.PushRelayNonceRepository>();
+        services.AddScoped<global::Erp.Kernel.Application.ControlPlane.Generated.IPushRelayUsageRepository, global::Erp.Kernel.Infrastructure.ControlPlane.Generated.PushRelayUsageRepository>();
         services.AddScoped<global::Erp.Kernel.Application.ControlPlane.Generated.ISchemaHistoryRepository, global::Erp.Kernel.Infrastructure.ControlPlane.Generated.SchemaHistoryRepository>();
         services.AddScoped<global::Erp.Kernel.Application.ControlPlane.Generated.ISigningKeyRepository, global::Erp.Kernel.Infrastructure.ControlPlane.Generated.SigningKeyRepository>();
         services.AddScoped<global::Erp.Kernel.Application.ControlPlane.Generated.ISupportGrantRepository, global::Erp.Kernel.Infrastructure.ControlPlane.Generated.SupportGrantRepository>();

@@ -2,7 +2,7 @@
      migrations ran (slice S1.02). Do not edit by hand. </auto-generated> -->
 # Data dictionary (generated from the live database)
 
-Release 1.0. Customer database: 275 tables. Control-plane database: 25 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
+Release 1.0. Customer database: 275 tables. Control-plane database: 30 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
 
 | Database | Schema | Tables |
 | --- | --- | --- |
@@ -18,7 +18,7 @@ Release 1.0. Customer database: 275 tables. Control-plane database: 25 tables. E
 | customer | org | 11 |
 | customer | ref | 7 |
 | customer | wf | 7 |
-| control plane | cp | 25 |
+| control plane | cp | 30 |
 
 ## Customer database
 
@@ -10916,7 +10916,7 @@ A change one platform user asks for and another approves before it happens (make
 Constraints:
 
 - `ck_platform_requests_applied_after_decision` CHECK (((applied_by IS NULL) OR (decided_by IS NOT NULL)))
-- `ck_platform_requests_kind` CHECK ((kind = ANY (ARRAY['platform_user_create'::text, 'platform_user_reset'::text, 'platform_user_role'::text, 'entitlement_change'::text, 'tenant_suspend'::text, 'tenant_resume'::text, 'fleet_run'::text, 'tenant_maintenance'::text, 'fleet_rollback'::text])))
+- `ck_platform_requests_kind` CHECK ((kind = ANY (ARRAY['platform_user_create'::text, 'platform_user_reset'::text, 'platform_user_role'::text, 'entitlement_change'::text, 'tenant_suspend'::text, 'tenant_resume'::text, 'fleet_run'::text, 'tenant_maintenance'::text, 'fleet_rollback'::text, 'push_relay_unblock'::text])))
 - `ck_platform_requests_not_own` CHECK (((decided_by IS NULL) OR (decided_by <> requested_by)))
 - `ck_platform_requests_status` CHECK ((status = ANY (ARRAY['pending'::text, 'approved'::text, 'rejected'::text, 'withdrawn'::text, 'expired'::text, 'applied'::text, 'failed'::text])))
 - `fk_platform_requests_applied_by` FOREIGN KEY (applied_by) REFERENCES cp.platform_users(id)
@@ -11051,6 +11051,174 @@ Constraints:
 Indexes:
 
 - `uq_platform_users_email` CREATE UNIQUE INDEX uq_platform_users_email ON cp.platform_users USING btree (email) WHERE (NOT is_deleted)
+
+### cp.push_relay_deliveries
+
+A delivery record without content (slice S1.77a, R-770 ruling 2): licence, the customer's notification id, time and outcome; never a token, title key, link or language. Requirements: KRN-NTF-09. Source: control-plane.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| push_relay_licence_id | uuid | no |  | fk cp.push_relay_licences |
+| notification_id | uuid | no |  | the customer's message id: one record per licence and id, so a repeated request is never sent twice |
+| sent_at | timestamp with time zone | no |  |  |
+| outcome_code | text | no |  |  |
+| attempts | integer | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_push_relay_deliveries_attempts` CHECK ((attempts >= 0))
+- `ck_push_relay_deliveries_outcome_code` CHECK ((outcome_code = ANY (ARRAY['pending'::text, 'delivered'::text, 'invalid_token'::text, 'unregistered'::text, 'retry'::text])))
+- `fk_push_relay_deliveries_push_relay_licence_id` FOREIGN KEY (push_relay_licence_id) REFERENCES cp.push_relay_licences(id)
+- `pk_push_relay_deliveries` PRIMARY KEY (id)
+- `uq_push_relay_deliveries_push_relay_licence_id_notification_id` UNIQUE (push_relay_licence_id, notification_id)
+
+Indexes:
+
+- `ix_push_relay_deliveries_sent_at` CREATE INDEX ix_push_relay_deliveries_sent_at ON cp.push_relay_deliveries USING btree (sent_at)
+
+### cp.push_relay_installations
+
+A signing key of an on-premises installation that sends through the push relay (slice S1.77a, R-770 ruling 1); the private key never leaves the customer's secret store. Requirements: KRN-NTF-09. Source: control-plane.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| push_relay_licence_id | uuid | no |  | fk cp.push_relay_licences |
+| key_id | text | no |  | chosen by the installation (lower-case letters, digits and hyphens); unique across the relay |
+| public_key | bytea | no |  | ECDSA P-256 public key, SubjectPublicKeyInfo (DER) |
+| registered_at | timestamp with time zone | no |  |  |
+| replaces_key_id | text | yes |  | the key this one replaced: a rotation is signed by that key |
+| retires_at | timestamp with time zone | yes |  | set when a newer key replaced this one: the end of the overlap window |
+| revoked_at | timestamp with time zone | yes |  | empty = active; set by the platform console |
+| revoked_by | uuid | yes |  | fk cp.platform_users |
+| revoke_reason | text | yes |  |  |
+| last_used_at | timestamp with time zone | yes |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_push_relay_installations_key_id_code` CHECK ((((length(key_id) >= 1) AND (length(key_id) <= 40)) AND (key_id = btrim(key_id))))
+- `ck_push_relay_installations_replaces_key_id_code` CHECK ((((length(replaces_key_id) >= 1) AND (length(replaces_key_id) <= 40)) AND (replaces_key_id = btrim(replaces_key_id))))
+- `fk_push_relay_installations_push_relay_licence_id` FOREIGN KEY (push_relay_licence_id) REFERENCES cp.push_relay_licences(id)
+- `fk_push_relay_installations_revoked_by` FOREIGN KEY (revoked_by) REFERENCES cp.platform_users(id)
+- `pk_push_relay_installations` PRIMARY KEY (id)
+- `uq_push_relay_installations_key_id` UNIQUE (key_id)
+
+Indexes:
+
+- `ix_push_relay_installations_push_relay_licence_id` CREATE INDEX ix_push_relay_installations_push_relay_licence_id ON cp.push_relay_installations USING btree (push_relay_licence_id)
+- `ix_push_relay_installations_revoked_by` CREATE INDEX ix_push_relay_installations_revoked_by ON cp.push_relay_installations USING btree (revoked_by)
+
+### cp.push_relay_licences
+
+A licence that sends through the push relay: the newest verified licence facts, limits raised on request and the platform's block (FR-KRN-NTF-09; slice S1.77a, CR-140). Requirements: KRN-NTF-09. Source: control-plane.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| licence_code | text | no |  | the customer code of the signed licence (payload tenant); taken only from a licence whose signature the relay verified |
+| licence_version | integer | no |  | the highest licence version presented; a lower version is refused |
+| mobile_apps | boolean | no | false | the newest licence holds the add-on mobile.apps |
+| licence_ends_on | date | yes |  | the newest licence's end date; empty = no end date |
+| licence_checked_at | timestamp with time zone | no |  | when a licence was last verified at a registration |
+| rate_per_minute | integer | yes |  | a limit raised on request for this licence (R-771); empty = the relay's setting PushRelay:RatePerMinute |
+| rate_per_day | integer | yes |  | a limit raised on request for this licence (R-771); empty = the relay's setting PushRelay:RatePerDay |
+| blocked_at | timestamp with time zone | yes |  |  |
+| blocked_by | uuid | yes |  | fk cp.platform_users |
+| block_reason | text | yes |  |  |
+| last_refusal_code | text | yes |  | the newest refusal of this licence's requests (a key, never request content) |
+| last_refusal_at | timestamp with time zone | yes |  |  |
+| status | text | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_push_relay_licences_blocked` CHECK (((status = 'blocked'::text) = (blocked_at IS NOT NULL)))
+- `ck_push_relay_licences_last_refusal_code_code` CHECK ((((length(last_refusal_code) >= 1) AND (length(last_refusal_code) <= 40)) AND (last_refusal_code = btrim(last_refusal_code))))
+- `ck_push_relay_licences_licence_code_code` CHECK ((((length(licence_code) >= 1) AND (length(licence_code) <= 40)) AND (licence_code = btrim(licence_code))))
+- `ck_push_relay_licences_rate_per_day` CHECK (((rate_per_day IS NULL) OR (rate_per_day > 0)))
+- `ck_push_relay_licences_rate_per_minute` CHECK (((rate_per_minute IS NULL) OR (rate_per_minute > 0)))
+- `ck_push_relay_licences_status` CHECK ((status = ANY (ARRAY['active'::text, 'blocked'::text])))
+- `ck_push_relay_licences_version` CHECK ((licence_version > 0))
+- `fk_push_relay_licences_blocked_by` FOREIGN KEY (blocked_by) REFERENCES cp.platform_users(id)
+- `pk_push_relay_licences` PRIMARY KEY (id)
+- `uq_push_relay_licences_licence_code` UNIQUE (licence_code)
+
+Indexes:
+
+- `ix_push_relay_licences_blocked_by` CREATE INDEX ix_push_relay_licences_blocked_by ON cp.push_relay_licences USING btree (blocked_by)
+
+### cp.push_relay_nonces
+
+Replay guard of the push relay: the one-use nonce of each signed request per key, purged after the timestamp window (slice S1.77a, R-770 ruling 1). Requirements: KRN-NTF-09. Source: control-plane.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| push_relay_installation_id | uuid | no |  | fk cp.push_relay_installations |
+| nonce | text | no |  |  |
+| seen_at | timestamp with time zone | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_push_relay_nonces_nonce_code` CHECK ((((length(nonce) >= 1) AND (length(nonce) <= 40)) AND (nonce = btrim(nonce))))
+- `fk_push_relay_nonces_push_relay_installation_id` FOREIGN KEY (push_relay_installation_id) REFERENCES cp.push_relay_installations(id)
+- `pk_push_relay_nonces` PRIMARY KEY (id)
+- `uq_push_relay_nonces_push_relay_installation_id_nonce` UNIQUE (push_relay_installation_id, nonce)
+
+Indexes:
+
+- `ix_push_relay_nonces_seen_at` CREATE INDEX ix_push_relay_nonces_seen_at ON cp.push_relay_nonces USING btree (seen_at)
+
+### cp.push_relay_usage
+
+Messages sent and refused per relay licence per minute and per day (slice S1.77a, R-770 ruling 3): the limits are counted here. Requirements: KRN-NTF-09. Source: control-plane.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| push_relay_licence_id | uuid | no |  | fk cp.push_relay_licences |
+| window_kind | text | no |  |  |
+| window_start | timestamp with time zone | no |  |  |
+| sent | integer | no |  |  |
+| refused | integer | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_push_relay_usage_refused` CHECK ((refused >= 0))
+- `ck_push_relay_usage_sent` CHECK ((sent >= 0))
+- `ck_push_relay_usage_window_kind` CHECK ((window_kind = ANY (ARRAY['minute'::text, 'day'::text])))
+- `fk_push_relay_usage_push_relay_licence_id` FOREIGN KEY (push_relay_licence_id) REFERENCES cp.push_relay_licences(id)
+- `pk_push_relay_usage` PRIMARY KEY (id)
+- `uq_push_relay_usage_push_relay_licence_id_window_kind_d690a9aa` UNIQUE (push_relay_licence_id, window_kind, window_start)
+
+Indexes:
+
+- `ix_push_relay_usage_window_kind_window_start` CREATE INDEX ix_push_relay_usage_window_kind_window_start ON cp.push_relay_usage USING btree (window_kind, window_start)
 
 ### cp.schema_history
 

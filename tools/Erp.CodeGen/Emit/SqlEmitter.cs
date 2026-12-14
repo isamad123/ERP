@@ -147,9 +147,10 @@ public static class SqlEmitter
     /// (S1.31, CR-091 S1.31 detail: its guards cover tables and columns of S1.29b, S1.32b and S1.34b, whose files sort at 12xx and 13xx; S1.52, CR-128: its
     /// report functions return the row types of S1.30b-r1's views (file name 1457), so S1.52's file is placed as a third part (file name 2419, after them); S1.52b, CR-130: it re-creates S1.52's two functions, so its files are placed as a fourth part, after S1.52's; S1.63a, CR-135: its control-plane
     /// file changes cp.platform_requests, made by S1.17b's file (name 1314), so it is placed as a second part (name 1400, after it); S1.63b, CR-139: its
-    /// control-plane file changes cp.tenant_databases after S1.63a's, so it is placed as a third part; S1.63c, CR-143: placed as a fourth part, so its kernel file sorts after S1.63b's of the same minute).
+    /// control-plane file changes cp.tenant_databases after S1.63a's, so it is placed as a third part; S1.63c, CR-143: placed as a fourth part, so its kernel file sorts after S1.63b's of the same minute; S1.77a, CR-140: its control-plane file changes the kind
+    /// list of cp.platform_requests after S1.63a's file (name 1400) wrote it, so it is placed as a fifth part, after every earlier control-plane file).
     /// </summary>
-    private static readonly Dictionary<string, int> PlacedAsPart = new(StringComparer.Ordinal) { ["S1.31"] = 2, ["S1.52"] = 3, ["S1.52b"] = 4, ["S1.63a"] = 2, ["S1.63b"] = 3, ["S1.63c"] = 4 };
+    private static readonly Dictionary<string, int> PlacedAsPart = new(StringComparer.Ordinal) { ["S1.31"] = 2, ["S1.52"] = 3, ["S1.52b"] = 4, ["S1.63a"] = 2, ["S1.63b"] = 3, ["S1.63c"] = 4, ["S1.77a"] = 5 };
 
     /// <summary>The part letter of a slice built in parts (S1.09a → 1, S1.09b → 2); 0 for a slice built in one go.</summary>
     private static int SlicePart(string slice) =>
