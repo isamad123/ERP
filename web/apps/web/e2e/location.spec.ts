@@ -26,9 +26,9 @@ test('FR-HRM-ATT-67 FR-HRM-ATT-72 FR-HRM-ROL-03 the map after the acceptable use
   await expect(use).toHaveCount(0);
 
   const table = page.getByRole('table', { name: 'Punches in words' });
-  await expect(table.getByText(employeeNo)).toBeVisible();
-  await expect(table.getByRole('row').filter({ hasText: employeeNo }).getByText('Outside the site')).toBeVisible();
-  await expect(table.getByRole('row').filter({ hasText: employeeNo }).getByText(site)).toBeVisible();
+  await expect(table.getByText(employeeNo, { exact: true })).toBeVisible();
+  await expect(table.getByRole('row').filter({ hasText: employeeNo }).getByText('Outside the site', { exact: true })).toBeVisible();
+  await expect(table.getByRole('row').filter({ hasText: employeeNo }).getByText(site, { exact: true })).toBeVisible();
   await expect(page.getByRole('img', { name: /Map of phone punches/ })).toBeVisible();
   await expect(page.locator('svg.erp-map-canvas image')).toHaveCount(0);
   await expect(page.getByRole('radiogroup', { name: 'Show positions' })).toBeVisible();
@@ -37,7 +37,7 @@ test('FR-HRM-ATT-67 FR-HRM-ATT-72 FR-HRM-ROL-03 the map after the acceptable use
   const drawer = page.getByRole('dialog', { name: 'Evidence of a phone punch' });
   await expect(drawer.getByText('Gate 2 was closed')).toBeVisible();
   await expect(drawer.getByText('24.86,67.01')).toBeVisible();
-  await expect(drawer.getByText('Not kept')).toBeVisible();
+  await expect(drawer.getByText('Not kept', { exact: true })).toBeVisible();
   await accessible(page, 'location evidence en');
   await page.keyboard.press('Escape');
   await expect(drawer).toHaveCount(0);
