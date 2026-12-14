@@ -47,6 +47,18 @@ export function setTokenSource(source: TokenSource): void {
   tokens = source;
 }
 
+/**
+ * Slice S1.63b (FR-ADM-NAV-05): asked before a change is sent while the customer wants changes in production confirmed. Null: nothing is asked. Sign-in
+ * steps, the person's own preferences and notifications are never asked about.
+ */
+let confirmWrite: (() => Promise<boolean>) | null = null;
+export const CANCELLED = 'env.confirm.cancelled';
+const UNCONFIRMED = ['/api/iam/auth', '/api/iam/me', '/api/kernel', '/api/ntf', '/api/cfg/saved-views'];
+
+export function setWriteConfirmation(ask: (() => Promise<boolean>) | null): void {
+  confirmWrite = ask;
+}
+
 const sleep = (ms: number) => new Promise((resolve) => window.setTimeout(resolve, ms));
 
 /** Reads a problem answer into an ApiProblem (never throws while reading). */
@@ -84,6 +96,10 @@ export interface SendOptions {
 /** Low-level fetch with the web header, the access token, the busy retry and the single refresh. */
 export async function send(method: string, path: string, options: SendOptions = {}): Promise<Response> {
   const auth = options.auth ?? true;
+  const write = !['GET', 'HEAD', 'OPTIONS'].includes(method.toUpperCase());
+  if (write && auth && confirmWrite && !UNCONFIRMED.some((p) => path.startsWith(p)) && !(await confirmWrite())) {
+    throw new ApiProblem(0, CANCELLED, [], {}, null);
+  }
   const attempt = async (): Promise<Response> => {
     const headers: Record<string, string> = { [CLIENT_HEADER]: CLIENT_WEB, Accept: 'application/json' };
     if (options.body !== undefined || options.rawBody !== undefined) headers['Content-Type'] = 'application/json';

@@ -180,7 +180,9 @@ public static partial class ApiHost
         var issuer = config["Auth:Issuer"] ?? throw new InvalidOperationException("Auth:Issuer is not set.");
         var audience = config["Auth:Audience"] ?? throw new InvalidOperationException("Auth:Audience is not set.");
         services.AddSingleton(signing);
-        services.AddSingleton<IAccessTokenIssuer>(new JwtAccessTokenIssuer(signing, issuer, audience));
+        var tokenIssuer = new JwtAccessTokenIssuer(signing, issuer, audience);
+        services.AddSingleton<IAccessTokenIssuer>(tokenIssuer);
+        services.AddSingleton(tokenIssuer); // S1.63b: also issues support tokens
         services.AddSingleton<IPasswordHasher, Argon2idPasswordHasher>();
         services.AddSingleton<FieldKeyCache>();
         services.AddScoped<IFieldEncryptorProvider, TenantFieldEncryptorProvider>();
@@ -189,6 +191,7 @@ public static partial class ApiHost
         services.AddScoped<IAccountService, AccountService>();
         services.AddScoped<IUserAdministrationService, UserAdministrationService>();
         services.AddKernelDevices(); // S1.61a: device registry, device-bound sessions, step-up, mobile policy and the module gate
+        Erp.Kernel.Infrastructure.Sync.SyncRegistration.AddKernelSync(services); // S1.61b: receipts, delta sync, chunked uploads, push tokens, sync health, phone rate limits
 
         // Numbering (S1.08): one kernel service gives every document number; modules declare their document types.
         services.AddSingleton<IDocumentTypeSource, HrmNumberingTypes>();
@@ -287,6 +290,18 @@ public static partial class ApiHost
             options, sp.GetRequiredService<IClock>(), sp.GetRequiredService<IPasswordHasher>(), platformIssuer, platformEncryptor));
         AddPlatformOperations(services, config, options, secretStore, platformHosts);
 
+        // Slice S1.63b (Build item 10): support grants. The vendor asks and opens on the console; the customer decides on its own host; the gate checks the control
+        // plane on every request under a grant (the sign-in login of the control plane reads and writes cp.support_grants only).
+        services.AddScoped<Erp.Kernel.Contracts.Access.SupportGrantContext>();
+        services.AddSingleton(Erp.Kernel.Infrastructure.Access.KernelSupportReadable.List); // review H2/M2 (R-762): each module's reviewed list of what a grant may read
+        services.AddScoped<Erp.Kernel.Contracts.Access.ISupportGrantRuntime>(sp => new Erp.Kernel.Infrastructure.Access.SupportGrantRuntime(sp.GetRequiredService<ITenantContext>(),
+            sp.GetRequiredService<ITenantConnectionProvider>(), sp.GetRequiredService<IClock>(), options, sp.GetServices<Erp.Kernel.Contracts.Access.SupportReadable>()));
+        services.AddScoped<Erp.Kernel.Contracts.Access.ISupportGrants>(sp => new Erp.Kernel.Infrastructure.Access.SupportGrantTenantService(sp.GetRequiredService<ITenantContext>(),
+            sp.GetRequiredService<ITenantConnectionProvider>(), sp.GetRequiredService<ICurrentActor>(), sp.GetRequiredService<IClock>(), options, consoleKeys,
+            sp.GetRequiredService<IPermissionChecker>()));
+        services.AddScoped<Erp.Kernel.Application.ControlPlane.PlatformConsole.IPlatformSupport>(sp => new Erp.Kernel.Infrastructure.ControlPlane.Support.SupportGrantService(
+            options, secretStore, sp.GetRequiredService<IClock>(), consoleKeys, tokenIssuer));
+
         var keys = signing.Validation.Concat((config.GetSection("Auth:SigningPublicKeys").Get<string[]>() ?? []).Select(ToKey)).ToList();
         services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             .AddScheme<Microsoft.AspNetCore.Authentication.AuthenticationSchemeOptions, Erp.Kernel.Api.Access.ApiKeyAuthenticationHandler>(Erp.Kernel.Contracts.Access.ApiClientCodes.Scheme, _ => { })
@@ -358,6 +373,8 @@ public static partial class ApiHost
         app.UseAuthentication();
         app.UseErpTokenTenantCheck();
         app.UseErpDeviceSessions(); // S1.61a: every request of a device-bound session is checked against the registry
+        app.UseErpSupportGrants(); // S1.63b: a support grant reads only, only its areas, only while the control plane says it is approved
+        Erp.Kernel.Api.Sync.SyncPipeline.UseErpMobileConventions(app); // S1.61b: phone rate limits, the receipt filter of mobile commands, conditional reads
         app.UseErpApiClientGate();
         app.UseAuthorization();
         app.MapHealthChecks("/health");
@@ -371,6 +388,7 @@ public static partial class ApiHost
         api.MapAccessEndpoints();
         api.MapApiClientEndpoints(); // S1.27c
         api.MapDeviceEndpoints(); // S1.61a
+        Erp.Kernel.Api.Sync.SyncEndpoints.MapSyncEndpoints(api); // S1.61b
         api.MapUserConsoleEndpoints();
         api.MapOrganizationEndpoints();
         api.MapAccessConsoleEndpoints();
@@ -379,6 +397,7 @@ public static partial class ApiHost
         api.MapSettingsEndpoints();
         api.MapLicenceEndpoints();
         api.MapSessionContextEndpoints();
+        api.MapSupportGrantEndpoints(); // S1.63b
         api.MapViewEndpoints();
         api.MapDraftEndpoints();
         api.MapMetadataEndpoints();
@@ -538,6 +557,22 @@ public static partial class ApiHost
                 return Task.CompletedTask;
             });
         });
+        // Slice S1.63b (Build item 6): UAT and sandbox copies are made in this host's background with the console login, like provisioning; the sandbox expiry
+        // run (cp.sandbox_expiry) retires sandboxes past their date.
+        services.AddScoped(sp => new Erp.Kernel.Infrastructure.ControlPlane.Environments.EnvironmentService(customers, secretStore, sp.GetRequiredService<IClock>(),
+            Erp.Kernel.Infrastructure.ControlPlane.Migration.MigrationSet.FromRoot(migrationsRoot), [.. sp.GetRequiredService<Erp.BuildingBlocks.Application.Audit.AuditCatalog>().All],
+            sp.GetRequiredService<Erp.Kernel.Infrastructure.Documents.IFileStore>(), console.BackupFolder,
+            console.BackupKey is { Length: > 0 } backupKey ? Erp.Kernel.Infrastructure.ControlPlane.Backup.BackupCipher.KeyFromSetting(backupKey) : null, console.PostgresBin));
+        services.AddScoped<Erp.Kernel.Application.ControlPlane.PlatformConsole.IPlatformEnvironments>(sp => new Erp.Kernel.Infrastructure.ControlPlane.Environments.PlatformEnvironments(
+            sp.GetRequiredService<Erp.Kernel.Infrastructure.ControlPlane.Environments.EnvironmentService>(), options, sp.GetRequiredService<IClock>(),
+            sp.GetRequiredService<Erp.Kernel.Infrastructure.ControlPlane.PlatformConsole.PlatformOperationRegistry>(),
+            sp.GetRequiredService<Microsoft.Extensions.Hosting.IHostApplicationLifetime>().ApplicationStopping));
+        if (config.GetValue("Platform:SandboxExpiryMinutes", 10) is > 0 and var expiryMinutes)
+        {
+            services.AddHostedService(sp => new SandboxExpiryService(sp.GetRequiredService<IServiceScopeFactory>(), TimeSpan.FromMinutes(expiryMinutes),
+                sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<SandboxExpiryService>>()));
+        }
+
         services.AddScoped<Erp.Kernel.Application.ControlPlane.PlatformConsole.IPlatformFleet>(sp =>
             new Erp.Kernel.Infrastructure.ControlPlane.Fleet.PlatformFleet(sp.GetRequiredService<Erp.Kernel.Infrastructure.ControlPlane.Fleet.FleetService>()));
         services.AddScoped<Erp.Kernel.Application.ControlPlane.PlatformConsole.IPlatformRequests>(sp =>

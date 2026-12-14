@@ -2,7 +2,7 @@
      migrations ran (slice S1.02). Do not edit by hand. </auto-generated> -->
 # Data dictionary (generated from the live database)
 
-Release 1.0. Customer database: 263 tables. Control-plane database: 23 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
+Release 1.0. Customer database: 267 tables. Control-plane database: 25 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
 
 | Database | Schema | Tables |
 | --- | --- | --- |
@@ -10,15 +10,15 @@ Release 1.0. Customer database: 263 tables. Control-plane database: 23 tables. E
 | customer | cfg | 21 |
 | customer | doc | 7 |
 | customer | hrm | 148 |
-| customer | iam | 27 |
-| customer | itg | 12 |
+| customer | iam | 28 |
+| customer | itg | 14 |
 | customer | job | 5 |
 | customer | meta | 4 |
-| customer | ntf | 7 |
+| customer | ntf | 8 |
 | customer | org | 11 |
 | customer | ref | 7 |
 | customer | wf | 7 |
-| control plane | cp | 23 |
+| control plane | cp | 25 |
 
 ## Customer database
 
@@ -3053,6 +3053,7 @@ Requirements: EXP-02, EXP-05, EXP-06. Source: hrm-pay.yaml.
 | payment_status | text | no | 'none'::text | default none; the payment batch route of S1.40a returns paid or failed here (S1.42, FR-HRM-EXP-06) |
 | payment_reference | text | yes |  | reference of the payment line, set by the payment return (S1.40a) |
 | payment_line_id | uuid | yes |  | reserved for the payment batch line of S1.40a (no foreign key until that table exists) |
+| payment_run_id | uuid | yes |  | fk hrm.pay_runs; S1.62b: the expense_payment run that pays a claim routed payment_batch (set when the run is made, cleared when it is cancelled before review) |
 
 Constraints:
 
@@ -3064,6 +3065,7 @@ Constraints:
 - `fk_expense_claims_employment_id` FOREIGN KEY (company_id, employment_id) REFERENCES hrm.employments(company_id, id)
 - `fk_expense_claims_pay_input_id` FOREIGN KEY (company_id, pay_input_id) REFERENCES hrm.pay_inputs(company_id, id)
 - `fk_expense_claims_pay_period_id` FOREIGN KEY (company_id, pay_period_id) REFERENCES hrm.pay_periods(company_id, id)
+- `fk_expense_claims_payment_run_id` FOREIGN KEY (company_id, payment_run_id) REFERENCES hrm.pay_runs(company_id, id)
 - `fk_expense_claims_workflow_instance_id` FOREIGN KEY (company_id, workflow_instance_id) REFERENCES wf.workflow_instances(company_id, id)
 - `pk_expense_claims` PRIMARY KEY (id)
 - `uq_expense_claims_company_id_claim_no` UNIQUE (company_id, claim_no)
@@ -3075,7 +3077,12 @@ Indexes:
 - `ix_expense_claims_company_id_employment_id` CREATE INDEX ix_expense_claims_company_id_employment_id ON hrm.expense_claims USING btree (company_id, employment_id)
 - `ix_expense_claims_company_id_pay_input_id` CREATE INDEX ix_expense_claims_company_id_pay_input_id ON hrm.expense_claims USING btree (company_id, pay_input_id)
 - `ix_expense_claims_company_id_pay_period_id` CREATE INDEX ix_expense_claims_company_id_pay_period_id ON hrm.expense_claims USING btree (company_id, pay_period_id)
+- `ix_expense_claims_company_id_payment_run_id` CREATE INDEX ix_expense_claims_company_id_payment_run_id ON hrm.expense_claims USING btree (company_id, payment_run_id)
 - `ix_expense_claims_company_id_workflow_instance_id` CREATE INDEX ix_expense_claims_company_id_workflow_instance_id ON hrm.expense_claims USING btree (company_id, workflow_instance_id)
+
+Triggers:
+
+- `tg_expense_claims_payment_run` CREATE TRIGGER tg_expense_claims_payment_run BEFORE INSERT OR UPDATE ON hrm.expense_claims FOR EACH ROW EXECUTE FUNCTION hrm.tg_expense_claims_payment_run()
 
 ### hrm.expiry_reminders
 
@@ -4919,6 +4926,7 @@ Triggers:
 - `tg_pay_result_reversals_append_only` CREATE TRIGGER tg_pay_result_reversals_append_only BEFORE DELETE OR UPDATE ON hrm.pay_result_reversals FOR EACH ROW EXECUTE FUNCTION hrm.tg_refuse_change()
 - `tg_pay_result_reversals_before_payment` CREATE TRIGGER tg_pay_result_reversals_before_payment BEFORE INSERT ON hrm.pay_result_reversals FOR EACH ROW EXECUTE FUNCTION hrm.tg_pay_result_reversals_before_payment()
 - `tg_pay_result_reversals_no_truncate` CREATE TRIGGER tg_pay_result_reversals_no_truncate BEFORE TRUNCATE ON hrm.pay_result_reversals FOR EACH STATEMENT EXECUTE FUNCTION hrm.tg_refuse_change()
+- `tg_pay_result_reversals_released` CREATE TRIGGER tg_pay_result_reversals_released BEFORE INSERT ON hrm.pay_result_reversals FOR EACH ROW EXECUTE FUNCTION hrm.tg_pay_result_reversals_released()
 
 ### hrm.pay_results
 
@@ -5052,7 +5060,7 @@ Requirements: PAY-10, PAY-14, PAY-15, PAY-34. Rule (implemented in S1.35a): Lock
 
 Constraints:
 
-- `ck_pay_runs_kind` CHECK ((kind = ANY (ARRAY['regular'::text, 'bonus'::text, 'correction'::text, 'final_settlement'::text, 'advance'::text])))
+- `ck_pay_runs_kind` CHECK ((kind = ANY (ARRAY['regular'::text, 'bonus'::text, 'correction'::text, 'final_settlement'::text, 'advance'::text, 'expense_payment'::text, 'held_release'::text])))
 - `ck_pay_runs_status` CHECK ((status = ANY (ARRAY['created'::text, 'inputs_imported'::text, 'calculated'::text, 'validated'::text, 'in_review'::text, 'approved'::text, 'locked'::text, 'paid'::text, 'posted'::text, 'closed'::text, 'cancelled'::text])))
 - `fk_pay_runs_calc_job_run_id` FOREIGN KEY (calc_job_run_id) REFERENCES job.runs(id)
 - `fk_pay_runs_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
@@ -5076,6 +5084,7 @@ Triggers:
 
 - `tg_pay_runs_lock` CREATE TRIGGER tg_pay_runs_lock BEFORE DELETE OR UPDATE ON hrm.pay_runs FOR EACH ROW EXECUTE FUNCTION hrm.tg_pay_runs_lock()
 - `tg_pay_runs_lock_truncate` CREATE TRIGGER tg_pay_runs_lock_truncate BEFORE TRUNCATE ON hrm.pay_runs FOR EACH STATEMENT EXECUTE FUNCTION hrm.tg_pay_run_no_truncate()
+- `tg_pay_runs_released_hold` CREATE TRIGGER tg_pay_runs_released_hold BEFORE UPDATE ON hrm.pay_runs FOR EACH ROW EXECUTE FUNCTION hrm.tg_pay_runs_released_hold()
 
 ### hrm.pay_traces
 
@@ -5223,6 +5232,7 @@ Triggers:
 
 - `tg_payment_lines_final_run` CREATE TRIGGER tg_payment_lines_final_run BEFORE INSERT OR UPDATE ON hrm.payment_lines FOR EACH ROW EXECUTE FUNCTION hrm.tg_payment_lines_final_run()
 - `tg_payment_lines_immutable` CREATE TRIGGER tg_payment_lines_immutable BEFORE DELETE OR UPDATE ON hrm.payment_lines FOR EACH ROW EXECUTE FUNCTION hrm.tg_payment_lines_immutable()
+- `tg_payment_lines_paid_once` CREATE TRIGGER tg_payment_lines_paid_once BEFORE INSERT OR UPDATE ON hrm.payment_lines FOR EACH ROW EXECUTE FUNCTION hrm.tg_payment_lines_paid_once()
 - `tg_payment_lines_payable` CREATE TRIGGER tg_payment_lines_payable BEFORE INSERT OR UPDATE ON hrm.payment_lines FOR EACH ROW EXECUTE FUNCTION hrm.tg_payment_lines_payable()
 - `tg_payment_lines_sum_equals_net` CREATE CONSTRAINT TRIGGER tg_payment_lines_sum_equals_net AFTER INSERT OR UPDATE ON hrm.payment_lines DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION hrm.tg_payment_lines_sum_equals_net()
 
@@ -6574,13 +6584,17 @@ Requirements: PAY-09. A release pays the original result of the held run through
 | updated_at | timestamp with time zone | no |  |  |
 | updated_by | uuid | no |  |  |
 | row_version | bigint | no | 1 |  |
+| release_mode | text | yes |  | S1.62b: how a release after the held run's lock is paid: by the next regular run's batches or by a held_release run (the release request's choice, offered by hrm.pay.hold_release_mode); null when the held run itself paid it |
+| release_run_id | uuid | yes |  | fk hrm.pay_runs; S1.62b: the held_release run that pays the held result (set when the run is made, cleared when it is cancelled before review) |
 
 Constraints:
 
-- `ck_salary_holds_status` CHECK ((status = ANY (ARRAY['active'::text, 'released'::text])))
+- `ck_salary_holds_release_mode` CHECK ((release_mode = ANY (ARRAY['next_regular'::text, 'separate_run'::text])))
+- `ck_salary_holds_status` CHECK ((status = ANY (ARRAY['active'::text, 'released'::text, 'released_paid'::text])))
 - `fk_salary_holds_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
 - `fk_salary_holds_employment_id` FOREIGN KEY (company_id, employment_id) REFERENCES hrm.employments(company_id, id)
 - `fk_salary_holds_held_from_run_id` FOREIGN KEY (company_id, held_from_run_id) REFERENCES hrm.pay_runs(company_id, id)
+- `fk_salary_holds_release_run_id` FOREIGN KEY (company_id, release_run_id) REFERENCES hrm.pay_runs(company_id, id)
 - `pk_salary_holds` PRIMARY KEY (id)
 - `uq_salary_holds_company_id_id` UNIQUE (company_id, id)
 
@@ -6588,6 +6602,7 @@ Indexes:
 
 - `ix_salary_holds_company_id_employment_id` CREATE INDEX ix_salary_holds_company_id_employment_id ON hrm.salary_holds USING btree (company_id, employment_id)
 - `ix_salary_holds_company_id_held_from_run_id` CREATE INDEX ix_salary_holds_company_id_held_from_run_id ON hrm.salary_holds USING btree (company_id, held_from_run_id)
+- `ix_salary_holds_company_id_release_run_id` CREATE INDEX ix_salary_holds_company_id_release_run_id ON hrm.salary_holds USING btree (company_id, release_run_id)
 - `ix_salary_holds_employment_id_status` CREATE INDEX ix_salary_holds_employment_id_status ON hrm.salary_holds USING btree (employment_id, status) WHERE (status = 'active'::text)
 
 Triggers:
@@ -7980,6 +7995,51 @@ Triggers:
 - `tg_sessions_append_only` CREATE TRIGGER tg_sessions_append_only BEFORE DELETE OR UPDATE ON iam.sessions FOR EACH ROW EXECUTE FUNCTION iam.tg_refuse_change('last_seen_at', 'revoked_at', 'revoked_reason', 'refresh_token_hash', 'previous_refresh_hash', 'step_up_at')
 - `tg_sessions_no_truncate` CREATE TRIGGER tg_sessions_no_truncate BEFORE TRUNCATE ON iam.sessions FOR EACH STATEMENT EXECUTE FUNCTION iam.tg_refuse_change()
 
+### iam.support_grant_mirrors
+
+The customer's copy of a vendor support grant, for its administrators' approval, revocation and audit (FR-KRN-TEN-12, FR-ADM-SEC-09; slice S1.63b, CR-139); written from the control plane's signed instruction. Requirements: KRN-TEN-12, ADM-SEC-09. Source: kernel.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| grant_ref | uuid | no |  | the control plane's cp.support_grants id (no key across databases) |
+| platform_user_ref | text | no |  | opaque reference of the vendor person (the platform user id as text) |
+| platform_user_name | text | no |  | the vendor person's display name as the control plane sent it |
+| scope | jsonb | no |  | {areas: [configuration \| module code]} |
+| reason | text | no |  |  |
+| duration_minutes | integer | no |  |  |
+| requested_at | timestamp with time zone | no |  |  |
+| instruction | text | no |  | the signed control-plane instruction (compact JWS, ES256 of the platform console's key) the row was written from |
+| decided_by | uuid | yes |  | fk iam.users; the administrator who approved or rejected (never the vendor) |
+| decided_at | timestamp with time zone | yes |  |  |
+| decision_note | text | yes |  |  |
+| expires_at | timestamp with time zone | yes |  |  |
+| revoked_at | timestamp with time zone | yes |  |  |
+| revoked_by | uuid | yes |  | fk iam.users; empty when the vendor withdrew it or it expired |
+| last_used_at | timestamp with time zone | yes |  |  |
+| reminded_at | timestamp with time zone | yes |  | when the administrators were told the grant ends soon (once) |
+| status | text | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_support_grant_mirrors_duration` CHECK ((duration_minutes > 0))
+- `ck_support_grant_mirrors_status` CHECK ((status = ANY (ARRAY['requested'::text, 'approved'::text, 'rejected'::text, 'revoked'::text, 'expired'::text, 'withdrawn'::text])))
+- `fk_support_grant_mirrors_decided_by` FOREIGN KEY (decided_by) REFERENCES iam.users(id)
+- `fk_support_grant_mirrors_revoked_by` FOREIGN KEY (revoked_by) REFERENCES iam.users(id)
+- `pk_support_grant_mirrors` PRIMARY KEY (id)
+- `uq_support_grant_mirrors_grant_ref` UNIQUE (grant_ref)
+
+Indexes:
+
+- `ix_support_grant_mirrors_decided_by` CREATE INDEX ix_support_grant_mirrors_decided_by ON iam.support_grant_mirrors USING btree (decided_by)
+- `ix_support_grant_mirrors_revoked_by` CREATE INDEX ix_support_grant_mirrors_revoked_by ON iam.support_grant_mirrors USING btree (revoked_by)
+- `ix_support_grant_mirrors_status_expires_at` CREATE INDEX ix_support_grant_mirrors_status_expires_at ON iam.support_grant_mirrors USING btree (status, expires_at)
+
 ### iam.trusted_devices
 
 Browsers a person chose to remember after the second factor (remember-device, FR-ADM-USR-24). Requirements: ADM-USR-24, KRN-IAM-02. Source: kernel.yaml.
@@ -8213,7 +8273,7 @@ Constraints:
 
 - `ck_account_mappings_allocation_key_code` CHECK ((((length(allocation_key) >= 1) AND (length(allocation_key) <= 40)) AND (allocation_key = btrim(allocation_key))))
 - `ck_account_mappings_source_key_code` CHECK ((((length(source_key) >= 1) AND (length(source_key) <= 40)) AND (source_key = btrim(source_key))))
-- `ck_account_mappings_source_kind` CHECK ((source_kind = ANY (ARRAY['pay_component'::text, 'liability'::text, 'payment'::text, 'loan'::text, 'expense'::text])))
+- `ck_account_mappings_source_kind` CHECK ((source_kind = ANY (ARRAY['pay_component'::text, 'liability'::text, 'payment'::text, 'loan'::text, 'expense'::text, 'expense_reimbursement'::text, 'held_salary_release'::text])))
 - `fk_account_mappings_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
 - `pk_account_mappings` PRIMARY KEY (id)
 - `uq_account_mappings_company_id_source_kind_source_key_278e9789` UNIQUE NULLS NOT DISTINCT (company_id, source_kind, source_key, allocation_key)
@@ -8277,6 +8337,55 @@ Triggers:
 
 - `tg_accounting_events_append_only` CREATE TRIGGER tg_accounting_events_append_only BEFORE DELETE OR UPDATE ON itg.accounting_events FOR EACH ROW EXECUTE FUNCTION itg.tg_refuse_change()
 - `tg_accounting_events_no_truncate` CREATE TRIGGER tg_accounting_events_no_truncate BEFORE TRUNCATE ON itg.accounting_events FOR EACH STATEMENT EXECUTE FUNCTION itg.tg_refuse_change()
+
+### itg.client_actions
+
+Receipts of the actions phones send with an idempotency key: outcome and result of each, so a repeat never acts twice (S1.61b). Requirements: KRN-SYN-03, KRN-SYN-06, HRM-API-03, HRM-API-04, HRM-OFF-03, HRM-OFF-04, HRM-OFF-06, HRM-OFF-08, HRM-OFF-14. Source: kernel.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| device_id | uuid | no |  | fk iam.devices |
+| user_id | uuid | no |  | fk iam.users; the person signed in on the phone |
+| idempotency_key | text | no |  | the app's key of the action, 8 to 100 visible characters |
+| request_hash | text | no |  | SHA-256 (hex) of the method, path and body: the same key with another request is refused |
+| command | text | no |  | the command code of the module's mobile command manifest |
+| captured_at | timestamp with time zone | yes |  | when the person did it on the phone (X-Captured-At); judged against the backdating window |
+| device_time | timestamp with time zone | yes |  | the phone's clock when it sent the action (X-Device-Time) |
+| received_at | timestamp with time zone | no |  | the server's receipt time from the injected clock; authoritative for audit (SYN-10) |
+| clock_skew_seconds | integer | yes |  | device time minus receipt time |
+| outcome | text | no |  |  |
+| response_status | integer | no |  | the HTTP status of the first answer, repeated for every retry |
+| result_ref | text | yes |  | the id of what the action made or changed (the module's reference) |
+| error_code | text | yes |  | the localization key of a refusal or conflict |
+| conflict_rule | text | yes |  | the entity's declared conflict rule when the outcome is conflict (server_wins, merge_fields, last_write_wins, manual) |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_client_actions_command_code` CHECK ((((length(command) >= 1) AND (length(command) <= 40)) AND (command = btrim(command))))
+- `ck_client_actions_conflict_rule_code` CHECK ((((length(conflict_rule) >= 1) AND (length(conflict_rule) <= 40)) AND (conflict_rule = btrim(conflict_rule))))
+- `ck_client_actions_key_length` CHECK (((length(idempotency_key) >= 8) AND (length(idempotency_key) <= 100)))
+- `ck_client_actions_outcome` CHECK ((outcome = ANY (ARRAY['accepted'::text, 'rejected'::text, 'in_review'::text, 'duplicate'::text, 'conflict'::text])))
+- `ck_client_actions_response_status` CHECK (((response_status >= 200) AND (response_status <= 599)))
+- `fk_client_actions_device_id` FOREIGN KEY (device_id) REFERENCES iam.devices(id)
+- `fk_client_actions_user_id` FOREIGN KEY (user_id) REFERENCES iam.users(id)
+- `pk_client_actions` PRIMARY KEY (id)
+- `uq_client_actions_device_id_idempotency_key` UNIQUE (device_id, idempotency_key)
+
+Indexes:
+
+- `ix_client_actions_outcome_received_at` CREATE INDEX ix_client_actions_outcome_received_at ON itg.client_actions USING btree (outcome, received_at)
+- `ix_client_actions_received_at` CREATE INDEX ix_client_actions_received_at ON itg.client_actions USING btree (received_at)
+- `ix_client_actions_user_id` CREATE INDEX ix_client_actions_user_id ON itg.client_actions USING btree (user_id)
+
+Triggers:
+
+- `tg_client_actions_rules` CREATE TRIGGER tg_client_actions_rules BEFORE UPDATE ON itg.client_actions FOR EACH ROW EXECUTE FUNCTION itg.tg_client_actions_rules()
 
 ### itg.connectors
 
@@ -8579,6 +8688,59 @@ Constraints:
 Indexes:
 
 - `ix_outbox_messages_occurred_at_unpublished` CREATE INDEX ix_outbox_messages_occurred_at_unpublished ON itg.outbox_messages USING btree (occurred_at) WHERE (published_at IS NULL)
+
+### itg.upload_sessions
+
+Chunked uploads from phones: declared size and checksum, chunks received, the file made at completion (S1.61b). Requirements: KRN-SYN-07, KRN-DOC-13, HRM-OFF-13. Source: kernel.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| device_id | uuid | no |  | fk iam.devices |
+| user_id | uuid | no |  | fk iam.users; the person signed in on the phone |
+| owner_type | text | no |  | attachment owner type the file will belong to (for example hrm.employee_documents) |
+| owner_ref | uuid | no |  | id of the owning record |
+| file_name | text | no |  |  |
+| document_type | text | yes |  |  |
+| is_sensitive | boolean | no | false |  |
+| declared_size | bigint | no |  | bytes of the whole file |
+| declared_sha256 | text | no |  | SHA-256 (hex) of the whole file |
+| chunk_size | integer | no |  | bytes of every chunk but the last |
+| chunk_count | integer | no |  |  |
+| chunk_hashes | jsonb | no |  | array of chunk_count entries: the SHA-256 of each chunk received, null while missing |
+| received_bytes | bigint | no |  |  |
+| expires_at | timestamp with time zone | no |  |  |
+| completed_at | timestamp with time zone | yes |  |  |
+| file_id | uuid | yes |  | fk doc.files; the attachment made at completion |
+| end_reason | text | yes |  | checksum_mismatch, size_mismatch, refused, expired, aborted |
+| status | text | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_upload_sessions_chunk_count` CHECK ((chunk_count > 0))
+- `ck_upload_sessions_chunk_hashes` CHECK ((jsonb_typeof(chunk_hashes) = 'array'::text))
+- `ck_upload_sessions_chunk_size` CHECK ((chunk_size > 0))
+- `ck_upload_sessions_declared_size` CHECK ((declared_size > 0))
+- `ck_upload_sessions_document_type_code` CHECK ((((length(document_type) >= 1) AND (length(document_type) <= 40)) AND (document_type = btrim(document_type))))
+- `ck_upload_sessions_end_reason_code` CHECK ((((length(end_reason) >= 1) AND (length(end_reason) <= 40)) AND (end_reason = btrim(end_reason))))
+- `ck_upload_sessions_received_bytes` CHECK (((received_bytes >= 0) AND (received_bytes <= declared_size)))
+- `ck_upload_sessions_status` CHECK ((status = ANY (ARRAY['open'::text, 'complete'::text, 'aborted'::text, 'expired'::text])))
+- `fk_upload_sessions_device_id` FOREIGN KEY (device_id) REFERENCES iam.devices(id)
+- `fk_upload_sessions_file_id` FOREIGN KEY (file_id) REFERENCES doc.files(id)
+- `fk_upload_sessions_user_id` FOREIGN KEY (user_id) REFERENCES iam.users(id)
+- `pk_upload_sessions` PRIMARY KEY (id)
+
+Indexes:
+
+- `ix_upload_sessions_device_id` CREATE INDEX ix_upload_sessions_device_id ON itg.upload_sessions USING btree (device_id)
+- `ix_upload_sessions_file_id` CREATE INDEX ix_upload_sessions_file_id ON itg.upload_sessions USING btree (file_id)
+- `ix_upload_sessions_status_expires_at` CREATE INDEX ix_upload_sessions_status_expires_at ON itg.upload_sessions USING btree (status, expires_at)
+- `ix_upload_sessions_user_id` CREATE INDEX ix_upload_sessions_user_id ON itg.upload_sessions USING btree (user_id)
 
 ### job.definitions
 
@@ -8959,6 +9121,45 @@ Constraints:
 - `ck_preferences_event_group_code` CHECK ((((length(event_group) >= 1) AND (length(event_group) <= 40)) AND (event_group = btrim(event_group))))
 - `fk_preferences_user_id` FOREIGN KEY (user_id) REFERENCES iam.users(id)
 - `pk_preferences` PRIMARY KEY (user_id, event_group, channel)
+
+### ntf.push_tokens
+
+Push tokens of registered phones, one per phone and provider; the token is sealed and only the push sender reads it (S1.61b). Requirements: KRN-NTF-08, HRM-NTF-15. Source: kernel.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| device_id | uuid | no |  | fk iam.devices |
+| user_id | uuid | no |  | fk iam.users; the phone's owner |
+| provider | text | no |  | code of the push provider adapter the token belongs to (configuration, never hard-coded) |
+| token | bytea | no |  | the provider's token, sealed with the customer's field key; never answered, logged or audited |
+| token_hash | text | no |  | SHA-256 (hex) of the token, so the same token moved to another phone or person is found and ended |
+| registered_at | timestamp with time zone | no |  |  |
+| last_used_at | timestamp with time zone | yes |  | last message handed to the provider |
+| failure_count | integer | no |  | provider failures in a row; reset by a delivery |
+| ended_at | timestamp with time zone | yes |  | when it became invalid or revoked |
+| end_reason | text | yes |  | provider_invalid, provider_unregistered, device_revoked, replaced, signed_out, moved |
+| status | text | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_push_tokens_end_reason_code` CHECK ((((length(end_reason) >= 1) AND (length(end_reason) <= 40)) AND (end_reason = btrim(end_reason))))
+- `ck_push_tokens_provider_code` CHECK ((((length(provider) >= 1) AND (length(provider) <= 40)) AND (provider = btrim(provider))))
+- `ck_push_tokens_status` CHECK ((status = ANY (ARRAY['active'::text, 'invalid'::text, 'revoked'::text])))
+- `fk_push_tokens_device_id` FOREIGN KEY (device_id) REFERENCES iam.devices(id)
+- `fk_push_tokens_user_id` FOREIGN KEY (user_id) REFERENCES iam.users(id)
+- `pk_push_tokens` PRIMARY KEY (id)
+- `uq_push_tokens_device_id_provider` UNIQUE (device_id, provider)
+
+Indexes:
+
+- `ix_push_tokens_token_hash` CREATE INDEX ix_push_tokens_token_hash ON ntf.push_tokens USING btree (token_hash)
+- `ix_push_tokens_user_id` CREATE INDEX ix_push_tokens_user_id ON ntf.push_tokens USING btree (user_id)
 
 ### ntf.subscriptions
 
@@ -9817,6 +10018,7 @@ Constraints:
 - `hrm.tg_employment_assignments_cost_allocation_sum` 
 - `hrm.tg_employment_assignments_manager_cycle` 
 - `hrm.tg_employment_events_fixed` 
+- `hrm.tg_expense_claims_payment_run` 
 - `hrm.tg_final_settlement_items_frozen` 
 - `hrm.tg_final_settlement_lines_frozen` 
 - `hrm.tg_final_settlements_approval_needs_clearance` 
@@ -9849,12 +10051,15 @@ Constraints:
 - `hrm.tg_pay_periods_closed_period_guard` 
 - `hrm.tg_pay_periods_fixed` 
 - `hrm.tg_pay_result_reversals_before_payment` 
+- `hrm.tg_pay_result_reversals_released` 
 - `hrm.tg_pay_run_no_truncate` 
 - `hrm.tg_pay_run_results_lock` 
 - `hrm.tg_pay_runs_lock` 
+- `hrm.tg_pay_runs_released_hold` 
 - `hrm.tg_payment_batches_guard` 
 - `hrm.tg_payment_lines_final_run` 
 - `hrm.tg_payment_lines_immutable` 
+- `hrm.tg_payment_lines_paid_once` 
 - `hrm.tg_payment_lines_payable` 
 - `hrm.tg_payment_lines_sum_equals_net` 
 - `hrm.tg_payslips_rules` 
@@ -9882,6 +10087,7 @@ Constraints:
 - `hrm.todo_provident_fund_accounts_transfer` Pending rule for hrm.provident_fund_accounts, owned by S1.44: On intra-group transfer the old account closes with a transfer entry and the new account opens with the balance (employment_events.carry_over).
 - `iam.tg_refuse_change` 
 - `iam.tg_users_username_email_clash` 
+- `itg.tg_client_actions_rules` 
 - `itg.tg_refuse_change` 
 - `job.tg_refuse_change` 
 - `meta.ensure_partitions` 
@@ -10112,6 +10318,30 @@ Triggers:
 
 - `tg_license_events_append_only` CREATE TRIGGER tg_license_events_append_only BEFORE DELETE OR UPDATE ON cp.license_events FOR EACH ROW EXECUTE FUNCTION cp.tg_refuse_change()
 - `tg_license_events_no_truncate` CREATE TRIGGER tg_license_events_no_truncate BEFORE TRUNCATE ON cp.license_events FOR EACH STATEMENT EXECUTE FUNCTION cp.tg_refuse_change()
+
+### cp.masking_profiles
+
+Versioned masking rules of one module: table and column to strategy (FR-KRN-TEN-05; slice S1.63b, CR-139); shipped with the release and recorded by migrate. Requirements: KRN-TEN-05. Source: control-plane.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| module_id | text | no |  | kernel, hrm |
+| version | integer | no |  | the profile's own version; a changed rule set is a new version |
+| rules | jsonb | no |  | {tables: {schema.table: {action: keep\|clear\|mask, columns: {column: strategy}}}} as shipped |
+| checksum | text | no |  | SHA-256 of the shipped file; a recorded version never changes |
+| released_at | timestamp with time zone | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_masking_profiles_module_id_code` CHECK ((((length(module_id) >= 1) AND (length(module_id) <= 40)) AND (module_id = btrim(module_id))))
+- `pk_masking_profiles` PRIMARY KEY (id)
+- `uq_masking_profiles_module_id_version` UNIQUE (module_id, version)
 
 ### cp.module_catalog
 
@@ -10472,6 +10702,51 @@ Constraints:
 - `pk_signing_keys` PRIMARY KEY (id)
 - `uq_signing_keys_key_id` UNIQUE (key_id)
 
+### cp.support_grants
+
+A vendor person's time-boxed, scoped, read-only access to one customer database, approved by a customer administrator (FR-KRN-TEN-12, FR-ADM-PLT-09, FR-ADM-SEC-09; slice S1.63b, CR-139). Requirements: KRN-TEN-12, ADM-PLT-09, ADM-SEC-09. Source: control-plane.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| tenant_id | uuid | no |  | fk cp.tenants |
+| tenant_database_id | uuid | no |  | fk cp.tenant_databases |
+| platform_user_id | uuid | no |  | fk cp.platform_users; the vendor person the grant is for (the one who asked) |
+| scope | jsonb | no |  | {areas: [configuration \| module code]}: read only, never salary or restricted fields, never files |
+| reason | text | no |  |  |
+| duration_minutes | integer | no |  | at most support.grant_max_hours x 60 |
+| requested_at | timestamp with time zone | no |  |  |
+| decided_by_tenant_user | text | yes |  | the customer administrator's user id as text (no key across databases); never the vendor person |
+| decided_at | timestamp with time zone | yes |  |  |
+| decision_note | text | yes |  |  |
+| expires_at | timestamp with time zone | yes |  | decided_at + duration_minutes when approved; checked on every request |
+| revoked_at | timestamp with time zone | yes |  |  |
+| revoked_by | text | yes |  | tenant:<user id> or platform:<platform user id> |
+| last_used_at | timestamp with time zone | yes |  |  |
+| reminded_at | timestamp with time zone | yes |  | when the customer's administrators were told the grant ends soon (once) |
+| status | text | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_support_grants_duration` CHECK ((duration_minutes > 0))
+- `ck_support_grants_status` CHECK ((status = ANY (ARRAY['requested'::text, 'approved'::text, 'rejected'::text, 'revoked'::text, 'expired'::text, 'withdrawn'::text])))
+- `fk_support_grants_platform_user_id` FOREIGN KEY (platform_user_id) REFERENCES cp.platform_users(id)
+- `fk_support_grants_tenant_database_id` FOREIGN KEY (tenant_database_id) REFERENCES cp.tenant_databases(id)
+- `fk_support_grants_tenant_id` FOREIGN KEY (tenant_id) REFERENCES cp.tenants(id)
+- `pk_support_grants` PRIMARY KEY (id)
+
+Indexes:
+
+- `ix_support_grants_platform_user_id_requested_at` CREATE INDEX ix_support_grants_platform_user_id_requested_at ON cp.support_grants USING btree (platform_user_id, requested_at)
+- `ix_support_grants_status_expires_at` CREATE INDEX ix_support_grants_status_expires_at ON cp.support_grants USING btree (status, expires_at)
+- `ix_support_grants_tenant_database_id_status` CREATE INDEX ix_support_grants_tenant_database_id_status ON cp.support_grants USING btree (tenant_database_id, status)
+- `ix_support_grants_tenant_id` CREATE INDEX ix_support_grants_tenant_id ON cp.support_grants USING btree (tenant_id)
+
 ### cp.tenant_databases
 
 The one production database of each tenant (UAT and sandbox are Release 1.1). Requirements: KRN-TEN-02, KRN-TEN-03, ADM-DAT-08. Source: control-plane.yaml.
@@ -10497,16 +10772,30 @@ The one production database of each tenant (UAT and sandbox are Release 1.1). Re
 | is_canary | boolean | yes |  | S1.63a (CR-135, slice finding 2): true puts the database in a fleet run's first, canary batches; empty is not a canary (a table changed later gains only optional columns) |
 | maintenance_reason | text | yes |  | S1.63a (CR-135, finding 3): why the database is in maintenance (a fleet run's error code, or an operator's reason); no customer value |
 | maintenance_since | timestamp with time zone | yes |  | S1.63a: when the database went into maintenance |
+| parent_tenant_database_id | uuid | yes |  | fk cp.tenant_databases; S1.63b (CR-139): the production database a UAT or sandbox copy was made from |
+| source_taken_at | timestamp with time zone | yes |  | S1.63b: when the production backup the copy was restored from was taken |
+| masked_at | timestamp with time zone | yes |  | S1.63b: when the masking pass finished; a copy is served only when it is set (fails closed) |
+| masking_profile_version | text | yes |  | S1.63b: the masking profile versions the copy was masked with, e.g. hrm:1,kernel:1 |
+| masking_report | jsonb | yes |  | S1.63b: rows changed per table and the scan for production values (counts and hashes only, never a value) |
+| outbound_allowlist | jsonb | yes |  | S1.63b: e-mail addresses a UAT or sandbox copy may send to (test recipients); empty sends nothing |
+| expires_at | timestamp with time zone | yes |  | S1.63b: a sandbox is retired at this time by the expiry run |
 
 Constraints:
 
 - `ck_tenant_databases_env_type` CHECK ((env_type = ANY (ARRAY['production'::text, 'uat'::text, 'sandbox'::text])))
 - `ck_tenant_databases_status` CHECK ((status = ANY (ARRAY['creating'::text, 'ready'::text, 'migrating'::text, 'maintenance'::text, 'retired'::text])))
 - `fk_tenant_databases_db_cluster_id` FOREIGN KEY (db_cluster_id) REFERENCES cp.db_clusters(id)
+- `fk_tenant_databases_parent_tenant_database_id` FOREIGN KEY (parent_tenant_database_id) REFERENCES cp.tenant_databases(id)
 - `fk_tenant_databases_tenant_id` FOREIGN KEY (tenant_id) REFERENCES cp.tenants(id)
 - `pk_tenant_databases` PRIMARY KEY (id)
 - `uq_tenant_databases_db_cluster_id_database_name` UNIQUE (db_cluster_id, database_name)
-- `uq_tenant_databases_tenant_id_env_type` UNIQUE (tenant_id, env_type)
+
+Indexes:
+
+- `ix_tenant_databases_parent_tenant_database_id` CREATE INDEX ix_tenant_databases_parent_tenant_database_id ON cp.tenant_databases USING btree (parent_tenant_database_id)
+- `ix_tenant_databases_status_expires_at` CREATE INDEX ix_tenant_databases_status_expires_at ON cp.tenant_databases USING btree (status, expires_at)
+- `ix_tenant_databases_tenant_id` CREATE INDEX ix_tenant_databases_tenant_id ON cp.tenant_databases USING btree (tenant_id)
+- `uq_tenant_databases_tenant_id_env_type` CREATE UNIQUE INDEX uq_tenant_databases_tenant_id_env_type ON cp.tenant_databases USING btree (tenant_id, env_type) WHERE (status <> 'retired'::text)
 
 ### cp.tenant_domains
 
@@ -10524,16 +10813,19 @@ Host names that resolve to a tenant. Requirements: KRN-TEN-04. Source: control-p
 | updated_at | timestamp with time zone | no |  |  |
 | updated_by | uuid | no |  |  |
 | row_version | bigint | no | 1 |  |
+| tenant_database_id | uuid | yes |  | fk cp.tenant_databases; S1.63b (CR-139): the UAT or sandbox database this host serves; empty is the customer's production database |
 
 Constraints:
 
 - `ck_tenant_domains_host_lower_case` CHECK ((host = lower(host)))
+- `fk_tenant_domains_tenant_database_id` FOREIGN KEY (tenant_database_id) REFERENCES cp.tenant_databases(id)
 - `fk_tenant_domains_tenant_id` FOREIGN KEY (tenant_id) REFERENCES cp.tenants(id)
 - `pk_tenant_domains` PRIMARY KEY (id)
 - `uq_tenant_domains_host` UNIQUE (host)
 
 Indexes:
 
+- `ix_tenant_domains_tenant_database_id` CREATE INDEX ix_tenant_domains_tenant_database_id ON cp.tenant_domains USING btree (tenant_database_id)
 - `ix_tenant_domains_tenant_id` CREATE INDEX ix_tenant_domains_tenant_id ON cp.tenant_domains USING btree (tenant_id)
 
 ### cp.tenant_module_versions

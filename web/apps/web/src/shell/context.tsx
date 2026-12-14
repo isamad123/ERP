@@ -127,7 +127,8 @@ export function ShellDataProvider({ children }: { children: ReactNode }) {
       capabilities: capabilities.data,
       facts,
       can: (code, companyId) => holds(facts, code, companyId),
-      writable: isWritable(capabilities.data.state),
+      // S1.63b: a vendor support session is read only whatever the licence state (the server refuses every change too).
+      writable: isWritable(capabilities.data.state) && !person.support,
       activeCompany: person.companies.find((c) => c.id === activeId) ?? null,
       setActiveCompany: (id) => { rememberCompany(person.userId, id); setChosen(id); },
     };

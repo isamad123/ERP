@@ -57,7 +57,7 @@ internal sealed class TaxCertificateGenerator(HrmDbContext db, IClock clock, ICu
         await db.Database.SqlQuery<Guid>($"""
             select distinct r.employment_id as "Value" from hrm.pay_results r
             join hrm.pay_runs run on run.id = r.pay_run_id
-            where r.company_id = {companyId} and r.tax_year = {taxYear} and run.status in ('locked', 'paid', 'posted', 'closed')
+            where r.company_id = {companyId} and r.tax_year = {taxYear} and run.status in ('locked', 'paid', 'posted', 'closed') and run.kind <> 'held_release'
               and not exists (select 1 from hrm.pay_result_reversals v where v.result_id = r.id)
               and ({employmentId}::uuid is null or r.employment_id = {employmentId})
               and r.employment_id > {after}
@@ -74,6 +74,7 @@ internal sealed class TaxCertificateGenerator(HrmDbContext db, IClock clock, ICu
                           join p in db.Set<PayPeriod>().AsNoTracking() on r.PayPeriodId equals p.Id
                           where r.EmploymentId == employmentId && r.TaxYear == taxYear && r.CompanyId == template.Row.CompanyId && ReturnRules.FinalRunStatuses.Contains(run.Status)
                                 && !db.Set<PayResultReversal>().Any(v => v.ResultId == r.Id)
+                                && run.Kind != Erp.Hrm.Contracts.Payroll.PayRunKinds.HeldRelease // S1.62b: a held-salary release passes on a result already counted
                           select new { Result = r, Run = run, Period = p }).ToListAsync(ct).ConfigureAwait(false);
         if (rows.Count == 0 || !await permissions.HasPermissionAsync(PayRunPermissions.ResultsRead, ct).ConfigureAwait(false))
         {

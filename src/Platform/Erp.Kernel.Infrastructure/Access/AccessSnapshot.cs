@@ -137,6 +137,20 @@ internal sealed class AccessSnapshot
         return new AccessSnapshot([new Assignment(JobGrantRoleId, null, DateTimeOffset.MinValue)], new Dictionary<Guid, RoleRules> { [JobGrantRoleId] = role });
     }
 
+    /// <summary>
+    /// The snapshot of a support grant (slice S1.63b, finding 7, R-762): one synthetic role holding exactly the grant's read permissions with scope "all"; salary
+    /// and restricted fields hidden on every resource whatever the scope, personal fields read only. The gate in front refuses every change before it gets here.
+    /// </summary>
+    public static AccessSnapshot ForSupport(IReadOnlySet<string> permissions)
+    {
+        var snapshot = ForGrant(permissions);
+        var role = snapshot.Roles[JobGrantRoleId];
+        role.Fields[(RoleRules.AnyResource, RoleRules.ClassPrefix + "salary")] = FieldAccessLevel.Hidden;
+        role.Fields[(RoleRules.AnyResource, RoleRules.ClassPrefix + "restricted")] = FieldAccessLevel.Hidden;
+        role.Fields[(RoleRules.AnyResource, RoleRules.ClassPrefix + "personal")] = FieldAccessLevel.ReadOnly;
+        return snapshot;
+    }
+
     public AccessSnapshot(IReadOnlyList<Assignment> assignments, IReadOnlyDictionary<Guid, RoleRules> roles)
     {
         Assignments = assignments;

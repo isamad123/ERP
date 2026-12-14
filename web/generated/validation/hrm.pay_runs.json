@@ -32,7 +32,9 @@
         "bonus",
         "correction",
         "final_settlement",
-        "advance"
+        "advance",
+        "expense_payment",
+        "held_release"
       ]
     },
     "currencyCode": {

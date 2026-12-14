@@ -36,11 +36,25 @@
       "format": "uuid",
       "nullable": true
     },
+    "releaseMode": {
+      "type": "string",
+      "enum": [
+        "next_regular",
+        "separate_run"
+      ],
+      "nullable": true
+    },
+    "releaseRunId": {
+      "type": "string",
+      "format": "uuid",
+      "nullable": true
+    },
     "status": {
       "type": "string",
       "enum": [
         "active",
-        "released"
+        "released",
+        "released_paid"
       ]
     }
   }

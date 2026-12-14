@@ -115,6 +115,12 @@ public static class OperatorCommands
                                                          asks a second platform person to restore the tenant's
                                                          pre-migration backup (console requests)                  [as]
           (fleet backups: folder from --backup-folder or ERP_BACKUP_FOLDER, key from ERP_BACKUP_KEY, tools from ERP_PG_BIN)
+          tenant environment create --code <c> --kind uat|sandbox --admin-email <e> [--hosts <h,...>] [--allow <e,...>] [--days <n>]
+                                                         a masked copy of production in its own database (S1.63b); a sandbox
+                                                         needs --days (1 to 90); files to Files__Store/Files__Root  [as]
+          tenant environment retire --code <c>-uat|<c>-sandbox --reason <text>                        [as]
+          tenant environment expire                      retires every sandbox past its date (cp.sandbox_expiry)   [as]
+          tenant environment list [--code <c>]
         """;
 
     public static async Task<int> RunAsync(string[] args, TextWriter output, TextWriter errors, CancellationToken cancellationToken)
@@ -130,8 +136,10 @@ public static class OperatorCommands
 
         try
         {
-            var command = args[0] is "migrate" ? "migrate" : args.Length > 1 ? args[0] + " " + args[1] : args[0];
-            var options = Options(args.Skip(command.Contains(' ', StringComparison.Ordinal) ? 2 : 1).ToArray());
+            var command = args[0] is "migrate" ? "migrate"
+                : args.Length > 2 && args[0] == "tenant" && args[1] == "environment" ? "tenant environment " + args[2] // S1.63b: three words
+                : args.Length > 1 ? args[0] + " " + args[1] : args[0];
+            var options = Options(args.Skip(command.Count(ch => ch == ' ') + 1).ToArray());
             var context = new Context(output, options);
             return command switch
             {
@@ -180,6 +188,9 @@ public static class OperatorCommands
                 "mail show" => await MailShowAsync(context, cancellationToken).ConfigureAwait(false),
                 "fleet plan" or "fleet start" or "fleet status" or "fleet pause" or "fleet resume" or "fleet abort" or "fleet retry" or "fleet hold" or "fleet maintenance" or "fleet rollback"
                     => await FleetCommands.RunAsync(command, context.Output, context.Option, context.OptionalOption, Context.ControlPlane, context.Secrets, context.Clock, Context.Migrations,
+                        (permission, name, ct) => context.AuthorizedAsync(permission, name, ct), cancellationToken).ConfigureAwait(false),
+                "tenant environment create" or "tenant environment retire" or "tenant environment expire" or "tenant environment list"
+                    => await EnvironmentCommands.RunAsync(command, context.Output, context.Option, context.OptionalOption, Context.ControlPlane, context.Secrets, context.Clock, Context.Migrations,
                         (permission, name, ct) => context.AuthorizedAsync(permission, name, ct), cancellationToken).ConfigureAwait(false),
                 _ => throw new ArgumentException($"Unknown command '{command}'.\n{Usage}"),
             };
@@ -243,7 +254,7 @@ public static class OperatorCommands
     public static IReadOnlySet<string> CustomerByCode { get; } = new HashSet<string>(StringComparer.Ordinal)
     {
         "tenant provision", "tenant admin-activation-link", "tenant admin-role-repair", "tenant admin-grant", "tenant admin-revoke",
-        "tenant suspend", "tenant resume", "tenant backup", "tenant restore",
+        "tenant suspend", "tenant resume", "tenant backup", "tenant restore", "tenant environment create", "tenant environment retire",
     };
 
     private static async Task<int> MigrateAsync(Context c, CancellationToken cancellationToken)

@@ -52,7 +52,7 @@ public sealed class PlatformCustomers(ControlPlaneOptions options, IClock clock)
             from cp.tenants t join cp.tenant_databases d on d.tenant_id = t.id and d.env_type = 'production' where t.code = $1
             """, r => (Id: r.GetGuid(0), Deployment: r.GetString(1), Country: r.GetString(2), Size: r.GetString(3), Restore: r.IsDBNull(4) ? (DateTimeOffset?)null : r.GetFieldValue<DateTimeOffset>(4)),
             cancellationToken, row.Code).ConfigureAwait(false)).First();
-        var domains = await PlatformDb.ReadAsync(c, null, "select host from cp.tenant_domains where tenant_id = $1 order by is_primary desc, host", r => r.GetString(0), cancellationToken, facts.Id).ConfigureAwait(false);
+        var domains = await PlatformDb.ReadAsync(c, null, "select host from cp.tenant_domains where tenant_id = $1 and tenant_database_id is null order by is_primary desc, host", r => r.GetString(0), cancellationToken, facts.Id).ConfigureAwait(false);
         var claims = (await PlatformDb.ReadAsync(c, null, """
             select e.version, e.edition, e.effective_from, e.expires_at, e.status, e.claims::text from cp.entitlements e
             where e.tenant_id = $1 and e.status <> 'superseded' and (e.status <> 'scheduled' or e.effective_from <= $2) order by e.version desc limit 1

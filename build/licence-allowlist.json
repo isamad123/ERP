@@ -33,14 +33,35 @@
     }
   },
   "npm": {
-    "_comment": "npm packages of web/ (slice S1.12a; rulings Q1, Q20; CR-064). 'shipped' = production dependencies served to browsers: the D-09 list, plus the named exceptions. 'development' = everything else (build, lint, tests; never shipped): the D-09 list, plus the named exceptions. A licence outside 'allowed' is accepted only for the packages named against it; any other package with it fails the gate. Each exception is also listed in docs/registers/dependencies.md.",
+    "_comment": "npm packages of web/ (slice S1.12a; rulings Q1, Q20; CR-064) and of mobile/ (slice S1.65a, CR-142: its 'shipped' group is every production dependency of the workspace, which includes the Expo build tooling; only what Metro bundles and the native libraries reach the app). 'shipped' = production dependencies served to browsers: the D-09 list, plus the named exceptions. 'development' = everything else (build, lint, tests; never shipped): the D-09 list, plus the named exceptions. A licence outside 'allowed' is accepted only for the packages named against it; any other package with it fails the gate. Each exception is also listed in docs/registers/dependencies.md.",
     "shipped": {
       "OFL-1.1": [
         "@fontsource/noto-sans",
         "@fontsource/noto-naskh-arabic"
       ],
       "0BSD": [
-        "tslib"
+        "tslib",
+        "jsc-safe-url"
+      ],
+      "BlueOak-1.0.0": [
+        "@isaacs/nonrecursive-glob-match",
+        "graceful-fs",
+        "minimatch",
+        "sax"
+      ],
+      "Python-2.0": [
+        "argparse"
+      ],
+      "Unlicense": [
+        "big-integer",
+        "stream-buffers"
+      ],
+      "CC-BY-4.0": [
+        "caniuse-lite"
+      ],
+      "MPL-2.0": [
+        "lightningcss",
+        "lightningcss-linux-x64-gnu"
       ]
     },
     "development": {
@@ -64,11 +85,17 @@
       "MIT-0": [
         "@csstools/css-syntax-patches-for-csstree",
         "@csstools/selector-resolve-nested",
-        "@csstools/selector-specificity"
+        "@csstools/selector-specificity",
+        "@csstools/color-helpers"
       ],
       "BlueOak-1.0.0": [
         "lru-cache",
-        "minimatch"
+        "minimatch",
+        "glob",
+        "jackspeak",
+        "minipass",
+        "package-json-from-dist",
+        "path-scurry"
       ],
       "Python-2.0": [
         "argparse"

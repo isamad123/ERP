@@ -39,15 +39,26 @@ public sealed record PaySnapshot(
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public decimal? RecoveryCapPercent { get; init; }
 
-    /// <summary>Whether the employee is paid only the run's own inputs (an off-cycle run's employee, S1.39b).</summary>
+    /// <summary>Whether the employee is paid only the run's own inputs (an off-cycle run's employee, S1.39b; S1.62b: a pass-through employee too).</summary>
     [System.Text.Json.Serialization.JsonIgnore]
-    public bool InputsOnly => Scope == PayMemberScopes.Inputs;
+    public bool InputsOnly => Scope is PayMemberScopes.Inputs or PayMemberScopes.PassThrough;
+
+    /// <summary>S1.62b: whether the employee's inputs are amounts worked out elsewhere, passed on unchanged (a <c>held_release</c> run): no structure, no statutory component.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool PassThrough => Scope == PayMemberScopes.PassThrough;
 }
 
 /// <summary>The scope of an employee in a run (S1.39b): paid the period in full (null in the snapshot) or only the run's own inputs.</summary>
 public static class PayMemberScopes
 {
     public const string Inputs = "inputs";
+
+    /// <summary>
+    /// S1.62b (CR-138): the employee of a <c>held_release</c> run. Each input is an amount already worked out by a locked run (the held result's net), paid unchanged as its
+    /// own line: the engine reads no structure, needs no employment day in the period, and asks no statutory calculator (tax and contributions were taken in the held run,
+    /// FR-XM-05). Only snapshots that say so are worked out this way, so no earlier result changes and the engine version stays (R-735).
+    /// </summary>
+    public const string PassThrough = "pass_through";
 }
 
 /// <summary>The run: its kind, company, pay group, period (dates, tax year, number), currency with its minor unit, and the rounding mode.</summary>

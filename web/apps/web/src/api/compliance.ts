@@ -50,7 +50,7 @@ export interface PackOverview { installed: { packId: string; version: string; ti
 export type ImpactEffect = 'add' | 'update' | 'keep' | 'unchanged' | 'retire' | 'keep_retired';
 export interface ImpactItem { type: string; key: string; companyId: string | null; companyCode: string | null; effect: ImpactEffect; customerValue: Record<string, unknown> | null; packValue: Record<string, unknown> | null }
 export interface Impact { packId: string; fromVersion: string | null; toVersion: string; counts: Record<string, number>; total: number; truncated: boolean; items: ImpactItem[]; unvalidated?: number; needsSecondApprover?: boolean }
-export interface RunOption { id: string; runNo: string; companyId: string; status: string }
+export interface RunOption { id: string; runNo: string; companyId: string; status: string; kind?: string }
 
 const root = '/api/hrm/compliance';
 const query = (values: Record<string, string | number | boolean | undefined>) => {

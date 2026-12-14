@@ -1,0 +1,21 @@
+{
+  "spike.title": "Technology check",
+  "spike.intro": "This screen only proves that the phone can do what the app needs. It is not part of the product.",
+  "spike.database.title": "Encrypted local database",
+  "spike.database.ok": "Written and read back with the key. Opening the file with a wrong key was refused.",
+  "spike.database.failed": "The encrypted database check failed: {reason}",
+  "spike.secure.title": "Secure storage",
+  "spike.secure.ok": "A value was stored in the device's secure store and read back.",
+  "spike.secure.failed": "The secure storage check failed: {reason}",
+  "spike.camera.title": "Camera capture",
+  "spike.camera.ok": "The camera is available and a photo can be taken.",
+  "spike.camera.denied": "Camera permission was not given.",
+  "spike.camera.take": "Take a test photo",
+  "spike.background.title": "Background sync",
+  "spike.background.ok": "A background task was registered with the system.",
+  "spike.background.failed": "The background task could not be registered: {reason}",
+  "spike.run": "Run the checks",
+  "spike.running": "Running…",
+  "spike.measure.start": "Time to first screen: {milliseconds} ms",
+  "common.pending": "Not run yet"
+}

@@ -40,6 +40,12 @@ public interface ITenantContext
 
     /// <summary>Modules whose migrations are installed in this customer's database (kernel, hrm, ...).</summary>
     IReadOnlySet<string> InstalledModules { get; }
+
+    /// <summary>
+    /// <c>production</c>, <c>uat</c> or <c>sandbox</c> (slice S1.63b, FR-KRN-TEN-05): a UAT or sandbox copy is its own database with its own
+    /// <see cref="TenantCode"/> (<c>code-uat</c>); work that must happen only in production (licence, usage, anchors, real sends) asks this.
+    /// </summary>
+    string EnvironmentType { get; }
 }
 
 /// <summary>

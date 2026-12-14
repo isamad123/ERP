@@ -141,6 +141,9 @@ public sealed class TenancyFixture : IAsyncLifetime
         {
             Workflow.WorkflowRig.RegisterTestModule(services);
             Documents.DocumentTestServices.Register(services, Path.Combine(_folder, "files")); // the file store of the isolation suite (S1.11c1)
+            Sync.SyncTestSupport.Register(services); // S1.61b: the test sync entity, so the delta sync is probed with real rows
+            Sync.RecordingPushProvider.Register(services); // S1.61b: a push provider adapter, so push tokens are accepted
+            services.AddScoped<Erp.Kernel.Contracts.Documents.IAttachmentOwner, Sync.UserFilesOwner>(); // S1.61b: an owner for the probe of uploads
         });
     }
 
@@ -212,6 +215,16 @@ public sealed class TenancyFixture : IAsyncLifetime
             {
                 await ExecAsync(connection, $"drop database if exists {TenantLogins.DatabaseName(code)} with (force)", ct);
                 await ExecAsync(connection, $"drop database if exists {RestoreTarget(code)} with (force)", ct);
+
+                // S1.63b: a test's UAT or sandbox copies and their logins (a copy still holds default privileges of the customer's owner login).
+                foreach (var env in new[] { "uat", "sandbox" })
+                {
+                    await ExecAsync(connection, $"drop database if exists {TenantLogins.EnvironmentDatabaseName(code, env)} with (force)", ct);
+                    foreach (var (kind, _) in TenantLogins.All)
+                    {
+                        await ExecAsync(connection, $"drop role if exists {TenantLogins.EnvironmentLoginName(code, env, kind)}", ct);
+                    }
+                }
                 foreach (var (kind, _) in TenantLogins.All)
                 {
                     await ExecAsync(connection, $"drop role if exists {TenantLogins.LoginName(code, kind)}", ct);

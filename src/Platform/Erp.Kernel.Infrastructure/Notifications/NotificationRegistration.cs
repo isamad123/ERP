@@ -20,6 +20,7 @@ public static class NotificationRegistration
         services.AddScoped<INotificationAdmin, NotificationAdminService>();
         services.AddScoped<IDeliveryLog, DeliveryLogService>();
         services.AddScoped<Erp.Kernel.Contracts.Notifications.IDirectEmails, DirectEmails>(); // S1.66a: an e-mail to an address that is not a user (a candidate)
+        services.AddScoped<Erp.Kernel.Contracts.Notifications.IOutboundGuard, OutboundGuard>(); // S1.63b: a copy reaches only its allow-list
         return services;
     }
 

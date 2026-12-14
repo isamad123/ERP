@@ -110,11 +110,13 @@ public sealed class ControlPlaneAdmin(ControlPlaneOptions options, ISecretStore 
         ("cp.platform_saved_views", "select, insert, update, delete"), // S1.17b: a person's own customer-list filters
         ("cp.fleet_runs", "select"), // S1.63a: the fleet dashboard reads with the sign-in login; the console login writes
         ("cp.fleet_run_tenants", "select"),
+        ("cp.masking_profiles", "select"), // S1.63b: the environments page reads the profiles and reports
+        ("cp.support_grants", "select, insert, update"), // S1.63b (R-760): support grants are asked, decided, used and revoked through the API host
     ];
 
     /// <summary>
     /// Slice S1.17b (R-099): the second control-plane login of the console. Group role (no login) for the customer actions the console runs in the
-    /// API host: creating a customer, applying an entitlement, suspend, resume, legal hold and backup records. Never delete; the audit takes inserts only.
+    /// API host: creating a customer, applying an entitlement, suspend, resume, legal hold and backup records. Never delete, except the host names of a retired UAT or sandbox copy (S1.63b, R-754); the audit takes inserts only.
     /// The operator gives the API host a login that is a member of it (<c>ConnectionStrings:ControlPlaneConsole</c>, docs/runbooks/platform-console.md).
     /// </summary>
     public const string ConsoleRole = "cp_console";
@@ -122,7 +124,8 @@ public sealed class ControlPlaneAdmin(ControlPlaneOptions options, ISecretStore 
     public static readonly IReadOnlyList<(string Table, string Privileges)> ConsoleGrants =
     [
         ("cp.tenants", "select, insert, update"),
-        ("cp.tenant_domains", "select, insert, update"),
+        // S1.63b (R-754): delete only to remove the host names of a retired UAT or sandbox copy; production's hosts are never deleted by the product.
+        ("cp.tenant_domains", "select, insert, update, delete"),
         ("cp.tenant_databases", "select, insert, update"),
         ("cp.tenant_module_versions", "select, insert, update"),
         ("cp.entitlements", "select, insert, update"),
@@ -137,6 +140,8 @@ public sealed class ControlPlaneAdmin(ControlPlaneOptions options, ISecretStore 
         ("cp.platform_audit", "select, insert"),
         ("cp.fleet_runs", "select, insert, update"), // S1.63a (R-670): fleet runs execute in the console's background
         ("cp.fleet_run_tenants", "select, insert, update"),
+        ("cp.masking_profiles", "select, insert"), // S1.63b (R-755): the shipped profiles are recorded when a copy is made
+        ("cp.support_grants", "select, update"), // S1.63b: retiring a copy ends its support grants
     ];
 
     /// <summary>

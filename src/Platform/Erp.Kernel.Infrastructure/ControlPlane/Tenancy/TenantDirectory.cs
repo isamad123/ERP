@@ -16,16 +16,39 @@ namespace Erp.Kernel.Infrastructure.ControlPlane.Tenancy;
 /// </summary>
 public sealed class TenantDirectory(ControlPlaneOptions options, TimeProvider? time = null) : ITenantDirectory, IDisposable
 {
-    internal const string SelectTenant = """
-        select t.id, t.code, t.status, d.id, d.database_name, d.status, c.host, c.port, d.app_secret_ref,
+    /// <summary>
+    /// The runtime code of a database (slice S1.63b, R-751): the customer's code for its production database, <c>code-uat</c> or <c>code-sandbox</c> for a
+    /// copy. Customer codes hold only letters and digits (<see cref="Provisioning.TenantCodes"/>), so a copy's code can never be another customer's. Everything
+    /// keyed by the bound customer's code (tokens, connection pools, settings cache, field and file keys, file-store prefix, device secrets) is therefore the
+    /// copy's own and never production's.
+    /// </summary>
+    internal const string RuntimeCode = "case when d.env_type = 'production' then t.code else t.code || '-' || d.env_type end";
+
+    /// <summary>
+    /// The database status requests and background work see (slice S1.63b, R-752): a copy that is not masked yet is still being created, and a sandbox past its
+    /// expiry is retired, whatever the row says, so an unmasked or expired copy is never served (fails closed).
+    /// </summary>
+    private const string ServedStatus = """
+        case when d.env_type <> 'production' and d.status <> 'retired' and d.masked_at is null then 'creating'
+             when d.env_type <> 'production' and d.expires_at is not null and d.expires_at <= now() then 'retired'
+             else d.status end
+        """;
+
+    /// <summary>Every database of a customer (callers add the condition that picks one).</summary>
+    internal const string SelectAny = "select t.id, " + RuntimeCode + ", t.status, d.id, d.database_name, " + ServedStatus + """
+        , c.host, c.port, d.app_secret_ref,
                (select coalesce(jsonb_agg(jsonb_build_object('id', e.id, 'version', e.version, 'status', e.status, 'edition', e.edition,
                         'effective_from', e.effective_from, 'expires_at', e.expires_at, 'claims', e.claims) order by e.version), '[]'::jsonb)::text
                 from cp.entitlements e where e.tenant_id = t.id and e.status <> 'superseded'),
-               coalesce((select array_agg(m.module_id order by m.module_id) from cp.tenant_module_versions m where m.tenant_database_id = d.id), '{}')
+               coalesce((select array_agg(m.module_id order by m.module_id) from cp.tenant_module_versions m where m.tenant_database_id = d.id), '{}'),
+               d.env_type, coalesce(d.outbound_allowlist, '[]'::jsonb)::text, d.source_taken_at, d.expires_at, t.code
         from cp.tenants t
-        join cp.tenant_databases d on d.tenant_id = t.id and d.env_type = 'production'
+        join cp.tenant_databases d on d.tenant_id = t.id
         join cp.db_clusters c on c.id = d.db_cluster_id
         """;
+
+    /// <summary>The customer's production database (callers add <c>where</c>).</summary>
+    internal const string SelectTenant = SelectAny + " and d.env_type = 'production'";
 
     private readonly ConcurrentDictionary<string, (ResolvedTenant? Tenant, DateTimeOffset Expires)> _cache = new(StringComparer.Ordinal);
     private readonly SemaphoreSlim _hostsGate = new(1, 1);
@@ -59,7 +82,11 @@ public sealed class TenantDirectory(ControlPlaneOptions options, TimeProvider? t
         await using var connection = new NpgsqlConnection(options.ConnectionString);
         await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
         Interlocked.Increment(ref _queries);
-        var tenant = await ReadAsync(connection, SelectTenant + " join cp.tenant_domains h on h.tenant_id = t.id where h.host = $1", normalizedHost, cancellationToken).ConfigureAwait(false);
+        // A host names the customer and, since S1.63b, which of its databases: no database named is the production one (R-751).
+        var tenant = await ReadAsync(connection, SelectAny + """
+             join cp.tenant_domains h on h.tenant_id = t.id
+            where h.host = $1 and (d.id = h.tenant_database_id or (h.tenant_database_id is null and d.env_type = 'production'))
+            """, normalizedHost, cancellationToken).ConfigureAwait(false);
         _cache[normalizedHost] = (tenant, now.AddSeconds(options.HostCacheSeconds));
         return tenant;
     }
@@ -102,17 +129,25 @@ public sealed class TenantDirectory(ControlPlaneOptions options, TimeProvider? t
         }
     }
 
-    /// <summary>The customer with this code (control-plane operations: migrator, provisioning, backups).</summary>
-    public static Task<ResolvedTenant?> FindByCodeAsync(NpgsqlConnection connection, string code, CancellationToken cancellationToken) =>
-        ReadAsync(connection, SelectTenant + " where t.code = $1", code, cancellationToken);
+    /// <summary>
+    /// The customer database with this runtime code (control-plane operations: migrator, provisioning, backups, background work): the production database for
+    /// a customer code, the UAT or sandbox copy that is not retired for <c>code-uat</c> or <c>code-sandbox</c> (slice S1.63b).
+    /// </summary>
+    public static Task<ResolvedTenant?> FindByCodeAsync(NpgsqlConnection connection, string code, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(code);
+        var (customer, environment) = EnvironmentCodes.Split(code);
+        return environment is null
+            ? ReadAsync(connection, SelectTenant + " where t.code = $1", customer, cancellationToken)
+            : ReadAsync(connection, SelectAny + " where t.code = $1 and d.env_type = $2 and d.status <> 'retired'", customer, cancellationToken, environment);
+    }
 
     /// <summary>
     /// A customer database by its id, whatever its environment (slice S1.63a: a fleet run migrates each database of its plan). Control-plane
     /// operations only; requests are always resolved by host name.
     /// </summary>
     public static Task<ResolvedTenant?> FindByDatabaseIdAsync(NpgsqlConnection connection, Guid tenantDatabaseId, CancellationToken cancellationToken) =>
-        ReadAsync(connection, SelectTenant.Replace("and d.env_type = 'production'", string.Empty, StringComparison.Ordinal) + " where d.id = $1::uuid",
-            tenantDatabaseId.ToString(), cancellationToken);
+        ReadAsync(connection, SelectAny + " where d.id = $1::uuid", tenantDatabaseId.ToString(), cancellationToken);
 
     /// <summary>
     /// Codes of the customers background work serves now (slice S1.10b escalation): active, with a ready production
@@ -121,11 +156,9 @@ public sealed class TenantDirectory(ControlPlaneOptions options, TimeProvider? t
     public static async Task<IReadOnlyList<string>> ServedCodesAsync(NpgsqlConnection connection, string? onlyCode, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(connection);
-        await using var command = new NpgsqlCommand("""
-            select t.code from cp.tenants t join cp.tenant_databases d on d.tenant_id = t.id and d.env_type = 'production'
-            where t.status = 'active' and d.status = 'ready' and ($1::text is null or t.code = $1)
-            order by t.code
-            """, connection);
+#pragma warning disable CA2100 // constant SQL text; the code is a parameter
+        await using var command = new NpgsqlCommand(ServedCodesSql, connection);
+#pragma warning restore CA2100
         command.Parameters.Add(new NpgsqlParameter { Value = (object?)onlyCode ?? DBNull.Value, NpgsqlDbType = NpgsqlTypes.NpgsqlDbType.Text });
         var codes = new List<string>();
         await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
@@ -146,12 +179,26 @@ public sealed class TenantDirectory(ControlPlaneOptions options, TimeProvider? t
         _hosts = null;
     }
 
-    internal static async Task<ResolvedTenant?> ReadAsync(NpgsqlConnection connection, string sql, string key, CancellationToken cancellationToken)
+    /// <summary>
+    /// The databases background work serves besides production (slice S1.63b): a copy only once it is masked and while it has not expired. Used with the
+    /// <c>t</c> and <c>d</c> aliases.
+    /// </summary>
+    private const string ServedCodesSql = "select x.code from (select " + RuntimeCode + " as code from cp.tenants t join cp.tenant_databases d on d.tenant_id = t.id"
+        + " where t.status = 'active' and d.status = 'ready' and " + ServedCopy + ") x where ($1::text is null or x.code = $1) order by x.code";
+
+    internal const string ServedCopy = "(d.env_type = 'production' or (d.masked_at is not null and (d.expires_at is null or d.expires_at > now())))";
+
+    internal static async Task<ResolvedTenant?> ReadAsync(NpgsqlConnection connection, string sql, string key, CancellationToken cancellationToken, string? second = null)
     {
 #pragma warning disable CA2100 // constant SQL text; the key is a parameter
         await using var command = new NpgsqlCommand(sql, connection);
 #pragma warning restore CA2100
         command.Parameters.Add(new NpgsqlParameter { Value = key });
+        if (second is not null)
+        {
+            command.Parameters.Add(new NpgsqlParameter { Value = second });
+        }
+
         await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
         if (!await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
         {
@@ -161,7 +208,14 @@ public sealed class TenantDirectory(ControlPlaneOptions options, TimeProvider? t
         return new ResolvedTenant(
             reader.GetGuid(0), reader.GetString(1), reader.GetString(2), reader.GetGuid(3), reader.GetString(4), reader.GetString(5),
             reader.GetString(6), reader.GetInt32(7), reader.GetString(8), Entitlements(reader.GetString(9)),
-            new HashSet<string>(reader.GetFieldValue<string[]>(10), StringComparer.Ordinal));
+            new HashSet<string>(reader.GetFieldValue<string[]>(10), StringComparer.Ordinal))
+        {
+            EnvType = reader.GetString(11),
+            OutboundAllowlist = System.Text.Json.JsonSerializer.Deserialize<List<string>>(reader.GetString(12)) ?? [],
+            SourceTakenAt = reader.IsDBNull(13) ? null : reader.GetFieldValue<DateTimeOffset>(13),
+            ExpiresAt = reader.IsDBNull(14) ? null : reader.GetFieldValue<DateTimeOffset>(14),
+            CustomerCode = reader.GetString(15),
+        };
     }
 
     /// <summary>The current and scheduled entitlements of the lookup (slice S1.09b), in version order.</summary>

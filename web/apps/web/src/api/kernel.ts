@@ -28,6 +28,24 @@ export interface Me {
   numbers: { digits: Digits; grouping: Grouping };
   /** The customer's enabled languages, default and fallback (S1.19a). Absent in old test fixtures: both languages are on. */
   languages?: { enabled: string[]; default: string; fallback: string };
+  /** Which environment the server answered from (S1.63b, FR-ADM-NAV-05). Absent in old test fixtures: production. */
+  environment?: EnvironmentInfo;
+  /** A vendor person reading under a support grant (S1.63b): when it ends. Absent for the customer's own people. */
+  support?: SupportSession | null;
+}
+
+export interface EnvironmentInfo {
+  type: 'production' | 'uat' | 'sandbox';
+  copiedAt: string | null;
+  expiresAt: string | null;
+  confirmEdits: boolean;
+}
+
+export interface SupportSession {
+  grantId: string;
+  vendorName: string;
+  expiresAt: string;
+  areas: string[];
 }
 
 export type LicenceState = 'active' | 'warning' | 'grace' | 'read_only' | 'locked';

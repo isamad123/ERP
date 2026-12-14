@@ -22,7 +22,9 @@
         "liability",
         "payment",
         "loan",
-        "expense"
+        "expense",
+        "expense_reimbursement",
+        "held_salary_release"
       ]
     },
     "sourceKey": {

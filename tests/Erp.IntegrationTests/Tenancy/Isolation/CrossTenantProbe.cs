@@ -59,6 +59,11 @@ public sealed class CrossTenantProbe(IsolationFixture fx, WebApplication app)
             return await new DeviceProbe(fx, app).RunAsync(endpoint, ct); // S1.61a
         }
 
+        if (SyncProbe.Covers(endpoint.Pattern))
+        {
+            return await new SyncProbe(fx, app).RunAsync(endpoint, ct); // S1.61b
+        }
+
         if (endpoint.Kind == EndpointKind.CareersPublic)
         {
             return await new CareersProbe(fx, app).RunAsync(endpoint, ct);
@@ -82,6 +87,11 @@ public sealed class CrossTenantProbe(IsolationFixture fx, WebApplication app)
         if (endpoint.Pattern.StartsWith("/api/iam/api-clients", StringComparison.Ordinal))
         {
             return await new ApiClientProbe(fx, app).RunAsync(endpoint, ct);
+        }
+
+        if (endpoint.Pattern.StartsWith("/api/iam/support-grants", StringComparison.Ordinal))
+        {
+            return await new SupportGrantProbe(fx, app).RunAsync(endpoint, ct);
         }
 
         if (endpoint.Kind is EndpointKind.AccessCreate or EndpointKind.AccessRecordAction or EndpointKind.AccessQuery or EndpointKind.AccessCatalog)

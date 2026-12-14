@@ -40,7 +40,8 @@ Longest chain: S1.60 > S1.61 > S1.64/S1.65 > S1.67/S1.68 > S1.70 > S1.76. iOS is
 3. Location data is class B because it is personal data under GHR-11 and the privacy rules; **Opus with a fresh review, and no location slice merges before the 1.0 privacy tools are in place (they are, S1.53a).**
 4. Geo-fence storage stays circle-only in application code (D-36, KRN-GEO-01); polygons (ATT-25, ATT-31/32) are computed in the application too, with no geospatial database extension. **Confirm.**
 5. Statutory content: none of the 1.1 payroll extras (P1) may carry values; multi-currency payroll needs your payroll professional before S1.75.
-
+## Rulings after approval
+- 2026-12-13 (product owner): push provider is Firebase Cloud Messaging under a company-owned account (R-716), and the vendor-run push relay for on-premises customers is **in release 1.1** (R-728). The relay needs a change request, requirement rows and a slice file from the coordinator; recommended class B with a fresh Opus review, placed after S1.65.
 - 2026-12-13 (product owner, confirmed directly to the coordinator): the relay is slice S1.77 (`S1.77-push-relay.md`, CR-140), class B, Opus, fresh review, after S1.65 and before S1.76.
 
 ## Not started

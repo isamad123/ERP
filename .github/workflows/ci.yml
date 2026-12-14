@@ -44,6 +44,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       code: ${{ steps.diff.outputs.code }}
+      mobile: ${{ steps.diff.outputs.mobile }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -56,20 +57,27 @@ jobs:
           HEAD: ${{ github.event.pull_request.head.sha }}
         run: |
           set -euo pipefail
-          if [ "$EVENT" != "pull_request" ]; then echo "code=true" >> "$GITHUB_OUTPUT"; echo "not a pull request: run everything"; exit 0; fi
+          if [ "$EVENT" != "pull_request" ]; then echo "code=true" >> "$GITHUB_OUTPUT"; echo "mobile=true" >> "$GITHUB_OUTPUT"; echo "not a pull request: run everything"; exit 0; fi
           changed="$(git diff --name-only "$BASE...$HEAD")"
           echo "$changed"
           code=false
-          if [ -z "$changed" ]; then code=true; fi
+          mobile=false
+          if [ -z "$changed" ]; then code=true; mobile=true; fi
           while IFS= read -r f; do
             [ -z "$f" ] && continue
+            # S1.65a: the mobile parts run only for files they read (the workspace, its tests and pinned previous client, and the shared tokens,
+            # catalogues, gates and this workflow); every other pull request skips them, and the `web` collector accepts that.
+            case "$f" in
+              mobile/*|tests/Mobile/*|web/packages/ui/tokens/*|web/packages/i18n/messages/*|build/i18n*|build/licence*|.github/workflows/ci.yml) mobile=true ;;
+            esac
             case "$f" in
               docs/specs/*|docs/decisions/*|docs/slices/*|docs/handoff/*|docs/adr/*|docs/runbooks/*|docs/setup/*) ;; # DOC_ONLY
               *) code=true ;;
             esac
           done <<< "$changed"
           echo "code=$code" >> "$GITHUB_OUTPUT"
-          echo "run the checks: $code"
+          echo "mobile=$mobile" >> "$GITHUB_OUTPUT"
+          echo "run the checks: $code; run the mobile parts: $mobile"
 
   # R-318: `build-and-test` (a check main requires, R-040) is now a collector, like `web`. The quick checks run once in `dotnet-checks`
   # (secret scan, build, generator drift, unit, architecture, data dictionary drift, licence gate); the integration tests (2000+ tests, the
@@ -213,11 +221,11 @@ jobs:
           - name: 1
             filter: "--filter-namespace Erp.IntegrationTests.Identity --filter-namespace Erp.IntegrationTests.Entitlements --filter-namespace Erp.IntegrationTests.Settings --filter-namespace Erp.IntegrationTests.Access --filter-namespace Erp.IntegrationTests.Org --filter-namespace Erp.IntegrationTests.Views --filter-namespace Erp.IntegrationTests.PlatformConsole --filter-namespace Erp.IntegrationTests.Fleet"
           - name: 2
-            filter: "--filter-namespace Erp.IntegrationTests.ImportCentre --filter-namespace Erp.IntegrationTests.Numbering --filter-namespace Erp.IntegrationTests.Notifications --filter-namespace Erp.IntegrationTests.Packs --filter-namespace Erp.IntegrationTests.Metadata --filter-namespace Erp.IntegrationTests.Setup"
+            filter: "--filter-namespace Erp.IntegrationTests.ImportCentre --filter-namespace Erp.IntegrationTests.Numbering --filter-namespace Erp.IntegrationTests.Notifications --filter-namespace Erp.IntegrationTests.Packs --filter-namespace Erp.IntegrationTests.Metadata --filter-namespace Erp.IntegrationTests.Setup --filter-namespace Erp.IntegrationTests.Environments --filter-namespace Erp.IntegrationTests.SupportAccess"
           - name: 3
             filter: "--filter-namespace Erp.IntegrationTests.Documents --filter-namespace Erp.IntegrationTests.Attendance --filter-namespace Erp.IntegrationTests.Jobs --filter-namespace Erp.IntegrationTests.Api --filter-namespace Erp.IntegrationTests.Audit --filter-namespace Erp.IntegrationTests.Leave --filter-namespace Erp.IntegrationTests.PayRuns"
           - name: 4 (the rest)
-            filter: "--filter-not-namespace Erp.IntegrationTests.Identity --filter-not-namespace Erp.IntegrationTests.Entitlements --filter-not-namespace Erp.IntegrationTests.Settings --filter-not-namespace Erp.IntegrationTests.Access --filter-not-namespace Erp.IntegrationTests.Org --filter-not-namespace Erp.IntegrationTests.Views --filter-not-namespace Erp.IntegrationTests.ImportCentre --filter-not-namespace Erp.IntegrationTests.Numbering --filter-not-namespace Erp.IntegrationTests.Notifications --filter-not-namespace Erp.IntegrationTests.Packs --filter-not-namespace Erp.IntegrationTests.Metadata --filter-not-namespace Erp.IntegrationTests.Setup --filter-not-namespace Erp.IntegrationTests.Documents --filter-not-namespace Erp.IntegrationTests.Attendance --filter-not-namespace Erp.IntegrationTests.Jobs --filter-not-namespace Erp.IntegrationTests.Api --filter-not-namespace Erp.IntegrationTests.Audit --filter-not-namespace Erp.IntegrationTests.Leave --filter-not-namespace Erp.IntegrationTests.PlatformConsole --filter-not-namespace Erp.IntegrationTests.Fleet --filter-not-namespace Erp.IntegrationTests.PayRuns"
+            filter: "--filter-not-namespace Erp.IntegrationTests.Identity --filter-not-namespace Erp.IntegrationTests.Entitlements --filter-not-namespace Erp.IntegrationTests.Settings --filter-not-namespace Erp.IntegrationTests.Access --filter-not-namespace Erp.IntegrationTests.Org --filter-not-namespace Erp.IntegrationTests.Views --filter-not-namespace Erp.IntegrationTests.ImportCentre --filter-not-namespace Erp.IntegrationTests.Numbering --filter-not-namespace Erp.IntegrationTests.Notifications --filter-not-namespace Erp.IntegrationTests.Packs --filter-not-namespace Erp.IntegrationTests.Metadata --filter-not-namespace Erp.IntegrationTests.Setup --filter-not-namespace Erp.IntegrationTests.Documents --filter-not-namespace Erp.IntegrationTests.Attendance --filter-not-namespace Erp.IntegrationTests.Jobs --filter-not-namespace Erp.IntegrationTests.Api --filter-not-namespace Erp.IntegrationTests.Audit --filter-not-namespace Erp.IntegrationTests.Leave --filter-not-namespace Erp.IntegrationTests.PlatformConsole --filter-not-namespace Erp.IntegrationTests.Fleet --filter-not-namespace Erp.IntegrationTests.PayRuns --filter-not-namespace Erp.IntegrationTests.Environments --filter-not-namespace Erp.IntegrationTests.SupportAccess"
     name: dotnet-integration (shard ${{ matrix.shard.name }})
 
     services:
@@ -242,6 +250,11 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
+
+      # S1.65a: the mobile contract tests (tests/Erp.IntegrationTests/Mobile) run the app's TypeScript client layer under Node against the real host.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
 
       - name: Prepare log folder
         run: mkdir -p logs
@@ -583,10 +596,127 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+  # S1.65a: the mobile parts. Both run only when `changes` found mobile files (see its filter); the `web` collector below waits for them.
+  # `mobile-checks` is the quick part (no Android SDK): licences, vulnerabilities, languages, lint, types, unit tests, contrast, gates, bundle size.
+  mobile-checks:
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.mobile == 'true') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: pnpm (the version in mobile/package.json, through corepack)
+        working-directory: mobile
+        run: |
+          corepack enable
+          pnpm --version
+
+      - name: Install from the lockfile
+        working-directory: mobile
+        run: pnpm install --frozen-lockfile
+
+      - name: npm licence gate (D-09)
+        run: |
+          python3 build/licence-gate.py --self-test
+          python3 build/licence-gate.py --npm mobile
+
+      - name: Known vulnerabilities of the production packages (any severity fails, like web)
+        working-directory: mobile
+        run: pnpm audit --prod
+
+      - name: Urdu completeness and placeholder gate (mobile catalogues are covered)
+        run: |
+          python3 build/i18n-gate.py --self-test
+          python3 build/i18n-gate.py
+
+      - name: Repository gates (no signing material, native dependency licences, no host in app source)
+        working-directory: mobile
+        run: |
+          node scripts/gates.mjs --self-test
+          node scripts/gates.mjs
+
+      - name: Lint
+        working-directory: mobile
+        run: pnpm lint
+
+      - name: Types
+        working-directory: mobile
+        run: pnpm typecheck
+
+      - name: Unit and component tests
+        working-directory: mobile
+        run: pnpm test
+
+      - name: Contrast of the native theme (every token pair, three themes)
+        working-directory: mobile
+        run: |
+          node packages/theme/scripts/theme.mjs --self-test
+          pnpm contrast
+
+      - name: Production bundle and its size budget
+        working-directory: mobile
+        run: |
+          pnpm bundle
+          pnpm budget
+
+  # `mobile-build` builds the release package with debug signing (never a store key) and checks its size and its native libraries.
+  mobile-build:
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.mobile == 'true') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Install from the lockfile
+        working-directory: mobile
+        run: |
+          corepack enable
+          pnpm install --frozen-lockfile
+
+      - name: Android SDK platform and build tools the Expo SDK needs
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" "build-tools;37.0.0" "ndk;27.1.12297006" > /dev/null
+
+      - name: Generate the Android project (kept out of git) and build the release package (one ABI, debug signing)
+        working-directory: mobile
+        env:
+          ANDROID_SDK_ROOT: ${{ env.ANDROID_HOME }}
+        run: node scripts/build-android.mjs
+
+      - name: Size budget of the release package and the native library list
+        working-directory: mobile
+        run: |
+          pnpm bundle
+          node scripts/budget.mjs --package apps/app/android/app/build/outputs/apk/release/app-release.apk
+          node scripts/native-check.mjs apps/app/android/native-dependencies.txt
+
+      - name: Keep the package for inspection
+        uses: actions/upload-artifact@v4
+        with:
+          name: mobile-release-package
+          path: mobile/apps/app/android/app/build/outputs/apk/release/app-release.apk
+          retention-days: 7
+
   # The check main requires (R-040), under its old name: green only when the quick checks and every browser shard are green.
   # A skipped part counts as passed only when `changes` found nothing but documents (then the old `web` job was skipped too).
   web:
-    needs: [changes, web-checks, web-e2e]
+    needs: [changes, web-checks, web-e2e, mobile-checks, mobile-build]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -595,10 +725,21 @@ jobs:
         env:
           CHANGES: ${{ needs.changes.result }}
           CODE: ${{ needs.changes.outputs.code }}
+          MOBILE: ${{ needs.changes.outputs.mobile }}
           CHECKS: ${{ needs.web-checks.result }}
           E2E: ${{ needs.web-e2e.result }}
+          MOBILE_CHECKS: ${{ needs.mobile-checks.result }}
+          MOBILE_BUILD: ${{ needs.mobile-build.result }}
         run: |
-          echo "changes=$CHANGES code=$CODE web-checks=$CHECKS web-e2e=$E2E"
+          echo "changes=$CHANGES code=$CODE mobile=$MOBILE web-checks=$CHECKS web-e2e=$E2E mobile-checks=$MOBILE_CHECKS mobile-build=$MOBILE_BUILD"
+          # The mobile parts count only when `changes` found mobile files (S1.65a, path-filtered); then both must succeed.
+          mobile_ok=false
+          if [ "$CHANGES" = "success" ] && [ "$MOBILE" != "true" ]; then
+            [ "$MOBILE_CHECKS" = "skipped" ] && [ "$MOBILE_BUILD" = "skipped" ] && mobile_ok=true
+          else
+            [ "$MOBILE_CHECKS" = "success" ] && [ "$MOBILE_BUILD" = "success" ] && mobile_ok=true
+          fi
+          if [ "$mobile_ok" != "true" ]; then echo "a mobile part did not succeed" >&2; exit 1; fi
           if [ "$CHANGES" = "success" ] && [ "$CODE" != "true" ]; then
             # documents only: both parts are skipped on purpose
             [ "$CHECKS" = "skipped" ] && [ "$E2E" = "skipped" ] && exit 0

@@ -19,7 +19,7 @@ namespace Erp.Hrm.Infrastructure.Payroll.OffCycle;
 /// touched; several off-cycle runs of a period may exist; the exclusion constraint keeps an employee out of both the regular and a final-settlement run of a period.
 /// The caller (the run service, a released bonus batch, S1.43's settlement) has checked the permission and the pay group's scope.
 /// </summary>
-internal sealed class OffCycleRunCreator(HrmDbContext db, IClock clock, ICurrentActor actor, INumberAllocator numbers) : IOffCycleRuns
+internal sealed partial class OffCycleRunCreator(HrmDbContext db, IClock clock, ICurrentActor actor, INumberAllocator numbers) : IOffCycleRuns
 {
     private const string P = "errors.hrm.pay.run.";
     public const string KindUnknown = P + "kind_unknown";
@@ -39,7 +39,12 @@ internal sealed class OffCycleRunCreator(HrmDbContext db, IClock clock, ICurrent
 
     public Task<OffCycleRunOutcome> CreateAsync(OffCycleRunCreate request, CancellationToken cancellationToken) => CreateAsync(request, allowBonus: true, cancellationToken);
 
-    public async Task<OffCycleRunOutcome> CreateAsync(OffCycleRunCreate request, bool allowBonus, CancellationToken ct)
+    /// <summary>Creates the run (see <see cref="IOffCycleRuns"/>); a bonus run only when <paramref name="allowBonus"/> (its released batch makes it).</summary>
+    /// <param name="request">The run to create.</param>
+    /// <param name="allowBonus">Whether a bonus run may be made (only by its released batch).</param>
+    /// <param name="ct">Cancellation.</param>
+    /// <param name="refuseOwnPayOf">S1.62b (FR-XM-32): a user whose own claim or released salary the run would pay; such a run is refused (<see cref="OwnPay"/>).</param>
+    public async Task<OffCycleRunOutcome> CreateAsync(OffCycleRunCreate request, bool allowBonus, CancellationToken ct, Guid? refuseOwnPayOf = null)
     {
         ArgumentNullException.ThrowIfNull(request);
         if (!PayRunKinds.OffCycle.Contains(request.Kind) || (request.Kind == PayRunKinds.Bonus && !allowBonus))
@@ -64,9 +69,14 @@ internal sealed class OffCycleRunCreator(HrmDbContext db, IClock clock, ICurrent
             return Refused(PayRunService.PeriodClosed);
         }
 
-        if (request.EmploymentIds.Count > MaxMembers)
+        if (request.EmploymentIds.Count > MaxMembers || (request.SourceIds?.Count ?? 0) > MaxMembers)
         {
             return Refused(TooManyMembers, new() { ["most"] = MaxMembers });
+        }
+
+        if (request.Kind is PayRunKinds.ExpensePayment or PayRunKinds.HeldRelease)
+        {
+            return await PaymentRunAsync(request, payGroup, period, refuseOwnPayOf, ct).ConfigureAwait(false); // S1.62b: members are the claims' or holds' employees
         }
 
         if (request.Kind == PayRunKinds.Advance)
@@ -115,6 +125,24 @@ internal sealed class OffCycleRunCreator(HrmDbContext db, IClock clock, ICurrent
             }
         }
 
+        var facts = new Dictionary<string, object?>
+        {
+            ["kind"] = request.Kind,
+            ["members"] = members.Count,
+            ["chosenBy"] = request.EmploymentIds.Count > 0 ? "list" : "rule",
+            ["advanceComponentId"] = request.AdvanceComponentId,
+        };
+        return await MakeAsync(payGroup, period, request.Kind, members, facts, null, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Makes the run, numbered from the regular scheme, with a row per member (status <c>included</c>, no snapshot yet), on the caller's transaction (under a savepoint, so a
+    /// refusal takes everything back) or its own; <paramref name="after"/> writes what the kind reserves for the run in the same transaction (S1.62b: claim inputs, holds) and
+    /// may refuse with a key and facts.
+    /// </summary>
+    private async Task<OffCycleRunOutcome> MakeAsync(PayGroup payGroup, PayPeriod period, string kind, List<Guid> members, Dictionary<string, object?> stageFacts,
+        Func<PayRun, Task<OffCycleRunOutcome?>>? after, CancellationToken ct)
+    {
         var now = clock.UtcNow;
         var user = actor.UserId;
         var own = db.Database.CurrentTransaction is null;
@@ -134,7 +162,7 @@ internal sealed class OffCycleRunCreator(HrmDbContext db, IClock clock, ICurrent
                 RunNo = await numbers.AssignAsync(new NumberRequest(PayRunService.NumberType, payGroup.CompanyId, null, period.EndDate), tx.GetDbTransaction(), ct).ConfigureAwait(false),
                 PayGroupId = payGroup.Id,
                 PayPeriodId = period.Id,
-                Kind = request.Kind,
+                Kind = kind,
                 CurrencyCode = payGroup.CurrencyCode,
                 Status = "created",
                 CreatedAt = now,
@@ -142,13 +170,7 @@ internal sealed class OffCycleRunCreator(HrmDbContext db, IClock clock, ICurrent
                 UpdatedAt = now,
                 UpdatedBy = user,
             };
-            run.StageLog = PayCalculator.Stage(null, "created", now, user, new Dictionary<string, object?>
-            {
-                ["kind"] = request.Kind,
-                ["members"] = members.Count,
-                ["chosenBy"] = request.EmploymentIds.Count > 0 ? "list" : "rule",
-                ["advanceComponentId"] = request.AdvanceComponentId,
-            });
+            run.StageLog = PayCalculator.Stage(null, "created", now, user, stageFacts);
             db.Add(run);
             await db.SaveChangesAsync(ct).ConfigureAwait(false);
             foreach (var id in members)
@@ -175,6 +197,12 @@ internal sealed class OffCycleRunCreator(HrmDbContext db, IClock clock, ICurrent
             }
 
             await db.SaveChangesAsync(ct).ConfigureAwait(false);
+            if (after is not null && await after(run).ConfigureAwait(false) is { } refused)
+            {
+                await UndoAsync().ConfigureAwait(false);
+                return refused;
+            }
+
             if (own)
             {
                 await tx.CommitAsync(ct).ConfigureAwait(false);
@@ -184,6 +212,27 @@ internal sealed class OffCycleRunCreator(HrmDbContext db, IClock clock, ICurrent
         }
         catch (DbUpdateException e) when (e.InnerException is PostgresException { SqlState: PostgresErrorCodes.ExclusionViolation })
         {
+            await UndoAsync().ConfigureAwait(false);
+            return Refused(PayRunService.EmployeeConflict); // a leaver already in the period's regular run or another settlement run
+        }
+        catch (Exception e) when (kind is PayRunKinds.ExpensePayment or PayRunKinds.HeldRelease
+                                  && (e as PostgresException ?? e.InnerException as PostgresException) is { SqlState: PostgresErrorCodes.CheckViolation or PostgresErrorCodes.UniqueViolation })
+        {
+            // S1.62b: a claim or hold taken by another run, paid or changed since it was read (the database rules ck_expense_claims_payment_run, ck_salary_holds_rules and
+            // the live-input key): nothing is made.
+            await UndoAsync().ConfigureAwait(false);
+            return Refused(SourceChanged);
+        }
+        finally
+        {
+            if (own)
+            {
+                await tx.DisposeAsync().ConfigureAwait(false);
+            }
+        }
+
+        async Task UndoAsync()
+        {
             db.ChangeTracker.Clear();
             if (own)
             {
@@ -192,15 +241,6 @@ internal sealed class OffCycleRunCreator(HrmDbContext db, IClock clock, ICurrent
             else
             {
                 await tx.RollbackToSavepointAsync(Savepoint, ct).ConfigureAwait(false);
-            }
-
-            return Refused(PayRunService.EmployeeConflict); // a leaver already in the period's regular run or another settlement run
-        }
-        finally
-        {
-            if (own)
-            {
-                await tx.DisposeAsync().ConfigureAwait(false);
             }
         }
     }

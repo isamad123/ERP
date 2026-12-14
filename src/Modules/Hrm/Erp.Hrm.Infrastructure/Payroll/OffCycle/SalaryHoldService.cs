@@ -12,6 +12,7 @@ using Erp.Hrm.Infrastructure.Employments;
 using Erp.Hrm.Infrastructure.Generated;
 using Erp.Hrm.Infrastructure.People;
 using Erp.Kernel.Contracts.Access;
+using Erp.Kernel.Contracts.Settings;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 
@@ -27,7 +28,8 @@ internal sealed class SalaryHoldService(
     IFieldAccess fields,
     IHeldChanges held,
     EmploymentApplier applier,
-    ISensitiveAccessLog accessLog) : ISalaryHoldService
+    ISensitiveAccessLog accessLog,
+    ISettings settings) : ISalaryHoldService
 {
     private const string P = "errors.hrm.pay.hold.";
     public const string NotHoldable = P + "run_not_holdable";
@@ -42,6 +44,7 @@ internal sealed class SalaryHoldService(
     public const string ResultReversed = P + "result_reversed";
     public const string ReasonLong = P + "reason_long";
     public const string ReleaseKind = "hrm.salary_hold.release";
+    public const string PayWithUnknown = P + "pay_with_unknown";
 
     /// <summary>The run statuses a hold may be placed in: before the review, so the approvers see who is held (ruling Q3).</summary>
     public static readonly string[] Holdable = ["created", "inputs_imported", "calculated", "validated"];
@@ -106,6 +109,13 @@ internal sealed class SalaryHoldService(
             return PeopleResult.Conflict(NotHoldable, new Dictionary<string, object?> { ["status"] = run.Status });
         }
 
+        // S1.62b (review S1.62 finding 2): an expense payment or held-salary release run pays what was decided elsewhere; to stop a payment there, take the employee out of
+        // the run before its review (their claims or holds wait for another run, R-738), never hold it.
+        if (run.Kind is PayRunKinds.ExpensePayment or PayRunKinds.HeldRelease)
+        {
+            return PeopleResult.Conflict(NotHoldable, new Dictionary<string, object?> { ["status"] = run.Status, ["kind"] = run.Kind });
+        }
+
         var row = await db.Set<PayRunEmployee>().FirstOrDefaultAsync(e => e.PayRunId == runId && e.EmploymentId == request.EmploymentId, cancellationToken).ConfigureAwait(false);
         if (row is null || result is null)
         {
@@ -148,13 +158,19 @@ internal sealed class SalaryHoldService(
         return new PeopleResult(PeopleOutcome.Created, Body: new { id = hold.Id, status = hold.Status, payRunId = run.Id, employmentId = row.EmploymentId });
     }
 
-    public async Task<PeopleResult> ReleaseAsync(Guid holdId, OffCycleReasonRequest request, CancellationToken cancellationToken)
+    public async Task<PeopleResult> ReleaseAsync(Guid holdId, HoldReleaseRequest request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
         var reason = request.Reason?.Trim();
         if (string.IsNullOrEmpty(reason))
         {
             return PeopleResult.Fields(new Dictionary<string, string[]> { ["reason"] = [PersonService.Required] });
+        }
+
+        var payWith = string.IsNullOrWhiteSpace(request.PayWith) ? HoldReleaseModes.NextRegular : request.PayWith.Trim();
+        if (payWith is not (HoldReleaseModes.NextRegular or HoldReleaseModes.SeparateRun))
+        {
+            return PeopleResult.Fields(new Dictionary<string, string[]> { ["payWith"] = [PayWithUnknown] });
         }
 
         if (reason.Length > OffCycleReasonRequest.MaxReason)
@@ -188,8 +204,14 @@ internal sealed class SalaryHoldService(
             return PeopleResult.Conflict(ReleaseWaiting);
         }
 
+        // S1.62b: "pay now" (a held_release run) is offered only where the company chose it (hrm.pay.hold_release_mode).
+        if (payWith == HoldReleaseModes.SeparateRun && !await SeparateRunOfferedAsync(settings, hold.CompanyId, cancellationToken).ConfigureAwait(false))
+        {
+            return PeopleResult.Conflict(OffCycleRunCreator.SeparateRunOff);
+        }
+
         await using var tx = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-        var payload = JsonSerializer.Serialize(new HoldReleasePlan(hold.Id, hold.CompanyId), JsonSerializerOptions.Web);
+        var payload = JsonSerializer.Serialize(new HoldReleasePlan(hold.Id, hold.CompanyId, payWith), JsonSerializerOptions.Web);
         var requestId = await held.SubmitAsync(new HeldChangeRequest(ReleaseKind, "hrm.salary_holds", hold.Id, payload, reason), tx.GetDbTransaction(), cancellationToken).ConfigureAwait(false);
         await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
         return new PeopleResult(PeopleOutcome.Pending, Body: new { id = hold.Id, status = hold.Status, requestId });
@@ -226,6 +248,7 @@ internal sealed class SalaryHoldService(
             .Join(db.Set<PaymentBatch>().AsNoTracking(), l => l.BatchId, b => b.Id, (l, b) => new { l.ResultId, b.PayRunId, l.Status }).ToListAsync(cancellationToken).ConfigureAwait(false);
         var now = clock.UtcNow;
         var currentYears = new Dictionary<Guid, int?>();
+        var offeredBy = new Dictionary<Guid, bool>();
         var items = new List<Dictionary<string, object?>>();
         var shown = false;
         foreach (var x in rows)
@@ -236,6 +259,12 @@ internal sealed class SalaryHoldService(
                 year = await db.Set<PayPeriod>().AsNoTracking().Where(p => p.PayGroupId == x.PayGroupId && p.StartDate <= today && p.EndDate >= today)
                     .Select(p => (int?)p.TaxYear).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
                 currentYears[x.PayGroupId] = year;
+            }
+
+            if (!offeredBy.TryGetValue(x.CompanyId, out var offered))
+            {
+                offered = await SeparateRunOfferedAsync(settings, x.CompanyId, cancellationToken).ConfigureAwait(false);
+                offeredBy[x.CompanyId] = offered;
             }
 
             var index = results.FindIndex(r => r.PayRunId == x.Hold.HeldFromRunId && r.EmploymentId == x.Hold.EmploymentId);
@@ -258,6 +287,9 @@ internal sealed class SalaryHoldService(
                 ["heldAt"] = x.Hold.CreatedAt,
                 ["releasedBy"] = x.Hold.ReleasedBy,
                 ["releasedAt"] = x.Hold.ReleasedAt,
+                ["releaseMode"] = x.Hold.ReleaseMode,
+                ["releaseRunId"] = x.Hold.ReleaseRunId,
+                ["separateRunOffered"] = offered, // review S1.62 finding 7: the release dialog offers "pay now" only where the company chose it
                 ["resultId"] = index >= 0 ? results[index].Id : null,
                 ["paidInRunId"] = index >= 0 ? paidWith.FirstOrDefault(p => p.ResultId == results[index].Id)?.PayRunId : null,
                 ["paymentStatus"] = index >= 0 ? paidWith.FirstOrDefault(p => p.ResultId == results[index].Id)?.Status : null,
@@ -280,7 +312,13 @@ internal sealed class SalaryHoldService(
         return new PeopleResult(PeopleOutcome.Done, Body: new { items });
     }
 
-    internal sealed record HoldReleasePlan(Guid HoldId, Guid CompanyId);
+    /// <summary>The held release: the hold and (S1.62b) how a release after the lock is paid; a request made before S1.62b has none and is paid by the next regular run.</summary>
+    internal sealed record HoldReleasePlan(Guid HoldId, Guid CompanyId, string? PayWith = null);
+
+    /// <summary>Whether the company offers "pay now" for a released salary (setting <c>hrm.pay.hold_release_mode</c> = <c>separate_run</c>).</summary>
+    internal static async Task<bool> SeparateRunOfferedAsync(ISettings settings, Guid companyId, CancellationToken ct) =>
+        (await settings.GetAsync(HoldReleaseModes.SettingKey, new SettingContext(companyId, null), ct).ConfigureAwait(false)).Value is { ValueKind: JsonValueKind.String } v
+        && v.GetString() == HoldReleaseModes.SeparateRun;
 
     /// <summary>
     /// Applies a release when a second person approves it: the hold must still be active, the approver must not be the person who held it (FR-XM-32; the database refuses
@@ -291,7 +329,7 @@ internal sealed class SalaryHoldService(
     internal static Task<bool> OwnPayAsync(HrmDbContext db, Guid employmentId, Guid user, CancellationToken ct) =>
         db.Set<Employment>().AsNoTracking().AnyAsync(e => e.Id == employmentId && e.UserRef == user, ct);
 
-    internal static async Task<HeldChangeProblem?> ApplyReleaseAsync(HrmDbContext db, HoldReleasePlan plan, HeldChange change, Guid approver, DateTimeOffset now, bool apply, CancellationToken ct)
+    internal static async Task<HeldChangeProblem?> ApplyReleaseAsync(HrmDbContext db, HoldReleasePlan plan, HeldChange change, Guid approver, DateTimeOffset now, bool apply, bool separateOffered, CancellationToken ct)
     {
         if (apply)
         {
@@ -328,6 +366,13 @@ internal sealed class SalaryHoldService(
             return new HeldChangeProblem(ResultReversed);
         }
 
+        // S1.62b: a release that asked to be paid by its own run is applied only while the company still offers it (never silently turned into the next regular run).
+        var separate = plan.PayWith == HoldReleaseModes.SeparateRun;
+        if (separate && !separateOffered)
+        {
+            return new HeldChangeProblem(OffCycleRunCreator.SeparateRunOff);
+        }
+
         if (!apply)
         {
             return null;
@@ -353,6 +398,7 @@ internal sealed class SalaryHoldService(
         hold.Status = "released";
         hold.ReleasedAt = now;
         hold.ReleasedBy = approver;
+        hold.ReleaseMode = final ? (separate ? HoldReleaseModes.SeparateRun : HoldReleaseModes.NextRegular) : null; // a run not yet locked pays its own employee
         EmploymentApplier.Bump(hold, now, approver);
         db.Add(new OutboxMessage
         {
@@ -369,7 +415,7 @@ internal sealed class SalaryHoldService(
                 ["held_from_run_id"] = hold.HeldFromRunId,
                 ["released_by"] = approver,
                 ["requested_by"] = change.RequestedBy,
-                ["paid_with"] = final ? "next_run" : "run",
+                ["paid_with"] = !final ? "run" : separate ? "separate_run" : "next_run",
             }, JsonSerializerOptions.Web),
             Headers = JsonSerializer.SerializeToDocument(new { actor = approver }, JsonSerializerOptions.Web),
         });
@@ -390,6 +436,11 @@ internal sealed class SalaryHoldService(
                       join p in db.Set<PayPeriod>().AsNoTracking() on r.PayPeriodId equals p.Id
                       join x in db.Set<PayResult>().AsNoTracking() on new { RunId = r.Id, h.EmploymentId } equals new { RunId = x.PayRunId, x.EmploymentId }
                       where h.CompanyId == paying.CompanyId && h.Status == "released" && r.PayGroupId == paying.PayGroupId && Final.Contains(r.Status) && p.StartDate <= start
+                            // S1.62b: a release for a separate run is paid by its held_release run only (the database refuses a second payment too).
+                            && h.ReleaseMode != HoldReleaseModes.SeparateRun && h.ReleaseRunId == null
+                            // Review S1.62 finding 9: a hold released before its run locked put the person back in the run, whose own batch pays them; only a
+                            // person still held in the finalized run is paid by a later run's batch.
+                            && db.Set<PayRunEmployee>().Any(e => e.PayRunId == r.Id && e.EmploymentId == h.EmploymentId && e.Status == "held")
                             && x.Net > 0m
                             && !db.Set<PayResultReversal>().Any(v => v.ResultId == x.Id)
                             && !db.Set<PaymentLine>().Any(l => l.ResultId == x.Id && l.Status != "failed" && l.Status != "reissued" && l.BatchStatus != "cancelled")
@@ -399,7 +450,7 @@ internal sealed class SalaryHoldService(
 }
 
 /// <summary>The second person's decision on a hold's release (kind <c>hrm.salary_hold.release</c>; approver needs <see cref="OffCyclePermissions.HoldApprove"/>).</summary>
-internal sealed class SalaryHoldReleaseHandler(IServiceProvider services, IDataScopeFilter scope, IClock clock, ICurrentActor actor) : IHeldChangeHandler
+internal sealed class SalaryHoldReleaseHandler(IServiceProvider services, IDataScopeFilter scope, IClock clock, ICurrentActor actor, ISettings settings) : IHeldChangeHandler
 {
     public string Kind => SalaryHoldService.ReleaseKind;
 
@@ -431,7 +482,8 @@ internal sealed class SalaryHoldReleaseHandler(IServiceProvider services, IDataS
         }
 
         await using var db = await PayHeldChanges.OnAsync(services, transaction, ct).ConfigureAwait(false);
-        return await SalaryHoldService.ApplyReleaseAsync(db, plan, change, actor.UserId, clock.UtcNow, apply, ct).ConfigureAwait(false);
+        var offered = plan.PayWith == HoldReleaseModes.SeparateRun && await SalaryHoldService.SeparateRunOfferedAsync(settings, plan.CompanyId, ct).ConfigureAwait(false);
+        return await SalaryHoldService.ApplyReleaseAsync(db, plan, change, actor.UserId, clock.UtcNow, apply, offered, ct).ConfigureAwait(false);
     }
 
     public async Task<HeldChangeDescription> DescribeAsync(HeldChange change, DbTransaction transaction, CancellationToken cancellationToken)
@@ -458,7 +510,8 @@ internal sealed class SalaryHoldReleaseHandler(IServiceProvider services, IDataS
         [
             new HeldChangeDetail("hrm.pay.hold.detail.run", "text", Text: x.RunNo),
             new HeldChangeDetail("hrm.pay.hold.detail.reason", "text", Text: x.Reason),
-            new HeldChangeDetail("hrm.pay.hold.detail.paid_with", "key", Text: Final(x.Status) ? "hrm.pay.hold.paid_with.next_run" : "hrm.pay.hold.paid_with.run"),
+            new HeldChangeDetail("hrm.pay.hold.detail.paid_with", "key", Text: !Final(x.Status) ? "hrm.pay.hold.paid_with.run"
+                : plan.PayWith == HoldReleaseModes.SeparateRun ? "hrm.pay.hold.paid_with.separate_run" : "hrm.pay.hold.paid_with.next_run"),
         ]);
 
         static bool Final(string status) => status is "locked" or "paid" or "posted" or "closed";

@@ -1,0 +1,21 @@
+{
+  "spike.title": "ٹیکنالوجی کی جانچ",
+  "spike.intro": "یہ سکرین صرف یہ ثابت کرتی ہے کہ فون وہ سب کر سکتا ہے جو ایپ کو درکار ہے۔ یہ مصنوعات کا حصہ نہیں ہے۔",
+  "spike.database.title": "مقامی خفیہ ڈیٹا بیس",
+  "spike.database.ok": "کلید کے ساتھ لکھا گیا اور واپس پڑھا گیا۔ غلط کلید سے فائل کھولنے سے انکار کر دیا گیا۔",
+  "spike.database.failed": "خفیہ ڈیٹا بیس کی جانچ ناکام ہو گئی: {reason}",
+  "spike.secure.title": "محفوظ ذخیرہ",
+  "spike.secure.ok": "ایک قدر ڈیوائس کے محفوظ ذخیرے میں رکھی گئی اور واپس پڑھی گئی۔",
+  "spike.secure.failed": "محفوظ ذخیرے کی جانچ ناکام ہو گئی: {reason}",
+  "spike.camera.title": "کیمرے سے تصویر",
+  "spike.camera.ok": "کیمرہ دستیاب ہے اور تصویر لی جا سکتی ہے۔",
+  "spike.camera.denied": "کیمرے کی اجازت نہیں دی گئی۔",
+  "spike.camera.take": "آزمائشی تصویر لیں",
+  "spike.background.title": "پس منظر میں ہم آہنگی",
+  "spike.background.ok": "نظام کے ساتھ ایک پس منظر کا کام درج کیا گیا۔",
+  "spike.background.failed": "پس منظر کا کام درج نہیں ہو سکا: {reason}",
+  "spike.run": "جانچ چلائیں",
+  "spike.running": "جاری ہے…",
+  "spike.measure.start": "پہلی سکرین تک کا وقت: {milliseconds} ملی سیکنڈ",
+  "common.pending": "ابھی نہیں چلایا گیا"
+}

@@ -1477,6 +1477,7 @@ export interface ExpenseClaim
     paymentStatus: 'none' | 'pending' | 'paid' | 'failed';
     paymentReference: string | null;
     paymentLineId: string | null;
+    paymentRunId: string | null;
     status: 'draft' | 'submitted' | 'approved' | 'rejected' | 'reimbursed' | 'cancelled';
     createdAt: string;
     createdBy: string;
@@ -1495,6 +1496,7 @@ export interface ExpenseClaimListQuery
     payInputId?: string;
     workflowInstanceId?: string;
     payPeriodId?: string;
+    paymentRunId?: string;
     status?: 'draft' | 'submitted' | 'approved' | 'rejected' | 'reimbursed' | 'cancelled';
     /** claimNo; a leading minus sorts descending. */
     sort?: 'claimNo' | '-claimNo';
@@ -2997,7 +2999,7 @@ export interface PayRun
     runNo: string;
     payGroupId: string;
     payPeriodId: string;
-    kind: 'regular' | 'bonus' | 'correction' | 'final_settlement' | 'advance';
+    kind: 'regular' | 'bonus' | 'correction' | 'final_settlement' | 'advance' | 'expense_payment' | 'held_release';
     currencyCode: string;
     snapshotTakenAt: string | null;
     calcJobRunId: string | null;
@@ -4106,23 +4108,14 @@ export interface SalaryHold
     heldFromRunId: string;
     releasedAt: string | null;
     releasedBy: string | null;
-    status: 'active' | 'released';
+    releaseMode: 'next_regular' | 'separate_run' | null;
+    releaseRunId: string | null;
+    status: 'active' | 'released' | 'released_paid';
     createdAt: string;
     createdBy: string;
     updatedAt: string;
     updatedBy: string;
     rowVersion: number;
-}
-
-export interface SalaryHoldWrite
-{
-    companyId: string;
-    employmentId: string;
-    reason: string;
-    heldFromRunId: string;
-    releasedAt?: string | null;
-    releasedBy?: string | null;
-    status: 'active' | 'released';
 }
 
 export interface SalaryHoldListQuery
@@ -4132,7 +4125,8 @@ export interface SalaryHoldListQuery
     companyId?: string;
     employmentId?: string;
     heldFromRunId?: string;
-    status?: 'active' | 'released';
+    releaseRunId?: string;
+    status?: 'active' | 'released' | 'released_paid';
     /** status; a leading minus sorts descending. */
     sort?: 'status' | '-status';
 }
@@ -4141,8 +4135,6 @@ export const salaryHolds =
 {
     list: (query: SalaryHoldListQuery = {}) => request<PagedResult<SalaryHold>>('GET', '/api/hrm/salary-holds', { query }),
     get: (id: string) => request<SalaryHold>('GET', `/api/hrm/salary-holds/${id}`),
-    create: (body: SalaryHoldWrite) => request<SalaryHold>('POST', '/api/hrm/salary-holds', { body }),
-    update: (id: string, body: SalaryHoldWrite & { rowVersion: number }) => request<SalaryHold>('PUT', `/api/hrm/salary-holds/${id}`, { body }),
 };
 
 /** hrm.salary_structure_components: SalaryStructureComponent. Field rules (S1.06) may leave a field out or mask it as text. */

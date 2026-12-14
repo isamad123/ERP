@@ -14,10 +14,28 @@ public static class PayRunKinds
     public const string FinalSettlement = "final_settlement";
     public const string Advance = "advance";
 
-    public static IReadOnlyList<string> All { get; } = [Regular, Bonus, Correction, FinalSettlement, Advance];
+    /// <summary>
+    /// S1.62b (R-179, R-385, CR-124): pays approved expense claims routed <c>payment_batch</c> (FR-HRM-EXP-06): each claim's approved total is an input of its categories'
+    /// reimbursement components reserved for the run, so the claim is a result of a finalized run and its payment lines keep FR-XM-27's rule unchanged.
+    /// </summary>
+    public const string ExpensePayment = "expense_payment";
+
+    /// <summary>
+    /// S1.62b (R-179, FR-HRM-PAY-09): pays salaries held in a locked run and released for a separate run, exactly as calculated: one pass-through line of the held result's
+    /// net per hold, no recalculation, no tax and no contribution (they were worked out in the held run, FR-XM-05).
+    /// </summary>
+    public const string HeldRelease = "held_release";
+
+    public static IReadOnlyList<string> All { get; } = [Regular, Bonus, Correction, FinalSettlement, Advance, ExpensePayment, HeldRelease];
 
     /// <summary>The off-cycle kinds: their employees are chosen when the run is created (by list or by the kind's rule), never by the pay group alone.</summary>
-    public static IReadOnlyList<string> OffCycle { get; } = [Bonus, Correction, FinalSettlement, Advance];
+    public static IReadOnlyList<string> OffCycle { get; } = [Bonus, Correction, FinalSettlement, Advance, ExpensePayment, HeldRelease];
+
+    /// <summary>
+    /// S1.62b: whether a run of this kind only passes on amounts worked out elsewhere (a held result's net): its results are payments, not income, so the engine works out
+    /// nothing (no structure, no statutory component) and year-to-date figures, payslip totals and certificates leave its results out (the held result already counts).
+    /// </summary>
+    public static bool PassThrough(string kind) => kind is HeldRelease;
 
     /// <summary>
     /// Whether every employee of a run of this kind is paid the period in full (structures, attendance, leave, loans): regular and final-settlement runs. A correction
@@ -50,7 +68,10 @@ public static class OffCyclePermissions
     /// <summary>Ask to defer a retroactive adjustment from a run or to cancel it, and approve somebody else's request (CR-112 S1.39a detail m).</summary>
     public const string RetroAdjust = "hrm.pay.retro.adjust";
 
-    public static IReadOnlyList<string> HandWritten { get; } = [HoldManage, HoldApprove, Reverse, BonusManage, BonusApprove, RetroAdjust];
+    /// <summary>S1.62b: make an <c>expense_payment</c> run from approved claims routed <c>payment_batch</c> (with <c>hrm.pay.run.create</c>) and list the claims waiting for one.</summary>
+    public const string ExpensePaymentCreate = "hrm.pay.expense_payment.create";
+
+    public static IReadOnlyList<string> HandWritten { get; } = [HoldManage, HoldApprove, Reverse, BonusManage, BonusApprove, RetroAdjust, ExpensePaymentCreate];
 }
 
 /// <summary>Events of off-cycle pay in <c>hrm.outbox_messages</c> (slice S1.39b). Ids, counts and codes only, except where a totals list is named (journal).</summary>
@@ -63,7 +84,10 @@ public static class OffCycleEvents
     /// </summary>
     public const string ResultReversed = "hrm.pay_result.reversed";
 
-    /// <summary>A hold was released (FR-HRM-PAY-09): {hold_id, employment_id, company_id, held_from_run_id, released_by, requested_by, paid_with: "run"|"next_run"}; never an amount.</summary>
+    /// <summary>
+    /// A hold was released (FR-HRM-PAY-09): {hold_id, employment_id, company_id, held_from_run_id, released_by, requested_by, paid_with: "run"|"next_run"|"separate_run"}; never an
+    /// amount. S1.62b: <c>separate_run</c> when the release asked for a <c>held_release</c> run.
+    /// </summary>
     public const string HoldReleased = "hrm.salary_hold.released";
 
     /// <summary>A bonus batch was released (FR-HRM-PAY-08): {batch_id, company_id, policy_code, pay_period_id, target: "regular"|"bonus", pay_run_id, employees, requested_by, approved_by}; never an amount.</summary>
@@ -76,7 +100,14 @@ public static class OffCycleEvents
 /// waiting, an advance run every employee with an approved advance not yet paid out; a bonus run is made by its released batch, a final-settlement run always names its
 /// employees. <paramref name="AdvanceComponentId"/>: the component an advance run pays advances with (required for that kind only).
 /// </summary>
-public sealed record OffCycleRunCreate(Guid PayGroupId, Guid PayPeriodId, string Kind, IReadOnlyList<Guid> EmploymentIds, Guid? AdvanceComponentId = null);
+/// <remarks>
+/// S1.62b (contract version 2, additive): <paramref name="SourceIds"/> names what an <c>expense_payment</c> run pays (approved claims routed <c>payment_batch</c>) or what a
+/// <c>held_release</c> run pays (released holds); empty takes every one waiting in the pay group. Their employees are the run's members (<paramref name="EmploymentIds"/> is
+/// then ignored). <paramref name="ReleaseComponentId"/>: the component a <c>held_release</c> run carries the held nets on (required for that kind only: an earning or
+/// reimbursement component, not statutory, counted in no base, so the pass-through line is never taxed or counted twice).
+/// </remarks>
+public sealed record OffCycleRunCreate(Guid PayGroupId, Guid PayPeriodId, string Kind, IReadOnlyList<Guid> EmploymentIds, Guid? AdvanceComponentId = null,
+    IReadOnlyList<Guid>? SourceIds = null, Guid? ReleaseComponentId = null);
 
 /// <summary>The answer of <see cref="IOffCycleRuns.CreateAsync"/>: the run, or a refusal key with its facts (no run is created then).</summary>
 public sealed record OffCycleRunOutcome(Guid? RunId, string? RunNo, IReadOnlyList<Guid> Members, string? ErrorKey = null, IReadOnlyDictionary<string, object?>? Facts = null);

@@ -129,6 +129,12 @@ internal sealed class ReturnService(
             }
         }
 
+        // S1.62b (review S1.62 finding 3, R-743): the salary a held-salary release run pays is reported by its held run; taking both would count it twice.
+        if (found.Where(r => Erp.Hrm.Contracts.Payroll.PayRunKinds.PassThrough(r.Kind)).Select(r => r.RunNo).ToList() is { Count: > 0 } passing)
+        {
+            return PeopleResult.Conflict(ReturnErrors.RunPassThrough, new Dictionary<string, object?> { ["runNos"] = passing });
+        }
+
         var documentCode = layout!["documentTemplate"]!.GetValue<string>();
         if (await templates.FindActiveAsync(documentCode, "en", ReturnEvents.OwnerType, template.CompanyId, cancellationToken).ConfigureAwait(false) is not { } document
             || !string.Equals(document.Kind, ReturnEvents.ReturnTemplateKind, StringComparison.Ordinal))

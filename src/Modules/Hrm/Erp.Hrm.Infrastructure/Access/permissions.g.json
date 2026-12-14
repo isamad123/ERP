@@ -723,18 +723,6 @@
       "sensitive": false
     },
     {
-      "code": "hrm.salary_holds.create",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.salary_holds.create",
-      "sensitive": false
-    },
-    {
-      "code": "hrm.salary_holds.update",
-      "module": "hrm",
-      "descriptionKey": "permissions.hrm.salary_holds.update",
-      "sensitive": false
-    },
-    {
       "code": "hrm.salary_structure_components.read",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.salary_structure_components.read",

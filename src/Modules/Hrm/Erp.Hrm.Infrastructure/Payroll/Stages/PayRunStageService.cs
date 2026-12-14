@@ -668,6 +668,7 @@ internal sealed class PayRunStageService(
         }
 
         await PayCalculator.RemoveResultsAsync(db, providers, run.Id, rows, PayFlags.Excluded, now, user, ct).ConfigureAwait(false);
+        await OffCycle.PaymentRunSources.ReleaseAsync(db, run, [.. rows.Select(r => r.EmploymentId)], now, user, ct).ConfigureAwait(false); // S1.62b: their claims and holds wait for another run
         await audit.RecordAsync("hrm.pay_run.employees_excluded", PayRunEvents.AggregateType, run.Id,
             new { pay_run_id = run.Id, run_no = run.RunNo, employment_ids = rows.Select(r => r.EmploymentId).ToList(), reason }, db.Database.CurrentTransaction!.GetDbTransaction(), ct).ConfigureAwait(false);
         if (run.Status is "calculated" or "validated")
@@ -1197,14 +1198,21 @@ internal sealed class PayRunStageService(
 
     /// <summary>
     /// The people the run's approval request is about (FR-XM-32; review S1.38a finding 6): its preparers and whoever entered a one-time input the run pays
-    /// (a bonus keyed for a colleague is never approved by the person who keyed it).
+    /// (a bonus keyed for a colleague is never approved by the person who keyed it); S1.62b: and the employees an expense payment or held-salary release run pays.
     /// </summary>
     public static async Task<List<Guid>> SubjectsAsync(HrmDbContext db, PayRun run, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(db);
         ArgumentNullException.ThrowIfNull(run);
         var keyedBy = await db.Set<PayInput>().AsNoTracking().Where(i => i.ConsumedByRunId == run.Id && i.Status == "consumed").Select(i => i.CreatedBy).Distinct().ToListAsync(ct).ConfigureAwait(false);
-        return [.. Preparers(run.StageLog).Concat(keyedBy).Distinct().Order()];
+        // S1.62b (FR-XM-32): nobody approves the run that pays their own claim or released salary.
+        var paid = OffCycle.PaymentRunSources.Reserves(run)
+            ? await (from e in db.Set<PayRunEmployee>().AsNoTracking()
+                     join m in db.Set<Employment>().AsNoTracking() on e.EmploymentId equals m.Id
+                     where e.PayRunId == run.Id && e.Status != "excluded" && m.UserRef != null
+                     select m.UserRef!.Value).Distinct().ToListAsync(ct).ConfigureAwait(false)
+            : [];
+        return [.. Preparers(run.StageLog).Concat(keyedBy).Concat(paid).Distinct().Order()];
     }
 
     /// <summary>The last stage-log entry of a stage.</summary>

@@ -46,6 +46,18 @@ export interface SystemHealth {
   lastBackupAt: string | null; lastRestoreTestAt: string | null; at: string;
 }
 
+/** Phone sync health (S1.61b, FR-KRN-SYN-08): `GET /api/jobs/sync-health`. */
+export interface SyncHealthDevice {
+  deviceId: string; userId: string; userName: string | null; platform: string; appVersion: string; trustState: string; lastSeenAt: string; lastSyncAt: string | null;
+  clockSkewSeconds: number | null; rejected: number; conflicts: number; problem: string;
+}
+export interface SyncHealth {
+  since: string; staleDays: number; outcomesSince: Record<string, number>; rejected: number; conflicts: number; inReview: number; phonesBehind: number; phonesNotSeen: number;
+  unconfirmedWipes: number; openUploads: number; expiredUploads: number; pushQueued: number; pushFailed: number; pushTokensEnded: number;
+  devices: SyncHealthDevice[]; topErrors: { errorCode: string; count: number }[];
+  /** False when the caller may not read phones (iam.devices.read): the list is then empty and the tab says so. */
+  deviceDetails: boolean;
+}
 export interface Delivery {
   id: string; createdAt: string; channel: string; status: 'queued' | 'sent' | 'failed' | 'dead'; recipient: string; userId: string | null; eventCode: string | null;
   companyId: string | null; subject: string; attempts: number; nextAttemptAt: string | null; error: string | null; providerRef: string | null; updatedAt: string; resendable: boolean;
@@ -76,6 +88,7 @@ export const opsApi = {
   rerun: (runId: string) => requestJson<JobRun>('POST', `${jobs}/runs/${id(runId)}/rerun`, {}),
   cancel: (runId: string) => requestJson<JobRun>('POST', `${jobs}/runs/${id(runId)}/cancel`, {}),
   systemHealth: () => requestJson<SystemHealth>('GET', `${jobs}/system-health`),
+  syncHealth: () => requestJson<SyncHealth>('GET', `${jobs}/sync-health`),
   deliveries: (q: Query, signal?: AbortSignal) => requestJson<Delivery[]>('GET', `/api/ntf/deliveries${query(q)}`, signal ? { signal } : {}),
   delivery: (deliveryId: string) => requestJson<DeliveryDetail>('GET', `/api/ntf/deliveries/${id(deliveryId)}`),
   resend: (deliveryId: string) => requestJson<Delivery>('POST', `/api/ntf/deliveries/${id(deliveryId)}/resend`, {}),
