@@ -17,6 +17,7 @@ public static class WorkflowRegistration
     {
         services.AddSingleton(sp => new WorkflowCatalog(sp.GetServices<IWorkflowDocumentTypeSource>()));
         services.TryAddScoped<IApproverDirectory, NoApproverDirectory>();
+        services.AddScoped<Access.SodRuntime>(); // S1.63c: the segregation-of-duties check of approvals (both hosts)
         services.AddScoped<WorkflowEngine>();
         services.AddScoped<IWorkflowService>(sp => sp.GetRequiredService<WorkflowEngine>());
         services.AddScoped<IWorkflowInbox>(sp => sp.GetRequiredService<WorkflowEngine>());

@@ -104,6 +104,16 @@ public sealed class MobileContractTests(TenancyFixture fx) : IAsyncLifetime
             data.Add(scenario, "previous");
         }
 
+        // S1.65b (items 6 to 11): the flows part b added to the client layer; the previous client has none of them until a release pins this one.
+        foreach (var scenario in new[]
+        {
+            "endpoint_lookup_gives_the_customer_host", "step_up_then_sign_out_ends_the_session", "device_approval_is_reported_until_trusted",
+            "revoked_phone_wipes_everything_then_confirms",
+        })
+        {
+            data.Add(scenario, "current");
+        }
+
         return data;
     }
 
@@ -112,6 +122,8 @@ public sealed class MobileContractTests(TenancyFixture fx) : IAsyncLifetime
     [Trait("Requirement", "FR-HRM-API-12")]
     [Trait("Requirement", "FR-HRM-ROA-02")]
     [Trait("Requirement", "FR-HRM-OFF-16")]
+    [Trait("Requirement", "FR-HRM-MOB-25")]
+    [Trait("Requirement", "FR-HRM-MOB-28")]
     public async Task FR_HRM_API_12_the_app_client_layer_keeps_its_contract_with_the_server(string scenario, string client)
     {
         var (user, login, _) = await h.ActiveUserAsync(C, Ct);
@@ -152,6 +164,8 @@ public sealed class MobileContractTests(TenancyFixture fx) : IAsyncLifetime
         start.Environment["CLIENT_ROOT"] = clientRoot;
         start.Environment["CONTRACT_PORT"] = port.ToString(System.Globalization.CultureInfo.InvariantCulture);
         start.Environment["CONTRACT_HOST"] = TenancyFixture.HostOf(C);
+        start.Environment["CONTRACT_CODE"] = C;
+        start.Environment["CONTRACT_CONSOLE"] = TenancyFixture.ConsoleHost; // the control-plane host of the company-code lookup (S1.65b)
         start.Environment["CONTRACT_LOGIN"] = login;
         start.Environment["CONTRACT_PASSWORD"] = IdentityHarness.Password;
         start.Environment["CONTRACT_RECORD"] = record.ToString();
@@ -187,6 +201,14 @@ public sealed class MobileContractTests(TenancyFixture fx) : IAsyncLifetime
                 var device = (Guid)await ScalarAsync("select id from iam.devices where user_id = $1 order by created_at desc limit 1", user);
                 var revoked = await h.PostAsync(C, $"/api/iam/devices/{device}/revoke", new { reason = "lost" }, h.AdminToken(C), Ct);
                 Assert.Equal(HttpStatusCode.NoContent, revoked.Status);
+                return new JsonObject { ["ok"] = true };
+            case "new_device_approval":
+                await Setting("new_device", "iam.device.new_device", (bool?)ask["on"] == true ? JsonSerializer.Serialize("approval") : null);
+                return new JsonObject { ["ok"] = true };
+            case "trust_device":
+                var pending = (Guid)await ScalarAsync("select id from iam.devices where user_id = $1 and trust_state = 'pending' order by created_at desc limit 1", user);
+                var trusted = await h.PostAsync(C, $"/api/iam/devices/{pending}/trust", new { reason = "contract" }, h.AdminToken(C), Ct);
+                Assert.True(trusted.Status is HttpStatusCode.NoContent or HttpStatusCode.OK, trusted.Body);
                 return new JsonObject { ["ok"] = true };
             case "set_min_version":
                 await Setting("min", "itg.mobile.min_version.android", (string?)ask["version"] is { Length: > 0 } v ? JsonSerializer.Serialize(v) : null);

@@ -190,8 +190,10 @@ public sealed class MaskingEngine
         }
 
         // Re-review N1 (R-759): a free-text note, reason, comment, description, details or feedback on a table that locates a person is written about that
-        // person in people's own words; it has no class, so it is decided here (a rule, `keep` included, is the decision).
-        foreach (var column in columns.Where(c => FreeText(c) && LocatesPerson(byTable[c.Table]) && !Covered(c.Table, c.Column)))
+        // person in people's own words; it has no class, so it is decided here (a rule, `keep` included, is the decision). Slice S1.63c (R-846, the part b
+        // reviewer's note): a table that reaches a person only through another table (hrm.pay_result_reversals through hrm.pay_results) is about that person too.
+        var aboutPeople = PersonTables(byTable, keys);
+        foreach (var column in columns.Where(c => FreeText(c) && aboutPeople.Contains(c.Table) && !Covered(c.Table, c.Column)))
         {
             problems.Add($"{column.Table}.{column.Column}: free text on a table about a person without a masking rule");
         }
@@ -225,6 +227,30 @@ public sealed class MaskingEngine
     private static bool FreeText(ColumnInfo column) =>
         (column.Type is "text" or "jsonb" or "json" || column.Type.StartsWith("character varying", StringComparison.Ordinal))
         &&FreeTextWords.Any(w => column.Column == w || column.Column.EndsWith("_" + w, StringComparison.Ordinal));
+
+    /// <summary>The tables that are a person, an employment, a user or a candidate.</summary>
+    private static readonly string[] PersonRecords = ["hrm.persons", "hrm.employments", "hrm.candidates", "iam.users"];
+
+    /// <summary>
+    /// The tables about a person (slice S1.63c, R-846): the person records, every table that points at one by a subject column (<see cref="LocatesPerson"/>), and,
+    /// repeatedly, every table with a foreign key to a table already found, except a key to <c>iam.users</c> (a "decided by" or "approved by" pointer names who
+    /// acted, not whom the row is about; a subject user column is caught by its name).
+    /// </summary>
+    private static HashSet<string> PersonTables(Dictionary<string, Dictionary<string, ColumnInfo>> byTable, IReadOnlyList<ForeignKey> keys)
+    {
+        var found = byTable.Where(t => LocatesPerson(t.Value) || PersonRecords.Contains(t.Key, StringComparer.Ordinal)).Select(t => t.Key).ToHashSet(StringComparer.Ordinal);
+        bool grew;
+        do
+        {
+            grew = false;
+            foreach (var key in keys.Where(k => k.Target != "iam.users" && found.Contains(k.Target) && !found.Contains(k.Table)))
+            {
+                grew |= found.Add(key.Table);
+            }
+        }
+        while (grew);
+        return found;
+    }
 
     /// <summary>A table that points at a person, an employment, a user or a candidate (re-review N1).</summary>
     private static bool LocatesPerson(Dictionary<string, ColumnInfo> table) =>

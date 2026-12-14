@@ -6,7 +6,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./tokens.css": "./src/tokens/tokens.css",
-    "./styles.css": "./src/styles/index.css"
+    "./styles.css": "./src/styles/index.css",
+    "./map": "./src/components/MapView.tsx"
   },
   "dependencies": {
     "@erp/i18n": "workspace:*",

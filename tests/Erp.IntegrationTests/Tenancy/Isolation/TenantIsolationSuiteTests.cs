@@ -53,6 +53,7 @@ public sealed class TenantIsolationSuiteTests(IsolationFixture fx)
 
             if (endpoint.Anonymous && !(EndpointInventory.AnonymousSignIn.Contains(endpoint.Key) && endpoint.Kind == EndpointKind.IdentityAnonymous)
                 && !(EndpointInventory.PlatformAnonymous.Contains(endpoint.Key) && endpoint.Kind == EndpointKind.PlatformAnonymous)
+                && !(EndpointInventory.PlatformPublic.Contains(endpoint.Key) && endpoint.Kind == EndpointKind.PlatformPublic)
                 && !(EndpointInventory.CareersPublic.Contains(endpoint.Key) && endpoint.Kind == EndpointKind.CareersPublic))
             {
                 problems.Add($"{endpoint}: answers without a login. Every customer endpoint needs authorization (or a reviewed entry in TenantFree or AnonymousSignIn).");
@@ -73,9 +74,13 @@ public sealed class TenantIsolationSuiteTests(IsolationFixture fx)
         Assert.True(problems.Count == 0, string.Join(Environment.NewLine, problems));
         Assert.Equal(EndpointInventory.AnonymousSignIn.Count, EndpointInventory.All.Count(e => e.Kind == EndpointKind.IdentityAnonymous));
         Assert.Equal(EndpointInventory.PlatformAnonymous.Count, EndpointInventory.All.Count(e => e.Kind == EndpointKind.PlatformAnonymous));
+        Assert.Equal(EndpointInventory.PlatformPublic.Count, EndpointInventory.All.Count(e => e.Kind == EndpointKind.PlatformPublic && e.Anonymous && EndpointInventory.PlatformPublic.Contains(e.Key)));
+        Assert.Equal(EndpointInventory.PlatformPublic.Count, EndpointInventory.All.Count(e => e.Kind == EndpointKind.PlatformPublic));
         Assert.Equal(EndpointInventory.CareersPublic.Count, EndpointInventory.All.Count(e => e.Kind == EndpointKind.CareersPublic && e.Anonymous && EndpointInventory.CareersPublic.Contains(e.Key)));
         Assert.Equal(EndpointInventory.CareersPublic.Count, EndpointInventory.All.Count(e => e.Kind == EndpointKind.CareersPublic));
-        Assert.All(EndpointInventory.All.Where(e => e.Pattern.StartsWith("/api/public", StringComparison.Ordinal)), e => Assert.Equal(EndpointKind.CareersPublic, e.Kind));
+        // S1.65b: under /api/public only the reviewed careers endpoints (a customer's host) and the reviewed control-plane lookup (console hosts) exist.
+        Assert.All(EndpointInventory.All.Where(e => e.Pattern.StartsWith("/api/public", StringComparison.Ordinal)),
+            e => Assert.True(e.Kind == EndpointKind.CareersPublic || (e.Kind == EndpointKind.PlatformPublic && EndpointInventory.PlatformPublic.Contains(e.Key)), $"{e}: an unreviewed public endpoint"));
         Assert.All(EndpointInventory.All.Where(e => e.Pattern.StartsWith("/api/platform", StringComparison.Ordinal)),
             e => Assert.True(e.Kind is EndpointKind.PlatformAnonymous or EndpointKind.PlatformSigned, $"{e}: a /api/platform endpoint without PlatformEndpointMetadata"));
     }

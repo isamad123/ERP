@@ -121,6 +121,7 @@ public static class WorkerHost
         // Policies (S1.23a): the transfer job and the probation reminders resolve the probation policy (the kernel answers unit subtrees).
         services.AddScoped<Erp.Kernel.Contracts.Org.IOrgStructure, Erp.Kernel.Infrastructure.Org.OrgStructure>();
         services.AddScoped<Erp.Kernel.Contracts.Org.IHolidayCalendars, Erp.Kernel.Infrastructure.Org.HolidayCalendars>(); // S1.29a: the day plan reads holidays (R-158)
+        services.AddSingleton<Erp.Kernel.Contracts.Geo.IGeoService, Erp.Kernel.Application.Geo.GeoService>(); // S1.64a: distances and boundaries in the application (D-36)
         services.AddScoped<Erp.Kernel.Contracts.Metadata.ICustomFieldCatalog, Erp.Kernel.Infrastructure.Metadata.CustomFieldCatalog>();
         services.AddScoped<Erp.Kernel.Contracts.Metadata.IOptionListReader, Erp.Kernel.Infrastructure.Metadata.OptionListReader>(); // CR-122
         services.AddHrmAttendanceWorker(); // S1.27a attendance purge
@@ -133,6 +134,7 @@ public static class WorkerHost
         services.AddHrmComplianceExports(); // S1.46a the registers as exportable lists
         services.AddHrmSeparationsWorker(); // S1.25b separations completed on the last working day
         Erp.Hrm.Infrastructure.Recruitment.RecruitmentServices.AddHrmRecruitmentWorker(services); // S1.66a the requisition approval's end and the application file owner
+        Erp.Hrm.Infrastructure.Attendance.Sites.SiteServices.AddHrmSitesWorker(services); // S1.64a the temporary-site approval's end, the expiry job, site imports and export
         services.AddScoped<Erp.Kernel.Contracts.Identity.IRoleDirectory, Erp.Kernel.Infrastructure.Identity.RoleDirectory>(); // S1.25a owners by role
         services.AddScoped<Erp.Kernel.Contracts.Identity.IUserDisabling, Erp.Kernel.Infrastructure.Identity.UserDisabling>(); // S1.25b the user is disabled at separation
         Erp.Kernel.Infrastructure.Identity.DeviceRegistration.AddKernelDevices(services); // S1.61a: phones revoked at separation, the wipe reminder job, the module gate

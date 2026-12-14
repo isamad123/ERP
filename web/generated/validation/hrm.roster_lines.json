@@ -47,6 +47,11 @@
     "reason": {
       "type": "string",
       "nullable": true
+    },
+    "siteId": {
+      "type": "string",
+      "format": "uuid",
+      "nullable": true
     }
   }
 }

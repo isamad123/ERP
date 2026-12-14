@@ -26,6 +26,7 @@ public sealed partial class HrmDbContext(DbContextOptions<HrmDbContext> options)
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.AttendanceMonthTotalConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.AttendancePenaltyConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.AttendancePeriodConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.AttendanceSiteConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.BenefitClaimConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.BenefitEnrollmentConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.BenefitPlanConfiguration());
@@ -69,6 +70,7 @@ public sealed partial class HrmDbContext(DbContextOptions<HrmDbContext> options)
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.FormDefinitionConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.FormResponseConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.FormVersionConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.GeoFenceConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.GoalUpdateConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.GoalConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.GradeConfiguration());
@@ -150,6 +152,7 @@ public sealed partial class HrmDbContext(DbContextOptions<HrmDbContext> options)
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.ServiceRequestConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.SessionEnrollmentConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.ShiftConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.SiteApplicabilityConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.StatutoryReturnTemplateConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.StatutoryReturnConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.StatutoryTableRowConfiguration());
@@ -182,6 +185,7 @@ public static class HrmGeneratedServices
         services.AddScoped<global::Erp.Hrm.Application.Generated.IAttendanceMonthTotalRepository, global::Erp.Hrm.Infrastructure.Generated.AttendanceMonthTotalRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IAttendancePenaltyRepository, global::Erp.Hrm.Infrastructure.Generated.AttendancePenaltyRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IAttendancePeriodRepository, global::Erp.Hrm.Infrastructure.Generated.AttendancePeriodRepository>();
+        services.AddScoped<global::Erp.Hrm.Application.Generated.IAttendanceSiteRepository, global::Erp.Hrm.Infrastructure.Generated.AttendanceSiteRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IBenefitClaimRepository, global::Erp.Hrm.Infrastructure.Generated.BenefitClaimRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IBenefitEnrollmentRepository, global::Erp.Hrm.Infrastructure.Generated.BenefitEnrollmentRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IBenefitPlanRepository, global::Erp.Hrm.Infrastructure.Generated.BenefitPlanRepository>();
@@ -225,6 +229,7 @@ public static class HrmGeneratedServices
         services.AddScoped<global::Erp.Hrm.Application.Generated.IFormDefinitionRepository, global::Erp.Hrm.Infrastructure.Generated.FormDefinitionRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IFormResponseRepository, global::Erp.Hrm.Infrastructure.Generated.FormResponseRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IFormVersionRepository, global::Erp.Hrm.Infrastructure.Generated.FormVersionRepository>();
+        services.AddScoped<global::Erp.Hrm.Application.Generated.IGeoFenceRepository, global::Erp.Hrm.Infrastructure.Generated.GeoFenceRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IGoalUpdateRepository, global::Erp.Hrm.Infrastructure.Generated.GoalUpdateRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IGoalRepository, global::Erp.Hrm.Infrastructure.Generated.GoalRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IGradeRepository, global::Erp.Hrm.Infrastructure.Generated.GradeRepository>();
@@ -303,6 +308,7 @@ public static class HrmGeneratedServices
         services.AddScoped<global::Erp.Hrm.Application.Generated.IServiceRequestRepository, global::Erp.Hrm.Infrastructure.Generated.ServiceRequestRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.ISessionEnrollmentRepository, global::Erp.Hrm.Infrastructure.Generated.SessionEnrollmentRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IShiftRepository, global::Erp.Hrm.Infrastructure.Generated.ShiftRepository>();
+        services.AddScoped<global::Erp.Hrm.Application.Generated.ISiteApplicabilityRepository, global::Erp.Hrm.Infrastructure.Generated.SiteApplicabilityRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IStatutoryReturnTemplateRepository, global::Erp.Hrm.Infrastructure.Generated.StatutoryReturnTemplateRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IStatutoryReturnRepository, global::Erp.Hrm.Infrastructure.Generated.StatutoryReturnRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IStatutoryTableRowRepository, global::Erp.Hrm.Infrastructure.Generated.StatutoryTableRowRepository>();

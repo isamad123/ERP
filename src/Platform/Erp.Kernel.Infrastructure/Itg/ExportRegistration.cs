@@ -16,6 +16,7 @@ public static class ExportRegistration
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IHeldChangeHandler, ExportChangeHandler>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<Erp.Kernel.Contracts.Itg.IExportRowReader, AuditExportReader>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<Erp.Kernel.Contracts.Itg.IExportRowReader, UserExportReader>());
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<Erp.Kernel.Contracts.Itg.IExportRowReader, SodConflictExportReader>()); // S1.63c
         return services;
     }
 }

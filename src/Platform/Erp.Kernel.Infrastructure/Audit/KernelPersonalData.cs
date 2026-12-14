@@ -40,7 +40,7 @@ public sealed class KernelPersonalData(ITenantConnectionProvider tenant, IClock 
             "iam.devices", "iam.user_roles", "iam.user_group_members", "iam.delegations", "cfg.saved_views", "cfg.form_drafts", "ntf.preferences", "ntf.in_app_items",
             "ntf.push_tokens", "itg.client_actions", "itg.upload_sessions"], "identity"),
         new(AuditValues, PersonalDataActions.Erase, ["aud.subject_keys"], "identity"),
-        new(SecurityLog, PersonalDataActions.Keep, ["iam.sessions", "iam.password_history", "iam.login_attempts", "aud.security_events", "aud.access_log", "aud.change_log"], SecurityLog,
+        new(SecurityLog, PersonalDataActions.Keep, ["iam.sessions", "iam.password_history", "iam.login_attempts", "aud.security_events", "aud.access_log", "aud.change_log", "iam.sod_findings"], SecurityLog,
             "privacy.keep.security_log"),
         new(Decisions, PersonalDataActions.Keep, ["wf.workflow_instances", "wf.workflow_tasks", "iam.maker_checker_requests", "iam.support_grant_mirrors"], Decisions, "privacy.keep.decisions"),
     ];
@@ -86,6 +86,9 @@ public sealed class KernelPersonalData(ITenantConnectionProvider tenant, IClock 
                 new Dictionary<string, string> { ["title"] = PersonalDataWithheld.OtherPerson, ["body"] = PersonalDataWithheld.OtherPerson }).ConfigureAwait(false);
             await AddAsync("iam.sessions", SecurityLog, "select issued_at, last_seen_at, expires_at, ip_address, user_agent, revoked_at, revoked_reason from iam.sessions where user_id = any($1) order by issued_at desc, id",
                 new Dictionary<string, string> { ["refresh_token_hash"] = PersonalDataWithheld.Secret }).ConfigureAwait(false);
+            // Segregation-of-duties findings about the person (slice S1.63c): which rule, what happened and when; an administrator's note is their own words.
+            await AddAsync("iam.sod_findings", SecurityLog, "select r.code as rule, f.kind, f.outcome, f.action, f.created_at from iam.sod_findings f join iam.sod_rules r on r.id = f.rule_id where f.user_id = any($1) order by f.created_at desc, f.id",
+                new Dictionary<string, string> { ["note"] = PersonalDataWithheld.OtherPerson }).ConfigureAwait(false);
             await AddAsync("wf.workflow_instances", Decisions, "select document_type, status, started_at, completed_at from wf.workflow_instances where requester_user_id = any($1) order by started_at desc, id").ConfigureAwait(false);
         }
 

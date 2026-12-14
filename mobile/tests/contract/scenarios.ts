@@ -1,5 +1,6 @@
-// The scenarios of the contract tests (S1.65a item 4). Each is self-contained and uses only the baseline surface of the client layer
-// (ApiClient, SyncEngine, Uploader), so the same file runs against the current client and the pinned previous release (ROA-02).
+// The scenarios of the contract tests (S1.65a item 4). Each is self-contained. The baseline scenarios use only the surface of the client layer the
+// previous release has (ApiClient, SyncEngine, Uploader), so the same file runs against the current client and the pinned previous release (ROA-02);
+// the S1.65b scenarios (`currentOnly`) use what part b added and run with the current client until a release pins it as the previous one.
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { key } from './harness.ts';
@@ -18,8 +19,9 @@ export const scenarios: Record<string, (w: World) => Promise<void>> = {
   async sign_in_policy_and_refresh(w) {
     const api = w.newApi();
     const answer = await api.signIn(w.login, w.password);
-    assert.ok(answer.accessToken && answer.refreshToken, 'tokens come back');
-    assert.ok(w.tokens.current.accessToken, 'tokens are handed to the token store');
+    // The 1.1.0 client returned the tokens; since S1.65b the client keeps them in the token store only and reports `signedIn`.
+    assert.ok(answer.signedIn === true || (answer.accessToken && answer.refreshToken), 'the sign-in completed');
+    assert.ok(w.tokens.current.accessToken && w.tokens.current.refreshToken, 'tokens are handed to the token store');
     const policy = await api.policy();
     assert.equal(policy.status, 200);
     assert.equal(typeof policy.body, 'object');
@@ -149,4 +151,80 @@ export const scenarios: Record<string, (w: World) => Promise<void>> = {
       await w.ask('set_min_version', { version: '' });
     }
   },
+
+  // ---------------------------------------------------------------- S1.65b (current client only)
+
+  // FR-HRM-MOB-01 (S1.65b item 6, R-850): the company code gives the customer's host on the control-plane host; an unknown code one fixed answer.
+  async endpoint_lookup_gives_the_customer_host(w) {
+    const host = await w.client.lookupTenantEndpoint(w.lookup, w.code.toUpperCase());
+    assert.equal(host, w.baseHost);
+    await assert.rejects(() => w.client.lookupTenantEndpoint(w.lookup, 'zz' + w.code + 'nobody'), (e: any) => e instanceof w.client.ApiError && e.status === 404 && e.code === 'errors.tenant_endpoint.not_found');
+    // The host found is the one the phone then signs in to (D-02: the customer comes from the host name only).
+    const api = w.newApi();
+    const step = await api.signIn(w.login, w.password);
+    assert.equal(step.signedIn, true);
+    assert.equal(JSON.stringify(step).includes(w.tokens.current.accessToken), false, 'a sign-in step never hands a token to the screen');
+  },
+
+  // FR-HRM-MSEC-09, MOB-26 (items 7 and 9): step-up proves the password again; sign-out ends the session on the server, not only on the phone.
+  async step_up_then_sign_out_ends_the_session(w) {
+    const api = await signedIn(w);
+    const proof = await api.stepUp({ password: w.password });
+    assert.ok(Date.parse(proof.until) > Date.now(), 'the step-up holds for a while');
+    await assert.rejects(() => api.stepUp({ password: w.password + 'x' }), (e: any) => e instanceof w.client.ApiError && e.status === 400);
+    const kept = { ...w.tokens.current };
+    await api.signOut();
+    assert.equal(w.tokens.current, null, 'the phone forgot the tokens');
+    w.tokens.current = kept; // a copy taken before the sign-out is worth nothing now
+    await assert.rejects(() => w.newApi().policy(), (e: any) => e instanceof w.client.ApiError && e.status === 401);
+  },
+
+  // FR-HRM-MOB-25 (item 8): a new phone that waits for approval is told so by the policy until an administrator trusts it.
+  async device_approval_is_reported_until_trusted(w) {
+    await w.ask('new_device_approval', { on: true });
+    try {
+      const api = await signedIn(w);
+      const waiting = w.client.readPolicy((await api.policy()).body);
+      assert.equal(waiting.deviceTrust, 'pending');
+      assert.equal(w.client.needsApproval(waiting), true);
+      await w.ask('trust_device', { login: w.login });
+      const trusted = w.client.readPolicy((await api.policy()).body);
+      assert.equal(trusted.deviceTrust, 'trusted');
+      assert.equal(w.client.needsApproval(trusted), false);
+    } finally {
+      await w.ask('new_device_approval', { on: false });
+    }
+  },
+
+  // FR-HRM-MOB-28, OFF-12 (items 10 and 11): a revoked phone erases everything, then confirms with the ended session's token; a revoked phone is refused.
+  async revoked_phone_wipes_everything_then_confirms(w) {
+    const erased: string[] = [];
+    let pending: string | null = null;
+    const api = w.newApi({ onWipe: async () => {
+      const outcome = await w.client.wipeDevice('revoked', {
+        unsynced: async () => 1,
+        refreshToken: async () => w.tokens.current?.refreshToken ?? null,
+        eraseDatabase: async () => { erased.push('database'); },
+        eraseFiles: async () => { erased.push('files'); },
+        eraseKeys: async () => { erased.push('keys'); await w.tokens.clear(); },
+        confirm: (token: string) => w.newApi().confirmWipeAnswer(token),
+        keepPendingConfirmation: async (token: string | null) => { pending = token; },
+      });
+      w.wiped += outcome.confirmed ? 1 : 0;
+    } });
+    await api.signIn(w.login, w.password);
+    const refresh = w.tokens.current.refreshToken as string;
+    await w.ask('revoke_device', { login: w.login });
+    await assert.rejects(() => api.policy(), (e: any) => e instanceof w.client.ApiError && e.status === 401 && e.code === 'errors.iam.device.wipe_required');
+    assert.deepEqual(erased, ['database', 'files', 'keys']);
+    assert.equal(w.wiped, 1, 'the server accepted the confirmation');
+    assert.equal(pending, null);
+    assert.equal(w.tokens.current, null);
+    assert.equal(await w.newApi().confirmWipeAnswer(refresh), 'refused', 'a confirmation is accepted once');
+    // The same installation cannot sign in again: a revoked registration is final (S1.61a).
+    await assert.rejects(() => w.newApi().signIn(w.login, w.password), (e: any) => e instanceof w.client.ApiError && e.status >= 400 && e.status < 500);
+  },
 };
+
+/** Scenarios that need the client layer of S1.65b or later. */
+export const currentOnly = new Set(['endpoint_lookup_gives_the_customer_host', 'step_up_then_sign_out_ends_the_session', 'device_approval_is_reported_until_trusted', 'revoked_phone_wipes_everything_then_confirms']);

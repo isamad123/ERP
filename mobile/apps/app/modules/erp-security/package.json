@@ -1,0 +1,8 @@
+{
+  "name": "erp-security",
+  "version": "1.1.0",
+  "private": true,
+  "license": "UNLICENSED",
+  "description": "Local native module of the Android app (slice S1.65b): managed configuration, the secure-window flag, device risk signals and an HTTP client that never follows redirects. No third-party native library.",
+  "main": "src/index.ts"
+}

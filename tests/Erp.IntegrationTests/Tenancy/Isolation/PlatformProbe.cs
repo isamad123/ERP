@@ -49,7 +49,27 @@ public sealed class PlatformProbe(IsolationFixture fx, WebApplication app)
         }
 
         var console = TenancyFixture.ConsoleHost;
-        if (endpoint.Kind == EndpointKind.PlatformAnonymous)
+        if (endpoint.Kind == EndpointKind.PlatformPublic)
+        {
+            // S1.65b (R-850): the company-code lookup gives each customer's own host name and nothing else, whatever token is sent; an unknown code and a
+            // malformed one get the same fixed answer; nothing of A's is read through it (the database fingerprints below).
+            foreach (var (label, token, code, expected) in new (string, string?, string, string?)[]
+            {
+                ("console host + no token, A's code", null, fx.CodeA, fx.HostA),
+                ("console host + A token, B's code", tokenA, fx.CodeB, fx.HostB),
+                ("console host + A token, unknown code", tokenA, "zz" + fx.CodeA + "unknown", null),
+            })
+            {
+                var reply = await SendAsync(console, token, method, path + "?code=" + Uri.EscapeDataString(code), null, ct);
+                var wanted = expected is null ? Erp.Kernel.Api.Platform.TenantEndpointEndpoints.NotFoundBody
+                    : JsonSerializer.Serialize(new { host = expected });
+                if (reply.Status != (expected is null ? HttpStatusCode.NotFound : HttpStatusCode.OK) || reply.Body != wanted)
+                {
+                    failures.Add($"{endpoint} [{label}]: expected {(expected is null ? "the fixed not-found answer" : "only the customer's host")}, got {(int)reply.Status}. {Short(reply.Body)}");
+                }
+            }
+        }
+        else if (endpoint.Kind == EndpointKind.PlatformAnonymous)
         {
             // A sign-in step given a customer's token and a customer administrator's login: never a platform session.
             var reply = await SendAsync(console, tokenA, method, path, new { email = "admin@" + fx.CodeA + ".example.test", password = "x", token = tokenA, refreshToken = tokenA, challengeToken = tokenA, code = "000000" }, ct);

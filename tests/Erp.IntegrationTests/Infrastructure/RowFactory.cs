@@ -80,7 +80,7 @@ public sealed class RowFactory(NpgsqlConnection connection, NpgsqlTransaction tr
                 continue;
             }
 
-            values[column.Name] = !column.NotNull ? null
+            values[column.Name] = !column.NotNull ? (KnownOptional.TryGetValue(table.FullName + "." + column.Name, out var optional) ? optional : null)
                 : KnownFormats.TryGetValue(table.FullName + "." + column.Name, out var format) ? format(Interlocked.Increment(ref _formatted))
                 : Value(column);
         }
@@ -93,6 +93,13 @@ public sealed class RowFactory(NpgsqlConnection connection, NpgsqlTransaction tr
     /// Columns whose database check asks for a shape the generic value does not have (slice S1.12c: <c>ck_saved_views_list_key</c>
     /// wants a dotted list key; S1.14a: <c>ck_locations_time_zone</c> wants an IANA time zone; S1.20b: a cost allocation summing to 1).
     /// </summary>
+    /// <summary>Optional columns a database check needs filled (S1.64a: a circle has its radius, ck_geo_fences_shape_parts; a row names a rule when it names no employment, ck_site_applicability_target).</summary>
+    private static readonly Dictionary<string, object> KnownOptional = new(StringComparer.Ordinal)
+    {
+        ["hrm.geo_fences.radius_m"] = 100m,
+        ["hrm.site_applicability.rule"] = new Json("{\"conditions\": []}"),
+    };
+
     private static readonly Dictionary<string, Func<int, object>> KnownFormats = new(StringComparer.Ordinal)
     {
         ["cfg.saved_views.list_key"] = n => "org.list_" + n.ToString(CultureInfo.InvariantCulture),
@@ -144,6 +151,15 @@ public sealed class RowFactory(NpgsqlConnection connection, NpgsqlTransaction tr
         ["hrm.liability_accruals.kind"] = _ => "gratuity",
         // S1.53a: only a retention run has no data subject (ck_privacy_requests_subject); the generated row may leave the person empty.
         ["hrm.privacy_requests.kind"] = _ => "retention",
+        // S1.64a: a site's administrators are a list (ck_attendance_sites_owners); a fence is boundary 1 of its site, a circle with a radius (ck_geo_fences_*), and starts far in the
+        // future so its generated rows never meet a real one; an applicability row names a rule when it names no employment (ck_site_applicability_target).
+        ["hrm.attendance_sites.owner_user_ids"] = _ => new Json("[]"),
+        ["hrm.geo_fences.fence_no"] = _ => 1,
+        ["hrm.geo_fences.version_no"] = n => n,
+        ["hrm.geo_fences.shape"] = _ => "circle",
+        ["hrm.geo_fences.source"] = _ => "typed",
+        ["hrm.geo_fences.valid_from"] = n => new DateOnly(2090, 1, 1).AddDays(n * 3),
+        ["hrm.site_applicability.precedence"] = _ => 10,
         // S1.62a: a mapping of a component code names net pay or a component (ck_parallel_run_mappings_target); a difference is written for the comparison number its run has (tg_parallel_run_differences_rules).
         ["hrm.parallel_run_mappings.is_net"] = _ => true,
         ["hrm.parallel_run_differences.compare_no"] = _ => 0,

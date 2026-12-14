@@ -1,81 +1,64 @@
-// Throwaway screen set of the stack spike (S1.65a item 1): it proves the four capabilities of MD-01 on a phone and shows the time to the first
-// screen. It is replaced by the real shell in S1.65c and ships in no release build.
-import { useCallback, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import * as BackgroundTask from 'expo-background-task';
-import { CameraView, useCameraPermissions } from 'expo-camera';
+// The app's root (slice S1.65b): builds the session controller with the phone's ports and shows its screens. The home shell, navigation and the offline
+// store arrive with S1.65c and replace the "ready" screen; the controller stays the one way in and out of a session.
+import { useEffect, useMemo, useState } from 'react';
+import { AppState, View } from 'react-native';
+import Constants from 'expo-constants';
 import * as Crypto from 'expo-crypto';
-import * as SecureStore from 'expo-secure-store';
-import * as SQLite from 'expo-sqlite';
+import { getLocales } from 'expo-localization';
+import type { Language } from '@erp/mobile-i18n';
 import { translate } from '@erp/mobile-i18n';
-import type { Language, MessageKey } from '@erp/mobile-i18n';
-import { theme } from '@erp/mobile-theme';
-import { backgroundProbe, cameraProbe, databaseProbe, secureStoreProbe } from './probes';
-import type { ProbeResult } from './probes';
+import { SessionController } from './auth/controller';
+import { gcmCipher } from './auth/crypto';
+import { networkPorts, phonePlatform, secureKeyStore } from './auth/platform';
+import { SessionScreens } from './auth/screens';
+import { SessionVault } from './auth/vault';
+import { SpikeScreen } from './SpikeScreen';
+import { systemClock } from './clock';
 
-const colours = theme.colours.light;
-const language: Language = 'en';
-const t = (key: MessageKey, values?: Record<string, string | number>) => translate(language, key, values);
-const hex = (bytes: Uint8Array) => Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
 
-type Row = 'database' | 'secure' | 'camera' | 'background';
-const okKey: Record<Row, MessageKey> = { database: 'spike.database.ok', secure: 'spike.secure.ok', camera: 'spike.camera.ok', background: 'spike.background.ok' };
-const failKey: Record<Row, MessageKey> = { database: 'spike.database.failed', secure: 'spike.secure.failed', camera: 'spike.camera.denied', background: 'spike.background.failed' };
-const titleKey: Record<Row, MessageKey> = { database: 'spike.database.title', secure: 'spike.secure.title', camera: 'spike.camera.title', background: 'spike.background.title' };
-
-export function App() {
-  const [results, setResults] = useState<Partial<Record<Row, ProbeResult>>>({});
-  const [running, setRunning] = useState(false);
-  const [permission, requestPermission] = useCameraPermissions();
-
-  const run = useCallback(async () => {
-    setRunning(true);
-    const guard = async (probe: () => Promise<ProbeResult>): Promise<ProbeResult> => {
-      try {
-        return await probe();
-      } catch (error) {
-        return { ok: false, reason: error instanceof Error ? error.name : 'error' };
-      }
-    };
-    const key = hex(Crypto.getRandomBytes(32));
-    const wrong = hex(Crypto.getRandomBytes(32));
-    const next: Partial<Record<Row, ProbeResult>> = {};
-    next.database = await guard(() => databaseProbe(async (name) => (await SQLite.openDatabaseAsync(name)) as never, 'spike.db', key, wrong));
-    next.secure = await guard(() => secureStoreProbe(SecureStore, hex(Crypto.getRandomBytes(16))));
-    next.camera = await guard(() => cameraProbe({ requestPermissionAsync: async () => ({ granted: (await requestPermission()).granted }) }));
-    next.background = await guard(() => backgroundProbe({ registerTaskAsync: (name, options) => BackgroundTask.registerTaskAsync(name, options), getStatusAsync: async () => (await BackgroundTask.getStatusAsync()) as number, available: BackgroundTask.BackgroundTaskStatus.Available }, 'spike-sync'));
-    setResults(next);
-    setRunning(false);
-  }, [requestPermission]);
-
-  return (
-    <ScrollView contentContainerStyle={styles.page}>
-      <Text accessibilityRole="header" style={styles.title}>{t('spike.title')}</Text>
-      <Text style={styles.body}>{t('spike.intro')}</Text>
-      <Pressable accessibilityRole="button" accessibilityLabel={t('spike.run')} onPress={run} disabled={running} style={styles.button}>
-        <Text style={styles.buttonText}>{running ? t('spike.running') : t('spike.run')}</Text>
-      </Pressable>
-      {(Object.keys(titleKey) as Row[]).map((row) => {
-        const result = results[row];
-        return (
-          <View key={row} style={styles.card}>
-            <Text accessibilityRole="header" style={styles.cardTitle}>{t(titleKey[row])}</Text>
-            <Text style={styles.body}>{result ? (result.ok ? t(okKey[row]) : t(failKey[row], { reason: result.reason ?? '' })) : t('common.pending')}</Text>
-          </View>
-        );
-      })}
-      {permission?.granted ? <CameraView style={styles.camera} facing="back" /> : null}
-    </ScrollView>
-  );
+function language(): Language {
+  return getLocales()[0]?.languageCode === 'ur' ? 'ur' : 'en';
 }
 
-const styles = StyleSheet.create({
-  page: { padding: theme.scale.space4, gap: theme.scale.space3, backgroundColor: colours.colorBg },
-  title: { fontSize: theme.scale.fontSize2xl, color: colours.colorText },
-  body: { fontSize: theme.scale.fontSizeLg, color: colours.colorText },
-  button: { padding: theme.scale.space3, borderRadius: theme.scale.radiusControl, backgroundColor: colours.colorPrimary, minHeight: theme.scale.space7 },
-  buttonText: { color: colours.colorOnPrimary, fontSize: theme.scale.fontSizeLg },
-  card: { padding: theme.scale.space3, borderRadius: theme.scale.radiusCard, backgroundColor: colours.colorSurface, gap: theme.scale.space2 },
-  cardTitle: { fontSize: theme.scale.fontSizeXl, color: colours.colorText },
-  camera: { height: theme.scale.space8 * 3 },
-});
+export function App() {
+  const lang = useMemo(language, []);
+  const [spike, setSpike] = useState(false);
+  const controller = useMemo(() => {
+    const extra = (Constants.expoConfig?.extra ?? {}) as { endpointLookupHost?: string };
+    const platform = phonePlatform(Constants.expoConfig?.version ?? '0.0.0');
+    const vault = new SessionVault(secureKeyStore, gcmCipher((n) => Crypto.getRandomBytes(n)), (n) => Crypto.getRandomBytes(n), () => translate(lang, 'lock.title'));
+    return new SessionController({
+      store: secureKeyStore,
+      vault,
+      platform,
+      network: networkPorts(extra.endpointLookupHost ? extra.endpointLookupHost : null),
+      clock: systemClock,
+      schedule: (ms, run) => {
+        const handle = setTimeout(run, ms);
+        return () => clearTimeout(handle);
+      },
+    });
+  }, [lang]);
+
+  useEffect(() => {
+    void controller.start();
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') controller.foreground();
+      else controller.background();
+    });
+    const timer = setInterval(() => controller.foreground(), 30_000); // the inactivity lock also applies while the app stays on screen
+    return () => {
+      subscription.remove();
+      clearInterval(timer);
+    };
+  }, [controller]);
+
+  if (spike) {
+    return <SpikeScreen onClose={() => setSpike(false)} />;
+  }
+  return (
+    <View style={{ flex: 1 }} onTouchStart={() => controller.interaction()}>
+      <SessionScreens controller={controller} language={lang} onTechnologyCheck={() => setSpike(true)} />
+    </View>
+  );
+}

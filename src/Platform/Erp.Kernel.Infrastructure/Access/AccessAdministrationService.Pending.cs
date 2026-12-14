@@ -78,8 +78,8 @@ public sealed partial class AccessAdministrationService
                 change = null; // a request not written by these services: listed, never approvable
             }
 
-            var (subject, details) = change is null ? (null, []) : await DescribeAsync(c, tx, change, cancellationToken).ConfigureAwait(false);
-            string? problem = own ? OwnRequest : change is null ? InvalidRequest : await ApproveProblemAsync(c, tx, change, me, cancellationToken).ConfigureAwait(false);
+            var (subject, details) = change is null ? (null, []) : await DescribeAsync(c, tx, change, Today(clock.UtcNow), cancellationToken).ConfigureAwait(false);
+            string? problem = own ? OwnRequest : change is null ? InvalidRequest : await ApproveProblemAsync(c, tx, change, me, row.Id, cancellationToken).ConfigureAwait(false);
             (own ? mine : toDecide).Add(new ChangeRequestView(row.Id, row.Kind, row.By, row.ByName, row.At, row.At.AddDays(days), row.Reason, subject, details, problem is null, problem));
         }
 
@@ -88,14 +88,15 @@ public sealed partial class AccessAdministrationService
     }
 
     /// <summary>The first refusal <see cref="ApproveAsync"/> would give for this change now, or null (the same checks, in its order).</summary>
-    private async Task<string?> ApproveProblemAsync(NpgsqlConnection c, NpgsqlTransaction tx, AccessChange change, Guid approver, CancellationToken ct) =>
+    private async Task<string?> ApproveProblemAsync(NpgsqlConnection c, NpgsqlTransaction tx, AccessChange change, Guid approver, Guid requestId, CancellationToken ct) =>
         (await ValidateAsync(c, tx, change, ct).ConfigureAwait(false)
             ?? await CheckGrantsAsync(c, tx, change, ct).ConfigureAwait(false)
-            ?? await ApproverProblemAsync(c, tx, change, approver, ct).ConfigureAwait(false))?.Error;
+            ?? await ApproverProblemAsync(c, tx, change, approver, ct).ConfigureAwait(false))?.Error
+        ?? await SodProblemAsync(c, tx, change, requestId, ct).ConfigureAwait(false);
 
     /// <summary>What the change is about (by name in each language) and what it changes, line by line.</summary>
     private static async Task<(IReadOnlyDictionary<string, string>? Subject, IReadOnlyList<ChangeDetail> Details)> DescribeAsync(
-        NpgsqlConnection c, NpgsqlTransaction tx, AccessChange change, CancellationToken ct)
+        NpgsqlConnection c, NpgsqlTransaction tx, AccessChange change, DateOnly today, CancellationToken ct)
     {
         var details = new List<ChangeDetail>();
         Task<IReadOnlyDictionary<string, string>?> Names(string sql, Guid? id) => NamesAsync(c, tx, sql, id, ct);
@@ -248,6 +249,30 @@ public sealed partial class AccessAdministrationService
 
                 details.Add(new ChangeDetail("changes.detail.company", "names", Names: await Names(CompanyName, bank.CompanyId).ConfigureAwait(false)));
                 return (await Names(CompanyName, bank.CompanyId).ConfigureAwait(false), details);
+            }
+
+            case AccessChange.SodRuleChange when change.Sod is { } edit:
+            {
+                // Slice S1.63c: a segregation-of-duties rule added, changed or ended; the rule's name, then what it pairs.
+                details.Add(new ChangeDetail("changes.detail.operation", "key", "changes.sod." + edit.Operation));
+                (string Name, string Severity, string Scope, string Left, string Right)? stored = edit.Operation == SodRuleEdit.Add ? null : (await Notifications.NotificationConsumer.ReadAsync(c, tx,
+                    "select name_i18n::text, severity, scope, left_code, right_code from iam.sod_rules where id = $1",
+                    r => ((string, string, string, string, string)?)(r.GetString(0), r.GetString(1), r.GetString(2), r.GetString(3), r.GetString(4)), ct, edit.RuleId).ConfigureAwait(false)).FirstOrDefault();
+                details.Add(new ChangeDetail("changes.detail.sodSides", "text", $"{edit.Left ?? stored?.Left} / {edit.Right ?? stored?.Right}"));
+                if ((edit.Severity ?? stored?.Severity) is { } severity)
+                {
+                    details.Add(new ChangeDetail("changes.detail.sodSeverity", "key", "changes.sod.severity." + severity));
+                }
+
+                // Review S1.63c M1: the approver sees what a user rule meets today (roles that alone hold both sides, and how many people hold both).
+                if (edit.Operation != SodRuleEdit.End && (edit.Scope ?? stored?.Scope) == SodRule.UserScope)
+                {
+                    var impact = await ImpactOfAsync(c, tx, SodRule.UserScope, edit.Left ?? stored?.Left, edit.Right ?? stored?.Right, today, ct).ConfigureAwait(false);
+                    details.Add(new ChangeDetail("changes.detail.sodRolesBoth", "items", Items: [.. impact.Roles.Select(r => r.Code)]));
+                    details.Add(new ChangeDetail("changes.detail.sodPeopleBoth", "text", impact.People.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+                }
+
+                return (edit.Name is { } name ? new Dictionary<string, string>(name, StringComparer.Ordinal) : Parse(stored?.Name), details);
             }
 
             case AccessChange.ChangeUserEmail:

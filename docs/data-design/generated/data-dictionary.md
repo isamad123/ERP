@@ -2,15 +2,15 @@
      migrations ran (slice S1.02). Do not edit by hand. </auto-generated> -->
 # Data dictionary (generated from the live database)
 
-Release 1.0. Customer database: 267 tables. Control-plane database: 25 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
+Release 1.0. Customer database: 272 tables. Control-plane database: 25 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
 
 | Database | Schema | Tables |
 | --- | --- | --- |
 | customer | aud | 7 |
 | customer | cfg | 21 |
 | customer | doc | 7 |
-| customer | hrm | 148 |
-| customer | iam | 28 |
+| customer | hrm | 151 |
+| customer | iam | 30 |
 | customer | itg | 14 |
 | customer | job | 5 |
 | customer | meta | 4 |
@@ -1545,6 +1545,53 @@ Indexes:
 Triggers:
 
 - `tg_attendance_periods_lock` CREATE TRIGGER tg_attendance_periods_lock BEFORE DELETE OR UPDATE ON hrm.attendance_periods FOR EACH ROW EXECUTE FUNCTION hrm.tg_attendance_periods_lock()
+
+### hrm.attendance_sites
+
+Attendance details of one org.locations row: kind, lifecycle, effective dates, temporary expiry and its administrators (FR-HRM-ATT-23, -24, -29, -30). Requirements: ATT-23, ATT-24, ATT-29, ATT-30, ATT-33. Source: hrm-time.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| location_id | uuid | no |  | the org.locations row it extends (plain uuid, service check; D-10) |
+| kind | text | no |  |  |
+| effective_from | date | yes |  | first day the site validates events; set when it is activated |
+| effective_to | date | yes |  | the day after its last day; set when it is deactivated or expires |
+| temporary | boolean | no | false | a temporary field location (FR-HRM-ATT-29): needs expires_at |
+| expires_at | timestamp with time zone | yes |  | a temporary site validates nothing from this instant; the job hrm.site_expiry then deactivates it |
+| owner_user_ids | jsonb | no |  | the site's administrators (iam.users ids; FR-HRM-ATT-24), default [] |
+| workflow_instance_id | uuid | yes |  | fk wf.workflow_instances; the approval of a temporary site (document type hrm.temporary_site) |
+| note | text | yes |  |  |
+| end_reason | text | yes |  | why it was deactivated, archived or refused |
+| status | text | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_attendance_sites_effective` CHECK (((effective_from IS NULL) OR (effective_to IS NULL) OR (effective_to > effective_from)))
+- `ck_attendance_sites_kind` CHECK ((kind = ANY (ARRAY['office'::text, 'branch'::text, 'factory'::text, 'warehouse'::text, 'project_site'::text, 'customer_premises'::text, 'construction_site'::text, 'temporary_field'::text, 'other'::text])))
+- `ck_attendance_sites_owners` CHECK ((jsonb_typeof(owner_user_ids) = 'array'::text))
+- `ck_attendance_sites_status` CHECK ((status = ANY (ARRAY['draft'::text, 'pending'::text, 'active'::text, 'inactive'::text, 'archived'::text])))
+- `ck_attendance_sites_temporary` CHECK (((NOT temporary) OR (expires_at IS NOT NULL)))
+- `fk_attendance_sites_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `fk_attendance_sites_workflow_instance_id` FOREIGN KEY (company_id, workflow_instance_id) REFERENCES wf.workflow_instances(company_id, id)
+- `pk_attendance_sites` PRIMARY KEY (id)
+- `uq_attendance_sites_company_id_id` UNIQUE (company_id, id)
+- `uq_attendance_sites_location_id` UNIQUE (location_id)
+
+Indexes:
+
+- `ix_attendance_sites_company_id_status` CREATE INDEX ix_attendance_sites_company_id_status ON hrm.attendance_sites USING btree (company_id, status)
+- `ix_attendance_sites_company_id_workflow_instance_id` CREATE INDEX ix_attendance_sites_company_id_workflow_instance_id ON hrm.attendance_sites USING btree (company_id, workflow_instance_id)
+
+Triggers:
+
+- `tg_attendance_sites_rules` CREATE TRIGGER tg_attendance_sites_rules BEFORE INSERT OR DELETE OR UPDATE ON hrm.attendance_sites FOR EACH ROW EXECUTE FUNCTION hrm.tg_attendance_sites_rules()
 
 ### hrm.benefit_claims
 
@@ -3394,6 +3441,55 @@ Constraints:
 Triggers:
 
 - `tg_form_versions_rules` CREATE TRIGGER tg_form_versions_rules BEFORE INSERT OR DELETE OR UPDATE ON hrm.form_versions FOR EACH ROW EXECUTE FUNCTION hrm.tg_form_versions_rules()
+
+### hrm.geo_fences
+
+A versioned boundary of an attendance site: a circle or a polygon in force from a date, never changed (FR-HRM-ATT-25, -26, -30, -32). Requirements: ATT-25, ATT-26, ATT-30, ATT-32, ATT-33, GEO-01. Source: hrm-time.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| site_id | uuid | no |  | fk hrm.attendance_sites |
+| fence_no | integer | no |  | which boundary of the site (1 to 20): a site may have several |
+| version_no | integer | no |  | 1 for a boundary's first version, then one more per change |
+| shape | text | no |  |  |
+| geometry | bytea | no |  | sealed with the customer's data key (purpose hrm.geo_fences.geometry): JSON of a circle's centre or a polygon's vertices; a workplace, not a person's data, so no field class (R-791); shown only through the site service |
+| radius_m | numeric(9,2) | yes |  | a circle's radius in metres |
+| vertex_count | integer | yes |  | a polygon's vertices (3 to 200) |
+| label | text | yes |  |  |
+| source | text | no |  |  |
+| withdrawn_at | timestamp with time zone | yes |  | a version withdrawn before its first day; it never validated anything |
+| withdrawn_by | uuid | yes |  |  |
+| valid_from | date | no |  |  |
+| valid_to | date | yes |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_geo_fences_fence_no` CHECK (((fence_no >= 1) AND (fence_no <= 20)))
+- `ck_geo_fences_shape` CHECK ((shape = ANY (ARRAY['circle'::text, 'polygon'::text])))
+- `ck_geo_fences_shape_parts` CHECK ((((shape = 'circle'::text) AND (radius_m > (0)::numeric) AND (vertex_count IS NULL)) OR ((shape = 'polygon'::text) AND (radius_m IS NULL) AND ((vertex_count >= 3) AND (vertex_count <= 200)))))
+- `ck_geo_fences_source` CHECK ((source = ANY (ARRAY['drawn'::text, 'typed'::text, 'imported'::text])))
+- `ck_geo_fences_valid_to` CHECK (((valid_to IS NULL) OR (valid_to > valid_from)))
+- `ck_geo_fences_version_no` CHECK ((version_no >= 1))
+- `ex_geo_fences_site_id_fence_no` EXCLUDE USING gist (site_id WITH =, fence_no WITH =, daterange(valid_from, valid_to, '[)'::text) WITH &&) WHERE ((withdrawn_at IS NULL))
+- `fk_geo_fences_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `fk_geo_fences_site_id` FOREIGN KEY (company_id, site_id) REFERENCES hrm.attendance_sites(company_id, id)
+- `pk_geo_fences` PRIMARY KEY (id)
+- `uq_geo_fences_site_id_fence_no_version_no` UNIQUE (site_id, fence_no, version_no)
+
+Indexes:
+
+- `ix_geo_fences_company_id_site_id` CREATE INDEX ix_geo_fences_company_id_site_id ON hrm.geo_fences USING btree (company_id, site_id)
+
+Triggers:
+
+- `tg_geo_fences_rules` CREATE TRIGGER tg_geo_fences_rules BEFORE INSERT OR DELETE OR UPDATE ON hrm.geo_fences FOR EACH ROW EXECUTE FUNCTION hrm.tg_geo_fences_rules()
 
 ### hrm.goal_updates
 
@@ -6467,6 +6563,7 @@ Shift or weekly off per employee per day. Requirements: ATT-07. Source: hrm-time
 | updated_by | uuid | no |  |  |
 | row_version | bigint | no | 1 |  |
 | reason | text | yes |  | why a day is worked on a rest day, or why a published day was changed (S1.28a) |
+| site_id | uuid | yes |  | fk hrm.attendance_sites; the site of that day (S1.64a, FR-HRM-ATT-28) |
 
 Constraints:
 
@@ -6476,6 +6573,7 @@ Constraints:
 - `fk_roster_lines_employment_id` FOREIGN KEY (company_id, employment_id) REFERENCES hrm.employments(company_id, id)
 - `fk_roster_lines_roster_id` FOREIGN KEY (company_id, roster_id) REFERENCES hrm.rosters(company_id, id)
 - `fk_roster_lines_shift_id` FOREIGN KEY (company_id, shift_id) REFERENCES hrm.shifts(company_id, id)
+- `fk_roster_lines_site_id` FOREIGN KEY (company_id, site_id) REFERENCES hrm.attendance_sites(company_id, id)
 - `pk_roster_lines` PRIMARY KEY (id)
 - `uq_roster_lines_roster_id_employment_id_work_date` UNIQUE (roster_id, employment_id, work_date)
 
@@ -6485,7 +6583,9 @@ Indexes:
 - `ix_roster_lines_company_id_employment_id` CREATE INDEX ix_roster_lines_company_id_employment_id ON hrm.roster_lines USING btree (company_id, employment_id)
 - `ix_roster_lines_company_id_roster_id` CREATE INDEX ix_roster_lines_company_id_roster_id ON hrm.roster_lines USING btree (company_id, roster_id)
 - `ix_roster_lines_company_id_shift_id` CREATE INDEX ix_roster_lines_company_id_shift_id ON hrm.roster_lines USING btree (company_id, shift_id)
+- `ix_roster_lines_company_id_site_id` CREATE INDEX ix_roster_lines_company_id_site_id ON hrm.roster_lines USING btree (company_id, site_id)
 - `ix_roster_lines_employment_id_work_date` CREATE INDEX ix_roster_lines_employment_id_work_date ON hrm.roster_lines USING btree (employment_id, work_date)
+- `ix_roster_lines_site_id` CREATE INDEX ix_roster_lines_site_id ON hrm.roster_lines USING btree (site_id)
 - `ix_roster_lines_work_date_company_id` CREATE INDEX ix_roster_lines_work_date_company_id ON hrm.roster_lines USING btree (work_date, company_id)
 - `uq_roster_lines_employment_id_work_date` CREATE UNIQUE INDEX uq_roster_lines_employment_id_work_date ON hrm.roster_lines USING btree (employment_id, work_date) WHERE (roster_status = 'published'::text)
 
@@ -6874,6 +6974,48 @@ Indexes:
 - `ix_shifts_company_id_policy_id` CREATE INDEX ix_shifts_company_id_policy_id ON hrm.shifts USING btree (company_id, policy_id)
 - `ix_shifts_company_id_previous_shift_id` CREATE INDEX ix_shifts_company_id_previous_shift_id ON hrm.shifts USING btree (company_id, previous_shift_id)
 - `uq_shifts_company_id_code` CREATE UNIQUE INDEX uq_shifts_company_id_code ON hrm.shifts USING btree (company_id, lower(code)) WHERE ((valid_to IS NULL) AND (NOT is_deleted))
+
+### hrm.site_applicability
+
+Who an attendance site applies to: an S1.23 attribute rule or one named employment, primary or secondary, with precedence and effective dates (FR-HRM-ATT-27, -28). Requirements: ATT-27, ATT-28, ATT-33, ATT-34. Source: hrm-time.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| site_id | uuid | no |  | fk hrm.attendance_sites |
+| kind | text | no |  |  |
+| rule | jsonb | yes |  | an S1.23 assignment rule {conditions: [...]}; empty conditions mean everyone in the company |
+| employment_id | uuid | yes |  | fk hrm.employments; one named employee instead of a rule |
+| precedence | integer | no |  | 1 to 1000; the lowest number wins when several primary rows match |
+| valid_from | date | no |  |  |
+| valid_to | date | yes |  | the day after its last day; empty means open-ended |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_site_applicability_dates` CHECK (((valid_to IS NULL) OR (valid_to > valid_from)))
+- `ck_site_applicability_kind` CHECK ((kind = ANY (ARRAY['primary'::text, 'secondary'::text])))
+- `ck_site_applicability_precedence` CHECK (((precedence >= 1) AND (precedence <= 1000)))
+- `ck_site_applicability_target` CHECK (((rule IS NULL) <> (employment_id IS NULL)))
+- `fk_site_applicability_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `fk_site_applicability_employment_id` FOREIGN KEY (company_id, employment_id) REFERENCES hrm.employments(company_id, id)
+- `fk_site_applicability_site_id` FOREIGN KEY (company_id, site_id) REFERENCES hrm.attendance_sites(company_id, id)
+- `pk_site_applicability` PRIMARY KEY (id)
+
+Indexes:
+
+- `ix_site_applicability_company_id_employment_id` CREATE INDEX ix_site_applicability_company_id_employment_id ON hrm.site_applicability USING btree (company_id, employment_id)
+- `ix_site_applicability_company_id_site_id` CREATE INDEX ix_site_applicability_company_id_site_id ON hrm.site_applicability USING btree (company_id, site_id)
+- `ix_site_applicability_employment_id` CREATE INDEX ix_site_applicability_employment_id ON hrm.site_applicability USING btree (employment_id)
+
+Triggers:
+
+- `tg_site_applicability_rules` CREATE TRIGGER tg_site_applicability_rules BEFORE INSERT OR DELETE OR UPDATE ON hrm.site_applicability FOR EACH ROW EXECUTE FUNCTION hrm.tg_site_applicability_rules()
 
 ### hrm.statutory_return_templates
 
@@ -7995,6 +8137,91 @@ Triggers:
 - `tg_sessions_append_only` CREATE TRIGGER tg_sessions_append_only BEFORE DELETE OR UPDATE ON iam.sessions FOR EACH ROW EXECUTE FUNCTION iam.tg_refuse_change('last_seen_at', 'revoked_at', 'revoked_reason', 'refresh_token_hash', 'previous_refresh_hash', 'step_up_at')
 - `tg_sessions_no_truncate` CREATE TRIGGER tg_sessions_no_truncate BEFORE TRUNCATE ON iam.sessions FOR EACH STATEMENT EXECUTE FUNCTION iam.tg_refuse_change()
 
+### iam.sod_findings
+
+Conflicts found and decided: an assignment refused or warned, a decision refused or warned, a reported conflict acknowledged (FR-KRN-IAM-15; slice S1.63c). Requirements: KRN-IAM-15, ADM-ROL-08. Source: kernel.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| rule_id | uuid | no |  | fk iam.sod_rules |
+| user_id | uuid | no |  | fk iam.users; the person holding or doing both |
+| kind | text | no |  |  |
+| outcome | text | no |  |  |
+| left_code | text | no |  | the rule's codes when it was found |
+| right_code | text | no |  |  |
+| company_id | uuid | yes |  | fk org.companies |
+| action | text | yes |  | what was being done: the access change kind or the action code |
+| object_type | text | yes |  | the record's table or document type (scope document) |
+| object_id | uuid | yes |  | the record (scope document) or the held request |
+| detail | jsonb | no |  | the roles giving each side, the held request |
+| note | text | yes |  | the administrator's note on an acknowledged conflict |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+
+Constraints:
+
+- `ck_sod_findings_kind` CHECK ((kind = ANY (ARRAY['assignment'::text, 'runtime'::text, 'report'::text])))
+- `ck_sod_findings_outcome` CHECK ((outcome = ANY (ARRAY['refused'::text, 'warned'::text, 'acknowledged'::text])))
+- `fk_sod_findings_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `fk_sod_findings_rule_id` FOREIGN KEY (rule_id) REFERENCES iam.sod_rules(id)
+- `fk_sod_findings_user_id` FOREIGN KEY (user_id) REFERENCES iam.users(id)
+- `pk_sod_findings` PRIMARY KEY (id)
+
+Indexes:
+
+- `ix_sod_findings_company_id` CREATE INDEX ix_sod_findings_company_id ON iam.sod_findings USING btree (company_id)
+- `ix_sod_findings_rule_id_created_at` CREATE INDEX ix_sod_findings_rule_id_created_at ON iam.sod_findings USING btree (rule_id, created_at)
+- `ix_sod_findings_user_id_created_at` CREATE INDEX ix_sod_findings_user_id_created_at ON iam.sod_findings USING btree (user_id, created_at)
+
+Triggers:
+
+- `tg_sod_findings_append_only` CREATE TRIGGER tg_sod_findings_append_only BEFORE DELETE OR UPDATE ON iam.sod_findings FOR EACH ROW EXECUTE FUNCTION iam.tg_refuse_change()
+- `tg_sod_findings_no_truncate` CREATE TRIGGER tg_sod_findings_no_truncate BEFORE TRUNCATE ON iam.sod_findings FOR EACH STATEMENT EXECUTE FUNCTION iam.tg_refuse_change()
+
+### iam.sod_rules
+
+Segregation-of-duties rules of the customer, one row per version (FR-KRN-IAM-15; slice S1.63c, CR-143). Requirements: KRN-IAM-15, ADM-ROL-08. Source: kernel.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| code | text | no |  | the rule's code; a suggestion keeps the shipped code |
+| name_i18n | jsonb | no |  |  |
+| description_i18n | jsonb | yes |  |  |
+| severity | text | no |  | block refuses; warn records a finding and tells the person |
+| scope | text | no |  | user: one person must not hold both permissions; document: one person must not do both actions to the same record |
+| left_code | text | no |  | a permission code (scope user) or an action code (scope document) |
+| right_code | text | no |  | the other side, same kind as left_code |
+| source | text | no |  | suggested: added from a module's shipped catalogue; tenant: written by the customer |
+| module_id | text | no |  | the module whose catalogue suggested it, or kernel |
+| reason | text | yes |  | why the version was added or ended |
+| valid_from | date | no |  |  |
+| valid_to | date | yes |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_sod_rules_code_code` CHECK ((((length(code) >= 1) AND (length(code) <= 40)) AND (code = btrim(code))))
+- `ck_sod_rules_description_i18n_object` CHECK ((jsonb_typeof(description_i18n) = 'object'::text))
+- `ck_sod_rules_module_id_code` CHECK ((((length(module_id) >= 1) AND (length(module_id) <= 40)) AND (module_id = btrim(module_id))))
+- `ck_sod_rules_name_i18n_object` CHECK ((jsonb_typeof(name_i18n) = 'object'::text))
+- `ck_sod_rules_scope` CHECK ((scope = ANY (ARRAY['user'::text, 'document'::text])))
+- `ck_sod_rules_severity` CHECK ((severity = ANY (ARRAY['block'::text, 'warn'::text])))
+- `ck_sod_rules_sides` CHECK ((left_code <> right_code))
+- `ck_sod_rules_source` CHECK ((source = ANY (ARRAY['suggested'::text, 'tenant'::text])))
+- `ck_sod_rules_valid_to` CHECK (((valid_to IS NULL) OR (valid_to > valid_from)))
+- `ex_sod_rules_code` EXCLUDE USING gist (code WITH =, daterange(valid_from, valid_to, '[)'::text) WITH &&)
+- `pk_sod_rules` PRIMARY KEY (id)
+
+Indexes:
+
+- `ix_sod_rules_scope_valid_from` CREATE INDEX ix_sod_rules_scope_valid_from ON iam.sod_rules USING btree (scope, valid_from)
+
 ### iam.support_grant_mirrors
 
 The customer's copy of a vendor support grant, for its administrators' approval, revocation and audit (FR-KRN-TEN-12, FR-ADM-SEC-09; slice S1.63b, CR-139); written from the control plane's signed instruction. Requirements: KRN-TEN-12, ADM-SEC-09. Source: kernel.yaml.
@@ -8191,11 +8418,14 @@ Requirements: KRN-IAM-11, ADM-ROL-04. Source: kernel.yaml.
 | updated_at | timestamp with time zone | no |  |  |
 | updated_by | uuid | no |  |  |
 | row_version | bigint | no | 1 |  |
+| approved_by | uuid | yes |  | fk iam.users; S1.63c: the second person who approved the assignment when it was held (FR-KRN-IAM-16); empty when it needed no approval |
+| expiry_notified_at | timestamp with time zone | yes |  | S1.63c: when the person and the assigner were told that this temporary assignment ends soon (once per end date) |
 
 Constraints:
 
 - `ck_user_roles_valid_to` CHECK (((valid_to IS NULL) OR (valid_to > valid_from)))
 - `ex_user_roles_user_id_role_id_company_id` EXCLUDE USING gist (user_id WITH =, role_id WITH =, COALESCE(company_id, '00000000-0000-0000-0000-000000000000'::uuid) WITH =, daterange(valid_from, valid_to, '[)'::text) WITH &&)
+- `fk_user_roles_approved_by` FOREIGN KEY (approved_by) REFERENCES iam.users(id)
 - `fk_user_roles_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
 - `fk_user_roles_role_id` FOREIGN KEY (role_id) REFERENCES iam.roles(id)
 - `fk_user_roles_user_id` FOREIGN KEY (user_id) REFERENCES iam.users(id)
@@ -8203,6 +8433,7 @@ Constraints:
 
 Indexes:
 
+- `ix_user_roles_approved_by` CREATE INDEX ix_user_roles_approved_by ON iam.user_roles USING btree (approved_by)
 - `ix_user_roles_company_id` CREATE INDEX ix_user_roles_company_id ON iam.user_roles USING btree (company_id)
 - `ix_user_roles_role_id` CREATE INDEX ix_user_roles_role_id ON iam.user_roles USING btree (role_id)
 - `ix_user_roles_user_id` CREATE INDEX ix_user_roles_user_id ON iam.user_roles USING btree (user_id)
@@ -10008,6 +10239,7 @@ Constraints:
 - `hrm.tg_attendance_penalties_lock` 
 - `hrm.tg_attendance_penalties_rules` 
 - `hrm.tg_attendance_periods_lock` 
+- `hrm.tg_attendance_sites_rules` 
 - `hrm.tg_company_contribution_lines_frozen` 
 - `hrm.tg_company_contributions_rules` 
 - `hrm.tg_compensation_fixed` 
@@ -10026,6 +10258,7 @@ Constraints:
 - `hrm.tg_final_settlements_lock` 
 - `hrm.tg_form_responses_rules` 
 - `hrm.tg_form_versions_rules` 
+- `hrm.tg_geo_fences_rules` 
 - `hrm.tg_goal_updates_cycle_closed` 
 - `hrm.tg_goals_parent_cycle` 
 - `hrm.tg_goals_weight_sum` 
@@ -10079,6 +10312,7 @@ Constraints:
 - `hrm.tg_roster_lines_published` 
 - `hrm.tg_salary_holds_rules` 
 - `hrm.tg_separations_rules` 
+- `hrm.tg_site_applicability_rules` 
 - `hrm.tg_statutory_table_rows_lock` 
 - `hrm.tg_tax_declaration_lines_decided` 
 - `hrm.tg_tax_election_years_frozen` 

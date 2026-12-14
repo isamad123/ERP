@@ -82,6 +82,7 @@ public sealed partial class PrivacyTests
         ["cfg.form_drafts.data"] = "an unsaved form of the user, encrypted; deleted with the account by an erasure",
         ["ntf.outbound_messages.secret"] = "a one-time secret of an e-mail (sign-in link or code), never shown",
         ["ntf.push_tokens.token"] = "a push provider's token (S1.61b), sealed and read only by the push sender; never answered, logged, audited or exported",
+        ["hrm.geo_fences.geometry"] = "a workplace boundary (S1.64a, R-791), not a person's position: sealed at rest, answered only to fence readers, never logged; the change log keeps the sealed value",
     };
 
     [GeneratedRegex(@"(^|_)(cnic|nicop|passport|national_id|ntn|tax_no|iban|account_number|account_no|date_of_birth|birth|religion|blood|medical|disab|phone|mobile|email|address|marital|biometric|fingerprint|latitude|longitude|gps|geo|photo|ip_address|user_agent|union|caste|ethnic|sexual|health|identifier|registration_no|salary|password|secret|token|answers|rehire|first_name|middle_name|last_name|full_name|name_local|father_or_spouse_name|account_title|display_name|holder_name|payee_name)(_|$)")]
@@ -279,13 +280,30 @@ public sealed partial class PrivacyTests
     [Fact]
     public void GHR_14_no_table_of_release_1_0_holds_a_person_s_location_or_location_evidence()
     {
-        var found = TenantTables(Design.Value)
+        // Release 1.1 (from slice S1.60, codegen setting migration_date_1_1_from_slice) brings geo-attendance (D-48); this rule is about the tables of 1.0.
+        var release10 = TenantTables(Design.Value).Where(t => !Release11(t.AddedIn)).ToList();
+        var found = release10
             .SelectMany(t => t.Columns.Where(c => LocationName().IsMatch(c.Name)).Select(c => $"{t.FullName}.{c.Name}"))
             .Where(k => !k.StartsWith("org.locations.", StringComparison.Ordinal)) // a site's position, reviewed above
             .ToList();
         Assert.True(found.Count == 0, "Location data of a person is Release 1.1 (GHR-14, D-48): " + string.Join(", ", found));
-        Assert.DoesNotContain(TenantTables(Design.Value), t => t.Schema == "hrm" && (t.Name.Contains("geo", StringComparison.Ordinal) || t.Name.Contains("location_evidence", StringComparison.Ordinal) || t.Name.Contains("gps", StringComparison.Ordinal)));
+        Assert.DoesNotContain(release10, t => t.Schema == "hrm" && (t.Name.Contains("geo", StringComparison.Ordinal) || t.Name.Contains("location_evidence", StringComparison.Ordinal) || t.Name.Contains("gps", StringComparison.Ordinal)));
     }
+
+    [Fact]
+    public void GHR_14_S164a_a_fence_is_a_workplace_boundary_with_no_person_in_it()
+    {
+        var geo = TenantTables(Design.Value).Where(t => t.Schema == "hrm" && (t.Name.Contains("geo", StringComparison.Ordinal) || t.Name.Contains("site", StringComparison.Ordinal))
+            && Release11(t.AddedIn)).ToList();
+        Assert.Contains(geo, t => t.Name == "geo_fences");
+        var fences = geo.Single(t => t.Name == "geo_fences");
+        Assert.DoesNotContain(fences.Columns, c => c.Name is "employment_id" or "person_id" or "user_id" || c.Name.EndsWith("_employment_id", StringComparison.Ordinal));
+        Assert.Equal(ColumnKind.Encrypted, fences.Columns.Single(c => c.Name == "geometry").Kind); // sealed at rest (slice S1.64 finding 5)
+    }
+
+    /// <summary>True for a slice of release 1.1 (S1.60 onwards, the generator's <c>migration_date_1_1_from_slice</c>).</summary>
+    private static bool Release11(string? slice) =>
+        slice is not null && slice.StartsWith("S1.", StringComparison.Ordinal) && int.TryParse(new string([.. slice[3..].TakeWhile(char.IsDigit)]), out var n) && n >= 60;
 
     private static bool Exists(DesignModel model, string key)
     {

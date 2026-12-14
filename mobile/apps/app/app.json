@@ -7,7 +7,7 @@
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
     "android": {
-      "package": "com.erpplatform.mobile",
+      "package": "com.miworx.erpplatform.mobile",
       "versionCode": 1,
       "allowBackup": false,
       "blockedPermissions": [
@@ -27,6 +27,7 @@
             "minSdkVersion": 26,
             "enableProguardInReleaseBuilds": true,
             "enableShrinkResourcesInReleaseBuilds": true,
+            "extraProguardRules": "-keep class * extends androidx.room.RoomDatabase { <init>(); }",
             "useLegacyPackaging": false
           }
         }
@@ -46,7 +47,11 @@
       ],
       "expo-secure-store",
       "expo-background-task",
-      "./plugins/no-google-scanners.js"
-    ]
+      "./plugins/no-google-scanners.js",
+      "./plugins/erp-security.js"
+    ],
+    "extra": {
+      "endpointLookupHost": ""
+    }
   }
 }

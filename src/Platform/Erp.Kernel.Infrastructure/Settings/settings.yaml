@@ -678,6 +678,28 @@ settings:
     description: {en: "The terms of use notice shown under the sign-in form, in Urdu", ur: "سائن ان فارم کے نیچے دکھائی جانے والی شرائطِ استعمال کی اطلاع، اردو میں"}
     help: {en: "Plain text, up to 2000 characters. Leave empty to show the English notice.", ur: "سادہ متن، زیادہ سے زیادہ 2000 حروف۔ خالی ہو تو انگریزی اطلاع دکھائی جاتی ہے۔"}
 
+  # Slice S1.64a (CR-141; FR-KRN-GEO-02, slice S1.64 finding 7): the map component's tile source is the customer's choice; none is built in and nothing is fetched from another
+  # host until one is set (the map then draws fences and points on a plain grid). When set, the content security policy of the web application allows images from that host only.
+  # Urdu texts to be reviewed by a native speaker (R-062).
+  - key: cfg.map.tile_url
+    type: text
+    default: ""
+    validation: {max_length: 300, pattern: "^$|^https://[A-Za-z0-9.-]+(:[0-9]{1,5})?/[^\\s'\"<>]*\\{z\\}[^\\s'\"<>]*\\{x\\}[^\\s'\"<>]*\\{y\\}[^\\s'\"<>]*$"}
+    layers: [tenant]
+    area: general
+    name: {en: "Map tile address", ur: "نقشے کے ٹائل کا پتہ"}
+    description: {en: "The https address of your map provider's tiles with {z}, {x} and {y}; empty shows maps on a plain grid", ur: "آپ کے نقشہ فراہم کنندہ کے ٹائلوں کا https پتہ جس میں {z}، {x} اور {y} ہوں؛ خالی ہو تو نقشے سادہ جالی پر دکھائے جاتے ہیں"}
+    help: {en: "Choose a provider whose terms allow your use and enter its tile address, for example https://tiles.example.com/{z}/{x}/{y}.png. Browsers then load map images from that host only. The provider learns which areas your users look at on maps, so list it among your data processors. Leave it empty to keep every map on the plain grid; fences and points are shown either way.", ur: "ایسا فراہم کنندہ چنیں جس کی شرائط آپ کے استعمال کی اجازت دیں اور اس کے ٹائل کا پتہ درج کریں، مثلاً https://tiles.example.com/{z}/{x}/{y}.png۔ پھر براؤزر صرف اسی میزبان سے نقشے کی تصاویر لیتے ہیں۔ فراہم کنندہ کو معلوم ہوتا ہے کہ آپ کے صارفین نقشے پر کون سے علاقے دیکھتے ہیں، اس لیے اسے اپنے ڈیٹا پروسیسرز میں شامل کریں۔ ہر نقشہ سادہ جالی پر رکھنے کے لیے خالی چھوڑیں؛ باڑیں اور نقاط دونوں صورتوں میں دکھائے جاتے ہیں۔"}
+  - key: cfg.map.tile_attribution
+    type: text
+    default: ""
+    validation: {max_length: 200}
+    layers: [tenant]
+    area: general
+    name: {en: "Map attribution", ur: "نقشے کا حوالہ"}
+    description: {en: "The credit line your map provider requires, shown under every map", ur: "آپ کے نقشہ فراہم کنندہ کی مطلوبہ حوالہ سطر، ہر نقشے کے نیچے دکھائی جاتی ہے"}
+    help: {en: "Plain text, up to 200 characters, as the provider's terms ask.", ur: "سادہ متن، زیادہ سے زیادہ 200 حروف، فراہم کنندہ کی شرائط کے مطابق۔"}
+
   # Slice S1.23b (CR-079 S1.23b detail; Build item 11 "install update (tenant administrator; maker-checker when on)"). While on, installing
   # a pack, upgrading it and taking a pack value wait for a second person holding cfg.installed_packs.approve. Changing the setting waits
   # for a second person too (FR-XM-32). Urdu texts to be reviewed by a native speaker (R-062).
@@ -1044,6 +1066,18 @@ settings:
     name: {en: "Longest support access", ur: "سپورٹ رسائی کی زیادہ سے زیادہ مدت"}
     description: {en: "Hours a vendor support grant may last at most", ur: "وینڈر سپورٹ رسائی زیادہ سے زیادہ کتنے گھنٹے رہ سکتی ہے"}
     help: {en: "A support person of the vendor sees your data only after one of your administrators approves their request, only for this long at most, read only, never salary or restricted fields, and every look is in your audit log.", ur: "وینڈر کا سپورٹ عملہ آپ کا ڈیٹا صرف اس وقت دیکھ سکتا ہے جب آپ کا کوئی ایڈمن اس کی درخواست منظور کرے، زیادہ سے زیادہ اتنی مدت کے لیے، صرف پڑھنے کے لیے، تنخواہ یا محدود فیلڈز کبھی نہیں، اور ہر رسائی آپ کے آڈٹ لاگ میں درج ہوتی ہے۔"}
+
+  # Slice S1.63c (FR-KRN-IAM-16, R-836): how many days before a temporary role ends the person and the assigner are told (once per end date).
+  - key: iam.temporary_access.notice_days
+    type: int
+    default: 3
+    validation: {min: 1, max: 30}
+    layers: [tenant]
+    area: security.approvals
+    unit: days
+    name: {en: "Warning before temporary access ends", ur: "عارضی رسائی ختم ہونے سے پہلے انتباہ"}
+    description: {en: "Days before a role given with an end date stops on which the person and whoever gave it are told", ur: "آخری تاریخ کے ساتھ دیا گیا کردار رکنے سے کتنے دن پہلے اس شخص اور دینے والے کو بتایا جاتا ہے"}
+    help: {en: "A role given with an end date stops by itself on that date. One notice goes this many days before, so it can be given again if still needed.", ur: "آخری تاریخ کے ساتھ دیا گیا کردار اسی تاریخ کو خود بخود رک جاتا ہے۔ اتنے دن پہلے ایک اطلاع جاتی ہے تاکہ ضرورت ہو تو دوبارہ دیا جا سکے۔"}
 
 # Release 1.0 has no requirement that needs a specific flag yet (ruling Q14): the mechanism ships with an empty list.
 flags: []

@@ -209,6 +209,12 @@ public static class KernelSettingKeys
     /// <summary>The terms of use notice shown under the sign-in form, in Urdu.</summary>
     public const string CfgBrandingTermsUr = "cfg.branding.terms_ur";
 
+    /// <summary>The https address of your map provider's tiles with {z}, {x} and {y}; empty shows maps on a plain grid.</summary>
+    public const string CfgMapTileUrl = "cfg.map.tile_url";
+
+    /// <summary>The credit line your map provider requires, shown under every map.</summary>
+    public const string CfgMapTileAttribution = "cfg.map.tile_attribution";
+
     /// <summary>Installing or upgrading a country or industry pack needs a second person's approval.</summary>
     public const string CfgPacksRequiresApproval = "cfg.packs.requires_approval";
 
@@ -319,6 +325,9 @@ public static class KernelSettingKeys
 
     /// <summary>Hours a vendor support grant may last at most.</summary>
     public const string IamSupportGrantMaxHours = "iam.support.grant_max_hours";
+
+    /// <summary>Days before a role given with an end date stops on which the person and whoever gave it are told.</summary>
+    public const string IamTemporaryAccessNoticeDays = "iam.temporary_access.notice_days";
 }
 
 /// <summary>Keys of the feature flags declared in the kernel settings manifest (FR-KRN-SET-05).</summary>

@@ -145,6 +145,7 @@ public static partial class ApiHost
         services.AddHrmPoliciesApi();
         services.AddScoped<Erp.Kernel.Contracts.Org.IOrgStructure, Erp.Kernel.Infrastructure.Org.OrgStructure>();
         services.AddScoped<Erp.Kernel.Contracts.Org.IHolidayCalendars, Erp.Kernel.Infrastructure.Org.HolidayCalendars>(); // S1.28b: holidays for HR (D-10)
+        services.AddSingleton<Erp.Kernel.Contracts.Geo.IGeoService, Erp.Kernel.Application.Geo.GeoService>(); // S1.64a: distances and boundaries in the application (D-36)
         services.AddScoped<Erp.Kernel.Contracts.Metadata.ICustomFieldCatalog, Erp.Kernel.Infrastructure.Metadata.CustomFieldCatalog>();
         services.AddScoped<Erp.Kernel.Contracts.Metadata.IOptionListReader, Erp.Kernel.Infrastructure.Metadata.OptionListReader>(); // CR-122
         services.AddHrmAttendance().AddHrmAttendanceApi().AddHrmRostering(); // S1.27a attendance capture, S1.28a shifts and rosters
@@ -156,6 +157,7 @@ public static partial class ApiHost
         services.AddHrmCompliance(); // S1.46a compliance calendar, return templates and registers
         services.AddHrmSeparations(); // S1.25b separations, probation outcome, clearance contract
         Erp.Hrm.Infrastructure.Recruitment.RecruitmentServices.AddHrmRecruitment(services); // S1.66a requisitions, postings, candidates, the public careers page
+        Erp.Hrm.Infrastructure.Attendance.Sites.SiteServices.AddHrmSites(services); // S1.64a attendance sites, geo-fences, applicability, the temporary-site approval
         services.AddScoped<Erp.Kernel.Contracts.Identity.IRoleDirectory, Erp.Kernel.Infrastructure.Identity.RoleDirectory>(); // S1.25a owners by role
         services.AddScoped<Erp.Kernel.Contracts.Identity.IUserDisabling, Erp.Kernel.Infrastructure.Identity.UserDisabling>(); // S1.25b the user is disabled at separation
         services.AddSingleton<Erp.Kernel.Contracts.Workflow.IWorkflowDocumentTypeSource>(new WorkflowManifestSource(EmploymentServices.WorkflowManifest));
@@ -172,6 +174,11 @@ public static partial class ApiHost
         services.AddScoped<IOrgUnitService, OrgUnitService>(); // S1.14b: hierarchy on a date, compare, move of a unit
         services.AddScoped<IAccessConsoleService, AccessConsoleService>();
         services.AddScoped<IAccessSettingsService>(sp => sp.GetRequiredService<AccessAdministrationService>());
+        // Segregation of duties (S1.63c, CR-143): the rules' administration, findings and report; each module's shipped suggestions.
+        services.AddScoped<ISodService>(sp => sp.GetRequiredService<AccessAdministrationService>());
+        services.AddSingleton(new SodSuggestionSource(SodCatalog.KernelManifest));
+        services.AddSingleton(new SodSuggestionSource(SodCatalog.Embedded(typeof(EmploymentServices).Assembly, "Erp.Hrm.Infrastructure.Access.sod-rules.json")));
+        services.AddSingleton(sp => new SodCatalog(sp.GetServices<SodSuggestionSource>()));
 
         // Identity (S1.05): the API trusts only tokens signed with the keys in the secret store (created by the migrator's
         // `migrate` command). Auth:SigningPublicKeys may add further public keys (the integration tests use one).
@@ -290,6 +297,15 @@ public static partial class ApiHost
             options, sp.GetRequiredService<IClock>(), sp.GetRequiredService<IPasswordHasher>(), platformIssuer, platformEncryptor));
         AddPlatformOperations(services, config, options, secretStore, platformHosts);
 
+        // Slice S1.65b (Build item 6, R-850): the phone's setup turns a company code into the customer's host name on the control-plane host names only.
+        services.AddSingleton<Erp.Kernel.Application.ControlPlane.Tenancy.ITenantEndpointLookup>(new Erp.Kernel.Infrastructure.ControlPlane.Tenancy.TenantEndpointLookup(options));
+        services.AddSingleton<Erp.Kernel.Domain.ControlPlane.TenantEndpointRateCounters>();
+        services.AddSingleton(new Erp.Kernel.Api.Platform.TenantEndpointLookupOptions
+        {
+            PerAddressPerMinute = config.GetValue("Platform:EndpointLookup:PerAddressPerMinute", 10),
+            PerMinute = config.GetValue("Platform:EndpointLookup:PerMinute", 600),
+        });
+
         // Slice S1.63b (Build item 10): support grants. The vendor asks and opens on the console; the customer decides on its own host; the gate checks the control
         // plane on every request under a grant (the sign-in login of the control plane reads and writes cp.support_grants only).
         services.AddScoped<Erp.Kernel.Contracts.Access.SupportGrantContext>();
@@ -383,6 +399,7 @@ public static partial class ApiHost
         app.MapBrandingEndpoints(); // S1.15a: the public sign-in page's branding
         Erp.Hrm.Api.Recruitment.CareersEndpoints.MapHrmCareersEndpoints(app); // S1.66a: the public careers page (anonymous, host-name tenant only, reviewed list)
         Erp.Kernel.Api.Platform.PlatformEndpoints.MapPlatformEndpoints(app); // S1.17a: the vendor platform console (platform hosts and tokens only)
+        Erp.Kernel.Api.Platform.TenantEndpointEndpoints.MapTenantEndpointLookup(app); // S1.65b: the phone's company-code lookup (control-plane hosts only, anonymous, limited)
         var api = app.MapGroup(string.Empty).RequireAuthorization();
         api.MapIdentityAccountEndpoints();
         api.MapAccessEndpoints();
@@ -398,6 +415,7 @@ public static partial class ApiHost
         api.MapLicenceEndpoints();
         api.MapSessionContextEndpoints();
         api.MapSupportGrantEndpoints(); // S1.63b
+        api.MapSodEndpoints(); // S1.63c segregation of duties
         api.MapViewEndpoints();
         api.MapDraftEndpoints();
         api.MapMetadataEndpoints();
@@ -450,6 +468,7 @@ public static partial class ApiHost
         Erp.Hrm.Api.Compensation.CompensationEndpoints.MapHrmCompensationEndpoints(api); // S1.44a bands, increment cycles, benefits
         Erp.Hrm.Api.Payroll.ParallelEndpoints.MapHrmParallelEndpoints(api); // S1.62a the parallel-run comparison
         Erp.Hrm.Api.Recruitment.RecruitmentEndpoints.MapHrmRecruitmentEndpoints(api); // S1.66a requisitions, postings, candidates and applications
+        Erp.Hrm.Api.Attendance.SiteEndpoints.MapHrmSiteEndpoints(api); // S1.64a attendance sites, geo-fences and applicability
         Erp.Hrm.Api.Compensation.FundEndpoints.MapHrmFundEndpoints(api); // S1.44b provident fund, liabilities, total rewards
         Erp.Hrm.Api.Learning.TrainingEndpoints.MapHrmTrainingEndpoints(api); // S1.50b mandatory training, certifications, learning reports
         Erp.Hrm.Api.Learning.BondEndpoints.MapHrmBondEndpoints(api); // S1.50b training bonds

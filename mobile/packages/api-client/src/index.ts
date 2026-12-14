@@ -1,5 +1,5 @@
 export { ApiClient, API_VERSION } from './client.ts';
-export type { CommandOptions, JsonAnswer, MobilePolicy, RequestOptions, SignInAnswer } from './client.ts';
+export type { CommandOptions, JsonAnswer, MobilePolicy, RequestOptions, SignInAnswer, SignInStep, StepUpAnswer } from './client.ts';
 export { ApiError, OfflineError } from './errors.ts';
 export type { Receipt, ReceiptOutcome } from './errors.ts';
 export { fetchTransport } from './fetchTransport.ts';
@@ -8,3 +8,11 @@ export type { SyncResult, SyncRow, SyncSink } from './sync.ts';
 export { Uploader } from './uploads.ts';
 export type { UploadOutcome, UploadRequest } from './uploads.ts';
 export type * from './types.ts';
+export { checkHost, lookupTenantEndpoint, mayChangeHost, normalizeCode, parseSetupQr, readManagedConfig, ManagedKeys } from './setup.ts';
+export type { HostCheck, HostRefusal, SetupTarget } from './setup.ts';
+export { approvalPollDelayMs, compareVersions, needsApproval, offers, offlineLocked, readPolicy } from './policy.ts';
+export type { BiometricRule, PolicyView, UpdateAdvice } from './policy.ts';
+export { biometricOffer, InactivityLock, unlockMethod } from './lock.ts';
+export type { UnlockMethod } from './lock.ts';
+export { confirmPendingWipe, wipeDevice } from './wipe.ts';
+export type { WipeCause, WipeOutcome, WipePorts } from './wipe.ts';

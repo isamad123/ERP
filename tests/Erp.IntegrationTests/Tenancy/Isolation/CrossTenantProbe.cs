@@ -41,7 +41,7 @@ public sealed class CrossTenantProbe(IsolationFixture fx, WebApplication app)
     public async Task<IReadOnlyList<string>> RunAsync(ApiEndpoint endpoint, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(endpoint);
-        if (endpoint.Kind is EndpointKind.PlatformAnonymous or EndpointKind.PlatformSigned)
+        if (endpoint.Kind is EndpointKind.PlatformAnonymous or EndpointKind.PlatformSigned or EndpointKind.PlatformPublic)
         {
             return await new PlatformProbe(fx, app).RunAsync(endpoint, ct);
         }
@@ -87,6 +87,11 @@ public sealed class CrossTenantProbe(IsolationFixture fx, WebApplication app)
         if (endpoint.Pattern.StartsWith("/api/iam/api-clients", StringComparison.Ordinal))
         {
             return await new ApiClientProbe(fx, app).RunAsync(endpoint, ct);
+        }
+
+        if (SodProbe.Covers(endpoint.Pattern))
+        {
+            return await new SodProbe(fx, app).RunAsync(endpoint, ct); // S1.63c
         }
 
         if (endpoint.Pattern.StartsWith("/api/iam/support-grants", StringComparison.Ordinal))

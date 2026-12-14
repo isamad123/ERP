@@ -27,6 +27,9 @@ __pycache__/
 mobile/packages/theme/src/theme.g.ts
 mobile/packages/i18n/src/generated/
 mobile/apps/app/android/
+# S1.65b review M4: build folders of the app's local native modules
+mobile/apps/app/modules/*/android/build/
+mobile/apps/app/modules/*/android/.gradle/
 mobile/apps/app/ios/
 mobile/apps/app/.expo/
 mobile/apps/app/dist/

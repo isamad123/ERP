@@ -65,5 +65,18 @@
   "iam.api_client.held.ip_allow": "Allowed addresses",
   "iam.api_client.held.rate": "Calls a minute",
   "iam.api_client.held.expires": "Expires on",
-  "iam.api_client.held.rotate": "A new secret replaces the current one"
+  "iam.api_client.held.rotate": "A new secret replaces the current one",
+  "errors.access.sod_conflict": "A segregation-of-duties rule does not allow this: one person may not hold or do both sides.",
+  "errors.sod.code_invalid": "Enter a code of lower-case letters, digits, dots and underscores, at most 40 characters, not used by a shipped suggestion.",
+  "errors.sod.name_required": "Enter a name for the rule.",
+  "errors.sod.severity_invalid": "Choose whether the rule blocks or only warns.",
+  "errors.sod.scope_invalid": "Choose whether the rule is about the access people hold or about what they do to the same record.",
+  "errors.sod.side_invalid": "Each side must be a permission code (access held) or an action code such as create:hrm.pay_runs or approve:hrm.pay_run (same record).",
+  "errors.sod.same_sides": "The two sides of a rule must be different.",
+  "errors.sod.unknown_permission": "One side names a permission that does not exist.",
+  "errors.sod.unknown_suggestion": "This suggestion was not found.",
+  "errors.sod.rule_exists": "A rule with this code is already in force. Change it or end it first.",
+  "errors.sod.not_active": "This rule is not in force.",
+  "errors.sod.date_invalid": "The date is not valid.",
+  "errors.sod.no_conflict": "This person no longer holds both sides of the rule."
 }
