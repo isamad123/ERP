@@ -14,3 +14,8 @@ export function translate(language: Language, key: MessageKey, values: Record<st
 
 /** Right-to-left languages mirror the layout. */
 export const isRtl = (language: Language): boolean => language === 'ur';
+
+/** Whether a text exists for this key (server error codes are shown only when the app has a text for them). */
+export function hasMessage(key: string): key is MessageKey {
+  return Object.prototype.hasOwnProperty.call(messages.en, key);
+}

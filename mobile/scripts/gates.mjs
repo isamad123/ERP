@@ -2,7 +2,8 @@
 // Repository gates of the mobile workspace (S1.65a items 3 and 5; slice rule "no signing key is ever in the repository"):
 //  1. no signing material (keystores, key files, store passwords) under mobile/ or tests/Mobile, tracked or not ignored;
 //  2. the native dependency list names every library with a permissive licence (D-09);
-//  3. no hard-coded host of a customer or the vendor in app source (the host is set at setup, R-622).
+//  3. no hard-coded host of a customer or the vendor in app source (the host is set at setup, R-622);
+//  4. no build output (a `build/` or `.gradle/` folder) in the repository (S1.65b review M4).
 // `--self-test` proves each gate fails on a planted problem. The secret scan itself is gitleaks (CI).
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
@@ -37,6 +38,10 @@ export function hostProblems(files) {
   });
 }
 
+export function buildOutputProblems(files) {
+  return files.filter((f) => /(^|\/)(build|\.gradle)\//.test(f)).map((f) => `build output in the repository: ${f}`);
+}
+
 function tracked() {
   const out = execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', 'mobile', 'tests/Mobile'], { cwd: repo, encoding: 'utf8' });
   return out.split('\n').filter(Boolean);
@@ -47,12 +52,13 @@ if (process.argv[2] === '--self-test') {
   if (signingProblems(['mobile/apps/app/release.jks']).length !== 1) failures.push('a keystore file was not caught');
   if (nativeProblems({ dependencies: [{ name: 'x', licence: 'GPL-3.0-only', evidence: 'e' }] }).length !== 1) failures.push('a GPL library was not caught');
   if (nativeProblems({ dependencies: [{ name: 'x', licence: 'MIT' }] }).length !== 1) failures.push('a library without evidence was not caught');
+  if (buildOutputProblems(['mobile/apps/app/modules/erp-security/android/build/outputs/aar/x.aar', 'mobile/scripts/build-android.mjs']).length !== 1) failures.push('a build output folder was not caught');
   if (failures.length) { console.error('gates self-test FAILED:\n  ' + failures.join('\n  ')); process.exit(1); }
   console.log('gates self-test passed');
 } else {
   const files = tracked();
   const list = JSON.parse(readFileSync(join(root, 'native-dependencies.json'), 'utf8'));
-  const problems = [...signingProblems(files.filter((f) => !f.startsWith('mobile/apps/app/android/'))), ...nativeProblems(list), ...hostProblems(files)];
+  const problems = [...signingProblems(files.filter((f) => !f.startsWith('mobile/apps/app/android/'))), ...nativeProblems(list), ...hostProblems(files), ...buildOutputProblems(files)];
   if (problems.length) { console.error('mobile gates FAILED:\n  ' + problems.join('\n  ')); process.exit(1); }
   console.log(`mobile gates passed (${files.length} files, ${list.dependencies.length + list.gradleGroups.length} native dependencies, ${relative(repo, root)})`);
 }

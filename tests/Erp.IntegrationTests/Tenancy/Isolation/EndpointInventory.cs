@@ -133,6 +133,12 @@ public enum EndpointKind
     /// <summary>A signed-in platform console endpoint (S1.17a): unreachable on customer hosts, refuses customer tokens on the console host.</summary>
     PlatformSigned,
 
+    /// <summary>
+    /// A public control-plane endpoint (S1.65b, R-850): anonymous on the console host names only (404 with no body on every customer host); probed by
+    /// <see cref="PlatformProbe"/>: it gives a customer's host name for its code and nothing of the customer's data, and changes no customer database.
+    /// </summary>
+    PlatformPublic,
+
     /// <summary>A sync endpoint of phones or the sync health (S1.61b): probed by <see cref="SyncProbe"/>; B's phone never reaches A's receipts, uploads or tokens.</summary>
     Sync,
 
@@ -166,6 +172,7 @@ public sealed record ApiEndpoint(string Method, string Pattern, string? Resource
             switch (PlatformKind)
             {
                 case "anonymous": return EndpointKind.PlatformAnonymous;
+                case "public": return EndpointKind.PlatformPublic;
                 case "self" or "action": return EndpointKind.PlatformSigned;
                 case not null: return EndpointKind.Unclassified;
             }
@@ -339,6 +346,16 @@ public static class EndpointInventory
         "POST /api/platform/auth/refresh",
         "POST /api/platform/auth/activation",
         "POST /api/platform/auth/activation/complete",
+    };
+
+    /// <summary>
+    /// The public control-plane endpoints (slice S1.65b Build item 6, R-850): the phone's company-code lookup, anonymous on the console host names only, limited per
+    /// address and per host, one identical answer for unknown, inactive and malformed codes. Reviewed list: a new public control-plane endpoint fails the suite until
+    /// it is added here (security decision, noted in the slice report and the fresh review docs/reviews/S1.65-review.md).
+    /// </summary>
+    public static readonly IReadOnlySet<string> PlatformPublic = new HashSet<string>(StringComparer.Ordinal)
+    {
+        "GET /api/public/tenant-endpoint",
     };
 
     /// <summary>

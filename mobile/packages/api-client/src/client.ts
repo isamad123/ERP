@@ -40,17 +40,48 @@ export class ApiClient {
 
   constructor(private readonly env: ClientEnvironment) {}
 
-  // ---------------------------------------------------------------- sign-in (the S1.05 pipeline with the S1.61a device object)
-  async signIn(login: string, password: string): Promise<SignInAnswer> {
-    const answer = await this.json<SignInAnswer>('POST', '/api/iam/auth/sign-in', { login, password, device: this.deviceBody() }, { anonymous: true });
-    await this.keep(answer.body);
+  // ---------------------------------------------------------------- sign-in (the S1.05 pipeline with the S1.61a device object; S1.65b items 7 and 8)
+  /**
+   * The first step of a sign-in. The answer's `outcome` says what comes next: `tokens` (signed in; the tokens are kept in the token store, never returned
+   * to a screen), `mfa_required` (`challengeToken` and `mfaMethods`), `password_change_required`, `mfa_enrolment_required`. A failed sign-in is one answer
+   * whatever the reason (401 `errors.auth.sign_in_failed`): the app never learns whether the account exists (MOB-27).
+   */
+  async signIn(login: string, password: string): Promise<SignInStep> {
+    return this.step('/api/iam/auth/sign-in', { login, password, device: this.deviceBody() });
+  }
+
+  /** The second factor: an authenticator or e-mailed code, or a recovery code (MOB-22). */
+  async verifyMfa(challenge: string, code: string, options: { recoveryCode?: boolean } = {}): Promise<SignInStep> {
+    const body = options.recoveryCode
+      ? { challengeToken: challenge, recoveryCode: code, device: this.deviceBody() }
+      : { challengeToken: challenge, code, device: this.deviceBody() };
+    return this.step('/api/iam/auth/mfa', body);
+  }
+
+  /** Asks the server to e-mail a sign-in code for the challenge (when the person's method is `email`). The answer is the same whether or not one was sent. */
+  async sendEmailCode(challenge: string): Promise<void> {
+    await this.json('POST', '/api/iam/auth/mfa/email-code', { challengeToken: challenge }, { anonymous: true });
+  }
+
+  /** A password change the server requires before the first session (`password_change_required`). */
+  async changeRequiredPassword(challenge: string, newPassword: string): Promise<SignInStep> {
+    return this.step('/api/iam/auth/password-change', { challengeToken: challenge, newPassword, device: this.deviceBody() });
+  }
+
+  /** Proves the password or an authenticator code again on this phone (FR-KRN-IAM-19); the gated functions open for the policy's minutes. */
+  async stepUp(proof: { password?: string; code?: string }): Promise<StepUpAnswer> {
+    const answer = await this.json<StepUpAnswer>('POST', '/api/iam/step-up', { currentPassword: proof.password ?? null, code: proof.code ?? null });
     return answer.body;
   }
 
-  async verifyMfa(challenge: string, code: string): Promise<SignInAnswer> {
-    const answer = await this.json<SignInAnswer>('POST', '/api/iam/auth/mfa', { challengeToken: challenge, code, device: this.deviceBody() }, { anonymous: true });
-    await this.keep(answer.body);
-    return answer.body;
+  private async step(path: string, body: unknown): Promise<SignInStep> {
+    const answer = await this.json<SignInAnswer>('POST', path, body, { anonymous: true });
+    const { accessToken, refreshToken, sessionId, ...rest } = answer.body ?? {};
+    if (rest.outcome === 'tokens' || (rest.outcome === undefined && accessToken)) {
+      await this.keep({ accessToken, refreshToken, sessionId });
+    }
+    // The tokens never leave the client layer: a screen sees the outcome and the challenge only.
+    return { ...(rest as Omit<SignInStep, 'signedIn'>), signedIn: rest.outcome === 'tokens' || (rest.outcome === undefined && accessToken !== undefined) };
   }
 
   /** The phone's refresh always names its installation (R-645). Several callers at once share one refresh (the server rotates the token: a second use would end the session). */
@@ -75,8 +106,33 @@ export class ApiClient {
     await this.json('POST', '/api/iam/auth/device-wipe', { refreshToken }, { anonymous: true });
   }
 
+  /** The wipe confirmation as the wipe steps need it: `offline` (no answer, a server failure or a call limit: try again at the next start) or the server's word. */
+  async confirmWipeAnswer(refreshToken: string): Promise<'confirmed' | 'offline' | 'refused'> {
+    try {
+      await this.confirmWipe(refreshToken);
+      return 'confirmed';
+    } catch (error) {
+      if (error instanceof OfflineError || (error instanceof ApiError && (error.status >= 500 || error.status === 429))) {
+        return 'offline';
+      }
+      return 'refused';
+    }
+  }
+
+  /**
+   * Ends this phone's session on the server (its push tokens end with it, S1.61b) and forgets the tokens. The tokens are forgotten even when the server
+   * cannot be reached; the session then ends by its own rules.
+   */
   async signOut(): Promise<void> {
-    await this.env.tokens.clear();
+    try {
+      if (await this.env.tokens.read()) {
+        await this.json('POST', '/api/iam/auth/sign-out', {});
+      }
+    } catch {
+      // offline or already ended: nothing more to tell the server
+    } finally {
+      await this.env.tokens.clear();
+    }
   }
 
   // ---------------------------------------------------------------- policy
@@ -166,6 +222,10 @@ export class ApiClient {
   }
 
   private parse<T>(response: HttpResponse): JsonAnswer<T> {
+    if ((response.status >= 300 && response.status < 400) || response.status === 0) {
+      // A redirect is never followed (S1.65b item 6): the request, its token or password must not reach another place than the fixed host.
+      throw new ApiError(response.status, 'errors.client.redirect_refused');
+    }
     if (response.status >= 200 && response.status < 300) {
       const text = decoder.decode(response.body);
       return { status: response.status, headers: response.headers, body: (text ? JSON.parse(text) : undefined) as T };
@@ -205,7 +265,7 @@ export class ApiClient {
     return { installId, platform, appVersion, osVersion, model, riskSignals, deviceTime: this.env.clock.now().toISOString() };
   }
 
-  private async keep(answer: SignInAnswer): Promise<StoredSession> {
+  private async keep(answer: Pick<SignInAnswer, 'accessToken' | 'refreshToken' | 'sessionId'>): Promise<StoredSession> {
     if (!answer.accessToken || !answer.refreshToken) {
       throw new ApiError(500, 'errors.client.no_tokens');
     }
@@ -220,6 +280,23 @@ export interface SignInAnswer {
   refreshToken?: string;
   sessionId?: string;
   [key: string]: unknown;
+}
+
+/** What a sign-in step tells a screen: never a token (the client layer keeps them in the token store). */
+export interface SignInStep {
+  signedIn: boolean;
+  outcome?: 'tokens' | 'mfa_required' | 'password_change_required' | 'mfa_enrolment_required';
+  challengeToken?: string;
+  /** `totp`, `email`, `recovery` as the server offers them for this person (S1.05, CR-009). */
+  mfaMethods?: string[];
+  idleTimeoutMinutes?: number;
+  mfaEnrolBy?: string;
+  [key: string]: unknown;
+}
+
+export interface StepUpAnswer {
+  until: string;
+  actions: string[];
 }
 
 export type MobilePolicy = Record<string, unknown>;
