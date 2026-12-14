@@ -178,8 +178,8 @@ internal sealed class TaskSetupService(
             return PeopleResult.Fields(new Dictionary<string, string[]> { ["companyId"] = ["errors.data.required"] });
         }
 
-        if (!await MayManageAsync(TaskPermissions.TypesManage, company, cancellationToken).ConfigureAwait(false)
-            || !await MayManageAsync(TaskPermissions.TemplatesManage, company, cancellationToken).ConfigureAwait(false))
+        if (!await MayReadSetupAsync(TaskPermissions.TypesManage, company, cancellationToken).ConfigureAwait(false)
+            || !await MayReadSetupAsync(TaskPermissions.TemplatesManage, company, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.Forbidden();
         }
@@ -592,12 +592,17 @@ internal sealed class TaskSetupService(
     }
 
     /// <summary>The permission, its data scope on the company, and a company of this customer (an id of anywhere else is refused, never a failed save).</summary>
+    /// <summary>The permission and the company scope; a write also needs the company to exist (a company of another customer is refused, never a key error).</summary>
     private async Task<bool> MayManageAsync(string permission, Guid companyId, CancellationToken ct) =>
+        await MayReadSetupAsync(permission, companyId, ct).ConfigureAwait(false)
+        && (await db.Database.SqlQuery<Guid>($"select id as \"Value\" from org.companies where id = {companyId} and not is_deleted").ToListAsync(ct).ConfigureAwait(false)).Count > 0;
+
+    /// <summary>The permission and the company scope only: a read of a company this customer does not have finds nothing (the export answers an empty package).</summary>
+    private async Task<bool> MayReadSetupAsync(string permission, Guid companyId, CancellationToken ct) =>
         await permissions.HasPermissionAsync(permission, ct).ConfigureAwait(false)
         && (permission == TaskPermissions.TypesManage
             ? await scope.AllowsAsync(new TaskType { CompanyId = companyId }, TaskTypeAccess.Scope, "manage", Source, ct).ConfigureAwait(false)
-            : await scope.AllowsAsync(new TaskTemplate { CompanyId = companyId }, TaskTemplateAccess.Scope, "manage", Source, ct).ConfigureAwait(false))
-        && (await db.Database.SqlQuery<Guid>($"select id as \"Value\" from org.companies where id = {companyId} and not is_deleted").ToListAsync(ct).ConfigureAwait(false)).Count > 0;
+            : await scope.AllowsAsync(new TaskTemplate { CompanyId = companyId }, TaskTemplateAccess.Scope, "manage", Source, ct).ConfigureAwait(false));
 
     internal static object TypeBody(TaskType t) => new
     {
