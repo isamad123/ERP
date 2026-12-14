@@ -2554,7 +2554,8 @@
           "reasonMandatory",
           "mockLocation",
           "remoteWork",
-          "exceptionRoutes"
+          "exceptionRoutes",
+          "exceptionTypes"
         ],
         "properties": {
           "mode": {
@@ -2624,6 +2625,56 @@
           "remoteWork": {
             "type": "boolean",
             "title": "hrm.policy.param.attendance_location.remote_work"
+          },
+          "exceptionTypes": {
+            "type": "array",
+            "maxItems": 9,
+            "title": "hrm.policy.param.attendance_location.exception_types",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "type",
+                "severity",
+                "route"
+              ],
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "outside_fence",
+                    "accuracy_insufficient",
+                    "location_unavailable",
+                    "services_disabled",
+                    "mock_suspected",
+                    "unrecognized_location",
+                    "field_duty_outside",
+                    "clock_skew",
+                    "late_sync"
+                  ],
+                  "title": "hrm.policy.param.attendance_location.exception_type"
+                },
+                "severity": {
+                  "type": "string",
+                  "enum": [
+                    "low",
+                    "medium",
+                    "high"
+                  ],
+                  "title": "hrm.policy.param.attendance_location.route.severity"
+                },
+                "route": {
+                  "type": "string",
+                  "enum": [
+                    "supervisor",
+                    "manager",
+                    "hr",
+                    "none"
+                  ],
+                  "title": "hrm.policy.param.attendance_location.route.route"
+                }
+              }
+            }
           },
           "exceptionRoutes": {
             "type": "array",

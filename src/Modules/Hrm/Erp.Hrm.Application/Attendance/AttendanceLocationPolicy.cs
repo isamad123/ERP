@@ -7,6 +7,13 @@ namespace Erp.Hrm.Application.Attendance;
 public sealed record LocationExceptionRoute(int FromDistanceM, string Severity, string Route);
 
 /// <summary>
+/// The severity and reviewer of one kind of location exception (slice S1.64b Build item 10; FR-HRM-ATT-55, -66): <see cref="Route"/> is <c>supervisor</c>, <c>manager</c>,
+/// <c>hr</c> or <c>none</c> (the exception is listed in the queue and nobody is asked to review it). For an exception about distance (outside the site, field duty
+/// outside the assignment) a matching step of the distance routes wins (ATT-57: thresholds).
+/// </summary>
+public sealed record LocationExceptionType(string Type, string Severity, string Route);
+
+/// <summary>
 /// The parameters of the policy type <c>attendance_location</c> (slice S1.64a Build item 4; FR-HRM-ATT-35 to -41, -44; slice findings 3, 4, 8 and 9; D-29: a mode is
 /// data, never a code branch). Every parameter is required and none has a default (AS-4): until a policy applies, the capture of part b treats location as not
 /// configured. The modes:
@@ -29,7 +36,8 @@ public sealed record AttendanceLocationPolicy(
     bool ReasonMandatory,
     string MockLocation,
     bool RemoteWork,
-    IReadOnlyList<LocationExceptionRoute> ExceptionRoutes)
+    IReadOnlyList<LocationExceptionRoute> ExceptionRoutes,
+    IReadOnlyList<LocationExceptionType> ExceptionTypes)
 {
     public const string PolicyType = "attendance_location";
 
@@ -47,6 +55,11 @@ public sealed record AttendanceLocationPolicy(
     public const string RoutesOrder = "errors.hrm.policy.attendance_location.routes_order";
     public const string EventTypeRepeated = "errors.hrm.policy.attendance_location.event_type_repeated";
     public const string ToleranceAboveRadius = "errors.hrm.policy.attendance_location.tolerance_above_radius";
+    public const string PhotoNotAvailable = "errors.hrm.policy.attendance_location.photo_not_available";
+    public const string ExceptionTypeRepeated = "errors.hrm.policy.attendance_location.exception_type_repeated";
+
+    /// <summary>The reviewer value of an exception type that asks for no review.</summary>
+    public const string RouteNone = "none";
 
     public static IReadOnlyList<string> Modes { get; } = [ModeStrict, ModeException, ModeUnrestricted, ModeFieldDuty];
 
@@ -57,7 +70,13 @@ public sealed record AttendanceLocationPolicy(
     public LocationExceptionRoute? RouteFor(decimal distanceM) =>
         ExceptionRoutes.Where(r => r.FromDistanceM <= distanceM).OrderByDescending(r => r.FromDistanceM).FirstOrDefault();
 
-    /// <summary>Reads parameters the schema and <see cref="Check"/> accepted.</summary>
+    /// <summary>The severity and reviewer the policy gives a kind of exception; null when the policy does not list it.</summary>
+    public LocationExceptionType? TypeFor(string kind) => ExceptionTypes.FirstOrDefault(t => t.Type == kind);
+
+    /// <summary>
+    /// Reads parameters the schema and <see cref="Check"/> accepted. A version saved before S1.64b added <c>exceptionTypes</c> reads as listing none (the schema now
+    /// requires it, so every later version names them).
+    /// </summary>
     public static AttendanceLocationPolicy Parse(JsonElement p) => new(
         p.GetProperty("mode").GetString()!,
         p.GetProperty("accuracyThresholdM").GetInt32(),
@@ -69,7 +88,10 @@ public sealed record AttendanceLocationPolicy(
         p.GetProperty("reasonMandatory").GetBoolean(),
         p.GetProperty("mockLocation").GetString()!,
         p.GetProperty("remoteWork").GetBoolean(),
-        [.. p.GetProperty("exceptionRoutes").EnumerateArray().Select(r => new LocationExceptionRoute(r.GetProperty("fromDistanceM").GetInt32(), r.GetProperty("severity").GetString()!, r.GetProperty("route").GetString()!))]);
+        [.. p.GetProperty("exceptionRoutes").EnumerateArray().Select(r => new LocationExceptionRoute(r.GetProperty("fromDistanceM").GetInt32(), r.GetProperty("severity").GetString()!, r.GetProperty("route").GetString()!))],
+        p.TryGetProperty("exceptionTypes", out var kinds) && kinds.ValueKind == JsonValueKind.Array
+            ? [.. kinds.EnumerateArray().Select(t => new LocationExceptionType(t.GetProperty("type").GetString()!, t.GetProperty("severity").GetString()!, t.GetProperty("route").GetString()!))]
+            : []);
 
     /// <summary>
     /// What the schema cannot say (errors by path, empty when valid): a faked position may be blocked only in mode A (finding 9); a policy for remote workers is mode B
@@ -126,6 +148,21 @@ public sealed record AttendanceLocationPolicy(
             if (types.EnumerateArray().Any(t => t.ValueKind == JsonValueKind.String && !seen.Add(t.GetString()!)))
             {
                 errors["allowedEventTypes"] = [EventTypeRepeated];
+            }
+        }
+
+        // S1.64b (R-878): photographs with punches are not built (FR-HRM-ATT-52 is Not planned), so a rule cannot ask for one.
+        if (p.TryGetProperty("photoRequired", out var photo) && photo.ValueKind == JsonValueKind.True)
+        {
+            errors["photoRequired"] = [PhotoNotAvailable];
+        }
+
+        if (p.TryGetProperty("exceptionTypes", out var kinds) && kinds.ValueKind == JsonValueKind.Array)
+        {
+            var seenKinds = new HashSet<string>(StringComparer.Ordinal);
+            if (kinds.EnumerateArray().Any(k => k.ValueKind == JsonValueKind.Object && k.TryGetProperty("type", out var t) && t.ValueKind == JsonValueKind.String && !seenKinds.Add(t.GetString()!)))
+            {
+                errors["exceptionTypes"] = [ExceptionTypeRepeated];
             }
         }
 
