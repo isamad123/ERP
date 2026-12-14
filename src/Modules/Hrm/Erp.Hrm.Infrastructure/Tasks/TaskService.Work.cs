@@ -454,8 +454,8 @@ internal sealed partial class TaskService
     /// <summary>
     /// Opens the review of a submission (document type <c>hrm.task_review</c>; FR-HRM-TFA-24, -20, FR-XM-32, R-997): the reviewer is the named one, else by the task's
     /// rule the submitter's line manager or the assigner; once the returns reach <c>hrm.tfa.rework_limit</c>, that person's own manager. The subjects the engine never
-    /// lets decide are the creator and the active assignees (slice S1.67 line 7; review S1.67a M5: the assigner is a subject only when they made the task or work on
-    /// it, so a supervisor reviews work they handed to someone else); a reviewer who is a subject is left out (the step then falls back to HR administrators).
+    /// lets decide are the active assignees (FR-XM-32; review S1.67a M5, coordinator's ruling: the creator and the assigner are subjects only when they also work on
+    /// the task, so a supervisor reviews work they handed to someone else); a reviewer who is a subject is left out (the step then falls back to HR administrators).
     /// After a return, the same request goes round again; when the person submitting is not the one who submitted before, or the assignees changed since, the
     /// returned request is closed and a new one opened with today's subjects (review S1.67a M1; kernel <see cref="IWorkflowRestart"/>).
     /// </summary>
@@ -464,7 +464,7 @@ internal sealed partial class TaskService
         var today = await TodayAsync(task.CompanyId, clock.UtcNow, ct).ConfigureAwait(false);
         var assignees = await db.Set<TaskAssignee>().AsNoTracking().Where(a => a.TaskId == task.Id && a.Active).Select(a => a.EmploymentId).ToListAsync(ct).ConfigureAwait(false);
         var assigneeUsers = await db.Set<Employment>().AsNoTracking().Where(e => assignees.Contains(e.Id) && e.UserRef != null).Select(e => e.UserRef!.Value).ToListAsync(ct).ConfigureAwait(false);
-        var subjects = assigneeUsers.Append(task.CreatedBy).Distinct().ToList();
+        var subjects = assigneeUsers.Distinct().ToList(); // review S1.67a M5 (coordinator's ruling): the people who did the work never decide it
         Guid? reviewer = task.ReviewerRule switch
         {
             "named" when task.ReviewerEmploymentId is { } named => await db.Set<Employment>().AsNoTracking().Where(e => e.Id == named).Select(e => e.UserRef).FirstOrDefaultAsync(ct).ConfigureAwait(false),

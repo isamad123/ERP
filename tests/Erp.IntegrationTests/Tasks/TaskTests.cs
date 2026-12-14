@@ -92,16 +92,17 @@ public sealed class TaskTests(TenancyFixture fx) : IAsyncLifetime
             Assert.Equal("submitted", submitted.Text("status"));
         }
 
-        // FR-XM-32: the manager made and assigned the task, so is a subject: the review falls back to the HR administrators, never to the manager or the assignee.
+        // FR-XM-32 (review S1.67a M5, coordinator's ruling): the assignee never decides their own work; the line manager, who made and assigned the task but did
+        // not do it, reviews it.
         var (review, holder) = await r.ReviewTaskAsync(mine);
-        Assert.Equal(Guid.Empty, holder);
-        Assert.NotEqual(HttpStatusCode.OK, (await _h.PostAsync(r.ManagerUser, $"/api/wf/tasks/{review}/approve", new { comment = "mine" }, Ct)).Status);
+        Assert.Equal(r.ManagerUser, holder);
         Assert.NotEqual(HttpStatusCode.OK, (await _h.PostAsync(r.EmployeeUser, $"/api/wf/tasks/{review}/approve", new { comment = "mine" }, Ct)).Status);
-        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(r.Approver, $"/api/wf/tasks/{review}/approve", new { comment = "Fine" }, Ct)).Status);
+        Assert.NotEqual(HttpStatusCode.OK, (await _h.PostAsync(r.Approver, $"/api/wf/tasks/{review}/approve", new { comment = "not mine to decide" }, Ct)).Status);
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(r.ManagerUser, $"/api/wf/tasks/{review}/approve", new { comment = "Fine" }, Ct)).Status);
         Assert.Equal("completed", await r.StatusAsync(mine));
 
         var (other, _) = await r.ReviewTaskAsync(theirs);
-        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(r.Approver, $"/api/wf/tasks/{other}/return", new { comment = "The second photograph is blurred" }, Ct)).Status);
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(r.ManagerUser, $"/api/wf/tasks/{other}/return", new { comment = "The second photograph is blurred" }, Ct)).Status);
         Assert.Equal("returned", await r.StatusAsync(theirs));
         Assert.Equal(1, await _h.ScalarAsync<int>("select rework_count from hrm.tasks where id = $1", Ct, theirs));
 
@@ -110,7 +111,7 @@ public sealed class TaskTests(TenancyFixture fx) : IAsyncLifetime
         var again = await r.ActAsync(r.ColleagueUser, theirs, "submit", new { summary = "Sharper photograph" });
         Assert.True(again.Status == HttpStatusCode.OK, again.Body);
         var (second, _) = await r.ReviewTaskAsync(theirs);
-        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(r.Approver, $"/api/wf/tasks/{second}/approve", new { comment = "Good" }, Ct)).Status);
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(r.ManagerUser, $"/api/wf/tasks/{second}/approve", new { comment = "Good" }, Ct)).Status);
         Assert.Equal("completed", await r.StatusAsync(theirs));
         Assert.Equal(2L, await CountAsync("select count(*) from hrm.task_submissions where task_id = $1", theirs));
         Assert.Equal("returned|approved", await _h.ScalarAsync<string>("select string_agg(status, '|' order by revision_no) from hrm.task_submissions where task_id = $1", Ct, theirs));
@@ -133,8 +134,8 @@ public sealed class TaskTests(TenancyFixture fx) : IAsyncLifetime
         var r = await TaskRig.CreateAsync(_h);
         var type = await r.TypeAsync();
 
-        // Review S1.67a M5 (slice line 7): HR made the task, the line manager (who also holds the HR administrator's role, so sees HR's draft) assigned it. The
-        // creator and the assignee are subjects; the assigner is not, so the employee's line manager has the review as a person, not through the HR queue.
+        // Review S1.67a M5 (coordinator's ruling): HR made the task, the line manager (who also holds the HR administrator's role, so sees HR's draft) assigned
+        // it. Only the assignee is a subject, so the employee's line manager has the review as a person, not through the HR queue.
         await _h.AssignAsync(r.ManagerUser, await _h.RoleIdAsync("hr_admin", Ct), null, _h.Today.AddDays(-1), null, Ct);
         var draft = await r.DraftAsync(type, user: r.Org.Hr);
         Assert.True(draft.Status == HttpStatusCode.Created, draft.Body);
@@ -411,7 +412,7 @@ public sealed class TaskTests(TenancyFixture fx) : IAsyncLifetime
         await r.StartedAsync(r.EmployeeUser, task);
         Assert.Equal(HttpStatusCode.OK, (await r.ActAsync(r.EmployeeUser, task, "submit", new { summary = "Done" })).Status);
         var (review, _) = await r.ReviewTaskAsync(task);
-        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(r.Approver, $"/api/wf/tasks/{review}/approve", new { comment = "ok" }, Ct)).Status);
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(r.ManagerUser, $"/api/wf/tasks/{review}/approve", new { comment = "ok" }, Ct)).Status);
         Assert.Equal(HttpStatusCode.Forbidden, (await r.ActAsync(r.ManagerUser, task, "reopen", new { reason = "Wrong meter" })).Status);
         Assert.Equal(HttpStatusCode.BadRequest, (await r.ActAsync(r.Org.Hr, task, "reopen")).Status);
         Assert.Equal(HttpStatusCode.OK, (await r.ActAsync(r.Org.Hr, task, "reopen", new { reason = "Wrong meter" })).Status);

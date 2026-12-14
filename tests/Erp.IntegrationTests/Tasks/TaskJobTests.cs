@@ -28,7 +28,7 @@ public sealed class TaskJobTests(TenancyFixture fx) : IAsyncLifetime
         await r.StartedAsync(r.EmployeeUser, task);
         Assert.Equal(HttpStatusCode.OK, (await r.ActAsync(r.EmployeeUser, task, "submit", new { summary = "Done" })).Status);
         var (review, _) = await r.ReviewTaskAsync(task);
-        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(r.Approver, $"/api/wf/tasks/{review}/approve", new { comment = "ok" }, Ct)).Status);
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(r.ManagerUser, $"/api/wf/tasks/{review}/approve", new { comment = "ok" }, Ct)).Status);
         return task;
     }
 
