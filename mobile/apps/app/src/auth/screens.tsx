@@ -1,0 +1,308 @@
+// The screens of setup, sign-in and the session (slice S1.65b). They render the controller's state and call its actions; they hold no rule of their own.
+// Sensitive fields: passwords and codes are secure text entries, never kept after the call, and never offered to the clipboard (MSEC-11); screens that show
+// company data set the secure-window flag (the controller does, MSEC-10).
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
+import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { CameraView, useCameraPermissions } from 'expo-camera';
+import type { CameraView as CameraViewType } from 'expo-camera';
+import { hasMessage, translate } from '@erp/mobile-i18n';
+import type { Language, MessageKey } from '@erp/mobile-i18n';
+import { theme } from '@erp/mobile-theme';
+import type { Screen, SessionController } from './controller';
+import { readQrFromJpeg } from './qr';
+
+const colours = theme.colours.light;
+
+export function useScreen(controller: SessionController): Screen {
+  const [screen, setScreen] = useState<Screen>(controller.state);
+  useEffect(() => controller.subscribe(setScreen), [controller]);
+  return screen;
+}
+
+/** A server or client error code as text: a known key is shown, anything else as the plain "something went wrong" (never a raw code). */
+export function errorText(language: Language, code: string | undefined, values: Record<string, string | number> = {}): string | null {
+  if (!code) return null;
+  return translate(language, hasMessage(code) ? code : 'errors.client.unexpected', values);
+}
+
+interface Props {
+  controller: SessionController;
+  language: Language;
+  onTechnologyCheck?: () => void;
+}
+
+export function SessionScreens({ controller, language, onTechnologyCheck }: Props) {
+  const screen = useScreen(controller);
+  const t = useCallback((key: MessageKey, values?: Record<string, string | number>) => translate(language, key, values), [language]);
+  const err = (code: string | undefined, values?: Record<string, string | number>) => errorText(language, code, values);
+
+  switch (screen.name) {
+    case 'starting':
+      return <Page><ActivityIndicator accessibilityLabel={t('common.pending')} /></Page>;
+    case 'setup':
+      return <SetupScreen screen={screen} controller={controller} t={t} err={err} onTechnologyCheck={onTechnologyCheck} />;
+    case 'sign_in':
+      return <SignInScreen screen={screen} controller={controller} t={t} err={err} />;
+    case 'mfa':
+      return <MfaScreen screen={screen} controller={controller} t={t} err={err} />;
+    case 'password_change':
+      return <PasswordChangeScreen screen={screen} controller={controller} t={t} err={err} />;
+    case 'enrol_on_web':
+      return (
+        <Page title={t('enrol.title')}>
+          <Body>{t('enrol.body')}</Body>
+          <Button label={t('enrol.open')} onPress={() => void controller.openWeb()} />
+          <Button label={t('enrol.back')} secondary onPress={() => void controller.signOut()} />
+        </Page>
+      );
+    case 'biometric':
+      return (
+        <Page title={t('bio.title')}>
+          <Body>{screen.required ? t('bio.body_required') : t('bio.body_optional')}</Body>
+          <ErrorLine text={err(screen.error)} />
+          <Button label={t('bio.enable')} onPress={() => void controller.chooseBiometric(true)} />
+          {screen.required ? null : <Button label={t('bio.later')} secondary onPress={() => void controller.chooseBiometric(false)} />}
+        </Page>
+      );
+    case 'approval':
+      return (
+        <Page title={t('approval.title')}>
+          <Body>{t('approval.body')}</Body>
+          <ErrorLine text={err(screen.error)} />
+          <Button label={t('approval.check')} onPress={() => void controller.checkApproval(screen.attempt)} />
+          <Button label={t('ready.sign_out')} secondary onPress={() => void controller.signOut()} />
+        </Page>
+      );
+    case 'update':
+      return (
+        <Page title={t('update.title')}>
+          <Body>{screen.mode === 'refused' && screen.minVersion ? t('update.body_refused', { version: screen.minVersion }) : t('update.body_force')}</Body>
+        </Page>
+      );
+    case 'locked':
+      return <LockScreen screen={screen} controller={controller} t={t} err={err} />;
+    case 'offline_locked':
+      return (
+        <Page title={t('offline.title')}>
+          <Body>{t('offline.body')}</Body>
+          <Button label={t('offline.retry')} onPress={() => void controller.start()} />
+        </Page>
+      );
+    case 'wiped':
+      return (
+        <Page title={t('wiped.title')}>
+          <Body>{t('wiped.body')}</Body>
+          {screen.discarded > 0 ? <Body>{t('wiped.unsynced', { count: screen.discarded })}</Body> : null}
+          {screen.failed.length > 0 ? <ErrorLine text={t('wiped.failed')} /> : null}
+          <Button label={t('wiped.ok')} onPress={() => void controller.acknowledgeWipe()} />
+        </Page>
+      );
+    case 'signed_out':
+      return (
+        <Page title={t('signedout.title')}>
+          <ErrorLine text={err(screen.reason)} />
+          <Button label={t('signedout.again')} onPress={() => void controller.start()} />
+        </Page>
+      );
+    case 'ready':
+      return (
+        <Page title={t('ready.title')}>
+          {screen.updatePrompt ? <Body>{t('update.prompt')}</Body> : null}
+          <Body>{t('ready.body')}</Body>
+          <Body>{t('ready.server', { host: screen.host })}</Body>
+          <Button label={t('ready.sign_out')} onPress={() => void controller.signOut()} />
+        </Page>
+      );
+  }
+}
+
+type T = (key: MessageKey, values?: Record<string, string | number>) => string;
+type Err = (code: string | undefined, values?: Record<string, string | number>) => string | null;
+
+function SetupScreen({ screen, controller, t, err, onTechnologyCheck }: { screen: Extract<Screen, { name: 'setup' }>; controller: SessionController; t: T; err: Err; onTechnologyCheck?: () => void }) {
+  const [value, setValue] = useState('');
+  const [scanning, setScanning] = useState(false);
+  if (scanning) {
+    return <QrScanner t={t} onText={(text) => { setScanning(false); void controller.submitQr(text); }} onCancel={() => setScanning(false)} />;
+  }
+  return (
+    <Page title={t('setup.title')}>
+      {screen.managedLocked ? <Body>{t('setup.managed')}</Body> : <Body>{t('setup.intro')}</Body>}
+      {screen.managedUnusable ? <ErrorLine text={t('setup.managed_unusable')} /> : null}
+      {screen.managedLocked ? null : (
+        <>
+          <Field label={t('setup.label')} value={value} onChange={setValue} autoComplete="off" />
+          <ErrorLine text={err(screen.error, { seconds: screen.retryAfter ?? 60 })} />
+          <Button label={t('setup.continue')} busy={screen.busy} onPress={() => void controller.submitSetup(value)} />
+          <Button label={t('setup.scan')} secondary onPress={() => setScanning(true)} />
+        </>
+      )}
+      {onTechnologyCheck ? <Button label={t('setup.check')} secondary onPress={onTechnologyCheck} /> : null}
+    </Page>
+  );
+}
+
+function QrScanner({ t, onText, onCancel }: { t: T; onText: (text: string) => void; onCancel: () => void }) {
+  const camera = useRef<CameraViewType>(null);
+  const [permission, request] = useCameraPermissions();
+  const [none, setNone] = useState(false);
+  useEffect(() => {
+    if (permission && !permission.granted && permission.canAskAgain) void request();
+  }, [permission, request]);
+  const take = async () => {
+    const photo = await camera.current?.takePictureAsync({ base64: true, quality: 0.5, skipProcessing: true, shutterSound: false });
+    const text = photo?.base64 ? readQrFromJpeg(photo.base64) : null;
+    if (text === null) setNone(true);
+    else onText(text);
+  };
+  return (
+    <Page title={t('setup.scan')}>
+      <Body>{t('setup.scan_hint')}</Body>
+      {permission?.granted ? <CameraView ref={camera} style={styles.camera} facing="back" pictureSize="1280x720" /> : null}
+      {none ? <ErrorLine text={t('setup.scan_none')} /> : null}
+      <Button label={t('setup.scan_take')} onPress={() => void take()} />
+      <Button label={t('setup.scan_cancel')} secondary onPress={onCancel} />
+    </Page>
+  );
+}
+
+function SignInScreen({ screen, controller, t, err }: { screen: Extract<Screen, { name: 'sign_in' }>; controller: SessionController; t: T; err: Err }) {
+  const [login, setLogin] = useState('');
+  const [password, setPassword] = useState('');
+  const submit = () => {
+    const p = password;
+    setPassword(''); // the password is not kept on the screen after it was sent
+    void controller.signIn(login, p);
+  };
+  const changeServer = () =>
+    Alert.alert(t('signin.change_server'), t('signin.change_confirm'), [
+      { text: t('setup.scan_cancel'), style: 'cancel' },
+      { text: t('setup.continue'), style: 'destructive', onPress: () => void controller.changeHost() },
+    ]);
+  return (
+    <Page title={t('signin.title')}>
+      <Body>{t('signin.server', { host: screen.host })}</Body>
+      <Field label={t('signin.login')} value={login} onChange={setLogin} autoComplete="username" />
+      <Field label={t('signin.password')} value={password} onChange={setPassword} secure autoComplete="password" />
+      <ErrorLine text={err(screen.error, { seconds: screen.retryAfter ?? 60 })} />
+      <Button label={t('signin.submit')} busy={screen.busy} onPress={submit} />
+      <Button label={t('signin.forgot')} secondary onPress={() => void controller.forgotPassword()} />
+      {screen.managedLocked ? null : <Button label={t('signin.change_server')} secondary onPress={changeServer} />}
+    </Page>
+  );
+}
+
+function MfaScreen({ screen, controller, t, err }: { screen: Extract<Screen, { name: 'mfa' }>; controller: SessionController; t: T; err: Err }) {
+  const [value, setValue] = useState('');
+  const [recovery, setRecovery] = useState(false);
+  return (
+    <Page title={t('mfa.title')}>
+      <Body>{t('mfa.intro')}</Body>
+      <Field label={recovery ? t('mfa.recovery') : t('mfa.code')} value={value} onChange={setValue} secure={recovery} autoComplete={recovery ? 'off' : 'one-time-code'} numeric={!recovery} />
+      {screen.emailSent ? <Body>{t('mfa.email_sent')}</Body> : null}
+      <ErrorLine text={err(screen.error, { seconds: 60 })} />
+      <Button label={t('mfa.submit')} busy={screen.busy} onPress={() => { const v = value; setValue(''); void controller.verifyMfa(v, recovery); }} />
+      {screen.methods.includes('email') ? <Button label={t('mfa.email_send')} secondary onPress={() => void controller.sendEmailCode()} /> : null}
+      <Button label={recovery ? t('mfa.use_code') : t('mfa.use_recovery')} secondary onPress={() => { setValue(''); setRecovery(!recovery); }} />
+    </Page>
+  );
+}
+
+function PasswordChangeScreen({ screen, controller, t, err }: { screen: Extract<Screen, { name: 'password_change' }>; controller: SessionController; t: T; err: Err }) {
+  const [value, setValue] = useState('');
+  return (
+    <Page title={t('pwchange.title')}>
+      <Body>{t('pwchange.intro')}</Body>
+      <Field label={t('pwchange.new')} value={value} onChange={setValue} secure autoComplete="new-password" />
+      <ErrorLine text={err(screen.error)} />
+      <Button label={t('pwchange.submit')} busy={screen.busy} onPress={() => { const v = value; setValue(''); void controller.changeRequiredPassword(v); }} />
+    </Page>
+  );
+}
+
+function LockScreen({ screen, controller, t, err }: { screen: Extract<Screen, { name: 'locked' }>; controller: SessionController; t: T; err: Err }) {
+  const [password, setPassword] = useState('');
+  useEffect(() => {
+    if (screen.method === 'biometric' && !screen.error && !screen.busy) void controller.unlockWithBiometric();
+    // only when the lock screen first shows
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  return (
+    <Page title={t('lock.title')}>
+      {screen.method === 'biometric' ? (
+        <Button label={t('lock.biometric')} onPress={() => void controller.unlockWithBiometric()} />
+      ) : (
+        <>
+          <Body>{t('lock.password_intro')}</Body>
+          <Field label={t('signin.password')} value={password} onChange={setPassword} secure autoComplete="password" />
+          <Button label={t('lock.submit')} busy={screen.busy} onPress={() => { const p = password; setPassword(''); void controller.unlockWithPassword(p); }} />
+        </>
+      )}
+      <ErrorLine text={err(screen.error)} />
+      <Button label={t('lock.sign_out')} secondary onPress={() => void controller.signOut()} />
+    </Page>
+  );
+}
+
+// ------------------------------------------------------------------ building blocks (tokens only, logical properties only)
+function Page({ title, children }: { title?: string; children: ReactNode }) {
+  return (
+    <ScrollView contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled">
+      {title ? <Text accessibilityRole="header" style={styles.title}>{title}</Text> : null}
+      {children}
+    </ScrollView>
+  );
+}
+
+function Body({ children }: { children: ReactNode }) {
+  return <Text style={styles.body}>{children}</Text>;
+}
+
+function ErrorLine({ text }: { text: string | null }) {
+  return text ? <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.error}>{text}</Text> : null;
+}
+
+function Field({ label, value, onChange, secure, autoComplete, numeric }: { label: string; value: string; onChange: (v: string) => void; secure?: boolean; autoComplete: 'off' | 'username' | 'password' | 'new-password' | 'one-time-code'; numeric?: boolean }) {
+  return (
+    <View style={styles.field}>
+      <Text style={styles.label}>{label}</Text>
+      <TextInput
+        accessibilityLabel={label}
+        value={value}
+        onChangeText={onChange}
+        secureTextEntry={secure}
+        autoComplete={autoComplete}
+        autoCapitalize="none"
+        autoCorrect={false}
+        contextMenuHidden={secure}
+        importantForAutofill={secure ? 'yes' : 'auto'}
+        keyboardType={numeric ? 'number-pad' : 'default'}
+        style={styles.input}
+      />
+    </View>
+  );
+}
+
+function Button({ label, onPress, secondary, busy }: { label: string; onPress: () => void; secondary?: boolean; busy?: boolean }) {
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ busy: busy === true, disabled: busy === true }} disabled={busy} onPress={onPress} style={secondary ? styles.secondary : styles.button}>
+      <Text style={secondary ? styles.secondaryText : styles.buttonText}>{label}</Text>
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  page: { padding: theme.scale.space4, gap: theme.scale.space3, backgroundColor: colours.colorBg, flexGrow: 1 },
+  title: { fontSize: theme.scale.fontSize2xl, color: colours.colorText },
+  body: { fontSize: theme.scale.fontSizeLg, color: colours.colorText },
+  error: { fontSize: theme.scale.fontSizeLg, color: colours.colorDanger },
+  field: { gap: theme.scale.space1 },
+  label: { fontSize: theme.scale.fontSizeMd, color: colours.colorText },
+  input: { minHeight: theme.scale.space7, paddingInlineStart: theme.scale.space2, paddingInlineEnd: theme.scale.space2, borderWidth: theme.scale.borderWidth, borderColor: colours.colorBorder, borderRadius: theme.scale.radiusControl, color: colours.colorText, fontSize: theme.scale.fontSizeLg },
+  button: { padding: theme.scale.space3, borderRadius: theme.scale.radiusControl, backgroundColor: colours.colorPrimary, minHeight: theme.scale.space7 },
+  buttonText: { color: colours.colorOnPrimary, fontSize: theme.scale.fontSizeLg },
+  secondary: { padding: theme.scale.space3, borderRadius: theme.scale.radiusControl, minHeight: theme.scale.space7 },
+  secondaryText: { color: colours.colorPrimary, fontSize: theme.scale.fontSizeLg },
+  camera: { height: theme.scale.space8 * 3 },
+});

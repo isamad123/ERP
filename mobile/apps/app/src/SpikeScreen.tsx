@@ -1,5 +1,6 @@
 // Throwaway screen set of the stack spike (S1.65a item 1): it proves the four capabilities of MD-01 on a phone and shows the time to the first
-// screen. It is replaced by the real shell in S1.65c and ships in no release build.
+// screen. Since S1.65b it opens from the setup screen's "Technology check" (the device workflow taps it); S1.65c decides whether it stays as a support
+// check or leaves the release build.
 import { useCallback, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import * as BackgroundTask from 'expo-background-task';
@@ -23,7 +24,7 @@ const okKey: Record<Row, MessageKey> = { database: 'spike.database.ok', secure: 
 const failKey: Record<Row, MessageKey> = { database: 'spike.database.failed', secure: 'spike.secure.failed', camera: 'spike.camera.denied', background: 'spike.background.failed' };
 const titleKey: Record<Row, MessageKey> = { database: 'spike.database.title', secure: 'spike.secure.title', camera: 'spike.camera.title', background: 'spike.background.title' };
 
-export function App() {
+export function SpikeScreen({ onClose }: { onClose?: () => void }) {
   const [results, setResults] = useState<Partial<Record<Row, ProbeResult>>>({});
   const [running, setRunning] = useState(false);
   const [permission, requestPermission] = useCameraPermissions();
@@ -65,6 +66,11 @@ export function App() {
         );
       })}
       {permission?.granted ? <CameraView style={styles.camera} facing="back" /> : null}
+      {onClose ? (
+        <Pressable accessibilityRole="button" accessibilityLabel={t('spike.close')} onPress={onClose} style={styles.button}>
+          <Text style={styles.buttonText}>{t('spike.close')}</Text>
+        </Pressable>
+      ) : null}
     </ScrollView>
   );
 }

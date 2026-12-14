@@ -1,0 +1,9 @@
+expo.modules.erpsecurity.erp-security-pngs-0 /home/user/ERP/mobile/apps/app/modules/erp-security/android/build/generated/res/pngs/release
+expo.modules.erpsecurity.erp-security-updated_navigation_xml-1 /home/user/ERP/mobile/apps/app/modules/erp-security/android/build/generated/updated_navigation_xml/release
+expo.modules.erpsecurity.erp-security-mergeReleaseResources-2 /home/user/ERP/mobile/apps/app/modules/erp-security/android/build/intermediates/incremental/release/mergeReleaseResources/merged.dir
+expo.modules.erpsecurity.erp-security-mergeReleaseResources-3 /home/user/ERP/mobile/apps/app/modules/erp-security/android/build/intermediates/incremental/release/mergeReleaseResources/stripped.dir
+expo.modules.erpsecurity.erp-security-release-4 /home/user/ERP/mobile/apps/app/modules/erp-security/android/build/intermediates/merged_res/release/mergeReleaseResources
+expo.modules.erpsecurity.erp-security-release-5 /home/user/ERP/mobile/apps/app/modules/erp-security/android/build/intermediates/packaged_res/release/packageReleaseResources
+expo.modules.erpsecurity.erp-security-main-6 /home/user/ERP/mobile/apps/app/modules/erp-security/android/src/main/res
+expo.modules.erpsecurity.erp-security-release-7 /home/user/ERP/mobile/apps/app/modules/erp-security/android/src/release/res
+gradleHome-0 /root/.gradle

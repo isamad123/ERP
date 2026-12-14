@@ -1,0 +1,18 @@
+[
+    {
+        "merged": "expo.modules.erpsecurity.erp-security-release-2:/layout-v21/notification_template_custom_big.xml",
+        "source": "expo.modules.erpsecurity.erp-security-core-1.13.1-6:/layout-v21/notification_template_custom_big.xml"
+    },
+    {
+        "merged": "expo.modules.erpsecurity.erp-security-release-2:/layout-v21/notification_action_tombstone.xml",
+        "source": "expo.modules.erpsecurity.erp-security-core-1.13.1-6:/layout-v21/notification_action_tombstone.xml"
+    },
+    {
+        "merged": "expo.modules.erpsecurity.erp-security-release-2:/layout-v21/notification_action.xml",
+        "source": "expo.modules.erpsecurity.erp-security-core-1.13.1-6:/layout-v21/notification_action.xml"
+    },
+    {
+        "merged": "expo.modules.erpsecurity.erp-security-release-2:/layout-v21/notification_template_icon_group.xml",
+        "source": "expo.modules.erpsecurity.erp-security-core-1.13.1-6:/layout-v21/notification_template_icon_group.xml"
+    }
+]

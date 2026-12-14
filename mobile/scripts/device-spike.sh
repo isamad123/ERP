@@ -33,6 +33,8 @@ PY
 adb shell am force-stop "$app"
 adb shell am start -n "$app/.MainActivity" > /dev/null
 sleep 5
+tap "Technology check" # S1.65b: the spike screen opens from the setup screen
+sleep 3
 tap "Run the checks"
 sleep 8
 adb shell uiautomator dump /sdcard/ui.xml > /dev/null
