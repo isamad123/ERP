@@ -39,4 +39,13 @@ public static class TenantLogins
     public static string DatabaseName(string tenantCode) => "erp_t_" + tenantCode;
 
     public static string LoginName(string tenantCode, string kind) => "erp_t_" + tenantCode + "_" + kind;
+
+    /// <summary>
+    /// A UAT or sandbox copy's own database (slice S1.63b, R-754): <c>erp_e_{code}_{environment}</c>, never the <c>erp_t_</c> form of a customer's production
+    /// database, so provisioning and the fleet never take a copy for a customer.
+    /// </summary>
+    public static string EnvironmentDatabaseName(string tenantCode, string envType) => "erp_e_" + tenantCode + "_" + envType;
+
+    /// <summary>A copy's own logins (R-754): production's logins cannot connect to the copy and the copy's cannot connect to production.</summary>
+    public static string EnvironmentLoginName(string tenantCode, string envType, string kind) => "erp_e_" + tenantCode + "_" + envType + "_" + kind;
 }

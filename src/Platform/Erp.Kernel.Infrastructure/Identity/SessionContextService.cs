@@ -18,7 +18,8 @@ namespace Erp.Kernel.Infrastructure.Identity;
 /// second-factor state (the same rule as sign-in) and the number style in force (ruling Q6). Read only; the web shell uses
 /// it to show or hide things and the server keeps deciding every request.
 /// </summary>
-public sealed class SessionContextService(ITenantConnectionProvider tenant, ICurrentActor actor, AccessEngine access, ISettings settings, IClock clock)
+public sealed class SessionContextService(ITenantConnectionProvider tenant, ICurrentActor actor, AccessEngine access, ISettings settings, IClock clock, ITenantContext? tenantContext = null,
+    Contracts.Access.SupportGrantContext? support = null)
     : ISessionContextService
 {
     public async Task<SessionContextView?> GetAsync(Guid? companyId, CancellationToken cancellationToken)
@@ -29,10 +30,17 @@ public sealed class SessionContextService(ITenantConnectionProvider tenant, ICur
 
         await using var connection = (NpgsqlConnection)await tenant.DataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using var tx = await connection.BeginTransactionAsync(System.Data.IsolationLevel.RepeatableRead, cancellationToken).ConfigureAwait(false);
+        // Slice S1.63b: a vendor person under a support grant is no user of the customer; the shell shows their name and the grant's end, in the customer's own
+        // language and time zone (those of its system account, set at provisioning; review L4), never a value built into the code.
+        var supported = support is { IsBound: true };
         var user = (await NotificationConsumer.ReadAsync(connection, tx,
-            "select display_name, btrim(language), time_zone, default_company_id from iam.users where id = $1",
-            r => (Name: r.GetString(0), Language: r.GetString(1), TimeZone: r.GetString(2), DefaultCompany: r.IsDBNull(3) ? (Guid?)null : r.GetGuid(3)),
-            cancellationToken, userId).ConfigureAwait(false)).SingleOrDefault();
+                "select display_name, btrim(language), time_zone, default_company_id from iam.users where id = $1",
+                r => (Name: r.GetString(0), Language: r.GetString(1), TimeZone: r.GetString(2), DefaultCompany: r.IsDBNull(3) ? (Guid?)null : r.GetGuid(3)),
+                cancellationToken, supported ? ControlPlane.Provisioning.BaselineSeed.SystemUserId : userId).ConfigureAwait(false)).SingleOrDefault();
+        if (supported && user.Name is not null)
+        {
+            user = (support!.VendorName, user.Language, user.TimeZone, null);
+        }
         if (user.Name is null)
         {
             return null; // a token of a person who no longer exists (never issued in practice): nothing to show
@@ -52,7 +60,7 @@ public sealed class SessionContextService(ITenantConnectionProvider tenant, ICur
         // The stored default company when it is still one of them, else the customer's oldest company among them.
         var defaultCompany = companies.FirstOrDefault(c => c.Id == user.DefaultCompany)?.Id
             ?? rows.OrderBy(r => r.Created).ThenBy(r => r.Company.Id).Select(r => (Guid?)r.Company.Id).FirstOrDefault();
-        var mfa = await MfaAsync(connection, tx, userId, now, cancellationToken).ConfigureAwait(false);
+        var mfa = support is { IsBound: true } ? new SessionMfaView(false, [], null) : await MfaAsync(connection, tx, userId, now, cancellationToken).ConfigureAwait(false);
         await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
 
         // The number style follows the company in hand when it is one of the person's companies (deviation h of CR-063).
@@ -67,7 +75,23 @@ public sealed class SessionContextService(ITenantConnectionProvider tenant, ICur
         var fallbackLanguage = (await settings.GetAsync(KernelSettingKeys.LocLanguageFallback, context, cancellationToken).ConfigureAwait(false)).Value.GetString() ?? "en";
 
         return new SessionContextView(userId, user.Name, user.Language, user.TimeZone, defaultCompany, companies, grants, mfa, new NumberFormatView(digits, grouping),
-            new LanguageView(enabledList, defaultLanguage, fallbackLanguage));
+            new LanguageView(enabledList, defaultLanguage, fallbackLanguage))
+        {
+            Environment = await EnvironmentAsync(context, cancellationToken).ConfigureAwait(false),
+            Support = support is { IsBound: true } ? new SupportSessionView(support.GrantId, support.VendorName, support.ExpiresAt, support.Areas) : null,
+        };
+    }
+
+    /// <summary>Slice S1.63b (FR-ADM-NAV-05): the environment banner's facts from the server's own tenant answer, never from the request.</summary>
+    private async Task<EnvironmentView> EnvironmentAsync(SettingContext context, CancellationToken cancellationToken)
+    {
+        if (tenantContext is Application.ControlPlane.Tenancy.TenantContext { IsResolved: true } bound && !bound.Tenant.IsProduction)
+        {
+            return new EnvironmentView(bound.Tenant.EnvType, bound.Tenant.SourceTakenAt, bound.Tenant.ExpiresAt, false);
+        }
+
+        var confirm = (await settings.GetAsync(KernelSettingKeys.CfgConfirmProductionEdits, context, cancellationToken).ConfigureAwait(false)).Value;
+        return new EnvironmentView(Application.ControlPlane.Tenancy.EnvironmentTypes.Production, null, null, confirm.ValueKind == System.Text.Json.JsonValueKind.True);
     }
 
     /// <summary>The second-factor state as sign-in works it out (<c>AuthenticationService.ContinueAsync</c>).</summary>

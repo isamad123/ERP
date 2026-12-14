@@ -435,7 +435,7 @@ public sealed class DeviceWipeReminderJob : IJobHandler
             """, r => (Id: r.GetGuid(0), User: r.GetGuid(1), At: r.GetFieldValue<DateTimeOffset>(2)), cancellationToken, now, now.AddDays(-settings.WipeReminderDays)).ConfigureAwait(false);
         if (due.Count > 0)
         {
-            var holders = await HoldersAsync(c, tx, DateOnly.FromDateTime(now.UtcDateTime), cancellationToken).ConfigureAwait(false);
+            var holders = await HoldersAsync(c, tx, DevicePermissions.Manage, DateOnly.FromDateTime(now.UtcDateTime), cancellationToken).ConfigureAwait(false);
             foreach (var (id, user, at) in due)
             {
                 await MobileDevices.RaiseAsync(c, tx, MobileDevices.WipeUnconfirmed, id, user, BaselineSeed.SystemUserId, now,
@@ -447,8 +447,8 @@ public sealed class DeviceWipeReminderJob : IJobHandler
         await job.LogAsync("info", $"{due.Count} unconfirmed wipe reminder(s).", cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>The users who hold <see cref="DevicePermissions.Manage"/> today, own or through a group.</summary>
-    private static async Task<Guid[]> HoldersAsync(NpgsqlConnection c, NpgsqlTransaction tx, DateOnly today, CancellationToken ct) =>
+    /// <summary>The active users who hold the permission today, own or through a group (also the recipients of the support-grant notices, S1.63b).</summary>
+    internal static async Task<Guid[]> HoldersAsync(NpgsqlConnection c, NpgsqlTransaction tx, string permission, DateOnly today, CancellationToken ct) =>
         (await Access.ApiClientService.ReadAsync(c, tx, """
             with role_ids as (
                 select rp.role_id from iam.role_permissions rp join iam.permissions p on p.id = rp.permission_id and p.retired_at is null where p.code = $1)
@@ -457,7 +457,7 @@ public sealed class DeviceWipeReminderJob : IJobHandler
                 or exists (select 1 from iam.user_group_members gm join iam.user_group_roles gr on gr.group_id = gm.group_id
                            where gm.user_id = u.id and gr.role_id in (select role_id from role_ids) and gr.valid_from <= $2 and (gr.valid_to is null or gr.valid_to > $2)))
             order by u.id
-            """, r => r.GetGuid(0), ct, DevicePermissions.Manage, today.ToDateTime(TimeOnly.MinValue)).ConfigureAwait(false)).ToArray();
+            """, r => r.GetGuid(0), ct, permission, today.ToDateTime(TimeOnly.MinValue)).ConfigureAwait(false)).ToArray();
 }
 
 /// <summary>Registers the device registry's services (both hosts: the worker runs the reminder job and revokes phones at separation).</summary>

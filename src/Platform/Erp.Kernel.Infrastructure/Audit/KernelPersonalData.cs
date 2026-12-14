@@ -42,7 +42,7 @@ public sealed class KernelPersonalData(ITenantConnectionProvider tenant, IClock 
         new(AuditValues, PersonalDataActions.Erase, ["aud.subject_keys"], "identity"),
         new(SecurityLog, PersonalDataActions.Keep, ["iam.sessions", "iam.password_history", "iam.login_attempts", "aud.security_events", "aud.access_log", "aud.change_log"], SecurityLog,
             "privacy.keep.security_log"),
-        new(Decisions, PersonalDataActions.Keep, ["wf.workflow_instances", "wf.workflow_tasks", "iam.maker_checker_requests"], Decisions, "privacy.keep.decisions"),
+        new(Decisions, PersonalDataActions.Keep, ["wf.workflow_instances", "wf.workflow_tasks", "iam.maker_checker_requests", "iam.support_grant_mirrors"], Decisions, "privacy.keep.decisions"),
     ];
 
     public async Task<PersonalDataSection> ExportAsync(PersonalDataSubject subject, CancellationToken cancellationToken)

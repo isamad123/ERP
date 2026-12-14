@@ -45,14 +45,17 @@ public sealed partial class DataDesignTests(MigratedDatabases db)
         // S1.62a (CR-134): the differences and the mappings of the parallel-run tool; S1.61a (CR-133): the device registry of the mobile app (iam.devices).
         // S1.63a (CR-135, R-670): the fleet runs and their per-customer checkpoints in the control plane.
         // S1.66a (CR-136, R-692): recruitment part a, eleven tables (requisitions, postings, questions, candidates, accounts, consents, verifications, applications, answers, files, rate windows).
+        // S1.63b (CR-139): the masking profiles and support grants of the control plane, and the customer's copy of a grant (iam.support_grant_mirrors).
         // S1.61b (CR-137): receipts of phone actions, chunked uploads and push tokens.
         // S1.64a (CR-141): attendance sites, their geo-fence versions and who each site applies to.
-        Assert.Equal(268, design.Count);
+        Assert.Equal(271, design.Count);
         Assert.Contains(design, t => t.Schema == "hrm" && t.Name == "geo_fences");
         Assert.Contains(design, t => t.Schema == "itg" && t.Name == "client_actions");
         Assert.Contains(design, t => t.Schema == "ntf" && t.Name == "push_tokens");
         Assert.Contains(design, t => t.Schema == "iam" && t.Name == "devices");
         Assert.Contains(design, t => t.Schema == "cp" && t.Name == "fleet_runs");
+        Assert.Contains(design, t => t.Schema == "cp" && t.Name == "support_grants");
+        Assert.Contains(design, t => t.Schema == "iam" && t.Name == "support_grant_mirrors");
         Assert.Contains(design, t => t.Schema == "cp" && t.Name == "fleet_run_tenants");
         Assert.Contains(design, t => t.Schema == "hrm" && t.Name == "candidates");
         Assert.Contains(design, t => t.Schema == "hrm" && t.Name == "public_rate_windows");
@@ -80,7 +83,7 @@ public sealed partial class DataDesignTests(MigratedDatabases db)
         Assert.Contains(design, t => t.Schema == "iam" && t.Name == "one_time_tokens");
         Assert.Contains(design, t => t.Schema == "iam" && t.Name == "mfa_recovery_codes");
         Assert.Contains(design, t => t.Schema == "iam" && t.Name == "user_group_roles");
-        Assert.Equal(23, design.Count(t => t.Database == "control_plane")); // 15 before S1.17a, which added the four platform sign-in tables, S1.17b two more and S1.63a the two fleet tables
+        Assert.Equal(25, design.Count(t => t.Database == "control_plane")); // 15 before S1.17a, which added the four platform sign-in tables, S1.17b two more, S1.63a the two fleet tables and S1.63b the masking profiles and support grants
         Assert.Equal(24, MigratedDatabases.Catalog.Tables.Count(t => t.Name is "outbox_messages" or "inbox_messages"));
     }
 

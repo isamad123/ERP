@@ -19,11 +19,12 @@ public static class PlatformRoles
     private static readonly Dictionary<string, string[]> Grants = new(StringComparer.Ordinal)
     {
         [PlatformAdmin] = [PlatformPermissions.UsersManage, PlatformPermissions.AuditRead, PlatformPermissions.TenantsRead, PlatformPermissions.Approve, PlatformPermissions.TenantAdminRecovery, PlatformPermissions.TenantsLegalHold,
-            PlatformPermissions.FleetRead],
+            PlatformPermissions.FleetRead, PlatformPermissions.EnvironmentsRead, PlatformPermissions.SupportRead],
         [Provisioning] = [PlatformPermissions.TenantsRead, PlatformPermissions.TenantsProvision, PlatformPermissions.TenantsLifecycle, PlatformPermissions.TenantsMail, PlatformPermissions.PacksPublish,
-            PlatformPermissions.FleetRead, PlatformPermissions.FleetRun, PlatformPermissions.FleetRetry],
+            PlatformPermissions.FleetRead, PlatformPermissions.FleetRun, PlatformPermissions.FleetRetry, PlatformPermissions.EnvironmentsRead, PlatformPermissions.EnvironmentsManage],
         [Licensing] = [PlatformPermissions.TenantsRead, PlatformPermissions.EntitlementsManage, PlatformPermissions.Approve],
-        [Support] = [PlatformPermissions.TenantsRead, PlatformPermissions.AuditRead, PlatformPermissions.Backups, PlatformPermissions.FleetRead],
+        [Support] = [PlatformPermissions.TenantsRead, PlatformPermissions.AuditRead, PlatformPermissions.Backups, PlatformPermissions.FleetRead, PlatformPermissions.EnvironmentsRead,
+            PlatformPermissions.SupportRead, PlatformPermissions.SupportRequest],
         [ReadOnly] = [PlatformPermissions.TenantsRead, PlatformPermissions.AuditRead],
     };
 
@@ -63,6 +64,18 @@ public static class PlatformPermissions
 
     /// <summary>Retrying or holding a tenant a fleet run left in maintenance (S1.63a, R-677).</summary>
     public const string FleetRetry = "platform.fleet.retry";
+
+    /// <summary>The UAT and sandbox copies of customers: list and masking reports (S1.63b, R-756).</summary>
+    public const string EnvironmentsRead = "platform.environments.read";
+
+    /// <summary>Making and retiring UAT and sandbox copies (S1.63b, R-756).</summary>
+    public const string EnvironmentsManage = "platform.environments.manage";
+
+    /// <summary>Support grants: one's own and every grant's state and use (S1.63b, R-760).</summary>
+    public const string SupportRead = "platform.support.read";
+
+    /// <summary>Asking a customer for a support grant, opening and withdrawing one's own (S1.63b, R-760; support staff only).</summary>
+    public const string SupportRequest = "platform.support.request";
 
     /// <summary>Approving another platform user's request (part S1.17b; never one's own, FR-XM-32 by analogy).</summary>
     public const string Approve = "platform.requests.approve";

@@ -319,6 +319,12 @@ public static class KernelSettingKeys
 
     /// <summary>The most requests all phones of the organisation may make in a minute.</summary>
     public const string ItgMobileTenantRatePerMinute = "itg.mobile.tenant_rate_per_minute";
+
+    /// <summary>Before a change is saved in the production system, the screen asks to confirm it.</summary>
+    public const string CfgConfirmProductionEdits = "cfg.confirm_production_edits";
+
+    /// <summary>Hours a vendor support grant may last at most.</summary>
+    public const string IamSupportGrantMaxHours = "iam.support.grant_max_hours";
 }
 
 /// <summary>Keys of the feature flags declared in the kernel settings manifest (FR-KRN-SET-05).</summary>

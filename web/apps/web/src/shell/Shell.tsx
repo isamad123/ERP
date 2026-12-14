@@ -9,6 +9,7 @@ import { Dialog, IconButton, NavList, type NavSection } from '@erp/ui';
 import { useText } from '@erp/i18n';
 import { hrefOf, menuFor, type ScreenDeclaration } from '../navigation/screens';
 import { LicenceBanners } from './Banners';
+import { EnvironmentBanner } from './EnvironmentBanner';
 import { ShellDataProvider, useShell } from './context';
 import { TopBar, unreadKey } from './TopBar';
 
@@ -59,6 +60,7 @@ function ShellFrame({ screens }: { screens: readonly ScreenDeclaration[] }) {
   return (
     <div className="erp-shell" data-collapsed={collapsed || undefined}>
       <a className="erp-skip-link" href="#main">{t('shell.skip')}</a>
+      <EnvironmentBanner />
       <TopBar onOpenMenu={() => setDrawer(true)} showMenuButton={!locked} />
       <div className="erp-shell-body">
         {!locked && (

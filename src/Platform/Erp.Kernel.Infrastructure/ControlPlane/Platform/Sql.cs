@@ -12,7 +12,9 @@ internal static class Sql
 #pragma warning restore CA2100
         foreach (var value in values)
         {
-            command.Parameters.Add(new NpgsqlParameter { Value = value ?? DBNull.Value });
+            command.Parameters.Add(value is Identity.JsonPayload json
+                ? new NpgsqlParameter { NpgsqlDbType = NpgsqlTypes.NpgsqlDbType.Jsonb, Value = json.Json } // slice S1.63b: a jsonb value
+                : new NpgsqlParameter { Value = value ?? DBNull.Value });
         }
 
         return command;

@@ -6,7 +6,7 @@ import { Button, Dialog, Spinner } from '@erp/ui';
 import { useText } from '@erp/i18n';
 import { setTokenSource } from '../api/client';
 import { identity } from '../api/identity';
-import { browserEnvironment, SessionManager, type SessionSnapshot } from '../session/session';
+import { browserEnvironment, SessionManager, takeSupportFragment, type SessionSnapshot } from '../session/session';
 
 const SessionContext = createContext<SessionManager | null>(null);
 
@@ -14,7 +14,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const manager = useMemo(() => new SessionManager(browserEnvironment(identity.refresh, async () => { await identity.signOut(); })), []);
   useEffect(() => {
     setTokenSource(manager);
-    void manager.resume();
+    // S1.63b: a vendor support session opened from the platform console starts from the address's fragment instead of the refresh cookie.
+    const support = takeSupportFragment(window.location, window.history);
+    if (!support || !manager.startSupport(support.token, support.until)) void manager.resume();
     return () => manager.dispose();
   }, [manager]);
   return (

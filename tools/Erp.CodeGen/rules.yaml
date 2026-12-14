@@ -17,6 +17,18 @@
 #   comment:    descriptive text about behaviour (no rule for the database); kept as a table comment only.
 
 tables:
+  # S1.63b (CR-139; FR-KRN-TEN-12): a support grant lasts a positive number of minutes (the service caps it at support.grant_max_hours).
+  cp.support_grants:
+    checks:
+      - text: "duration_minutes > 0"
+        check: { name: ck_support_grants_duration, sql: "duration_minutes > 0" }
+
+  # S1.63b (CR-139): the customer's copy of a grant has the same positive length.
+  iam.support_grant_mirrors:
+    checks:
+      - text: "duration_minutes > 0"
+        check: { name: ck_support_grant_mirrors_duration, sql: "duration_minutes > 0" }
+
   # S1.64a (CR-141; slice S1.64 Build items 2 and 3, FR-HRM-ATT-24, -25, -27, -29, -30): a site's administrators are a list, its effective dates run forward and a temporary site
   # has an expiry; a fence is boundary 1 to 20 of its site, versions count from one, a circle has a radius and no vertices and a polygon 3 to 200 vertices and no radius;
   # an applicability row names a rule or one employment, never both, with a precedence of 1 to 1000 and dates that run forward.

@@ -1,0 +1,44 @@
+using Erp.Kernel.Contracts.Access;
+
+namespace Erp.Hrm.Infrastructure.Access;
+
+/// <summary>
+/// What a support grant's <c>hrm</c> area may read (slice S1.63b review H2 and M2, R-762): HR set-up and the records support needs to follow a problem, with personal
+/// fields read only and salary and restricted fields hidden by the access engine. Requests whose free text or proposed values are personal, pay and tax affairs, the
+/// vault and letters, and biometric mappings are excluded with the reason. Every salary-classed table's read is sensitive and never listed.
+/// </summary>
+public static class HrmSupportReadable
+{
+    public static SupportReadable List { get; } = new("hrm",
+    [
+        "hrm.attendance_adjustments.read", "hrm.attendance_dashboard.read", "hrm.attendance_days.read", "hrm.attendance_devices.read", "hrm.attendance_events.read",
+        "hrm.attendance_exceptions.read", "hrm.attendance_penalties.read", "hrm.attendance_periods.read", "hrm.attendance_reports.read", "hrm.benefit_plans.read",
+        "hrm.certification_reminders.read", "hrm.checklist_items.read", "hrm.checklist_templates.read", "hrm.checklists.read", "hrm.compliance_obligations.read",
+        "hrm.compliance_tasks.read", "hrm.contracts.read", "hrm.course_sessions.read", "hrm.duty_requests.read", "hrm.employment_assignments.read", "hrm.employments.read",
+        "hrm.exchange_rates.read", "hrm.expense_categories.read", "hrm.form_definitions.read", "hrm.form_versions.read", "hrm.goal_updates.read", "hrm.goals.read",
+        "hrm.grades.read", "hrm.headcount_budgets.read", "hrm.holidays.read", "hrm.job_postings.read", "hrm.learning_records.read", "hrm.leave_ledger.read",
+        "hrm.leave_reports.read", "hrm.leave_request_days.read", "hrm.leave_requests.read", "hrm.leave_types.read", "hrm.leave_year_end_runs.read", "hrm.loan_types.read",
+        "hrm.mandatory_training_rules.read", "hrm.nominations.read", "hrm.optional_holiday_choices.read", "hrm.overtime_entries.read", "hrm.pay_component_versions.read",
+        "hrm.pay_components.read", "hrm.pay_periods.read", "hrm.pay_readiness.read", "hrm.person_addresses.read", "hrm.person_contacts.read",
+        "hrm.person_duplicate_cases.read", "hrm.person_qualifications.read", "hrm.persons.read", "hrm.policies.read", "hrm.policy_assignments.read",
+        "hrm.policy_publications.read", "hrm.policy_versions.read", "hrm.positions.read", "hrm.posting_questions.read", "hrm.probation_records.read",
+        "hrm.regularization_requests.read", "hrm.reports.hr.read", "hrm.requisitions.read", "hrm.review_cycles.read", "hrm.review_participants.read",
+        "hrm.roster_lines.read", "hrm.rosters.read", "hrm.salary_structures.read", "hrm.separations.read", "hrm.shift_effective.read", "hrm.shift_patterns.read",
+        "hrm.shifts.read", "hrm.statutory_return_templates.read", "hrm.statutory_tables.read", "hrm.strength_exceptions.read", "hrm.team.read",
+        "hrm.training_requirements.read", "hrm.unmapped_punches.read",
+    ],
+    new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        ["hrm.change_requests.read"] = "a change request keeps the person's current and proposed values as text",
+        ["hrm.service_requests.read"] = "free text the employee typed",
+        ["hrm.privacy_requests.read"] = "a data subject's own requests",
+        ["hrm.tax_declarations.read"] = "tax affairs of a person",
+        ["hrm.tax_elections.read"] = "tax affairs with earlier years' income",
+        ["hrm.salary_holds.read"] = "pay held from a person, with the reason",
+        ["hrm.pay_result_reversals.read"] = "reversals of a person's pay",
+        ["hrm.provident_fund_accounts.read"] = "a person's fund account",
+        ["hrm.employee_documents.read"] = "the document vault (numbers and kinds of personal documents)",
+        ["hrm.employee_letters.read"] = "letters merge pay and personal fields",
+        ["hrm.device_user_maps.read"] = "biometric enrolment and its consent",
+    });
+}

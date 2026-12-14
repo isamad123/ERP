@@ -2,7 +2,7 @@
 // catalogue (S1.11b1: /settings/licence, /admin/jobs/runs, /admin/jobs/health, /admin/audit, /admin/documents/quarantine,
 // /documents/{id}); screens of later slices open "not available yet" until their slice adds the component.
 import { lazy } from 'react';
-import { Activity, BarChart3, Bell, Building2, CalendarDays, ClipboardCheck, Download, EyeOff, FileText, Filter, Flag, House, ImagePlus, KeyRound, Landmark, Languages, ListChecks, MapPin, Network, Package, Plug, ScrollText, Settings, ShieldAlert, ShieldCheck, Upload, UserCog, Users, UsersRound, Workflow } from 'lucide-react';
+import { Activity, BarChart3, Bell, Building2, CalendarDays, ClipboardCheck, Download, EyeOff, FileText, Filter, Flag, House, ImagePlus, KeyRound, Landmark, Languages, LifeBuoy, ListChecks, MapPin, Network, Package, Plug, ScrollText, Settings, ShieldAlert, ShieldCheck, Upload, UserCog, Users, UsersRound, Workflow } from 'lucide-react';
 import type { ScreenDeclaration } from '../navigation/screens';
 import { HomePage } from '../pages/home';
 
@@ -42,6 +42,8 @@ const ImportsScreen = lazy(() => import('./admin/imports'));
 // S1.16b: the export centre.
 const ExportsScreen = lazy(() => import('./admin/exports'));
 const ApiClientsScreen = lazy(() => import('./admin/api-clients'));
+// S1.63b: the vendor's support requests and grants (approve, reject, revoke).
+const SupportAccessScreen = lazy(() => import('./admin/support-access'));
 const NumberingScreen = lazy(() => import('./admin/numbering'));
 const RoutesScreen = lazy(() => import('./admin/routes'));
 // S1.15d: notification texts and rules, document templates.
@@ -114,6 +116,8 @@ export const kernelScreens: ScreenDeclaration[] = [
   { id: 'exports', path: '/admin/exports', labelKey: 'nav.exports', icon: Download, group: 'administration', permission: 'itg.exports.run', allowedWhenLocked: true, component: ExportsScreen },
   // S1.27c: the keys of connected systems, next to Exports in the Administration group.
   { id: 'api-clients', path: '/admin/api-clients', labelKey: 'nav.apiClients', icon: Plug, group: 'administration', permission: 'iam.api_clients.read', component: ApiClientsScreen },
+  // S1.63b (FR-ADM-SEC-09): vendor support access; it answers in the locked state so a grant can always be revoked.
+  { id: 'support-access', path: '/settings/support-access', labelKey: 'nav.supportAccess', icon: LifeBuoy, group: 'administration', permission: 'iam.support_grants.read', allowedWhenLocked: true, component: SupportAccessScreen },
   { id: 'quarantine', path: '/admin/documents/quarantine', labelKey: 'nav.quarantine', icon: ShieldAlert, comesWith: 'S1.16' },
   // A file follows its record (S1.11c1 ruling Q23): the server decides when the screen asks for it.
   { id: 'document', path: '/documents/:id', labelKey: 'nav.document', icon: FileText, comesWith: 'S1.24' },

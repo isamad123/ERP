@@ -71,3 +71,10 @@ passes such a folder with a neutral note; a manifest that carries a signature mu
 Each release adds its line to `src/Platform/Erp.Kernel.Infrastructure/ControlPlane/Releases/release-catalogue.json` with its notes in English and Urdu
 (`Erp.Kernel.Contracts/Releases/Localization/releases.{en,ur}.json`). The on-premises check needs the vendor's release key in `cp.signing_keys` with
 purpose `update` (`signing-key add --key-id <id> --public-key <pem> --purpose update`).
+
+## UAT and sandbox copies (S1.63b)
+- A fleet run plans each customer's masked UAT and sandbox copies with the other databases; they are not production, so they go first and a run of
+  copies only needs no second person (R-671). Their rows show the customer code and the kind (`uat`, `sandbox`).
+- Plain `migrate` also migrates every masked copy, by its runtime code (`acme-uat`), after production (R-757); `--tenant acme` names production only.
+- A copy being made (not masked yet) or a sandbox past its date is never planned or migrated. See `docs/runbooks/environments.md`.
+

@@ -21,6 +21,7 @@ internal sealed class TenantDomainConfiguration : IEntityTypeConfiguration<globa
         builder.Property(e => e.Host).HasColumnName("host").HasColumnType("text").IsRequired();
         builder.Property(e => e.IsPrimary).HasColumnName("is_primary").HasColumnType("boolean");
         builder.Property(e => e.VerifiedAt).HasColumnName("verified_at").HasColumnType("timestamptz");
+        builder.Property(e => e.TenantDatabaseId).HasColumnName("tenant_database_id").HasColumnType("uuid");
         builder.Property(e => e.CreatedAt).HasColumnName("created_at").HasColumnType("timestamptz");
         builder.Property(e => e.CreatedBy).HasColumnName("created_by").HasColumnType("uuid");
         builder.Property(e => e.UpdatedAt).HasColumnName("updated_at").HasColumnType("timestamptz");
@@ -45,6 +46,10 @@ internal sealed class TenantDomainRepository(
         if (filter.TenantId is { } tenantIdFilter)
         {
             query = query.Where(e => e.TenantId == tenantIdFilter);
+        }
+        if (filter.TenantDatabaseId is { } tenantDatabaseIdFilter)
+        {
+            query = query.Where(e => e.TenantDatabaseId == tenantDatabaseIdFilter);
         }
         return await Sorts.PageAsync(Context.Set<global::Erp.Kernel.Domain.ControlPlane.Generated.TenantDomain>().AsNoTracking(), query, filter.Sort, page, cancellationToken).ConfigureAwait(false);
     }

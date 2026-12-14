@@ -21,6 +21,7 @@ public sealed partial class ControlPlaneDbContext(DbContextOptions<ControlPlaneD
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.ControlPlane.Generated.FleetRunTenantConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.ControlPlane.Generated.FleetRunConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.ControlPlane.Generated.LicenseEventConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.ControlPlane.Generated.MaskingProfileConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.ControlPlane.Generated.ModuleCatalogConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.ControlPlane.Generated.PackCatalogConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.ControlPlane.Generated.PlatformAuditConfiguration());
@@ -33,6 +34,7 @@ public sealed partial class ControlPlaneDbContext(DbContextOptions<ControlPlaneD
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.ControlPlane.Generated.PlatformUserConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.ControlPlane.Generated.SchemaHistoryConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.ControlPlane.Generated.SigningKeyConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.ControlPlane.Generated.SupportGrantConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.ControlPlane.Generated.TenantDatabaseConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.ControlPlane.Generated.TenantDomainConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.ControlPlane.Generated.TenantModuleVersionConfiguration());
@@ -52,6 +54,7 @@ public static class ControlPlaneGeneratedServices
         services.AddScoped<global::Erp.Kernel.Application.ControlPlane.Generated.IFleetRunTenantRepository, global::Erp.Kernel.Infrastructure.ControlPlane.Generated.FleetRunTenantRepository>();
         services.AddScoped<global::Erp.Kernel.Application.ControlPlane.Generated.IFleetRunRepository, global::Erp.Kernel.Infrastructure.ControlPlane.Generated.FleetRunRepository>();
         services.AddScoped<global::Erp.Kernel.Application.ControlPlane.Generated.ILicenseEventRepository, global::Erp.Kernel.Infrastructure.ControlPlane.Generated.LicenseEventRepository>();
+        services.AddScoped<global::Erp.Kernel.Application.ControlPlane.Generated.IMaskingProfileRepository, global::Erp.Kernel.Infrastructure.ControlPlane.Generated.MaskingProfileRepository>();
         services.AddScoped<global::Erp.Kernel.Application.ControlPlane.Generated.IModuleCatalogRepository, global::Erp.Kernel.Infrastructure.ControlPlane.Generated.ModuleCatalogRepository>();
         services.AddScoped<global::Erp.Kernel.Application.ControlPlane.Generated.IPackCatalogRepository, global::Erp.Kernel.Infrastructure.ControlPlane.Generated.PackCatalogRepository>();
         services.AddScoped<global::Erp.Kernel.Application.ControlPlane.Generated.IPlatformAuditRepository, global::Erp.Kernel.Infrastructure.ControlPlane.Generated.PlatformAuditRepository>();
@@ -63,6 +66,7 @@ public static class ControlPlaneGeneratedServices
         services.AddScoped<global::Erp.Kernel.Application.ControlPlane.Generated.IPlatformUserRepository, global::Erp.Kernel.Infrastructure.ControlPlane.Generated.PlatformUserRepository>();
         services.AddScoped<global::Erp.Kernel.Application.ControlPlane.Generated.ISchemaHistoryRepository, global::Erp.Kernel.Infrastructure.ControlPlane.Generated.SchemaHistoryRepository>();
         services.AddScoped<global::Erp.Kernel.Application.ControlPlane.Generated.ISigningKeyRepository, global::Erp.Kernel.Infrastructure.ControlPlane.Generated.SigningKeyRepository>();
+        services.AddScoped<global::Erp.Kernel.Application.ControlPlane.Generated.ISupportGrantRepository, global::Erp.Kernel.Infrastructure.ControlPlane.Generated.SupportGrantRepository>();
         services.AddScoped<global::Erp.Kernel.Application.ControlPlane.Generated.ITenantDatabaseRepository, global::Erp.Kernel.Infrastructure.ControlPlane.Generated.TenantDatabaseRepository>();
         services.AddScoped<global::Erp.Kernel.Application.ControlPlane.Generated.ITenantDomainRepository, global::Erp.Kernel.Infrastructure.ControlPlane.Generated.TenantDomainRepository>();
         services.AddScoped<global::Erp.Kernel.Application.ControlPlane.Generated.ITenantModuleVersionRepository, global::Erp.Kernel.Infrastructure.ControlPlane.Generated.TenantModuleVersionRepository>();
