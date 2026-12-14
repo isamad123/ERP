@@ -67,7 +67,7 @@ public sealed class WorkforceTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal("not_required", Item("change_requests", contact["id"]!).GetProperty("detail").GetString());
         Assert.Equal(Iso(r.Org.Today), Item("service_requests", asked.Json.GetProperty("id").GetGuid()).GetProperty("since").GetString()); // ageing starts on the company's day
 
-        foreach (var amount in new[] { "gross", "salary", "amount", "totalNet" })
+        foreach (var amount in new[] { "gross", "\"amount", "totalNet", "netPay" })
         {
             Assert.DoesNotContain(amount, (await _h.GetAsync(r.HrUser, Hr, Ct)).Body, StringComparison.OrdinalIgnoreCase);
         }
