@@ -16,6 +16,8 @@ const run = (command, args, cwd, capture = false) => {
   return r.stdout;
 };
 
+// The theme and catalogues are generated from committed sources and are not in git.
+run('pnpm', ['run', 'prepare-sources'], join(app, '..', '..'));
 run('pnpm', ['exec', 'expo', 'prebuild', '--platform', 'android', '--no-install', '--clean'], app);
 const android = join(app, 'android');
 writeFileSync(join(android, 'local.properties'), `sdk.dir=${sdk}\n`);
