@@ -613,6 +613,7 @@ public sealed class WebEndToEndTests(TenancyFixture fx)
         // S1.64c: one phone punch on the attendance map. An HR administrator makes a site with a circular boundary on a new location through the HR API (the server seals
         // the boundary), then an employment of the company, a phone punch of today, its location evidence judged outside and its open exception are written as rows. The
         // evidence keeps no position (a position is sealed with the customer's key, which the test does not hold), only the rounded map cell. Answers what the test looks for.
+        // The site lies some 8 km from the boundary e2e/sites.spec.ts types, so the two scenarios never overlap whichever runs first in shard 6.
         app.MapPost("/location/seed", async () =>
         {
             try
@@ -655,7 +656,7 @@ public sealed class WebEndToEndTests(TenancyFixture fx)
                 }
 
                 var site = (await Send(HttpMethod.Post, "/api/hrm/attendance/sites", new { companyId = company, locationId = location, kind = "factory" })).GetProperty("id").GetGuid();
-                await Send(HttpMethod.Post, $"/api/hrm/attendance/sites/{site}/fences", new { shape = "circle", center = new { latitude = 24.8607m, longitude = 67.0011m }, radiusM = 150m, label = "Gate" });
+                await Send(HttpMethod.Post, $"/api/hrm/attendance/sites/{site}/fences", new { shape = "circle", center = new { latitude = 24.9300m, longitude = 67.0800m }, radiusM = 150m, label = "Gate" });
                 var version = (await Send(HttpMethod.Get, $"/api/hrm/attendance/sites/{site}")).GetProperty("site").GetProperty("rowVersion").GetInt64();
                 await Send(HttpMethod.Post, $"/api/hrm/attendance/sites/{site}/activate", new { rowVersion = version });
 
@@ -676,7 +677,7 @@ public sealed class WebEndToEndTests(TenancyFixture fx)
                     ("source", "mobile"), ("device_id", null), ("received_at", now), ("idempotency_key", "map-" + punch.ToString("N")), ("is_duplicate", false), ("supersedes_event_id", null),
                     ("location_result", "outside"), ("distance_band", "medium"), ("is_exception", true));
                 await Row("hrm.location_evidence", ("company_id", company), ("event_id", punch), ("event_date", today), ("employment_id", employment), ("captured_at", now), ("device_time", now),
-                    ("received_at", now), ("position", null), ("accuracy_m", 15m), ("grid_cell", "24.86,67.01"), ("location_status", "ok"), ("result", "outside"), ("mode", "B"), ("site_id", site),
+                    ("received_at", now), ("position", null), ("accuracy_m", 15m), ("grid_cell", "24.93,67.08"), ("location_status", "ok"), ("result", "outside"), ("mode", "B"), ("site_id", site),
                     ("fence_id", null), ("distance_m", 420m), ("device_id", null), ("platform", "android"), ("app_version", "1.1.0"), ("network_status", "online"), ("risk_flags", "{}"),
                     ("reason", "Gate 2 was closed"), ("retention_until", null));
                 await Row("hrm.attendance_exceptions", ("company_id", company), ("employment_id", employment), ("work_date", today), ("kind", "outside_fence"), ("attendance_day_id", null),

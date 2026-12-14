@@ -36,7 +36,7 @@ test('FR-HRM-ATT-67 FR-HRM-ATT-72 FR-HRM-ROL-03 the map after the acceptable use
   await table.getByRole('button', { name: `Evidence of ${employeeNo}` }).click();
   const drawer = page.getByRole('dialog', { name: 'Evidence of a phone punch' });
   await expect(drawer.getByText('Gate 2 was closed')).toBeVisible();
-  await expect(drawer.getByText('24.86,67.01')).toBeVisible();
+  await expect(drawer.getByText('24.93,67.08')).toBeVisible();
   await expect(drawer.getByText('Not kept', { exact: true })).toBeVisible();
   await accessible(page, 'location evidence en');
   await page.keyboard.press('Escape');
