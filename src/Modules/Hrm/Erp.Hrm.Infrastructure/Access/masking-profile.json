@@ -780,6 +780,14 @@
           "encrypted": true,
           "purpose": "hrm.tasks.assigned_point"
         },
+        "closure_reason": {
+          "strategy": "keep",
+          "reason": "a closed list of three codes the status model reads (cancelled, completed_archived, rejected_closed); no free text"
+        },
+        "blocked_reason": {
+          "strategy": "keep",
+          "reason": "an item code of the option list hrm.task_blockers; no free text"
+        },
         "custom": {
           "strategy": "json_text"
         }
