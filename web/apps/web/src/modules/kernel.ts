@@ -44,6 +44,8 @@ const ExportsScreen = lazy(() => import('./admin/exports'));
 const ApiClientsScreen = lazy(() => import('./admin/api-clients'));
 // S1.63b: the vendor's support requests and grants (approve, reject, revoke).
 const SupportAccessScreen = lazy(() => import('./admin/support-access'));
+// S1.63c: segregation-of-duties rules, the conflict report and the findings (licence add-on iam.sod).
+const SodScreen = lazy(() => import('./admin/sod'));
 const NumberingScreen = lazy(() => import('./admin/numbering'));
 const RoutesScreen = lazy(() => import('./admin/routes'));
 // S1.15d: notification texts and rules, document templates.
@@ -117,6 +119,8 @@ export const kernelScreens: ScreenDeclaration[] = [
   // S1.27c: the keys of connected systems, next to Exports in the Administration group.
   { id: 'api-clients', path: '/admin/api-clients', labelKey: 'nav.apiClients', icon: Plug, group: 'administration', permission: 'iam.api_clients.read', component: ApiClientsScreen },
   // S1.63b (FR-ADM-SEC-09): vendor support access; it answers in the locked state so a grant can always be revoked.
+  // S1.63c (FR-KRN-IAM-15, FR-ADM-ROL-08): segregation of duties, after the access screens' neighbours in the Administration group.
+  { id: 'sod', path: '/admin/sod', labelKey: 'nav.sod', icon: ShieldCheck, group: 'administration', permission: 'iam.sod.read', feature: 'iam.sod', component: SodScreen },
   { id: 'support-access', path: '/settings/support-access', labelKey: 'nav.supportAccess', icon: LifeBuoy, group: 'administration', permission: 'iam.support_grants.read', allowedWhenLocked: true, component: SupportAccessScreen },
   { id: 'quarantine', path: '/admin/documents/quarantine', labelKey: 'nav.quarantine', icon: ShieldAlert, comesWith: 'S1.16' },
   // A file follows its record (S1.11c1 ruling Q23): the server decides when the screen asks for it.

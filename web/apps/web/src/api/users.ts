@@ -83,7 +83,15 @@ export interface RoleLine {
   validTo: string | null;
   reason: string | null;
   inForce: boolean;
+  /** Who gave the role and, when it was held, who approved it (S1.63c, FR-KRN-IAM-16); a person's own assignments only. */
+  assignedBy?: string | null;
+  assignedByName?: string | null;
+  approvedBy?: string | null;
+  approvedByName?: string | null;
 }
+
+/** A segregation-of-duties rule an access change met (S1.63c): a warn rule of a done or held change, or a block rule of a refusal (`sod` of the problem). */
+export interface SodHit { code: string; name: Record<string, string>; severity: 'block' | 'warn'; userId: string }
 
 export interface GroupLine { groupId: string; code: string; name: Names; roles: RoleLine[] }
 export interface ScopeLine { resource: string; dataScopeId: string; scopeCode: string; scopeKind: string; scopeName: Names; roleCode: string; source: string }
@@ -147,7 +155,7 @@ export const users = {
   openTasks: (userId: string) => requestJson<OpenTask[]>('GET', `/api/wf/users/${id(userId)}/open-tasks`),
   reassignTasks: (userId: string, toUserId: string, reason: string) => requestJson<ReassignResult>('POST', `/api/wf/users/${id(userId)}/reassign-open-tasks`, { body: { toUserId, reason } }),
   assignRole: (body: { userId: string; roleId: string; companyId: string | null; validFrom: string | null; validTo: string | null; reason: string }) =>
-    requestJson<{ outcome: string; id: string | null; requestId: string | null }>('POST', '/api/iam/user-roles', { body }),
+    requestJson<{ outcome: string; id: string | null; requestId: string | null; warnings?: SodHit[] | null }>('POST', '/api/iam/user-roles', { body }),
   endRole: (assignmentId: string, endDate: string | null, reason: string) =>
     requestJson<{ outcome: string; id: string | null; requestId: string | null }>('POST', `/api/iam/user-roles/${id(assignmentId)}/end`, { body: { endDate, reason } }),
   roles: async () => (await requestJson<{ items: RoleOption[] }>('GET', '/api/iam/roles?limit=200')).items,
