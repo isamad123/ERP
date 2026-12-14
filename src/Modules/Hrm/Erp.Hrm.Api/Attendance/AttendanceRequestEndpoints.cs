@@ -3,6 +3,7 @@ using Erp.Hrm.Api.People;
 using Erp.Hrm.Application.Attendance;
 using Erp.Hrm.Contracts;
 using Erp.Hrm.Contracts.Attendance;
+using Erp.Kernel.Contracts.Sync;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -26,12 +27,13 @@ public static class AttendanceRequestEndpoints
         ArgumentNullException.ThrowIfNull(app);
 
         Tag(app.MapPost("/api/hrm/attendance/regularization-requests", async (RegularizationRequestInput body, IAttendanceRequestService s, CancellationToken ct) =>
-            PersonEndpoints.Answer(await s.RequestRegularizationAsync(body, ct).ConfigureAwait(false))), "create", Regularizations, AttendanceRequestPermissions.RegularizationCreate);
+            PersonEndpoints.Answer(await s.RequestRegularizationAsync(body, ct).ConfigureAwait(false))), "create", Regularizations, AttendanceRequestPermissions.RegularizationCreate)
+            .WithMetadata(new MobileCommandMetadata(AttendanceRequestEvents.RegularizationCommand)); // S1.68a: a phone may queue it offline (R-1012)
         Tag(app.MapPost("/api/hrm/attendance/duty-requests", async (DutyRequestInput body, IAttendanceRequestService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.RequestDutyAsync(body, ct).ConfigureAwait(false))), "create", Duties, AttendanceRequestPermissions.DutyCreate);
         return app;
     }
 
-    private static void Tag(RouteHandlerBuilder endpoint, string kind, string resource, string permission) =>
+    private static RouteHandlerBuilder Tag(RouteHandlerBuilder endpoint, string kind, string resource, string permission) =>
         endpoint.WithTags(resource).WithMetadata(new HrmEndpointMetadata(kind, resource, permission), Core);
 }

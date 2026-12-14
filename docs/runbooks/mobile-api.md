@@ -172,3 +172,20 @@ grant's data scope; otherwise `deviceDetails` is false and the list is empty (R-
 - Codes: `errors.hrm.task.*` (among them `.not_an_assignee`, `.transition_not_allowed`, `.reason_required`, `.comment_required`, `.dependency_open`,
   `.checkpoint_out_of_order`, `.checkpoint_done`, `.evidence_file_invalid`, `.recipient_name_required`, `.blocker_invalid`, `.location.required`, `.location.outside`,
   `.location.reason_required`, `.location.phone_only`, `.location.not_captured_for_event`, `.changed`); texts in `src/Modules/Hrm/Erp.Hrm.Contracts/Tasks/Localization/tasks.{en,ur}.json`.
+## 12. The person's own attendance and corrections (S1.68a, CR-152; FR-HRM-MOB-41, -42, ATT-56, -63, -79)
+- `GET /api/hrm/me/attendance/month?month=yyyy-MM` (absent: the company's current month): one answer per screen. Every day of the month up to the company's today with the
+  stored result (`null` = not worked out yet, never "absent"), first in, last out, worked, late, early and overtime minutes, shift (`code`, `name` per language, `start`,
+  `end`) and `flags` (`exception_open`, `request_pending`, `locked`); the month's `exceptions` and correction `requests` (each `null` without its own read permission);
+  `cacheMonths` (setting `hrm.mobile.attendance_cache_months`, default 3): how many months the app may keep in its encrypted store for viewing offline.
+  Refusals: `errors.hrm.attendance.my.month_invalid`, `.month_future`; another person's employment is 404.
+- `GET /api/hrm/me/attendance/days/{date}`: the day's result and explanation, its punches (time, receipt time, direction, source, location result, duplicate, correction;
+  never the network address or a position), exceptions and requests, and `locked`. The person's own positions stay the access-logged `GET /api/hrm/attendance/my-locations`.
+- A correction (`POST /api/hrm/attendance/regularization-requests`: `workDate` or `exceptionId`, `requestedInTime`/`requestedOutTime` `HH:mm`, `requestedOutDayOffset` 1 for the
+  next morning, `reason`) is the mobile command `hrm.attendance.regularization`: it may be queued offline and sent with `Idempotency-Key`; the answer is the receipt (202,
+  outcome `accepted`, `resultRef` = request id) plus `request`; a replay of the key answers the stored receipt only (no `request`): rely on `resultRef`. Refused with
+  its receipt: `errors.hrm.attendance.request.period_locked` (FR-XM-26), `.already_pending`, `.employment_closed`, and a field refusal titled with its first field key
+  (`.times_required`, `.times_order`, `.time_off_day`, `.future`, `.exception_mismatch`, `.reason_too_long`, `errors.data.required`; review S1.68 M1; the web's call keeps
+  `errors.data.invalid_request` with the field errors). It never changes the day by itself: the approval route decides. Every correction needs a time in or a time out.
+- The `location-notice` answer also names `accuracyThresholdM` (the accuracy the person's location policy of today asks for, null without one; review S1.68 M5): the app
+  listens for a fix until it reaches the smaller of it and 20 m (5 m when unknown), at most 20 seconds, and keeps no coordinate after the server answered.
+- A punch on a locked day is kept (a late event for HR, S1.31) and does not change the locked result.

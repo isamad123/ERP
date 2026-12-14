@@ -78,6 +78,7 @@ public static class AttendanceServices
         services.AddScoped<IDevicePushService, DevicePushService>();
         services.AddScoped<IAttendanceDayService, AttendanceDayService>(); // S1.29a
         services.AddScoped<IAttendanceRequestService, AttendanceRequestService>(); // S1.30a
+        services.AddScoped<IMyAttendanceService, MyAttendanceService>(); // S1.68a: the person's own month and day for the phone
         services.AddScoped<IAttendanceConsequenceService, AttendanceConsequenceService>(); // S1.29b
         services.AddScoped<Reports.AttendanceDashboardService>();
         services.AddScoped<IAttendanceDashboardService>(sp => sp.GetRequiredService<Reports.AttendanceDashboardService>()); // S1.30b live dashboard (the reports are registered for both hosts above)

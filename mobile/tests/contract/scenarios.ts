@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { key } from './harness.ts';
+import { attendanceScenarios } from './attendance.ts';
 import type { World } from './harness.ts';
 
 const Created = [201, 202];
@@ -266,4 +267,7 @@ export const scenarios: Record<string, (w: World) => Promise<void>> = {
 };
 
 /** Scenarios that need the client layer of S1.65b or later. */
-export const currentOnly = new Set(['endpoint_lookup_gives_the_customer_host', 'step_up_then_sign_out_ends_the_session', 'device_approval_is_reported_until_trusted', 'revoked_phone_wipes_everything_then_confirms', 'outbox_and_offline_store_sync_against_a_real_host']);
+// S1.68a: the attendance scenarios (run by AttendanceContractTests against a customer set up for phone punches).
+Object.assign(scenarios, attendanceScenarios);
+
+export const currentOnly = new Set([...Object.keys(attendanceScenarios), 'endpoint_lookup_gives_the_customer_host', 'step_up_then_sign_out_ends_the_session', 'device_approval_is_reported_until_trusted', 'revoked_phone_wipes_everything_then_confirms', 'outbox_and_offline_store_sync_against_a_real_host']);

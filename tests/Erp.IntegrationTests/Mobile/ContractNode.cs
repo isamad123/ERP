@@ -1,0 +1,68 @@
+using System.Diagnostics;
+using System.Text;
+using System.Text.Json.Nodes;
+
+namespace Erp.IntegrationTests.Mobile;
+
+/// <summary>
+/// Runs one contract scenario of <c>mobile/tests/contract</c> under Node 22 against a loopback API host (slice S1.65a item 4; shared by the attendance scenarios of S1.68a):
+/// the scenario's <c>@@ASK</c> lines are answered by the test (what a phone cannot do), and its <c>@@OK</c> or <c>@@FAIL</c> line is the verdict.
+/// </summary>
+internal static class ContractNode
+{
+    public static async Task RunAsync(string root, string scenario, string clientRoot, int port, IReadOnlyDictionary<string, string> environment, Func<JsonObject, Task<JsonObject>> answer,
+        CancellationToken ct)
+    {
+        var start = new ProcessStartInfo("node")
+        {
+            WorkingDirectory = root,
+            RedirectStandardOutput = true,
+            RedirectStandardInput = true,
+            RedirectStandardError = true,
+        };
+        foreach (var arg in new[] { "--experimental-transform-types", "--no-warnings", Path.Combine("mobile", "tests", "contract", "run.ts"), scenario })
+        {
+            start.ArgumentList.Add(arg);
+        }
+
+        start.Environment["CLIENT_ROOT"] = clientRoot;
+        start.Environment["CONTRACT_PORT"] = port.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        foreach (var (key, value) in environment)
+        {
+            start.Environment[key] = value;
+        }
+
+        using var node = Process.Start(start) ?? throw new InvalidOperationException("Node.js 22 or later is required for the mobile contract tests (it must be on the PATH).");
+        var stderr = node.StandardError.ReadToEndAsync(ct);
+        string? verdict = null;
+        var output = new StringBuilder();
+        while (await node.StandardOutput.ReadLineAsync(ct) is { } line)
+        {
+            output.AppendLine(line);
+            if (line.StartsWith("@@ASK ", StringComparison.Ordinal))
+            {
+                var reply = await answer(JsonNode.Parse(line[6..])!.AsObject());
+                await node.StandardInput.WriteLineAsync(reply.ToJsonString().AsMemory(), ct);
+                await node.StandardInput.FlushAsync(ct);
+            }
+            else if (line.StartsWith("@@OK", StringComparison.Ordinal) || line.StartsWith("@@FAIL", StringComparison.Ordinal))
+            {
+                verdict = line;
+            }
+        }
+
+        await node.WaitForExitAsync(ct);
+        Assert.True(verdict == "@@OK" && node.ExitCode == 0, $"scenario {scenario} ({Path.GetFileName(Path.GetDirectoryName(clientRoot))}): {verdict}\n{output}\n{await stderr}");
+    }
+
+    public static string RepositoryRoot()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "Erp.sln")))
+        {
+            dir = dir.Parent;
+        }
+
+        return dir?.FullName ?? throw new InvalidOperationException("repository root not found");
+    }
+}

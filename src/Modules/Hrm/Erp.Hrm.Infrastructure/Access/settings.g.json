@@ -1922,6 +1922,39 @@
       }
     },
     {
+      "key": "hrm.mobile.attendance_cache_months",
+      "module": "hrm",
+      "type": "int",
+      "default": 3,
+      "validation": {
+        "min": 0,
+        "max": 12
+      },
+      "layers": [
+        "tenant",
+        "company"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "hr.attendance",
+      "unit": "months",
+      "name": {
+        "en": "Months of own attendance kept on the phone",
+        "ur": "فون پر رکھے گئے اپنی حاضری کے مہینے"
+      },
+      "description": {
+        "en": "How many recent months of a person's own attendance the phone app keeps in its encrypted store for viewing without a connection; 0 keeps none",
+        "ur": "فون ایپ کسی شخص کی اپنی حاضری کے کتنے حالیہ مہینے کنکشن کے بغیر دیکھنے کے لیے اپنے خفیہ ذخیرے میں رکھے؛ 0 کا مطلب کچھ نہیں"
+      },
+      "help": {
+        "en": "The person's own day results, shift names, correction requests with their reasons and exceptions with their status are kept, never positions; they are erased at sign-out and when the phone is wiped (slice S1.68a).",
+        "ur": "اس شخص کے اپنے دن کے نتائج، شفٹ کے نام، درستی کی درخواستیں ان کی وجوہات سمیت اور استثنائات ان کی حالت سمیت رکھے جاتے ہیں، کبھی جگہیں نہیں؛ سائن آؤٹ اور فون صاف ہونے پر یہ مٹا دیے جاتے ہیں (سلائس S1.68a)۔"
+      }
+    },
+    {
       "key": "hrm.att.map_grid_decimals",
       "module": "hrm",
       "type": "int",
