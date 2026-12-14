@@ -465,6 +465,12 @@
       "sensitive": true
     },
     {
+      "code": "hrm.location_notices.read",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.location_notices.read",
+      "sensitive": false
+    },
+    {
       "code": "hrm.mandatory_training_rules.read",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.mandatory_training_rules.read",

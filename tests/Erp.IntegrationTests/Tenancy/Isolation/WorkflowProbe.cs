@@ -137,7 +137,9 @@ public sealed class WorkflowProbe(IsolationFixture fx, WebApplication app)
             "GET /api/wf/inbox/counts" or "GET /api/wf/instances" => (endpoint.Pattern, null, false),
             "GET /api/wf/my-requests" => (endpoint.Pattern, null, true),
             "POST /api/wf/tasks/{id:guid}/claim" or "POST /api/wf/tasks/{id:guid}/release" => (endpoint.Pattern.Replace("{id:guid}", m.Task.ToString(), StringComparison.Ordinal), null, false),
-            "POST /api/wf/tasks/bulk-approve" => (endpoint.Pattern, Json(new { taskIds = new[] { m.Task } }), false),
+            "POST /api/wf/tasks/bulk-approve" => (endpoint.Pattern, Json(new { taskIds = new[] { m.Task }, confirmedCount = 1 }), false),
+            "POST /api/wf/tasks/bulk-check" => (endpoint.Pattern, Json(new { taskIds = new[] { m.Task } }), false),
+            "GET /api/wf/inbox/summary" => (endpoint.Pattern, null, false),
             "GET /api/wf/instances/{id:guid}" => ($"/api/wf/instances/{m.Instance}", null, false),
             "POST /api/wf/instances/{id:guid}/cancel" => ($"/api/wf/instances/{m.Instance}/cancel", Json(new { reason = "probe" }), false),
             "GET /api/wf/users/{id:guid}/open-tasks" => ($"/api/wf/users/{m.Admin}/open-tasks", null, false),
@@ -198,6 +200,12 @@ public sealed class WorkflowProbe(IsolationFixture fx, WebApplication app)
             values ($1, $2, 1, $3::jsonb, 'active', now(), $4, now(), $4, now(), $4), ($5, $2, 2, $3::jsonb, 'draft', null, null, now(), $4, now(), $4)
             """, ct, version, definition, route, system, draft);
         await ExecAsync(c, "update wf.workflow_definitions set active_version_id = $2 where id = $1", ct, definition, version);
+        // Bulk approval is a tenant switch, off by default (slice S1.69a): the bulk probes need it on in both customers.
+        await ExecAsync(c, """
+            insert into cfg.setting_values (id, setting_key, layer, scope_id, value, created_at, created_by, updated_at, updated_by)
+            values (gen_random_uuid(), 'wf.bulk_approval_enabled', 'tenant', null, 'true'::jsonb, now(), $1, now(), $1)
+            on conflict (setting_key, layer, scope_id) do update set value = excluded.value
+            """, ct, system);
 
         var company = await ScalarAsync<Guid>(c, "select id from org.companies where not is_deleted order by created_at limit 1", ct);
         var (instance, task) = (Guid.CreateVersion7(), Guid.CreateVersion7());

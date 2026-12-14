@@ -70,6 +70,9 @@ internal sealed class WorkspaceService(IEnumerable<IWorkspaceSource> sources, IP
                 status = i.Status,
                 link = i.Link,
                 action = i.Action,
+                since = i.Since,
+                ageDays = i.AgeDays,
+                detail = i.Detail,
             }),
         });
     }

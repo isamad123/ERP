@@ -31,6 +31,8 @@
   "errors.workflow.bulk_empty": "Choose at least one task.",
   "errors.workflow.bulk_not_allowed": "Bulk approval is not allowed for this document type.",
   "errors.workflow.bulk_too_many": "Too many tasks for one bulk approval.",
+  "errors.workflow.bulk_disabled": "Bulk approval is switched off for this organization.",
+  "errors.workflow.bulk_count_mismatch": "The number confirmed does not match the number of tasks selected. Nothing was approved.",
   "errors.workflow.busy": "Someone else changed this request at the same moment. Please try again.",
   "errors.workflow.condition_format": "The condition is not written correctly.",
   "errors.workflow.condition_operator": "Unknown comparison in the condition.",

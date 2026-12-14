@@ -29,6 +29,9 @@ internal sealed class AttendanceEventConfiguration : IEntityTypeConfiguration<gl
         builder.Property(e => e.IpAddress).HasColumnName("ip_address").HasColumnType("inet");
         builder.Property(e => e.IsDuplicate).HasColumnName("is_duplicate").HasColumnType("boolean");
         builder.Property(e => e.SupersedesEventId).HasColumnName("supersedes_event_id").HasColumnType("uuid");
+        builder.Property(e => e.LocationResult).HasColumnName("location_result").HasColumnType("text");
+        builder.Property(e => e.DistanceBand).HasColumnName("distance_band").HasColumnType("text");
+        builder.Property(e => e.IsException).HasColumnName("is_exception").HasColumnType("boolean");
         builder.Property(e => e.CreatedAt).HasColumnName("created_at").HasColumnType("timestamptz");
         builder.Property(e => e.CreatedBy).HasColumnName("created_by").HasColumnType("uuid");
     }

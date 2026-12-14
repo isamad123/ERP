@@ -136,6 +136,14 @@ export interface BulkResult {
   results: { taskId: string; outcome: 'approved' | 'refused'; status: string | null; error: string | null }[];
 }
 
+/** The summary of the caller's inbox for the workspace (slice S1.69a): counts by type and age, and whether bulk approval is switched on. */
+export interface InboxAgeBucket { bucket: '0_1' | '2_3' | '4_7' | '8_plus'; count: number }
+export interface InboxSummaryType { documentType: string; module: string; name: Names; count: number; overdue: number; escalated: number; delegated: number; bulkApproval: boolean; ages: InboxAgeBucket[] }
+export interface InboxSummary { total: number; overdue: number; escalated: number; delegated: number; bulkEnabled: boolean; documentTypes: InboxSummaryType[]; ages: InboxAgeBucket[] }
+
+/** What a bulk approval would decide now (nothing is written): `eligible`, or `refused` with the server's reason key. */
+export interface BulkCheck { eligible: number; refused: number; items: { taskId: string; outcome: 'eligible' | 'refused'; error: string | null }[] }
+
 export interface ChangeDetail {
   label: string;
   type: 'text' | 'date' | 'names' | 'items' | 'key';
@@ -184,7 +192,10 @@ export const workflow = {
   ask: (taskId: string, question: string) => requestJson<DecisionResult>('POST', `/api/wf/tasks/${id(taskId)}/ask`, { body: { question } }),
   claim: (taskId: string) => requestJson<DecisionResult>('POST', `/api/wf/tasks/${id(taskId)}/claim`, { body: {} }),
   release: (taskId: string) => requestJson<DecisionResult>('POST', `/api/wf/tasks/${id(taskId)}/release`, { body: {} }),
-  bulkApprove: (taskIds: string[], comment: string | null) => requestJson<BulkResult>('POST', '/api/wf/tasks/bulk-approve', { body: { taskIds, comment } }),
+  summary: () => requestJson<InboxSummary>('GET', '/api/wf/inbox/summary'),
+  bulkCheck: (taskIds: string[]) => requestJson<BulkCheck>('POST', '/api/wf/tasks/bulk-check', { body: { taskIds } }),
+  /** `confirmedCount` is the number the person was shown and confirmed; the server approves nothing when it differs from the tasks sent. */
+  bulkApprove: (taskIds: string[], comment: string | null, confirmedCount: number) => requestJson<BulkResult>('POST', '/api/wf/tasks/bulk-approve', { body: { taskIds, comment, confirmedCount } }),
 };
 
 export const changes = {

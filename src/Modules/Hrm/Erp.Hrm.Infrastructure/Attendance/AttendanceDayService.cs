@@ -163,7 +163,7 @@ internal sealed class AttendanceDayService(
         });
     }
 
-    public async Task<PeopleResult> ExceptionsAsync(Guid? companyId, string? status, string? kind, DateOnly? firstDay, DateOnly? lastDay, int? limit, CancellationToken cancellationToken, Guid? orgUnitId = null, int? minAgeDays = null)
+    public async Task<PeopleResult> ExceptionsAsync(Guid? companyId, string? status, string? kind, DateOnly? firstDay, DateOnly? lastDay, int? limit, CancellationToken cancellationToken, Guid? orgUnitId = null, int? minAgeDays = null, Guid? siteId = null, bool locationOnly = false)
     {
         if (!await permissions.HasPermissionAsync(AttendanceEnginePermissions.ExceptionsRead, cancellationToken).ConfigureAwait(false))
         {
@@ -196,12 +196,32 @@ internal sealed class AttendanceDayService(
             query = query.Where(x => db.Set<EmploymentAssignment>().Any(a => a.EmploymentId == x.EmploymentId && a.OrgUnitId == unit && a.ValidFrom <= today && (a.ValidTo == null || a.ValidTo > today)));
         }
 
+        // S1.64b (FR-HRM-ATT-61): reviewers filter location exceptions only, or those at one site (the site the punch was judged against).
+        if (locationOnly || siteId is not null)
+        {
+            query = query.Where(x => x.EventId != null);
+        }
+
+        if (siteId is { } site)
+        {
+            query = query.Where(x => db.Set<LocationEvidence>().Any(v => v.EventId == x.EventId && v.EventDate == x.EventDate && v.SiteId == site));
+        }
+
         query = await scope.ApplyAsync(query, AttendanceExceptionAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false);
         var rows = await (from x in query
                           join e in db.Set<Employment>().AsNoTracking() on x.EmploymentId equals e.Id
                           orderby x.WorkDate descending, x.EmploymentId, x.Kind, x.Id
-                          select new { x.Id, x.CompanyId, x.EmploymentId, e.EmployeeNo, x.WorkDate, x.Kind, x.Status, x.AttendanceDayId, x.CreatedAt, x.RowVersion })
+                          select new { x.Id, x.CompanyId, x.EmploymentId, e.EmployeeNo, x.WorkDate, x.Kind, x.Status, x.AttendanceDayId, x.CreatedAt, x.RowVersion, x.EventId, x.Severity, x.Route, x.DistanceM, x.WorkflowInstanceId })
             .Take(take + 1).ToListAsync(cancellationToken).ConfigureAwait(false);
+
+        // Grouping for the reviewers' bulk work (ATT-61): counts of the same filter by kind, and of location exceptions by the site judged.
+        var byKind = await query.GroupBy(x => x.Kind).Select(g => new { kind = g.Key, count = g.Count() }).OrderBy(g => g.kind).ToListAsync(cancellationToken).ConfigureAwait(false);
+        var bySite = await (from x in query
+                            where x.EventId != null
+                            join v in db.Set<LocationEvidence>().AsNoTracking() on new { Id = x.EventId!.Value, Date = x.EventDate!.Value } equals new { Id = v.EventId, Date = v.EventDate }
+                            where v.SiteId != null
+                            group x by v.SiteId into g
+                            select new { siteId = g.Key, count = g.Count() }).OrderByDescending(g => g.count).Take(50).ToListAsync(cancellationToken).ConfigureAwait(false);
 
         // Device punches of unknown device users (S1.27b) belong to the same queue (Build item 4), for those who may see them.
         object? unmapped = null;
@@ -224,8 +244,10 @@ internal sealed class AttendanceDayService(
             {
                 id = r.Id, companyId = r.CompanyId, employmentId = r.EmploymentId, employeeNo = r.EmployeeNo, workDate = r.WorkDate, kind = r.Kind, status = r.Status,
                 attendanceDayId = r.AttendanceDayId, createdAt = r.CreatedAt, rowVersion = r.RowVersion, ageDays = Math.Max(0, today.DayNumber - r.WorkDate.DayNumber),
+                eventId = r.EventId, severity = r.Severity, review = r.Route, distanceM = r.DistanceM, instanceId = r.WorkflowInstanceId,
             }).ToList(),
             more = rows.Count > take,
+            groups = new { byKind, bySite },
             unmapped,
         });
     }

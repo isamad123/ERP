@@ -12,7 +12,12 @@ import { useShell } from '../../shell/context';
 import { CorrectionDialog, useRefusal } from './requests-forms';
 import './requests-messages';
 
-const KINDS = ['missing_in', 'missing_out', 'late', 'early', 'absent', 'unscheduled', 'odd_count', 'outside_tolerance'];
+const KINDS = [
+  'missing_in', 'missing_out', 'late', 'early', 'absent', 'unscheduled', 'odd_count', 'outside_tolerance',
+  // S1.64b: location exceptions of phone punches.
+  'outside_fence', 'accuracy_insufficient', 'location_unavailable', 'services_disabled', 'mock_suspected',
+  'unrecognized_location', 'field_duty_outside', 'clock_skew', 'late_sync',
+];
 const STATUSES = ['open', 'regularized', 'accepted', 'rejected', 'closed'];
 
 export default function ExceptionsScreen() {

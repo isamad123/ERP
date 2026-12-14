@@ -32,6 +32,7 @@ function team(overrides: Partial<Record<string, (method: string, url: string) =>
   serve((method, url) => {
     for (const [part, handler] of Object.entries(overrides)) { if (url.includes(part)) { const answer = handler?.(method, url); if (answer) return answer; } }
     if (url.includes('/api/hrm/me/functions')) return FUNCTIONS();
+    if (url.includes('/api/hrm/team/today')) return json({ asOf: '2026-12-14T05:00:00Z', totals: { headcount: 1, scheduled: 1, present: 1, late: 0, absent: 0, onLeave: 0, onDuty: 0, notYetPunched: 0, notDue: 0, notScheduled: 0, noPolicy: 0 }, contractEndsSoon: 0, probationEndsSoon: 0, status: null, page: 1, pageSize: 25, total: 1, items: [] });
     if (url.includes('/api/hrm/team/members')) return json({ page: 1, pageSize: 25, total, items: members });
     if (url.includes('/api/hrm/team/calendar')) return json(CAL);
     if (url.includes('/api/hrm/team/requests')) return json({ items: [{ id: 'r1', type: 'service', kind: 'other', status: 'submitted', employmentId: 'e2', employeeNo: 'E-2', createdAt: '2026-11-20T10:00:00Z', actedBy: 'u1', requestNo: 'SR-2026-00001' }] });
@@ -45,15 +46,53 @@ function team(overrides: Partial<Record<string, (method: string, url: string) =>
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
+/** The screen opens on "Today" (slice S1.69a); these tests are about the people tab. */
+async function showPeople(value: ReturnType<typeof shell>) {
+  show(<ManagerScreen />, value);
+  await userEvent.click(await screen.findByRole('tab', { name: 'People' }));
+}
+
+const DAY = {
+  asOf: '2026-12-14T05:00:00Z', contractEndsSoon: 1, probationEndsSoon: 0, status: null, page: 1, pageSize: 25, total: 2,
+  totals: { headcount: 3, scheduled: 3, present: 2, late: 1, absent: 1, onLeave: 0, onDuty: 0, notYetPunched: 0, notDue: 0, notScheduled: 0, noPolicy: 0 },
+  items: [
+    { employmentId: 'e2', employeeNo: 'E-2', name: 'Sara Khan', status: 'late', shiftStart: '2026-12-14T03:00:00Z', firstPunch: '2026-12-14T03:40:00Z', contractEnd: null, probationEnd: null, contact: { phone: '+92 300 1234567', email: 'sara@example.test' } },
+    { employmentId: 'e3', employeeNo: 'E-3', name: null, status: 'absent', shiftStart: '2026-12-14T03:00:00Z', firstPunch: null, contractEnd: '2026-12-31', probationEnd: null, contact: null },
+  ],
+};
+
+describe('S1.69a FR-HRM-WSP-09 the manager\'s day view', () => {
+  it('shows the counts by status, the people with a call and a message link where the server gave a contact, and asks for one status at a time', async () => {
+    team({ '/api/hrm/team/today': () => json(DAY) });
+    show(<ManagerScreen />, shell(TEAM_PERM));
+    expect(await screen.findByText('Sara Khan')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Present (2)' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Absent (1)' })).toBeTruthy();
+    const call = screen.getByRole('link', { name: /Call E-2/ });
+    expect(call.getAttribute('href')).toBe('tel:+923001234567');
+    expect(screen.getByRole('link', { name: /Message E-2/ }).getAttribute('href')).toBe('mailto:sara@example.test');
+    expect(screen.queryByRole('link', { name: /Call E-3/ })).toBeNull(); // no contact shown by the server: none offered
+    await userEvent.click(screen.getByRole('button', { name: 'Absent (1)' }));
+    await vi.waitFor(() => expect(sent.some((c) => c.url.includes('/api/hrm/team/today') && c.url.includes('status=absent'))).toBe(true));
+  });
+
+  it('shows out of office as a tab of the same page when the person may read delegations', async () => {
+    team({ '/api/iam/me/delegations': () => json({ given: [], received: [] }) });
+    show(<ManagerScreen />, shell([...TEAM_PERM, 'iam.delegations.read']));
+    await userEvent.click(await screen.findByRole('tab', { name: 'Out of office' }));
+    await vi.waitFor(() => expect(sent.some((c) => c.url.includes('/api/iam/me/delegations'))).toBe(true));
+  });
+});
+
 describe('FR-HRM-SSP-02 manager portal', () => {
   it('lists the team the server returns, with the contract end, and offers requests only with the request permission', async () => {
     team();
-    show(<ManagerScreen />, shell(TEAM_PERM));
+    await showPeople(shell(TEAM_PERM));
     expect(await screen.findByText('Sara Khan')).toBeTruthy();
     expect(screen.getByText('E-2')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'A change' })).toBeTruthy();
     cleanup();
-    show(<ManagerScreen />, shell(['hrm.team.read']));
+    await showPeople(shell(['hrm.team.read']));
     await screen.findByText('Sara Khan');
     expect(screen.queryByRole('button', { name: 'A change' })).toBeNull();
   });
@@ -67,7 +106,7 @@ describe('FR-HRM-SSP-02 manager portal', () => {
 
   it('GHR-10 pages the team: a long team shows the page and moves on with the next button, asking the server for one page at a time', async () => {
     team({}, [MEMBER], 60);
-    show(<ManagerScreen />, shell(TEAM_PERM));
+    await showPeople(shell(TEAM_PERM));
     await screen.findByText('Sara Khan');
     expect(screen.getByText('Page 1 of 3')).toBeTruthy();
     await userEvent.click(screen.getByRole('button', { name: 'Next' }));
@@ -76,7 +115,7 @@ describe('FR-HRM-SSP-02 manager portal', () => {
 
   it('a change made for a team member says it waits for a decision and goes to the manager endpoint with no person of the caller in it', async () => {
     team();
-    show(<ManagerScreen />, shell(TEAM_PERM));
+    await showPeople(shell(TEAM_PERM));
     await userEvent.click(await screen.findByRole('button', { name: 'A change' }));
     expect(await screen.findByText(/always waits for a second person/)).toBeTruthy();
     await userEvent.click(await screen.findByRole('button', { name: /What to change/ }));
@@ -92,7 +131,7 @@ describe('FR-HRM-SSP-02 manager portal', () => {
 
   it('a service request for a team member is sent to the manager endpoint with the kind and the note', async () => {
     team();
-    show(<ManagerScreen />, shell(TEAM_PERM));
+    await showPeople(shell(TEAM_PERM));
     await userEvent.click(await screen.findByRole('button', { name: 'A service' }));
     await userEvent.click(await screen.findByRole('button', { name: /Kind of service/ }));
     await userEvent.click(await screen.findByRole('option', { name: 'Other request' }));
@@ -103,7 +142,7 @@ describe('FR-HRM-SSP-02 manager portal', () => {
 
   it('shows the server refusal in its own words when a request is refused', async () => {
     team({ '/service-requests': (m) => (m === 'POST' ? problem('errors.hrm.team.not_in_scope', 404) : null) });
-    show(<ManagerScreen />, shell(TEAM_PERM));
+    await showPeople(shell(TEAM_PERM));
     await userEvent.click(await screen.findByRole('button', { name: 'A service' }));
     await userEvent.click(await screen.findByRole('button', { name: /Kind of service/ }));
     await userEvent.click(await screen.findByRole('option', { name: 'Other request' }));
@@ -120,7 +159,7 @@ describe('FR-HRM-SSP-02 manager portal', () => {
 
   it('the calendar shows holidays, leave and ends grouped by date, and the requests tab marks the ones made on behalf', async () => {
     team();
-    show(<ManagerScreen />, shell(TEAM_PERM));
+    await showPeople(shell(TEAM_PERM));
     await userEvent.click(await screen.findByRole('tab', { name: 'Calendar' }));
     expect(await screen.findByText('Quaid Day')).toBeTruthy();
     expect(screen.getByText('On leave')).toBeTruthy();

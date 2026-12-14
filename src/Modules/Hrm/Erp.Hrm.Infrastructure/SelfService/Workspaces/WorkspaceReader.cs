@@ -41,6 +41,26 @@ internal sealed class WorkspaceReader(HrmDbContext db, IClock clock, ICurrentAct
         return day;
     }
 
+    /// <summary>The company-date of an instant for each of the given companies (the day an item began waiting, shown as its age; slice S1.69b).</summary>
+    public async Task<Func<Guid, DateTimeOffset, DateOnly>> LocalDateAsync(IEnumerable<Guid> companyIds, CancellationToken ct)
+    {
+        var zones = new Dictionary<Guid, TimeZoneInfo>();
+        foreach (var company in companyIds.Distinct())
+        {
+            zones[company] = await applier.ZoneAsync(company, ct).ConfigureAwait(false);
+        }
+
+        return (company, at) => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(at, zones[company]).DateTime);
+    }
+
+    /// <summary>The whole days between a company date and the company's today (never negative).</summary>
+    public async Task<Func<Guid, DateOnly, int>> AgeInDaysAsync(IEnumerable<Guid> companyIds, CancellationToken ct)
+    {
+        var local = await LocalDateAsync(companyIds, ct).ConfigureAwait(false);
+        var now = clock.UtcNow;
+        return (company, since) => Math.Max(0, local(company, now).DayNumber - since.DayNumber);
+    }
+
     /// <summary>The latest company date any company could have now (a UTC date plus one day), used to bound a query before each row is judged in its own company's date.</summary>
     public DateOnly OuterDate(int days) => DateOnly.FromDateTime(clock.UtcNow.UtcDateTime).AddDays(days + 1);
 

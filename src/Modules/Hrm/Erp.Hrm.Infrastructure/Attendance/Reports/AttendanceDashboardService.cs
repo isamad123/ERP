@@ -14,6 +14,15 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Erp.Hrm.Infrastructure.Attendance.Reports;
 
+/// <summary>One person of a team on the company's date: the dashboard classification (slice S1.69a).</summary>
+internal sealed record TeamDayPerson(Guid EmploymentId, Guid CompanyId, string Status, DateTimeOffset? ShiftStart, DateTimeOffset? FirstPunch);
+
+/// <summary>Classifies the day of people the caller already scoped (slice S1.69a): the dashboard's one classification, not a second one.</summary>
+internal interface ITeamDayClassifier
+{
+    Task<IReadOnlyList<TeamDayPerson>> ClassifyAsync(IQueryable<Employment> team, CancellationToken cancellationToken);
+}
+
 /// <summary>
 /// The live attendance dashboard (slice S1.30b Build item 5; FR-HRM-ATT-18, SSP-02). One classification of everyone in the caller's data scope (the scope of
 /// <c>hrm.attendance_days</c>: all, company, team or own) gives both the counts and the lists, so they always agree. Today is the company's date; the plan is
@@ -31,7 +40,7 @@ internal sealed class AttendanceDashboardService(
     PolicyResolver resolver,
     PolicyTypeCatalog policyTypes,
     IEffectiveShiftReader effective,
-    AttendanceSettingReader settings) : IAttendanceDashboardService
+    AttendanceSettingReader settings) : IAttendanceDashboardService, ITeamDayClassifier
 {
     private const int DefaultRefreshSeconds = 60;
     private const int DefaultRows = 100;
@@ -121,15 +130,31 @@ internal sealed class AttendanceDashboardService(
         };
     }
 
+    /// <summary>
+    /// The day's classification of a set of people the caller has already scoped (the manager's team, slice S1.69a): the very same rules as the dashboard
+    /// (<see cref="DashboardRules"/>), so a count on the team page equals its list and agrees with the attendance dashboard for the same people.
+    /// </summary>
+    public async Task<IReadOnlyList<TeamDayPerson>> ClassifyAsync(IQueryable<Employment> team, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(team);
+        var (_, people) = await LoadScopedAsync(team.Where(e => Current.Contains(e.Status)), null, null, cancellationToken).ConfigureAwait(false);
+        return [.. people.Select(p => new TeamDayPerson(p.EmploymentId, p.CompanyId, p.Status, p.ShiftStart, p.FirstPunch))];
+    }
+
     private async Task<(List<CompanyDay> Companies, List<DashPerson> People)> LoadAsync(Guid? companyId, Guid? unitId, Guid? locationId, CancellationToken ct)
     {
-        var now = clock.UtcNow;
         var scoped = await scope.ApplyAsync(db.Set<Employment>().AsNoTracking().Where(e => Current.Contains(e.Status)), DashboardScope, "read", Source, ct).ConfigureAwait(false);
         if (companyId is { } only)
         {
             scoped = scoped.Where(e => e.CompanyId == only);
         }
 
+        return await LoadScopedAsync(scoped, unitId, locationId, ct).ConfigureAwait(false);
+    }
+
+    private async Task<(List<CompanyDay> Companies, List<DashPerson> People)> LoadScopedAsync(IQueryable<Employment> scoped, Guid? unitId, Guid? locationId, CancellationToken ct)
+    {
+        var now = clock.UtcNow;
         var companyIds = await scoped.Select(e => e.CompanyId).Distinct().OrderBy(c => c).ToListAsync(ct).ConfigureAwait(false);
         var companies = new List<CompanyDay>();
         var all = new List<DashPerson>();

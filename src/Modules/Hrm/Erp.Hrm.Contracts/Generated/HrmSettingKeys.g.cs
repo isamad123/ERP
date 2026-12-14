@@ -176,6 +176,27 @@ public static class HrmSettingKeys
     /// <summary>A temporary field location takes attendance only after the approval route for temporary sites approves it.</summary>
     public const string HrmAttTemporarySiteApproval = "hrm.att.temporary_site_approval";
 
+    /// <summary>On: a punch from the phone app is judged by the attendance location rules and its position is kept as evidence. Off: phone punches record time and device only.</summary>
+    public const string HrmAttLocationEnabled = "hrm.att.location_enabled";
+
+    /// <summary>How long the exact position of a phone punch is kept as evidence; 0 means not set, and then no position is kept at all, only the result (inside, outside and so on).</summary>
+    public const string HrmAttEvidenceRetentionMonths = "hrm.att.evidence_retention_months";
+
+    /// <summary>Reports that count punches by area use the position rounded to this many decimals of a degree (2 is about one kilometre, 3 about one hundred metres); 0 means not set, and then no rounded copy is kept.</summary>
+    public const string HrmAttMapGridDecimals = "hrm.att.map_grid_decimals";
+
+    /// <summary>Refuse: a phone check-out needs a check-in before it on the same day, and a second check-in needs a check-out between them. Off: any order is accepted.</summary>
+    public const string HrmAttMobileSequenceRule = "hrm.att.mobile_sequence_rule";
+
+    /// <summary>Warn: the lock shows the open location exceptions of the period and goes on once they are accepted. Block: the period is not locked while any is open.</summary>
+    public const string HrmAttLocationExceptionsAtLock = "hrm.att.location_exceptions_at_lock";
+
+    /// <summary>HR is shown a person or a site with at least this many location exceptions in the window below; 0 means not set, and nothing is pointed out.</summary>
+    public const string HrmAttRepeatExceptionThreshold = "hrm.att.repeat_exception_threshold";
+
+    /// <summary>The number of days counted back from today for repeated location exceptions; 0 means not set, and nothing is pointed out.</summary>
+    public const string HrmAttRepeatExceptionDays = "hrm.att.repeat_exception_days";
+
     /// <summary>Most megabytes one file of an employee's document may have.</summary>
     public const string HrmDocumentsMaxMb = "hrm.documents.max_mb";
 

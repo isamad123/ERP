@@ -20,6 +20,7 @@ test('FR-HRM-SSP-02 a manager sees the team, the calendar and asks for a service
   await server.attendanceSeed(manager.username);
   const page = manager.page;
   await page.goto('/people/team');
+  await page.getByRole('tab', { name: 'People' }).click(); // the page opens on "Today" (S1.69a)
   const table = page.getByRole('table');
   await expect(table).toBeVisible();
   await expect(table.getByRole('row').nth(3)).toBeVisible(); // the header and at least the three colleagues seeded for this person (the tenant may hold others); the manager is not in their own list
@@ -40,6 +41,22 @@ test('FR-HRM-SSP-02 a manager sees the team, the calendar and asks for a service
   await expect(page.getByText(/\d+ people in your team/)).toBeVisible();
   await expect(page.getByText('On leave').first()).toBeVisible(); // the colleague on approved leave today
   await accessible(page, 'manager calendar');
+  noProblems(page);
+  await manager.context.close();
+});
+
+test('S1.69a FR-HRM-WSP-09 the team page opens on today: counts by status that equal the list, and out of office beside it', async ({ browser }) => {
+  const manager = await person(browser, { permissions: [...MANAGER, 'hrm.attendance_days.read', 'iam.delegations.read', 'iam.delegations.create'], displayName: 'Mina Today' });
+  await server.attendanceSeed(manager.username);
+  const page = manager.page;
+  await page.goto('/people/team');
+  await expect(page.getByRole('heading', { name: 'My team' })).toBeVisible();
+  const everyone = page.getByRole('button', { name: /^Everyone \(\d+\)$/ });
+  await expect(everyone).toBeVisible();
+  await accessible(page, 'manager today');
+  await page.getByRole('tab', { name: 'Out of office' }).click();
+  await expect(page.getByRole('button', { name: 'New delegation' })).toBeVisible();
+  await accessible(page, 'manager out of office');
   noProblems(page);
   await manager.context.close();
 });
@@ -89,7 +106,7 @@ test('FR-HRM-SSP-08 the team and workspace pages open in English and Urdu at thr
   await server.attendanceSeed(user.username);
   await user.context.close();
   const screens = [
-    { path: '/people/team', name: 'team', ready: 'main table' },
+    { path: '/people/team', name: 'team', ready: 'main h1' },
     { path: '/people/workspace', name: 'hr-workspace', ready: 'main h1' },
     { path: '/payroll/workspace', name: 'payroll-workspace', ready: 'main h1' },
   ];

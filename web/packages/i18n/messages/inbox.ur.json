@@ -1,0 +1,19 @@
+{
+  "inbox.summary": "آپ کے لیے کیا منتظر ہے",
+  "inbox.summary.escalated": "{count, plural, one {{shown} آپ کو بڑھایا گیا} other {{shown} آپ کو بڑھائے گئے}}",
+  "inbox.summary.delegated": "{count, plural, one {{shown} آپ کو سونپا گیا} other {{shown} آپ کو سونپے گئے}}",
+  "inbox.summary.overdue": "{count, plural, one {{shown} وقت کی حد گزر چکی} other {{shown} کی وقت کی حد گزر چکی}}",
+  "inbox.age": "انتظار کی مدت",
+  "inbox.age.0_1": "{count, plural, one {{shown} ایک دن تک} other {{shown} ایک دن تک}}",
+  "inbox.age.2_3": "{count, plural, one {{shown} دو سے تین دن سے} other {{shown} دو سے تین دن سے}}",
+  "inbox.age.4_7": "{count, plural, one {{shown} چار سے سات دن سے} other {{shown} چار سے سات دن سے}}",
+  "inbox.age.8_plus": "{count, plural, one {{shown} آٹھ دن یا زیادہ سے} other {{shown} آٹھ دن یا زیادہ سے}}",
+  "inbox.bulk.checking": "ہر درخواست کی جانچ ہو رہی ہے…",
+  "inbox.bulk.checkError": "درخواستوں کی جانچ نہ ہو سکی۔ کچھ بھی منظور نہیں ہوا۔",
+  "inbox.bulk.eligible": "{count, plural, one {{shown} درخواست منظور ہوگی۔} other {{shown} درخواستیں منظور ہوں گی۔}}",
+  "inbox.bulk.refused": "{count, plural, one {{shown} درخواست اس طرح منظور نہیں ہو سکتی اور جوں کی توں رہے گی:} other {{shown} درخواستیں اس طرح منظور نہیں ہو سکتیں اور جوں کی توں رہیں گی:}}",
+  "inbox.bulk.confirm": "{count, plural, one {{shown} درخواست منظور کریں} other {{shown} درخواستیں منظور کریں}}",
+  "inbox.bulk.none": "منتخب درخواستوں میں سے کوئی بھی اس طرح منظور نہیں ہو سکتی۔",
+  "inbox.bulk.off": "اس ادارے کے لیے اجتماعی منظوری بند ہے۔",
+  "inbox.bulk.each": "ہر ایک کی الگ جانچ ہوتی ہے۔"
+}
