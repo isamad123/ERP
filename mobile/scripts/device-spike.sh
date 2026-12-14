@@ -6,7 +6,7 @@ set -euo pipefail
 apk="$1"; out="$2"; app=com.miworx.erpplatform.mobile
 mkdir -p "$out"
 # S1.65b: keep the device log whatever happens (the first emulator run stopped at the first start with nothing to show why)
-trap 'adb logcat -d -t 3000 > "$out/logcat.txt" 2>&1 || true; adb exec-out screencap -p > "$out/last-screen.png" 2>/dev/null || true' EXIT
+trap 'adb logcat -d -b crash > "$out/crash.txt" 2>&1 || true; adb logcat -d > "$out/logcat.txt" 2>&1 || true; adb exec-out screencap -p > "$out/last-screen.png" 2>/dev/null || true' EXIT
 adb logcat -c || true
 adb install -r "$apk" > /dev/null
 adb shell pm grant "$app" android.permission.CAMERA
