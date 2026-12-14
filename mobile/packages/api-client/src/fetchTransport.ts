@@ -1,8 +1,10 @@
 import type { HttpRequest, HttpResponse, Transport } from './types.ts';
 
 /**
- * The app's transport: `fetch` to the one fixed host (HTTPS only, S1.65b validates and may pin the certificate chain). `host` comes from setup,
- * never from a caller; a request path that tries to name another host is refused.
+ * The app's transport: `fetch` to the one fixed host over HTTPS (the platform checks the certificate chain against the system's trust anchors only,
+ * `network_security_config.xml`, S1.65b item 6). `host` comes from setup, never from a caller; a request path that tries to name another host is refused,
+ * and a redirect is never followed (`redirect: 'manual'`; in the app the HTTP client is built without redirects by the `erp-security` module): the client
+ * layer refuses a 3xx answer, so a password or token is never sent anywhere but the fixed host.
  */
 export function fetchTransport(host: string, fetchImpl: typeof fetch = fetch): Transport {
   if (!/^[a-z0-9.-]+(:\d+)?$/i.test(host)) {
@@ -16,6 +18,7 @@ export function fetchTransport(host: string, fetchImpl: typeof fetch = fetch): T
       method: request.method,
       headers: request.headers,
       body: request.body as never,
+      redirect: 'manual',
     });
     const headers: Record<string, string> = {};
     response.headers.forEach((value, key) => {

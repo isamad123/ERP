@@ -17,5 +17,6 @@
   "spike.run": "جانچ چلائیں",
   "spike.running": "جاری ہے…",
   "spike.measure.start": "پہلی سکرین تک کا وقت: {milliseconds} ملی سیکنڈ",
-  "common.pending": "ابھی نہیں چلایا گیا"
+  "common.pending": "ابھی نہیں چلایا گیا",
+  "spike.close": "واپس"
 }

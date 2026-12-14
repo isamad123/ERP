@@ -17,5 +17,6 @@
   "spike.run": "Run the checks",
   "spike.running": "Running…",
   "spike.measure.start": "Time to first screen: {milliseconds} ms",
-  "common.pending": "Not run yet"
+  "common.pending": "Not run yet",
+  "spike.close": "Back"
 }
