@@ -344,6 +344,15 @@ public sealed class SupportGrantRuntime(ITenantContext tenantContext, ITenantCon
         }
 
         RefusedMinutes[grantId] = minute;
+        if (RefusedMinutes.Count > 1024)
+        {
+            // Re-review N5: entries older than this minute no longer limit anything.
+            foreach (var stale in RefusedMinutes.Where(e => e.Value < minute).Select(e => e.Key).ToList())
+            {
+                RefusedMinutes.TryRemove(stale, out _);
+            }
+        }
+
         if (tenantContext is not TenantContext { IsResolved: true } bound)
         {
             return;

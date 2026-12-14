@@ -1,7 +1,7 @@
 {
   "module": "kernel",
   "version": 2,
-  "about": "Masking profile of the kernel tables (slice S1.63b, FR-KRN-TEN-05). Strategies: ruling R-759 (docs/registers/risks-and-changes.md); guide docs/runbooks/environments.md. A new personal, restricted or binary column needs a rule here (integration test FR_KRN_TEN_05_S163b_the_shipped_masking_profiles_cover_every_classed_and_binary_column).",
+  "about": "Masking profile of the kernel tables (slice S1.63b, FR-KRN-TEN-05). Strategies: ruling R-759 (docs/registers/risks-and-changes.md); guide docs/runbooks/environments.md. A new personal, restricted or binary column, custom column, event table, or free-text note, reason, comment, description, details or feedback column of a table about a person needs a rule here (integration test FR_KRN_TEN_05_S163b_the_shipped_masking_profiles_cover_every_classed_and_binary_column).",
   "tables": {
     "iam.users": {
       "columns": {
@@ -357,6 +357,13 @@
     "itg.upload_sessions": {
       "action": "clear",
       "reason": "production phones' uploads in progress with file names; the phones are cleared (S1.61b)"
+    },
+    "iam.user_roles": {
+      "columns": {
+        "reason": {
+          "strategy": "text"
+        }
+      }
     }
   }
 }

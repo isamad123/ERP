@@ -189,6 +189,13 @@ public sealed class MaskingEngine
             problems.Add($"{column.Table}.custom: the customer's custom fields without a masking rule");
         }
 
+        // Re-review N1 (R-759): a free-text note, reason, comment, description, details or feedback on a table that locates a person is written about that
+        // person in people's own words; it has no class, so it is decided here (a rule, `keep` included, is the decision).
+        foreach (var column in columns.Where(c => FreeText(c) && LocatesPerson(byTable[c.Table]) && !Covered(c.Table, c.Column)))
+        {
+            problems.Add($"{column.Table}.{column.Column}: free text on a table about a person without a masking rule");
+        }
+
         foreach (var table in columns.Select(c => c.Table).Distinct(StringComparer.Ordinal).Where(t => t.EndsWith(".outbox_messages", StringComparison.Ordinal) && !rules.ContainsKey(t)))
         {
             problems.Add($"{table}: event payloads without a masking rule");
@@ -211,6 +218,19 @@ public sealed class MaskingEngine
 
         return (problems, rules);
     }
+
+    private static readonly string[] FreeTextWords = ["note", "notes", "reason", "comment", "comments", "description", "details", "feedback"];
+
+    /// <summary>A text or json column named, or ending in, one of the free-text words (re-review N1).</summary>
+    private static bool FreeText(ColumnInfo column) =>
+        (column.Type is "text" or "jsonb" or "json" || column.Type.StartsWith("character varying", StringComparison.Ordinal))
+        &&FreeTextWords.Any(w => column.Column == w || column.Column.EndsWith("_" + w, StringComparison.Ordinal));
+
+    /// <summary>A table that points at a person, an employment, a user or a candidate (re-review N1).</summary>
+    private static bool LocatesPerson(Dictionary<string, ColumnInfo> table) =>
+        table.Keys.Any(c => c is "person_id" or "employment_id" or "user_id" or "candidate_id"
+            || c.EndsWith("_person_id", StringComparison.Ordinal) || c.EndsWith("_employment_id", StringComparison.Ordinal)
+            || c.EndsWith("_user_id", StringComparison.Ordinal) || c.EndsWith("_candidate_id", StringComparison.Ordinal));
 
     // ------------------------------------------------------------------ the pass
 

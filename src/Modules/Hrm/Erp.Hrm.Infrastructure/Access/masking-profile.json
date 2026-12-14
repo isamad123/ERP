@@ -1,7 +1,7 @@
 {
   "module": "hrm",
   "version": 2,
-  "about": "Masking profile of the HR tables (slice S1.63b, FR-KRN-TEN-05). Strategies: ruling R-759 (docs/registers/risks-and-changes.md); guide docs/runbooks/environments.md. A new personal, restricted or binary column needs a rule here (integration test FR_KRN_TEN_05_S163b_the_shipped_masking_profiles_cover_every_classed_and_binary_column).",
+  "about": "Masking profile of the HR tables (slice S1.63b, FR-KRN-TEN-05). Strategies: ruling R-759 (docs/registers/risks-and-changes.md); guide docs/runbooks/environments.md. A new personal, restricted or binary column, custom column, event table, or free-text note, reason, comment, description, details or feedback column of a table about a person needs a rule here (integration test FR_KRN_TEN_05_S163b_the_shipped_masking_profiles_cover_every_classed_and_binary_column).",
   "tables": {
     "hrm.persons": {
       "columns": {
@@ -214,6 +214,9 @@
       "columns": {
         "data": {
           "strategy": "json"
+        },
+        "cancel_reason": {
+          "strategy": "text"
         }
       }
     },
@@ -566,12 +569,140 @@
       "columns": {
         "feedback": {
           "strategy": "json_text"
+        },
+        "end_reason": {
+          "strategy": "text"
         }
       }
     },
     "hrm.outbox_messages": {
       "action": "clear",
       "reason": "events of production waiting or sent; their payloads copy people's values and they must not be dispatched from a copy (review H1)"
+    },
+    "hrm.checklist_items": {
+      "columns": {
+        "notes": {
+          "strategy": "text"
+        }
+      }
+    },
+    "hrm.company_contribution_workers": {
+      "columns": {
+        "reason": {
+          "strategy": "text"
+        }
+      }
+    },
+    "hrm.compliance_tasks": {
+      "columns": {
+        "note": {
+          "strategy": "text"
+        }
+      }
+    },
+    "hrm.employment_events": {
+      "columns": {
+        "notes": {
+          "strategy": "text"
+        }
+      }
+    },
+    "hrm.final_settlements": {
+      "columns": {
+        "cancel_reason": {
+          "strategy": "text"
+        }
+      }
+    },
+    "hrm.goals": {
+      "columns": {
+        "description": {
+          "strategy": "text"
+        }
+      }
+    },
+    "hrm.increment_proposals": {
+      "columns": {
+        "notes": {
+          "strategy": "text"
+        }
+      }
+    },
+    "hrm.leave_ledger": {
+      "columns": {
+        "reason": {
+          "strategy": "text"
+        }
+      }
+    },
+    "hrm.parallel_run_differences": {
+      "columns": {
+        "accepted_reason": {
+          "strategy": "text"
+        },
+        "comment": {
+          "strategy": "text"
+        }
+      }
+    },
+    "hrm.payslip_deliveries": {
+      "columns": {
+        "reason": {
+          "strategy": "text"
+        }
+      }
+    },
+    "hrm.probation_records": {
+      "columns": {
+        "proposal_comments": {
+          "strategy": "text"
+        }
+      }
+    },
+    "hrm.requisitions": {
+      "columns": {
+        "end_reason": {
+          "strategy": "text"
+        },
+        "exception_reason": {
+          "strategy": "text"
+        }
+      }
+    },
+    "hrm.roster_lines": {
+      "columns": {
+        "reason": {
+          "strategy": "text"
+        }
+      }
+    },
+    "hrm.statutory_returns": {
+      "columns": {
+        "reason": {
+          "strategy": "text"
+        }
+      }
+    },
+    "hrm.strength_exceptions": {
+      "columns": {
+        "reason": {
+          "strategy": "text"
+        }
+      }
+    },
+    "hrm.tax_declarations": {
+      "columns": {
+        "reject_reason": {
+          "strategy": "text"
+        }
+      }
+    },
+    "hrm.training_requirements": {
+      "columns": {
+        "waived_reason": {
+          "strategy": "text"
+        }
+      }
     }
   }
 }

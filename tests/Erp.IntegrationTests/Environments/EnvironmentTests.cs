@@ -84,7 +84,12 @@ public sealed class EnvironmentTests(TenancyFixture fx)
             insert into iam.maker_checker_requests (id, action_type, subject_type, subject_id, payload, requested_by, status, created_at, created_by, updated_at, updated_by)
             values ($1, 'hrm.bank_account.change', 'hrm.persons', $2, jsonb_build_object('accountTitle', $3::text, 'last4', '4321'), $4, 'pending', now(), $4, now(), $4)
             """, Ct, Guid.CreateVersion7(), person, held, requester);
-        return [custom, routePhone, routeReason, held];
+
+        // Re-review N1: a free-text note about a named person (the reason a role was given).
+        var note = Marker("note");
+        await TenancyFixture.ExecAsync(owner, "update iam.user_roles set reason = 'granted while ' || $2 || ' is on leave' where user_id = $1", Ct, requester, note);
+        Assert.True(await h.ScalarAsync<long>("select count(*) from iam.user_roles where reason like '%' || $1 || '%'", Ct, note) > 0, "the requester holds no role to note");
+        return [custom, routePhone, routeReason, held, note];
     }
 
     private static async Task<(Guid Id, string Name, byte[] Content)> UploadAsync(AccessHarness h, Guid user, Guid company)
