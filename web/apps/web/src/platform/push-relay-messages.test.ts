@@ -9,7 +9,7 @@ import consoleEn from '@erp/i18n/messages/platform.en.json';
 import consoleUr from '@erp/i18n/messages/platform.ur.json';
 import customersEn from '@erp/i18n/messages/platformCustomers.en.json';
 import customersUr from '@erp/i18n/messages/platformCustomers.ur.json';
-import { KEY_STATES, LICENCE_STATUSES, OUTCOMES, REFUSALS, SETTINGS } from './push-relay-model';
+import { KEY_STATES, LICENCE_STATUSES, OUTCOMES, REFUSALS, SETTINGS, WINDOW_STATES } from './push-relay-model';
 
 const english = en as Record<string, string>;
 const urdu = ur as Record<string, string>;
@@ -40,10 +40,11 @@ describe('the console push relay catalogue', () => {
       'pcp.outcome': OUTCOMES,
       'pcp.refusal': REFUSALS,
       'pcp.setting': SETTINGS,
-      'pcp.ask': ['block', 'unblock', 'revoke', 'limits'],
-      'pcp.help': ['block', 'unblock', 'revoke', 'limits'],
-      'pcp.submit': ['block', 'unblock', 'revoke', 'limits'],
-      'pcp.done': ['block', 'unblock', 'revoke', 'limits'],
+      'pcp.windowState': WINDOW_STATES,
+      'pcp.ask': ['block', 'unblock', 'revoke', 'limits', 'close', 'window'],
+      'pcp.help': ['block', 'unblock', 'revoke', 'limits', 'close'],
+      'pcp.submit': ['block', 'unblock', 'revoke', 'limits', 'close', 'window'],
+      'pcp.done': ['block', 'unblock', 'revoke', 'limits', 'close', 'window'],
     };
     const missing = Object.entries(families).flatMap(([family, values]) => values.map((v) => `${family}.${v}`)).filter((k) => !(k in english));
     expect(missing).toEqual([]);
@@ -54,6 +55,13 @@ describe('the console push relay catalogue', () => {
     expect(english['pcp.relay.settingMissing']).toContain('not set, the relay refuses');
   });
 
+  it('names the refusals of the registration window rule (review H1) and explains what a window is for', () => {
+    expect(english['pcp.refusal.registration_closed']).toBe('No key in use and no registration window open');
+    expect(english['pcp.refusal.licence_stale']).toBe('The licence must be presented again (newer licence issued, or not refreshed for 7 days)');
+    expect(english['pcp.windows.help']).toContain('only while a registration window is open');
+    expect(english['pcp.windows.help']).toContain('admits one key');
+  });
+
   it('has the menu entry, the request kind and the error keys of the page in the console catalogues, in English and Urdu', () => {
     const core = { en: consoleEn as Record<string, string>, ur: consoleUr as Record<string, string> };
     const customers = { en: customersEn as Record<string, string>, ur: customersUr as Record<string, string> };
@@ -62,7 +70,8 @@ describe('the console push relay catalogue', () => {
       expect(customers[lang]['pcc.kind.push_relay_unblock'], lang).toBeTruthy();
       expect(placeholders(customers[lang]['pcc.requests.licence'] ?? ''), lang).toEqual(['code']);
       // The refusals of the page's actions (and of approving an unblock on the requests page) are shown in the server's words.
-      const errors = ['push_relay.not_blocked', 'push_relay.already_blocked', 'push_relay.key_already_revoked', 'push_relay.limit_invalid', 'reason_required', 'request_already_open'];
+      const errors = ['push_relay.not_blocked', 'push_relay.already_blocked', 'push_relay.key_already_revoked', 'push_relay.limit_invalid', 'push_relay.window_invalid',
+        'push_relay.window_not_open', 'reason_required', 'request_already_open'];
       expect(errors.filter((e) => !(`errors.platform.${e}` in customers[lang]) && !(`errors.platform.${e}` in core[lang])), lang).toEqual([]);
     }
   });

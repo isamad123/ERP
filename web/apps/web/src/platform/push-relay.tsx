@@ -48,11 +48,11 @@ function useFormat() {
   };
 }
 
-/** A refused call in the server's words; a 404 here is the licence or key, not a platform user. */
+/** A refused call in the server's words; a 404 here is the licence, key or window, not a platform user. */
 function useExplain() {
   const { t } = useText();
   const problem = useProblem();
-  return (error: unknown) => (error instanceof ConsoleProblem && error.status === 404 ? t('pcp.detail.missing') : problem(error));
+  return (error: unknown) => (error instanceof ConsoleProblem && error.status === 404 ? t('pcp.notFound') : problem(error));
 }
 
 export default function PushRelayPage() {
@@ -469,6 +469,8 @@ function OpenWindowDialog({ licenceCode, onClose }: { licenceCode: string; onClo
   const [hours, setHours] = useState('24');
   const [reason, setReason] = useState('');
   const check = checkWindow(code, hours, reason);
+  // The server answers errors.platform.request_already_open when the licence already has an open window; say so in the window's own words.
+  const refusal = (error: unknown) => (error instanceof ConsoleProblem && error.key === 'errors.platform.request_already_open' ? t('pcp.window.alreadyOpen') : explain(error));
   const run = useMutation({
     mutationFn: () => pushRelayApi.openWindow(check.input ?? { licenceCode: code.trim(), hours: 0, reason: reason.trim() }),
     onSuccess: () => { toast.success(t('pcp.done.window')); void client.invalidateQueries({ queryKey: ['platform'] }); onClose(); },
@@ -480,12 +482,12 @@ function OpenWindowDialog({ licenceCode, onClose }: { licenceCode: string; onClo
         <Button variant="primary" isDisabled={check.input === null} isPending={run.isPending} onPress={() => run.mutate()}>{t('pcp.submit.window')}</Button>
       </>)}>
       <div className="erp-stack">
-        {run.isError && <Banner tone="danger">{explain(run.error)}</Banner>}
+        {run.isError && <Banner tone="danger">{refusal(run.error)}</Banner>}
         <p>{t('pcp.windows.help')}</p>
         <TextField label={t('pcp.window.code')} value={code} onChange={setCode} isRequired isCode help={t('pcp.window.codeHelp')}
           error={check.code && code !== '' ? t(CODE_PROBLEM[check.code]) : undefined} />
         <TextField label={t('pcp.window.hours')} value={hours} onChange={setHours} inputMode="numeric" isRequired
-          help={t('pcp.window.hoursHelp', { max: f.count(MAX_WINDOW_HOURS) })} error={check.hours ? t('pcp.window.hoursHelp', { max: f.count(MAX_WINDOW_HOURS) }) : undefined} />
+          help={t('pcp.window.hoursHelp', { max: f.count(MAX_WINDOW_HOURS) })} error={check.hours ? t('pcp.window.hoursRange', { max: f.count(MAX_WINDOW_HOURS) }) : undefined} />
         <TextAreaField label={t('pcp.reason')} value={reason} onChange={setReason} maxLength={500} isRequired />
       </div>
     </Dialog>

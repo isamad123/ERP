@@ -90,6 +90,16 @@ describe('the push relay client (S1.77a)', () => {
     ]);
   });
 
+  it('opens and closes a registration window (review H1)', async () => {
+    const sent = record(201, { detail: null, requestId: null, window: null });
+    await pushRelayApi.openWindow({ licenceCode: 'ACME-ONPREM', hours: 24, reason: 'new server' });
+    await pushRelayApi.closeWindow('w1', 'done');
+    expect(sent.map((s) => [s.method, s.path, s.body])).toEqual([
+      ['POST', '/api/platform/push-relay/windows', { licenceCode: 'ACME-ONPREM', hours: 24, reason: 'new server' }],
+      ['POST', '/api/platform/push-relay/windows/w1/close', { reason: 'done' }],
+    ]);
+  });
+
   it('turns a refusal into the server key', async () => {
     record(409, { status: 409, title: 'errors.platform.push_relay.already_blocked' });
     const refused = await pushRelayApi.block('l1', 'again').catch((e: unknown) => e);

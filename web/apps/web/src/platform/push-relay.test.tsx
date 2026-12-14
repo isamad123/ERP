@@ -8,7 +8,7 @@ import { MemoryRouter, Route, Routes } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { I18nRoot } from '@erp/i18n';
 import { ToastProvider } from '@erp/ui';
-import type { PushRelayDetail, PushRelayLicence, PushRelayOverview } from './api';
+import type { PushRelayDetail, PushRelayLicence, PushRelayOverview, PushRelayWindow } from './api';
 import { SessionContext, type SessionValue } from './ConsoleApp';
 import PushRelayPage from './push-relay';
 import './console-messages';
@@ -21,8 +21,13 @@ const licence = (extra: Partial<PushRelayLicence> = {}): PushRelayLicence => ({
   refusedToday: 3, lastRefusalCode: 'rate_limited', lastRefusalAt: '2026-12-14T05:00:00Z', lastUsedAt: '2026-12-14T05:30:00Z', ...extra,
 });
 
+const win = (extra: Partial<PushRelayWindow> = {}): PushRelayWindow => ({
+  id: 'w1', licenceCode: 'NEWCO-ONPREM', state: 'open', openedAt: '2026-12-14T06:00:00Z', closesAt: '2026-12-15T06:00:00Z', openedBy: 'ops@vendor.example',
+  reason: 'New server', usedAt: null, usedKeyId: null, closedAt: null, closedBy: null, ...extra,
+});
+
 const overview = (extra: Partial<PushRelayOverview> = {}): PushRelayOverview => ({
-  enabled: true, providerConfigured: true, ratePerMinute: 60, ratePerDay: 5000, nonceWindowSeconds: 300, deliveryRetentionDays: 30, licences: [licence()], ...extra,
+  enabled: true, providerConfigured: true, ratePerMinute: 60, ratePerDay: 5000, nonceWindowSeconds: 300, deliveryRetentionDays: 30, licences: [licence()], openWindows: [], ...extra,
 });
 
 const detail = (extra: Partial<PushRelayDetail> = {}, l: Partial<PushRelayLicence> = {}): PushRelayDetail => ({
@@ -36,6 +41,7 @@ const detail = (extra: Partial<PushRelayDetail> = {}, l: Partial<PushRelayLicenc
   days: [{ day: '2026-12-13', sent: 40, refused: 1 }, { day: '2026-12-14', sent: 42, refused: 3 }],
   outcomes: [{ outcome: 'delivered', count: 80 }, { outcome: 'unregistered', count: 2 }],
   openUnblockRequestId: null,
+  windows: [],
   ...extra,
 });
 
@@ -214,5 +220,86 @@ describe('the push relay page', () => {
     show('/push-relay/nope', READ);
     expect((await screen.findAllByText('This licence or key is not registered with the relay.')).length).toBeGreaterThan(0);
     expect(screen.getByRole('button', { name: 'Back to the push relay' })).toBeTruthy();
+  });
+
+  it('lists the open registration windows and explains them; a reader gets no open or close action', async () => {
+    serve({ overview: overview({ openWindows: [win()] }) });
+    show('/push-relay', READ);
+    const table = await screen.findByRole('table', { name: 'Open registration windows' });
+    const row = within(table).getByRole('row', { name: /NEWCO-ONPREM/ });
+    expect(within(row).getByText('Open')).toBeTruthy();
+    expect(within(row).getByText('New server')).toBeTruthy();
+    expect(within(row).getByText(/ops@vendor.example on/)).toBeTruthy();
+    expect(screen.getByText(/only while a registration window is open, and a window admits one key/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Open a registration window' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Close the registration window/ })).toBeNull();
+  });
+
+  it('says when no window is open', async () => {
+    serve({ overview: overview() });
+    show('/push-relay', MANAGE);
+    expect(await screen.findByText('No registration window is open.')).toBeTruthy();
+  });
+
+  it('opens a window for a typed licence code, checking 1 to 72 hours first', async () => {
+    const user = userEvent.setup();
+    serve({ overview: overview(), post: json({ detail: null, requestId: null, window: win() }, 201) });
+    show('/push-relay', MANAGE);
+    await user.click(await screen.findByRole('button', { name: 'Open a registration window' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Open a registration window' });
+    await user.type(within(dialog).getByRole('textbox', { name: /Licence code/ }), 'NEWCO-ONPREM');
+    const hours = within(dialog).getByRole('textbox', { name: /Open for \(hours\)/ });
+    await user.clear(hours);
+    await user.type(hours, '73');
+    await user.type(within(dialog).getByRole('textbox', { name: /Reason/ }), 'New server');
+    expect(within(dialog).getByText('Enter a whole number from 1 to 72.')).toBeTruthy();
+    await user.clear(hours);
+    await user.type(hours, '48');
+    await user.click(within(dialog).getByRole('button', { name: 'Open the window' }));
+    await waitFor(() => expect(sent.find((s) => s.method === 'POST')).toEqual({
+      method: 'POST', path: '/api/platform/push-relay/windows', body: { licenceCode: 'NEWCO-ONPREM', hours: 48, reason: 'New server' },
+    }));
+  });
+
+  it('says plainly that a window is already open for the licence', async () => {
+    const user = userEvent.setup();
+    serve({ detail: detail(), post: json({ status: 409, title: 'errors.platform.request_already_open' }, 409) });
+    show('/push-relay/l1', MANAGE);
+    await user.click(await screen.findByRole('button', { name: 'Open a registration window' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Open a registration window' });
+    expect((within(dialog).getByRole('textbox', { name: /Licence code/ }) as HTMLInputElement).value).toBe('ACME-ONPREM');
+    await user.type(within(dialog).getByRole('textbox', { name: /Reason/ }), 'Key revoked');
+    await user.click(within(dialog).getByRole('button', { name: 'Open the window' }));
+    expect(await within(dialog).findByText('A registration window is already open for this licence. Close it first or let it be used.')).toBeTruthy();
+  });
+
+  it('shows a licence\'s windows with the key that used one, and closes an open one', async () => {
+    const user = userEvent.setup();
+    serve({ detail: detail({ windows: [
+      win({ id: 'w3', licenceCode: 'ACME-ONPREM' }),
+      win({ id: 'w2', licenceCode: 'ACME-ONPREM', state: 'used', usedAt: '2026-12-10T07:00:00Z', usedKeyId: 'key-new' }),
+      win({ id: 'w1', licenceCode: 'ACME-ONPREM', state: 'closed', closedAt: '2026-12-09T07:00:00Z', closedBy: 'boss@vendor.example' }),
+    ] }) });
+    show('/push-relay/l1', MANAGE);
+    const table = await screen.findByRole('table', { name: 'Registration windows of licence ACME-ONPREM' });
+    expect(within(table).getAllByRole('row')).toHaveLength(4);
+    expect(within(table).getByText('Used')).toBeTruthy();
+    expect(within(table).getByText('key-new')).toBeTruthy();
+    expect(within(table).getByText(/Closed by boss@vendor.example on/)).toBeTruthy();
+    const close = within(table).getAllByRole('button', { name: 'Close the registration window of licence ACME-ONPREM' });
+    expect(close).toHaveLength(1);
+    await user.click(close[0]!);
+    const dialog = await screen.findByRole('dialog', { name: 'Close the registration window of licence ACME-ONPREM' });
+    await user.type(within(dialog).getByRole('textbox', { name: /Reason/ }), 'Not needed');
+    await user.click(within(dialog).getByRole('button', { name: 'Close the window' }));
+    await waitFor(() => expect(sent.find((s) => s.method === 'POST')).toEqual({ method: 'POST', path: '/api/platform/push-relay/windows/w3/close', body: { reason: 'Not needed' } }));
+  });
+
+  it('shows a licence\'s windows to a reader without open or close', async () => {
+    serve({ detail: detail({ windows: [win({ licenceCode: 'ACME-ONPREM' })] }) });
+    show('/push-relay/l1', READ);
+    expect(await screen.findByRole('table', { name: 'Registration windows of licence ACME-ONPREM' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Open a registration window' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Close the registration window/ })).toBeNull();
   });
 });

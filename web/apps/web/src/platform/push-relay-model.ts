@@ -1,5 +1,6 @@
 // Pure rules of the console's push relay page (slice S1.77a Build item 3): the values the server answers with, the relay settings that are not set, and the
-// check of raised limits before they are sent (the server checks them again and refuses with errors.platform.push_relay.limit_invalid).
+// check of raised limits and of a registration window before they are sent (the server checks them again and refuses with
+// errors.platform.push_relay.limit_invalid or .window_invalid).
 import type { PushRelayLimits, PushRelayOverview, PushRelayWindowInput } from './api';
 
 /** The largest limit a licence can be given (the server's PushRelayConsole.MaxLimit). */

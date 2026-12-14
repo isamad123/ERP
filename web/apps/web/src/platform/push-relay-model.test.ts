@@ -1,7 +1,7 @@
 // Slice S1.77a: the push relay page's pure rules: a relay setting that is not set makes the relay refuse, and raised limits are checked as the server checks
 // them (positive whole numbers, per minute not above per day, at most 10,000,000; empty = back to the relay's setting).
 import { describe, expect, it } from 'vitest';
-import { checkLimits, isKnownRefusal, MAX_LIMIT, missingSettings, parseLimit, relayReady } from './push-relay-model';
+import { checkLimits, checkWindow, isKnownRefusal, MAX_LIMIT, missingSettings, parseLimit, relayReady } from './push-relay-model';
 
 const ready = { enabled: true, providerConfigured: true, ratePerMinute: 60, ratePerDay: 5000, nonceWindowSeconds: 300, deliveryRetentionDays: 30 };
 
@@ -23,6 +23,8 @@ describe('the push relay status', () => {
     expect(isKnownRefusal('rate_limited')).toBe(true);
     expect(isKnownRefusal('content_refused')).toBe(true);
     expect(isKnownRefusal('licence_blocked')).toBe(true);
+    expect(isKnownRefusal('registration_closed')).toBe(true);
+    expect(isKnownRefusal('licence_stale')).toBe(true);
     expect(isKnownRefusal('something_new')).toBe(false);
   });
 });
@@ -48,5 +50,29 @@ describe('raised limits of a licence', () => {
     expect(checkLimits('', '')).toEqual({ limits: { ratePerMinute: null, ratePerDay: null }, minute: null, day: null });
     expect(checkLimits('500', '')).toEqual({ limits: { ratePerMinute: 500, ratePerDay: null }, minute: null, day: null });
     expect(checkLimits('x', '0')).toEqual({ limits: null, minute: 'whole', day: 'whole' });
+  });
+});
+
+describe('a registration window (review H1)', () => {
+  it('takes a licence code and 1 to 72 whole hours with a reason, trimmed', () => {
+    expect(checkWindow(' ACME-ONPREM ', '24', ' new server ')).toEqual({ code: null, hours: null, input: { licenceCode: 'ACME-ONPREM', hours: 24, reason: 'new server' } });
+    expect(checkWindow('A', '1', 'r').input?.hours).toBe(1);
+    expect(checkWindow('A', '72', 'r').input?.hours).toBe(72);
+    expect(checkWindow('A', '۴۸', 'r').input?.hours).toBe(48);
+  });
+
+  it('refuses hours outside 1 to 72 or not whole', () => {
+    for (const hours of ['0', '73', '', '-1', '1.5', '24h', '1000']) {
+      const check = checkWindow('ACME', hours, 'reason');
+      expect(check.hours, hours).toBe('range');
+      expect(check.input, hours).toBeNull();
+    }
+  });
+
+  it('needs a licence code of at most 40 characters and a reason', () => {
+    expect(checkWindow('  ', '24', 'reason').code).toBe('required');
+    expect(checkWindow('A'.repeat(41), '24', 'reason').code).toBe('long');
+    expect(checkWindow('A'.repeat(40), '24', 'reason').code).toBeNull();
+    expect(checkWindow('ACME', '24', '  ').input).toBeNull();
   });
 });
