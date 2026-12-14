@@ -378,7 +378,9 @@
         "firebase-measurement-connector",
         "firebase-encoders-json",
         "firebase-encoders",
-        "firebase-datatransport"
+        "firebase-datatransport",
+        "firebase-annotations",
+        "firebase-encoders-proto"
       ]
     },
     {
@@ -404,6 +406,11 @@
         "transport-backend-cct",
         "transport-runtime"
       ]
+    },
+    {
+      "group": "com.google.errorprone",
+      "licence": "Apache-2.0",
+      "evidence": "error_prone_annotations (google/error-prone), Apache-2.0; compile-time annotations only, brought by the Firebase and Play services libraries; first seen in the CI list of S1.65c"
     }
   ]
 }
