@@ -40,6 +40,14 @@ api_excluded:
   # generically; the evidence permission and its access log are part c).
   - hrm.location_evidence
   - hrm.location_acknowledgements
+  # S1.66b (CR-148): what reaches a candidate or an interviewer is read only through the recruitment services (scope by the application, blind scoring, the restricted class of checks); pipelines, stages and scorecard templates hold no personal value and keep their generated reads.
+  - hrm.application_stage_history
+  - hrm.interviews
+  - hrm.interview_panel
+  - hrm.scorecards
+  - hrm.scorecard_scores
+  - hrm.assessments
+  - hrm.reference_checks
   # S1.62a (R-650): the parallel-run tool serves its own reads under /api/hrm/parallel-runs and /api/hrm/parallel-mappings (the generated list of the same address would be ambiguous), with the salary class and the audit of what is shown.
   - hrm.parallel_runs
   - hrm.parallel_run_lines

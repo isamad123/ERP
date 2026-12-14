@@ -31,6 +31,10 @@ internal sealed class ApplicationConfiguration : IEntityTypeConfiguration<global
         builder.Property(e => e.DispositionReason).HasColumnName("disposition_reason").HasColumnType("text");
         builder.Property(e => e.RecruiterUserId).HasColumnName("recruiter_user_id").HasColumnType("uuid");
         builder.Property(e => e.WithdrawnAt).HasColumnName("withdrawn_at").HasColumnType("timestamptz");
+        builder.Property(e => e.StageId).HasColumnName("stage_id").HasColumnType("uuid");
+        builder.Property(e => e.RejectReasonCode).HasColumnName("reject_reason_code").HasColumnType("text");
+        builder.Property(e => e.Parsed).HasColumnName("parsed").HasColumnType("jsonb");
+        builder.Property(e => e.ScoreSummary).HasColumnName("score_summary").HasColumnType("jsonb");
         builder.Property(e => e.Status).HasColumnName("status").HasColumnType("text").IsRequired();
         builder.Property(e => e.CreatedAt).HasColumnName("created_at").HasColumnType("timestamptz");
         builder.Property(e => e.CreatedBy).HasColumnName("created_by").HasColumnType("uuid");

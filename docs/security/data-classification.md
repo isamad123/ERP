@@ -17,6 +17,7 @@ never leaves through a generated read; its module's purpose-built endpoint masks
 | --- | --- | --- | --- | --- | --- |
 | `cfg.form_drafts.data` | unclassed: an unsaved form of the user, encrypted; deleted with the account by an erasure | encrypted | not audited | not in API | service |
 | `hrm.application_answers.value` | personal | plain | per person | role rules | generated |
+| `hrm.application_stage_history.reason` | personal | plain | not audited | role rules | generated |
 | `hrm.attendance_exceptions.reason` | personal | plain | per person | role rules | generated |
 | `hrm.benefit_claims.amount_approved` | salary | plain | customer key | hidden | generated |
 | `hrm.benefit_claims.amount_claimed` | salary | plain | customer key | hidden | generated |
@@ -122,6 +123,8 @@ never leaves through a generated read; its module's purpose-built endpoint masks
 | `hrm.previous_employer_income.tax_deducted` | salary | plain | customer key | hidden | generated |
 | `hrm.previous_employer_income.taxable_income` | salary | plain | customer key | hidden | generated |
 | `hrm.provident_fund_ledger.amount` | salary | plain | not audited | hidden | generated |
+| `hrm.reference_checks.result_summary` | restricted | plain | per person | role rules | generated |
+| `hrm.reference_checks.subject_contact` | restricted | encrypted | changed only | role rules | service |
 | `hrm.retro_adjustments.amount` | salary | plain | customer key | hidden | generated |
 | `hrm.review_assignments.reviewer_employment_id` | restricted | plain | per person | role rules | generated |
 | `hrm.review_participants.final_rating` | personal | plain | per person | role rules | generated |

@@ -32,6 +32,8 @@ internal sealed class CandidateConfiguration : IEntityTypeConfiguration<global::
         builder.Property(e => e.Source).HasColumnName("source").HasColumnType("text");
         builder.Property(e => e.LastAppliedAt).HasColumnName("last_applied_at").HasColumnType("timestamptz");
         builder.Property(e => e.AnonymisedAt).HasColumnName("anonymised_at").HasColumnType("timestamptz");
+        builder.Property(e => e.MergedIntoId).HasColumnName("merged_into_id").HasColumnType("uuid");
+        builder.Property(e => e.MergedAt).HasColumnName("merged_at").HasColumnType("timestamptz");
         builder.Property(e => e.CreatedAt).HasColumnName("created_at").HasColumnType("timestamptz");
         builder.Property(e => e.CreatedBy).HasColumnName("created_by").HasColumnType("uuid");
         builder.Property(e => e.UpdatedAt).HasColumnName("updated_at").HasColumnType("timestamptz");

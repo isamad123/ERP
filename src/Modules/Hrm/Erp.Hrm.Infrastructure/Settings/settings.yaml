@@ -1137,3 +1137,32 @@ settings:
     name: {en: "Candidate data kept after a posting closes (days)", ur: "اسامی بند ہونے کے بعد امیدوار کے کوائف (دن)"}
     description: {en: "How long the data of a candidate who was not hired is kept after the posting closes, unless they agreed to the talent pool; 0 means not set (30 days, the safe floor of the privacy notice)", ur: "اسامی بند ہونے کے بعد غیر منتخب امیدوار کے کوائف کتنی مدت رکھے جاتے ہیں، سوائے اس کے کہ وہ ٹیلنٹ پول پر رضامند ہوں؛ 0 کا مطلب مقرر نہیں (30 دن، رازداری نوٹس کی محفوظ کم از کم حد)"}
     help: {en: "The retention job of recruitment part c erases or anonymises the data after this period; until then nothing is removed automatically.", ur: "بھرتی کے حصہ ج کا مدتِ حفاظت کا کام اس مدت کے بعد کوائف مٹاتا یا گمنام کرتا ہے؛ تب تک خودکار طور پر کچھ نہیں ہٹایا جاتا۔"}
+  # S1.66b (CR-148; slice S1.66 Build items 11, 12 and 10): blind scoring, interview reminders and the identifier patterns of the resume parser.
+  - key: hrm.rec.blind_scoring
+    type: bool
+    default: false
+    layers: [tenant, company]
+    requires_approval: true
+    area: hr.recruitment
+    name: {en: "Blind scoring for every pipeline", ur: "تمام پائپ لائنوں کے لیے بلائنڈ اسکورنگ"}
+    description: {en: "On: an interviewer cannot read the other interviewers' scorecards of an application until their own is submitted. A pipeline can switch it on for itself even when this is off.", ur: "آن: انٹرویو لینے والا کسی درخواست کے دوسرے اسکور کارڈ اس وقت تک نہیں پڑھ سکتا جب تک اس کا اپنا جمع نہ ہو جائے۔ یہ آف ہو تب بھی پائپ لائن اسے اپنے لیے آن کر سکتی ہے۔"}
+    help: {en: "The server refuses the read, it is not only hidden on the screen. HR and recruiters who read all scores are not held back. Changing it needs a second person.", ur: "سرور پڑھنے سے انکار کرتا ہے، یہ صرف اسکرین پر چھپا ہوا نہیں۔ تمام اسکور پڑھنے والے ایچ آر اور بھرتی کنندگان پر پابندی نہیں۔ اسے بدلنے کے لیے دوسرے شخص کی منظوری درکار ہے۔"}
+  - key: hrm.rec.interview_reminder_hours
+    type: int
+    default: 0
+    validation: {min: 0, max: 168}
+    layers: [tenant]
+    area: hr.recruitment
+    unit: hours
+    name: {en: "Interview reminder (hours before)", ur: "انٹرویو کی یاد دہانی (گھنٹے پہلے)"}
+    description: {en: "How many hours before an interview starts its panel members are reminded; 0 means not set and no reminder is sent", ur: "انٹرویو شروع ہونے سے کتنے گھنٹے پہلے پینل کے ارکان کو یاد دلایا جاتا ہے؛ 0 کا مطلب مقرر نہیں اور کوئی یاد دہانی نہیں بھیجی جاتی"}
+    help: {en: "The job runs every 15 minutes and reminds each interview time once; a rescheduled interview is reminded again.", ur: "کام ہر 15 منٹ بعد چلتا ہے اور ہر انٹرویو کے وقت کی ایک بار یاد دہانی کرتا ہے؛ دوبارہ طے شدہ انٹرویو کی پھر یاد دہانی ہوتی ہے۔"}
+  - key: hrm.rec.parse_id_patterns
+    type: list
+    default: []
+    validation: {max_items: 10}
+    layers: [pack, tenant]
+    area: hr.recruitment
+    name: {en: "Identifier patterns for the resume reader", ur: "سی وی ریڈر کے لیے شناختی نمونے"}
+    description: {en: "Lines of the form kind=pattern (a kind of the identifier kinds list and a regular expression) the resume reader looks for; empty means it suggests no identifier", ur: "kind=pattern کی صورت میں سطریں (شناخت کی اقسام کی فہرست کی ایک قسم اور ایک ریگولر ایکسپریشن) جنہیں سی وی ریڈر تلاش کرتا ہے؛ خالی کا مطلب ہے کہ وہ کوئی شناخت تجویز نہیں کرتا"}
+    help: {en: "The product knows no format: the country pack or the customer supplies it. A suggestion is only shown to the recruiter, who confirms it; it is sealed like an identifier a candidate typed.", ur: "پروڈکٹ کوئی فارمیٹ نہیں جانتا: ملکی پیک یا صارف فراہم کرتا ہے۔ تجویز صرف بھرتی کنندہ کو دکھائی جاتی ہے جو اس کی تصدیق کرتا ہے؛ یہ اسی طرح مہر بند ہوتی ہے جیسے امیدوار کا خود لکھا شناخت۔"}

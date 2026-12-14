@@ -115,7 +115,7 @@ public sealed class MailServerResolver(MailOptions options, ISecretStore secrets
 }
 
 /// <summary>One e-mail ready to send.</summary>
-public sealed record OutgoingEmail(string FromName, string FromAddress, string? ReplyTo, string To, string Subject, string Text, string Html, string MessageId);
+public sealed record OutgoingEmail(string FromName, string FromAddress, string? ReplyTo, string To, string Subject, string Text, string Html, string MessageId, string? Calendar = null);
 
 /// <summary>
 /// The mail server's answer: sent (with its reference), refused for now (try again) or refused for good. <paramref name="ConnectionFailed"/>
@@ -220,7 +220,14 @@ public sealed class SmtpEmailTransport : IEmailTransport
                 message.ReplyTo.Add(MailboxAddress.Parse(email.ReplyTo));
             }
 
-            message.Body = new BodyBuilder { TextBody = email.Text, HtmlBody = email.Html }.ToMessageBody();
+            var builder = new BodyBuilder { TextBody = email.Text, HtmlBody = email.Html };
+            if (!string.IsNullOrEmpty(email.Calendar))
+            {
+                // An iCalendar file of an interview (slice S1.66b R-934): a plain attachment the person's calendar can import.
+                builder.Attachments.Add("interview.ics", System.Text.Encoding.UTF8.GetBytes(email.Calendar), ContentType.Parse("text/calendar; charset=utf-8; method=PUBLISH"));
+            }
+
+            message.Body = builder.ToMessageBody();
             return message;
         }
     }

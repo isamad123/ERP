@@ -1,5 +1,7 @@
 using Erp.Hrm.Application.Recruitment;
+using Erp.Kernel.Contracts.Access;
 using Erp.Kernel.Contracts.Documents;
+using Erp.Kernel.Contracts.Jobs;
 using Erp.Kernel.Contracts.Workflow;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -21,6 +23,24 @@ public static class RecruitmentServices
         services.AddScoped<ICareersService, CareersService>();
         services.AddScoped<IAttachmentOwner, ApplicationFileOwner>();
         services.AddScoped<IWorkflowOutcomeHandler, RequisitionHandler>();
+        services.AddRecruitmentPartB();
+        return services;
+    }
+
+    /// <summary>Recruitment part b (slice S1.66b): pipelines and the board, interviews, scorecards, assessments, checks, resume suggestions, duplicates and the merge approval.</summary>
+    private static IServiceCollection AddRecruitmentPartB(this IServiceCollection services)
+    {
+        services.AddScoped<ApplicationFlow>();
+        services.AddScoped<IPipelineService, PipelineService>();
+        services.AddScoped<IInterviewService, InterviewService>();
+        services.AddScoped<IScorecardService, ScorecardService>();
+        services.AddScoped<IAssessmentService, AssessmentService>();
+        services.AddScoped<IReferenceCheckService, ReferenceCheckService>();
+        services.AddScoped<ICandidateTools, CandidateTools>();
+        services.AddSingleton<IResumeParser, LocalResumeParser>();
+        services.AddScoped<IAttachmentOwner, AssessmentFileOwner>();
+        services.AddScoped<IAttachmentOwner, ReferenceCheckFileOwner>();
+        services.AddScoped<IHeldChangeHandler, CandidateMergeHandler>();
         return services;
     }
 
@@ -31,6 +51,10 @@ public static class RecruitmentServices
         services.AddScoped<ApplicationUploading>();
         services.AddScoped<IAttachmentOwner, ApplicationFileOwner>();
         services.AddScoped<IWorkflowOutcomeHandler, RequisitionHandler>();
+        services.AddScoped<IAttachmentOwner, AssessmentFileOwner>(); // the scan job reads every owner
+        services.AddScoped<IAttachmentOwner, ReferenceCheckFileOwner>();
+        services.AddScoped<IHeldChangeHandler, CandidateMergeHandler>();
+        services.AddSingleton<IJobHandler, InterviewReminderJob>();
         return services;
     }
 }

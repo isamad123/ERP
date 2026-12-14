@@ -352,6 +352,15 @@ public static class HrmSettingKeys
 
     /// <summary>How long the data of a candidate who was not hired is kept after the posting closes, unless they agreed to the talent pool; 0 means not set (30 days, the safe floor of the privacy notice).</summary>
     public const string HrmRecRetentionDaysAfterClose = "hrm.rec.retention_days_after_close";
+
+    /// <summary>On: an interviewer cannot read the other interviewers' scorecards of an application until their own is submitted. A pipeline can switch it on for itself even when this is off..</summary>
+    public const string HrmRecBlindScoring = "hrm.rec.blind_scoring";
+
+    /// <summary>How many hours before an interview starts its panel members are reminded; 0 means not set and no reminder is sent.</summary>
+    public const string HrmRecInterviewReminderHours = "hrm.rec.interview_reminder_hours";
+
+    /// <summary>Lines of the form kind=pattern (a kind of the identifier kinds list and a regular expression) the resume reader looks for; empty means it suggests no identifier.</summary>
+    public const string HrmRecParseIdPatterns = "hrm.rec.parse_id_patterns";
 }
 
 /// <summary>Keys of the feature flags declared in the hrm settings manifest (FR-KRN-SET-05).</summary>

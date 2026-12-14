@@ -17,7 +17,9 @@ public sealed partial class HrmDbContext(DbContextOptions<HrmDbContext> options)
         global::System.ArgumentNullException.ThrowIfNull(modelBuilder);
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.ApplicationAnswerConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.ApplicationFileConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.ApplicationStageHistoryConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.ApplicationConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.AssessmentConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.AttendanceAdjustmentConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.AttendanceDayConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.AttendanceDeviceConfiguration());
@@ -78,6 +80,8 @@ public sealed partial class HrmDbContext(DbContextOptions<HrmDbContext> options)
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.InboxMessageConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.IncrementCycleConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.IncrementProposalConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.InterviewPanelConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.InterviewConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.JobPostingConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.LearningRecordConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.LeaveLedgerConfiguration());
@@ -125,6 +129,8 @@ public sealed partial class HrmDbContext(DbContextOptions<HrmDbContext> options)
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.PersonQualificationConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.PersonRelationConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.PersonConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.PipelineStageConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.PipelineConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.PolicyConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.PolicyAcknowledgementConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.PolicyAssignmentConfiguration());
@@ -139,6 +145,7 @@ public sealed partial class HrmDbContext(DbContextOptions<HrmDbContext> options)
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.ProvidentFundAccountConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.ProvidentFundLedgerConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.PublicRateWindowConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.ReferenceCheckConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.RegularizationRequestConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.RequisitionConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.RetroAdjustmentConfiguration());
@@ -151,6 +158,9 @@ public sealed partial class HrmDbContext(DbContextOptions<HrmDbContext> options)
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.SalaryHoldConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.SalaryStructureComponentConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.SalaryStructureConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.ScorecardScoreConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.ScorecardTemplateConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.ScorecardConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.SeparationConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.ServiceRequestConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.SessionEnrollmentConfiguration());
@@ -179,7 +189,9 @@ public static class HrmGeneratedServices
     {
         services.AddScoped<global::Erp.Hrm.Application.Generated.IApplicationAnswerRepository, global::Erp.Hrm.Infrastructure.Generated.ApplicationAnswerRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IApplicationFileRepository, global::Erp.Hrm.Infrastructure.Generated.ApplicationFileRepository>();
+        services.AddScoped<global::Erp.Hrm.Application.Generated.IApplicationStageHistoryRepository, global::Erp.Hrm.Infrastructure.Generated.ApplicationStageHistoryRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IApplicationRepository, global::Erp.Hrm.Infrastructure.Generated.ApplicationRepository>();
+        services.AddScoped<global::Erp.Hrm.Application.Generated.IAssessmentRepository, global::Erp.Hrm.Infrastructure.Generated.AssessmentRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IAttendanceAdjustmentRepository, global::Erp.Hrm.Infrastructure.Generated.AttendanceAdjustmentRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IAttendanceDayRepository, global::Erp.Hrm.Infrastructure.Generated.AttendanceDayRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IAttendanceDeviceRepository, global::Erp.Hrm.Infrastructure.Generated.AttendanceDeviceRepository>();
@@ -239,6 +251,8 @@ public static class HrmGeneratedServices
         services.AddScoped<global::Erp.Hrm.Application.Generated.IHeadcountBudgetRepository, global::Erp.Hrm.Infrastructure.Generated.HeadcountBudgetRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IIncrementCycleRepository, global::Erp.Hrm.Infrastructure.Generated.IncrementCycleRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IIncrementProposalRepository, global::Erp.Hrm.Infrastructure.Generated.IncrementProposalRepository>();
+        services.AddScoped<global::Erp.Hrm.Application.Generated.IInterviewPanelRepository, global::Erp.Hrm.Infrastructure.Generated.InterviewPanelRepository>();
+        services.AddScoped<global::Erp.Hrm.Application.Generated.IInterviewRepository, global::Erp.Hrm.Infrastructure.Generated.InterviewRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IJobPostingRepository, global::Erp.Hrm.Infrastructure.Generated.JobPostingRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.ILearningRecordRepository, global::Erp.Hrm.Infrastructure.Generated.LearningRecordRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.ILeaveLedgerRepository, global::Erp.Hrm.Infrastructure.Generated.LeaveLedgerRepository>();
@@ -284,6 +298,8 @@ public static class HrmGeneratedServices
         services.AddScoped<global::Erp.Hrm.Application.Generated.IPersonQualificationRepository, global::Erp.Hrm.Infrastructure.Generated.PersonQualificationRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IPersonRelationRepository, global::Erp.Hrm.Infrastructure.Generated.PersonRelationRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IPersonRepository, global::Erp.Hrm.Infrastructure.Generated.PersonRepository>();
+        services.AddScoped<global::Erp.Hrm.Application.Generated.IPipelineStageRepository, global::Erp.Hrm.Infrastructure.Generated.PipelineStageRepository>();
+        services.AddScoped<global::Erp.Hrm.Application.Generated.IPipelineRepository, global::Erp.Hrm.Infrastructure.Generated.PipelineRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IPolicyRepository, global::Erp.Hrm.Infrastructure.Generated.PolicyRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IPolicyAcknowledgementRepository, global::Erp.Hrm.Infrastructure.Generated.PolicyAcknowledgementRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IPolicyAssignmentRepository, global::Erp.Hrm.Infrastructure.Generated.PolicyAssignmentRepository>();
@@ -298,6 +314,7 @@ public static class HrmGeneratedServices
         services.AddScoped<global::Erp.Hrm.Application.Generated.IProvidentFundAccountRepository, global::Erp.Hrm.Infrastructure.Generated.ProvidentFundAccountRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IProvidentFundLedgerRepository, global::Erp.Hrm.Infrastructure.Generated.ProvidentFundLedgerRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IPublicRateWindowRepository, global::Erp.Hrm.Infrastructure.Generated.PublicRateWindowRepository>();
+        services.AddScoped<global::Erp.Hrm.Application.Generated.IReferenceCheckRepository, global::Erp.Hrm.Infrastructure.Generated.ReferenceCheckRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IRegularizationRequestRepository, global::Erp.Hrm.Infrastructure.Generated.RegularizationRequestRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IRequisitionRepository, global::Erp.Hrm.Infrastructure.Generated.RequisitionRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IRetroAdjustmentRepository, global::Erp.Hrm.Infrastructure.Generated.RetroAdjustmentRepository>();
@@ -310,6 +327,9 @@ public static class HrmGeneratedServices
         services.AddScoped<global::Erp.Hrm.Application.Generated.ISalaryHoldRepository, global::Erp.Hrm.Infrastructure.Generated.SalaryHoldRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.ISalaryStructureComponentRepository, global::Erp.Hrm.Infrastructure.Generated.SalaryStructureComponentRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.ISalaryStructureRepository, global::Erp.Hrm.Infrastructure.Generated.SalaryStructureRepository>();
+        services.AddScoped<global::Erp.Hrm.Application.Generated.IScorecardScoreRepository, global::Erp.Hrm.Infrastructure.Generated.ScorecardScoreRepository>();
+        services.AddScoped<global::Erp.Hrm.Application.Generated.IScorecardTemplateRepository, global::Erp.Hrm.Infrastructure.Generated.ScorecardTemplateRepository>();
+        services.AddScoped<global::Erp.Hrm.Application.Generated.IScorecardRepository, global::Erp.Hrm.Infrastructure.Generated.ScorecardRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.ISeparationRepository, global::Erp.Hrm.Infrastructure.Generated.SeparationRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IServiceRequestRepository, global::Erp.Hrm.Infrastructure.Generated.ServiceRequestRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.ISessionEnrollmentRepository, global::Erp.Hrm.Infrastructure.Generated.SessionEnrollmentRepository>();

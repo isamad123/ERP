@@ -185,6 +185,15 @@ public sealed class RowFactory(NpgsqlConnection connection, NpgsqlTransaction tr
         ["hrm.location_notices.status"] = _ => "draft",
         // S1.64b: the policy mode of an evidence row is one of the capital letters A to D (ck_location_evidence_mode).
         ["hrm.location_evidence.mode"] = _ => "B",
+        // S1.66b: an interview has a round of at least one and ends after it starts (tg_interviews_rules); a rating is for a competency of its card's template and inside its scale
+        // (tg_scorecard_scores_rules); a template lists at least one competency.
+        ["hrm.interviews.round"] = _ => 1,
+        ["hrm.interviews.ends_at"] = _ => new DateTimeOffset(2026, 1, 15, 10, 0, 0, TimeSpan.Zero),
+        ["hrm.scorecard_templates.competencies"] = _ => new Json("[{\"code\": \"probe\", \"label\": {\"en\": \"Probe\"}, \"weight\": 1}]"),
+        ["hrm.scorecard_templates.scale_min"] = _ => 1,
+        ["hrm.scorecard_templates.scale_max"] = _ => 5,
+        ["hrm.scorecard_scores.competency_code"] = _ => "probe",
+        ["hrm.scorecard_scores.rating"] = _ => 3m,
     };
 
     /// <summary>
@@ -194,6 +203,8 @@ public sealed class RowFactory(NpgsqlConnection connection, NpgsqlTransaction tr
     private static readonly Dictionary<string, IReadOnlyDictionary<string, object?>> ParentValues = new(StringComparer.Ordinal)
     {
         ["hrm.attendance_adjustments.period_id"] = new Dictionary<string, object?> { ["status"] = "locked" },
+        // S1.66b: a reference check rests on a given reference_check consent (tg_reference_checks_rules).
+        ["hrm.reference_checks.consent_id"] = new Dictionary<string, object?> { ["kind"] = "reference_check", ["action"] = "given" },
         // S1.62a: differences are written only for an imported or compared comparison (tg_parallel_run_differences_rules).
         ["hrm.parallel_run_differences.parallel_run_id"] = new Dictionary<string, object?> { ["status"] = "imported", ["compare_no"] = 0 },
         // S1.38b: a payment line is made only for a finalized run (tg_payment_lines_final_run).
@@ -292,6 +303,21 @@ public sealed class RowFactory(NpgsqlConnection connection, NpgsqlTransaction tr
             }
 
             values["status"] = "active";
+        }
+
+        if (table.FullName == "hrm.reference_checks" && values.TryGetValue("consent_id", out var consent) && values.TryGetValue("application_id", out var checkedApplication))
+        {
+            // S1.66b: the consent must be the one of the candidate of the check's application (tg_reference_checks_rules); the generated application is moved to the consent's candidate
+            // the way an approved duplicate merge moves one (the rule that keeps an application's candidate allows exactly that).
+            await using var allow = new NpgsqlCommand("select set_config('erp.candidate_merge', 'on', true)", connection, transaction);
+            await allow.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+            await using var align = new NpgsqlCommand("""
+                update hrm.applications set candidate_id = (select candidate_id from hrm.candidate_consents where id = @consent) where id = @application;
+                select candidate_id from hrm.candidate_consents where id = @consent;
+                """, connection, transaction);
+            align.Parameters.Add(new NpgsqlParameter("consent", NpgsqlDbType.Uuid) { Value = consent });
+            align.Parameters.Add(new NpgsqlParameter("application", NpgsqlDbType.Uuid) { Value = checkedApplication });
+            values["candidate_id"] = await align.ExecuteScalarAsync(ct).ConfigureAwait(false);
         }
 
         if (table.FullName == "hrm.retro_adjustments" && values.TryGetValue("original_run_id", out var run) && values.TryGetValue("employment_id", out var employment))

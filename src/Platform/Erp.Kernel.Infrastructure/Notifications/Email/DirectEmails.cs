@@ -32,7 +32,7 @@ internal sealed class DirectEmails(NotificationCatalog catalog, IFieldEncryptorP
         var now = clock.UtcNow;
         var encryptor = email.Secret is { Count: > 0 } ? await encryptors.GetAsync(cancellationToken).ConfigureAwait(false) : null;
         var language = email.Language is "ur" ? "ur" : "en";
-        await EmailOutbox.QueueAsync(tx.Connection!, tx, spec, new QueuedEmail(null, email.Recipient, spec.Code, email.CompanyId, language, email.Values, null, null, now, null, email.Secret),
+        await EmailOutbox.QueueAsync(tx.Connection!, tx, spec, new QueuedEmail(null, email.Recipient, spec.Code, email.CompanyId, language, email.Values, null, null, now, null, email.Secret, email.Calendar),
             encryptor, BaselineSeed.SystemUserId, now, cancellationToken).ConfigureAwait(false);
         await EmailOutbox.RequestSendSoonAsync(tx.Connection!, tx, now, cancellationToken).ConfigureAwait(false);
     }

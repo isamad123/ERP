@@ -46,6 +46,7 @@ public static class CandidateConsentAccess
         new("given_at", "GivenAt", null),
         new("expires_at", "ExpiresAt", null),
         new("channel", "Channel", null),
+        new("note", "Note", null),
         new("created_at", "CreatedAt", null),
         new("created_by", "CreatedBy", null),
     ]);

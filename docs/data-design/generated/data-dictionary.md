@@ -2,14 +2,14 @@
      migrations ran (slice S1.02). Do not edit by hand. </auto-generated> -->
 # Data dictionary (generated from the live database)
 
-Release 1.0. Customer database: 275 tables. Control-plane database: 25 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
+Release 1.0. Customer database: 285 tables. Control-plane database: 25 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
 
 | Database | Schema | Tables |
 | --- | --- | --- |
 | customer | aud | 7 |
 | customer | cfg | 21 |
 | customer | doc | 7 |
-| customer | hrm | 154 |
+| customer | hrm | 164 |
 | customer | iam | 30 |
 | customer | itg | 14 |
 | customer | job | 5 |
@@ -1069,6 +1069,44 @@ Indexes:
 
 - `ix_application_files_file_id` CREATE INDEX ix_application_files_file_id ON hrm.application_files USING btree (file_id)
 
+### hrm.application_stage_history
+
+Who moved which application between which stages, and why: moves, rejections, withdrawals, reopenings and automatic rejections with the rule that fired (REC-05); append-only. Requirements: REC-05. Source: hrm-talent.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| application_id | uuid | no |  | fk hrm.applications |
+| from_stage_id | uuid | yes |  | fk hrm.pipeline_stages |
+| to_stage_id | uuid | yes |  | fk hrm.pipeline_stages |
+| kind | text | no |  |  |
+| reason_code | text | yes |  | an item of the option list hrm.reject_reasons |
+| reason | text | yes |  | the person's reason, as typed |
+| rule | jsonb | yes |  | the automatic rule that fired, with the figure it saw |
+| at | timestamp with time zone | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+
+Constraints:
+
+- `ck_application_stage_history_kind` CHECK ((kind = ANY (ARRAY['move'::text, 'reject'::text, 'withdraw'::text, 'reopen'::text, 'auto_reject'::text])))
+- `ck_application_stage_history_reason_code_code` CHECK ((((length(reason_code) >= 1) AND (length(reason_code) <= 40)) AND (reason_code = btrim(reason_code))))
+- `fk_application_stage_history_application_id` FOREIGN KEY (application_id) REFERENCES hrm.applications(id)
+- `fk_application_stage_history_from_stage_id` FOREIGN KEY (from_stage_id) REFERENCES hrm.pipeline_stages(id)
+- `fk_application_stage_history_to_stage_id` FOREIGN KEY (to_stage_id) REFERENCES hrm.pipeline_stages(id)
+- `pk_application_stage_history` PRIMARY KEY (id)
+
+Indexes:
+
+- `ix_application_stage_history_application_id_at` CREATE INDEX ix_application_stage_history_application_id_at ON hrm.application_stage_history USING btree (application_id, at)
+- `ix_application_stage_history_from_stage_id` CREATE INDEX ix_application_stage_history_from_stage_id ON hrm.application_stage_history USING btree (from_stage_id)
+- `ix_application_stage_history_to_stage_id` CREATE INDEX ix_application_stage_history_to_stage_id ON hrm.application_stage_history USING btree (to_stage_id)
+
+Triggers:
+
+- `tg_application_stage_history_append_only` CREATE TRIGGER tg_application_stage_history_append_only BEFORE DELETE OR UPDATE ON hrm.application_stage_history FOR EACH ROW EXECUTE FUNCTION hrm.tg_refuse_change()
+- `tg_application_stage_history_no_truncate` CREATE TRIGGER tg_application_stage_history_no_truncate BEFORE TRUNCATE ON hrm.application_stage_history FOR EACH STATEMENT EXECUTE FUNCTION hrm.tg_refuse_change()
+
 ### hrm.applications
 
 One candidate's application to one posting (REC-03, REC-05). Requirements: REC-03, REC-05. Source: hrm-talent.yaml.
@@ -1096,9 +1134,14 @@ One candidate's application to one posting (REC-03, REC-05). Requirements: REC-0
 | updated_at | timestamp with time zone | no |  |  |
 | updated_by | uuid | no |  |  |
 | row_version | bigint | no | 1 |  |
+| stage_id | uuid | yes |  | plain uuid of hrm.pipeline_stages, checked by the service (a foreign key cannot be added to a table of an earlier slice); the stage it is in (S1.66b); empty means the first stage of the pipeline that serves the posting |
+| reject_reason_code | text | yes |  | an item of the option list hrm.reject_reasons (S1.66b) |
+| parsed | jsonb | yes |  | suggestions of the resume parser, awaiting the recruiter's confirmation: {parser, parsedAt, fields: [{field, value, status}]} (S1.66b, R-935) |
+| score_summary | jsonb | yes |  | count and average of the submitted scorecards, kept by the scorecard service; shown only to those who read all scores (S1.66b, BR-13) |
 
 Constraints:
 
+- `ck_applications_reject_reason_code_code` CHECK ((((length(reject_reason_code) >= 1) AND (length(reject_reason_code) <= 40)) AND (reject_reason_code = btrim(reject_reason_code))))
 - `ck_applications_source_code` CHECK ((((length(source) >= 1) AND (length(source) <= 40)) AND (source = btrim(source))))
 - `ck_applications_status` CHECK ((status = ANY (ARRAY['active'::text, 'rejected'::text, 'withdrawn'::text, 'offered'::text, 'hired'::text])))
 - `fk_applications_candidate_id` FOREIGN KEY (candidate_id) REFERENCES hrm.candidates(id)
@@ -1118,6 +1161,41 @@ Indexes:
 Triggers:
 
 - `tg_applications_rules` CREATE TRIGGER tg_applications_rules BEFORE INSERT OR DELETE OR UPDATE ON hrm.applications FOR EACH ROW EXECUTE FUNCTION hrm.tg_applications_rules()
+
+### hrm.assessments
+
+An assessment result attached to an application at a stage: a typed score, an uploaded result file or a result an assessment provider's connector pushed (REC-08). Requirements: REC-08. Source: hrm-talent.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| application_id | uuid | no |  | fk hrm.applications |
+| stage_id | uuid | yes |  | fk hrm.pipeline_stages |
+| kind | text | no |  | the kind of assessment, free code of the customer (for example a test or a task) |
+| provider | text | yes |  |  |
+| score | numeric(19,6) | yes |  |  |
+| max_score | numeric(19,6) | yes |  | check greater than zero when given; the automatic rule compares the score as a fraction of it |
+| summary | text | yes |  |  |
+| source | text | no |  | typed (a score or summary entered), upload (a result file attached to the row through the attachment API, owner type hrm.assessments) or connector (pushed with an API key) |
+| received_at | timestamp with time zone | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_assessments_kind_code` CHECK ((((length(kind) >= 1) AND (length(kind) <= 40)) AND (kind = btrim(kind))))
+- `ck_assessments_source` CHECK ((source = ANY (ARRAY['typed'::text, 'upload'::text, 'connector'::text])))
+- `fk_assessments_application_id` FOREIGN KEY (application_id) REFERENCES hrm.applications(id)
+- `fk_assessments_stage_id` FOREIGN KEY (stage_id) REFERENCES hrm.pipeline_stages(id)
+- `pk_assessments` PRIMARY KEY (id)
+
+Indexes:
+
+- `ix_assessments_application_id_received_at` CREATE INDEX ix_assessments_application_id_received_at ON hrm.assessments USING btree (application_id, received_at)
+- `ix_assessments_stage_id` CREATE INDEX ix_assessments_stage_id ON hrm.assessments USING btree (stage_id)
 
 ### hrm.attendance_adjustments
 
@@ -1777,12 +1855,13 @@ Consent records of a candidate: to process an application (required to apply) an
 | channel | text | no |  | careers_page or recruiter |
 | created_at | timestamp with time zone | no |  |  |
 | created_by | uuid | no |  |  |
+| note | text | yes |  | S1.66b: the evidence a recruiter recorded of how and when the candidate agreed (channel recruiter); empty for the careers page |
 
 Constraints:
 
 - `ck_candidate_consents_action` CHECK ((action = ANY (ARRAY['given'::text, 'withdrawn'::text])))
 - `ck_candidate_consents_channel_code` CHECK ((((length(channel) >= 1) AND (length(channel) <= 40)) AND (channel = btrim(channel))))
-- `ck_candidate_consents_kind` CHECK ((kind = ANY (ARRAY['process_application'::text, 'talent_pool'::text])))
+- `ck_candidate_consents_kind` CHECK ((kind = ANY (ARRAY['process_application'::text, 'talent_pool'::text, 'reference_check'::text])))
 - `fk_candidate_consents_application_id` FOREIGN KEY (application_id) REFERENCES hrm.applications(id)
 - `fk_candidate_consents_candidate_id` FOREIGN KEY (candidate_id) REFERENCES hrm.candidates(id)
 - `pk_candidate_consents` PRIMARY KEY (id)
@@ -1853,6 +1932,8 @@ A person who applied through the careers page; not an hrm.persons row until the 
 | updated_at | timestamp with time zone | no |  |  |
 | updated_by | uuid | no |  |  |
 | row_version | bigint | no | 1 |  |
+| merged_into_id | uuid | yes |  | plain uuid of hrm.candidates (a foreign key cannot be added to a table of an earlier slice); the candidate this one was merged into (S1.66b, R-936): its applications moved there, its consent history stays here |
+| merged_at | timestamp with time zone | yes |  | when the merge was applied (S1.66b) |
 
 Constraints:
 
@@ -3793,6 +3874,79 @@ Indexes:
 - `ix_increment_proposals_company_id_cycle_id` CREATE INDEX ix_increment_proposals_company_id_cycle_id ON hrm.increment_proposals USING btree (company_id, cycle_id)
 - `ix_increment_proposals_company_id_employment_id` CREATE INDEX ix_increment_proposals_company_id_employment_id ON hrm.increment_proposals USING btree (company_id, employment_id)
 - `ix_increment_proposals_company_id_promotion_grade_id` CREATE INDEX ix_increment_proposals_company_id_promotion_grade_id ON hrm.increment_proposals USING btree (company_id, promotion_grade_id)
+
+### hrm.interview_panel
+
+A member of an interview's panel and their reply (REC-06). Requirements: REC-06. Source: hrm-talent.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| interview_id | uuid | no |  | fk hrm.interviews |
+| interviewer_employment_id | uuid | no |  | fk hrm.employments |
+| response | text | no |  |  |
+| responded_at | timestamp with time zone | yes |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_interview_panel_response` CHECK ((response = ANY (ARRAY['pending'::text, 'accepted'::text, 'declined'::text])))
+- `fk_interview_panel_interview_id` FOREIGN KEY (interview_id) REFERENCES hrm.interviews(id)
+- `fk_interview_panel_interviewer_employment_id` FOREIGN KEY (interviewer_employment_id) REFERENCES hrm.employments(id)
+- `pk_interview_panel` PRIMARY KEY (id)
+- `uq_interview_panel_interview_id_interviewer_employment_id` UNIQUE (interview_id, interviewer_employment_id)
+
+Indexes:
+
+- `ix_interview_panel_interviewer_employment_id` CREATE INDEX ix_interview_panel_interviewer_employment_id ON hrm.interview_panel USING btree (interviewer_employment_id)
+
+### hrm.interviews
+
+An interview of an application: round, time, mode, link or place, panel and reschedule count (REC-06). Requirements: REC-06. Source: hrm-talent.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| application_id | uuid | no |  | fk hrm.applications |
+| round | integer | no |  | check >= 1 |
+| starts_at | timestamp with time zone | no |  |  |
+| ends_at | timestamp with time zone | no |  | check later than starts_at |
+| mode | text | no |  |  |
+| link | text | yes |  | the meeting link of a virtual interview (no calendar integration is built) |
+| location | text | yes |  | the room or address of an in-person interview |
+| reschedule_count | integer | no | 0 | default 0; how many times the time was moved |
+| change_reason | text | yes |  | why the last reschedule or the cancellation happened |
+| stage_id | uuid | yes |  | fk hrm.pipeline_stages; the stage the application was in when it was scheduled |
+| reminded_for | timestamp with time zone | yes |  | the start time the panel was last reminded of; a reschedule makes the reminder due again |
+| status | text | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_interviews_mode` CHECK ((mode = ANY (ARRAY['in_person'::text, 'virtual'::text])))
+- `ck_interviews_round_rule` CHECK ((round >= 1))
+- `ck_interviews_status` CHECK ((status = ANY (ARRAY['scheduled'::text, 'completed'::text, 'cancelled'::text])))
+- `fk_interviews_application_id` FOREIGN KEY (application_id) REFERENCES hrm.applications(id)
+- `fk_interviews_stage_id` FOREIGN KEY (stage_id) REFERENCES hrm.pipeline_stages(id)
+- `pk_interviews` PRIMARY KEY (id)
+
+Indexes:
+
+- `ix_interviews_application_id_round` CREATE INDEX ix_interviews_application_id_round ON hrm.interviews USING btree (application_id, round)
+- `ix_interviews_stage_id` CREATE INDEX ix_interviews_stage_id ON hrm.interviews USING btree (stage_id)
+- `ix_interviews_starts_at` CREATE INDEX ix_interviews_starts_at ON hrm.interviews USING btree (starts_at)
+
+Triggers:
+
+- `tg_interviews_rules` CREATE TRIGGER tg_interviews_rules BEFORE INSERT OR DELETE OR UPDATE ON hrm.interviews FOR EACH ROW EXECUTE FUNCTION hrm.tg_interviews_rules()
 
 ### hrm.job_postings
 
@@ -5873,6 +6027,82 @@ Indexes:
 - `ix_persons_photo_file_id` CREATE INDEX ix_persons_photo_file_id ON hrm.persons USING btree (photo_file_id)
 - `uq_persons_person_no` CREATE UNIQUE INDEX uq_persons_person_no ON hrm.persons USING btree (lower(person_no)) WHERE (NOT is_deleted)
 
+### hrm.pipeline_stages
+
+A stage of a pipeline: its owner role, the actions that must be done before an application leaves it, the automatic rejection rule and the message the candidate is sent when an application moves in (REC-05). Requirements: REC-05. Source: hrm-talent.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| pipeline_id | uuid | no |  | fk hrm.pipelines |
+| code | text | no |  |  |
+| name_i18n | jsonb | no |  |  |
+| sort_order | integer | no |  | check >= 1; the order of the stages |
+| owner_role | text | yes |  | the role whose holders work this stage (a role code of the access module; plain text, service check) |
+| required_actions | jsonb | yes |  | codes that must be done before an application moves on: review_resolved, interview_completed, scorecards_submitted, assessment_received, reference_check_completed |
+| auto_reject | jsonb | yes |  | automatic rejection rule {metric: assessment_score\|scorecard_average, op: lt\|lte, value, reasonCode}; off unless the pipeline switches it on |
+| notify_candidate | boolean | no | false | default false; the candidate is e-mailed when an application moves into this stage |
+| message_i18n | jsonb | yes |  | the sentence of that e-mail, in the candidate's language |
+| active | boolean | no | true | default true; a stage that applications or history refer to is retired, never deleted |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_pipeline_stages_code_code` CHECK ((((length(code) >= 1) AND (length(code) <= 40)) AND (code = btrim(code))))
+- `ck_pipeline_stages_message_i18n_object` CHECK ((jsonb_typeof(message_i18n) = 'object'::text))
+- `ck_pipeline_stages_name_i18n_object` CHECK ((jsonb_typeof(name_i18n) = 'object'::text))
+- `ck_pipeline_stages_owner_role_code` CHECK ((((length(owner_role) >= 1) AND (length(owner_role) <= 40)) AND (owner_role = btrim(owner_role))))
+- `ck_pipeline_stages_sort_order_rule` CHECK ((sort_order >= 1))
+- `fk_pipeline_stages_pipeline_id` FOREIGN KEY (pipeline_id) REFERENCES hrm.pipelines(id)
+- `pk_pipeline_stages` PRIMARY KEY (id)
+- `uq_pipeline_stages_pipeline_id_code` UNIQUE (pipeline_id, code)
+
+Indexes:
+
+- `ix_pipeline_stages_pipeline_id_sort_order` CREATE INDEX ix_pipeline_stages_pipeline_id_sort_order ON hrm.pipeline_stages USING btree (pipeline_id, sort_order)
+
+### hrm.pipelines
+
+A hiring pipeline: the ordered stages an application passes, per job type, with its switches for automatic rejection and blind scoring (REC-05). Requirements: REC-05, BR-13. Source: hrm-talent.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| code | text | no |  |  |
+| name_i18n | jsonb | no |  |  |
+| employment_type | text | yes |  | the job type (an employment type code) it serves; empty means a pipeline for any job type |
+| is_default | boolean | no | false | the pipeline used when none names the posting's job type; at most one per company |
+| auto_reject_enabled | boolean | no | false | default false; the stages' automatic rejection rules fire only while this is on (REC-05) |
+| blind_scoring | boolean | no | false | default false; interviewers see the other scorecards only after their own is submitted (BR-13); the setting hrm.rec.blind_scoring switches it on for every pipeline |
+| is_active | boolean | no | true |  |
+| is_deleted | boolean | no | false |  |
+| deleted_at | timestamp with time zone | yes |  |  |
+| deleted_by | uuid | yes |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_pipelines_code_code` CHECK ((((length(code) >= 1) AND (length(code) <= 40)) AND (code = btrim(code))))
+- `ck_pipelines_employment_type_code` CHECK ((((length(employment_type) >= 1) AND (length(employment_type) <= 40)) AND (employment_type = btrim(employment_type))))
+- `ck_pipelines_name_i18n_object` CHECK ((jsonb_typeof(name_i18n) = 'object'::text))
+- `fk_pipelines_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `pk_pipelines` PRIMARY KEY (id)
+
+Indexes:
+
+- `ix_pipelines_company_id` CREATE INDEX ix_pipelines_company_id ON hrm.pipelines USING btree (company_id)
+- `uq_pipelines_company_id` CREATE UNIQUE INDEX uq_pipelines_company_id ON hrm.pipelines USING btree (company_id) WHERE (is_default AND (deleted_at IS NULL) AND (NOT is_deleted))
+- `uq_pipelines_company_id_code` CREATE UNIQUE INDEX uq_pipelines_company_id_code ON hrm.pipelines USING btree (company_id, lower(code)) WHERE (NOT is_deleted)
+
 ### hrm.policies
 
 Named policies by type (leave, attendance, shift, overtime, pay, expense, loan, benefits, performance). Requirements: POL-02, POL-04. Source: hrm-people.yaml.
@@ -6410,6 +6640,47 @@ Indexes:
 
 - `ix_public_rate_windows_window_start` CREATE INDEX ix_public_rate_windows_window_start ON hrm.public_rate_windows USING btree (window_start)
 
+### hrm.reference_checks
+
+A reference or background check of an application: who is asked, the candidate's consent it rests on, its status and a restricted result (REC-09); tracking only. Requirements: REC-09. Source: hrm-talent.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| application_id | uuid | no |  | fk hrm.applications |
+| candidate_id | uuid | no |  | fk hrm.candidates; the data subject of the check (R-691) |
+| kind | text | no |  |  |
+| subject_contact | bytea | yes |  | who is asked (name, relationship, e-mail, phone) as JSON sealed with the customer's data key |
+| consent_id | uuid | no |  | fk hrm.candidate_consents; the candidate's consent of kind reference_check this check rests on |
+| result_summary | text | yes |  | the outcome in words; restricted |
+| requested_at | timestamp with time zone | no |  |  |
+| completed_at | timestamp with time zone | yes |  |  |
+| status | text | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_reference_checks_kind` CHECK ((kind = ANY (ARRAY['reference'::text, 'background'::text])))
+- `ck_reference_checks_status` CHECK ((status = ANY (ARRAY['requested'::text, 'in_progress'::text, 'completed'::text, 'failed'::text, 'cancelled'::text])))
+- `fk_reference_checks_application_id` FOREIGN KEY (application_id) REFERENCES hrm.applications(id)
+- `fk_reference_checks_candidate_id` FOREIGN KEY (candidate_id) REFERENCES hrm.candidates(id)
+- `fk_reference_checks_consent_id` FOREIGN KEY (consent_id) REFERENCES hrm.candidate_consents(id)
+- `pk_reference_checks` PRIMARY KEY (id)
+
+Indexes:
+
+- `ix_reference_checks_application_id_status` CREATE INDEX ix_reference_checks_application_id_status ON hrm.reference_checks USING btree (application_id, status)
+- `ix_reference_checks_candidate_id` CREATE INDEX ix_reference_checks_candidate_id ON hrm.reference_checks USING btree (candidate_id)
+- `ix_reference_checks_consent_id` CREATE INDEX ix_reference_checks_consent_id ON hrm.reference_checks USING btree (consent_id)
+
+Triggers:
+
+- `tg_reference_checks_rules` CREATE TRIGGER tg_reference_checks_rules BEFORE INSERT OR DELETE OR UPDATE ON hrm.reference_checks FOR EACH ROW EXECUTE FUNCTION hrm.tg_reference_checks_rules()
+
 ### hrm.regularization_requests
 
 Requirements: ATT-11. Source: hrm-time.yaml.
@@ -6942,6 +7213,113 @@ Constraints:
 Indexes:
 
 - `uq_salary_structures_company_id_code` CREATE UNIQUE INDEX uq_salary_structures_company_id_code ON hrm.salary_structures USING btree (company_id, lower(code)) WHERE (NOT is_deleted)
+
+### hrm.scorecard_scores
+
+The rating of one competency on a scorecard (REC-07). Requirements: REC-07. Source: hrm-talent.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| scorecard_id | uuid | no |  | fk hrm.scorecards |
+| competency_code | text | no |  |  |
+| rating | numeric(19,6) | no |  |  |
+| comment | text | yes |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_scorecard_scores_competency_code_code` CHECK ((((length(competency_code) >= 1) AND (length(competency_code) <= 40)) AND (competency_code = btrim(competency_code))))
+- `fk_scorecard_scores_scorecard_id` FOREIGN KEY (scorecard_id) REFERENCES hrm.scorecards(id)
+- `pk_scorecard_scores` PRIMARY KEY (id)
+- `uq_scorecard_scores_scorecard_id_competency_code` UNIQUE (scorecard_id, competency_code)
+
+Triggers:
+
+- `tg_scorecard_scores_rules` CREATE TRIGGER tg_scorecard_scores_rules BEFORE INSERT OR DELETE OR UPDATE ON hrm.scorecard_scores FOR EACH ROW EXECUTE FUNCTION hrm.tg_scorecard_scores_rules()
+
+### hrm.scorecard_templates
+
+A scorecard template: competencies with their weights and the rating scale, built on the form designer's rating idea (REC-07). Requirements: REC-07. Source: hrm-talent.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| code | text | no |  |  |
+| name_i18n | jsonb | no |  |  |
+| competencies | jsonb | no |  | [{code, label: {en, ur}, weight}]; at least one; the weights are positive |
+| scale_min | integer | no |  |  |
+| scale_max | integer | no |  | check greater than scale_min |
+| is_active | boolean | no | true |  |
+| is_deleted | boolean | no | false |  |
+| deleted_at | timestamp with time zone | yes |  |  |
+| deleted_by | uuid | yes |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_scorecard_templates_code_code` CHECK ((((length(code) >= 1) AND (length(code) <= 40)) AND (code = btrim(code))))
+- `ck_scorecard_templates_name_i18n_object` CHECK ((jsonb_typeof(name_i18n) = 'object'::text))
+- `fk_scorecard_templates_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `pk_scorecard_templates` PRIMARY KEY (id)
+
+Indexes:
+
+- `ix_scorecard_templates_company_id` CREATE INDEX ix_scorecard_templates_company_id ON hrm.scorecard_templates USING btree (company_id)
+- `uq_scorecard_templates_company_id_code` CREATE UNIQUE INDEX uq_scorecard_templates_company_id_code ON hrm.scorecard_templates USING btree (company_id, lower(code)) WHERE (NOT is_deleted)
+
+### hrm.scorecards
+
+One interviewer's scorecard of one interview: ratings per competency, a comment and a recommendation; submitted once and then immutable (REC-07, BR-13). Requirements: REC-07, BR-13. Source: hrm-talent.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| application_id | uuid | no |  | fk hrm.applications |
+| interview_id | uuid | no |  | fk hrm.interviews |
+| template_id | uuid | no |  | fk hrm.scorecard_templates |
+| interviewer_employment_id | uuid | no |  | fk hrm.employments |
+| recommendation | text | yes |  | the interviewer's advice; it never moves an application by itself |
+| comment | text | yes |  |  |
+| overall | numeric(19,6) | yes |  | the weighted average of the ratings, worked out when the card is submitted |
+| blind | boolean | no | false | default false; whether blind scoring applied when the card was made |
+| submitted_at | timestamp with time zone | yes |  |  |
+| status | text | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_scorecards_recommendation` CHECK ((recommendation = ANY (ARRAY['strong_yes'::text, 'yes'::text, 'no'::text, 'strong_no'::text])))
+- `ck_scorecards_status` CHECK ((status = ANY (ARRAY['draft'::text, 'submitted'::text])))
+- `fk_scorecards_application_id` FOREIGN KEY (application_id) REFERENCES hrm.applications(id)
+- `fk_scorecards_interview_id` FOREIGN KEY (interview_id) REFERENCES hrm.interviews(id)
+- `fk_scorecards_interviewer_employment_id` FOREIGN KEY (interviewer_employment_id) REFERENCES hrm.employments(id)
+- `fk_scorecards_template_id` FOREIGN KEY (template_id) REFERENCES hrm.scorecard_templates(id)
+- `pk_scorecards` PRIMARY KEY (id)
+- `uq_scorecards_interview_id_interviewer_employment_id` UNIQUE (interview_id, interviewer_employment_id)
+
+Indexes:
+
+- `ix_scorecards_application_id` CREATE INDEX ix_scorecards_application_id ON hrm.scorecards USING btree (application_id)
+- `ix_scorecards_interviewer_employment_id_status` CREATE INDEX ix_scorecards_interviewer_employment_id_status ON hrm.scorecards USING btree (interviewer_employment_id, status)
+- `ix_scorecards_template_id` CREATE INDEX ix_scorecards_template_id ON hrm.scorecards USING btree (template_id)
+
+Triggers:
+
+- `tg_scorecards_rules` CREATE TRIGGER tg_scorecards_rules BEFORE INSERT OR DELETE OR UPDATE ON hrm.scorecards FOR EACH ROW EXECUTE FUNCTION hrm.tg_scorecards_rules()
 
 ### hrm.separations
 
@@ -10431,6 +10809,7 @@ Constraints:
 - `hrm.tg_goals_weight_sum` 
 - `hrm.tg_grades_value_checks` 
 - `hrm.tg_headcount_budgets_value_checks` 
+- `hrm.tg_interviews_rules` 
 - `hrm.tg_job_postings_rules` 
 - `hrm.tg_learning_records_append_only` 
 - `hrm.tg_leave_ledger_lock` 
@@ -10471,6 +10850,7 @@ Constraints:
 - `hrm.tg_positions_reporting_cycle` 
 - `hrm.tg_positions_value_checks` 
 - `hrm.tg_provident_fund_ledger_balance` 
+- `hrm.tg_reference_checks_rules` 
 - `hrm.tg_refuse_change` 
 - `hrm.tg_requisitions_rules` 
 - `hrm.tg_retro_adjustments_apply_once` 
@@ -10479,6 +10859,8 @@ Constraints:
 - `hrm.tg_review_participants_signoff` 
 - `hrm.tg_roster_lines_published` 
 - `hrm.tg_salary_holds_rules` 
+- `hrm.tg_scorecard_scores_rules` 
+- `hrm.tg_scorecards_rules` 
 - `hrm.tg_separations_rules` 
 - `hrm.tg_site_applicability_rules` 
 - `hrm.tg_statutory_table_rows_lock` 
