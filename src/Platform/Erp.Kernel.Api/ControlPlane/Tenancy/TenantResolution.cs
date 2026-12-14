@@ -45,6 +45,9 @@ public sealed class TenantResolutionOptions
 /// </summary>
 public static class TenantResolution
 {
+    /// <summary>The <see cref="ResolvedTenant"/> of a web application page request (no customer is bound to it; S1.64a, R-803).</summary>
+    public const string WebTenantItem = "erp.web.tenant";
+
     public const string NotFound = "errors.tenant.not_found";
     public const string Unavailable = "errors.tenant.unavailable";
 
@@ -120,10 +123,12 @@ public static class TenantResolution
                     return;
             }
 
-            // The web application's files (slice S1.12a): no endpoint, a known customer, nothing of the customer's data is read.
+            // The web application's files (slice S1.12a): no endpoint, a known customer, nothing of the customer's data is read
+            // (S1.64a: the page itself may read the customer's map tile address for its content security policy, R-803).
             if (context.GetEndpoint() is null && !context.Request.Path.StartsWithSegments("/api", StringComparison.OrdinalIgnoreCase)
                 && settings.IsWebApplicationRequest?.Invoke(context) == true)
             {
+                context.Items[WebTenantItem] = tenant;
                 await next(context).ConfigureAwait(false);
                 return;
             }

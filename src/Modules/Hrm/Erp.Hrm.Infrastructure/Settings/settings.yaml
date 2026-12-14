@@ -533,6 +533,38 @@ settings:
     description: {en: "How often the live attendance dashboard asks the server for new counts while it is open", ur: "حاضری کا لائیو ڈیش بورڈ کھلا ہونے پر سرور سے نئی گنتی کتنی بار مانگے"}
     help: {en: "The dashboard polls the server on this interval; nothing is pushed. A shorter interval shows punches sooner and asks the server more often. The person can also refresh at once.", ur: "ڈیش بورڈ اس وقفے سے سرور سے پوچھتا ہے؛ کچھ بھیجا نہیں جاتا۔ کم وقفے سے اندراجات جلد نظر آتے ہیں اور سرور سے زیادہ بار پوچھنا پڑتا ہے۔ شخص فوراً بھی تازہ کر سکتا ہے۔"}
 
+  # S1.64a (CR-141; slice S1.64 Build items 2 and 4, FR-HRM-ATT-26, -29; finding 4: no limit is built in, R-795): the least and greatest radius of a circular fence
+  # (0 = not set: only the geospatial method's limits apply) and whether a temporary site waits for the approval route hrm.temporary_site (on by default: a new place
+  # where people may record attendance is checked by a second person). Urdu texts to be reviewed by a native speaker (R-062).
+  - key: hrm.att.fence_min_radius_m
+    type: int
+    default: 0
+    validation: {min: 0, max: 100000}
+    layers: [tenant, company]
+    area: hr.attendance
+    unit: metres
+    name: {en: "Smallest fence radius (metres)", ur: "باڑ کا کم سے کم رداس (میٹر)"}
+    description: {en: "A circular geo-fence may not be smaller than this; 0 means no limit is set", ur: "دائرہ نما جیو باڑ اس سے چھوٹی نہیں ہو سکتی؛ 0 کا مطلب ہے کوئی حد مقرر نہیں"}
+    help: {en: "Phones report their position with an accuracy of tens of metres, so a very small fence rejects or flags people standing inside it. Set the smallest radius your sites should use. Existing fences are not changed.", ur: "فون اپنی جگہ دسیوں میٹر کی درستی سے بتاتے ہیں، اس لیے بہت چھوٹی باڑ اندر کھڑے لوگوں کو بھی رد یا نشان زد کر دیتی ہے۔ اپنی جگہوں کے لیے کم سے کم رداس مقرر کریں۔ موجودہ باڑیں نہیں بدلتیں۔"}
+  - key: hrm.att.fence_max_radius_m
+    type: int
+    default: 0
+    validation: {min: 0, max: 100000}
+    layers: [tenant, company]
+    area: hr.attendance
+    unit: metres
+    name: {en: "Largest fence radius (metres)", ur: "باڑ کا زیادہ سے زیادہ رداس (میٹر)"}
+    description: {en: "A circular geo-fence may not be larger than this; 0 means no limit is set", ur: "دائرہ نما جیو باڑ اس سے بڑی نہیں ہو سکتی؛ 0 کا مطلب ہے کوئی حد مقرر نہیں"}
+    help: {en: "A very large fence accepts attendance from far away. Set the largest radius a site may have. Existing fences are not changed.", ur: "بہت بڑی باڑ دور سے بھی حاضری قبول کر لیتی ہے۔ کسی جگہ کا زیادہ سے زیادہ رداس مقرر کریں۔ موجودہ باڑیں نہیں بدلتیں۔"}
+  - key: hrm.att.temporary_site_approval
+    type: bool
+    default: true
+    layers: [tenant, company]
+    area: hr.attendance
+    name: {en: "Temporary sites need approval", ur: "عارضی جگہوں کے لیے منظوری درکار"}
+    description: {en: "A temporary field location takes attendance only after the approval route for temporary sites approves it", ur: "عارضی فیلڈ جگہ پر حاضری اسی وقت لگتی ہے جب عارضی جگہوں کا منظوری راستہ اسے منظور کرے"}
+    help: {en: "On: a supervisor's temporary site waits for approval (the person who asked never approves it). Off: it is active as soon as it is created, until it expires.", ur: "آن: سپروائزر کی عارضی جگہ منظوری کی منتظر رہتی ہے (درخواست کرنے والا کبھی منظور نہیں کرتا)۔ آف: یہ بنتے ہی فعال ہو جاتی ہے، ختم ہونے تک۔"}
+
   # S1.24a (CR-122 detail; slice S1.24 Build items 2 to 4, rulings Q4 and Q2): the document vault. The limits are narrower than the file store's own
   # (doc.upload.*): a vault paper is a PDF, a JPEG or a PNG of at most 10 MB. Urdu texts to be reviewed by a native speaker (R-062).
   - key: hrm.documents.max_mb

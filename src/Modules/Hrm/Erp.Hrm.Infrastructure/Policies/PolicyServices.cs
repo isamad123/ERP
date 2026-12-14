@@ -34,6 +34,7 @@ public static class PolicyServices
         services.AddSingleton<IPolicyParameterCheck, Erp.Hrm.Application.Payroll.GratuityCheck>(); // S1.37b: each section and method's fields, the formula's names, the entitlement rule
         services.AddSingleton<IPolicyParameterCheck, Erp.Hrm.Application.Payroll.FinalSettlementCheck>(); // S1.43: components by kind, formulas name only their inputs, notice kinds
         services.AddSingleton<IPolicyParameterCheck, Erp.Hrm.Application.Payroll.CompanyFundCheck>(); // S1.54d: a distribution needs workers, base kinds once, the workers' rule
+        services.AddSingleton<IPolicyParameterCheck, Erp.Hrm.Application.Attendance.AttendanceLocationCheck>(); // S1.64a: mock blocking only in mode A, remote workers on B or C, routes for B and D
         services.AddSingleton(sp => new PolicyTypeCatalog(sp.GetServices<PolicyTypeSource>(), sp.GetServices<IPolicyParameterCheck>()));
         services.AddScoped<PolicyResolver>();
         services.TryAddScoped<IPolicyResolver>(sp => sp.GetRequiredService<PolicyResolver>());

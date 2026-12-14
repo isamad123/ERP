@@ -12,7 +12,7 @@ public static class HrmSupportReadable
     public static SupportReadable List { get; } = new("hrm",
     [
         "hrm.attendance_adjustments.read", "hrm.attendance_dashboard.read", "hrm.attendance_days.read", "hrm.attendance_devices.read", "hrm.attendance_events.read",
-        "hrm.attendance_exceptions.read", "hrm.attendance_penalties.read", "hrm.attendance_periods.read", "hrm.attendance_reports.read", "hrm.benefit_plans.read",
+        "hrm.attendance_exceptions.read", "hrm.attendance_penalties.read", "hrm.attendance_periods.read", "hrm.attendance_reports.read", "hrm.attendance_sites.read", "hrm.benefit_plans.read",
         "hrm.certification_reminders.read", "hrm.checklist_items.read", "hrm.checklist_templates.read", "hrm.checklists.read", "hrm.compliance_obligations.read",
         "hrm.compliance_tasks.read", "hrm.contracts.read", "hrm.course_sessions.read", "hrm.duty_requests.read", "hrm.employment_assignments.read", "hrm.employments.read",
         "hrm.exchange_rates.read", "hrm.expense_categories.read", "hrm.form_definitions.read", "hrm.form_versions.read", "hrm.goal_updates.read", "hrm.goals.read",
@@ -24,7 +24,7 @@ public static class HrmSupportReadable
         "hrm.policy_publications.read", "hrm.policy_versions.read", "hrm.positions.read", "hrm.posting_questions.read", "hrm.probation_records.read",
         "hrm.regularization_requests.read", "hrm.reports.hr.read", "hrm.requisitions.read", "hrm.review_cycles.read", "hrm.review_participants.read",
         "hrm.roster_lines.read", "hrm.rosters.read", "hrm.salary_structures.read", "hrm.separations.read", "hrm.shift_effective.read", "hrm.shift_patterns.read",
-        "hrm.shifts.read", "hrm.statutory_return_templates.read", "hrm.statutory_tables.read", "hrm.strength_exceptions.read", "hrm.team.read",
+        "hrm.shifts.read", "hrm.site_applicability.read", "hrm.statutory_return_templates.read", "hrm.statutory_tables.read", "hrm.strength_exceptions.read", "hrm.team.read",
         "hrm.training_requirements.read", "hrm.unmapped_punches.read",
     ],
     new Dictionary<string, string>(StringComparer.Ordinal)

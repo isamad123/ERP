@@ -22,6 +22,7 @@ public sealed class RosterLineResponse
     public string DayType { get; init; } = null!;
     public string RosterStatus { get; init; } = null!;
     public string? Reason { get; init; }
+    public global::System.Guid? SiteId { get; init; }
     public global::System.DateTimeOffset CreatedAt { get; init; }
     public global::System.Guid CreatedBy { get; init; }
     public global::System.DateTimeOffset UpdatedAt { get; init; }
@@ -44,6 +45,8 @@ public sealed class RosterLineListQuery
 
     public global::System.Guid? ShiftId { get; init; }
 
+    public global::System.Guid? SiteId { get; init; }
+
     /// <summary>Sort key: workDate; a leading minus sorts descending. Empty: by id (creation order).</summary>
     public string? Sort { get; init; }
 }
@@ -64,7 +67,7 @@ internal static class RosterLineEndpoints
         GeneratedEndpointSupport.RunAsync(permissions, "hrm.roster_lines.read", async () =>
         {
             var page = global::Erp.BuildingBlocks.Application.Data.PageRequest.Create(query.After, query.Limit);
-            var rows = await repository.ListAsync(new global::Erp.Hrm.Application.Generated.RosterLineFilter { CompanyId = query.CompanyId, RosterId = query.RosterId, EmploymentId = query.EmploymentId, ShiftId = query.ShiftId, Sort = query.Sort }, page, cancellationToken).ConfigureAwait(false);
+            var rows = await repository.ListAsync(new global::Erp.Hrm.Application.Generated.RosterLineFilter { CompanyId = query.CompanyId, RosterId = query.RosterId, EmploymentId = query.EmploymentId, ShiftId = query.ShiftId, SiteId = query.SiteId, Sort = query.Sort }, page, cancellationToken).ConfigureAwait(false);
             var items = await GeneratedEndpointSupport.ShapeAsync(repository, fields, accessLog, global::Erp.Hrm.Application.Generated.RosterLineAccess.Fields, rows, ToResponse, cancellationToken).ConfigureAwait(false);
             return TypedResults.Ok(new global::Erp.BuildingBlocks.Contracts.Api.PagedResult<global::System.Text.Json.Nodes.JsonObject>(items, rows.Count == page.Limit ? rows[^1].Id : null));
         }, cancellationToken);
@@ -87,6 +90,7 @@ internal static class RosterLineEndpoints
         DayType = row.DayType,
         RosterStatus = row.RosterStatus,
         Reason = row.Reason,
+        SiteId = row.SiteId,
         CreatedAt = row.CreatedAt,
         CreatedBy = row.CreatedBy,
         UpdatedAt = row.UpdatedAt,
@@ -114,7 +118,7 @@ internal static class RosterLineEndpoints
             var fields = global::Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<global::Erp.BuildingBlocks.Application.Security.IFieldAccess>(services);
             var query = export.Filter.ValueKind == global::System.Text.Json.JsonValueKind.Object ? global::System.Text.Json.JsonSerializer.Deserialize<RosterLineListQuery>(export.Filter.GetRawText(), global::System.Text.Json.JsonSerializerOptions.Web) ?? new RosterLineListQuery() : new RosterLineListQuery();
             var page = global::Erp.BuildingBlocks.Application.Data.PageRequest.Create(after is null ? null : global::System.Guid.Parse(after), limit);
-            var rows = await repository.ListAsync(new global::Erp.Hrm.Application.Generated.RosterLineFilter { CompanyId = query.CompanyId, RosterId = query.RosterId, EmploymentId = query.EmploymentId, ShiftId = query.ShiftId, Sort = export.Sort ?? query.Sort }, page, cancellationToken).ConfigureAwait(false);
+            var rows = await repository.ListAsync(new global::Erp.Hrm.Application.Generated.RosterLineFilter { CompanyId = query.CompanyId, RosterId = query.RosterId, EmploymentId = query.EmploymentId, ShiftId = query.ShiftId, SiteId = query.SiteId, Sort = export.Sort ?? query.Sort }, page, cancellationToken).ConfigureAwait(false);
             var maps = await repository.FieldAccessAsync(rows, global::Erp.Hrm.Application.Generated.RosterLineAccess.Fields, fields, "read", cancellationToken).ConfigureAwait(false);
             var shaped = new global::System.Collections.Generic.List<global::System.Text.Json.Nodes.JsonObject>(rows.Count);
             for (var i = 0; i < rows.Count; i++)
