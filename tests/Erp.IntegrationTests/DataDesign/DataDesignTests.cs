@@ -50,7 +50,10 @@ public sealed partial class DataDesignTests(MigratedDatabases db)
         // S1.64a (CR-141): attendance sites, their geo-fence versions and who each site applies to.
         // S1.63c (CR-143, R-830): the segregation-of-duties rules and their append-only findings.
         // S1.64b (CR-145): location evidence of phone punches, the location notices and their acknowledgements.
-        Assert.Equal(276, design.Count);
+        // S1.77a (CR-140, R-784): the push relay's six control-plane tables (licences, installations, nonces, usage, deliveries, registration windows).
+        Assert.Equal(282, design.Count);
+        Assert.Contains(design, t => t.Schema == "cp" && t.Name == "push_relay_licences");
+        Assert.Contains(design, t => t.Schema == "cp" && t.Name == "push_relay_windows");
         Assert.Contains(design, t => t.Schema == "iam" && t.Name == "sod_rules");
         Assert.Contains(design, t => t.Schema == "iam" && t.Name == "sod_findings");
         Assert.Contains(design, t => t.Schema == "hrm" && t.Name == "location_evidence");
@@ -88,7 +91,7 @@ public sealed partial class DataDesignTests(MigratedDatabases db)
         Assert.Contains(design, t => t.Schema == "iam" && t.Name == "one_time_tokens");
         Assert.Contains(design, t => t.Schema == "iam" && t.Name == "mfa_recovery_codes");
         Assert.Contains(design, t => t.Schema == "iam" && t.Name == "user_group_roles");
-        Assert.Equal(25, design.Count(t => t.Database == "control_plane")); // 15 before S1.17a, which added the four platform sign-in tables, S1.17b two more, S1.63a the two fleet tables and S1.63b the masking profiles and support grants
+        Assert.Equal(31, design.Count(t => t.Database == "control_plane")); // 15 before S1.17a, which added the four platform sign-in tables, S1.17b two more, S1.63a the two fleet tables, S1.63b the masking profiles and support grants, and S1.77a the six push relay tables
         Assert.Equal(24, MigratedDatabases.Catalog.Tables.Count(t => t.Name is "outbox_messages" or "inbox_messages"));
     }
 

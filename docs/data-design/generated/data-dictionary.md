@@ -2,7 +2,7 @@
      migrations ran (slice S1.02). Do not edit by hand. </auto-generated> -->
 # Data dictionary (generated from the live database)
 
-Release 1.0. Customer database: 275 tables. Control-plane database: 30 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
+Release 1.0. Customer database: 275 tables. Control-plane database: 31 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
 
 | Database | Schema | Tables |
 | --- | --- | --- |
@@ -18,7 +18,7 @@ Release 1.0. Customer database: 275 tables. Control-plane database: 30 tables. E
 | customer | org | 11 |
 | customer | ref | 7 |
 | customer | wf | 7 |
-| control plane | cp | 30 |
+| control plane | cp | 31 |
 
 ## Customer database
 
@@ -11099,6 +11099,7 @@ A signing key of an on-premises installation that sends through the push relay (
 | revoked_by | uuid | yes |  | fk cp.platform_users |
 | revoke_reason | text | yes |  |  |
 | last_used_at | timestamp with time zone | yes |  |  |
+| push_relay_window_id | uuid | yes |  | fk cp.push_relay_windows; the registration window a key registered with the licence alone came through (empty: a rotation) |
 | created_at | timestamp with time zone | no |  |  |
 | created_by | uuid | no |  |  |
 | updated_at | timestamp with time zone | no |  |  |
@@ -11110,6 +11111,7 @@ Constraints:
 - `ck_push_relay_installations_key_id_code` CHECK ((((length(key_id) >= 1) AND (length(key_id) <= 40)) AND (key_id = btrim(key_id))))
 - `ck_push_relay_installations_replaces_key_id_code` CHECK ((((length(replaces_key_id) >= 1) AND (length(replaces_key_id) <= 40)) AND (replaces_key_id = btrim(replaces_key_id))))
 - `fk_push_relay_installations_push_relay_licence_id` FOREIGN KEY (push_relay_licence_id) REFERENCES cp.push_relay_licences(id)
+- `fk_push_relay_installations_push_relay_window_id` FOREIGN KEY (push_relay_window_id) REFERENCES cp.push_relay_windows(id)
 - `fk_push_relay_installations_revoked_by` FOREIGN KEY (revoked_by) REFERENCES cp.platform_users(id)
 - `pk_push_relay_installations` PRIMARY KEY (id)
 - `uq_push_relay_installations_key_id` UNIQUE (key_id)
@@ -11117,6 +11119,7 @@ Constraints:
 Indexes:
 
 - `ix_push_relay_installations_push_relay_licence_id` CREATE INDEX ix_push_relay_installations_push_relay_licence_id ON cp.push_relay_installations USING btree (push_relay_licence_id)
+- `ix_push_relay_installations_push_relay_window_id` CREATE INDEX ix_push_relay_installations_push_relay_window_id ON cp.push_relay_installations USING btree (push_relay_window_id)
 - `ix_push_relay_installations_revoked_by` CREATE INDEX ix_push_relay_installations_revoked_by ON cp.push_relay_installations USING btree (revoked_by)
 
 ### cp.push_relay_licences
@@ -11130,7 +11133,8 @@ A licence that sends through the push relay: the newest verified licence facts, 
 | licence_version | integer | no |  | the highest licence version presented; a lower version is refused |
 | mobile_apps | boolean | no | false | the newest licence holds the add-on mobile.apps |
 | licence_ends_on | date | yes |  | the newest licence's end date; empty = no end date |
-| licence_checked_at | timestamp with time zone | no |  | when a licence was last verified at a registration |
+| licence_checked_at | timestamp with time zone | no |  | when a licence was last verified at a registration; sending stops when it is older than the relay's maximum age (review S1.77 M1) |
+| licence_key_id | text | no |  | the vendor signing key of the newest licence; sending stops when that key is revoked or no longer valid (review S1.77 M1) |
 | rate_per_minute | integer | yes |  | a limit raised on request for this licence (R-771); empty = the relay's setting PushRelay:RatePerMinute |
 | rate_per_day | integer | yes |  | a limit raised on request for this licence (R-771); empty = the relay's setting PushRelay:RatePerDay |
 | blocked_at | timestamp with time zone | yes |  |  |
@@ -11150,6 +11154,7 @@ Constraints:
 - `ck_push_relay_licences_blocked` CHECK (((status = 'blocked'::text) = (blocked_at IS NOT NULL)))
 - `ck_push_relay_licences_last_refusal_code_code` CHECK ((((length(last_refusal_code) >= 1) AND (length(last_refusal_code) <= 40)) AND (last_refusal_code = btrim(last_refusal_code))))
 - `ck_push_relay_licences_licence_code_code` CHECK ((((length(licence_code) >= 1) AND (length(licence_code) <= 40)) AND (licence_code = btrim(licence_code))))
+- `ck_push_relay_licences_licence_key_id_code` CHECK ((((length(licence_key_id) >= 1) AND (length(licence_key_id) <= 40)) AND (licence_key_id = btrim(licence_key_id))))
 - `ck_push_relay_licences_rate_per_day` CHECK (((rate_per_day IS NULL) OR (rate_per_day > 0)))
 - `ck_push_relay_licences_rate_per_minute` CHECK (((rate_per_minute IS NULL) OR (rate_per_minute > 0)))
 - `ck_push_relay_licences_status` CHECK ((status = ANY (ARRAY['active'::text, 'blocked'::text])))
@@ -11219,6 +11224,43 @@ Constraints:
 Indexes:
 
 - `ix_push_relay_usage_window_kind_window_start` CREATE INDEX ix_push_relay_usage_window_kind_window_start ON cp.push_relay_usage USING btree (window_kind, window_start)
+
+### cp.push_relay_windows
+
+A registration window opened on the console (review S1.77 H1, R-779): while it is open, one installation key may register with the licence alone; it closes when used or at its end. Requirements: KRN-NTF-09. Source: control-plane.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| licence_code | text | no |  | the customer code of the licence the window is for |
+| opened_by | uuid | no |  | fk cp.platform_users |
+| opened_at | timestamp with time zone | no |  |  |
+| closes_at | timestamp with time zone | no |  |  |
+| reason | text | no |  |  |
+| used_at | timestamp with time zone | yes |  |  |
+| used_key_id | text | yes |  | the key that registered through the window |
+| closed_at | timestamp with time zone | yes |  | closed on the console before it was used |
+| closed_by | uuid | yes |  | fk cp.platform_users |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_push_relay_windows_closes` CHECK ((closes_at > opened_at))
+- `ck_push_relay_windows_licence_code_code` CHECK ((((length(licence_code) >= 1) AND (length(licence_code) <= 40)) AND (licence_code = btrim(licence_code))))
+- `ck_push_relay_windows_used_key_id_code` CHECK ((((length(used_key_id) >= 1) AND (length(used_key_id) <= 40)) AND (used_key_id = btrim(used_key_id))))
+- `fk_push_relay_windows_closed_by` FOREIGN KEY (closed_by) REFERENCES cp.platform_users(id)
+- `fk_push_relay_windows_opened_by` FOREIGN KEY (opened_by) REFERENCES cp.platform_users(id)
+- `pk_push_relay_windows` PRIMARY KEY (id)
+
+Indexes:
+
+- `ix_push_relay_windows_closed_by` CREATE INDEX ix_push_relay_windows_closed_by ON cp.push_relay_windows USING btree (closed_by)
+- `ix_push_relay_windows_licence_code_closes_at` CREATE INDEX ix_push_relay_windows_licence_code_closes_at ON cp.push_relay_windows USING btree (licence_code, closes_at)
+- `ix_push_relay_windows_opened_by` CREATE INDEX ix_push_relay_windows_opened_by ON cp.push_relay_windows USING btree (opened_by)
 
 ### cp.schema_history
 
