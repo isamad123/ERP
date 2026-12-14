@@ -51,7 +51,8 @@ internal sealed class LocationCaptureService(
     IFieldDutyAssignments fieldDuty,
     IFieldEncryptorProvider keys,
     AttendanceSettingReader settings,
-    IWorkflowService workflow) : IAttendanceLocationCapture
+    IWorkflowService workflow,
+    IApproverDirectory approvers) : IAttendanceLocationCapture
 {
     public const string PhoneOnly = "errors.hrm.location.phone_only";
     public const string KeyRequired = "errors.hrm.location.key_required";
@@ -112,16 +113,7 @@ internal sealed class LocationCaptureService(
             judged = await JudgeAsync(e, policy.Parsed, punch, phone, eventDate, capturedAt, cancellationToken).ConfigureAwait(false);
             if (judged.Decision.Outcome == CaptureOutcome.Rejected)
             {
-                // Nothing is stored but the receipt the filter records from this refusal (BR-ATT-B; the regularization path stays open, ATT-36).
-                return PeopleResult.Invalid(judged.Decision.RefusalKey!) with
-                {
-                    Extensions = new Dictionary<string, object?>
-                    {
-                        ["result"] = judged.Decision.Result,
-                        ["distanceM"] = judged.Decision.DistanceM,
-                        ["mode"] = policy.Parsed.Mode,
-                    },
-                };
+                return await RefuseAsync(judged.Decision, policy.Parsed.Mode, cancellationToken).ConfigureAwait(false);
             }
         }
 
@@ -133,6 +125,33 @@ internal sealed class LocationCaptureService(
         }
 
         return await WriteAsync(e, punch, phone, mode, judged, eventDate, capturedAt, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// A refusal by the rules (BR-ATT-B; ATT-36: the regularization path stays open): nothing is stored but the receipt, recorded here so the answer keeps the verdict and
+    /// the distance the phone shows; the receipt's reference carries the distance for a retry that lost the first answer (<c>distance_m=…</c>). Never a position.
+    /// </summary>
+    private async Task<PeopleResult> RefuseAsync(CaptureDecision decision, string mode, CancellationToken ct)
+    {
+        var reference = decision.DistanceM is { } d ? "distance_m=" + d.ToString("0.##", CultureInfo.InvariantCulture) : null;
+        ClientActionReceipt? receipt = null;
+        var strategy = db.Database.CreateExecutionStrategy();
+        await strategy.ExecuteAsync(async () =>
+        {
+            await using var tx = await db.Database.BeginTransactionAsync(ct).ConfigureAwait(false);
+            receipt = await actions.RecordAsync(tx.GetDbTransaction(), new ClientActionResult(ClientActionOutcome.Rejected, 400, reference, decision.RefusalKey), ct).ConfigureAwait(false);
+            await tx.CommitAsync(ct).ConfigureAwait(false);
+        }).ConfigureAwait(false);
+        return PeopleResult.Invalid(decision.RefusalKey!) with
+        {
+            Extensions = new Dictionary<string, object?>
+            {
+                ["result"] = decision.Result,
+                ["distanceM"] = decision.DistanceM,
+                ["mode"] = mode,
+                ["receipt"] = receipt,
+            },
+        };
     }
 
     private static PeopleResult? Check(LocationPunch punch)
@@ -331,7 +350,7 @@ internal sealed class LocationCaptureService(
             insert into hrm.location_evidence (id, company_id, event_id, event_date, employment_id, captured_at, device_time, received_at, position, accuracy_m, grid_cell,
                 location_status, result, mode, policy_version_id, site_id, fence_id, distance_m, device_id, platform, app_version, network_status, risk_flags, reason,
                 retention_until, created_at, created_by)
-            values ({id}, {e.CompanyId}, {eventId}, {eventDate}, {capturedAt}, {current.DeviceTime}, {current.ReceivedAt}, {sealedPosition}, {accuracy}, {cell},
+            values ({id}, {e.CompanyId}, {eventId}, {eventDate}, {e.Id}, {capturedAt}, {current.DeviceTime}, {current.ReceivedAt}, {sealedPosition}, {accuracy}, {cell},
                 {punch.LocationStatus}, {d.Result}, {applied.Parsed.Mode}, {applied.VersionId}, {d.SiteId}, {d.FenceId}, {d.DistanceM}, {phone.DeviceId}, {phone.Platform},
                 {phone.AppVersion}, {network}, {flags}::jsonb, {reason}, {until}, {now}, {actor.UserId})
             """, ct).ConfigureAwait(false);
@@ -362,7 +381,7 @@ internal sealed class LocationCaptureService(
         await db.SaveChangesAsync(ct).ConfigureAwait(false);
         if (d.Route is { } route)
         {
-            var values = LocationExceptionReview.Values(row, e, route);
+            var values = LocationExceptionReview.Values(row, e, route, await LocationExceptionReview.ReviewerAsync(approvers, e.Id, route, eventDate, ct).ConfigureAwait(false));
             var started = await workflow.StartAsync(new WorkflowStartRequest(LocationNames.ExceptionDocumentType, row.Id, e.CompanyId, e.UserRef is { } subject ? [subject] : [], values),
                 db.Database.CurrentTransaction!.GetDbTransaction(), ct).ConfigureAwait(false);
             row.WorkflowInstanceId = started.InstanceId;

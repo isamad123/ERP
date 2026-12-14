@@ -32,8 +32,8 @@ public static class LocationNames
 
     public const string PositionPurpose = "hrm.location_evidence.position";
 
-    public const string ExceptionRaised = "hrm.attendance.location_exception_raised";
-    public const string ExceptionDecided = "hrm.attendance.location_exception_decided";
-    public const string NoticePublished = "hrm.attendance.location_notice_published";
+    public const string ExceptionRaised = "hrm.location.exception_raised";
+    public const string ExceptionDecided = "hrm.location.exception_decided";
+    public const string NoticePublished = "hrm.location.notice_published";
     public const string AggregateType = "hrm.attendance_exceptions";
 }

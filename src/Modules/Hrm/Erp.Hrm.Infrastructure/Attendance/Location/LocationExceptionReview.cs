@@ -23,7 +23,24 @@ namespace Erp.Hrm.Infrastructure.Attendance.Location;
 /// <summary>The values a location exception's review carries (document type <c>hrm.location_exception</c>, <c>workflow.json</c>).</summary>
 internal static class LocationExceptionReview
 {
-    public static Dictionary<string, JsonElement> Values(AttendanceException row, Employment employment, string route)
+    /// <summary>
+    /// The reviewer of a route (R-876): <c>supervisor</c> is the line manager of the subject's employment on the day, <c>manager</c> the manager above that one, <c>hr</c> nobody
+    /// named (the step falls back to HR administrators, as it does when no manager is found). The employee is never the reviewer (the workflow excludes the subject).
+    /// </summary>
+    public static async Task<Guid?> ReviewerAsync(IApproverDirectory directory, Guid employmentId, string route, DateOnly day, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(directory);
+        var levels = route switch { LocationRoutes.Supervisor => 1, LocationRoutes.Manager => 2, _ => 0 };
+        if (levels == 0)
+        {
+            return null;
+        }
+
+        var managers = await directory.ManagersOfSubjectAsync(employmentId.ToString("D"), levels, day, ct).ConfigureAwait(false);
+        return managers.Count == 0 ? null : managers.Order().First();
+    }
+
+    public static Dictionary<string, JsonElement> Values(AttendanceException row, Employment employment, string route, Guid? reviewer)
     {
         var values = new Dictionary<string, JsonElement>(StringComparer.Ordinal)
         {
@@ -40,6 +57,11 @@ internal static class LocationExceptionReview
         if (employment.UserRef is { } user)
         {
             values["employee"] = JsonSerializer.SerializeToElement(user.ToString());
+        }
+
+        if (reviewer is { } person)
+        {
+            values["reviewer"] = JsonSerializer.SerializeToElement(person.ToString());
         }
 
         return values;

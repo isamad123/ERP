@@ -38,7 +38,8 @@ internal sealed class LocationExceptionService(
     ISensitiveAccessLog accessLog,
     EmploymentApplier applier,
     AttendanceSettingReader settings,
-    IWorkflowService workflow) : ILocationExceptionService
+    IWorkflowService workflow,
+    IApproverDirectory approvers) : ILocationExceptionService
 {
     public const string RangeTooLong = "errors.hrm.location.range_too_long";
     public const string NotReturned = "errors.hrm.location.exception_not_returned";
@@ -201,7 +202,8 @@ internal sealed class LocationExceptionService(
                 tracked.UpdatedAt = now;
                 tracked.UpdatedBy = actor.UserId;
                 await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-                await workflow.ResubmitAsync(LocationNames.ExceptionDocumentType, tracked.Id, LocationExceptionReview.Values(tracked, employment, tracked.Route!),
+                var reviewer = await LocationExceptionReview.ReviewerAsync(approvers, employment.Id, tracked.Route!, tracked.WorkDate, cancellationToken).ConfigureAwait(false);
+                await workflow.ResubmitAsync(LocationNames.ExceptionDocumentType, tracked.Id, LocationExceptionReview.Values(tracked, employment, tracked.Route!, reviewer),
                     db.Database.CurrentTransaction!.GetDbTransaction(), cancellationToken).ConfigureAwait(false);
                 await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
                 answer = new PeopleResult(PeopleOutcome.Pending, Body: new { id = tracked.Id, status = tracked.Status, reviewStatus = "running", rowVersion = tracked.RowVersion });
