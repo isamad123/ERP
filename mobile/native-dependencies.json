@@ -1,0 +1,367 @@
+{
+  "_comment": "Native (Gradle) libraries of the release package, by group (S1.65a, D-09). scripts/native-check.mjs fails when the resolved list holds a group that is not named here; scripts/gates.mjs checks that every entry has a permissive licence and evidence. Add a group only after reviewing its licence and recording it in docs/registers/dependencies.md. No Google Play services, Firebase or ML Kit group is allowed (R-813).",
+  "dependencies": [
+    {
+      "name": "SQLite (inside expo-sqlite)",
+      "licence": "Public-Domain",
+      "evidence": "sqlite.org: public domain"
+    },
+    {
+      "name": "SQLCipher Community Edition (inside expo-sqlite, useSQLCipher)",
+      "licence": "BSD-3-Clause",
+      "evidence": "vendor/sqlcipher/sqlite3.c header: Copyright ZETETIC LLC, BSD-style three-clause licence"
+    },
+    {
+      "name": "OpenSSL 3.3.2 libcrypto (io.github.ronickg:openssl)",
+      "licence": "Apache-2.0",
+      "evidence": "META-INF/LICENSE.txt in the AAR is Apache-2.0; the POM states the older dual licence (R-812, to confirm)"
+    },
+    {
+      "name": "Hermes engine",
+      "licence": "MIT",
+      "evidence": "POM licence MIT"
+    },
+    {
+      "name": "React Native native libraries",
+      "licence": "MIT",
+      "evidence": "POM licence MIT"
+    }
+  ],
+  "gradleGroups": [
+    {
+      "group": "androidx.activity",
+      "licence": "Apache-2.0",
+      "evidence": "POM licence: The Apache Software License, Version 2.0"
+    },
+    {
+      "group": "androidx.annotation",
+      "licence": "Apache-2.0",
+      "evidence": "POM licence: The Apache Software License, Version 2.0"
+    },
+    {
+      "group": "androidx.appcompat",
+      "licence": "Apache-2.0",
+      "evidence": "POM licence: The Apache Software License, Version 2.0"
+    },
+    {
+      "group": "androidx.arch.core",
+      "licence": "Apache-2.0",
+      "evidence": "POM licence: The Apache Software License, Version 2.0"
+    },
+    {
+      "group": "androidx.autofill",
+      "licence": "Apache-2.0",
+      "evidence": "POM licence: The Apache Software License, Version 2.0"
+    },
+    {
+      "group": "androidx.biometric",
+      "licence": "Apache-2.0",
+      "evidence": "POM licence: The Apache Software License, Version 2.0"
+    },
+    {
+      "group": "androidx.camera",
+      "licence": "Apache-2.0",
+      "evidence": "POM licence: BSD-3-Clause; The Apache Software License, Version 2.0"
+    },
+    {
+      "group": "androidx.camera.featurecombinationquery",
+      "licence": "Apache-2.0",
+      "evidence": "POM licence: The Apache Software License, Version 2.0"
+    },
+    {
+      "group": "androidx.camera.viewfinder",
+      "licence": "Apache-2.0",
+      "evidence": "POM licence: The Apache Software License, Version 2.0"
+    },
+    {
+      "group": "androidx.collection",
+      "licence": "Apache-2.0",
+      "evidence": "POM licence: The Apache Software License, Version 2.0"
+    },
+    {
+      "group": "androidx.concurrent",
+      "licence": "Apache-2.0",
+      "evidence": "POM licence: The Apache Software License, Version 2.0"
+    },
+    {
+      "group": "androidx.core",
+      "licence": "Apache-2.0",
+      "evidence": "POM licence: The Apache Software License, Version 2.0"
+    },
+    {
+      "group": "androidx.cursoradapter",
+      "licence": "Apache-2.0",
+      "evidence": "POM licence: The Apache Software License, Version 2.0"
+    },
+    {
+      "group": "androidx.customview",
+      "licence": "Apache-2.0",
+      "evidence": "POM licence: The Apache Software License, Version 2.0"
+    },
+    {
+      "group": "androidx.documentfile",
+      "licence": "Apache-2.0",
+      "evidence": "POM licence: The Apache Software License, Version 2.0"
+    },
+    {
+      "group": "androidx.drawerlayout",
+      "licence": "Apache-2.0",
+      "evidence": "POM licence: The Apache Software License, Version 2.0"
+    },
+    {
+      "group": "androidx.emoji2",
+      "licence": "Apache-2.0",
+      "evidence": "POM licence: The Apache Software License, Version 2.0"
+    },
+    {
+      "group": "androidx.exifinterface",
+      "licence": "Apache-2.0",
+      "evidence": "POM licence: The Apache Software License, Version 2.0"
+    },
+    {
+      "group": "androidx.fragment",
+      "licence": "Apache-2.0",
+      "evidence": "POM licence: The Apache Software License, Version 2.0"
+    },
+    {
+      "group": "androidx.interpolator",
+      "licence": "Apache-2.0",
+      "evidence": "POM licence: The Apache Software License, Version 2.0"
+    },
+    {
+      "group": "androidx.lifecycle",
+      "licence": "Apache-2.0",
+      "evidence": "POM licence: The Apache Software License, Version 2.0"
+    },
+    {
+      "group": "androidx.loader",
+      "licence": "Apache-2.0",
+      "evidence": "POM licence: The Apache Software License, Version 2.0"
+    },
+    {
+      "group": "androidx.media3",
+      "licence": "Apache-2.0",
+      "evidence": "POM licence: The Apache Software License, Version 2.0"
+    },
+    {
+      "group": "androidx.profileinstaller",
+      "licence": "Apache-2.0",
+      "evidence": "POM licence: The Apache Software License, Version 2.0"
+    },
+    {
+      "group": "androidx.resourceinspection",
+      "licence": "Apache-2.0",
+      "evidence": "POM licence: The Apache Software License, Version 2.0"
+    },
+    {
+      "group": "androidx.room",
+      "licence": "Apache-2.0",
+      "evidence": "POM licence: The Apache Software License, Version 2.0"
+    },
+    {
+      "group": "androidx.savedstate",
+      "licence": "Apache-2.0",
+      "evidence": "POM licence: The Apache Software License, Version 2.0"
+    },
+    {
+      "group": "androidx.sqlite",
+      "licence": "Apache-2.0",
+      "evidence": "POM licence: The Apache Software License, Version 2.0"
+    },
+    {
+      "group": "androidx.startup",
+      "licence": "Apache-2.0",
+      "evidence": "POM licence: The Apache Software License, Version 2.0"
+    },
+    {
+      "group": "androidx.swiperefreshlayout",
+      "licence": "Apache-2.0",
+      "evidence": "POM licence: The Apache Software License, Version 2.0"
+    },
+    {
+      "group": "androidx.tracing",
+      "licence": "Apache-2.0",
+      "evidence": "POM licence: The Apache Software License, Version 2.0"
+    },
+    {
+      "group": "androidx.vectordrawable",
+      "licence": "Apache-2.0",
+      "evidence": "POM licence: The Apache Software License, Version 2.0"
+    },
+    {
+      "group": "androidx.versionedparcelable",
+      "licence": "Apache-2.0",
+      "evidence": "POM licence: The Apache Software License, Version 2.0"
+    },
+    {
+      "group": "androidx.viewpager",
+      "licence": "Apache-2.0",
+      "evidence": "POM licence: The Apache Software License, Version 2.0"
+    },
+    {
+      "group": "androidx.window",
+      "licence": "Apache-2.0",
+      "evidence": "POM licence: The Apache Software License, Version 2.0"
+    },
+    {
+      "group": "androidx.work",
+      "licence": "Apache-2.0",
+      "evidence": "POM licence: The Apache Software License, Version 2.0"
+    },
+    {
+      "group": "com.facebook.fbjni",
+      "licence": "Apache-2.0",
+      "evidence": "POM licence: APACHE-2"
+    },
+    {
+      "group": "com.facebook.fresco",
+      "licence": "MIT",
+      "evidence": "POM licence: MIT"
+    },
+    {
+      "group": "com.facebook.hermes",
+      "licence": "MIT",
+      "evidence": "POM licence: MIT License"
+    },
+    {
+      "group": "com.facebook.infer.annotation",
+      "licence": "MIT",
+      "evidence": "POM licence: MIT license"
+    },
+    {
+      "group": "com.facebook.react",
+      "licence": "MIT",
+      "evidence": "POM licence: MIT License"
+    },
+    {
+      "group": "com.facebook.soloader",
+      "licence": "Apache-2.0",
+      "evidence": "POM licence: Apache-2"
+    },
+    {
+      "group": "com.facebook.yoga",
+      "licence": "MIT",
+      "evidence": "POM licence: MIT License"
+    },
+    {
+      "group": "com.google.auto.value",
+      "licence": "Apache-2.0",
+      "evidence": "Google Auto, Apache-2.0 (upstream LICENSE); the POM names its parent"
+    },
+    {
+      "group": "com.google.code.findbugs",
+      "licence": "Apache-2.0",
+      "evidence": "POM licence: The Apache Software License, Version 2.0"
+    },
+    {
+      "group": "com.google.code.gson",
+      "licence": "Apache-2.0",
+      "evidence": "POM licence: Apache-2.0"
+    },
+    {
+      "group": "com.google.dagger",
+      "licence": "Apache-2.0",
+      "evidence": "POM licence: Apache 2.0"
+    },
+    {
+      "group": "com.google.guava",
+      "licence": "Apache-2.0",
+      "evidence": "Guava, Apache-2.0 (upstream LICENSE); the POM names its parent"
+    },
+    {
+      "group": "com.parse.bolts",
+      "licence": "BSD-3-Clause",
+      "evidence": "Bolts, BSD licence (POM \"BSD License\"; the repository LICENSE is BSD-3-Clause)"
+    },
+    {
+      "group": "com.squareup.okhttp3",
+      "licence": "Apache-2.0",
+      "evidence": "POM licence: The Apache Software License, Version 2.0"
+    },
+    {
+      "group": "com.squareup.okio",
+      "licence": "Apache-2.0",
+      "evidence": "POM licence: The Apache Software License, Version 2.0"
+    },
+    {
+      "group": "com.squareup.zstd",
+      "licence": "Apache-2.0",
+      "evidence": "POM licence: The Apache Software License, Version 2.0"
+    },
+    {
+      "group": "commons-codec",
+      "licence": "Apache-2.0",
+      "evidence": "Apache Commons, Apache-2.0 (upstream LICENSE); the POM names its parent"
+    },
+    {
+      "group": "commons-io",
+      "licence": "Apache-2.0",
+      "evidence": "Apache Commons, Apache-2.0 (upstream LICENSE); the POM names its parent"
+    },
+    {
+      "group": "expo.modules.asset",
+      "licence": "MIT",
+      "evidence": "Expo module, MIT (the npm package expo-asset declares MIT)"
+    },
+    {
+      "group": "host.exp.exponent",
+      "licence": "MIT",
+      "evidence": "Expo modules published as prebuilt libraries; every one is an npm package of this workspace under MIT (checked by the npm licence gate)"
+    },
+    {
+      "group": "io.github.expo",
+      "licence": "MIT",
+      "evidence": "POM licence: The MIT License"
+    },
+    {
+      "group": "io.github.expo.kolibri",
+      "licence": "MIT",
+      "evidence": "POM licence: The MIT License"
+    },
+    {
+      "group": "io.github.expo.pika",
+      "licence": "MIT",
+      "evidence": "POM licence: The MIT License"
+    },
+    {
+      "group": "jakarta.inject",
+      "licence": "Apache-2.0",
+      "evidence": "POM licence: The Apache Software License, Version 2.0"
+    },
+    {
+      "group": "javax.inject",
+      "licence": "Apache-2.0",
+      "evidence": "JSR-330 reference, Apache-2.0 (upstream LICENSE)"
+    },
+    {
+      "group": "org.brotli",
+      "licence": "MIT",
+      "evidence": "Brotli decoder, MIT (upstream LICENSE)"
+    },
+    {
+      "group": "org.jetbrains",
+      "licence": "Apache-2.0",
+      "evidence": "POM licence: The Apache Software License, Version 2.0"
+    },
+    {
+      "group": "org.jetbrains.kotlin",
+      "licence": "Apache-2.0",
+      "evidence": "POM licence: Apache-2.0; The Apache License, Version 2.0; The Apache Software License, Version 2.0"
+    },
+    {
+      "group": "org.jetbrains.kotlinx",
+      "licence": "Apache-2.0",
+      "evidence": "POM licence: Apache-2.0; The Apache Software License, Version 2.0"
+    },
+    {
+      "group": "org.jspecify",
+      "licence": "Apache-2.0",
+      "evidence": "POM licence: The Apache License, Version 2.0"
+    },
+    {
+      "group": "io.github.ronickg",
+      "licence": "Apache-2.0",
+      "evidence": "OpenSSL 3.3.2 repackaged for SQLCipher (libcrypto.so in the package). The POM says \"Dual OpenSSL and SSLeay License\" but META-INF/LICENSE.txt inside the AAR is Apache-2.0, which is OpenSSL 3 upstream. To be confirmed before the first release (R-812)."
+    }
+  ]
+}
