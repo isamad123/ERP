@@ -138,3 +138,17 @@ grant's data scope; otherwise `deviceDetails` is false and the list is empty (R-
   `.event_type_not_allowed`, `.offline_not_allowed`, `.sequence`, `.reason_required`, `.reason_too_long`, `.position_invalid`, `.accuracy_invalid`, `.status_invalid`,
   `.key_required`, `.exception_not_returned`, `.notice_missing`, `.notice_not_acknowledged`, `.phone_only`, `.review_not_withdrawable`; texts in
   `src/Modules/Hrm/Erp.Hrm.Contracts/Attendance/Localization/location.{en,ur}.json`.
+
+## 11. The person's own attendance and corrections (S1.68a, CR-152; FR-HRM-MOB-41, -42, ATT-56, -63, -79)
+- `GET /api/hrm/me/attendance/month?month=yyyy-MM` (absent: the company's current month): one answer per screen. Every day of the month up to the company's today with the
+  stored result (`null` = not worked out yet, never "absent"), first in, last out, worked, late, early and overtime minutes, shift (`code`, `name` per language, `start`,
+  `end`) and `flags` (`exception_open`, `request_pending`, `locked`); the month's `exceptions` and correction `requests` (each `null` without its own read permission);
+  `cacheMonths` (setting `hrm.mobile.attendance_cache_months`, default 3): how many months the app may keep in its encrypted store for viewing offline.
+  Refusals: `errors.hrm.attendance.my.month_invalid`, `.month_future`; another person's employment is 404.
+- `GET /api/hrm/me/attendance/days/{date}`: the day's result and explanation, its punches (time, receipt time, direction, source, location result, duplicate, correction;
+  never the network address or a position), exceptions and requests, and `locked`. The person's own positions stay the access-logged `GET /api/hrm/attendance/my-locations`.
+- A correction (`POST /api/hrm/attendance/regularization-requests`: `workDate` or `exceptionId`, `requestedInTime`/`requestedOutTime` `HH:mm`, `requestedOutDayOffset` 1 for the
+  next morning, `reason`) is the mobile command `hrm.attendance.regularization`: it may be queued offline and sent with `Idempotency-Key`; the answer is the receipt (202,
+  outcome `accepted`, `resultRef` = request id) plus `request`. Refused with its receipt: `errors.hrm.attendance.request.period_locked` (FR-XM-26),
+  `.already_pending`, `.exception_mismatch`, `.employment_closed`, field errors. It never changes the day by itself: the approval route decides.
+- A punch on a locked day is kept (a late event for HR, S1.31) and does not change the locked result.
