@@ -591,11 +591,13 @@ internal sealed class TaskSetupService(
         return false;
     }
 
+    /// <summary>The permission, its data scope on the company, and a company of this customer (an id of anywhere else is refused, never a failed save).</summary>
     private async Task<bool> MayManageAsync(string permission, Guid companyId, CancellationToken ct) =>
         await permissions.HasPermissionAsync(permission, ct).ConfigureAwait(false)
         && (permission == TaskPermissions.TypesManage
             ? await scope.AllowsAsync(new TaskType { CompanyId = companyId }, TaskTypeAccess.Scope, "manage", Source, ct).ConfigureAwait(false)
-            : await scope.AllowsAsync(new TaskTemplate { CompanyId = companyId }, TaskTemplateAccess.Scope, "manage", Source, ct).ConfigureAwait(false));
+            : await scope.AllowsAsync(new TaskTemplate { CompanyId = companyId }, TaskTemplateAccess.Scope, "manage", Source, ct).ConfigureAwait(false))
+        && (await db.Database.SqlQuery<Guid>($"select id as \"Value\" from org.companies where id = {companyId} and not is_deleted").ToListAsync(ct).ConfigureAwait(false)).Count > 0;
 
     internal static object TypeBody(TaskType t) => new
     {

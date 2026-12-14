@@ -27,7 +27,7 @@ namespace Erp.IntegrationTests.Tenancy.Isolation;
 /// <item>A's database is unchanged; then a positive control on A's own host shows the endpoint works for A.</item>
 /// </list>
 /// </summary>
-public sealed class HrmProbe(IsolationFixture fx, WebApplication app)
+public sealed partial class HrmProbe(IsolationFixture fx, WebApplication app)
 {
     private static readonly string PushSecret = "probe-" + Guid.NewGuid().ToString("N");
     private readonly Dictionary<Guid, string> pushSecrets = [];
@@ -147,6 +147,14 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
                 tokenA = await PhoneTokenAsync(fx.CodeA, ct);
                 tokenB = await PhoneTokenAsync(fx.CodeB, ct);
             }
+        }
+        else if (TaskRoute(endpoint.Pattern))
+        {
+            // S1.67a: A's task type, template and task in the status the action needs (assigned to the token user's own employment), A's field-duty assignment.
+            var made = await TaskSetupAsync(a, endpoint, tokenA, ct);
+            markers.AddRange(made.Markers);
+            path = made.Path;
+            body = made.Body;
         }
         else if (endpoint.Pattern.StartsWith("/api/hrm/recruitment/", StringComparison.Ordinal))
         {
@@ -2712,6 +2720,8 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             var key when LocationRoute(endpoint.Pattern) => (endpoint.Pattern, null),
             // S1.66a: recruitment; RecruitmentSetupAsync makes the real target.
             var key when key.Contains("/api/hrm/recruitment/", StringComparison.Ordinal) => (endpoint.Pattern, null),
+            // S1.67a: placeholder; TaskSetupAsync makes A's own material and replaces it.
+            var key when TaskRoute(endpoint.Pattern) => (endpoint.Pattern, null),
             var key => throw new InvalidOperationException($"No probe target for HR endpoint {key}; extend HrmProbe."),
         };
     }
