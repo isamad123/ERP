@@ -54,6 +54,23 @@ describe('shell screens (FR-HRM-MUX-01 to -08)', () => {
     expect(JSON.stringify(en.toJSON())).toContain('"direction":"ltr"');
   });
 
+  it('MUX-07: every shell screen of the shell is mirrored in Urdu and left-to-right in English (a layout test per screen)', async () => {
+    const rt = runtime([item({ key: 'a' })]);
+    const screens: [string, React.ReactElement][] = [
+      ['not available', <NotAvailable key="1" destination={TABS[1]!} state="not_built" onHome={() => undefined} />],
+      ['sync status', <SyncScreen key="2" runtime={rt} state={baseState} status={baseState.sync} now={new Date('2026-12-14T08:00:00.000Z')} />],
+      ['offline matrix', <MatrixScreen key="3" policy={policy} features={[]} />],
+      ['shell with home', <Shell key="4" {...shellProps(rt)} />],
+    ];
+    for (const [name, ui] of screens) {
+      for (const [language, direction] of [['ur', 'rtl'], ['en', 'ltr']] as const) {
+        const view = await wrap(language, 'light', ui);
+        expect([name, JSON.stringify(view.toJSON()).includes(`"direction":"${direction}"`)]).toEqual([name, true]);
+        await view.unmount();
+      }
+    }
+  });
+
   it('OFF-05, OFF-07: the sync screen shows each state in words and marks, a conflict offers both choices, and nothing refused is shown as accepted', async () => {
     const rt = runtime([
       item({ key: 'a', state: 'captured' }), item({ key: 'b', state: 'accepted' }),
