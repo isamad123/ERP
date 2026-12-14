@@ -163,6 +163,9 @@ public sealed class RowFactory(NpgsqlConnection connection, NpgsqlTransaction tr
         // S1.64c: a purpose names its roles as a list and a retention of 0 to 1200 months (ck_location_purposes_access_roles, _retention).
         ["hrm.location_purposes.access_roles"] = _ => new Json("[]"),
         ["hrm.location_purposes.retention_months"] = _ => 12,
+        // S1.64c: an acceptable-use acknowledgement names a text version from 1 and a language code (ck_location_use_acknowledgements_*).
+        ["hrm.location_use_acknowledgements.text_version"] = n => n,
+        ["hrm.location_use_acknowledgements.language"] = _ => "en",
         // S1.62a: a mapping of a component code names net pay or a component (ck_parallel_run_mappings_target); a difference is written for the comparison number its run has (tg_parallel_run_differences_rules).
         ["hrm.parallel_run_mappings.is_net"] = _ => true,
         ["hrm.parallel_run_differences.compare_no"] = _ => 0,

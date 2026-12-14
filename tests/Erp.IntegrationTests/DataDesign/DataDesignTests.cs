@@ -50,7 +50,10 @@ public sealed partial class DataDesignTests(MigratedDatabases db)
         // S1.64a (CR-141): attendance sites, their geo-fence versions and who each site applies to.
         // S1.63c (CR-143, R-830): the segregation-of-duties rules and their append-only findings.
         // S1.64b (CR-145): location evidence of phone punches, the location notices and their acknowledgements.
-        Assert.Equal(276, design.Count);
+        // S1.64c (CR-150): the purpose register of location data and the viewers' acceptable-use acknowledgements.
+        Assert.Equal(278, design.Count);
+        Assert.Contains(design, t => t.Schema == "hrm" && t.Name == "location_purposes");
+        Assert.Contains(design, t => t.Schema == "hrm" && t.Name == "location_use_acknowledgements");
         Assert.Contains(design, t => t.Schema == "iam" && t.Name == "sod_rules");
         Assert.Contains(design, t => t.Schema == "iam" && t.Name == "sod_findings");
         Assert.Contains(design, t => t.Schema == "hrm" && t.Name == "location_evidence");

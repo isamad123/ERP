@@ -4,10 +4,13 @@
 -- </auto-generated>
 -- Database functions of slice S1.64c (tools/Erp.CodeGen/rules.yaml, functions)
 
--- hrm.tg_location_evidence_purge: Evidence changes only by the purge of its position: once, position and grid cell to empty, purged_at and purge_reason (retention not before retention_until, or erasure) set, nothing else; refused with constraint ck_location_evidence_purge.
+-- hrm.tg_location_evidence_purge: Evidence changes only by the purge of its position: once, position and grid cell to empty, purged_at and purge_reason (retention not before retention_until, or erasure) set, nothing else; an update that changes nothing passes; refused with constraint ck_location_evidence_purge.
 create or replace function hrm.tg_location_evidence_purge() returns trigger
 language plpgsql as $fn$
 begin
+    if new is not distinct from old then
+        return new;
+    end if;
     if old.purged_at is not null or old.position is null then
         raise exception 'location evidence %: only a kept position is purged, and only once (FR-HRM-ATT-77)', old.id
             using errcode = '23514', constraint = 'ck_location_evidence_purge';
