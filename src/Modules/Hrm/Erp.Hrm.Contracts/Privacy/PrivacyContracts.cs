@@ -19,7 +19,7 @@ public static class PrivacyPermissions
     public const string Read = "hrm.privacy_requests.read";
 
     /// <summary>The hand-written codes (declared in permissions.json; kept in step by a unit test).</summary>
-    public static IReadOnlyList<string> HandWritten { get; } = [Manage];
+    public static IReadOnlyList<string> HandWritten { get; } = [RequestOwn, Manage];
 }
 
 /// <summary>The approval routes of the privacy tools (CR-108): the document is the privacy request.</summary>
