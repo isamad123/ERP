@@ -592,7 +592,8 @@
         "hrm.site_applicability.manage",
         "hrm.location_notices.read",
         "hrm.location_notices.manage",
-        "hrm.location_indicators.read"
+        "hrm.location_indicators.read",
+        "hrm.attendance_exceptions.decide"
       ],
       "scopes": {
         "*": "all",
