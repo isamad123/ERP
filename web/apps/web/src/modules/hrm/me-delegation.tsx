@@ -17,22 +17,27 @@ import { ME_KEY, useRefusal, FunctionGate } from './me-parts';
 
 const KEY = [...ME_KEY, 'delegations'] as const;
 
-function MyDelegationScreenInner() {
+function PageTitle({ text }: { text: string }) {
+  useDocumentTitle(text);
+  return null;
+}
+
+/** The delegation lists and dialogs; embedded in the manager's workspace (slice S1.69a) it has no page header or page title of its own. */
+function MyDelegationScreenInner({ embedded = false }: { embedded?: boolean }) {
   const { t } = useText();
   const { can, writable } = useShell();
-  useDocumentTitle(t('me.delegation.title'));
   const [creating, setCreating] = useState(false);
   const [revoking, setRevoking] = useState<Delegation | null>(null);
   const refusal = useRefusal();
   const list = useQuery({ queryKey: KEY, queryFn: ({ signal }) => meApi.delegations(signal), enabled: can('iam.delegations.read'), refetchOnMount: 'always' });
   const people = useQuery({ queryKey: [...KEY, 'names'], queryFn: ({ signal }) => users.people('', signal), enabled: can('iam.delegations.create'), staleTime: 60_000 });
   const names = useMemo(() => new Map((people.data ?? []).map((p) => [p.id, p.displayName])), [people.data]);
-  if (!can('iam.delegations.read')) return <div className="erp-page"><PageHeader title={t('me.delegation.title')} /><EmptyState title={t('me.denied')} /></div>;
+  if (!can('iam.delegations.read')) return embedded ? <EmptyState title={t('me.denied')} /> : <div className="erp-page"><PageHeader title={t('me.delegation.title')} /><EmptyState title={t('me.denied')} /></div>;
   const who = (id: string) => names.get(id) ?? t('me.delegation.someone');
+  const newButton = can('iam.delegations.create') ? <Button variant="primary" isDisabled={!writable} onPress={() => setCreating(true)}>{t('me.delegation.new')}</Button> : undefined;
   return (
-    <div className="erp-page">
-      <PageHeader title={t('me.delegation.title')} description={t('me.delegation.description')}
-        actions={can('iam.delegations.create') ? <Button variant="primary" isDisabled={!writable} onPress={() => setCreating(true)}>{t('me.delegation.new')}</Button> : undefined} />
+    <div className={embedded ? 'erp-stack' : 'erp-page'}>
+      {embedded ? <div className="erp-row erp-wrap"><p className="erp-muted">{t('me.delegation.description')}</p>{newButton}</div> : <><PageTitle text={t('me.delegation.title')} /><PageHeader title={t('me.delegation.title')} description={t('me.delegation.description')} actions={newButton} /></>}
       <div className="erp-stack">
         {list.isPending && <Skeleton />}
         {list.isError && <ErrorPanel title={t('me.loadError')} message={refusal(list.error)} />}
@@ -145,6 +150,12 @@ function RevokeDialog({ row, person, onOpenChange }: { row: Delegation; person: 
       <TextField label={t('me.delegation.reason')} isRequired value={reason} onChange={setReason} maxLength={300} />
     </Dialog>
   );
+}
+
+/** The same lists and dialogs inside another page (the manager's workspace tab), behind the same client availability. */
+export function DelegationPanel() {
+  const { t } = useText();
+  return <FunctionGate code="delegation" title={t('me.delegation.title')} off={t('me.off')}><MyDelegationScreenInner embedded /></FunctionGate>;
 }
 
 /** The screen, behind client availability (slice S1.26b, SSP-10): a customer can switch the function off for the web. */

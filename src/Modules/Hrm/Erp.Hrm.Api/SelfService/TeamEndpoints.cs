@@ -24,6 +24,8 @@ public static class TeamEndpoints
 
         Tag(app.MapGet("/api/hrm/team/members", async (string? search, int? page, int? pageSize, ITeamPortal s, CancellationToken ct) => PersonEndpoints.Answer(await s.MembersAsync(search, page ?? 1, pageSize ?? 25, ct).ConfigureAwait(false))),
             "catalog", "hrm.team", SelfServicePermissions.TeamRead);
+        Tag(app.MapGet("/api/hrm/team/today", async (string? status, int? page, int? pageSize, ITeamDay s, CancellationToken ct) => PersonEndpoints.Answer(await s.TodayAsync(status, page ?? 1, pageSize ?? 25, ct).ConfigureAwait(false))),
+            "catalog", "hrm.team", SelfServicePermissions.TeamRead);
         Tag(app.MapGet("/api/hrm/team/calendar", async (DateOnly? from, DateOnly? to, ITeamPortal s, CancellationToken ct) => PersonEndpoints.Answer(await s.CalendarAsync(from, to, ct).ConfigureAwait(false))),
             "catalog", "hrm.team", SelfServicePermissions.TeamRead);
         Tag(app.MapGet("/api/hrm/team/requests", async (ITeamPortal s, CancellationToken ct) => PersonEndpoints.Answer(await s.RequestsAsync(ct).ConfigureAwait(false))),
@@ -39,6 +41,7 @@ public static class TeamEndpoints
 
         Tag(app.MapGet("/api/hrm/workspaces/{workspace}", async (string workspace, string? source, int? page, int? pageSize, IWorkspaceService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.ReadAsync(workspace, source, page ?? 1, pageSize ?? 25, ct).ConfigureAwait(false))), "catalog", "hrm.workspaces", SelfServicePermissions.WorkspaceHr);
+        Tag(app.MapGet("/api/hrm/workspaces/hr/workforce", async (IWorkforceTiles s, CancellationToken ct) => PersonEndpoints.Answer(await s.ReadAsync(ct).ConfigureAwait(false))), "catalog", "hrm.workspaces", SelfServicePermissions.WorkspaceHr);
         Tag(app.MapGet("/api/hrm/me/functions", async (IWorkspaceService s, CancellationToken ct) => PersonEndpoints.Answer(await s.FunctionsAsync(ct).ConfigureAwait(false))),
             "catalog", "hrm.employments", "hrm.employments.read");
         return app;
