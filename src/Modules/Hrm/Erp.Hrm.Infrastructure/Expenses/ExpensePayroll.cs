@@ -23,13 +23,19 @@ internal sealed class ExpenseInputProvider(HrmDbContext db, IClock clock) : IPay
 
     public string Code => ProviderCode;
 
+    /// <summary>
+    /// Employees paid their period in full (S1.42) and, S1.62b, the employees of an <c>expense_payment</c> run, which take only the claim inputs reserved for them
+    /// (<c>for_run_id</c>): a reserved input is never taken by the period's regular run, an unreserved one never by an expense payment run.
+    /// </summary>
+    public bool Serves(string runKind, bool full) => full || runKind == PayRunKinds.ExpensePayment;
+
     public async Task<IReadOnlyList<PayInputItem>> ForAsync(PayInputRequest request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
         var ids = request.EmploymentIds.ToList();
-        var rows = await db.Set<PayInput>().AsNoTracking()
-            .Where(i => i.SourceType == ExpenseEvents.PayInputSource && ids.Contains(i.EmploymentId) && i.PayPeriodId == request.PayPeriodId
-                        && (i.Status == "pending" || (i.Status == "consumed" && i.ConsumedByRunId == request.PayRunId)))
+        var period = db.Set<PayInput>().AsNoTracking().Where(i => i.SourceType == ExpenseEvents.PayInputSource && ids.Contains(i.EmploymentId) && i.PayPeriodId == request.PayPeriodId);
+        var pending = PayInputRowsProvider.Takeable(period.Where(i => i.Status == "pending"), request.PayRunId, request.Full);
+        var rows = await pending.Concat(period.Where(i => i.Status == "consumed" && i.ConsumedByRunId == request.PayRunId))
             .OrderBy(i => i.Id).ToListAsync(cancellationToken).ConfigureAwait(false);
         return [.. rows.Select(i => new PayInputItem(i.EmploymentId, ProviderCode, ExpenseEvents.PayInputSource, i.Id, ComponentId: i.ComponentId, Amount: i.Amount, Units: i.Units))];
     }
@@ -99,6 +105,7 @@ internal sealed class ExpensePaymentReturnService(HrmDbContext db, IClock clock)
 
         claim.PaymentStatus = answer.Status;
         claim.PaymentReference = answer.Reference;
+        claim.PaymentLineId = answer.PaymentLineId ?? claim.PaymentLineId; // S1.62b: the line of the expense payment run
         if (answer.Status == "paid")
         {
             claim.Status = "reimbursed";

@@ -95,5 +95,7 @@
   "options.itg.account_mappings.source_kind.liability": "ذمہ داری",
   "options.itg.account_mappings.source_kind.payment": "ادائیگی",
   "options.itg.account_mappings.source_kind.loan": "قرض",
-  "options.itg.account_mappings.source_kind.expense": "خرچ"
+  "options.itg.account_mappings.source_kind.expense": "خرچ",
+  "options.itg.account_mappings.source_kind.expense_reimbursement": "اخراجات کی واپسی",
+  "options.itg.account_mappings.source_kind.held_salary_release": "روکی گئی تنخواہ کی ادائیگی"
 }

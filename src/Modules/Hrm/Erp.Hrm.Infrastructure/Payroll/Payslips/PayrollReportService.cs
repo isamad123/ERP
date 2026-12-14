@@ -235,7 +235,7 @@ internal sealed class PayrollReportService(
         from r in db.Set<PayResult>().AsNoTracking()
         join run2 in db.Set<PayRun>().AsNoTracking() on r.PayRunId equals run2.Id
         join p in db.Set<PayPeriod>().AsNoTracking() on r.PayPeriodId equals p.Id
-        where p.StartDate < period.StartDate && Final.Contains(run2.Status)
+        where p.StartDate < period.StartDate && Final.Contains(run2.Status) && run2.Kind != PayRunKinds.HeldRelease // S1.62b: a held-salary release passes on a result already counted
         select new PreviousTax { ResultId = r.Id, EmploymentId = r.EmploymentId, TaxYear = r.TaxYear, StartDate = p.StartDate, TaxYtd = r.TaxYtd };
 
     /// <summary>The totals of every result in <paramref name="visible"/>, with the previous tax to date and the employer contributions only when the report shows them.</summary>

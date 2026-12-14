@@ -38,6 +38,9 @@ internal sealed class ResultReversalService(
     public const string RetroApplied = P + "retro_applied";
     public const string AdvancePaidOut = P + "advance_paid_out";
     public const string Held = P + "held";
+
+    /// <summary>S1.62b: a result of an expense payment or held-salary release run passes on a decided amount; a mistake before payment is a reopen of that run, never a reversal.</summary>
+    public const string PaymentRun = P + "payment_run";
     public const string Waiting = P + "waiting";
     public const string ReasonLong = P + "reason_long";
     public const string Kind = "hrm.pay_result.reverse";
@@ -140,9 +143,20 @@ internal sealed class ResultReversalService(
             return Settlements.SettlementLocking.ReversalRefused; // S1.43 (ruling Q6): the settlement's lock settled loans and paid out leave; a mistake is an adjustment (FR-XM-27)
         }
 
+        if (run.Kind is PayRunKinds.ExpensePayment or PayRunKinds.HeldRelease)
+        {
+            return PaymentRun;
+        }
+
         if (await db.Set<PayResultReversal>().AsNoTracking().AnyAsync(v => v.ResultId == result.Id, ct).ConfigureAwait(false))
         {
             return AlreadyReversed;
+        }
+
+        // S1.62b: a held result that a held_release run pays (or reserved) is paid; reversing it would pay the period a second time (the database refuses it too).
+        if (await db.Set<SalaryHold>().AsNoTracking().AnyAsync(h => h.HeldFromRunId == result.PayRunId && h.EmploymentId == result.EmploymentId && h.ReleaseRunId != null, ct).ConfigureAwait(false))
+        {
+            return Paid;
         }
 
         if (await db.Set<PaymentLine>().AsNoTracking().AnyAsync(l => l.ResultId == result.Id && l.Status != "failed" && l.Status != "reissued" && l.BatchStatus != "cancelled", ct).ConfigureAwait(false))

@@ -101,6 +101,7 @@ internal sealed class PayRunReopenHandler(IServiceProvider services, IDataScopeF
         }, ct).ConfigureAwait(false);
         await db.SaveChangesAsync(ct).ConfigureAwait(false);
         await PayRunStageService.MirrorAsync(db, run, now, by, ct).ConfigureAwait(false);
+        await OffCycle.PaymentRunSources.ReopenedAsync(db, run, now, by, ct).ConfigureAwait(false); // S1.62b: its holds are released again, still reserved for it
 
         // S1.44b: the fund entries of the run are taken back with reversing entries (the ledger only grows); a withdrawal that already used the money refuses the reopen.
         try

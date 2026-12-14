@@ -22241,6 +22241,16 @@
           "generated": false,
           "sensitive": false,
           "enum_values": []
+        },
+        {
+          "name": "payment_run_id",
+          "kind": "Uuid",
+          "type": "uuid",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
         }
       ],
       "uniques": [
@@ -22323,6 +22333,18 @@
             "company_id",
             "id"
           ]
+        },
+        {
+          "name": "fk_expense_claims_payment_run_id",
+          "columns": [
+            "company_id",
+            "payment_run_id"
+          ],
+          "target": "hrm.pay_runs",
+          "target_columns": [
+            "company_id",
+            "id"
+          ]
         }
       ],
       "indexes": [
@@ -22330,9 +22352,12 @@
         "ix_expense_claims_company_id_employment_id",
         "ix_expense_claims_company_id_pay_input_id",
         "ix_expense_claims_company_id_workflow_instance_id",
-        "ix_expense_claims_company_id_pay_period_id"
+        "ix_expense_claims_company_id_pay_period_id",
+        "ix_expense_claims_company_id_payment_run_id"
       ],
-      "triggers": [],
+      "triggers": [
+        "tg_expense_claims_payment_run"
+      ],
       "append_only_updatable": [],
       "has_api": true,
       "full_name": "hrm.expense_claims"
@@ -32989,7 +33014,8 @@
       "triggers": [
         "tg_pay_result_reversals_append_only",
         "tg_pay_result_reversals_no_truncate",
-        "tg_pay_result_reversals_before_payment"
+        "tg_pay_result_reversals_before_payment",
+        "tg_pay_result_reversals_released"
       ],
       "append_only_updatable": [],
       "has_api": true,
@@ -33677,7 +33703,9 @@
             "bonus",
             "correction",
             "final_settlement",
-            "advance"
+            "advance",
+            "expense_payment",
+            "held_release"
           ]
         },
         {
@@ -33930,7 +33958,8 @@
       ],
       "triggers": [
         "tg_pay_runs_lock",
-        "tg_pay_runs_lock_truncate"
+        "tg_pay_runs_lock_truncate",
+        "tg_pay_runs_released_hold"
       ],
       "append_only_updatable": [],
       "has_api": true,
@@ -34816,7 +34845,8 @@
         "tg_payment_lines_sum_equals_net",
         "tg_payment_lines_final_run",
         "tg_payment_lines_payable",
-        "tg_payment_lines_immutable"
+        "tg_payment_lines_immutable",
+        "tg_payment_lines_paid_once"
       ],
       "append_only_updatable": [],
       "has_api": true,
@@ -42561,7 +42591,8 @@
           "sensitive": false,
           "enum_values": [
             "active",
-            "released"
+            "released",
+            "released_paid"
           ]
         },
         {
@@ -42613,12 +42644,36 @@
           "generated": false,
           "sensitive": false,
           "enum_values": []
+        },
+        {
+          "name": "release_mode",
+          "kind": "Enum",
+          "type": "text",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": [
+            "next_regular",
+            "separate_run"
+          ]
+        },
+        {
+          "name": "release_run_id",
+          "kind": "Uuid",
+          "type": "uuid",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
         }
       ],
       "uniques": [
         "uq_salary_holds_company_id_id"
       ],
       "checks": [
+        "ck_salary_holds_release_mode",
         "ck_salary_holds_status"
       ],
       "exclusions": [],
@@ -42656,12 +42711,25 @@
             "company_id",
             "id"
           ]
+        },
+        {
+          "name": "fk_salary_holds_release_run_id",
+          "columns": [
+            "company_id",
+            "release_run_id"
+          ],
+          "target": "hrm.pay_runs",
+          "target_columns": [
+            "company_id",
+            "id"
+          ]
         }
       ],
       "indexes": [
         "ix_salary_holds_employment_id_status",
         "ix_salary_holds_company_id_employment_id",
-        "ix_salary_holds_company_id_held_from_run_id"
+        "ix_salary_holds_company_id_held_from_run_id",
+        "ix_salary_holds_company_id_release_run_id"
       ],
       "triggers": [
         "tg_salary_holds_rules"
@@ -52205,7 +52273,9 @@
             "liability",
             "payment",
             "loan",
-            "expense"
+            "expense",
+            "expense_reimbursement",
+            "held_salary_release"
           ]
         },
         {

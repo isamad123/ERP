@@ -39,9 +39,13 @@ const RESULTS = { runId: 'r1', runNo: 'PR-2026-11-001', status: 'validated', ite
   { id: 'x1', employmentId: 'e1', employeeNo: 'E-1', correctsResultId: null, net: 100000, lines: [] },
   { id: 'x2', employmentId: 'e2', employeeNo: 'E-2', correctsResultId: null, net: 80000, lines: [] },
 ] };
-const ALL = ['hrm.pay_runs.read', 'hrm.pay.run', 'hrm.retro_adjustments.read', 'hrm.pay.retro.adjust', 'hrm.pay.bonus.manage', 'hrm.salary_holds.read', 'hrm.pay.hold.manage', 'hrm.pay.result.reverse', 'hrm.pay.results.read'];
+const ALL = ['hrm.pay_runs.read', 'hrm.pay.run', 'hrm.pay.expense_payment.create', 'hrm.retro_adjustments.read', 'hrm.pay.retro.adjust', 'hrm.pay.bonus.manage', 'hrm.salary_holds.read', 'hrm.pay.hold.manage', 'hrm.pay.result.reverse', 'hrm.pay.results.read'];
 
-function serveAll(over: { retro?: unknown; holds?: unknown; preview?: (b: Body) => unknown; run?: Record<string, unknown>; reversals?: unknown; results?: (url: string) => unknown } = {}) {
+const CLAIM = (o: Record<string, unknown> = {}) => ({
+  claimId: 'c1', claimNo: 'EXP-2026-00001', employmentId: 'e1', employeeNo: 'E-1', title: 'Site visit', currencyCode: 'PKR', submittedAt: '2026-11-20T05:00:00Z', problem: null, approvedTotal: 1250.5, ...o,
+});
+
+function serveAll(over: { retro?: unknown; holds?: unknown; claims?: unknown; releases?: unknown; preview?: (b: Body) => unknown; run?: Record<string, unknown>; reversals?: unknown; results?: (url: string) => unknown } = {}) {
   serve((method, url, body) => {
     if (url.includes('/api/hrm/pay-groups')) return json(GROUPS);
     if (url.includes('/api/hrm/pay-calendar')) return json(CALENDAR);
@@ -49,6 +53,8 @@ function serveAll(over: { retro?: unknown; holds?: unknown; preview?: (b: Body) 
     if (url.includes('/api/hrm/retro-adjustments/') && method === 'POST') return json({ id: 'a1', requestId: 'q1' }, 202);
     if (url.endsWith('/api/hrm/pay/retro/preview')) return json({ employmentId: 'e1', periods: [{ payPeriodId: 'p9', runId: 'r0', runNo: 'PR-2026-09-001', start: '2026-09-01', end: '2026-09-30', problems: [],
       differences: [{ componentId: 'k1', code: 'BASIC', kind: 'earning', paid: 100000, shouldBe: 112500.5, adjusted: 0, difference: 12500.5 }], steps: [{ component: 'BASIC', step: 'fixed', text: 'Fixed amount 112500.5' }] }], totals: [] });
+    if (url.includes('/api/hrm/expense-payments/waiting')) return json(over.claims ?? { items: [CLAIM(), CLAIM({ claimId: 'c2', claimNo: 'EXP-2026-00002', employeeNo: 'E-2', approvedTotal: 300 }), CLAIM({ claimId: 'c3', claimNo: 'EXP-2026-00003', problem: 'errors.hrm.expense.no_component', approvedTotal: 99 })], hidden: 0 });
+    if (url.includes('/api/hrm/held-releases/waiting')) return json(over.releases ?? { items: [], hidden: 0 });
     if (url.includes('/api/hrm/salary-hold-views')) return json(over.holds ?? { items: [HOLD()] });
     if (url.includes('/api/hrm/salary-holds/') && method === 'POST') return json({ requestId: 'q2' }, 202);
     if (url.includes('/api/hrm/policies')) return json({ items: [{ id: 'pol1', companyId: COMPANY, code: 'ANNUAL', nameI18n: { en: 'Annual bonus' }, policyType: 'bonus', source: 'customer', isActive: true, rowVersion: 1 }] });
@@ -282,6 +288,76 @@ describe('the start dialog: kind of run', () => {
     await userEvent.click(await screen.findByRole('option', { name: 'ADVANCE' }));
     await userEvent.click(start);
     await vi.waitFor(() => expect(post('/api/hrm/pay-runs')?.body).toEqual({ payGroupId: 'g1', payPeriodId: 'p1', kind: 'advance', advanceComponentId: 'k9' }));
+  });
+});
+
+describe('S1.62b FR-HRM-EXP-06 claims to pay and FR-HRM-PAY-09 held salaries paid by a run of their own', () => {
+  it('lists the claims waiting for a payment run, leaves out one a run cannot pay, and makes an expense payment run of the ones chosen', async () => {
+    serveAll();
+    show(<OffCycleScreen />, shell(ALL), '/?tab=claims');
+    const table = await screen.findByRole('table', { name: 'Expense claims waiting for payment' });
+    expect(within(table).getByText(/1,250\.50/)).toBeTruthy();
+    expect(within(table).getByText(/Cannot be paid by a run/)).toBeTruthy();
+    await userEvent.click(within(table).getByRole('checkbox', { name: 'Pay claim EXP-2026-00002' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Make an expense payment run (1 claims)' }));
+    await vi.waitFor(() => expect(post('/api/hrm/pay-runs')?.body).toEqual({ payGroupId: 'g1', payPeriodId: 'p1', kind: 'expense_payment', claimIds: ['c1'] }));
+  });
+
+  it('GHR-06 a claim amount the person may not read is said to be hidden; without the right the tab is not offered', async () => {
+    serveAll({ claims: { items: [CLAIM({ approvedTotal: undefined })], hidden: 2 } });
+    show(<OffCycleScreen />, shell(ALL), '/?tab=claims');
+    const table = await screen.findByRole('table', { name: 'Expense claims waiting for payment' });
+    expect(within(table).getByText('Not shown (salary information)')).toBeTruthy();
+    expect(screen.getByText('2 more claims are outside what you may see.')).toBeTruthy();
+    cleanup();
+    serveAll();
+    show(<OffCycleScreen />, shell(ALL.filter((p) => p !== 'hrm.pay.expense_payment.create')));
+    await screen.findByRole('table', { name: 'Retroactive adjustments' });
+    expect(screen.queryByRole('tab', { name: 'Claims to pay' })).toBeNull();
+  });
+
+  it('asks for a release to be paid now by its own run, and makes a release run of the salaries waiting for one with a chosen component', async () => {
+    serveAll({ holds: { items: [HOLD({ separateRunOffered: true })] }, releases: { items: [{ holdId: 'h7', employmentId: 'e7', employeeNo: 'E-7', heldRunId: 'r0', heldRunNo: 'PR-2026-10-001', resultId: 'x7', periodStart: '2026-10-01', net: 45000 }], hidden: 0 } });
+    show(<OffCycleScreen />, shell(ALL), '/?tab=holds');
+    const table = await screen.findByRole('table', { name: 'Salary holds' });
+    await userEvent.click(within(table).getByRole('button', { name: 'Release the held pay of E-2' }));
+    const dialog = await screen.findByRole('dialog');
+    await userEvent.click(within(dialog).getByRole('checkbox', { name: /Pay now with a release run of its own/ }));
+    await userEvent.type(within(dialog).getByRole('textbox', { name: /Reason/ }), 'Cleared, pay now');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Send for approval' }));
+    await vi.waitFor(() => expect(post('/salary-holds/h1/release')?.body).toEqual({ reason: 'Cleared, pay now', payWith: 'separate_run' }));
+    // The run is made after the release request (making it opens the run's page).
+    const waiting = await screen.findByRole('table', { name: 'Released salaries waiting for a release run' });
+    expect(within(waiting).getByText(/45,000\.00/)).toBeTruthy();
+    await pick(/Pay with component/, 'ADVANCE');
+    await userEvent.click(screen.getByRole('button', { name: 'Make a held-salary release run (1 salaries)' }));
+    await vi.waitFor(() => expect(post('/api/hrm/pay-runs')?.body).toEqual({ payGroupId: 'g1', payPeriodId: 'p1', kind: 'held_release', holdIds: ['h7'], releaseComponentId: 'k9' }));
+
+  });
+});
+
+describe('S1.62b review findings 5 and 7', () => {
+  it('offers "pay now" only where the company chose release runs', async () => {
+    serveAll({ holds: { items: [HOLD({ separateRunOffered: false })] } });
+    show(<OffCycleScreen />, shell(ALL), '/?tab=holds');
+    const table = await screen.findByRole('table', { name: 'Salary holds' });
+    await userEvent.click(within(table).getByRole('button', { name: 'Release the held pay of E-2' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).queryByRole('checkbox', { name: /Pay now with a release run of its own/ })).toBeNull();
+    await userEvent.type(within(dialog).getByRole('textbox', { name: /Reason/ }), 'Cleared');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Send for approval' }));
+    await vi.waitFor(() => expect(post('/salary-holds/h1/release')?.body).toEqual({ reason: 'Cleared' }));
+  });
+
+  it('a release run of a period pays only the salaries held in it or before, and says how many wait for a later one', async () => {
+    const waiting = (holdId: string, periodStart: string) => ({ holdId, employmentId: 'e' + holdId, employeeNo: 'E-' + holdId, heldRunId: 'r0', heldRunNo: 'PR-0', resultId: 'x' + holdId, periodStart, net: 1000 });
+    serveAll({ releases: { items: [waiting('h7', '2026-10-01'), waiting('h8', '2026-12-01')], hidden: 0 } });
+    show(<OffCycleScreen />, shell(ALL), '/?tab=holds');
+    await screen.findByRole('table', { name: 'Released salaries waiting for a release run' });
+    expect(await screen.findByText('1 of these salaries were held in a later period; a release run of that period or later pays them.')).toBeTruthy();
+    await pick(/Pay with component/, 'ADVANCE');
+    await userEvent.click(screen.getByRole('button', { name: 'Make a held-salary release run (1 salaries)' }));
+    await vi.waitFor(() => expect(post('/api/hrm/pay-runs')?.body).toEqual({ payGroupId: 'g1', payPeriodId: 'p1', kind: 'held_release', holdIds: ['h7'], releaseComponentId: 'k9' }));
   });
 });
 

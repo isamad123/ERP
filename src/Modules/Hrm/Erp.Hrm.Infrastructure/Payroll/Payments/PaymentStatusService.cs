@@ -30,6 +30,7 @@ internal sealed class PaymentStatusService(
     IFieldAccess fields,
     IFieldEncryptorProvider keys,
     IPayRunStages runStages,
+    Erp.Hrm.Contracts.Expenses.IExpensePaymentReturn expenses,
     PaymentFiles files,
     Erp.Kernel.Contracts.Documents.IAttachmentUploader uploader,
     EmploymentApplier applier) : IPaymentStatusService
@@ -442,6 +443,7 @@ internal sealed class PaymentStatusService(
             await db.SaveChangesAsync(ct).ConfigureAwait(false);
         }
 
+        await AnswerClaimsAsync(batch, user, ct).ConfigureAwait(false);
         var changed = false;
         foreach (var runId in runs)
         {
@@ -449,6 +451,44 @@ internal sealed class PaymentStatusService(
         }
 
         return changed;
+    }
+
+    /// <summary>
+    /// S1.62b (FR-HRM-EXP-06, slice S1.62 Build item 9; review S1.62 finding 2): the claims a result pays (an <c>expense_payment</c> run's, or a payroll-route claim of any run,
+    /// a released held result paid by a later batch included) hear from each payment as it happens, through <see cref="Erp.Hrm.Contracts.Expenses.IExpensePaymentReturn"/>,
+    /// in this transaction: a result whose live lines are all paid has its claims paid (with the line's reference); a result with a failed line, not yet paid again, has them failed
+    /// (they stay approved, the failed queue pays the line again and the claim is paid then). The same answer twice changes nothing; the run's paid move answers again at the end.
+    /// </summary>
+    private async Task AnswerClaimsAsync(PaymentBatch batch, Guid user, CancellationToken ct)
+    {
+        var results = await (from l in db.Set<PaymentLine>().AsNoTracking()
+                             join x in db.Set<PayResult>().AsNoTracking() on l.ResultId equals x.Id
+                             join r in db.Set<PayRun>().AsNoTracking() on x.PayRunId equals r.Id
+                             where l.BatchId == batch.Id
+                                   && db.Set<PayInput>().Any(i => i.ConsumedByRunId == r.Id && i.EmploymentId == x.EmploymentId && i.Status == "consumed"
+                                                                 && i.SourceType == Erp.Hrm.Contracts.Expenses.ExpenseEvents.PayInputSource)
+                             select new { x.Id, x.PayRunId, x.EmploymentId }).Distinct().ToListAsync(ct).ConfigureAwait(false);
+        var tx = db.Database.CurrentTransaction!.GetDbTransaction();
+        foreach (var result in results.OrderBy(r => r.Id))
+        {
+            var live = await db.Set<PaymentLine>().AsNoTracking().Where(l => l.ResultId == result.Id && l.Status != "reissued" && l.BatchStatus != "cancelled")
+                .OrderBy(l => l.PaymentReference).ToListAsync(ct).ConfigureAwait(false);
+            var status = live.Count > 0 && live.TrueForAll(l => l.Status == "paid") ? "paid" : live.Exists(l => l.Status == "failed") ? "failed" : null;
+            if (status is null)
+            {
+                continue;
+            }
+
+            var line = status == "paid" ? live[0] : live.First(l => l.Status == "failed");
+            var claims = await db.Set<PayInput>().AsNoTracking()
+                .Where(i => i.ConsumedByRunId == result.PayRunId && i.EmploymentId == result.EmploymentId && i.Status == "consumed" && i.SourceType == Erp.Hrm.Contracts.Expenses.ExpenseEvents.PayInputSource && i.SourceId != null)
+                .Select(i => i.SourceId!.Value).Distinct().ToListAsync(ct).ConfigureAwait(false);
+            var at = clock.UtcNow;
+            foreach (var claim in claims.Order())
+            {
+                await expenses.RecordAsync(new Erp.Hrm.Contracts.Expenses.ExpensePaymentReturn(claim, status, line.BankReference ?? line.PaymentReference, at, user, line.Id), tx, ct).ConfigureAwait(false);
+            }
+        }
     }
 
     /// <summary>Marks a run paid when no line of it is waiting, issued or failed and the lines that are paid add up to the net of its payable results.</summary>

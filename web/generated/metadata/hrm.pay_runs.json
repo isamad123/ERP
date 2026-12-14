@@ -129,6 +129,14 @@
         {
           "value": "advance",
           "labelKey": "options.hrm.pay_runs.kind.advance"
+        },
+        {
+          "value": "expense_payment",
+          "labelKey": "options.hrm.pay_runs.kind.expense_payment"
+        },
+        {
+          "value": "held_release",
+          "labelKey": "options.hrm.pay_runs.kind.held_release"
         }
       ]
     },

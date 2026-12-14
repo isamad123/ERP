@@ -98,6 +98,11 @@
       "format": "uuid",
       "nullable": true
     },
+    "paymentRunId": {
+      "type": "string",
+      "format": "uuid",
+      "nullable": true
+    },
     "status": {
       "type": "string",
       "enum": [

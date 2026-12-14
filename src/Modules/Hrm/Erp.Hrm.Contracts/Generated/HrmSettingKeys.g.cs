@@ -65,6 +65,9 @@ public static class HrmSettingKeys
     /// <summary>How payroll rounds each payslip amount to the currency's smallest unit and in round() of a formula.</summary>
     public const string HrmPayRoundingMode = "hrm.pay.rounding_mode";
 
+    /// <summary>How a salary held in a locked run is paid once its hold is released.</summary>
+    public const string HrmPayHoldReleaseMode = "hrm.pay.hold_release_mode";
+
     /// <summary>How the password of the protected copy of a payslip is made.</summary>
     public const string HrmPaySlipPasswordRule = "hrm.pay.slip_password_rule";
 

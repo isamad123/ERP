@@ -15,6 +15,7 @@ public sealed record ExpenseClaimFilter
     public global::System.Guid? PayInputId { get; init; }
     public global::System.Guid? WorkflowInstanceId { get; init; }
     public global::System.Guid? PayPeriodId { get; init; }
+    public global::System.Guid? PaymentRunId { get; init; }
     public string? Status { get; init; }
     /// <summary>Sort key: claimNo; a leading minus sorts descending. Empty: by id (creation order).</summary>
     public string? Sort { get; init; }
@@ -65,6 +66,7 @@ public static class ExpenseClaimAccess
         new("payment_status", "PaymentStatus", null),
         new("payment_reference", "PaymentReference", null),
         new("payment_line_id", "PaymentLineId", null),
+        new("payment_run_id", "PaymentRunId", null),
         new("status", "Status", null),
         new("created_at", "CreatedAt", null),
         new("created_by", "CreatedBy", null),
