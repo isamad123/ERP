@@ -127,9 +127,14 @@ grant's data scope; otherwise `deviceDetails` is false and the list is empty (R-
   202 in review (a late punch held for HR: counts once accepted), 200 a replay of the same key, 400 refused with `result`, `distanceM` and `mode` (never a position),
   409 `errors.hrm.location.notice_missing` or `.notice_not_acknowledged`, 403 `errors.hrm.location.phone_only` without a phone session. The body is the receipt
   plus `punch` {eventId, direction, capturedAt, receivedAt, locationChecked, result, distanceM, siteId, flagged, exceptionId, exceptionKind, review}.
+- The server decides whether a punch was sent later (review S1.64b M3, R-874): the body's `offline`, or a receipt more than `itg.sync.clock_skew_flag_seconds` after the
+  corrected capture time, makes it offline for the policy. A punch sent later is judged by the notice in force when it was captured (M2, R-872): a version published
+  while the phone was offline does not refuse it. A notice refusal (409) is the final answer of its key: once the person has acknowledged, send the punch again under
+  a **new** key (the same key answers the same 409).
+- The person may not withdraw the review of their own flagged punch (`POST /api/wf/instances/{id}/withdraw` answers 400 `errors.hrm.location.review_not_withdrawable`).
 - The person's own view: `GET /api/hrm/attendance/my-locations?from&to` (own position while it is kept), `GET /my-location-exceptions`, and the answer to a returned
   review `POST /location-exceptions/{id}/resubmit` {reason, rowVersion} (proof files are attached to the exception first through `/api/doc/attachments`, owner type `hrm.attendance_exceptions`).
 - Codes: `errors.hrm.location.outside`, `.accuracy_insufficient`, `.unrecognized_location`, `.location_unavailable`, `.services_disabled`, `.mock_blocked`,
   `.event_type_not_allowed`, `.offline_not_allowed`, `.sequence`, `.reason_required`, `.reason_too_long`, `.position_invalid`, `.accuracy_invalid`, `.status_invalid`,
-  `.key_required`, `.exception_not_returned`, `.notice_missing`, `.notice_not_acknowledged`, `.phone_only`; texts in
+  `.key_required`, `.exception_not_returned`, `.notice_missing`, `.notice_not_acknowledged`, `.phone_only`, `.review_not_withdrawable`; texts in
   `src/Modules/Hrm/Erp.Hrm.Contracts/Attendance/Localization/location.{en,ur}.json`.
