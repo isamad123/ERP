@@ -6,6 +6,7 @@ using Erp.IntegrationTests.Identity;
 using Erp.IntegrationTests.Jobs;
 using Erp.IntegrationTests.Tenancy;
 using Erp.Kernel.Contracts.Access;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Erp.IntegrationTests.Sod;
 
@@ -228,6 +229,34 @@ public sealed class SodTests(TenancyFixture fx) : IAsyncLifetime
         finally
         {
             await fx.RestoreClaimsAsync(_h.Code, before, CancellationToken.None);
+        }
+    }
+
+    [Fact]
+    [Trait("Requirement", "FR-KRN-IAM-15")]
+    public async Task FR_KRN_IAM_15_every_shipped_suggestion_names_what_exists_so_it_can_fire()
+    {
+        using var scope = _h.App.Services.CreateScope();
+        var catalog = scope.ServiceProvider.GetRequiredService<Erp.Kernel.Infrastructure.Access.SodCatalog>();
+        var routes = scope.ServiceProvider.GetRequiredService<Erp.Kernel.Infrastructure.Workflow.WorkflowCatalog>();
+        var held = scope.ServiceProvider.GetServices<IHeldChangeHandler>().Select(h => h.Kind).ToHashSet(StringComparer.Ordinal);
+        Assert.Equal(10, catalog.All.Count); // kernel 2, HR 8 (R-830)
+        foreach (var suggestion in catalog.All)
+        {
+            foreach (var side in new[] { suggestion.Left, suggestion.Right })
+            {
+                if (suggestion.Scope == "user")
+                {
+                    Assert.True(await _h.ScalarAsync<bool>("select exists (select 1 from iam.permissions where code = $1 and retired_at is null)", Ct, side), $"{suggestion.Code}: {side}");
+                    continue;
+                }
+
+                var (verb, target) = Erp.Kernel.Application.Access.SodRuleSet.ParseAction(side) ?? throw new InvalidOperationException(side);
+                var known = verb is "create" or "change"
+                    ? await _h.ScalarAsync<bool>("select to_regclass($1) is not null", Ct, target)
+                    : routes.Find(target) is not null || held.Contains(target);
+                Assert.True(known, $"{suggestion.Code}: {side}");
+            }
         }
     }
 
