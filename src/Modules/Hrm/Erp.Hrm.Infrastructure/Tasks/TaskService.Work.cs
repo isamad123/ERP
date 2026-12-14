@@ -385,7 +385,7 @@ internal sealed partial class TaskService
                 receipt,
             });
         }).ConfigureAwait(false);
-        return answer!;
+        return await RecordedAsync(answer!, ct).ConfigureAwait(false);
     }
 
     /// <summary>The location step of a status change (start, submission): judged before anything is written, its evidence written after the history row.</summary>

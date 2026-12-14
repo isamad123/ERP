@@ -194,7 +194,34 @@ internal sealed partial class TaskService(
 
             answer = new PeopleResult(PeopleOutcome.Done, Body: body);
         }).ConfigureAwait(false);
-        return answer!;
+        return await RecordedAsync(answer!, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// A phone's refusal that carries facts for the person (a location refusal's result and distance; S1.64b pattern): its receipt is recorded here, after the refused work
+    /// was rolled back, so the answer to this call and to every retry of its key keeps the facts. Other refusals are recorded by the receipt filter itself.
+    /// </summary>
+    private async Task<PeopleResult> RecordedAsync(PeopleResult answer, CancellationToken ct)
+    {
+        if (!current.IsPresent || answer.Outcome is not (PeopleOutcome.Invalid or PeopleOutcome.Forbidden or PeopleOutcome.Conflict) || answer.Extensions is null
+            || answer.Extensions.ContainsKey("receipt") || !answer.Extensions.ContainsKey("distanceM"))
+        {
+            return answer;
+        }
+
+        var status = answer.Outcome switch { PeopleOutcome.Forbidden => 403, PeopleOutcome.Conflict => 409, _ => 400 };
+        var reference = answer.Extensions["distanceM"] is decimal d ? "distance_m=" + d.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) : null;
+        ClientActionReceipt? receipt = null;
+        db.ChangeTracker.Clear();
+        var strategy = db.Database.CreateExecutionStrategy();
+        await strategy.ExecuteAsync(async () =>
+        {
+            await using var tx = await db.Database.BeginTransactionAsync(ct).ConfigureAwait(false);
+            receipt = await actions.RecordAsync(tx.GetDbTransaction(), new ClientActionResult(ClientActionOutcome.Rejected, status, reference, answer.Error), ct).ConfigureAwait(false);
+            await tx.CommitAsync(ct).ConfigureAwait(false);
+        }).ConfigureAwait(false);
+        var extensions = new Dictionary<string, object?>(answer.Extensions, StringComparer.Ordinal) { ["receipt"] = receipt };
+        return answer with { Extensions = extensions };
     }
 
     /// <summary>Writes the move the model allowed: status, closure, the times, the history row and the event.</summary>
