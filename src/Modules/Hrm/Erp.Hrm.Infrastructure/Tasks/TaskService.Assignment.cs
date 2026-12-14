@@ -215,6 +215,7 @@ internal sealed partial class TaskService
             var now = clock.UtcNow;
             var person = incoming.People[0];
             var added = AddAssignee(task, person with { Via = "reassignment" }, now);
+            await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false); // the new row first: the old one names it
             leaving.Active = false;
             leaving.EndedAt = now;
             leaving.EndedReason = reassignment.Reason.Trim();

@@ -50,7 +50,7 @@ internal static class TaskHistory
     {
         var row = new TaskActivity
         {
-            Id = id ?? Guid.CreateVersion7(now),
+            Id = id ?? TaskIds.Next(now),
             CompanyId = task.CompanyId,
             TaskId = task.Id,
             Kind = kind,
@@ -111,5 +111,55 @@ internal static class TaskPlaceCodec
     {
         using var doc = JsonDocument.Parse(enc.Decrypt(sealedPoint, purpose));
         return new GeoPoint(doc.RootElement.GetProperty("lat").GetDecimal(), doc.RootElement.GetProperty("lon").GetDecimal());
+    }
+}
+
+/// <summary>
+/// Time-ordered ids for a task's history (UUIDv7 whose 12 bits after the time count up within one millisecond of this process), so rows written in the same millisecond
+/// (one transaction, or a test clock that stands still) keep the order they were written in: the history is read by capture time, then by id.
+/// </summary>
+internal static class TaskIds
+{
+    private static readonly object Gate = new();
+    private static long _lastMs = -1;
+    private static int _counter;
+
+    public static Guid Next(DateTimeOffset now)
+    {
+        long ms;
+        int counter;
+        lock (Gate)
+        {
+            ms = Math.Max(now.ToUnixTimeMilliseconds(), _lastMs);
+            if (ms == _lastMs)
+            {
+                _counter++;
+                if (_counter > 0xFFF)
+                {
+                    ms++;
+                    _counter = 0;
+                }
+            }
+            else
+            {
+                _counter = 0;
+            }
+
+            _lastMs = ms;
+            counter = _counter;
+        }
+
+        Span<byte> b = stackalloc byte[16];
+        System.Security.Cryptography.RandomNumberGenerator.Fill(b);
+        b[0] = (byte)(ms >> 40);
+        b[1] = (byte)(ms >> 32);
+        b[2] = (byte)(ms >> 24);
+        b[3] = (byte)(ms >> 16);
+        b[4] = (byte)(ms >> 8);
+        b[5] = (byte)ms;
+        b[6] = (byte)(0x70 | ((counter >> 8) & 0x0F));
+        b[7] = (byte)counter;
+        b[8] = (byte)(0x80 | (b[8] & 0x3F));
+        return new Guid(b, bigEndian: true);
     }
 }

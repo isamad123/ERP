@@ -350,7 +350,7 @@ internal sealed partial class TaskService
             var now = clock.UtcNow;
             var captured = current.IsPresent ? current.EffectiveCaptureAt : now;
             var employmentId = await AssigneeEmploymentAsync(assignees, ct).ConfigureAwait(false);
-            var activityId = Guid.CreateVersion7(now);
+            var activityId = TaskIds.Next(now);
             var day = await TodayAsync(task.CompanyId, captured, ct).ConfigureAwait(false);
             var judged = eventKind is null ? TaskLocationJudged.NotChecked
                 : await capture.JudgeAsync(task, employmentId, eventKind, location, day, captured, ct).ConfigureAwait(false);

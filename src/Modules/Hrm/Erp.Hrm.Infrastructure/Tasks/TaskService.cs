@@ -172,7 +172,7 @@ internal sealed partial class TaskService(
                 CapturedAt = current.IsPresent ? current.EffectiveCaptureAt : now,
                 Reason = reason,
                 Comment = comment,
-                ActivityId = Guid.CreateVersion7(now),
+                ActivityId = TaskIds.Next(now),
             };
             if (hook is not null && await hook(step, ct).ConfigureAwait(false) is { } refusal)
             {
