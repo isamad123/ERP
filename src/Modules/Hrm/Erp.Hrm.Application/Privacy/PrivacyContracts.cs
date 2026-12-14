@@ -8,6 +8,9 @@ namespace Erp.Hrm.Application.Privacy;
 /// </summary>
 public sealed record PrivacyRequestInput(string? Kind, Guid? PersonId, DateOnly? ReceivedOn, string? Reason, IReadOnlyList<string>? Categories, string? Language = null);
 
+/// <summary>The employee's own request for a portable copy of their data (slice S1.73a, FR-HRM-EMP-19, R-958): why, and the language of the PDF summary.</summary>
+public sealed record OwnDataExportInput(string? Reason, string? Language = null);
+
 /// <summary>What an erasure of the named categories of a person would do now.</summary>
 public sealed record PrivacyPreviewInput(Guid? PersonId, IReadOnlyList<string>? Categories);
 
@@ -22,6 +25,9 @@ public interface IPrivacyService
 
     /// <summary>Registers a request and starts its approval route (<c>hrm.privacy_request</c> or <c>hrm.erasure_approval</c>).</summary>
     Task<PeopleResult> CreateAsync(PrivacyRequestInput input, CancellationToken cancellationToken);
+
+    /// <summary>FR-HRM-EMP-19: the signed-in employee asks for a copy of their own data (an access request of every category); HR approves and completes it as for any access request.</summary>
+    Task<PeopleResult> CreateOwnAsync(OwnDataExportInput input, CancellationToken cancellationToken);
 
     /// <summary>Completes an approved request: an access request's copy is made and put in the vault; an erasure is applied as far as it is still allowed.</summary>
     Task<PeopleResult> CompleteAsync(Guid id, CancellationToken cancellationToken);

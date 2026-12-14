@@ -730,6 +730,12 @@
       "sensitive": false
     },
     {
+      "code": "hrm.privacy_requests.request_own",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.privacy_requests.request_own",
+      "sensitive": false
+    },
+    {
       "code": "hrm.privacy_requests.manage",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.privacy_requests.manage",
