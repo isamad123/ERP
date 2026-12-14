@@ -2589,6 +2589,9 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             "GET /api/hrm/me/employments" => ("/api/hrm/me/employments", null),
             "GET /api/hrm/me/profile" => ("/api/hrm/me/profile", null),
             "GET /api/hrm/me/home" => ("/api/hrm/me/home", null),
+            // S1.68a: the person's own attendance month and day (the token user's own; none of A's ids in the path).
+            "GET /api/hrm/me/attendance/month" => ("/api/hrm/me/attendance/month", null),
+            "GET /api/hrm/me/attendance/days/{date}" => ($"/api/hrm/me/attendance/days/{Iso(DateOnly.FromDateTime(DateTime.UtcNow).AddDays(-1))}", null),
             "GET /api/hrm/me/change-rules" => ("/api/hrm/me/change-rules", null),
             "GET /api/hrm/me/change-requests" => ("/api/hrm/me/change-requests", null),
             "POST /api/hrm/me/change-requests" => ("/api/hrm/me/change-requests", Json(new { kind = "contact", proposed = new { kind = "mobile", value = "0300" + Guid.NewGuid().ToString("N")[..7] } })),
