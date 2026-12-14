@@ -1,0 +1,279 @@
+using System.Text.Json;
+using Erp.BuildingBlocks.Application.Security;
+using Erp.BuildingBlocks.Domain.Time;
+using Erp.BuildingBlocks.Infrastructure.Persistence;
+using Erp.Hrm.Application.Attendance;
+using Erp.Hrm.Application.Generated;
+using Erp.Hrm.Application.People;
+using Erp.Hrm.Application.Tasks;
+using Erp.Hrm.Contracts.Tasks;
+using Erp.Hrm.Domain.Generated;
+using Erp.Hrm.Infrastructure.Employments;
+using Erp.Hrm.Infrastructure.Generated;
+using Erp.Kernel.Contracts.Geo;
+using Microsoft.EntityFrameworkCore;
+
+namespace Erp.Hrm.Infrastructure.Tasks;
+
+/// <summary>
+/// Field-duty assignments (slice S1.67a Build item 9; FR-HRM-ATT-39, FR-XM-32, R-1006): a dated assignment of an employee to attendance sites and optionally an area (a
+/// point and radius, sealed), made by a holder of <c>hrm.field_duty_assignments.manage</c> within scope, never for themselves; cancelled with a reason, never deleted.
+/// </summary>
+internal sealed class FieldDutyService(
+    HrmDbContext db,
+    IClock clock,
+    ICurrentActor actor,
+    IPermissionChecker permissions,
+    IDataScopeFilter scope,
+    IFieldEncryptorProvider keys) : IFieldDutyService
+{
+    public const string Invalid = "errors.hrm.field_duty.invalid";
+    public const string SitesInvalid = "errors.hrm.field_duty.sites_invalid";
+    public const string Own = "errors.hrm.field_duty.own";
+    public const string NotActive = "errors.hrm.field_duty.not_active";
+
+    private static readonly string[] Current = ["active", "on_notice", "pre_joining"];
+
+    private DbContextScopeSource Source => new(db);
+
+    public async Task<PeopleResult> ListAsync(Guid? employmentId, Guid? companyId, CancellationToken cancellationToken)
+    {
+        if (!await permissions.HasPermissionAsync(TaskPermissions.FieldDutyRead, cancellationToken).ConfigureAwait(false))
+        {
+            return PeopleResult.Forbidden();
+        }
+
+        var rows = await scope.ApplyAsync(db.Set<FieldDutyAssignment>().AsNoTracking(), FieldDutyAssignmentAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false);
+        if (employmentId is { } e)
+        {
+            rows = rows.Where(r => r.EmploymentId == e);
+        }
+
+        if (companyId is { } c)
+        {
+            rows = rows.Where(r => r.CompanyId == c);
+        }
+
+        var list = await rows.OrderByDescending(r => r.ValidFrom).Take(500).ToListAsync(cancellationToken).ConfigureAwait(false);
+        return new PeopleResult(PeopleOutcome.Done, Body: new { items = list.Select(Body) });
+    }
+
+    public async Task<PeopleResult> CreateAsync(FieldDutyWrite write, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(write);
+        if (!await permissions.HasPermissionAsync(TaskPermissions.FieldDutyManage, cancellationToken).ConfigureAwait(false))
+        {
+            return PeopleResult.Forbidden();
+        }
+
+        if (write.EmploymentId is not { } employmentId || write.ValidFrom is not { } from || (write.ValidTo is { } to && to <= from) || write.Note is { Length: > 2000 })
+        {
+            return PeopleResult.Invalid(Invalid);
+        }
+
+        var employment = await db.Set<Employment>().AsNoTracking().FirstOrDefaultAsync(e => e.Id == employmentId && Current.Contains(e.Status), cancellationToken).ConfigureAwait(false);
+        if (employment is null)
+        {
+            return PeopleResult.Invalid(Invalid);
+        }
+
+        if (employment.UserRef == actor.UserId)
+        {
+            return PeopleResult.Forbidden(Own); // FR-XM-32: nobody gives themselves a field-duty allowance
+        }
+
+        var probe = new FieldDutyAssignment { CompanyId = employment.CompanyId, EmploymentId = employmentId };
+        if (!await scope.AllowsAsync(probe, FieldDutyAssignmentAccess.Scope, "manage", Source, cancellationToken).ConfigureAwait(false))
+        {
+            return PeopleResult.Forbidden();
+        }
+
+        var sites = (write.SiteIds ?? []).Distinct().ToList();
+        if (sites.Count > 50 || (sites.Count > 0 && await db.Set<AttendanceSite>().CountAsync(s => sites.Contains(s.Id) && s.CompanyId == employment.CompanyId && s.Status != "archived", cancellationToken).ConfigureAwait(false) != sites.Count))
+        {
+            return PeopleResult.Invalid(SitesInvalid);
+        }
+
+        GeoPoint? point = null;
+        if (write.Area is { } area)
+        {
+            if (area.SiteId is not null || area.Latitude is not { } lat || area.Longitude is not { } lon || lat is < -90m or > 90m || lon is < -180m or > 180m || area.RadiusM is not { } r || r is <= 0m or > 100_000m)
+            {
+                return PeopleResult.Invalid(Invalid);
+            }
+
+            point = new GeoPoint(lat, lon);
+        }
+
+        if (sites.Count == 0 && point is null)
+        {
+            return PeopleResult.Invalid(SitesInvalid);
+        }
+
+        if (write.TaskId is { } taskId && !await db.Set<WorkTask>().AnyAsync(t => t.Id == taskId && t.CompanyId == employment.CompanyId, cancellationToken).ConfigureAwait(false))
+        {
+            return PeopleResult.Invalid(Invalid);
+        }
+
+        var now = clock.UtcNow;
+        var enc = await keys.GetAsync(cancellationToken).ConfigureAwait(false);
+        var row = new FieldDutyAssignment
+        {
+            Id = Guid.CreateVersion7(now),
+            CompanyId = employment.CompanyId,
+            EmploymentId = employmentId,
+            ValidFrom = from,
+            ValidTo = write.ValidTo,
+            SiteIds = JsonSerializer.SerializeToDocument(sites, JsonSerializerOptions.Web),
+            AreaPoint = point is null ? null : TaskPlaceCodec.Seal(point, enc, TaskNames.FieldDutyAreaPurpose),
+            AreaRadiusM = point is null ? null : Math.Round(write.Area!.RadiusM!.Value, 2),
+            TaskId = write.TaskId,
+            Note = string.IsNullOrWhiteSpace(write.Note) ? null : write.Note.Trim(),
+            ApprovedBy = actor.UserId,
+            ApprovedAt = now,
+            Status = "active",
+            CreatedAt = now,
+            CreatedBy = actor.UserId,
+            UpdatedAt = now,
+            UpdatedBy = actor.UserId,
+        };
+        db.Add(row);
+        await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        return new PeopleResult(PeopleOutcome.Created, Body: Body(row));
+    }
+
+    public async Task<PeopleResult> CancelAsync(Guid id, FieldDutyCancel cancel, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(cancel);
+        if (!await permissions.HasPermissionAsync(TaskPermissions.FieldDutyManage, cancellationToken).ConfigureAwait(false))
+        {
+            return PeopleResult.Forbidden();
+        }
+
+        var row = await db.Set<FieldDutyAssignment>().FirstOrDefaultAsync(r => r.Id == id, cancellationToken).ConfigureAwait(false);
+        if (row is null || !await scope.AllowsAsync(row, FieldDutyAssignmentAccess.Scope, "manage", Source, cancellationToken).ConfigureAwait(false))
+        {
+            return PeopleResult.NotFound;
+        }
+
+        if (row.Status != "active")
+        {
+            return PeopleResult.Conflict(NotActive);
+        }
+
+        if (string.IsNullOrWhiteSpace(cancel.Reason) || cancel.Reason.Length > 2000)
+        {
+            return PeopleResult.Fields(new Dictionary<string, string[]> { ["reason"] = [TaskStateMachine.ReasonRequired] });
+        }
+
+        if (cancel.RowVersion is { } v && v != row.RowVersion)
+        {
+            return PeopleResult.Conflict(TaskService.Stale);
+        }
+
+        var now = clock.UtcNow;
+        row.Status = "cancelled";
+        row.CancelledAt = now;
+        row.CancelledBy = actor.UserId;
+        row.CancelReason = cancel.Reason.Trim();
+        EmploymentApplier.Bump(row, now, actor.UserId);
+        await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        return new PeopleResult(PeopleOutcome.Done, Body: Body(row));
+    }
+
+    private static object Body(FieldDutyAssignment r) => new
+    {
+        id = r.Id,
+        companyId = r.CompanyId,
+        employmentId = r.EmploymentId,
+        validFrom = r.ValidFrom,
+        validTo = r.ValidTo,
+        siteIds = r.SiteIds.RootElement,
+        hasArea = r.AreaPoint is not null,
+        areaRadiusM = r.AreaRadiusM,
+        taskId = r.TaskId,
+        note = r.Note,
+        approvedBy = r.ApprovedBy,
+        approvedAt = r.ApprovedAt,
+        status = r.Status,
+        cancelReason = r.CancelReason,
+        rowVersion = r.RowVersion,
+    };
+}
+
+/// <summary>
+/// The mode D contract of S1.64 (<see cref="IFieldDutyAssignments"/>; FR-HRM-ATT-39, slice S1.67a finding 7, R-1006), replacing "none": a position at an instant is within
+/// a field duty of the employment when it lies inside an attendance site or area of an active field-duty assignment covering that day, or inside the assigned location of
+/// an open task of a field-duty type that runs that day. Judged strictly (no accuracy allowance: the punch's own accuracy rule is the capture's). Reads under no permission
+/// of the caller and answers only yes or no.
+/// </summary>
+internal sealed class FieldDutyAssignments(HrmDbContext db, IGeoService geo, IFieldEncryptorProvider keys, EmploymentApplier applier) : IFieldDutyAssignments
+{
+    private static readonly string[] Working = [TaskStatuses.Assigned, TaskStatuses.Acknowledged, TaskStatuses.InProgress, TaskStatuses.OnHold, TaskStatuses.Returned, TaskStatuses.Submitted];
+
+    public async Task<bool> CoversAsync(Guid employmentId, DateTimeOffset at, GeoPoint? position, CancellationToken cancellationToken)
+    {
+        if (position is null)
+        {
+            return false;
+        }
+
+        var company = await db.Set<Employment>().AsNoTracking().Where(e => e.Id == employmentId).Select(e => (Guid?)e.CompanyId).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
+        if (company is not { } companyId)
+        {
+            return false;
+        }
+
+        var day = await applier.TodayAsync(companyId, at, cancellationToken).ConfigureAwait(false);
+        var enc = await keys.GetAsync(cancellationToken).ConfigureAwait(false);
+        var duties = await db.Set<FieldDutyAssignment>().AsNoTracking()
+            .Where(d => d.EmploymentId == employmentId && d.Status == "active" && d.ValidFrom <= day && (d.ValidTo == null || d.ValidTo > day)).ToListAsync(cancellationToken).ConfigureAwait(false);
+        foreach (var duty in duties)
+        {
+            if (duty.AreaPoint is { } sealedPoint && duty.AreaRadiusM is { } radius
+                && Inside(GeoShape.Circle(TaskPlaceCodec.Open(sealedPoint, enc, TaskNames.FieldDutyAreaPurpose), radius), position))
+            {
+                return true;
+            }
+
+            foreach (var site in duty.SiteIds.Deserialize<List<Guid>>() ?? [])
+            {
+                if ((await TaskPlaces.FencesAsync(db, keys, site, day, at, cancellationToken).ConfigureAwait(false)).Any(f => Inside(f.Shape, position)))
+                {
+                    return true;
+                }
+            }
+        }
+
+        var zone = await applier.ZoneAsync(companyId, cancellationToken).ConfigureAwait(false);
+        var tasks = await db.Set<WorkTask>().AsNoTracking()
+            .Where(t => Working.Contains(t.Status) && db.Set<TaskType>().Any(x => x.Id == t.TypeId && x.FieldDuty)
+                && db.Set<TaskAssignee>().Any(a => a.TaskId == t.Id && a.Active && a.EmploymentId == employmentId)
+                && (t.AssignedPoint != null || t.AssignedSiteId != null))
+            .ToListAsync(cancellationToken).ConfigureAwait(false);
+        foreach (var task in tasks)
+        {
+            var first = task.StartDate ?? DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(task.CreatedAt, zone).DateTime);
+            var last = task.DueAt is { } due ? DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(due, zone).DateTime) : day;
+            if (day < first || day > last)
+            {
+                continue;
+            }
+
+            if (task.AssignedPoint is { } point && task.AssignedRadiusM is { } r
+                && Inside(GeoShape.Circle(TaskPlaceCodec.Open(point, enc, TaskNames.AssignedPointPurpose), r), position))
+            {
+                return true;
+            }
+
+            if (task.AssignedSiteId is { } siteId && (await TaskPlaces.FencesAsync(db, keys, siteId, day, at, cancellationToken).ConfigureAwait(false)).Any(f => Inside(f.Shape, position)))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private bool Inside(GeoShape shape, GeoPoint position) => geo.Judge(shape, position, 0m, 0m, null).Result == GeoResults.Inside;
+}

@@ -54,6 +54,7 @@ public static class TaskNames
     public const string CannotPerformCommand = "hrm.task.cannot_perform";
     public const string HoldCommand = "hrm.task.hold";
     public const string ResumeCommand = "hrm.task.resume";
+    public const string ReworkCommand = "hrm.task.rework";
 
     /// <summary>Kinds of a task's files (the attachment's document type).</summary>
     public const string ReferenceDocument = "task_reference";
