@@ -1,4 +1,5 @@
 #pragma warning disable CA1861 // literal test data arrays, each used once
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.Net;
 using System.Text;
@@ -13,9 +14,49 @@ using Erp.BuildingBlocks.Application.Tenancy;
 using Erp.Kernel.Application.ControlPlane.Tenancy;
 using Erp.Kernel.Infrastructure.ControlPlane.Provisioning;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Npgsql;
 
 namespace Erp.IntegrationTests.Location;
+
+/// <summary>
+/// Every log line the location tests' host writes, at every level (R-806, slice S1.64a/b: a boundary, its coordinates and a person's position never go to a log).
+/// Added to the host of the "geo" customer, which only the location tests use.
+/// </summary>
+internal sealed class LocationLogs : ILoggerProvider
+{
+    public static readonly LocationLogs Instance = new();
+
+    public ConcurrentQueue<string> Lines { get; } = new();
+
+    public static void AddTo(IServiceCollection services)
+    {
+        services.AddSingleton<ILoggerProvider>(Instance);
+        // After the fixture's Warning level and the configured category rules: every category from Debug up, more than production writes.
+        services.PostConfigure<LoggerFilterOptions>(o =>
+        {
+            o.Rules.Clear();
+            o.MinLevel = LogLevel.Debug;
+        });
+    }
+
+    public ILogger CreateLogger(string categoryName) => new Logger(this, categoryName);
+
+    public void Dispose()
+    {
+    }
+
+    private sealed class Logger(LocationLogs owner, string category) : ILogger
+    {
+        public IDisposable? BeginScope<TState>(TState state)
+            where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
+            owner.Lines.Enqueue($"{category}: {formatter(state, exception)} {exception}");
+    }
+}
 
 /// <summary>
 /// A company set up for phone punches with location (slice S1.64b): the attendance rig of S1.30b (HR, pay group with periods, attendance policy), an employee under a line

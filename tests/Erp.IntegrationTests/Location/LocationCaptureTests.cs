@@ -1,4 +1,5 @@
 #pragma warning disable CA1861 // literal test data arrays, each used once
+using System.Globalization;
 using System.Net;
 using System.Text.Json;
 using Erp.Hrm.Contracts.Attendance;
@@ -28,7 +29,7 @@ public sealed class LocationCaptureTests(TenancyFixture fx) : IAsyncLifetime
 
     public async ValueTask InitializeAsync()
     {
-        _h = await AccessHarness.ForTenantAsync(fx, "geo");
+        _h = await AccessHarness.ForTenantAsync(fx, "geo", services: LocationLogs.AddTo);
         await Licensed.WaitAsync(Ct);
         try
         {
@@ -284,6 +285,7 @@ public sealed class LocationCaptureTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Contains("errors.hrm.location.notice_not_acknowledged", unread.Body, StringComparison.Ordinal);
         var shown = await _h.GetAsync(r.User, $"{LocationRig.Root}/location-notice?language=ur", Ct);
         Assert.Equal(("ur", false), (shown.Json.GetProperty("notice").GetProperty("language").GetString(), shown.Json.GetProperty("acknowledged").GetBoolean()));
+        Assert.True(shown.Json.GetProperty("locationEnabled").GetBoolean());
         Assert.Equal(HttpStatusCode.Created, (await _h.PostAsync(r.User, LocationRig.Root + "/location-notice/acknowledge", new { versionNo = version, language = "ur" }, Ct)).Status);
         Assert.Equal(HttpStatusCode.Created, (await r.PunchAsync("in", LocationRig.North(10m))).Status);
 
@@ -313,6 +315,36 @@ public sealed class LocationCaptureTests(TenancyFixture fx) : IAsyncLifetime
         var kept = await noRetention.PunchAsync("in", LocationRig.North(3000m));
         Assert.True(kept.Status == HttpStatusCode.Created, kept.Body);
         Assert.Equal("outside|true|true", await _h.ScalarAsync<string>("select result || '|' || (position is null)::text || '|' || (grid_cell is null)::text from hrm.location_evidence where employment_id = $1", Ct, noRetention.Employment));
+    }
+
+    [Trait("Requirement", "FR-HRM-ATT-46")]
+    [Trait("Requirement", "FR-HRM-PRV-02")]
+    [Fact]
+    public async Task FR_HRM_ATT_46_PRV_02_no_position_or_boundary_reaches_a_log_line_at_any_level()
+    {
+        // A place 250 m north and 0.4 km east written with digits no other test uses; the circle's centre is the boundary.
+        var at = (Lat: LocationRig.North(250m).Lat, Lon: LocationRig.Centre.Lon + 0.004321m);
+        var strict = await LocationRig.CreateAsync(_h, LocationRig.Policy("A", reason: false));
+        var flagged = await LocationRig.CreateAsync(_h, LocationRig.Policy("B", reason: false));
+        var kept = await LocationRig.CreateAsync(_h, LocationRig.Policy("C", reason: false));
+        var before = LocationLogs.Instance.Lines.Count;
+
+        Assert.Equal(HttpStatusCode.BadRequest, (await strict.PunchAsync("in", at)).Status);
+        Assert.Equal(HttpStatusCode.Created, (await flagged.PunchAsync("in", at)).Status); // kept with a flag and an exception under review
+        Assert.Equal(HttpStatusCode.Created, (await kept.PunchAsync("in", at)).Status);
+        var mine = await _h.GetAsync(kept.User, $"{LocationRig.Root}/my-locations", Ct);
+        Assert.Equal(HttpStatusCode.OK, mine.Status);
+        Assert.Contains(at.Lat.ToString(CultureInfo.InvariantCulture), mine.Body, StringComparison.Ordinal); // the person sees their own position (ATT-79)
+
+        var lines = LocationLogs.Instance.Lines.ToArray();
+        Assert.True(lines.Length > before, "the host logged nothing: the capture is not attached");
+        string[] secrets =
+        [
+            at.Lat.ToString(CultureInfo.InvariantCulture), at.Lon.ToString(CultureInfo.InvariantCulture),
+            LocationRig.Centre.Lat.ToString(CultureInfo.InvariantCulture), LocationRig.Centre.Lon.ToString(CultureInfo.InvariantCulture),
+            at.Lat.ToString("0.####", CultureInfo.InvariantCulture), at.Lon.ToString("0.####", CultureInfo.InvariantCulture),
+        ];
+        Assert.DoesNotContain(lines, l => secrets.Any(x => l.Contains(x, StringComparison.Ordinal)));
     }
 
     [Trait("Requirement", "FR-HRM-ATT-65")]
