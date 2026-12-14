@@ -79,6 +79,17 @@ public sealed partial class AccessAdministrationService
                 return problem;
             }
 
+            // Segregation of duties (slice S1.63c): the change is checked again on today's state, and approving it is itself a decision (R-831, R-832).
+            if (await SodGateAsync(c, tx, change, requestId, now, by, cancellationToken).ConfigureAwait(false) is { } conflict)
+            {
+                return conflict;
+            }
+
+            if (await SodApprovalAsync(c, tx, by, request.ActionType, request.SubjectId, cancellationToken).ConfigureAwait(false) is { } decision)
+            {
+                return decision;
+            }
+
             var applied = change.Kind == AccessChange.ChangeUserEmail
                 ? await IdentityEmailService.ApplyHeldEmailChangeAsync(c, tx, services.GetRequiredService<Notifications.NotificationCatalog>(), change.UserId!.Value, change.Email!,
                     change.PreviousEmail!, change.Reason, now, by, cancellationToken).ConfigureAwait(false)
@@ -88,11 +99,20 @@ public sealed partial class AccessAdministrationService
                 return applied;
             }
 
+            if (change.Kind == AccessChange.Assign && applied.Id is { } assignment)
+            {
+                // FR-KRN-IAM-16 (slice S1.63c): a held assignment names who asked for it and who approved it.
+                // Review S1.63c L9: the row's version moves, and the approval event below names the assignment, the requester and (as actor) the approver.
+                await IdentityDb.ExecuteAsync(c, tx, """
+                    update iam.user_roles set created_by = $2, approved_by = $3, updated_at = $4, updated_by = $3, row_version = row_version + 1 where id = $1
+                    """, cancellationToken, assignment, request.RequestedBy, by, now).ConfigureAwait(false);
+            }
+
             await IdentityDb.ExecuteAsync(c, tx, """
                 update iam.maker_checker_requests set status = 'approved', decided_by = $2, decided_at = $3, reason = $4, updated_at = $3, updated_by = $2,
                     row_version = row_version + 1 where id = $1
                 """, cancellationToken, requestId, by, now, reason).ConfigureAwait(false);
-            await AccessDb.RaiseAsync(c, tx, AccessEvents.ChangeApproved, "iam.maker_checker_request", requestId, by, now, new { action = change.Kind, requested_by = request.RequestedBy, reason }, cancellationToken).ConfigureAwait(false);
+            await AccessDb.RaiseAsync(c, tx, AccessEvents.ChangeApproved, "iam.maker_checker_request", requestId, by, now, new { action = change.Kind, requested_by = request.RequestedBy, reason, applied_id = applied.Id }, cancellationToken).ConfigureAwait(false);
             return AccessResult.Done(applied.Id ?? requestId);
         }, cancellationToken).ConfigureAwait(false);
         SettingsChanged(result);
@@ -176,6 +196,12 @@ public sealed partial class AccessAdministrationService
             }
         }
 
+        // A held segregation-of-duties rule (slice S1.63c Build item 16): the approver may change the rules themselves.
+        if (change.Kind is AccessChange.SodRuleChange && !await permissions.HasPermissionAsync(Contracts.Access.SodPermissions.Manage, ct).ConfigureAwait(false))
+        {
+            return AccessResult.Forbidden(Forbidden);
+        }
+
         // A held e-mail change (S1.11b2 review finding 2, CR-062): the approver may change addresses themselves.
         if (change.Kind is AccessChange.ChangeUserEmail && !await permissions.HasPermissionAsync(Contracts.Identity.IdentityPermissions.ChangeEmail, ct).ConfigureAwait(false))
         {
@@ -191,14 +217,14 @@ public sealed partial class AccessAdministrationService
         return ownGain ? AccessResult.Forbidden(OwnGain) : null;
     }
 
-    private sealed record PendingRequest(string ActionType, string Status, Guid RequestedBy, string Payload);
+    private sealed record PendingRequest(string ActionType, string Status, Guid RequestedBy, string Payload, Guid SubjectId);
 
     private static async Task<PendingRequest?> LockRequestAsync(NpgsqlConnection c, NpgsqlTransaction tx, Guid id, CancellationToken ct)
     {
-        await using var command = IdentityDb.Command(c, tx, "select action_type, status, requested_by, payload::text from iam.maker_checker_requests where id = $1 for update", id);
+        await using var command = IdentityDb.Command(c, tx, "select action_type, status, requested_by, payload::text, subject_id from iam.maker_checker_requests where id = $1 for update", id);
         await using var reader = await command.ExecuteReaderAsync(ct).ConfigureAwait(false);
         return await reader.ReadAsync(ct).ConfigureAwait(false)
-            ? new PendingRequest(reader.GetString(0), reader.GetString(1), reader.GetGuid(2), reader.GetString(3))
+            ? new PendingRequest(reader.GetString(0), reader.GetString(1), reader.GetGuid(2), reader.GetString(3), reader.GetGuid(4))
             : null;
     }
 
@@ -254,6 +280,7 @@ public sealed partial class AccessAdministrationService
             AccessChange.SetSetting or AccessChange.ChangeSetting => await ApplySettingAsync(c, tx, change, now, by, ct).ConfigureAwait(false),
             AccessChange.SaveBankAccount or AccessChange.DeleteBankAccount when change.BankAccount is { } bank =>
                 await Org.OrganizationAdministrationService.ApplyAsync(c, tx, bank, now, by, ct).ConfigureAwait(false),
+            AccessChange.SodRuleChange when change.Sod is not null => await ApplySodAsync(c, tx, change, now, by, ct).ConfigureAwait(false),
             AccessChange.ActivateWorkflowVersion => AccessResult.Done(await Workflow.WorkflowAdministrationService.ApplyHeldActivationAsync(c, tx, change.WorkflowVersionId!.Value, now, by, ct).ConfigureAwait(false)),
             _ => AccessResult.Invalid("errors.data.invalid_request"),
         };
@@ -395,7 +422,9 @@ public sealed partial class AccessAdministrationService
         var removed = await IdentityDb.ExecuteAsync(c, tx, $"delete from {table} where id = $1 and valid_from >= $2", ct, id, end).ConfigureAwait(false) > 0;
         if (!removed)
         {
-            await IdentityDb.ExecuteAsync(c, tx, $"update {table} set valid_to = $2, updated_at = $3, updated_by = $4, row_version = row_version + 1 where id = $1", ct, id, end, now, by).ConfigureAwait(false);
+            // S1.63c (R-836): a new end date of a person's role is announced again when it comes near.
+            var notice = group ? string.Empty : ", expiry_notified_at = null";
+            await IdentityDb.ExecuteAsync(c, tx, $"update {table} set valid_to = $2{notice}, updated_at = $3, updated_by = $4, row_version = row_version + 1 where id = $1", ct, id, end, now, by).ConfigureAwait(false);
         }
 
         if (await TenantAdminGuard.RemovedLastAsync(c, tx, admins, Today(now), ct).ConfigureAwait(false))

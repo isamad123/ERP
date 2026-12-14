@@ -65,5 +65,18 @@
   "iam.api_client.held.ip_allow": "اجازت یافتہ پتے",
   "iam.api_client.held.rate": "فی منٹ کالیں",
   "iam.api_client.held.expires": "میعاد ختم ہونے کی تاریخ",
-  "iam.api_client.held.rotate": "نیا خفیہ نمبر موجودہ کی جگہ لے گا"
+  "iam.api_client.held.rotate": "نیا خفیہ نمبر موجودہ کی جگہ لے گا",
+  "errors.access.sod_conflict": "فرائض کی علیحدگی کا ایک اصول اس کی اجازت نہیں دیتا: ایک شخص دونوں رخ نہیں رکھ سکتا اور نہ دونوں کام کر سکتا ہے۔",
+  "errors.sod.code_invalid": "چھوٹے حروف، ہندسوں، نقطوں اور انڈر اسکور کا کوڈ درج کریں، زیادہ سے زیادہ 40 حروف، جو کسی فراہم کردہ تجویز میں استعمال نہ ہو۔",
+  "errors.sod.name_required": "اصول کا نام درج کریں۔",
+  "errors.sod.severity_invalid": "منتخب کریں کہ اصول روکتا ہے یا صرف خبردار کرتا ہے۔",
+  "errors.sod.scope_invalid": "منتخب کریں کہ اصول لوگوں کی رسائی کے بارے میں ہے یا ایک ہی ریکارڈ پر ان کے کاموں کے بارے میں۔",
+  "errors.sod.side_invalid": "ہر رخ ایک اجازت کا کوڈ (رکھی گئی رسائی) یا عمل کا کوڈ ہونا چاہیے، جیسے create:hrm.pay_runs یا approve:hrm.pay_run (ایک ہی ریکارڈ)۔",
+  "errors.sod.same_sides": "اصول کے دونوں رخ مختلف ہونے چاہییں۔",
+  "errors.sod.unknown_permission": "ایک رخ ایسی اجازت کا نام لیتا ہے جو موجود نہیں۔",
+  "errors.sod.unknown_suggestion": "یہ تجویز نہیں ملی۔",
+  "errors.sod.rule_exists": "اس کوڈ کا ایک اصول پہلے سے نافذ ہے۔ پہلے اسے بدلیں یا ختم کریں۔",
+  "errors.sod.not_active": "یہ اصول نافذ نہیں ہے۔",
+  "errors.sod.date_invalid": "تاریخ درست نہیں۔",
+  "errors.sod.no_conflict": "اس شخص کے پاس اب اصول کے دونوں رخ نہیں ہیں۔"
 }

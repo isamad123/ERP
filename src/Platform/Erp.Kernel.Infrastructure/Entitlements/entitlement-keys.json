@@ -125,6 +125,11 @@
       "key": "platform.environments",
       "parent": "platform.base",
       "module": "kernel"
+    },
+    {
+      "key": "iam.sod",
+      "parent": "platform.base",
+      "module": "kernel"
     }
   ],
   "packs": [

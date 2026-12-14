@@ -325,6 +325,9 @@ public static class KernelSettingKeys
 
     /// <summary>Hours a vendor support grant may last at most.</summary>
     public const string IamSupportGrantMaxHours = "iam.support.grant_max_hours";
+
+    /// <summary>Days before a role given with an end date stops on which the person and whoever gave it are told.</summary>
+    public const string IamTemporaryAccessNoticeDays = "iam.temporary_access.notice_days";
 }
 
 /// <summary>Keys of the feature flags declared in the kernel settings manifest (FR-KRN-SET-05).</summary>

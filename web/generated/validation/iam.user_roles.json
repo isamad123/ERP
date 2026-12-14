@@ -26,6 +26,16 @@
       "type": "string",
       "nullable": true
     },
+    "approvedBy": {
+      "type": "string",
+      "format": "uuid",
+      "nullable": true
+    },
+    "expiryNotifiedAt": {
+      "type": "string",
+      "format": "date-time",
+      "nullable": true
+    },
     "validFrom": {
       "type": "string",
       "format": "date"

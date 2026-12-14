@@ -2,7 +2,7 @@
      migrations ran (slice S1.02). Do not edit by hand. </auto-generated> -->
 # Data dictionary (generated from the live database)
 
-Release 1.0. Customer database: 270 tables. Control-plane database: 25 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
+Release 1.0. Customer database: 272 tables. Control-plane database: 25 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
 
 | Database | Schema | Tables |
 | --- | --- | --- |
@@ -10,7 +10,7 @@ Release 1.0. Customer database: 270 tables. Control-plane database: 25 tables. E
 | customer | cfg | 21 |
 | customer | doc | 7 |
 | customer | hrm | 151 |
-| customer | iam | 28 |
+| customer | iam | 30 |
 | customer | itg | 14 |
 | customer | job | 5 |
 | customer | meta | 4 |
@@ -8137,6 +8137,91 @@ Triggers:
 - `tg_sessions_append_only` CREATE TRIGGER tg_sessions_append_only BEFORE DELETE OR UPDATE ON iam.sessions FOR EACH ROW EXECUTE FUNCTION iam.tg_refuse_change('last_seen_at', 'revoked_at', 'revoked_reason', 'refresh_token_hash', 'previous_refresh_hash', 'step_up_at')
 - `tg_sessions_no_truncate` CREATE TRIGGER tg_sessions_no_truncate BEFORE TRUNCATE ON iam.sessions FOR EACH STATEMENT EXECUTE FUNCTION iam.tg_refuse_change()
 
+### iam.sod_findings
+
+Conflicts found and decided: an assignment refused or warned, a decision refused or warned, a reported conflict acknowledged (FR-KRN-IAM-15; slice S1.63c). Requirements: KRN-IAM-15, ADM-ROL-08. Source: kernel.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| rule_id | uuid | no |  | fk iam.sod_rules |
+| user_id | uuid | no |  | fk iam.users; the person holding or doing both |
+| kind | text | no |  |  |
+| outcome | text | no |  |  |
+| left_code | text | no |  | the rule's codes when it was found |
+| right_code | text | no |  |  |
+| company_id | uuid | yes |  | fk org.companies |
+| action | text | yes |  | what was being done: the access change kind or the action code |
+| object_type | text | yes |  | the record's table or document type (scope document) |
+| object_id | uuid | yes |  | the record (scope document) or the held request |
+| detail | jsonb | no |  | the roles giving each side, the held request |
+| note | text | yes |  | the administrator's note on an acknowledged conflict |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+
+Constraints:
+
+- `ck_sod_findings_kind` CHECK ((kind = ANY (ARRAY['assignment'::text, 'runtime'::text, 'report'::text])))
+- `ck_sod_findings_outcome` CHECK ((outcome = ANY (ARRAY['refused'::text, 'warned'::text, 'acknowledged'::text])))
+- `fk_sod_findings_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `fk_sod_findings_rule_id` FOREIGN KEY (rule_id) REFERENCES iam.sod_rules(id)
+- `fk_sod_findings_user_id` FOREIGN KEY (user_id) REFERENCES iam.users(id)
+- `pk_sod_findings` PRIMARY KEY (id)
+
+Indexes:
+
+- `ix_sod_findings_company_id` CREATE INDEX ix_sod_findings_company_id ON iam.sod_findings USING btree (company_id)
+- `ix_sod_findings_rule_id_created_at` CREATE INDEX ix_sod_findings_rule_id_created_at ON iam.sod_findings USING btree (rule_id, created_at)
+- `ix_sod_findings_user_id_created_at` CREATE INDEX ix_sod_findings_user_id_created_at ON iam.sod_findings USING btree (user_id, created_at)
+
+Triggers:
+
+- `tg_sod_findings_append_only` CREATE TRIGGER tg_sod_findings_append_only BEFORE DELETE OR UPDATE ON iam.sod_findings FOR EACH ROW EXECUTE FUNCTION iam.tg_refuse_change()
+- `tg_sod_findings_no_truncate` CREATE TRIGGER tg_sod_findings_no_truncate BEFORE TRUNCATE ON iam.sod_findings FOR EACH STATEMENT EXECUTE FUNCTION iam.tg_refuse_change()
+
+### iam.sod_rules
+
+Segregation-of-duties rules of the customer, one row per version (FR-KRN-IAM-15; slice S1.63c, CR-143). Requirements: KRN-IAM-15, ADM-ROL-08. Source: kernel.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| code | text | no |  | the rule's code; a suggestion keeps the shipped code |
+| name_i18n | jsonb | no |  |  |
+| description_i18n | jsonb | yes |  |  |
+| severity | text | no |  | block refuses; warn records a finding and tells the person |
+| scope | text | no |  | user: one person must not hold both permissions; document: one person must not do both actions to the same record |
+| left_code | text | no |  | a permission code (scope user) or an action code (scope document) |
+| right_code | text | no |  | the other side, same kind as left_code |
+| source | text | no |  | suggested: added from a module's shipped catalogue; tenant: written by the customer |
+| module_id | text | no |  | the module whose catalogue suggested it, or kernel |
+| reason | text | yes |  | why the version was added or ended |
+| valid_from | date | no |  |  |
+| valid_to | date | yes |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_sod_rules_code_code` CHECK ((((length(code) >= 1) AND (length(code) <= 40)) AND (code = btrim(code))))
+- `ck_sod_rules_description_i18n_object` CHECK ((jsonb_typeof(description_i18n) = 'object'::text))
+- `ck_sod_rules_module_id_code` CHECK ((((length(module_id) >= 1) AND (length(module_id) <= 40)) AND (module_id = btrim(module_id))))
+- `ck_sod_rules_name_i18n_object` CHECK ((jsonb_typeof(name_i18n) = 'object'::text))
+- `ck_sod_rules_scope` CHECK ((scope = ANY (ARRAY['user'::text, 'document'::text])))
+- `ck_sod_rules_severity` CHECK ((severity = ANY (ARRAY['block'::text, 'warn'::text])))
+- `ck_sod_rules_sides` CHECK ((left_code <> right_code))
+- `ck_sod_rules_source` CHECK ((source = ANY (ARRAY['suggested'::text, 'tenant'::text])))
+- `ck_sod_rules_valid_to` CHECK (((valid_to IS NULL) OR (valid_to > valid_from)))
+- `ex_sod_rules_code` EXCLUDE USING gist (code WITH =, daterange(valid_from, valid_to, '[)'::text) WITH &&)
+- `pk_sod_rules` PRIMARY KEY (id)
+
+Indexes:
+
+- `ix_sod_rules_scope_valid_from` CREATE INDEX ix_sod_rules_scope_valid_from ON iam.sod_rules USING btree (scope, valid_from)
+
 ### iam.support_grant_mirrors
 
 The customer's copy of a vendor support grant, for its administrators' approval, revocation and audit (FR-KRN-TEN-12, FR-ADM-SEC-09; slice S1.63b, CR-139); written from the control plane's signed instruction. Requirements: KRN-TEN-12, ADM-SEC-09. Source: kernel.yaml.
@@ -8333,11 +8418,14 @@ Requirements: KRN-IAM-11, ADM-ROL-04. Source: kernel.yaml.
 | updated_at | timestamp with time zone | no |  |  |
 | updated_by | uuid | no |  |  |
 | row_version | bigint | no | 1 |  |
+| approved_by | uuid | yes |  | fk iam.users; S1.63c: the second person who approved the assignment when it was held (FR-KRN-IAM-16); empty when it needed no approval |
+| expiry_notified_at | timestamp with time zone | yes |  | S1.63c: when the person and the assigner were told that this temporary assignment ends soon (once per end date) |
 
 Constraints:
 
 - `ck_user_roles_valid_to` CHECK (((valid_to IS NULL) OR (valid_to > valid_from)))
 - `ex_user_roles_user_id_role_id_company_id` EXCLUDE USING gist (user_id WITH =, role_id WITH =, COALESCE(company_id, '00000000-0000-0000-0000-000000000000'::uuid) WITH =, daterange(valid_from, valid_to, '[)'::text) WITH &&)
+- `fk_user_roles_approved_by` FOREIGN KEY (approved_by) REFERENCES iam.users(id)
 - `fk_user_roles_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
 - `fk_user_roles_role_id` FOREIGN KEY (role_id) REFERENCES iam.roles(id)
 - `fk_user_roles_user_id` FOREIGN KEY (user_id) REFERENCES iam.users(id)
@@ -8345,6 +8433,7 @@ Constraints:
 
 Indexes:
 
+- `ix_user_roles_approved_by` CREATE INDEX ix_user_roles_approved_by ON iam.user_roles USING btree (approved_by)
 - `ix_user_roles_company_id` CREATE INDEX ix_user_roles_company_id ON iam.user_roles USING btree (company_id)
 - `ix_user_roles_role_id` CREATE INDEX ix_user_roles_role_id ON iam.user_roles USING btree (role_id)
 - `ix_user_roles_user_id` CREATE INDEX ix_user_roles_user_id ON iam.user_roles USING btree (user_id)

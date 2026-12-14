@@ -21,6 +21,8 @@ internal sealed class UserRoleConfiguration : IEntityTypeConfiguration<global::E
         builder.Property(e => e.RoleId).HasColumnName("role_id").HasColumnType("uuid");
         builder.Property(e => e.CompanyId).HasColumnName("company_id").HasColumnType("uuid");
         builder.Property(e => e.Reason).HasColumnName("reason").HasColumnType("text");
+        builder.Property(e => e.ApprovedBy).HasColumnName("approved_by").HasColumnType("uuid");
+        builder.Property(e => e.ExpiryNotifiedAt).HasColumnName("expiry_notified_at").HasColumnType("timestamptz");
         builder.Property(e => e.ValidFrom).HasColumnName("valid_from").HasColumnType("date");
         builder.Property(e => e.ValidTo).HasColumnName("valid_to").HasColumnType("date");
         builder.Property(e => e.CreatedAt).HasColumnName("created_at").HasColumnType("timestamptz");
@@ -55,6 +57,10 @@ internal sealed class UserRoleRepository(
         if (filter.CompanyId is { } companyIdFilter)
         {
             query = query.Where(e => e.CompanyId == companyIdFilter);
+        }
+        if (filter.ApprovedBy is { } approvedByFilter)
+        {
+            query = query.Where(e => e.ApprovedBy == approvedByFilter);
         }
         if (filter.AsOf is { } asOf)
         {

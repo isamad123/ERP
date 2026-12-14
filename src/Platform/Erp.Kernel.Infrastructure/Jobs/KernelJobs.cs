@@ -78,6 +78,7 @@ public static class KernelJobs
         services.AddSingleton<IJobHandler, Sync.UploadExpiryJob>(); // S1.61b
         services.AddSingleton<IJobHandler, Sync.PushSendJob>(); // S1.61b
         services.AddSingleton<IJobHandler, Access.SupportGrantReminderJob>(); // S1.63b
+        services.AddSingleton<IJobHandler, Access.TemporaryAccessReminderJob>(); // S1.63c
         return services;
     }
 
