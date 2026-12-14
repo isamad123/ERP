@@ -109,7 +109,7 @@ internal sealed partial class HrmPersonalData(
         new(EmploymentRecords, PersonalDataActions.Keep,
             ["hrm.employments", "hrm.employment_assignments", "hrm.employment_events", "hrm.contracts", "hrm.probation_records", "hrm.employee_letters", "hrm.strength_exceptions",
              "hrm.policy_audience", "hrm.policy_acknowledgements", "hrm.checklists", "hrm.checklist_items", "hrm.compliance_tasks", "hrm.separations", "hrm.person_duplicate_cases",
-             "hrm.privacy_requests", "hrm.requisitions", "hrm.location_acknowledgements"],
+             "hrm.privacy_requests", "hrm.requisitions", "hrm.location_acknowledgements", "hrm.location_use_acknowledgements"],
             EmploymentRecords, "privacy.keep.employment", AttributesIdentity: true),
         new(Time, PersonalDataActions.Keep,
             ["hrm.device_user_maps", "hrm.roster_lines", "hrm.optional_holiday_choices", "hrm.attendance_events", "hrm.attendance_days", "hrm.attendance_month_totals", "hrm.attendance_exceptions",

@@ -43,6 +43,5 @@ public static class HrmSupportReadable
         ["hrm.location_indicators.read"] = "counts of one person's location exceptions (advice about individuals, S1.64b)",
         ["hrm.location_map.read"] = "where named people punched, by site and day (S1.64c, R-985): people-level location data, never for support",
         ["hrm.location_evidence.read"] = "exact punch positions and the evidence of a punch (S1.64c, R-985): restricted location data, never for support",
-        ["hrm.location_map.executive"] = "the company-wide location summary is a management view behind its own switch (S1.64c, R-985)",
     });
 }
