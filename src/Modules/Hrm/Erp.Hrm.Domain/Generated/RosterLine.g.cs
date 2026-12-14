@@ -39,6 +39,9 @@ public sealed partial class RosterLine : global::Erp.BuildingBlocks.Domain.Entit
     /// <summary>reason: why a day is worked on a rest day, or why a published day was changed (S1.28a)</summary>
     public string? Reason { get; set; }
 
+    /// <summary>site_id: fk hrm.attendance_sites; the site of that day (S1.64a, FR-HRM-ATT-28)</summary>
+    public global::System.Guid? SiteId { get; set; }
+
     /// <summary>created_at</summary>
     public global::System.DateTimeOffset CreatedAt { get; set; }
 

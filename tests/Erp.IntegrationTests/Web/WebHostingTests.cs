@@ -102,6 +102,51 @@ public sealed class WebHostingTests(TenancyFixture fx) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task FR_KRN_GEO_02_S164a_the_page_allows_map_tiles_only_from_the_customer_s_own_tile_address()
+    {
+        // R-803: without cfg.map.tile_url the page fetches images from itself only; with it, that https origin and nothing else.
+        Assert.Null(MapTileOrigin.Of(null));
+        Assert.Null(MapTileOrigin.Of("http://tiles.example.test/{z}/{x}/{y}.png"));
+        Assert.Null(MapTileOrigin.Of("https://user:pw@tiles.example.test/{z}/{x}/{y}.png"));
+        Assert.Null(MapTileOrigin.Of("https://10.0.0.1/{z}/{x}/{y}.png"));
+        Assert.Equal("https://tiles.example.test:8443", MapTileOrigin.Of("https://tiles.example.test:8443/{z}/{x}/{y}.png?key=abc"));
+
+        var code = "j" + fx.Suffix;
+        var host = TenancyFixture.HostOf(code);
+        using (var plain = await GetAsync(host, "/"))
+        {
+            var csp = string.Join(" ", plain.Headers.GetValues("Content-Security-Policy"));
+            Assert.Contains("img-src 'self' data:;", csp, StringComparison.Ordinal);
+        }
+
+        await using (var owner = await fx.OpenTenantAsync(code, Erp.Kernel.Infrastructure.ControlPlane.TenantLogins.Owner, Ct))
+        {
+            await TenancyFixture.ExecAsync(owner, """
+                insert into cfg.setting_values (id, setting_key, layer, scope_id, value, created_at, created_by, updated_at, updated_by)
+                values ($1, 'cfg.map.tile_url', 'tenant', null, '"https://tiles.example.test/{z}/{x}/{y}.png"'::jsonb, now(), $2, now(), $2)
+                on conflict (setting_key, layer, scope_id) do update set value = excluded.value
+                """, Ct, Guid.CreateVersion7(), Erp.Kernel.Infrastructure.ControlPlane.Provisioning.BaselineSeed.SystemUserId);
+        }
+
+        try
+        {
+            using var tiles = await GetAsync(host, "/time/sites");
+            var csp = string.Join(" ", tiles.Headers.GetValues("Content-Security-Policy"));
+            Assert.Contains("img-src 'self' data: https://tiles.example.test;", csp, StringComparison.Ordinal);
+            Assert.DoesNotContain("tiles.example.test", csp.Replace("img-src 'self' data: https://tiles.example.test;", string.Empty, StringComparison.Ordinal), StringComparison.Ordinal);
+            HasSecurityHeaders(tiles);
+
+            using var other = await GetAsync(TenancyFixture.HostOf(A), "/");
+            Assert.DoesNotContain("tiles.example.test", string.Join(" ", other.Headers.GetValues("Content-Security-Policy")), StringComparison.Ordinal);
+        }
+        finally
+        {
+            await using var owner = await fx.OpenTenantAsync(code, Erp.Kernel.Infrastructure.ControlPlane.TenantLogins.Owner, Ct);
+            await TenancyFixture.ExecAsync(owner, "delete from cfg.setting_values where setting_key = 'cfg.map.tile_url' and layer = 'tenant'", Ct);
+        }
+    }
+
+    [Fact]
     public async Task S112a_api_paths_are_never_answered_by_the_application_and_keep_their_answers()
     {
         var host = TenancyFixture.HostOf(A);

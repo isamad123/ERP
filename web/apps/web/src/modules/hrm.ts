@@ -2,7 +2,7 @@
 // ruling 2026-11-21: People, Time and Payroll show now and open "not available yet" until their slices build them).
 // Features are D-24 keys of the licence; permissions are the read permission of each area's main table.
 import { lazy } from 'react';
-import { Activity, AlertTriangle, ArrowLeftRight, Banknote, BarChart3, BookOpen, Briefcase, CalendarCheck, CalendarClock, CalendarDays, CalendarRange, ClipboardCheck, ClipboardEdit, ClipboardList, Clock, Copy, FilePen, FileSearch, FileText, GitCompare, GitFork, Gift, GraduationCap, Grid3x3, HandCoins, HeartPulse, Landmark, LayoutGrid, ListChecks, ListTree, Lock, Mail, MailCheck, Megaphone, MonitorSmartphone, QrCode, Receipt, Router, ScrollText, ShieldCheck, Sigma, SunMoon, Tags, Target, Timer, TrendingUp, Upload, UserCheck, UserPlus, UserCog, UserMinus, UserRound, UserRoundX, Users, UsersRound, Wallet } from 'lucide-react';
+import { Activity, AlertTriangle, ArrowLeftRight, Banknote, BarChart3, BookOpen, Briefcase, CalendarCheck, CalendarClock, CalendarDays, CalendarRange, ClipboardCheck, ClipboardEdit, ClipboardList, Clock, Copy, FilePen, FileSearch, FileText, GitCompare, GitFork, Gift, GraduationCap, Grid3x3, HandCoins, HeartPulse, Landmark, LayoutGrid, ListChecks, ListTree, Lock, Mail, MailCheck, MapPin, Megaphone, MonitorSmartphone, QrCode, Receipt, Router, ScrollText, ShieldCheck, Sigma, SunMoon, Tags, Target, Timer, TrendingUp, Upload, UserCheck, UserPlus, UserCog, UserMinus, UserRound, UserRoundX, Users, UsersRound, Wallet } from 'lucide-react';
 import type { ScreenDeclaration } from '../navigation/screens';
 import { registerApprovalCard } from './kernel/approval-cards';
 import { registerHomeWidget } from './home-widgets';
@@ -17,6 +17,8 @@ const KioskScreen = lazy(() => import('./hrm/attendance-kiosk'));
 const QrScreen = lazy(() => import('./hrm/attendance-qr'));
 // S1.27b: devices, device users, unmapped punches and the punch log, loaded with its route.
 const DevicesScreen = lazy(() => import('./hrm/devices'));
+// S1.64a: attendance sites, their geo-fences and who they apply to, loaded with its route.
+const SitesScreen = lazy(() => import('./hrm/sites'));
 // S1.28b: shifts (engine), the roster grid and the optional holidays with the shift of a day, loaded with their routes.
 const ShiftsScreen = lazy(() => import('./hrm/shifts'));
 const RostersScreen = lazy(() => import('./hrm/rosters'));
@@ -226,6 +228,7 @@ export const hrmScreens: ScreenDeclaration[] = [
   { id: 'kiosk', path: '/time/kiosk', labelKey: 'nav.kiosk', icon: MonitorSmartphone, group: 'time', feature: 'hrm.core', permission: 'hrm.attendance.kiosk', component: KioskScreen },
   { id: 'qr', path: '/time/qr', labelKey: 'nav.qr', icon: QrCode, group: 'time', feature: 'hrm.core', permission: 'hrm.attendance.qr_display', component: QrScreen },
   { id: 'devices', path: '/time/devices', labelKey: 'nav.devices', icon: Router, group: 'time', feature: 'hrm.core', permission: 'hrm.attendance_devices.read', component: DevicesScreen },
+  { id: 'sites', path: '/time/sites/*', labelKey: 'nav.sites', icon: MapPin, group: 'time', feature: 'hrm.core', permission: 'hrm.attendance_sites.read', component: SitesScreen },
   { id: 'shifts', path: '/time/shifts/*', labelKey: 'nav.shifts', icon: Timer, group: 'time', feature: 'hrm.core', permission: 'hrm.shifts.read', component: ShiftsScreen, tables: ['hrm.shifts'] },
   { id: 'rosters', path: '/time/rosters/*', labelKey: 'nav.rosters', icon: LayoutGrid, group: 'time', feature: 'hrm.core', permission: 'hrm.rosters.read', component: RostersScreen, tables: ['hrm.rosters'] },
   { id: 'optional-holidays', path: '/time/optional-holidays', labelKey: 'nav.optionalHolidays', icon: SunMoon, group: 'time', feature: 'hrm.core', permission: 'hrm.holidays.read', component: OptionalHolidaysScreen },

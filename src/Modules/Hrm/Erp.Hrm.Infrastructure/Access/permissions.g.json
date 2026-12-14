@@ -45,6 +45,12 @@
       "sensitive": false
     },
     {
+      "code": "hrm.attendance_sites.read",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.attendance_sites.read",
+      "sensitive": false
+    },
+    {
       "code": "hrm.benefit_claims.read",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.benefit_claims.read",
@@ -313,6 +319,12 @@
       "module": "hrm",
       "descriptionKey": "permissions.hrm.form_versions.read",
       "sensitive": false
+    },
+    {
+      "code": "hrm.geo_fences.read",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.geo_fences.read",
+      "sensitive": true
     },
     {
       "code": "hrm.goal_updates.read",
@@ -750,6 +762,12 @@
       "code": "hrm.shifts.read",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.shifts.read",
+      "sensitive": false
+    },
+    {
+      "code": "hrm.site_applicability.read",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.site_applicability.read",
       "sensitive": false
     },
     {

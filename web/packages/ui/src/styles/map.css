@@ -1,0 +1,96 @@
+/* The shared map component (slice S1.64a, FR-KRN-GEO-02). Tokens only; logical properties only. */
+.erp-map {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.erp-map-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.erp-map-frame {
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-card);
+  overflow: hidden;
+  background: var(--color-surface-sunken);
+}
+
+.erp-map-canvas {
+  display: block;
+  inline-size: 100%;
+  block-size: auto;
+}
+
+.erp-map-canvas[data-pickable] {
+  cursor: crosshair;
+}
+
+.erp-map-ground {
+  fill: var(--color-surface-sunken);
+}
+
+.erp-map-gridline {
+  fill: none;
+  stroke: var(--color-border-subtle);
+  stroke-width: 1;
+}
+
+.erp-map-shape circle,
+.erp-map-shape polygon,
+.erp-map-shape polyline {
+  fill: var(--color-primary-subtle);
+  fill-opacity: 0.5;
+  stroke: var(--color-primary);
+  stroke-width: 2;
+}
+
+.erp-map-shape[data-tone="muted"] circle,
+.erp-map-shape[data-tone="muted"] polygon {
+  fill: var(--color-neutral-subtle);
+  stroke: var(--color-text-muted);
+  stroke-dasharray: 4 3;
+}
+
+.erp-map-shape[data-tone="draft"] polygon,
+.erp-map-shape[data-tone="draft"] polyline,
+.erp-map-shape[data-tone="draft"] circle {
+  fill: var(--color-warning-subtle);
+  stroke: var(--color-warning);
+}
+
+.erp-map-shape .erp-map-centre {
+  fill: var(--color-text);
+  stroke: none;
+}
+
+.erp-map-marker circle {
+  fill: var(--color-info);
+  stroke: var(--color-bg);
+  stroke-width: 2;
+}
+
+.erp-map-marker .erp-map-accuracy {
+  fill: var(--color-info-subtle);
+  fill-opacity: 0.4;
+  stroke: var(--color-info);
+  stroke-width: 1;
+}
+
+.erp-map-cluster circle {
+  fill: var(--color-primary);
+}
+
+.erp-map-cluster text {
+  fill: var(--color-on-primary);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-strong);
+}
+
+.erp-map-table caption {
+  text-align: start;
+  font-weight: var(--font-weight-medium);
+  padding-block-end: var(--space-1);
+}

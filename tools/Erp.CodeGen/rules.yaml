@@ -35,6 +35,37 @@ tables:
       - text: "duration_minutes > 0"
         check: { name: ck_support_grant_mirrors_duration, sql: "duration_minutes > 0" }
 
+  # S1.64a (CR-141; slice S1.64 Build items 2 and 3, FR-HRM-ATT-24, -25, -27, -29, -30): a site's administrators are a list, its effective dates run forward and a temporary site
+  # has an expiry; a fence is boundary 1 to 20 of its site, versions count from one, a circle has a radius and no vertices and a polygon 3 to 200 vertices and no radius;
+  # an applicability row names a rule or one employment, never both, with a precedence of 1 to 1000 and dates that run forward.
+  hrm.attendance_sites:
+    checks:
+      - text: "jsonb_typeof(owner_user_ids) = 'array'"
+        check: { name: ck_attendance_sites_owners, sql: "jsonb_typeof(owner_user_ids) = 'array'" }
+      - text: "effective_from is null or effective_to is null or effective_to > effective_from"
+        check: { name: ck_attendance_sites_effective, sql: "effective_from is null or effective_to is null or effective_to > effective_from" }
+      - text: "not temporary or expires_at is not null"
+        check: { name: ck_attendance_sites_temporary, sql: "not temporary or expires_at is not null" }
+  hrm.geo_fences:
+    checks:
+      - text: "fence_no between 1 and 20"
+        check: { name: ck_geo_fences_fence_no, sql: "fence_no between 1 and 20" }
+      - text: "version_no >= 1"
+        check: { name: ck_geo_fences_version_no, sql: "version_no >= 1" }
+      - text: "(shape = 'circle' and radius_m > 0 and vertex_count is null) or (shape = 'polygon' and radius_m is null and vertex_count between 3 and 200)"
+        check: { name: ck_geo_fences_shape_parts, sql: "(shape = 'circle' and radius_m > 0 and vertex_count is null) or (shape = 'polygon' and radius_m is null and vertex_count between 3 and 200)" }
+    notes:
+      - text: "Exclusion on site and fence number applies where withdrawn_at is null: a withdrawn version never validated anything."
+        eff_where: "withdrawn_at is null"
+  hrm.site_applicability:
+    checks:
+      - text: "(rule is null) <> (employment_id is null)"
+        check: { name: ck_site_applicability_target, sql: "(rule is null) <> (employment_id is null)" }
+      - text: "precedence between 1 and 1000"
+        check: { name: ck_site_applicability_precedence, sql: "precedence between 1 and 1000" }
+      - text: "valid_to is null or valid_to > valid_from"
+        check: { name: ck_site_applicability_dates, sql: "valid_to is null or valid_to > valid_from" }
+
   # S1.62a (CR-134; R-650 to R-655): a mapping row names exactly one target of its kind: a component or net pay (never both) for a component code, an employment for an employee key.
   hrm.parallel_run_mappings:
     checks:
@@ -5903,3 +5934,124 @@ functions:
       drop trigger if exists tg_pay_runs_released_hold on hrm.pay_runs;
       create trigger tg_pay_runs_released_hold before update on hrm.pay_runs
           for each row execute function hrm.tg_pay_runs_released_hold();
+
+  # S1.64a (CR-141; slice S1.64 Build item 2, FR-HRM-ATT-23, -29, -30, -33): an attendance site is never deleted and always extends the same location of the same company; its status moves
+  # draft to pending (a temporary site sent for approval), active or archived; pending to active, draft (returned) or archived (refused); active to inactive; inactive to active or archived;
+  # an archived site never changes. Refused with constraint ck_attendance_sites_rules.
+  - slice: S1.64a
+    name: hrm.tg_attendance_sites_rules
+    purpose: "An attendance site is never deleted, keeps its location and company and moves only along its lifecycle; an archived site never changes; refused with constraint ck_attendance_sites_rules."
+    triggers:
+      - [hrm.attendance_sites, tg_attendance_sites_rules]
+    sql: |
+      create or replace function hrm.tg_attendance_sites_rules() returns trigger
+      language plpgsql as $fn$
+      begin
+          if tg_op = 'DELETE' then
+              raise exception 'attendance site %: a site is never deleted; archive it (FR-HRM-ATT-30)', old.id
+                  using errcode = '23514', constraint = 'ck_attendance_sites_rules';
+          end if;
+          if tg_op = 'INSERT' then
+              if new.status not in ('draft', 'pending', 'active') then
+                  raise exception 'attendance site %: a site starts as a draft, waiting for approval, or active', new.id
+                      using errcode = '23514', constraint = 'ck_attendance_sites_rules';
+              end if;
+              return new;
+          end if;
+          if new.location_id <> old.location_id or new.company_id <> old.company_id then
+              raise exception 'attendance site %: a site always extends the same location (FR-HRM-ATT-23)', old.id
+                  using errcode = '23514', constraint = 'ck_attendance_sites_rules';
+          end if;
+          if old.status = 'archived' and to_jsonb(new) - 'updated_at' - 'updated_by' - 'row_version' <> to_jsonb(old) - 'updated_at' - 'updated_by' - 'row_version' then
+              raise exception 'attendance site %: an archived site never changes', old.id
+                  using errcode = '23514', constraint = 'ck_attendance_sites_rules';
+          end if;
+          if old.status <> new.status and not (
+                 (old.status = 'draft' and new.status in ('pending', 'active', 'archived'))
+              or (old.status = 'pending' and new.status in ('active', 'draft', 'archived'))
+              or (old.status = 'active' and new.status = 'inactive')
+              or (old.status = 'inactive' and new.status in ('active', 'archived'))) then
+              raise exception 'attendance site %: status % cannot become %', old.id, old.status, new.status
+                  using errcode = '23514', constraint = 'ck_attendance_sites_rules';
+          end if;
+          if new.status in ('active', 'inactive') and new.effective_from is null then
+              raise exception 'attendance site %: an active site has its first day', old.id
+                  using errcode = '23514', constraint = 'ck_attendance_sites_rules';
+          end if;
+          return new;
+      end
+      $fn$;
+      drop trigger if exists tg_attendance_sites_rules on hrm.attendance_sites;
+      create trigger tg_attendance_sites_rules before insert or update or delete on hrm.attendance_sites
+          for each row execute function hrm.tg_attendance_sites_rules();
+
+  # S1.64a (CR-141; slice S1.64 Build item 2, FR-HRM-ATT-30, FR-XM-05): a fence version is never deleted and its boundary is never changed (site, number, version, shape, sealed geometry,
+  # radius, vertices and first day): a new boundary is a new version, so a past result is never re-judged; the service only ends a version (valid_to) when the next one starts, or
+  # withdraws one before its first day (once, with the person); the composite foreign key keeps the site in the fence's company. Refused with constraint ck_geo_fences_rules.
+  - slice: S1.64a
+    name: hrm.tg_geo_fences_rules
+    purpose: "A geo-fence version is never deleted and its boundary never changes (a change is a new version); a withdrawal is once; refused with constraint ck_geo_fences_rules."
+    triggers:
+      - [hrm.geo_fences, tg_geo_fences_rules]
+    sql: |
+      create or replace function hrm.tg_geo_fences_rules() returns trigger
+      language plpgsql as $fn$
+      begin
+          if tg_op = 'DELETE' then
+              raise exception 'geo-fence %: a fence version is never deleted (FR-HRM-ATT-30)', old.id
+                  using errcode = '23514', constraint = 'ck_geo_fences_rules';
+          end if;
+          if tg_op = 'INSERT' then
+              if new.withdrawn_at is not null or new.withdrawn_by is not null then
+                  raise exception 'geo-fence: a new version is not withdrawn'
+                      using errcode = '23514', constraint = 'ck_geo_fences_rules';
+              end if;
+              return new;
+          end if;
+          if new.site_id <> old.site_id or new.company_id <> old.company_id or new.fence_no <> old.fence_no or new.version_no <> old.version_no
+             or new.shape <> old.shape or new.geometry <> old.geometry or new.radius_m is distinct from old.radius_m
+             or new.vertex_count is distinct from old.vertex_count or new.valid_from <> old.valid_from or new.source <> old.source then
+              raise exception 'geo-fence %: a boundary is never changed; add a new version (FR-HRM-ATT-30)', old.id
+                  using errcode = '23514', constraint = 'ck_geo_fences_rules';
+          end if;
+          if old.withdrawn_at is not null and (new.withdrawn_at is distinct from old.withdrawn_at or new.withdrawn_by is distinct from old.withdrawn_by or new.valid_to is distinct from old.valid_to) then
+              raise exception 'geo-fence %: a withdrawn version never changes', old.id
+                  using errcode = '23514', constraint = 'ck_geo_fences_rules';
+          end if;
+          if (new.withdrawn_at is null) <> (new.withdrawn_by is null) then
+              raise exception 'geo-fence %: a withdrawal names when and by whom', old.id
+                  using errcode = '23514', constraint = 'ck_geo_fences_rules';
+          end if;
+          return new;
+      end
+      $fn$;
+      drop trigger if exists tg_geo_fences_rules on hrm.geo_fences;
+      create trigger tg_geo_fences_rules before insert or update or delete on hrm.geo_fences
+          for each row execute function hrm.tg_geo_fences_rules();
+
+  # S1.64a (CR-141; slice S1.64 Build item 3, FR-HRM-ATT-27, -30): what an applicability row says (site, kind,
+  # rule, employment, precedence, first day) is never changed: a change ends the row and adds a new one (the service removes only a row whose first day has not come).
+  # Refused with constraint ck_site_applicability_rules.
+  - slice: S1.64a
+    name: hrm.tg_site_applicability_rules
+    purpose: "An applicability row never changes what it says (a change is a new row); refused with constraint ck_site_applicability_rules."
+    triggers:
+      - [hrm.site_applicability, tg_site_applicability_rules]
+    sql: |
+      create or replace function hrm.tg_site_applicability_rules() returns trigger
+      language plpgsql as $fn$
+      begin
+          if tg_op = 'DELETE' then
+              return old;
+          end if;
+          if tg_op = 'UPDATE' and (new.site_id <> old.site_id or new.company_id <> old.company_id or new.kind <> old.kind or new.rule is distinct from old.rule
+             or new.employment_id is distinct from old.employment_id or new.precedence <> old.precedence or new.valid_from <> old.valid_from) then
+              raise exception 'site applicability %: a row never changes what it says; end it and add a new one (FR-HRM-ATT-30)', old.id
+                  using errcode = '23514', constraint = 'ck_site_applicability_rules';
+          end if;
+          return new;
+      end
+      $fn$;
+      drop trigger if exists tg_site_applicability_rules on hrm.site_applicability;
+      create trigger tg_site_applicability_rules before insert or update or delete on hrm.site_applicability
+          for each row execute function hrm.tg_site_applicability_rules();

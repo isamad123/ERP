@@ -70,5 +70,8 @@
   "permissions.hrm.shift_effective.read": "See the shift an employee works on a day and why",
   "permissions.hrm.shift_patterns.read": "See the weekly off days of an employee",
   "permissions.hrm.shifts.create": "Create shifts",
-  "permissions.hrm.shifts.update": "Change shifts, from a date"
+  "permissions.hrm.shifts.update": "Change shifts, from a date",
+  "errors.hrm.roster.site_unknown": "This attendance site is not one of the roster's company that you can see.",
+  "errors.hrm.roster.site_not_in_force": "This attendance site is not in force on that day.",
+  "errors.hrm.roster.site_from_tomorrow": "On a published roster the site of a day changes from tomorrow at the earliest: punches of today and earlier may already have been judged by it."
 }

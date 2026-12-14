@@ -13,6 +13,7 @@ public sealed record RosterLineFilter
     public global::System.Guid? RosterId { get; init; }
     public global::System.Guid? EmploymentId { get; init; }
     public global::System.Guid? ShiftId { get; init; }
+    public global::System.Guid? SiteId { get; init; }
     /// <summary>Sort key: workDate; a leading minus sorts descending. Empty: by id (creation order).</summary>
     public string? Sort { get; init; }
 }
@@ -54,6 +55,7 @@ public static class RosterLineAccess
         new("day_type", "DayType", null),
         new("roster_status", "RosterStatus", null),
         new("reason", "Reason", null),
+        new("site_id", "SiteId", null),
         new("created_at", "CreatedAt", null),
         new("created_by", "CreatedBy", null),
         new("updated_at", "UpdatedAt", null),

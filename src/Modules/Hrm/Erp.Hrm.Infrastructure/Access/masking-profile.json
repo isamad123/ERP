@@ -708,6 +708,15 @@
         }
       }
     },
+    "hrm.geo_fences": {
+      "columns": {
+        "geometry": {
+          "strategy": "rekey",
+          "encrypted": true,
+          "purpose": "hrm.geo_fences.geometry"
+        }
+      }
+    },
     "hrm.attendance_periods": {
       "columns": {
         "lock_reason": {

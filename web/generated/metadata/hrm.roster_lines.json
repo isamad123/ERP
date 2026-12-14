@@ -37,7 +37,8 @@
     "fk_roster_lines_company_id": "companyId",
     "fk_roster_lines_employment_id": "employmentId",
     "fk_roster_lines_roster_id": "rosterId",
-    "fk_roster_lines_shift_id": "shiftId"
+    "fk_roster_lines_shift_id": "shiftId",
+    "fk_roster_lines_site_id": "siteId"
   },
   "fields": [
     {
@@ -148,6 +149,17 @@
       "system": false,
       "filter": false,
       "labelKey": "fields.hrm.roster_lines.reason"
+    },
+    {
+      "column": "site_id",
+      "field": "siteId",
+      "kind": "Uuid",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": true,
+      "labelKey": "fields.hrm.roster_lines.site_id",
+      "references": "hrm.attendance_sites"
     },
     {
       "column": "created_at",

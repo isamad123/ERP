@@ -67,6 +67,8 @@ export const server = {
   /** S1.33a: the named person as line manager of four reports with leave types, policies, grants, two approved and one waiting request next week (a holiday on Thursday). */
   leaveSeed: (username: string) => call<{ company: string; unit: string; me: string; reports: string[]; annual: string; sick: string; waiting: string; monday: string }>('POST', '/leave/seed', { username }),
   /** S1.38c: a pay group, an open pay period and a regular run of it already calculated, with no employees (the stages are on show, not the arithmetic). */
+  /** S1.64a: a location of the customer's company for an attendance site; answers its code. */
+  sitesSeed: () => call<{ company: string; location: string }>('POST', '/sites/seed', {}),
   payrollSeed: () => call<{ company: string; group: string; period: string; run: string }>('POST', '/payroll/seed', {}),
   /** S1.17a: a platform user of the role with a one-time activation link on the console host (`/activate?token=...`). */
   platformInvite: (role: string, displayName?: string) => call<{ email: string; link: string }>('POST', '/platform/invite', { role, displayName: displayName ?? null }),

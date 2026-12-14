@@ -134,16 +134,18 @@
     - [day_type, "enum(working,weekly_off,holiday)", req]
     - [roster_status, text, req, copy of rosters.status]
     - [reason, text, opt, "why a day is worked on a rest day, or why a published day was changed (S1.28a)"]
+    - [site_id, uuid, opt, "fk hrm.attendance_sites; the site of that day (S1.64a, FR-HRM-ATT-28)"]
   unique: [[employment_id, work_date, "where roster_status = 'published'"]]
   indexes: [[employment_id, work_date]]
   # S1.30b (CR-090 S1.30b detail b): the live dashboard reads one company's published lines of a day.
-  indexes_added_in: {S1.30b: [[work_date, company_id]]}
+  indexes_added_in: {S1.30b: [[work_date, company_id]], S1.64a: [[site_id]]}
   # S1.06 access keys: scope locators and field classes (CR-018), generated writes closed (CR-020, CR-021).
   scope: {company: company_id, employment: employment_id}
   # S1.28a (CR-085 S1.28a detail; slice S1.28 Build items 4 and 5, FR-HRM-ATT-07): a person has one line per roster and day; a working
   # day names a shift, any other day none; a line of a published roster changes only with a reason (rules.yaml function
   # hrm.tg_roster_lines_published); generated writes closed.
-  added_in: {S1.28a: [reason]}
+  # S1.64a (CR-141; slice S1.64 Build item 3, FR-HRM-ATT-28): a roster line may name the attendance site of that day (expand-only; empty means the person's own sites).
+  added_in: {S1.28a: [reason], S1.64a: [site_id]}
   uniques_added_in: {S1.28a: [[roster_id, employment_id, work_date]]}
   checks_added_in:
     S1.28a:
@@ -586,3 +588,78 @@
   # leave year-end service (generated writes closed).
   api_actions: [read]
   reqs: [LVE-11]
+
+# ---------------------------------------------------------------------------------------------------------------------------------
+# S1.64a (CR-141; slice docs/slices/S1.64-location-and-geo-attendance.md approved 2026-12-12, CR-132; data design addendum of the slice, D-35): attendance
+# sites, their versioned geo-fences and who they apply to. A site extends one org.locations row (FR-HRM-ATT-23: no second location master; plain uuid and a
+# service check, D-10). A fence's geometry is sealed with the customer's data key (a workplace, so no field class: R-791); it is never changed: a new boundary
+# is a new version from a date (FR-HRM-ATT-30), so a past result is never re-judged. Distances and containment are computed by the kernel's IGeoService, never
+# by a database extension (D-36). Generated writes closed: the site, fence and applicability services write. The evidence, notice and purpose tables of the
+# slice come with parts b and c.
+- table: hrm.attendance_sites
+  purpose: "Attendance details of one org.locations row: kind, lifecycle, effective dates, temporary expiry and its administrators (FR-HRM-ATT-23, -24, -29, -30)"
+  traits: [std, co]
+  added_in: S1.64a
+  never_deleted: true
+  status: [draft, pending, active, inactive, archived]
+  columns:
+    - [location_id, uuid, req, "the org.locations row it extends (plain uuid, service check; D-10)"]
+    - [kind, "enum(office,branch,factory,warehouse,project_site,customer_premises,construction_site,temporary_field,other)", req]
+    - [effective_from, date, opt, "first day the site validates events; set when it is activated"]
+    - [effective_to, date, opt, "the day after its last day; set when it is deactivated or expires"]
+    - [temporary, bool, req, "a temporary field location (FR-HRM-ATT-29): needs expires_at"]
+    - [expires_at, ts, opt, "a temporary site validates nothing from this instant; the job hrm.site_expiry then deactivates it"]
+    - [owner_user_ids, json, req, "the site's administrators (iam.users ids; FR-HRM-ATT-24), default []"]
+    - [workflow_instance_id, uuid, opt, "fk wf.workflow_instances; the approval of a temporary site (document type hrm.temporary_site)"]
+    - [note, text, opt]
+    - [end_reason, text, opt, "why it was deactivated, archived or refused"]
+  unique: [[location_id]]
+  checks: ["jsonb_typeof(owner_user_ids) = 'array'", "effective_from is null or effective_to is null or effective_to > effective_from", "not temporary or expires_at is not null"]
+  indexes: [[company_id, status]]
+  scope: {company: company_id, attributes: [status, kind]}
+  api_actions: [read]
+  reqs: [ATT-23, ATT-24, ATT-29, ATT-30, ATT-33]
+
+- table: hrm.geo_fences
+  purpose: "A versioned boundary of an attendance site: a circle or a polygon in force from a date, never changed (FR-HRM-ATT-25, -26, -30, -32)"
+  traits: [std, co, eff]
+  eff_key: [site_id, fence_no]
+  added_in: S1.64a
+  never_deleted: true
+  columns:
+    - [site_id, uuid, req, fk hrm.attendance_sites]
+    - [fence_no, int, req, "which boundary of the site (1 to 20): a site may have several"]
+    - [version_no, int, req, "1 for a boundary's first version, then one more per change"]
+    - [shape, "enum(circle,polygon)", req]
+    - [geometry, enc, req, "sealed with the customer's data key (purpose hrm.geo_fences.geometry): JSON of a circle's centre or a polygon's vertices; a workplace, not a person's data, so no field class (R-791); shown only through the site service"]
+    - [radius_m, "numeric(9,2)", opt, "a circle's radius in metres"]
+    - [vertex_count, int, opt, "a polygon's vertices (3 to 200)"]
+    - [label, text, opt]
+    - [source, "enum(drawn,typed,imported)", req]
+    - [withdrawn_at, ts, opt, "a version withdrawn before its first day; it never validated anything"]
+    - [withdrawn_by, uuid, opt]
+  unique: [[site_id, fence_no, version_no]]
+  notes: "Exclusion on site and fence number applies where withdrawn_at is null: a withdrawn version never validated anything."
+  checks: ["fence_no between 1 and 20", "version_no >= 1", "(shape = 'circle' and radius_m > 0 and vertex_count is null) or (shape = 'polygon' and radius_m is null and vertex_count between 3 and 200)"]
+  indexes: [[company_id, site_id]]
+  scope: {company: company_id}
+  api_actions: [read]
+  reqs: [ATT-25, ATT-26, ATT-30, ATT-32, ATT-33, GEO-01]
+
+- table: hrm.site_applicability
+  purpose: "Who an attendance site applies to: an S1.23 attribute rule or one named employment, primary or secondary, with precedence and effective dates (FR-HRM-ATT-27, -28)"
+  traits: [std, co]
+  added_in: S1.64a
+  columns:
+    - [site_id, uuid, req, fk hrm.attendance_sites]
+    - [kind, "enum(primary,secondary)", req]
+    - [rule, json, opt, "an S1.23 assignment rule {conditions: [...]}; empty conditions mean everyone in the company"]
+    - [employment_id, uuid, opt, "fk hrm.employments; one named employee instead of a rule"]
+    - [precedence, int, req, "1 to 1000; the lowest number wins when several primary rows match"]
+    - [valid_from, date, req]
+    - [valid_to, date, opt, "the day after its last day; empty means open-ended"]
+  checks: ["(rule is null) <> (employment_id is null)", "precedence between 1 and 1000", "valid_to is null or valid_to > valid_from"]
+  indexes: [[company_id, site_id], [employment_id]]
+  scope: {company: company_id, employment: employment_id}
+  api_actions: [read]
+  reqs: [ATT-27, ATT-28, ATT-33, ATT-34]

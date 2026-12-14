@@ -56,6 +56,7 @@ never leaves through a generated read; its module's purpose-built endpoint masks
 | `hrm.form_responses.answers` | personal | plain | per person | role rules | generated |
 | `hrm.form_responses.respondent_employment_id` | restricted | plain | per person | role rules | generated |
 | `hrm.form_responses.score` | personal | plain | per person | role rules | generated |
+| `hrm.geo_fences.geometry` | unclassed: a workplace boundary (S1.64a, R-791), not a person's position: sealed at rest, answered only to fence readers, never logged; the change log keeps the sealed value | encrypted | changed only | not in API | service |
 | `hrm.increment_cycles.budget_amount` | salary | plain | customer key | hidden | generated |
 | `hrm.increment_proposals.compa_ratio` | salary | plain | customer key | hidden | generated |
 | `hrm.increment_proposals.current_amount` | salary | plain | customer key | hidden | generated |
