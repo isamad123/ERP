@@ -150,5 +150,18 @@
   "arep.col.openUnmappedPunches": "Unmapped punches",
   "arep.col.kind": "Kind",
   "arep.col.ageDays": "Age (days)",
-  "arep.col.createdAt": "Created"
+  "arep.col.createdAt": "Created",
+  "arep.report.location_sites": "Punches by site (location)",
+  "arep.report.location_weeks": "Location exception rate by site and week",
+  "arep.col.punches": "Punches",
+  "arep.col.people": "People",
+  "arep.col.inside": "Inside",
+  "arep.col.outside": "Outside",
+  "arep.col.accuracyInsufficient": "Not precise enough",
+  "arep.col.unavailable": "No position",
+  "arep.col.suspect": "Possibly false",
+  "arep.col.exceptions": "Exceptions",
+  "arep.col.sentLater": "Sent later",
+  "arep.col.weekStart": "Week from",
+  "arep.col.exceptionRate": "Exception share"
 }
