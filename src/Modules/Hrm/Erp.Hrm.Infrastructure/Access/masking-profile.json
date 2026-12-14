@@ -747,6 +747,16 @@
           "strategy": "text"
         }
       }
+    },
+    "hrm.attendance_sites": {
+      "columns": {
+        "note": {
+          "strategy": "text"
+        },
+        "end_reason": {
+          "strategy": "text"
+        }
+      }
     }
   }
 }
