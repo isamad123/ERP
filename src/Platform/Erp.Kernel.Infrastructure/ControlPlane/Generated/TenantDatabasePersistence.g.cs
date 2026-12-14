@@ -29,6 +29,13 @@ internal sealed class TenantDatabaseConfiguration : IEntityTypeConfiguration<glo
         builder.Property(e => e.IsCanary).HasColumnName("is_canary").HasColumnType("boolean");
         builder.Property(e => e.MaintenanceReason).HasColumnName("maintenance_reason").HasColumnType("text");
         builder.Property(e => e.MaintenanceSince).HasColumnName("maintenance_since").HasColumnType("timestamptz");
+        builder.Property(e => e.ParentTenantDatabaseId).HasColumnName("parent_tenant_database_id").HasColumnType("uuid");
+        builder.Property(e => e.SourceTakenAt).HasColumnName("source_taken_at").HasColumnType("timestamptz");
+        builder.Property(e => e.MaskedAt).HasColumnName("masked_at").HasColumnType("timestamptz");
+        builder.Property(e => e.MaskingProfileVersion).HasColumnName("masking_profile_version").HasColumnType("text");
+        builder.Property(e => e.MaskingReport).HasColumnName("masking_report").HasColumnType("jsonb");
+        builder.Property(e => e.OutboundAllowlist).HasColumnName("outbound_allowlist").HasColumnType("jsonb");
+        builder.Property(e => e.ExpiresAt).HasColumnName("expires_at").HasColumnType("timestamptz");
         builder.Property(e => e.Status).HasColumnName("status").HasColumnType("text").IsRequired();
         builder.Property(e => e.CreatedAt).HasColumnName("created_at").HasColumnType("timestamptz");
         builder.Property(e => e.CreatedBy).HasColumnName("created_by").HasColumnType("uuid");
@@ -59,6 +66,10 @@ internal sealed class TenantDatabaseRepository(
         {
             query = query.Where(e => e.DbClusterId == dbClusterIdFilter);
         }
+        if (filter.ParentTenantDatabaseId is { } parentTenantDatabaseIdFilter)
+        {
+            query = query.Where(e => e.ParentTenantDatabaseId == parentTenantDatabaseIdFilter);
+        }
         if (filter.Status is { } statusFilter)
         {
             query = query.Where(e => e.Status == statusFilter);
@@ -67,7 +78,7 @@ internal sealed class TenantDatabaseRepository(
     }
 
     /// <summary>Sort keys of the list endpoint: indexed columns (S1.12c, ruling Q11).</summary>
-    private static readonly global::Erp.BuildingBlocks.Infrastructure.Persistence.ListSorts<global::Erp.Kernel.Domain.ControlPlane.Generated.TenantDatabase> Sorts = new global::Erp.BuildingBlocks.Infrastructure.Persistence.ListSorts<global::Erp.Kernel.Domain.ControlPlane.Generated.TenantDatabase>().Key("envType", e => e.EnvType).Key("databaseName", e => e.DatabaseName);
+    private static readonly global::Erp.BuildingBlocks.Infrastructure.Persistence.ListSorts<global::Erp.Kernel.Domain.ControlPlane.Generated.TenantDatabase> Sorts = new global::Erp.BuildingBlocks.Infrastructure.Persistence.ListSorts<global::Erp.Kernel.Domain.ControlPlane.Generated.TenantDatabase>().Key("envType", e => e.EnvType).Key("databaseName", e => e.DatabaseName).Key("status", e => e.Status);
 
     public async global::System.Threading.Tasks.Task<global::System.Collections.Generic.IReadOnlyList<global::Erp.Kernel.Domain.ControlPlane.Generated.TenantDatabase>> FindByDbClusterIdAndDatabaseNameAsync(global::System.Guid dbClusterId, string databaseName, global::System.Threading.CancellationToken cancellationToken)
     {

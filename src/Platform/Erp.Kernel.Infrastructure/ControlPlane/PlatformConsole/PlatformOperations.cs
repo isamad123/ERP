@@ -473,7 +473,7 @@ public sealed class PlatformOperations(PlatformConsoleOptions console, ControlPl
     {
         var checks = new List<PlatformSmokeCheck>();
         await using var c = await PlatformDb.OpenAsync(apiOptions, cancellationToken).ConfigureAwait(false);
-        var hosts = await PlatformDb.ReadAsync(c, null, "select host from cp.tenant_domains where tenant_id = $1 order by is_primary desc, host", r => r.GetString(0), cancellationToken, tenantId).ConfigureAwait(false);
+        var hosts = await PlatformDb.ReadAsync(c, null, "select host from cp.tenant_domains where tenant_id = $1 and tenant_database_id is null order by is_primary desc, host", r => r.GetString(0), cancellationToken, tenantId).ConfigureAwait(false);
         var directory = new TenantDirectory(Customers);
         ResolvedTenant? resolved = null;
         var wrong = new List<string>();

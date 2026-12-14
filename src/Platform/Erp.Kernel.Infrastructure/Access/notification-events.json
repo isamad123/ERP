@@ -1411,6 +1411,151 @@
      "body": "آپ کے اکاؤنٹ سے ایک نئے {platform} فون پر موبائل ایپ میں سائن ان کیا گیا (ایپ {app_version})۔ اگر یہ آپ نہیں تھے تو فوراً اپنا پاس ورڈ تبدیل کریں اور اپنے منتظم کو بتائیں۔"
     }
    }
+  },
+  {
+   "code": "iam.support_grant.requested",
+   "source": "iam.support_grant.requested",
+   "group": "system",
+   "mandatory": true,
+   "audited": false,
+   "link_template": "/settings/support-access",
+   "fields": [
+    {
+     "name": "vendor",
+     "type": "text",
+     "class": "general"
+    },
+    {
+     "name": "reason",
+     "type": "text",
+     "class": "general"
+    },
+    {
+     "name": "hours",
+     "type": "text",
+     "class": "general"
+    },
+    {
+     "name": "areas",
+     "type": "text",
+     "class": "general"
+    }
+   ],
+   "audience": {
+    "users": [
+     "recipients"
+    ]
+   },
+   "texts": {
+    "en": {
+     "title": "The vendor asks for support access",
+     "body": "{vendor} of the vendor's support team asks to look at {areas}, read only, for {hours} hours: {reason}. Nothing is open until one of your administrators approves it on the support access page."
+    },
+    "ur": {
+     "title": "وینڈر سپورٹ رسائی مانگ رہا ہے",
+     "body": "وینڈر کی سپورٹ ٹیم کے {vendor} {hours} گھنٹے کے لیے صرف پڑھنے کی حد تک {areas} دیکھنا چاہتے ہیں: {reason}۔ جب تک آپ کا کوئی منتظم سپورٹ رسائی کے صفحے پر منظوری نہ دے، کچھ نہیں کھلتا۔"
+    }
+   }
+  },
+  {
+   "code": "iam.support_grant.approved",
+   "source": "iam.support_grant.approved",
+   "group": "system",
+   "mandatory": true,
+   "audited": false,
+   "link_template": "/settings/support-access",
+   "fields": [
+    {
+     "name": "vendor",
+     "type": "text",
+     "class": "general"
+    },
+    {
+     "name": "until",
+     "type": "text",
+     "class": "general"
+    }
+   ],
+   "audience": {
+    "users": [
+     "recipients"
+    ]
+   },
+   "texts": {
+    "en": {
+     "title": "Support access was approved",
+     "body": "{vendor} of the vendor's support team may read the approved areas until {until} (UTC). Any administrator can revoke it on the support access page."
+    },
+    "ur": {
+     "title": "سپورٹ رسائی منظور ہو گئی",
+     "body": "وینڈر کی سپورٹ ٹیم کے {vendor} منظور شدہ حصے {until} (UTC) تک پڑھ سکتے ہیں۔ کوئی بھی منتظم سپورٹ رسائی کے صفحے پر اسے منسوخ کر سکتا ہے۔"
+    }
+   }
+  },
+  {
+   "code": "iam.support_grant.first_used",
+   "source": "iam.support_grant.first_used",
+   "group": "system",
+   "mandatory": true,
+   "audited": false,
+   "link_template": "/settings/support-access",
+   "fields": [
+    {
+     "name": "vendor",
+     "type": "text",
+     "class": "general"
+    }
+   ],
+   "audience": {
+    "users": [
+     "recipients"
+    ]
+   },
+   "texts": {
+    "en": {
+     "title": "The vendor's support person has started",
+     "body": "{vendor} of the vendor's support team has opened your data under the approved support access. Every page they open is recorded in your audit log."
+    },
+    "ur": {
+     "title": "وینڈر کے سپورٹ والے نے کام شروع کر دیا",
+     "body": "وینڈر کی سپورٹ ٹیم کے {vendor} نے منظور شدہ سپورٹ رسائی کے تحت آپ کا ڈیٹا کھولا ہے۔ وہ جو بھی صفحہ کھولتے ہیں آپ کے آڈٹ لاگ میں درج ہوتا ہے۔"
+    }
+   }
+  },
+  {
+   "code": "iam.support_grant.expiring",
+   "source": "iam.support_grant.expiring",
+   "group": "system",
+   "mandatory": false,
+   "audited": false,
+   "link_template": "/settings/support-access",
+   "fields": [
+    {
+     "name": "vendor",
+     "type": "text",
+     "class": "general"
+    },
+    {
+     "name": "until",
+     "type": "text",
+     "class": "general"
+    }
+   ],
+   "audience": {
+    "users": [
+     "recipients"
+    ]
+   },
+   "texts": {
+    "en": {
+     "title": "Support access ends soon",
+     "body": "The support access of {vendor} ends at {until} (UTC). The vendor must ask again for more time; nothing is extended by itself."
+    },
+    "ur": {
+     "title": "سپورٹ رسائی جلد ختم ہو رہی ہے",
+     "body": "{vendor} کی سپورٹ رسائی {until} (UTC) پر ختم ہو جائے گی۔ مزید وقت کے لیے وینڈر کو دوبارہ درخواست کرنی ہوگی؛ خود بخود کچھ نہیں بڑھتا۔"
+    }
+   }
   }
  ]
 }

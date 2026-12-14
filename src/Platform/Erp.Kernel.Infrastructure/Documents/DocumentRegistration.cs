@@ -13,12 +13,7 @@ public static class DocumentRegistration
     {
         ArgumentNullException.ThrowIfNull(store);
         services.AddSingleton(store);
-        services.AddSingleton<IFileStore>(sp => store switch
-        {
-            { Store: "local", Root: { Length: > 0 } root } => new LocalFolderFileStore(root),
-            { Store: "s3" } when s3 is { Bucket.Length: > 0 } => CreateS3(s3, sp.GetRequiredService<BuildingBlocks.Application.Tenancy.ISecretStore>()),
-            _ => throw new InvalidOperationException("Files:Store must be 'local' with Files:Root set, or 's3' with Files:S3:Bucket set (docs/runbooks/file-store.md)."),
-        });
+        services.AddSingleton<IFileStore>(sp => CreateStore(store, s3, sp.GetRequiredService<BuildingBlocks.Application.Tenancy.ISecretStore>()));
         services.AddSingleton(scan ?? new VirusScanOptions(null, 3310));
         services.AddSingleton<IVirusScanner, ClamAvScanner>();
         services.AddScoped<FileEncryption>();
@@ -57,6 +52,14 @@ public static class DocumentRegistration
         services.AddSingleton<Erp.Kernel.Contracts.Documents.IPrintedPages, PrintedPages>();
         return services;
     }
+
+    /// <summary>The file store the settings name (the hosts, and the migrator's environment copy, slice S1.63b).</summary>
+    public static IFileStore CreateStore(FileStoreOptions store, S3StoreOptions? s3, BuildingBlocks.Application.Tenancy.ISecretStore secrets) => store switch
+    {
+        { Store: "local", Root: { Length: > 0 } root } => new LocalFolderFileStore(root),
+        { Store: "s3" } when s3 is { Bucket.Length: > 0 } => CreateS3(s3, secrets),
+        _ => throw new InvalidOperationException("Files:Store must be 'local' with Files:Root set, or 's3' with Files:S3:Bucket set (docs/runbooks/file-store.md)."),
+    };
 
     /// <summary>The store, scanner and S3 options as the hosts read them; S3 options are null when no bucket is set.</summary>
     public static (FileStoreOptions Store, VirusScanOptions Scan, S3StoreOptions? S3) HostSettings(Func<string, string?> setting)

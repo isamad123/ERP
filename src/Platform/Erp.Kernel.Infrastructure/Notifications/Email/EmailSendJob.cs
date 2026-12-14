@@ -142,6 +142,7 @@ public sealed class EmailSendJob(MailServerResolver servers, IEmailTransport tra
             var host = await TenantHosts.PrimaryAsync(controlPlane, tenantCode, ct).ConfigureAwait(false) ?? throw new InvalidOperationException($"Customer {tenantCode} has no host name.");
             var baseUrl = "https://" + host;
             var encryptor = await services.GetRequiredService<IFieldEncryptorProvider>().GetAsync(ct).ConfigureAwait(false);
+            var guard = services.GetRequiredService<Contracts.Notifications.IOutboundGuard>();
             int sent = 0, retried = 0, failed = 0, dead = 0;
             var paused = false;
             await using var session = await transport.OpenAsync(server, ct).ConfigureAwait(false);
@@ -163,6 +164,15 @@ public sealed class EmailSendJob(MailServerResolver servers, IEmailTransport tra
                 if (recipient is null || !MailboxAddress.TryParse(recipient, out _))
                 {
                     await FinishAsync(c, tx, row, DeliveryStatuses.Dead, row.Attempts, null, "no valid e-mail address, or the person can no longer sign in", null, runId, now, ct).ConfigureAwait(false);
+                    dead++;
+                    await tx.CommitAsync(ct).ConfigureAwait(false);
+                    continue;
+                }
+
+                // Slice S1.63b (Build item 8): a UAT or sandbox copy sends only to its allow-list; nothing else ever reaches the mail server.
+                if (!guard.MayReach(Contracts.Notifications.OutboundChannels.Email, recipient))
+                {
+                    await FinishAsync(c, tx, row, DeliveryStatuses.Dead, row.Attempts, null, "not sent: a test copy sends only to its allow-list", null, runId, now, ct).ConfigureAwait(false);
                     dead++;
                     await tx.CommitAsync(ct).ConfigureAwait(false);
                     continue;

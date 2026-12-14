@@ -96,18 +96,26 @@ public sealed class FleetMigrator(ControlPlaneOptions options, ISecretStore secr
     {
         await using var controlPlane = new NpgsqlConnection(options.ConnectionString);
         await controlPlane.OpenAsync(cancellationToken).ConfigureAwait(false);
-        await Entitlements.StoredEntitlementCheck.EnsureReadableAsync(controlPlane, onlyTenantCode, cancellationToken).ConfigureAwait(false);
+        // Entitlements are the customer's, shared by its copies (S1.63b): a copy's runtime code checks its customer's.
+        await Entitlements.StoredEntitlementCheck.EnsureReadableAsync(controlPlane, onlyTenantCode is null ? null : EnvironmentCodes.Split(onlyTenantCode).Customer, cancellationToken).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// Every served customer database (S1.63b, R-757): production and each masked UAT or sandbox copy, by its runtime code (<c>acme</c>, <c>acme-uat</c>), so an
+    /// upgrade never leaves a copy on the previous schema; <c>--tenant acme</c> names production only and <c>--tenant acme-uat</c> the copy.
+    /// </summary>
     private async Task<List<ResolvedTenant>> TenantsAsync(string? onlyTenantCode, CancellationToken cancellationToken)
     {
         await using var connection = new NpgsqlConnection(options.ConnectionString);
         await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
         var codes = new List<string>();
         await using (var command = Sql.Command(connection, null, """
-            select t.code from cp.tenants t join cp.tenant_databases d on d.tenant_id = t.id and d.env_type = 'production'
-            where t.status in ('active', 'suspended') and d.status in ('ready', 'migrating', 'maintenance') and ($1::text is null or t.code = $1)
-            order by t.code
+            select case when d.env_type = 'production' then t.code else t.code || '-' || d.env_type end
+            from cp.tenants t join cp.tenant_databases d on d.tenant_id = t.id
+            where t.status in ('active', 'suspended') and d.status in ('ready', 'migrating', 'maintenance')
+              and (d.env_type = 'production' or d.masked_at is not null)
+              and ($1::text is null or (case when d.env_type = 'production' then t.code else t.code || '-' || d.env_type end) = $1)
+            order by t.code, d.env_type
             """, [onlyTenantCode]))
         await using (var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false))
         {

@@ -17,6 +17,18 @@
 #   comment:    descriptive text about behaviour (no rule for the database); kept as a table comment only.
 
 tables:
+  # S1.63b (CR-139; FR-KRN-TEN-12): a support grant lasts a positive number of minutes (the service caps it at support.grant_max_hours).
+  cp.support_grants:
+    checks:
+      - text: "duration_minutes > 0"
+        check: { name: ck_support_grants_duration, sql: "duration_minutes > 0" }
+
+  # S1.63b (CR-139): the customer's copy of a grant has the same positive length.
+  iam.support_grant_mirrors:
+    checks:
+      - text: "duration_minutes > 0"
+        check: { name: ck_support_grant_mirrors_duration, sql: "duration_minutes > 0" }
+
   # S1.62a (CR-134; R-650 to R-655): a mapping row names exactly one target of its kind: a component or net pay (never both) for a component code, an employment for an employee key.
   hrm.parallel_run_mappings:
     checks:

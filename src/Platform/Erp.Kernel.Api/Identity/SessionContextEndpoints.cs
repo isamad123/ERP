@@ -19,8 +19,8 @@ public static class SessionContextEndpoints
     public static IEndpointRouteBuilder MapSessionContextEndpoints(this IEndpointRouteBuilder app)
     {
         ArgumentNullException.ThrowIfNull(app);
-        app.MapGet("/api/kernel/me", async ([FromQuery] Guid? companyId, ISessionContextService service, IPermissionChecker permissions, CancellationToken ct) =>
-                await permissions.HasPermissionAsync(IdentityPermissions.SelfManage, ct).ConfigureAwait(false)
+        app.MapGet("/api/kernel/me", async ([FromQuery] Guid? companyId, ISessionContextService service, IPermissionChecker permissions, Erp.Kernel.Contracts.Access.SupportGrantContext support, CancellationToken ct) =>
+                (support.IsBound || await permissions.HasPermissionAsync(IdentityPermissions.SelfManage, ct).ConfigureAwait(false)) // S1.63b: a support session sees its own context
                     && await service.GetAsync(companyId, ct).ConfigureAwait(false) is { } me
                     ? Results.Ok(me)
                     : Results.Problem(statusCode: StatusCodes.Status403Forbidden, title: "errors.access.forbidden"))

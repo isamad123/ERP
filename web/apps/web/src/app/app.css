@@ -236,6 +236,38 @@
   outline: none;
 }
 
+/* Slice S1.63b (FR-ADM-NAV-05): the environment strip on every page; a copy has a colour of its own (design tokens), production a quiet one. */
+.erp-env-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-3);
+  padding-block: var(--space-1);
+  padding-inline: var(--space-3);
+  font-size: var(--font-size-sm);
+  color: var(--color-text);
+  background: var(--color-env-production-subtle);
+  border-block-end: var(--border-width) solid var(--color-border-subtle);
+}
+
+.erp-env-banner[data-env="uat"] {
+  background: var(--color-env-uat-subtle);
+  border-block-end: calc(var(--border-width) * 3) solid var(--color-env-uat);
+}
+
+.erp-env-banner[data-env="uat"] > strong {
+  color: var(--color-env-uat);
+}
+
+.erp-env-banner[data-env="sandbox"] {
+  background: var(--color-env-sandbox-subtle);
+  border-block-end: calc(var(--border-width) * 3) solid var(--color-env-sandbox);
+}
+
+.erp-env-banner[data-env="sandbox"] > strong {
+  color: var(--color-env-sandbox);
+}
+
 .erp-shell-banners {
   display: flex;
   flex-direction: column;

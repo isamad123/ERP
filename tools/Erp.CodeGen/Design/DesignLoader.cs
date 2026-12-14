@@ -1390,8 +1390,9 @@ public static partial class DesignLoader
                 var first = fk.AsFirstCreated;
                 if (!IsCovered(table, first.Columns))
                 {
-                    // A foreign key on a column added later (S1.11a) gets its index in that slice's design file.
-                    var addedIn = table.ForeignKeyAddedIn(fk);
+                    // A foreign key on a column added later (S1.11a) gets its index in that slice's design file; so does one that a plain unique key of the
+                    // first migrations covered until a later slice made that key partial (uniques_replaced_in, S1.63b): the frozen file needed no index.
+                    var addedIn = table.ForeignKeyAddedIn(fk) ?? CoveredUntil(table, first.Columns);
                     table.Indexes.Add(new IndexDef(Naming.DbName("ix", table.Name, first.Columns), first.Columns, null, "foreign key " + fk.Name, addedIn));
                 }
 
@@ -1407,6 +1408,11 @@ public static partial class DesignLoader
     /// True when a full (non-partial) key or index of the first migrations already starts with exactly these columns. Keys
     /// added later (S1.08) do not count: the frozen file created the foreign-key index and it stays.
     /// </summary>
+    /// <summary>The slice that made partial a plain unique key of the first migrations leading with <paramref name="columns"/>, if any.</summary>
+    private static string? CoveredUntil(Table table, IReadOnlyList<string> columns) =>
+        table.Uniques.Find(u => u.ReplacedIn is not null && u.BaseWhere is null && u.AddedIn is null
+            && u.Items.Count >= columns.Count && u.Items.Take(columns.Count).SequenceEqual(columns))?.ReplacedIn;
+
     public static bool IsCovered(Table table, IReadOnlyList<string> columns)
     {
         bool Leads(IReadOnlyList<string> items) => items.Count >= columns.Count && items.Take(columns.Count).SequenceEqual(columns);

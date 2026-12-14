@@ -4,7 +4,10 @@ using Npgsql;
 
 namespace Erp.Kernel.Infrastructure.ControlPlane.Tenancy;
 
-/// <summary>The customers background work serves: active or suspended, with a database that is ready or being migrated.</summary>
+/// <summary>
+/// The customer databases background work serves: active or suspended, with a database that is ready or being migrated; since S1.63b also each UAT or
+/// sandbox copy once it is masked and until it expires, under its own runtime code (<c>code-uat</c>, R-751).
+/// </summary>
 public static class ServedTenants
 {
     public static async Task<List<ResolvedTenant>> ListAsync(ControlPlaneOptions controlPlane, string? only, CancellationToken ct)
@@ -14,9 +17,13 @@ public static class ServedTenants
         await cp.OpenAsync(ct).ConfigureAwait(false);
         var codes = new List<string>();
         await using (var command = Sql.Command(cp, null, """
-            select t.code from cp.tenants t join cp.tenant_databases d on d.tenant_id = t.id and d.env_type = 'production'
-            where t.status in ('active', 'suspended') and d.status in ('ready', 'migrating') and ($1::text is null or t.code = $1)
-            order by t.code
+            select x.code from (
+                select case when d.env_type = 'production' then t.code else t.code || '-' || d.env_type end as code
+                from cp.tenants t join cp.tenant_databases d on d.tenant_id = t.id
+                where t.status in ('active', 'suspended') and d.status in ('ready', 'migrating')
+                  and (d.env_type = 'production' or (d.masked_at is not null and (d.expires_at is null or d.expires_at > now())))) x
+            where ($1::text is null or x.code = $1)
+            order by x.code
             """, [only]))
         await using (var reader = await command.ExecuteReaderAsync(ct).ConfigureAwait(false))
         {

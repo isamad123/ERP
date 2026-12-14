@@ -27,6 +27,9 @@ public sealed partial class TenantDomain : global::Erp.BuildingBlocks.Domain.Ent
     /// <summary>verified_at</summary>
     public global::System.DateTimeOffset? VerifiedAt { get; set; }
 
+    /// <summary>tenant_database_id: fk cp.tenant_databases; S1.63b (CR-139): the UAT or sandbox database this host serves; empty is the customer's production database</summary>
+    public global::System.Guid? TenantDatabaseId { get; set; }
+
     /// <summary>created_at</summary>
     public global::System.DateTimeOffset CreatedAt { get; set; }
 

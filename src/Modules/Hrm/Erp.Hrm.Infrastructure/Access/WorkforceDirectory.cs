@@ -106,6 +106,7 @@ public static class HrmAccessServices
     {
         services.AddScoped<IWorkforceDirectory, WorkforceDirectory>();
         services.AddScoped<Erp.Kernel.Contracts.Metadata.ICustomReferenceResolver, EmployeeReferenceResolver>(); // S1.15b: employee custom fields
+        services.AddSingleton(HrmSupportReadable.List); // S1.63b (R-762): what a support grant's hrm area may read
         return services;
     }
 }

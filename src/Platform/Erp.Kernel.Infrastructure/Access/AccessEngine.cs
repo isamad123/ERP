@@ -34,7 +34,7 @@ namespace Erp.Kernel.Infrastructure.Access;
 /// first check, and the roles, data scope and field rules of the request are then those valid on that date.
 /// </para>
 public sealed class AccessEngine(ITenantConnectionProvider tenant, IClock clock, ICurrentActor actor, IWorkforceDirectory workforce, Jobs.JobRunContext? job = null, ApiClientContext? client = null,
-    Application.Sync.AccessAsOf? asOf = null)
+    Application.Sync.AccessAsOf? asOf = null, SupportGrantContext? support = null)
     : IPermissionChecker, IDataScopeFilter, IFieldAccess, ICallerAccess
 {
     private static readonly MethodInfo GuidContains = ContainsOf<Guid?>();
@@ -61,6 +61,12 @@ public sealed class AccessEngine(ITenantConnectionProvider tenant, IClock clock,
         if (client is { IsBound: true })
         {
             return AccessSnapshot.ForGrant(client.Scopes);
+        }
+
+        // A support grant reads with exactly its permissions (slice S1.63b): never a role of the customer, never salary or restricted fields.
+        if (support is { IsBound: true })
+        {
+            return AccessSnapshot.ForSupport(support.Permissions);
         }
 
         await using var connection = (NpgsqlConnection)await tenant.DataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);

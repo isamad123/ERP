@@ -38,6 +38,8 @@
   "errors.mfa.too_many_codes": "Too many codes were sent in the last hour. Try again later.",
   "permissions.iam.devices.read": "View people's registered phones",
   "permissions.iam.devices.manage": "Trust, block and revoke people's registered phones (the revoke erases the app's data on the phone)",
+  "permissions.iam.support_grants.read": "See vendor support access requests and grants",
+  "permissions.iam.support_grants.decide": "Approve, reject and revoke vendor support access (read only, never salary or restricted fields)",
   "errors.iam.device.invalid": "The app sent incomplete phone details. Update the app and try again.",
   "errors.iam.device.limit_not_set": "Phones cannot be registered yet: your administrator has not set how many phones a person may use.",
   "errors.iam.device.limit_reached": "You have registered as many phones as allowed. Remove a phone you no longer use, or ask your administrator.",
@@ -53,5 +55,11 @@
   "errors.iam.session.ended": "Your session has ended. Sign in again.",
   "errors.iam.step_up.required": "Confirm your password or code to continue.",
   "errors.iam.step_up.not_mobile": "Confirming again is only asked for in the mobile app.",
-  "errors.iam.device.revoked": "This phone was removed from your account. Reinstall the app to register it again."
+  "errors.iam.device.revoked": "This phone was removed from your account. Reinstall the app to register it again.",
+  "errors.iam.support_grant.ended": "This support access has ended or was revoked. Ask the customer again if you still need it.",
+  "errors.iam.support_grant.read_only": "Support access is read only: nothing can be saved or changed.",
+  "errors.iam.support_grant.out_of_scope": "Support access does not reach this page. It covers only the areas the customer approved, never accounts, files, exports, payslips or anybody's own pages.",
+  "errors.iam.support_grant.own_request": "You cannot approve this request: the vendor person who asked for it signs in with your address.",
+  "errors.iam.support_grant.state": "This request has already been decided or has ended. Refresh the page to see its state.",
+  "errors.iam.support_grant.instruction": "The vendor's signed request could not be checked, so it cannot be approved. Reject it and ask the vendor to request again."
 }

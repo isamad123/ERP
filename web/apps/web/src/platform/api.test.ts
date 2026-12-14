@@ -1,7 +1,7 @@
 // The console's API client (slice S1.17a, review finding 2): one refresh at a time, so two calls that meet an expired access token
 // never present the same refresh cookie twice (the server would end the session as a reused token).
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { call, refresh, setAccess } from './api';
+import { call, refresh, setAccess, supportSessionUrl } from './api';
 
 function answer(status: number, body: unknown): Response {
   return new Response(status === 204 ? null : JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
@@ -42,5 +42,17 @@ describe('platform console API client', () => {
     await refresh();
     await refresh();
     expect(fetch).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('FR-KRN-TEN-12 the support session address (S1.63b)', () => {
+  it('carries the token only in the fragment of the customer address, so no server or referrer sees it', () => {
+    const url = new URL(supportSessionUrl({ host: 'acme.erp.example', token: 'a.b+c/d', expiresAt: '2026-12-13T10:00:00Z' }));
+    expect(url.origin).toBe('https://acme.erp.example');
+    expect(url.pathname).toBe('/');
+    expect(url.search).toBe('');
+    const values = new URLSearchParams(url.hash.slice(1));
+    expect(values.get('support')).toBe('a.b+c/d');
+    expect(values.get('until')).toBe('2026-12-13T10:00:00Z');
   });
 });

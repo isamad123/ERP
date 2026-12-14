@@ -128,6 +128,8 @@ public sealed class FileStorageTests
         public TenantAccessMode AccessMode => TenantAccessMode.Full;
 
         public IReadOnlySet<string> InstalledModules => new HashSet<string>();
+
+        public string EnvironmentType => "production";
     }
 
     private sealed class MemorySecrets : ISecretStore

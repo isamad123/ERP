@@ -11,8 +11,9 @@ public sealed record TenantDatabaseFilter
 {
     public global::System.Guid? TenantId { get; init; }
     public global::System.Guid? DbClusterId { get; init; }
+    public global::System.Guid? ParentTenantDatabaseId { get; init; }
     public string? Status { get; init; }
-    /// <summary>Sort key: envType, databaseName; a leading minus sorts descending. Empty: by id (creation order).</summary>
+    /// <summary>Sort key: envType, databaseName, status; a leading minus sorts descending. Empty: by id (creation order).</summary>
     public string? Sort { get; init; }
 }
 
@@ -51,6 +52,13 @@ public static class TenantDatabaseAccess
         new("is_canary", "IsCanary", null),
         new("maintenance_reason", "MaintenanceReason", null),
         new("maintenance_since", "MaintenanceSince", null),
+        new("parent_tenant_database_id", "ParentTenantDatabaseId", null),
+        new("source_taken_at", "SourceTakenAt", null),
+        new("masked_at", "MaskedAt", null),
+        new("masking_profile_version", "MaskingProfileVersion", null),
+        new("masking_report", "MaskingReport", null),
+        new("outbound_allowlist", "OutboundAllowlist", null),
+        new("expires_at", "ExpiresAt", null),
         new("status", "Status", null),
         new("created_at", "CreatedAt", null),
         new("created_by", "CreatedBy", null),

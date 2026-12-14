@@ -2,7 +2,7 @@
 // token rotates, and a reused token ends the session exactly as the API does (S1.05 ruling P6). Time is a fake clock.
 import { describe, expect, it } from 'vitest';
 import type { AuthAnswer } from '../api/identity';
-import { SessionManager, WARNING_BEFORE_MS, type SessionEnvironment, type SessionMessage } from './session';
+import { SessionManager, takeSupportFragment, WARNING_BEFORE_MS, type SessionEnvironment, type SessionMessage } from './session';
 
 const MINUTE = 60_000;
 
@@ -319,5 +319,45 @@ describe('FR-KRN-IAM-04 session in the browser (S1.12a)', () => {
     const resumed = tab.manager.resume(0);
     await world.advance(1000);
     expect(await resumed).toBe('signedOut');
+  });
+});
+
+describe('FR-KRN-TEN-12 vendor support session (S1.63b)', () => {
+  it('keeps the support token in this tab only, never refreshes it, and ends it at its end', async () => {
+    const world = new FakeWorld();
+    const [signedIn] = await signedInTabs(world, 1);
+    const support = world.tab();
+    expect(support.manager.startSupport('support-token', new Date(world.now + 20 * MINUTE).toISOString())).toBe(true);
+    expect(support.manager.isSupport()).toBe(true);
+    expect(await support.manager.resume(0)).toBe('signedIn'); // the cookie is not tried
+    const refreshes = world.refreshes;
+    await world.advance(10 * MINUTE, (elapsed) => { if (elapsed % 20_000 === 0) { support.activity(); signedIn!.activity(); } });
+    expect(support.manager.accessToken()).toBe('support-token'); // never replaced by the other tab's session
+    expect(signedIn!.manager.accessToken()).not.toBe('support-token'); // and never given to it
+    expect(world.refreshes - refreshes).toBeGreaterThan(0); // the other tab refreshed its own session meanwhile
+    expect(await support.manager.refreshAfterUnauthorized()).toBe(false);
+    await world.advance(11 * MINUTE);
+    expect(support.manager.getSnapshot().status).toBe('expired');
+    expect(support.manager.accessToken()).toBeNull();
+    expect(signedIn!.manager.getSnapshot().status).toBe('signedIn');
+  });
+
+  it('ends at the first refusal of the server and refuses a token already past its end', async () => {
+    const world = new FakeWorld();
+    const tab = world.tab();
+    expect(tab.manager.startSupport('t', new Date(world.now - 1000).toISOString())).toBe(false);
+    expect(tab.manager.startSupport('t', new Date(world.now + 30 * MINUTE).toISOString())).toBe(true);
+    tab.manager.sessionEnded();
+    expect(tab.manager.getSnapshot().status).toBe('expired');
+    expect(world.ended).toBe(false); // the customer's own sessions are not touched
+  });
+
+  it('reads the token from the fragment once and removes it from the address', () => {
+    const replaced: string[] = [];
+    const history = { replaceState: (_d: unknown, _u: string, url?: string | URL | null) => { replaced.push(String(url)); } };
+    expect(takeSupportFragment({ hash: '', pathname: '/', search: '' }, history)).toBeNull();
+    const taken = takeSupportFragment({ hash: '#support=abc.def&until=2026-12-13T10%3A00%3A00Z', pathname: '/settings', search: '?x=1' }, history);
+    expect(taken).toEqual({ token: 'abc.def', until: '2026-12-13T10:00:00Z' });
+    expect(replaced).toEqual(['/settings?x=1']);
   });
 });

@@ -68,11 +68,40 @@ export class SessionManager {
   private signOutFailed = false;
   private snapshot: SessionSnapshot = { status: 'unknown', warningRemainingMs: null, signOutFailed: false };
   private unlisten: (() => void) | null = null;
+  /** A vendor support session (slice S1.63b): one read-only token, never refreshed, never shared with or taken from other tabs, ended at its end. */
+  private support = false;
 
   constructor(private readonly env: SessionEnvironment) {}
 
+  /**
+   * Starts a vendor support session (slice S1.63b, FR-KRN-TEN-12) from the token the platform console opened for an approved grant. The token lives in this
+   * tab's memory only; it is not refreshed (there is no refresh cookie) and ends at its expiry or at the server's first refusal. Other tabs never see it.
+   */
+  startSupport(accessToken: string, expiresAt: string): boolean {
+    const end = Date.parse(expiresAt);
+    const now = this.env.clock.now();
+    if (!accessToken || !Number.isFinite(end) || end <= now) return false;
+    this.support = true;
+    this.access = accessToken;
+    this.serverExpiresAt = end;
+    this.expiresAt = end;
+    this.idleMinutes = Math.ceil((end - now) / 60000) + 1;
+    this.refreshedAt = now;
+    this.lastActivity = now;
+    this.warningRemainingMs = null;
+    this.setStatus('signedIn');
+    this.schedule();
+    return true;
+  }
+
+  /** True while this tab holds a vendor support session. */
+  isSupport(): boolean {
+    return this.support;
+  }
+
   /** Joins the other tabs: takes their token if one answers, else tries the cookie once (a new tab or a reload). */
   async resume(waitForTabsMs = 250): Promise<SessionStatus> {
+    if (this.support) return this.status;
     this.unlisten = this.env.channel?.listen((m) => this.onMessage(m)) ?? null;
     const target = this.env.activityTarget;
     if (target) ACTIVITY_EVENTS.forEach((e) => target.addEventListener(e, this.onActivity, { passive: true, capture: true }));
@@ -124,6 +153,10 @@ export class SessionManager {
    * the server session and its cookie remain, so the person stays signed in and is told that sign-out did not work.
    */
   async signOut(): Promise<SignOutResult> {
+    if (this.support) {
+      this.end('signedOut', false); // a support token has no server session to end; leaving forgets it
+      return 'ended';
+    }
     this.setSignOutFailed(false);
     const token = this.access;
     try {
@@ -149,7 +182,7 @@ export class SessionManager {
    * the server counts the idle time from the last refresh (review S1.12a finding 2).
    */
   async refreshAfterUnauthorized(): Promise<boolean> {
-    if (!this.activeSinceRefresh()) return false;
+    if (this.support || !this.activeSinceRefresh()) return false;
     return this.refreshNow();
   }
 
@@ -158,6 +191,10 @@ export class SessionManager {
    * alive at the server: the idle warning and the idle end come at their time instead.
    */
   sessionEnded(): void {
+    if (this.support) {
+      if (this.status === 'signedIn') this.end('expired', false); // the grant was revoked or ended: the server refused the token
+      return;
+    }
     if (this.status === 'signedIn' && this.activeSinceRefresh()) this.end('expired', true);
   }
 
@@ -176,6 +213,7 @@ export class SessionManager {
   };
 
   private onMessage(message: SessionMessage): void {
+    if (this.support) return; // a support session neither takes nor gives another tab's session
     switch (message.type) {
       case 'token':
         if (message.serverExpiresAt >= this.serverExpiresAt) {
@@ -262,6 +300,11 @@ export class SessionManager {
     this.timer = null;
     if (this.status !== 'signedIn') return;
     const now = this.env.clock.now();
+    if (this.support) {
+      if (now >= this.expiresAt) this.end('expired', false);
+      else this.schedule();
+      return;
+    }
     const active = this.activeSinceRefresh();
     const idleEnd = this.idleEnd();
     if (now >= idleEnd) {
@@ -282,6 +325,7 @@ export class SessionManager {
   }
 
   private end(reason: 'signedOut' | 'expired', tellOthers: boolean): void {
+    this.support = false;
     this.access = null;
     this.expiresAt = 0;
     this.serverExpiresAt = 0;
@@ -330,4 +374,17 @@ export function browserEnvironment(refresh: () => Promise<AuthAnswer>, signOut: 
     clearTimer: (id) => window.clearTimeout(id),
     activityTarget: window,
   };
+}
+
+/**
+ * The support token the platform console put in the address's fragment (`#support=<token>&until=<time>`, slice S1.63b): read once and removed from the address
+ * at once, so it is in no history entry, bookmark or referrer (a fragment is never sent to a server). Null when the address carries none.
+ */
+export function takeSupportFragment(location: Pick<Location, 'hash' | 'pathname' | 'search'>, history: Pick<History, 'replaceState'>): { token: string; until: string } | null {
+  if (!location.hash.startsWith('#support=')) return null;
+  const values = new URLSearchParams(location.hash.slice(1));
+  history.replaceState(null, '', location.pathname + location.search);
+  const token = values.get('support');
+  const until = values.get('until');
+  return token && until ? { token, until } : null;
 }

@@ -25,7 +25,29 @@ public sealed record SessionContextView(
     IReadOnlyList<PermissionGrantView> Permissions,
     SessionMfaView Mfa,
     NumberFormatView Numbers,
-    LanguageView Languages);
+    LanguageView Languages)
+{
+    /// <summary>
+    /// Which environment this is (slice S1.63b, FR-ADM-NAV-05, additive): the web shows its banner on every page and, in production when the customer switched
+    /// <c>cfg.confirm_production_edits</c> on, asks before saving.
+    /// </summary>
+    public EnvironmentView Environment { get; init; } = EnvironmentView.Production;
+
+    /// <summary>A vendor person reading under a support grant (slice S1.63b): when it ends; null for the customer's own people.</summary>
+    public SupportSessionView? Support { get; init; }
+}
+
+/// <summary>
+/// The environment of the database the request reached (slice S1.63b): <c>production</c>, <c>uat</c> or <c>sandbox</c>; a copy's production snapshot time and a
+/// sandbox's end; whether saving in production is confirmed first.
+/// </summary>
+public sealed record EnvironmentView(string Type, DateTimeOffset? CopiedAt, DateTimeOffset? ExpiresAt, bool ConfirmEdits)
+{
+    public static EnvironmentView Production { get; } = new("production", null, null, false);
+}
+
+/// <summary>A support grant's session (slice S1.63b): read only, until <paramref name="ExpiresAt"/>, by the vendor person named.</summary>
+public sealed record SupportSessionView(Guid GrantId, string VendorName, DateTimeOffset ExpiresAt, IReadOnlyList<string> Areas);
 
 /// <summary>A company of the switcher: id, code and name per language (<c>org.companies.name_i18n</c>).</summary>
 public sealed record SessionCompanyView(Guid Id, string Code, IReadOnlyDictionary<string, string> Name);
