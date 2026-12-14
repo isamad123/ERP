@@ -7,7 +7,7 @@
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
     "android": {
-      "package": "com.erpplatform.mobile",
+      "package": "com.miworx.erpplatform.mobile",
       "versionCode": 1,
       "allowBackup": false,
       "blockedPermissions": [

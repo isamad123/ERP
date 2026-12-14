@@ -3,7 +3,7 @@
 # runs the four spike checks through the screen and fails unless the screen reports every one as passed, then records memory and the package size.
 # Usage: device-spike.sh <apk> <report folder>
 set -euo pipefail
-apk="$1"; out="$2"; app=com.erpplatform.mobile
+apk="$1"; out="$2"; app=com.miworx.erpplatform.mobile
 mkdir -p "$out"
 adb install -r "$apk" > /dev/null
 adb shell pm grant "$app" android.permission.CAMERA
