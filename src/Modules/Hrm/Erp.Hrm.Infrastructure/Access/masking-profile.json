@@ -703,6 +703,15 @@
           "strategy": "text"
         }
       }
+    },
+    "hrm.geo_fences": {
+      "columns": {
+        "geometry": {
+          "strategy": "rekey",
+          "encrypted": true,
+          "purpose": "hrm.geo_fences.geometry"
+        }
+      }
     }
   }
 }

@@ -105,7 +105,7 @@ internal sealed partial class HrmPersonalData(
         new(Time, PersonalDataActions.Keep,
             ["hrm.device_user_maps", "hrm.roster_lines", "hrm.optional_holiday_choices", "hrm.attendance_events", "hrm.attendance_days", "hrm.attendance_month_totals", "hrm.attendance_exceptions",
              "hrm.regularization_requests", "hrm.duty_requests", "hrm.overtime_entries", "hrm.attendance_penalties", "hrm.attendance_adjustments", "hrm.leave_ledger",
-             "hrm.leave_requests", "hrm.leave_request_days"],
+             "hrm.leave_requests", "hrm.leave_request_days", "hrm.site_applicability"],
             Time, "privacy.keep.time", AttributesIdentity: true),
         new(Payroll, PersonalDataActions.Keep,
             ["hrm.compensation_assignments", "hrm.pay_run_employees", "hrm.pay_inputs", "hrm.pay_results", "hrm.pay_result_lines", "hrm.retro_adjustments", "hrm.salary_holds",

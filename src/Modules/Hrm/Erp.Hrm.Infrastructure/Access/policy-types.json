@@ -1,5 +1,5 @@
 {
-  "_comment": "Policy types of the HR module (slice S1.23a Build item 1, ruling Q2, D-10). Each type: code, names, a JSON Schema of its parameters (the subset PolicySchema checks: object, array, string, integer, number, boolean; required, properties, additionalProperties false, enum, minimum, maximum, minLength, maxLength, minItems, maxItems, items), the employee attributes its assignment rules may use, whether one policy or several may apply (cardinality one or many) and whether every current employee should match an assignment (required: the activation check warns otherwise). probation and notice_period replace the S1.20 settings (ruling Q3); their values are the customer's choices, never statutory values (AS-4, R-002). Later slices add their types here (leave S1.32, attendance S1.29, shifts S1.28 (registered by S1.28a; seasonal_timing registered by S1.28b: Ramzan and seasonal times by date range or Hijri month, FR-HRM-ATT-16), attendance S1.29 (registered by S1.29a: grace, half-day and absence thresholds, breaks, rounding, the shift window and rest-day work; no number is filled in, CR-089 S1.29a detail), leave S1.32 (registered by S1.32a: one policy holds the rules of each leave type it covers, CR-086 S1.32a detail), pay S1.34 (bonus definitions, FR-HRM-PAY-08: the type bonus, registered by S1.34b; its tax treatment is a label of the pack, never a rate), loans S1.41, expenses S1.42, performance S1.49). Urdu texts to be reviewed by a native speaker (R-062). Income tax S1.36 (registered by S1.36a: the type tax_rule holds the tax year start, the slab table, the taxable base by component flags, the projection method from a closed list, the credit kinds with their caps, surcharge, minimum tax, rounding and refund flags; every value is the pack's after a tax professional validates it, or the customer's; nothing is filled in, AS-4, R-235).",
+  "_comment": "Policy types of the HR module (slice S1.23a Build item 1, ruling Q2, D-10). Each type: code, names, a JSON Schema of its parameters (the subset PolicySchema checks: object, array, string, integer, number, boolean; required, properties, additionalProperties false, enum, minimum, maximum, minLength, maxLength, minItems, maxItems, items), the employee attributes its assignment rules may use, whether one policy or several may apply (cardinality one or many) and whether every current employee should match an assignment (required: the activation check warns otherwise). probation and notice_period replace the S1.20 settings (ruling Q3); their values are the customer's choices, never statutory values (AS-4, R-002). Later slices add their types here (leave S1.32, attendance S1.29, shifts S1.28 (registered by S1.28a; seasonal_timing registered by S1.28b: Ramzan and seasonal times by date range or Hijri month, FR-HRM-ATT-16), attendance S1.29 (registered by S1.29a: grace, half-day and absence thresholds, breaks, rounding, the shift window and rest-day work; no number is filled in, CR-089 S1.29a detail), leave S1.32 (registered by S1.32a: one policy holds the rules of each leave type it covers, CR-086 S1.32a detail), pay S1.34 (bonus definitions, FR-HRM-PAY-08: the type bonus, registered by S1.34b; its tax treatment is a label of the pack, never a rate), loans S1.41, expenses S1.42, performance S1.49). Urdu texts to be reviewed by a native speaker (R-062). Income tax S1.36 (registered by S1.36a: the type tax_rule holds the tax year start, the slab table, the taxable base by component flags, the projection method from a closed list, the credit kinds with their caps, surcharge, minimum tax, rounding and refund flags; every value is the pack's after a tax professional validates it, or the customer's; nothing is filled in, AS-4, R-235). S1.64a (CR-141; slice S1.64 Build item 4, FR-HRM-ATT-35 to -41, -44; finding 3, D-29): attendance_location holds the location policy mode (A to D) and its parameters, every one required and none filled in (finding 4, AS-4); remote workers are only on mode B or C and no home position is ever asked for (ATT-44); a faked position may be blocked only in mode A (finding 9); modes B and D route exceptions by distance. Checked beyond the schema by AttendanceLocationCheck.",
   "module": "hrm",
   "types": [
     {
@@ -2514,6 +2514,154 @@
                   "down"
                 ],
                 "title": "hrm.policy.param.company_fund.rounding_mode"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "code": "attendance_location",
+      "name": {
+        "en": "Attendance location rules",
+        "ur": "حاضری کی جگہ کے اصول"
+      },
+      "description": {
+        "en": "How strictly the position a phone reports is checked when the employees it covers record attendance: mode A (only inside an authorised geo-fence), B (outside is accepted as an exception with the reason and distance and sent for review), C (any place, the position is kept) or D (field duty: inside the field assignment, otherwise flagged for review). Also the accuracy a position must have, the default radius of a site without a drawn fence, the tolerance at a fence's edge, which punches may be recorded, whether offline capture, a photograph or a reason are allowed or needed, what happens when a faked position is suspected, and where exceptions go by distance. No number is filled in for you; the server decides every result under the rule in force at the time of the punch",
+        "ur": "متعلقہ ملازمین کی حاضری درج کرتے وقت فون کی بتائی ہوئی جگہ کتنی سختی سے جانچی جائے: موڈ A (صرف منظور شدہ جیو باڑ کے اندر)، B (باہر سے اندراج استثنا کے طور پر وجہ اور فاصلے کے ساتھ قبول ہو کر جائزے کو جاتا ہے)، C (کوئی بھی جگہ، مقام محفوظ رہتا ہے) یا D (فیلڈ ڈیوٹی: فیلڈ تفویض کے اندر، ورنہ جائزے کے لیے نشان زد)۔ نیز مقام کی مطلوبہ درستی، بغیر کھینچی باڑ والی جگہ کا طے شدہ رداس، باڑ کے کنارے پر رعایت، کون سے اندراج درج ہو سکتے ہیں، آف لائن اندراج، تصویر یا وجہ کی اجازت یا ضرورت، جعلی مقام کے شبہ پر کیا ہو، اور فاصلے کے لحاظ سے استثنا کہاں جائیں۔ کوئی عدد خود سے نہیں بھرا جاتا؛ ہر نتیجہ سرور اندراج کے وقت نافذ اصول کے تحت طے کرتا ہے"
+      },
+      "cardinality": "one",
+      "required": false,
+      "attributes": [
+        "location",
+        "branch",
+        "grade",
+        "employee_type",
+        "unit",
+        "custom"
+      ],
+      "schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "mode",
+          "accuracyThresholdM",
+          "defaultRadiusM",
+          "toleranceM",
+          "allowedEventTypes",
+          "offlineAllowed",
+          "photoRequired",
+          "reasonMandatory",
+          "mockLocation",
+          "remoteWork",
+          "exceptionRoutes"
+        ],
+        "properties": {
+          "mode": {
+            "type": "string",
+            "enum": [
+              "A",
+              "B",
+              "C",
+              "D"
+            ],
+            "title": "hrm.policy.param.attendance_location.mode"
+          },
+          "accuracyThresholdM": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 5000,
+            "title": "hrm.policy.param.attendance_location.accuracy_threshold_m"
+          },
+          "defaultRadiusM": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100000,
+            "title": "hrm.policy.param.attendance_location.default_radius_m"
+          },
+          "toleranceM": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 5000,
+            "title": "hrm.policy.param.attendance_location.tolerance_m"
+          },
+          "allowedEventTypes": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 4,
+            "items": {
+              "type": "string",
+              "enum": [
+                "in",
+                "out",
+                "break_out",
+                "break_in"
+              ],
+              "title": "hrm.policy.param.attendance_location.event_type"
+            },
+            "title": "hrm.policy.param.attendance_location.allowed_event_types"
+          },
+          "offlineAllowed": {
+            "type": "boolean",
+            "title": "hrm.policy.param.attendance_location.offline_allowed"
+          },
+          "photoRequired": {
+            "type": "boolean",
+            "title": "hrm.policy.param.attendance_location.photo_required"
+          },
+          "reasonMandatory": {
+            "type": "boolean",
+            "title": "hrm.policy.param.attendance_location.reason_mandatory"
+          },
+          "mockLocation": {
+            "type": "string",
+            "enum": [
+              "flag",
+              "block"
+            ],
+            "title": "hrm.policy.param.attendance_location.mock_location"
+          },
+          "remoteWork": {
+            "type": "boolean",
+            "title": "hrm.policy.param.attendance_location.remote_work"
+          },
+          "exceptionRoutes": {
+            "type": "array",
+            "maxItems": 10,
+            "title": "hrm.policy.param.attendance_location.exception_routes",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "fromDistanceM",
+                "severity",
+                "route"
+              ],
+              "properties": {
+                "fromDistanceM": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 1000000,
+                  "title": "hrm.policy.param.attendance_location.route.from_distance_m"
+                },
+                "severity": {
+                  "type": "string",
+                  "enum": [
+                    "low",
+                    "medium",
+                    "high"
+                  ],
+                  "title": "hrm.policy.param.attendance_location.route.severity"
+                },
+                "route": {
+                  "type": "string",
+                  "enum": [
+                    "supervisor",
+                    "manager",
+                    "hr"
+                  ],
+                  "title": "hrm.policy.param.attendance_location.route.route"
+                }
               }
             }
           }

@@ -123,6 +123,15 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             path = made.Path;
             body = made.Body ?? body;
         }
+        else if (SiteRoute(endpoint.Pattern))
+        {
+            // S1.64a: A's attendance site on a location of its own, with a fence and an applicability row where the action works on them (made through A's API, so the
+            // boundary is sealed with A's key); the record routes are re-pointed at them, the lists and creates name A's company.
+            var made = await SiteSetupAsync(a, endpoint, tokenA, ct);
+            markers.AddRange(made.Markers);
+            path = made.Path;
+            body = made.Body;
+        }
         else if (endpoint.Pattern.StartsWith("/api/hrm/recruitment/", StringComparison.Ordinal))
         {
             // S1.66a: A's requisitions, postings, candidate and application (made by SQL in the status the action needs, in A's company); the record routes are re-pointed at them,
@@ -979,6 +988,122 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
                 var path = endpoint.Pattern.Replace("{id:guid}", (key.Contains("/candidates/", StringComparison.Ordinal) ? candidate : application).ToString(), StringComparison.Ordinal);
                 return (path, key.EndsWith("/review", StringComparison.Ordinal) ? Json(new { decision = "keep", reason = "probe", rowVersion = 1 }) : key.StartsWith("POST", StringComparison.Ordinal) ? Json(new { }) : null, markers);
             }
+        }
+    }
+
+    private static bool SiteRoute(string pattern) =>
+        pattern.StartsWith("/api/hrm/attendance/sites", StringComparison.Ordinal) || pattern.StartsWith("/api/hrm/attendance/fences", StringComparison.Ordinal)
+        || pattern.StartsWith("/api/hrm/attendance/site-applicability", StringComparison.Ordinal) || pattern == "/api/hrm/employments/{id:guid}/attendance-sites";
+
+    /// <summary>A site of A (S1.64a) on a location made for it, in the state the action needs, with its fence and applicability row; the target and body of the call.</summary>
+    private async Task<(string Path, string? Body, List<string> Markers)> SiteSetupAsync(Material a, ApiEndpoint endpoint, string tokenA, CancellationToken ct)
+    {
+        var key = endpoint.Method + " " + endpoint.Pattern;
+        var company = a.Org.Company;
+        var root = "/api/hrm/attendance";
+        var markers = new List<string>();
+        var circle = new { shape = "circle", center = new { latitude = 24.86m, longitude = 67.01m }, radiusM = 120m };
+        var rule = new { conditions = new[] { new { attribute = "unit", @operator = "equals", values = new[] { a.Org.OrgUnit } } } };
+        await using var c = await fx.OpenAdminAsync(fx.CodeA, ct);
+
+        async Task<Guid> LocationAsync()
+        {
+            var id = Guid.CreateVersion7();
+            await Recruitment.CareersSupport.ExecAsync(c, """
+                insert into org.locations (id, company_id, code, name_i18n, branch_id, address, region_code, time_zone, created_at, created_by, updated_at, updated_by)
+                values ($1, $2, $3, '{"en":"Probe site"}', $4, '{}', 'PB', 'Asia/Karachi', now(), $5, now(), $5)
+                """, ct, id, company, "PS" + Guid.NewGuid().ToString("N")[..10], a.Org.Branch, BaselineSeed.SystemUserId);
+            markers.Add(id.ToString());
+            return id;
+        }
+
+        async Task<JsonElement> CallAsync(HttpMethod method, string path, object? body)
+        {
+            var reply = await SendAsync(fx.HostA, tokenA, method, path, body is null ? null : Json(body), hints: false, ct);
+            Assert.True((int)reply.Status is >= 200 and < 300, path + ": " + reply.Body);
+            return JsonDocument.Parse(reply.Body).RootElement.Clone();
+        }
+
+        async Task<Guid> SiteAsync(bool fence, string status = "draft")
+        {
+            var site = (await CallAsync(HttpMethod.Post, root + "/sites", new { companyId = company, locationId = await LocationAsync(), kind = "office" })).GetProperty("id").GetGuid();
+            markers.Add(site.ToString());
+            if (fence || status != "draft")
+            {
+                markers.Add((await CallAsync(HttpMethod.Post, $"{root}/sites/{site}/fences", circle)).GetProperty("fence").GetProperty("id").GetGuid().ToString());
+            }
+
+            if (status == "active")
+            {
+                await CallAsync(HttpMethod.Post, $"{root}/sites/{site}/activate", new { rowVersion = 1 });
+                await Recruitment.CareersSupport.ExecAsync(c, "update hrm.attendance_sites set effective_from = date '2020-01-01' where id = $1", ct, site); // so it may end today
+            }
+
+            return site;
+        }
+
+        async Task<long> VersionAsync(string table, Guid id) => await Recruitment.CareersSupport.ScalarAsync<long>(c, $"select row_version from hrm.{table} where id = $1", ct, id);
+
+        switch (key)
+        {
+            case "GET /api/hrm/attendance/sites":
+                await SiteAsync(fence: true);
+                return ($"{root}/sites?companyId={company}", null, markers);
+            case "GET /api/hrm/attendance/sites/address-search":
+                return ($"{root}/sites/address-search?q=probe", null, markers);
+            case "POST /api/hrm/attendance/sites":
+                return ($"{root}/sites", Json(new { companyId = company, locationId = await LocationAsync(), kind = "factory" }), markers);
+            case "GET /api/hrm/attendance/sites/{id:guid}" or "PUT /api/hrm/attendance/sites/{id:guid}" or "POST /api/hrm/attendance/sites/{id:guid}/archive":
+            {
+                var site = await SiteAsync(fence: true);
+                var path = endpoint.Pattern.Replace("{id:guid}", site.ToString(), StringComparison.Ordinal);
+                return (path, key.StartsWith("GET", StringComparison.Ordinal) ? null : Json(new { kind = "warehouse", reason = "probe", rowVersion = await VersionAsync("attendance_sites", site) }), markers);
+            }
+
+            case "POST /api/hrm/attendance/sites/{id:guid}/activate":
+            {
+                var site = await SiteAsync(fence: true);
+                return ($"{root}/sites/{site}/activate", Json(new { rowVersion = await VersionAsync("attendance_sites", site) }), markers);
+            }
+
+            case "POST /api/hrm/attendance/sites/{id:guid}/deactivate":
+            {
+                var site = await SiteAsync(fence: true, status: "active");
+                return ($"{root}/sites/{site}/deactivate", Json(new { reason = "probe", rowVersion = await VersionAsync("attendance_sites", site) }), markers);
+            }
+
+            case "POST /api/hrm/attendance/sites/{id:guid}/fences":
+                return ($"{root}/sites/{await SiteAsync(fence: false)}/fences", Json(circle), markers);
+            case "POST /api/hrm/attendance/fences/{id:guid}/withdraw":
+            {
+                var site = await SiteAsync(fence: false);
+                var fence = (await CallAsync(HttpMethod.Post, $"{root}/sites/{site}/fences", new { circle.shape, circle.center, circle.radiusM, validFrom = "2099-01-01" })).GetProperty("fence").GetProperty("id").GetGuid();
+                markers.Add(fence.ToString());
+                return ($"{root}/fences/{fence}/withdraw", Json(new { rowVersion = 1 }), markers);
+            }
+
+            case "POST /api/hrm/attendance/fences/check":
+                await SiteAsync(fence: true);
+                return ($"{root}/fences/check", Json(new { companyId = company, circle.shape, circle.center, circle.radiusM }), markers);
+            case "POST /api/hrm/attendance/fences/read-file":
+                return ($"{root}/fences/read-file", Json(new { companyId = company, text = """{"type":"Point","coordinates":[67.01,24.86],"radius":80}""" }), markers);
+            case "POST /api/hrm/attendance/sites/{id:guid}/applicability":
+                return ($"{root}/sites/{await SiteAsync(fence: true)}/applicability", Json(new { kind = "primary", rule, precedence = 10, validFrom = "2099-01-01" }), markers);
+            case "POST /api/hrm/attendance/site-applicability/{id:guid}/end" or "POST /api/hrm/attendance/site-applicability/{id:guid}/remove":
+            {
+                var site = await SiteAsync(fence: true);
+                var row = (await CallAsync(HttpMethod.Post, $"{root}/sites/{site}/applicability", new { kind = "secondary", rule, precedence = 20, validFrom = "2099-01-01" })).GetProperty("id").GetGuid();
+                markers.Add(row.ToString());
+                return (endpoint.Pattern.Replace("{id:guid}", row.ToString(), StringComparison.Ordinal), Json(new { validTo = "2099-06-01", rowVersion = 1 }), markers);
+            }
+
+            case "POST /api/hrm/attendance/site-applicability/preview":
+                return ($"{root}/site-applicability/preview", Json(new { companyId = company, rule }), markers);
+            case "GET /api/hrm/attendance/sites/{id:guid}/employees":
+                return ($"{root}/sites/{await SiteAsync(fence: true, status: "active")}/employees", null, markers);
+            default:
+                await SiteAsync(fence: true, status: "active");
+                return ($"/api/hrm/employments/{a.Employment}/attendance-sites", null, markers);
         }
     }
 
@@ -2439,6 +2564,8 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             "POST /api/hrm/pay-runs/{id:guid}/journal/export" => ($"/api/hrm/pay-runs/{m.PayRun}/journal/export", Json(new { format = "neutral_csv" })),
             // S1.62a: the id routes of the parallel-run tool; ParallelSetupAsync re-points them at A's comparison.
             var key when key.Contains("/api/hrm/parallel-", StringComparison.Ordinal) => (endpoint.Pattern.Replace("{id:guid}", Guid.NewGuid().ToString(), StringComparison.Ordinal), null),
+            // S1.64a: attendance sites; SiteSetupAsync makes the real target.
+            var key when SiteRoute(endpoint.Pattern) => (endpoint.Pattern, null),
             // S1.66a: recruitment; RecruitmentSetupAsync makes the real target.
             var key when key.Contains("/api/hrm/recruitment/", StringComparison.Ordinal) => (endpoint.Pattern, null),
             var key => throw new InvalidOperationException($"No probe target for HR endpoint {key}; extend HrmProbe."),

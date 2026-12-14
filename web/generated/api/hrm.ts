@@ -327,6 +327,46 @@ export const attendancePeriods =
     get: (id: string) => request<AttendancePeriod>('GET', `/api/hrm/attendance-periods/${id}`),
 };
 
+/** hrm.attendance_sites: Attendance details of one org.locations row: kind, lifecycle, effective dates, temporary expiry and its administrators (FR-HRM-ATT-23, -24, -29, -30). Field rules (S1.06) may leave a field out or mask it as text. */
+export interface AttendanceSite
+{
+    id: string;
+    companyId: string;
+    locationId: string;
+    kind: 'office' | 'branch' | 'factory' | 'warehouse' | 'project_site' | 'customer_premises' | 'construction_site' | 'temporary_field' | 'other';
+    effectiveFrom: string | null;
+    effectiveTo: string | null;
+    temporary: boolean;
+    expiresAt: string | null;
+    ownerUserIds: unknown;
+    workflowInstanceId: string | null;
+    note: string | null;
+    endReason: string | null;
+    status: 'draft' | 'pending' | 'active' | 'inactive' | 'archived';
+    createdAt: string;
+    createdBy: string;
+    updatedAt: string;
+    updatedBy: string;
+    rowVersion: number;
+}
+
+export interface AttendanceSiteListQuery
+{
+    after?: string;
+    limit?: number;
+    companyId?: string;
+    workflowInstanceId?: string;
+    status?: 'draft' | 'pending' | 'active' | 'inactive' | 'archived';
+    /** status; a leading minus sorts descending. */
+    sort?: 'status' | '-status';
+}
+
+export const attendanceSites =
+{
+    list: (query: AttendanceSiteListQuery = {}) => request<PagedResult<AttendanceSite>>('GET', '/api/hrm/attendance-sites', { query }),
+    get: (id: string) => request<AttendanceSite>('GET', `/api/hrm/attendance-sites/${id}`),
+};
+
 /** hrm.benefit_claims: BenefitClaim. Field rules (S1.06) may leave a field out or mask it as text. */
 export interface BenefitClaim
 {
@@ -1719,6 +1759,48 @@ export const formVersions =
 {
     list: (query: FormVersionListQuery = {}) => request<PagedResult<FormVersion>>('GET', '/api/hrm/form-versions', { query }),
     get: (id: string) => request<FormVersion>('GET', `/api/hrm/form-versions/${id}`),
+};
+
+/** hrm.geo_fences: A versioned boundary of an attendance site: a circle or a polygon in force from a date, never changed (FR-HRM-ATT-25, -26, -30, -32). Field rules (S1.06) may leave a field out or mask it as text. */
+export interface GeoFence
+{
+    id: string;
+    companyId: string;
+    siteId: string;
+    fenceNo: number;
+    versionNo: number;
+    shape: 'circle' | 'polygon';
+    radiusM: number | null;
+    vertexCount: number | null;
+    label: string | null;
+    source: 'drawn' | 'typed' | 'imported';
+    withdrawnAt: string | null;
+    withdrawnBy: string | null;
+    validFrom: string;
+    validTo: string | null;
+    createdAt: string;
+    createdBy: string;
+    updatedAt: string;
+    updatedBy: string;
+    rowVersion: number;
+}
+
+export interface GeoFenceListQuery
+{
+    after?: string;
+    limit?: number;
+    companyId?: string;
+    siteId?: string;
+    /** fenceNo, versionNo; a leading minus sorts descending. */
+    sort?: 'fenceNo' | '-fenceNo' | 'versionNo' | '-versionNo';
+    /** Only the rows valid on this date (YYYY-MM-DD). */
+    asOf?: string;
+}
+
+export const geoFences =
+{
+    list: (query: GeoFenceListQuery = {}) => request<PagedResult<GeoFence>>('GET', '/api/hrm/geo-fences', { query }),
+    get: (id: string) => request<GeoFence>('GET', `/api/hrm/geo-fences/${id}`),
 };
 
 /** hrm.goal_updates: GoalUpdate. Field rules (S1.06) may leave a field out or mask it as text. */
@@ -4001,6 +4083,7 @@ export interface RosterLine
     dayType: 'working' | 'weekly_off' | 'holiday';
     rosterStatus: string;
     reason: string | null;
+    siteId: string | null;
     createdAt: string;
     createdBy: string;
     updatedAt: string;
@@ -4016,6 +4099,7 @@ export interface RosterLineListQuery
     rosterId?: string;
     employmentId?: string;
     shiftId?: string;
+    siteId?: string;
     /** workDate; a leading minus sorts descending. */
     sort?: 'workDate' | '-workDate';
 }
@@ -4341,6 +4425,40 @@ export const shifts =
 {
     list: (query: ShiftListQuery = {}) => request<PagedResult<Shift>>('GET', '/api/hrm/shifts', { query }),
     get: (id: string) => request<Shift>('GET', `/api/hrm/shifts/${id}`),
+};
+
+/** hrm.site_applicability: Who an attendance site applies to: an S1.23 attribute rule or one named employment, primary or secondary, with precedence and effective dates (FR-HRM-ATT-27, -28). Field rules (S1.06) may leave a field out or mask it as text. */
+export interface SiteApplicability
+{
+    id: string;
+    companyId: string;
+    siteId: string;
+    kind: 'primary' | 'secondary';
+    rule: unknown | null;
+    employmentId: string | null;
+    precedence: number;
+    validFrom: string;
+    validTo: string | null;
+    createdAt: string;
+    createdBy: string;
+    updatedAt: string;
+    updatedBy: string;
+    rowVersion: number;
+}
+
+export interface SiteApplicabilityListQuery
+{
+    after?: string;
+    limit?: number;
+    companyId?: string;
+    siteId?: string;
+    employmentId?: string;
+}
+
+export const siteApplicability =
+{
+    list: (query: SiteApplicabilityListQuery = {}) => request<PagedResult<SiteApplicability>>('GET', '/api/hrm/site-applicability', { query }),
+    get: (id: string) => request<SiteApplicability>('GET', `/api/hrm/site-applicability/${id}`),
 };
 
 /** hrm.statutory_return_templates: Register and return templates: which columns a register shows, or (part b) the field sources, layout and file type of a statutory return (CPL-02, CPL-04). Field rules (S1.06) may leave a field out or mask it as text. */

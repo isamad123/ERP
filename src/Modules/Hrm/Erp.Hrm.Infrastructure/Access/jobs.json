@@ -550,6 +550,22 @@
       "manual": true,
       "request_permission": "job.runs.create",
       "schedule_editable": true
+    },
+    {
+      "code": "hrm.site_expiry",
+      "name": {"en": "Temporary attendance sites: expiry", "ur": "عارضی حاضری کی جگہیں: اختتام"},
+      "description": {"en": "Deactivates every temporary attendance site whose expiry time has passed, and archives temporary sites still waiting for approval when their expiry passes. An expired site validates nothing from its expiry time, whether or not this job has run.", "ur": "ہر اس عارضی حاضری کی جگہ کو غیر فعال کرتا ہے جس کے ختم ہونے کا وقت گزر چکا ہو، اور منظوری کی منتظر عارضی جگہوں کو ان کا وقت گزرنے پر محفوظ شدہ کر دیتا ہے۔ ختم شدہ جگہ اپنے اختتامی وقت سے کچھ بھی درست نہیں کرتی، چاہے یہ کام چلا ہو یا نہیں۔"},
+      "schedule": {"every_minutes": 15},
+      "permissions": [],
+      "retry": {"max_attempts": 3, "backoff_seconds": [60, 300]},
+      "timeout_seconds": 300,
+      "priority": 50,
+      "concurrency": 1,
+      "runs_in": ["full"],
+      "entitlement": "hrm.core",
+      "manual": true,
+      "request_permission": "job.runs.create",
+      "schedule_editable": true
     }
   ]
 }

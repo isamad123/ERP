@@ -25,6 +25,7 @@ internal sealed class RosterLineConfiguration : IEntityTypeConfiguration<global:
         builder.Property(e => e.DayType).HasColumnName("day_type").HasColumnType("text").IsRequired();
         builder.Property(e => e.RosterStatus).HasColumnName("roster_status").HasColumnType("text").IsRequired();
         builder.Property(e => e.Reason).HasColumnName("reason").HasColumnType("text");
+        builder.Property(e => e.SiteId).HasColumnName("site_id").HasColumnType("uuid");
         builder.Property(e => e.CreatedAt).HasColumnName("created_at").HasColumnType("timestamptz");
         builder.Property(e => e.CreatedBy).HasColumnName("created_by").HasColumnType("uuid");
         builder.Property(e => e.UpdatedAt).HasColumnName("updated_at").HasColumnType("timestamptz");
@@ -61,6 +62,10 @@ internal sealed class RosterLineRepository(
         if (filter.ShiftId is { } shiftIdFilter)
         {
             query = query.Where(e => e.ShiftId == shiftIdFilter);
+        }
+        if (filter.SiteId is { } siteIdFilter)
+        {
+            query = query.Where(e => e.SiteId == siteIdFilter);
         }
         return await Sorts.PageAsync(Context.Set<global::Erp.Hrm.Domain.Generated.RosterLine>().AsNoTracking(), query, filter.Sort, page, cancellationToken).ConfigureAwait(false);
     }

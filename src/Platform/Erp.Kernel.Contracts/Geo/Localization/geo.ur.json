@@ -1,0 +1,22 @@
+{
+  "errors.geo.kind": "دائرہ یا کثیرالاضلاع چنیں۔",
+  "errors.geo.shape": "دائرے کا مرکز اور رداس ہوتا ہے، کونے نہیں؛ کثیرالاضلاع کے کونے ہوتے ہیں، مرکز یا رداس نہیں۔",
+  "errors.geo.coordinate_range": "عرض بلد -90 اور 90 کے درمیان اور طول بلد -180 اور 180 کے درمیان ہونا چاہیے۔",
+  "errors.geo.near_pole": "85 درجے شمال یا جنوب سے آگے کی حدود معاون نہیں۔",
+  "errors.geo.crosses_date_line": "کوئی حد 180 درجے کے خط نصف النہار کو پار نہیں کر سکتی۔",
+  "errors.geo.radius_required": "رداس میٹر میں دیں۔",
+  "errors.geo.radius_positive": "رداس 0 میٹر سے زیادہ ہونا چاہیے۔",
+  "errors.geo.radius_below_minimum": "رداس آپ کی کمپنی کے کم سے کم باڑ رداس سے چھوٹا ہے۔",
+  "errors.geo.radius_above_maximum": "رداس آپ کی کمپنی کے زیادہ سے زیادہ باڑ رداس سے بڑا ہے۔",
+  "errors.geo.too_large": "کوئی حد اپنے مرکز سے زیادہ سے زیادہ 100 کلومیٹر تک جا سکتی ہے۔",
+  "errors.geo.vertex_count": "کثیرالاضلاع کے 3 سے 200 کونے ہوتے ہیں۔",
+  "errors.geo.repeated_vertex": "لگاتار دو کونے ایک ہی جگہ پر ہیں۔",
+  "errors.geo.no_area": "کونے ایک لکیر پر ہیں: کثیرالاضلاع کا کوئی رقبہ نہیں۔",
+  "errors.geo.self_intersecting": "کثیرالاضلاع کے کنارے ایک دوسرے کو کاٹتے یا چھوتے ہیں۔",
+  "errors.geo.file_too_large": "فائل بہت بڑی ہے۔",
+  "errors.geo.file_invalid": "فائل درست GeoJSON فائل نہیں۔",
+  "errors.geo.unsupported_geometry": "صرف کثیرالاضلاع اور رداس والے نقاط پڑھے جا سکتے ہیں۔",
+  "errors.geo.holes_not_supported": "سوراخ والے کثیرالاضلاع معاون نہیں۔",
+  "errors.geo.too_many_shapes": "فائل میں بہت زیادہ اشکال ہیں۔",
+  "errors.geo.no_shapes": "فائل میں کوئی شکل نہیں۔"
+}
