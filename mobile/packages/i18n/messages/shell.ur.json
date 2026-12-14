@@ -109,7 +109,7 @@
   "settings.push.types": "آپ کو کون سی اطلاعات ملیں",
   "settings.push.type_on": "{group}: آن",
   "settings.push.type_off": "{group}: بند",
-  "settings.push.types_none": "کمپنی کے سیٹ اپ کرنے پر اطلاعات کی اقسام یہاں نظر آئیں گی۔",
+  "settings.push.types_none": "جب آپ کی کمپنی اطلاعات کی اقسام سیٹ اپ کرے گی تو وہ یہاں نظر آئیں گی۔",
   "settings.security": "سیکیورٹی",
   "settings.biometric": "فنگر پرنٹ یا چہرے سے کھولیں",
   "settings.biometric.on": "آن",
@@ -145,5 +145,6 @@
   "settings.appearance.system": "فون کے مطابق",
   "settings.appearance.light": "روشن",
   "settings.appearance.dark": "تاریک",
-  "settings.appearance.contrast": "زیادہ تضاد"
+  "settings.appearance.contrast": "زیادہ تضاد",
+  "settings.push.type_required": "لازمی"
 }

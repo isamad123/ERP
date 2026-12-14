@@ -196,6 +196,14 @@ export function SettingsScreen(p: SettingsProps) {
   const { t, language } = useLook();
   const [phones, setPhones] = useState<PhoneRow[] | null>(null);
   const [phoneError, setPhoneError] = useState(false);
+  const [types, setTypes] = useState<{ group: string; enabled: boolean; mandatory: boolean }[]>([]);
+  useEffect(() => {
+    void p.runtime.pushTypes().then(setTypes);
+  }, [p.runtime, p.state.push]);
+  const toggleType = (group: string, enabled: boolean) => {
+    setTypes((all) => all.map((x) => (x.group === group ? { ...x, enabled } : x)));
+    void p.runtime.setPushType(group, enabled).catch(() => void p.runtime.pushTypes().then(setTypes));
+  };
   const loadPhones = useCallback(async () => {
     try {
       const body = (await p.runtime.apiForSettings()?.json<unknown>('GET', '/api/iam/me/devices'))?.body;
@@ -240,7 +248,14 @@ export function SettingsScreen(p: SettingsProps) {
         <Body>{t('settings.push')}</Body>
         {pushKey ? <Body muted>{t(pushKey)}</Body> : null}
         <Button label={pushOn ? t('settings.push.off') : t('settings.push.permission')} secondary={pushOn} onPress={() => void (pushOn ? p.runtime.turnPushOff() : p.runtime.registerPush(true))} />
-        <Body muted>{t('settings.push.types_none')}</Body>
+        {types.length === 0 ? <Body muted>{t('settings.push.types_none')}</Body> : (
+          <View style={styles.list} accessibilityLabel={t('settings.push.types')}>
+            <Body>{t('settings.push.types')}</Body>
+            {types.map((x) => (
+              <Button key={x.group} label={`${x.group}: ${x.enabled ? t('settings.biometric.on') : t('settings.biometric.off')}${x.mandatory ? ` (${t('settings.push.type_required')})` : ''}`} secondary={!x.enabled} busy={x.mandatory} onPress={() => toggleType(x.group, !x.enabled)} />
+            ))}
+          </View>
+        )}
       </Card>
       <Card title={t('settings.security')}>
         {p.policy.biometric === 'required' ? <Body>{t('settings.biometric.required')}</Body> : null}

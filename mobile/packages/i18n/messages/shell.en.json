@@ -109,7 +109,7 @@
   "settings.push.types": "Which alerts you get",
   "settings.push.type_on": "{group}: on",
   "settings.push.type_off": "{group}: off",
-  "settings.push.types_none": "Alert types appear here when the company has set them up.",
+  "settings.push.types_none": "Alert types appear here when your company has set them up.",
   "settings.security": "Security",
   "settings.biometric": "Unlock with fingerprint or face",
   "settings.biometric.on": "On",
@@ -145,5 +145,6 @@
   "settings.appearance.system": "Follow the phone",
   "settings.appearance.light": "Light",
   "settings.appearance.dark": "Dark",
-  "settings.appearance.contrast": "High contrast"
+  "settings.appearance.contrast": "High contrast",
+  "settings.push.type_required": "required"
 }

@@ -200,6 +200,21 @@ export class ShellRuntime {
     return status;
   }
 
+  /** The alert types (event groups) the person receives by push, from their own notification preferences (`/api/ntf/centre/preferences`, channel `push`). */
+  async pushTypes(): Promise<{ group: string; enabled: boolean; mandatory: boolean }[]> {
+    if (!this.api) return [];
+    try {
+      const body = (await this.api.json<{ preferences?: { eventGroup?: string; channel?: string; enabled?: boolean; mandatory?: boolean }[] }>('GET', '/api/ntf/centre/preferences')).body;
+      return (body?.preferences ?? []).filter((p) => p.channel === 'push' && typeof p.eventGroup === 'string').map((p) => ({ group: p.eventGroup as string, enabled: p.enabled === true, mandatory: p.mandatory === true }));
+    } catch {
+      return [];
+    }
+  }
+
+  async setPushType(group: string, enabled: boolean): Promise<void> {
+    await this.api?.json('PUT', '/api/ntf/centre/preferences', { preferences: [{ eventGroup: group, channel: 'push', enabled }] });
+  }
+
   async turnPushOff(): Promise<void> {
     if (this.api) await unregisterPush(this.api);
     this.set({ push: 'unavailable' });
