@@ -150,5 +150,18 @@
   "arep.col.openUnmappedPunches": "بغیر مالک پنچ",
   "arep.col.kind": "قسم",
   "arep.col.ageDays": "عمر (دن)",
-  "arep.col.createdAt": "بنایا گیا"
+  "arep.col.createdAt": "بنایا گیا",
+  "arep.report.location_sites": "جگہ کے لحاظ سے پنچ (مقام)",
+  "arep.report.location_weeks": "جگہ اور ہفتے کے لحاظ سے مقام کے استثنا کی شرح",
+  "arep.col.punches": "پنچ",
+  "arep.col.people": "افراد",
+  "arep.col.inside": "اندر",
+  "arep.col.outside": "باہر",
+  "arep.col.accuracyInsufficient": "کافی درست نہیں",
+  "arep.col.unavailable": "مقام نہیں ملا",
+  "arep.col.suspect": "ممکنہ جعلی",
+  "arep.col.exceptions": "استثنا",
+  "arep.col.sentLater": "بعد میں بھیجے گئے",
+  "arep.col.weekStart": "ہفتہ از",
+  "arep.col.exceptionRate": "استثنا کا تناسب"
 }

@@ -610,6 +610,87 @@ public sealed class WebEndToEndTests(TenancyFixture fx)
             return Results.Ok(new { company, location });
         });
 
+        // S1.64c: one phone punch on the attendance map. An HR administrator makes a site with a circular boundary on a new location through the HR API (the server seals
+        // the boundary), then an employment of the company, a phone punch of today, its location evidence judged outside and its open exception are written as rows. The
+        // evidence keeps no position (a position is sealed with the customer's key, which the test does not hold), only the rounded map cell. Answers what the test looks for.
+        app.MapPost("/location/seed", async () =>
+        {
+            try
+            {
+                var zone = TimeZoneInfo.FindSystemTimeZoneById("Asia/Karachi");
+                var now = clock.UtcNow;
+                var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now, zone).DateTime);
+                await using var c = await fx.OpenTenantAsync(code, TenantLogins.Owner, Ct);
+                var catalog = Erp.IntegrationTests.Infrastructure.MigratedDatabases.Catalog;
+                var company = (Guid)(await new NpgsqlCommand("select id from org.companies where lower(code) = lower($1)", c) { Parameters = { new NpgsqlParameter { Value = code } } }.ExecuteScalarAsync(Ct))!;
+                var branch = (Guid)(await new NpgsqlCommand("select id from org.branches where company_id = $1 order by created_at, id limit 1", c) { Parameters = { new NpgsqlParameter { Value = company } } }.ExecuteScalarAsync(Ct))!;
+                var suffix = Guid.NewGuid().ToString("N")[..6].ToUpperInvariant();
+                var hr = Guid.CreateVersion7(now);
+                await IdentityHarness.ExecAsync(c, """
+                    insert into iam.users (id, username, email, display_name, language, time_zone, is_system, status, created_at, created_by, updated_at, updated_by)
+                    values ($1, $4, $5, 'Map HR', 'en', 'Asia/Karachi', false, 'active', $2, $3, $2, $3)
+                    """, Ct, hr, now, BaselineSeed.SystemUserId, "map.hr." + suffix.ToLowerInvariant(), "map.hr." + suffix.ToLowerInvariant() + "@example.test");
+                await IdentityHarness.ExecAsync(c, """
+                    insert into iam.user_roles (id, user_id, role_id, company_id, reason, valid_from, created_at, created_by, updated_at, updated_by)
+                    select $1, $2, r.id, null, 'browser test location seed', $3, now(), $4, now(), $4 from iam.roles r where r.code = 'hr_admin' and not r.is_deleted
+                    """, Ct, Guid.CreateVersion7(), hr, today.AddDays(-1), BaselineSeed.SystemUserId);
+                var location = Guid.CreateVersion7();
+                await IdentityHarness.ExecAsync(c, """
+                    insert into org.locations (id, company_id, code, name_i18n, branch_id, address, region_code, time_zone, created_at, created_by, updated_at, updated_by)
+                    values ($1, $2, $3, '{"en":"Map factory","ur":"نقشہ فیکٹری"}', $4, '{}', 'SD', 'Asia/Karachi', now(), $5, now(), $5)
+                    """, Ct, location, company, "MAP" + suffix, branch, BaselineSeed.SystemUserId);
+
+                using var admin = ApiClient(apiUrl, host, fx.Token(code, user: hr));
+                async Task<System.Text.Json.JsonElement> Send(HttpMethod method, string url, object? payload = null)
+                {
+                    using var request = new HttpRequestMessage(method, url) { Content = payload is null ? null : JsonContent.Create(payload) };
+                    using var response = await admin.SendAsync(request, Ct);
+                    var text = await response.Content.ReadAsStringAsync(Ct);
+                    if (!response.IsSuccessStatusCode)
+                    {
+                        throw new InvalidOperationException($"{method} {url} {(int)response.StatusCode} {text}");
+                    }
+
+                    return text.Length == 0 ? default : System.Text.Json.JsonDocument.Parse(text).RootElement.Clone();
+                }
+
+                var site = (await Send(HttpMethod.Post, "/api/hrm/attendance/sites", new { companyId = company, locationId = location, kind = "factory" })).GetProperty("id").GetGuid();
+                await Send(HttpMethod.Post, $"/api/hrm/attendance/sites/{site}/fences", new { shape = "circle", center = new { latitude = 24.8607m, longitude = 67.0011m }, radiusM = 150m, label = "Gate" });
+                var version = (await Send(HttpMethod.Get, $"/api/hrm/attendance/sites/{site}")).GetProperty("site").GetProperty("rowVersion").GetInt64();
+                await Send(HttpMethod.Post, $"/api/hrm/attendance/sites/{site}/activate", new { rowVersion = version });
+
+                var joined = today.AddDays(-400);
+                var employeeNo = "MAP-" + suffix;
+                var punch = Guid.CreateVersion7(now);
+                await using var tx = await c.BeginTransactionAsync(Ct);
+                var factory = new Erp.IntegrationTests.Infrastructure.RowFactory(c, tx, catalog, NextSeedBase(), company);
+                async Task<IReadOnlyDictionary<string, object?>> Row(string table, params (string Column, object? Value)[] values) =>
+                    await factory.InsertAsync(catalog.Tables.Single(t => t.Database == "tenant" && t.FullName == table), values.ToDictionary(v => v.Column, v => v.Value, StringComparer.Ordinal), Ct);
+                var unit = (Guid)(await Row("org.org_units"))["id"]!;
+                var employment = (Guid)(await Row("hrm.employments", ("company_id", company), ("employee_no", employeeNo), ("user_ref", null), ("status", "active"), ("employee_type", "permanent"),
+                    ("is_primary", true), ("joining_date", joined), ("service_start_date", joined), ("separation_date", null), ("previous_employment_id", null)))["id"]!;
+                var change = (Guid)(await Row("hrm.employment_events", ("company_id", company), ("employment_id", employment)))["id"]!;
+                await Row("hrm.employment_assignments", ("company_id", company), ("employment_id", employment), ("event_id", change), ("org_unit_id", unit), ("branch_id", branch),
+                    ("valid_from", joined), ("valid_to", null), ("location_id", location), ("manager_employment_id", null), ("pay_group_id", null));
+                await Row("hrm.attendance_events", ("id", punch), ("company_id", company), ("employment_id", employment), ("event_date", today), ("event_at", now), ("direction", "in"),
+                    ("source", "mobile"), ("device_id", null), ("received_at", now), ("idempotency_key", "map-" + punch.ToString("N")), ("is_duplicate", false), ("supersedes_event_id", null),
+                    ("location_result", "outside"), ("distance_band", "medium"), ("is_exception", true));
+                await Row("hrm.location_evidence", ("company_id", company), ("event_id", punch), ("event_date", today), ("employment_id", employment), ("captured_at", now), ("device_time", now),
+                    ("received_at", now), ("position", null), ("accuracy_m", 15m), ("grid_cell", "24.86,67.01"), ("location_status", "ok"), ("result", "outside"), ("mode", "B"), ("site_id", site),
+                    ("fence_id", null), ("distance_m", 420m), ("device_id", null), ("platform", "android"), ("app_version", "1.1.0"), ("network_status", "online"), ("risk_flags", "{}"),
+                    ("reason", "Gate 2 was closed"), ("retention_until", null));
+                await Row("hrm.attendance_exceptions", ("company_id", company), ("employment_id", employment), ("work_date", today), ("kind", "outside_fence"), ("attendance_day_id", null),
+                    ("status", "open"), ("event_id", punch), ("event_date", today), ("severity", "medium"), ("route", "hr"), ("distance_m", 420m), ("reason", "Gate 2 was closed"),
+                    ("file_ids", null), ("workflow_instance_id", null), ("decided_at", null));
+                await tx.CommitAsync(Ct);
+                return Results.Ok(new { company, employeeNo, site = "Map factory" });
+            }
+            catch (Exception ex)
+            {
+                return Results.Problem(ex.ToString());
+            }
+        });
+
         // S1.38c: a pay group, an open pay period and a regular run of it already calculated (no employees: the stages, not the arithmetic, are on show; the arithmetic is
         // proved by the integration tests of S1.35 and S1.38). Answers the ids the browser tests open.
         app.MapPost("/payroll/seed", async () =>
