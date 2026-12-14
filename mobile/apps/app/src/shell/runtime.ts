@@ -1,7 +1,7 @@
 // The runtime of the signed-in shell (S1.65c items 13, 16, 17, 18): it owns the encrypted store, the outbox, the sync coordinator, the home widgets and the push registration
 // while the session is open, and closes the database whenever the session locks or ends. It holds no business rule: it asks the server and shows what the server says.
 import { Outbox, SyncCoordinator, outboxStoreOf, registerPush, unregisterPush, readPolicy, offlineLocked } from '@erp/mobile-api-client';
-import type { ApiClient, Clock, OfflineStore, PolicyView, PushRegistration, SyncOutcome, SyncStatus, UploadProgress } from '@erp/mobile-api-client';
+import type { ApiClient, Clock, KeyValueStore, OfflineStore, PolicyView, PushRegistration, SyncOutcome, SyncStatus, UploadProgress } from '@erp/mobile-api-client';
 import { UploadTracker } from '@erp/mobile-api-client';
 import type { DatabaseKeeper } from '../offline/keeper';
 import type { SessionController } from '../auth/controller';
@@ -67,6 +67,26 @@ export class ShellRuntime {
 
   get policyView(): PolicyView {
     return this.policy;
+  }
+
+  /** The signed-in session's client for a function screen (S1.68 and later): null while the shell is not running. */
+  get client(): ApiClient | null {
+    return this.api;
+  }
+
+  /** The encrypted store's small values for a function screen's own cache (S1.68a: the attendance months); null while the offline limit locks the data. */
+  get keyValues(): KeyValueStore | null {
+    return this.store;
+  }
+
+  /** The last synchronisation found no connection (a hint for a screen; the server still decides, S1.64b M3). */
+  get seemsOffline(): boolean {
+    return this.current.outcome === 'offline';
+  }
+
+  /** A function screen queued or sent an action: the status bar and the Sync status screen show it at once. */
+  async actionsChanged(): Promise<void> {
+    await this.refreshStatus();
   }
 
   get rawPolicyAnswer(): unknown {

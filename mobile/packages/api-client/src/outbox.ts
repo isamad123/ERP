@@ -39,6 +39,23 @@ export interface OutboxItem {
   resultRef: string | null;
   /** The key this one replaces after a "resubmit". */
   replacesKey: string | null;
+  /**
+   * What the command answered besides the receipt (S1.68a, R-1013): for a phone punch its `punch` (result, distance, flag, review), for a refusal the problem's extensions
+   * (`result`, `distanceM`, `mode`). Shown to the person; never a position (the server never answers one). Absent on items queued by an older app.
+   */
+  detail?: Record<string, unknown> | null;
+}
+
+/** Fields of a receipt and of problem details that are not the command's own answer. */
+const NOT_DETAIL = new Set(['key', 'command', 'outcome', 'resultRef', 'errorCode', 'receivedAt', 'capturedAt', 'deviceTime', 'clockFlagged', 'conflictRule', 'choices', 'replayed',
+  'receipt', 'type', 'title', 'status', 'detail', 'instance', 'traceId']);
+
+/** The command's own answer beside its receipt (S1.68a): what a screen shows about the result. Null when there is none. */
+export function detailOf(source: unknown): Record<string, unknown> | null {
+  if (typeof source !== 'object' || source === null) return null;
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(source as Record<string, unknown>)) if (!NOT_DETAIL.has(k)) out[k] = v;
+  return Object.keys(out).length > 0 ? out : null;
 }
 
 /** Where the queue is kept: the encrypted database in the app, a list in the tests. */
@@ -186,7 +203,7 @@ export class Outbox {
         }
         if (error instanceof ApiError && error.status >= 400 && error.status < 500 && error.status !== 429 && error.status !== 409 && error.status !== 408) {
           // A refusal without a receipt (an unreadable request, a command the server does not know): final, shown with its reason.
-          await this.store.put({ ...sending, state: 'rejected', reason: error.code, nextAttemptAt: null });
+          await this.store.put({ ...sending, state: 'rejected', reason: error.code, detail: detailOf(error.extensions), nextAttemptAt: null });
           result.rejected += 1;
           continue;
         }
@@ -212,6 +229,7 @@ export class Outbox {
   private async settle(item: OutboxItem, receipt: Receipt, error?: ApiError): Promise<OutboxItem> {
     const base: OutboxItem = {
       ...item,
+      detail: detailOf(error ? error.extensions : receipt),
       receivedAt: receipt.receivedAt ?? null,
       clockFlagged: receipt.clockFlagged === true,
       skewSeconds: skewSeconds(receipt),

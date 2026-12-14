@@ -1,10 +1,18 @@
 package expo.modules.erpsecurity
 
+import android.Manifest
 import android.content.Context
 import android.content.RestrictionsManager
+import android.content.pm.PackageManager
+import android.location.Location
+import android.location.LocationListener
+import android.location.LocationManager
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.view.WindowManager
+import expo.modules.kotlin.Promise
 import expo.modules.kotlin.functions.Queues
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
@@ -15,7 +23,10 @@ import java.io.File
  * - `managedConfig`: the app restrictions the company's device management pushed (Android Enterprise; keys in res/xml/app_restrictions.xml). Strings only.
  * - `setSecureWindow`: FLAG_SECURE on the app's window: no screenshots or screen recording, and a blank picture in the task switcher.
  * - `riskSignals`: the standard platform checks for a rooted phone and an emulator, as booleans (the server decides what they mean, S1.61a).
- * Nothing here reads a hardware identifier, a biometric template or any personal value.
+ * - `locationServicesEnabled`, `currentPosition` (slice S1.68a, R-1015): one position fix for an attendance punch, in the FOREGROUND only, from Android's own location service
+ *   (GPS and network providers; no Google Play services library, R-813). It listens until the fix is good enough or the time is up, then stops listening at once. The app never
+ *   asks for background location (the permission is blocked in app.json). The position goes only to the caller: it is never logged or kept here.
+ * Nothing here reads a hardware identifier, a biometric template or any personal value other than that one requested position.
  */
 class ErpSecurityModule : Module() {
   override fun definition() = ModuleDefinition {
@@ -46,6 +57,86 @@ class ErpSecurityModule : Module() {
     Function("riskSignals") {
       mapOf("rooted" to rooted(), "emulator" to emulator())
     }
+
+    Function("locationServicesEnabled") {
+      val manager = appContext.reactContext?.getSystemService(Context.LOCATION_SERVICE) as? LocationManager ?: return@Function false
+      enabledProviders(manager).isNotEmpty()
+    }
+
+    AsyncFunction("currentPosition") { timeoutMs: Int, goodEnoughM: Double, promise: Promise ->
+      val context = appContext.reactContext
+      val manager = context?.getSystemService(Context.LOCATION_SERVICE) as? LocationManager
+      val granted = context != null && (
+        context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+          context.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        )
+      val providers = if (manager != null && granted) enabledProviders(manager) else emptyList()
+      if (manager == null || providers.isEmpty()) {
+        promise.resolve(null)
+        return@AsyncFunction
+      }
+      val handler = Handler(Looper.getMainLooper())
+      var best: Location? = null
+      var finished = false
+      lateinit var listener: LocationListener
+      val finish = {
+        if (!finished) {
+          finished = true
+          manager.removeUpdates(listener)
+          handler.removeCallbacksAndMessages(null)
+          promise.resolve(best?.let { answer(it) })
+        }
+      }
+      listener = object : LocationListener {
+        override fun onLocationChanged(location: Location) {
+          val current = best
+          if (current == null || !current.hasAccuracy() || (location.hasAccuracy() && location.accuracy < current.accuracy)) {
+            best = location
+          }
+          if (location.hasAccuracy() && location.accuracy <= goodEnoughM) {
+            finish()
+          }
+        }
+
+        @Deprecated("Deprecated in Android 10; kept for the older versions the app supports")
+        override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) {}
+
+        override fun onProviderEnabled(provider: String) {}
+
+        override fun onProviderDisabled(provider: String) {}
+      }
+      try {
+        for (provider in providers) {
+          manager.requestLocationUpdates(provider, 0L, 0f, listener, Looper.getMainLooper())
+        }
+      } catch (e: SecurityException) {
+        finished = true
+        manager.removeUpdates(listener)
+        promise.resolve(null)
+        return@AsyncFunction
+      }
+      handler.postDelayed({ finish() }, timeoutMs.coerceIn(1_000, 120_000).toLong())
+    }.runOnQueue(Queues.MAIN)
+  }
+
+  private fun enabledProviders(manager: LocationManager): List<String> =
+    listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER).filter {
+      try {
+        manager.isProviderEnabled(it)
+      } catch (e: IllegalArgumentException) {
+        false
+      }
+    }
+
+  /** The fix as the app needs it: the position, its accuracy in metres, and whether Android says it came from a mock provider (the server decides what that means). */
+  private fun answer(location: Location): Map<String, Any> {
+    val mock = if (Build.VERSION.SDK_INT >= 31) location.isMock else @Suppress("DEPRECATION") location.isFromMockProvider
+    return mapOf(
+      "latitude" to location.latitude,
+      "longitude" to location.longitude,
+      "accuracyM" to (if (location.hasAccuracy()) location.accuracy.toDouble() else -1.0),
+      "mock" to mock,
+    )
   }
 
   private fun emulator(): Boolean {

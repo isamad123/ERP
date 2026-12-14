@@ -100,3 +100,23 @@ export function formatNumber(language: Language, value: number): string {
 export function formatDateTime(language: Language, value: Date, timeZone: string): string {
   return new Intl.DateTimeFormat(LOCALE[language], { dateStyle: 'medium', timeStyle: 'short', timeZone }).format(value);
 }
+
+/** A time of day (S1.68a: punches, first in, last out) in the company's time zone. */
+export function formatTime(language: Language, value: Date, timeZone: string): string {
+  return new Intl.DateTimeFormat(LOCALE[language], { timeStyle: 'short', timeZone }).format(value);
+}
+
+/** A business date (`yyyy-MM-dd`, no time zone of its own) as the person reads it; `weekday` adds the day's name. Unreadable text is returned as written. */
+export function formatDay(language: Language, isoDate: string, weekday = false): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoDate);
+  if (!m) return isoDate;
+  const value = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+  return new Intl.DateTimeFormat(LOCALE[language], weekday ? { dateStyle: 'full', timeZone: 'UTC' } : { dateStyle: 'medium', timeZone: 'UTC' }).format(value);
+}
+
+/** A month (`yyyy-MM`) as a title. */
+export function formatMonth(language: Language, month: string): string {
+  const m = /^(\d{4})-(\d{2})$/.exec(month);
+  if (!m) return month;
+  return new Intl.DateTimeFormat(LOCALE[language], { year: 'numeric', month: 'long', timeZone: 'UTC' }).format(new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, 1)));
+}

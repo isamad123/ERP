@@ -3,12 +3,14 @@
 //  1. no signing material (keystores, key files, store passwords) under mobile/ or tests/Mobile, tracked or not ignored;
 //  2. the native dependency list names every library with a permissive licence (D-09);
 //  3. no hard-coded host of a customer or the vendor in app source (the host is set at setup, R-622);
-//  4. no build output (a `build/` or `.gradle/` folder) in the repository (S1.65b review M4).
+//  4. no build output (a `build/` or `.gradle/` folder) in the repository (S1.65b review M4);
+//  5. background location is never asked for (S1.68a, R-1015; scripts/permissions.mjs).
 // `--self-test` proves each gate fails on a planted problem. The secret scan itself is gitleaks (CI).
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { BACKGROUND, mergedManifestProblems, permissionSourceProblems } from './permissions.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const repo = join(root, '..');
@@ -62,12 +64,19 @@ if (process.argv[2] === '--self-test') {
   if (nativeProblems({ dependencies: [], gradleGroups: [{ group: 'com.google.firebase', licence: PUSH_EXCEPTION, evidence: 'e' }] }).length !== 1) failures.push('the push exception was accepted without its ruling');
   if (nativeProblems({ dependencies: [], gradleGroups: [{ group: 'com.google.firebase', licence: PUSH_EXCEPTION, exception: 'R-772', evidence: 'e' }] }).length !== 0) failures.push('the push exception was refused for Firebase');
   if (buildOutputProblems(['mobile/apps/app/modules/erp-security/android/build/outputs/aar/x.aar', 'mobile/scripts/build-android.mjs']).length !== 1) failures.push('a build output folder was not caught');
+  if (permissionSourceProblems({ android: { blockedPermissions: [] } }, {}).length !== 1) failures.push('an app.json that does not block background location was not caught');
+  if (permissionSourceProblems({ android: { blockedPermissions: [BACKGROUND] } }, { 'x/AndroidManifest.xml': `<uses-permission android:name="${BACKGROUND}" />` }).length !== 1) failures.push('a manifest asking for background location was not caught');
+  if (mergedManifestProblems(`<uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" /><uses-permission android:name="${BACKGROUND}" />`).length !== 1) failures.push('a merged manifest with background location was not caught');
+  if (mergedManifestProblems(`<uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" /><uses-permission android:name="${BACKGROUND}" tools:node="remove" />`).length !== 0) failures.push('a removed background permission was refused');
   if (failures.length) { console.error('gates self-test FAILED:\n  ' + failures.join('\n  ')); process.exit(1); }
   console.log('gates self-test passed');
 } else {
   const files = tracked();
   const list = JSON.parse(readFileSync(join(root, 'native-dependencies.json'), 'utf8'));
-  const problems = [...signingProblems(files.filter((f) => !f.startsWith('mobile/apps/app/android/'))), ...nativeProblems(list), ...hostProblems(files), ...buildOutputProblems(files)];
+  const manifests = Object.fromEntries(files.filter((f) => f.endsWith('AndroidManifest.xml') && !f.startsWith('mobile/apps/app/android/')).map((f) => [f, readFileSync(join(repo, f), 'utf8')]));
+  const expo = JSON.parse(readFileSync(join(root, 'apps', 'app', 'app.json'), 'utf8')).expo;
+  const problems = [...signingProblems(files.filter((f) => !f.startsWith('mobile/apps/app/android/'))), ...nativeProblems(list), ...hostProblems(files), ...buildOutputProblems(files),
+    ...permissionSourceProblems(expo, manifests)];
   if (problems.length) { console.error('mobile gates FAILED:\n  ' + problems.join('\n  ')); process.exit(1); }
   console.log(`mobile gates passed (${files.length} files, ${list.dependencies.length + list.gradleGroups.length} native dependencies, ${relative(repo, root)})`);
 }

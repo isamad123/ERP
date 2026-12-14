@@ -1,0 +1,99 @@
+import { fireEvent, render, screen } from '@testing-library/react-native';
+import { readMonth } from '@erp/mobile-api-client';
+import type { PunchView } from '@erp/mobile-api-client';
+import { translate } from '@erp/mobile-i18n';
+import type { Language } from '@erp/mobile-i18n';
+import { LookProvider } from '../shell/ui';
+import type { AttendanceController } from './controller';
+import { AttendanceScreen } from './screens';
+
+const flagged: PunchView = {
+  key: 'k1', direction: 'in', state: 'flagged', tone: 'info', capturedAt: '2026-12-14T03:58:00Z', receivedAt: '2026-12-14T06:20:00Z', result: 'outside', distanceM: 412.4, locationChecked: true,
+  exceptionKind: 'outside_fence', review: 'manager', reason: null, sentLater: true, clockFlagged: false, skewSeconds: 0, duplicate: false,
+};
+const refused: PunchView = { ...flagged, key: 'k2', state: 'rejected', tone: 'bad', reason: 'errors.hrm.attendance.request.period_locked', exceptionKind: null, review: null, sentLater: false };
+
+function fake(overrides: Partial<Record<keyof AttendanceController, unknown>> = {}): AttendanceController & Record<string, jest.Mock> {
+  return {
+    loadNotice: jest.fn(async () => null),
+    acceptNotice: jest.fn(async () => 'acknowledged'),
+    punch: jest.fn(async () => ({ kind: 'sent', view: flagged, location: null })),
+    punches: jest.fn(async () => [flagged, refused]),
+    discard: jest.fn(async () => undefined),
+    openLocationSettings: jest.fn(),
+    requestCorrection: jest.fn(async () => ({ kind: 'gaps', gaps: ['reason'] })),
+    month: jest.fn(async () => ({
+      kind: 'cache',
+      value: readMonth({ month: '2026-12', today: '2026-12-14', cacheMonths: 3, days: [{ date: '2026-12-01', result: 'present', firstIn: '2026-12-01T04:00:00Z', lastOut: '2026-12-01T12:00:00Z', flags: ['locked'] }, { date: '2026-12-02', result: null, flags: [] }], exceptions: [{ id: 'x1', workDate: '2026-12-02', kind: 'missing_out', status: 'open', location: false }], requests: [] }),
+    })),
+    day: jest.fn(async () => ({ kind: 'offline' })),
+    positions: jest.fn(async () => ({ kind: 'offline' })),
+    ...overrides,
+  } as unknown as AttendanceController & Record<string, jest.Mock>;
+}
+
+const wrap = async (language: Language, controller: AttendanceController) =>
+  await render(<LookProvider language={language} themeName="light" primary={null}><AttendanceScreen controller={controller} timeZone={() => 'Asia/Karachi'} /></LookProvider>);
+
+/** The rendered tree as text: a key that has no text in the catalogue would show as `att.…`, a raw server code as `errors.…`. */
+const rendered = () => JSON.stringify(screen.toJSON());
+
+describe('attendance screens (S1.68a items 1, 2, 5 and 7; FR-HRM-MOB-40, MOB-41, MUX-05, MUX-07, MUX-08)', () => {
+  for (const language of ['en', 'ur'] as const) {
+    const t = (key: Parameters<typeof translate>[1], values?: Record<string, string | number>) => translate(language, key, values);
+
+    it(`${language}: the punch buttons have names, the last punch shows the server's verdict, distance and both times, and the layout follows the language`, async () => {
+      const controller = fake();
+      await wrap(language, controller);
+      expect(await screen.findByLabelText(t('att.punch.in'))).toBeTruthy();
+      expect(screen.getByLabelText(t('att.punch.out'))).toBeTruthy();
+      expect(screen.getByLabelText(t('att.punch.break_out'))).toBeTruthy();
+      await fireEvent.press(screen.getByLabelText(t('att.punch.in')));
+      expect(controller.punch).toHaveBeenCalledWith('in', '');
+      expect(await screen.findByText(t('att.result.outside'))).toBeTruthy();
+      expect(screen.getAllByLabelText(t('att.state.flagged')).length).toBeGreaterThan(0); // text plus a mark, never colour alone
+      expect(screen.getByText(t('att.flag.outside_fence'))).toBeTruthy();
+      expect(screen.getByText(t('att.review.manager'))).toBeTruthy();
+      expect(screen.getAllByText(t('att.reason.period_locked')).length).toBeGreaterThan(0); // a refusal in plain words, never its code
+      expect(rendered()).not.toMatch(/"(att|errors)\.[a-z_.]+"/);
+      expect(rendered()).toContain(language === 'ur' ? '"direction":"rtl"' : '"direction":"ltr"');
+    });
+
+    it(`${language}: ATT-43: the notice is shown in full and accepting it sends the waiting punch`, async () => {
+      const controller = fake({
+        punch: jest.fn().mockResolvedValueOnce({ kind: 'notice', notice: { companyId: 'c', locationEnabled: true, notice: { versionNo: 1, language, title: 'Notice title', body: 'Notice body' }, acknowledged: false } })
+          .mockResolvedValue({ kind: 'sent', view: flagged, location: 'permission_denied' }),
+      });
+      await wrap(language, controller);
+      await fireEvent.press(await screen.findByLabelText(t('att.punch.out')));
+      expect(await screen.findByText('Notice body')).toBeTruthy();
+      await fireEvent.press(screen.getByLabelText(t('att.notice.accept')));
+      expect(controller.acceptNotice).toHaveBeenCalled();
+      expect(controller.punch).toHaveBeenCalledTimes(2);
+      expect(await screen.findByText(t('att.location.permission_denied'))).toBeTruthy();
+      await fireEvent.press(screen.getByLabelText(t('att.location.open_settings')));
+      expect(controller.openLocationSettings).toHaveBeenCalled();
+    });
+
+    it(`${language}: MOB-41: the month is a calendar whose days are named with their result and flags; the phone's copy is labelled`, async () => {
+      await wrap(language, fake());
+      await fireEvent.press(await screen.findByLabelText(t('att.tab.month')));
+      expect(await screen.findByText(t('att.month.from_phone'))).toBeTruthy();
+      const cells = screen.getAllByRole('button').filter((b) => String(b.props.accessibilityLabel ?? '').includes(t('att.flag_day.locked')));
+      expect(cells).toHaveLength(1);
+      expect(String(cells[0]?.props.accessibilityLabel)).toContain(t('att.chip.present'));
+      expect(screen.getAllByRole('button').some((b) => String(b.props.accessibilityLabel ?? '').includes(t('att.chip.not_processed')))).toBe(true); // never "absent"
+    });
+
+    it(`${language}: ATT-56: an open exception can be explained from the exceptions list; the form says what is missing`, async () => {
+      const controller = fake();
+      await wrap(language, controller);
+      await fireEvent.press(await screen.findByLabelText(t('att.tab.exceptions')));
+      await fireEvent.press(await screen.findByLabelText(t('att.items.explain')));
+      expect(await screen.findByText(t('att.correct.explain_title'))).toBeTruthy();
+      await fireEvent.press(screen.getByLabelText(t('att.correct.send')));
+      expect(controller.requestCorrection).toHaveBeenCalledWith(expect.objectContaining({ exceptionId: 'x1', workDate: '2026-12-02' }));
+      expect(await screen.findByText(t('att.correct.gap.reason'))).toBeTruthy();
+    });
+  }
+});
