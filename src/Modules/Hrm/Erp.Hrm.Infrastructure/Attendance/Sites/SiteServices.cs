@@ -30,12 +30,13 @@ public static class SiteServices
         return services;
     }
 
-    /// <summary>The worker host: everything of <see cref="AddHrmSites"/> and the expiry job <c>hrm.site_expiry</c>.</summary>
+    /// <summary>The worker host: everything of <see cref="AddHrmSites"/>, the expiry job <c>hrm.site_expiry</c> and the evidence purge <c>hrm.location_evidence_purge</c> (S1.64c).</summary>
     public static IServiceCollection AddHrmSitesWorker(this IServiceCollection services)
     {
         ArgumentNullException.ThrowIfNull(services);
         services.AddHrmSites();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IJobHandler, SiteExpiryJob>());
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IJobHandler, Location.LocationEvidencePurgeJob>()); // S1.64c (R-972)
         return services;
     }
 }

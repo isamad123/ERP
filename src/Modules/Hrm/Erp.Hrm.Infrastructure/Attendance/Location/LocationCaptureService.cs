@@ -15,6 +15,7 @@ using Erp.Hrm.Infrastructure.Generated;
 using Erp.Kernel.Contracts.Generated;
 using Erp.Kernel.Contracts.Geo;
 using Erp.Kernel.Contracts.Identity;
+using Erp.Kernel.Contracts.Settings;
 using Erp.Kernel.Contracts.Sync;
 using Erp.Kernel.Contracts.Workflow;
 using Microsoft.EntityFrameworkCore;
@@ -53,7 +54,8 @@ internal sealed class LocationCaptureService(
     IFieldEncryptorProvider keys,
     AttendanceSettingReader settings,
     IWorkflowService workflow,
-    IApproverDirectory approvers) : IAttendanceLocationCapture
+    IApproverDirectory approvers,
+    ISettingChanges settingChanges) : IAttendanceLocationCapture
 {
     public const string PhoneOnly = "errors.hrm.location.phone_only";
     public const string KeyRequired = "errors.hrm.location.key_required";
@@ -102,11 +104,11 @@ internal sealed class LocationCaptureService(
         var e = employment.Row!;
         var capturedAt = current.EffectiveCaptureAt;
         var eventDate = await applier.TodayAsync(e.CompanyId, capturedAt, cancellationToken).ConfigureAwait(false);
-        var mode = await PolicyAsync(e, eventDate, cancellationToken).ConfigureAwait(false);
         // Review S1.64b M3 (R-874 as amended): the server decides whether the punch was sent later, never the phone alone. The capture time with the phone's clock difference
         // taken out is accurate to the kernel's clock-difference threshold, so a receipt later than that means the phone held the punch (offline for the policy).
         var skew = await settings.IntAsync(KernelSettingKeys.ItgSyncClockSkewFlagSeconds, e.CompanyId, 300, cancellationToken).ConfigureAwait(false);
         var sentLater = punch.Offline == true || current.ReceivedAt - capturedAt > TimeSpan.FromSeconds(skew);
+        var mode = await PolicyAsync(e, eventDate, capturedAt, sentLater, cancellationToken).ConfigureAwait(false);
         Judged? judged = null;
         if (mode is { } policy)
         {
@@ -214,10 +216,19 @@ internal sealed class LocationCaptureService(
         };
     }
 
-    /// <summary>The policy of the capture date, or null when location is switched off for the company or no policy applies (time and device only, R-871).</summary>
-    private async Task<AppliedPolicy?> PolicyAsync(Employment e, DateOnly day, CancellationToken ct)
+    /// <summary>
+    /// The policy of the capture date, or null when location is switched off for the company or no policy applies (time and device only, R-871). Review S1.64b L5 (R-981): a
+    /// punch sent later is judged by the switch as it was when it was captured; when the switch changed after the capture (the phone, told location was off, sent no position)
+    /// the punch records time and device only.
+    /// </summary>
+    private async Task<AppliedPolicy?> PolicyAsync(Employment e, DateOnly day, DateTimeOffset capturedAt, bool sentLater, CancellationToken ct)
     {
         if (!await settings.BoolAsync(HrmSettingKeys.HrmAttLocationEnabled, e.CompanyId, ct).ConfigureAwait(false))
+        {
+            return null;
+        }
+
+        if (sentLater && await settingChanges.LastChangedAsync(HrmSettingKeys.HrmAttLocationEnabled, e.CompanyId, ct).ConfigureAwait(false) is { } changed && changed > capturedAt)
         {
             return null;
         }
@@ -340,9 +351,11 @@ internal sealed class LocationCaptureService(
     {
         // R-871: without a retention the position is not kept at all, only the verdict; with one it is sealed and kept until the retention day.
         var keep = judged.Position is not null && retentionMonths > 0;
-        byte[]? sealedPosition = keep ? LocationEvidenceCodec.Seal(judged.Position!, enc) : null;
+        // S1.64c (R-979; FR-HRM-ATT-80): the kept copy is rounded to the policy's positionDecimals when it sets one; the verdict was worked out on the position as sent.
+        var kept = keep ? LocationMapRules.Kept(judged.Position!, applied.Parsed.PositionDecimals) : null;
+        byte[]? sealedPosition = kept is null ? null : LocationEvidenceCodec.Seal(kept, enc);
         DateOnly? until = keep ? LocationCaptureRules.RetentionUntil(eventDate, retentionMonths) : null;
-        var cell = keep && gridDecimals > 0 ? LocationCaptureRules.GridCell(judged.Position!, gridDecimals) : null;
+        var cell = kept is not null && gridDecimals > 0 ? LocationCaptureRules.GridCell(kept, Math.Min(gridDecimals, applied.Parsed.PositionDecimals ?? gridDecimals)) : null;
         var flags = new JsonObject
         {
             ["mock_reported"] = judged.Facts.MockReported,

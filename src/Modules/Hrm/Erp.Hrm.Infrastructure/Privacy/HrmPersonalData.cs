@@ -49,6 +49,9 @@ internal sealed partial class HrmPersonalData(
     public const string Talent = "talent";
     public const string Recruitment = "recruitment";
 
+    /// <summary>The kept positions of phone punches (slice S1.64c, R-972, R-980): cleared by the purge job after their retention day, or by an approved erasure.</summary>
+    public const string Location = "location";
+
     public const string ErasedName = "Erased";
     public const string UnreadableValue = "privacy.withheld.unreadable";
 
@@ -80,6 +83,12 @@ internal sealed partial class HrmPersonalData(
         "created_by", "updated_by", "deleted_by", "hrm.person_duplicate_cases.other_person_id", "hrm.person_duplicate_cases.decision_note", "hrm.review_assignments.decline_reason",
     };
 
+    /// <summary>
+    /// Restricted columns that are the person's own and go into their copy decrypted (review S1.64b L3, R-980): the position of their own phone punches (ATT-79 shows it to them
+    /// already). Every other restricted column stays withheld.
+    /// </summary>
+    private static readonly HashSet<string> OwnRestricted = new(StringComparer.Ordinal) { "hrm.location_evidence.position" };
+
     /// <summary>Tables whose classed values describe another person (the relatives).</summary>
     private static readonly HashSet<string> OtherPersonTables = new(StringComparer.Ordinal) { "hrm.person_relations" };
 
@@ -105,11 +114,13 @@ internal sealed partial class HrmPersonalData(
         new(Time, PersonalDataActions.Keep,
             ["hrm.device_user_maps", "hrm.roster_lines", "hrm.optional_holiday_choices", "hrm.attendance_events", "hrm.attendance_days", "hrm.attendance_month_totals", "hrm.attendance_exceptions",
              "hrm.regularization_requests", "hrm.duty_requests", "hrm.overtime_entries", "hrm.attendance_penalties", "hrm.attendance_adjustments", "hrm.leave_ledger",
-             "hrm.leave_requests", "hrm.leave_request_days", "hrm.site_applicability",
-             // S1.64b (R-880): the evidence of a phone punch follows its punch until part c gives it its own retention, purge and erase path (slice item 15); the position
-             // is kept only while hrm.att.evidence_retention_months is set, and the copy for the person decrypts their own positions.
-             "hrm.location_evidence"],
+             "hrm.leave_requests", "hrm.leave_request_days", "hrm.site_applicability"],
             Time, "privacy.keep.time", AttributesIdentity: true),
+
+        // S1.64c (R-980; slice item 15, FR-HRM-ATT-77, PRV-02, GHR-05): the evidence of a phone punch. Erasing it clears the kept position and grid cell (the verdict, distance
+        // and times stay with the punch, as time records, FR-XM-05); its period is hrm.att.evidence_retention_months, counted from the end of the last employment. The daily
+        // purge job clears positions earlier, from each punch's own retention day. The copy for the person decrypts their own positions (review S1.64b L3).
+        new(Location, PersonalDataActions.Erase, ["hrm.location_evidence"], Location),
         new(Payroll, PersonalDataActions.Keep,
             ["hrm.compensation_assignments", "hrm.pay_run_employees", "hrm.pay_inputs", "hrm.pay_results", "hrm.pay_result_lines", "hrm.retro_adjustments", "hrm.salary_holds",
              "hrm.tax_declarations", "hrm.previous_employer_income", "hrm.payslips", "hrm.payslip_deliveries", "hrm.final_settlements", "hrm.loans", "hrm.expense_claims",
@@ -181,7 +192,7 @@ internal sealed partial class HrmPersonalData(
             {
                 reason = PersonalDataWithheld.OtherPerson;
             }
-            else if (fieldClass == "restricted")
+            else if (fieldClass == "restricted" && !OwnRestricted.Contains(key))
             {
                 reason = PersonalDataWithheld.Restricted;
             }
@@ -233,6 +244,7 @@ internal sealed partial class HrmPersonalData(
             {
                 Application.Privacy.PrivacyRules.Identity => await CountAsync("select count(*) from hrm.persons where id = any($1) and anonymised_at is null", ct, subject.PersonIds.ToArray()).ConfigureAwait(false),
                 Family => await CountAsync($"select count(*) from hrm.person_relations where person_id = any($1) and full_name <> '{ErasedName}'", ct, subject.PersonIds.ToArray()).ConfigureAwait(false),
+                Location => await CountAsync("select count(*) from hrm.location_evidence where employment_id = any($1) and position is not null", ct, subject.EmploymentIds.ToArray()).ConfigureAwait(false),
                 Documents => await CountAsync("select count(*) from hrm.employee_documents where employment_id = any($1) and status <> 'removed'", ct, subject.EmploymentIds.ToArray()).ConfigureAwait(false),
                 Requests => await CountAsync("""
                     select (select count(*) from hrm.change_requests where employment_id = any($1) and not (proposed ? 'erased'))
@@ -289,7 +301,7 @@ internal sealed partial class HrmPersonalData(
         var employments = subject.EmploymentIds.ToArray();
 
         // Files first (each committed on its own by the kernel, held ones left), then the rows: a second run finishes what a failed one left.
-        foreach (var code in new[] { Contact, Family, Qualifications, Documents, Requests, Application.Privacy.PrivacyRules.Identity }.Where(categories.Contains))
+        foreach (var code in new[] { Contact, Family, Qualifications, Documents, Requests, Location, Application.Privacy.PrivacyRules.Identity }.Where(categories.Contains))
         {
             var fileIds = code switch
             {
@@ -392,6 +404,14 @@ internal sealed partial class HrmPersonalData(
                         anonymised++;
                     }
 
+                    break;
+                case Location:
+                    // R-980: the kept positions are cleared (database rule hrm.tg_location_evidence_purge: once, nothing else changes); the punch's verdict stays.
+                    var ids = employments.ToArray();
+                    anonymised = await db.Database.ExecuteSqlInterpolatedAsync($"""
+                        update hrm.location_evidence set position = null, grid_cell = null, purged_at = {now}, purge_reason = 'erasure'
+                        where employment_id = any({ids}) and position is not null and purged_at is null
+                        """, ct).ConfigureAwait(false);
                     break;
                 case Application.Privacy.PrivacyRules.Identity:
                     anonymised = await AnonymiseIdentityAsync(subject, encryptor, now, ct).ConfigureAwait(false);

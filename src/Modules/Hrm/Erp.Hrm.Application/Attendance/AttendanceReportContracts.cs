@@ -12,6 +12,12 @@ public interface IAttendanceDashboardService
     Task<PeopleResult> DashboardAsync(Guid? companyId, Guid? unitId, Guid? locationId, CancellationToken cancellationToken);
 
     Task<PeopleResult> PeopleAsync(Guid? companyId, string? status, Guid? unitId, Guid? locationId, int? limit, int? offset, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The people behind a location count of the dashboard (slice S1.64c Build item 13; FR-HRM-ATT-68, -75, -76; R-984): <c>remote</c> (a phone punch today under mode C),
+    /// <c>field_duty</c> (mode D) or <c>synced_later</c> (a phone punch today sent later). The same classification and scope as the counts, so a count equals its list.
+    /// </summary>
+    Task<PeopleResult> LocationPeopleAsync(Guid? companyId, string? flag, Guid? unitId, Guid? locationId, int? limit, int? offset, CancellationToken cancellationToken);
 }
 
 /// <summary>The filters of a standard attendance report. A filter a report has no use for is ignored.</summary>

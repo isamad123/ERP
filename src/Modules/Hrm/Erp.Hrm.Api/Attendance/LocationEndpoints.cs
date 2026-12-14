@@ -58,7 +58,52 @@ public static class LocationEndpoints
             PersonEndpoints.Answer(await s.IndicatorsAsync(new LocationIndicatorQuery(companyId), ct).ConfigureAwait(false))), "catalog", "hrm.attendance_exceptions", LocationPermissions.IndicatorsRead);
         Tag(app.MapPost(Base + "/location-policy/simulate", async (LocationSimulation body, ILocationSimulator s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.SimulateAsync(body, ct).ConfigureAwait(false))), "create", "hrm.policy_versions", PolicyPermissions.Manage);
+        // S1.64c: the map, the executive summary, the evidence of one punch, the acceptable use, the purpose register and its DPIA document.
+        Tag(app.MapGet(Base + "/location-map", async ([AsParameters] MapParameters p, ILocationMapService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.MapAsync(new LocationMapQuery(p.CompanyId, p.Date, p.From, p.To, p.SiteId, p.UnitId, p.EmploymentId, p.Precision, p.Purpose), ct).ConfigureAwait(false))),
+            "catalog", "hrm.location_evidence", LocationPermissions.MapRead);
+        Tag(app.MapGet(Base + "/location-map/summary", async ([FromQuery] Guid? companyId, [FromQuery] DateOnly? date, ILocationMapService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.SummaryAsync(companyId, date, ct).ConfigureAwait(false))), "catalog", "hrm.location_evidence", LocationPermissions.MapExecutive);
+        Tag(app.MapGet(Base + "/location-evidence/{eventId:guid}", async (Guid eventId, [FromQuery] string? purpose, ILocationMapService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.EvidenceAsync(eventId, new LocationEvidenceQuery(purpose), ct).ConfigureAwait(false))), "record", "hrm.location_evidence", LocationPermissions.EvidenceRead);
+        Tag(app.MapGet(Base + "/location-use", async (ILocationMapService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.UseAsync(ct).ConfigureAwait(false))), "catalog", "hrm.location_use_acknowledgements", LocationPermissions.EvidenceRead);
+        Tag(app.MapPost(Base + "/location-use/acknowledge", async (LocationUseAcknowledge body, ILocationMapService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.AcknowledgeUseAsync(body, ct).ConfigureAwait(false))), "create", "hrm.location_use_acknowledgements", LocationPermissions.EvidenceRead);
+        Tag(app.MapGet(Base + "/location-purposes/register", async (ILocationPurposeService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.RegisterAsync(ct).ConfigureAwait(false))), "catalog", "hrm.location_purposes", LocationPermissions.PurposesRead);
+        Tag(app.MapPost(Base + "/location-purposes/suggested", async (ILocationPurposeService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.AddSuggestedAsync(ct).ConfigureAwait(false))), "create", "hrm.location_purposes", LocationPermissions.PurposesManage);
+        Tag(app.MapPut(Base + "/location-purposes/{id:guid}", async (Guid id, LocationPurposeWrite body, ILocationPurposeService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.UpdateAsync(id, body, ct).ConfigureAwait(false))), "update", "hrm.location_purposes", LocationPermissions.PurposesManage);
+        Tag(app.MapGet(Base + "/location-purposes/dpia", async ([FromQuery] Guid? companyId, [FromQuery] string? language, ILocationPurposeService s, CancellationToken ct) =>
+        {
+            var result = await s.DpiaAsync(companyId, language, ct).ConfigureAwait(false);
+            return result.Body is Erp.Hrm.Application.Compensation.RewardsFile file ? Results.File(file.Content, "application/pdf", file.FileName) : PersonEndpoints.Answer(result);
+        }), "catalog", "hrm.location_purposes", LocationPermissions.PurposesRead);
         return app;
+    }
+
+    /// <summary>The query of the map (slice S1.64c).</summary>
+    internal sealed class MapParameters
+    {
+        public Guid? CompanyId { get; init; }
+
+        public DateOnly? Date { get; init; }
+
+        public DateOnly? From { get; init; }
+
+        public DateOnly? To { get; init; }
+
+        public Guid? SiteId { get; init; }
+
+        public Guid? UnitId { get; init; }
+
+        public Guid? EmploymentId { get; init; }
+
+        public string? Precision { get; init; }
+
+        public string? Purpose { get; init; }
     }
 
     private static RouteHandlerBuilder Tag(RouteHandlerBuilder endpoint, string kind, string resource, string permission) =>

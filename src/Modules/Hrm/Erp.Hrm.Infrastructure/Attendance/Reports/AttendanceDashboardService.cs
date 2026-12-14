@@ -110,6 +110,36 @@ internal sealed class AttendanceDashboardService(
         });
     }
 
+    public async Task<PeopleResult> LocationPeopleAsync(Guid? companyId, string? flag, Guid? unitId, Guid? locationId, int? limit, int? offset, CancellationToken cancellationToken)
+    {
+        if (!await permissions.HasPermissionAsync(AttendanceReportPermissions.Dashboard, cancellationToken).ConfigureAwait(false))
+        {
+            return PeopleResult.Forbidden();
+        }
+
+        if (flag is null || !DashboardLocationFlags.All.Contains(flag, StringComparer.Ordinal))
+        {
+            return PeopleResult.Fields(new Dictionary<string, string[]> { ["flag"] = ["errors.data.unknown_code"] });
+        }
+
+        var (_, people) = await LoadAsync(companyId, unitId, locationId, cancellationToken).ConfigureAwait(false);
+        var matching = people.Where(p => p.Location.Has(flag)).OrderBy(p => p.EmployeeNo, StringComparer.Ordinal).ThenBy(p => p.EmploymentId).ToList();
+        var take = Math.Clamp(limit ?? DefaultRows, 1, MostRows);
+        var skip = Math.Max(0, offset ?? 0);
+        return new PeopleResult(PeopleOutcome.Done, Body: new
+        {
+            flag,
+            total = matching.Count,
+            more = matching.Count > skip + take,
+            items = matching.Skip(skip).Take(take).Select(p => new
+            {
+                employmentId = p.EmploymentId, companyId = p.CompanyId, employeeNo = p.EmployeeNo, firstName = p.FirstName, lastName = p.LastName,
+                unitId = p.OrgUnitId, branchId = p.BranchId, locationId = p.LocationId, status = p.Status, firstPunch = p.FirstPunch,
+                remote = p.Location.Remote, fieldDuty = p.Location.FieldDuty, syncedLater = p.Location.SyncedLater,
+            }).ToList(),
+        });
+    }
+
     private static object Counts(IEnumerable<DashPerson> people)
     {
         var list = people as IReadOnlyCollection<DashPerson> ?? [.. people];
@@ -127,6 +157,9 @@ internal sealed class AttendanceDashboardService(
             notDue = N(DashboardStatuses.NotDue),
             notScheduled = N(DashboardStatuses.NotScheduled),
             noPolicy = N(DashboardStatuses.NoPolicy),
+            remote = list.Count(p => p.Location.Remote),
+            fieldDuty = list.Count(p => p.Location.FieldDuty),
+            syncedLater = list.Count(p => p.Location.SyncedLater),
         };
     }
 
@@ -185,6 +218,11 @@ internal sealed class AttendanceDashboardService(
 
         var punches = (await db.Set<AttendanceEvent>().AsNoTracking().Where(v => v.CompanyId == company && v.EventDate == today && !v.IsDuplicate)
             .GroupBy(v => v.EmploymentId).Select(g => new { Id = g.Key, First = g.Min(v => v.EventAt) }).ToListAsync(ct).ConfigureAwait(false)).ToDictionary(x => x.Id, x => x.First);
+        // S1.64c (R-984): today's phone punches with a location verdict: the mode they were judged under and whether they were sent later. Counts only, never a position.
+        var located = (await db.Set<LocationEvidence>().AsNoTracking().Where(v => v.CompanyId == company && v.EventDate == today)
+            .GroupBy(v => v.EmploymentId)
+            .Select(g => new { Id = g.Key, Remote = g.Any(v => v.Mode == AttendanceLocationPolicy.ModeUnrestricted), Field = g.Any(v => v.Mode == AttendanceLocationPolicy.ModeFieldDuty), Later = g.Any(v => v.NetworkStatus == "offline") })
+            .ToListAsync(ct).ConfigureAwait(false)).ToDictionary(x => x.Id, x => new LocationFlags(x.Remote, x.Field, x.Later));
         var onLeave = (await db.Set<LeaveRequestDay>().AsNoTracking().Where(d => d.CompanyId == company && d.LeaveDate == today && (d.RequestStatus == "approved" || d.RequestStatus == "cancel_requested"))
             .Select(d => d.EmploymentId).Distinct().ToListAsync(ct).ConfigureAwait(false)).ToHashSet();
         var dayStart = AttendanceRequestRules.LocalInstant(today, TimeOnly.MinValue, 0, zone).ToUniversalTime();
@@ -210,7 +248,8 @@ internal sealed class AttendanceDashboardService(
 
             var first = punches.TryGetValue(r.Id, out var at) ? at : (DateTimeOffset?)null;
             var status = DashboardRules.Classify(hasShift, start, end, grace.TryGetValue(r.Id, out var minutes) ? minutes : null, now, first, onLeave.Contains(r.Id), onDuty.Contains(r.Id));
-            result.Add(new DashPerson(r.Id, company, r.EmployeeNo, r.FirstName, r.LastName, r.OrgUnitId, r.BranchId, r.LocationId, status, hasShift ? start : null, hasShift ? end : null, first));
+            result.Add(new DashPerson(r.Id, company, r.EmployeeNo, r.FirstName, r.LastName, r.OrgUnitId, r.BranchId, r.LocationId, status, hasShift ? start : null, hasShift ? end : null, first,
+                located.GetValueOrDefault(r.Id) ?? LocationFlags.None));
         }
 
         return result;
@@ -269,5 +308,19 @@ internal sealed class AttendanceDashboardService(
 
     private sealed record DashPerson(
         Guid EmploymentId, Guid CompanyId, string EmployeeNo, string FirstName, string? LastName, Guid? OrgUnitId, Guid? BranchId, Guid? LocationId, string Status,
-        DateTimeOffset? ShiftStart, DateTimeOffset? ShiftEnd, DateTimeOffset? FirstPunch);
+        DateTimeOffset? ShiftStart, DateTimeOffset? ShiftEnd, DateTimeOffset? FirstPunch, LocationFlags Location);
+
+    /// <summary>Today's phone punches of a person (slice S1.64c, R-984): under mode C (remote), under mode D (field duty), any sent later. Beside the status, not a status.</summary>
+    private sealed record LocationFlags(bool Remote, bool FieldDuty, bool SyncedLater)
+    {
+        public static LocationFlags None { get; } = new(false, false, false);
+
+        public bool Has(string flag) => flag switch
+        {
+            DashboardLocationFlags.Remote => Remote,
+            DashboardLocationFlags.FieldDuty => FieldDuty,
+            DashboardLocationFlags.SyncedLater => SyncedLater,
+            _ => false,
+        };
+    }
 }
