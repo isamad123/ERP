@@ -298,6 +298,15 @@ public static partial class ApiHost
             options, sp.GetRequiredService<IClock>(), sp.GetRequiredService<IPasswordHasher>(), platformIssuer, platformEncryptor));
         AddPlatformOperations(services, config, options, secretStore, platformHosts);
 
+        // Slice S1.65b (Build item 6, R-850): the phone's setup turns a company code into the customer's host name on the control-plane host names only.
+        services.AddSingleton<Erp.Kernel.Application.ControlPlane.Tenancy.ITenantEndpointLookup>(new Erp.Kernel.Infrastructure.ControlPlane.Tenancy.TenantEndpointLookup(options));
+        services.AddSingleton<Erp.Kernel.Domain.ControlPlane.TenantEndpointRateCounters>();
+        services.AddSingleton(new Erp.Kernel.Api.Platform.TenantEndpointLookupOptions
+        {
+            PerAddressPerMinute = config.GetValue("Platform:EndpointLookup:PerAddressPerMinute", 10),
+            PerMinute = config.GetValue("Platform:EndpointLookup:PerMinute", 600),
+        });
+
         // Slice S1.63b (Build item 10): support grants. The vendor asks and opens on the console; the customer decides on its own host; the gate checks the control
         // plane on every request under a grant (the sign-in login of the control plane reads and writes cp.support_grants only).
         services.AddScoped<Erp.Kernel.Contracts.Access.SupportGrantContext>();
@@ -391,6 +400,7 @@ public static partial class ApiHost
         app.MapBrandingEndpoints(); // S1.15a: the public sign-in page's branding
         Erp.Hrm.Api.Recruitment.CareersEndpoints.MapHrmCareersEndpoints(app); // S1.66a: the public careers page (anonymous, host-name tenant only, reviewed list)
         Erp.Kernel.Api.Platform.PlatformEndpoints.MapPlatformEndpoints(app); // S1.17a: the vendor platform console (platform hosts and tokens only)
+        Erp.Kernel.Api.Platform.TenantEndpointEndpoints.MapTenantEndpointLookup(app); // S1.65b: the phone's company-code lookup (control-plane hosts only, anonymous, limited)
         var api = app.MapGroup(string.Empty).RequireAuthorization();
         api.MapIdentityAccountEndpoints();
         api.MapAccessEndpoints();

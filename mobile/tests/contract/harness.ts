@@ -14,11 +14,20 @@ export interface Client {
   OfflineError: new (...args: any[]) => Error;
   SyncEngine: new (...args: any[]) => any;
   Uploader: new (...args: any[]) => any;
+  /** S1.65b additions (absent from the 1.1.0 client; only the current-only scenarios use them). */
+  lookupTenantEndpoint?: any;
+  readPolicy?: any;
+  needsApproval?: any;
+  wipeDevice?: any;
 }
 
 export interface World {
   client: Client;
   baseHost: string;
+  /** The customer's code and the control-plane host of the lookup (S1.65b). */
+  code: string;
+  consoleHost: string;
+  lookup: (request: { method: string; path: string; headers: Record<string, string>; body?: Uint8Array | string }) => Promise<{ status: number; headers: Record<string, string>; body: Uint8Array }>;
   port: number;
   login: string;
   password: string;
@@ -52,6 +61,8 @@ export async function createWorld(client: Client): Promise<World> {
   const world = {
     client,
     baseHost: env.CONTRACT_HOST!,
+    code: env.CONTRACT_CODE ?? '',
+    consoleHost: env.CONTRACT_CONSOLE ?? '',
     port,
     login: env.CONTRACT_LOGIN!,
     password: env.CONTRACT_PASSWORD!,
@@ -81,12 +92,12 @@ export async function createWorld(client: Client): Promise<World> {
   const map = new Map<string, string>();
   world.kv = { map, async get(k) { return map.get(k) ?? null; }, async set(k, v) { map.set(k, v); }, async remove(k) { map.delete(k); } };
 
-  const transport = (request: { method: string; path: string; headers: Record<string, string>; body?: Uint8Array | string }) =>
+  const send = (host: string) => (request: { method: string; path: string; headers: Record<string, string>; body?: Uint8Array | string }) =>
     new Promise<{ status: number; headers: Record<string, string>; body: Uint8Array }>((resolve, reject) => {
       if (cut || allowed <= 0) { reject(new Error('network cut by the harness')); return; }
       if (allowed !== Infinity) allowed -= 1;
       world.network.sent += 1;
-      const headers = { ...request.headers, host: world.baseHost };
+      const headers = { ...request.headers, host };
       const req = http.request({ host: '127.0.0.1', port, method: request.method, path: request.path, headers }, (res) => {
         const parts: Buffer[] = [];
         res.on('data', (c: Buffer) => parts.push(c));
@@ -103,6 +114,9 @@ export async function createWorld(client: Client): Promise<World> {
       if (request.body !== undefined) req.write(request.body);
       req.end();
     });
+
+  const transport = send(world.baseHost);
+  world.lookup = send(world.consoleHost);
 
   world.env = (overrides = {}) => ({
     transport, clock: world.clock, tokens: world.tokens, device: world.device, sha256: world.sha256,
