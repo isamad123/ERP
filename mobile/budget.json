@@ -1,5 +1,5 @@
 {
-  "_comment": "Size budgets of the Android app (S1.65a item 5; ADR-mobile-stack). Document 13 section 22 sets no package-size figure for the app (only cold start under 3 seconds, transitions under 300 ms, 60 fps: FR-UX-MOB-09), so these are PROPOSED budgets, recorded as recommendation R-815 and measured on the spike (Hermes bundle 1.67 MB, release package 28.3 MB for arm64-v8a): each may grow by about a quarter over the measured spike value until the shell exists; S1.65c re-measures and sets the final figures. The release package budget is checked by scripts/budget.mjs --package <apk>.",
-  "hermesBundleBytes": 2400000,
+  "_comment": "Size budgets of the Android app (S1.65a item 5; ADR-mobile-stack). Document 13 section 22 sets no package-size figure for the app (only cold start under 3 seconds, transitions under 300 ms, 60 fps: FR-UX-MOB-09). After S1.65c (R-919): the Hermes bundle measured 2,340,212 bytes with the shell, offline store, outbox and push client, and its budget is the measured value plus about 10 percent. The release package could not be built where part c was written (no Android SDK); the per-ABI budget stays at the proposed figure until the first CI build of part c prints the real one (docs/performance/S1.65-mobile.md). The package budget is checked by scripts/budget.mjs --package <apk>.",
+  "hermesBundleBytes": 2580000,
   "releaseApkBytesPerAbi": 35000000
 }

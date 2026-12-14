@@ -18,15 +18,30 @@ export function resolvedGroups(text) {
   return groups;
 }
 
+// Artefacts that never ship, even inside an allowed group (R-772: push messaging only; no analytics, crash reporting, performance, remote config, ads or ML Kit).
+export const DENIED_ARTEFACT = /analytics|crashlytics|measurement(?!-connector)|perf|remote-config|-abt|-ads|mlkit|vision|firebase-appcheck|firebase-auth|firestore|firebase-database|firebase-storage|firebase-functions|dynamic-links|inappmessaging/i;
+
 export function unreviewed(text, groups = config.gradleGroups) {
   const known = (g) => groups.some((x) => g === x.group || (x.prefix && g.startsWith(x.prefix)));
-  return [...resolvedGroups(text).keys()].filter((g) => !known(g)).sort();
+  const unknownGroups = [...resolvedGroups(text).keys()].filter((g) => !known(g));
+  // A group with a list of artefacts (the R-772 push groups) allows only those artefacts, and never a denied one.
+  const unknownArtefacts = [];
+  for (const [group, artefacts] of resolvedGroups(text)) {
+    const entry = groups.find((x) => x.group === group);
+    if (!entry || !entry.artifacts) continue;
+    for (const a of artefacts) if (!entry.artifacts.includes(a) || DENIED_ARTEFACT.test(a)) unknownArtefacts.push(`${group}:${a}`);
+  }
+  return [...unknownGroups, ...unknownArtefacts].sort();
 }
 
 if (process.argv[2] === '--self-test') {
   const bad = unreviewed('+--- com.google.firebase:firebase-messaging:24.0.0', [{ group: 'androidx.core' }]);
   const good = unreviewed('+--- androidx.core:core:1.0', [{ group: 'androidx.core' }]);
-  if (bad.length !== 1 || good.length !== 0) { console.error('native-check self-test FAILED'); process.exit(1); }
+  const push = [{ group: 'com.google.firebase', artifacts: ['firebase-messaging'] }];
+  const fcm = unreviewed('+--- com.google.firebase:firebase-messaging:24.0.0', push);
+  const analytics = unreviewed('+--- com.google.firebase:firebase-analytics:22.0.0\n+--- com.google.firebase:firebase-messaging:24.0.0', push);
+  const connector = unreviewed('+--- com.google.firebase:firebase-measurement-connector:19.0.0', [{ group: 'com.google.firebase', artifacts: ['firebase-measurement-connector'] }]);
+  if (bad.length !== 1 || good.length !== 0 || fcm.length !== 0 || analytics.length !== 1 || connector.length !== 0) { console.error('native-check self-test FAILED'); process.exit(1); }
   console.log('native-check self-test passed');
 } else {
   const list = readFileSync(process.argv[2], 'utf8');

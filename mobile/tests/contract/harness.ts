@@ -19,6 +19,11 @@ export interface Client {
   readPolicy?: any;
   needsApproval?: any;
   wipeDevice?: any;
+  /** S1.65c additions (the outbox, offline store and sync coordinator). */
+  OfflineStore?: any;
+  Outbox?: any;
+  outboxStoreOf?: any;
+  SyncCoordinator?: any;
 }
 
 export interface World {

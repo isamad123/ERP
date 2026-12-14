@@ -1,0 +1,199 @@
+import { ApiClient, Outbox, OfflineStore, backoffMs, describeSync, outboxStoreOf, skewSeconds, tableOf } from './index.ts';
+import type { ClientEnvironment, HttpRequest, HttpResponse, OutboxItem } from './index.ts';
+import { sqlitePort } from '../../../tests/support/sqlPort.ts';
+
+const encoder = new TextEncoder();
+const json = (status: number, body: unknown, headers: Record<string, string> = {}): HttpResponse => ({ status, headers, body: encoder.encode(JSON.stringify(body)) });
+
+const receipt = (key: string, outcome: string, extra: Record<string, unknown> = {}) => ({ key, command: 'test.note', outcome, receivedAt: '2026-12-14T08:00:05Z', deviceTime: '2026-12-14T08:00:00Z', ...extra });
+
+function rig(answers: (HttpResponse | Error | ((r: HttpRequest) => HttpResponse))[]) {
+  const sent: HttpRequest[] = [];
+  let now = new Date('2026-12-14T08:00:00Z');
+  const env: ClientEnvironment = {
+    transport: async (request) => {
+      sent.push(request);
+      const next = answers.shift();
+      if (next === undefined) throw new Error('no answer left');
+      if (next instanceof Error) throw next;
+      return typeof next === 'function' ? next(request) : next;
+    },
+    clock: { now: () => now },
+    tokens: { read: async () => ({ accessToken: 'a', refreshToken: 'r', sessionId: 's' }), write: async () => undefined, clear: async () => undefined },
+    device: { installId: 'i', platform: 'android', appVersion: '1.1.0', osVersion: '14', model: 'T' },
+    sha256: async () => 'x',
+  };
+  const store = new OfflineStore(sqlitePort());
+  let n = 0;
+  const outbox = new Outbox(new ApiClient(env), outboxStoreOf(store), env.clock, () => `key-${String(++n).padStart(4, '0')}`);
+  return { outbox, store, sent, advance: (ms: number) => { now = new Date(now.getTime() + ms); } };
+}
+
+describe('outbox (FR-HRM-OFF-03, OFF-05, OFF-07, OFF-09, OFF-14)', () => {
+  it('OFF-05: a captured action is never shown as accepted until the server answers; the receipt makes it accepted', async () => {
+    const r = rig([json(201, receipt('key-0001', 'accepted', { resultRef: 'note-1' }))]);
+    await r.store.open();
+    const item = await r.outbox.enqueue({ command: 'test.note', path: '/api/test/sync/notes', body: { title: 'a' } });
+    expect(item.state).toBe('captured');
+    expect(await r.outbox.unsynced()).toBe(1);
+    const result = await r.outbox.flush();
+    expect(result).toMatchObject({ sent: 1, accepted: 1, offline: false });
+    const [after] = await r.outbox.list();
+    expect(after).toMatchObject({ state: 'accepted', resultRef: 'note-1' });
+    expect(await r.outbox.unsynced()).toBe(0);
+    expect(r.sent[0]?.headers['idempotency-key']).toBe('key-0001');
+    expect(r.sent[0]?.headers['x-captured-at']).toBe('2026-12-14T08:00:00.000Z');
+  });
+
+  it('OFF-03, OFF-16: a lost connection keeps the item queued with the same key, backs off, and the retry sends that key again', async () => {
+    const r = rig([new Error('network'), json(201, receipt('key-0001', 'accepted'))]);
+    await r.store.open();
+    await r.outbox.enqueue({ command: 'test.note', path: '/p', body: {} });
+    expect(await r.outbox.flush()).toMatchObject({ offline: true, accepted: 0 });
+    const [waiting] = await r.outbox.list();
+    expect(waiting).toMatchObject({ state: 'captured', failures: 1, reason: 'errors.client.offline' });
+    expect(waiting?.nextAttemptAt).toBe('2026-12-14T08:00:30.000Z');
+    expect(await r.outbox.flush()).toMatchObject({ sent: 0 }); // not yet due
+    r.advance(31_000);
+    expect(await r.outbox.flush()).toMatchObject({ sent: 1, accepted: 1 });
+    expect(r.sent.map((s) => s.headers['idempotency-key'])).toEqual(['key-0001', 'key-0001']);
+  });
+
+  it('OFF-16: an app killed while sending finds the item as uploading and sends the same key again', async () => {
+    const r = rig([json(201, receipt('key-0001', 'accepted', { replayed: true }))]);
+    await r.store.open();
+    const item = await r.outbox.enqueue({ command: 'test.note', path: '/p', body: {} });
+    await outboxStoreOf(r.store).put({ ...item, state: 'uploading', attempts: 1 });
+    expect(await r.outbox.unsynced()).toBe(1);
+    expect(await r.outbox.recover()).toBe(1);
+    expect(await r.outbox.flush()).toMatchObject({ accepted: 1 });
+    expect(r.sent).toHaveLength(1);
+  });
+
+  it('OFF-09: after the configured number of failures the person is told sending keeps failing', async () => {
+    const r = rig([json(503, { title: 'errors.http.503' }), json(503, { title: 'errors.http.503' }), json(503, { title: 'errors.http.503' })]);
+    await r.store.open();
+    await r.outbox.enqueue({ command: 'test.note', path: '/p', body: {} });
+    for (let i = 0; i < 3; i++) { await r.outbox.flush(true); }
+    const [item] = await r.outbox.list();
+    expect(item?.failures).toBe(3);
+    expect(r.outbox.isFailing(item as OutboxItem)).toBe(true);
+    const status = describeSync({ items: [item as OutboxItem], lastSyncedAt: null, online: true, locked: false, sessionEnded: false, updateRequired: false });
+    expect(status.reasons).toContain('failing');
+    expect(status.upToDate).toBe(false);
+  });
+
+  it('a 429 waits as long as the server said', async () => {
+    const r = rig([json(429, { title: 'errors.api.rate_limited', retryAfterSeconds: 90 }, { 'retry-after': '90' })]);
+    await r.store.open();
+    await r.outbox.enqueue({ command: 'test.note', path: '/p', body: {} });
+    await r.outbox.flush();
+    expect((await r.outbox.list())[0]?.nextAttemptAt).toBe('2026-12-14T08:01:30.000Z');
+  });
+
+  it('OFF-07: a conflict is shown with the server\'s choices and "resubmit" makes a new action with a new key', async () => {
+    const conflict = receipt('key-0001', 'conflict', { errorCode: 'errors.sync.conflict', conflictRule: 'server_wins', choices: ['keep_server', 'resubmit'] });
+    const r = rig([json(409, { title: 'errors.sync.conflict', receipt: conflict })]);
+    await r.store.open();
+    await r.outbox.enqueue({ command: 'test.note', path: '/p', body: { note: 'mine' }, ifMatch: 3 });
+    await r.outbox.flush();
+    const [rejected] = await r.outbox.list();
+    expect(rejected).toMatchObject({ state: 'rejected', reason: 'errors.sync.conflict', conflict: { rule: 'server_wins', choices: ['keep_server', 'resubmit'] } });
+    const fresh = await r.outbox.resubmit('key-0001', { body: { note: 'mine, explained' }, ifMatch: 4 });
+    expect(fresh).toMatchObject({ key: 'key-0002', state: 'captured', ifMatch: 4, replacesKey: 'key-0001', body: { note: 'mine, explained' } });
+    expect((await r.outbox.list()).map((i) => i.key)).toEqual(['key-0002']);
+  });
+
+  it('OFF-05: a refusal with a receipt is rejected with its code; a late capture sent for review is in_review', async () => {
+    const r = rig([
+      json(422, { title: 'errors.sync.outside_backdating_window', receipt: receipt('key-0001', 'rejected', { errorCode: 'errors.sync.outside_backdating_window' }) }),
+      json(202, receipt('key-0002', 'in_review')),
+    ]);
+    await r.store.open();
+    await r.outbox.enqueue({ command: 'test.note', path: '/p', body: {} });
+    await r.outbox.enqueue({ command: 'test.note', path: '/p', body: {} });
+    expect(await r.outbox.flush()).toMatchObject({ rejected: 1, inReview: 1 });
+    const states = (await r.outbox.list()).map((i) => [i.key, i.state, i.reason]);
+    expect(states).toEqual([['key-0001', 'rejected', 'errors.sync.outside_backdating_window'], ['key-0002', 'in_review', null]]);
+    expect(await r.outbox.unsynced()).toBe(0); // refused and in-review items are not "unsynced": the server has decided
+  });
+
+  it('OFF-14: the clock difference of an action is worked out from the receipt and flagged when the server flagged it', async () => {
+    expect(skewSeconds({ receivedAt: '2026-12-14T08:10:00Z', deviceTime: '2026-12-14T08:00:00Z' })).toBe(600);
+    expect(skewSeconds({ receivedAt: '2026-12-14T08:00:00Z', deviceTime: undefined })).toBeNull();
+    const r = rig([json(201, receipt('key-0001', 'accepted', { receivedAt: '2026-12-14T08:10:00Z', clockFlagged: true }))]);
+    await r.store.open();
+    await r.outbox.enqueue({ command: 'test.note', path: '/p', body: {} });
+    await r.outbox.flush();
+    const status = describeSync({ items: await r.outbox.list(), lastSyncedAt: null, online: true, locked: false, sessionEnded: false, updateRequired: false });
+    expect(status).toMatchObject({ clockFlagged: true, clockSkewSeconds: 600 });
+    expect(status.reasons).toContain('clock');
+  });
+
+  it('a 401 stops the run and leaves the item queued: the session, not the action, is the problem', async () => {
+    const r = rig([json(401, { title: 'errors.iam.session.ended' })]);
+    await r.store.open();
+    await r.outbox.enqueue({ command: 'test.note', path: '/p', body: {} });
+    await expect(r.outbox.flush()).rejects.toMatchObject({ status: 401 });
+    expect((await r.outbox.list())[0]).toMatchObject({ state: 'captured', attempts: 0 });
+  });
+
+  it('only a refused or finished item can be discarded; a waiting one never silently disappears', async () => {
+    const r = rig([]);
+    await r.store.open();
+    const item = await r.outbox.enqueue({ command: 'test.note', path: '/p', body: {} });
+    expect(await r.outbox.discard(item.key)).toBe(false);
+    expect(await r.outbox.list()).toHaveLength(1);
+  });
+
+  it('backoff doubles from 30 seconds to 15 minutes', () => {
+    expect([1, 2, 3, 4, 5, 6, 7, 8].map((n) => backoffMs(n) / 1000)).toEqual([30, 60, 120, 240, 480, 900, 900, 900]);
+  });
+});
+
+describe('offline store (FR-HRM-OFF-01, OFF-02, OFF-15, FR-KRN-SYN-05)', () => {
+  const entities = [
+    { entity: 'hrm.my_tasks', conflict: 'merge_fields', allowed: true, pageSize: 100 },
+    { entity: 'test.notes', conflict: 'server_wins', allowed: true, pageSize: 100 },
+    { entity: 'hrm.secret', conflict: 'server_wins', allowed: false, pageSize: 100 },
+  ];
+
+  it('makes one table per allowed entity from the manifest and none for a forbidden one; drops an entity the person may no longer hold', async () => {
+    const store = new OfflineStore(sqlitePort());
+    await store.open();
+    expect(await store.ensureEntities(entities)).toEqual({ created: ['hrm.my_tasks', 'test.notes'], dropped: [] });
+    expect(await store.entityList()).toEqual(['hrm.my_tasks', 'test.notes']);
+    await store.apply('test.notes', [{ id: 'n1', changedAt: '2026-12-14T08:00:00Z', removed: false, data: { title: 'x' } }]);
+    await store.set('sync.token.test.notes', 'tok');
+    expect(await store.ensureEntities(entities.filter((e) => e.entity !== 'test.notes'))).toEqual({ created: [], dropped: ['test.notes'] });
+    expect(await store.get('sync.token.test.notes')).toBeNull();
+    await expect(store.read('test.notes')).rejects.toThrow();
+  });
+
+  it('SYN-05: rows may repeat; an older copy never replaces a newer one; a removed row is deleted; a reset empties the entity', async () => {
+    const store = new OfflineStore(sqlitePort());
+    await store.open();
+    await store.ensureEntities(entities);
+    await store.apply('test.notes', [{ id: 'n1', changedAt: '2026-12-14T09:00:00Z', removed: false, data: { v: 2 } }]);
+    await store.apply('test.notes', [{ id: 'n1', changedAt: '2026-12-14T08:00:00Z', removed: false, data: { v: 1 } }]);
+    expect((await store.read('test.notes'))[0]?.data).toEqual({ v: 2 });
+    await store.apply('test.notes', [{ id: 'n2', changedAt: '2026-12-14T10:00:00Z', removed: false, data: {} }, { id: 'n1', changedAt: '2026-12-14T11:00:00Z', removed: true, data: null }]);
+    expect((await store.read('test.notes')).map((r) => r.id)).toEqual(['n2']);
+    await store.reset('test.notes');
+    expect(await store.count('test.notes')).toBe(0);
+  });
+
+  it('OFF-15: a policy limit keeps only the newest rows', async () => {
+    const store = new OfflineStore(sqlitePort());
+    await store.open();
+    await store.ensureEntities(entities);
+    await store.apply('test.notes', [1, 2, 3, 4, 5].map((n) => ({ id: `n${n}`, changedAt: `2026-12-14T0${n}:00:00Z`, removed: false, data: {} })));
+    expect(await store.limit('test.notes', 2)).toBe(3);
+    expect((await store.read('test.notes')).map((r) => r.id)).toEqual(['n5', 'n4']);
+  });
+
+  it('an entity code that is not a plain code never reaches SQL', () => {
+    expect(tableOf('hrm.my_tasks')).toBe('e_hrm__my_tasks');
+    for (const bad of ['x; drop table kv', 'Hrm.Tasks', '', '1abc', 'a b']) expect(() => tableOf(bad)).toThrow();
+  });
+});

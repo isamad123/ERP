@@ -10,6 +10,7 @@
       },
       "permissions": [
         "iam.self.manage",
+        "hrm.privacy_requests.request_own",
         "org.companies.read",
         "org.branches.read",
         "org.locations.read",

@@ -44,7 +44,8 @@ internal sealed partial class PolicyService(
     PolicyTypeCatalog types,
     IOrgStructure org,
     ICustomFieldCatalog customFields,
-    IPolicyResolver resolver) : IPolicyService
+    IPolicyResolver resolver,
+    Erp.Kernel.Contracts.Packs.IPackManager packs) : IPolicyService
 {
     public const string VersionKind = "hrm.policy.version_activation";
     public const string SetKind = "hrm.policy.assignment_activation";
