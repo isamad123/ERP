@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button, EmptyState, ErrorPanel, PageHeader, SelectField, Skeleton, StatusChip, Tabs, TextField, useToast } from '@erp/ui';
 import { EngineProvider, ExportButton, useDocumentTitle, type EngineApi } from '@erp/engine';
-import { formatDate, formatDateTime, useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
+import { formatDate, formatDateTime, formatInteger, useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
 import { ApiProblem, sendText } from '../../api/client';
 import { sod, type SodChange, type SodConflict, type SodRule, type SodSeverity, type SodSuggestion } from '../../api/sod';
 import { nameOf } from '../../api/workflow';
@@ -26,16 +26,20 @@ type Dialog =
 
 export default function SodScreen() {
   const { t } = useText();
-  const { can, writable } = useShell();
+  const { can, writable, facts } = useShell();
   useDocumentTitle(t('sod.title'));
   const [tab, setTab] = useState('rules');
   const [dialog, setDialog] = useState<Dialog | null>(null);
-  const manage = writable && can('iam.sod.manage');
+  // Review S1.63c M2: without the add-on the rules in force still apply, so they stay readable and can be ended; adding and changing need the add-on.
+  const licensed = facts.features.has('iam.sod');
+  const mayManage = writable && can('iam.sod.manage');
+  const manage = mayManage && licensed;
   return (
     <div className="erp-page">
       <PageHeader title={t('sod.title')} description={t('sod.description')} />
+      {!licensed && <p role="note" className="erp-muted">{t('sod.unlicensed')}</p>}
       <Tabs label={t('sod.title')} selectedKey={tab} onSelectionChange={setTab} tabs={[
-        { id: 'rules', title: t('sod.tab.rules'), content: <RulesTab manage={manage} open={setDialog} /> },
+        { id: 'rules', title: t('sod.tab.rules'), content: <RulesTab manage={manage} canEnd={mayManage} licensed={licensed} open={setDialog} /> },
         { id: 'conflicts', title: t('sod.tab.conflicts'), content: <ConflictsTab manage={manage} open={setDialog} /> },
         { id: 'findings', title: t('sod.tab.findings'), content: <FindingsTab /> },
       ]} />
@@ -66,12 +70,12 @@ function Loading<T>({ query, children }: { query: { isPending: boolean; isError:
   return <>{children(query.data)}</>;
 }
 
-function RulesTab({ manage, open }: { manage: boolean; open: (d: Dialog) => void }) {
+function RulesTab({ manage, canEnd, licensed, open }: { manage: boolean; canEnd: boolean; licensed: boolean; open: (d: Dialog) => void }) {
   const { t } = useText();
   const { locale, timeZone } = useLocaleSettings();
   const names = useNames();
   const rules = useQuery({ queryKey: [...KEY, 'rules'], queryFn: ({ signal }) => sod.rules(false, signal), refetchOnMount: 'always' });
-  const suggestions = useQuery({ queryKey: [...KEY, 'suggestions'], queryFn: ({ signal }) => sod.suggestions(signal), refetchOnMount: 'always' });
+  const suggestions = useQuery({ queryKey: [...KEY, 'suggestions'], queryFn: ({ signal }) => sod.suggestions(signal), refetchOnMount: 'always', enabled: licensed });
   const lang = locale === 'ur' ? 'ur' : 'en';
   return (
     <div className="erp-stack">
@@ -83,7 +87,7 @@ function RulesTab({ manage, open }: { manage: boolean; open: (d: Dialog) => void
             <caption className="erp-visually-hidden">{t('sod.rules.title')}</caption>
             <thead><tr>
               <th scope="col">{t('sod.col.rule')}</th><th scope="col">{t('sod.col.scope')}</th><th scope="col">{t('sod.col.sides')}</th><th scope="col">{t('sod.col.severity')}</th>
-              <th scope="col">{t('sod.col.from')}</th>{manage && <th scope="col"><span className="erp-visually-hidden">{t('sod.col.actions')}</span></th>}
+              <th scope="col">{t('sod.col.from')}</th>{canEnd && <th scope="col"><span className="erp-visually-hidden">{t('sod.col.actions')}</span></th>}
             </tr></thead>
             <tbody>
               {items.map((r) => (
@@ -93,9 +97,9 @@ function RulesTab({ manage, open }: { manage: boolean; open: (d: Dialog) => void
                   <td><Sides left={r.left} right={r.right} /></td>
                   <td><StatusChip status={r.severity === 'block' ? 'blocked' : 'pending'} label={names.severity(r.severity)} /></td>
                   <td>{formatDate(r.validFrom, lang, timeZone)}</td>
-                  {manage && (
+                  {canEnd && (
                     <td><span className="erp-row erp-wrap">
-                      <Button variant="quiet" aria-label={t('sod.severity.change.for', { rule: names.name(r.name, r.code) })} onPress={() => open({ kind: 'severity', rule: r })}>{t('sod.severity.change')}</Button>
+                      {manage && <Button variant="quiet" aria-label={t('sod.severity.change.for', { rule: names.name(r.name, r.code) })} onPress={() => open({ kind: 'severity', rule: r })}>{t('sod.severity.change')}</Button>}
                       <Button variant="quiet" aria-label={t('sod.end.for', { rule: names.name(r.name, r.code) })} onPress={() => open({ kind: 'end', rule: r })}>{t('sod.end')}</Button>
                     </span></td>
                   )}
@@ -105,7 +109,7 @@ function RulesTab({ manage, open }: { manage: boolean; open: (d: Dialog) => void
           </table>
         )}</Loading>
       </section>
-      <section aria-labelledby="sod-suggestions" className="erp-stack">
+      {licensed && <section aria-labelledby="sod-suggestions" className="erp-stack">
         <h2 id="sod-suggestions">{t('sod.suggestions.title')}</h2>
         <p className="erp-muted">{t('sod.suggestions.body')}</p>
         <Loading query={suggestions}>{(items) => items.length === 0 ? <EmptyState title={t('sod.suggestions.empty')} /> : (
@@ -130,8 +134,30 @@ function RulesTab({ manage, open }: { manage: boolean; open: (d: Dialog) => void
             </tbody>
           </table>
         )}</Loading>
-      </section>
+      </section>}
     </div>
+  );
+}
+
+/** What a user rule meets today (review S1.63c M1): the roles that alone hold both sides and how many people hold both; read only, asked as the sides are typed. */
+function Impact({ left, right }: { left: string; right: string }) {
+  const { t } = useText();
+  const { locale, numbers } = useLocaleSettings();
+  const names = useNames();
+  const ready = left !== '' && right !== '' && left !== right;
+  const query = useQuery({ queryKey: [...KEY, 'impact', left, right], queryFn: ({ signal }) => sod.impact(left, right, signal), enabled: ready });
+  if (!ready) return null;
+  return (
+    <section aria-labelledby="sod-impact" aria-live="polite" className="erp-stack">
+      <h3 id="sod-impact" className="erp-h4">{t('sod.impact.title')}</h3>
+      {query.isPending ? <p className="erp-muted">{t('sod.impact.loading')}</p>
+        : query.isError || !query.data ? <p className="erp-muted">{t('sod.impact.error')}</p>
+          : <>
+            <p>{query.data.roles.length === 0 ? t('sod.impact.noRoles')
+              : t('sod.impact.roles', { roles: query.data.roles.map((r) => names.name(r.name, r.code)).join(locale === 'ur' ? '، ' : ', ') })}</p>
+            <p>{t('sod.impact.people', { count: formatInteger(query.data.people, numbers) })}</p>
+          </>}
+    </section>
   );
 }
 
@@ -268,6 +294,7 @@ function SodDialog({ dialog, onClose }: { dialog: Dialog; onClose: () => void })
         effect={t(severity === 'block' ? 'sod.severity.block.effect' : 'sod.severity.warn.effect')} onClose={onClose}
         onConfirm={async (reason) => { done(await sod.add({ suggestionCode: s.code, severity, reason }), 'sod.add.done'); }}>
         <SelectField label={t('sod.col.severity')} value={severity} onChange={(v) => setSeverity(v as SodSeverity)} options={severities} />
+        {s.scope === 'user' && <Impact left={s.left} right={s.right} />}
       </ReasonDialog>
     );
   }
@@ -286,6 +313,7 @@ function SodDialog({ dialog, onClose }: { dialog: Dialog; onClose: () => void })
       <TextField label={t('sod.field.left')} help={t(scope === 'user' ? 'sod.field.side.help.user' : 'sod.field.side.help.document')} isRequired value={left} onChange={setLeft} />
       <TextField label={t('sod.field.right')} isRequired value={right} onChange={setRight} />
       <SelectField label={t('sod.col.severity')} value={severity} onChange={(v) => setSeverity(v as SodSeverity)} options={severities} />
+      {scope === 'user' && <Impact left={left.trim()} right={right.trim()} />}
     </ReasonDialog>
   );
 }

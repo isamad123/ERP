@@ -1,15 +1,21 @@
 {
-  "_comment": "Segregation-of-duties suggestions of the kernel (slice S1.63c Build item 14, R-830). Data only: every suggestion is inactive until the customer adds it on /admin/sod. scope user pairs permission codes one person must not hold together; scope document pairs action codes (create:<table>, change:<table>, request:<kind>, approve:<kind>) one person must not both do to the same record. Urdu texts to be reviewed by a native speaker.",
+  "_comment": "Segregation-of-duties suggestions of the kernel (slice S1.63c Build item 14, R-830). Data only: every suggestion is inactive until the customer adds it on /admin/sod. scope user pairs permission codes one person must not hold together; scope document pairs action codes (create:<table>, change:<table>, request:<kind>, approve:<kind>) one person must not both do to the same record. Urdu texts to be reviewed by a native speaker. A user-scope suggestion that a shipped role holds whole on its own ships as warn and says which role to split (review S1.63c M1, R-849); the add dialog shows the roles and people a rule meets.",
   "module": "kernel",
   "rules": [
     {
       "code": "kernel.roles_assign_approve",
-      "severity": "block",
+      "severity": "warn",
       "scope": "user",
       "left": "iam.roles.assign",
       "right": "iam.maker_checker.approve",
-      "name": {"en": "Give roles and approve access changes", "ur": "کردار دینا اور رسائی کی تبدیلیاں منظور کرنا"},
-      "description": {"en": "Nobody both gives roles to people and approves the access changes others ask for.", "ur": "کوئی شخص لوگوں کو کردار دینے اور دوسروں کی مانگی ہوئی رسائی کی تبدیلیاں منظور کرنے، دونوں کام نہیں کرتا۔"}
+      "name": {
+        "en": "Give roles and approve access changes",
+        "ur": "کردار دینا اور رسائی کی تبدیلیاں منظور کرنا"
+      },
+      "description": {
+        "en": "Nobody both gives roles to people and approves the access changes others ask for. The shipped Tenant Admin role holds both sides: split it into two roles before you make this rule refuse, or nobody can be given it (review S1.63c M1).",
+        "ur": "کوئی شخص لوگوں کو کردار دینے اور دوسروں کی مانگی ہوئی رسائی کی تبدیلیاں منظور کرنے، دونوں کام نہیں کرتا۔ فراہم کردہ ٹیننٹ ایڈمن کا کردار دونوں رخ رکھتا ہے: اس اصول کو انکار والا بنانے سے پہلے اس کردار کو دو کرداروں میں تقسیم کریں، ورنہ یہ کردار کسی کو نہیں دیا جا سکے گا۔"
+      }
     },
     {
       "code": "kernel.roles_manage_assign",
@@ -17,8 +23,14 @@
       "scope": "user",
       "left": "iam.roles.manage",
       "right": "iam.roles.assign",
-      "name": {"en": "Define roles and give them", "ur": "کردار بنانا اور انہیں دینا"},
-      "description": {"en": "A person who changes what roles allow should not also give those roles to people.", "ur": "جو شخص کرداروں کی اجازتیں بدلتا ہے اسے وہی کردار لوگوں کو نہیں دینے چاہییں۔"}
+      "name": {
+        "en": "Define roles and give them",
+        "ur": "کردار بنانا اور انہیں دینا"
+      },
+      "description": {
+        "en": "A person who changes what roles allow should not also give those roles to people. The shipped Tenant Admin role holds both sides: split it into two roles before you make this rule refuse, or nobody can be given it (review S1.63c M1).",
+        "ur": "جو شخص کرداروں کی اجازتیں بدلتا ہے اسے وہی کردار لوگوں کو نہیں دینے چاہییں۔ فراہم کردہ ٹیننٹ ایڈمن کا کردار دونوں رخ رکھتا ہے: اس اصول کو انکار والا بنانے سے پہلے اس کردار کو دو کرداروں میں تقسیم کریں، ورنہ یہ کردار کسی کو نہیں دیا جا سکے گا۔"
+      }
     }
   ]
 }

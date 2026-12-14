@@ -16,13 +16,13 @@ import SodScreen from './sod';
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 const COMPANY = '00000000-0000-7000-8000-000000000001';
 
-function shell(permissions: string[]): ShellValue {
+function shell(permissions: string[], features: string[] = ['iam.sod']): ShellValue {
   const grants = permissions.map((code) => ({ code, companies: null }));
   return {
     me: { userId: 'u-me', displayName: 'Me', language: 'en', timeZone: 'Asia/Karachi', defaultCompanyId: COMPANY, companies: [{ id: COMPANY, code: 'C1', name: { en: 'First company' } }],
       permissions: grants, mfa: { required: false, methods: [], enrolBy: null }, numbers: { digits: 'western', grouping: 'international' } },
-    capabilities: { modules: [], features: ['iam.sod'], flags: [], state: 'active', nextState: null, nextStateOn: null, warnings: [] },
-    facts: accessFacts(['iam.sod'], grants, 'active'),
+    capabilities: { modules: [], features, flags: [], state: 'active', nextState: null, nextStateOn: null, warnings: [] },
+    facts: accessFacts(features, grants, 'active'),
     can: (code: string) => permissions.includes(code),
     writable: true,
     activeCompany: null,
@@ -60,6 +60,7 @@ function serve() {
     if (method === 'GET' && path === '/api/iam/sod/suggestions') return json({ items: [suggestion({ code: rule.code, name: rule.name, activeRuleId: 'r1' }), suggestion()] });
     if (method === 'GET' && path === '/api/iam/sod/conflicts') return json({ items: [conflict] });
     if (method === 'GET' && path === '/api/iam/sod/findings') return json({ items: [finding] });
+    if (method === 'GET' && path === '/api/iam/sod/impact') return json({ roles: [{ id: 'ro1', code: 'payroll_manager', name: { en: 'Payroll Manager' }, baseline: true }], people: 4 });
     if (method === 'POST' || method === 'PUT') return json({ outcome: 'pending', id: null, requestId: 'm1' }, 202);
     return json({ status: 404, title: 'errors.data.not_found' }, 404);
   }));
@@ -67,10 +68,10 @@ function serve() {
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
-function show(permissions: string[]) {
+function show(permissions: string[], features?: string[]) {
   return render(
     <MemoryRouter initialEntries={['/admin/sod']}><I18nRoot locale="en"><ToastProvider><QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <ShellValueProvider value={shell(permissions)}><SodScreen /></ShellValueProvider>
+      <ShellValueProvider value={shell(permissions, features)}><SodScreen /></ShellValueProvider>
     </QueryClientProvider></ToastProvider></I18nRoot></MemoryRouter>,
   );
 }
@@ -96,6 +97,10 @@ describe('the segregation-of-duties screen', () => {
     await user.click(await screen.findByRole('button', { name: 'Add the rule Hold salaries and approve their release' }));
     const dialog = within(await screen.findByRole('alertdialog'));
     expect(dialog.getByText(/is refused with this rule's name/)).toBeTruthy();
+    // Review S1.63c M1: the dialog says which roles hold both sides on their own and how many people hold both today.
+    expect(await dialog.findByText(/Roles that alone hold both sides: Payroll Manager\./)).toBeTruthy();
+    expect(dialog.getByText(/People who hold both sides today: 4\./)).toBeTruthy();
+    expect(sent.find((s) => s.path === '/api/iam/sod/impact')).toBeTruthy();
     await user.type(dialog.getByRole('textbox', { name: /Reason/ }), 'internal audit');
     await user.click(dialog.getByRole('button', { name: 'Add' }));
     await waitFor(() => expect(sent.find((s) => s.method === 'POST')).toBeTruthy());
@@ -130,5 +135,18 @@ describe('the segregation-of-duties screen', () => {
     expect(findings.getByText('Kamran')).toBeTruthy();
     expect(findings.getByText('Refused')).toBeTruthy();
     expect(findings.getByText('Giving access')).toBeTruthy();
+  });
+
+  it('FR_KRN_IAM_15_without_the_add_on_the_rules_in_force_can_be_read_and_ended_but_nothing_added', async () => {
+    // Review S1.63c M2 (R-849): rules in force keep applying without the licence, so the screen still shows them and offers ending, nothing else.
+    serve();
+    show(['iam.sod.read', 'iam.sod.manage'], []);
+    expect(await screen.findByText(/no longer includes segregation of duties/)).toBeTruthy();
+    const rules = within(await screen.findByRole('table', { name: 'Rules in force' }));
+    expect(rules.getByRole('button', { name: 'End the rule Run payroll and approve it' })).toBeTruthy();
+    expect(rules.getAllByRole('button')).toHaveLength(1);
+    expect(screen.queryByRole('button', { name: 'Write a rule' })).toBeNull();
+    expect(screen.queryByRole('table', { name: 'Suggestions' })).toBeNull();
+    expect(sent.find((s) => s.path === '/api/iam/sod/suggestions')).toBeUndefined();
   });
 });

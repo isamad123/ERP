@@ -1,15 +1,21 @@
 {
-  "_comment": "Segregation-of-duties suggestions of HR (slice S1.63c Build item 14, R-830). Data only: every suggestion is inactive until the customer adds it on /admin/sod. scope user pairs permission codes one person must not hold together; scope document pairs action codes one person must not both do to the same record (create:<table> from the change log; approve:<route or held kind> on the route's document or the held change's subject). Urdu texts to be reviewed by a native speaker.",
+  "_comment": "Segregation-of-duties suggestions of HR (slice S1.63c Build item 14, R-830). Data only: every suggestion is inactive until the customer adds it on /admin/sod. scope user pairs permission codes one person must not hold together; scope document pairs action codes one person must not both do to the same record (create:<table> from the change log; approve:<route or held kind> on the route's document or the held change's subject). Urdu texts to be reviewed by a native speaker. A user-scope suggestion that a shipped role holds whole on its own ships as warn and says which role to split (review S1.63c M1, R-849); the add dialog shows the roles and people a rule meets.",
   "module": "hrm",
   "rules": [
     {
       "code": "hrm.pay_run_create_approve",
-      "severity": "block",
+      "severity": "warn",
       "scope": "user",
       "left": "hrm.pay.run",
       "right": "hrm.pay.run.approve",
-      "name": {"en": "Run payroll and approve it", "ur": "پے رول چلانا اور اسے منظور کرنا"},
-      "description": {"en": "Nobody both creates and calculates pay runs and approves them.", "ur": "کوئی شخص پے رن بنانے اور حساب کرنے اور انہیں منظور کرنے، دونوں کام نہیں کرتا۔"}
+      "name": {
+        "en": "Run payroll and approve it",
+        "ur": "پے رول چلانا اور اسے منظور کرنا"
+      },
+      "description": {
+        "en": "Nobody both creates and calculates pay runs and approves them. The shipped Payroll Manager role holds both sides: split it into two roles before you make this rule refuse, or nobody can be given it (review S1.63c M1).",
+        "ur": "کوئی شخص پے رن بنانے اور حساب کرنے اور انہیں منظور کرنے، دونوں کام نہیں کرتا۔ فراہم کردہ پے رول مینیجر کا کردار دونوں رخ رکھتا ہے: اس اصول کو انکار والا بنانے سے پہلے اس کردار کو دو کرداروں میں تقسیم کریں، ورنہ یہ کردار کسی کو نہیں دیا جا سکے گا۔"
+      }
     },
     {
       "code": "hrm.pay_run_same_run",
@@ -17,17 +23,29 @@
       "scope": "document",
       "left": "create:hrm.pay_runs",
       "right": "approve:hrm.pay_run",
-      "name": {"en": "Approve a pay run you created", "ur": "اپنا بنایا ہوا پے رن منظور کرنا"},
-      "description": {"en": "The person who created a pay run never approves that run.", "ur": "پے رن بنانے والا شخص وہ پے رن کبھی منظور نہیں کرتا۔"}
+      "name": {
+        "en": "Approve a pay run you created",
+        "ur": "اپنا بنایا ہوا پے رن منظور کرنا"
+      },
+      "description": {
+        "en": "The person who created a pay run never approves that run.",
+        "ur": "پے رن بنانے والا شخص وہ پے رن کبھی منظور نہیں کرتا۔"
+      }
     },
     {
       "code": "hrm.salary_hold_create_release",
-      "severity": "block",
+      "severity": "warn",
       "scope": "user",
       "left": "hrm.pay.hold.manage",
       "right": "hrm.pay.hold.approve",
-      "name": {"en": "Hold salaries and approve their release", "ur": "تنخواہ روکنا اور اس کی ادائیگی منظور کرنا"},
-      "description": {"en": "Nobody both puts salaries on hold and approves releasing them.", "ur": "کوئی شخص تنخواہیں روکنے اور انہیں جاری کرنے کی منظوری، دونوں کام نہیں کرتا۔"}
+      "name": {
+        "en": "Hold salaries and approve their release",
+        "ur": "تنخواہ روکنا اور اس کی ادائیگی منظور کرنا"
+      },
+      "description": {
+        "en": "Nobody both puts salaries on hold and approves releasing them. The shipped Payroll Manager role holds both sides: split it into two roles before you make this rule refuse, or nobody can be given it (review S1.63c M1).",
+        "ur": "کوئی شخص تنخواہیں روکنے اور انہیں جاری کرنے کی منظوری، دونوں کام نہیں کرتا۔ فراہم کردہ پے رول مینیجر کا کردار دونوں رخ رکھتا ہے: اس اصول کو انکار والا بنانے سے پہلے اس کردار کو دو کرداروں میں تقسیم کریں، ورنہ یہ کردار کسی کو نہیں دیا جا سکے گا۔"
+      }
     },
     {
       "code": "hrm.salary_hold_same_hold",
@@ -35,8 +53,14 @@
       "scope": "document",
       "left": "create:hrm.salary_holds",
       "right": "approve:hrm.salary_hold.release",
-      "name": {"en": "Release a hold you created", "ur": "اپنی لگائی ہوئی روک ختم کرنا"},
-      "description": {"en": "The person who put a salary on hold never approves releasing that hold.", "ur": "تنخواہ روکنے والا شخص اس روک کو ختم کرنے کی منظوری کبھی نہیں دیتا۔"}
+      "name": {
+        "en": "Release a hold you created",
+        "ur": "اپنی لگائی ہوئی روک ختم کرنا"
+      },
+      "description": {
+        "en": "The person who put a salary on hold never approves releasing that hold.",
+        "ur": "تنخواہ روکنے والا شخص اس روک کو ختم کرنے کی منظوری کبھی نہیں دیتا۔"
+      }
     },
     {
       "code": "hrm.loan_create_approve",
@@ -44,35 +68,59 @@
       "scope": "document",
       "left": "create:hrm.loans",
       "right": "approve:hrm.loan_application",
-      "name": {"en": "Approve a loan you entered", "ur": "اپنا درج کیا ہوا قرض منظور کرنا"},
-      "description": {"en": "The person who entered a loan application never approves any step of it.", "ur": "قرض کی درخواست درج کرنے والا شخص اس کا کوئی مرحلہ کبھی منظور نہیں کرتا۔"}
+      "name": {
+        "en": "Approve a loan you entered",
+        "ur": "اپنا درج کیا ہوا قرض منظور کرنا"
+      },
+      "description": {
+        "en": "The person who entered a loan application never approves any step of it.",
+        "ur": "قرض کی درخواست درج کرنے والا شخص اس کا کوئی مرحلہ کبھی منظور نہیں کرتا۔"
+      }
     },
     {
       "code": "hrm.parallel_import_signoff",
-      "severity": "block",
+      "severity": "warn",
       "scope": "user",
       "left": "hrm.parallel_runs.manage",
       "right": "hrm.parallel_runs.signoff",
-      "name": {"en": "Import a parallel run and sign it off", "ur": "متوازی رن درآمد کرنا اور اس کی منظوری دینا"},
-      "description": {"en": "Nobody both imports and compares parallel payroll runs and signs them off.", "ur": "کوئی شخص متوازی پے رول رن درآمد اور موازنہ کرنے اور ان کی حتمی منظوری، دونوں کام نہیں کرتا۔"}
+      "name": {
+        "en": "Import a parallel run and sign it off",
+        "ur": "متوازی رن درآمد کرنا اور اس کی منظوری دینا"
+      },
+      "description": {
+        "en": "Nobody both imports and compares parallel payroll runs and signs them off. The shipped Payroll Manager role holds both sides: split it into two roles before you make this rule refuse, or nobody can be given it (review S1.63c M1).",
+        "ur": "کوئی شخص متوازی پے رول رن درآمد اور موازنہ کرنے اور ان کی حتمی منظوری، دونوں کام نہیں کرتا۔ فراہم کردہ پے رول مینیجر کا کردار دونوں رخ رکھتا ہے: اس اصول کو انکار والا بنانے سے پہلے اس کردار کو دو کرداروں میں تقسیم کریں، ورنہ یہ کردار کسی کو نہیں دیا جا سکے گا۔"
+      }
     },
     {
       "code": "hrm.bank_account_change_approve",
-      "severity": "block",
+      "severity": "warn",
       "scope": "user",
       "left": "hrm.employee_bank_accounts.update",
       "right": "hrm.employee_bank_accounts.approve",
-      "name": {"en": "Change bank accounts and approve the change", "ur": "بینک اکاؤنٹ بدلنا اور تبدیلی منظور کرنا"},
-      "description": {"en": "Nobody both changes employees' bank accounts and approves those changes.", "ur": "کوئی شخص ملازمین کے بینک اکاؤنٹ بدلنے اور ان تبدیلیوں کی منظوری، دونوں کام نہیں کرتا۔"}
+      "name": {
+        "en": "Change bank accounts and approve the change",
+        "ur": "بینک اکاؤنٹ بدلنا اور تبدیلی منظور کرنا"
+      },
+      "description": {
+        "en": "Nobody both changes employees' bank accounts and approves those changes. The shipped HR Admin role holds both sides: split it into two roles before you make this rule refuse, or nobody can be given it (review S1.63c M1).",
+        "ur": "کوئی شخص ملازمین کے بینک اکاؤنٹ بدلنے اور ان تبدیلیوں کی منظوری، دونوں کام نہیں کرتا۔ فراہم کردہ ایچ آر ایڈمن کا کردار دونوں رخ رکھتا ہے: اس اصول کو انکار والا بنانے سے پہلے اس کردار کو دو کرداروں میں تقسیم کریں، ورنہ یہ کردار کسی کو نہیں دیا جا سکے گا۔"
+      }
     },
     {
       "code": "hrm.compensation_maintain_approve",
-      "severity": "block",
+      "severity": "warn",
       "scope": "user",
       "left": "hrm.compensation_assignments.create",
       "right": "hrm.pay.change.approve",
-      "name": {"en": "Maintain pay and approve pay changes", "ur": "تنخواہ درج کرنا اور تنخواہ کی تبدیلیاں منظور کرنا"},
-      "description": {"en": "Nobody both enters people's pay and approves pay changes.", "ur": "کوئی شخص لوگوں کی تنخواہ درج کرنے اور تنخواہ کی تبدیلیاں منظور کرنے، دونوں کام نہیں کرتا۔"}
+      "name": {
+        "en": "Maintain pay and approve pay changes",
+        "ur": "تنخواہ درج کرنا اور تنخواہ کی تبدیلیاں منظور کرنا"
+      },
+      "description": {
+        "en": "Nobody both enters people's pay and approves pay changes. The shipped Payroll Manager role holds both sides: split it into two roles before you make this rule refuse, or nobody can be given it (review S1.63c M1).",
+        "ur": "کوئی شخص لوگوں کی تنخواہ درج کرنے اور تنخواہ کی تبدیلیاں منظور کرنے، دونوں کام نہیں کرتا۔ فراہم کردہ پے رول مینیجر کا کردار دونوں رخ رکھتا ہے: اس اصول کو انکار والا بنانے سے پہلے اس کردار کو دو کرداروں میں تقسیم کریں، ورنہ یہ کردار کسی کو نہیں دیا جا سکے گا۔"
+      }
     }
   ]
 }

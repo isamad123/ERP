@@ -25,6 +25,13 @@ internal static class SodStore
     public const string Warned = "warned";
     public const string Acknowledged = "acknowledged";
 
+    /// <summary>
+    /// The customer-wide advisory lock of the gate (review S1.63c H1, R-848): taken before what a person holds is read and held to the end of the change's
+    /// transaction, so two changes that each give one side of a rule are decided one after the other and the second sees the first. Access changes are rare and
+    /// short, so one key costs little and cannot deadlock with another key of this gate.
+    /// </summary>
+    public const long GateLock = 0x53_6F_44_47_61_74_65; // "SoDGate"
+
     private const string RuleColumns = "id, code, name_i18n::text, severity, scope, left_code, right_code, valid_from, valid_to";
 
     /// <summary>The rule versions in force on the date (all scopes).</summary>

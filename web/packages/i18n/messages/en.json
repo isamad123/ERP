@@ -1160,6 +1160,8 @@
   "approvals.changes.detail.changed": "Changed (not shown)",
   "approvals.changes.kind.iam.sod_rule.change": "Change the segregation-of-duties rule {subject}",
   "approvals.changes.detail.sodSides": "Not both",
+  "approvals.changes.detail.sodRolesBoth": "Roles that alone hold both",
+  "approvals.changes.detail.sodPeopleBoth": "People holding both today",
   "approvals.changes.detail.sodSeverity": "When broken",
   "approvals.changes.sod.add": "New rule",
   "approvals.changes.sod.change": "Change of the rule",

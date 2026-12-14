@@ -20,7 +20,8 @@ const LABELS = ['changes.detail.role', 'changes.detail.company', 'changes.detail
   'changes.detail.permissionsAdded', 'changes.detail.permissionsRemoved', 'changes.detail.dataScopes', 'changes.detail.fieldRules', 'changes.detail.settingKey',
   'changes.detail.layer', 'changes.detail.newValue', 'changes.detail.version', 'changes.detail.previousEmail', 'changes.detail.newEmail',
   'changes.detail.operation', 'changes.detail.bankAccount', 'changes.detail.bankCode', 'changes.detail.accountTitle', 'changes.detail.accountNumber', 'changes.detail.iban', 'changes.detail.currency',
-  'changes.detail.mergeInto', 'changes.detail.sodSides', 'changes.detail.sodSeverity'] as const;
+  'changes.detail.mergeInto', 'changes.detail.sodSides', 'changes.detail.sodSeverity',
+  'changes.detail.sodRolesBoth', 'changes.detail.sodPeopleBoth'] as const;
 
 const KEYS = ['changes.detail.allCompanies', 'changes.detail.reset', 'changes.layer.tenant', 'changes.layer.company', 'changes.layer.role', 'changes.layer.user', 'changes.layer.pack',
   'changes.operation.create', 'changes.operation.update', 'changes.operation.delete', 'changes.detail.removed', 'changes.detail.changed',

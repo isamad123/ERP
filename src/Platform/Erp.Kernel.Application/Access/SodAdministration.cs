@@ -90,6 +90,12 @@ public sealed record SodConflictLine(
     DateTimeOffset? AcknowledgedAt,
     string? AcknowledgedNote);
 
+/// <summary>A role that alone holds both sides of a proposed user-scope rule (review S1.63c M1); <see cref="Baseline"/> when it is a shipped role.</summary>
+public sealed record SodImpactRole(Guid Id, string Code, IReadOnlyDictionary<string, string> Name, bool Baseline);
+
+/// <summary>What a proposed rule would meet today: the roles nobody could be given under a block rule and the number of people who hold both sides now.</summary>
+public sealed record SodImpactView(IReadOnlyList<SodImpactRole> Roles, int People);
+
 /// <summary>
 /// Segregation-of-duties administration (slice S1.63c Build items 13, 14 and 16; FR-KRN-IAM-15, FR-ADM-ROL-08): the shipped suggestions, the customer's rules
 /// (adding, changing and ending them is a change held for a second person while <c>iam.maker_checker.sensitive_roles</c> is on), the findings and the report
@@ -112,6 +118,9 @@ public interface ISodService
 
     /// <summary>Everyone who holds both sides of a user-scope rule in force today; null when the caller may not read it.</summary>
     Task<IReadOnlyList<SodConflictLine>?> ConflictsAsync(CancellationToken cancellationToken);
+
+    /// <summary>What a user-scope rule would meet today, before it is asked for (review S1.63c M1); null when the caller may not read rules.</summary>
+    Task<SodImpactView?> ImpactAsync(string? scope, string? left, string? right, CancellationToken cancellationToken);
 
     /// <summary>Records that an administrator saw a reported conflict and keeps it for a stated reason (a finding of kind report, never a waiver of the rule).</summary>
     Task<AccessResult> AcknowledgeAsync(Guid ruleId, Guid userId, string? note, CancellationToken cancellationToken);

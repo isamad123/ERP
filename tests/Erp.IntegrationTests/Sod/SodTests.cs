@@ -207,28 +207,162 @@ public sealed class SodTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal("small branch, reviewed monthly", line.GetProperty("acknowledgedNote").GetString());
         Assert.Equal(1L, await _h.ScalarAsync<long>("select count(*) from iam.sod_findings where rule_id = $1 and user_id = $2 and kind = 'report' and outcome = 'acknowledged'", Ct, ruleId, both));
 
+        // Review S1.63c L5: a new version of the rule (severity changed the next day, so the version of today ends and a new one starts) keeps the
+        // acknowledgement; it belongs to the rule's code and sides, not to one version.
+        _h.Clock.Advance(TimeSpan.FromDays(1));
+        var version = (await _h.GetAsync(_admin1, "/api/iam/sod/rules", Ct)).Json.GetProperty("items").EnumerateArray().Single(r => r.GetProperty("id").GetGuid() == ruleId).GetProperty("rowVersion").GetInt64();
+        var change = await _h.PutAsync(_admin1, $"/api/iam/sod/rules/{ruleId}", new { severity = "warn", reason = "monthly review instead", rowVersion = version }, Ct);
+        Assert.Equal(HttpStatusCode.Accepted, change.Status);
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(_admin2, $"/api/iam/maker-checker-requests/{change.Json.GetProperty("requestId").GetGuid()}/approve", new { reason = "ok" }, Ct)).Status);
+        line = (await _h.GetAsync(_admin1, "/api/iam/sod/conflicts", Ct)).Json.GetProperty("items").EnumerateArray().Single(l => l.GetProperty("ruleCode").GetString() == "test.block_banks" && l.GetProperty("userId").GetGuid() == both);
+        Assert.Equal("warn", line.GetProperty("severity").GetString());
+        Assert.NotEqual(ruleId, line.GetProperty("ruleId").GetGuid());
+        Assert.Equal("small branch, reviewed monthly", line.GetProperty("acknowledgedNote").GetString());
+
         // A finding is never changed or removed (append-only, also for the database owner).
         await Assert.ThrowsAnyAsync<Npgsql.PostgresException>(() => _h.ExecAsync("update iam.sod_findings set note = 'changed' where rule_id = $1", Ct, ruleId));
     }
 
     [Fact]
     [Trait("Requirement", "FR-KRN-IAM-15")]
-    public async Task FR_KRN_IAM_15_without_the_licence_the_rules_cannot_be_read_or_changed_but_rules_in_force_still_apply()
+    public async Task FR_KRN_IAM_15_without_the_licence_rules_in_force_still_apply_and_can_be_read_and_ended_but_none_added()
     {
+        // R-833 as amended by review S1.63c M2 (R-849): a control never lapses with the licence, and the customer can still see and lift it.
         var (left, right) = await PairAsync("org.org_hierarchies.read", "org.org_unit_links.read");
-        await RuleAsync("test.block_hierarchies", "block", "user", left, right);
+        var ruleId = await RuleAsync("test.block_hierarchies", "block", "user", left, right);
         var user = await _h.UserAsync(Ct);
+        var rightRole = await _h.RoleAsync(Ct, [right]);
         Assert.Equal(HttpStatusCode.Created, (await AssignAsync(_admin1, user, await _h.RoleAsync(Ct, [left]))).Status);
         var before = await fx.SetClaimAsync(_h.Code, "addons", new JsonArray(), Ct);
         try
         {
-            Assert.Equal(HttpStatusCode.NotFound, (await _h.GetAsync(_admin1, "/api/iam/sod/rules", Ct)).Status);
-            Assert.Equal(HttpStatusCode.NotFound, (await _h.PostAsync(_admin1, "/api/iam/sod/rules", new { suggestionCode = "hrm.pay_run_create_approve", reason = "x" }, Ct)).Status);
-            Assert.Equal(HttpStatusCode.Forbidden, (await AssignAsync(_admin1, user, await _h.RoleAsync(Ct, [right]))).Status); // R-833: a control never lapses with a licence
+            Assert.Equal(HttpStatusCode.Forbidden, (await AssignAsync(_admin1, user, rightRole)).Status);
+            Assert.Equal(HttpStatusCode.NotFound, (await _h.PostAsync(_admin1, "/api/iam/sod/rules", new { suggestionCode = "hrm.pay_run_same_run", reason = "x" }, Ct)).Status);
+            Assert.Equal(HttpStatusCode.NotFound, (await _h.GetAsync(_admin1, "/api/iam/sod/suggestions", Ct)).Status);
+            Assert.Equal(HttpStatusCode.NotFound, (await _h.GetAsync(_admin1, $"/api/iam/sod/impact?scope=user&left={left}&right={right}", Ct)).Status);
+            Assert.Equal(HttpStatusCode.NotFound, (await _h.PutAsync(_admin1, $"/api/iam/sod/rules/{ruleId}", new { severity = "warn", reason = "x", rowVersion = 1 }, Ct)).Status);
+
+            var rules = await _h.GetAsync(_admin1, "/api/iam/sod/rules", Ct);
+            Assert.Equal(HttpStatusCode.OK, rules.Status);
+            Assert.Contains(rules.Json.GetProperty("items").EnumerateArray(), r => r.GetProperty("id").GetGuid() == ruleId);
+            Assert.Equal(HttpStatusCode.OK, (await _h.GetAsync(_admin1, "/api/iam/sod/conflicts", Ct)).Status);
+            var findings = await _h.GetAsync(_admin1, $"/api/iam/sod/findings?userId={user}", Ct);
+            Assert.Equal(HttpStatusCode.OK, findings.Status);
+            Assert.Single(findings.Json.GetProperty("items").EnumerateArray());
+
+            var end = await _h.PostAsync(_admin1, $"/api/iam/sod/rules/{ruleId}/end", new { reason = "add-on ended" }, Ct);
+            Assert.Equal(HttpStatusCode.Accepted, end.Status);
+            Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(_admin2, $"/api/iam/maker-checker-requests/{end.Json.GetProperty("requestId").GetGuid()}/approve", new { reason = "ok" }, Ct)).Status);
+            // A version that began today and has findings ends tomorrow (its period is never empty, R-834); from then on it no longer refuses.
+            _h.Clock.Advance(TimeSpan.FromDays(1));
+            Assert.Equal(HttpStatusCode.Created, (await AssignAsync(_admin1, user, rightRole)).Status); // lifted
         }
         finally
         {
             await fx.RestoreClaimsAsync(_h.Code, before, CancellationToken.None);
+        }
+    }
+
+    [Fact]
+    [Trait("Requirement", "FR-KRN-IAM-15")]
+    public async Task FR_KRN_IAM_15_two_changes_sent_together_never_give_one_person_both_sides_of_a_block_rule()
+    {
+        // Review S1.63c H1 (R-848): the gate takes one customer-wide lock before it reads what a person holds. The test holds that lock itself, sends both
+        // changes, waits until both wait for it (a rendezvous, no timing), lets go: exactly one passes and the other is refused and recorded.
+        var (left, right) = await PairAsync("cfg.numbering_schemes.read", "cfg.numbering_voids.read");
+        var ruleId = await RuleAsync("test.block_numbering", "block", "user", left, right);
+        var leftRole = await _h.RoleAsync(Ct, [left]);
+        var rightRole = await _h.RoleAsync(Ct, [right]);
+
+        // Two assignments.
+        var first = await _h.UserAsync(Ct);
+        var (a, b) = await TogetherAsync(() => AssignAsync(_admin1, first, leftRole), () => AssignAsync(_admin2, first, rightRole));
+        OnePassesOneRefused(a, b);
+
+        // An assignment and joining a group that gives the other side.
+        var second = await _h.UserAsync(Ct);
+        var group = (await _h.PostAsync(_admin1, "/api/iam/user-groups", new { code = "g" + Guid.NewGuid().ToString("N")[..10], name = new { en = "G", ur = "G" } }, Ct)).Json.GetProperty("id").GetGuid();
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(_admin1, $"/api/iam/user-groups/{group}/roles", new { roleId = rightRole, reason = "test" }, Ct)).Status);
+        (a, b) = await TogetherAsync(() => AssignAsync(_admin1, second, leftRole), () => _h.PostAsync(_admin2, $"/api/iam/user-groups/{group}/members", new { userId = second }, Ct));
+        OnePassesOneRefused(a, b);
+
+        // A permission added to a role the person holds, and an assignment of the other side.
+        var third = await _h.UserAsync(Ct);
+        var neutral = await _h.RoleAsync(Ct, ["cfg.setup_tasks.read"]);
+        Assert.Equal(HttpStatusCode.Created, (await AssignAsync(_admin1, third, neutral)).Status);
+        (a, b) = await TogetherAsync(
+            () => _h.PutAsync(_admin1, $"/api/iam/roles/{neutral}/permissions", new { permissions = new[] { "cfg.setup_tasks.read", right }, reason = "test" }, Ct),
+            () => AssignAsync(_admin2, third, leftRole));
+        OnePassesOneRefused(a, b);
+
+        Assert.Equal(3L, await _h.ScalarAsync<long>("select count(*) from iam.sod_findings where rule_id = $1 and outcome = 'refused'", Ct, ruleId));
+        var lines = (await _h.GetAsync(_admin1, "/api/iam/sod/conflicts", Ct)).Json.GetProperty("items").EnumerateArray();
+        Assert.DoesNotContain(lines, l => l.GetProperty("ruleId").GetGuid() == ruleId && new[] { first, second, third }.Contains(l.GetProperty("userId").GetGuid()));
+    }
+
+    private async Task<(Answer First, Answer Second)> TogetherAsync(Func<Task<Answer>> first, Func<Task<Answer>> second)
+    {
+        await using var holder = await _h.OwnerAsync(ct: Ct);
+        await AccessHarness.ExecAsync(holder, "select pg_advisory_lock($1)", Ct, Erp.Kernel.Infrastructure.Access.SodStore.GateLock);
+        var one = Task.Run(first, Ct);
+        var two = Task.Run(second, Ct);
+        while (await AccessHarness.ScalarAsync<long>(holder, """
+            select count(*) from pg_locks where locktype = 'advisory' and not granted and database = (select oid from pg_database where datname = current_database())
+            """, Ct) < 2)
+        {
+            Assert.False(one.IsCompleted, one.IsCompleted ? "first answered without waiting for the gate: " + (await one).Body : null);
+            Assert.False(two.IsCompleted, two.IsCompleted ? "second answered without waiting for the gate: " + (await two).Body : null);
+            await Task.Delay(20, Ct);
+        }
+
+        await AccessHarness.ExecAsync(holder, "select pg_advisory_unlock($1)", Ct, Erp.Kernel.Infrastructure.Access.SodStore.GateLock);
+        return (await one, await two);
+    }
+
+    private static void OnePassesOneRefused(Answer a, Answer b)
+    {
+        var statuses = new[] { a, b };
+        Assert.Single(statuses, x => x.Status == HttpStatusCode.Forbidden && x.Text("title") == SodCodes.ErrorConflict);
+        Assert.Single(statuses, x => (int)x.Status is >= 200 and < 300);
+    }
+
+    [Fact]
+    [Trait("Requirement", "FR-KRN-IAM-15")]
+    public async Task FR_KRN_IAM_15_the_impact_of_a_rule_names_the_roles_holding_both_sides_and_no_shipped_suggestion_refuses_a_shipped_role()
+    {
+        // Review S1.63c M1: before a rule is asked for, the screen shows the roles that alone hold both sides (nobody could be given them under a refusing
+        // rule) and how many people hold both; the approver of the held rule sees the same. No shipped suggestion that refuses makes a shipped role unassignable.
+        var (left, right) = await PairAsync("cfg.pack_items.read", "cfg.installed_packs.read");
+        var both = await _h.RoleAsync(Ct, [left, right]);
+        var leftOnly = await _h.RoleAsync(Ct, [left]);
+        var person = await _h.UserAsync(Ct);
+        await _h.AssignAsync(person, both, null, _h.Today.AddDays(-1), null, Ct);
+        var impact = await _h.GetAsync(_admin1, $"/api/iam/sod/impact?scope=user&left={left}&right={right}", Ct);
+        Assert.Equal(HttpStatusCode.OK, impact.Status);
+        var roles = impact.Json.GetProperty("roles").EnumerateArray().Select(r => r.GetProperty("id").GetGuid()).ToList();
+        Assert.Contains(both, roles);
+        Assert.DoesNotContain(leftOnly, roles);
+        Assert.True(impact.Json.GetProperty("people").GetInt32() >= 3); // the person and the test's two administrators
+        Assert.Empty((await _h.GetAsync(_admin1, "/api/iam/sod/impact?scope=document&left=create:hrm.pay_runs&right=approve:hrm.pay_run", Ct)).Json.GetProperty("roles").EnumerateArray());
+
+        var bothCode = await _h.ScalarAsync<string>("select code from iam.roles where id = $1", Ct, both);
+        var asked = await _h.PostAsync(_admin1, "/api/iam/sod/rules", new { code = "test.impact_packs", name = new { en = "P", ur = "P" }, severity = "block", scope = "user", left, right, reason = "x" }, Ct);
+        Assert.Equal(HttpStatusCode.Accepted, asked.Status);
+        var request = asked.Json.GetProperty("requestId").GetGuid();
+        var pending = (await _h.GetAsync(_admin2, "/api/iam/maker-checker-requests/pending", Ct)).Json.GetProperty("toDecide").EnumerateArray().Single(r => r.GetProperty("id").GetGuid() == request);
+        var details = pending.GetProperty("details").EnumerateArray().ToList();
+        Assert.Contains(details.Single(d => d.GetProperty("label").GetString() == "changes.detail.sodRolesBoth").GetProperty("items").EnumerateArray(),
+            i => i.GetString() == bothCode);
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(_admin2, $"/api/iam/maker-checker-requests/{request}/reject", new { reason = "not now" }, Ct)).Status);
+
+        foreach (var suggestion in (await _h.GetAsync(_admin1, "/api/iam/sod/suggestions", Ct)).Json.GetProperty("items").EnumerateArray().Where(s => s.GetProperty("scope").GetString() == "user"))
+        {
+            var shipped = (await _h.GetAsync(_admin1, $"/api/iam/sod/impact?scope=user&left={suggestion.GetProperty("left").GetString()}&right={suggestion.GetProperty("right").GetString()}", Ct))
+                .Json.GetProperty("roles").EnumerateArray().Where(r => r.GetProperty("baseline").GetBoolean()).Select(r => r.GetProperty("code").GetString()).ToList();
+            if (shipped.Count > 0)
+            {
+                Assert.True(suggestion.GetProperty("severity").GetString() == "warn", $"{suggestion.GetProperty("code").GetString()} refuses, but the shipped role(s) {string.Join(", ", shipped)} hold both sides");
+            }
         }
     }
 

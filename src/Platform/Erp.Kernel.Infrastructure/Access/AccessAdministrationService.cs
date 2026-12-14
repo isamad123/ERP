@@ -368,6 +368,9 @@ public sealed partial class AccessAdministrationService(
             return AccessResult.Forbidden(Forbidden);
         }
 
+        // Review S1.63c L7: the warnings and refusals of one change never answer another made through the same scoped service.
+        _sodWarnings.Clear();
+        _sodRefusals.Clear();
         var now = clock.UtcNow;
         var by = actor.UserId;
         await using var c = await IdentityDb.OpenAsync(tenant.DataSource, cancellationToken).ConfigureAwait(false);

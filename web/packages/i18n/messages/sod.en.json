@@ -88,5 +88,12 @@
   "sod.export.leftRole": "Role giving the first side",
   "sod.export.rightRole": "Role giving the second side",
   "sod.export.acknowledgedAt": "Acknowledged on",
-  "sod.export.acknowledgedNote": "Acknowledgement note"
+  "sod.export.acknowledgedNote": "Acknowledgement note",
+  "sod.unlicensed": "Your licence no longer includes segregation of duties. The rules below are still in force and still refuse or warn; you can read them, see who holds both sides and end a rule, but not add or change one.",
+  "sod.impact.title": "What this rule meets today",
+  "sod.impact.roles": "Roles that alone hold both sides: {roles}. Under a refusing rule nobody can be given these roles again; split them first.",
+  "sod.impact.noRoles": "No role holds both sides on its own.",
+  "sod.impact.people": "People who hold both sides today: {count}. They are listed under Who holds both sides once the rule is in force.",
+  "sod.impact.loading": "Checking what this rule meets…",
+  "sod.impact.error": "What this rule meets could not be checked. The rule can still be asked for."
 }

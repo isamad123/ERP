@@ -78,7 +78,7 @@ public sealed partial class AccessAdministrationService
                 change = null; // a request not written by these services: listed, never approvable
             }
 
-            var (subject, details) = change is null ? (null, []) : await DescribeAsync(c, tx, change, cancellationToken).ConfigureAwait(false);
+            var (subject, details) = change is null ? (null, []) : await DescribeAsync(c, tx, change, Today(clock.UtcNow), cancellationToken).ConfigureAwait(false);
             string? problem = own ? OwnRequest : change is null ? InvalidRequest : await ApproveProblemAsync(c, tx, change, me, row.Id, cancellationToken).ConfigureAwait(false);
             (own ? mine : toDecide).Add(new ChangeRequestView(row.Id, row.Kind, row.By, row.ByName, row.At, row.At.AddDays(days), row.Reason, subject, details, problem is null, problem));
         }
@@ -96,7 +96,7 @@ public sealed partial class AccessAdministrationService
 
     /// <summary>What the change is about (by name in each language) and what it changes, line by line.</summary>
     private static async Task<(IReadOnlyDictionary<string, string>? Subject, IReadOnlyList<ChangeDetail> Details)> DescribeAsync(
-        NpgsqlConnection c, NpgsqlTransaction tx, AccessChange change, CancellationToken ct)
+        NpgsqlConnection c, NpgsqlTransaction tx, AccessChange change, DateOnly today, CancellationToken ct)
     {
         var details = new List<ChangeDetail>();
         Task<IReadOnlyDictionary<string, string>?> Names(string sql, Guid? id) => NamesAsync(c, tx, sql, id, ct);
@@ -262,6 +262,14 @@ public sealed partial class AccessAdministrationService
                 if ((edit.Severity ?? stored?.Severity) is { } severity)
                 {
                     details.Add(new ChangeDetail("changes.detail.sodSeverity", "key", "changes.sod.severity." + severity));
+                }
+
+                // Review S1.63c M1: the approver sees what a user rule meets today (roles that alone hold both sides, and how many people hold both).
+                if (edit.Operation != SodRuleEdit.End && (edit.Scope ?? stored?.Scope) == SodRule.UserScope)
+                {
+                    var impact = await ImpactOfAsync(c, tx, SodRule.UserScope, edit.Left ?? stored?.Left, edit.Right ?? stored?.Right, today, ct).ConfigureAwait(false);
+                    details.Add(new ChangeDetail("changes.detail.sodRolesBoth", "items", Items: [.. impact.Roles.Select(r => r.Code)]));
+                    details.Add(new ChangeDetail("changes.detail.sodPeopleBoth", "text", impact.People.ToString(System.Globalization.CultureInfo.InvariantCulture)));
                 }
 
                 return (edit.Name is { } name ? new Dictionary<string, string>(name, StringComparer.Ordinal) : Parse(stored?.Name), details);

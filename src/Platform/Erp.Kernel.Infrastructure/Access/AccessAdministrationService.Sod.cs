@@ -45,6 +45,9 @@ public sealed partial class AccessAdministrationService : ISodService
             return found;
         }
 
+        // Review H1: decide one change at a time while a user rule is in force, so parallel changes cannot each give one side.
+        await IdentityDb.ExecuteAsync(c, tx, "select pg_advisory_xact_lock($1)", ct, SodStore.GateLock).ConfigureAwait(false);
+
         // What the change adds, per person.
         var added = new Dictionary<Guid, List<SodHolding>>();
         void Add(Guid user, IEnumerable<SodHolding> holdings)
@@ -482,9 +485,10 @@ public sealed partial class AccessAdministrationService : ISodService
     /// Everyone (not archived, not a system user) who holds both sides of a user-scope rule in force on <paramref name="today"/> through assignments valid that
     /// day, with the roles giving each side and the latest acknowledgement of that rule and person (FR-ADM-ROL-08).
     /// </summary>
-    internal static async Task<List<SodConflictLine>> ConflictReportAsync(NpgsqlConnection c, NpgsqlTransaction? tx, DateOnly today, CancellationToken ct)
+    /// <remarks><paramref name="proposed"/> (review S1.63c M1): the report of rules not yet in force, for the impact of a rule before it is asked for.</remarks>
+    internal static async Task<List<SodConflictLine>> ConflictReportAsync(NpgsqlConnection c, NpgsqlTransaction? tx, DateOnly today, CancellationToken ct, IReadOnlyList<SodRule>? proposed = null)
     {
-        var rules = (await SodStore.RulesOnAsync(c, tx, today, ct).ConfigureAwait(false)).Where(r => r.Scope == SodRule.UserScope).ToList();
+        var rules = (proposed ?? await SodStore.RulesOnAsync(c, tx, today, ct).ConfigureAwait(false)).Where(r => r.Scope == SodRule.UserScope).ToList();
         var codes = SodStore.UserScopeCodes(rules);
         if (codes.Length == 0)
         {
@@ -519,21 +523,59 @@ public sealed partial class AccessAdministrationService : ISodService
         var users = (await ApiClientService.ReadAsync(c, tx, "select id, display_name, username, status from iam.users where id = any($1)",
             r => (Id: r.GetGuid(0), Name: r.GetString(1), Username: r.GetString(2), Status: r.GetString(3)), ct, (object)conflicts.Select(x => x.User).Distinct().ToArray()).ConfigureAwait(false))
             .ToDictionary(u => u.Id);
+        // Review S1.63c L5: an acknowledgement belongs to the rule's code and sides, so a new version of the rule (its name or severity changed) keeps it;
+        // a rule whose sides changed is a different conflict and asks again.
         var acknowledged = (await ApiClientService.ReadAsync(c, tx, """
-            select distinct on (rule_id, user_id) rule_id, user_id, created_at, note from iam.sod_findings
-            where kind = 'report' and outcome = 'acknowledged' and rule_id = any($1) order by rule_id, user_id, created_at desc
-            """, r => (Rule: r.GetGuid(0), User: r.GetGuid(1), At: r.GetFieldValue<DateTimeOffset>(2), Note: r.IsDBNull(3) ? null : r.GetString(3)), ct,
-            (object)rules.Select(r => r.Id).ToArray()).ConfigureAwait(false)).ToDictionary(a => (a.Rule, a.User));
+            select distinct on (r.code, f.left_code, f.right_code, f.user_id) r.code, f.left_code, f.right_code, f.user_id, f.created_at, f.note
+            from iam.sod_findings f join iam.sod_rules r on r.id = f.rule_id
+            where f.kind = 'report' and f.outcome = 'acknowledged' and r.code = any($1)
+            order by r.code, f.left_code, f.right_code, f.user_id, f.created_at desc
+            """, r => (Code: r.GetString(0), Left: r.GetString(1), Right: r.GetString(2), User: r.GetGuid(3), At: r.GetFieldValue<DateTimeOffset>(4), Note: r.IsDBNull(5) ? null : r.GetString(5)), ct,
+            (object)rules.Select(r => r.Code).Distinct().ToArray()).ConfigureAwait(false)).ToDictionary(a => (a.Code, a.Left, a.Right, a.User));
         return [.. conflicts
             .Select(x =>
             {
                 var user = users[x.User];
-                var ack = acknowledged.TryGetValue((x.Conflict.Rule.Id, x.User), out var a) ? a : default;
+                var ack = acknowledged.TryGetValue((x.Conflict.Rule.Code, x.Conflict.Rule.Left, x.Conflict.Rule.Right, x.User), out var a) ? a : default;
                 return new SodConflictLine(x.User, user.Name, user.Username, user.Status, x.Conflict.Rule.Id, x.Conflict.Rule.Code, x.Conflict.Rule.Name, x.Conflict.Rule.Severity,
                     x.Conflict.Rule.Left, x.Conflict.Left!.RoleCode, x.Conflict.Left.Via, x.Conflict.Rule.Right, x.Conflict.Right!.RoleCode, x.Conflict.Right.Via, x.Conflict.CompanyId,
                     ack == default ? null : ack.At, ack == default ? null : ack.Note);
             })
             .OrderBy(l => l.DisplayName, StringComparer.CurrentCulture).ThenBy(l => l.RuleCode, StringComparer.Ordinal)];
+    }
+
+    public async Task<SodImpactView?> ImpactAsync(string? scope, string? left, string? right, CancellationToken cancellationToken)
+    {
+        if (!await permissions.HasPermissionAsync(SodPermissions.Read, cancellationToken).ConfigureAwait(false))
+        {
+            return null;
+        }
+
+        await using var c = await IdentityDb.OpenAsync(tenant.DataSource, cancellationToken).ConfigureAwait(false);
+        return await ImpactOfAsync(c, null, scope, left, right, Today(clock.UtcNow), cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// What a user-scope rule would meet today (review S1.63c M1): the active roles that alone hold both sides (under a block rule nobody could be given them
+    /// again) and how many people hold both sides now. Read only; a document rule or an incomplete pair meets nothing here.
+    /// </summary>
+    internal static async Task<SodImpactView> ImpactOfAsync(NpgsqlConnection c, NpgsqlTransaction? tx, string? scope, string? left, string? right, DateOnly today, CancellationToken ct)
+    {
+        if (scope != SodRule.UserScope || string.IsNullOrWhiteSpace(left) || string.IsNullOrWhiteSpace(right) || left == right)
+        {
+            return new SodImpactView([], 0);
+        }
+
+        var roles = await ApiClientService.ReadAsync(c, tx, """
+            select ro.id, ro.code, ro.name_i18n::text, ro.baseline_code is not null from iam.roles ro
+            where not ro.is_deleted and ro.is_active
+              and (select count(distinct p.code) from iam.role_permissions rp join iam.permissions p on p.id = rp.permission_id and p.retired_at is null
+                   where rp.role_id = ro.id and p.code in ($1, $2)) = 2
+            order by ro.code
+            """, r => new SodImpactRole(r.GetGuid(0), r.GetString(1), SodStore.Names(r.GetString(2)), r.GetBoolean(3)), ct, left, right).ConfigureAwait(false);
+        var rule = new SodRule(Guid.Empty, "proposed", new Dictionary<string, string>(), SodRule.Block, SodRule.UserScope, left, right, today, null);
+        var people = (await ConflictReportAsync(c, tx, today, ct, [rule]).ConfigureAwait(false)).Select(l => l.UserId).Distinct().Count();
+        return new SodImpactView(roles, people);
     }
 
     public Task<AccessResult> AcknowledgeAsync(Guid ruleId, Guid userId, string? note, CancellationToken cancellationToken) =>

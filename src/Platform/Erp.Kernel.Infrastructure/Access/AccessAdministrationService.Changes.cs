@@ -102,14 +102,17 @@ public sealed partial class AccessAdministrationService
             if (change.Kind == AccessChange.Assign && applied.Id is { } assignment)
             {
                 // FR-KRN-IAM-16 (slice S1.63c): a held assignment names who asked for it and who approved it.
-                await IdentityDb.ExecuteAsync(c, tx, "update iam.user_roles set created_by = $2, approved_by = $3 where id = $1", cancellationToken, assignment, request.RequestedBy, by).ConfigureAwait(false);
+                // Review S1.63c L9: the row's version moves, and the approval event below names the assignment, the requester and (as actor) the approver.
+                await IdentityDb.ExecuteAsync(c, tx, """
+                    update iam.user_roles set created_by = $2, approved_by = $3, updated_at = $4, updated_by = $3, row_version = row_version + 1 where id = $1
+                    """, cancellationToken, assignment, request.RequestedBy, by, now).ConfigureAwait(false);
             }
 
             await IdentityDb.ExecuteAsync(c, tx, """
                 update iam.maker_checker_requests set status = 'approved', decided_by = $2, decided_at = $3, reason = $4, updated_at = $3, updated_by = $2,
                     row_version = row_version + 1 where id = $1
                 """, cancellationToken, requestId, by, now, reason).ConfigureAwait(false);
-            await AccessDb.RaiseAsync(c, tx, AccessEvents.ChangeApproved, "iam.maker_checker_request", requestId, by, now, new { action = change.Kind, requested_by = request.RequestedBy, reason }, cancellationToken).ConfigureAwait(false);
+            await AccessDb.RaiseAsync(c, tx, AccessEvents.ChangeApproved, "iam.maker_checker_request", requestId, by, now, new { action = change.Kind, requested_by = request.RequestedBy, reason, applied_id = applied.Id }, cancellationToken).ConfigureAwait(false);
             return AccessResult.Done(applied.Id ?? requestId);
         }, cancellationToken).ConfigureAwait(false);
         SettingsChanged(result);

@@ -29,6 +29,8 @@ export interface SodConflict {
   leftRole: string; leftVia: string; right: string; rightRole: string; rightVia: string; companyId: string | null; acknowledgedAt: string | null; acknowledgedNote: string | null;
 }
 
+export interface SodImpact { roles: { id: string; code: string; name: Names; baseline: boolean }[]; people: number }
+
 export interface SodChange { outcome: 'done' | 'pending'; id: string | null; requestId: string | null }
 
 export interface NewSodRule {
@@ -37,6 +39,8 @@ export interface NewSodRule {
 
 export const sod = {
   suggestions: (signal?: AbortSignal) => requestJson<{ items: SodSuggestion[] }>('GET', `${base}/suggestions`, signal ? { signal } : {}).then((a) => a.items),
+  impact: (left: string, right: string, signal?: AbortSignal) =>
+    requestJson<SodImpact>('GET', `${base}/impact?scope=user&left=${enc(left)}&right=${enc(right)}`, signal ? { signal } : {}),
   rules: (history: boolean, signal?: AbortSignal) => requestJson<{ items: SodRule[] }>('GET', `${base}/rules?history=${history}`, signal ? { signal } : {}).then((a) => a.items),
   add: (body: NewSodRule) => requestJson<SodChange>('POST', `${base}/rules`, { body }),
   change: (id: string, body: { severity: SodSeverity; reason: string; rowVersion: number }) => requestJson<SodChange>('PUT', `${base}/rules/${enc(id)}`, { body }),

@@ -1161,6 +1161,8 @@
   "approvals.changes.detail.changed": "تبدیل (ظاہر نہیں)",
   "approvals.changes.kind.iam.sod_rule.change": "فرائض کی علیحدگی کے اصول {subject} میں تبدیلی",
   "approvals.changes.detail.sodSides": "دونوں نہیں",
+  "approvals.changes.detail.sodRolesBoth": "دونوں رخ اکیلے رکھنے والے کردار",
+  "approvals.changes.detail.sodPeopleBoth": "آج دونوں رخ رکھنے والے افراد",
   "approvals.changes.detail.sodSeverity": "خلاف ورزی پر",
   "approvals.changes.sod.add": "نیا اصول",
   "approvals.changes.sod.change": "اصول میں تبدیلی",

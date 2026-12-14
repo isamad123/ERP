@@ -95,6 +95,7 @@ public sealed class SodProbe(IsolationFixture fx, WebApplication app)
         return key switch
         {
             "GET /api/iam/sod/suggestions" => new Plan($"{Base}/suggestions", () => null, HttpStatusCode.OK, HttpStatusCode.OK),
+            "GET /api/iam/sod/impact" => new Plan($"{Base}/impact?scope=user&left={Left}&right={Right}", () => null, HttpStatusCode.OK, HttpStatusCode.OK),
             "GET /api/iam/sod/rules" => new Plan($"{Base}/rules?history=true", () => null, HttpStatusCode.OK, HttpStatusCode.OK),
             "POST /api/iam/sod/rules" => new Plan($"{Base}/rules", () => Json(new
             {
