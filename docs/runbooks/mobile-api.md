@@ -149,6 +149,10 @@ grant's data scope; otherwise `deviceDetails` is false and the list is empty (R-
   never the network address or a position), exceptions and requests, and `locked`. The person's own positions stay the access-logged `GET /api/hrm/attendance/my-locations`.
 - A correction (`POST /api/hrm/attendance/regularization-requests`: `workDate` or `exceptionId`, `requestedInTime`/`requestedOutTime` `HH:mm`, `requestedOutDayOffset` 1 for the
   next morning, `reason`) is the mobile command `hrm.attendance.regularization`: it may be queued offline and sent with `Idempotency-Key`; the answer is the receipt (202,
-  outcome `accepted`, `resultRef` = request id) plus `request`. Refused with its receipt: `errors.hrm.attendance.request.period_locked` (FR-XM-26),
-  `.already_pending`, `.exception_mismatch`, `.employment_closed`, field errors. It never changes the day by itself: the approval route decides.
+  outcome `accepted`, `resultRef` = request id) plus `request`; a replay of the key answers the stored receipt only (no `request`): rely on `resultRef`. Refused with
+  its receipt: `errors.hrm.attendance.request.period_locked` (FR-XM-26), `.already_pending`, `.employment_closed`, and a field refusal titled with its first field key
+  (`.times_required`, `.times_order`, `.time_off_day`, `.future`, `.exception_mismatch`, `.reason_too_long`, `errors.data.required`; review S1.68 M1; the web's call keeps
+  `errors.data.invalid_request` with the field errors). It never changes the day by itself: the approval route decides. Every correction needs a time in or a time out.
+- The `location-notice` answer also names `accuracyThresholdM` (the accuracy the person's location policy of today asks for, null without one; review S1.68 M5): the app
+  listens for a fix until it reaches the smaller of it and 20 m (5 m when unknown), at most 20 seconds, and keeps no coordinate after the server answered.
 - A punch on a locked day is kept (a late event for HR, S1.31) and does not change the locked result.
