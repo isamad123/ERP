@@ -1,5 +1,5 @@
 {
-  "_comment": "Native (Gradle) libraries of the release package, by group (S1.65a, D-09). scripts/native-check.mjs fails when the resolved list holds a group that is not named here; scripts/gates.mjs checks that every entry has a permissive licence and evidence. Add a group only after reviewing its licence and recording it in docs/registers/dependencies.md. No Google Play services, Firebase or ML Kit group is allowed (R-813).",
+  "_comment": "Native (Gradle) libraries of the release package, by group (S1.65a, D-09). scripts/native-check.mjs fails when the resolved list holds a group that is not named here; scripts/gates.mjs checks that every entry has a permissive licence and evidence. Add a group only after reviewing its licence and recording it in docs/registers/dependencies.md. The ONLY Google components allowed are the three push groups below, under the named exception R-772 (product owner, 2026-12-14): Firebase Cloud Messaging and the Google Play services it needs, for push messaging only, each with the artefacts it may bring; Analytics, Crashlytics, ML Kit and every other Google service stay refused (scripts/native-check.mjs).",
   "dependencies": [
     {
       "name": "SQLite (inside expo-sqlite)",
@@ -362,6 +362,80 @@
       "group": "io.github.ronickg",
       "licence": "Apache-2.0",
       "evidence": "OpenSSL 3.3.2 repackaged for SQLCipher (libcrypto.so in the package). The POM says \"Dual OpenSSL and SSLeay License\" but META-INF/LICENSE.txt inside the AAR is Apache-2.0, which is OpenSSL 3 upstream. To be confirmed before the first release (R-812)."
+    },
+    {
+      "group": "com.google.firebase",
+      "licence": "Apache-2.0",
+      "exception": "R-772",
+      "evidence": "Firebase Android SDK (github.com/firebase/firebase-android-sdk), Apache-2.0; only Cloud Messaging and what it needs. To be confirmed from the first resolved list (S1.65c).",
+      "artifacts": [
+        "firebase-messaging",
+        "firebase-common",
+        "firebase-components",
+        "firebase-installations",
+        "firebase-installations-interop",
+        "firebase-iid-interop",
+        "firebase-measurement-connector",
+        "firebase-encoders-json",
+        "firebase-encoders",
+        "firebase-datatransport",
+        "firebase-annotations",
+        "firebase-encoders-proto"
+      ]
+    },
+    {
+      "group": "com.google.android.gms",
+      "licence": "Named-exception-R-772",
+      "exception": "R-772",
+      "evidence": "Google Play services client libraries, Android Software Development Kit License (proprietary, device-vendor platform component); named exception R-772 for push messaging only",
+      "artifacts": [
+        "play-services-base",
+        "play-services-basement",
+        "play-services-tasks",
+        "play-services-stats",
+        "play-services-cloud-messaging"
+      ]
+    },
+    {
+      "group": "com.google.android.datatransport",
+      "licence": "Apache-2.0",
+      "exception": "R-772",
+      "evidence": "Google transport libraries brought by firebase-messaging, Apache-2.0",
+      "artifacts": [
+        "transport-api",
+        "transport-backend-cct",
+        "transport-runtime"
+      ]
+    },
+    {
+      "group": "com.google.errorprone",
+      "licence": "Apache-2.0",
+      "evidence": "error_prone_annotations (google/error-prone), Apache-2.0; compile-time annotations only, brought by the Firebase and Play services libraries; first seen in the CI list of S1.65c"
+    },
+    {
+      "group": "androidx.datastore",
+      "licence": "Apache-2.0",
+      "evidence": "POM licence: The Apache Software License, Version 2.0 (brought by expo-notifications; first seen in the CI list of S1.65c)"
+    },
+    {
+      "group": "androidx.legacy",
+      "licence": "Apache-2.0",
+      "evidence": "POM licence: The Apache Software License, Version 2.0 (brought by expo-notifications; first seen in the CI list of S1.65c)"
+    },
+    {
+      "group": "androidx.localbroadcastmanager",
+      "licence": "Apache-2.0",
+      "evidence": "POM licence: The Apache Software License, Version 2.0 (brought by expo-notifications; first seen in the CI list of S1.65c)"
+    },
+    {
+      "group": "androidx.print",
+      "licence": "Apache-2.0",
+      "evidence": "POM licence: The Apache Software License, Version 2.0 (brought by expo-notifications; first seen in the CI list of S1.65c)"
+    },
+    {
+      "group": "me.leolin",
+      "licence": "Apache-2.0",
+      "evidence": "ShortcutBadger 1.1.22, Apache-2.0 (github.com/leolin310148/ShortcutBadger); brought by expo-notifications for launcher badge counts"
     }
   ]
 }

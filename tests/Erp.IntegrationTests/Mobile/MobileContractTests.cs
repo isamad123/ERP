@@ -108,7 +108,7 @@ public sealed class MobileContractTests(TenancyFixture fx) : IAsyncLifetime
         foreach (var scenario in new[]
         {
             "endpoint_lookup_gives_the_customer_host", "step_up_then_sign_out_ends_the_session", "device_approval_is_reported_until_trusted",
-            "revoked_phone_wipes_everything_then_confirms",
+            "revoked_phone_wipes_everything_then_confirms", "outbox_and_offline_store_sync_against_a_real_host",
         })
         {
             data.Add(scenario, "current");

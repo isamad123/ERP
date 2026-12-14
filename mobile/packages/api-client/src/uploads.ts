@@ -38,7 +38,8 @@ export class Uploader {
     private readonly newKey: () => string,
   ) {}
 
-  async run(name: string, request: UploadRequest): Promise<UploadOutcome> {
+  /** `onProgress(sentPieces, totalPieces)` is called after each piece (OFF-13: progress and retry controls); an upload that fails is run again with the same name and resumes. */
+  async run(name: string, request: UploadRequest, onProgress?: (sent: number, total: number) => void): Promise<UploadOutcome> {
     const saved = await this.store.get(`upload.${name}`);
     let state: UploadState | null = saved ? (JSON.parse(saved) as UploadState) : null;
     if (!state) {
@@ -56,10 +57,13 @@ export class Uploader {
 
     const missing = await this.missing(state.uploadId, request.bytes.length);
     let sent = 0;
+    const total = Math.max(1, Math.ceil(request.bytes.length / this.chunkBytes));
+    onProgress?.(total - missing.length, total);
     for (const index of missing) {
       const piece = request.bytes.subarray(index * this.chunkBytes, Math.min((index + 1) * this.chunkBytes, request.bytes.length));
       await this.api.bytes('PUT', `/api/sync/uploads/${state.uploadId}/chunks/${index}`, piece, { 'x-chunk-sha256': await this.sha256(piece) });
       sent += 1;
+      onProgress?.(total - missing.length + sent, total);
     }
     try {
       const done = await this.api.json<{ fileId?: string }>('POST', `/api/sync/uploads/${state.uploadId}/complete`);

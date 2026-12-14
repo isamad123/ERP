@@ -16,8 +16,8 @@ Only a customer's production database is found; a UAT or sandbox copy is set up 
 
 ## 2. QR code
 The text of the code is exactly `erp-setup:1;host=<host>` or `erp-setup:1;code=<code>`. Nothing else is accepted (a link printed on a sticker could send the
-phone anywhere). The person taps "Scan the setup code" and takes a photo; the app reads the code from the photo. The administrator's screen that shows the code
-arrives with S1.65c; until then any QR generator can print the text above.
+phone anywhere). The person taps "Scan the setup code" and takes a photo; the app reads the code from the photo. The administrator's screen that shows the code is **not built** (it is not in S1.65c's list, R-921);
+any QR generator can print the text above.
 
 ## 3. Managed configuration (Android Enterprise)
 In the device management console, set the app's restrictions:

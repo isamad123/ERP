@@ -1,0 +1,291 @@
+import type { ApiClient } from './client.ts';
+import { ApiError, OfflineError } from './errors.ts';
+import type { Receipt } from './errors.ts';
+import type { Clock } from './types.ts';
+
+/**
+ * The five states a person sees for an action made on the phone (FR-HRM-OFF-05). An item is `accepted` only after the server's receipt says so: a local
+ * item is never shown as accepted before the server answers.
+ */
+export type OutboxState = 'captured' | 'uploading' | 'accepted' | 'rejected' | 'in_review';
+
+export interface OutboxItem {
+  /** The idempotency key: unique per action on this phone, kept until the receipt is known. */
+  key: string;
+  /** The module's mobile command code (`hrm.attendance.punch`). */
+  command: string;
+  method: 'POST' | 'PUT';
+  path: string;
+  body: unknown;
+  /** When the person did it (ISO 8601). */
+  capturedAt: string;
+  ifMatch?: number;
+  /** References to evidence (a photo's local name) that must be uploaded before or with the action; shown, never read here. */
+  evidence: string[];
+  state: OutboxState;
+  /** Sends tried, and the ones that failed (no answer, a server failure or a call limit). */
+  attempts: number;
+  failures: number;
+  nextAttemptAt: string | null;
+  /** The stable error code of the last refusal or failure, for the plain-language reason. */
+  reason: string | null;
+  /** Set when the server found a conflict: its rule and the choices (`keep_server`, `resubmit`). */
+  conflict: { rule: string | null; choices: string[] } | null;
+  receivedAt: string | null;
+  /** The phone clock was off by more than the server tolerates (OFF-14). */
+  clockFlagged: boolean;
+  /** Seconds the server's time was ahead (+) of the phone's clock when the action was sent (OFF-14). */
+  skewSeconds: number | null;
+  resultRef: string | null;
+  /** The key this one replaces after a "resubmit". */
+  replacesKey: string | null;
+}
+
+/** Where the queue is kept: the encrypted database in the app, a list in the tests. */
+export interface OutboxStore {
+  all(): Promise<OutboxItem[]>;
+  put(item: OutboxItem): Promise<void>;
+  remove(key: string): Promise<void>;
+}
+
+export interface OutboxOptions {
+  /** Failures after which the person is told plainly that sending keeps failing (OFF-09). Configurable; default 3. */
+  failureNoticeAfter: number;
+  baseDelayMs: number;
+  maxDelayMs: number;
+}
+
+export const defaultOutboxOptions: OutboxOptions = { failureNoticeAfter: 3, baseDelayMs: 30_000, maxDelayMs: 15 * 60_000 };
+
+export interface EnqueueRequest {
+  command: string;
+  method?: 'POST' | 'PUT';
+  path: string;
+  body: unknown;
+  capturedAt?: Date;
+  ifMatch?: number;
+  evidence?: string[];
+}
+
+export interface FlushResult {
+  sent: number;
+  accepted: number;
+  rejected: number;
+  inReview: number;
+  /** Stopped because the network did not answer. */
+  offline: boolean;
+}
+
+/** The wait before the next try after `failures` failures in a row: 30 s, 1, 2, 4 minutes ... at most 15 (pure; no randomness, so tests are exact). */
+export function backoffMs(failures: number, options: Pick<OutboxOptions, 'baseDelayMs' | 'maxDelayMs'> = defaultOutboxOptions): number {
+  if (failures <= 0) return 0;
+  return Math.min(options.baseDelayMs * 2 ** (failures - 1), options.maxDelayMs);
+}
+
+/**
+ * The outbox (S1.65c item 17; FR-HRM-OFF-03, OFF-05, OFF-07, OFF-09, OFF-10, OFF-14, FR-HRM-SSP-13). Every action a person makes without a connection is a row with its
+ * own idempotency key and capture time; sending it again after a lost answer is safe because the server answers the first result for a key. It holds no business rule:
+ * the server decides, the outbox reports the receipt's word.
+ */
+export class Outbox {
+  private flushing: Promise<FlushResult> | null = null;
+
+  constructor(
+    private readonly api: ApiClient,
+    private readonly store: OutboxStore,
+    private readonly clock: Clock,
+    private readonly newKey: () => string,
+    private readonly options: OutboxOptions = defaultOutboxOptions,
+  ) {}
+
+  async enqueue(request: EnqueueRequest, replacesKey: string | null = null): Promise<OutboxItem> {
+    const item: OutboxItem = {
+      key: this.newKey(),
+      command: request.command,
+      method: request.method ?? 'POST',
+      path: request.path,
+      body: request.body,
+      capturedAt: (request.capturedAt ?? this.clock.now()).toISOString(),
+      ifMatch: request.ifMatch,
+      evidence: request.evidence ?? [],
+      state: 'captured',
+      attempts: 0,
+      failures: 0,
+      nextAttemptAt: null,
+      reason: null,
+      conflict: null,
+      receivedAt: null,
+      clockFlagged: false,
+      skewSeconds: null,
+      resultRef: null,
+      replacesKey,
+    };
+    await this.store.put(item);
+    return item;
+  }
+
+  /** Everything, oldest capture first. */
+  async list(): Promise<OutboxItem[]> {
+    return (await this.store.all()).sort((a, b) => a.capturedAt.localeCompare(b.capturedAt) || a.key.localeCompare(b.key));
+  }
+
+  /** Actions captured on this phone and not yet accepted or refused by the server: what a wipe or sign-out warns about (OFF-12). */
+  async unsynced(): Promise<number> {
+    return (await this.store.all()).filter((i) => i.state === 'captured' || i.state === 'uploading').length;
+  }
+
+  /**
+   * After the app was killed halfway: an item left `uploading` is `captured` again. Sending it again is safe (same key): the server answers the first result.
+   */
+  async recover(): Promise<number> {
+    let n = 0;
+    for (const item of await this.store.all()) {
+      if (item.state === 'uploading') {
+        await this.store.put({ ...item, state: 'captured' });
+        n += 1;
+      }
+    }
+    return n;
+  }
+
+  /** Sends what is due, oldest first, one at a time. Two calls at once share one run. `force` ignores the waiting time (the person pressed "sync now", OFF-10). */
+  flush(force = false): Promise<FlushResult> {
+    this.flushing ??= this.run(force).finally(() => {
+      this.flushing = null;
+    });
+    return this.flushing;
+  }
+
+  private async run(force: boolean): Promise<FlushResult> {
+    const result: FlushResult = { sent: 0, accepted: 0, rejected: 0, inReview: 0, offline: false };
+    for (const item of await this.list()) {
+      if (item.state !== 'captured') continue;
+      if (!force && item.nextAttemptAt !== null && item.nextAttemptAt > this.clock.now().toISOString()) continue;
+      const sending: OutboxItem = { ...item, state: 'uploading', attempts: item.attempts + 1 };
+      await this.store.put(sending); // saved before the send: a killed app finds it and sends the same key again
+      result.sent += 1;
+      try {
+        const answer = await this.api.command(item.method, item.path, item.body, {
+          idempotencyKey: item.key,
+          capturedAt: new Date(item.capturedAt),
+          ifMatch: item.ifMatch,
+        });
+        const settled = await this.settle(sending, answer.body);
+        if (settled.state === 'accepted') result.accepted += 1;
+        else if (settled.state === 'in_review') result.inReview += 1;
+        else result.rejected += 1;
+      } catch (error) {
+        if (error instanceof ApiError && error.receipt) {
+          const settled = await this.settle(sending, error.receipt, error);
+          if (settled.state === 'rejected') result.rejected += 1;
+          continue;
+        }
+        if (error instanceof ApiError && error.status === 401) {
+          await this.store.put({ ...sending, state: 'captured', attempts: item.attempts }); // not the action's fault: the session decides (sign-in, wipe)
+          throw error;
+        }
+        if (error instanceof ApiError && error.status >= 400 && error.status < 500 && error.status !== 429 && error.status !== 409 && error.status !== 408) {
+          // A refusal without a receipt (an unreadable request, a command the server does not know): final, shown with its reason.
+          await this.store.put({ ...sending, state: 'rejected', reason: error.code, nextAttemptAt: null });
+          result.rejected += 1;
+          continue;
+        }
+        // No answer, a server failure, a call limit or "still being decided": try again later with the same key.
+        const failures = sending.failures + 1;
+        const wait = error instanceof ApiError && error.retryAfterSeconds !== undefined ? error.retryAfterSeconds * 1000 : backoffMs(failures, this.options);
+        await this.store.put({
+          ...sending,
+          state: 'captured',
+          failures,
+          reason: error instanceof ApiError ? error.code : 'errors.client.offline',
+          nextAttemptAt: new Date(this.clock.now().getTime() + wait).toISOString(),
+        });
+        if (error instanceof OfflineError) {
+          result.offline = true;
+          break; // the rest would fail the same way
+        }
+      }
+    }
+    return result;
+  }
+
+  private async settle(item: OutboxItem, receipt: Receipt, error?: ApiError): Promise<OutboxItem> {
+    const base: OutboxItem = {
+      ...item,
+      receivedAt: receipt.receivedAt ?? null,
+      clockFlagged: receipt.clockFlagged === true,
+      skewSeconds: skewSeconds(receipt),
+      resultRef: receipt.resultRef ?? null,
+      nextAttemptAt: null,
+    };
+    let next: OutboxItem;
+    switch (receipt.outcome) {
+      case 'accepted':
+      case 'duplicate':
+        next = { ...base, state: 'accepted', reason: null };
+        break;
+      case 'in_review':
+        next = { ...base, state: 'in_review', reason: receipt.errorCode ?? null };
+        break;
+      case 'conflict':
+        next = { ...base, state: 'rejected', reason: receipt.errorCode ?? 'errors.sync.conflict', conflict: { rule: receipt.conflictRule ?? null, choices: receipt.choices ?? ['keep_server', 'resubmit'] } };
+        break;
+      default:
+        next = { ...base, state: 'rejected', reason: receipt.errorCode ?? error?.code ?? 'errors.sync.not_recorded' };
+    }
+    await this.store.put(next);
+    return next;
+  }
+
+  /**
+   * "Resubmit" after a conflict or refusal (OFF-07): a new action with a new key, optionally with the corrected body and the version the person now sees; the earlier one is
+   * removed from the queue because it is replaced. The person's explanation travels in the body the screen builds.
+   */
+  async resubmit(key: string, changes: { body?: unknown; ifMatch?: number } = {}): Promise<OutboxItem | null> {
+    const old = (await this.store.all()).find((i) => i.key === key);
+    if (!old || old.state !== 'rejected') return null;
+    const fresh = await this.enqueue({
+      command: old.command, method: old.method, path: old.path, body: changes.body ?? old.body, capturedAt: new Date(old.capturedAt), ifMatch: changes.ifMatch ?? old.ifMatch, evidence: old.evidence,
+    }, old.key);
+    await this.store.remove(old.key);
+    return fresh;
+  }
+
+  /** "Keep the server's version" or give up on a refused action: only a refused one may be discarded; a waiting one never silently disappears. */
+  async discard(key: string): Promise<boolean> {
+    const item = (await this.store.all()).find((i) => i.key === key);
+    if (!item || (item.state !== 'rejected' && item.state !== 'accepted')) return false;
+    await this.store.remove(key);
+    return true;
+  }
+
+  /** Forgets accepted items older than the given age; the rest stays until the person or the server settles it. */
+  async purgeAccepted(olderThanMs: number): Promise<number> {
+    const limit = this.clock.now().getTime() - olderThanMs;
+    let n = 0;
+    for (const item of await this.store.all()) {
+      if (item.state === 'accepted' && item.receivedAt !== null && Date.parse(item.receivedAt) < limit) {
+        await this.store.remove(item.key);
+        n += 1;
+      }
+    }
+    return n;
+  }
+
+  /** Deletes the whole queue (a wipe: the policy rule decides before, OFF-12). */
+  async clear(): Promise<void> {
+    for (const item of await this.store.all()) await this.store.remove(item.key);
+  }
+
+  /** Whether sending keeps failing for this item: shown to the person after the configured number of failures (OFF-09). */
+  isFailing(item: OutboxItem): boolean {
+    return item.state === 'captured' && item.failures >= this.options.failureNoticeAfter;
+  }
+}
+
+/** Seconds the server's clock was ahead of the phone's when the action was sent: `receivedAt - deviceTime`. Null when either is missing. */
+export function skewSeconds(receipt: Pick<Receipt, 'receivedAt' | 'deviceTime'>): number | null {
+  if (!receipt.receivedAt || !receipt.deviceTime) return null;
+  const diff = Date.parse(receipt.receivedAt) - Date.parse(receipt.deviceTime);
+  return Number.isFinite(diff) ? Math.round(diff / 1000) : null;
+}

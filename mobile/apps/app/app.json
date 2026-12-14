@@ -27,7 +27,7 @@
             "minSdkVersion": 26,
             "enableProguardInReleaseBuilds": true,
             "enableShrinkResourcesInReleaseBuilds": true,
-            "extraProguardRules": "-keep class * extends androidx.room.RoomDatabase { <init>(); }",
+            "extraProguardRules": "-keep class * extends androidx.room.RoomDatabase { <init>(); }\n-dontwarn com.android.installreferrer.**",
             "useLegacyPackaging": false
           }
         }
@@ -46,12 +46,15 @@
         }
       ],
       "expo-secure-store",
+      "expo-notifications",
       "expo-background-task",
       "./plugins/no-google-scanners.js",
-      "./plugins/erp-security.js"
+      "./plugins/erp-security.js",
+      "./plugins/no-install-referrer.js"
     ],
     "extra": {
-      "endpointLookupHost": ""
+      "endpointLookupHost": "",
+      "distribution": "store"
     }
   }
 }
