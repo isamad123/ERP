@@ -51,7 +51,7 @@ describe('Location data purposes', () => {
     await user.click(within(dialog).getByRole('button', { name: /Status/ }));
     await user.click(await screen.findByRole('option', { name: 'Reviewed' }));
     await user.click(within(dialog).getByRole('button', { name: 'Save' }));
-    expect(await within(dialog).findByText('A row is marked reviewed only once counsel wrote its legal basis.')).toBeTruthy();
+    expect(await within(dialog).findByText('A row is marked reviewed only once its legal or policy basis is written.')).toBeTruthy();
     expect(posts()[0]).toMatchObject({ method: 'PUT', url: '/api/hrm/attendance/location-purposes/pp1', body: { retentionMonths: 6, accessRoles: ['hr_admin', 'auditor'], status: 'reviewed', legalBasis: null, rowVersion: 1 } });
   });
 

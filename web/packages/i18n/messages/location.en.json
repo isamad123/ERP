@@ -29,7 +29,7 @@
   "loc.error.precisionInvalid": "Choose by site, map cell or exact position.",
   "loc.error.useVersion": "A newer acceptable-use text is in force. Read it again.",
   "loc.error.useLanguage": "Choose the language you read the text in.",
-  "loc.error.basisRequired": "A row is marked reviewed only once counsel wrote its legal basis.",
+  "loc.error.basisRequired": "A row is marked reviewed only once its legal or policy basis is written.",
   "loc.error.statusInvalid": "Choose to review, reviewed or retired.",
   "loc.error.textRequired": "Fill in this field.",
   "loc.error.textTooLong": "Keep this text shorter.",
