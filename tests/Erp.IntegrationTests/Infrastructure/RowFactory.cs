@@ -160,6 +160,9 @@ public sealed class RowFactory(NpgsqlConnection connection, NpgsqlTransaction tr
         ["hrm.geo_fences.source"] = _ => "typed",
         ["hrm.geo_fences.valid_from"] = n => new DateOnly(2090, 1, 1).AddDays(n * 3),
         ["hrm.site_applicability.precedence"] = _ => 10,
+        // S1.64c: a purpose names its roles as a list and a retention of 0 to 1200 months (ck_location_purposes_access_roles, _retention).
+        ["hrm.location_purposes.access_roles"] = _ => new Json("[]"),
+        ["hrm.location_purposes.retention_months"] = _ => 12,
         // S1.62a: a mapping of a component code names net pay or a component (ck_parallel_run_mappings_target); a difference is written for the comparison number its run has (tg_parallel_run_differences_rules).
         ["hrm.parallel_run_mappings.is_net"] = _ => true,
         ["hrm.parallel_run_differences.compare_no"] = _ => 0,
