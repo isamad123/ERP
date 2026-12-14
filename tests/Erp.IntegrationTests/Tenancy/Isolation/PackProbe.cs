@@ -29,6 +29,9 @@ public sealed class PackProbe(IsolationFixture fx, WebApplication app)
 
     private sealed record Material(string PackId, Guid ItemId);
 
+    /// <summary>The signed test pack the pack probe publishes (once per fixture); the HR probe of S1.73a previews its release.</summary>
+    internal static Task<string> PublishedPackAsync(TenancyFixture tenancy) => Published.GetOrAdd(tenancy, f => new Lazy<Task<string>>(() => PublishAsync(f))).Value;
+
     public async Task<IReadOnlyList<string>> RunAsync(ApiEndpoint endpoint, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(endpoint);

@@ -31,6 +31,7 @@ public sealed class HrmProbe(IsolationFixture fx, WebApplication app)
 {
     private static readonly string PushSecret = "probe-" + Guid.NewGuid().ToString("N");
     private readonly Dictionary<Guid, string> pushSecrets = [];
+    private static string packId = string.Empty; // the pack probe's published pack (the same for every run of the fixture)
 
     private sealed record Material(
         Guid Person, long PersonVersion, Guid Into, Guid Identifier, long IdentifierVersion, Guid Contact, long ContactVersion, Guid Address, long AddressVersion,
@@ -77,6 +78,7 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
         var failures = new List<string>();
         var tokenA = fx.Tenancy.Token(fx.CodeA);
         var tokenB = fx.Tenancy.Token(fx.CodeB);
+        packId = await PackProbe.PublishedPackAsync(fx.Tenancy);
         var a = await MaterialAsync(fx.HostA, tokenA, ct);
         await MaterialAsync(fx.HostB, tokenB, ct); // B's own records, so B's calls have real rows of their own to hit
         var markers = new[] { a.Person, a.Into, a.Identifier, a.Contact, a.Address, a.Relation, a.Qualification, a.Case, a.Employment, a.Unlinked, a.Former, a.Contract, a.To.Company, a.BankAccount, a.Registration, a.Position, a.Policy, a.DraftPolicy, a.Draft, a.PayGroup, a.Period, a.Punching, a.Location, a.Shift, a.Roster, a.PushDevice, a.PullDevice, a.Map, a.RemovalMap, a.Unmapped, a.LeaveType, a.LeaveEntry, a.LeaveDraft, a.LeaveApproved, a.YearEndRun, a.ToLeaveType, a.Mover, a.Component, a.Structure, a.Overtime, a.Penalty, a.LockedPeriod, a.LockRun, a.Adjustment, a.LockedEmployment, a.OneTime, a.PayRun, a.PayInput, a.LoanType, a.LoanEmployment, a.LoanApproved, a.LoanActive, a.Category, a.Claim, a.WaitingClaim, a.WaitingLine, a.Course, a.Session, a.Enrolment, a.LearningRecord, a.PlannedSession, a.HeldSession, a.HeldEnrolment, a.PubRead, a.PubWithdraw, a.PubNewVersion, a.PubAck, a.PubUpdate, a.PubPublish, a.CkTemplate, a.CkChecklist, a.CkEmployment, a.Cycle, a.DraftCycle, a.Participant, a.Goal, a.AgreedGoal, a.PerfEmployment, a.ExcludedParticipant, a.LateEmployment, a.SvcHandle, a.SvcCancel, a.CplObligation, a.CplRetire, a.CplFile, a.CplNa, a.CplAssign, a.CplTemplate, a.CplTemplateRetire, a.TrainingRule, a.TrainingRequirement, a.TrainingWaive, a.TrainingRuleOff, a.CompGrade, a.BondRead, a.BondWaive }.Select(g => g.ToString()).ToList(); // person numbers repeat across customers, so ids only
@@ -2092,6 +2094,7 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             "POST /api/hrm/policy-assignment-sets/activate" => ("/api/hrm/policy-assignment-sets/activate", Json(SetBody(m))),
             // S1.73a: simulation of a policy change (A's company and draft; read only).
             "POST /api/hrm/policies/simulate" => ("/api/hrm/policies/simulate", Json(new { companyId = m.Org.Company, policyType = "probation", assignments = Array.Empty<object>() })),
+            "POST /api/hrm/policies/pack-impact" => ("/api/hrm/policies/pack-impact", Json(new { packId })),
             "GET /api/hrm/policy-resolution" => ($"/api/hrm/policy-resolution?employmentId={m.Employment}&policyType=probation", null),
             // S1.27a: punches of the token user's own employment, a kiosk punch for a mapped badge, a QR scan of A's location, A's QR code, the events batch of A's employment.
             "POST /api/hrm/attendance/events" => ("/api/hrm/attendance/events", Json(new

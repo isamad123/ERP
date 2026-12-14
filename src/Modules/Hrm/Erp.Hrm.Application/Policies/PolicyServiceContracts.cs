@@ -34,6 +34,9 @@ public sealed record PolicySimulationRequest(
     Guid? CompanyId, string? PolicyType, DateOnly? EffectiveFrom, IReadOnlyList<PolicyAssignmentInput>? Assignments, Guid? DraftVersionId,
     IReadOnlyList<Guid>? EmploymentIds, int? Limit);
 
+/// <summary>The employee-level preview of a staged pack release (slice S1.73a, FR-HRM-POL-05, R-953): the pack, its version (latest when empty) and the date it would take effect (today when empty).</summary>
+public sealed record PolicyPackImpactRequest(string? PackId, string? Version, DateOnly? AsOf);
+
 /// <summary>Limits of a simulation.</summary>
 public static class PolicySimulationLimits
 {
@@ -75,4 +78,7 @@ public interface IPolicyService
 
     /// <summary>FR-HRM-POL-07: what a candidate assignment set or draft version would change, per employee, before anything is activated (read only).</summary>
     Task<PeopleResult> SimulateAsync(PolicySimulationRequest request, CancellationToken cancellationToken);
+
+    /// <summary>FR-HRM-POL-05: which employees' policy results a staged pack release would change (read only; the release is applied through the pack manager's approval).</summary>
+    Task<PeopleResult> PackImpactAsync(PolicyPackImpactRequest request, CancellationToken cancellationToken);
 }
