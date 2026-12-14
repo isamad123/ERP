@@ -1,0 +1,19 @@
+{
+  "inbox.summary": "What is waiting for you",
+  "inbox.summary.escalated": "{count, plural, one {{shown} escalated to you} other {{shown} escalated to you}}",
+  "inbox.summary.delegated": "{count, plural, one {{shown} delegated to you} other {{shown} delegated to you}}",
+  "inbox.summary.overdue": "{count, plural, one {{shown} past its time limit} other {{shown} past their time limit}}",
+  "inbox.age": "Waiting for",
+  "inbox.age.0_1": "{count, plural, one {{shown} up to 1 day} other {{shown} up to 1 day}}",
+  "inbox.age.2_3": "{count, plural, one {{shown} for 2 to 3 days} other {{shown} for 2 to 3 days}}",
+  "inbox.age.4_7": "{count, plural, one {{shown} for 4 to 7 days} other {{shown} for 4 to 7 days}}",
+  "inbox.age.8_plus": "{count, plural, one {{shown} for 8 days or more} other {{shown} for 8 days or more}}",
+  "inbox.bulk.checking": "Checking each request…",
+  "inbox.bulk.checkError": "The requests could not be checked. Nothing was approved.",
+  "inbox.bulk.eligible": "{count, plural, one {{shown} request will be approved.} other {{shown} requests will be approved.}}",
+  "inbox.bulk.refused": "{count, plural, one {{shown} request cannot be approved this way and will be left as it is:} other {{shown} requests cannot be approved this way and will be left as they are:}}",
+  "inbox.bulk.confirm": "{count, plural, one {Approve {shown} request} other {Approve {shown} requests}}",
+  "inbox.bulk.none": "None of the selected requests can be approved this way.",
+  "inbox.bulk.off": "Bulk approval is switched off for this organisation.",
+  "inbox.bulk.each": "Each one is checked on its own."
+}

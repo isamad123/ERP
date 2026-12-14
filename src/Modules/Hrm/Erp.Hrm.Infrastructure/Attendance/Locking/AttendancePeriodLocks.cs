@@ -124,6 +124,9 @@ internal sealed class AttendancePeriodLocks(HrmDbContext db, IServiceProvider se
     public const string NoPayPeriod = "errors.hrm.attendance.lock.no_pay_period";
     public const string RunUnknown = "errors.hrm.attendance.lock.run_unknown";
     public const string OpenItems = "errors.hrm.attendance.lock.open_items";
+
+    /// <summary>S1.64b (FR-HRM-ATT-64): while <c>hrm.att.location_exceptions_at_lock</c> is <c>block</c>, a period with an open location exception is not locked.</summary>
+    public const string LocationExceptionsOpen = "errors.hrm.attendance.lock.location_exceptions_open";
     public const string NotLocked = "errors.hrm.attendance.lock.not_locked";
     public const string UseAdjustment = "errors.hrm.attendance.lock.use_adjustment";
     public const string RunStillOpen = "errors.hrm.attendance.lock.run_open";
@@ -179,6 +182,11 @@ internal sealed class AttendancePeriodLocks(HrmDbContext db, IServiceProvider se
         if ((unprocessed > 0 || exceptions > 0) && !request.AcceptOpenItems)
         {
             return new PeriodLockResult(PeriodLockOutcome.Refused, period.Id, OpenItems, unprocessed, exceptions);
+        }
+
+        if (await AttendancePeriodQueries.BlocksOnLocationAsync(on, services, period, ct).ConfigureAwait(false))
+        {
+            return new PeriodLockResult(PeriodLockOutcome.Refused, period.Id, LocationExceptionsOpen, unprocessed, exceptions);
         }
 
         period.Status = "locked";
@@ -396,6 +404,27 @@ internal static class AttendancePeriodQueries
               and exists (select 1 from hrm.attendance_days d where d.id = x.attendance_day_id and d.work_date = x.work_date and d.period_id = {p.Id})
             """).SingleAsync(ct).ConfigureAwait(false);
         return (unprocessed, exceptions);
+    }
+
+    /// <summary>
+    /// True when the company says open location exceptions block the lock (<c>hrm.att.location_exceptions_at_lock</c> is <c>block</c>, S1.64b, FR-HRM-ATT-64) and the
+    /// period's days hold one; with <c>warn</c> they are counted among the open exceptions the lock shows and accepts.
+    /// </summary>
+    public static async Task<bool> BlocksOnLocationAsync(HrmDbContext db, IServiceProvider services, AttendancePeriod p, CancellationToken ct)
+    {
+        var companyId = await db.Set<PayPeriod>().AsNoTracking().Where(x => x.Id == p.PayPeriodId).Select(x => x.CompanyId).FirstAsync(ct).ConfigureAwait(false);
+        var rule = await new AttendanceSettingReader(services.GetRequiredService<Erp.Kernel.Contracts.Settings.ISettings>())
+            .TextAsync(Erp.Hrm.Contracts.Generated.HrmSettingKeys.HrmAttLocationExceptionsAtLock, companyId, ct).ConfigureAwait(false);
+        if (rule != "block")
+        {
+            return false;
+        }
+
+        return await db.Database.SqlQuery<int>($"""
+            select count(*)::int as "Value" from hrm.attendance_exceptions x
+            where x.status = 'open' and x.event_id is not null and x.work_date between {p.PeriodStart} and {p.PeriodEnd}
+              and exists (select 1 from hrm.attendance_days d where d.id = x.attendance_day_id and d.work_date = x.work_date and d.period_id = {p.Id})
+            """).SingleAsync(ct).ConfigureAwait(false) > 0;
     }
 
     /// <summary>Every employment of the period: in its pay group at some day of it (not a cancelled hire), or with a day result in it.</summary>

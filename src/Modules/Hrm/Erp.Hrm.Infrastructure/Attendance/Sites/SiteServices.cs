@@ -26,6 +26,7 @@ public static class SiteServices
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IModuleImportWriter, SiteApplicabilityImportWriter>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IExportRowReader, SiteExportReader>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IWorkflowOutcomeHandler, TemporarySiteHandler>());
+        Location.LocationServices.AddHrmLocation(services); // S1.64b: capture with location, evidence, notices, exceptions and their review, the simulator
         return services;
     }
 

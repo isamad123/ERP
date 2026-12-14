@@ -38,6 +38,8 @@
   "search": [],
   "constraints": {
     "ck_attendance_events_direction": "direction",
+    "ck_attendance_events_distance_band": "distanceBand",
+    "ck_attendance_events_location_result": "locationResult",
     "ck_attendance_events_source": "source",
     "fk_attendance_events_company_id": "companyId",
     "fk_attendance_events_device_id": "deviceId",
@@ -166,6 +168,10 @@
         {
           "value": "regularization",
           "labelKey": "options.hrm.attendance_events.source.regularization"
+        },
+        {
+          "value": "mobile",
+          "labelKey": "options.hrm.attendance_events.source.mobile"
         }
       ]
     },
@@ -230,6 +236,84 @@
       "system": false,
       "filter": false,
       "labelKey": "fields.hrm.attendance_events.supersedes_event_id"
+    },
+    {
+      "column": "location_result",
+      "field": "locationResult",
+      "kind": "Enum",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.attendance_events.location_result",
+      "options": [
+        {
+          "value": "inside",
+          "labelKey": "options.hrm.attendance_events.location_result.inside"
+        },
+        {
+          "value": "outside",
+          "labelKey": "options.hrm.attendance_events.location_result.outside"
+        },
+        {
+          "value": "accuracy_insufficient",
+          "labelKey": "options.hrm.attendance_events.location_result.accuracy_insufficient"
+        },
+        {
+          "value": "location_unavailable",
+          "labelKey": "options.hrm.attendance_events.location_result.location_unavailable"
+        },
+        {
+          "value": "services_disabled",
+          "labelKey": "options.hrm.attendance_events.location_result.services_disabled"
+        },
+        {
+          "value": "mock_suspected",
+          "labelKey": "options.hrm.attendance_events.location_result.mock_suspected"
+        },
+        {
+          "value": "unrecognized_location",
+          "labelKey": "options.hrm.attendance_events.location_result.unrecognized_location"
+        }
+      ]
+    },
+    {
+      "column": "distance_band",
+      "field": "distanceBand",
+      "kind": "Enum",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.attendance_events.distance_band",
+      "options": [
+        {
+          "value": "none",
+          "labelKey": "options.hrm.attendance_events.distance_band.none"
+        },
+        {
+          "value": "low",
+          "labelKey": "options.hrm.attendance_events.distance_band.low"
+        },
+        {
+          "value": "medium",
+          "labelKey": "options.hrm.attendance_events.distance_band.medium"
+        },
+        {
+          "value": "high",
+          "labelKey": "options.hrm.attendance_events.distance_band.high"
+        }
+      ]
+    },
+    {
+      "column": "is_exception",
+      "field": "isException",
+      "kind": "Bool",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.attendance_events.is_exception"
     },
     {
       "column": "created_at",

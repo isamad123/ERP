@@ -51,6 +51,15 @@ public sealed partial class AttendanceEvent : global::Erp.BuildingBlocks.Domain.
     /// <summary>supersedes_event_id: correction of an earlier event</summary>
     public global::System.Guid? SupersedesEventId { get; set; }
 
+    /// <summary>location_result: the server's location verdict of a phone punch (S1.64b)</summary>
+    public string? LocationResult { get; set; }
+
+    /// <summary>distance_band: severity band of the distance outside the site by the policy's routes; none inside (S1.64b)</summary>
+    public string? DistanceBand { get; set; }
+
+    /// <summary>is_exception: the punch raised a location exception (S1.64b)</summary>
+    public bool? IsException { get; set; }
+
     /// <summary>created_at</summary>
     public global::System.DateTimeOffset CreatedAt { get; set; }
 

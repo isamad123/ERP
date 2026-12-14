@@ -18,6 +18,7 @@ import { usePageTitle } from '../../pages/errors';
 import { companyName, useShell } from '../../shell/context';
 import { ChangeApprovals } from './approvals-changes';
 import { approvalCardFor } from './approval-cards';
+import './inbox-messages';
 import './approvals.css';
 
 export const APPROVALS_PATH = '/approvals';
@@ -101,6 +102,7 @@ function TaskInbox() {
   const counts = useQuery({ queryKey: ['wf', 'counts'], queryFn: workflow.counts, refetchOnMount: 'always' });
   const everything = useQuery({ queryKey: ['wf', 'inbox', 'all'], queryFn: () => workflow.inbox({}), refetchOnMount: 'always' });
   const inbox = useQuery({ queryKey: ['wf', 'inbox', filters], queryFn: () => workflow.inbox(filters), refetchOnMount: 'always' });
+  const summary = useQuery({ queryKey: ['wf', 'summary'], queryFn: workflow.summary, refetchOnMount: 'always' });
   const types = useMemo(() => new Map((counts.data?.documentTypes ?? []).map((d) => [d.documentType, d])), [counts.data]);
 
   // Choices come from what waits for the person (requesters and steps of their open tasks).
@@ -114,7 +116,7 @@ function TaskInbox() {
   const choice = [{ id: 'any', label: t('approvals.filter.all') }, { id: 'yes', label: t('approvals.filter.yes') }, { id: 'no', label: t('approvals.filter.no') }];
 
   const items = inbox.data ?? [];
-  const bulkable = writable && items.some((i) => i.bulkApproval);
+  const bulkable = writable && summary.data?.bulkEnabled === true && items.some((i) => i.bulkApproval);
   const open = (item: InboxItem) => { void navigate(`${APPROVALS_PATH}/tasks/${item.taskId}`); };
   const reset = () => {
     setModule('all'); setDocumentType('all'); setCompany('all'); setRequester('all'); setStep('all');
@@ -135,6 +137,16 @@ function TaskInbox() {
   const late = counts.data?.overdue ?? 0;
   return (
     <div className="erp-approvals-tasks">
+      {summary.data && summary.data.total > 0 && (
+        <section className="erp-approvals-summary" aria-label={t('inbox.summary')}>
+          <ul className="erp-approvals-counts" aria-label={t('inbox.age')}>
+            {summary.data.ages.filter((a) => a.count > 0).map((a) => <li key={a.bucket}>{t(`inbox.age.${a.bucket}` as MessageKey, { count: a.count, shown: formatInteger(a.count, numbers) })}</li>)}
+            {summary.data.overdue > 0 && <li>{t('inbox.summary.overdue', { count: summary.data.overdue, shown: formatInteger(summary.data.overdue, numbers) })}</li>}
+            {summary.data.escalated > 0 && <li>{t('inbox.summary.escalated', { count: summary.data.escalated, shown: formatInteger(summary.data.escalated, numbers) })}</li>}
+            {summary.data.delegated > 0 && <li>{t('inbox.summary.delegated', { count: summary.data.delegated, shown: formatInteger(summary.data.delegated, numbers) })}</li>}
+          </ul>
+        </section>
+      )}
       {counts.data && (
         <ul className="erp-approvals-counts" aria-label={t('approvals.counts')}>
           <li>{t('approvals.counts.total', { count: total, shown: formatInteger(total, numbers) })}</li>
@@ -416,18 +428,27 @@ function BulkApproval({ items, onClose }: { items: InboxItem[]; onClose: (done: 
   const { t, server } = useText();
   const { locale, numbers } = useLocaleSettings();
   const client = useQueryClient();
-  const allowed = items.filter((i) => i.bulkApproval);
+  const candidates = items.filter((i) => i.bulkApproval);
   const excluded = items.filter((i) => !i.bulkApproval);
   const [comment, setComment] = useState('');
   const [pending, setPending] = useState(false);
   const [result, setResult] = useState<BulkResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const titles = new Map(items.map((i) => [i.taskId, nameOf(i.title, locale)]));
+  // Every request is checked by the server first (own request, changed state, escalated elsewhere, segregation of duties): the number to confirm is the number it would approve, and the others are named.
+  const check = useQuery({ queryKey: ['inbox-bulk-check', candidates.map((i) => i.taskId)], queryFn: () => workflow.bulkCheck(candidates.map((i) => i.taskId)), enabled: candidates.length > 0, gcTime: 0, retry: false });
+  const eligibleIds = new Set((check.data?.items ?? []).filter((c) => c.outcome === 'eligible').map((c) => c.taskId));
+  const allowed = candidates.filter((i) => eligibleIds.has(i.taskId));
+  const refusedByServer = (check.data?.items ?? []).flatMap((c) => {
+    const item = c.outcome === 'refused' ? candidates.find((i) => i.taskId === c.taskId) : undefined;
+    return item ? [{ item, reason: c.error }] : [];
+  });
+  const refused = [...excluded.map((i) => ({ item: i, reason: null as string | null })), ...refusedByServer];
   const run = async () => {
     setPending(true);
     setError(null);
     try {
-      setResult(await workflow.bulkApprove(allowed.map((i) => i.taskId), comment.trim() || null));
+      setResult(await workflow.bulkApprove(allowed.map((i) => i.taskId), comment.trim() || null, allowed.length));
       await client.invalidateQueries({ queryKey: ['wf'] });
     } catch (e) {
       setError(e instanceof ApiProblem ? server(e.key) ?? t('approvals.actionError') : t('approvals.actionError'));
@@ -440,8 +461,8 @@ function BulkApproval({ items, onClose }: { items: InboxItem[]; onClose: (done: 
       actions={() => result ? <Button variant="primary" onPress={() => onClose(true)}>{t('common.close')}</Button> : (
         <>
           <Button variant="quiet" isDisabled={pending} onPress={() => onClose(false)}>{t('common.cancel')}</Button>
-          <Button variant="primary" isPending={pending} isDisabled={allowed.length === 0} onPress={() => { void run(); }}>
-            {t('approvals.bulk.confirm', { count: allowed.length, shown: formatInteger(allowed.length, numbers) })}
+          <Button variant="primary" isPending={pending} isDisabled={allowed.length === 0 || check.isPending} onPress={() => { void run(); }}>
+            {t('inbox.bulk.confirm', { count: allowed.length, shown: formatInteger(allowed.length, numbers) })}
           </Button>
         </>
       )}>
@@ -460,11 +481,15 @@ function BulkApproval({ items, onClose }: { items: InboxItem[]; onClose: (done: 
         </div>
       ) : (
         <>
-          <p>{t('approvals.bulk.preview', { count: allowed.length, shown: formatInteger(allowed.length, numbers) })}</p>
-          {excluded.length > 0 && (
+          {check.isPending && candidates.length > 0 && <p role="status">{t('inbox.bulk.checking')}</p>}
+          {check.isError && <p role="alert" className="erp-field-error">{check.error instanceof ApiProblem ? server(check.error.key) ?? t('inbox.bulk.checkError') : t('inbox.bulk.checkError')}</p>}
+          {check.data && (allowed.length > 0
+            ? <p>{t('inbox.bulk.eligible', { count: allowed.length, shown: formatInteger(allowed.length, numbers) })} {t('inbox.bulk.each')}</p>
+            : <p>{t('inbox.bulk.none')}</p>)}
+          {refused.length > 0 && (check.data || candidates.length === 0) && (
             <div className="erp-stack">
-              <p>{t('approvals.bulk.excluded', { count: excluded.length, shown: formatInteger(excluded.length, numbers) })}</p>
-              <ul>{excluded.map((i) => <li key={i.taskId}><bdi>{nameOf(i.title, locale)}</bdi></li>)}</ul>
+              <p>{t('inbox.bulk.refused', { count: refused.length, shown: formatInteger(refused.length, numbers) })}</p>
+              <ul>{refused.map((r) => <li key={r.item.taskId}><bdi>{nameOf(r.item.title, locale)}</bdi>{r.reason && <span className="erp-muted"> {server(r.reason) ?? r.reason}</span>}</li>)}</ul>
             </div>
           )}
           <TextAreaField label={t('approvals.dialog.comment')} value={comment} onChange={setComment} maxLength={2000} />

@@ -61,3 +61,18 @@ public interface IDeviceSessionGate
 /// route by it, so a later route serving the same data cannot forget the gate.
 /// </summary>
 public sealed record DeviceGateMetadata(string FunctionCode);
+
+/// <summary>
+/// What the registry knows about the phone of the signed-in device-bound session (slice S1.64b Build item 7; FR-HRM-ATT-46, -65): its id, platform and app version as
+/// registered, and the risk signals the app last reported that are true (for example <c>mock_location_seen</c>). Recorded with a punch as evidence, never trusted alone.
+/// </summary>
+public sealed record CurrentDeviceFacts(Guid DeviceId, string Platform, string? AppVersion, IReadOnlyList<string> RiskSignals);
+
+/// <summary>
+/// The facts of the signed-in phone for a module that records evidence (slice S1.64b, additive kernel contract): null for a browser or API-key request. A module never
+/// reads the device registry itself (architecture test <c>MobileDeviceTests</c>).
+/// </summary>
+public interface ICurrentDevice
+{
+    Task<CurrentDeviceFacts?> FactsAsync(CancellationToken cancellationToken);
+}

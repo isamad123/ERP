@@ -35,6 +35,31 @@ tables:
       - text: "duration_minutes > 0"
         check: { name: ck_support_grant_mirrors_duration, sql: "duration_minutes > 0" }
 
+  # S1.64b (CR-145; slice S1.64 Build items 7 and 12, FR-HRM-ATT-46, -53, -43): evidence names its mode, its risk flags are an object, a kept position has a retention
+  # day and a reported position, a distance is never negative; a notice version counts from one, names a language code and has a title and a bounded text.
+  hrm.location_evidence:
+    checks:
+      - text: "mode in ('A', 'B', 'C', 'D')"
+        check: { name: ck_location_evidence_mode, sql: "mode in ('A', 'B', 'C', 'D')" }
+      - text: "jsonb_typeof(risk_flags) = 'object'"
+        check: { name: ck_location_evidence_risk_flags, sql: "jsonb_typeof(risk_flags) = 'object'" }
+      - text: "position is null or retention_until is not null"
+        check: { name: ck_location_evidence_retention, sql: "position is null or retention_until is not null" }
+      - text: "position is null or location_status = 'ok'"
+        check: { name: ck_location_evidence_position_status, sql: "position is null or location_status = 'ok'" }
+      - text: "distance_m is null or distance_m >= 0"
+        check: { name: ck_location_evidence_distance, sql: "distance_m is null or distance_m >= 0" }
+  hrm.location_notices:
+    checks:
+      - text: "version_no >= 1"
+        check: { name: ck_location_notices_version_no, sql: "version_no >= 1" }
+      - text: "language ~ '^[a-z]{2,3}$'"
+        check: { name: ck_location_notices_language, sql: "language ~ '^[a-z]{2,3}$'" }
+      - text: "length(title) between 1 and 200"
+        check: { name: ck_location_notices_title, sql: "length(title) between 1 and 200" }
+      - text: "length(body) between 1 and 20000"
+        check: { name: ck_location_notices_body, sql: "length(body) between 1 and 20000" }
+
   # S1.64a (CR-141; slice S1.64 Build items 2 and 3, FR-HRM-ATT-24, -25, -27, -29, -30): a site's administrators are a list, its effective dates run forward and a temporary site
   # has an expiry; a fence is boundary 1 to 20 of its site, versions count from one, a circle has a radius and no vertices and a polygon 3 to 200 vertices and no radius;
   # an applicability row names a rule or one employment, never both, with a precedence of 1 to 1000 and dates that run forward.
@@ -6055,3 +6080,101 @@ functions:
       drop trigger if exists tg_site_applicability_rules on hrm.site_applicability;
       create trigger tg_site_applicability_rules before insert or update or delete on hrm.site_applicability
           for each row execute function hrm.tg_site_applicability_rules();
+
+  # S1.64b (CR-145; slice S1.64 Build item 12, FR-HRM-ATT-43, PRV-06, FR-XM-05): a location notice's text is the author's while it is a draft (a new draft replaces the
+  # draft's rows); a published or superseded text never changes and is never deleted, and its status moves only forward (draft, published, superseded). Refused with
+  # constraint ck_location_notices_rules.
+  - slice: S1.64b
+    name: hrm.tg_location_notices_rules
+    purpose: "A published or superseded location notice never changes and is never deleted; status moves draft, published, superseded; refused with constraint ck_location_notices_rules."
+    triggers:
+      - [hrm.location_notices, tg_location_notices_rules]
+    sql: |
+      create or replace function hrm.tg_location_notices_rules() returns trigger
+      language plpgsql as $fn$
+      begin
+          if tg_op = 'INSERT' then
+              if new.status <> 'draft' or new.published_at is not null then
+                  raise exception 'location notice: a notice starts as a draft'
+                      using errcode = '23514', constraint = 'ck_location_notices_rules';
+              end if;
+              return new;
+          end if;
+          if old.status <> 'draft' then
+              if tg_op = 'DELETE' then
+                  raise exception 'location notice %: a published notice is never deleted (FR-HRM-ATT-43)', old.id
+                      using errcode = '23514', constraint = 'ck_location_notices_rules';
+              end if;
+              if new.company_id <> old.company_id or new.version_no <> old.version_no or new.language <> old.language or new.title <> old.title
+                 or new.body <> old.body or new.published_at is distinct from old.published_at or new.published_by is distinct from old.published_by
+                 or not (new.status = old.status or (old.status = 'published' and new.status = 'superseded')) then
+                  raise exception 'location notice %: a published notice never changes; publish a new version (FR-XM-05)', old.id
+                      using errcode = '23514', constraint = 'ck_location_notices_rules';
+              end if;
+              return new;
+          end if;
+          if tg_op = 'DELETE' then
+              return old;
+          end if;
+          if new.status not in ('draft', 'published') or (new.status = 'published' and new.published_at is null) then
+              raise exception 'location notice %: a draft is published with its time', old.id
+                  using errcode = '23514', constraint = 'ck_location_notices_rules';
+          end if;
+          return new;
+      end
+      $fn$;
+      drop trigger if exists tg_location_notices_rules on hrm.location_notices;
+      create trigger tg_location_notices_rules before insert or update or delete on hrm.location_notices
+          for each row execute function hrm.tg_location_notices_rules();
+
+  # S1.64b (CR-145; slice S1.64 Build item 10, FR-HRM-ATT-54, -59, -60, FR-XM-05): a location exception (one naming its phone punch) always speaks of the same punch, kind,
+  # person, distance and reason; once accepted or rejected it is decided for good (the decision history is the workflow's); the engine may only attach it to the day
+  # that owns its punch. Refused with constraint ck_attendance_exceptions_location.
+  - slice: S1.64b
+    name: hrm.tg_attendance_exceptions_location
+    purpose: "A location exception never changes its punch, kind, person, distance or reason and a decision is final; refused with constraint ck_attendance_exceptions_location."
+    triggers:
+      - [hrm.attendance_exceptions, tg_attendance_exceptions_location]
+    sql: |
+      create or replace function hrm.tg_attendance_exceptions_location() returns trigger
+      language plpgsql as $fn$
+      begin
+          if tg_op = 'INSERT' then
+              if new.event_id is not null and new.status <> 'open' then
+                  raise exception 'attendance exception: a location exception starts open'
+                      using errcode = '23514', constraint = 'ck_attendance_exceptions_location';
+              end if;
+              return new;
+          end if;
+          if old.event_id is null then
+              if tg_op = 'UPDATE' and new.event_id is not null then
+                  raise exception 'attendance exception %: an exception of the engine never becomes a location exception', old.id
+                      using errcode = '23514', constraint = 'ck_attendance_exceptions_location';
+              end if;
+              return case when tg_op = 'DELETE' then old else new end;
+          end if;
+          if tg_op = 'DELETE' then
+              raise exception 'attendance exception %: a location exception is never deleted (FR-HRM-ATT-59)', old.id
+                  using errcode = '23514', constraint = 'ck_attendance_exceptions_location';
+          end if;
+          if new.event_id is distinct from old.event_id or new.event_date is distinct from old.event_date or new.kind <> old.kind or new.employment_id <> old.employment_id
+             or new.company_id <> old.company_id or new.distance_m is distinct from old.distance_m or new.severity is distinct from old.severity
+             or new.route is distinct from old.route then
+              raise exception 'attendance exception %: a location exception always speaks of the same punch (FR-HRM-ATT-60)', old.id
+                  using errcode = '23514', constraint = 'ck_attendance_exceptions_location';
+          end if;
+          if old.status in ('accepted', 'rejected') and (new.status <> old.status or new.decided_at is distinct from old.decided_at or new.file_ids is distinct from old.file_ids
+             or new.reason is distinct from old.reason) then
+              raise exception 'attendance exception %: a decided exception never changes (FR-HRM-ATT-59)', old.id
+                  using errcode = '23514', constraint = 'ck_attendance_exceptions_location';
+          end if;
+          if new.status not in ('open', 'accepted', 'rejected') then
+              raise exception 'attendance exception %: a location exception is open, accepted or rejected', old.id
+                  using errcode = '23514', constraint = 'ck_attendance_exceptions_location';
+          end if;
+          return new;
+      end
+      $fn$;
+      drop trigger if exists tg_attendance_exceptions_location on hrm.attendance_exceptions;
+      create trigger tg_attendance_exceptions_location before insert or update or delete on hrm.attendance_exceptions
+          for each row execute function hrm.tg_attendance_exceptions_location();

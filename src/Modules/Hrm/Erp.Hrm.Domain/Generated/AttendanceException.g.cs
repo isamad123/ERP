@@ -28,7 +28,34 @@ public sealed partial class AttendanceException : global::Erp.BuildingBlocks.Dom
     public string Kind { get; set; } = null!;
 
     /// <summary>attendance_day_id: fk hrm.attendance_days</summary>
-    public global::System.Guid AttendanceDayId { get; set; }
+    public global::System.Guid? AttendanceDayId { get; set; }
+
+    /// <summary>event_id: the phone punch a location exception is about (plain uuid: the event table is partitioned; S1.64b)</summary>
+    public global::System.Guid? EventId { get; set; }
+
+    /// <summary>event_date: the date of that punch (S1.64b)</summary>
+    public global::System.DateOnly? EventDate { get; set; }
+
+    /// <summary>severity: from the attendance_location policy (S1.64b)</summary>
+    public string? Severity { get; set; }
+
+    /// <summary>route: who reviews it; empty when the policy asks for no review (S1.64b)</summary>
+    public string? Route { get; set; }
+
+    /// <summary>distance_m: metres outside the nearest boundary (S1.64b)</summary>
+    public decimal? DistanceM { get; set; }
+
+    /// <summary>reason: the employee's reason (S1.64b)</summary>
+    public string? Reason { get; set; }
+
+    /// <summary>file_ids: the proof files as they stood when decided (S1.64b)</summary>
+    public global::System.Guid[]? FileIds { get; set; }
+
+    /// <summary>workflow_instance_id: fk wf.workflow_instances; the review (document type hrm.location_exception, S1.64b)</summary>
+    public global::System.Guid? WorkflowInstanceId { get; set; }
+
+    /// <summary>decided_at: when the review ended (S1.64b)</summary>
+    public global::System.DateTimeOffset? DecidedAt { get; set; }
 
     /// <summary>status</summary>
     public string Status { get; set; } = null!;

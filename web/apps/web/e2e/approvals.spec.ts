@@ -28,7 +28,10 @@ async function signIn(page: Page, username: string): Promise<void> {
   await expect(page.locator('.erp-shell main h1')).toBeVisible();
 }
 
+test.afterAll(async () => { await server.clearSetting('wf.bulk_approval_enabled'); });
+
 test('FR-KRN-WFL-08 FR-XM-32 a manager decides requests, a delegate acts for Sara, bulk approval reports per task, the requester gets no decision', async ({ browser }) => {
+  await server.setting('wf.bulk_approval_enabled', 'true'); // bulk approval is a tenant switch, off by default (S1.69a)
   const manager = await person(browser, { permissions: APPROVER, displayName: 'Imran Manager' });
   const sara = await person(browser, { displayName: 'Sara Khan' });
   const requester = await person(browser, { displayName: 'Amna Requester' });

@@ -30,7 +30,9 @@ public sealed record TeamChangeInput(string? Kind, Guid? EntityId, JsonElement? 
 /// <summary>A service request made for a team member; a letter kind waits in HR's queue (HR drafts the letter).</summary>
 public sealed record TeamServiceInput(string? Kind, string? Note, string? Language);
 
-/// <summary>One thing waiting in a workspace. Never carries a salary amount; the owner is the person or role who has to act.</summary>
+/// <summary>
+/// One thing waiting in a workspace. Never carries a salary amount; the owner is the person or role who has to act. <see cref="Since"/> is the company date it began waiting and <see cref="AgeDays"/> the whole days since then in the company's calendar (slice S1.69b) and <see cref="Detail"/> a short code the screen has a text for (for example the verification state of a change).
+/// </summary>
 public sealed record WorkspaceItem(
     string Source,
     string Kind,
@@ -42,7 +44,10 @@ public sealed record WorkspaceItem(
     DateOnly? Due,
     string Status,
     string Link,
-    string? Action);
+    string? Action,
+    DateOnly? Since = null,
+    string? Detail = null,
+    int? AgeDays = null);
 
 /// <summary>What a source needs to read: the company-independent view of the caller, and the company's today is each source's own business.</summary>
 public sealed record WorkspaceQuery(string Workspace, int Take);
@@ -98,3 +103,24 @@ public interface IWorkspaceService
     /// <summary>For each function: is it available for the web client (SSP-10)?</summary>
     Task<PeopleResult> FunctionsAsync(CancellationToken cancellationToken);
 }
+
+/// <summary>
+/// The manager's day view of the team (slice S1.69a, FR-HRM-WSP-01, -02, -09, -10, -11): who is in, late, absent, on leave or on duty today in the company's date, from the
+/// attendance dashboard's one classification, so a count equals its list. The people are the caller's team (the data scope of their role on employments, never their own record).
+/// A contact is offered only with the permission, the data scope and the field rule of the contact value; the client opens it with a <c>tel:</c> or <c>mailto:</c> link.
+/// </summary>
+public interface ITeamDay
+{
+    Task<PeopleResult> TodayAsync(string? status, int page, int pageSize, CancellationToken cancellationToken);
+}
+
+/// <summary>
+/// The HR workspace's workforce tiles (slice S1.69b, FR-HRM-WSP-18): headcount, attendance today, leave, exceptions and requests for the people in the caller's data scope (an HR business
+/// partner's assigned units are their data scope). Every count is worked out by the same scoped query as the list behind it, so a count equals its list; a tile the caller has no
+/// permission for is left out of the answer, never shown as zero.
+/// </summary>
+public interface IWorkforceTiles
+{
+    Task<PeopleResult> ReadAsync(CancellationToken cancellationToken);
+}
+

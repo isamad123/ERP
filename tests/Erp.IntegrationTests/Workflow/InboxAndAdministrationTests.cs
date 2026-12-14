@@ -1,5 +1,6 @@
 #pragma warning disable CA1861 // literal test data arrays, each used once
 using System.Net;
+using Erp.IntegrationTests.Identity;
 using Erp.IntegrationTests.Tenancy;
 using Erp.Kernel.Contracts.Workflow;
 using Microsoft.Extensions.DependencyInjection;
@@ -32,6 +33,19 @@ public sealed class InboxAndAdministrationTests(TenancyFixture fx) : IAsyncLifet
     }
 
     private Task<Guid> CompanyAsync() => _w.H.DefaultCompanyAsync(Ct);
+
+    /// <summary>Bulk approval is off until the customer turns it on (slice S1.69a); the tests that use it switch it on and put it back.</summary>
+    private async Task<IAsyncDisposable> BulkOnAsync(Guid admin)
+    {
+        var on = await _w.PutAsync(admin, "/api/cfg/settings/wf.bulk_approval_enabled", new { layer = "tenant", value = true, reason = "test" }, Ct);
+        Assert.True(on.Status == HttpStatusCode.OK, on.Body);
+        return new BulkSwitch(() => _w.PostAsync(admin, "/api/cfg/settings/wf.bulk_approval_enabled/reset", new { layer = "tenant", reason = "test" }, Ct));
+    }
+
+    private sealed class BulkSwitch(Func<Task<Answer>> reset) : IAsyncDisposable
+    {
+        public async ValueTask DisposeAsync() => Assert.Equal(HttpStatusCode.OK, (await reset().ConfigureAwait(false)).Status);
+    }
 
     private static string BulkStep(string key, string approver, bool bulk) =>
         $$"""{"key": "{{key}}", "name": {"en": "{{key}}", "ur": "مرحلہ"}, "approver": {{approver}}, "bulk_approval": {{(bulk ? "true" : "false")}}}""";
@@ -87,6 +101,7 @@ public sealed class InboxAndAdministrationTests(TenancyFixture fx) : IAsyncLifet
     public async Task FR_KRN_WFL_08_Q12_bulk_approval_decides_only_where_type_and_step_allow_it_with_a_result_per_task_and_a_size_limit()
     {
         var admin = await _w.AdminAsync(Ct);
+        await using var switchedOn = await BulkOnAsync(admin);
         var (requester, approver) = (await _w.UserAsync(Ct, "business_user"), await _w.UserAsync(Ct, "approver"));
         await _w.ActivateRouteAsync(admin, Expense, Route(BulkStep("one", UserApprover(approver), bulk: true)), Ct);
         var a = InstanceOf(await _w.StartAsync(requester, Expense, await CompanyAsync(), new { amount = "1" }, ct: Ct));
@@ -106,7 +121,7 @@ public sealed class InboxAndAdministrationTests(TenancyFixture fx) : IAsyncLifet
         Assert.Equal([true, true, false, false], tasks.Select(t => inbox[t]));
 
         var unknown = Guid.CreateVersion7();
-        var bulk = await _w.PostAsync(approver, "/api/wf/tasks/bulk-approve", new { taskIds = tasks.Append(unknown).ToArray(), comment = "month end" }, Ct);
+        var bulk = await _w.PostAsync(approver, "/api/wf/tasks/bulk-approve", new { taskIds = tasks.Append(unknown).ToArray(), comment = "month end", confirmedCount = 5 }, Ct);
         Assert.True(bulk.Status == HttpStatusCode.OK, bulk.Body);
         Assert.Equal(2, bulk.Json.GetProperty("done").GetInt32());
         Assert.Equal(3, bulk.Json.GetProperty("refused").GetInt32());
@@ -125,7 +140,7 @@ public sealed class InboxAndAdministrationTests(TenancyFixture fx) : IAsyncLifet
         Assert.True(set.Status == HttpStatusCode.OK, set.Body);
         try
         {
-            var tooMany = await _w.PostAsync(approver, "/api/wf/tasks/bulk-approve", new { taskIds = new[] { Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7() } }, Ct);
+            var tooMany = await _w.PostAsync(approver, "/api/wf/tasks/bulk-approve", new { taskIds = new[] { Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7() }, confirmedCount = 3 }, Ct);
             Assert.Equal(HttpStatusCode.BadRequest, tooMany.Status);
             Assert.Equal("errors.workflow.bulk_too_many", tooMany.Text("title"));
         }
@@ -133,6 +148,93 @@ public sealed class InboxAndAdministrationTests(TenancyFixture fx) : IAsyncLifet
         {
             Assert.Equal(HttpStatusCode.OK, (await _w.PostAsync(admin, "/api/cfg/settings/wf.bulk_approval.max_items/reset", new { layer = "tenant", reason = "test" }, Ct)).Status);
         }
+    }
+
+    // ------------------------------------------------------------------ slice S1.69a: bulk approval switch, confirmed number, check, summary
+
+    [Fact]
+    public async Task FR_HRM_WSP_07_FR_XM_32_bulk_approval_is_off_until_switched_on_needs_the_confirmed_number_and_decides_each_task_as_its_own_user()
+    {
+        var admin = await _w.AdminAsync(Ct);
+        var (requester, approver) = (await _w.UserAsync(Ct, "business_user"), await _w.UserAsync(Ct, "approver"));
+        await _w.ActivateRouteAsync(admin, Expense, Route(BulkStep("one", UserApprover(approver), bulk: true)), Ct);
+        var a = InstanceOf(await _w.StartAsync(requester, Expense, await CompanyAsync(), new { amount = "1" }, ct: Ct));
+        var b = InstanceOf(await _w.StartAsync(requester, Expense, await CompanyAsync(), new { amount = "2" }, ct: Ct));
+        var own = InstanceOf(await _w.StartAsync(approver, Expense, await CompanyAsync(), new { amount = "3" }, ct: Ct)); // the approver's own request
+        var taskA = Assert.Single(await _w.OpenTasksAsync(a, Ct));
+        var taskB = Assert.Single(await _w.OpenTasksAsync(b, Ct));
+        var ownTasks = await _w.OpenTasksAsync(own, Ct);
+        var ids = new[] { taskA, taskB }.Concat(ownTasks).ToArray();
+
+        // Off by default: nothing is checked or decided.
+        Assert.Equal("errors.workflow.bulk_disabled", (await _w.PostAsync(approver, "/api/wf/tasks/bulk-approve", new { taskIds = ids, confirmedCount = ids.Length }, Ct)).Text("title"));
+        Assert.Equal("errors.workflow.bulk_disabled", (await _w.PostAsync(approver, "/api/wf/tasks/bulk-check", new { taskIds = ids }, Ct)).Text("title"));
+        Assert.Equal("running", await _w.StatusAsync(a, Ct));
+
+        await using var switchedOn = await BulkOnAsync(admin);
+
+        // The check says which tasks a bulk approval would decide and which it refuses, and writes nothing.
+        var check = await _w.PostAsync(approver, "/api/wf/tasks/bulk-check", new { taskIds = ids }, Ct);
+        Assert.True(check.Status == HttpStatusCode.OK, check.Body);
+        Assert.Equal(2, check.Json.GetProperty("eligible").GetInt32());
+        Assert.Equal(ids.Length - 2, check.Json.GetProperty("refused").GetInt32());
+        var verdicts = check.Json.GetProperty("items").EnumerateArray().ToDictionary(i => i.GetProperty("taskId").GetGuid(), i => i.GetProperty("outcome").GetString());
+        Assert.Equal(("eligible", "eligible"), (verdicts[taskA], verdicts[taskB]));
+        Assert.All(ownTasks, t => Assert.Equal("refused", verdicts[t])); // nobody approves their own request
+        Assert.Equal(["running", "running"], new[] { await _w.StatusAsync(a, Ct), await _w.StatusAsync(b, Ct) });
+
+        // A number other than the one confirmed approves nothing.
+        var wrong = await _w.PostAsync(approver, "/api/wf/tasks/bulk-approve", new { taskIds = ids, confirmedCount = 2 }, Ct);
+        Assert.Equal(HttpStatusCode.BadRequest, wrong.Status);
+        Assert.Equal("errors.workflow.bulk_count_mismatch", wrong.Text("title"));
+        Assert.Equal(HttpStatusCode.BadRequest, (await _w.PostAsync(approver, "/api/wf/tasks/bulk-approve", new { taskIds = ids }, Ct)).Status);
+        Assert.Equal(["running", "running"], new[] { await _w.StatusAsync(a, Ct), await _w.StatusAsync(b, Ct) });
+
+        // The confirmed number decides the two and refuses the own request, by name; each decision is the approver's own, in the history.
+        var done = await _w.PostAsync(approver, "/api/wf/tasks/bulk-approve", new { taskIds = ids, confirmedCount = ids.Length, comment = "ok" }, Ct);
+        Assert.True(done.Status == HttpStatusCode.OK, done.Body);
+        Assert.Equal(2, done.Json.GetProperty("done").GetInt32());
+        Assert.Equal(["approved", "approved", "running"], new[] { await _w.StatusAsync(a, Ct), await _w.StatusAsync(b, Ct), await _w.StatusAsync(own, Ct) });
+        foreach (var instance in new[] { a, b })
+        {
+            Assert.Equal(approver, Assert.Single(await _w.HistoryAsync(instance, Ct), h => h.Event == "approved").Actor);
+        }
+    }
+
+    [Fact]
+    public async Task FR_HRM_WSP_06_the_inbox_summary_counts_by_type_and_age_with_overdue_escalated_and_delegated_and_equals_the_inbox()
+    {
+        var admin = await _w.AdminAsync(Ct);
+        var (requester, approver, away) = (await _w.UserAsync(Ct, "business_user"), await _w.UserAsync(Ct, "approver"), await _w.UserAsync(Ct, "approver"));
+        await _w.ActivateRouteAsync(admin, Expense, Route(BulkStep("one", UserApprover(approver), bulk: true)), Ct);
+        var old = Assert.Single(await _w.OpenTasksAsync(InstanceOf(await _w.StartAsync(requester, Expense, await CompanyAsync(), new { amount = "1" }, ct: Ct)), Ct));
+        _w.H.Clock.Advance(TimeSpan.FromDays(5));
+        var fresh = Assert.Single(await _w.OpenTasksAsync(InstanceOf(await _w.StartAsync(requester, Expense, await CompanyAsync(), new { amount = "2" }, ct: Ct)), Ct));
+
+        var summary = await _w.GetAsync(approver, "/api/wf/inbox/summary", Ct);
+        Assert.True(summary.Status == HttpStatusCode.OK, summary.Body);
+        var inbox = await _w.InboxAsync(approver, Ct);
+        Assert.Equal(inbox.Count, summary.Json.GetProperty("total").GetInt32()); // one query: the count equals the list
+        Assert.Contains(old, inbox);
+        Assert.Contains(fresh, inbox);
+        var ages = summary.Json.GetProperty("ages").EnumerateArray().ToDictionary(x => x.GetProperty("bucket").GetString()!, x => x.GetProperty("count").GetInt32());
+        Assert.True(ages["4_7"] >= 1 && ages["0_1"] >= 1, summary.Body);
+        var expense = Assert.Single(summary.Json.GetProperty("documentTypes").EnumerateArray(), t => t.GetProperty("documentType").GetString() == Expense);
+        Assert.True(expense.GetProperty("bulkApproval").GetBoolean());
+
+        // The age filter keeps the old ones only; a type filter that matches nothing gives an empty summary.
+        var oldOnly = await _w.GetAsync(approver, "/api/wf/inbox/summary?minAgeDays=4", Ct);
+        Assert.True(oldOnly.Json.GetProperty("total").GetInt32() >= 1);
+        Assert.All(oldOnly.Json.GetProperty("ages").EnumerateArray().Where(x => x.GetProperty("bucket").GetString() is "0_1" or "2_3"), x => Assert.Equal(0, x.GetProperty("count").GetInt32()));
+        Assert.Equal(0, (await _w.GetAsync(approver, "/api/wf/inbox/summary?documentType=none.such", Ct)).Json.GetProperty("total").GetInt32());
+
+        // A person who delegated to the approver: the approver's summary says how many of the tasks are delegated ones.
+        await _w.ActivateRouteAsync(admin, Expense, Route(BulkStep("one", UserApprover(away), bulk: true)), Ct);
+        var theirs = Assert.Single(await _w.OpenTasksAsync(InstanceOf(await _w.StartAsync(requester, Expense, await CompanyAsync(), new { amount = "3" }, ct: Ct)), Ct));
+        await _w.DelegateAsync(away, approver, Ct);
+        var delegated = await _w.GetAsync(approver, "/api/wf/inbox/summary", Ct);
+        Assert.Contains(theirs, await _w.InboxAsync(approver, Ct));
+        Assert.True(delegated.Json.GetProperty("delegated").GetInt32() >= 1, delegated.Body);
     }
 
     // ------------------------------------------------------------------ inbox filters, counts, my requests (KRN-WFL-08, HRM-SSP-02, ruling Q12)
@@ -196,6 +298,7 @@ public sealed class InboxAndAdministrationTests(TenancyFixture fx) : IAsyncLifet
     [Fact]
     public async Task FR_KRN_ENT_03_Q11_tasks_of_an_unlicensed_document_type_are_not_listed_counted_or_decided()
     {
+        await using var switchedOn = await BulkOnAsync(await _w.AdminAsync(Ct));
         var (approver, requester) = (await _w.UserAsync(Ct, "approver"), await _w.UserAsync(Ct, "business_user"));
         var (instance, task, company) = (Guid.CreateVersion7(), Guid.CreateVersion7(), await CompanyAsync());
         var version = await _w.H.ScalarAsync<Guid>("""
@@ -212,7 +315,7 @@ public sealed class InboxAndAdministrationTests(TenancyFixture fx) : IAsyncLifet
 
         Assert.DoesNotContain(task, await _w.InboxAsync(approver, Ct));
         Assert.DoesNotContain(Unlicensed, (await _w.GetAsync(approver, "/api/wf/inbox/counts", Ct)).Body, StringComparison.Ordinal);
-        var bulk = await _w.PostAsync(approver, "/api/wf/tasks/bulk-approve", new { taskIds = new[] { task } }, Ct);
+        var bulk = await _w.PostAsync(approver, "/api/wf/tasks/bulk-approve", new { taskIds = new[] { task }, confirmedCount = 1 }, Ct);
         Assert.Equal("errors.workflow.task_not_found", bulk.Json.GetProperty("results")[0].GetProperty("error").GetString());
         Assert.Equal("pending", await _w.TaskValueAsync<string>(task, "status", Ct));
 
@@ -354,7 +457,9 @@ public sealed class InboxAndAdministrationTests(TenancyFixture fx) : IAsyncLifet
             ("GET", "/api/wf/my-requests", null),
             ("POST", $"/api/wf/tasks/{id}/claim", null),
             ("POST", $"/api/wf/tasks/{id}/release", null),
-            ("POST", "/api/wf/tasks/bulk-approve", new { taskIds = new[] { id } }),
+            ("POST", "/api/wf/tasks/bulk-approve", new { taskIds = new[] { id }, confirmedCount = 1 }),
+            ("POST", "/api/wf/tasks/bulk-check", new { taskIds = new[] { id } }),
+            ("GET", "/api/wf/inbox/summary", null),
             ("GET", "/api/wf/instances", null),
             ("GET", $"/api/wf/instances/{id}", null),
             ("POST", $"/api/wf/instances/{id}/cancel", new { reason = "x" }),

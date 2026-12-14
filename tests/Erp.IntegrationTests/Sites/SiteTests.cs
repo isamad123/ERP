@@ -360,7 +360,7 @@ public sealed class SiteTests(TenancyFixture fx) : IAsyncLifetime
         var parameters = new
         {
             mode = "A", accuracyThresholdM = 50, defaultRadiusM = 100, toleranceM = 10, allowedEventTypes = new[] { "in", "out" }, offlineAllowed = false, photoRequired = false,
-            reasonMandatory = true, mockLocation = "flag", remoteWork = true, exceptionRoutes = Array.Empty<object>(),
+            reasonMandatory = true, mockLocation = "flag", remoteWork = true, exceptionRoutes = Array.Empty<object>(), exceptionTypes = Array.Empty<object>(),
         };
         var made = await _h.PostAsync(o.Admin, "/api/hrm/policies", new { companyId = o.Company, policyType = "attendance_location", code = "LOC" + Guid.NewGuid().ToString("N")[..6], name = new { en = "Remote", ur = "دور" }, parameters }, Ct);
         Assert.Equal(HttpStatusCode.BadRequest, made.Status);
