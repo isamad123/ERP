@@ -364,6 +364,20 @@
           "strategy": "text"
         }
       }
+    },
+    "itg.export_jobs": {
+      "columns": {
+        "reason": {
+          "strategy": "text"
+        }
+      }
+    },
+    "iam.sod_findings": {
+      "columns": {
+        "note": {
+          "strategy": "text"
+        }
+      }
     }
   }
 }

@@ -385,6 +385,22 @@
       "manual": true,
       "request_permission": "job.runs.create",
       "schedule_editable": false
+    },
+    {
+      "code": "kernel.temporary_access_reminders",
+      "name": {"en": "Temporary access ending", "ur": "عارضی رسائی کا اختتام"},
+      "description": {"en": "Tells the person and whoever gave a temporary role once when it ends within the notice days of iam.temporary_access.notice_days (S1.63c). The role itself stops by its end date without any job.", "ur": "جب کوئی عارضی کردار iam.temporary_access.notice_days کے اندر ختم ہونے والا ہو تو اس شخص اور کردار دینے والے کو ایک بار بتاتا ہے۔ کردار خود اپنی آخری تاریخ پر کسی کام کے بغیر رک جاتا ہے۔"},
+      "schedule": {"daily": {"at": "06:20"}},
+      "permissions": [],
+      "retry": {"max_attempts": 2, "backoff_seconds": [900]},
+      "timeout_seconds": 600,
+      "priority": 20,
+      "concurrency": 1,
+      "runs_in": ["full", "read_only", "locked"],
+      "entitlement": "platform.base",
+      "manual": true,
+      "request_permission": "job.runs.create",
+      "schedule_editable": false
     }
   ]
 }

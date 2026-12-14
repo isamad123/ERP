@@ -33,11 +33,12 @@ public sealed class IsolationFixture : IAsyncLifetime
     {
         await Tenancy.InitializeAsync();
 
-        // Slice S1.61a: both customers hold the mobile licence (the D-24 add-on mobile.apps), so the device endpoints exist and are probed. Set before the
+        // Slice S1.61a: both customers hold the mobile licence (the D-24 add-on mobile.apps), so the device endpoints exist and are probed (S1.63c: also the
+        // segregation-of-duties add-on iam.sod). Set before the
         // first request: the suite's hosts cache a customer's entitlements for 30 seconds.
         foreach (var code in new[] { CodeA, CodeB })
         {
-            await Tenancy.SetClaimAsync(code, "addons", new System.Text.Json.Nodes.JsonArray("mobile.apps"), CancellationToken.None);
+            await Tenancy.SetClaimAsync(code, "addons", new System.Text.Json.Nodes.JsonArray("mobile.apps", "iam.sod"), CancellationToken.None); // S1.63c: and segregation of duties
         }
     }
 

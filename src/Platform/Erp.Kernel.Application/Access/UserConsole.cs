@@ -26,7 +26,18 @@ public sealed record UserOverviewQuery(string? Search, string? Status, Guid? Rol
 
 public sealed record UserRoleLine(
     Guid AssignmentId, Guid RoleId, string RoleCode, IReadOnlyDictionary<string, string> RoleName, Guid? CompanyId,
-    DateOnly ValidFrom, DateOnly? ValidTo, string? Reason, bool InForce);
+    DateOnly ValidFrom, DateOnly? ValidTo, string? Reason, bool InForce)
+{
+    /// <summary>Who gave the role (a person's own assignment; slice S1.63c, FR-KRN-IAM-16).</summary>
+    public Guid? AssignedBy { get; init; }
+
+    public string? AssignedByName { get; init; }
+
+    /// <summary>Who approved it when it was held for a second person; empty otherwise.</summary>
+    public Guid? ApprovedBy { get; init; }
+
+    public string? ApprovedByName { get; init; }
+}
 
 public sealed record UserGroupLine(Guid GroupId, string Code, IReadOnlyDictionary<string, string> Name, IReadOnlyList<UserRoleLine> Roles);
 

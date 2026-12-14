@@ -174,6 +174,11 @@ public static partial class ApiHost
         services.AddScoped<IOrgUnitService, OrgUnitService>(); // S1.14b: hierarchy on a date, compare, move of a unit
         services.AddScoped<IAccessConsoleService, AccessConsoleService>();
         services.AddScoped<IAccessSettingsService>(sp => sp.GetRequiredService<AccessAdministrationService>());
+        // Segregation of duties (S1.63c, CR-143): the rules' administration, findings and report; each module's shipped suggestions.
+        services.AddScoped<ISodService>(sp => sp.GetRequiredService<AccessAdministrationService>());
+        services.AddSingleton(new SodSuggestionSource(SodCatalog.KernelManifest));
+        services.AddSingleton(new SodSuggestionSource(SodCatalog.Embedded(typeof(EmploymentServices).Assembly, "Erp.Hrm.Infrastructure.Access.sod-rules.json")));
+        services.AddSingleton(sp => new SodCatalog(sp.GetServices<SodSuggestionSource>()));
 
         // Identity (S1.05): the API trusts only tokens signed with the keys in the secret store (created by the migrator's
         // `migrate` command). Auth:SigningPublicKeys may add further public keys (the integration tests use one).
@@ -400,6 +405,7 @@ public static partial class ApiHost
         api.MapLicenceEndpoints();
         api.MapSessionContextEndpoints();
         api.MapSupportGrantEndpoints(); // S1.63b
+        api.MapSodEndpoints(); // S1.63c segregation of duties
         api.MapViewEndpoints();
         api.MapDraftEndpoints();
         api.MapMetadataEndpoints();
