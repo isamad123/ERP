@@ -1243,9 +1243,14 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
                 return ($"{root}/location-map?companyId={company}&precision=site", null, markers);
             case "GET /api/hrm/attendance/location-map/summary":
             {
-                var on = await SendAsync(fx.HostA, tokenA, HttpMethod.Put, "/api/cfg/settings/hrm.att.map_executive_enabled",
-                    Json(new { layer = "company", scopeId = company, value = true, reason = "probe" }), hints: false, ct);
-                Assert.True(on.Status == HttpStatusCode.OK, on.Body);
+                // The switch on for the whole customer in both, so B's own call exercises the path too (with A's company id it finds nothing of A's).
+                foreach (var (host, code) in new[] { (fx.HostA, fx.CodeA), (fx.HostB, fx.CodeB) })
+                {
+                    var on = await SendAsync(host, fx.Tenancy.Token(code), HttpMethod.Put, "/api/cfg/settings/hrm.att.map_executive_enabled",
+                        Json(new { layer = "tenant", value = true, reason = "probe" }), hints: false, ct);
+                    Assert.True(on.Status == HttpStatusCode.OK, on.Body);
+                }
+
                 return ($"{root}/location-map/summary?companyId={company}", null, markers);
             }
 
@@ -1254,7 +1259,7 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
                 var eventId = Guid.CreateVersion7();
                 await using var c = await fx.OpenAdminAsync(fx.CodeA, ct);
                 var employmentCompany = await Recruitment.CareersSupport.ScalarAsync<Guid>(c, "select company_id from hrm.employments where id = $1", ct, a.Punching);
-                var version = await Recruitment.CareersSupport.ScalarAsync<Guid>(c, "select id from hrm.policy_versions where policy_id = $1 order by version_no limit 1", ct, a.Policy);
+                var version = await Recruitment.CareersSupport.ScalarAsync<Guid>(c, "select id from hrm.policy_versions where policy_id = $1 order by valid_from limit 1", ct, a.Policy);
                 await Recruitment.CareersSupport.ExecAsync(c, """
                     insert into hrm.location_evidence (id, company_id, event_id, event_date, employment_id, captured_at, received_at, location_status, result, mode, policy_version_id,
                         distance_m, network_status, risk_flags, reason, created_at, created_by)
