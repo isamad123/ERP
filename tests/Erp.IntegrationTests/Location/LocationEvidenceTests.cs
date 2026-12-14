@@ -318,6 +318,42 @@ public sealed class LocationEvidenceTests(TenancyFixture fx) : IAsyncLifetime
         Assert.True(LocationRig.Punch(later).GetProperty("locationChecked").GetBoolean(), later.Body);
     }
 
+    /// <summary>
+    /// Review S1.64c M1 (R-989): the switch is judged by its value at the capture, and only for a punch held without a position. A later save of the switch that leaves it
+    /// on (a re-save, a value at another layer) never lets a punch sent later skip the check: with a strict policy that forbids offline punches, a far punch backdated before
+    /// the save is still refused, with or without a position. A punch held without a position while the switch was off records time and device only.
+    /// </summary>
+    [Trait("Requirement", "FR-HRM-ATT-36")]
+    [Trait("Requirement", "FR-HRM-ATT-82")]
+    [Trait("Requirement", "FR-HRM-OFF-04")]
+    [Fact]
+    public async Task FR_HRM_ATT_36_82_S164c_review_M1_the_switch_is_judged_by_its_value_at_the_capture_and_only_for_a_punch_without_a_position()
+    {
+        var r = await LocationRig.CreateAsync(_h, LocationRig.Policy("A", reason: false, offline: false));
+        var far = LocationRig.North(3000m);
+        Assert.Equal(HttpStatusCode.BadRequest, (await r.PunchAsync("in", far)).Status); // control: refused when sent at once
+
+        // The switch is saved again, on as before; punches captured an hour earlier and sent now are judged as usual and refused.
+        _h.Clock.Advance(TimeSpan.FromHours(2));
+        await r.SettingAsync("hrm.att.location_enabled", true);
+        var withPosition = await r.PunchAsync("in", far, capturedAt: _h.Clock.UtcNow.AddHours(-1), offline: true);
+        Assert.Contains("errors.hrm.location.offline_not_allowed", withPosition.Body, StringComparison.Ordinal);
+        var withoutPosition = await r.PunchAsync("in", null, capturedAt: _h.Clock.UtcNow.AddHours(-1), status: "unavailable", offline: true);
+        Assert.Contains("errors.hrm.location.offline_not_allowed", withoutPosition.Body, StringComparison.Ordinal);
+
+        // Off for an hour, then on again: a punch held without a position during that hour records time and device only; one with a position is still judged.
+        _h.Clock.Advance(TimeSpan.FromHours(1));
+        await r.SettingAsync("hrm.att.location_enabled", false);
+        _h.Clock.Advance(TimeSpan.FromHours(1));
+        await r.SettingAsync("hrm.att.location_enabled", true);
+        var heldWhileOff = await r.PunchAsync("out", null, capturedAt: _h.Clock.UtcNow.AddMinutes(-30), status: "unavailable", offline: true);
+        Assert.True(heldWhileOff.Status == HttpStatusCode.Created, heldWhileOff.Body);
+        Assert.False(LocationRig.Punch(heldWhileOff).GetProperty("locationChecked").GetBoolean());
+        Assert.Equal(0L, await CountAsync("select count(*) from hrm.location_evidence where event_id = $1", LocationRig.EventOf(heldWhileOff)));
+        var farWhileOff = await r.PunchAsync("out", far, capturedAt: _h.Clock.UtcNow.AddMinutes(-20), offline: true);
+        Assert.Contains("errors.hrm.location.offline_not_allowed", farWhileOff.Body, StringComparison.Ordinal);
+    }
+
     [Trait("Requirement", "FR-HRM-ATT-42")]
     [Trait("Requirement", "FR-HRM-ATT-72")]
     [Fact]
@@ -417,9 +453,71 @@ public sealed class LocationEvidenceTests(TenancyFixture fx) : IAsyncLifetime
         }, Ct);
         Assert.True(reviewed.Status == HttpStatusCode.OK, reviewed.Body);
         Assert.Equal(hr, reviewed.Json.GetProperty("reviewedBy").GetGuid());
+
+        // Review S1.64c L3: a change to a reviewed row's words sends it back to review unless the same request marks it reviewed, which stamps the new reviewer.
+        var other = await _h.UserAsync(Ct, null, "hr_admin");
+        var changed = await _h.PutAsync(other, $"{Root}/location-purposes/{id}", new
+        {
+            legalBasis = "TEST basis written by counsel", retentionMonths = 3, accessRoles = new[] { "hr_admin" }, rowVersion = reviewed.Json.GetProperty("rowVersion").GetInt64(),
+        }, Ct);
+        Assert.True(changed.Status == HttpStatusCode.OK, changed.Body);
+        Assert.Equal("to_review", changed.Json.GetProperty("status").GetString());
+        var again2 = await _h.PutAsync(other, $"{Root}/location-purposes/{id}", new
+        {
+            status = "reviewed", legalBasis = "TEST basis written by counsel, second reading", retentionMonths = 3, accessRoles = new[] { "hr_admin" },
+            rowVersion = changed.Json.GetProperty("rowVersion").GetInt64(),
+        }, Ct);
+        Assert.True(again2.Status == HttpStatusCode.OK, again2.Body);
+        Assert.Equal(other, again2.Json.GetProperty("reviewedBy").GetGuid());
         var plain = await _h.UserAsync(Ct, null, "employee");
         Assert.Equal(HttpStatusCode.Forbidden, (await _h.GetAsync(plain, Root + "/location-purposes/register", Ct)).Status);
         Assert.Equal(HttpStatusCode.Forbidden, (await _h.PostAsync(plain, Root + "/location-purposes/suggested", null, Ct)).Status);
+    }
+
+    /// <summary>
+    /// Review S1.64c L2: the map's points through the real export engine and job worker. Before the acceptable use the export ends failed with the gate's reason (never an
+    /// empty file); after it, an exact export carries the position, asks for a reason (restricted class) and writes the location access-log row with its scope.
+    /// </summary>
+    [Trait("Requirement", "FR-HRM-ATT-70")]
+    [Trait("Requirement", "FR-HRM-ATT-72")]
+    [Trait("Requirement", "FR-HRM-PRV-11")]
+    [Fact]
+    public async Task FR_HRM_ATT_70_S164c_review_L2_the_points_export_ends_with_the_gate_reason_and_an_exact_file_is_logged_with_its_scope()
+    {
+        var r = await LocationRig.CreateAsync(_h);
+        var at = LocationRig.North(20m);
+        Assert.Equal(HttpStatusCode.Created, (await r.PunchAsync("in", at)).Status);
+        var hr = await _h.UserAsync(Ct, null, "hr_admin");
+        await _h.AssignAsync(hr, await _h.RoleAsync(Ct, ["itg.exports.run"], [("*", "all")]), null, _h.Today.AddDays(-1), null, Ct);
+        var columns = new[] { "employeeNo", "workDate", "result", "latitude", "longitude" }.Select(c => new { field = c, label = c }).ToArray();
+        var query = new { companyId = r.Org.Company, date = Iso(r.FirstDay), precision = "exact" };
+
+        async Task<(Guid Id, JsonElement View)> RunAsync()
+        {
+            var asked = await _h.PostAsync(hr, "/api/itg/exports", new { source = "hrm.location_points", query, format = "csv", companyId = r.Org.Company, language = "en", columns, reason = "TEST complaint review" }, Ct);
+            Assert.True(asked.Status == HttpStatusCode.Accepted, asked.Body);
+            var id = asked.Json.GetProperty("id").GetGuid();
+            await using (var jobs = await JobRig.ForExistingAsync(fx, _h.Code, _h.Clock, Ct))
+            {
+                await jobs.RunUntilIdleAsync(jobs.Worker(extra: s => Documents.DocumentTestServices.Register(s, _h.FilesRoot)), Ct);
+            }
+
+            return (id, (await _h.GetAsync(hr, $"/api/itg/exports/{id}", Ct)).Json.Clone());
+        }
+
+        var (_, refused) = await RunAsync();
+        Assert.Equal("failed", refused.GetProperty("status").GetString());
+        Assert.Contains("errors.hrm.location.use_not_acknowledged", refused.GetRawText(), StringComparison.Ordinal);
+
+        Assert.Equal(HttpStatusCode.Created, (await _h.PostAsync(hr, Root + "/location-use/acknowledge", new { version = 1, language = "en" }, Ct)).Status);
+        var (id, done) = await RunAsync();
+        Assert.True(done.GetProperty("status").GetString() == "done", done.GetRawText());
+        using var client = TenancyFixture.Client(_h.App, TenancyFixture.HostOf(_h.Code), _h.Token(hr));
+        using var file = await client.GetAsync(new Uri($"/api/itg/exports/{id}/download", UriKind.Relative), Ct);
+        Assert.Equal(HttpStatusCode.OK, file.StatusCode);
+        var csv = Encoding.UTF8.GetString(await file.Content.ReadAsByteArrayAsync(Ct));
+        Assert.Contains(Num(at.Lat), csv, StringComparison.Ordinal);
+        Assert.Equal(1L, await CountAsync("select count(*) from aud.access_log where actor_user_id = $1 and action = 'export' and view_scope is not null and fields @> '{position}'", hr));
     }
 
     [Trait("Requirement", "FR-KRN-IAM-19")]

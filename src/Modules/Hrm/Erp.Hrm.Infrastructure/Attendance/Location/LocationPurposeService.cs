@@ -163,14 +163,24 @@ internal sealed class LocationPurposeService(
         }
 
         var now = clock.UtcNow;
+        var rolesJson = JsonSerializer.Serialize(roles.Select(r => r.Trim()).Distinct(StringComparer.Ordinal).ToList());
+        // Review S1.64c L3 (R-989): a reviewed row whose content changes is reviewed again by whoever marks it so in the same request (stamped anew); without that mark it
+        // goes back to to_review (the request's own status), so counsel's date never covers words counsel did not see.
+        var contentChanged = row.DataCategory != category || row.Purpose != purpose || row.LegalBasis != basis || row.RetentionMonths != write.RetentionMonths
+            || row.AccessRoles?.RootElement.GetRawText() != JsonDocument.Parse(rolesJson).RootElement.GetRawText() || row.ReviewDate != write.ReviewDate || row.Note != note;
+        if (contentChanged && row.Status == "reviewed" && write.Status is null)
+        {
+            status = "to_review";
+        }
+
         row.DataCategory = category!;
         row.Purpose = purpose!;
         row.LegalBasis = basis;
         row.RetentionMonths = write.RetentionMonths;
-        row.AccessRoles = JsonDocument.Parse(JsonSerializer.Serialize(roles.Select(r => r.Trim()).Distinct(StringComparer.Ordinal).ToList()));
+        row.AccessRoles = JsonDocument.Parse(rolesJson);
         row.ReviewDate = write.ReviewDate;
         row.Note = note;
-        if (status == "reviewed" && row.Status != "reviewed")
+        if (status == "reviewed" && (row.Status != "reviewed" || contentChanged))
         {
             row.ReviewedAt = now;
             row.ReviewedBy = actor.UserId;

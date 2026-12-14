@@ -57,7 +57,8 @@ internal sealed class LocationPointsExportReader(IServiceProvider services) : IE
         var result = await service.ExportAsync(filter, cancellationToken).ConfigureAwait(false);
         if (result.Outcome != PeopleOutcome.Done || result.Body is null)
         {
-            return new ExportPage([], null, []);
+            // Review S1.64c L2: a refusal of the map's gate (acceptable use, purpose, range) ends the export with its reason, never as an empty file.
+            throw new ExportReaderRefusalException(result.Error ?? "errors.access.forbidden");
         }
 
         var body = JsonSerializer.SerializeToNode(result.Body, JsonSerializerOptions.Web)!.AsObject();

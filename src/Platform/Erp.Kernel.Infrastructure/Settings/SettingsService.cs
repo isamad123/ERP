@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Erp.BuildingBlocks.Application.Security;
 using Erp.BuildingBlocks.Application.Tenancy;
 using Erp.BuildingBlocks.Domain.Time;
@@ -23,16 +24,57 @@ public sealed class SettingsService(
     SettingsCache cache,
     ILicensedFeatures licensed) : ISettings, IFeatureFlags, ISettingChanges
 {
-    /// <summary>The latest change of the key at the pack, tenant or the company's layer (slice S1.64c, R-981).</summary>
-    public async Task<DateTimeOffset?> LastChangedAsync(string key, Guid? companyId, CancellationToken cancellationToken)
+    /// <summary>
+    /// The effective value of a key for a company as it stood at <paramref name="at"/> (slice S1.64c, review M1, R-989). Each pack, tenant and company value is rebuilt from
+    /// the history: the newest change at or before the time gives its new value (none when it was reset), else the oldest change after it gives its old value, else the
+    /// value stored now (never changed). The values then go through the live resolution rule with the company's country-pack default.
+    /// </summary>
+    public async Task<JsonElement?> ValueAtAsync(string key, Guid? companyId, DateTimeOffset at, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(key);
-        await using var c = await IdentityDb.OpenAsync(connections.DataSource, cancellationToken).ConfigureAwait(false);
-        var at = await IdentityDb.ScalarAsync<DateTime?>(c, null, """
-            select max(created_at) from cfg.setting_value_history
-            where setting_key = $1 and (layer in ('pack', 'tenant') or (layer = 'company' and scope_id = $2))
-            """, cancellationToken, key, (object?)companyId ?? DBNull.Value).ConfigureAwait(false);
-        return at is { } utc ? new DateTimeOffset(DateTime.SpecifyKind(utc, DateTimeKind.Utc)) : null;
+        var snapshot = await SnapshotAsync(cancellationToken).ConfigureAwait(false);
+        if (!snapshot.Definitions.TryGetValue(key, out var row))
+        {
+            return null;
+        }
+
+        var stored = new List<StoredSettingValue>();
+        await using (var c = await IdentityDb.OpenAsync(connections.DataSource, cancellationToken).ConfigureAwait(false))
+        await using (var command = IdentityDb.Command(c, null, """
+            with layers as (
+                select layer, scope_id from cfg.setting_values
+                where setting_key = $1 and (layer in ('pack', 'tenant') or (layer = 'company' and scope_id = $2))
+                union
+                select layer, scope_id from cfg.setting_value_history
+                where setting_key = $1 and (layer in ('pack', 'tenant') or (layer = 'company' and scope_id = $2)))
+            select l.layer, l.scope_id, cur.value::text, b.found, b.new_value::text, a.found, a.old_value::text
+            from layers l
+            left join lateral (select v.value from cfg.setting_values v
+                               where v.setting_key = $1 and v.layer = l.layer and v.scope_id is not distinct from l.scope_id) cur on true
+            left join lateral (select true as found, h.new_value from cfg.setting_value_history h
+                               where h.setting_key = $1 and h.layer = l.layer and h.scope_id is not distinct from l.scope_id and h.created_at <= $3
+                               order by h.created_at desc, h.id desc limit 1) b on true
+            left join lateral (select true as found, h.old_value from cfg.setting_value_history h
+                               where h.setting_key = $1 and h.layer = l.layer and h.scope_id is not distinct from l.scope_id and h.created_at > $3
+                               order by h.created_at, h.id limit 1) a on true
+            """, key, (object?)companyId ?? DBNull.Value, at.UtcDateTime))
+        await using (var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false))
+        {
+            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            {
+                string? Text(int i) => reader.IsDBNull(i) ? null : reader.GetString(i);
+                var value = !reader.IsDBNull(3) ? Text(4) : !reader.IsDBNull(5) ? Text(6) : Text(2);
+                if (value is not null)
+                {
+                    stored.Add(new StoredSettingValue(reader.GetString(0), reader.IsDBNull(1) ? null : reader.GetGuid(1), SettingsStore.Json(value), null, null));
+                }
+            }
+        }
+
+        var country = companyId is { } company && CountryPackDefaults.Keys.Contains(key)
+            ? await CountryAsync(company, cancellationToken).ConfigureAwait(false)
+            : null;
+        return SettingResolution.Resolve(row.Definition, CountryPackDefaults.With(stored, country, key)).Value;
     }
 
     private readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, string?> _countries = new();

@@ -108,7 +108,7 @@ internal sealed class LocationCaptureService(
         // taken out is accurate to the kernel's clock-difference threshold, so a receipt later than that means the phone held the punch (offline for the policy).
         var skew = await settings.IntAsync(KernelSettingKeys.ItgSyncClockSkewFlagSeconds, e.CompanyId, 300, cancellationToken).ConfigureAwait(false);
         var sentLater = punch.Offline == true || current.ReceivedAt - capturedAt > TimeSpan.FromSeconds(skew);
-        var mode = await PolicyAsync(e, eventDate, capturedAt, sentLater, cancellationToken).ConfigureAwait(false);
+        var mode = await PolicyAsync(e, eventDate, capturedAt, sentLater && punch.Latitude is null && punch.Longitude is null, cancellationToken).ConfigureAwait(false);
         Judged? judged = null;
         if (mode is { } policy)
         {
@@ -217,18 +217,18 @@ internal sealed class LocationCaptureService(
     }
 
     /// <summary>
-    /// The policy of the capture date, or null when location is switched off for the company or no policy applies (time and device only, R-871). Review S1.64b L5 (R-981): a
-    /// punch sent later is judged by the switch as it was when it was captured; when the switch changed after the capture (the phone, told location was off, sent no position)
-    /// the punch records time and device only.
+    /// The policy of the capture date, or null when location is switched off for the company or no policy applies (time and device only, R-871). Review S1.64b L5 and S1.64c
+    /// M1 (R-981, R-989): a punch the phone held while it was told location was off (sent later and with no position) is judged by the switch's value at its capture; when
+    /// that value was off it records time and device only. A punch with a position, or one sent at once, is always judged by today's switch and policy.
     /// </summary>
-    private async Task<AppliedPolicy?> PolicyAsync(Employment e, DateOnly day, DateTimeOffset capturedAt, bool sentLater, CancellationToken ct)
+    private async Task<AppliedPolicy?> PolicyAsync(Employment e, DateOnly day, DateTimeOffset capturedAt, bool heldWithoutPosition, CancellationToken ct)
     {
         if (!await settings.BoolAsync(HrmSettingKeys.HrmAttLocationEnabled, e.CompanyId, ct).ConfigureAwait(false))
         {
             return null;
         }
 
-        if (sentLater && await settingChanges.LastChangedAsync(HrmSettingKeys.HrmAttLocationEnabled, e.CompanyId, ct).ConfigureAwait(false) is { } changed && changed > capturedAt)
+        if (heldWithoutPosition && await settingChanges.ValueAtAsync(HrmSettingKeys.HrmAttLocationEnabled, e.CompanyId, capturedAt, ct).ConfigureAwait(false) is { ValueKind: JsonValueKind.False })
         {
             return null;
         }

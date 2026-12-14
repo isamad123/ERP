@@ -54,12 +54,13 @@ public sealed class ExportRunJob : IJobHandler
         {
             await ProduceAsync(job, c, exportId, row.Company, row.Source, row.Filter, row.Format, row.By, cancellationToken).ConfigureAwait(false);
         }
-        catch (ExportException ex)
+        catch (Exception ex) when (ex is ExportException or ExportReaderRefusalException)
         {
-            await job.LogAsync("warning", "Export refused: " + ex.ErrorKey, cancellationToken).ConfigureAwait(false);
+            var errorKey = ex is ExportException refused ? refused.ErrorKey : ((ExportReaderRefusalException)ex).ErrorKey;
+            await job.LogAsync("warning", "Export refused: " + errorKey, cancellationToken).ConfigureAwait(false);
             var now = clock.UtcNow;
             await using var tx = await c.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-            await IdentityDb.ExecuteAsync(c, tx, "update itg.export_jobs set status = 'failed', error_key = $2, finished_at = $3, updated_at = $3, row_version = row_version + 1 where id = $1", cancellationToken, exportId, ex.ErrorKey, now).ConfigureAwait(false);
+            await IdentityDb.ExecuteAsync(c, tx, "update itg.export_jobs set status = 'failed', error_key = $2, finished_at = $3, updated_at = $3, row_version = row_version + 1 where id = $1", cancellationToken, exportId, errorKey, now).ConfigureAwait(false);
             await AuditDb.AppendChangesAsync(c, tx, [new ChangeEntry(Guid.CreateVersion7(now), now, actor.UserId, sp.GetRequiredService<IAuditContext>().ActorKind, ExportCodes.OwnerType, exportId, row.Company, "status",
                 new JsonArray(new JsonObject { ["field"] = "status", ["before"] = "running", ["after"] = "failed" }), null, sp.GetRequiredService<IAuditContext>().CorrelationId, null, AuditSources.Job, actor.UserId)], cancellationToken).ConfigureAwait(false);
             await tx.CommitAsync(cancellationToken).ConfigureAwait(false);

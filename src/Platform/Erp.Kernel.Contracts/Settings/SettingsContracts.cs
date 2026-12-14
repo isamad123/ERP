@@ -31,13 +31,14 @@ public interface ISettings
 }
 
 /// <summary>
-/// When a setting last changed for a company (slice S1.64c, review S1.64b L5, R-981): the latest change of its pack, tenant or that company's value, from the settings
-/// history; null when it never changed (the default has always applied). Lets a module judge something captured before the change by what was in force then, without
-/// reading the settings tables itself (D-10). Additive kernel contract.
+/// A setting's value for a company as it stood at a past time (slice S1.64c, review S1.64b L5 and S1.64c M1, R-981, R-989): each pack, tenant and company value is rebuilt
+/// from the settings history and resolved by the same layer rule as a live read (no role or user layer). Lets a module judge something captured earlier by the value then in
+/// force without reading the settings tables itself (D-10). Additive kernel contract.
 /// </summary>
 public interface ISettingChanges
 {
-    Task<DateTimeOffset?> LastChangedAsync(string key, Guid? companyId, CancellationToken cancellationToken);
+    /// <summary>The effective value at <paramref name="at"/>; null when the key is unknown.</summary>
+    Task<JsonElement?> ValueAtAsync(string key, Guid? companyId, DateTimeOffset at, CancellationToken cancellationToken);
 }
 
 /// <summary>
