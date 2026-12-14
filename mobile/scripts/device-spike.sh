@@ -44,10 +44,16 @@ sleep 8
 adb shell uiautomator dump /sdcard/ui.xml > /dev/null
 adb pull /sdcard/ui.xml "$out/ui-after.xml" > /dev/null
 adb exec-out screencap -p > "$out/after-checks.png"
+# a small screen shows only the first results: scroll to the end and read the screen again (the dump holds only what is on screen)
+adb shell input swipe 200 700 200 100 400
+sleep 2
+adb shell uiautomator dump /sdcard/ui.xml > /dev/null
+adb pull /sdcard/ui.xml "$out/ui-after-scrolled.xml" > /dev/null
+adb exec-out screencap -p > "$out/after-checks-scrolled.png"
 adb shell dumpsys meminfo "$app" | sed -n '1,40p' > "$out/meminfo.txt"
 
 fail=0
 for expected in "Written and read back with the key" "stored in the device's secure store" "The camera is available" "background task was registered"; do
-  if ! grep -q "$expected" "$out/ui-after.xml"; then echo "NOT PASSED: $expected"; fail=1; fi
+  if ! cat "$out/ui-after.xml" "$out/ui-after-scrolled.xml" | grep -q "$expected"; then echo "NOT PASSED: $expected"; fail=1; fi
 done
 exit $fail
