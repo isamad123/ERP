@@ -5,6 +5,9 @@
 set -euo pipefail
 apk="$1"; out="$2"; app=com.miworx.erpplatform.mobile
 mkdir -p "$out"
+# S1.65b: keep the device log whatever happens (the first emulator run stopped at the first start with nothing to show why)
+trap 'adb logcat -d -t 3000 > "$out/logcat.txt" 2>&1 || true; adb exec-out screencap -p > "$out/last-screen.png" 2>/dev/null || true' EXIT
+adb logcat -c || true
 adb install -r "$apk" > /dev/null
 adb shell pm grant "$app" android.permission.CAMERA
 stat -c '%s' "$apk" > "$out/package-bytes.txt"
@@ -14,7 +17,8 @@ adb shell getprop ro.product.model > "$out/model.txt"
 : > "$out/cold-start-ms.txt"
 for i in 1 2 3; do
   adb shell am force-stop "$app"
-  adb shell am start -W -n "$app/.MainActivity" | sed -n 's/^TotalTime: //p' >> "$out/cold-start-ms.txt"
+  # a start that never draws its first screen fails the run within two minutes instead of waiting for the job's limit
+  timeout 120 adb shell am start -W -n "$app/.MainActivity" | tee -a "$out/am-start.txt" | sed -n 's/^TotalTime: //p' >> "$out/cold-start-ms.txt"
   sleep 4
 done
 
