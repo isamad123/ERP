@@ -53,6 +53,7 @@ internal sealed partial class RosterService(
     public const string ShiftNotInForce = "errors.hrm.roster.shift_not_in_force";
     public const string SiteUnknown = "errors.hrm.roster.site_unknown";
     public const string SiteNotInForce = "errors.hrm.roster.site_not_in_force";
+    public const string SiteFromTomorrow = "errors.hrm.roster.site_from_tomorrow";
     public const string RemovePublished = "errors.hrm.roster.remove_published";
     public const string NothingToPublish = "errors.hrm.roster.nothing_to_publish";
     public const string ChecksFailed = "errors.hrm.roster.checks_failed";

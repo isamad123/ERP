@@ -72,5 +72,6 @@
   "permissions.hrm.shifts.create": "شفٹیں بنانا",
   "permissions.hrm.shifts.update": "کسی تاریخ سے شفٹیں تبدیل کرنا",
   "errors.hrm.roster.site_unknown": "یہ حاضری کی جگہ روسٹر کی کمپنی کی ان جگہوں میں نہیں جو آپ دیکھ سکتے ہیں۔",
-  "errors.hrm.roster.site_not_in_force": "حاضری کی یہ جگہ اس دن نافذ نہیں۔"
+  "errors.hrm.roster.site_not_in_force": "حاضری کی یہ جگہ اس دن نافذ نہیں۔",
+  "errors.hrm.roster.site_from_tomorrow": "شائع شدہ روسٹر میں کسی دن کی جگہ زیادہ سے زیادہ کل سے بدل سکتی ہے: آج اور پہلے کی حاضریاں اس سے جانچی جا چکی ہوں گی۔"
 }

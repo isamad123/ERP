@@ -143,8 +143,11 @@ public sealed class DayChange
 
     public Guid? ShiftId { get; init; }
 
-    /// <summary>The attendance site of a working day (slice S1.64a, FR-HRM-ATT-28): it replaces the person's primary site that day. Optional; empty clears it.</summary>
+    /// <summary>The attendance site of a working day (slice S1.64a, FR-HRM-ATT-28): it replaces the person's primary site that day. Left out, the day keeps its site.</summary>
     public Guid? SiteId { get; init; }
+
+    /// <summary>True removes the day's site (never with <see cref="SiteId"/>). On a published roster a day's site changes only from tomorrow.</summary>
+    public bool? ClearSite { get; init; }
 
     public string? Reason { get; init; }
 

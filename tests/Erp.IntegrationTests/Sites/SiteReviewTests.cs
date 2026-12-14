@@ -205,5 +205,16 @@ public sealed class SiteReviewTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Contains(that, s => s.GetProperty("siteId").GetGuid() == yard && s.GetProperty("role").GetString() == "roster");
         Assert.DoesNotContain(that, s => s.GetProperty("siteId").GetGuid() == usual && s.GetProperty("role").GetString() == "primary");
         Assert.Equal(usual, Assert.Single(await SitesOfAsync(o, employment, o.Today)).GetProperty("siteId").GetGuid());
+
+        // Re-check N1: once the day has begun its site never changes (punches may already have been judged by it); an amendment that leaves the site out keeps it.
+        _h.Clock.Advance(TimeSpan.FromDays(1));
+        var moved = await _h.PutAsync(o.Hr, $"/api/hrm/rosters/{roster}/days", new { changes = new[] { new { employmentId = employment, workDate = ReportOrg.Iso(day), dayType = "working", shiftId = shift, siteId = usual } }, reason = "Moved" }, Ct);
+        Assert.Equal(HttpStatusCode.BadRequest, moved.Status);
+        Assert.Contains("errors.hrm.roster.site_from_tomorrow", moved.Body, StringComparison.Ordinal);
+        var cleared = await _h.PutAsync(o.Hr, $"/api/hrm/rosters/{roster}/days", new { changes = new[] { new { employmentId = employment, workDate = ReportOrg.Iso(day), dayType = "working", shiftId = shift, clearSite = true } }, reason = "Cleared" }, Ct);
+        Assert.Contains("errors.hrm.roster.site_from_tomorrow", cleared.Body, StringComparison.Ordinal);
+        var kept = await _h.PutAsync(o.Hr, $"/api/hrm/rosters/{roster}/days", new { changes = new[] { new { employmentId = employment, workDate = ReportOrg.Iso(day), dayType = "working", shiftId = shift } }, reason = "Same shift" }, Ct);
+        Assert.True(kept.Status == HttpStatusCode.OK, kept.Body);
+        Assert.Equal(yard, await _h.ScalarAsync<Guid>("select site_id from hrm.roster_lines where roster_id = $1", Ct, roster));
     }
 }

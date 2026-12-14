@@ -302,6 +302,8 @@ internal sealed partial class RosterService
             .ToDictionary(l => (l.EmploymentId, l.WorkDate));
         var versions = new Dictionary<Guid, ShiftVersions?>();
         var sites = new Dictionary<Guid, AttendanceSite?>();
+        DateOnly? companyToday = null;
+        TimeZoneInfo? companyZone = null;
         var now = clock.UtcNow;
         var touched = new HashSet<Guid>();
         var counts = new Counts();
@@ -393,6 +395,27 @@ internal sealed partial class RosterService
             }
 
             // The day's attendance site (S1.64a, FR-HRM-ATT-28; review S1.64 M4): a working day only, a site of the roster's company the caller may read, in force that day.
+            // A change that leaves out siteId keeps the day's site; clearSite removes it; a day off has none.
+            if (c.SiteId is not null && c.ClearSite == true)
+            {
+                errors[Field("siteId")] = [DayTypeInvalid];
+                continue;
+            }
+
+            var newSite = c.DayType != DayTypes.Working || c.ClearSite == true ? null : c.SiteId ?? line?.SiteId;
+
+            // A published roster's site of a day that has begun never changes (review S1.64 re-check N1, as for sites and boundaries: R-794, R-796): punches of that
+            // day may already have been judged by it.
+            if (published && c.DayType == DayTypes.Working && newSite != line?.SiteId)
+            {
+                companyToday ??= await applier.TodayAsync(roster.CompanyId, now, cancellationToken).ConfigureAwait(false);
+                if (date <= companyToday)
+                {
+                    errors[Field("siteId")] = [SiteFromTomorrow];
+                    continue;
+                }
+            }
+
             if (c.SiteId is { } siteId)
             {
                 if (c.DayType != DayTypes.Working)
@@ -414,8 +437,11 @@ internal sealed partial class RosterService
                     continue;
                 }
 
+                // The company's start of the day (review S1.64 re-check N2): a temporary site that expires during the day still serves its morning.
+                companyZone ??= await applier.ZoneAsync(roster.CompanyId, cancellationToken).ConfigureAwait(false);
+                var dayStart = date.ToDateTime(TimeOnly.MinValue);
                 if (!SiteRules.InForce(new SiteState(site.Status, site.EffectiveFrom, site.EffectiveTo, site.Temporary, site.ExpiresAt), date,
-                        new DateTimeOffset(date.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero)))
+                        new DateTimeOffset(dayStart, companyZone.GetUtcOffset(dayStart))))
                 {
                     errors[Field("siteId")] = [SiteNotInForce];
                     continue;
@@ -425,7 +451,7 @@ internal sealed partial class RosterService
             if (line is null)
             {
                 line = NewLine(roster, employmentId, date, c.DayType, shiftRow, string.IsNullOrEmpty(reason) ? null : reason, now);
-                line.SiteId = c.SiteId;
+                line.SiteId = newSite;
                 db.Add(line);
                 existing[(employmentId, date)] = line;
                 counts.Created++;
@@ -434,7 +460,7 @@ internal sealed partial class RosterService
             {
                 line.DayType = c.DayType;
                 line.ShiftId = shiftRow;
-                line.SiteId = c.SiteId;
+                line.SiteId = newSite;
                 line.Reason = string.IsNullOrEmpty(reason) ? null : reason;
                 EmploymentApplier.Bump(line, now, actor.UserId);
                 counts.Replaced++;
