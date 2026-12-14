@@ -197,6 +197,15 @@ public static class HrmSettingKeys
     /// <summary>The number of days counted back from today for repeated location exceptions; 0 means not set, and nothing is pointed out.</summary>
     public const string HrmAttRepeatExceptionDays = "hrm.att.repeat_exception_days";
 
+    /// <summary>On: holders of the executive map permission see punches counted per site across the company. Off: nobody sees the company-wide summary.</summary>
+    public const string HrmAttMapExecutiveEnabled = "hrm.att.map_executive_enabled";
+
+    /// <summary>On: every view or export of exact punch positions needs a written purpose, kept in the access log with who looked and what they looked at.</summary>
+    public const string HrmAttEvidencePurposeRequired = "hrm.att.evidence_purpose_required";
+
+    /// <summary>Outside services that handle location data for you (for example a map tile or address service), one per line: name, what they do, country.</summary>
+    public const string HrmAttSubProcessors = "hrm.att.sub_processors";
+
     /// <summary>Most megabytes one file of an employee's document may have.</summary>
     public const string HrmDocumentsMaxMb = "hrm.documents.max_mb";
 

@@ -631,6 +631,33 @@ settings:
     name: {en: "Window for repeated location exceptions (days)", ur: "بار بار کی جگہ کی استثناؤں کی مدت (دن)"}
     description: {en: "The number of days counted back from today for repeated location exceptions; 0 means not set, and nothing is pointed out", ur: "بار بار کی جگہ کی استثناؤں کے لیے آج سے پیچھے گنے جانے والے دن؛ 0 کا مطلب مقرر نہیں، اور کچھ نہیں دکھایا جاتا"}
     help: {en: "Used together with the number of exceptions above.", ur: "اوپر دی گئی استثناؤں کی تعداد کے ساتھ استعمال ہوتا ہے۔"}
+  # S1.64c (CR-150; slice S1.64 Build items 13, 14 and 17; R-970 to R-989): who may see location evidence and the map. Both switches are off (MD-17, the spec's
+  # own default); the sub-processor list is the customer's own entries (none is shipped: no provider is chosen, R-802, R-803).
+  - key: hrm.att.map_executive_enabled
+    type: bool
+    default: false
+    layers: [tenant, company]
+    area: hr.attendance
+    name: {en: "Company-wide location summary for senior management", ur: "اعلیٰ انتظامیہ کے لیے پوری کمپنی کا مقامی خلاصہ"}
+    description: {en: "On: holders of the executive map permission see punches counted per site across the company. Off: nobody sees the company-wide summary", ur: "آن: ایگزیکٹو نقشے کی اجازت رکھنے والے پوری کمپنی میں فی مقام حاضریوں کی گنتی دیکھتے ہیں۔ آف: پوری کمپنی کا خلاصہ کوئی نہیں دیکھتا"}
+    help: {en: "The summary shows counts per site only, never a person or a position. No baseline role holds the permission: give it to named people only.", ur: "خلاصہ صرف فی مقام گنتی دکھاتا ہے، کبھی کوئی فرد یا جگہ نہیں۔ کسی بنیادی کردار کے پاس یہ اجازت نہیں: صرف نامزد افراد کو دیں۔"}
+  - key: hrm.att.evidence_purpose_required
+    type: bool
+    default: false
+    layers: [tenant, company]
+    area: hr.attendance
+    name: {en: "Ask why before showing punch positions", ur: "حاضری کی جگہیں دکھانے سے پہلے وجہ پوچھیں"}
+    description: {en: "On: every view or export of exact punch positions needs a written purpose, kept in the access log with who looked and what they looked at", ur: "آن: حاضری کی درست جگہوں کو دیکھنے یا برآمد کرنے کے لیے تحریری مقصد درکار ہے، جو دیکھنے والے اور دیکھی گئی چیز کے ساتھ رسائی کے ریکارڈ میں رکھا جاتا ہے"}
+    help: {en: "Every view is written to the access log whether this is on or off; on, the viewer must also say why.", ur: "ہر نظارہ رسائی کے ریکارڈ میں درج ہوتا ہے چاہے یہ آن ہو یا آف؛ آن ہونے پر دیکھنے والے کو وجہ بھی بتانی ہوتی ہے۔"}
+  - key: hrm.att.sub_processors
+    type: list
+    default: []
+    validation: {max_items: 50}
+    layers: [tenant]
+    area: hr.attendance
+    name: {en: "Location data sub-processors", ur: "مقامی ڈیٹا کے ذیلی پراسیسر"}
+    description: {en: "Outside services that handle location data for you (for example a map tile or address service), one per line: name, what they do, country", ur: "بیرونی خدمات جو آپ کے لیے مقامی ڈیٹا سنبھالتی ہیں (مثلاً نقشے یا پتے کی خدمت)، ہر سطر میں ایک: نام، کام، ملک"}
+    help: {en: "Shown on the purpose register page so employees and auditors can see who else handles the data. None is listed until you add one.", ur: "مقصد کے رجسٹر کے صفحے پر دکھایا جاتا ہے تاکہ ملازمین اور آڈیٹر دیکھ سکیں کہ ڈیٹا اور کون سنبھالتا ہے۔ جب تک آپ شامل نہ کریں کوئی درج نہیں۔"}
 
   # S1.24a (CR-122 detail; slice S1.24 Build items 2 to 4, rulings Q4 and Q2): the document vault. The limits are narrower than the file store's own
   # (doc.upload.*): a vault paper is a PDF, a JPEG or a PNG of at most 10 MB. Urdu texts to be reviewed by a native speaker (R-062).

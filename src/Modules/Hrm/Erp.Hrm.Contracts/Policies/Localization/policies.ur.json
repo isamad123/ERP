@@ -404,6 +404,7 @@
   "hrm.policy.param.attendance_location.mock_location.flag": "قبول کریں اور جائزے کے لیے نشان زد کریں",
   "hrm.policy.param.attendance_location.mock_location.block": "رد کریں (صرف موڈ A)",
   "hrm.policy.param.attendance_location.remote_work": "یہ اصول دور سے کام کی منظوری والے افراد کے لیے ہے (صرف موڈ B یا C؛ گھر کا مقام کبھی محفوظ نہیں ہوتا)",
+  "hrm.policy.param.attendance_location.position_decimals": "جگہ صرف اتنے اعشاری مقامات تک رکھیں (اختیاری؛ 2 تقریباً 1 کلومیٹر، 3 تقریباً 110 میٹر، 4 تقریباً 11 میٹر، 5 تقریباً 1 میٹر)۔ حاضری اب بھی درست جگہ پر جانچی جاتی ہے؛ صرف رکھی گئی نقل موٹی ہوتی ہے",
   "hrm.policy.param.attendance_location.exception_routes": "جگہ سے باہر فاصلے کے لحاظ سے استثنا کہاں جائیں",
   "hrm.policy.param.attendance_location.route.from_distance_m": "باہر اس فاصلے سے (میٹر)",
   "hrm.policy.param.attendance_location.route.severity": "سنگینی",

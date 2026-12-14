@@ -351,7 +351,8 @@ public static class SqlEmitter
         {
             foreach (var table in added.Where(t => t.Schema == schema))
             {
-                b.Append(TableGrants(table, table.AppendOnlyUpdatable));
+                // Only the columns updatable as of this slice (S1.64c): a later slice's exceptions are granted by that slice's own file, so a merged file never changes.
+                b.Append(TableGrants(table, [.. table.AppendOnlyUpdatable.Where(c => table.UpdatableAddedIn.Find(u => u.Column == c) is not { Slice: { } later } || UpTo(later, slice))]));
             }
 
             b.Append(CultureInfo.InvariantCulture, $"grant select on all tables in schema {schema} to app_ro, backup;\n");

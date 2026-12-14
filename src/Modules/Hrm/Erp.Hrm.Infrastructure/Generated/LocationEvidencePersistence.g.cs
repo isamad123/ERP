@@ -41,6 +41,8 @@ internal sealed class LocationEvidenceConfiguration : IEntityTypeConfiguration<g
         builder.Property(e => e.RiskFlags).HasColumnName("risk_flags").HasColumnType("jsonb").IsRequired();
         builder.Property(e => e.Reason).HasColumnName("reason").HasColumnType("text");
         builder.Property(e => e.RetentionUntil).HasColumnName("retention_until").HasColumnType("date");
+        builder.Property(e => e.PurgedAt).HasColumnName("purged_at").HasColumnType("timestamptz");
+        builder.Property(e => e.PurgeReason).HasColumnName("purge_reason").HasColumnType("text");
         builder.Property(e => e.CreatedAt).HasColumnName("created_at").HasColumnType("timestamptz");
         builder.Property(e => e.CreatedBy).HasColumnName("created_by").HasColumnType("uuid");
     }

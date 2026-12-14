@@ -204,7 +204,8 @@
         "hrm.requisitions.read",
         "hrm.requisitions.manage",
         "hrm.job_postings.read",
-        "hrm.posting_questions.read"
+        "hrm.posting_questions.read",
+        "hrm.location_map.read"
       ],
       "scopes": {
         "*": "direct_team",
@@ -593,7 +594,11 @@
         "hrm.location_notices.read",
         "hrm.location_notices.manage",
         "hrm.location_indicators.read",
-        "hrm.attendance_exceptions.decide"
+        "hrm.attendance_exceptions.decide",
+        "hrm.location_map.read",
+        "hrm.location_evidence.read",
+        "hrm.location_purposes.read",
+        "hrm.location_purposes.manage"
       ],
       "scopes": {
         "*": "all",

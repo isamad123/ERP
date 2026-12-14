@@ -87,6 +87,12 @@ public sealed partial class LocationEvidence : global::Erp.BuildingBlocks.Domain
     /// <summary>retention_until: the last day the position is kept (part c purges it); empty when no position is kept</summary>
     public global::System.DateOnly? RetentionUntil { get; set; }
 
+    /// <summary>purged_at: when the position and grid cell were cleared (S1.64c: the purge job after retention_until, or an approved erasure); the verdict stays</summary>
+    public global::System.DateTimeOffset? PurgedAt { get; set; }
+
+    /// <summary>purge_reason: why the position was cleared (S1.64c)</summary>
+    public string? PurgeReason { get; set; }
+
     /// <summary>created_at</summary>
     public global::System.DateTimeOffset CreatedAt { get; set; }
 
