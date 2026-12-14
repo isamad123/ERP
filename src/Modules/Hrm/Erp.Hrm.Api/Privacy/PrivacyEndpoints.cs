@@ -30,9 +30,11 @@ public static class PrivacyEndpoints
             PersonEndpoints.Answer(await s.CreateAsync(body, ct).ConfigureAwait(false))), "create");
         Tag(app.MapPost("/api/hrm/privacy-requests/{id:guid}/complete", async (Guid id, IPrivacyService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.CompleteAsync(id, ct).ConfigureAwait(false))), "record_action");
+        Tag(app.MapPost("/api/hrm/me/data-export", async (OwnDataExportInput body, IPrivacyService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.CreateOwnAsync(body, ct).ConfigureAwait(false))), "create", PrivacyPermissions.RequestOwn);
         return app;
     }
 
-    private static void Tag(RouteHandlerBuilder endpoint, string kind) =>
-        endpoint.WithTags("hrm.privacy").WithMetadata(new HrmEndpointMetadata(kind, "hrm.privacy_requests", PrivacyPermissions.Manage), Core);
+    private static void Tag(RouteHandlerBuilder endpoint, string kind, string permission = PrivacyPermissions.Manage) =>
+        endpoint.WithTags("hrm.privacy").WithMetadata(new HrmEndpointMetadata(kind, "hrm.privacy_requests", permission), Core);
 }

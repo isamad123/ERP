@@ -128,10 +128,46 @@ internal sealed class PrivacyService(
             return failure!;
         }
 
+        return await CreateForAsync(subject, kind, reason, asked, input.ReceivedOn, input.Language, ct).ConfigureAwait(false);
+    }
+
+    public async Task<PeopleResult> CreateOwnAsync(OwnDataExportInput input, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        var ct = cancellationToken;
+        if (!await permissions.HasPermissionAsync(PrivacyPermissions.RequestOwn, ct).ConfigureAwait(false))
+        {
+            return PeopleResult.Forbidden();
+        }
+
+        var reason = string.IsNullOrWhiteSpace(input.Reason) ? null : input.Reason.Trim();
+        if (reason is null || reason.Length > 1000)
+        {
+            return PeopleResult.Fields(new Dictionary<string, string[]> { ["reason"] = [reason is null ? PrivacyRules.ReasonRequired : PrivacyRules.TextTooLong] });
+        }
+
+        // The person is the signed-in user's own (never a request input): the person of their newest employment that names them.
+        var mine = await db.Set<Employment>().AsNoTracking().Where(e => e.UserRef == actor.UserId).OrderByDescending(e => e.JoiningDate).ThenByDescending(e => e.Id).Select(e => e.PersonId).FirstOrDefaultAsync(ct).ConfigureAwait(false);
+        var subject = mine == Guid.Empty ? null : await planner.SubjectAsync(mine, actor.UserId, ct).ConfigureAwait(false);
+        if (subject is null)
+        {
+            return PeopleResult.NotFound;
+        }
+
+        if (subject.Latest is null)
+        {
+            return PeopleResult.Conflict(NoEmployment);
+        }
+
+        return await CreateForAsync(subject, PrivacyRules.KindAccess, reason, [], null, input.Language, ct).ConfigureAwait(false);
+    }
+
+    private async Task<PeopleResult> CreateForAsync(PrivacySubject subject, string kind, string reason, List<string> asked, DateOnly? receivedOn, string? language, CancellationToken ct)
+    {
         var latest = subject.Latest!;
         var now = clock.UtcNow;
         var today = await applier.TodayAsync(latest.CompanyId, now, ct).ConfigureAwait(false);
-        var received = input.ReceivedOn ?? today;
+        var received = receivedOn ?? today;
         if (received > today)
         {
             return PeopleResult.Fields(new Dictionary<string, string[]> { ["receivedOn"] = [PrivacyRules.ReceivedInFuture] });
@@ -157,9 +193,9 @@ internal sealed class PrivacyService(
         {
             var states = await planner.StatesAsync(subject, ct).ConfigureAwait(false);
             plan = PlanJson(subject, null, states.Where(s => s.Records > 0).ToList());
-            if (input.Language is "ur" or "en")
+            if (language is "ur" or "en")
             {
-                plan["language"] = input.Language;
+                plan["language"] = language;
             }
         }
 
