@@ -1,3 +1,4 @@
+using Erp.BuildingBlocks.Contracts.Api;
 using Erp.Hrm.Api.People;
 using Erp.Hrm.Application.Attendance;
 using Erp.Hrm.Contracts;
@@ -15,6 +16,9 @@ namespace Erp.Hrm.Api.Attendance;
 public static class SiteEndpoints
 {
     private const string Base = "/api/hrm/attendance";
+
+    // Attendance belongs to the HR core feature, as every other attendance endpoint (FR-KRN-ENT-03).
+    private static readonly EntitlementMetadata Core = new("hrm.core", "hrm");
 
     public static IEndpointRouteBuilder MapHrmSiteEndpoints(this IEndpointRouteBuilder app)
     {
@@ -66,5 +70,5 @@ public static class SiteEndpoints
     }
 
     private static void Tag(RouteHandlerBuilder endpoint, string kind, string resource, string permission) =>
-        endpoint.WithTags(resource).WithMetadata(new HrmEndpointMetadata(kind, resource, permission));
+        endpoint.WithTags(resource).WithMetadata(new HrmEndpointMetadata(kind, resource, permission), Core);
 }
