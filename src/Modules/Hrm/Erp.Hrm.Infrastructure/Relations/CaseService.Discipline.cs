@@ -455,13 +455,15 @@ internal sealed partial class CaseService
             return false;
         }
 
-        return kind switch
+        // Plain reads by SQL: the case code holds no entity of these flows at all (architecture test RelationsTests).
+        var sql = kind switch
         {
-            "letter" => await db.Set<EmployeeLetter>().AsNoTracking().AnyAsync(l => l.Id == reference && l.EmploymentId == e, ct).ConfigureAwait(false),
-            "separation" => await db.Set<Separation>().AsNoTracking().AnyAsync(s => s.Id == reference && s.EmploymentId == e, ct).ConfigureAwait(false),
-            "employment_event" => await db.Set<EmploymentEvent>().AsNoTracking().AnyAsync(v => v.Id == reference && v.EmploymentId == e, ct).ConfigureAwait(false),
-            _ => false,
+            "letter" => "select exists (select 1 from hrm.employee_letters where id = {0} and employment_id = {1}) as \"Value\"",
+            "separation" => "select exists (select 1 from hrm.separations where id = {0} and employment_id = {1}) as \"Value\"",
+            "employment_event" => "select exists (select 1 from hrm.employment_events where id = {0} and employment_id = {1}) as \"Value\"",
+            _ => null,
         };
+        return sql is not null && (await db.Database.SqlQueryRaw<bool>(sql, reference, e).ToListAsync(ct).ConfigureAwait(false)).FirstOrDefault();
     }
 
     // ================================================================== legal hold
