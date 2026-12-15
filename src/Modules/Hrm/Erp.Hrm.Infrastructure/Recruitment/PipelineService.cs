@@ -683,6 +683,8 @@ internal sealed class PipelineService(
             return;
         }
 
+        // The single-default index is checked row by row, so the earlier defaults give way in a save of their own, before this row's change to default is flushed (FR-HRM-REC-05).
+        row.IsDefault = false;
         foreach (var other in others)
         {
             other.IsDefault = false;
@@ -690,6 +692,7 @@ internal sealed class PipelineService(
         }
 
         await db.SaveChangesAsync(ct).ConfigureAwait(false);
+        row.IsDefault = true;
     }
 
     private async Task<HashSet<Guid>> ReferencedStagesAsync(List<Guid> ids, CancellationToken ct)
