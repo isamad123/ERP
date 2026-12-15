@@ -17,6 +17,11 @@
 #   comment:    descriptive text about behaviour (no rule for the database); kept as a table comment only.
 
 tables:
+  # S1.74a (CR-164, R-1252): a move goes to another cluster.
+  cp.tenant_moves:
+    checks:
+      - text: "from_cluster_id <> to_cluster_id"
+        check: { name: ck_tenant_moves_clusters, sql: "from_cluster_id <> to_cluster_id" }
   # S1.77a (CR-140, R-770 ruling 3, R-771): a raised limit is positive; a licence version counts from one; a blocked licence names when it was blocked;
   # counters and attempts are never negative.
   cp.push_relay_licences:
@@ -1654,6 +1659,12 @@ tables:
             drop trigger if exists tg_leave_request_days_daily_total on hrm.leave_request_days;
             create trigger tg_leave_request_days_daily_total before insert or update on hrm.leave_request_days
                 for each row execute function hrm.tg_leave_request_days_daily_total();
+
+  # S1.74a (CR-164, R-1268): an archive row records later verifications and the drop of its partition; nothing else of it changes.
+  aud.archives:
+    notes:
+      - text: "Append-only except the verification and drop marks: verified_at, verification and dropped_at are updated by the archive functions only."
+        append_only_updatable: [verified_at, verification, dropped_at]
 
   iam.sessions:
     notes:

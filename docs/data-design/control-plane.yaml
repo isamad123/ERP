@@ -14,7 +14,9 @@
     - [size_profile, "enum(micro,sme,mid,enterprise)", req, D-40; changeable]
     - [legal_hold, bool, req]
     - [hibernated_at, ts, opt, idle tenants (FR-STR-OPS-02)]
+    - [licence_time_seen, ts, opt, "S1.74a (CR-164, R-1256; FR-KRN-ENT-07): the highest clock time any host saw for this customer; a clock behind it is a rolled-back clock (one of three stores)"]
   unique: [[code]]
+  added_in: {S1.74a: [licence_time_seen]}
   reqs: [KRN-TEN-01, KRN-TEN-03, KRN-TEN-09]
 
 - table: cp.tenant_domains
@@ -26,8 +28,12 @@
     - [is_primary, bool, req]
     - [verified_at, ts, opt]
     - [tenant_database_id, uuid, opt, "fk cp.tenant_databases; S1.63b (CR-139): the UAT or sandbox database this host serves; empty is the customer's production database"]
+    - [domain_state, "enum(active,pending,removed)", opt, "S1.74a (CR-164, R-1254; FR-KRN-TEN-08): empty or active = served; pending = a custom domain waiting for its check; removed = never served again"]
+    - [verification_token, text, opt, "S1.74a: the random token a pending custom domain must answer at /.well-known/erp-domain/<token>; cleared when verified"]
+    - [requested_by, uuid, opt, "fk cp.platform_users; S1.74a: who added the custom domain"]
+    - [removed_at, ts, opt, "S1.74a: when the custom domain was removed"]
   unique: [[host]]
-  added_in: {S1.63b: [tenant_database_id]}
+  added_in: {S1.63b: [tenant_database_id], S1.74a: [domain_state, verification_token, requested_by, removed_at]}
   reqs: [KRN-TEN-04]
 
 - table: cp.db_clusters
@@ -283,7 +289,7 @@
   traits: [std]
   status: [pending, approved, rejected, withdrawn, expired, applied, failed]
   columns:
-    - [kind, "enum(platform_user_create,platform_user_reset,platform_user_role,entitlement_change,tenant_suspend,tenant_resume,fleet_run,tenant_maintenance,fleet_rollback,push_relay_unblock)", req]
+    - [kind, "enum(platform_user_create,platform_user_reset,platform_user_role,entitlement_change,tenant_suspend,tenant_resume,fleet_run,tenant_maintenance,fleet_rollback,push_relay_unblock,tenant_move)", req]
     - [tenant_id, uuid, opt, fk cp.tenants]
     - [target_user_id, uuid, opt, fk cp.platform_users]
     - [reason, text, req]
@@ -304,7 +310,8 @@
   # S1.63a (CR-135, R-671, R-674, R-676): starting a fleet run over production databases, putting a database into maintenance or out of it,
   # and rolling a tenant back to its pre-migration backup wait for a second platform person.
   # S1.77a (CR-140, R-778): unblocking a push relay licence the platform blocked waits for a second platform person.
-  enum_added_in: {S1.63a: {kind: [fleet_run, tenant_maintenance, fleet_rollback]}, S1.77a: {kind: [push_relay_unblock]}}
+  # S1.74a (CR-164, R-1252): moving a customer to another database cluster waits for a second platform person.
+  enum_added_in: {S1.63a: {kind: [fleet_run, tenant_maintenance, fleet_rollback]}, S1.77a: {kind: [push_relay_unblock]}, S1.74a: {kind: [tenant_move]}}
   reqs: [ADM-PLT-03, ADM-PLT-10, ADM-PLT-11]
 
 - table: cp.fleet_runs
@@ -539,3 +546,45 @@
   # changed. An existing control plane re-runs its idempotent files once and records them all.
   added_in: S1.11f-r2
   reqs: [KRN-TEN-02]
+
+# S1.74a (CR-164, R-1252; FR-KRN-TEN-06): a customer moved to another database cluster or region by an approved request: encrypted backup, restore on the target
+# cluster, table-by-table verification against the backup's manifest, then one switch of the database row. The source database is never dropped by the product.
+- table: cp.tenant_moves
+  purpose: "A move of a customer's database to another cluster or region and its verification (FR-KRN-TEN-06; slice S1.74a, CR-164)"
+  traits: [std]
+  status: [running, switched, failed]
+  columns:
+    - [tenant_id, uuid, req, fk cp.tenants]
+    - [tenant_database_id, uuid, req, fk cp.tenant_databases]
+    - [platform_request_id, uuid, req, "fk cp.platform_requests; the approved tenant_move request"]
+    - [from_cluster_id, uuid, req, fk cp.db_clusters]
+    - [to_cluster_id, uuid, req, fk cp.db_clusters]
+    - [from_region_code, code, req]
+    - [to_region_code, code, req]
+    - [from_database, text, req, "the database left on the source cluster (kept; the operator drops it)"]
+    - [to_database, text, req]
+    - [verification, json, opt, "tables compared, rows, mismatches (names and counts only, never values)"]
+    - [failure_code, code, opt, "why the move stopped; nothing was switched"]
+    - [started_by, uuid, req, fk cp.platform_users]
+    - [started_at, ts, req]
+    - [finished_at, ts, opt]
+  indexes: [[tenant_id, started_at]]
+  checks: ["from_cluster_id <> to_cluster_id"]
+  added_in: S1.74a
+  reqs: [KRN-TEN-06]
+
+# S1.74a (CR-164, R-1259; FR-KRN-ENT-10): licence ids the vendor revoked. On the vendor's control plane the issuer writes them; on an installation they come
+# from a revocation list whose vendor signature was verified. A revoked licence is refused at apply and upload.
+- table: cp.licence_revocations
+  purpose: "Revoked licence ids (FR-KRN-ENT-10; slice S1.74a, CR-164)"
+  traits: [std]
+  columns:
+    - [licence_id, uuid, req, "the payload licence_id of the revoked file"]
+    - [tenant_code, code, opt, "the customer code of the revoked file when known (issuer side)"]
+    - [reason, text, req]
+    - [revoked_at, ts, req]
+    - [source, "enum(issuer,list)", req, "issuer: written by the vendor's issuer command; list: read from a verified revocation list"]
+    - [list_issued_at, ts, opt, "the issue time of the list it came from (source list)"]
+  unique: [[licence_id]]
+  added_in: S1.74a
+  reqs: [KRN-ENT-10]

@@ -11,6 +11,7 @@ public sealed record TenantDomainFilter
 {
     public global::System.Guid? TenantId { get; init; }
     public global::System.Guid? TenantDatabaseId { get; init; }
+    public global::System.Guid? RequestedBy { get; init; }
     /// <summary>Sort key: host; a leading minus sorts descending. Empty: by id (creation order).</summary>
     public string? Sort { get; init; }
 }
@@ -40,6 +41,10 @@ public static class TenantDomainAccess
         new("is_primary", "IsPrimary", null),
         new("verified_at", "VerifiedAt", null),
         new("tenant_database_id", "TenantDatabaseId", null),
+        new("domain_state", "DomainState", null),
+        new("verification_token", "VerificationToken", null),
+        new("requested_by", "RequestedBy", null),
+        new("removed_at", "RemovedAt", null),
         new("created_at", "CreatedAt", null),
         new("created_by", "CreatedBy", null),
         new("updated_at", "UpdatedAt", null),

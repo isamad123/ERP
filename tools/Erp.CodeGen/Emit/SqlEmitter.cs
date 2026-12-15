@@ -269,7 +269,8 @@ public static class SqlEmitter
             foreach (var check in table.Checks.Where(c => c.AddedIn == slice))
             {
                 b.Append(CultureInfo.InvariantCulture, $"do $do$ begin\n    if not exists (select 1 from pg_constraint where conname = {Naming.SqlString(check.Name)} and conrelid = {Naming.SqlString(table.FullName)}::regclass) then\n");
-                b.Append(CultureInfo.InvariantCulture, $"        alter table {table.FullName} add constraint {check.Name} check ({check.Sql});\n    end if;\nend $do$;\n");
+                // A check whose enum a later slice widened (S1.74a) is added here with the list as first designed.
+                b.Append(CultureInfo.InvariantCulture, $"        alter table {table.FullName} add constraint {check.Name} check ({(check.ReplacedIn is not null && check.BaseSql is not null ? check.BaseSql : check.Sql)});\n    end if;\nend $do$;\n");
             }
 
             // Required columns made optional (optional_added_in, S1.08): expand only.
