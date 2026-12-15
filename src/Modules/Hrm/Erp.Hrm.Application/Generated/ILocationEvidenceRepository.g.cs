@@ -75,6 +75,8 @@ public static class LocationEvidenceAccess
         new("subject_kind", "SubjectKind", null),
         new("task_id", "TaskId", null),
         new("task_event_kind", "TaskEventKind", null),
+        new("purged_at", "PurgedAt", null),
+        new("purge_reason", "PurgeReason", null),
         new("created_at", "CreatedAt", null),
         new("created_by", "CreatedBy", null),
     ]);

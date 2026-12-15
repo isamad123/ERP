@@ -2626,6 +2626,12 @@
             "type": "boolean",
             "title": "hrm.policy.param.attendance_location.remote_work"
           },
+          "positionDecimals": {
+            "type": "integer",
+            "minimum": 2,
+            "maximum": 5,
+            "title": "hrm.policy.param.attendance_location.position_decimals"
+          },
           "exceptionTypes": {
             "type": "array",
             "maxItems": 9,

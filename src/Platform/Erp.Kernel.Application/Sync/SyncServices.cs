@@ -167,8 +167,11 @@ public sealed class MobileCommandCatalog
     }
 }
 
-/// <summary>What the receipt filter asks about a request (all text exactly as the phone sent it).</summary>
-public sealed record ClientActionRequest(string Command, string Key, string RequestHash, string? CapturedAt, string? DeviceTime, string? IfMatch);
+/// <summary>
+/// What the receipt filter asks about a request (all text exactly as the phone sent it). <paramref name="RequestHash"/> is the keyed hash the receipt keeps (slice S1.64c,
+/// review S1.64b L1, R-970); <paramref name="LegacyRequestHash"/> is the unkeyed hash receipts written before it kept, used only to recognise a retry of such a receipt.
+/// </summary>
+public sealed record ClientActionRequest(string Command, string Key, string RequestHash, string? CapturedAt, string? DeviceTime, string? IfMatch, string? LegacyRequestHash = null);
 
 /// <summary>The receipt filter's answer before the command runs, and after it (<see cref="ClientActionAdmissionKind.Proceed"/>: send the command's answer as it is).</summary>
 public sealed record ClientActionAdmission(ClientActionAdmissionKind Kind, int Status, string? ErrorKey, ClientActionReceipt? Receipt)
@@ -341,4 +344,21 @@ public sealed record MobileRateDecision(bool Allowed, int RetryAfterSeconds, str
 public interface IMobileRateLimiter
 {
     Task<MobileRateDecision> TryAcquireAsync(Guid userId, Guid deviceId, CancellationToken cancellationToken);
+}
+
+/// <summary>
+/// The hash a receipt keeps of its request (slice S1.64c, review S1.64b L1, R-970): an HMAC with the customer's data key (the field encryptor's blind index under its own
+/// purpose), written <c>k1:</c> and the hex digits. Without the key the body cannot be recovered from the row by trying values, even when it holds few possible values
+/// (a position near a known site). Receipts written before keep their unkeyed SHA-256 (no prefix) until the purge job removes them.
+/// </summary>
+public static class RequestHashes
+{
+    public const string KeyedPrefix = "k1:";
+    public const string Purpose = "itg.client_actions.request_hash";
+
+    public static string Keyed(Erp.BuildingBlocks.Application.Security.IFieldEncryptor encryptor, ReadOnlySpan<byte> material)
+    {
+        ArgumentNullException.ThrowIfNull(encryptor);
+        return KeyedPrefix + Convert.ToHexStringLower(encryptor.BlindIndex(material, Purpose));
+    }
 }

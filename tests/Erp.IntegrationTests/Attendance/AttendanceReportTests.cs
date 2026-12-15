@@ -296,7 +296,11 @@ public sealed class AttendanceReportTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Forbidden, (await _h.GetAsync(d.OnTimeUser, Reports, Ct)).Status);
         Assert.Equal(HttpStatusCode.Forbidden, (await _h.GetAsync(d.OnTimeUser, $"{Reports}/muster_daily", Ct)).Status);
         var catalogue = await _h.GetAsync(d.ManagerUser, Reports, Ct);
-        Assert.Equal(7, catalogue.Json.GetProperty("reports").GetArrayLength());
+        // Nine since S1.64c: the catalogue lists by permission, and the two location reports count a whole company, so a team scope gets none of their rows
+        // (LocationEvidenceTests proves it with real punches).
+        Assert.Equal(9, catalogue.Json.GetProperty("reports").GetArrayLength());
+        Assert.Empty(Items(await ReportAsync(d.ManagerUser, d, "location_sites")));
+        Assert.Empty(Items(await ReportAsync(d.ManagerUser, d, "location_weeks")));
 
         // A reader whose grant covers another company only sees nothing of this one.
         var other = await _h.CompanyAsync(Ct);

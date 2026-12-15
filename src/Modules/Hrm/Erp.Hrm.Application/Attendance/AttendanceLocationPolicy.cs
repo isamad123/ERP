@@ -23,7 +23,8 @@ public sealed record LocationExceptionType(string Type, string Severity, string 
 /// <item><b>C</b> unrestricted: any place, the position is kept for authorised supervisors and HR (ATT-38).</item>
 /// <item><b>D</b> field duty: inside the field-duty assignment, otherwise flagged for review (ATT-39).</item>
 /// </list>
-/// Pure.
+/// The optional <c>positionDecimals</c> (slice S1.64c Build item 16, FR-HRM-ATT-80, PRV-02; R-979) rounds the kept copy of the position at write; the punch is still judged
+/// on the position as sent. Assignment by attribute rule decides whom it covers. Pure.
 /// </summary>
 public sealed record AttendanceLocationPolicy(
     string Mode,
@@ -37,7 +38,8 @@ public sealed record AttendanceLocationPolicy(
     string MockLocation,
     bool RemoteWork,
     IReadOnlyList<LocationExceptionRoute> ExceptionRoutes,
-    IReadOnlyList<LocationExceptionType> ExceptionTypes)
+    IReadOnlyList<LocationExceptionType> ExceptionTypes,
+    int? PositionDecimals = null)
 {
     public const string PolicyType = "attendance_location";
 
@@ -91,7 +93,8 @@ public sealed record AttendanceLocationPolicy(
         [.. p.GetProperty("exceptionRoutes").EnumerateArray().Select(r => new LocationExceptionRoute(r.GetProperty("fromDistanceM").GetInt32(), r.GetProperty("severity").GetString()!, r.GetProperty("route").GetString()!))],
         p.TryGetProperty("exceptionTypes", out var kinds) && kinds.ValueKind == JsonValueKind.Array
             ? [.. kinds.EnumerateArray().Select(t => new LocationExceptionType(t.GetProperty("type").GetString()!, t.GetProperty("severity").GetString()!, t.GetProperty("route").GetString()!))]
-            : []);
+            : [],
+        p.TryGetProperty("positionDecimals", out var decimals) && decimals.ValueKind == JsonValueKind.Number ? decimals.GetInt32() : null);
 
     /// <summary>
     /// What the schema cannot say (errors by path, empty when valid): a faked position may be blocked only in mode A (finding 9); a policy for remote workers is mode B

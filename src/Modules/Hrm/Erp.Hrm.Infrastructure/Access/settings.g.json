@@ -2124,6 +2124,97 @@
       }
     },
     {
+      "key": "hrm.att.map_executive_enabled",
+      "module": "hrm",
+      "type": "bool",
+      "default": false,
+      "validation": {},
+      "layers": [
+        "tenant",
+        "company"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "hr.attendance",
+      "unit": null,
+      "name": {
+        "en": "Company-wide location summary for senior management",
+        "ur": "اعلیٰ انتظامیہ کے لیے پوری کمپنی کا مقامی خلاصہ"
+      },
+      "description": {
+        "en": "On: holders of the executive map permission see punches counted per site across the company. Off: nobody sees the company-wide summary",
+        "ur": "آن: ایگزیکٹو نقشے کی اجازت رکھنے والے پوری کمپنی میں فی مقام حاضریوں کی گنتی دیکھتے ہیں۔ آف: پوری کمپنی کا خلاصہ کوئی نہیں دیکھتا"
+      },
+      "help": {
+        "en": "The summary shows counts per site only, never a person or a position. No baseline role holds the permission: give it to named people only.",
+        "ur": "خلاصہ صرف فی مقام گنتی دکھاتا ہے، کبھی کوئی فرد یا جگہ نہیں۔ کسی بنیادی کردار کے پاس یہ اجازت نہیں: صرف نامزد افراد کو دیں۔"
+      }
+    },
+    {
+      "key": "hrm.att.evidence_purpose_required",
+      "module": "hrm",
+      "type": "bool",
+      "default": false,
+      "validation": {},
+      "layers": [
+        "tenant",
+        "company"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "hr.attendance",
+      "unit": null,
+      "name": {
+        "en": "Ask why before showing punch positions",
+        "ur": "حاضری کی جگہیں دکھانے سے پہلے وجہ پوچھیں"
+      },
+      "description": {
+        "en": "On: every view or export of exact punch positions needs a written purpose, kept in the access log with who looked and what they looked at",
+        "ur": "آن: حاضری کی درست جگہوں کو دیکھنے یا برآمد کرنے کے لیے تحریری مقصد درکار ہے، جو دیکھنے والے اور دیکھی گئی چیز کے ساتھ رسائی کے ریکارڈ میں رکھا جاتا ہے"
+      },
+      "help": {
+        "en": "Every view is written to the access log whether this is on or off; on, the viewer must also say why.",
+        "ur": "ہر نظارہ رسائی کے ریکارڈ میں درج ہوتا ہے چاہے یہ آن ہو یا آف؛ آن ہونے پر دیکھنے والے کو وجہ بھی بتانی ہوتی ہے۔"
+      }
+    },
+    {
+      "key": "hrm.att.sub_processors",
+      "module": "hrm",
+      "type": "list",
+      "default": [],
+      "validation": {
+        "max_items": 50
+      },
+      "layers": [
+        "tenant"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "hr.attendance",
+      "unit": null,
+      "name": {
+        "en": "Location data sub-processors",
+        "ur": "مقامی ڈیٹا کے ذیلی پراسیسر"
+      },
+      "description": {
+        "en": "Outside services that handle location data for you (for example a map tile or address service), one per line: name, what they do, country",
+        "ur": "بیرونی خدمات جو آپ کے لیے مقامی ڈیٹا سنبھالتی ہیں (مثلاً نقشے یا پتے کی خدمت)، ہر سطر میں ایک: نام، کام، ملک"
+      },
+      "help": {
+        "en": "Shown on the purpose register page so employees and auditors can see who else handles the data. None is listed until you add one.",
+        "ur": "مقصد کے رجسٹر کے صفحے پر دکھایا جاتا ہے تاکہ ملازمین اور آڈیٹر دیکھ سکیں کہ ڈیٹا اور کون سنبھالتا ہے۔ جب تک آپ شامل نہ کریں کوئی درج نہیں۔"
+      }
+    },
+    {
       "key": "hrm.documents.max_mb",
       "module": "hrm",
       "type": "int",

@@ -471,6 +471,12 @@
       "sensitive": false
     },
     {
+      "code": "hrm.location_purposes.read",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.location_purposes.read",
+      "sensitive": false
+    },
+    {
       "code": "hrm.mandatory_training_rules.read",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.mandatory_training_rules.read",

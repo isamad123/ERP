@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using Erp.BuildingBlocks.Application.Security;
 using Erp.Kernel.Application.Identity;
 using Erp.Kernel.Application.Sync;
 using Erp.Kernel.Contracts.Sync;
@@ -83,11 +84,16 @@ public static class SyncPipeline
             return;
         }
 
-        var hash = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(context.Request.Method + "\n" + context.Request.Path + context.Request.QueryString + "\n").Concat(body).ToArray()));
+        // Review S1.64b L1 (R-970): the receipt keeps a hash keyed with the customer's data key, so a body (a phone punch's position, for example) cannot be found again by
+        // trying values against a receipt row in a backup or a copy. The unkeyed hash is only compared with receipts written before this rule.
+        var material = Encoding.UTF8.GetBytes(context.Request.Method + "\n" + context.Request.Path + context.Request.QueryString + "\n").Concat(body).ToArray();
+        var encryptor = await context.RequestServices.GetRequiredService<IFieldEncryptorProvider>().GetAsync(context.RequestAborted).ConfigureAwait(false);
+        var hash = RequestHashes.Keyed(encryptor, material);
+        var legacy = Convert.ToHexStringLower(SHA256.HashData(material));
         var headers = context.Request.Headers;
         var gate = context.RequestServices.GetRequiredService<IClientActionGate>();
         var admission = await gate.AdmitAsync(new ClientActionRequest(command, key, hash, Header(headers, SyncCodes.CapturedAtHeader), Header(headers, SyncCodes.DeviceTimeHeader),
-            Header(headers, "If-Match")), context.RequestAborted).ConfigureAwait(false);
+            Header(headers, "If-Match"), legacy), context.RequestAborted).ConfigureAwait(false);
         if (admission.Kind != ClientActionAdmissionKind.Proceed)
         {
             await SendAsync(context, admission).ConfigureAwait(false);

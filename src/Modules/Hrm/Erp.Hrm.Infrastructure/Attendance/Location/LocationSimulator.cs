@@ -17,7 +17,8 @@ namespace Erp.Hrm.Infrastructure.Attendance.Location;
 /// The simulator of an <c>attendance_location</c> policy change (slice S1.64b, R-801, R-886; FR-HRM-ATT-42, POL-07). Read only: every stored phone punch of the company in
 /// the last days (its evidence, at most <see cref="MaxPunches"/>) is judged again under the draft with the person's sites and the boundary versions in force on its day,
 /// exactly as the capture judged it then (the reported position, accuracy, signals and reason as stored); the answer counts how many results and outcomes would change,
-/// by verdict, with no coordinate, no name and no person. A punch whose position was not kept (no retention set) is judged on what was stored without it.
+/// by verdict, with no coordinate, no name and no person. A punch whose position was not kept (no retention set) is judged on what was stored without it. Opening the stored
+/// positions is a use of the evidence: each run writes one access-log line with the count (slice S1.64c, review S1.64b L6, R-982).
 /// </summary>
 internal sealed class LocationSimulator(
     HrmDbContext db,
@@ -28,7 +29,8 @@ internal sealed class LocationSimulator(
     IGeoService geo,
     IFieldEncryptorProvider keys,
     PolicyTypeCatalog catalog,
-    EmploymentApplier applier) : ILocationSimulator
+    EmploymentApplier applier,
+    ISensitiveAccessLog accessLog) : ILocationSimulator
 {
     public const string CompanyRequired = "errors.hrm.location.company_required";
     public const string DaysInvalid = "errors.hrm.location.simulation_days";
@@ -101,6 +103,7 @@ internal sealed class LocationSimulator(
         var currentOutcomes = new Dictionary<string, int>(StringComparer.Ordinal);
         var changedOutcome = 0;
         var judgedWithoutPosition = 0;
+        var opened = 0;
         foreach (var r in rows.Take(MaxPunches))
         {
             if (!siteCache.TryGetValue((r.EmploymentId, r.EventDate), out var mine))
@@ -110,6 +113,11 @@ internal sealed class LocationSimulator(
             }
 
             GeoPoint? position = r.Position is { } sealedPosition ? LocationEvidenceCodec.Open(sealedPosition, enc) : null;
+            if (position is not null)
+            {
+                opened++;
+            }
+
             var status = r.LocationStatus;
             if (status == LocationStatuses.Ok && position is null)
             {
@@ -147,6 +155,14 @@ internal sealed class LocationSimulator(
 
             outcomes[newOutcome] = outcomes.GetValueOrDefault(newOutcome) + 1;
             currentOutcomes[oldOutcome] = currentOutcomes.GetValueOrDefault(oldOutcome) + 1;
+        }
+
+        // Review S1.64b L6 (R-982): opening stored positions to judge them again is a use of the evidence, even though only counts leave the server: one access-log line
+        // per run, with the number of positions opened and what the run covered.
+        if (opened > 0)
+        {
+            await accessLog.RecordAsync("hrm.location_evidence", null, ["position"], "view", opened, "policy_simulation",
+                LocationMapRules.ViewScope(company, since, today, null, null, null, "simulation"), cancellationToken).ConfigureAwait(false);
         }
 
         return new PeopleResult(PeopleOutcome.Done, Body: new

@@ -69,6 +69,8 @@ export const server = {
   /** S1.38c: a pay group, an open pay period and a regular run of it already calculated, with no employees (the stages are on show, not the arithmetic). */
   /** S1.64a: a location of the customer's company for an attendance site; answers its code. */
   sitesSeed: () => call<{ company: string; location: string }>('POST', '/sites/seed', {}),
+  /** S1.64c: an active site with a circular boundary, an employee and today's phone punch judged outside it with its evidence (map cell, no position) and open exception. */
+  locationSeed: () => call<{ company: string; employeeNo: string; site: string }>('POST', '/location/seed', {}),
   payrollSeed: () => call<{ company: string; group: string; period: string; run: string }>('POST', '/payroll/seed', {}),
   /** S1.17a: a platform user of the role with a one-time activation link on the console host (`/activate?token=...`). */
   platformInvite: (role: string, displayName?: string) => call<{ email: string; link: string }>('POST', '/platform/invite', { role, displayName: displayName ?? null }),

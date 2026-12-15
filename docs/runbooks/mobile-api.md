@@ -139,6 +139,10 @@ grant's data scope; otherwise `deviceDetails` is false and the list is empty (R-
   corrected capture time, makes it offline for the policy. A punch sent later is judged by the notice in force when it was captured (M2, R-872): a version published
   while the phone was offline does not refuse it. A notice refusal (409) is the final answer of its key: once the person has acknowledged, send the punch again under
   a **new** key (the same key answers the same 409).
+- The switch is judged as at capture for a punch sent later (S1.64c, review S1.64b L5, R-981): a punch the phone held while it was told `locationEnabled` false, sent
+  with no position after location was switched on, is accepted as time and device only (`punch.locationChecked` false) when the switch was off at its capture (judged by
+  its value then, review S1.64c M1, R-989). A punch with a position, or one held while the switch was on, is judged by today's policy as usual.
+- The receipt keeps a keyed hash of the request (S1.64c, R-970); nothing changes for the app: the same key with the same body answers the same receipt.
 - The person may not withdraw the review of their own flagged punch (`POST /api/wf/instances/{id}/withdraw` answers 400 `errors.hrm.location.review_not_withdrawable`).
 - The person's own view: `GET /api/hrm/attendance/my-locations?from&to` (own position while it is kept), `GET /my-location-exceptions`, and the answer to a returned
   review `POST /location-exceptions/{id}/resubmit` {reason, rowVersion} (proof files are attached to the exception first through `/api/doc/attachments`, owner type `hrm.attendance_exceptions`).
