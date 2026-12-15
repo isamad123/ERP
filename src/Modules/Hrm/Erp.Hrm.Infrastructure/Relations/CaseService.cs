@@ -294,8 +294,8 @@ internal sealed partial class CaseService(
                 UpdatedBy = actor.UserId,
             };
             db.Add(c);
+            await db.SaveChangesAsync(ct).ConfigureAwait(false); // the case first: its rows point at it (no navigation orders the inserts)
             db.Add(StageRow(c, null, first.Code, null, c.StageDueAt, now));
-            await db.SaveChangesAsync(ct).ConfigureAwait(false);
             db.Add(await MemberAsync(c, owner, CaseRoles.Owner, now, declareOwner ? now : null, ct).ConfigureAwait(false));
             foreach (var user in intake)
             {
