@@ -6860,24 +6860,6 @@ functions:
       create trigger tg_offer_lines_rules before insert or update or delete on hrm.offer_lines
           for each row execute function hrm.tg_offer_lines_rules();
 
-  # S1.66c (CR-160; slice S1.66 Build item 18, FR-HRM-REC-11, FR-XM-05): a hire record is written once and never changes or goes. Refused with constraint ck_requisition_hires_rules.
-  - slice: S1.66c
-    name: hrm.tg_requisition_hires_rules
-    purpose: "A hire record is written once and never changes or goes; refused with constraint ck_requisition_hires_rules."
-    triggers:
-      - [hrm.requisition_hires, tg_requisition_hires_rules]
-    sql: |
-      create or replace function hrm.tg_requisition_hires_rules() returns trigger
-      language plpgsql as $fn$
-      begin
-          raise exception 'requisition hire %: a hire record is never changed or deleted', coalesce(old.id, new.id)
-              using errcode = '23514', constraint = 'ck_requisition_hires_rules';
-      end
-      $fn$;
-      drop trigger if exists tg_requisition_hires_rules on hrm.requisition_hires;
-      create trigger tg_requisition_hires_rules before update or delete on hrm.requisition_hires
-          for each row execute function hrm.tg_requisition_hires_rules();
-
   # S1.66c (CR-160; slice S1.66 Build item 19, FR-HRM-REC-12, BR-12): a candidate joins a pool only on a talent_pool consent of its own that was given (not a withdrawal), and a member keeps its
   # pool, candidate and consent. Refused with constraint ck_talent_pool_members_rules.
   - slice: S1.66c

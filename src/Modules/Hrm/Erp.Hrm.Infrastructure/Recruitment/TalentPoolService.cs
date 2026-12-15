@@ -35,6 +35,9 @@ internal sealed class TalentPoolService(
     public const string CodeUsed = "errors.hrm.pool.code_used";
     public const string AlreadyMember = "errors.hrm.pool.already_member";
 
+    /// <summary>The most members one list or search looks at (a pool larger than this is read in its first part by member id; the customer narrows it by pool).</summary>
+    public const int MaxMembers = 5000;
+
     private DbContextScopeSource Source => new(db);
 
     public async Task<PeopleResult> PoolsAsync(CancellationToken cancellationToken)
@@ -272,39 +275,49 @@ internal sealed class TalentPoolService(
         }
 
         var pools = await scope.ApplyAsync(db.Set<TalentPool>().AsNoTracking().Where(p => !p.IsDeleted), TalentPoolAccess.Scope, "read", Source, ct).ConfigureAwait(false);
-        var members = from m in db.Set<TalentPoolMember>().AsNoTracking().Where(m => m.RemovedAt == null)
-                      join p in pools on m.PoolId equals p.Id
-                      join c in db.Set<Candidate>().AsNoTracking() on m.CandidateId equals c.Id
-                      join k in db.Set<CandidateConsent>().AsNoTracking() on m.ConsentId equals k.Id
-                      where c.AnonymisedAt == null && (k.ExpiresAt == null || k.ExpiresAt > now) && (search.PoolId == null || m.PoolId == search.PoolId)
-                      select new { Member = m, Pool = p, Candidate = c };
-        var all = await members.OrderBy(x => x.Member.Id).ToListAsync(ct).ConfigureAwait(false);
-        var items = new List<object>();
-        foreach (var x in all)
+        var members = await (from m in db.Set<TalentPoolMember>().AsNoTracking().Where(m => m.RemovedAt == null)
+                             join p in pools on m.PoolId equals p.Id
+                             join k in db.Set<CandidateConsent>().AsNoTracking() on m.ConsentId equals k.Id
+                             where (k.ExpiresAt == null || k.ExpiresAt > now) && (search.PoolId == null || m.PoolId == search.PoolId)
+                             orderby m.Id
+                             select new { Member = m, Pool = p }).Take(MaxMembers).ToListAsync(ct).ConfigureAwait(false);
+        if (members.Count == 0)
         {
-            var group = await retention.GroupAsync(x.Member.CandidateId, ct).ConfigureAwait(false);
-            if (!await retention.PoolInForceAsync(x.Member.CandidateId, now, ct).ConfigureAwait(false) || !await InScopeAsync(group, ct).ConfigureAwait(false))
+            return new PeopleResult(PeopleOutcome.Done, Body: new { total = 0, page, pageSize = size, items = Array.Empty<object>() });
+        }
+
+        // A handful of queries for the whole list (R-1179): the groups of merged candidates, the newest pool record of each, the candidates the caller's scope reaches, the kept candidates.
+        var groups = await retention.GroupsOfAsync([.. members.Select(x => x.Member.CandidateId)], ct).ConfigureAwait(false);
+        var inForce = await retention.PoolsInForceAsync([.. groups.Values.DistinctBy(g => g[0])], now, ct).ConfigureAwait(false);
+        var allIds = groups.Values.SelectMany(g => g).Distinct().ToList();
+        var applications = await scope.ApplyAsync(db.Set<JobApplication>().AsNoTracking().Where(a => allIds.Contains(a.CandidateId)), ApplicationAccess.Scope, "read", Source, ct).ConfigureAwait(false);
+        var reached = (await applications.Select(a => a.CandidateId).Distinct().ToListAsync(ct).ConfigureAwait(false)).ToHashSet();
+        var keptIds = groups.Values.Select(g => g[0]).Distinct().ToList();
+        var kept = await db.Set<Candidate>().AsNoTracking().Where(c => keptIds.Contains(c.Id) && c.AnonymisedAt == null).ToDictionaryAsync(c => c.Id, ct).ConfigureAwait(false);
+        var items = new List<object>();
+        foreach (var x in members)
+        {
+            var group = groups[x.Member.CandidateId];
+            if (!inForce[group[0]] || !group.Any(reached.Contains) || !kept.TryGetValue(group[0], out var candidate))
             {
                 continue;
             }
 
             // Reads follow the merge: the kept candidate is the one shown (R-936).
-            var kept = await db.Set<Candidate>().AsNoTracking().FirstAsync(c => c.Id == group[0], ct).ConfigureAwait(false);
-            var profile = kept.Profile?.RootElement;
-            if (!Matches(profile, "skills", skill) || !Matches(profile, "experience", role) || (place is not null && (kept.City ?? string.Empty).Contains(place, StringComparison.OrdinalIgnoreCase) is false))
+            var profile = candidate.Profile?.RootElement;
+            if (!Matches(profile, "skills", skill) || !Matches(profile, "experience", role) || (place is not null && !(candidate.City ?? string.Empty).Contains(place, StringComparison.OrdinalIgnoreCase)))
             {
                 continue;
             }
 
             items.Add(new
             {
-                memberId = x.Member.Id, poolId = x.Pool.Id, poolCode = x.Pool.Code, candidateId = kept.Id, name = kept.FirstName + " " + kept.LastName, city = kept.City,
+                memberId = x.Member.Id, poolId = x.Pool.Id, poolCode = x.Pool.Code, candidateId = candidate.Id, name = candidate.FirstName + " " + candidate.LastName, city = candidate.City,
                 skills = List(profile, "skills"), experience = List(profile, "experience"), reviewAt = x.Member.ReviewAt, addedAt = x.Member.CreatedAt,
             });
         }
 
-        var total = items.Count;
-        return new PeopleResult(PeopleOutcome.Done, Body: new { total, page, pageSize = size, items = items.Skip((page - 1) * size).Take(size) });
+        return new PeopleResult(PeopleOutcome.Done, Body: new { total = items.Count, page, pageSize = size, items = items.Skip((page - 1) * size).Take(size) });
     }
 
     private static string? Term(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();

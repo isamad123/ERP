@@ -43,7 +43,6 @@ public static class HrmSupportReadable
         ["hrm.interviews.read"] = "interviews name candidates and interviewers (S1.66b)",
         ["hrm.assessments.read"] = "a candidate's assessment results (S1.66b)",
         ["hrm.offers.read"] = "a job offer names a candidate and the terms of the pay offered (S1.66c)",
-        ["hrm.offers.read_amounts"] = "the amounts of a job offer are the salary class (S1.66c)",
         ["hrm.talent_pools.read"] = "pools name candidates who agreed to be kept (S1.66c)",
         ["hrm.location_indicators.read"] = "counts of one person's location exceptions (advice about individuals, S1.64b)",
         ["hrm.tasks.reports.read"] = "task reports name people and their work (S1.67b)",

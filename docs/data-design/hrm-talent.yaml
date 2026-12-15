@@ -896,7 +896,7 @@
 - table: hrm.requisition_hires
   purpose: "Which hire filled which requisition: the application, the offer and the employment the hire made (REC-11); never deleted"
   entitlement: hrm.recruitment
-  traits: [std]
+  traits: [app]
   added_in: S1.66c
   columns:
     - [requisition_id, uuid, req, fk hrm.requisitions]
@@ -904,6 +904,8 @@
     - [offer_id, uuid, req, fk hrm.offers]
     - [employment_id, uuid, req, fk hrm.employments]
     - [filled_at, ts, req]
+  audit: false
+  audit_reason: "append-only: the row is the record of a hire and is never changed or deleted (a database rule); the offer and the employment it names carry the change log (S1.66c)"
   unique: [[application_id], [employment_id]]
   indexes: [[requisition_id]]
   scope: {via: application_id}

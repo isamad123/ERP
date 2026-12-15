@@ -396,6 +396,13 @@ public static class EndpointInventory
         "GET /api/public/careers/me",
         "POST /api/public/careers/me/applications/{id:guid}/withdraw",
         "POST /api/public/careers/me/talent-pool",
+        // S1.66c (CR-160): the offer page (single-use link and e-mailed code), reference-check consent, a copy of the candidate's own data and erasure on their request.
+        "GET /api/public/careers/offers/{token}",
+        "POST /api/public/careers/offers/{token}/code",
+        "POST /api/public/careers/offers/{token}/decision",
+        "POST /api/public/careers/me/reference-consent",
+        "GET /api/public/careers/me/data",
+        "POST /api/public/careers/me/erasure",
     };
 
     private static readonly Lazy<IReadOnlyList<ApiEndpoint>> Discovered = new(DiscoverFromHost);

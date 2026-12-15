@@ -248,7 +248,7 @@ public sealed class OfferTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal("errors.hrm.offer.already_hired", again.Json.GetProperty("title").GetString());
         await using var o = await OwnerAsync(_h);
         var ex = await Assert.ThrowsAsync<PostgresException>(() => AccessHarness.ExecAsync(o, "delete from hrm.requisition_hires where application_id = $1", Ct, c.Application));
-        Assert.Equal("ck_requisition_hires_rules", ex.ConstraintName);
+        Assert.Contains("append", ex.Message, StringComparison.OrdinalIgnoreCase); // the generated append-only rule of an app table
     }
 
     /// <summary>A salary structure with the offer's pay component in it, made through the real pay set-up API.</summary>

@@ -167,9 +167,6 @@ internal sealed partial class OfferService
                 FilledAt = now,
                 CreatedAt = now,
                 CreatedBy = actor.UserId,
-                UpdatedAt = now,
-                UpdatedBy = actor.UserId,
-                RowVersion = 1,
             });
             offer.EmploymentId = employmentId;
             offer.HiredAt = now;

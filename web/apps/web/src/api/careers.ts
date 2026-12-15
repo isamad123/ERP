@@ -15,7 +15,12 @@ export interface PostingDetail { publicId: string; title: string; description: s
 export interface Question { id: string; kind: 'text' | 'choice' | 'number' | 'yes_no' | 'file'; required: boolean; text: Record<string, string>; options: { code: string; label: Record<string, string> }[] | null }
 export interface ApplyForm { formToken: string; noticeVersion: string; notice: string; poolMonths: number | null; uploadMaxMb: number; nationalIdKinds: string[]; questions: Question[] }
 export interface MyApplication { id: string; postingTitle: string; submittedAt: string; canWithdraw: boolean; status: string }
-export interface MyPage { firstName: string; applications: MyApplication[]; talentPool: { given: boolean; expiresAt: string | null; available: boolean; months: number | null }; noticeVersion: string; notice: string }
+export interface MyPage { firstName: string; referenceCheck?: { given: boolean }; applications: MyApplication[]; talentPool: { given: boolean; expiresAt: string | null; available: boolean; months: number | null }; noticeVersion: string; notice: string }
+
+export interface OfferView {
+  firstName: string; postingTitle: string; jobTitle: string; startDate: string; expiresAt: string; language: string; terms: string | null;
+  lines: { componentCode: string; amount: string; currencyCode: string }[]; documentSha256: string | null; qualifiedSignature: boolean;
+}
 
 export interface ApplyData {
   firstName: string; lastName: string; email: string; phone?: string; city?: string; nationalIdKind?: string; nationalId?: string;
@@ -70,4 +75,13 @@ export const careersApi = {
   withdraw: (session: string, id: string, language: string) => call<{ id: string; status: string }>('POST', `${base}/me/applications/${enc(id)}/withdraw`, { session, body: {}, language }),
   pool: (session: string, action: 'give' | 'withdraw', noticeVersion: string, language: string) =>
     call<{ given: boolean; expiresAt: string | null }>('POST', `${base}/me/talent-pool`, { session, body: { action, noticeVersion }, language }),
+  // Slice S1.66c: the offer page (the single-use link is the key; the e-mailed code is the proof), reference-check consent, a copy of the candidate's data and erasure.
+  offer: (token: string, language: string, signal?: AbortSignal) => call<OfferView>('GET', `${base}/offers/${enc(token)}`, { language, ...(signal ? { signal } : {}) }),
+  offerCode: (token: string, website: string, language: string) => call<{ received: boolean }>('POST', `${base}/offers/${enc(token)}/code`, { body: { website }, language }),
+  offerDecide: (token: string, body: { decision: 'accept' | 'decline'; code: string; reason?: string; consent?: string; website: string }, language: string) =>
+    call<{ status: string; respondedAt: string; documentSha256: string | null }>('POST', `${base}/offers/${enc(token)}/decision`, { body, language }),
+  referenceConsent: (session: string, action: 'give' | 'withdraw', noticeVersion: string, language: string) =>
+    call<{ given: boolean }>('POST', `${base}/me/reference-consent`, { session, body: { action, noticeVersion }, language }),
+  myData: (session: string, language: string) => call<unknown>('GET', `${base}/me/data`, { session, language }),
+  erase: (session: string, language: string) => call<{ erased: boolean }>('POST', `${base}/me/erasure`, { session, body: { confirm: 'erase' }, language }),
 };

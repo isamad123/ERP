@@ -155,6 +155,67 @@ internal sealed class CandidateRetention(
         return group;
     }
 
+    /// <summary>
+    /// The groups of many candidates at once (the same rule as <see cref="GroupAsync"/>, a handful of queries instead of a few per candidate): each id maps to its group, the kept candidate
+    /// first. Used where a list is checked (pool reads and the retention job's removal of ended memberships).
+    /// </summary>
+    internal async Task<Dictionary<Guid, List<Guid>>> GroupsOfAsync(IReadOnlyCollection<Guid> candidateIds, CancellationToken ct)
+    {
+        var pointer = candidateIds.Distinct().ToDictionary(i => i, i => i);
+        for (var round = 0; round < 10 && pointer.Count > 0; round++)
+        {
+            var ids = pointer.Values.Distinct().ToList();
+            var parents = await db.Set<Candidate>().AsNoTracking().Where(c => ids.Contains(c.Id) && c.MergedIntoId != null).ToDictionaryAsync(c => c.Id, c => c.MergedIntoId!.Value, ct).ConfigureAwait(false);
+            if (parents.Count == 0)
+            {
+                break;
+            }
+
+            foreach (var key in pointer.Keys.ToList())
+            {
+                if (parents.TryGetValue(pointer[key], out var parent))
+                {
+                    pointer[key] = parent;
+                }
+            }
+        }
+
+        var roots = pointer.Values.Distinct().ToList();
+        var groups = roots.ToDictionary(r => r, r => new List<Guid> { r });
+        var rootOf = roots.ToDictionary(r => r, r => r);
+        var frontier = roots;
+        for (var round = 0; round < 5 && frontier.Count > 0; round++)
+        {
+            var children = await db.Set<Candidate>().AsNoTracking().Where(c => c.MergedIntoId != null && frontier.Contains(c.MergedIntoId.Value)).Select(c => new { c.Id, Parent = c.MergedIntoId!.Value }).ToListAsync(ct).ConfigureAwait(false);
+            foreach (var child in children.Where(c => rootOf.ContainsKey(c.Parent) && !rootOf.ContainsKey(c.Id)))
+            {
+                rootOf[child.Id] = rootOf[child.Parent];
+                groups[rootOf[child.Id]].Add(child.Id);
+            }
+
+            frontier = [.. children.Select(c => c.Id)];
+        }
+
+        return pointer.ToDictionary(p => p.Key, p => groups[p.Value]);
+    }
+
+    /// <summary>The newest talent-pool record of each group, and whether it is a given one that has not run out, for every group of <paramref name="groups"/> in one query.</summary>
+    internal async Task<Dictionary<Guid, bool>> PoolsInForceAsync(IReadOnlyCollection<List<Guid>> groups, DateTimeOffset now, CancellationToken ct)
+    {
+        var all = groups.SelectMany(g => g).Distinct().ToList();
+        var consents = await db.Set<CandidateConsent>().AsNoTracking().Where(c => all.Contains(c.CandidateId) && c.Kind == RecruitmentCodes.PoolConsent)
+            .Select(c => new { c.Id, c.CandidateId, c.Action, c.GivenAt, c.ExpiresAt }).ToListAsync(ct).ConfigureAwait(false);
+        var byCandidate = consents.ToLookup(c => c.CandidateId);
+        var result = new Dictionary<Guid, bool>();
+        foreach (var group in groups)
+        {
+            var last = group.SelectMany(id => byCandidate[id]).OrderByDescending(c => c.GivenAt).ThenByDescending(c => c.Id).FirstOrDefault();
+            result[group[0]] = last is { Action: RecruitmentCodes.Given } && (last.ExpiresAt is null || last.ExpiresAt > now);
+        }
+
+        return result;
+    }
+
     /// <summary>Whether a talent-pool consent of the candidate (or a row merged with them) is in force: the newest record is a given one that has not run out.</summary>
     internal async Task<bool> PoolInForceAsync(Guid candidateId, DateTimeOffset now, CancellationToken ct)
     {
@@ -325,27 +386,37 @@ internal sealed class CandidateRetention(
     /// <summary>Removes the members whose consent has run out or was withdrawn (the careers page removes them at the moment of withdrawal; this catches expiry).</summary>
     internal async Task<int> RemoveEndedMembersAsync(DateTimeOffset now, CancellationToken ct)
     {
-        var members = await db.Set<TalentPoolMember>().Where(m => m.RemovedAt == null).OrderBy(m => m.Id).Take(2000).ToListAsync(ct).ConfigureAwait(false);
         var removed = 0;
-        foreach (var member in members)
+        while (true)
         {
-            if (await PoolInForceAsync(member.CandidateId, now, ct).ConfigureAwait(false))
+            var members = await db.Set<TalentPoolMember>().Where(m => m.RemovedAt == null).OrderBy(m => m.Id).Take(2000).ToListAsync(ct).ConfigureAwait(false);
+            if (members.Count == 0)
             {
-                continue;
+                return removed;
             }
 
-            member.RemovedAt = now;
-            member.RemovedReason = "consent_ended";
-            EmploymentApplier.Bump(member, now, actor.UserId);
-            removed++;
-        }
+            var groups = await GroupsOfAsync([.. members.Select(m => m.CandidateId)], ct).ConfigureAwait(false);
+            var inForce = await PoolsInForceAsync([.. groups.Values.DistinctBy(g => g[0])], now, ct).ConfigureAwait(false);
+            var ended = members.Where(m => !inForce[groups[m.CandidateId][0]]).ToList();
+            foreach (var member in ended)
+            {
+                member.RemovedAt = now;
+                member.RemovedReason = "consent_ended";
+                EmploymentApplier.Bump(member, now, actor.UserId);
+            }
 
-        if (removed > 0)
-        {
+            if (ended.Count == 0)
+            {
+                return removed; // the oldest 2000 members are all in force: the rest are looked at on a later run
+            }
+
+            removed += ended.Count;
             await db.SaveChangesAsync(ct).ConfigureAwait(false);
+            if (members.Count < 2000)
+            {
+                return removed;
+            }
         }
-
-        return removed;
     }
 
     private static int Int(System.Text.Json.JsonElement v) => v.ValueKind == System.Text.Json.JsonValueKind.Number && v.TryGetInt32(out var n) ? n : 0;

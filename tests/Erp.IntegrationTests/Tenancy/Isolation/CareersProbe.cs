@@ -18,7 +18,7 @@ public sealed class CareersProbe(IsolationFixture fx, WebApplication app)
 {
     private const string Address = "203.0.113.77";
 
-    private sealed record Material(CareersPosting Posting, string Email, string Session, Guid Application, string AccountToken, string PostingToken);
+    private sealed record Material(CareersPosting Posting, string Email, string Session, Guid Application, string AccountToken, string PostingToken, string OfferToken = "");
 
     public async Task<IReadOnlyList<string>> RunAsync(ApiEndpoint endpoint, CancellationToken ct)
     {
@@ -90,6 +90,12 @@ public sealed class CareersProbe(IsolationFixture fx, WebApplication app)
             "GET /api/public/careers/me" => ($"{b}/me", null, null, a.Session, HttpStatusCode.Unauthorized),
             "POST /api/public/careers/me/applications/{id:guid}/withdraw" => ($"{b}/me/applications/{a.Application}/withdraw", new { }, null, a.Session, HttpStatusCode.Unauthorized),
             "POST /api/public/careers/me/talent-pool" => ($"{b}/me/talent-pool", new { action = "give", noticeVersion = CareersSupport.NoticeVersion }, null, a.Session, HttpStatusCode.Unauthorized),
+            "GET /api/public/careers/offers/{token}" => ($"{b}/offers/{a.OfferToken}", null, null, null, HttpStatusCode.NotFound),
+            "POST /api/public/careers/offers/{token}/code" => ($"{b}/offers/{a.OfferToken}/code", new { }, null, null, HttpStatusCode.Accepted),
+            "POST /api/public/careers/offers/{token}/decision" => ($"{b}/offers/{a.OfferToken}/decision", new { decision = "accept", code = "000000", consent = "I accept" }, null, null, HttpStatusCode.NotFound),
+            "POST /api/public/careers/me/reference-consent" => ($"{b}/me/reference-consent", new { action = "give", noticeVersion = CareersSupport.NoticeVersion }, null, a.Session, HttpStatusCode.Unauthorized),
+            "GET /api/public/careers/me/data" => ($"{b}/me/data", null, null, a.Session, HttpStatusCode.Unauthorized),
+            "POST /api/public/careers/me/erasure" => ($"{b}/me/erasure", new { confirm = "erase" }, null, a.Session, HttpStatusCode.Unauthorized),
             var key => throw new InvalidOperationException($"No probe target for careers endpoint {key}; extend CareersProbe."),
         };
     }
@@ -139,6 +145,36 @@ public sealed class CareersProbe(IsolationFixture fx, WebApplication app)
             case "POST /api/public/careers/me/talent-pool":
                 (reply, expected) = (await CareersSupport.SendAsync(app, host, HttpMethod.Post, $"{b}/me/talent-pool", new { action = "give", noticeVersion = CareersSupport.NoticeVersion }, address: Address, session: a.Session, ct: ct), HttpStatusCode.OK);
                 break;
+            case "GET /api/public/careers/offers/{token}":
+                (reply, expected) = (await CareersSupport.SendAsync(app, host, HttpMethod.Get, $"{b}/offers/{a.OfferToken}", address: Address, ct: ct), HttpStatusCode.OK);
+                break;
+            case "POST /api/public/careers/offers/{token}/code":
+                reply = await CareersSupport.SendAsync(app, host, HttpMethod.Post, $"{b}/offers/{a.OfferToken}/code", new { }, address: Address, ct: ct);
+                await using (var c = await fx.OpenAdminAsync(fx.CodeA, ct))
+                {
+                    var sent = await CareersSupport.ScalarAsync<long>(c, "select count(*) from ntf.outbound_messages where recipient = $1 and event_code = 'hrm.candidate.offer_code'", ct, a.Email);
+                    return reply.Status == HttpStatusCode.Accepted && sent >= 1 ? null : $"A's own offer code was not sent ({(int)reply.Status}, {sent} e-mails).";
+                }
+
+            case "POST /api/public/careers/offers/{token}/decision":
+                await CareersSupport.SendAsync(app, host, HttpMethod.Post, $"{b}/offers/{a.OfferToken}/code", new { }, address: Address, ct: ct);
+                string offerCode;
+                await using (var c = await fx.OpenAdminAsync(fx.CodeA, ct))
+                {
+                    offerCode = await CareersSupport.SecretAsync(fx.Tenancy, c, fx.CodeA, a.Email, "hrm.candidate.offer_code", "code", ct);
+                }
+
+                (reply, expected) = (await CareersSupport.SendAsync(app, host, HttpMethod.Post, $"{b}/offers/{a.OfferToken}/decision", new { decision = "accept", code = offerCode, consent = "I accept" }, address: Address, ct: ct), HttpStatusCode.OK);
+                break;
+            case "POST /api/public/careers/me/reference-consent":
+                (reply, expected) = (await CareersSupport.SendAsync(app, host, HttpMethod.Post, $"{b}/me/reference-consent", new { action = "give", noticeVersion = CareersSupport.NoticeVersion }, address: Address, session: a.Session, ct: ct), HttpStatusCode.OK);
+                break;
+            case "GET /api/public/careers/me/data":
+                reply = await CareersSupport.SendAsync(app, host, HttpMethod.Get, $"{b}/me/data", address: Address, session: a.Session, ct: ct);
+                return reply.Status == HttpStatusCode.OK && reply.Body.Contains("Probe post", StringComparison.Ordinal) ? null : $"A's candidate does not read their own data ({(int)reply.Status}). {Short(reply.Body)}";
+            case "POST /api/public/careers/me/erasure":
+                (reply, expected) = (await CareersSupport.SendAsync(app, host, HttpMethod.Post, $"{b}/me/erasure", new { confirm = "erase" }, address: Address, session: a.Session, ct: ct), HttpStatusCode.OK);
+                break;
             default:
                 return "no positive control";
         }
@@ -165,7 +201,8 @@ public sealed class CareersProbe(IsolationFixture fx, WebApplication app)
         var signIn = await CodeAsync(tenant, host, email, "sign_in", "account", accountToken, ct);
         var session = await CareersSupport.SendAsync(app, host, HttpMethod.Post, $"{CareersSupport.Base}/session", new { email, code = signIn, formToken = accountToken }, address: Address, ct: ct);
         Assert.True(session.Status == HttpStatusCode.OK, $"{tenant}: sign-in {(int)session.Status} {session.Body}");
-        return material with { Session = session.Json.GetProperty("session").GetString()!, Application = application };
+        var offer = await CareersSupport.SentOfferAsync(fx.Tenancy, c, tenant, application, ct);
+        return material with { Session = session.Json.GetProperty("session").GetString()!, Application = application, OfferToken = offer.Token };
     }
 
     private async Task<string> CodeAsync(string tenant, string host, string email, string purpose, string form, string token, CancellationToken ct)

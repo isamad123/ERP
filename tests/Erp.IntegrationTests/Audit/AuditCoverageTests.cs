@@ -46,6 +46,8 @@ public sealed class AuditCoverageTests(MigratedDatabases db)
                  lateral jsonb_populate_record(null::hrm.interviews, to_jsonb(i) || jsonb_build_object('id', overlay(i.id::text placing 'cccc' from 1 for 4)::uuid)) r
             where s.id = $1
             """,
+        // S1.66c: an offer is never deleted and a copy is the next version of its application, so the original is first moved aside the way a withdrawal does (draft to superseded).
+        ["hrm.offers"] = "update hrm.offers set status = 'superseded' where id = $1",
         ["hrm.applications"] = """
             insert into hrm.candidates
             select r.* from hrm.candidates c join hrm.applications a on a.candidate_id = c.id,
@@ -275,6 +277,10 @@ public sealed class AuditCoverageTests(MigratedDatabases db)
             else if (table.Table == "hrm.scorecards" && property.Metadata.Name == "InterviewId" && property.CurrentValue is Guid interview)
             {
                 property.CurrentValue = Guid.Parse("cccc" + interview.ToString()[4..]); // S1.66b: the copy of the interview NeverDeletedRetire made (one card per interview and interviewer)
+            }
+            else if (table.Table == "hrm.offers" && property.Metadata.Name == "Version" && property.CurrentValue is int offerVersion)
+            {
+                property.CurrentValue = offerVersion + 1; // S1.66c: a copy of an offer is its next version (unique per application)
             }
             else if (table.Table == "hrm.attendance_sites" && property.Metadata.Name == "LocationId")
             {
