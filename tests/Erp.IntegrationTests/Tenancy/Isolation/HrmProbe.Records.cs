@@ -116,15 +116,30 @@ public sealed partial class HrmProbe
             return id;
         }
 
-        // A's restructure draft (no steps: the routes are probed for access, publishing is tested elsewhere), in the status the route needs (set directly).
-        async Task<Guid> RestructureAsync(string status)
+        // A's restructure draft with one step (a merge of two new positions of A's company, which the position model needs: set as the customer's administrator would), in the status
+        // the route needs (the statuses after draft are set directly: approving is tested elsewhere).
+        async Task<Guid> RestructureAsync(string status, bool withSteps = true)
         {
+            await using var c = await fx.OpenAdminAsync(fx.CodeA, ct);
+            await CareersSupport.SetAsync(c, "hrm.org.model", "\"position\"", ct);
             var made = await CallAsync(HttpMethod.Post, "/api/hrm/restructures", new { companyId = company, name = "Probe " + Guid.NewGuid().ToString("N")[..6], effectiveDate = "2099-01-01", reasonCode = "business_need", reason = "Probe" });
             var id = made.GetProperty("id").GetGuid();
             markers.Add(id.ToString());
+            if (withSteps)
+            {
+                var from = "RP" + Guid.NewGuid().ToString("N")[..10];
+                var into = "RP" + Guid.NewGuid().ToString("N")[..10];
+                foreach (var code in new[] { from, into })
+                {
+                    await CallAsync(HttpMethod.Post, "/api/hrm/positions", new { companyId = company, positionCode = code, title = "Probe " + code, orgUnitId = a.Org.OrgUnit, budgetedFte = 1, validFrom = "2024-01-01" });
+                    markers.Add(code);
+                }
+
+                await CallAsync(HttpMethod.Put, $"/api/hrm/restructures/{id}/steps", new { steps = new[] { new { kind = "merge", plan = new { from, into, addBudget = true } } } });
+            }
+
             if (status != "draft")
             {
-                await using var c = await fx.OpenAdminAsync(fx.CodeA, ct);
                 await CareersSupport.ExecAsync(c, "update hrm.restructures set status = $2, row_version = row_version + 1 where id = $1", ct, id, status);
             }
 
@@ -205,7 +220,7 @@ public sealed partial class HrmProbe
             case "POST /api/hrm/restructures/{id:guid}/submit":
                 return ($"/api/hrm/restructures/{await RestructureAsync("draft")}/submit", Json(new { }), markers);
             case "POST /api/hrm/restructures/{id:guid}/cancel":
-                return ($"/api/hrm/restructures/{await RestructureAsync("draft")}/cancel", Json(new { }), markers);
+                return ($"/api/hrm/restructures/{await RestructureAsync("draft", withSteps: false)}/cancel", Json(new { }), markers);
             case "POST /api/hrm/restructures/{id:guid}/publish":
                 return ($"/api/hrm/restructures/{await RestructureAsync("approved")}/publish", Json(new { }), markers);
             default:
