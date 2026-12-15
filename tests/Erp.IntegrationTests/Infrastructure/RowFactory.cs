@@ -205,6 +205,9 @@ public sealed class RowFactory(NpgsqlConnection connection, NpgsqlTransaction tr
         ["hrm.scorecard_templates.scale_max"] = _ => 5,
         ["hrm.scorecard_scores.competency_code"] = _ => "probe",
         ["hrm.scorecard_scores.rating"] = _ => 3m,
+        // S1.66c: the lines of a draft offer have an amount above zero and a currency of three capital letters (tg_offer_lines_rules).
+        ["hrm.offer_lines.amount"] = _ => 1m,
+        ["hrm.offer_lines.currency_code"] = _ => "TST",
         // S1.67a: mode and policy version are optional since tasks share the table; the generated row is a task event, which names its task and the event and leaves the
         // mode and policy empty (ck_location_evidence_subject).
         ["hrm.location_evidence.subject_kind"] = _ => "task_event",
@@ -229,6 +232,8 @@ public sealed class RowFactory(NpgsqlConnection connection, NpgsqlTransaction tr
         ["hrm.attendance_adjustments.period_id"] = new Dictionary<string, object?> { ["status"] = "locked" },
         // S1.66b: a reference check rests on a given reference_check consent (tg_reference_checks_rules).
         ["hrm.reference_checks.consent_id"] = new Dictionary<string, object?> { ["kind"] = "reference_check", ["action"] = "given" },
+        // S1.66c: a pool member rests on a given talent_pool consent of its own candidate (tg_talent_pool_members_rules).
+        ["hrm.talent_pool_members.consent_id"] = new Dictionary<string, object?> { ["kind"] = "talent_pool", ["action"] = "given" },
         // S1.62a: differences are written only for an imported or compared comparison (tg_parallel_run_differences_rules).
         ["hrm.parallel_run_differences.parallel_run_id"] = new Dictionary<string, object?> { ["status"] = "imported", ["compare_no"] = 0 },
         // S1.38b: a payment line is made only for a finalized run (tg_payment_lines_final_run).
@@ -342,6 +347,14 @@ public sealed class RowFactory(NpgsqlConnection connection, NpgsqlTransaction tr
             align.Parameters.Add(new NpgsqlParameter("consent", NpgsqlDbType.Uuid) { Value = consent });
             align.Parameters.Add(new NpgsqlParameter("application", NpgsqlDbType.Uuid) { Value = checkedApplication });
             values["candidate_id"] = await align.ExecuteScalarAsync(ct).ConfigureAwait(false);
+        }
+
+        if (table.FullName == "hrm.talent_pool_members" && values.TryGetValue("consent_id", out var poolConsent))
+        {
+            // S1.66c: the member is the candidate of the consent it rests on.
+            await using var owner = new NpgsqlCommand("select candidate_id from hrm.candidate_consents where id = @consent", connection, transaction);
+            owner.Parameters.Add(new NpgsqlParameter("consent", NpgsqlDbType.Uuid) { Value = poolConsent });
+            values["candidate_id"] = await owner.ExecuteScalarAsync(ct).ConfigureAwait(false);
         }
 
         if (table.FullName == "hrm.retro_adjustments" && values.TryGetValue("original_run_id", out var run) && values.TryGetValue("employment_id", out var employment))

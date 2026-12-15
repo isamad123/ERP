@@ -1305,3 +1305,14 @@ settings:
     name: {en: "Keep task evidence files (months)", ur: "کام کے ثبوتی فائلیں رکھنے کی مدت (مہینے)"}
     description: {en: "How many months after a task is closed its evidence files (photographs, documents, signatures) are kept before the nightly job destroys them; a task type may name its own period; 0 means not set, and then no evidence file is destroyed", ur: "کام بند ہونے کے بعد اس کی ثبوتی فائلیں (تصاویر، دستاویزات، دستخط) رات کا کام مٹانے سے پہلے کتنے مہینے رکھی جاتی ہیں؛ کام کی قسم اپنی مدت بتا سکتی ہے؛ 0 کا مطلب مقرر نہیں اور تب کوئی ثبوتی فائل نہیں مٹتی"}
     help: {en: "Set by the customer, never by the product, and confirmed against the law by a professional. A file under a legal hold set by a person is never destroyed. The task's history and its check results stay.", ur: "یہ قدر صارف طے کرتا ہے، پروڈکٹ نہیں، اور کوئی ماہر قانون کے مطابق اس کی تصدیق کرتا ہے۔ کسی شخص کی لگائی قانونی روک والی فائل کبھی نہیں مٹتی۔ کام کی تاریخ اور جانچ کے نتائج برقرار رہتے ہیں۔"}
+  # S1.66c (CR-160, R-1173; slice S1.66 Build item 16): the finance approver's step of an offer.
+  - key: hrm.rec.offer_finance_threshold
+    type: decimal
+    default: 0
+    validation: {min: 0, max: 1000000000000}
+    layers: [tenant, company]
+    requires_approval: true
+    area: hr.recruitment
+    name: {en: "Offer total that needs the finance approver", ur: "پیشکش کا کل جس کے لیے مالیاتی منظور کنندہ درکار ہے"}
+    description: {en: "An offer whose lines add up to at least this amount goes to the finance approver after HR; 0 means not set and then every offer goes to the finance approver", ur: "جس پیشکش کی لائنوں کا مجموعہ کم از کم اتنا ہو وہ ایچ آر کے بعد مالیاتی منظور کنندہ کے پاس جاتی ہے؛ 0 کا مطلب مقرر نہیں اور تب ہر پیشکش مالیاتی منظور کنندہ کے پاس جاتی ہے"}
+    help: {en: "The customer sets this, never the product. The lines are added as typed (one currency per offer). Changing it needs a second person.", ur: "یہ حد صارف طے کرتا ہے، پروڈکٹ نہیں۔ لائنیں جیسی لکھی ہوں ویسی جمع ہوتی ہیں (ہر پیشکش میں ایک کرنسی)۔ اسے بدلنے کے لیے دوسرے شخص کی منظوری درکار ہے۔"}

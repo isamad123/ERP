@@ -4860,6 +4860,41 @@ export const strengthExceptions =
     get: (id: string) => request<StrengthException>('GET', `/api/hrm/strength-exceptions/${id}`),
 };
 
+/** hrm.talent_pools: A named pool of candidates who agreed to be kept for later openings (REC-12). Field rules (S1.06) may leave a field out or mask it as text. */
+export interface TalentPool
+{
+    id: string;
+    companyId: string;
+    code: string;
+    nameI18n: Record<string, string>;
+    isActive: boolean;
+    isDeleted: boolean;
+    deletedAt: string | null;
+    deletedBy: string | null;
+    createdAt: string;
+    createdBy: string;
+    updatedAt: string;
+    updatedBy: string;
+    rowVersion: number;
+}
+
+export interface TalentPoolListQuery
+{
+    after?: string;
+    limit?: number;
+    companyId?: string;
+    isActive?: boolean;
+    /** code; a leading minus sorts descending. */
+    sort?: 'code' | '-code';
+    search?: string;
+}
+
+export const talentPools =
+{
+    list: (query: TalentPoolListQuery = {}) => request<PagedResult<TalentPool>>('GET', '/api/hrm/talent-pools', { query }),
+    get: (id: string) => request<TalentPool>('GET', `/api/hrm/talent-pools/${id}`),
+};
+
 /** hrm.tax_declaration_lines: TaxDeclarationLine. Field rules (S1.06) may leave a field out or mask it as text. */
 export interface TaxDeclarationLine
 {

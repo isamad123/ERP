@@ -403,6 +403,9 @@ public static class HrmSettingKeys
 
     /// <summary>How many months after a task is closed its evidence files (photographs, documents, signatures) are kept before the nightly job destroys them; a task type may name its own period; 0 means not set, and then no evidence file is destroyed.</summary>
     public const string HrmTfaEvidenceRetentionMonths = "hrm.tfa.evidence_retention_months";
+
+    /// <summary>An offer whose lines add up to at least this amount goes to the finance approver after HR; 0 means not set and then every offer goes to the finance approver.</summary>
+    public const string HrmRecOfferFinanceThreshold = "hrm.rec.offer_finance_threshold";
 }
 
 /// <summary>Keys of the feature flags declared in the hrm settings manifest (FR-KRN-SET-05).</summary>

@@ -31,7 +31,7 @@ namespace Erp.Hrm.Infrastructure.Recruitment;
 /// transaction. The candidate's own pages use a session sent in a header, never a cookie. No personal value is written to a log, an event or an e-mail beyond the
 /// posting title.
 /// </summary>
-internal sealed class CareersService(
+internal sealed partial class CareersService(
     HrmDbContext db,
     IClock clock,
     CareersGate gate,
@@ -41,7 +41,8 @@ internal sealed class CareersService(
     IAttachmentUploader uploader,
     IPersonalFiles personalFiles,
     IFieldEncryptorProvider encryptors,
-    ApplicationUploading uploading) : ICareersService
+    ApplicationUploading uploading,
+    CandidateRetention retention) : ICareersService
 {
     public const string FormExpired = "errors.hrm.careers.form_expired";
     public const string CodeInvalid = "errors.hrm.careers.code_invalid";
@@ -661,10 +662,12 @@ internal sealed class CareersService(
                                   orderby a.SubmittedAt descending
                                   select new { a.Id, p.Title, a.Status, a.SubmittedAt }).ToListAsync(cancellationToken).ConfigureAwait(false);
         var pool = await PoolStateAsync(account.CandidateId, cancellationToken).ConfigureAwait(false);
+        var reference = await ReferenceStateAsync(account.CandidateId, cancellationToken).ConfigureAwait(false);
         var s = gate.Current!;
         return new CareersResult(200, new
         {
             firstName = candidate.FirstName,
+            referenceCheck = new { given = reference },
             applications = applications.Select(a => new
             {
                 id = a.Id, postingTitle = a.Title, submittedAt = a.SubmittedAt, canWithdraw = a.Status == RecruitmentCodes.Active,
@@ -760,6 +763,7 @@ internal sealed class CareersService(
         else if (pool is not null)
         {
             db.Add(Consent(account.CandidateId, RecruitmentCodes.PoolConsent, RecruitmentCodes.WithdrawnAction, s.NoticeVersion, null, now, null));
+            await RemoveMembersAsync(account.CandidateId, now, cancellationToken).ConfigureAwait(false);
         }
 
         await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);

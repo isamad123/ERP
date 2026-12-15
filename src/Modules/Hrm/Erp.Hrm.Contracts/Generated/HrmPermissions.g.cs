@@ -149,6 +149,7 @@ public static class HrmPermissions
         new("hrm.statutory_table_rows.read", "hrm", "permissions.hrm.statutory_table_rows.read", true),
         new("hrm.statutory_tables.read", "hrm", "permissions.hrm.statutory_tables.read", false),
         new("hrm.strength_exceptions.read", "hrm", "permissions.hrm.strength_exceptions.read", false),
+        new("hrm.talent_pools.read", "hrm", "permissions.hrm.talent_pools.read", false),
         new("hrm.tax_declaration_lines.read", "hrm", "permissions.hrm.tax_declaration_lines.read", true),
         new("hrm.tax_declarations.read", "hrm", "permissions.hrm.tax_declarations.read", false),
         new("hrm.tax_election_years.read", "hrm", "permissions.hrm.tax_election_years.read", true),

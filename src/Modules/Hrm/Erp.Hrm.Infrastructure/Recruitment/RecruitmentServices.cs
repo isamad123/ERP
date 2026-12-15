@@ -24,6 +24,7 @@ public static class RecruitmentServices
         services.AddScoped<IAttachmentOwner, ApplicationFileOwner>();
         services.AddScoped<IWorkflowOutcomeHandler, RequisitionHandler>();
         services.AddRecruitmentPartB();
+        services.AddRecruitmentPartC();
         return services;
     }
 
@@ -44,6 +45,24 @@ public static class RecruitmentServices
         return services;
     }
 
+    /// <summary>Recruitment part c (slice S1.66c): offers, the public offer page, talent pools, retention and erasure.</summary>
+    private static IServiceCollection AddRecruitmentPartC(this IServiceCollection services)
+    {
+        services.AddScoped<IOfferService, OfferService>();
+        services.AddScoped<IOfferPublicService, OfferPublicService>();
+        services.AddScoped<ITalentPoolService, TalentPoolService>();
+        services.AddRecruitmentRetention();
+        services.AddScoped<IWorkflowOutcomeHandler, OfferHandler>();
+        return services;
+    }
+
+    private static IServiceCollection AddRecruitmentRetention(this IServiceCollection services)
+    {
+        services.AddScoped<CandidateRetention>();
+        services.AddScoped<ICandidateRetention>(p => p.GetRequiredService<CandidateRetention>());
+        return services;
+    }
+
     /// <summary>The worker host: the requisition approval's end (escalation decides there, S1.53b R-576) and the file owner (the scan job).</summary>
     public static IServiceCollection AddHrmRecruitmentWorker(this IServiceCollection services)
     {
@@ -55,6 +74,10 @@ public static class RecruitmentServices
         services.AddScoped<IAttachmentOwner, ReferenceCheckFileOwner>();
         services.AddScoped<IHeldChangeHandler, CandidateMergeHandler>();
         services.AddSingleton<IJobHandler, InterviewReminderJob>();
+        services.AddScoped<IWorkflowOutcomeHandler, OfferHandler>(); // escalation decides there too (S1.53b R-576)
+        services.AddRecruitmentRetention();
+        services.AddSingleton<IJobHandler, OfferExpiryJob>();
+        services.AddSingleton<IJobHandler, CandidateRetentionJob>();
         return services;
     }
 }

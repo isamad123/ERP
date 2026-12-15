@@ -48,6 +48,11 @@ api_excluded:
   - hrm.scorecard_scores
   - hrm.assessments
   - hrm.reference_checks
+  # S1.66c (CR-160): offers, their lines, hires and pool members reach a candidate or an amount of the salary class: read only through the recruitment services; talent pools hold no personal value and keep their generated read.
+  - hrm.offers
+  - hrm.offer_lines
+  - hrm.requisition_hires
+  - hrm.talent_pool_members
   # S1.64c (CR-150, R-975): a viewer's acceptable-use acknowledgements are read and written only through /api/hrm/attendance/location-use (the caller's own).
   - hrm.location_use_acknowledgements
   # S1.67a (CR-151, R-992): task types, templates, tasks and their parts are read only through the task services (/api/hrm/task-types, /task-templates, /tasks,

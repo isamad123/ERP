@@ -68,6 +68,7 @@ public sealed partial class PrivacyTests
         ["hrm.candidates.phone_hash"] = "keyed hash of the phone digits, the phone stored in the same row classed personal (duplicate flag, S1.66b)",
         ["hrm.candidate_verifications.email_hash"] = "keyed hash of the address a one-time code was sent to; the address itself is not stored with the code (S1.66a)",
         ["hrm.candidate_verifications.code_hash"] = "keyed hash of a one-time code, a secret never stored (S1.66a)",
+        ["hrm.offers.token_hash"] = "keyed hash of a single-use offer link's random token, a secret never stored (S1.66c, R-1171)",
         ["hrm.public_rate_windows.key_hash"] = "keyed hash of a client address for the careers call limit; the address is never stored (S1.66a, R-692)",
     };
 

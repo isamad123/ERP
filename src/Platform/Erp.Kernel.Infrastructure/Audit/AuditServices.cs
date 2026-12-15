@@ -106,3 +106,9 @@ public sealed class SubjectKeyService(ITenantConnectionProvider tenant, IClock c
         return destroyed;
     }
 }
+
+/// <summary>The kernel contract <see cref="Erp.Kernel.Contracts.Privacy.ISubjectAuditKeys"/> over <see cref="SubjectKeyService"/> (slice S1.66c).</summary>
+public sealed class SubjectAuditKeys(SubjectKeyService keys) : Erp.Kernel.Contracts.Privacy.ISubjectAuditKeys
+{
+    public Task<bool> DestroyAsync(Guid subjectId, string reason, CancellationToken cancellationToken) => keys.DestroyAsync(subjectId, reason, cancellationToken);
+}

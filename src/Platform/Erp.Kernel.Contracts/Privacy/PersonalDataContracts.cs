@@ -111,3 +111,13 @@ public interface IPersonalFiles
 
 /// <summary>One file as <see cref="IPersonalFiles"/> lists it.</summary>
 public sealed record PersonalFile(Guid Id, string OwnerType, Guid OwnerId, string FileName, string? DocumentType, long SizeBytes, bool LegalHold, DateTimeOffset UploadedAt);
+
+/// <summary>
+/// Destroys the audit key of a data subject that is not a person of HR (additive kernel contract, slice S1.66c, R-1177): a candidate's own id is the subject of the change-log rows
+/// that hold their personal values, so once retention or an erasure has anonymised the candidate, that key is destroyed, the values in the log read as erased and the chain still
+/// verifies. Recorded as a critical security event. True when a key was destroyed now, false when it already was.
+/// </summary>
+public interface ISubjectAuditKeys
+{
+    Task<bool> DestroyAsync(Guid subjectId, string reason, CancellationToken cancellationToken);
+}

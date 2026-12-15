@@ -1,0 +1,277 @@
+using System.Text.Json;
+using Erp.Hrm.Application.Employments;
+using Erp.Hrm.Application.Payroll;
+using Erp.Hrm.Application.People;
+using Erp.Hrm.Application.Recruitment;
+using Erp.Hrm.Contracts.Recruitment;
+using Erp.Hrm.Domain.Generated;
+using Erp.Hrm.Infrastructure.Employments;
+using Erp.Hrm.Infrastructure.People;
+using Microsoft.EntityFrameworkCore;
+using JobApplication = Erp.Hrm.Domain.Generated.Application;
+
+namespace Erp.Hrm.Infrastructure.Recruitment;
+
+// Conversion of an accepted offer into an employee (slice S1.66 Build item 18; FR-HRM-REC-11): the recruiter confirms a prefilled hire form; the person and employment come from the
+// existing hire service (nothing here inserts into hrm.persons, hrm.employments or hrm.compensation_assignments); the company, joining date and title are the offer's and the
+// requisition's whatever the form says; the offer's lines go to the compensation service as a proposal under its own held-change rules (never written around them). The consumer of
+// hrm.employee_hired launches the onboarding checklist; the position is filled by the assignment the hire writes (the strength guard counts it).
+internal sealed partial class OfferService
+{
+    public const string NotAccepted = "errors.hrm.offer.not_accepted";
+    public const string NotCountersigned = "errors.hrm.offer.not_countersigned";
+    public const string AlreadyHired = "errors.hrm.offer.already_hired";
+    public const string HireFormRequired = "errors.hrm.offer.hire_form_required";
+    public const string StructureRequired = "errors.hrm.offer.structure_required";
+
+    public async Task<PeopleResult> HirePrefillAsync(Guid id, CancellationToken cancellationToken)
+    {
+        if (!await permissions.HasPermissionAsync(RecruitmentPermissions.OffersHire, cancellationToken).ConfigureAwait(false))
+        {
+            return PeopleResult.Forbidden();
+        }
+
+        var offer = await db.Set<Offer>().AsNoTracking().FirstOrDefaultAsync(o => o.Id == id, cancellationToken).ConfigureAwait(false);
+        var application = offer is null ? null : await ApplicationOfAsync(offer, "manage", cancellationToken).ConfigureAwait(false);
+        if (offer is null || application is null)
+        {
+            return PeopleResult.NotFound;
+        }
+
+        var candidate = await db.Set<Candidate>().AsNoTracking().FirstAsync(c => c.Id == offer.CandidateId, cancellationToken).ConfigureAwait(false);
+        var requisition = await db.Set<Requisition>().AsNoTracking().FirstAsync(r => r.Id == application.RequisitionId, cancellationToken).ConfigureAwait(false);
+        var profile = candidate.Profile?.RootElement.Clone();
+        return new PeopleResult(PeopleOutcome.Done, Body: new
+        {
+            offerId = offer.Id,
+            ready = offer.Status == OfferCodes.Accepted && offer.CountersignedAt is not null && offer.EmploymentId is null,
+            hire = new
+            {
+                person = new { firstName = candidate.FirstName, lastName = candidate.LastName },
+                contacts = new[] { (kind: "email", value: (string?)candidate.Email), (kind: "phone", value: candidate.Phone) }.Where(c => !string.IsNullOrEmpty(c.value)).Select(c => new { c.kind, c.value }),
+                companyId = application.CompanyId,
+                joiningDate = offer.StartDate,
+                employeeType = requisition.EmploymentType,
+                assignment = new { orgUnitId = requisition.OrgUnitId, positionId = requisition.PositionId, gradeId = requisition.GradeId, locationId = requisition.LocationId, title = offer.JobTitle },
+            },
+            profile,
+        });
+    }
+
+    public async Task<PeopleResult> HireAsync(Guid id, OfferHire hire, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(hire);
+        if (!await permissions.HasPermissionAsync(RecruitmentPermissions.OffersHire, cancellationToken).ConfigureAwait(false))
+        {
+            return PeopleResult.Forbidden();
+        }
+
+        if (hire.Hire is null)
+        {
+            return PeopleResult.Fields(new Dictionary<string, string[]> { ["hire"] = [HireFormRequired] });
+        }
+
+        Guid employmentId;
+        Guid application;
+        var offerLines = new List<OfferLine>();
+        Offer offer;
+        try
+        {
+            await using var tx = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+            var (locked, refused) = await LockedAsync(id, hire.RowVersion, "manage", cancellationToken).ConfigureAwait(false);
+            if (refused is not null)
+            {
+                return refused;
+            }
+
+            offer = locked!;
+            if (offer.EmploymentId is not null)
+            {
+                return PeopleResult.Conflict(AlreadyHired);
+            }
+
+            if (offer.Status != OfferCodes.Accepted)
+            {
+                return PeopleResult.Conflict(NotAccepted);
+            }
+
+            if (offer.CountersignedAt is null)
+            {
+                return PeopleResult.Conflict(NotCountersigned);
+            }
+
+            await db.Database.ExecuteSqlInterpolatedAsync($"select 1 from hrm.applications where id = {offer.ApplicationId} for update", cancellationToken).ConfigureAwait(false);
+            var app = await db.Set<JobApplication>().FirstAsync(a => a.Id == offer.ApplicationId, cancellationToken).ConfigureAwait(false);
+            var requisition = await db.Set<Requisition>().FirstAsync(r => r.Id == app.RequisitionId, cancellationToken).ConfigureAwait(false);
+            offerLines = await db.Set<OfferLine>().AsNoTracking().Where(l => l.OfferId == id).ToListAsync(cancellationToken).ConfigureAwait(false);
+            if (hire.StructureId is null && offerLines.Count > 0)
+            {
+                return PeopleResult.Fields(new Dictionary<string, string[]> { ["structureId"] = [StructureRequired] });
+            }
+
+            var components = await ComponentsAsync(app.CompanyId, offerLines, cancellationToken).ConfigureAwait(false);
+            if (components is null)
+            {
+                return PeopleResult.Fields(new Dictionary<string, string[]> { ["lines"] = [ComponentUnknown] });
+            }
+
+            var form = hire.Hire;
+            var request = new HireRequest
+            {
+                PersonId = form.PersonId,
+                Person = form.Person,
+                CompanyId = app.CompanyId,
+                EmployeeType = form.EmployeeType ?? requisition.EmploymentType,
+                JoiningDate = offer.StartDate,
+                ServiceStartDate = form.ServiceStartDate,
+                ExpectedEndDate = form.ExpectedEndDate,
+                EmployeeNo = form.EmployeeNo,
+                ReasonCode = form.ReasonCode,
+                Notes = form.Notes,
+                Custom = form.Custom,
+                Assignment = new AssignmentInput
+                {
+                    OrgUnitId = form.Assignment?.OrgUnitId ?? requisition.OrgUnitId,
+                    BranchId = form.Assignment?.BranchId,
+                    LocationId = form.Assignment?.LocationId ?? requisition.LocationId,
+                    PositionId = requisition.PositionId ?? form.Assignment?.PositionId,
+                    GradeId = form.Assignment?.GradeId ?? requisition.GradeId,
+                    Title = offer.JobTitle,
+                    PayGroupId = form.Assignment?.PayGroupId,
+                    ManagerEmploymentId = form.Assignment?.ManagerEmploymentId ?? requisition.HiringManagerEmploymentId,
+                    CostAllocation = form.Assignment?.CostAllocation,
+                    Fte = form.Assignment?.Fte,
+                    WorkSchedule = form.Assignment?.WorkSchedule,
+                },
+            };
+            var hired = await employments.HireAsync(request, cancellationToken).ConfigureAwait(false);
+            if (hired.Outcome != PeopleOutcome.Created)
+            {
+                await tx.RollbackAsync(cancellationToken).ConfigureAwait(false);
+                db.ChangeTracker.Clear();
+                return hired;
+            }
+
+            var created = JsonSerializer.SerializeToElement(hired.Body, RecruitmentSupport.Web);
+            // A hire of an existing person answers the employment itself; a hire of a new person answers {person, employment}.
+            var employmentBody = created.TryGetProperty("employment", out var nested) ? nested : created;
+            employmentId = employmentBody.GetProperty("id").GetGuid();
+            var now = clock.UtcNow;
+            db.Add(new RequisitionHire
+            {
+                Id = Guid.CreateVersion7(now),
+                RequisitionId = requisition.Id,
+                ApplicationId = app.Id,
+                OfferId = offer.Id,
+                EmploymentId = employmentId,
+                FilledAt = now,
+                CreatedAt = now,
+                CreatedBy = actor.UserId,
+                UpdatedAt = now,
+                UpdatedBy = actor.UserId,
+                RowVersion = 1,
+            });
+            offer.EmploymentId = employmentId;
+            offer.HiredAt = now;
+            offer.HiredBy = actor.UserId;
+            EmploymentApplier.Bump(offer, now, actor.UserId);
+            app.Status = OfferCodes.Hired;
+            EmploymentApplier.Bump(app, now, actor.UserId);
+            await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+            var hires = await db.Set<RequisitionHire>().CountAsync(h => h.RequisitionId == requisition.Id, cancellationToken).ConfigureAwait(false);
+            if (requisition.Status == RecruitmentCodes.Open && hires >= requisition.Headcount)
+            {
+                requisition.Status = RecruitmentCodes.Filled;
+                EmploymentApplier.Bump(requisition, now, actor.UserId);
+                await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+            }
+
+            application = app.Id;
+            await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            db.ChangeTracker.Clear();
+            return PeopleResult.Conflict(PersonServiceKeys.Concurrency);
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is Npgsql.PostgresException pg)
+        {
+            db.ChangeTracker.Clear();
+            return Refusal(pg) ?? PersonService.Refusal(pg);
+        }
+
+        var compensation = offerLines.Count == 0 ? null : await AssignCompensationAsync(offer, employmentId, hire.StructureId, hire.ReasonCode, cancellationToken).ConfigureAwait(false);
+        return new PeopleResult(PeopleOutcome.Created, Body: new
+        {
+            offerId = id,
+            applicationId = application,
+            employmentId,
+            compensation = compensation is null ? "none" : compensation.Outcome is PeopleOutcome.Pending ? "waiting_for_approval" : compensation.Outcome is PeopleOutcome.Created or PeopleOutcome.Done ? "assigned" : "failed",
+            compensationError = compensation is { Outcome: not (PeopleOutcome.Pending or PeopleOutcome.Created or PeopleOutcome.Done) } ? compensation.Error : null,
+            compensationFields = compensation is { Outcome: not (PeopleOutcome.Pending or PeopleOutcome.Created or PeopleOutcome.Done) } ? compensation.FieldErrors : null,
+        });
+    }
+
+    /// <summary>Tries the compensation step of a hire again after it failed (the hire itself stands).</summary>
+    public async Task<PeopleResult> CompensationAsync(Guid id, OfferHire hire, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(hire);
+        if (!await permissions.HasPermissionAsync(RecruitmentPermissions.OffersHire, cancellationToken).ConfigureAwait(false))
+        {
+            return PeopleResult.Forbidden();
+        }
+
+        var offer = await db.Set<Offer>().AsNoTracking().FirstOrDefaultAsync(o => o.Id == id, cancellationToken).ConfigureAwait(false);
+        if (offer is null || await ApplicationOfAsync(offer, "manage", cancellationToken).ConfigureAwait(false) is null)
+        {
+            return PeopleResult.NotFound;
+        }
+
+        if (offer.EmploymentId is not { } employment)
+        {
+            return PeopleResult.Conflict(NotAccepted);
+        }
+
+        if (await db.Set<CompensationAssignment>().AsNoTracking().AnyAsync(c => c.EmploymentId == employment, cancellationToken).ConfigureAwait(false))
+        {
+            return PeopleResult.Conflict(AlreadyHired);
+        }
+
+        var result = await AssignCompensationAsync(offer, employment, hire.StructureId, hire.ReasonCode, cancellationToken).ConfigureAwait(false);
+        return result ?? PeopleResult.Conflict(NotAccepted);
+    }
+
+    private async Task<PeopleResult?> AssignCompensationAsync(Offer offer, Guid employmentId, Guid? structureId, string? reasonCode, CancellationToken ct)
+    {
+        var lines = await db.Set<OfferLine>().AsNoTracking().Where(l => l.OfferId == offer.Id).ToListAsync(ct).ConfigureAwait(false);
+        if (lines.Count == 0)
+        {
+            return null;
+        }
+
+        var application = await db.Set<JobApplication>().AsNoTracking().FirstAsync(a => a.Id == offer.ApplicationId, ct).ConfigureAwait(false);
+        var components = await ComponentsAsync(application.CompanyId, lines, ct).ConfigureAwait(false);
+        if (components is null)
+        {
+            return PeopleResult.Conflict(ComponentUnknown);
+        }
+
+        var request = new CompensationRequest
+        {
+            StructureId = structureId,
+            ValidFrom = offer.StartDate,
+            ReasonCode = reasonCode,
+            Notes = "offer:" + offer.Id.ToString("N"),
+            Reason = "hire from an accepted offer",
+            Lines = [.. lines.Select(l => new CompensationLineInput { ComponentId = components[l.ComponentCode], Amount = l.Amount })],
+        };
+        return await compensation.AssignAsync(employmentId, request, ct).ConfigureAwait(false);
+    }
+
+    private async Task<Dictionary<string, Guid>?> ComponentsAsync(Guid companyId, IReadOnlyList<OfferLine> lines, CancellationToken ct)
+    {
+        var codes = lines.Select(l => l.ComponentCode).ToList();
+        var found = await db.Set<PayComponent>().AsNoTracking().Where(c => c.CompanyId == companyId && !c.IsDeleted && codes.Contains(c.Code)).ToDictionaryAsync(c => c.Code, c => c.Id, ct).ConfigureAwait(false);
+        return codes.All(found.ContainsKey) ? found : null;
+    }
+}

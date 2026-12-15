@@ -1,0 +1,116 @@
+using Erp.Hrm.Application.Employments;
+using Erp.Hrm.Application.People;
+
+namespace Erp.Hrm.Application.Recruitment;
+
+/// <summary>One line of an offer as the offer owner types it: a pay component code and an amount (no tax, no contribution, no salary-structure lookup; REC-10, finding 7).</summary>
+public sealed record OfferLineWrite(string? ComponentCode, decimal? Amount, string? CurrencyCode, string? Note);
+
+/// <summary>An offer as the recruiter writes it (create and change of a draft). <see cref="ApplicationId"/> is used on create only.</summary>
+public sealed record OfferWrite(
+    Guid? ApplicationId,
+    string? JobTitle,
+    DateOnly? StartDate,
+    DateTimeOffset? ExpiresAt,
+    string? TermsTemplateCode,
+    string? Language,
+    IReadOnlyList<OfferLineWrite>? Lines,
+    long? RowVersion);
+
+public sealed record OfferQuery(Guid? ApplicationId, string? Status, int Page, int PageSize);
+
+/// <summary>A decision on an offer that needs only its row version and, for some, a reason (withdraw).</summary>
+public sealed record OfferAction(long? RowVersion, string? Reason);
+
+/// <summary>
+/// Offers (slice S1.66 Build items 16, 17 and 18; FR-HRM-REC-10, -11; FR-XM-05, FR-XM-32): draft, change a draft, send for approval (document type <c>hrm.offer</c>), send
+/// the approved offer to the candidate on a secure link, withdraw, a new version from an offer that was sent or ended, the company's countersignature of an acceptance, and the hire
+/// of an accepted offer through the existing hire and compensation services.
+/// </summary>
+public interface IOfferService
+{
+    Task<PeopleResult> ListAsync(OfferQuery query, CancellationToken cancellationToken);
+
+    Task<PeopleResult> GetAsync(Guid id, CancellationToken cancellationToken);
+
+    Task<PeopleResult> CreateAsync(OfferWrite write, CancellationToken cancellationToken);
+
+    Task<PeopleResult> UpdateAsync(Guid id, OfferWrite write, CancellationToken cancellationToken);
+
+    Task<PeopleResult> SubmitAsync(Guid id, OfferAction action, CancellationToken cancellationToken);
+
+    Task<PeopleResult> SendAsync(Guid id, OfferAction action, CancellationToken cancellationToken);
+
+    Task<PeopleResult> WithdrawAsync(Guid id, OfferAction action, CancellationToken cancellationToken);
+
+    /// <summary>A new draft version copied from an offer that was sent, declined, expired, rejected or approved (the earlier one is kept, then marked superseded when the new one is sent for approval).</summary>
+    Task<PeopleResult> NewVersionAsync(Guid id, OfferAction action, CancellationToken cancellationToken);
+
+    Task<PeopleResult> CountersignAsync(Guid id, OfferAction action, CancellationToken cancellationToken);
+
+    /// <summary>The hire form of an accepted, countersigned offer, prefilled from the candidate's profile, the posting and the offer (nothing is written).</summary>
+    Task<PeopleResult> HirePrefillAsync(Guid id, CancellationToken cancellationToken);
+
+    Task<PeopleResult> HireAsync(Guid id, OfferHire hire, CancellationToken cancellationToken);
+
+    /// <summary>Tries the compensation step of a hire again when it failed or is missing (the hire itself stands).</summary>
+    Task<PeopleResult> CompensationAsync(Guid id, OfferHire hire, CancellationToken cancellationToken);
+}
+
+/// <summary>The hire of an accepted offer: the complete hire form the recruiter confirmed (the company, joining date and title are taken from the offer and the posting, whatever the form says) and the compensation structure to assign.</summary>
+public sealed record OfferHire(HireRequest? Hire, Guid? StructureId, string? ReasonCode, long? RowVersion);
+
+/// <summary>The candidate's answer on the secure link: <c>accept</c> or <c>decline</c>, the one-time code from the e-mail, and for an acceptance the typed words of consent.</summary>
+public sealed record OfferDecisionRequest(string? Decision, string? Code, string? Reason, string? Consent, string? Website);
+
+/// <summary>Asks for the one-time code of an offer link (the code goes to the candidate's own address on file, never to one the caller names).</summary>
+public sealed record OfferCodeRequest(string? Website);
+
+/// <summary>
+/// The public offer page (slice S1.66 Build item 17; D-02): the offer is found by its single-use link only, the answer is the same for an unknown, replaced or ended link, and nothing
+/// accepts a tenant, company or user id. Acceptance needs the link and a one-time code sent to the candidate's verified e-mail address.
+/// </summary>
+public interface IOfferPublicService
+{
+    Task<CareersResult> ViewAsync(CareersCaller caller, string token, CancellationToken cancellationToken);
+
+    Task<CareersResult> CodeAsync(CareersCaller caller, string token, OfferCodeRequest request, CancellationToken cancellationToken);
+
+    Task<CareersResult> DecideAsync(CareersCaller caller, string token, OfferDecisionRequest request, CancellationToken cancellationToken);
+}
+
+/// <summary>A talent pool as a recruiter writes it.</summary>
+public sealed record TalentPoolWrite(Guid? CompanyId, string? Code, string? Name, long? RowVersion);
+
+public sealed record PoolMemberWrite(Guid? CandidateId, DateOnly? ReviewAt, string? Note);
+
+public sealed record PoolSearch(Guid? PoolId, string? Skill, string? Role, string? Location, int Page, int PageSize);
+
+/// <summary>Talent pools (FR-HRM-REC-12, BR-12): pools, members who agreed to be kept, and a search by skills, past roles and location within the caller's scope.</summary>
+public interface ITalentPoolService
+{
+    Task<PeopleResult> PoolsAsync(CancellationToken cancellationToken);
+
+    Task<PeopleResult> CreateAsync(TalentPoolWrite write, CancellationToken cancellationToken);
+
+    Task<PeopleResult> MembersAsync(Guid poolId, PoolSearch search, CancellationToken cancellationToken);
+
+    Task<PeopleResult> AddAsync(Guid poolId, PoolMemberWrite write, CancellationToken cancellationToken);
+
+    Task<PeopleResult> RemoveAsync(Guid poolId, Guid candidateId, OfferAction action, CancellationToken cancellationToken);
+
+    Task<PeopleResult> SearchAsync(PoolSearch search, CancellationToken cancellationToken);
+}
+
+/// <summary>What one retention run did: candidates anonymised, files destroyed, files kept on legal hold, members removed.</summary>
+public sealed record RetentionOutcome(int Candidates, int FilesDestroyed, int FilesHeld, int MembersRemoved);
+
+/// <summary>Retention and erasure of candidate data (slice S1.66 Build item 20; BR-12): the daily run, and the erasure of one candidate on request.</summary>
+public interface ICandidateRetention
+{
+    /// <summary>Anonymises every candidate past retention without a talent-pool consent in force; returns what it did.</summary>
+    Task<RetentionOutcome> RunAsync(CancellationToken cancellationToken);
+
+    /// <summary>Erases one candidate on their own request or a privacy officer's (refused while an offer is open or accepted and not yet hired).</summary>
+    Task<PeopleResult> EraseAsync(Guid candidateId, string reason, CancellationToken cancellationToken);
+}

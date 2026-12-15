@@ -54,6 +54,12 @@ public sealed record SignInRequest(string? Email, string? Code, string? FormToke
 /// <summary>A candidate gives or withdraws talent-pool consent under the notice version they saw.</summary>
 public sealed record PoolConsentRequest(string? Action, string? NoticeVersion);
 
+/// <summary>A candidate gives or withdraws consent to reference checks (slice S1.66c, R-1176) under the notice version they saw.</summary>
+public sealed record ReferenceConsentRequest(string? Action, string? NoticeVersion);
+
+/// <summary>A candidate's request to have their data erased (slice S1.66c): the typed word of confirmation.</summary>
+public sealed record ErasureRequest(string? Confirm);
+
 /// <summary>
 /// The public careers service (FR-HRM-REC-03, BR-12; D-02: the customer is the one the host name resolved, never anything the candidate sends). Every call goes
 /// through the gate (open, rate windows) first; nothing here accepts a tenant, company or user id.
@@ -87,4 +93,13 @@ public interface ICareersService
     Task<CareersResult> ConsentAsync(CareersCaller caller, string? session, PoolConsentRequest request, CancellationToken cancellationToken);
 
     Task<CareersResult> SignOutAsync(CareersCaller caller, string? session, CancellationToken cancellationToken);
+
+    /// <summary>Slice S1.66c (R-1176): the candidate agrees to, or withdraws, reference checks; a check cannot start without a given consent (a database rule).</summary>
+    Task<CareersResult> ReferenceConsentAsync(CareersCaller caller, string? session, ReferenceConsentRequest request, CancellationToken cancellationToken);
+
+    /// <summary>Slice S1.66c (BR-12, S1.53a): a copy of everything the careers service holds about the signed-in candidate.</summary>
+    Task<CareersResult> ExportAsync(CareersCaller caller, string? session, CancellationToken cancellationToken);
+
+    /// <summary>Slice S1.66c (BR-12): erases the signed-in candidate's data on their own request, refused while an offer is open or accepted and not yet hired, or after a hire.</summary>
+    Task<CareersResult> EraseAsync(CareersCaller caller, string? session, ErasureRequest request, CancellationToken cancellationToken);
 }

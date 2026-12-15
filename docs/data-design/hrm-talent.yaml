@@ -540,12 +540,13 @@
   added_in: S1.66a
   columns:
     - [email_hash, hmac, req]
-    - [purpose, "enum(apply,sign_in)", req]
+    - [purpose, "enum(apply,sign_in,offer)", req]
     - [code_hash, hmac, req, "keyed hash of the code with this row's id"]
     - [expires_at, ts, req]
     - [attempts, int, req, "default 0; wrong codes tried; the code is spent after the limit"]
     - [consumed_at, ts, opt]
   indexes: [[email_hash, purpose], [expires_at]]
+  enum_added_in: {S1.66c: {purpose: [offer]}}
   audit: false
   audit_reason: "short-lived one-time code holding only keyed hashes, deleted once used or expired; the application or sign-in it allowed is the record (S1.66a)"
   api_actions: [read]
@@ -827,3 +828,115 @@
   scope: {person: candidate_id}
   api_actions: [read]
   reqs: [REC-09]
+
+# S1.66c (CR-160; slice docs/slices/S1.66-recruitment.md Part S1.66c, items 16 to 20; data design addendum, D-35): recruitment part c, offers with their lines, the hire records, talent pools
+# and the retention and erasure of candidate data. Generated writes are closed everywhere (the recruitment services write). A candidate is still not a person: the hire creates the person and
+# employment through the existing hire services; nothing here inserts into hrm.persons, hrm.employments or hrm.compensation_assignments. No foreign key to iam or org (plain uuid plus a service check).
+- table: hrm.offers
+  purpose: "An offer of employment to a candidate for one application: terms, lines, approval, the secure acceptance and the hire; a change after sending is a new version, the earlier one is kept (REC-10, FR-XM-05)"
+  entitlement: hrm.recruitment
+  traits: [std]
+  added_in: S1.66c
+  never_deleted: true
+  status: [draft, pending, approved, rejected, sent, accepted, declined, expired, withdrawn, superseded]
+  columns:
+    - [application_id, uuid, req, fk hrm.applications]
+    - [candidate_id, uuid, req, "fk hrm.candidates; the data subject of the offer (R-691)"]
+    - [version, int, req, "check >= 1; 1 for the first offer to an application, one more for each new version"]
+    - [previous_offer_id, uuid, opt, "fk hrm.offers; the version this one replaces"]
+    - [job_title, text, req]
+    - [start_date, date, req]
+    - [expires_at, ts, req, "after this the offer cannot be accepted"]
+    - [terms_template_code, code, opt, "the letter template the terms were made from (kind offer_letter, S1.24b template facility)"]
+    - [terms_text, text, opt, "the terms as the candidate reads them, made from the template when the offer is sent"]
+    - [language, "enum(en,ur)", req, "the language of the terms and of the candidate's messages"]
+    - [workflow_instance_id, uuid, opt, fk wf.workflow_instances]
+    - [submitted_at, ts, opt]
+    - [submitted_by, uuid, opt]
+    - [decided_at, ts, opt, "when the approval ended"]
+    - [decided_by, uuid, opt]
+    - [end_reason, text, opt, "why it was rejected, withdrawn or superseded"]
+    - [document_file_id, uuid, opt, "fk doc.files; the PDF of the terms the candidate accepts"]
+    - [document_sha256, text, opt, "SHA-256 of that PDF, recorded with the acceptance"]
+    - [token_hash, hmac, opt, "keyed hash of the single-use acceptance link; cleared when the offer is decided, expires or is withdrawn"]
+    - [sent_at, ts, opt]
+    - [sent_by, uuid, opt]
+    - [responded_at, ts, opt, "when the candidate accepted or declined"]
+    - [decline_reason, text, opt]
+    - [evidence, json, opt, "the acceptance evidence: time, the caller's address, the code check and the document hash; stated not to be a qualified electronic signature (R-1171)"]
+    - [countersigned_by, uuid, opt, "the authorised user who countersigned the acceptance for the company"]
+    - [countersigned_at, ts, opt]
+    - [employment_id, uuid, opt, "fk hrm.employments; the employment the hire created from this offer"]
+    - [hired_at, ts, opt]
+    - [hired_by, uuid, opt]
+  unique: [[application_id, version]]
+  indexes: [[status], [candidate_id], [application_id], [employment_id], [token_hash]]
+  field_class: {terms_text: personal, decline_reason: personal, evidence: restricted}
+  scope: {person: candidate_id}
+  api_actions: [read]
+  reqs: [REC-10, REC-11, FR-XM-05]
+
+- table: hrm.offer_lines
+  purpose: "A pay component code and the amount the offer owner typed for it; no tax or contribution is worked out and no salary structure is looked up (REC-10, finding 7)"
+  entitlement: hrm.recruitment
+  traits: [std]
+  added_in: S1.66c
+  columns:
+    - [offer_id, uuid, req, fk hrm.offers]
+    - [component_code, code, req, "a pay component code of the customer (hrm.pay_components); checked by the service"]
+    - [amount, money, req, "check > 0; salary class and access-logged"]
+    - [currency_code, text, req, "three upper-case letters"]
+    - [note, text, opt]
+  unique: [[offer_id, component_code]]
+  field_class: {amount: salary}
+  scope: {via: offer_id}
+  api_actions: [read]
+  reqs: [REC-10]
+
+- table: hrm.requisition_hires
+  purpose: "Which hire filled which requisition: the application, the offer and the employment the hire made (REC-11); never deleted"
+  entitlement: hrm.recruitment
+  traits: [std]
+  added_in: S1.66c
+  columns:
+    - [requisition_id, uuid, req, fk hrm.requisitions]
+    - [application_id, uuid, req, fk hrm.applications]
+    - [offer_id, uuid, req, fk hrm.offers]
+    - [employment_id, uuid, req, fk hrm.employments]
+    - [filled_at, ts, req]
+  unique: [[application_id], [employment_id]]
+  indexes: [[requisition_id]]
+  scope: {via: application_id}
+  api_actions: [read]
+  reqs: [REC-11]
+
+- table: hrm.talent_pools
+  purpose: "A named pool of candidates who agreed to be kept for later openings (REC-12)"
+  entitlement: hrm.recruitment
+  traits: [std, co, soft, name]
+  added_in: S1.66c
+  unique: [[company_id, lower(code)]]
+  scope: {company: company_id}
+  api_actions: [read]
+  reqs: [REC-12]
+
+- table: hrm.talent_pool_members
+  purpose: "A candidate in a pool, with the talent-pool consent it rests on and the date it is reviewed; removed when the consent is withdrawn or has run out (REC-12, BR-12)"
+  entitlement: hrm.recruitment
+  traits: [std]
+  added_in: S1.66c
+  columns:
+    - [pool_id, uuid, req, fk hrm.talent_pools]
+    - [candidate_id, uuid, req, "fk hrm.candidates; the data subject (R-691)"]
+    - [consent_id, uuid, req, "fk hrm.candidate_consents; the talent_pool consent the membership rests on"]
+    - [review_at, date, opt]
+    - [note, text, opt]
+    - [added_by, uuid, req]
+    - [removed_at, ts, opt]
+    - [removed_reason, text, opt, "consent_withdrawn, consent_expired, erased or the recruiter's reason"]
+  unique: [[pool_id, candidate_id]]
+  indexes: [[candidate_id], [consent_id]]
+  field_class: {note: personal}
+  scope: {person: candidate_id}
+  api_actions: [read]
+  reqs: [REC-12]

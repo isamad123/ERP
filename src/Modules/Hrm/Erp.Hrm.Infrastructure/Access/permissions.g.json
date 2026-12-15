@@ -831,6 +831,12 @@
       "sensitive": false
     },
     {
+      "code": "hrm.talent_pools.read",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.talent_pools.read",
+      "sensitive": false
+    },
+    {
       "code": "hrm.tax_declaration_lines.read",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.tax_declaration_lines.read",
