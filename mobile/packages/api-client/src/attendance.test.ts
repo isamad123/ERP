@@ -1,6 +1,6 @@
 import {
   ApiClient, MonthCache, Outbox, OfflineStore, dayChip, needsNotice, outboxStoreOf, punchRequest, punchView, readMonth, readNotice, reasonCode, regularizationGaps,
-  regularizationRequest, shiftMonth,
+  regularizationRequest, shiftMonth, answerReturnedReview, readReturnedReviews,
 } from './index.ts';
 import type { ClientEnvironment, HttpRequest, HttpResponse, OutboxItem } from './index.ts';
 import { sqlitePort } from '../../../tests/support/sqlPort.ts';
@@ -142,5 +142,27 @@ describe('attendance client (S1.68a; FR-HRM-MOB-40 to -47, ATT-43 to -47, OFF-05
     expect(reasonCode('errors.data.required')).toBe('required');
     expect(reasonCode('errors.something.new')).toBe('generic');
     expect(reasonCode(null)).toBe('generic');
+  });
+});
+
+describe('a returned location review (S1.68c, R-1020)', () => {
+  it('keeps only the open ones the reviewer sent back, and answers with a reason and the version it saw', async () => {
+    const rows = readReturnedReviews({ items: [
+      { id: 'x1', workDate: '2026-12-03', kind: 'outside_fence', status: 'open', reviewStatus: 'returned', reason: 'At client', rowVersion: 4 },
+      { id: 'x2', workDate: '2026-12-04', kind: 'mock_suspected', status: 'open', reviewStatus: 'running', rowVersion: 1 },
+      { id: 'x3', workDate: '2026-12-05', kind: 'outside_fence', status: 'approved', reviewStatus: 'returned', rowVersion: 1 },
+    ] });
+    expect(rows).toEqual([{ id: 'x1', workDate: '2026-12-03', kind: 'outside_fence', reason: 'At client', rowVersion: 4 }]);
+    const sent: HttpRequest[] = [];
+    const env: ClientEnvironment = {
+      transport: async (request) => { sent.push(request); return json(202, { id: 'x1' }); },
+      clock: { now: () => new Date('2026-12-15T06:20:00Z') },
+      tokens: { read: async () => ({ accessToken: 'a', refreshToken: 'r', sessionId: 's' }), write: async () => undefined, clear: async () => undefined },
+      device: { installId: 'i', platform: 'android', appVersion: '1.1.0', osVersion: '14', model: 'T' },
+      sha256: async () => 'x',
+    };
+    await answerReturnedReview(new ApiClient(env), rows[0] as never, '  Was at the site ');
+    expect(sent[0]?.path).toBe('/api/hrm/attendance/location-exceptions/x1/resubmit');
+    expect(JSON.parse(sent[0]?.body as string)).toEqual({ reason: 'Was at the site', rowVersion: 4 });
   });
 });

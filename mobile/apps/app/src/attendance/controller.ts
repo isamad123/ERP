@@ -2,11 +2,11 @@
 // R-1018). It runs the steps of a punch and of a correction (notice, location permission, one foreground fix, the outbox, the send) and the reads of the month and the day,
 // and reports what happened. It decides nothing the server decides: whether a punch counts, its distance and whether a day may still be corrected are the server's answer.
 import {
-  acknowledgeNotice, fetchDay, fetchMonth, fetchNotice, fetchOwnPositions, MonthCache, needsNotice, OfflineError, punchItems, punchRequest, punchView, readNotice,
+  acknowledgeNotice, answerReturnedReview, fetchDay, fetchMonth, fetchNotice, fetchOwnPositions, fetchReturnedReviews, MonthCache, needsNotice, OfflineError, punchItems, punchRequest, punchView, readNotice,
   regularizationGaps, regularizationRequest,
 } from '@erp/mobile-api-client';
 import type {
-  ApiClient, Clock, DayView, KeyValueStore, MonthView, NoFix, NoticeView, Outbox, OutboxItem, PunchDirection, PunchView, RegularizationInput,
+  ApiClient, Clock, DayView, KeyValueStore, MonthView, NoFix, NoticeView, Outbox, OutboxItem, PunchDirection, PunchView, RegularizationInput, ReturnedReview,
 } from '@erp/mobile-api-client';
 import type { LocationPort } from './location';
 
@@ -235,6 +235,30 @@ export class AttendanceController {
       return { kind: 'server', value: await fetchOwnPositions(api, date) };
     } catch (error) {
       return error instanceof OfflineError ? { kind: 'offline' } : { kind: 'error', code: (error as { code?: string }).code ?? 'errors.client.unknown' };
+    }
+  }
+
+  /** Location reviews the reviewer sent back to the person (online only; a help: an error shows nothing here, never blocks the month). */
+  async returnedReviews(): Promise<Loaded<ReturnedReview[]>> {
+    const api = this.d.api();
+    if (!api) return { kind: 'offline' };
+    try {
+      return { kind: 'server', value: await fetchReturnedReviews(api) };
+    } catch (error) {
+      return error instanceof OfflineError ? { kind: 'offline' } : { kind: 'error', code: (error as { code?: string }).code ?? 'errors.client.unknown' };
+    }
+  }
+
+  /** Sends the answer to a returned review (needs a connection). */
+  async answerReview(review: ReturnedReview, reason: string): Promise<{ kind: 'done' } | { kind: 'gaps' } | { kind: 'offline' } | { kind: 'refused'; code: string }> {
+    if (!reason.trim()) return { kind: 'gaps' };
+    const api = this.d.api();
+    if (!api) return { kind: 'offline' };
+    try {
+      await answerReturnedReview(api, review, reason);
+      return { kind: 'done' };
+    } catch (error) {
+      return error instanceof OfflineError ? { kind: 'offline' } : { kind: 'refused', code: (error as { code?: string }).code ?? 'errors.client.unknown' };
     }
   }
 }

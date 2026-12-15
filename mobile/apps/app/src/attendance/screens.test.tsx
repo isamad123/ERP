@@ -116,4 +116,28 @@ describe('attendance screens (S1.68a items 1, 2, 5 and 7; FR-HRM-MOB-40, MOB-41,
       expect(await screen.findByText(t('att.correct.gap.reason'))).toBeTruthy();
     });
   }
+
+  for (const language of ['en', 'ur'] as const) {
+    const t = (key: Parameters<typeof translate>[1], values?: Record<string, string | number>) => translate(language, key, values);
+    it(`${language}: S1.68c R-1020: a review sent back is answered with a reason and proof files, and a submitted correction can get proof`, async () => {
+      const proof = { list: jest.fn(async () => ({ kind: 'server', value: [] })), add: jest.fn(async () => ({ kind: 'added', name: 'proof.jpg' })) };
+      const controller = fake({
+        returnedReviews: jest.fn(async () => ({ kind: 'server', value: [{ id: 'x9', workDate: '2026-12-03', kind: 'outside_fence', reason: 'Was at the client site', rowVersion: 4 }] })),
+        answerReview: jest.fn(async () => ({ kind: 'done' })),
+        month: jest.fn(async () => ({ kind: 'server', value: readMonth({ month: '2026-12', today: '2026-12-14', days: [], exceptions: [], requests: [{ id: 'q1', workDate: '2026-12-02', reason: 'Forgot to punch out', status: 'submitted' }] }) })),
+      });
+      await render(<LookProvider language={language} themeName="light" primary={null}><AttendanceScreen controller={controller} timeZone={() => 'Asia/Karachi'} proof={proof as never} /></LookProvider>);
+      await fireEvent.press(await screen.findByLabelText(t('att.tab.exceptions')));
+      expect(await screen.findByText(t('att.returned.title'))).toBeTruthy();
+      await fireEvent.press(screen.getByLabelText(t('att.returned.answer')));
+      expect(screen.getByDisplayValue('Was at the client site')).toBeTruthy();
+      expect(await screen.findAllByText(t('fl.title'))).toHaveLength(1);
+      await fireEvent.press(screen.getByLabelText(t('att.returned.send')));
+      expect(controller.answerReview).toHaveBeenCalledWith(expect.objectContaining({ id: 'x9', rowVersion: 4 }), 'Was at the client site');
+      expect(await screen.findByText(t('att.returned.sent'))).toBeTruthy();
+      // The submitted correction offers proof; the block opens only on request.
+      await fireEvent.press(screen.getByLabelText(t('att.proof.add')));
+      expect(await screen.findByLabelText(t('fl.take_photo'))).toBeTruthy();
+    });
+  }
 });
