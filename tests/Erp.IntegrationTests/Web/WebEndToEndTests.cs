@@ -676,8 +676,11 @@ public sealed class WebEndToEndTests(TenancyFixture fx)
                 await Row("hrm.attendance_events", ("id", punch), ("company_id", company), ("employment_id", employment), ("event_date", today), ("event_at", now), ("direction", "in"),
                     ("source", "mobile"), ("device_id", null), ("received_at", now), ("idempotency_key", "map-" + punch.ToString("N")), ("is_duplicate", false), ("supersedes_event_id", null),
                     ("location_result", "outside"), ("distance_band", "medium"), ("is_exception", true));
+                // An attendance row names its mode and policy version and no task (S1.67a rule ck_location_evidence_subject); the version is a generated one of this company.
+                var policyVersion = (Guid)(await Row("hrm.policy_versions", ("company_id", company)))["id"]!;
                 await Row("hrm.location_evidence", ("company_id", company), ("event_id", punch), ("event_date", today), ("employment_id", employment), ("captured_at", now), ("device_time", now),
                     ("received_at", now), ("position", null), ("accuracy_m", 15m), ("grid_cell", "24.93,67.08"), ("location_status", "ok"), ("result", "outside"), ("mode", "B"), ("site_id", site),
+                    ("policy_version_id", policyVersion), ("subject_kind", "attendance_event"), ("task_id", null), ("task_event_kind", null),
                     ("fence_id", null), ("distance_m", 420m), ("device_id", null), ("platform", "android"), ("app_version", "1.1.0"), ("network_status", "online"), ("risk_flags", "{}"),
                     ("reason", "Gate 2 was closed"), ("retention_until", null));
                 await Row("hrm.attendance_exceptions", ("company_id", company), ("employment_id", employment), ("work_date", today), ("kind", "outside_fence"), ("attendance_day_id", null),
