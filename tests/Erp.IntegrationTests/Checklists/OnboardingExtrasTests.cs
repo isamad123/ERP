@@ -27,6 +27,11 @@ public sealed class OnboardingExtrasTests(TenancyFixture fx) : IAsyncLifetime
 
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
+    private static readonly TimeZoneInfo Karachi = TimeZoneInfo.FindSystemTimeZoneById("Asia/Karachi");
+
+    /// <summary>The company's business date (default time zone Asia/Karachi), as the onboarding services count days to joining: never the UTC date, which differs for part of every day.</summary>
+    private DateOnly CompanyToday => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(_h.Clock.UtcNow, Karachi).DateTime);
+
     private static string Code(string prefix) => prefix + Guid.NewGuid().ToString("N")[..8].ToUpperInvariant();
 
     private sealed record Rig(Guid Company, Guid Hr, Guid HireUser, Guid Hire, Guid ColleagueUser, Guid Colleague, Guid OtherCompanyEmployment);
@@ -58,7 +63,7 @@ public sealed class OnboardingExtrasTests(TenancyFixture fx) : IAsyncLifetime
         var hireUser = await _h.UserAsync(Ct, null, "employee");
         var colleagueUser = await _h.UserAsync(Ct, null, "employee");
         var colleague = await HireAsync(hr, company, place, colleagueUser, "2024-01-01");
-        var hire = await HireAsync(hr, company, place, hireUser, _h.Today.AddDays(10).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture));
+        var hire = await HireAsync(hr, company, place, hireUser, CompanyToday.AddDays(10).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture));
         var other = await _h.CompanyAsync(Ct);
         var otherPlace = await _h.PlaceAsync(other, Ct);
         var otherEmployment = await HireAsync(hr, other, otherPlace, null, "2024-01-01");
