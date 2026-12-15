@@ -1,0 +1,144 @@
+# HRMIS: employee relations (Release 1.1). Spec 06a sections 21 (ERL-01 to -08), 12A.11, 34; BR-14.
+#
+# S1.72a (CR-161; slice docs/slices/S1.72-employee-relations-helpdesk-assets.md approved 2026-12-12, CR-132; data design of the slice, D-35): the case engine for
+# grievances, complaints, incidents and (part b) disciplinary and sensitive cases. A case type (versioned: a change is a new version, a case keeps the version it was
+# opened with) sets the stages with their deadlines in days as parameters (no default, AS-4), the outcomes a decision may take, the confidentiality level and who takes
+# a new case in. A case is seen only by its listed members who declared no conflict of interest, and by holders of the designated auditor permission (BR-14, R-1192):
+# no data scope, no role (HR administrators included) opens a case. Notes and decisions are an append-only hash chain per case (S1.07 pattern, R-1194): each row's hash
+# covers the previous row's hash, the database refuses a row that does not continue the chain and the case row keeps the head, so a changed, removed or inserted note
+# shows on verification. The summary and every note body are sealed with the customer's data key; party names are never copied into a case table.
+# Every table: generated API excluded (codegen-settings.yaml api_excluded): visibility is membership, which a generated list cannot apply. Licence key hrm.relations
+# (the D-24 catalogue key for employee relations, spec 14; R-1190).
+- defaults:
+  entitlement: hrm.relations
+
+- table: hrm.case_types
+  purpose: "A configurable kind of case: its kind, confidentiality, stages with deadline parameters, decision outcomes, intake and routing (ERL-01, -02); a change is a new version"
+  traits: [std, co]
+  added_in: S1.72a
+  never_deleted: true
+  status: [active, superseded, retired]
+  columns:
+    - [code, code, req, "the type's code, the same for all its versions"]
+    - [version_no, int, req, "1, then one more per change"]
+    - [name_i18n, i18n, req]
+    - [kind, "enum(grievance,complaint,incident,disciplinary,harassment,other)", req]
+    - [confidentiality, "enum(standard,restricted,sensitive)", req, "standard: members and, where routing says so, the raiser's line manager; restricted: members only; sensitive: members only, part b adds the committee rules"]
+    - [stages, json, req, "ordered stages: [{code, name: {en, ur}, deadlineDays, deadlineBasis: calendar|working, decision}]; deadlineDays is a parameter the customer or pack sets, no default (AS-4); the first stage is where a case starts"]
+    - [outcomes, json, req, "the outcomes a decision may record: [{code, name: {en, ur}}]"]
+    - [templates, json, req, "document templates by stage (S1.24b codes), default {}; used from part b"]
+    - [routing, json, req, "intake and visibility: {intake: [user ids who take a new case in], lineManagerSees: bool (standard only), secondStep: bool (an optional second decider)}"]
+    - [forms, json, req, "S1.48 form codes the type uses, default {}; used from part b"]
+    - [employee_may_raise, bool, req, "an employee may raise a case of this type about their own matter (grievance, complaint)"]
+    - [anonymous_allowed, bool, req, "an anonymous report may open a case of this type (part b, off by default)"]
+    - [previous_type_id, uuid, opt, "fk hrm.case_types; the version this one replaced"]
+  unique: [[company_id, code, version_no], [company_id, code, "where status = 'active'"]]
+  checks: ["version_no >= 1", "jsonb_typeof(stages) = 'array' and jsonb_array_length(stages) between 1 and 30 and jsonb_typeof(outcomes) = 'array' and jsonb_typeof(templates) = 'object' and jsonb_typeof(routing) = 'object' and jsonb_typeof(forms) = 'object'"]
+  indexes: [[previous_type_id]]
+  scope: {company: company_id}
+  reqs: [ERL-01, ERL-02]
+
+- table: hrm.cases
+  purpose: "A confidential case: grievance, complaint, incident or (part b) disciplinary or sensitive matter, with its parties, stage, owner, decision and the head of its note chain (ERL-01 to -03, BR-14)"
+  traits: [std, co]
+  added_in: S1.72a
+  never_deleted: true
+  status: [open, decision_pending, decided, closed, withdrawn]
+  columns:
+    - [case_no, text, req, "numbered when opened (gap-allowed scheme hrm.case_no)"]
+    - [type_id, uuid, req, "fk hrm.case_types; the type version the case was opened with"]
+    - [kind, "enum(grievance,complaint,incident,disciplinary,harassment,other)", req, "the type's kind, fixed when opened"]
+    - [confidentiality, "enum(standard,restricted,sensitive)", req, "the type's level, fixed when opened"]
+    - [source, "enum(employee,hr,anonymous)", req, "who opened it: an employee about their own matter, HR, or (part b) an anonymous report"]
+    - [opened_at, ts, req]
+    - [opened_by, uuid, opt, "the user who opened it; empty only for an anonymous report (part b)"]
+    - [complainant_employment_id, uuid, opt, "fk hrm.employments; the person who raised the matter or is harmed by it (a party)"]
+    - [respondent_employment_id, uuid, opt, "fk hrm.employments; the person the matter is about (a party)"]
+    - [summary, enc, req, "what the case is about, sealed with the customer's data key (purpose hrm.cases.summary)"]
+    - [owner_user_id, uuid, req, "the member who runs the case (a declared member of role owner)"]
+    - [stage, code, req, "the current stage's code (one of the type's stages)"]
+    - [stage_entered_at, ts, req]
+    - [stage_due_at, ts, opt, "the current stage's deadline worked out on the company calendar; empty when the stage has none"]
+    - [stage_warned_at, ts, opt, "when the missed deadline was announced to the owner (once per stage)"]
+    - [proposed_outcome, code, opt, "the outcome the owner proposed for decision (one of the type's outcomes)"]
+    - [proposal_note_id, uuid, opt, "the hrm.case_notes row of kind proposal that carries the reasons (plain uuid)"]
+    - [decider_user_id, uuid, opt, "the designated decider of the proposal (a declared member of role decider)"]
+    - [second_decider_user_id, uuid, opt, "the optional second decider when the type asks for a second step"]
+    - [workflow_instance_id, uuid, opt, "fk wf.workflow_instances; the decision request (document type hrm.case_decision)"]
+    - [outcome, code, opt, "the decided outcome"]
+    - [decided_at, ts, opt]
+    - [decided_by, uuid, opt]
+    - [closed_at, ts, opt]
+    - [closed_by, uuid, opt]
+    - [close_reason, text, opt, "why a case was withdrawn or closed"]
+    - [notes_count, int, req, "default 0; the number of notes in the chain (the case's head, S1.07 anchor pattern)"]
+    - [notes_head_hash, bytea, opt, "the hash of the last note; empty while there is none"]
+    - [notes_head_seal, bytea, opt, "S1.72a review M7 (R-1209): HMAC-SHA-256 of case id, notes_count and notes_head_hash under the customer's field key (blind-index purpose hrm.cases.notes_head_seal), written by the application in the note's transaction outside the change log; cleared by the note trigger, so a head the database moved without the key is found"]
+  numbering: {column: case_no, type: hrm.case_no, assign: post, default: "CASE-{yyyy}-{seq:6}", reset: yearly}
+  checks: ["notes_count >= 0", "(notes_count = 0) = (notes_head_hash is null)", "notes_head_hash is null or octet_length(notes_head_hash) = 32", "notes_head_seal is null or octet_length(notes_head_seal) = 32", "(status in ('decided', 'closed') and outcome is not null) or (status not in ('decided', 'closed'))", "(status in ('closed', 'withdrawn')) = (closed_at is not null)", "(source = 'anonymous') = (opened_by is null)"]
+  indexes: [[company_id, status, opened_at], [type_id], [complainant_employment_id], [respondent_employment_id], [workflow_instance_id], [owner_user_id], [opened_by]]
+  scope: {company: company_id}
+  reqs: [ERL-01, ERL-02, ERL-03, BR-14]
+
+- table: hrm.case_members
+  purpose: "Who may see a case and in which role, with the conflict-of-interest declaration that opens access; a removed member's row is kept (BR-14, ERL-01, -03)"
+  traits: [std, co]
+  added_in: S1.72a
+  never_deleted: true
+  columns:
+    - [case_id, uuid, req, fk hrm.cases]
+    - [user_id, uuid, req, "the member (iam.users; plain uuid)"]
+    - [employment_id, uuid, opt, "fk hrm.employments; the member's employment in the case's company, when they have one"]
+    - [role, "enum(owner,investigator,committee,decider,witness_contact,auditor,hr_support)", req]
+    - [added_by, uuid, req]
+    - [added_at, ts, req]
+    - [declared_no_conflict_at, ts, opt, "the member declared no conflict of interest: only then does the membership open the case"]
+    - [removed_at, ts, opt]
+    - [removed_by, uuid, opt]
+    - [removed_reason, text, opt]
+  unique: [[case_id, user_id, role, "where removed_at is null"]]
+  checks: ["(removed_at is null) = (removed_by is null)", "declared_no_conflict_at is null or declared_no_conflict_at >= added_at"]
+  indexes: [[company_id, user_id], [user_id], [employment_id]]
+  scope: {company: company_id}
+  reqs: [ERL-01, ERL-03, BR-14]
+
+- table: hrm.case_notes
+  purpose: "The tamper-evident record of a case: notes, the decision proposal, decisions and addenda, each sealed and chained to the one before by its hash (ERL-01, FR-XM-05)"
+  traits: [app, co]
+  added_in: S1.72a
+  columns:
+    - [case_id, uuid, req, fk hrm.cases]
+    - [seq, int, req, "1, then one more per note of the case"]
+    - [kind, "enum(note,proposal,decision,notice,reply,hearing,appeal,addendum)", req, "notice, reply, hearing and appeal are written from part b"]
+    - [captured_at, ts, req]
+    - [author_user_id, uuid, opt, "who wrote it; empty for the system or (part b) an anonymous reporter"]
+    - [corrects_note_id, uuid, opt, "fk hrm.case_notes; the note an addendum corrects"]
+    - [body, enc, req, "the text, sealed with the customer's data key (purpose hrm.case_notes.body)"]
+    - [file_ids, json, req, "the clean files of the case the note carries (kernel attachments of owner type hrm.cases, on legal hold), default []"]
+    - [prev_hash, bytea, req, "the previous note's hash; 32 zero bytes for the first note"]
+    - [hash, bytea, req, "sha256(prev_hash || the note's canonical text), checked by the database"]
+  unique: [[case_id, seq]]
+  checks: ["seq >= 1", "octet_length(prev_hash) = 32 and octet_length(hash) = 32", "jsonb_typeof(file_ids) = 'array'", "(kind = 'addendum') = (corrects_note_id is not null)"]
+  indexes: [[corrects_note_id]]
+  scope: {company: company_id}
+  audit: false
+  audit_reason: "append-only: the row is the case's tamper-evident record, chained by hash and never changed (ERL-01, FR-XM-05, S1.72a)"
+  reqs: [ERL-01, ERL-02]
+
+- table: hrm.case_stage_log
+  purpose: "Every stage move of a case with who moved it, when, why and the new stage's deadline (ERL-02)"
+  traits: [app, co]
+  added_in: S1.72a
+  columns:
+    - [case_id, uuid, req, fk hrm.cases]
+    - [from_stage, code, opt, "empty for the first stage"]
+    - [to_stage, code, req]
+    - [at, ts, req]
+    - [by_user_id, uuid, opt, "empty for the system"]
+    - [reason, text, opt]
+    - [deadline_at, ts, opt, "the new stage's deadline"]
+  indexes: [[case_id, at]]
+  scope: {company: company_id}
+  audit: false
+  audit_reason: "append-only: the row is the case's stage history and is never changed (ERL-02, S1.72a)"
+  reqs: [ERL-02]

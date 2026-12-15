@@ -150,6 +150,14 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
                 tokenB = await PhoneTokenAsync(fx.CodeB, ct);
             }
         }
+        else if (CaseRoute(endpoint.Pattern))
+        {
+            // S1.72a: A's case type and a case of A owned by the token user (a declared member, so membership lets the positive control in), in the status the action needs.
+            var made = await CaseSetupAsync(a, endpoint, tokenA, ct);
+            markers.AddRange(made.Markers);
+            path = made.Path;
+            body = made.Body;
+        }
         else if (RecordRoute(endpoint.Pattern))
         {
             // S1.73a instalment 2: A's job (and, as the part grows, A's ID card, bulk update and restructure) made through A's API; the record routes are re-pointed at them.
@@ -3107,6 +3115,8 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             var key when key.Contains("/api/hrm/recruitment/", StringComparison.Ordinal) => (endpoint.Pattern, null),
             // S1.67a: placeholder; TaskSetupAsync makes A's own material and replaces it.
             var key when TaskRoute(endpoint.Pattern) => (endpoint.Pattern, null),
+            // S1.72a: placeholder; CaseSetupAsync makes A's own material and replaces it.
+            var key when CaseRoute(endpoint.Pattern) => (endpoint.Pattern, null),
             // S1.73a instalment 2: placeholder; RecordSetupAsync makes A's own material and replaces it.
             var key when RecordRoute(endpoint.Pattern) => (endpoint.Pattern, null),
             var key => throw new InvalidOperationException($"No probe target for HR endpoint {key}; extend HrmProbe."),

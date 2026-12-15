@@ -204,7 +204,7 @@ public static class DeliveryLog
     {
         var code = r.IsDBNull(6) ? null : r.GetString(6);
         return new DeliveryView(r.GetGuid(0), r.GetFieldValue<DateTimeOffset>(1), r.GetString(2), r.GetString(3), r.GetString(4), r.IsDBNull(5) ? null : r.GetGuid(5), code,
-            r.IsDBNull(7) ? null : r.GetGuid(7), r.IsDBNull(8) ? string.Empty : r.GetString(8), r.GetInt32(9), r.IsDBNull(10) ? null : r.GetFieldValue<DateTimeOffset>(10),
+            r.IsDBNull(7) ? null : r.GetGuid(7), r.IsDBNull(8) || IsSubjectWithheld(code) ? string.Empty : r.GetString(8), r.GetInt32(9), r.IsDBNull(10) ? null : r.GetFieldValue<DateTimeOffset>(10),
             r.IsDBNull(11) ? null : r.GetString(11), r.IsDBNull(12) ? null : r.GetString(12), r.GetFieldValue<DateTimeOffset>(13), IsResendable(code));
     }
 
@@ -212,7 +212,13 @@ public static class DeliveryLog
     /// <summary>The text of these messages is not shown in the log: identity e-mails carry links and codes, salary messages carry pay data (GHR-06).</summary>
     public static bool IsBodyWithheld(string? eventCode) =>
         eventCode is not null && (eventCode.StartsWith("identity.", StringComparison.Ordinal) || eventCode.StartsWith("payroll.", StringComparison.Ordinal)
-            || eventCode.Contains(".payslip", StringComparison.Ordinal) || eventCode.Contains(".salary", StringComparison.Ordinal));
+            || eventCode.Contains(".payslip", StringComparison.Ordinal) || eventCode.Contains(".salary", StringComparison.Ordinal) || IsSubjectWithheld(eventCode));
+
+    /// <summary>
+    /// Notices of confidential employee-relations cases (S1.72a review M8, R-1209): neither their subject (it carries the case number) nor their text is shown
+    /// in the log; the row keeps only that a case notice went to an address, which bounce handling needs.
+    /// </summary>
+    public static bool IsSubjectWithheld(string? eventCode) => eventCode is not null && eventCode.StartsWith("hrm.case.", StringComparison.Ordinal);
 
     public static bool IsResendable(string? eventCode) => eventCode is null || !eventCode.StartsWith("identity.", StringComparison.Ordinal);
 

@@ -126,6 +126,8 @@ public static class AuditTrail
         {
             case AccessEvents.PlatformAdminRoleRepaired or AccessEvents.PlatformAdminGranted or AccessEvents.PlatformAdminRevoked:
                 return Severities.Critical;
+            case ChainBrokenEvents.HrmCase:
+                return Severities.Critical; // a module's tamper-evident record found broken (S1.72a, R-1194): as critical as the audit chain's own
             case IdentityEvents.UserLocked:
                 return Severities.Warning;
             case AccessEvents.SettingChanged:
@@ -140,4 +142,10 @@ public static class AuditTrail
     private static readonly JsonSerializerOptions AccessJson = new(JsonSerializerDefaults.Web);
 
     private static string Truncate(string value, int max) => value.Length <= max ? value : value[..max];
+}
+
+/// <summary>Module events that report a broken tamper-evident chain (S1.72a, R-1194; additive): recorded as critical like <c>aud.chain_broken</c>.</summary>
+internal static class ChainBrokenEvents
+{
+    public const string HrmCase = "hrm.case.chain_broken";
 }

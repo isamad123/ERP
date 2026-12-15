@@ -33,6 +33,8 @@ never leaves through a generated read; its module's purpose-built endpoint masks
 | `hrm.candidates.national_id_last4` | restricted | plain | per person | role rules | generated |
 | `hrm.candidates.phone` | personal | plain | per person | role rules | generated |
 | `hrm.candidates.profile` | personal | plain | per person | role rules | generated |
+| `hrm.case_notes.body` | unclassed: as hrm.cases.summary: a case note's text, also covered by the note's hash chain (S1.72a, R-1194, R-1202) | encrypted | not audited | not in API | service |
+| `hrm.cases.summary` | unclassed: what an employee-relations case is about (S1.72a, R-1202): sealed at rest under the customer's key and answered only to the case's declared members and designated auditors, every read access-logged (BR-14); no role reads a case, so a field class (which field security applies to role reads) would decide nothing; kept with the case (category cases, R-1200) | encrypted | changed only | not in API | service |
 | `hrm.change_requests.current_snapshot` | personal | plain | per person | role rules | generated |
 | `hrm.change_requests.proposed` | personal | plain | per person | role rules | generated |
 | `hrm.company_contribution_workers.share_amount` | salary | plain | customer key | hidden | generated |

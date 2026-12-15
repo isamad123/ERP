@@ -95,9 +95,10 @@ public sealed partial class WorkflowEngine
     private async Task<bool> EscalateTaskAsync(WorkflowWork work, Request request, TaskRow task, CancellationToken ct)
     {
         var step = request.Route.Steps.FirstOrDefault(s => s.Key == task.StepKey);
-        if (step is null || task.EscalationLevel >= MaxEscalationLevels)
+        if (step is null || task.EscalationLevel >= MaxEscalationLevels || request.Type.Confidential)
         {
-            await NotPossibleAsync(work, request, task, step is null ? "step_unknown" : "max_level", ct).ConfigureAwait(false);
+            // A confidential request's task stays with the person its route named (S1.72a review M1): open and overdue.
+            await NotPossibleAsync(work, request, task, step is null ? "step_unknown" : request.Type.Confidential ? "confidential" : "max_level", ct).ConfigureAwait(false);
             return false;
         }
 

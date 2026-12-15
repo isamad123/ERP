@@ -332,6 +332,9 @@ public static class HrmSettingKeys
     /// <summary>Months after the end of the last employment before this data may be erased: Field tasks, their submissions and reminders (kept; the identity waits for this period); 0 means not set.</summary>
     public const string HrmPrivacyRetentionTasks = "hrm.privacy.retention.tasks";
 
+    /// <summary>Months after the end of the last employment before the identity of a party or team member of an employee-relations case may be erased (the cases themselves are kept); 0 means not set.</summary>
+    public const string HrmPrivacyRetentionCases = "hrm.privacy.retention.cases";
+
     /// <summary>Months after the end of the last employment before this data may be erased: Pay, tax, loans and settlement (kept; the identity waits for this period); 0 means not set.</summary>
     public const string HrmPrivacyRetentionPayroll = "hrm.privacy.retention.payroll";
 

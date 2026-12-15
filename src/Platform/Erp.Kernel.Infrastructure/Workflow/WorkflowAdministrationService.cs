@@ -337,6 +337,11 @@ public sealed class WorkflowAdministrationService(
             return list;
         }
 
+        if (type.Confidential)
+        {
+            list.AddRange(RouteFormat.ConfidentialProblems(route));
+        }
+
         for (var i = 0; i < route.Steps.Count; i++)
         {
             var step = route.Steps[i];

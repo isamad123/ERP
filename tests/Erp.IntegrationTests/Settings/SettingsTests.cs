@@ -349,7 +349,7 @@ public sealed class SettingsTests(TenancyFixture fx) : IAsyncLifetime
         var company = await _h.CompanyAsync(Ct);
         var flag = "test.flag_" + Guid.NewGuid().ToString("N")[..8];
         var licensedFlag = flag + "_lic";
-        var feature = "hrm.relations"; // a catalogue key the test customer is not licensed for (S1.09b: claims follow the key catalogue)
+        var feature = "hrm.us"; // a catalogue key the test customer is not licensed for (S1.09b: claims follow the key catalogue)
         await _h.ExecAsync("""
             insert into cfg.feature_flags (key, default_enabled, description_i18n, module_id, entitlement_key, name_i18n, help_i18n)
             values ($1, false, '{"en":"Test flag","ur":"آزمائشی فلیگ"}', 'test', null, '{"en":"T","ur":"ٹ"}', '{"en":"H","ur":"م"}'),
