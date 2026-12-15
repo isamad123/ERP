@@ -18,6 +18,7 @@
   "errors.hrm.case.owner_only": "یہ کام صرف کیس کا مالک کر سکتا ہے۔",
   "errors.hrm.case.party_invalid": "کیس کی کمپنی کی ملازمتیں منتخب کریں، اور شکایت کنندہ اور فریقِ مخالف کے طور پر دو مختلف افراد۔",
   "errors.hrm.case.party_member": "کیس کا فریق اس کی ٹیم میں شامل نہیں ہو سکتا۔",
+  "errors.hrm.case.purpose_invalid": "مقصد زیادہ سے زیادہ 500 حروف میں بتائیں۔",
   "errors.hrm.case.purpose_required": "بطور آڈیٹر بتائیں کہ آپ یہ کیس کیوں دیکھ رہے ہیں۔",
   "errors.hrm.case.read_only": "آپ یہ کیس پڑھ سکتے ہیں مگر اس میں اضافہ نہیں کر سکتے۔",
   "errors.hrm.case.reason_required": "وجہ بتائیں۔",

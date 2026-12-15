@@ -101,6 +101,8 @@ public sealed class RowFactory(NpgsqlConnection connection, NpgsqlTransaction tr
         // S1.67a: a task event's evidence names its task (a plain uuid, no key) and the event (ck_location_evidence_subject).
         ["hrm.location_evidence.task_id"] = Guid.Parse("01930000-0000-7000-8000-000000000067"),
         ["hrm.location_evidence.task_event_kind"] = "start",
+        // S1.72a: a case opened by HR names who opened it (ck_cases_source_opener: only an anonymous report has none).
+        ["hrm.cases.opened_by"] = Guid.Parse("01930000-0000-7000-8000-000000000072"),
     };
 
     private static readonly Dictionary<string, Func<int, object>> KnownFormats = new(StringComparer.Ordinal)
@@ -218,6 +220,17 @@ public sealed class RowFactory(NpgsqlConnection connection, NpgsqlTransaction tr
         ["hrm.task_checkpoints.evidence_kinds"] = _ => new Json("[]"),
         ["hrm.task_submissions.file_ids"] = _ => new Json("[]"),
         ["hrm.field_duty_assignments.site_ids"] = _ => new Json("[\"" + Guid.CreateVersion7() + "\"]"),
+        // S1.72a: a case type has at least one stage and lists of outcomes, its other settings are objects (ck_case_types_json); a case starts with no note (ck_cases_notes_head);
+        // a note is the first of its new case, following 32 zero bytes, with a list of files (ck_case_notes_file_ids); its hash is worked out in InsertRowAsync (tg_case_notes_chain).
+        ["hrm.case_types.stages"] = _ => new Json("[{\"code\": \"intake\", \"name\": {\"en\": \"Intake\", \"ur\": \"Intake\"}}]"),
+        ["hrm.case_types.outcomes"] = _ => new Json("[]"),
+        ["hrm.case_types.templates"] = _ => new Json("{}"),
+        ["hrm.case_types.routing"] = _ => new Json("{}"),
+        ["hrm.case_types.forms"] = _ => new Json("{}"),
+        ["hrm.cases.notes_count"] = _ => 0,
+        ["hrm.case_notes.seq"] = _ => 1,
+        ["hrm.case_notes.prev_hash"] = _ => new byte[32],
+        ["hrm.case_notes.file_ids"] = _ => new Json("[]"),
     };
 
     /// <summary>
@@ -299,6 +312,15 @@ public sealed class RowFactory(NpgsqlConnection connection, NpgsqlTransaction tr
 
     private async Task InsertRowAsync(ExpectedTable table, Dictionary<string, object?> values, CancellationToken ct)
     {
+        if (table.FullName == "hrm.case_notes")
+        {
+            // S1.72a: a note continues its case's hash chain (tg_case_notes_chain): its hash covers the previous hash and the note's canonical text.
+            var facts = new Erp.Hrm.Application.Relations.CaseNoteFacts((Guid)values["id"]!, (Guid)values["company_id"]!, (Guid)values["case_id"]!, (int)values["seq"]!, (string)values["kind"]!,
+                (DateTimeOffset)values["captured_at"]!, values["author_user_id"] as Guid?, values["corrects_note_id"] as Guid?, (byte[])values["body"]!, [], (DateTimeOffset)values["created_at"]!,
+                (Guid)values["created_by"]!, (byte[])values["prev_hash"]!, []);
+            values["hash"] = Erp.Hrm.Application.Relations.CaseChain.HashOf(facts.PrevHash, facts);
+        }
+
         if (table.FullName == "hrm.policy_acknowledgements" && values.TryGetValue("publication_id", out var publication))
         {
             // S1.24c: an acknowledgement needs a published publication that asks for one (tg_policy_acknowledgements_rules); the generated parent starts as a draft.

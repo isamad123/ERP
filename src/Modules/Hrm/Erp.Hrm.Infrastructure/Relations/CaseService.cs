@@ -57,7 +57,12 @@ internal sealed partial class CaseService(
     public const string ReadOnly = "errors.hrm.case.read_only";
     public const string EmploymentRequired = "errors.hrm.case.employment_required";
 
+    public const string PurposeInvalid = "errors.hrm.case.purpose_invalid";
+
     public const int MaxText = 20000;
+
+    /// <summary>The longest purpose a reader may give (it is kept in the access log).</summary>
+    public const int MaxPurpose = 500;
 
     private static readonly string[] Current = ["active", "on_notice"];
 
@@ -150,7 +155,8 @@ internal sealed partial class CaseService(
 
     /// <summary>A designated auditor gives a purpose for every read (R-1192); a member's purpose is their role.</summary>
     private static PeopleResult? PurposeCheck(CaseAccessFacts access, string? purpose) =>
-        access.Roles.Count == 0 && access.Auditor && string.IsNullOrWhiteSpace(purpose) ? PeopleResult.Invalid(PurposeRequired) : null;
+        purpose is { Length: > MaxPurpose } ? PeopleResult.Fields(new Dictionary<string, string[]> { ["purpose"] = [PurposeInvalid] })
+        : access.Roles.Count == 0 && access.Auditor && string.IsNullOrWhiteSpace(purpose) ? PeopleResult.Invalid(PurposeRequired) : null;
 
     // ================================================================== open and raise
 

@@ -162,6 +162,7 @@ public sealed class CaseTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(2, broken.Json.GetProperty("firstBrokenSeq").GetInt32());
         Assert.Equal("row_changed", broken.Text("problem"));
         Assert.True(await CountAsync("select count(*) from aud.security_events where event_type = 'hrm.case.chain_broken'") >= 1);
+        Assert.Equal(0L, await CountAsync("select count(*) from aud.security_events where event_type = 'hrm.case.chain_broken' and severity <> 'critical'"));
         Assert.DoesNotContain("interview", broken.Body, StringComparison.Ordinal); // findings carry numbers, never text
 
         // On another case, the owner removes the last note: every remaining link holds, the case's head does not.

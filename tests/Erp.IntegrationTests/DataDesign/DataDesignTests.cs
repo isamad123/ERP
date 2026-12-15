@@ -55,7 +55,9 @@ public sealed partial class DataDesignTests(MigratedDatabases db)
         // S1.77a (CR-140, R-784): the push relay's six control-plane tables (licences, installations, nonces, usage, deliveries, registration windows).
         // S1.67b (CR-154): the reminders already raised for a task and an assignee (hrm.task_reminders).
         // S1.66b (CR-148): recruitment part b, ten tables (pipelines, stages, stage history, interviews, panels, scorecard templates, scorecards, ratings, assessments, reference checks).
-        Assert.Equal(303, design.Count);
+        // S1.72a (CR-161): employee-relations cases, five tables (case types, cases, members, notes, stage log).
+        Assert.Equal(308, design.Count);
+        Assert.Contains(design, t => t.Schema == "hrm" && t.Name == "case_notes");
         Assert.Contains(design, t => t.Schema == "cp" && t.Name == "push_relay_licences");
         Assert.Contains(design, t => t.Schema == "cp" && t.Name == "push_relay_windows");
         Assert.Contains(design, t => t.Schema == "hrm" && t.Name == "location_purposes");

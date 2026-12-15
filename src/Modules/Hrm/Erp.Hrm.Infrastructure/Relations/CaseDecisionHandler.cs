@@ -19,7 +19,7 @@ namespace Erp.Hrm.Infrastructure.Relations;
 
 /// <summary>
 /// The end of a case decision (document type <c>hrm.case_decision</c>, slice S1.72a Build item 5; FR-XM-28 to -32, R-1197), on the deciding transaction under the
-/// case's row lock. Every approval of the round must come from a declared member of role decider who is not a party and not an owner; a delegate who is not such a
+/// case's row lock. Every approval of the round, and a return or rejection, must come from a declared member of role decider who is not a party and not an owner; a delegate who is not such a
 /// member is refused (a case is seen by its members only, BR-14), so the decision is rolled back and stays with the decider. Each result is written to the case's
 /// chain as a decision note before the case moves: approved, the case is decided with the proposed outcome; rejected, returned or cancelled, it is open again.
 /// Nothing else is applied: a disciplinary action is never taken here (finding 6).
@@ -44,8 +44,9 @@ internal sealed class CaseDecisionHandler(IServiceProvider services, IClock cloc
         }
 
         var now = CaseChain.Micro(clock.UtcNow);
-        if (outcome.Outcome == WorkflowOutcomes.Approved)
+        if (outcome.Outcome != WorkflowOutcomes.Cancelled)
         {
+            // Approving, returning and rejecting are decisions: only a declared decider on the team who is neither a party nor an owner makes them (BR-14, FR-XM-32).
             var deciders = await CaseEvents.MembersAsync(db, c.Id, [CaseRoles.Decider], cancellationToken).ConfigureAwait(false);
             var owners = await CaseEvents.MembersAsync(db, c.Id, [CaseRoles.Owner], cancellationToken).ConfigureAwait(false);
             var parties = new[] { c.ComplainantEmploymentId, c.RespondentEmploymentId }.Where(p => p is not null).Select(p => p!.Value).ToList();

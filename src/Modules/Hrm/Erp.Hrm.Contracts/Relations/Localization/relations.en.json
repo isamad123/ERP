@@ -18,6 +18,7 @@
   "errors.hrm.case.owner_only": "Only an owner of the case can do this.",
   "errors.hrm.case.party_invalid": "Choose employments of the case's company, and two different people as complainant and respondent.",
   "errors.hrm.case.party_member": "A party to the case cannot sit on its team.",
+  "errors.hrm.case.purpose_invalid": "Give the purpose in up to 500 characters.",
   "errors.hrm.case.purpose_required": "As an auditor, say why you are looking at this case.",
   "errors.hrm.case.read_only": "You can read this case but not add to it.",
   "errors.hrm.case.reason_required": "Give a reason.",
