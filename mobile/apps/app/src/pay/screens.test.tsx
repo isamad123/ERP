@@ -64,16 +64,33 @@ describe('pay screens (S1.68d; FR-HRM-MOB-80, -81, MSEC-10, MUX-05, MUX-08)', ()
     expect(secureCalls).toEqual([true, false]);
   });
 
-  it('MOB-81: amounts hide at once when the app goes to the background; a tap shows them again', async () => {
+  it('MOB-81: amounts hide at once when the app goes to the background; "Show amounts" reads the pay again (a run-out proof is asked again)', async () => {
     let listener: ((s: AppStateStatus) => void) | null = null;
     const spy = jest.spyOn(AppState, 'addEventListener').mockImplementation((_type, l) => { listener = l as (s: AppStateStatus) => void; return { remove: () => undefined } as ReturnType<typeof AppState.addEventListener>; });
-    await wrap('en', <PayScreen controller={fake()} clock={clock} initial={null} />);
+    const c = fake();
+    await wrap('en', <PayScreen controller={c} clock={clock} initial={null} />);
     expect(await screen.findByText('PKR 45,678.90')).toBeTruthy();
     await act(async () => listener?.('background'));
     expect(screen.queryByText('PKR 45,678.90')).toBeNull();
-    expect(screen.getAllByText(translate('en', 'py.amount.masked')).length).toBeGreaterThan(0);
+    expect(screen.getByText(translate('en', 'py.masked.title'))).toBeTruthy();
+    expect(c.load).toHaveBeenCalledTimes(1);
     await fireEvent.press(screen.getByLabelText(translate('en', 'py.masked.show')));
-    expect(screen.getByText('PKR 45,678.90')).toBeTruthy();
+    expect(await screen.findByText('PKR 45,678.90')).toBeTruthy();
+    expect(c.load).toHaveBeenCalledTimes(2); // read again, not only unmasked (review S1.68d L4)
+    spy.mockRestore();
+  });
+
+  it('MOB-81 (review S1.68d M2): the payslip PDF is gone from the screen while amounts are masked', async () => {
+    let listener: ((s: AppStateStatus) => void) | null = null;
+    const spy = jest.spyOn(AppState, 'addEventListener').mockImplementation((_type, l) => { listener = l as (s: AppStateStatus) => void; return { remove: () => undefined } as ReturnType<typeof AppState.addEventListener>; });
+    const c = fake({ openPayslip: jest.fn(async () => ({ kind: 'file', bytes: new Uint8Array([37, 80, 68, 70]) })) });
+    await wrap('en', <PayScreen controller={c} clock={clock} initial="s1" />);
+    await fireEvent.press(await screen.findByLabelText(translate('en', 'py.payslip.pdf')));
+    expect(await screen.findByText(translate('en', 'fl.viewer.unavailable'))).toBeTruthy(); // the viewer is open (the test's renderer gives no page)
+    await act(async () => listener?.('background'));
+    expect(screen.queryByText(translate('en', 'fl.viewer.loading'))).toBeNull();
+    expect(screen.queryByText(translate('en', 'fl.viewer.unavailable'))).toBeNull();
+    expect(screen.getByText(translate('en', 'py.masked.title'))).toBeTruthy();
     spy.mockRestore();
   });
 

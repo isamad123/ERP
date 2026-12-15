@@ -25,6 +25,10 @@ describe('pay client layer (S1.68d; FR-HRM-MOB-80, -81, MD-27, R-1210 to R-1213)
     expect(s.loans?.[0]).toMatchObject({ loanNo: 'L-1', principal: null, balance: null, installmentsLeft: 4 });
     expect(s.certificates).toEqual([{ id: 'c1', taxYear: 2026, versionNo: 2, provisional: false, createdAt: null }]);
     expect(s.mobile).toEqual({ cachePayrollMinutes: 0, idleMaskSeconds: 30, downloadAllowed: true });
+    expect(s.employments).toBeNull();
+    const two = readPaySummary({ employments: [{ employmentId: 'e1', employeeNo: 'E-1' }, { employmentId: 'e0', employeeNo: 'E-0' }], payslips: [{ id: 's0', employmentId: 'e0', employeeNo: 'E-0' }] });
+    expect(two.employments).toHaveLength(2);
+    expect(two.payslips[0]).toMatchObject({ employmentId: 'e0', employeeNo: 'E-0' });
     // a member that only looks like money in its name is not touched
     expect(exactJson('{"taxYear":2027,"tax":12.5}')).toEqual({ taxYear: 2027, tax: '12.5' });
   });
@@ -51,6 +55,10 @@ describe('pay client layer (S1.68d; FR-HRM-MOB-80, -81, MD-27, R-1210 to R-1213)
     expect(kept?.summary.payslips[0]?.net).toBe('123456789012345.6789');
     expect(await cache.read(new Date('2026-12-15T04:05:00Z'))).toBeNull();
     expect(kv.data.size).toBe(0); // read past its minutes removes it
+    // review S1.68d L1: a summary saved "later" than now (the phone's clock was set back) is not trusted
+    await cache.save(TEXT, 30, now);
+    expect(await cache.read(new Date('2026-12-15T03:50:00Z'))).toBeNull();
+    expect(kv.data.size).toBe(0);
     await cache.save(TEXT, 5, now);
     await cache.clear();
     expect(kv.data.size).toBe(0);

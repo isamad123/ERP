@@ -17,7 +17,7 @@
   "py.amount.not_shown": "Not shown to you",
   "py.amounts_hidden": "Your role does not show pay amounts; you see the list only.",
   "py.masked.title": "Amounts are hidden",
-  "py.masked.note": "Amounts hide when the app goes to the background or the screen is left untouched.",
+  "py.masked.note": "Amounts and payslips hide when the app goes to the background or the screen is left untouched. Showing them again may ask you to prove it is you.",
   "py.masked.show": "Show amounts",
   "py.proof.title": "Prove it is you",
   "py.proof.why": "Your pay is private. Enter your password to open it on this phone.",
@@ -106,5 +106,6 @@
   "py.share.failed": "The copy could not be sent. Try again.",
   "py.matrix.summary": "Pay: needs a connection (a short saved copy only where your company allows it)",
   "py.matrix.files": "Payslip and tax certificate files: need a connection",
-  "notifications.push.hrm.payslip.available": "Your payslip is ready"
+  "notifications.push.hrm.payslip.available": "Your payslip is ready",
+  "py.payslip.employment": "Employment {number}"
 }

@@ -7,7 +7,7 @@ import type { ReactNode } from 'react';
 import { AppState, StyleSheet, TextInput, View } from 'react-native';
 import { payReason } from '@erp/mobile-api-client';
 import type { Breakdown, Clock, PayLine, PaySummary, PayslipRow } from '@erp/mobile-api-client';
-import { formatDay, formatMoney, formatNumber } from '@erp/mobile-i18n';
+import { formatDay, formatMoney, formatNumber, formatTime } from '@erp/mobile-i18n';
 import type { Language, MessageKey } from '@erp/mobile-i18n';
 import { theme } from '@erp/mobile-theme';
 import { Body, Button, Card, Chip, Row, colours, useLook } from '../shell/ui';
@@ -77,13 +77,13 @@ export function PayScreen({ controller, clock, initial }: { controller: PayContr
   return (
     <MaskContext.Provider value={masked}>
       <View style={styles.gap} onTouchStart={() => mask.current.touch(clock.now().getTime())}>
+        {/* Review S1.68d M2 and L4: while masked nothing of pay is on screen, the PDF viewer included; "Show amounts" reads the pay again, so the server asks for a new proof when the old one has run out. */}
         {masked ? (
           <Card title={t('py.masked.title')}>
             <Body muted>{t('py.masked.note')}</Body>
-            <Button label={t('py.masked.show')} onPress={() => { mask.current.show(clock.now().getTime()); setMasked(false); }} />
+            <Button label={t('py.masked.show')} onPress={() => { mask.current.show(clock.now().getTime()); setMasked(false); reload(); }} />
           </Card>
-        ) : null}
-        {content}
+        ) : content}
       </View>
     </MaskContext.Provider>
   );
@@ -122,7 +122,7 @@ function ProofForm({ controller, onProved }: { controller: PayController; onProv
 
 // ------------------------------------------------------------------ the summary (item 18)
 function Summary({ summary, cachedAt, controller, onOpen }: { summary: PaySummary; cachedAt: string | null; controller: PayController; onOpen: (id: string) => void }) {
-  const { t } = useLook();
+  const { t, language } = useLook();
   const tabs: [Tab, MessageKey][] = [['payslips', 'py.tab.payslips'], ['year', 'py.tab.year']];
   if (summary.loans !== null) tabs.push(['loans', 'py.tab.loans']);
   if (summary.claims !== null) tabs.push(['claims', 'py.tab.claims']);
@@ -130,12 +130,12 @@ function Summary({ summary, cachedAt, controller, onOpen }: { summary: PaySummar
   const [tab, setTab] = useState<Tab>('payslips');
   return (
     <View style={styles.gap}>
-      {cachedAt ? <Body muted>{t('py.cached', { time: cachedAt.slice(11, 16) })}</Body> : null}
+      {cachedAt ? <Body muted>{t('py.cached', { time: formatTime(language, new Date(cachedAt), Intl.DateTimeFormat().resolvedOptions().timeZone) })}</Body> : null}
       {summary.amountsHidden ? <Body muted>{t('py.amounts_hidden')}</Body> : null}
       <View accessibilityRole="tablist" style={styles.row}>
         {tabs.map(([code, label]) => <Button key={code} label={t(label)} secondary={tab !== code} role="tab" selected={tab === code} onPress={() => setTab(code)} />)}
       </View>
-      {tab === 'payslips' ? <Payslips rows={summary.payslips} onOpen={onOpen} />
+      {tab === 'payslips' ? <Payslips rows={summary.payslips} several={summary.employments !== null} onOpen={onOpen} />
         : tab === 'year' ? <Year summary={summary} />
         : tab === 'loans' ? <Loans summary={summary} />
         : tab === 'claims' ? <Claims summary={summary} />
@@ -147,13 +147,14 @@ function Summary({ summary, cachedAt, controller, onOpen }: { summary: PaySummar
 const periodLabel = (t: Translate, language: Language, row: { taxYear: number; periodNo: number }) =>
   t('py.period', { year: String(row.taxYear), period: formatNumber(language, row.periodNo) });
 
-function Payslips({ rows, onOpen }: { rows: PayslipRow[]; onOpen: (id: string) => void }) {
+function Payslips({ rows, several, onOpen }: { rows: PayslipRow[]; several: boolean; onOpen: (id: string) => void }) {
   const { t, language } = useLook();
   if (rows.length === 0) return <Body muted>{t('py.payslips.empty')}</Body>;
   return (
     <View style={styles.gap}>
       {rows.map((r) => (
         <Card key={r.id} title={periodLabel(t, language, r)}>
+          {several && r.employeeNo ? <Body muted>{t('py.payslip.employment', { number: r.employeeNo })}</Body> : null}
           <Body muted>{t('py.payslip.dates', { from: formatDay(language, r.startDate), to: formatDay(language, r.endDate) })}</Body>
           {r.paymentDate ? <Body muted>{t('py.payslip.paid_on', { date: formatDay(language, r.paymentDate) })}</Body> : null}
           {r.runKind !== 'regular' ? <Body muted>{textOf(t, `py.run_kind.${r.runKind}`, 'py.run_kind.other')}</Body> : null}

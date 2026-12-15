@@ -30,6 +30,9 @@ export function exactJson(text: string): unknown {
 // ------------------------------------------------------------------ the summary (item 18)
 export interface PayslipRow {
   id: string;
+  /** The own employment the payslip belongs to (a rehired person has the earlier one's payslips too, review S1.68d M1). */
+  employmentId: string;
+  employeeNo: string | null;
   runNo: string;
   runKind: string;
   taxYear: number;
@@ -118,6 +121,8 @@ export interface PaySummary {
   employeeNo: string;
   asOf: string | null;
   amountsHidden: boolean;
+  /** The person's own employments when there is more than one (their payslips are all in the list); null otherwise. */
+  employments: { employmentId: string; employeeNo: string }[] | null;
   payslips: PayslipRow[];
   breakdown: Breakdown | null;
   /** Null: the person's role may not read the salary history (S1.34b permission and the salary class). */
@@ -139,8 +144,9 @@ export function readPaySummary(raw: unknown): PaySummary {
   const certs = p.certificates === null || p.certificates === undefined ? null : list(obj(p.certificates).items);
   return {
     employmentId: str(p.employmentId) ?? '', employeeNo: str(p.employeeNo) ?? '', asOf: str(p.asOf), amountsHidden: p.amountsHidden === true,
+    employments: Array.isArray(p.employments) ? list(p.employments).map((e) => ({ employmentId: str(e.employmentId) ?? '', employeeNo: str(e.employeeNo) ?? '' })) : null,
     payslips: list(p.payslips).map((s) => ({
-      id: str(s.id) ?? '', runNo: str(s.runNo) ?? '', runKind: str(s.runKind) ?? 'regular', taxYear: num(s.taxYear) ?? 0, periodNo: num(s.periodNo) ?? 0, startDate: str(s.startDate) ?? '',
+      id: str(s.id) ?? '', employmentId: str(s.employmentId) ?? '', employeeNo: str(s.employeeNo), runNo: str(s.runNo) ?? '', runKind: str(s.runKind) ?? 'regular', taxYear: num(s.taxYear) ?? 0, periodNo: num(s.periodNo) ?? 0, startDate: str(s.startDate) ?? '',
       endDate: str(s.endDate) ?? '', paymentDate: str(s.paymentDate), currencyCode: str(s.currencyCode) ?? '', generatedAt: str(s.generatedAt), readAt: str(s.readAt), net: dec(s.net),
     })),
     breakdown: b === null ? null : {
@@ -237,8 +243,10 @@ export class PayCache {
     try {
       const kept = obj(JSON.parse(raw));
       const expires = Date.parse(str(kept.expiresAt) ?? '');
+      const saved = Date.parse(str(kept.savedAt) ?? '');
       const text = str(kept.text);
-      if (!text || !Number.isFinite(expires) || expires <= now.getTime()) {
+      // Review S1.68d L1: a summary "saved" later than now means the phone's clock was set back; it is not trusted to have its minutes left.
+      if (!text || !Number.isFinite(expires) || expires <= now.getTime() || !Number.isFinite(saved) || saved > now.getTime()) {
         await this.kv.remove(PayCache.key);
         return null;
       }
