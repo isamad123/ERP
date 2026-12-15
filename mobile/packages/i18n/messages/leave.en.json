@@ -69,7 +69,7 @@
   "lv.apply.saved_on_phone": "No connection: your draft is kept on this phone. Send it when you are online.",
   "lv.apply.sent": "Sent for approval. Request {number}.",
   "lv.apply.send_needs_connection": "Sending needs a connection, because the company checks your balance and its rules. Save the draft and send it when you are online.",
-  "lv.apply.document_note": "This leave type needs a supporting document. Save a draft and add the document on the web for now; the phone cannot attach files yet.",
+  "lv.apply.document_note": "This leave type needs a supporting document. Save a draft, open it under My requests, add the file (photo or file), then send it.",
   "lv.apply.no_types": "There is no leave type to choose.",
   "lv.apply.gap.leaveTypeId": "Choose a leave type.",
   "lv.apply.gap.startDate": "Give the first day.",

@@ -178,6 +178,16 @@ export class ApiClient {
     return this.parse(await this.send(method, path, body, { 'content-type': 'application/octet-stream', ...headers }, {}));
   }
 
+  /** A file's bytes (a document, a letter, a photo): the same checks as every call, the answer kept as bytes. A refusal is the usual `ApiError`. */
+  async download(path: string): Promise<{ status: number; headers: Record<string, string>; body: Uint8Array }> {
+    const response = await this.send('GET', path, undefined, { accept: '*/*' }, {});
+    if (response.status >= 200 && response.status < 300) {
+      return { status: response.status, headers: response.headers, body: response.body };
+    }
+    this.parse(response); // throws the refusal as an ApiError
+    throw new ApiError(response.status, `errors.http.${response.status}`);
+  }
+
   private async send(method: HttpRequest['method'], path: string, body: Uint8Array | string | undefined, headers: Record<string, string>, options: RequestOptions): Promise<HttpResponse> {
     const first = await this.attempt(method, path, body, headers, options);
     if (first.status !== 401 || options.anonymous) {

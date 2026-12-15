@@ -4,7 +4,7 @@
 // (never colour alone), large touch targets. A refusal is shown in plain words, never as a code.
 import { useCallback, useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import { leaveChip, leaveDayReason, leaveReasonCode } from '@erp/mobile-api-client';
+import { LEAVE_OWNER_TYPE, leaveChip, leaveDayReason, leaveReasonCode } from '@erp/mobile-api-client';
 import type { Decision, DecisionNote, LeaveBalance, LeaveDetail, LeaveInput, LeavePart, LeavePreview, LeaveRow, LeaveSummary } from '@erp/mobile-api-client';
 import { formatDay, formatNumber, hasMessage } from '@erp/mobile-i18n';
 import type { Language, MessageKey } from '@erp/mobile-i18n';
@@ -12,11 +12,15 @@ import { theme } from '@erp/mobile-theme';
 import { Body, Button, Card, Chip, Row, colours, touchTarget, useLook } from '../shell/ui';
 import type { Translate } from '../shell/ui';
 import type { LeaveController, Loaded } from './controller';
+import { ProofSection } from '../files/ProofSection';
+import type { ProofController } from '../files/proof';
 
 export interface LeaveScreenProps {
   controller: LeaveController;
   /** A request opened from a link (`/time/leave/requests/<id>`): its page is shown first. */
   requestId?: string | null;
+  /** Supporting documents on a request (S1.68c, R-1072): the camera and file picker; without it the request page shows no file block. */
+  proof?: ProofController;
 }
 
 type View_ =
@@ -41,7 +45,7 @@ export function amountText(t: Translate, language: Language, unit: string, value
 
 const reasonText = (t: Translate, code: string | null) => textOf(t, `lv.reason.${leaveReasonCode(code)}`, 'lv.reason.generic');
 
-export function LeaveScreen({ controller, requestId = null }: LeaveScreenProps) {
+export function LeaveScreen({ controller, requestId = null, proof }: LeaveScreenProps) {
   const { t } = useLook();
   const [view, setView] = useState<View_>(requestId ? { kind: 'request', id: requestId } : { kind: 'balances' });
   // What the last action said (a request sent, a draft saved) stays above the next screen, so the person sees the result after the form closes.
@@ -49,7 +53,7 @@ export function LeaveScreen({ controller, requestId = null }: LeaveScreenProps) 
   let content;
   if (view.kind === 'history') content = <HistoryScreen controller={controller} onOpen={(id) => setView({ kind: 'request', id })} onEdit={(row) => setView({ kind: 'apply', mode: { kind: 'draft', row } })} onChange={(row) => setView({ kind: 'apply', mode: { kind: 'change', row } })} />;
   else if (view.kind === 'apply') content = <ApplyScreen controller={controller} mode={view.mode} onDone={(text) => { setNotice(text); setView({ kind: 'history' }); }} />;
-  else if (view.kind === 'request') content = <RequestScreen controller={controller} id={view.id} onBack={() => setView({ kind: 'history' })} onEdit={(row) => setView({ kind: 'apply', mode: { kind: 'draft', row } })} onChange={(row) => setView({ kind: 'apply', mode: { kind: 'change', row } })} />;
+  else if (view.kind === 'request') content = <RequestScreen controller={controller} proof={proof} id={view.id} onBack={() => setView({ kind: 'history' })} onEdit={(row) => setView({ kind: 'apply', mode: { kind: 'draft', row } })} onChange={(row) => setView({ kind: 'apply', mode: { kind: 'change', row } })} />;
   else content = <BalancesScreen controller={controller} />;
   const tabs: [View_['kind'], MessageKey][] = [['balances', 'lv.tab.balances'], ['history', 'lv.tab.history'], ['apply', 'lv.tab.apply']];
   return (
@@ -225,7 +229,7 @@ function useInput() {
 }
 
 // ------------------------------------------------------------------ one request (item 10)
-function RequestScreen({ controller, id, onBack, onEdit, onChange }: { controller: LeaveController; id: string; onBack: () => void; onEdit: (row: LeaveRow) => void; onChange: (row: LeaveRow) => void }) {
+function RequestScreen({ controller, proof, id, onBack, onEdit, onChange }: { controller: LeaveController; proof?: ProofController; id: string; onBack: () => void; onEdit: (row: LeaveRow) => void; onChange: (row: LeaveRow) => void }) {
   const { t, language } = useLook();
   const [message, setMessage] = useState<string | null>(null);
   const { state, reload } = useLoaded(async () => {
@@ -248,6 +252,7 @@ function RequestScreen({ controller, id, onBack, onEdit, onChange }: { controlle
       </Card>
       <NoteList notes={notes} language={language} />
       <DayList detail={detail} language={language} />
+      {proof ? <ProofSection proof={proof} ownerType={LEAVE_OWNER_TYPE} ownerId={detail.id} canAdd={detail.status === 'draft'} sensitive /> : null}
       {message ? <Body>{message}</Body> : null}
       {row ? <RequestActions controller={controller} row={row} onEdit={() => onEdit(row)} onChange={() => onChange(row)} onChanged={reload} onMessage={setMessage} /> : null}
       <Button label={t('lv.track.back')} secondary onPress={onBack} />

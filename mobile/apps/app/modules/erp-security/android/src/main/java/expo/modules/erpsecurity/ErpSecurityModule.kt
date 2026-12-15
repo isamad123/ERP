@@ -4,6 +4,9 @@ import android.Manifest
 import android.content.Context
 import android.content.RestrictionsManager
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.graphics.pdf.PdfRenderer
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
@@ -11,11 +14,14 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.ParcelFileDescriptor
+import android.util.Base64
 import android.view.WindowManager
 import expo.modules.kotlin.Promise
 import expo.modules.kotlin.functions.Queues
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
+import java.io.ByteArrayOutputStream
 import java.io.File
 
 /**
@@ -26,6 +32,8 @@ import java.io.File
  * - `locationServicesEnabled`, `currentPosition` (slice S1.68a, R-1015): one position fix for an attendance punch, in the FOREGROUND only, from Android's own location service
  *   (GPS and network providers; no Google Play services library, R-813). It listens until the fix is good enough or the time is up, then stops listening at once. The app never
  *   asks for background location (the permission is blocked in app.json). The position goes only to the caller: it is never logged or kept here.
+ * - `renderPdfPage` (slice S1.68c, R-1117): one page of a PDF as a PNG, drawn by Android's own PdfRenderer (no library). The file arrives as base64, is written to a private temporary file for the
+ *   renderer and deleted before the answer; nothing is kept and nothing is logged.
  * Nothing here reads a hardware identifier, a biometric template or any personal value other than that one requested position.
  */
 class ErpSecurityModule : Module() {
@@ -123,6 +131,48 @@ class ErpSecurityModule : Module() {
       }
       handler.postDelayed({ finish() }, timeoutMs.coerceIn(1_000, 120_000).toLong())
     }.runOnQueue(Queues.MAIN)
+
+    AsyncFunction("renderPdfPage") { pdfBase64: String, page: Int, widthPx: Int ->
+      renderPage(pdfBase64, page, widthPx)
+    }
+  }
+
+  /** Draws page [page] (counted from 0) of the PDF at [widthPx] pixels wide; null when the file is not a readable PDF or the page is not there. */
+  private fun renderPage(base64: String, page: Int, widthPx: Int): Map<String, Any>? {
+    val context = appContext.reactContext ?: return null
+    val temp = File.createTempFile("view", ".pdf", context.cacheDir)
+    return try {
+      temp.writeBytes(Base64.decode(base64, Base64.DEFAULT))
+      val descriptor = ParcelFileDescriptor.open(temp, ParcelFileDescriptor.MODE_READ_ONLY)
+      val renderer = PdfRenderer(descriptor)
+      try {
+        val count = renderer.pageCount
+        if (page < 0 || page >= count) {
+          null
+        } else {
+          val current = renderer.openPage(page)
+          try {
+            val width = widthPx.coerceIn(200, 2400)
+            val height = (width.toDouble() * current.height / current.width).toInt().coerceAtLeast(1)
+            val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+            bitmap.eraseColor(Color.WHITE)
+            current.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+            val out = ByteArrayOutputStream()
+            bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+            mapOf("pageCount" to count, "png" to Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP))
+          } finally {
+            current.close()
+          }
+        }
+      } finally {
+        renderer.close()
+        descriptor.close()
+      }
+    } catch (e: Exception) {
+      null
+    } finally {
+      temp.delete()
+    }
   }
 
   private fun enabledProviders(manager: LocationManager): List<String> =
