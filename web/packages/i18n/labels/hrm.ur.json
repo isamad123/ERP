@@ -20,6 +20,7 @@
   "entities.hrm.positions": "عہدے",
   "entities.hrm.positions.one": "عہدہ",
   "fields.hrm.positions.company_id": "کمپنی",
+  "fields.hrm.positions.job_id": "ملازمت",
   "fields.hrm.positions.position_code": "عہدے کا کوڈ",
   "fields.hrm.positions.position_code_lower": "عہدے کا کوڈ (چھوٹے حروف)",
   "fields.hrm.positions.title": "عنوان",

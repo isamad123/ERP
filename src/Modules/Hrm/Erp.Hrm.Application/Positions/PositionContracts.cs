@@ -26,6 +26,9 @@ public sealed class PositionCreateRequest
     /// <summary>Budgeted full-time equivalent (0 or more; default 1).</summary>
     public decimal? BudgetedFte { get; init; }
 
+    /// <summary>The job of the job catalogue this position is an instance of (FR-HRM-POS-07, optional).</summary>
+    public Guid? JobId { get; init; }
+
     /// <summary>The first day of the position (default: today). A date in the future makes it a planned position.</summary>
     public DateOnly? ValidFrom { get; init; }
 
@@ -54,6 +57,9 @@ public sealed class PositionChangeRequest
     public Guid? CostCenterRef { get; init; }
 
     public decimal? BudgetedFte { get; init; }
+
+    /// <summary>A job of the job catalogue (FR-HRM-POS-07); clear it with <c>jobId</c> in <c>Clear</c>.</summary>
+    public Guid? JobId { get; init; }
 
     /// <summary><c>open</c> or <c>frozen</c>; the other statuses follow from holders, dates and closing.</summary>
     public string? Status { get; init; }

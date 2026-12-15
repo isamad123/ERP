@@ -497,6 +497,90 @@ export const benefitPlans =
     get: (id: string) => request<BenefitPlan>('GET', `/api/hrm/benefit-plans/${id}`),
 };
 
+/** hrm.bulk_update_items: One person of a bulk update: the old and the new value, what happened and the employment events written (FR-HRM-EMP-12). Field rules (S1.06) may leave a field out or mask it as text. */
+export interface BulkUpdateItem
+{
+    id: string;
+    companyId: string;
+    bulkUpdateId: string;
+    employmentId: string;
+    oldValue: string | null;
+    newValue: string | null;
+    message: string | null;
+    eventId: string | null;
+    rollbackEventId: string | null;
+    status: 'planned' | 'unchanged' | 'blocked' | 'applied' | 'failed' | 'rolled_back' | 'changed_since' | 'rollback_failed';
+    createdAt: string;
+    createdBy: string;
+    updatedAt: string;
+    updatedBy: string;
+    rowVersion: number;
+}
+
+export interface BulkUpdateItemListQuery
+{
+    after?: string;
+    limit?: number;
+    companyId?: string;
+    bulkUpdateId?: string;
+    employmentId?: string;
+    status?: 'planned' | 'unchanged' | 'blocked' | 'applied' | 'failed' | 'rolled_back' | 'changed_since' | 'rollback_failed';
+}
+
+export const bulkUpdateItems =
+{
+    list: (query: BulkUpdateItemListQuery = {}) => request<PagedResult<BulkUpdateItem>>('GET', '/api/hrm/bulk-update-items', { query }),
+    get: (id: string) => request<BulkUpdateItem>('GET', `/api/hrm/bulk-update-items/${id}`),
+};
+
+/** hrm.bulk_updates: A bulk update of one assignment or job field across a selected set of employees: what, from when, for whom, its status and counts (FR-HRM-EMP-12). Field rules (S1.06) may leave a field out or mask it as text. */
+export interface BulkUpdate
+{
+    id: string;
+    companyId: string;
+    fieldCode: 'org_unit_id' | 'branch_id' | 'location_id' | 'position_id' | 'grade_id' | 'title' | 'manager_employment_id' | 'work_schedule' | 'fte';
+    newValue: string;
+    clearValue: boolean;
+    kind: 'promotion' | 'demotion' | 'transfer' | 'grade_change';
+    reasonCode: string;
+    effectiveDate: string;
+    reason: string | null;
+    selection: unknown;
+    plannedCount: number;
+    unchangedCount: number;
+    blockedCount: number;
+    appliedCount: number;
+    failedCount: number;
+    rolledBackCount: number;
+    changedSinceCount: number;
+    workflowInstanceId: string | null;
+    appliedAt: string | null;
+    rolledBackAt: string | null;
+    rollbackReasonCode: string | null;
+    rollbackEffectiveDate: string | null;
+    status: 'draft' | 'pending_approval' | 'approved' | 'applying' | 'applied' | 'rolling_back' | 'rolled_back' | 'rejected' | 'cancelled';
+    createdAt: string;
+    createdBy: string;
+    updatedAt: string;
+    updatedBy: string;
+    rowVersion: number;
+}
+
+export interface BulkUpdateListQuery
+{
+    after?: string;
+    limit?: number;
+    companyId?: string;
+    workflowInstanceId?: string;
+    status?: 'draft' | 'pending_approval' | 'approved' | 'applying' | 'applied' | 'rolling_back' | 'rolled_back' | 'rejected' | 'cancelled';
+}
+
+export const bulkUpdates =
+{
+    list: (query: BulkUpdateListQuery = {}) => request<PagedResult<BulkUpdate>>('GET', '/api/hrm/bulk-updates', { query }),
+    get: (id: string) => request<BulkUpdate>('GET', `/api/hrm/bulk-updates/${id}`),
+};
+
 /** hrm.certification_reminders: Expiry reminders already sent for a certification or licence. Field rules (S1.06) may leave a field out or mask it as text. */
 export interface CertificationReminder
 {
@@ -1995,6 +2079,48 @@ export const headcountBudgets =
     update: (id: string, body: HeadcountBudgetWrite & { rowVersion: number }) => request<HeadcountBudget>('PUT', `/api/hrm/headcount-budgets/${id}`, { body }),
 };
 
+/** hrm.id_cards: An ID card issued for an employment: its number, the opaque reference its QR code holds, its dates, status and PDF file (FR-HRM-EMP-14). Field rules (S1.06) may leave a field out or mask it as text. */
+export interface IdCard
+{
+    id: string;
+    companyId: string;
+    employmentId: string;
+    cardNo: string;
+    verifyCode: string;
+    issuedOn: string;
+    validTo: string | null;
+    language: 'en' | 'ur';
+    fileId: string | null;
+    replacesCardId: string | null;
+    endedAt: string | null;
+    endedBy: string | null;
+    endReason: string | null;
+    status: 'issued' | 'replaced' | 'lost' | 'revoked';
+    createdAt: string;
+    createdBy: string;
+    updatedAt: string;
+    updatedBy: string;
+    rowVersion: number;
+}
+
+export interface IdCardListQuery
+{
+    after?: string;
+    limit?: number;
+    companyId?: string;
+    employmentId?: string;
+    replacesCardId?: string;
+    status?: 'issued' | 'replaced' | 'lost' | 'revoked';
+    /** cardNo, verifyCode; a leading minus sorts descending. */
+    sort?: 'cardNo' | '-cardNo' | 'verifyCode' | '-verifyCode';
+}
+
+export const idCards =
+{
+    list: (query: IdCardListQuery = {}) => request<PagedResult<IdCard>>('GET', '/api/hrm/id-cards', { query }),
+    get: (id: string) => request<IdCard>('GET', `/api/hrm/id-cards/${id}`),
+};
+
 /** hrm.increment_cycles: IncrementCycle. Field rules (S1.06) may leave a field out or mask it as text. */
 export interface IncrementCycle
 {
@@ -2127,6 +2253,75 @@ export const jobPostings =
 {
     list: (query: JobPostingListQuery = {}) => request<PagedResult<JobPosting>>('GET', '/api/hrm/job-postings', { query }),
     get: (id: string) => request<JobPosting>('GET', `/api/hrm/job-postings/${id}`),
+};
+
+/** hrm.job_versions: One version of a job's title, description, responsibilities, qualifications and competencies, in force from a date; a version is never edited (FR-HRM-POS-07, FR-XM-05). Field rules (S1.06) may leave a field out or mask it as text. */
+export interface JobVersion
+{
+    id: string;
+    companyId: string;
+    jobId: string;
+    versionNo: number;
+    title: string;
+    description: string | null;
+    responsibilities: string | null;
+    qualifications: string | null;
+    competencies: unknown;
+    changeReason: string | null;
+    validFrom: string;
+    validTo: string | null;
+    createdAt: string;
+    createdBy: string;
+    updatedAt: string;
+    updatedBy: string;
+    rowVersion: number;
+}
+
+export interface JobVersionListQuery
+{
+    after?: string;
+    limit?: number;
+    companyId?: string;
+    jobId?: string;
+    /** versionNo; a leading minus sorts descending. */
+    sort?: 'versionNo' | '-versionNo';
+    /** Only the rows valid on this date (YYYY-MM-DD). */
+    asOf?: string;
+}
+
+export const jobVersions =
+{
+    list: (query: JobVersionListQuery = {}) => request<PagedResult<JobVersion>>('GET', '/api/hrm/job-versions', { query }),
+    get: (id: string) => request<JobVersion>('GET', `/api/hrm/job-versions/${id}`),
+};
+
+/** hrm.jobs: A job of the job catalogue, known by its code; its descriptions are versions (FR-HRM-POS-07). Field rules (S1.06) may leave a field out or mask it as text. */
+export interface Job
+{
+    id: string;
+    companyId: string;
+    jobCode: string;
+    jobCodeLower: string;
+    status: 'active' | 'retired';
+    createdAt: string;
+    createdBy: string;
+    updatedAt: string;
+    updatedBy: string;
+    rowVersion: number;
+}
+
+export interface JobListQuery
+{
+    after?: string;
+    limit?: number;
+    companyId?: string;
+    status?: 'active' | 'retired';
+}
+
+export const jobs =
+{
+    list: (query: JobListQuery = {}) => request<PagedResult<Job>>('GET', '/api/hrm/jobs', { query }),
+    get: (id: string) => request<Job>('GET', `/api/hrm/jobs/${id}`),
 };
 
 /** hrm.learning_records: Completed learning per employee, including external training and certificates. Field rules (S1.06) may leave a field out or mask it as text. */
@@ -3762,6 +3957,7 @@ export interface Position
     locationId: string | null;
     costCenterRef: string | null;
     budgetedFte: number;
+    jobId: string | null;
     status: 'planned' | 'open' | 'filled' | 'frozen' | 'closed';
     validFrom: string;
     validTo: string | null;
@@ -3782,6 +3978,7 @@ export interface PositionListQuery
     gradeId?: string;
     reportsToPositionId?: string;
     locationId?: string;
+    jobId?: string;
     status?: 'planned' | 'open' | 'filled' | 'frozen' | 'closed';
     /** Only the rows valid on this date (YYYY-MM-DD). */
     asOf?: string;
@@ -4105,6 +4302,73 @@ export const requisitions =
 {
     list: (query: RequisitionListQuery = {}) => request<PagedResult<Requisition>>('GET', '/api/hrm/requisitions', { query }),
     get: (id: string) => request<Requisition>('GET', `/api/hrm/requisitions/${id}`),
+};
+
+/** hrm.restructure_steps: One step of a restructure: move, merge, split or reassign, with its plan (FR-HRM-POS-05). Field rules (S1.06) may leave a field out or mask it as text. */
+export interface RestructureStep
+{
+    id: string;
+    companyId: string;
+    restructureId: string;
+    stepNo: number;
+    kind: 'move' | 'merge' | 'split' | 'reassign';
+    plan: unknown;
+    createdAt: string;
+    createdBy: string;
+    updatedAt: string;
+    updatedBy: string;
+    rowVersion: number;
+}
+
+export interface RestructureStepListQuery
+{
+    after?: string;
+    limit?: number;
+    companyId?: string;
+    restructureId?: string;
+    /** stepNo; a leading minus sorts descending. */
+    sort?: 'stepNo' | '-stepNo';
+}
+
+export const restructureSteps =
+{
+    list: (query: RestructureStepListQuery = {}) => request<PagedResult<RestructureStep>>('GET', '/api/hrm/restructure-steps', { query }),
+    get: (id: string) => request<RestructureStep>('GET', `/api/hrm/restructure-steps/${id}`),
+};
+
+/** hrm.restructures: A staged restructure of positions and the people in them, to be published atomically on an effective date (FR-HRM-POS-05). Field rules (S1.06) may leave a field out or mask it as text. */
+export interface Restructure
+{
+    id: string;
+    companyId: string;
+    name: string;
+    effectiveDate: string;
+    reasonCode: string;
+    reason: string | null;
+    workflowInstanceId: string | null;
+    publishedAt: string | null;
+    status: 'draft' | 'pending_approval' | 'approved' | 'published' | 'rejected' | 'cancelled';
+    createdAt: string;
+    createdBy: string;
+    updatedAt: string;
+    updatedBy: string;
+    rowVersion: number;
+}
+
+export interface RestructureListQuery
+{
+    after?: string;
+    limit?: number;
+    companyId?: string;
+    workflowInstanceId?: string;
+    status?: 'draft' | 'pending_approval' | 'approved' | 'published' | 'rejected' | 'cancelled';
+    search?: string;
+}
+
+export const restructures =
+{
+    list: (query: RestructureListQuery = {}) => request<PagedResult<Restructure>>('GET', '/api/hrm/restructures', { query }),
+    get: (id: string) => request<Restructure>('GET', `/api/hrm/restructures/${id}`),
 };
 
 /** hrm.retro_adjustments: Changes discovered after lock (attendance, salary, leave) carried to the next open run (PAY-16, FR-XM-26). Field rules (S1.06) may leave a field out or mask it as text. */

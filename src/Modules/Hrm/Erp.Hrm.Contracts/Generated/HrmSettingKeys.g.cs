@@ -415,6 +415,24 @@ public static class HrmSettingKeys
 
     /// <summary>How many months after a task is closed its evidence files (photographs, documents, signatures) are kept before the nightly job destroys them; a task type may name its own period; 0 means not set, and then no evidence file is destroyed.</summary>
     public const string HrmTfaEvidenceRetentionMonths = "hrm.tfa.evidence_retention_months";
+
+    /// <summary>How many times one client address may check an ID card on the public address in a minute; 0 means not set and keeps the public check closed.</summary>
+    public const string HrmIdcardVerifyRatePerMinute = "hrm.idcard.verify_rate_per_minute";
+
+    /// <summary>How many ID card checks the public address answers in a minute for this customer in all; 0 means not set and keeps the public check closed.</summary>
+    public const string HrmIdcardVerifyCustomerRatePerMinute = "hrm.idcard.verify_customer_rate_per_minute";
+
+    /// <summary>The customer's own public web address (for example https://hr.example.com): the QR code of a card opens the check on it; empty puts only the card's reference in the QR code.</summary>
+    public const string HrmIdcardVerifyBaseUrl = "hrm.idcard.verify_base_url";
+
+    /// <summary>How many months an issued ID card is valid; 0 means not set and a new card has no end date unless one is entered.</summary>
+    public const string HrmIdcardValidityMonths = "hrm.idcard.validity_months";
+
+    /// <summary>Whether one person may hold a second current employment (in another company, or in the same company with a different employee type) next to the main one.</summary>
+    public const string HrmEmploymentsConcurrentAllowed = "hrm.employments.concurrent_allowed";
+
+    /// <summary>Choosing another of a person's current employments as the main one needs a second person's approval.</summary>
+    public const string HrmEmploymentsPrimaryRequiresApproval = "hrm.employments.primary_requires_approval";
 }
 
 /// <summary>Keys of the feature flags declared in the hrm settings manifest (FR-KRN-SET-05).</summary>

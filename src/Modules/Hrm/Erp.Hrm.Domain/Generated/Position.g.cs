@@ -45,6 +45,9 @@ public sealed partial class Position : global::Erp.BuildingBlocks.Domain.Entitie
     /// <summary>budgeted_fte</summary>
     public decimal BudgetedFte { get; set; }
 
+    /// <summary>job_id: fk hrm.jobs; the job of the catalogue this position is an instance of (S1.73a, FR-HRM-POS-07, R-960); the job's own description is read through its version in force</summary>
+    public global::System.Guid? JobId { get; set; }
+
     /// <summary>status</summary>
     public string Status { get; set; } = null!;
 
