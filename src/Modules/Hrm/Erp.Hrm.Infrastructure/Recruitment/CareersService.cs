@@ -878,7 +878,8 @@ internal sealed partial class CareersService(
 
     private async Task<CandidateConsent?> PoolStateAsync(Guid candidateId, CancellationToken ct)
     {
-        var last = await db.Set<CandidateConsent>().AsNoTracking().Where(c => c.CandidateId == candidateId && c.Kind == RecruitmentCodes.PoolConsent)
+        var ring = await retention.GroupAsync(candidateId, ct).ConfigureAwait(false); // a candidate's merged rows count as one (R-936)
+        var last = await db.Set<CandidateConsent>().AsNoTracking().Where(c => ring.Contains(c.CandidateId) && c.Kind == RecruitmentCodes.PoolConsent)
             .OrderByDescending(c => c.GivenAt).ThenByDescending(c => c.Id).FirstOrDefaultAsync(ct).ConfigureAwait(false);
         return last is { Action: RecruitmentCodes.Given } && (last.ExpiresAt is null || last.ExpiresAt > clock.UtcNow) ? last : null;
     }
