@@ -43,6 +43,13 @@ public static class SecurityAdminEndpoints
         Tag(g.MapGet("/security-dashboard", async (ISecurityDashboard s, CancellationToken ct) =>
             await s.ReadAsync(ct).ConfigureAwait(false) is { } dashboard ? Results.Ok(dashboard) : Forbidden()),
             "query", Dashboard, SecurityAdminPermissions.DashboardRead);
+        Tag(g.MapGet("/access-explain", async ([Microsoft.AspNetCore.Mvc.FromQuery] Guid? userId, [Microsoft.AspNetCore.Mvc.FromQuery] string? permission,
+                [Microsoft.AspNetCore.Mvc.FromQuery] Guid? recordId, [Microsoft.AspNetCore.Mvc.FromQuery] string? field, IAccessExplainer s, Erp.BuildingBlocks.Application.Security.IPermissionChecker p, CancellationToken ct) =>
+            !await p.HasPermissionAsync(SecurityAdminPermissions.AccessExplain, ct).ConfigureAwait(false) ? Forbidden()
+                : userId is not { } user || string.IsNullOrWhiteSpace(permission) ? Results.Problem(statusCode: StatusCodes.Status400BadRequest, title: "errors.data.invalid_request")
+                : await s.ExplainAsync(user, permission.Trim(), recordId, string.IsNullOrWhiteSpace(field) ? null : field.Trim(), ct).ConfigureAwait(false) is { } answer ? Results.Ok(answer)
+                : Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "errors.data.not_found")),
+            "query", Dashboard, SecurityAdminPermissions.AccessExplain);
         Tag(g.MapGet("/keys", async (IKeyStatus s, CancellationToken ct) =>
             await s.ReadAsync(ct).ConfigureAwait(false) is { } keys ? Results.Ok(keys) : Forbidden()),
             "query", Dashboard, SecurityAdminPermissions.KeysRead);

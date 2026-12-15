@@ -49,8 +49,16 @@ public sealed class AccessEngine(ITenantConnectionProvider tenant, IClock clock,
 
     internal Task<AccessSnapshot> SnapshotAsync(CancellationToken cancellationToken) => _snapshot ??= LoadAsync(cancellationToken);
 
+    /// <summary>A snapshot given instead of the user's own (the effective-access viewer asks one role at a time, S1.74a, FR-ADM-ROL-05); never set for a request.</summary>
+    internal AccessSnapshot? PresetSnapshot { get; init; }
+
     private async Task<AccessSnapshot> LoadAsync(CancellationToken cancellationToken)
     {
+        if (PresetSnapshot is { } preset)
+        {
+            return preset;
+        }
+
         asOf?.Freeze();
         if (job is { IsBound: true, Grant: { } grant })
         {

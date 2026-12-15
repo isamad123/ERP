@@ -203,6 +203,55 @@ public sealed class SecurityAdminTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Forbidden, (await _h.GetAsync(await _h.UserAsync(Ct, code), "/api/iam/keys", Ct, code)).Status);
     }
 
+    [Fact]
+    public async Task FR_ADM_ROL_05_the_viewer_says_whether_a_user_may_read_a_record_and_which_role_scope_and_field_rule_decide_it()
+    {
+        var code = await _h.ProvisionAsync("sx", Ct);
+        var admin = await _h.UserAsync(Ct, code, "tenant_admin");
+        var company = await ScalarAsync<Guid>(code, "select id from org.companies order by created_at limit 1");
+        var branch = await ScalarAsync<Guid>(code, "select id from org.branches where company_id = $1 order by created_at limit 1", company);
+        var created = await _h.PostAsync(admin, "/api/org/locations", new { companyId = company, branchId = branch, code = "SITE9", nameI18n = new { en = "Site" }, address = new { line1 = "2 Mall Road" }, regionCode = "SD", timeZone = "Asia/Karachi" }, Ct, code);
+        Assert.Equal(HttpStatusCode.Created, created.Status);
+        var location = created.Json.GetProperty("id").GetGuid();
+        Assert.Equal(HttpStatusCode.Created, (await _h.PostAsync(admin, "/api/cfg/field-classifications", new { resource = "org.locations", fieldKey = "region_code", fieldClass = "personal", reason = "test" }, Ct, code)).Status);
+
+        // The user holds two roles: one with no scope on locations (reaches no record) and one with every location but personal fields hidden.
+        var noScope = await _h.RoleAsync(Ct, ReadLocations, code: code);
+        var hidden = await _h.RoleAsync(Ct, ReadLocations, [("org.locations", "all")], [("org.locations", "class:personal", "hidden")], code: code);
+        var user = await _h.UserAsync(Ct, code);
+        await _h.AssignAsync(user, noScope, null, _h.Today.AddDays(-1), null, Ct, code);
+        await _h.AssignAsync(user, hidden, null, _h.Today.AddDays(-1), null, Ct, code);
+
+        var answer = await _h.GetAsync(admin, $"/api/iam/access-explain?userId={user}&permission=org.locations.read&recordId={location}&field=region_code", Ct, code);
+        Assert.Equal(HttpStatusCode.OK, answer.Status);
+        var a = answer.Json;
+        Assert.True(a.GetProperty("allowed").GetBoolean(), answer.Body);
+        Assert.Equal("personal", a.GetProperty("fieldClass").GetString());
+        Assert.Equal("hidden", a.GetProperty("fieldLevel").GetString());
+        var roles = a.GetProperty("roles").EnumerateArray().ToDictionary(r => r.GetProperty("roleId").GetGuid());
+        Assert.False(roles[noScope].GetProperty("reachesRecord").GetBoolean());
+        Assert.Equal(JsonValueKind.Null, roles[noScope].GetProperty("scope").ValueKind);
+        Assert.True(roles[hidden].GetProperty("reachesRecord").GetBoolean());
+        Assert.Equal("all", roles[hidden].GetProperty("scope").GetString());
+        Assert.Equal("class:personal", roles[hidden].GetProperty("fieldRule").GetString());
+        Assert.Equal("direct", roles[hidden].GetProperty("source").GetString());
+
+        // The engine agrees: the user reads the record without the field.
+        Assert.DoesNotContain("\"SD\"", (await _h.GetAsync(user, $"/api/org/locations/{location}", Ct, code)).Body, StringComparison.Ordinal);
+
+        // An action no role holds is refused; without the explain permission the viewer is refused; an unknown record is not found.
+        Assert.False((await _h.GetAsync(admin, $"/api/iam/access-explain?userId={user}&permission=org.locations.update&recordId={location}", Ct, code)).Json.GetProperty("allowed").GetBoolean());
+        Assert.Equal(HttpStatusCode.Forbidden, (await _h.GetAsync(user, $"/api/iam/access-explain?userId={user}&permission=org.locations.read", Ct, code)).Status);
+        Assert.Equal(HttpStatusCode.NotFound, (await _h.GetAsync(admin, $"/api/iam/access-explain?userId={user}&permission=org.locations.read&recordId={Guid.CreateVersion7()}", Ct, code)).Status);
+
+        // A viewer who may explain but cannot read the record learns nothing about it.
+        var explainOnly = await _h.RoleAsync(Ct, [SecurityAdminPermissions.AccessExplain], code: code);
+        var auditor = await _h.UserAsync(Ct, code);
+        await _h.AssignAsync(auditor, explainOnly, null, _h.Today.AddDays(-1), null, Ct, code);
+        Assert.Equal(HttpStatusCode.NotFound, (await _h.GetAsync(auditor, $"/api/iam/access-explain?userId={user}&permission=org.locations.read&recordId={location}", Ct, code)).Status);
+        Assert.Equal(HttpStatusCode.OK, (await _h.GetAsync(auditor, $"/api/iam/access-explain?userId={user}&permission=org.locations.read", Ct, code)).Status);
+    }
+
     // ------------------------------------------------------------------ support
 
     private async Task<T> ScalarAsync<T>(string code, string sql, params object[] values)

@@ -186,6 +186,7 @@ public static partial class ApiHost
         services.AddScoped<ISecurityAlertRules, SecurityAlertService>();
         services.AddScoped<ISecurityDashboard, SecurityDashboardService>();
         services.AddScoped<IKeyStatus, KeyStatusService>();
+        services.AddScoped<IAccessExplainer, AccessExplainer>();
         services.AddScoped<IFieldClassifications, Erp.Kernel.Infrastructure.Settings.FieldClassificationService>();
         Microsoft.Extensions.DependencyInjection.Extensions.ServiceCollectionDescriptorExtensions.TryAddEnumerable(services, ServiceDescriptor.Scoped<Erp.Kernel.Contracts.Access.IHeldChangeHandler, Erp.Kernel.Infrastructure.Settings.FieldClassificationEndHandler>());
 
