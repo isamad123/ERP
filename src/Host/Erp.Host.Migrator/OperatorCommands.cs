@@ -64,6 +64,11 @@ public static class OperatorCommands
           licence refresh [--tenant <code>]              records licence-state changes, activates scheduled entitlements,
                                                          takes usage readings (the worker does this every hour)
           usage statement --tenant <code> --month <yyyymm>
+          push relay register --tenant <code> [--new-key yes]
+                                                         on an on-premises server that sends push through the vendor's relay (Push__Provider=relay):
+                                                         makes this installation's signing key, kept in the secret store, and registers it with the
+                                                         licence; --new-key makes the next key (a rotation, or after the vendor revoked the old one)
+          push relay status                              the relay state, the key id and fingerprint (never the key); exit 3 unless ok
           workflow escalate [--tenant <code>]            moves approval tasks past their time limit to the next level
                                                          (the worker does this every minute; never approves anything)
         Commands marked [as] change customers or entitlements (slice S1.17a, R-037): add --as <platform e-mail> --otp <current
@@ -138,6 +143,7 @@ public static class OperatorCommands
         {
             var command = args[0] is "migrate" ? "migrate"
                 : args.Length > 2 && args[0] == "tenant" && args[1] == "environment" ? "tenant environment " + args[2] // S1.63b: three words
+                : args.Length > 2 && args[0] == "push" && args[1] == "relay" ? "push relay " + args[2] // S1.77b: three words
                 : args.Length > 1 ? args[0] + " " + args[1] : args[0];
             var options = Options(args.Skip(command.Count(ch => ch == ' ') + 1).ToArray());
             var context = new Context(output, options);
@@ -157,6 +163,8 @@ public static class OperatorCommands
                 "entitlement draft" => await EntitlementDraftAsync(context, cancellationToken).ConfigureAwait(false),
                 "entitlement apply" => await EntitlementApplyAsync(context, cancellationToken).ConfigureAwait(false),
                 "entitlement history" => await EntitlementHistoryAsync(context, cancellationToken).ConfigureAwait(false),
+                "push relay register" or "push relay status"
+                    => await PushRelayCommands.RunAsync(command, context.Output, context.Option, context.OptionalOption, Context.ControlPlane, context.Secrets, context.Clock, cancellationToken).ConfigureAwait(false),
                 "licence refresh" => await LicenceRefreshAsync(context, cancellationToken).ConfigureAwait(false),
                 "usage statement" => await UsageStatementAsync(context, cancellationToken).ConfigureAwait(false),
                 "workflow escalate" => await WorkflowEscalateAsync(context, cancellationToken).ConfigureAwait(false),
@@ -487,11 +495,15 @@ public static class OperatorCommands
 
     private static async Task<int> LicenceRefreshAsync(Context c, CancellationToken cancellationToken)
     {
-        var outcomes = await new LicenceMaintenance(Context.ControlPlane, c.Secrets, c.Clock, new Erp.Hrm.Infrastructure.Employments.ActiveEmployeeCounter()).RunAsync(c.OptionalOption("tenant"), cancellationToken).ConfigureAwait(false);
+        // S1.77b: with the push relay settings present, the refresh also presents the licence to the relay (R-1094).
+        using var relay = Erp.Kernel.Infrastructure.Notifications.Push.Relay.PushRelayClientOptions.From(Env("Push__Relay__BaseAddress"), Env("Push__Relay__KeyRef")) is { } relayOptions
+            ? new Erp.Kernel.Infrastructure.Notifications.Push.Relay.PushRelayRegistrar(relayOptions, new Erp.Kernel.Infrastructure.Notifications.Push.Relay.InstallationKeyStore(relayOptions, c.Secrets), c.Clock)
+            : null;
+        var outcomes = await new LicenceMaintenance(Context.ControlPlane, c.Secrets, c.Clock, new Erp.Hrm.Infrastructure.Employments.ActiveEmployeeCounter(), relay).RunAsync(c.OptionalOption("tenant"), cancellationToken).ConfigureAwait(false);
         foreach (var o in outcomes)
         {
             await c.Output.WriteLineAsync(o.Error is null
-                ? $"{o.Code}: state {o.State}{(o.Changed ? $" (was {o.PreviousState})" : string.Empty)}{(o.Activated is { } v ? $", scheduled v{v} now in force" : string.Empty)}, {o.Readings} usage readings, {o.LimitEventsCopied} limit events copied"
+                ? $"{o.Code}: state {o.State}{(o.Changed ? $" (was {o.PreviousState})" : string.Empty)}{(o.Activated is { } v ? $", scheduled v{v} now in force" : string.Empty)}, {o.Readings} usage readings, {o.LimitEventsCopied} limit events copied{(o.PushRelay is { } relayState ? $", push relay {relayState}" : string.Empty)}"
                 : $"{o.Code}: FAILED: {o.Error}").ConfigureAwait(false);
         }
 
