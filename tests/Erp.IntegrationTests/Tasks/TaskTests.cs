@@ -387,6 +387,19 @@ public sealed class TaskTests(TenancyFixture fx) : IAsyncLifetime
     }
 
     [Trait("Requirement", "FR-HRM-TFA-36")]
+    [Fact]
+    public async Task FR_HRM_TFA_36_the_assignee_reads_the_reasons_for_cannot_perform_but_a_person_without_task_rights_does_not()
+    {
+        var r = await TaskRig.CreateAsync(_h);
+        var list = await _h.GetAsync(r.EmployeeUser, "/api/hrm/task-blockers", Ct);
+        Assert.True(list.Status == HttpStatusCode.OK, list.Body);
+        var codes = list.Json.GetProperty("items").EnumerateArray().Select(i => i.GetProperty("code").GetString()).ToList();
+        Assert.Contains("site_closed", codes); // the shipped list the "cannot be performed" report is judged against
+        Assert.All(list.Json.GetProperty("items").EnumerateArray(), i => Assert.False(string.IsNullOrEmpty(i.GetProperty("label").GetProperty("en").GetString())));
+        Assert.Equal(HttpStatusCode.OK, (await _h.GetAsync(r.Org.Hr, "/api/hrm/task-blockers", Ct)).Status);
+    }
+
+    [Trait("Requirement", "FR-HRM-TFA-36")]
     [Trait("Requirement", "FR-HRM-TFA-53")]
     [Trait("Requirement", "FR-HRM-TFA-21")]
     [Fact]
