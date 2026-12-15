@@ -36,6 +36,8 @@ internal static class OfferSupport
             await CareersSupport.EnableAsync(c, Ct);
         }
 
+        // The offer's budget step goes to the finance approvers when the customer has any (other tests in the namespace make them), so the approver holds both roles.
+        rig.Admin = await h.UserAsync(Ct, null, "hr_admin", "finance_approver");
         var (application, candidate, email) = await rig.ApplyAsync();
         await h.ExecAsync("update hrm.applications set recruiter_user_id = $1 where id = $2", Ct, rig.Recruiter, application);
         var code = "BASIC" + Guid.NewGuid().ToString("N")[..6].ToUpperInvariant();
