@@ -361,8 +361,12 @@ public sealed class DeviceTests(TenancyFixture fx) : IAsyncLifetime
         var endpoints = ((IEndpointRouteBuilder)h.App).DataSources.SelectMany(d => d.Endpoints).OfType<RouteEndpoint>().ToList();
         var guarded = endpoints.Where(e => e.RoutePattern.RawText!.EndsWith("/reveal", StringComparison.Ordinal)
             || (e.Metadata.GetMetadata<HttpMethodMetadata>()?.HttpMethods.Contains("GET") == true
-                && (e.RoutePattern.RawText!.StartsWith("/api/hrm/payslips/", StringComparison.Ordinal) || e.RoutePattern.RawText == "/api/hrm/my/payslips"))).ToList();
-        Assert.True(guarded.Count >= 7, string.Join(", ", guarded.Select(e => e.RoutePattern.RawText)));
+                && (e.RoutePattern.RawText!.StartsWith("/api/hrm/payslips/", StringComparison.Ordinal) || e.RoutePattern.RawText == "/api/hrm/my/payslips"
+                    // S1.68d (R-1210, R-1214): the phone's pay summary and a person's tax certificates are pay data too.
+                    || e.RoutePattern.RawText.StartsWith("/api/hrm/me/pay/", StringComparison.Ordinal) || e.RoutePattern.RawText == "/api/hrm/my/tax-certificates"
+                    || e.RoutePattern.RawText.StartsWith("/api/hrm/tax-certificates/{id:guid}", StringComparison.Ordinal)))).ToList();
+        Assert.True(guarded.Count >= 11, string.Join(", ", guarded.Select(e => e.RoutePattern.RawText)));
+        Assert.Contains(guarded, e => e.RoutePattern.RawText == "/api/hrm/me/pay/summary");
         Assert.Contains(guarded, e => e.RoutePattern.RawText == "/api/hrm/recruitment/candidates/{id:guid}/national-id/reveal");
         Assert.All(guarded, e => Assert.True(e.Metadata.GetMetadata<DeviceGateMetadata>() is not null, e.RoutePattern.RawText + " has no device gate"));
         // The payslip files' owner is a gated attachment owner (the refusal itself is shown over HTTP in the step-up test).

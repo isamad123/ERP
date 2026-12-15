@@ -2974,6 +2974,8 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             // S1.68b: the person's own leave summary and history (the token user's own; none of A's ids in the path).
             "GET /api/hrm/me/leave/summary" => ("/api/hrm/me/leave/summary", null),
             "GET /api/hrm/me/leave/requests" => ("/api/hrm/me/leave/requests", null),
+            // S1.68d: the person's own pay summary for the phone (the token user's own; none of A's ids in the path, as the attendance and leave reads above).
+            "GET /api/hrm/me/pay/summary" => ("/api/hrm/me/pay/summary", null),
             "GET /api/hrm/me/change-rules" => ("/api/hrm/me/change-rules", null),
             "GET /api/hrm/me/change-requests" => ("/api/hrm/me/change-requests", null),
             "POST /api/hrm/me/change-requests" => ("/api/hrm/me/change-requests", Json(new { kind = "contact", proposed = new { kind = "mobile", value = "0300" + Guid.NewGuid().ToString("N")[..7] } })),
