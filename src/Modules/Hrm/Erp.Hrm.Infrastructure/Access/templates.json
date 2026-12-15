@@ -1,5 +1,5 @@
 {
- "_comment": "S1.40a (CR-094 S1.40a detail, R-177): the one bank file template shipped is a neutral CSV EXAMPLE, not any bank's format; a customer loads its bank's layout as template data. Product sample letter templates (S1.24b, CR-080 detail, ruling Q10): one per letter type and language, seeded as pack templates for all companies by TemplateSeedSetup. Sample, to be adapted by the customer and reviewed; the Urdu texts need a native speaker's review (R-062). A customer's own template of the same code for a company, or a new version, takes precedence. S1.40b (CR-094 S1.40b detail; slice S1.40 Build item 6): a sample bilingual payslip, code payslip, kind payslip, in English and Urdu; a customer edits it in the template editor (S1.15d): company letterhead, English and Urdu blocks, earnings, deductions, employer lines (shown only when the company's setting hrm.pay.slip_show_employer_cost is on), net pay and year-to-date. Urdu texts to be reviewed by a native speaker (R-062). S1.44b (CR-100 S1.44b detail, Q6; slice S1.44 Build items 5 and 7): sample bilingual documents of kind report, a provident fund account statement (pf_statement, entity hrm.provident_fund_accounts) and a total rewards statement (total_rewards, entity hrm.total_rewards), in English and Urdu; a customer edits them in the template editor. Urdu texts to be reviewed by a native speaker (R-062). S1.64c (CR-150; slice S1.64 Build item 17, FR-HRM-PRV-09; R-977): location_dpia, the data protection impact assessment template filled from the purpose register (entity hrm.location_purposes); a starting point for counsel, no legal basis filled in. S1.73a instalment 2 (CR-149, R-957; FR-HRM-EMP-14): a sample ID card template per language (name, number, designation, unit, optional photograph and a QR code of the card's random reference); a customer adapts it or loads its own of the same code. The Urdu text needs a native speaker's review (R-062).",
+ "_comment": "S1.72b (CR-166; slice S1.72 Build item 8, FR-HRM-ERL-02): sample case documents of entity hrm.case_notes (made from one note of a case by its owner): case_show_cause, case_hearing_notice and case_outcome_letter, in English and Urdu; a case type names the ones it uses by stage; a customer adapts them. Urdu texts to be reviewed by a native speaker (R-062). S1.40a (CR-094 S1.40a detail, R-177): the one bank file template shipped is a neutral CSV EXAMPLE, not any bank's format; a customer loads its bank's layout as template data. Product sample letter templates (S1.24b, CR-080 detail, ruling Q10): one per letter type and language, seeded as pack templates for all companies by TemplateSeedSetup. Sample, to be adapted by the customer and reviewed; the Urdu texts need a native speaker's review (R-062). A customer's own template of the same code for a company, or a new version, takes precedence. S1.40b (CR-094 S1.40b detail; slice S1.40 Build item 6): a sample bilingual payslip, code payslip, kind payslip, in English and Urdu; a customer edits it in the template editor (S1.15d): company letterhead, English and Urdu blocks, earnings, deductions, employer lines (shown only when the company's setting hrm.pay.slip_show_employer_cost is on), net pay and year-to-date. Urdu texts to be reviewed by a native speaker (R-062). S1.44b (CR-100 S1.44b detail, Q6; slice S1.44 Build items 5 and 7): sample bilingual documents of kind report, a provident fund account statement (pf_statement, entity hrm.provident_fund_accounts) and a total rewards statement (total_rewards, entity hrm.total_rewards), in English and Urdu; a customer edits them in the template editor. Urdu texts to be reviewed by a native speaker (R-062). S1.64c (CR-150; slice S1.64 Build item 17, FR-HRM-PRV-09; R-977): location_dpia, the data protection impact assessment template filled from the purpose register (entity hrm.location_purposes); a starting point for counsel, no legal basis filled in. S1.73a instalment 2 (CR-149, R-957; FR-HRM-EMP-14): a sample ID card template per language (name, number, designation, unit, optional photograph and a QR code of the card's random reference); a customer adapts it or loads its own of the same code. The Urdu text needs a native speaker's review (R-062).",
  "module": "hrm",
  "templates": [
   {
@@ -493,6 +493,78 @@
    },
    "outputFormat": "pdf",
    "body": "<div dir=\"rtl\" style=\"width:85.6mm;border:1px solid #444;padding:4mm;font-size:10pt\"><p style=\"margin:0\"><strong>{{ company.name }}</strong></p><table style=\"width:100%;margin-top:3mm\"><tr><td style=\"width:24mm;vertical-align:top\">{{ if card.photo }}<img src=\"{{ card.photo }}\" alt=\"\" style=\"width:22mm;height:28mm;object-fit:cover\">{{ end }}</td><td style=\"vertical-align:top\"><p style=\"margin:0\"><strong>{{ employee.full_name }}</strong></p><p style=\"margin:0\">{{ employee.designation }}</p><p style=\"margin:0\">{{ employee.unit }}</p><p style=\"margin:2mm 0 0\">شناخت: {{ employee.employee_no }}</p><p style=\"margin:0\">کارڈ: {{ card.number }}</p><p style=\"margin:0\">اجرا: {{ card.issued_on | date.to_string '%d %b %Y' }}</p>{{ if card.valid_to }}<p style=\"margin:0\">میعاد تک: {{ card.valid_to | date.to_string '%d %b %Y' }}</p>{{ end }}</td><td style=\"width:24mm;vertical-align:top\"><div style=\"width:22mm;height:22mm\">{{ qr card.verify }}</div></td></tr></table></div>"
+  },
+  {
+   "code": "case_show_cause",
+   "kind": "letter",
+   "entityType": "hrm.case_notes",
+   "language": "en",
+   "name": {
+    "en": "(sample) Case show-cause notice",
+    "ur": "(نمونہ) کیس کا وجہ بتاؤ نوٹس"
+   },
+   "outputFormat": "pdf",
+   "body": "<div><p>{{ case.number }}<br>{{ note.date | date.to_string '%d %B %Y' }}</p><p>{{ if note.to == 'complainant' }}{{ complainant.name }}<br>Employee no. {{ complainant.employee_no }}{{ else }}{{ respondent.name }}<br>Employee no. {{ respondent.employee_no }}{{ end }}</p><p><strong>Show-cause notice</strong></p><p>{{ note.text }}</p>{{ if note.reply_due }}<p>Please give your written reply by {{ note.reply_due | date.to_string '%d %B %Y' }}.</p>{{ end }}<p>This notice is confidential.</p><p>Sincerely,<br>{{ company.name }}</p></div>"
+  },
+  {
+   "code": "case_show_cause",
+   "kind": "letter",
+   "entityType": "hrm.case_notes",
+   "language": "ur",
+   "name": {
+    "en": "(sample) Case show-cause notice",
+    "ur": "(نمونہ) کیس کا وجہ بتاؤ نوٹس"
+   },
+   "outputFormat": "pdf",
+   "body": "<div><p>{{ case.number }}<br>{{ note.date | date.to_string '%d %B %Y' }}</p><p>{{ if note.to == 'complainant' }}{{ complainant.name }}<br>ملازم نمبر {{ complainant.employee_no }}{{ else }}{{ respondent.name }}<br>ملازم نمبر {{ respondent.employee_no }}{{ end }}</p><p><strong>وجہ بتاؤ نوٹس</strong></p><p>{{ note.text }}</p>{{ if note.reply_due }}<p>براہِ کرم اپنا تحریری جواب {{ note.reply_due | date.to_string '%d %B %Y' }} تک دیں۔</p>{{ end }}<p>یہ نوٹس خفیہ ہے۔</p><p>مخلص،<br>{{ company.name }}</p></div>"
+  },
+  {
+   "code": "case_hearing_notice",
+   "kind": "letter",
+   "entityType": "hrm.case_notes",
+   "language": "en",
+   "name": {
+    "en": "(sample) Case hearing notice",
+    "ur": "(نمونہ) کیس کی سماعت کا نوٹس"
+   },
+   "outputFormat": "pdf",
+   "body": "<div><p>{{ case.number }}<br>{{ note.date | date.to_string '%d %B %Y' }}</p><p>{{ if note.to == 'complainant' }}{{ complainant.name }}<br>Employee no. {{ complainant.employee_no }}{{ else }}{{ respondent.name }}<br>Employee no. {{ respondent.employee_no }}{{ end }}</p><p><strong>Notice of hearing</strong></p>{{ if note.held_at }}<p>The hearing is on {{ note.held_at | date.to_string '%d %B %Y' }} at {{ note.held_time }}{{ if note.place }}, {{ note.place }}{{ end }}.</p>{{ end }}<p>{{ note.text }}</p><p>This notice is confidential.</p><p>Sincerely,<br>{{ company.name }}</p></div>"
+  },
+  {
+   "code": "case_hearing_notice",
+   "kind": "letter",
+   "entityType": "hrm.case_notes",
+   "language": "ur",
+   "name": {
+    "en": "(sample) Case hearing notice",
+    "ur": "(نمونہ) کیس کی سماعت کا نوٹس"
+   },
+   "outputFormat": "pdf",
+   "body": "<div><p>{{ case.number }}<br>{{ note.date | date.to_string '%d %B %Y' }}</p><p>{{ if note.to == 'complainant' }}{{ complainant.name }}<br>ملازم نمبر {{ complainant.employee_no }}{{ else }}{{ respondent.name }}<br>ملازم نمبر {{ respondent.employee_no }}{{ end }}</p><p><strong>سماعت کا نوٹس</strong></p>{{ if note.held_at }}<p>سماعت {{ note.held_at | date.to_string '%d %B %Y' }} کو {{ note.held_time }} بجے{{ if note.place }}، {{ note.place }} میں{{ end }} ہوگی۔</p>{{ end }}<p>{{ note.text }}</p><p>یہ نوٹس خفیہ ہے۔</p><p>مخلص،<br>{{ company.name }}</p></div>"
+  },
+  {
+   "code": "case_outcome_letter",
+   "kind": "letter",
+   "entityType": "hrm.case_notes",
+   "language": "en",
+   "name": {
+    "en": "(sample) Case decision letter",
+    "ur": "(نمونہ) کیس کے فیصلے کا خط"
+   },
+   "outputFormat": "pdf",
+   "body": "<div><p>{{ case.number }}<br>{{ note.date | date.to_string '%d %B %Y' }}</p><p>{{ respondent.name }}<br>Employee no. {{ respondent.employee_no }}</p><p><strong>Decision: {{ case.type }}</strong></p><p>The matter has been decided: {{ outcome.name }}.</p>{{ if outcome.reasons }}<p>{{ outcome.reasons }}</p>{{ end }}<p>This letter is confidential. Nothing in it changes your employment or pay by itself; any such step is taken separately and in writing.</p><p>Sincerely,<br>{{ company.name }}</p></div>"
+  },
+  {
+   "code": "case_outcome_letter",
+   "kind": "letter",
+   "entityType": "hrm.case_notes",
+   "language": "ur",
+   "name": {
+    "en": "(sample) Case decision letter",
+    "ur": "(نمونہ) کیس کے فیصلے کا خط"
+   },
+   "outputFormat": "pdf",
+   "body": "<div><p>{{ case.number }}<br>{{ note.date | date.to_string '%d %B %Y' }}</p><p>{{ respondent.name }}<br>ملازم نمبر {{ respondent.employee_no }}</p><p><strong>فیصلہ: {{ case.type_ur }}</strong></p><p>معاملے کا فیصلہ ہو گیا ہے: {{ outcome.name_ur }}۔</p>{{ if outcome.reasons }}<p>{{ outcome.reasons }}</p>{{ end }}<p>یہ خط خفیہ ہے۔ اس میں کوئی بات بذاتِ خود آپ کی ملازمت یا تنخواہ تبدیل نہیں کرتی؛ ایسا کوئی قدم الگ اور تحریری طور پر اٹھایا جاتا ہے۔</p><p>مخلص،<br>{{ company.name }}</p></div>"
   }
  ]
 }

@@ -68,5 +68,6 @@
   "permissions.hrm.privacy_requests.request_own": "Ask for a copy of one's own personal data in a portable format (HR approves and prepares it).",
   "privacy.category.tasks": "Field tasks",
   "privacy.keep.tasks": "Field tasks, what was submitted for them and their reminders are kept as work records for the period set for tasks; their evidence files are destroyed by their own retention and a file under a legal hold is never destroyed.",
-  "privacy.keep.cases": "Employee-relations cases, their team, sealed notes and stage history are confidential records kept as they are; the generic privacy tools never erase or anonymise them, and their retention is set for cases."
+  "privacy.keep.cases": "Employee-relations cases, their team, sealed notes and stage history are confidential records kept as they are; the generic privacy tools never erase or anonymise them, and their retention is set for cases.",
+  "privacy.refused.case_open": "The person is a party to an employee-relations case that is still open or on legal hold; their identity is kept until it is closed and released."
 }

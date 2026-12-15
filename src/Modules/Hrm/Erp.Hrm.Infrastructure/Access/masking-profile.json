@@ -749,6 +749,9 @@
     "hrm.case_members": {"action": "clear", "reason": "the teams of confidential cases (S1.72a, R-1201)"},
     "hrm.case_notes": {"action": "clear", "reason": "the sealed, hash-chained notes and decisions of confidential cases (S1.72a, R-1201)"},
     "hrm.case_stage_log": {"action": "clear", "reason": "the stage history and reasons of confidential cases (S1.72a, R-1201)"},
+    "hrm.case_actions": {"action": "clear", "reason": "the disciplinary actions proposed by decided confidential cases (S1.72b, R-1201)"},
+    "hrm.case_exports": {"action": "clear", "reason": "the exports of confidential cases and their case-specific reasons (S1.72b, R-1201)"},
+    "hrm.case_anonymous_reporters": {"action": "clear", "reason": "the keyed codes of anonymous reporters (S1.72b, finding 5)"},
     "hrm.location_evidence": {"action": "clear", "reason": "positions and device facts of people's phone punches (S1.64b); the punches in a copy keep only their verdicts"},
     "hrm.attendance_exceptions": {"columns": {"reason": {"strategy": "text"}}},
     "hrm.geo_fences": {
