@@ -79,7 +79,7 @@
   "reports.tasks.department_performance.name": "شعبہ وار کاموں کی کارکردگی",
   "reports.tasks.department_performance.description": "مقررہ وقت کے مقابلے تکمیل، دوبارہ کام کی شرح اور مدت، شعبے یا مقام کے حساب سے۔",
   "reports.tasks.field_activity_area.name": "علاقے کے حساب سے فیلڈ سرگرمی",
-  "reports.tasks.field_activity_area.description": "مقام، شاخ یا شعبے کے حساب سے کاموں کی گنتی اور جگہ کے نتائج۔ واقعات کا نقشہ الگ اجازت ہے۔",
+  "reports.tasks.field_activity_area.description": "مقام، برانچ یا شعبے کے حساب سے کاموں کی گنتی اور جگہ کے نتائج۔ واقعات کا نقشہ الگ اجازت ہے۔",
   "reports.tasks.completion_turnaround.name": "کام کی تکمیل کی مدت",
   "reports.tasks.completion_turnaround.description": "کام دیے جانے سے اس کی منظوری تک کا وقت، کام کی قسم یا شعبے کے حساب سے۔",
   "reports.tasks.review_turnaround.name": "جائزے اور منظوری کی مدت",
