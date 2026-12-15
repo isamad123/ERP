@@ -3,19 +3,23 @@
 // correction form. All text from the catalogues (English and Urdu), logical layout only, status as text plus a mark (never colour alone), large touch targets.
 import { useCallback, useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import { dayChip, reasonCode, shiftMonth } from '@erp/mobile-api-client';
-import type { DayView, ExceptionRow, MonthDay, MonthView, NoFix, NoticeView, PunchDirection, PunchView, RequestRow, Tone } from '@erp/mobile-api-client';
+import { EXCEPTION_OWNER_TYPE, REGULARIZATION_OWNER_TYPE, dayChip, reasonCode, shiftMonth } from '@erp/mobile-api-client';
+import type { DayView, ExceptionRow, MonthDay, MonthView, NoFix, NoticeView, PunchDirection, PunchView, RequestRow, ReturnedReview, Tone } from '@erp/mobile-api-client';
 import { formatDay, formatMonth, formatNumber, formatTime, hasMessage } from '@erp/mobile-i18n';
 import type { Language, MessageKey } from '@erp/mobile-i18n';
 import { theme } from '@erp/mobile-theme';
 import { Body, Button, Card, Chip, Row, colours, touchTarget, useLook } from '../shell/ui';
 import type { Translate } from '../shell/ui';
 import type { AttendanceController, Loaded } from './controller';
+import { ProofSection } from '../files/ProofSection';
+import type { ProofController } from '../files/proof';
 
 export interface AttendanceScreenProps {
   controller: AttendanceController;
   /** The company's time zone (`GET /api/kernel/me`). */
   timeZone: () => string;
+  /** Proof files on a correction and the answer to a returned review (S1.68c, R-1020); without it those blocks are not shown. */
+  proof?: ProofController;
 }
 
 type View_ = { kind: 'today' } | { kind: 'month'; month: string | null } | { kind: 'day'; date: string } | { kind: 'correct'; date: string | null; exception: ExceptionRow | null } | { kind: 'exceptions' };
@@ -27,14 +31,14 @@ export function textOf(t: Translate, key: string, fallback: MessageKey, values?:
 
 const time = (language: Language, iso: string | null, zone: string) => (iso ? formatTime(language, new Date(iso), zone) : '');
 
-export function AttendanceScreen({ controller, timeZone }: AttendanceScreenProps) {
+export function AttendanceScreen({ controller, timeZone, proof }: AttendanceScreenProps) {
   const { t } = useLook();
   const [view, setView] = useState<View_>({ kind: 'today' });
   let content;
   if (view.kind === 'month') content = <MonthScreen controller={controller} timeZone={timeZone()} start={view.month} onDay={(date) => setView({ kind: 'day', date })} />;
-  else if (view.kind === 'day') content = <DayScreen controller={controller} timeZone={timeZone()} date={view.date} onCorrect={(date, exception) => setView({ kind: 'correct', date, exception })} />;
+  else if (view.kind === 'day') content = <DayScreen controller={controller} timeZone={timeZone()} date={view.date} onCorrect={(date, exception) => setView({ kind: 'correct', date, exception })} proof={proof} />;
   else if (view.kind === 'correct') content = <CorrectionForm controller={controller} date={view.date} exception={view.exception} onDone={() => setView({ kind: 'today' })} />;
-  else if (view.kind === 'exceptions') content = <ExceptionsScreen controller={controller} onExplain={(exception) => setView({ kind: 'correct', date: exception.workDate, exception })} />;
+  else if (view.kind === 'exceptions') content = <ExceptionsScreen controller={controller} proof={proof} onExplain={(exception) => setView({ kind: 'correct', date: exception.workDate, exception })} />;
   else content = <TodayScreen controller={controller} timeZone={timeZone()} />;
   const tabs: [View_['kind'], MessageKey][] = [['today', 'att.tab.today'], ['month', 'att.tab.month'], ['exceptions', 'att.tab.exceptions'], ['correct', 'att.tab.correct']];
   return (
@@ -267,7 +271,7 @@ function DayCell({ day, language, timeZone, onPress }: { day: MonthDay; language
 }
 
 // ------------------------------------------------------------------ one day (Build item 2, ATT-79)
-function DayScreen({ controller, timeZone, date, onCorrect }: { controller: AttendanceController; timeZone: string; date: string; onCorrect: (date: string, exception: ExceptionRow | null) => void }) {
+function DayScreen({ controller, timeZone, date, onCorrect, proof }: { controller: AttendanceController; timeZone: string; date: string; onCorrect: (date: string, exception: ExceptionRow | null) => void; proof?: ProofController }) {
   const { t, language } = useLook();
   const state = useLoaded(() => controller.day(date), [controller, date]);
   const [positions, setPositions] = useState<string[] | null>(null);
@@ -300,14 +304,15 @@ function DayScreen({ controller, timeZone, date, onCorrect }: { controller: Atte
         <Button label={t('att.day.show_positions')} secondary onPress={() => void showPositions()} />
         {positions ? (positions.length === 0 ? <Body muted>{t('att.day.no_positions')}</Body> : positions.map((p) => <Body key={p}>{p}</Body>)) : null}
       </Card>
-      <ItemsCard exceptions={view.exceptions} requests={view.requests} onExplain={(x) => onCorrect(date, x)} />
+      <ItemsCard exceptions={view.exceptions} requests={view.requests} onExplain={(x) => onCorrect(date, x)} proof={proof} />
       {!view.locked ? <Button label={t('att.day.correct')} onPress={() => onCorrect(date, null)} /> : null}
     </View>
   );
 }
 
-function ItemsCard({ exceptions, requests, onExplain }: { exceptions: ExceptionRow[] | null; requests: RequestRow[] | null; onExplain: (x: ExceptionRow) => void }) {
+function ItemsCard({ exceptions, requests, onExplain, proof }: { exceptions: ExceptionRow[] | null; requests: RequestRow[] | null; onExplain: (x: ExceptionRow) => void; proof?: ProofController }) {
   const { t, language } = useLook();
+  const [proofFor, setProofFor] = useState<string | null>(null);
   return (
     <Card title={t('att.items.title')}>
       {(exceptions ?? []).map((x) => (
@@ -327,6 +332,8 @@ function ItemsCard({ exceptions, requests, onExplain }: { exceptions: ExceptionR
             <Chip label={textOf(t, `att.request.${r.status}`, 'att.request.other')} tone={r.status === 'approved' ? 'ok' : r.status === 'submitted' ? 'wait' : 'bad'} />
           </Row>
           <Body muted>{r.reason}</Body>
+          {proof && r.status === 'submitted' ? <Button label={t(proofFor === r.id ? 'att.proof.hide' : 'att.proof.add')} secondary onPress={() => setProofFor(proofFor === r.id ? null : r.id)} /> : null}
+          {proof && proofFor === r.id ? <ProofSection proof={proof} ownerType={REGULARIZATION_OWNER_TYPE} ownerId={r.id} canAdd /> : null}
         </View>
       ))}
       {(exceptions ?? []).length + (requests ?? []).length === 0 ? <Body muted>{t('att.items.none')}</Body> : null}
@@ -335,10 +342,55 @@ function ItemsCard({ exceptions, requests, onExplain }: { exceptions: ExceptionR
 }
 
 // ------------------------------------------------------------------ exceptions of the month (MOB-42, ATT-56)
-function ExceptionsScreen({ controller, onExplain }: { controller: AttendanceController; onExplain: (x: ExceptionRow) => void }) {
+function ExceptionsScreen({ controller, onExplain, proof }: { controller: AttendanceController; onExplain: (x: ExceptionRow) => void; proof?: ProofController }) {
   const state = useLoaded(() => controller.month(), [controller]);
   if (!state || state.kind === 'offline' || state.kind === 'error') return <LoadState state={state} />;
-  return <ItemsCard exceptions={state.value.exceptions} requests={state.value.requests} onExplain={onExplain} />;
+  return (
+    <View style={styles.gap}>
+      {proof ? <ReturnedReviews controller={controller} proof={proof} /> : null}
+      <ItemsCard exceptions={state.value.exceptions} requests={state.value.requests} onExplain={onExplain} proof={proof} />
+    </View>
+  );
+}
+
+// ------------------------------------------------------------------ a returned location review (review S1.68 L2, R-1020)
+function ReturnedReviews({ controller, proof }: { controller: AttendanceController; proof: ProofController }) {
+  const { t, language, themeName } = useLook();
+  const border = colours(themeName).colorBorder;
+  const ink = colours(themeName).colorText;
+  const state = useLoaded(() => controller.returnedReviews(), [controller]);
+  const [open, setOpen] = useState<ReturnedReview | null>(null);
+  const [reason, setReason] = useState('');
+  const [message, setMessage] = useState<string | null>(null);
+  const [sent, setSent] = useState<string[]>([]);
+  if (!state || state.kind !== 'server') return null;
+  const rows = state.value.filter((r) => !sent.includes(r.id));
+  if (rows.length === 0) return message ? <Body>{message}</Body> : null;
+  const send = async (review: ReturnedReview) => {
+    const out = await controller.answerReview(review, reason);
+    if (out.kind === 'done') { setSent([...sent, review.id]); setOpen(null); setReason(''); setMessage(t('att.returned.sent')); }
+    else if (out.kind === 'gaps') setMessage(t('att.correct.gap.reason'));
+    else if (out.kind === 'offline') setMessage(t('lv.needs_connection'));
+    else setMessage(textOf(t, `att.reason.${reasonCode(out.code)}`, 'att.reason.generic'));
+  };
+  return (
+    <Card title={t('att.returned.title')}>
+      <Body muted>{t('att.returned.note')}</Body>
+      {rows.map((r) => (
+        <View key={r.id} style={styles.listRow}>
+          <Body>{`${textOf(t, `att.flag.${r.kind}`, 'att.flag.other')} (${formatDay(language, r.workDate)})`}</Body>
+          {open?.id === r.id ? (
+            <>
+              <TextInput accessibilityLabel={t('att.correct.reason')} value={reason} onChangeText={setReason} multiline maxLength={500} style={[styles.input, { borderColor: border, color: ink }]} />
+              <ProofSection proof={proof} ownerType={EXCEPTION_OWNER_TYPE} ownerId={r.id} canAdd />
+              <Button label={t('att.returned.send')} onPress={() => void send(r)} />
+            </>
+          ) : <Button label={t('att.returned.answer')} secondary onPress={() => { setOpen(r); setReason(r.reason ?? ''); setMessage(null); }} />}
+        </View>
+      ))}
+      {message ? <Body>{message}</Body> : null}
+    </Card>
+  );
 }
 
 // ------------------------------------------------------------------ the correction form (Build item 3; ATT-56, ATT-63)

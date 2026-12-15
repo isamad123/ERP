@@ -170,4 +170,24 @@ describe('leave screens (S1.68b items 8 to 11; FR-HRM-MOB-50 to -52, LVE-04, LVE
       expect(rendered()).not.toMatch(/"(lv|errors)\.[a-z_.]+"/);
     });
   }
+
+  for (const language of ['en', 'ur'] as const) {
+    const t = (key: Parameters<typeof translate>[1], values?: Record<string, string | number>) => translate(language, key, values);
+    it(`${language}: S1.68c R-1072: a draft request gets the camera and file buttons for its supporting document, a sent one only lists the files`, async () => {
+      const proof = { list: jest.fn(async () => ({ kind: 'server', value: [{ id: 'f1', fileName: 'certificate.pdf', contentType: 'application/pdf', size: 10 }] })), add: jest.fn(async () => ({ kind: 'added', name: 'x.jpg' })) };
+      const draft = fake({ detail: jest.fn(async () => ({ kind: 'server', value: readLeaveDetail({ id: 'r1', requestNo: 'LV-1', status: 'draft', startDate: '2026-12-21', endDate: '2026-12-22', days: 2, unit: 'half_day' }) })) });
+      await wrap(language, <LeaveScreen controller={draft} requestId="r1" proof={proof as never} />);
+      expect(await screen.findByText('certificate.pdf')).toBeTruthy();
+      expect(screen.getByLabelText(t('fl.take_photo'))).toBeTruthy();
+      expect(screen.getByLabelText(t('fl.choose_file'))).toBeTruthy();
+      expect(proof.list).toHaveBeenCalledWith('hrm.leave_requests', 'r1');
+    });
+
+    it(`${language}: S1.68c R-1072: a request that was sent shows its files but no way to add one`, async () => {
+      const proof = { list: jest.fn(async () => ({ kind: 'server', value: [{ id: 'f1', fileName: 'certificate.pdf', contentType: 'application/pdf', size: 10 }] })), add: jest.fn() };
+      await wrap(language, <LeaveScreen controller={fake()} requestId="r2" proof={proof as never} />);
+      expect(await screen.findByText('certificate.pdf')).toBeTruthy();
+      expect(screen.queryByLabelText(t('fl.take_photo'))).toBeNull();
+    });
+  }
 });

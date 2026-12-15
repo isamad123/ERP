@@ -38,7 +38,9 @@ internal sealed partial class MeService(
     IOptionListReader options,
     ILetterService letters,
     EmploymentApplier applier,
-    IHolidayCalendars holidays) : IMeService, ITeamPortal
+    IHolidayCalendars holidays,
+    IOrgStructure org,
+    IServiceProvider services) : IMeService, ITeamPortal
 {
     private static readonly string[] CurrentStatuses = ["pre_joining", "active", "on_notice"];
     private static readonly string[] OpenChange = ["submitted"];

@@ -12,6 +12,16 @@ public static class SelfServiceNames
     public const string ServiceKindsList = "hrm.service_kinds";
     public const string ChangeableFieldsSetting = "hrm.ssp.changeable_fields";
     public const string NumberType = "hrm.service_request_no";
+    public const string PhotoRequiresApprovalSetting = "hrm.ssp.photo_requires_approval";
+}
+
+/// <summary>The profile photo's file owner (slice S1.68c, R-1111): the file is uploaded to the person's own record first, then a change request of kind <c>photo</c> names it.</summary>
+public static class PersonPhotoNames
+{
+    public const string OwnerType = "hrm.person_photos";
+
+    /// <summary>The image types a profile photo may have.</summary>
+    public static IReadOnlyList<string> ImageTypes { get; } = ["image/jpeg", "image/png"];
 }
 
 /// <summary>Error keys of the portal.</summary>
@@ -29,6 +39,9 @@ public static class SelfServiceErrors
     public const string ReasonRequired = "errors.hrm.ssp.reason_required";
     public const string AddressSameStart = "errors.hrm.address.same_start";
     public const string OwnRequest = "errors.hrm.ssp.own_request";
+    public const string PhotoFileMissing = "errors.hrm.ssp.photo_file_missing";
+    public const string PhotoFileRefused = "errors.hrm.ssp.photo_file_refused";
+    public const string PhotoNotImage = "errors.hrm.ssp.photo_not_image";
 }
 
 /// <summary>A change an employee asks for (FR-HRM-EMP-08): the kind, the row it changes (none = add) and the proposed values.</summary>
@@ -51,6 +64,9 @@ public interface IMeService
     Task<PeopleResult> ProfileAsync(Guid? employmentId, CancellationToken cancellationToken);
 
     Task<PeopleResult> HomeAsync(Guid? employmentId, CancellationToken cancellationToken);
+
+    /// <summary>The phone's profile in one answer: job, qualifications and the photo (slice S1.68c, R-1110).</summary>
+    Task<PeopleResult> ProfileSummaryAsync(Guid? employmentId, CancellationToken cancellationToken);
 
     Task<PeopleResult> ChangeRulesAsync(Guid? employmentId, CancellationToken cancellationToken);
 

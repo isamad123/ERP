@@ -29,11 +29,11 @@ export type { SyncOutcome } from './coordinator.ts';
 export { PUSH_PROVIDER, readPush, registerPush, unregisterPush } from './push.ts';
 export type { PushPayload, PushRegistration } from './push.ts';
 export {
-  acknowledgeNotice, dayChip, DIRECTIONS, fetchDay, fetchMonth, fetchNotice, fetchOwnPositions, MonthCache, needsNotice, PUNCH_COMMAND, PUNCH_PATH, punchItems, punchRequest, punchView,
+  acknowledgeNotice, answerReturnedReview, EXCEPTION_OWNER_TYPE, fetchReturnedReviews, readReturnedReviews, REGULARIZATION_OWNER_TYPE, dayChip, DIRECTIONS, fetchDay, fetchMonth, fetchNotice, fetchOwnPositions, MonthCache, needsNotice, PUNCH_COMMAND, PUNCH_PATH, punchItems, punchRequest, punchView,
   readDay, readMonth, readNotice, reasonCode, REGULARIZATION_COMMAND, REGULARIZATION_PATH, regularizationGaps, regularizationItems, regularizationRequest, shiftMonth,
 } from './attendance.ts';
 export type {
-  DayEvent, DayView, ExceptionRow, Fix, LocationStatus, MonthDay, MonthView, NoFix, NoticeView, PunchDirection, PunchInput, PunchState, PunchView, RegularizationInput, RequestRow,
+  DayEvent, DayView, ExceptionRow, ReturnedReview, Fix, LocationStatus, MonthDay, MonthView, NoFix, NoticeView, PunchDirection, PunchInput, PunchState, PunchView, RegularizationInput, RequestRow,
   ShiftInfo, Tone,
 } from './attendance.ts';
 export {
@@ -44,3 +44,17 @@ export type {
   Coverage, CoverageDay, Decision, DecisionNote, Holiday, LeaveAction, LeaveBalance, LeaveDetail, LeaveDraft, LeaveFilter, LeaveHistory, LeaveInput, LeaveLot, LeavePart, LeavePreview, LeaveRow, LeaveSaved,
   LeaveSummary, PlanDay, TaskView,
 } from './leave.ts';
+export { fromBase64, toBase64 } from './base64.ts';
+export {
+  changeBody, changeChip, changeGaps, ChangeDrafts, fetchBankAccounts, fetchChangeRequests, fetchChangeRules, fetchPhoto, fetchProfile, fetchProfileSummary, PHOTO_MAX_BYTES, PHOTO_MIN_BYTES_PER_PIXEL, PHOTO_MIN_SIDE,
+  PHOTO_OWNER_TYPE, photoProblems, profileReasonCode, readBankAccounts, readChangeRows, readChangeRules, readImageSize, readProfile, readProfileSummary, revealBankAccount, sendChange, uploadPhoto, withdrawChange,
+} from './profile.ts';
+export type {
+  BankAccount, ChangeDraft, ChangeInput, ChangeKind, ChangeMode, ChangeRow, ChangeRules, ChangeSent, ImageSize, NamedPlace, PhotoProblem, ProfileSummary, ProfileView, RevealedAccount,
+} from './profile.ts';
+export {
+  acknowledgeLetter, createDocument, documentChip, documentGaps, documentReasonCode, downloadFile, downloadLetter, fetchDocumentTypes, fetchLetterTypes, fetchMyDocuments, fetchMyLetters, fileKind, isSensitiveClass,
+  KEPT_MAX_BYTES, KEPT_MAX_FILES, KeptFiles, letterChip, LETTER_OWNER_TYPE, letterIsReadable, listFiles, mayHandOn, mayKeep, needsAction, readDocumentTypes, readLetters, readVaultEntries, requestLetter,
+  submitDocument, uploadProof, VAULT_OWNER_TYPE,
+} from './documents.ts';
+export type { DocumentInput, DocumentType, FileInfo, FileKind, KeptFile, LetterEntry, LetterStatus, LetterType, LoadedFile, VaultEntry, VaultStatus } from './documents.ts';

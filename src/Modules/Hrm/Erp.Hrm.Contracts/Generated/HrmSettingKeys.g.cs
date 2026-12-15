@@ -185,6 +185,15 @@ public static class HrmSettingKeys
     /// <summary>How many recent months of a person's own attendance the phone app keeps in its encrypted store for viewing without a connection; 0 keeps none.</summary>
     public const string HrmMobileAttendanceCacheMonths = "hrm.mobile.attendance_cache_months";
 
+    /// <summary>On: a person may mark their own non-sensitive documents and letters as 'keep on this device' in the phone app, and they are kept in its encrypted store. Off: nothing of a document is kept on the phone.</summary>
+    public const string HrmMobileDocumentsCacheAllowed = "hrm.mobile.documents_cache_allowed";
+
+    /// <summary>A document or letter is always opened inside the app. Only the file types listed here may also be saved or shared with another app on the phone; empty means none.</summary>
+    public const string HrmMobileDownloadAllowedTypes = "hrm.mobile.download_allowed_types";
+
+    /// <summary>After the person proves it is them again, the full account number shows for this many seconds and then masks itself; it is never copied to the clipboard by the app.</summary>
+    public const string HrmMobileBankRevealSeconds = "hrm.mobile.bank_reveal_seconds";
+
     /// <summary>Reports that count punches by area use the position rounded to this many decimals of a degree (2 is about one kilometre, 3 about one hundred metres); 0 means not set, and then no rounded copy is kept.</summary>
     public const string HrmAttMapGridDecimals = "hrm.att.map_grid_decimals";
 
@@ -265,6 +274,9 @@ public static class HrmSettingKeys
 
     /// <summary>Each kind of personal data an employee may ask to change, and whether it applies at once (direct) or waits for HR (approval).</summary>
     public const string HrmSspChangeableFields = "hrm.ssp.changeable_fields";
+
+    /// <summary>On: a photo an employee sends from the phone app becomes their profile photo only after HR approves it (the change request route). Off: it applies at once.</summary>
+    public const string HrmSspPhotoRequiresApproval = "hrm.ssp.photo_requires_approval";
 
     /// <summary>Shows the My profile function of the self-service portal on the web.</summary>
     public const string HrmSspFunctionProfileWeb = "hrm.ssp.function.profile.web";

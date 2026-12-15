@@ -120,6 +120,17 @@ internal sealed class ChangeApplier(HrmDbContext db)
                     return (errors, new { maritalStatus = person?.MaritalStatus });
                 }
 
+            case ChangeKinds.Photo:
+                {
+                    var person = await db.Set<Person>().AsNoTracking().FirstOrDefaultAsync(p => p.Id == personId, ct).ConfigureAwait(false);
+                    if (!proposed.TryGetProperty("fileId", out var file) || file.ValueKind != JsonValueKind.String || !Guid.TryParse(file.GetString(), out _))
+                    {
+                        errors["fileId"] = [Required];
+                    }
+
+                    return (errors, new { photoFileId = person?.PhotoFileId });
+                }
+
             default:
                 errors["kind"] = [SelfServiceErrors.KindUnknown];
                 return (errors, null);
@@ -251,6 +262,19 @@ internal sealed class ChangeApplier(HrmDbContext db)
                     }
 
                     person.MaritalStatus = Text(proposed, "maritalStatus");
+                    EmploymentApplier.Bump(person, now, actor);
+                    return null;
+                }
+
+            case ChangeKinds.Photo:
+                {
+                    var person = await db.Set<Person>().FirstOrDefaultAsync(p => p.Id == personId && !p.IsDeleted, ct).ConfigureAwait(false);
+                    if (person is null)
+                    {
+                        return SelfServiceErrors.RowGone;
+                    }
+
+                    person.PhotoFileId = Guid.Parse(proposed.GetProperty("fileId").GetString()!);
                     EmploymentApplier.Bump(person, now, actor);
                     return null;
                 }

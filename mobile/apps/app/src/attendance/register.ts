@@ -3,6 +3,7 @@ import { createElement } from 'react';
 import type { Clock } from '@erp/mobile-api-client';
 import type { OfflineFeature } from '../shell/offlineMatrix';
 import type { ShellRuntime } from '../shell/runtime';
+import type { ProofController } from '../files/proof';
 import { AttendanceController } from './controller';
 import type { LocationPort } from './location';
 import { AttendanceScreen } from './screens';
@@ -18,7 +19,7 @@ export const attendanceOfflineFeatures: readonly OfflineFeature[] = [
   { code: 'attendance.day', label: 'att.matrix.day', feature: 'hrm.core', mode: 'online_only' },
 ];
 
-export function registerAttendance(runtime: ShellRuntime, deps: { location: LocationPort; clock: Clock; language: () => string }): AttendanceController {
+export function registerAttendance(runtime: ShellRuntime, deps: { location: LocationPort; clock: Clock; language: () => string; proof?: ProofController }): AttendanceController {
   const controller = new AttendanceController({
     api: () => runtime.client,
     outbox: () => runtime.outboxOrNull,
@@ -29,6 +30,6 @@ export function registerAttendance(runtime: ShellRuntime, deps: { location: Loca
     seemsOffline: () => runtime.seemsOffline,
     changed: () => runtime.actionsChanged(),
   });
-  runtime.screens.register('attendance', () => createElement(AttendanceScreen, { controller, timeZone: () => runtime.state.timeZone }));
+  runtime.screens.register('attendance', () => createElement(AttendanceScreen, { controller, timeZone: () => runtime.state.timeZone, proof: deps.proof }));
   return controller;
 }

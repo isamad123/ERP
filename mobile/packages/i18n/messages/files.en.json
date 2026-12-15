@@ -1,0 +1,22 @@
+{
+  "_comment": "Texts of the file picker, the camera, the viewer and the supporting-files block (slice S1.68c); every text is English and Urdu.",
+  "fl.title": "Supporting files",
+  "fl.loading": "Loading the files…",
+  "fl.none": "No files yet.",
+  "fl.take_photo": "Take a photo",
+  "fl.choose_file": "Choose a file",
+  "fl.limits": "A photo, a PDF or an image file. Large pictures are made smaller first; the company may refuse a file that is too big.",
+  "fl.added": "Added: {name}",
+  "fl.too_large": "The file is too large. Take the picture again or choose a smaller file.",
+  "fl.needs_connection": "Adding or seeing files needs a connection.",
+  "fl.camera.denied": "The camera cannot be used. Allow the camera for this app in the phone settings, or choose a file instead.",
+  "fl.camera.take": "Take the picture",
+  "fl.camera.cancel": "Cancel",
+  "fl.viewer.picture": "The picture",
+  "fl.viewer.page": "Page {page} of {count}",
+  "fl.viewer.previous": "Previous page",
+  "fl.viewer.next": "Next page",
+  "fl.viewer.loading": "Opening the file…",
+  "fl.viewer.unavailable": "This phone cannot show this file. It may be damaged.",
+  "fl.viewer.unsupported": "This kind of file cannot be shown in the app."
+}

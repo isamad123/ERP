@@ -18,5 +18,8 @@
   "permissions.hrm.team.read": "See the people you manage and their calendar",
   "permissions.hrm.team.request": "Ask for a change or a service for someone you manage",
   "permissions.hrm.workspace.hr": "Open the HR workspace",
-  "permissions.hrm.workspace.payroll": "Open the payroll workspace"
+  "permissions.hrm.workspace.payroll": "Open the payroll workspace",
+  "errors.hrm.ssp.photo_file_missing": "The picture was not found. Upload it again and send the request again.",
+  "errors.hrm.ssp.photo_file_refused": "The picture was refused by the safety check. Choose another picture.",
+  "errors.hrm.ssp.photo_not_image": "The file is not a JPEG or PNG picture."
 }
