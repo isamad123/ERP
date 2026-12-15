@@ -161,6 +161,51 @@ public sealed class MyPayTests(TenancyFixture fx) : IAsyncLifetime
     }
 
     [Fact]
+    [Trait("Requirement", "FR-HRM-MOB-80")]
+    [Trait("Requirement", "FR-HRM-PAY-40")]
+    [Trait("Requirement", "FR-HRM-MOB-81")]
+    public async Task S168d_review_M1_M3_L3_a_rehired_person_sees_every_own_employments_payslips_other_own_pay_reads_ask_the_gate_and_each_table_shown_is_logged()
+    {
+        var r = await SlipsAsync();
+        var slipA = await r.SlipAsync(r.A);
+        var slipB = await r.SlipAsync(r.B);
+        // B's employment becomes an earlier employment of A's user (a rehire: the earlier one separated, its payslips stay the person's, as on the web).
+        await _h.ExecAsync("update hrm.employments set status = 'separated' where id = $1", Ct, r.B);
+        await _h.ExecAsync("update hrm.employments set user_ref = $1 where id = $2", Ct, r.UserA, r.B);
+        var web = await GetAsync(_h.Token(r.UserA), "/api/hrm/my/payslips");
+        Assert.Equal(2, Json(web.Body).GetProperty("items").GetArrayLength());
+
+        var phone = await PhoneAsync(r.UserA);
+        await StepUpAsync(phone);
+        var got = await GetAsync(phone.Token, Summary);
+        Assert.True(got.Status == HttpStatusCode.OK, got.Body);
+        var body = Json(got.Body);
+        Assert.Equal(r.A, body.GetProperty("employmentId").GetGuid()); // the current employment's loans, claims and settings
+        Assert.Equal(new[] { slipA, slipB }.Order().ToArray(), body.GetProperty("payslips").EnumerateArray().Select(p => p.GetProperty("id").GetGuid()).Order().ToArray());
+        Assert.Equal(2, body.GetProperty("employments").GetArrayLength());
+        Assert.Contains(body.GetProperty("payslips").EnumerateArray(), p => p.GetProperty("employmentId").GetGuid() == r.B);
+
+        // The push link of the earlier employment's payslip opens it.
+        var earlier = await GetAsync(phone.Token, $"{Summary}?payslipId={slipB}");
+        Assert.True(earlier.Status == HttpStatusCode.OK, earlier.Body);
+        Assert.Equal(slipB, Json(earlier.Body).GetProperty("breakdown").GetProperty("payslipId").GetGuid());
+        Assert.Equal(r.B, Json(earlier.Body).GetProperty("employmentId").GetGuid());
+        Assert.Equal(HttpStatusCode.NotFound, (await GetAsync(phone.Token, $"{Summary}?payslipId={slipB}&employmentId={r.A}")).Status);
+        // Somebody else (the payroll officer, who may read every payslip on the web) has no own payslip here: "not found".
+        Assert.Equal(HttpStatusCode.NotFound, (await GetAsync(_h.Token(r.Officer), $"{Summary}?payslipId={slipA}")).Status);
+
+        // L3: each table whose amounts were shown has its own access-log row.
+        Assert.True(await _h.ScalarAsync<long>("select count(*) from aud.access_log where actor_user_id = $1 and entity_type = 'hrm.pay_result_lines' and 'amount' = any(fields)", Ct, r.UserA) >= 1);
+
+        // M3: the other own-pay reads ask the same fresh proof on a phone (a browser is not affected).
+        await StepUpAsync(phone, TimeSpan.FromMinutes(6));
+        foreach (var path in new[] { "/api/hrm/my/rewards", "/api/hrm/my/provident-fund", "/api/hrm/my/benefits", "/api/hrm/me/settlement", "/api/hrm/me/tax-declarations" })
+        {
+            Assert.Equal("errors.iam.step_up.required", Title((await GetAsync(phone.Token, path)).Body));
+        }
+    }
+
+    [Fact]
     [Trait("Requirement", "FR-HRM-MOB-81")]
     [Trait("Requirement", "GHR-06")]
     public async Task S168d_FR_HRM_MOB_81_GHR_06_a_role_without_the_salary_class_gets_the_list_without_any_amount_and_nothing_is_logged_as_shown()

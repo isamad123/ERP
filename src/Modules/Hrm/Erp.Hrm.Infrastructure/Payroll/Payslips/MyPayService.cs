@@ -54,26 +54,39 @@ internal sealed class MyPayService(
 
         var user = actor.UserId;
         var own = db.Set<Employment>().AsNoTracking().Where(x => x.UserRef == user && user != Guid.Empty);
+        var ownIds = await own.Select(x => x.Id).ToListAsync(cancellationToken).ConfigureAwait(false);
+
+        // Review S1.68d M1: a payslip asked for by id may be of any own employment (a rehire keeps the earlier one's payslips, as on the web), and of any age; it decides the
+        // employment when none is named. Another person's payslip is "not found".
+        Payslip? asked = null;
+        if (payslipId is { } pid)
+        {
+            asked = await db.Set<Payslip>().AsNoTracking().FirstOrDefaultAsync(x => x.Id == pid && x.Status == "generated" && ownIds.Contains(x.EmploymentId), cancellationToken).ConfigureAwait(false);
+            if (asked is null || (employmentId is { } named && named != Guid.Empty && named != asked.EmploymentId))
+            {
+                return PeopleResult.NotFound;
+            }
+        }
+
         // A former employee keeps their payslips (S1.40b): any status counts, the current employment first.
         var employment = employmentId is { } id && id != Guid.Empty
             ? await own.FirstOrDefaultAsync(x => x.Id == id, cancellationToken).ConfigureAwait(false)
-            : await own.OrderByDescending(x => CurrentStatuses.Contains(x.Status)).ThenByDescending(x => x.IsPrimary).ThenByDescending(x => x.JoiningDate).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
+            : asked is not null
+                ? await own.FirstOrDefaultAsync(x => x.Id == asked.EmploymentId, cancellationToken).ConfigureAwait(false)
+                : await own.OrderByDescending(x => CurrentStatuses.Contains(x.Status)).ThenByDescending(x => x.IsPrimary).ThenByDescending(x => x.JoiningDate).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
         if (employment is null)
         {
             return new PeopleResult(PeopleOutcome.NotFound, SelfServiceErrors.NoEmployment);
         }
 
         var company = new SettingContext(employment.CompanyId, null);
-        var showEmployer = (await settings.GetAsync(HrmSettingKeys.HrmPaySlipShowEmployerCost, company, cancellationToken).ConfigureAwait(false)).Value.ValueKind == JsonValueKind.True;
-        var shown = new SortedSet<string>(StringComparer.Ordinal);
+        var shown = new Shown();
 
-        var slips = await (from s in db.Set<Payslip>().AsNoTracking()
-                           join r in db.Set<PayResult>().AsNoTracking() on s.ResultId equals r.Id
-                           join p in db.Set<PayPeriod>().AsNoTracking() on s.PayPeriodId equals p.Id
-                           join run in db.Set<PayRun>().AsNoTracking() on s.PayRunId equals run.Id
-                           where s.Status == "generated" && s.EmploymentId == employment.Id
-                           orderby p.StartDate descending, s.GeneratedAt descending
-                           select new { Slip = s, Result = r, Period = p, run.RunNo, run.CurrencyCode, RunKind = run.Kind }).Take(MyPayRules.PayslipLimit).ToListAsync(cancellationToken).ConfigureAwait(false);
+        // The list: the payslips of every own employment, newest first (as the web's own list), or of the one named.
+        var listed = employmentId is { } only && only != Guid.Empty ? [employment.Id] : ownIds;
+        var employeeNos = await own.Where(x => listed.Contains(x.Id)).ToDictionaryAsync(x => x.Id, x => x.EmployeeNo, cancellationToken).ConfigureAwait(false);
+        var slips = await SlipRows(db.Set<Payslip>().AsNoTracking().Where(s => s.Status == "generated" && listed.Contains(s.EmploymentId)))
+            .Take(MyPayRules.PayslipLimit).ToListAsync(cancellationToken).ConfigureAwait(false);
         var resultAccess = await (await fields.PlanAsync(PayResultAccess.Fields, PayResultAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
             .ResolveAsync([.. slips.Select(x => x.Result)], Source, cancellationToken).ConfigureAwait(false);
         bool Sees(int i, string field) => resultAccess[i].Of(field) >= FieldAccessLevel.ReadOnly;
@@ -82,27 +95,32 @@ internal sealed class MyPayService(
         {
             var row = new Dictionary<string, object?>(StringComparer.Ordinal)
             {
-                ["id"] = x.Slip.Id, ["runNo"] = x.RunNo, ["runKind"] = x.RunKind, ["taxYear"] = x.Result.TaxYear, ["periodNo"] = x.Period.PeriodNo, ["startDate"] = x.Period.StartDate,
-                ["endDate"] = x.Period.EndDate, ["paymentDate"] = x.Period.PaymentDate, ["currencyCode"] = x.CurrencyCode, ["generatedAt"] = x.Slip.GeneratedAt, ["readAt"] = x.Slip.ReadAt,
-                ["version"] = x.Slip.Version,
+                ["id"] = x.Slip.Id, ["employmentId"] = x.Slip.EmploymentId, ["employeeNo"] = employeeNos.GetValueOrDefault(x.Slip.EmploymentId), ["runNo"] = x.RunNo, ["runKind"] = x.RunKind,
+                ["taxYear"] = x.Result.TaxYear, ["periodNo"] = x.Period.PeriodNo, ["startDate"] = x.Period.StartDate, ["endDate"] = x.Period.EndDate, ["paymentDate"] = x.Period.PaymentDate,
+                ["currencyCode"] = x.CurrencyCode, ["generatedAt"] = x.Slip.GeneratedAt, ["readAt"] = x.Slip.ReadAt, ["version"] = x.Slip.Version,
             };
             if (Sees(i, "net"))
             {
                 row["net"] = x.Result.Net;
-                shown.Add("net");
+                shown.Add("hrm.pay_results", "net");
             }
 
             return row;
         }).ToList();
 
-        // The breakdown of one payslip: the one asked for (it must be one of the list) or the latest.
-        var chosen = payslipId is { } pid ? slips.FindIndex(x => x.Slip.Id == pid) : (slips.Count > 0 ? 0 : -1);
-        if (payslipId is not null && chosen < 0)
+        // The breakdown of one payslip: the one asked for (any own one) or the newest listed.
+        var pick = asked is not null
+            ? await SlipRows(db.Set<Payslip>().AsNoTracking().Where(s => s.Id == asked.Id)).FirstAsync(cancellationToken).ConfigureAwait(false)
+            : slips.Count > 0 ? slips[0] : null;
+        object? breakdown = null;
+        if (pick is not null)
         {
-            return PeopleResult.NotFound;
+            var pickAccess = (await (await fields.PlanAsync(PayResultAccess.Fields, PayResultAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
+                .ResolveAsync([pick.Result], Source, cancellationToken).ConfigureAwait(false))[0];
+            var showEmployer = (await settings.GetAsync(HrmSettingKeys.HrmPaySlipShowEmployerCost, new SettingContext(pick.Result.CompanyId, null), cancellationToken).ConfigureAwait(false)).Value.ValueKind == JsonValueKind.True;
+            breakdown = await BreakdownAsync(pick.Result, pick.Period, pick.Slip.Id, pick.CurrencyCode, pickAccess, showEmployer, shown, cancellationToken).ConfigureAwait(false);
         }
 
-        var breakdown = chosen < 0 ? null : await BreakdownAsync(slips[chosen].Result, slips[chosen].Period, slips[chosen].Slip.Id, slips[chosen].CurrencyCode, resultAccess[chosen], showEmployer, shown, cancellationToken).ConfigureAwait(false);
         var salary = await SalaryHistoryAsync(employment, shown, cancellationToken).ConfigureAwait(false);
         var loans = await LoansAsync(employment.Id, shown, cancellationToken).ConfigureAwait(false);
         var claims = await ClaimsAsync(employment.Id, shown, cancellationToken).ConfigureAwait(false);
@@ -116,9 +134,10 @@ internal sealed class MyPayService(
             downloadAllowed = downloadTypes.ValueKind == JsonValueKind.Array && downloadTypes.EnumerateArray().Any(v => v.ValueKind == JsonValueKind.String && v.GetString() == "pdf"),
         };
 
-        if (shown.Count > 0)
+        // One access-log row per table whose amounts the answer showed (review S1.68d L3), naming the fields, never the values.
+        foreach (var (table, shownFields, rows) in shown.Rows(payslips.Count))
         {
-            await accessLog.RecordAsync("hrm.pay_results", null, [.. shown], "view", Math.Max(1, payslips.Count), cancellationToken).ConfigureAwait(false);
+            await accessLog.RecordAsync(table, null, shownFields, "view", rows, cancellationToken).ConfigureAwait(false);
         }
 
         return new PeopleResult(PeopleOutcome.Done, Body: new
@@ -127,6 +146,7 @@ internal sealed class MyPayService(
             employeeNo = employment.EmployeeNo,
             asOf = await applier.TodayAsync(employment.CompanyId, clock.UtcNow, cancellationToken).ConfigureAwait(false),
             amountsHidden = slips.Count > 0 && !Sees(0, "net"),
+            employments = employeeNos.Count > 1 ? employeeNos.Select(e => new { employmentId = e.Key, employeeNo = e.Value }).OrderBy(e => e.employeeNo, StringComparer.Ordinal).ToList() : null,
             payslips,
             breakdown,
             salaryHistory = salary,
@@ -137,7 +157,37 @@ internal sealed class MyPayService(
         });
     }
 
-    private async Task<object> BreakdownAsync(PayResult result, PayPeriod period, Guid payslipId, string currency, FieldAccessMap access, bool showEmployer, SortedSet<string> shown, CancellationToken ct)
+    private sealed record SlipRow(Payslip Slip, PayResult Result, PayPeriod Period, string RunNo, string CurrencyCode, string RunKind);
+
+    /// <summary>Payslips with their result, period and run, newest period first.</summary>
+    private IQueryable<SlipRow> SlipRows(IQueryable<Payslip> slips) =>
+        from s in slips
+        join r in db.Set<PayResult>().AsNoTracking() on s.ResultId equals r.Id
+        join p in db.Set<PayPeriod>().AsNoTracking() on s.PayPeriodId equals p.Id
+        join run in db.Set<PayRun>().AsNoTracking() on s.PayRunId equals run.Id
+        orderby p.StartDate descending, s.GeneratedAt descending
+        select new SlipRow(s, r, p, run.RunNo, run.CurrencyCode, run.Kind);
+
+    /// <summary>The salary-class fields an answer showed, per table, for the access log.</summary>
+    private sealed class Shown
+    {
+        private readonly SortedDictionary<string, SortedSet<string>> _byTable = new(StringComparer.Ordinal);
+
+        public void Add(string table, string field)
+        {
+            if (!_byTable.TryGetValue(table, out var set))
+            {
+                _byTable[table] = set = new SortedSet<string>(StringComparer.Ordinal);
+            }
+
+            set.Add(field);
+        }
+
+        public IEnumerable<(string Table, IReadOnlyList<string> Fields, int Rows)> Rows(int payslips) =>
+            _byTable.Select(x => (x.Key, (IReadOnlyList<string>)[.. x.Value], x.Key == "hrm.pay_results" ? Math.Max(1, payslips) : 1));
+    }
+
+    private async Task<object> BreakdownAsync(PayResult result, PayPeriod period, Guid payslipId, string currency, FieldAccessMap access, bool showEmployer, Shown shown, CancellationToken ct)
     {
         var lines = await (from l in db.Set<PayResultLine>().AsNoTracking()
                            join c in db.Set<PayComponent>().AsNoTracking() on l.ComponentId equals c.Id
@@ -162,7 +212,7 @@ internal sealed class MyPayService(
             {
                 row["amount"] = l.Line.Amount;
                 row["ytd"] = byComponent.GetValueOrDefault(l.Line.ComponentId);
-                shown.Add("amount");
+                shown.Add("hrm.pay_result_lines", "amount");
             }
 
             sections[section].Add(row);
@@ -178,13 +228,14 @@ internal sealed class MyPayService(
             if (access.Of(field) >= FieldAccessLevel.ReadOnly)
             {
                 view[field == "deductions" ? "totalDeductions" : field] = value;
-                shown.Add(field);
+                shown.Add("hrm.pay_results", field);
             }
         }
 
         if (showEmployer && access.Of("employer_cost") >= FieldAccessLevel.ReadOnly)
         {
             view["employerCost"] = result.EmployerCost;
+            shown.Add("hrm.pay_results", "employer_cost");
         }
 
         if (seesTotals)
@@ -197,7 +248,7 @@ internal sealed class MyPayService(
     }
 
     /// <summary>The revisions of the employment's pay (S1.34b) with their dates and reasons; the gross only under the salary class. Null without <c>hrm.pay.compensation.read</c> in scope.</summary>
-    private async Task<object?> SalaryHistoryAsync(Employment employment, SortedSet<string> shown, CancellationToken ct)
+    private async Task<object?> SalaryHistoryAsync(Employment employment, Shown shown, CancellationToken ct)
     {
         if (!await permissions.HasPermissionAsync(PayPermissions.CompensationRead, ct).ConfigureAwait(false)
             || !await scope.AllowsAsync(employment, EmploymentAccess.Scope, "read", Source, ct).ConfigureAwait(false))
@@ -220,7 +271,7 @@ internal sealed class MyPayService(
             if (access[i].Of("gross_amount") >= FieldAccessLevel.ReadOnly && a.GrossAmount is { } gross)
             {
                 row["grossAmount"] = gross;
-                shown.Add("gross_amount");
+                shown.Add("hrm.compensation_assignments", "gross_amount");
             }
 
             return row;
@@ -228,7 +279,7 @@ internal sealed class MyPayService(
     }
 
     /// <summary>The employment's loans and advances (S1.41), newest first, with the installments left and the next one due; principal and balance only under the salary class.</summary>
-    private async Task<object?> LoansAsync(Guid employmentId, SortedSet<string> shown, CancellationToken ct)
+    private async Task<object?> LoansAsync(Guid employmentId, Shown shown, CancellationToken ct)
     {
         if (!await permissions.HasPermissionAsync(LoanPermissions.LoansRead, ct).ConfigureAwait(false))
         {
@@ -260,12 +311,13 @@ internal sealed class MyPayService(
             if (loanAccess[i].Of("principal") >= FieldAccessLevel.ReadOnly)
             {
                 row["principal"] = l.Principal;
-                shown.Add("principal");
+                shown.Add("hrm.loans", "principal");
             }
 
             if (!txHidden.Contains(l.Id))
             {
                 row["balance"] = ledger.Where(t => t.LoanId == l.Id).Sum(t => t.Amount);
+                shown.Add("hrm.loan_transactions", "amount");
             }
 
             return row;
@@ -273,7 +325,7 @@ internal sealed class MyPayService(
     }
 
     /// <summary>The employment's expense claims (S1.42), newest first, with their payment state; amounts only under the salary class.</summary>
-    private async Task<object?> ClaimsAsync(Guid employmentId, SortedSet<string> shown, CancellationToken ct)
+    private async Task<object?> ClaimsAsync(Guid employmentId, Shown shown, CancellationToken ct)
     {
         if (!await permissions.HasPermissionAsync(ExpensePermissions.Read, ct).ConfigureAwait(false))
         {
@@ -293,12 +345,13 @@ internal sealed class MyPayService(
             if (access[i].Of("total_amount") >= FieldAccessLevel.ReadOnly)
             {
                 row["totalAmount"] = c.TotalAmount;
-                shown.Add("total_amount");
+                shown.Add("hrm.expense_claims", "total_amount");
             }
 
             if (access[i].Of("approved_total") >= FieldAccessLevel.ReadOnly)
             {
                 row["approvedTotal"] = c.ApprovedTotal;
+                shown.Add("hrm.expense_claims", "approved_total");
             }
 
             return row;
