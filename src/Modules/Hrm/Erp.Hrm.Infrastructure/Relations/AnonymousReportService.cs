@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Erp.BuildingBlocks.Application.Security;
+using Erp.BuildingBlocks.Application.Tenancy;
 using Erp.BuildingBlocks.Domain.Time;
 using Erp.Hrm.Application.People;
 using Erp.Hrm.Application.Recruitment;
@@ -39,6 +40,7 @@ internal sealed class AnonymousReportService(
     CareersKeys macs,
     AnonymousReportLimiter limiter,
     IOrgStructure org,
+    ITenantContext tenant,
     IServiceProvider services) : IAnonymousReports
 {
     /// <summary>The longest report or message a reporter or the team writes.</summary>
@@ -281,7 +283,7 @@ internal sealed class AnonymousReportService(
         }
 
         var now = clock.UtcNow;
-        if (!limiter.TryEnter(caller.Address, perAddress, now))
+        if (!limiter.TryEnter(tenant.TenantCode, caller.Address, perAddress, now))
         {
             return new Refusal(new CareersResult(429, Error: TooMany, RetryAfter: Math.Max(1, 60 - now.Second)));
         }
@@ -342,8 +344,8 @@ internal sealed class AnonymousReportService(
 }
 
 /// <summary>
-/// The per-address call limit of the anonymous-report API (S1.72b, finding 5; R-1292): counted in this host's memory only, per minute, under a SHA-256 hash of the
-/// address (an IPv6 address by its /64, as the careers page counts); never written anywhere, forgotten after the minute. A restart forgets it too; the per-customer
+/// The per-address call limit of the anonymous-report API (S1.72b, finding 5; R-1292): counted in this host's memory only, per customer and minute, under a SHA-256 hash
+/// of the customer's code and the address (an IPv6 address by its /64, as the careers page counts), so one customer's callers never use up another's; never written anywhere, forgotten after the minute. A restart forgets it too; the per-customer
 /// limit in the database still holds.
 /// </summary>
 internal sealed class AnonymousReportLimiter
@@ -352,7 +354,7 @@ internal sealed class AnonymousReportLimiter
 
     private readonly ConcurrentDictionary<string, (long Minute, int Calls)> _calls = new(StringComparer.Ordinal);
 
-    public bool TryEnter(string? address, int perMinute, DateTimeOffset now)
+    public bool TryEnter(string tenant, string? address, int perMinute, DateTimeOffset now)
     {
         var minute = now.ToUnixTimeSeconds() / 60;
         if (_calls.Count > MaxEntries)
@@ -363,7 +365,7 @@ internal sealed class AnonymousReportLimiter
             }
         }
 
-        var key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(CareersGate.AddressKey(address))));
+        var key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(tenant + "|" + CareersGate.AddressKey(address))));
         var entry = _calls.AddOrUpdate(key, _ => (minute, 1), (_, e) => e.Minute == minute ? (minute, e.Calls + 1) : (minute, 1));
         return entry.Calls <= perMinute;
     }
