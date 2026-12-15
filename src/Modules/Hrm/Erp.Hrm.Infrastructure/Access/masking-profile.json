@@ -373,6 +373,9 @@
       "columns": {
         "disposition_reason": {
           "strategy": "text"
+        },
+        "parsed": {
+          "strategy": "json_text"
         }
       }
     },
@@ -943,6 +946,42 @@
     "hrm.candidate_consents": {
       "columns": {
         "note": {
+          "strategy": "text"
+        }
+      }
+    },
+    "hrm.offers": {
+      "columns": {
+        "terms_text": {
+          "strategy": "text"
+        },
+        "decline_reason": {
+          "strategy": "text"
+        },
+        "end_reason": {
+          "strategy": "text"
+        },
+        "evidence": {
+          "strategy": "json_text"
+        },
+        "token_hash": {
+          "strategy": "null"
+        }
+      }
+    },
+    "hrm.offer_lines": {
+      "columns": {
+        "note": {
+          "strategy": "text"
+        }
+      }
+    },
+    "hrm.talent_pool_members": {
+      "columns": {
+        "note": {
+          "strategy": "text"
+        },
+        "removed_reason": {
           "strategy": "text"
         }
       }

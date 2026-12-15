@@ -154,9 +154,11 @@ internal sealed partial class HrmPersonalData(
             Talent, "privacy.keep.talent"),
 
         // S1.66a (CR-136, R-691): a candidate is not a person of HR; the candidate's own id is the data subject of these rows, so an employee's privacy request never
-        // reaches them. Recruitment's retention (BR-12) and the candidate as a privacy subject are part c (slice S1.66 item 20).
+        // reaches them. S1.66c (CR-160, R-1175): recruitment's retention and erasure (BR-12) are their own path, CandidateRetention (job hrm.rec_retention, the careers page's
+        // erasure and POST /api/hrm/recruitment/candidates/{id}/erase), which clears these tables as the slice describes; the category stays Keep for an employee's request.
         new(Recruitment, PersonalDataActions.Keep, ["hrm.candidates", "hrm.candidate_accounts", "hrm.candidate_consents", "hrm.applications", "hrm.application_answers", "hrm.application_files",
-                "hrm.application_stage_history", "hrm.interviews", "hrm.interview_panel", "hrm.scorecards", "hrm.scorecard_scores", "hrm.assessments", "hrm.reference_checks"], Recruitment, "privacy.keep.recruitment"),
+                "hrm.application_stage_history", "hrm.interviews", "hrm.interview_panel", "hrm.scorecards", "hrm.scorecard_scores", "hrm.assessments", "hrm.reference_checks",
+                "hrm.offers", "hrm.offer_lines", "hrm.requisition_hires", "hrm.talent_pool_members"], Recruitment, "privacy.keep.recruitment"),
     ];
 
     // ------------------------------------------------------------------ export

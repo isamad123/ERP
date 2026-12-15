@@ -1435,3 +1435,14 @@ settings:
     name: {en: "Approval of a change of the main employment", ur: "مرکزی ملازمت کی تبدیلی کی منظوری"}
     description: {en: "Choosing another of a person's current employments as the main one needs a second person's approval", ur: "شخص کی کسی دوسری موجودہ ملازمت کو مرکزی بنانے کے لیے دوسرے شخص کی منظوری درکار ہے"}
     help: {en: "The person who asked can never approve it. Changing the setting waits for a second person too.", ur: "جس نے درخواست کی وہ کبھی منظوری نہیں دے سکتا۔ ترتیب بدلنے کے لیے بھی دوسرے شخص کا انتظار کرنا پڑتا ہے۔"}
+  # S1.66c (CR-160, R-1173; slice S1.66 Build item 16): the finance approver's step of an offer.
+  - key: hrm.rec.offer_finance_threshold
+    type: decimal
+    default: 0
+    validation: {min: 0, max: 1000000000000}
+    layers: [tenant, company]
+    requires_approval: true
+    area: hr.recruitment
+    name: {en: "Offer total that needs the finance approver", ur: "پیشکش کا کل جس کے لیے مالیاتی منظور کنندہ درکار ہے"}
+    description: {en: "An offer whose lines add up to at least this amount goes to the finance approver after HR; 0 means not set and then every offer goes to the finance approver", ur: "جس پیشکش کی لائنوں کا مجموعہ کم از کم اتنا ہو وہ ایچ آر کے بعد مالیاتی منظور کنندہ کے پاس جاتی ہے؛ 0 کا مطلب مقرر نہیں اور تب ہر پیشکش مالیاتی منظور کنندہ کے پاس جاتی ہے"}
+    help: {en: "The customer sets this, never the product. The lines are added as typed (one currency per offer). Changing it needs a second person.", ur: "یہ حد صارف طے کرتا ہے، پروڈکٹ نہیں۔ لائنیں جیسی لکھی ہوں ویسی جمع ہوتی ہیں (ہر پیشکش میں ایک کرنسی)۔ اسے بدلنے کے لیے دوسرے شخص کی منظوری درکار ہے۔"}

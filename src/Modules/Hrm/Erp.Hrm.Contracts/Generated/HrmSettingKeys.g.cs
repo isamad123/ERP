@@ -442,6 +442,9 @@ public static class HrmSettingKeys
 
     /// <summary>Choosing another of a person's current employments as the main one needs a second person's approval.</summary>
     public const string HrmEmploymentsPrimaryRequiresApproval = "hrm.employments.primary_requires_approval";
+
+    /// <summary>An offer whose lines add up to at least this amount goes to the finance approver after HR; 0 means not set and then every offer goes to the finance approver.</summary>
+    public const string HrmRecOfferFinanceThreshold = "hrm.rec.offer_finance_threshold";
 }
 
 /// <summary>Keys of the feature flags declared in the hrm settings manifest (FR-KRN-SET-05).</summary>

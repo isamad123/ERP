@@ -111,3 +111,22 @@ public interface IPersonalFiles
 
 /// <summary>One file as <see cref="IPersonalFiles"/> lists it.</summary>
 public sealed record PersonalFile(Guid Id, string OwnerType, Guid OwnerId, string FileName, string? DocumentType, long SizeBytes, bool LegalHold, DateTimeOffset UploadedAt);
+
+/// <summary>
+/// Destroys the audit key of a data subject that is not a person of HR (additive kernel contract, slice S1.66c, R-1177): a candidate's own id is the subject of the change-log rows
+/// that hold their personal values, so once retention or an erasure has anonymised the candidate, that key is destroyed, the values in the log read as erased and the chain still
+/// verifies. Recorded as a critical security event. True when a key was destroyed now, false when it already was.
+/// </summary>
+public interface ISubjectAuditKeys
+{
+    Task<bool> DestroyAsync(Guid subjectId, string reason, CancellationToken cancellationToken);
+}
+
+/// <summary>
+/// Takes a person's e-mail address out of the outbound queue (slice S1.66c, review M1, R-702): the recipient of every queued, sent or failed message to one of the addresses is replaced and
+/// any sealed link or code is dropped, so the notification log no longer shows the address after an erasure. The messages themselves (event, time, status) stay. Returns how many were changed.
+/// </summary>
+public interface IOutboundErasure
+{
+    Task<int> EraseRecipientsAsync(IReadOnlyCollection<string> addresses, string replacement, CancellationToken cancellationToken);
+}

@@ -18,6 +18,8 @@ never leaves through a generated read; its module's purpose-built endpoint masks
 | `cfg.form_drafts.data` | unclassed: an unsaved form of the user, encrypted; deleted with the account by an erasure | encrypted | not audited | not in API | service |
 | `hrm.application_answers.value` | personal | plain | per person | role rules | generated |
 | `hrm.application_stage_history.reason` | personal | plain | not audited | role rules | generated |
+| `hrm.applications.disposition_reason` | personal | plain | per person | role rules | generated |
+| `hrm.applications.parsed` | personal | plain | per person | role rules | generated |
 | `hrm.attendance_exceptions.reason` | personal | plain | per person | role rules | generated |
 | `hrm.benefit_claims.amount_approved` | salary | plain | customer key | hidden | generated |
 | `hrm.benefit_claims.amount_claimed` | salary | plain | customer key | hidden | generated |
@@ -78,6 +80,11 @@ never leaves through a generated read; its module's purpose-built endpoint masks
 | `hrm.location_evidence.grid_cell` | personal | plain | not audited | role rules | generated |
 | `hrm.location_evidence.position` | restricted | encrypted | not audited | role rules | service |
 | `hrm.location_evidence.reason` | personal | plain | not audited | role rules | generated |
+| `hrm.offer_lines.amount` | salary | plain | customer key | hidden | generated |
+| `hrm.offers.decline_reason` | personal | plain | per person | role rules | generated |
+| `hrm.offers.end_reason` | personal | plain | per person | role rules | generated |
+| `hrm.offers.evidence` | restricted | plain | per person | role rules | generated |
+| `hrm.offers.terms_text` | personal | plain | per person | role rules | generated |
 | `hrm.parallel_run_differences.difference` | salary | plain | customer key | hidden | generated |
 | `hrm.parallel_run_differences.hints` | salary | plain | customer key | hidden | generated |
 | `hrm.parallel_run_differences.legacy_amount` | salary | plain | customer key | hidden | generated |
@@ -137,6 +144,8 @@ never leaves through a generated read; its module's purpose-built endpoint masks
 | `hrm.separations.is_rehire_eligible` | restricted | plain | per person | role rules | generated |
 | `hrm.separations.rehire_note` | restricted | plain | per person | role rules | generated |
 | `hrm.statutory_returns.figures` | salary | plain | not audited | hidden | generated |
+| `hrm.talent_pool_members.note` | personal | plain | per person | role rules | generated |
+| `hrm.talent_pool_members.removed_reason` | personal | plain | per person | role rules | generated |
 | `hrm.tasks.assigned_point` | unclassed: a task's workplace (S1.67a, R-791 pattern): where the work is to be done, not a person's position; sealed at rest, answered only to people who see the task, never logged | encrypted | changed only | not in API | service |
 | `hrm.tax_declaration_lines.declared_amount` | salary | plain | customer key | hidden | generated |
 | `hrm.tax_declaration_lines.declared_units` | salary | plain | customer key | hidden | generated |

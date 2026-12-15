@@ -123,6 +123,43 @@ public static class CareersSupport
         return JsonSerializer.Deserialize<Dictionary<string, string>>(plain)!["code"];
     }
 
+    /// <summary>The keyed hash of an offer link's token as the offer service stores it (S1.66c), made with the customer's key.</summary>
+    public static async Task<byte[]> OfferTokenHashAsync(TenancyFixture fx, string tenant, string token, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(fx);
+        var key = await fx.Secrets.GetAsync(TenantFieldKeys.Reference(tenant), ct) ?? throw new InvalidOperationException("no field key for " + tenant);
+        return new AesGcmFieldEncryptor(Convert.FromBase64String(key), TenantFieldKeys.KeyVersion).BlindIndex(Encoding.UTF8.GetBytes(token), "hrm.offers.token_hash");
+    }
+
+    /// <summary>An offer already sent to the application's candidate, made by SQL along the moves the database allows; returns its offer id and link token.</summary>
+    public static async Task<(Guid Offer, string Token)> SentOfferAsync(TenancyFixture fx, NpgsqlConnection c, string tenant, Guid application, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(fx);
+        ArgumentNullException.ThrowIfNull(c);
+        var offer = Guid.CreateVersion7();
+        var token = Convert.ToHexStringLower(Guid.NewGuid().ToByteArray());
+        var by = BaselineSeed.SystemUserId;
+        await ExecAsync(c, """
+            insert into hrm.offers (id, application_id, candidate_id, version, job_title, start_date, expires_at, language, status, created_at, created_by, updated_at, updated_by, row_version)
+            select $1, a.id, a.candidate_id, 1, 'Probe officer', current_date + 30, now() + interval '30 days', 'en', 'draft', now(), $2, now(), $2, 1 from hrm.applications a where a.id = $3
+            """, ct, offer, by, application);
+        await ExecAsync(c, "insert into hrm.offer_lines (id, offer_id, component_code, amount, currency_code, created_at, created_by, updated_at, updated_by, row_version) values (gen_random_uuid(), $1, 'BASIC', 1000, 'TST', now(), $2, now(), $2, 1)", ct, offer, by);
+        await ExecAsync(c, "update hrm.offers set status = 'pending', submitted_at = now() where id = $1", ct, offer);
+        await ExecAsync(c, "update hrm.offers set status = 'approved', decided_at = now() where id = $1", ct, offer);
+        await ExecAsync(c, "update hrm.offers set status = 'sent', sent_at = now(), terms_text = 'Probe terms', document_sha256 = repeat('a', 64), token_hash = $2 where id = $1", ct, offer, await OfferTokenHashAsync(fx, tenant, token, ct));
+        return (offer, token);
+    }
+
+    /// <summary>The secret of the newest e-mail of an event to an address, decrypted as the sender job decrypts it.</summary>
+    public static async Task<string> SecretAsync(TenancyFixture fx, NpgsqlConnection c, string tenant, string email, string eventCode, string key, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(fx);
+        var secret = await ScalarAsync<byte[]>(c, "select secret from ntf.outbound_messages where recipient = $1 and event_code = $2 order by created_at desc, xmin::text::bigint desc limit 1", ct, email, eventCode);
+        var field = await fx.Secrets.GetAsync(TenantFieldKeys.Reference(tenant), ct) ?? throw new InvalidOperationException("no field key for " + tenant);
+        var plain = new AesGcmFieldEncryptor(Convert.FromBase64String(field), TenantFieldKeys.KeyVersion).Decrypt(secret, Kernel.Infrastructure.Notifications.Email.EmailOutbox.SecretPurpose);
+        return JsonSerializer.Deserialize<Dictionary<string, string>>(plain)![key];
+    }
+
     /// <summary>A form token for the posting (its public id) or "account", issued at <paramref name="issued"/>, made with the customer's key as the careers service makes it.</summary>
     public static async Task<string> FormTokenAsync(TenancyFixture fx, string tenant, string form, DateTimeOffset issued, CancellationToken ct)
     {

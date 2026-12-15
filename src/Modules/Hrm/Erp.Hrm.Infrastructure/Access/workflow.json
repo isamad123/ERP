@@ -1598,6 +1598,134 @@
       "default_route": {"steps": [
         {"key": "hr", "name": {"en": "HR approval", "ur": "ایچ آر کی منظوری"}, "approver": {"kind": "role", "role": "hr_admin"}}
       ]}
+    },
+    {
+      "code": "hrm.offer",
+      "entitlement_key": "hrm.recruitment",
+      "name": {
+        "en": "Job offer",
+        "ur": "ملازمت کی پیشکش"
+      },
+      "fields": [
+        {
+          "name": "company",
+          "type": "company",
+          "label": {
+            "en": "Company",
+            "ur": "کمپنی"
+          }
+        },
+        {
+          "name": "job_title",
+          "type": "text",
+          "label": {
+            "en": "Job title",
+            "ur": "عہدے کا نام"
+          }
+        },
+        {
+          "name": "version",
+          "type": "number",
+          "label": {
+            "en": "Version",
+            "ur": "ورژن"
+          }
+        },
+        {
+          "name": "hiring_manager",
+          "type": "user",
+          "label": {
+            "en": "Hiring manager",
+            "ur": "بھرتی کرنے والا مینیجر"
+          }
+        },
+        {
+          "name": "line_manager",
+          "type": "user",
+          "label": {
+            "en": "Line manager of the recruiter",
+            "ur": "بھرتی کنندہ کا لائن مینیجر"
+          }
+        },
+        {
+          "name": "recruiter",
+          "type": "user",
+          "label": {
+            "en": "Recruiter",
+            "ur": "بھرتی کنندہ"
+          }
+        },
+        {
+          "name": "finance",
+          "type": "bool",
+          "label": {
+            "en": "Needs the finance approver",
+            "ur": "مالیاتی منظور کنندہ درکار"
+          }
+        }
+      ],
+      "company_field": "company",
+      "subject_fields": [
+        "hiring_manager",
+        "recruiter"
+      ],
+      "title": {
+        "en": "Job offer: {job_title} (version {version})",
+        "ur": "ملازمت کی پیشکش: {job_title} (ورژن {version})"
+      },
+      "link": "/recruitment/offers/{document_id}",
+      "bulk_approval": false,
+      "requires_approval": true,
+      "default_route": {
+        "steps": [
+          {
+            "key": "manager",
+            "name": {
+              "en": "Line manager",
+              "ur": "لائن مینیجر"
+            },
+            "approver": {
+              "kind": "document_user",
+              "field": "line_manager"
+            },
+            "fallback": {
+              "kind": "role",
+              "role": "hr_admin"
+            }
+          },
+          {
+            "key": "hr",
+            "name": {
+              "en": "HR approval",
+              "ur": "ایچ آر کی منظوری"
+            },
+            "approver": {
+              "kind": "role",
+              "role": "hr_admin"
+            }
+          },
+          {
+            "key": "finance",
+            "name": {
+              "en": "Finance approver",
+              "ur": "مالیاتی منظور کنندہ"
+            },
+            "condition": {
+              "field": "finance",
+              "op": "eq",
+              "value": true
+            },
+            "approver": {
+              "kind": "role",
+              "role": "finance_approver"
+            },
+            "fallback": {
+              "kind": "role",
+              "role": "hr_admin"
+            }
+          }
+        ]
+      }
     }
   ]
 }

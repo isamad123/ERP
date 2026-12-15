@@ -678,6 +678,44 @@
       "manual": true,
       "request_permission": "job.runs.create",
       "schedule_editable": true
+    },
+    {
+      "code": "hrm.rec_retention",
+      "name": {"en": "Candidate retention", "ur": "امیدواروں کے کوائف کی مدتِ حفاظت"},
+      "description": {
+        "en": "Anonymises the data of candidates who were not hired once the retention period after their posting closed has passed, unless a talent-pool consent is in force; destroys their files unless on legal hold; removes pool members whose consent ended.",
+        "ur": "جن امیدواروں کو بھرتی نہیں کیا گیا ان کے کوائف اسامی بند ہونے کے بعد مدتِ حفاظت گزرنے پر گمنام کرتا ہے، سوائے اس کے کہ ٹیلنٹ پول کی رضامندی برقرار ہو؛ ان کی فائلیں تلف کرتا ہے سوائے قانونی روک کے؛ جن ارکان کی رضامندی ختم ہو گئی انہیں پول سے نکالتا ہے۔"
+      },
+      "schedule": {"daily": {"at": "02:10"}},
+      "permissions": [],
+      "retry": {"max_attempts": 3, "backoff_seconds": [60, 300]},
+      "timeout_seconds": 3600,
+      "priority": 50,
+      "concurrency": 1,
+      "runs_in": ["full"],
+      "entitlement": "hrm.recruitment",
+      "manual": true,
+      "request_permission": "job.runs.create",
+      "schedule_editable": true
+    },
+    {
+      "code": "hrm.offer_expiry",
+      "name": {"en": "Offer expiry", "ur": "پیشکش کی میعاد"},
+      "description": {
+        "en": "Marks sent offers whose expiry has passed as expired and puts their application back in the pipeline.",
+        "ur": "جن بھیجی گئی پیشکشوں کی میعاد گزر گئی انہیں ختم شدہ کرتا ہے اور ان کی درخواست کو پائپ لائن میں واپس لاتا ہے۔"
+      },
+      "schedule": {"every_minutes": 60},
+      "permissions": [],
+      "retry": {"max_attempts": 3, "backoff_seconds": [60, 300]},
+      "timeout_seconds": 3600,
+      "priority": 50,
+      "concurrency": 1,
+      "runs_in": ["full"],
+      "entitlement": "hrm.recruitment",
+      "manual": true,
+      "request_permission": "job.runs.create",
+      "schedule_editable": true
     }
   ]
 }

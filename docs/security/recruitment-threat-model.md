@@ -32,5 +32,22 @@ less access than they want.
 | **Caching of personal pages** | Only the posting list and a posting are `public, max-age=60`; every other answer is `no-store`. | `CareersTests` (headers) |
 | **Approval abuse** | Requisition approval: nobody approves their own request (creator, hiring manager and recruiter are subjects, FR-XM-32); no auto-approval (FR-XM-30). | Workflow tests, `RecruitmentTests` |
 
+## Part c additions (slice S1.66c; CR-160, R-1170 to R-1189): the offer page, the candidate's own data
+New anonymous endpoints (all on the reviewed list `EndpointInventory.CareersPublic`, all through the careers gate, none reads a customer, company or user id): `GET /offers/{token}`, `POST /offers/{token}/code`,
+`POST /offers/{token}/decision`, and with a candidate session `POST /me/reference-consent`, `GET /me/data`, `POST /me/erasure`.
+
+| Threat | Control | Test |
+|---|---|---|
+| **Guessing an offer link** | The token is 128 random bits (32 hexadecimal characters), stored only as a keyed hash (`hrm.offers.token_hash`, never the token); a malformed or unknown token answers the same "not found" as an ended one; asking for a code on any token answers 202 whether or not the link is good, and sends nothing for a bad one. | `OfferTests`, `CareersProbe` |
+| **Replay of an acceptance** | The link answers once: the hash is cleared in the transaction that records the answer (the offer row is locked first), and the code is spent in the same transaction; a second try finds nothing. A replaced, withdrawn or expired offer clears its hash too. | `OfferTests` (answers once, new version ends the link) |
+| **Acceptance by someone who has only the link** (a forwarded e-mail) | The answer needs a six-digit code e-mailed to the candidate's own address on file (the caller never names the address), five tries per code (taken in one statement before the comparison), five codes an hour, plus the typed word of consent; the honeypot field gets the normal refusal. | `OfferTests` (wrong codes, words, honeypot) |
+| **Acceptance of a changed offer** | The offer's terms and lines are fixed once sent (database rule `ck_offers_rules`, `ck_offer_lines_rules`); a change is a new version and ends the old link; the SHA-256 of the canonical text and lines is stored when it is sent and again in the evidence of the acceptance. | `OfferTests` (database refusals) |
+| **Acceptance after the date** | The date is checked on the page, in the decision and by the hourly job; an expired offer answers 410 and is marked expired. | `OfferTests` (expired) |
+| **Personal data in the evidence** | The caller's address is stored in the evidence (restricted class, masked in test copies, cleared by erasure); no cookie, no storage; nothing is logged. | masking and erasure tests |
+| **Reading another candidate's offer or data** | An offer is found by its token only; `/me/data` and `/me/erasure` act on the candidate of the session (a keyed token with an epoch), and another customer's host answers "not found" or 401 (cross-customer probe). | `CareersProbe` |
+| **Erasure used to destroy evidence** | Refused while an offer is open or accepted and not hired, and after a hire; refused while any file of the candidate is under legal hold; consents and scores are kept; the change log's values for the candidate are made unreadable by destroying the subject key, not deleted (the chain still verifies). | `RetentionTests` |
+| **Denial of service through erasure** | A candidate can only erase themself after a code-checked sign-in; the staff endpoint needs `hrm.candidates.erase`. | `RetentionTests` |
+
 ## Residual risks
-R-706 (database cost of public traffic), R-702 (retention and erasure are part c: the notice must not promise removal before then).
+R-1186 (the stage history's free-text reason is append-only and is kept after anonymisation), R-1185 (no browser tests of the new pages yet), R-1187 (compensation after a hire is a second step).
+R-706 (database cost of public traffic). R-702 is closed by part c: retention and erasure exist (R-1175); the privacy notice may now promise removal as the settings `hrm.rec.retention_days_after_close` and `hrm.rec.pool_default_months` say.

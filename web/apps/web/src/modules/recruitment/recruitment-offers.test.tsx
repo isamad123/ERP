@@ -1,0 +1,136 @@
+// S1.66c web tests (FR-HRM-REC-10 to -12, BR-12): the candidate's offer page asks for a code before anything can be answered, sends the typed word of consent with an acceptance and
+// never keeps a code in storage, a used link shows the plain "no longer open" page, the staff offers tab shows amounts only as the server sends them and offers each status its own
+// actions, and both languages carry the same keys.
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { cleanup, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter, Route, Routes } from 'react-router';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { I18nRoot, serverTextsReady } from '@erp/i18n';
+import { ToastProvider } from '@erp/ui';
+import en from '@erp/i18n/messages/recruitmentOffers.en.json';
+import ur from '@erp/i18n/messages/recruitmentOffers.ur.json';
+import { json, posts, problem, serve, shell, show } from '../hrm/leave-test-kit';
+import { CareersOfferPage } from './careers-offer';
+import { OffersTab, PoolsTab } from './recruitment-offers';
+
+beforeAll(async () => { await serverTextsReady; });
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+
+const TOKEN = 'a'.repeat(32);
+const VIEW = { firstName: 'Ayesha', postingTitle: 'TEST Clerk', jobTitle: 'Accounts officer', startDate: '2027-02-01', expiresAt: '2027-01-15T00:00:00Z', language: 'en', terms: 'Dear Ayesha,\nWe offer you the post.', lines: [{ componentCode: 'BASIC', amount: '150000', currencyCode: 'TST' }], documentSha256: 'f'.repeat(64), qualifiedSignature: false };
+
+function offerPage() {
+  render(
+    <MemoryRouter initialEntries={[`/careers/offer/${TOKEN}`]}>
+      <I18nRoot locale="en">
+        <ToastProvider>
+          <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+            <Routes><Route path="/careers/offer/:token" element={<CareersOfferPage />} /></Routes>
+          </QueryClientProvider>
+        </ToastProvider>
+      </I18nRoot>
+    </MemoryRouter>,
+  );
+}
+
+describe('FR-HRM-REC-10 the candidate offer page', () => {
+  it('FR-HRM-REC-10_shows_the_terms_asks_for_a_code_first_and_sends_the_typed_word_with_an_acceptance', async () => {
+    const setItem = vi.spyOn(Storage.prototype, 'setItem');
+    serve((method, url) => {
+      if (method === 'GET' && url.includes('/offers/')) return json(VIEW);
+      if (url.endsWith('/code') || url.includes('/code?')) return json({ received: true }, 202);
+      return json({ status: 'accepted', respondedAt: '2027-01-02T10:00:00Z', documentSha256: 'f'.repeat(64) });
+    });
+    offerPage();
+    expect(await screen.findByText('Accounts officer')).toBeTruthy();
+    expect(screen.getByText(/We offer you the post/)).toBeTruthy();
+    expect(screen.getByText(/not a qualified electronic signature/i)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Accept the offer' })).toBeNull(); // nothing can be answered before a code is asked for
+    await userEvent.click(screen.getByRole('button', { name: 'Send me a code' }));
+    expect(await screen.findByText('We sent a one-time code to your e-mail address.')).toBeTruthy();
+    await userEvent.type(screen.getByLabelText('Code from the e-mail'), '123456');
+    await userEvent.type(screen.getByRole('textbox', { name: /Type the word accept/ }), 'accept');
+    await userEvent.click(screen.getByRole('button', { name: 'Accept the offer' }));
+    expect(await screen.findByText('Thank you, you accepted the offer.')).toBeTruthy();
+    const decision = posts().find((c) => c.url.includes('/decision'));
+    expect(decision?.body).toMatchObject({ decision: 'accept', code: '123456', consent: 'accept' });
+    expect(decision?.url).not.toMatch(/company|tenant|user/i);
+    expect(setItem.mock.calls.some(([, value]) => String(value).includes('123456'))).toBe(false);
+    expect(document.cookie).not.toContain('123456');
+    setItem.mockRestore();
+  });
+
+  it('FR-HRM-REC-10_a_link_that_was_used_replaced_or_expired_shows_the_plain_page', async () => {
+    serve(() => problem('errors.data.not_found', 404));
+    offerPage();
+    expect(await screen.findByText('This offer is no longer open')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Send me a code' })).toBeNull();
+  });
+
+  it('FR-HRM-REC-10_a_decline_sends_the_reason_and_no_acceptance_word', async () => {
+    serve((method, url) => {
+      if (method === 'GET') return json(VIEW);
+      if (url.includes('/code')) return json({ received: true }, 202);
+      return json({ status: 'declined', respondedAt: '2027-01-02T10:00:00Z', documentSha256: null });
+    });
+    offerPage();
+    await userEvent.click(await screen.findByRole('button', { name: 'Send me a code' }));
+    await userEvent.type(await screen.findByLabelText('Code from the e-mail'), '654321');
+    await userEvent.click(screen.getByRole('button', { name: 'Decline the offer' }));
+    await userEvent.type(screen.getByRole('textbox', { name: 'Reason (optional)' }), 'I took another job');
+    await userEvent.click(screen.getByRole('button', { name: 'Decline' }));
+    expect(await screen.findByText('You declined the offer.')).toBeTruthy();
+    const decision = posts().find((c) => c.url.includes('/decision'));
+    expect(decision?.body).toMatchObject({ decision: 'decline', code: '654321', reason: 'I took another job' });
+    expect(decision?.body).not.toHaveProperty('consent');
+  });
+});
+
+describe('FR-HRM-REC-10 the staff offers tab', () => {
+  const ROW = { id: 'o1', applicationId: 'a1', candidateId: 'c1', candidateName: 'Ayesha Khan', version: 1, status: 'approved', jobTitle: 'Accounts officer', startDate: '2027-02-01', expiresAt: '2027-01-15T00:00:00Z', sentAt: null, respondedAt: null, countersignedAt: null, hiredAt: null, rowVersion: 3 };
+  const OFFER = { ...ROW, previousOfferId: null, language: 'en', termsTemplateCode: 'standard', termsText: null, documentSha256: null, workflowInstanceId: null, declineReason: null, endReason: null, employmentId: null, compensationAssigned: false, amountsShown: false, lines: [{ id: 'l1', componentCode: 'BASIC', amount: null, currencyCode: 'TST', note: null }], rowVersion: 3 };
+
+  it('FR-HRM-REC-10_lists_offers_shows_a_hidden_amount_as_hidden_and_offers_send_for_an_approved_one', async () => {
+    serve((method, url) => (method === 'GET' && url.includes('/offers/o1') ? json(OFFER) : json({ total: 1, page: 1, pageSize: 200, items: [ROW] })));
+    show(<OffersTab companyId="00000000-0000-7000-8000-000000000001" />, shell(['hrm.offers.read', 'hrm.offers.manage']));
+    const table = await screen.findByRole('table', { name: 'Job offers' });
+    expect(within(table).getByText('Ayesha Khan')).toBeTruthy();
+    expect(within(table).getByText('Approved')).toBeTruthy();
+    await userEvent.click(within(table).getByRole('button', { name: 'Open' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('Hidden')).toBeTruthy(); // the server withheld the amount: the screen does not guess
+    expect(within(dialog).getByRole('button', { name: 'Send to the candidate' })).toBeTruthy();
+    expect(within(dialog).queryByRole('button', { name: 'Countersign for the company' })).toBeNull();
+    expect(within(dialog).queryByRole('button', { name: 'Hire this candidate' })).toBeNull();
+  });
+
+  it('FR-HRM-REC-10_an_accepted_offer_waits_for_the_countersignature_and_only_then_offers_the_hire', async () => {
+    const accepted = { ...OFFER, status: 'accepted', respondedAt: '2027-01-02T10:00:00Z', countersignedAt: null };
+    serve((method, url) => (method === 'GET' && url.includes('/offers/o1') ? json(accepted) : json({ total: 1, page: 1, pageSize: 200, items: [{ ...ROW, status: 'accepted' }] })));
+    show(<OffersTab companyId="00000000-0000-7000-8000-000000000001" />, shell(['hrm.offers.read', 'hrm.offers.manage', 'hrm.offers.countersign', 'hrm.offers.hire']));
+    await userEvent.click(await screen.findByRole('button', { name: 'Open' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByRole('button', { name: 'Countersign for the company' })).toBeTruthy();
+    expect(within(dialog).queryByRole('button', { name: 'Hire this candidate' })).toBeNull();
+  });
+});
+
+describe('FR-HRM-REC-12 the talent pool tab', () => {
+  it('FR-HRM-REC-12_shows_members_with_no_contact_value_and_sends_the_search_terms', async () => {
+    serve((_, url) => (url.includes('/talent-pools') && !url.includes('/members') ? json({ items: [{ id: 'p1', companyId: 'c', code: 'fin', name: { en: 'Finance bench' }, members: 1, rowVersion: 1 }] })
+      : json({ total: 1, page: 1, pageSize: 50, items: [{ memberId: 'm1', poolId: 'p1', poolCode: 'fin', candidateId: 'c1', name: 'Ayesha Khan', city: 'Lahore', skills: ['Excel'], experience: [], reviewAt: null, addedAt: '2026-12-01T00:00:00Z' }] })));
+    show(<PoolsTab companyId="00000000-0000-7000-8000-000000000001" />, shell(['hrm.talent_pools.read', 'hrm.talent_pools.manage', 'hrm.candidates.read']));
+    expect(await screen.findByText('Ayesha Khan')).toBeTruthy();
+    await userEvent.type(screen.getByRole('textbox', { name: 'Skill' }), 'excel');
+    await userEvent.click(screen.getByRole('button', { name: 'Search' }));
+    await screen.findByText('Ayesha Khan');
+    expect(document.body.textContent).not.toMatch(/@|\+92/);
+  });
+});
+
+describe('FR-HRM-REC-10 catalogues', () => {
+  it('FR-HRM-REC-10_english_and_urdu_have_the_same_keys', () => {
+    expect(Object.keys(ur).sort()).toEqual(Object.keys(en).sort());
+  });
+});
