@@ -2,14 +2,14 @@
      migrations ran (slice S1.02). Do not edit by hand. </auto-generated> -->
 # Data dictionary (generated from the live database)
 
-Release 1.0. Customer database: 316 tables. Control-plane database: 31 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
+Release 1.0. Customer database: 318 tables. Control-plane database: 31 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
 
 | Database | Schema | Tables |
 | --- | --- | --- |
 | customer | aud | 7 |
 | customer | cfg | 21 |
 | customer | doc | 7 |
-| customer | hrm | 195 |
+| customer | hrm | 197 |
 | customer | iam | 30 |
 | customer | itg | 14 |
 | customer | job | 5 |
@@ -2559,9 +2559,12 @@ Requirements: ONB-01, ONB-04, ONB-17. Source: hrm-people.yaml.
 | claimed_at | timestamp with time zone | yes |  | (S1.25a) |
 | reminder_stage | text | yes |  | the last reminder sent: before:<days>, due or overdue (S1.25a) |
 | reminded_on | date | yes |  | (S1.25a) |
+| action_kind | text | yes |  | copied from the template item when the checklist was made (S1.73b, ONB-02, ONB-10) |
+| action_ref | text | yes |  | copied from the template item (S1.73b) |
 
 Constraints:
 
+- `ck_checklist_items_action_kind` CHECK ((action_kind = ANY (ARRAY['form'::text, 'document'::text, 'policy'::text, 'bank_details'::text, 'survey'::text, 'check_in'::text])))
 - `ck_checklist_items_owner_kind` CHECK ((owner_kind = ANY (ARRAY['hr'::text, 'it'::text, 'admin'::text, 'manager'::text, 'employee'::text, 'finance'::text, 'department'::text])))
 - `ck_checklist_items_status` CHECK ((status = ANY (ARRAY['pending'::text, 'done'::text, 'not_applicable'::text, 'waived'::text])))
 - `ck_checklist_items_title_i18n_object` CHECK ((jsonb_typeof(title_i18n) = 'object'::text))
@@ -2597,9 +2600,12 @@ Requirements: ONB-01, ONB-04. Source: hrm-people.yaml.
 | updated_by | uuid | no |  |  |
 | row_version | bigint | no | 1 |  |
 | retired_at | timestamp with time zone | yes |  | set when a template change drops an item that checklists already made refer to; the item is then left out of new checklists (S1.25a) |
+| action_kind | text | yes |  | what the person does to close the item: fill a form, hand in a document, accept a policy, give bank details, answer a survey, hold a check-in; empty = a plain task (S1.73b, ONB-02, ONB-10) |
+| action_ref | text | yes |  | the form code, document type code or policy code the action names; empty for bank details and check-ins (S1.73b) |
 
 Constraints:
 
+- `ck_checklist_template_items_action_kind` CHECK ((action_kind = ANY (ARRAY['form'::text, 'document'::text, 'policy'::text, 'bank_details'::text, 'survey'::text, 'check_in'::text])))
 - `ck_checklist_template_items_owner_kind` CHECK ((owner_kind = ANY (ARRAY['hr'::text, 'it'::text, 'admin'::text, 'manager'::text, 'employee'::text, 'finance'::text, 'department'::text])))
 - `ck_checklist_template_items_title_i18n_object` CHECK ((jsonb_typeof(title_i18n) = 'object'::text))
 - `fk_checklist_template_items_owner_role_id` FOREIGN KEY (owner_role_id) REFERENCES iam.roles(id)
@@ -4903,6 +4909,49 @@ Indexes:
 - `ix_leave_requests_company_id_workflow_instance_id` CREATE INDEX ix_leave_requests_company_id_workflow_instance_id ON hrm.leave_requests USING btree (company_id, workflow_instance_id)
 - `ix_leave_requests_employment_id_start_date` CREATE INDEX ix_leave_requests_employment_id_start_date ON hrm.leave_requests USING btree (employment_id, start_date)
 
+### hrm.leave_restrictions
+
+A blackout period or a maximum of people of one team on leave on one day, for the people a rule names (FR-HRM-LVE-09). Requirements: LVE-09. Source: hrm-time.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| code | text | no |  |  |
+| name_i18n | jsonb | no |  |  |
+| kind | text | no |  |  |
+| from_date | date | no |  | first day the restriction holds |
+| to_date | date | no |  | last day the restriction holds |
+| applies_rule | jsonb | no |  | who it covers: a policy assignment rule (S1.23a: employee type, location, unit, grade); an empty object covers everyone of the company |
+| leave_types | text[] | yes |  | codes of the leave types it covers; empty or none = every type |
+| max_people | integer | yes |  | max_concurrent only: the most people of one team who may be away on one day |
+| reason | text | yes |  | shown to the person whose request it refuses |
+| is_active | boolean | no | true |  |
+| is_deleted | boolean | no | false |  |
+| deleted_at | timestamp with time zone | yes |  |  |
+| deleted_by | uuid | yes |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_leave_restrictions_code_code` CHECK ((((length(code) >= 1) AND (length(code) <= 40)) AND (code = btrim(code))))
+- `ck_leave_restrictions_dates` CHECK ((to_date >= from_date))
+- `ck_leave_restrictions_kind` CHECK ((kind = ANY (ARRAY['blackout'::text, 'max_concurrent'::text])))
+- `ck_leave_restrictions_max_people` CHECK ((((kind = 'max_concurrent'::text) = (max_people IS NOT NULL)) AND ((max_people IS NULL) OR (max_people >= 1))))
+- `ck_leave_restrictions_name_i18n_object` CHECK ((jsonb_typeof(name_i18n) = 'object'::text))
+- `ck_leave_restrictions_rule` CHECK ((jsonb_typeof(applies_rule) = 'object'::text))
+- `fk_leave_restrictions_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `pk_leave_restrictions` PRIMARY KEY (id)
+
+Indexes:
+
+- `ix_leave_restrictions_company_id` CREATE INDEX ix_leave_restrictions_company_id ON hrm.leave_restrictions USING btree (company_id)
+- `uq_leave_restrictions_company_id_code` CREATE UNIQUE INDEX uq_leave_restrictions_company_id_code ON hrm.leave_restrictions USING btree (company_id, lower(code)) WHERE (NOT is_deleted)
+
 ### hrm.leave_types
 
 Requirements: LVE-01, LVE-12. Entitlement, accrual, carry-forward, encashment, eligibility and sandwich rules are a leave policy (hrm.policies type leave) assigned per leave type. Source: hrm-time.yaml.
@@ -5588,6 +5637,49 @@ Indexes:
 Triggers:
 
 - `tg_offers_rules` CREATE TRIGGER tg_offers_rules BEFORE INSERT OR DELETE OR UPDATE ON hrm.offers FOR EACH ROW EXECUTE FUNCTION hrm.tg_offers_rules()
+
+### hrm.onboarding_buddies
+
+The buddy of a new hire, from a date to a date, one at a time (FR-HRM-ONB-10). Requirements: ONB-10. Source: hrm-people.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| employment_id | uuid | no |  | fk hrm.employments |
+| buddy_employment_id | uuid | no |  | fk hrm.employments |
+| assigned_on | date | no |  |  |
+| ended_on | date | yes |  |  |
+| end_reason | text | yes |  |  |
+| status | text | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_onboarding_buddies_dates` CHECK (((ended_on IS NULL) OR (ended_on >= assigned_on)))
+- `ck_onboarding_buddies_ended` CHECK (((status = 'active'::text) = (ended_on IS NULL)))
+- `ck_onboarding_buddies_not_self` CHECK ((employment_id <> buddy_employment_id))
+- `ck_onboarding_buddies_status` CHECK ((status = ANY (ARRAY['active'::text, 'ended'::text])))
+- `fk_onboarding_buddies_buddy_employment_id` FOREIGN KEY (company_id, buddy_employment_id) REFERENCES hrm.employments(company_id, id)
+- `fk_onboarding_buddies_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `fk_onboarding_buddies_employment_id` FOREIGN KEY (company_id, employment_id) REFERENCES hrm.employments(company_id, id)
+- `pk_onboarding_buddies` PRIMARY KEY (id)
+
+Indexes:
+
+- `ix_onboarding_buddies_buddy_employment_id` CREATE INDEX ix_onboarding_buddies_buddy_employment_id ON hrm.onboarding_buddies USING btree (buddy_employment_id)
+- `ix_onboarding_buddies_company_id` CREATE INDEX ix_onboarding_buddies_company_id ON hrm.onboarding_buddies USING btree (company_id)
+- `ix_onboarding_buddies_company_id_buddy_employment_id` CREATE INDEX ix_onboarding_buddies_company_id_buddy_employment_id ON hrm.onboarding_buddies USING btree (company_id, buddy_employment_id)
+- `ix_onboarding_buddies_company_id_employment_id` CREATE INDEX ix_onboarding_buddies_company_id_employment_id ON hrm.onboarding_buddies USING btree (company_id, employment_id)
+- `uq_onboarding_buddies_employment_id` CREATE UNIQUE INDEX uq_onboarding_buddies_employment_id ON hrm.onboarding_buddies USING btree (employment_id) WHERE (status = 'active'::text)
+
+Triggers:
+
+- `tg_onboarding_buddies_fixed` CREATE TRIGGER tg_onboarding_buddies_fixed BEFORE DELETE OR UPDATE ON hrm.onboarding_buddies FOR EACH ROW EXECUTE FUNCTION hrm.tg_onboarding_buddies_fixed()
 
 ### hrm.optional_holiday_choices
 
@@ -12325,6 +12417,7 @@ Constraints:
 - `hrm.tg_location_notices_rules` 
 - `hrm.tg_offer_lines_rules` 
 - `hrm.tg_offers_rules` 
+- `hrm.tg_onboarding_buddies_fixed` 
 - `hrm.tg_overtime_entries_rules` 
 - `hrm.tg_parallel_run_differences_rules` 
 - `hrm.tg_parallel_run_lines_frozen` 

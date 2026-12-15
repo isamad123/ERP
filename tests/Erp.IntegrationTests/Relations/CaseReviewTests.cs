@@ -26,6 +26,11 @@ public sealed class CaseReviewTests(TenancyFixture fx) : IAsyncLifetime
 
     public async ValueTask InitializeAsync() => _h = await AccessHarness.ForTenantAsync(fx, "cas");
 
+    private static readonly TimeZoneInfo Karachi = TimeZoneInfo.FindSystemTimeZoneById("Asia/Karachi");
+
+    /// <summary>The company's date (Asia/Karachi), which the services count days by; the harness's own <c>Today</c> is the UTC date and differs from it for five hours of every day.</summary>
+    private DateOnly CompanyToday => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(_h.Clock.UtcNow, Karachi).DateTime);
+
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     [Trait("Requirement", "BR-14")]
@@ -115,7 +120,7 @@ public sealed class CaseReviewTests(TenancyFixture fx) : IAsyncLifetime
         var instance = proposed.Json.GetProperty("workflowInstanceId").GetGuid();
 
         // Review M3: the first decider delegates to the second; the delegation does not reach the case, so the second cannot decide the first step.
-        var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(_h.Clock.UtcNow, TimeZoneInfo.FindSystemTimeZoneById("Asia/Karachi")).DateTime); // the company's date, never the UTC date
+        var today = CompanyToday;
         var delegated = await _h.PostAsync(r.Decider, "/api/iam/me/delegations", new { toUserId = r.SecondDecider, from = today, to = today.AddDays(30), reason = "leave" }, Ct);
         Assert.True(delegated.Status is HttpStatusCode.OK or HttpStatusCode.Created, delegated.Body);
         var (step1, assignee1) = await r.DecisionTaskAsync(id);

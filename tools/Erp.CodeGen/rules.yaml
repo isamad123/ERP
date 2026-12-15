@@ -2001,6 +2001,26 @@ tables:
       - text: "jsonb_typeof(competencies) = 'array'"
         check: { name: ck_job_versions_competencies, sql: "jsonb_typeof(competencies) = 'array'" }
 
+  # S1.73b (CR-165, R-1271; FR-HRM-LVE-09): the literal checks of leave restrictions.
+  hrm.leave_restrictions:
+    checks:
+      - text: "to_date >= from_date"
+        check: { name: ck_leave_restrictions_dates, sql: "to_date >= from_date" }
+      - text: "jsonb_typeof(applies_rule) = 'object'"
+        check: { name: ck_leave_restrictions_rule, sql: "jsonb_typeof(applies_rule) = 'object'" }
+      - text: "(kind = 'max_concurrent') = (max_people is not null) and (max_people is null or max_people >= 1)"
+        check: { name: ck_leave_restrictions_max_people, sql: "(kind = 'max_concurrent') = (max_people is not null) and (max_people is null or max_people >= 1)" }
+
+  # S1.73b (CR-165, R-1275; FR-HRM-ONB-10): the literal checks of onboarding buddies.
+  hrm.onboarding_buddies:
+    checks:
+      - text: "employment_id <> buddy_employment_id"
+        check: { name: ck_onboarding_buddies_not_self, sql: "employment_id <> buddy_employment_id" }
+      - text: "(status = 'active') = (ended_on is null)"
+        check: { name: ck_onboarding_buddies_ended, sql: "(status = 'active') = (ended_on is null)" }
+      - text: "ended_on is null or ended_on >= assigned_on"
+        check: { name: ck_onboarding_buddies_dates, sql: "ended_on is null or ended_on >= assigned_on" }
+
 # Database functions written by a slice (S1.07). Reviewed SQL, emitted as V…03(30+n)__kernel__functions_<slice>.sql after
 # the slice's design file. Never edit a merged entry: a later change is a new entry with a new name or slice.
 functions:
@@ -7421,6 +7441,34 @@ functions:
       drop trigger if exists tg_id_cards_fixed on hrm.id_cards;
       create trigger tg_id_cards_fixed before update or delete on hrm.id_cards
           for each row execute function hrm.tg_id_cards_fixed();
+
+  # S1.73b (CR-165, R-1275; FR-HRM-ONB-10, FR-XM-05): the buddy of a new hire is never deleted and keeps what it said. Only an active row moves on, once, to ended with the day
+  # and the reason; the two employments, the company and the day it began never change. Refused with constraint ck_onboarding_buddies_fixed.
+  - slice: S1.73b
+    name: hrm.tg_onboarding_buddies_fixed
+    purpose: "A buddy row is never deleted; it changes only by ending once, with the day and the reason; refused with constraint ck_onboarding_buddies_fixed."
+    triggers:
+      - [hrm.onboarding_buddies, tg_onboarding_buddies_fixed]
+    sql: |
+      create or replace function hrm.tg_onboarding_buddies_fixed() returns trigger
+      language plpgsql as $fn$
+      begin
+          if tg_op = 'DELETE' then
+              raise exception 'buddy row % is never deleted; end it (FR-XM-05)', old.id
+                  using errcode = '23514', constraint = 'ck_onboarding_buddies_fixed';
+          end if;
+          if (new.company_id, new.employment_id, new.buddy_employment_id, new.assigned_on, new.created_at, new.created_by)
+                  is distinct from
+                  (old.company_id, old.employment_id, old.buddy_employment_id, old.assigned_on, old.created_at, old.created_by)
+              or (old.status = 'ended' and (new.status, new.ended_on, new.end_reason) is distinct from (old.status, old.ended_on, old.end_reason)) then
+              raise exception 'buddy row % is fixed; it only ends once', old.id using errcode = '23514', constraint = 'ck_onboarding_buddies_fixed';
+          end if;
+          return new;
+      end
+      $fn$;
+      drop trigger if exists tg_onboarding_buddies_fixed on hrm.onboarding_buddies;
+      create trigger tg_onboarding_buddies_fixed before update or delete on hrm.onboarding_buddies
+          for each row execute function hrm.tg_onboarding_buddies_fixed();
 
   # S1.73a instalment 2 (CR-149, R-955; FR-HRM-EMP-12, FR-XM-05): a bulk update and its items are never deleted. After the batch leaves draft, what it asks for (field, value, kind,
   # reason, date, selection, company) is fixed, and so are the old and new value of each item and the person it names; only the status, counts, workflow and times of the batch

@@ -8,7 +8,7 @@ import { Banner, Button, CheckboxField, Dialog, EmptyState, ErrorPanel, NumberFi
 import { useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
 import { ApiProblem } from '../../api/client';
 import { access } from '../../api/access';
-import { checklistsApi, OWNER_KINDS, ROLE_KINDS, type TemplateRow } from '../../api/checklists';
+import { ACTION_KINDS, ACTION_NEEDS_REF, checklistsApi, OWNER_KINDS, ROLE_KINDS, type TemplateRow } from '../../api/checklists';
 import { useShell } from '../../shell/context';
 import { itemWrite, parseTypes, ruleWithTypes, textIn, typesOf } from './checklists-model';
 import { useRefusal } from './my-tasks';
@@ -73,7 +73,7 @@ export default function ChecklistTemplatesScreen() {
   );
 }
 
-interface Row { key: number; id: string | null; titleEn: string; titleUr: string; ownerKind: string; ownerRoleId: string; dueOffsetDays: number; isClearance: boolean }
+interface Row { key: number; id: string | null; titleEn: string; titleUr: string; ownerKind: string; ownerRoleId: string; dueOffsetDays: number; isClearance: boolean; actionKind: string; actionRef: string }
 
 /** Adds a template or changes one (its tasks are loaded with it); a task keeps its id so checklists already made keep pointing at it. */
 function TemplateDialog({ row, onOpenChange }: { row: TemplateRow | null; onOpenChange: (open: boolean) => void }) {
@@ -107,7 +107,7 @@ function Form({ row, roles, company: defaultCompany, companies, writable, t, ser
   const [order, setOrder] = useState<number>(row?.seq ?? 100);
   const [types, setTypes] = useState(typesOf(row?.appliesRule).join(', '));
   const [next, setNext] = useState(1000);
-  const [rows, setRows] = useState<Row[]>((row?.items ?? []).map((i, n) => ({ key: n, id: i.id ?? null, titleEn: i.title.en ?? '', titleUr: i.title.ur ?? '', ownerKind: i.ownerKind, ownerRoleId: i.ownerRoleId ?? '', dueOffsetDays: i.dueOffsetDays, isClearance: i.isClearance })));
+  const [rows, setRows] = useState<Row[]>((row?.items ?? []).map((i, n) => ({ key: n, id: i.id ?? null, titleEn: i.title.en ?? '', titleUr: i.title.ur ?? '', ownerKind: i.ownerKind, ownerRoleId: i.ownerRoleId ?? '', dueOffsetDays: i.dueOffsetDays, isClearance: i.isClearance, actionKind: i.actionKind ?? '', actionRef: i.actionRef ?? '' })));
   const [problem, setProblem] = useState<ApiProblem | null>(null);
   const change = (key: number, patch: Partial<Row>) => setRows((all) => all.map((r) => (r.key === key ? { ...r, ...patch } : r)));
   const save = useMutation({
@@ -149,11 +149,13 @@ function Form({ row, roles, company: defaultCompany, companies, writable, t, ser
               <SelectField label={t('ck.tpl.form.owner')} options={OWNER_KINDS.map((k) => ({ id: k, label: t(`ck.owner.${k}` as MessageKey) }))} value={r.ownerKind} onChange={(v) => change(r.key, { ownerKind: v })} error={at('ownerKind')} />
               {ROLE_KINDS.includes(r.ownerKind) && <SelectField label={t('ck.tpl.form.role')} isRequired options={roles} value={r.ownerRoleId} onChange={(v) => change(r.key, { ownerRoleId: v })} error={at('ownerRoleId')} />}
               <NumberField label={t('ck.tpl.form.offset')} value={r.dueOffsetDays} onChange={(v) => change(r.key, { dueOffsetDays: v })} minValue={-365} maxValue={365} error={at('dueOffsetDays')} />
+              <SelectField label={t('ck.tpl.form.action')} options={[{ id: '', label: t('ck.tpl.form.actionNone') }, ...ACTION_KINDS.map((k) => ({ id: k, label: t(`ck.action.${k}` as MessageKey) }))]} value={r.actionKind} onChange={(v) => change(r.key, { actionKind: v })} error={at('actionKind')} />
+              {ACTION_NEEDS_REF.includes(r.actionKind) && <TextField label={t('ck.tpl.form.actionRef')} isRequired value={r.actionRef} onChange={(v) => change(r.key, { actionRef: v })} maxLength={80} error={at('actionRef')} />}
               {kind === 'offboarding' && <CheckboxField label={t('ck.tpl.form.clearance')} isSelected={r.isClearance} onChange={(v) => change(r.key, { isClearance: v })} />}
               <Button variant="quiet" aria-label={t('ck.tpl.form.removeItem', { n: n + 1 })} onPress={() => setRows((all) => all.filter((x) => x.key !== r.key))}>{t('ck.tpl.form.removeItem', { n: n + 1 })}</Button>
             </div>);
         })}
-        <Button variant="secondary" onPress={() => { setRows((all) => [...all, { key: next, id: null, titleEn: '', titleUr: '', ownerKind: 'employee', ownerRoleId: '', dueOffsetDays: 0, isClearance: false }]); setNext(next + 1); }}>{t('ck.tpl.form.addItem')}</Button>
+        <Button variant="secondary" onPress={() => { setRows((all) => [...all, { key: next, id: null, titleEn: '', titleUr: '', ownerKind: 'employee', ownerRoleId: '', dueOffsetDays: 0, isClearance: false, actionKind: '', actionRef: '' }]); setNext(next + 1); }}>{t('ck.tpl.form.addItem')}</Button>
       </fieldset>
     </Dialog>
   );
