@@ -278,7 +278,7 @@ internal sealed class OnboardingService(
             var views = new List<object>();
             foreach (var i in items)
             {
-                var done = i.Status == ChecklistStatuses.Pending && i.ActionKind is not null
+                var done = i.Status == ChecklistStatuses.Pending && i.ActionKind is not null && ChecklistActionKinds.Checkable.Contains(i.ActionKind)
                     && await ChecklistActions.IsDoneAsync(db, e.Id, i.Id, i.ActionKind, i.ActionRef, today, cancellationToken).ConfigureAwait(false);
                 views.Add(new
                 {
@@ -289,7 +289,7 @@ internal sealed class OnboardingService(
                     overdue = i.Status == ChecklistStatuses.Pending && i.DueDate < today,
                     actionKind = i.ActionKind,
                     actionRef = i.ActionRef,
-                    actionDone = i.ActionKind is null ? (bool?)null : (i.Status != ChecklistStatuses.Pending || done),
+                    actionDone = i.ActionKind is null || !ChecklistActionKinds.Checkable.Contains(i.ActionKind) ? (bool?)null : (i.Status != ChecklistStatuses.Pending || done),
                     rowVersion = i.RowVersion,
                 });
             }

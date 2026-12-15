@@ -920,4 +920,91 @@ public sealed class LeaveRequestTests(TenancyFixture fx) : IAsyncLifetime
 
         Assert.Equal(HttpStatusCode.OK, (await _h.GetAsync(s.User, $"/api/hrm/leave-requests/{id}", Ct)).Status); // reads stay generated (own scope)
     }
+
+    private async Task<JsonElement> RestrictionAsync(Org o, string kind, DateOnly from, DateOnly to, string[]? types = null, int? max = null, object? rule = null, string? reason = null)
+    {
+        var made = await _h.PostAsync(o.Admin, "/api/hrm/leave-restrictions", new
+        {
+            companyId = o.Company, code = "R" + Guid.NewGuid().ToString("N")[..8].ToUpperInvariant(), nameI18n = new { en = "Restriction", ur = "پابندی" }, kind, fromDate = Iso(from), toDate = Iso(to),
+            appliesRule = rule ?? new { conditions = Array.Empty<object>() }, leaveTypes = types ?? [], maxPeople = max, reason,
+        }, Ct);
+        Assert.True(made.Status == HttpStatusCode.Created, made.Body);
+        return made.Json;
+    }
+
+    [Fact]
+    public async Task FR_HRM_LVE_09_a_blackout_refuses_the_days_it_covers_for_the_people_and_types_it_names_and_only_those()
+    {
+        var o = await OrgAsync();
+        var s = await StaffAsync(o);
+        var annual = await TypeAsync(o, "BLKA");
+        var sick = await TypeAsync(o, "BLKS");
+        await PolicyAsync(o, Rule("BLKA"), Rule("BLKS"));
+        await GrantAsync(o, s.Employment, annual, 10m);
+        await GrantAsync(o, s.Employment, sick, 10m);
+        await WeekAsync(o);
+
+        // The same data without a restriction is allowed; the checks are the customer's entries: dates, types, rule and reason.
+        var tuesday = Base.AddDays(1);
+        Assert.True((await _h.PostAsync(s.User, $"{Requests}/preview", Ask(annual, tuesday), Ct)).Json.GetProperty("allowed").GetBoolean());
+        var blackout = await RestrictionAsync(o, "blackout", tuesday, tuesday.AddDays(1), types: ["blka"], reason: "TEST year-end close");
+
+        var refused = await _h.PostAsync(s.User, Requests, Ask(annual, tuesday.AddDays(1)), Ct);
+        Assert.Equal(HttpStatusCode.Conflict, refused.Status);
+        Assert.Contains("errors.hrm.leave.request.blackout", refused.Body, StringComparison.Ordinal);
+        Assert.Contains("TEST year-end close", refused.Body, StringComparison.Ordinal); // the reason is shown to the person refused
+        Assert.False((await _h.PostAsync(s.User, $"{Requests}/preview", Ask(annual, tuesday), Ct)).Json.GetProperty("allowed").GetBoolean());
+
+        // Another type, a day outside the dates, and a person the rule does not cover are all allowed.
+        Assert.True((await _h.PostAsync(s.User, $"{Requests}/preview", Ask(sick, tuesday), Ct)).Json.GetProperty("allowed").GetBoolean());
+        Assert.True((await _h.PostAsync(s.User, $"{Requests}/preview", Ask(annual, tuesday.AddDays(2)), Ct)).Json.GetProperty("allowed").GetBoolean());
+        await RestrictionAsync(o, "blackout", tuesday.AddDays(2), tuesday.AddDays(2), rule: new { conditions = new[] { new { attribute = "employee_type", @operator = "in", values = new[] { "contract" } } } });
+        Assert.True((await _h.PostAsync(s.User, $"{Requests}/preview", Ask(annual, tuesday.AddDays(2)), Ct)).Json.GetProperty("allowed").GetBoolean()); // a permanent employee: not covered
+
+        // Ending the restriction lifts it at once (an update of the generated record), and a wrong shape is refused by the database.
+        var id = blackout.GetProperty("id").GetGuid();
+        var row = blackout.GetProperty("rowVersion").GetInt64();
+        var ended = await _h.PutAsync(o.Admin, $"/api/hrm/leave-restrictions/{id}", new
+        {
+            companyId = o.Company, code = blackout.GetProperty("code").GetString(), nameI18n = new { en = "Restriction", ur = "پابندی" }, kind = "blackout", fromDate = Iso(tuesday), toDate = Iso(tuesday.AddDays(1)),
+            appliesRule = new { conditions = Array.Empty<object>() }, leaveTypes = new[] { "blka" }, isActive = false, rowVersion = row,
+        }, Ct);
+        Assert.True(ended.Status == HttpStatusCode.OK, ended.Body);
+        Assert.True((await _h.PostAsync(s.User, $"{Requests}/preview", Ask(annual, tuesday), Ct)).Json.GetProperty("allowed").GetBoolean());
+        var noMax = await _h.PostAsync(o.Admin, "/api/hrm/leave-restrictions", new { companyId = o.Company, code = "BAD1", nameI18n = new { en = "x", ur = "ی" }, kind = "max_concurrent", fromDate = Iso(tuesday), toDate = Iso(tuesday), appliesRule = new { conditions = Array.Empty<object>() } }, Ct);
+        Assert.True(noMax.Status is HttpStatusCode.BadRequest or HttpStatusCode.Conflict, noMax.Body); // a maximum names a number of people (ck_leave_restrictions_max_people)
+        Assert.Equal(0L, await _h.ScalarAsync<long>("select count(*) from hrm.leave_restrictions where code = 'BAD1'", Ct));
+        Assert.Equal(HttpStatusCode.Forbidden, (await _h.PostAsync(s.User, "/api/hrm/leave-restrictions", new { companyId = o.Company, code = "NOPE", nameI18n = new { en = "x", ur = "ی" }, kind = "blackout", fromDate = Iso(tuesday), toDate = Iso(tuesday), appliesRule = new { conditions = Array.Empty<object>() } }, Ct)).Status);
+    }
+
+    [Fact]
+    public async Task FR_HRM_LVE_09_at_most_the_named_number_of_one_team_may_be_on_leave_on_a_day_counting_waiting_and_approved_leave()
+    {
+        var o = await OrgAsync();
+        var first = await StaffAsync(o);
+        var secondUser = await _h.UserAsync(Ct, null, "employee");
+        var second = await HireAsync(o, Base.AddYears(-2), secondUser, first.Manager);
+        var otherTeamUser = await _h.UserAsync(Ct, null, "employee");
+        var otherTeam = await HireAsync(o, Base.AddYears(-2), otherTeamUser, null);
+        var type = await TypeAsync(o, "TEAMA");
+        await PolicyAsync(o, Rule("TEAMA"));
+        foreach (var e in new[] { first.Employment, second, otherTeam })
+        {
+            await GrantAsync(o, e, type, 10m);
+        }
+
+        await WeekAsync(o);
+        var day = Base.AddDays(1);
+        await RestrictionAsync(o, "max_concurrent", Base, Base.AddDays(4), max: 1);
+
+        // The first of the team may go; the second, under the same line manager, may not on that day, but may on another day.
+        Assert.Equal(HttpStatusCode.Accepted, (await _h.PostAsync(first.User, Requests, Ask(type, day), Ct)).Status);
+        var refused = await _h.PostAsync(secondUser, Requests, Ask(type, day), Ct);
+        Assert.Equal(HttpStatusCode.Conflict, refused.Status);
+        Assert.Contains("errors.hrm.leave.request.team_full", refused.Body, StringComparison.Ordinal);
+        Assert.Equal(HttpStatusCode.Accepted, (await _h.PostAsync(secondUser, Requests, Ask(type, day.AddDays(1)), Ct)).Status);
+
+        // A person of another team (no line manager here: no team, so no maximum) is not limited by the first team's leave.
+        Assert.Equal(HttpStatusCode.Accepted, (await _h.PostAsync(otherTeamUser, Requests, Ask(type, day), Ct)).Status);
+    }
 }
