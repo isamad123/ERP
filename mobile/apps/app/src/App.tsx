@@ -32,6 +32,7 @@ import { phoneFiles } from './files/phone';
 import { documentsOfflineFeatures, makeProof, registerDocuments } from './documents/register';
 import { profileOfflineFeatures, registerProfile } from './profile/register';
 import { registerTasks, tasksOfflineFeatures } from './tasks/register';
+import { payOfflineFeatures, registerPay } from './pay/register';
 import { Shell } from './shell/Shell';
 import { LookProvider } from './shell/ui';
 
@@ -94,6 +95,8 @@ export function App() {
     // S1.68c: the profile (with the payment accounts, the change requests and the photo) and the documents and letters; the files are picked or taken through the phone's own chooser and camera.
     registerProfile(shell, { clock: systemClock, newId: () => Crypto.randomUUID(), files: phoneFiles });
     registerDocuments(shell, { clock: systemClock, files: phoneFiles, language: () => languageRef.current, proof });
+    // S1.68d: the person's own pay (payslips, year to date, salary history, loans, expenses, tax certificates) behind a fresh proof, with no screenshot and amounts that hide.
+    registerPay(shell, { clock: systemClock, files: phoneFiles });
     return { controller: session, runtime: shell, vault };
   }, [version, extra.endpointLookupHost]);
 
@@ -175,7 +178,7 @@ export function App() {
         <Shell
           runtime={runtime}
           policy={screen.policy}
-          features={[...attendanceOfflineFeatures, ...tasksOfflineFeatures, ...leaveOfflineFeatures, ...profileOfflineFeatures, ...documentsOfflineFeatures]}
+          features={[...attendanceOfflineFeatures, ...tasksOfflineFeatures, ...leaveOfflineFeatures, ...profileOfflineFeatures, ...documentsOfflineFeatures, ...payOfflineFeatures]}
           link={link}
           onLinkOpened={() => setLink(null)}
           now={() => systemClock.now()}

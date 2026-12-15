@@ -85,6 +85,32 @@ public static class CareersEndpoints
             var body = await JsonAsync<PoolConsentRequest>(http, ct).ConfigureAwait(false);
             return body is null ? Answer(http, CareersResult.Invalid("errors.data.invalid_request")) : Answer(http, await s.ConsentAsync(Caller(http), Session(http), body, ct).ConfigureAwait(false));
         }), JsonLimit);
+
+        // Slice S1.66c: the offer page (single-use link and e-mailed code) and the candidate's own privacy actions.
+        Public(app.MapGet(Prefix + "/offers/{token}", async (HttpContext http, string token, IOfferPublicService s, CancellationToken ct) =>
+            Answer(http, await s.ViewAsync(Caller(http), token, ct).ConfigureAwait(false))));
+        Public(app.MapPost(Prefix + "/offers/{token}/code", async (HttpContext http, string token, IOfferPublicService s, CancellationToken ct) =>
+        {
+            var body = await JsonAsync<OfferCodeRequest>(http, ct).ConfigureAwait(false);
+            return body is null ? Answer(http, CareersResult.Invalid("errors.data.invalid_request")) : Answer(http, await s.CodeAsync(Caller(http), token, body, ct).ConfigureAwait(false));
+        }), JsonLimit);
+        Public(app.MapPost(Prefix + "/offers/{token}/decision", async (HttpContext http, string token, IOfferPublicService s, CancellationToken ct) =>
+        {
+            var body = await JsonAsync<OfferDecisionRequest>(http, ct).ConfigureAwait(false);
+            return body is null ? Answer(http, CareersResult.Invalid("errors.data.invalid_request")) : Answer(http, await s.DecideAsync(Caller(http), token, body, ct).ConfigureAwait(false));
+        }), JsonLimit);
+        Public(app.MapPost(Prefix + "/me/reference-consent", async (HttpContext http, ICareersService s, CancellationToken ct) =>
+        {
+            var body = await JsonAsync<ReferenceConsentRequest>(http, ct).ConfigureAwait(false);
+            return body is null ? Answer(http, CareersResult.Invalid("errors.data.invalid_request")) : Answer(http, await s.ReferenceConsentAsync(Caller(http), Session(http), body, ct).ConfigureAwait(false));
+        }), JsonLimit);
+        Public(app.MapGet(Prefix + "/me/data", async (HttpContext http, ICareersService s, CancellationToken ct) =>
+            Answer(http, await s.ExportAsync(Caller(http), Session(http), ct).ConfigureAwait(false))));
+        Public(app.MapPost(Prefix + "/me/erasure", async (HttpContext http, ICareersService s, CancellationToken ct) =>
+        {
+            var body = await JsonAsync<ErasureRequest>(http, ct).ConfigureAwait(false);
+            return body is null ? Answer(http, CareersResult.Invalid("errors.data.invalid_request")) : Answer(http, await s.EraseAsync(Caller(http), Session(http), body, ct).ConfigureAwait(false));
+        }), JsonLimit);
         return app;
     }
 

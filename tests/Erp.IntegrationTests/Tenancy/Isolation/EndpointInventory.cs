@@ -396,6 +396,13 @@ public static class EndpointInventory
         "GET /api/public/careers/me",
         "POST /api/public/careers/me/applications/{id:guid}/withdraw",
         "POST /api/public/careers/me/talent-pool",
+        // S1.66c (CR-160): the offer page (single-use link and e-mailed code), reference-check consent, a copy of the candidate's own data and erasure on their request.
+        "GET /api/public/careers/offers/{token}",
+        "POST /api/public/careers/offers/{token}/code",
+        "POST /api/public/careers/offers/{token}/decision",
+        "POST /api/public/careers/me/reference-consent",
+        "GET /api/public/careers/me/data",
+        "POST /api/public/careers/me/erasure",
         // S1.73a (CR-149, R-957; FR-HRM-EMP-14): the public ID card check, probed by CareersProbe.RunIdCardAsync (one word answer, no personal data, closed until its limits are set).
         "GET /api/public/id-cards/{reference}",
     };

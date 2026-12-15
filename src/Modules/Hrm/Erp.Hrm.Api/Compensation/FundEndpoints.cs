@@ -41,7 +41,7 @@ public static class FundEndpoints
         Tag(app.MapPost("/api/hrm/pf/allocations", async (FundAllocationRequest body, IFundService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.AllocateAsync(body, ct).ConfigureAwait(false))), "create", "hrm.provident_fund_ledger", FundPermissions.LedgerAllocate);
         Tag(app.MapGet("/api/hrm/my/provident-fund", async (IFundService s, CancellationToken ct) =>
-            PersonEndpoints.Answer(await s.MineAsync(ct).ConfigureAwait(false))), "catalog", "hrm.provident_fund_accounts", FundPermissions.AccountsRead);
+            PersonEndpoints.Answer(await s.MineAsync(ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView), "catalog", "hrm.provident_fund_accounts", FundPermissions.AccountsRead); // S1.68d review M3 (R-1224): own pay figures, behind the payslip gate on a phone
 
         // Liabilities (CMP-07).
         Tag(app.MapPost("/api/hrm/liabilities/accrue", async (LiabilityRunRequest body, ILiabilityService s, CancellationToken ct) =>
@@ -60,7 +60,7 @@ public static class FundEndpoints
             return result.Body is RewardsFile file ? Results.File(file.Content, "application/pdf", file.FileName) : PersonEndpoints.Answer(result);
         }), "record_action", "hrm.employments", FundPermissions.RewardsRead);
         Tag(app.MapGet("/api/hrm/my/rewards", async (IRewardsService s, CancellationToken ct) =>
-            PersonEndpoints.Answer(await s.MineAsync(ct).ConfigureAwait(false))), "catalog", "hrm.employments", FundPermissions.RewardsRead);
+            PersonEndpoints.Answer(await s.MineAsync(ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView), "catalog", "hrm.employments", FundPermissions.RewardsRead); // S1.68d review M3 (R-1224): own pay figures, behind the payslip gate on a phone
         return app;
     }
 

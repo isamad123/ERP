@@ -156,6 +156,11 @@ public sealed record WorkflowField(string Name, string Type, IReadOnlyDictionary
 /// A document type a module sends for approval (slice S1.10 build item 1, ruling Q11), from the module's manifest
 /// <c>Access/workflow.json</c>. <see cref="Title"/> and <see cref="Link"/> are templates with <c>{field}</c> and
 /// <c>{document_id}</c> placeholders. <see cref="DefaultRoute"/> is the route format of <c>docs/registers/contracts.md</c>.
+/// <see cref="Confidential"/> (S1.72a review H1, M1, R-1209; additive): the request may be seen and acted on only by the people its
+/// route names. The administrators' monitor shows its title, link and status, never its subjects, values, history details,
+/// comments or the people of its tasks; an administrator can neither cancel nor reassign it; nobody reassigns it; delegations
+/// do not reach it; a late task never moves to another person (it stays open and overdue with its named
+/// approver); and its route may use only <c>document_user</c> approvers with no fallback or escalation.
 /// </summary>
 public sealed record WorkflowDocumentType(
     string Code,
@@ -171,7 +176,8 @@ public sealed record WorkflowDocumentType(
     bool RequiresApproval,
     string? DecidePermission,
     JsonElement DefaultRoute,
-    string? SubjectEmploymentField = null);
+    string? SubjectEmploymentField = null,
+    bool Confidential = false);
 
 /// <summary>A module's document types, registered by the host (like numbering's <c>IDocumentTypeSource</c>).</summary>
 public interface IWorkflowDocumentTypeSource

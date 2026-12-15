@@ -68,6 +68,7 @@ public sealed partial class PrivacyTests
         ["hrm.candidates.phone_hash"] = "keyed hash of the phone digits, the phone stored in the same row classed personal (duplicate flag, S1.66b)",
         ["hrm.candidate_verifications.email_hash"] = "keyed hash of the address a one-time code was sent to; the address itself is not stored with the code (S1.66a)",
         ["hrm.candidate_verifications.code_hash"] = "keyed hash of a one-time code, a secret never stored (S1.66a)",
+        ["hrm.offers.token_hash"] = "keyed hash of a single-use offer link's random token, a secret never stored (S1.66c, R-1171)",
         ["hrm.public_rate_windows.key_hash"] = "keyed hash of a client address for the careers call limit; the address is never stored (S1.66a, R-692)",
     };
 
@@ -85,6 +86,8 @@ public sealed partial class PrivacyTests
         ["ntf.push_tokens.token"] = "a push provider's token (S1.61b), sealed and read only by the push sender; never answered, logged, audited or exported",
         ["hrm.geo_fences.geometry"] = "a workplace boundary (S1.64a, R-791), not a person's position: sealed at rest, answered only to fence readers, never logged; the change log keeps the sealed value",
         ["hrm.tasks.assigned_point"] = "a task's workplace (S1.67a, R-791 pattern): where the work is to be done, not a person's position; sealed at rest, answered only to people who see the task, never logged",
+        ["hrm.cases.summary"] = "what an employee-relations case is about (S1.72a, R-1202): sealed at rest under the customer's key and answered only to the case's declared members and designated auditors, every read access-logged (BR-14); no role reads a case, so a field class (which field security applies to role reads) would decide nothing; kept with the case (category cases, R-1200)",
+        ["hrm.case_notes.body"] = "as hrm.cases.summary: a case note's text, also covered by the note's hash chain (S1.72a, R-1194, R-1202)",
         ["hrm.field_duty_assignments.area_point"] = "the centre of an area where field duty is allowed (S1.67a), a workplace, not a person's position; sealed at rest, never answered or logged",
     };
 

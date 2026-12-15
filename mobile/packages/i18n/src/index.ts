@@ -92,9 +92,27 @@ export function hasMessage(key: string): key is MessageKey {
 
 const LOCALE: Record<Language, string> = { en: 'en-PK', ur: 'ur-PK' };
 
-/** Numbers, dates and times through one place (MUX-07): the phone's `Intl`, in the person's language. Money is never formatted here (amounts are not shown in this slice). */
+/** Numbers, dates and times through one place (MUX-07): the phone's `Intl`, in the person's language. Money is never a `number`: it goes through `formatMoney` (S1.68d). */
 export function formatNumber(language: Language, value: number): string {
   return new Intl.NumberFormat(LOCALE[language]).format(value);
+}
+
+/**
+ * An exact decimal amount (`"50000.0000"`, as the server sends money, S1.68d) in the person's language, never through a floating-point value: the whole part is grouped by the phone's
+ * `Intl` (exact up to 15 digits, longer parts are shown as written), the fraction keeps every digit it has with at least two. The currency code goes first. Unreadable text is returned as written.
+ */
+export function formatMoney(language: Language, amount: string, currency: string | null = null): string {
+  const m = /^(-?)(\d+)(?:\.(\d+))?$/.exec(amount.trim());
+  if (!m) return amount;
+  const nf = new Intl.NumberFormat(LOCALE[language], { useGrouping: true, maximumFractionDigits: 0 });
+  const whole = (m[2] as string).replace(/^0+(?=\d)/, '');
+  const grouped = whole.length <= 15 ? nf.format(Number(whole)) : whole;
+  let fraction = (m[3] ?? '').replace(/0+$/, '');
+  if (fraction.length < 2) fraction = fraction.padEnd(2, '0');
+  const digit = (d: string) => nf.format(Number(d));
+  const separator = new Intl.NumberFormat(LOCALE[language], { minimumFractionDigits: 1 }).formatToParts(1.5).find((p) => p.type === 'decimal')?.value ?? '.';
+  const text = `${m[1] === '-' && /[1-9]/.test(whole + fraction) ? '-' : ''}${grouped}${separator}${[...fraction].map(digit).join('')}`;
+  return currency ? `${currency} ${text}` : text;
 }
 
 export function formatDateTime(language: Language, value: Date, timeZone: string): string {

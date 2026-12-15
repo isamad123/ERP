@@ -22,6 +22,7 @@ import { ShellLayout } from '../shell/Shell';
 // S1.66a: the public careers pages need no session and load only when opened (REC-03); the tenant is the host name.
 const CareersList = lazy(() => import('../modules/recruitment/careers').then((m) => ({ default: m.CareersListPage })));
 const CareersPosting = lazy(() => import('../modules/recruitment/careers').then((m) => ({ default: m.CareersPostingPage })));
+const CareersOffer = lazy(() => import('../modules/recruitment/careers-offer').then((m) => ({ default: m.CareersOfferPage })));
 const CareersAccount = lazy(() => import('../modules/recruitment/careers').then((m) => ({ default: m.CareersAccountPage })));
 
 const Catalogue = import.meta.env.DEV || import.meta.env.MODE === 'e2e' || import.meta.env.VITE_ERP_CATALOGUE === 'true' ? lazy(() => import('../catalogue/CataloguePage')) : null;
@@ -80,6 +81,7 @@ const routes = createRoutesFromElements(
     <Route path="/reset-password" element={<ResetPasswordPage />} />
     <Route path="/activate" element={<ActivatePage />} />
     <Route path="/careers" element={<Suspense fallback={<Spinner />}><CareersList /></Suspense>} />
+    <Route path="/careers/offer/:token" element={<Suspense fallback={<Spinner />}><CareersOffer /></Suspense>} />
     <Route path="/careers/account" element={<Suspense fallback={<Spinner />}><CareersAccount /></Suspense>} />
     <Route path="/careers/:publicId" element={<Suspense fallback={<Spinner />}><CareersPosting /></Suspense>} />
     {Catalogue && <Route path="/catalogue" element={<Suspense fallback={<Spinner />}><Catalogue /></Suspense>} />}

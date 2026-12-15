@@ -44,6 +44,8 @@ public static class HrmSupportReadable
         ["hrm.device_user_maps.read"] = "biometric enrolment and its consent",
         ["hrm.interviews.read"] = "interviews name candidates and interviewers (S1.66b)",
         ["hrm.assessments.read"] = "a candidate's assessment results (S1.66b)",
+        ["hrm.offers.read"] = "a job offer names a candidate and the terms of the pay offered (S1.66c)",
+        ["hrm.talent_pools.read"] = "pools name candidates who agreed to be kept (S1.66c)",
         ["hrm.location_indicators.read"] = "counts of one person's location exceptions (advice about individuals, S1.64b)",
         ["hrm.tasks.reports.read"] = "task reports name people and their work (S1.67b)",
         ["hrm.location_map.read"] = "where named people punched, by site and day (S1.64c, R-985): people-level location data, never for support",

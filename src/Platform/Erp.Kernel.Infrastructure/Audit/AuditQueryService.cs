@@ -12,6 +12,7 @@ using Erp.Kernel.Domain.Generated.Aud;
 using Erp.Kernel.Infrastructure.ControlPlane.Provisioning;
 using Erp.Kernel.Infrastructure.Generated;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 
 namespace Erp.Kernel.Infrastructure.Audit;
@@ -97,6 +98,11 @@ public sealed class AuditQueryService(
             return null;
         }
 
+        if ((await HiddenTypesAsync(cancellationToken).ConfigureAwait(false)).Contains(entityType))
+        {
+            return null; // review S1.72 M8: a restricted record's history is for its designated readers only
+        }
+
         var rows = await db.Set<ChangeLog>().AsNoTracking()
             .Where(e => e.EntityType == entityType && e.EntityId == entityId)
             .OrderByDescending(e => e.OccurredAt).Take(AuditLimits.ExportRows)
@@ -110,7 +116,8 @@ public sealed class AuditQueryService(
     {
         ArgumentNullException.ThrowIfNull(query);
         var limit = Math.Clamp(query.Limit, 1, AuditLimits.MaxPage);
-        var q = db.Set<AccessLog>().AsNoTracking();
+        var hidden = await HiddenTypesAsync(cancellationToken).ConfigureAwait(false);
+        var q = db.Set<AccessLog>().AsNoTracking().Where(e => !hidden.Contains(e.EntityType));
         if (query.UserId is { } user)
         {
             q = q.Where(e => e.ActorUserId == user);
@@ -197,9 +204,26 @@ public sealed class AuditQueryService(
         return new AuditPage<SecurityEventItem>(page, rows.Count > limit ? Cursor(page[^1].OccurredAt, page[^1].Id) : null);
     }
 
+    /// <summary>The entity types a module restricts to a permission the caller does not hold (<see cref="IRestrictedAuditEntities"/>, review S1.72 M8).</summary>
+    private async Task<string[]> HiddenTypesAsync(CancellationToken cancellationToken)
+    {
+        var hidden = new List<string>();
+        foreach (var rule in services.GetServices<IRestrictedAuditEntities>())
+        {
+            if (!await permissions.HasPermissionAsync(rule.Permission, cancellationToken).ConfigureAwait(false))
+            {
+                hidden.AddRange(rule.EntityTypes);
+            }
+        }
+
+        return [.. hidden.Distinct(StringComparer.Ordinal)];
+    }
+
     private async Task<List<ChangeLog>> ChangeRowsAsync(ChangeQuery query, int take, CancellationToken cancellationToken)
     {
-        var q = await scopes.ApplyAsync(db.Set<ChangeLog>().AsNoTracking(), ChangesScope, "view", new BuildingBlocks.Infrastructure.Persistence.DbContextScopeSource(db), cancellationToken).ConfigureAwait(false);
+        var hidden = await HiddenTypesAsync(cancellationToken).ConfigureAwait(false);
+        var q = await scopes.ApplyAsync(db.Set<ChangeLog>().AsNoTracking().Where(e => !hidden.Contains(e.EntityType)), ChangesScope, "view",
+            new BuildingBlocks.Infrastructure.Persistence.DbContextScopeSource(db), cancellationToken).ConfigureAwait(false);
         if (query.UserId is { } user)
         {
             q = q.Where(e => e.ActorUserId == user);

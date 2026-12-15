@@ -3,6 +3,19 @@
   "module": "hrm",
   "documentTypes": [
     {
+      "code": "hrm.case_no",
+      "module": "hrm",
+      "table": "hrm.cases",
+      "column": "case_no",
+      "assign": "post",
+      "gapFreeAllowed": false,
+      "overrideAllowed": false,
+      "tenantWide": false,
+      "defaultPattern": "CASE-{yyyy}-{seq:6}",
+      "defaultReset": "yearly",
+      "hasBranch": false
+    },
+    {
       "code": "hrm.contract_no",
       "module": "hrm",
       "table": "hrm.contracts",

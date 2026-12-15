@@ -37,7 +37,7 @@ public static class ExpenseEndpoints
         Tag(app.MapPost("/api/hrm/expense-claims/{id:guid}/cancel", async (Guid id, ExpenseRowVersion? body, IExpenseClaimService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.CancelAsync(id, body?.RowVersion, ct).ConfigureAwait(false))), "record_action", Claims, ExpensePermissions.Create);
         Tag(app.MapGet("/api/hrm/expense-claims/{id:guid}/detail", async (Guid id, IExpenseClaimService s, CancellationToken ct) =>
-            PersonEndpoints.Answer(await s.GetAsync(id, ct).ConfigureAwait(false))), "record_action", Claims, ExpensePermissions.Read);
+            PersonEndpoints.Answer(await s.GetAsync(id, ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView), "record_action", Claims, ExpensePermissions.Read); // S1.68d review M3 (R-1224): own pay figures, behind the payslip gate on a phone
         Tag(app.MapPost("/api/hrm/expense-claims/{id:guid}/line-decisions", async (Guid id, ExpenseDecisionsInput body, IExpenseClaimService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.DecideLinesAsync(id, body, ct).ConfigureAwait(false))), "record_action", Claims, ExpensePermissions.Decide);
         Tag(app.MapGet("/api/hrm/employments/{id:guid}/open-expense-claims", async (Guid id, IExpenseClaimService s, CancellationToken ct) =>

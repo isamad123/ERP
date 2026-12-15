@@ -1,4 +1,4 @@
-import { format, formatNumber, translate } from './index.ts';
+import { format, formatMoney, formatNumber, translate } from './index.ts';
 
 describe('message formatter (FR-HRM-MUX-07)', () => {
   it('fills placeholders and leaves an unknown one as written', () => {
@@ -23,5 +23,15 @@ describe('message formatter (FR-HRM-MUX-07)', () => {
 
   it('numbers go through Intl in the person\'s language', () => {
     expect(formatNumber('en', 1234)).toBe('1,234');
+  });
+
+  it('S1.68d: money is an exact decimal, grouped by Intl, every fraction digit kept, never rounded through a float', () => {
+    expect(formatMoney('en', '50000.0000', 'PKR')).toBe('PKR 50,000.00');
+    expect(formatMoney('en', '123456789012345.6789')).toBe('123,456,789,012,345.6789');
+    expect(formatMoney('en', '-12.5')).toBe('-12.50');
+    expect(formatMoney('en', '-0.0000')).toBe('0.00');
+    expect(formatMoney('en', '1234567890123456789.10')).toBe('1234567890123456789.10'); // longer than Intl can hold exactly: shown as written
+    expect(formatMoney('en', 'not money')).toBe('not money');
+    expect(formatMoney('ur', '1500.5', 'PKR')).toContain('PKR');
   });
 });

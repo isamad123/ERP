@@ -58,8 +58,9 @@ test('FR-ADM-SET-01 FR-ADM-SET-02 FR-ADM-SET-03 FR-ADM-SET-06 an administrator f
   await accessible(page, 'settings centre');
   await shot(page, 'settings-centre-en-light-1280');
 
-  // Search finds the setting by a word of its name; the value in force, its layer and who set it are shown.
-  await page.getByRole('textbox', { name: 'Search settings' }).fill('idle');
+  // Search finds the setting by the words of its name; the value in force, its layer and who set it are shown.
+  // (Since S1.68d a second setting mentions "idle" (hrm.mobile.payroll_idle_mask_seconds), so the search uses the name's two words; exactly one row must still match.)
+  await page.getByRole('textbox', { name: 'Search settings' }).fill('idle timeout');
   const row = page.locator('.erp-settings-row', { hasText: 'Idle timeout' });
   await expect(row).toHaveCount(1);
   await expect(page.locator('.erp-settings-row')).toHaveCount(1);
@@ -114,7 +115,7 @@ test('FR-ADM-SET-01 FR-ADM-SET-02 FR-ADM-SET-03 FR-ADM-SET-06 an administrator f
   // The history lists the changes; restoring the first one brings the standard value back.
   await page.getByRole('button', { name: /Show values for/ }).click();
   await page.getByRole('option', { name: 'The whole customer' }).click();
-  await page.getByRole('textbox', { name: 'Search settings' }).fill('idle');
+  await page.getByRole('textbox', { name: 'Search settings' }).fill('idle timeout');
   drawer = await openSetting(page, 'Idle timeout');
   const history = drawer.getByRole('list', { name: 'History' });
   await expect(history.getByText('Slow approvals')).toBeVisible();

@@ -194,6 +194,12 @@ public static class HrmSettingKeys
     /// <summary>After the person proves it is them again, the full account number shows for this many seconds and then masks itself; it is never copied to the clipboard by the app.</summary>
     public const string HrmMobileBankRevealSeconds = "hrm.mobile.bank_reveal_seconds";
 
+    /// <summary>0 (the default) means the phone app never keeps payslips or other pay data: every pay screen is read from the company each time. A number keeps the last pay summary in the app's encrypted store for that many minutes, so it opens without a connection.</summary>
+    public const string HrmMobileCachePayrollMinutes = "hrm.mobile.cache_payroll_minutes";
+
+    /// <summary>When set, the phone's pay screens hide every amount after this many seconds without a touch; a tap shows them again. 0 (the default) means not set: amounts still hide whenever the app goes to the background.</summary>
+    public const string HrmMobilePayrollIdleMaskSeconds = "hrm.mobile.payroll_idle_mask_seconds";
+
     /// <summary>Reports that count punches by area use the position rounded to this many decimals of a degree (2 is about one kilometre, 3 about one hundred metres); 0 means not set, and then no rounded copy is kept.</summary>
     public const string HrmAttMapGridDecimals = "hrm.att.map_grid_decimals";
 
@@ -332,6 +338,9 @@ public static class HrmSettingKeys
     /// <summary>Months after the end of the last employment before this data may be erased: Field tasks, their submissions and reminders (kept; the identity waits for this period); 0 means not set.</summary>
     public const string HrmPrivacyRetentionTasks = "hrm.privacy.retention.tasks";
 
+    /// <summary>Months after the end of the last employment before the identity of a party or team member of an employee-relations case may be erased (the cases themselves are kept); 0 means not set.</summary>
+    public const string HrmPrivacyRetentionCases = "hrm.privacy.retention.cases";
+
     /// <summary>Months after the end of the last employment before this data may be erased: Pay, tax, loans and settlement (kept; the identity waits for this period); 0 means not set.</summary>
     public const string HrmPrivacyRetentionPayroll = "hrm.privacy.retention.payroll";
 
@@ -433,6 +442,9 @@ public static class HrmSettingKeys
 
     /// <summary>Choosing another of a person's current employments as the main one needs a second person's approval.</summary>
     public const string HrmEmploymentsPrimaryRequiresApproval = "hrm.employments.primary_requires_approval";
+
+    /// <summary>An offer whose lines add up to at least this amount goes to the finance approver after HR; 0 means not set and then every offer goes to the finance approver.</summary>
+    public const string HrmRecOfferFinanceThreshold = "hrm.rec.offer_finance_threshold";
 }
 
 /// <summary>Keys of the feature flags declared in the hrm settings manifest (FR-KRN-SET-05).</summary>

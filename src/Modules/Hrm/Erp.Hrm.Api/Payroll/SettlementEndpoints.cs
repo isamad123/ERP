@@ -51,7 +51,7 @@ public static class SettlementEndpoints
 
         // Build item 6 (FR-HRM-ONB-17): the employee's own settlement and the acknowledgement of its documents (FR-HRM-PAY-27).
         Tag(app.MapGet("/api/hrm/me/settlement", async (ISettlementService s, CancellationToken ct) =>
-            PersonEndpoints.Answer(await s.MineAsync(ct).ConfigureAwait(false))), "catalog", R, SettlementPermissions.Read);
+            PersonEndpoints.Answer(await s.MineAsync(ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView), "catalog", R, SettlementPermissions.Read); // S1.68d review M3 (R-1224): own pay figures, behind the payslip gate on a phone
         Tag(app.MapPost("/api/hrm/me/settlement/{id:guid}/acknowledge", async (Guid id, SettlementAction body, ISettlementService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.AcknowledgeAsync(id, body, ct).ConfigureAwait(false))), "record_action", R, SettlementPermissions.Acknowledge);
         return app;
