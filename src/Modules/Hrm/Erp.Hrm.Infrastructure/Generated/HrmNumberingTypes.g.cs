@@ -16,6 +16,7 @@ public sealed class HrmNumberingTypes : global::Erp.Kernel.Contracts.Numbering.I
         new("hrm.letter_no", "hrm", "hrm.employee_letters", "letter_no", "post", true, false, false, "LTR-{yyyy}-{seq:5}", "yearly", false),
         new("hrm.employee_no", "hrm", "hrm.employments", "employee_no", "create", false, true, false, "EMP-{seq:5}", "never", false),
         new("hrm.expense_claim_no", "hrm", "hrm.expense_claims", "claim_no", "post", true, false, false, "EXP-{yyyy}-{seq:5}", "yearly", true),
+        new("hrm.id_card_no", "hrm", "hrm.id_cards", "card_no", "create", false, false, false, "IDC-{seq:6}", "never", false),
         new("hrm.leave_request_no", "hrm", "hrm.leave_requests", "request_no", "post", true, false, false, "LV-{yyyy}-{seq:6}", "yearly", true),
         new("hrm.loan_no", "hrm", "hrm.loans", "loan_no", "post", true, false, false, "LN-{yyyy}-{seq:5}", "yearly", false),
         new("hrm.pay_run_no", "hrm", "hrm.pay_runs", "run_no", "post", true, false, false, "PR-{yyyy}{mm}-{seq:2}", "monthly", false),

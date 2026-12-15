@@ -45,6 +45,16 @@ describe('outbox (FR-HRM-OFF-03, OFF-05, OFF-07, OFF-09, OFF-14)', () => {
     expect(r.sent[0]?.headers['x-captured-at']).toBe('2026-12-14T08:00:00.000Z');
   });
 
+  it('S1.70a R-1233: an answer that is the module\'s own body with the receipt inside settles the item from the receipt and keeps none of the body', async () => {
+    const r = rig([json(200, { id: 't1', title: 'Visit the depot', instructions: 'Private text', receipt: receipt('key-0001', 'accepted', { resultRef: 't1' }) })]);
+    await r.store.open();
+    await r.outbox.enqueue({ command: 'test.note', path: '/api/test/sync/notes', body: {} });
+    expect(await r.outbox.flush()).toMatchObject({ accepted: 1, rejected: 0 });
+    const [after] = await r.outbox.list();
+    expect(after).toMatchObject({ state: 'accepted', resultRef: 't1', reason: null });
+    expect(JSON.stringify(after)).not.toContain('Private text');
+  });
+
   it('OFF-03, OFF-16: a lost connection keeps the item queued with the same key, backs off, and the retry sends that key again', async () => {
     const r = rig([new Error('network'), json(201, receipt('key-0001', 'accepted'))]);
     await r.store.open();

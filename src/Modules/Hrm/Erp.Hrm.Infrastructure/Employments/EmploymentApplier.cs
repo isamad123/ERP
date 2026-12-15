@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Erp.BuildingBlocks.Domain.Entities;
+using Erp.Hrm.Application.Employments;
 using Erp.Hrm.Application.Policies;
 using Erp.Hrm.Contracts.Employments;
 using Erp.Hrm.Contracts.Policies;
@@ -203,6 +204,33 @@ public sealed class EmploymentApplier(HrmDbContext db, ISettings settings, IPoli
     }
 
     /// <summary>
+    /// When the main employment of a person who holds concurrent employments ends without a transfer (S1.73a, FR-HRM-EMP-13, R-956), the only other current employment
+    /// becomes the main one, after this one is saved as separated (the database allows one current main employment per person). With two or more others the choice is
+    /// a person's, made through the approved change of the main employment, so nothing is chosen here.
+    /// </summary>
+    private async Task PromoteSoleSurvivorAsync(Employment ended, EmploymentEvent e, CancellationToken ct)
+    {
+        if (!ended.IsPrimary)
+        {
+            return;
+        }
+
+        string[] current = ["pre_joining", "active", "on_notice"];
+        var others = await db.Set<Employment>().AsNoTracking().Where(x => x.PersonId == ended.PersonId && x.Id != ended.Id && current.Contains(x.Status))
+            .Select(x => new CurrentEmployment(x.Id, x.CompanyId, x.EmployeeType, x.IsPrimary)).ToListAsync(ct).ConfigureAwait(false);
+        if (ConcurrencyRules.SoleSurvivor(others) is not { } survivor)
+        {
+            return;
+        }
+
+        Bump(ended, e.UpdatedAt, e.UpdatedBy);
+        await db.SaveChangesAsync(ct).ConfigureAwait(false);
+        var next = await db.Set<Employment>().FirstAsync(x => x.Id == survivor, ct).ConfigureAwait(false);
+        next.IsPrimary = true;
+        Bump(next, e.UpdatedAt, e.UpdatedBy);
+    }
+
+    /// <summary>
     /// A separation takes effect (S1.20c; S1.25 uses the same step): status <c>separated</c>, the separation date the day before the
     /// event's date (its last day). For a transfer between companies the linked employment becomes the person's main one, after this
     /// one is saved as separated (one current main employment per person, the database's unique key).
@@ -213,6 +241,7 @@ public sealed class EmploymentApplier(HrmDbContext db, ISettings settings, IPoli
         employment.SeparationDate = e.EffectiveDate.AddDays(-1);
         if (NextEmployment(e) is not { } next)
         {
+            await PromoteSoleSurvivorAsync(employment, e, ct).ConfigureAwait(false);
             return;
         }
 

@@ -21,6 +21,7 @@ public static class EmploymentEndpoints
     private const string Contracts = "hrm.contracts";
     private const string BankAccounts = "hrm.employee_bank_accounts";
     private const string Registrations = "hrm.employment_statutory_registrations";
+    private const string BulkUpdates = "hrm.bulk_updates";
     private static readonly EntitlementMetadata Core = new("hrm.core", "hrm");
 
     public static IEndpointRouteBuilder MapHrmEmploymentEndpoints(this IEndpointRouteBuilder app)
@@ -77,6 +78,20 @@ public static class EmploymentEndpoints
             PersonEndpoints.Answer(await s.DeleteAsync(id, rowVersion, ct).ConfigureAwait(false))), "record_action", Registrations, EmploymentPermissions.RegistrationsDelete);
         Tag(app.MapGet("/api/hrm/statutory-registrations/{id:guid}/reveal", async (Guid id, IStatutoryRegistrationService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.RevealAsync(id, ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.RegistrationReveal), "record_action", Registrations, EmploymentPermissions.RegistrationsReveal); // review S1.61a M1
+        // S1.73a (FR-HRM-EMP-13, R-956): choose which of a person's current employments is the main one (held for a second person while the setting says so).
+        Tag(app.MapPost("/api/hrm/employments/{id:guid}/primary", async (Guid id, PrimaryChangeRequest body, IEmploymentPrimaryService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.ChangeAsync(id, body, ct).ConfigureAwait(false))), "record_action", Employments, EmploymentPermissions.PrimaryChange);
+        // S1.73a (FR-HRM-EMP-12, R-955): bulk update of one job field across a selected set, previewed, approved, applied in chunks and rolled back by corrective events.
+        Tag(app.MapPost("/api/hrm/bulk-updates", async (BulkUpdateRequest body, IBulkUpdateService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.CreateAsync(body, ct).ConfigureAwait(false))), "create", BulkUpdates, EmploymentPermissions.BulkUpdatesCreate);
+        Tag(app.MapPost("/api/hrm/bulk-updates/{id:guid}/submit", async (Guid id, IBulkUpdateService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.SubmitAsync(id, ct).ConfigureAwait(false))), "record_action", BulkUpdates, EmploymentPermissions.BulkUpdatesCreate);
+        Tag(app.MapPost("/api/hrm/bulk-updates/{id:guid}/cancel", async (Guid id, IBulkUpdateService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.CancelAsync(id, ct).ConfigureAwait(false))), "record_action", BulkUpdates, EmploymentPermissions.BulkUpdatesCreate);
+        Tag(app.MapPost("/api/hrm/bulk-updates/{id:guid}/apply", async (Guid id, BulkApplyRequest body, IBulkUpdateService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.ApplyAsync(id, body, ct).ConfigureAwait(false))), "record_action", BulkUpdates, EmploymentPermissions.BulkUpdatesApply);
+        Tag(app.MapPost("/api/hrm/bulk-updates/{id:guid}/rollback", async (Guid id, BulkRollbackRequest body, IBulkUpdateService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.RollbackAsync(id, body, ct).ConfigureAwait(false))), "record_action", BulkUpdates, EmploymentPermissions.BulkUpdatesApply);
         Tag(app.MapGet("/api/hrm/employment-catalogue", async (IEmploymentService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.CatalogueAsync(ct).ConfigureAwait(false))), "catalog", Employments, EmploymentPermissions.EmploymentsRead);
         return app;

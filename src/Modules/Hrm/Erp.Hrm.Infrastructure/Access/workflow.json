@@ -1557,6 +1557,47 @@
         {"key": "decide", "name": {"en": "Designated decider", "ur": "نامزد فیصلہ کرنے والا"}, "approver": {"kind": "document_user", "field": "decider"}},
         {"key": "second", "name": {"en": "Second decider", "ur": "دوسرا فیصلہ کرنے والا"}, "condition": {"field": "second_step", "op": "eq", "value": true}, "approver": {"kind": "document_user", "field": "second_decider"}}
       ]}
+    },
+    {
+      "code": "hrm.bulk_update",
+      "entitlement_key": "hrm.core",
+      "name": {"en": "Bulk update of employees", "ur": "ملازمین کی اجتماعی تبدیلی"},
+      "fields": [
+        {"name": "company", "type": "company", "label": {"en": "Company", "ur": "کمپنی"}},
+        {"name": "effective_date", "type": "date", "label": {"en": "Effective date", "ur": "مؤثر تاریخ"}},
+        {"name": "field", "type": "text", "label": {"en": "Field changed", "ur": "تبدیل ہونے والا خانہ"}},
+        {"name": "kind", "type": "text", "label": {"en": "Kind of change", "ur": "تبدیلی کی قسم"}},
+        {"name": "people", "type": "text", "label": {"en": "People changed", "ur": "تبدیل ہونے والے افراد"}}
+      ],
+      "company_field": "company",
+      "subject_fields": [],
+      "title": {"en": "Bulk update of {field} for {people} people from {effective_date}", "ur": "{people} افراد کے لیے {field} کی اجتماعی تبدیلی، {effective_date} سے"},
+      "link": "/hr/employees/bulk/{document_id}",
+      "bulk_approval": false,
+      "requires_approval": true,
+      "default_route": {"steps": [
+        {"key": "hr", "name": {"en": "HR approval", "ur": "ایچ آر کی منظوری"}, "approver": {"kind": "role", "role": "hr_admin"}}
+      ]}
+    },
+    {
+      "code": "hrm.restructure",
+      "entitlement_key": "hrm.core",
+      "name": {"en": "Restructure of positions and people", "ur": "عہدوں اور افراد کی تنظیمِ نو"},
+      "fields": [
+        {"name": "company", "type": "company", "label": {"en": "Company", "ur": "کمپنی"}},
+        {"name": "effective_date", "type": "date", "label": {"en": "Effective date", "ur": "مؤثر تاریخ"}},
+        {"name": "name", "type": "text", "label": {"en": "Name of the restructure", "ur": "تنظیمِ نو کا نام"}},
+        {"name": "steps", "type": "text", "label": {"en": "Number of steps", "ur": "مراحل کی تعداد"}}
+      ],
+      "company_field": "company",
+      "subject_fields": [],
+      "title": {"en": "Restructure {name} ({steps} steps) from {effective_date}", "ur": "تنظیمِ نو {name} ({steps} مراحل)، {effective_date} سے"},
+      "link": "/hr/positions/restructures/{document_id}",
+      "bulk_approval": false,
+      "requires_approval": true,
+      "default_route": {"steps": [
+        {"key": "hr", "name": {"en": "HR approval", "ur": "ایچ آر کی منظوری"}, "approver": {"kind": "role", "role": "hr_admin"}}
+      ]}
     }
   ]
 }

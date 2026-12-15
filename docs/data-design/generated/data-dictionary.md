@@ -2,14 +2,14 @@
      migrations ran (slice S1.02). Do not edit by hand. </auto-generated> -->
 # Data dictionary (generated from the live database)
 
-Release 1.0. Customer database: 301 tables. Control-plane database: 31 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
+Release 1.0. Customer database: 308 tables. Control-plane database: 31 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
 
 | Database | Schema | Tables |
 | --- | --- | --- |
 | customer | aud | 7 |
 | customer | cfg | 21 |
 | customer | doc | 7 |
-| customer | hrm | 180 |
+| customer | hrm | 187 |
 | customer | iam | 30 |
 | customer | itg | 14 |
 | customer | job | 5 |
@@ -1813,6 +1813,106 @@ Indexes:
 - `ix_benefit_plans_company_id_employee_premium_component_id` CREATE INDEX ix_benefit_plans_company_id_employee_premium_component_id ON hrm.benefit_plans USING btree (company_id, employee_premium_component_id)
 - `ix_benefit_plans_company_id_employer_premium_component_id` CREATE INDEX ix_benefit_plans_company_id_employer_premium_component_id ON hrm.benefit_plans USING btree (company_id, employer_premium_component_id)
 - `uq_benefit_plans_company_id_code` CREATE UNIQUE INDEX uq_benefit_plans_company_id_code ON hrm.benefit_plans USING btree (company_id, lower(code)) WHERE (NOT is_deleted)
+
+### hrm.bulk_update_items
+
+One person of a bulk update: the old and the new value, what happened and the employment events written (FR-HRM-EMP-12). Requirements: EMP-12. Source: hrm-people.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| bulk_update_id | uuid | no |  | fk hrm.bulk_updates |
+| employment_id | uuid | no |  | fk hrm.employments |
+| old_value | text | yes |  | the value on the effective date, as text |
+| new_value | text | yes |  | the value after, as text; empty when cleared |
+| message | text | yes |  | the localization key of why an item is blocked or failed |
+| event_id | uuid | yes |  | the employment event written for the change |
+| rollback_event_id | uuid | yes |  | the corrective employment event |
+| status | text | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_bulk_update_items_status` CHECK ((status = ANY (ARRAY['planned'::text, 'unchanged'::text, 'blocked'::text, 'applied'::text, 'failed'::text, 'rolled_back'::text, 'changed_since'::text, 'rollback_failed'::text])))
+- `fk_bulk_update_items_bulk_update_id` FOREIGN KEY (company_id, bulk_update_id) REFERENCES hrm.bulk_updates(company_id, id)
+- `fk_bulk_update_items_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `fk_bulk_update_items_employment_id` FOREIGN KEY (company_id, employment_id) REFERENCES hrm.employments(company_id, id)
+- `pk_bulk_update_items` PRIMARY KEY (id)
+- `uq_bulk_update_items_bulk_update_id_employment_id` UNIQUE (bulk_update_id, employment_id)
+
+Indexes:
+
+- `ix_bulk_update_items_company_id` CREATE INDEX ix_bulk_update_items_company_id ON hrm.bulk_update_items USING btree (company_id)
+- `ix_bulk_update_items_company_id_bulk_update_id` CREATE INDEX ix_bulk_update_items_company_id_bulk_update_id ON hrm.bulk_update_items USING btree (company_id, bulk_update_id)
+- `ix_bulk_update_items_company_id_employment_id` CREATE INDEX ix_bulk_update_items_company_id_employment_id ON hrm.bulk_update_items USING btree (company_id, employment_id)
+- `ix_bulk_update_items_employment_id` CREATE INDEX ix_bulk_update_items_employment_id ON hrm.bulk_update_items USING btree (employment_id)
+
+Triggers:
+
+- `tg_bulk_update_items_fixed` CREATE TRIGGER tg_bulk_update_items_fixed BEFORE INSERT OR DELETE OR UPDATE ON hrm.bulk_update_items FOR EACH ROW EXECUTE FUNCTION hrm.tg_bulk_updates_fixed()
+
+### hrm.bulk_updates
+
+A bulk update of one assignment or job field across a selected set of employees: what, from when, for whom, its status and counts (FR-HRM-EMP-12). Requirements: EMP-12. Source: hrm-people.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| field_code | text | no |  | the one field changed (the assignment and job fields the employment event catalogue allows; never pay, statutory or personal fields) |
+| new_value | text | no |  | the new value as text: an id, a title, a schedule or a decimal; the empty text when the field is cleared |
+| clear_value | boolean | no | false | the field is emptied instead of set (optional fields only) |
+| kind | text | no |  | the employment event kind each change is recorded as |
+| reason_code | text | no |  | the event reason code of that kind |
+| effective_date | date | no |  | the day the change starts for everyone in the batch |
+| reason | text | yes |  | why (shown to the approver) |
+| selection | jsonb | no |  | who: {mode: list\|filter, ids: [...], filter: {...}}, as asked; the persons found are the items |
+| planned_count | integer | no |  | items that will change |
+| unchanged_count | integer | no |  | items that already have the value |
+| blocked_count | integer | no |  | items that cannot change (not current, joined later) |
+| applied_count | integer | no |  |  |
+| failed_count | integer | no |  |  |
+| rolled_back_count | integer | no |  |  |
+| changed_since_count | integer | no |  | applied items left out of a rollback because the field was changed again |
+| workflow_instance_id | uuid | yes |  | fk wf.workflow_instances |
+| applied_at | timestamp with time zone | yes |  |  |
+| rolled_back_at | timestamp with time zone | yes |  |  |
+| rollback_reason_code | text | yes |  | the reason code of the corrective events |
+| rollback_effective_date | date | yes |  |  |
+| status | text | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_bulk_updates_counts` CHECK (((planned_count >= 0) AND (unchanged_count >= 0) AND (blocked_count >= 0) AND (applied_count >= 0) AND (failed_count >= 0) AND (rolled_back_count >= 0) AND (changed_since_count >= 0)))
+- `ck_bulk_updates_field_code` CHECK ((field_code = ANY (ARRAY['org_unit_id'::text, 'branch_id'::text, 'location_id'::text, 'position_id'::text, 'grade_id'::text, 'title'::text, 'manager_employment_id'::text, 'work_schedule'::text, 'fte'::text])))
+- `ck_bulk_updates_kind` CHECK ((kind = ANY (ARRAY['promotion'::text, 'demotion'::text, 'transfer'::text, 'grade_change'::text])))
+- `ck_bulk_updates_reason_code_code` CHECK ((((length(reason_code) >= 1) AND (length(reason_code) <= 40)) AND (reason_code = btrim(reason_code))))
+- `ck_bulk_updates_rollback_reason_code_code` CHECK ((((length(rollback_reason_code) >= 1) AND (length(rollback_reason_code) <= 40)) AND (rollback_reason_code = btrim(rollback_reason_code))))
+- `ck_bulk_updates_selection` CHECK ((jsonb_typeof(selection) = 'object'::text))
+- `ck_bulk_updates_status` CHECK ((status = ANY (ARRAY['draft'::text, 'pending_approval'::text, 'approved'::text, 'applying'::text, 'applied'::text, 'rolling_back'::text, 'rolled_back'::text, 'rejected'::text, 'cancelled'::text])))
+- `ck_bulk_updates_value` CHECK (((clear_value AND (new_value = ''::text)) OR ((NOT clear_value) AND (new_value <> ''::text))))
+- `fk_bulk_updates_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `fk_bulk_updates_workflow_instance_id` FOREIGN KEY (company_id, workflow_instance_id) REFERENCES wf.workflow_instances(company_id, id)
+- `pk_bulk_updates` PRIMARY KEY (id)
+- `uq_bulk_updates_company_id_id` UNIQUE (company_id, id)
+
+Indexes:
+
+- `ix_bulk_updates_company_id_workflow_instance_id` CREATE INDEX ix_bulk_updates_company_id_workflow_instance_id ON hrm.bulk_updates USING btree (company_id, workflow_instance_id)
+
+Triggers:
+
+- `tg_bulk_updates_fixed` CREATE TRIGGER tg_bulk_updates_fixed BEFORE DELETE OR UPDATE ON hrm.bulk_updates FOR EACH ROW EXECUTE FUNCTION hrm.tg_bulk_updates_fixed()
 
 ### hrm.candidate_accounts
 
@@ -4097,6 +4197,58 @@ Triggers:
 
 - `tg_headcount_budgets_value_checks` CREATE TRIGGER tg_headcount_budgets_value_checks BEFORE INSERT OR UPDATE OF sanctioned_count ON hrm.headcount_budgets FOR EACH ROW EXECUTE FUNCTION hrm.tg_headcount_budgets_value_checks()
 
+### hrm.id_cards
+
+An ID card issued for an employment: its number, the opaque reference its QR code holds, its dates, status and PDF file (FR-HRM-EMP-14). Requirements: EMP-14. Source: hrm-people.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| employment_id | uuid | no |  | fk hrm.employments |
+| card_no | text | no |  | from the numbering service (gap-allowed) |
+| verify_code | text | no |  | the opaque reference the QR code holds: random, derived from no person value; the anonymous verify endpoint finds the card by it |
+| issued_on | date | no |  |  |
+| valid_to | date | yes |  | the card's last valid day; empty means no end date |
+| language | text | no |  | the language of the printed card |
+| file_id | uuid | yes |  | the stored PDF (kernel file, owner type hrm.id_cards) |
+| replaces_card_id | uuid | yes |  | fk hrm.id_cards; the card this one replaced |
+| ended_at | timestamp with time zone | yes |  | when the card stopped being in force (replaced, lost or revoked) |
+| ended_by | uuid | yes |  | the user who ended it |
+| end_reason | text | yes |  | why it ended (HR's note) |
+| status | text | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_id_cards_ended` CHECK (((status = 'issued'::text) = (ended_at IS NULL)))
+- `ck_id_cards_language` CHECK ((language = ANY (ARRAY['en'::text, 'ur'::text])))
+- `ck_id_cards_status` CHECK ((status = ANY (ARRAY['issued'::text, 'replaced'::text, 'lost'::text, 'revoked'::text])))
+- `ck_id_cards_valid_to` CHECK (((valid_to IS NULL) OR (valid_to >= issued_on)))
+- `fk_id_cards_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `fk_id_cards_employment_id` FOREIGN KEY (company_id, employment_id) REFERENCES hrm.employments(company_id, id)
+- `fk_id_cards_replaces_card_id` FOREIGN KEY (company_id, replaces_card_id) REFERENCES hrm.id_cards(company_id, id)
+- `pk_id_cards` PRIMARY KEY (id)
+- `uq_id_cards_company_id_card_no` UNIQUE (company_id, card_no)
+- `uq_id_cards_company_id_id` UNIQUE (company_id, id)
+- `uq_id_cards_verify_code` UNIQUE (verify_code)
+
+Indexes:
+
+- `ix_id_cards_company_id_employment_id` CREATE INDEX ix_id_cards_company_id_employment_id ON hrm.id_cards USING btree (company_id, employment_id)
+- `ix_id_cards_company_id_replaces_card_id` CREATE INDEX ix_id_cards_company_id_replaces_card_id ON hrm.id_cards USING btree (company_id, replaces_card_id)
+- `ix_id_cards_employment_id` CREATE INDEX ix_id_cards_employment_id ON hrm.id_cards USING btree (employment_id)
+- `ix_id_cards_replaces_card_id` CREATE INDEX ix_id_cards_replaces_card_id ON hrm.id_cards USING btree (replaces_card_id)
+- `uq_id_cards_employment_id` CREATE UNIQUE INDEX uq_id_cards_employment_id ON hrm.id_cards USING btree (employment_id) WHERE (status = 'issued'::text)
+
+Triggers:
+
+- `tg_id_cards_fixed` CREATE TRIGGER tg_id_cards_fixed BEFORE DELETE OR UPDATE ON hrm.id_cards FOR EACH ROW EXECUTE FUNCTION hrm.tg_id_cards_fixed()
+
 ### hrm.inbox_messages
 
 Messages already processed by a consumer, so consumers are idempotent (spec 03 section 7.5). Source: spec 03 section 7.5.
@@ -4327,6 +4479,79 @@ Indexes:
 Triggers:
 
 - `tg_job_postings_rules` CREATE TRIGGER tg_job_postings_rules BEFORE INSERT OR DELETE OR UPDATE ON hrm.job_postings FOR EACH ROW EXECUTE FUNCTION hrm.tg_job_postings_rules()
+
+### hrm.job_versions
+
+One version of a job's title, description, responsibilities, qualifications and competencies, in force from a date; a version is never edited (FR-HRM-POS-07, FR-XM-05). Requirements: POS-07. Source: hrm-people.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| job_id | uuid | no |  | fk hrm.jobs |
+| version_no | integer | no |  | 1, then one more per change |
+| title | text | no |  |  |
+| description | text | yes |  |  |
+| responsibilities | text | yes |  |  |
+| qualifications | text | yes |  |  |
+| competencies | jsonb | no |  | customer-entered free codes: [{code, level}] (level optional text), default [] |
+| change_reason | text | yes |  | why this version was made |
+| valid_from | date | no |  |  |
+| valid_to | date | yes |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_job_versions_competencies` CHECK ((jsonb_typeof(competencies) = 'array'::text))
+- `ck_job_versions_valid_to` CHECK (((valid_to IS NULL) OR (valid_to > valid_from)))
+- `ck_job_versions_version_no` CHECK ((version_no >= 1))
+- `ex_job_versions_job_id` EXCLUDE USING gist (job_id WITH =, daterange(valid_from, valid_to, '[)'::text) WITH &&)
+- `fk_job_versions_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `fk_job_versions_job_id` FOREIGN KEY (company_id, job_id) REFERENCES hrm.jobs(company_id, id)
+- `pk_job_versions` PRIMARY KEY (id)
+- `uq_job_versions_job_id_version_no` UNIQUE (job_id, version_no)
+
+Indexes:
+
+- `ix_job_versions_company_id` CREATE INDEX ix_job_versions_company_id ON hrm.job_versions USING btree (company_id)
+- `ix_job_versions_company_id_job_id` CREATE INDEX ix_job_versions_company_id_job_id ON hrm.job_versions USING btree (company_id, job_id)
+
+Triggers:
+
+- `tg_job_versions_fixed` CREATE TRIGGER tg_job_versions_fixed BEFORE DELETE OR UPDATE ON hrm.job_versions FOR EACH ROW EXECUTE FUNCTION hrm.tg_jobs_fixed()
+
+### hrm.jobs
+
+A job of the job catalogue, known by its code; its descriptions are versions (FR-HRM-POS-07). Requirements: POS-07. Source: hrm-people.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| job_code | text | no |  | the job's code, unique per company without regard to case |
+| job_code_lower | text | no | generated: lower(job_code) | generated always as lower(job_code) stored |
+| status | text | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_jobs_status` CHECK ((status = ANY (ARRAY['active'::text, 'retired'::text])))
+- `fk_jobs_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `pk_jobs` PRIMARY KEY (id)
+- `uq_jobs_company_id_id` UNIQUE (company_id, id)
+- `uq_jobs_company_id_job_code_lower` UNIQUE (company_id, job_code_lower)
+
+Triggers:
+
+- `tg_jobs_fixed` CREATE TRIGGER tg_jobs_fixed BEFORE DELETE OR UPDATE ON hrm.jobs FOR EACH ROW EXECUTE FUNCTION hrm.tg_jobs_fixed()
 
 ### hrm.learning_records
 
@@ -6757,6 +6982,7 @@ Requirements: POS-01, POS-02, POS-03, POS-04, POS-08. Rule (implemented in S1.22
 | updated_at | timestamp with time zone | no |  |  |
 | updated_by | uuid | no |  |  |
 | row_version | bigint | no | 1 |  |
+| job_id | uuid | yes |  | fk hrm.jobs; the job of the catalogue this position is an instance of (S1.73a, FR-HRM-POS-07, R-960); the job's own description is read through its version in force |
 
 Constraints:
 
@@ -6765,6 +6991,7 @@ Constraints:
 - `ex_positions_company_id_position_code_lower` EXCLUDE USING gist (company_id WITH =, position_code_lower WITH =, daterange(valid_from, valid_to, '[)'::text) WITH &&)
 - `fk_positions_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
 - `fk_positions_grade_id` FOREIGN KEY (company_id, grade_id) REFERENCES hrm.grades(company_id, id)
+- `fk_positions_job_id` FOREIGN KEY (company_id, job_id) REFERENCES hrm.jobs(company_id, id)
 - `fk_positions_location_id` FOREIGN KEY (company_id, location_id) REFERENCES org.locations(company_id, id)
 - `fk_positions_org_unit_id` FOREIGN KEY (company_id, org_unit_id) REFERENCES org.org_units(company_id, id)
 - `fk_positions_reports_to_position_id` FOREIGN KEY (company_id, reports_to_position_id) REFERENCES hrm.positions(company_id, id)
@@ -6774,6 +7001,7 @@ Constraints:
 Indexes:
 
 - `ix_positions_company_id_grade_id` CREATE INDEX ix_positions_company_id_grade_id ON hrm.positions USING btree (company_id, grade_id)
+- `ix_positions_company_id_job_id` CREATE INDEX ix_positions_company_id_job_id ON hrm.positions USING btree (company_id, job_id)
 - `ix_positions_company_id_location_id` CREATE INDEX ix_positions_company_id_location_id ON hrm.positions USING btree (company_id, location_id)
 - `ix_positions_company_id_org_unit_id` CREATE INDEX ix_positions_company_id_org_unit_id ON hrm.positions USING btree (company_id, org_unit_id)
 - `ix_positions_company_id_reports_to_position_id` CREATE INDEX ix_positions_company_id_reports_to_position_id ON hrm.positions USING btree (company_id, reports_to_position_id)
@@ -7186,6 +7414,81 @@ Indexes:
 Triggers:
 
 - `tg_requisitions_rules` CREATE TRIGGER tg_requisitions_rules BEFORE INSERT OR DELETE OR UPDATE ON hrm.requisitions FOR EACH ROW EXECUTE FUNCTION hrm.tg_requisitions_rules()
+
+### hrm.restructure_steps
+
+One step of a restructure: move, merge, split or reassign, with its plan (FR-HRM-POS-05). Requirements: POS-05. Source: hrm-people.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| restructure_id | uuid | no |  | fk hrm.restructures |
+| step_no | integer | no |  | 1, 2, 3: the order the steps run in |
+| kind | text | no |  |  |
+| plan | jsonb | no |  | the step's parameters: positions by code, units, people, budgets |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_restructure_steps_kind` CHECK ((kind = ANY (ARRAY['move'::text, 'merge'::text, 'split'::text, 'reassign'::text])))
+- `ck_restructure_steps_plan` CHECK ((jsonb_typeof(plan) = 'object'::text))
+- `ck_restructure_steps_step_no` CHECK ((step_no >= 1))
+- `fk_restructure_steps_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `fk_restructure_steps_restructure_id` FOREIGN KEY (company_id, restructure_id) REFERENCES hrm.restructures(company_id, id)
+- `pk_restructure_steps` PRIMARY KEY (id)
+- `uq_restructure_steps_restructure_id_step_no` UNIQUE (restructure_id, step_no)
+
+Indexes:
+
+- `ix_restructure_steps_company_id` CREATE INDEX ix_restructure_steps_company_id ON hrm.restructure_steps USING btree (company_id)
+- `ix_restructure_steps_company_id_restructure_id` CREATE INDEX ix_restructure_steps_company_id_restructure_id ON hrm.restructure_steps USING btree (company_id, restructure_id)
+
+Triggers:
+
+- `tg_restructure_steps_fixed` CREATE TRIGGER tg_restructure_steps_fixed BEFORE INSERT OR DELETE OR UPDATE ON hrm.restructure_steps FOR EACH ROW EXECUTE FUNCTION hrm.tg_restructures_fixed()
+
+### hrm.restructures
+
+A staged restructure of positions and the people in them, to be published atomically on an effective date (FR-HRM-POS-05). Requirements: POS-05. Source: hrm-people.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| name | text | no |  | what the restructure is called |
+| effective_date | date | no |  | the day it takes effect (today or later when made and when published) |
+| reason_code | text | no |  | the transfer reason code used for the people it moves (employment catalogue) |
+| reason | text | yes |  | why (shown to the approver) |
+| workflow_instance_id | uuid | yes |  | fk wf.workflow_instances |
+| published_at | timestamp with time zone | yes |  |  |
+| status | text | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_restructures_reason_code_code` CHECK ((((length(reason_code) >= 1) AND (length(reason_code) <= 40)) AND (reason_code = btrim(reason_code))))
+- `ck_restructures_status` CHECK ((status = ANY (ARRAY['draft'::text, 'pending_approval'::text, 'approved'::text, 'published'::text, 'rejected'::text, 'cancelled'::text])))
+- `fk_restructures_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `fk_restructures_workflow_instance_id` FOREIGN KEY (company_id, workflow_instance_id) REFERENCES wf.workflow_instances(company_id, id)
+- `pk_restructures` PRIMARY KEY (id)
+- `uq_restructures_company_id_id` UNIQUE (company_id, id)
+
+Indexes:
+
+- `ix_restructures_company_id_workflow_instance_id` CREATE INDEX ix_restructures_company_id_workflow_instance_id ON hrm.restructures USING btree (company_id, workflow_instance_id)
+
+Triggers:
+
+- `tg_restructures_fixed` CREATE TRIGGER tg_restructures_fixed BEFORE DELETE OR UPDATE ON hrm.restructures FOR EACH ROW EXECUTE FUNCTION hrm.tg_restructures_fixed()
 
 ### hrm.retro_adjustments
 
@@ -11620,6 +11923,7 @@ Constraints:
 - `hrm.tg_attendance_penalties_rules` 
 - `hrm.tg_attendance_periods_lock` 
 - `hrm.tg_attendance_sites_rules` 
+- `hrm.tg_bulk_updates_fixed` 
 - `hrm.tg_case_members_rules` 
 - `hrm.tg_case_notes_chain` 
 - `hrm.tg_case_notes_head` 
@@ -11649,8 +11953,10 @@ Constraints:
 - `hrm.tg_goals_weight_sum` 
 - `hrm.tg_grades_value_checks` 
 - `hrm.tg_headcount_budgets_value_checks` 
+- `hrm.tg_id_cards_fixed` 
 - `hrm.tg_interviews_rules` 
 - `hrm.tg_job_postings_rules` 
+- `hrm.tg_jobs_fixed` 
 - `hrm.tg_learning_records_append_only` 
 - `hrm.tg_leave_ledger_lock` 
 - `hrm.tg_leave_ledger_reversal` 
@@ -11694,6 +12000,7 @@ Constraints:
 - `hrm.tg_reference_checks_rules` 
 - `hrm.tg_refuse_change` 
 - `hrm.tg_requisitions_rules` 
+- `hrm.tg_restructures_fixed` 
 - `hrm.tg_retro_adjustments_apply_once` 
 - `hrm.tg_review_assignments_rules` 
 - `hrm.tg_review_cycle_closed` 

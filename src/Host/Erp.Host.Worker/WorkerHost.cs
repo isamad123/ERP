@@ -133,6 +133,8 @@ public static class WorkerHost
         services.AddHrmLearningWorker(); // S1.50b required training and certification reminders
         services.AddHrmComplianceWorker(); // S1.46a daily compliance tasks and reminders
         services.AddHrmComplianceExports(); // S1.46a the registers as exportable lists
+        Erp.Hrm.Infrastructure.Employments.EmploymentServices.AddHrmBulkUpdatesWorker(services); // S1.73a the bulk update approval's end
+        Erp.Hrm.Infrastructure.Positions.PositionServices.AddHrmRestructuresWorker(services); // S1.73a the restructure approval's end
         services.AddHrmSeparationsWorker(); // S1.25b separations completed on the last working day
         Erp.Hrm.Infrastructure.Recruitment.RecruitmentServices.AddHrmRecruitmentWorker(services); // S1.66a the requisition approval's end and the application file owner
         Erp.Hrm.Infrastructure.Attendance.Sites.SiteServices.AddHrmSitesWorker(services); // S1.64a the temporary-site approval's end, the expiry job, site imports and export

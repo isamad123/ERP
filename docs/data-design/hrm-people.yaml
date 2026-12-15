@@ -510,6 +510,8 @@
     - [location_id, uuid, opt, fk org.locations]
     - [cost_center_ref, uuid, opt]
     - [budgeted_fte, pct, req]
+    - [job_id, uuid, opt, "fk hrm.jobs; the job of the catalogue this position is an instance of (S1.73a, FR-HRM-POS-07, R-960); the job's own description is read through its version in force"]
+  added_in: {S1.73a: [job_id]}
   indexes: [[org_unit_id], [reports_to_position_id]]
   # S1.06 access keys: scope locators and field classes (CR-018), generated writes closed (CR-020, CR-021).
   scope: {company: company_id, org_unit: org_unit_id}
@@ -518,6 +520,173 @@
   api_actions: [read]
   reqs: [POS-01, POS-02, POS-03, POS-04, POS-08]
   notes: Cycle check trigger on reports_to_position_id.
+
+# S1.73a instalment 2 (CR-149; FR-HRM-EMP-14, R-957; data design D-35): ID cards. A card is issued for an employment from a card number of the kernel numbering service; its PDF
+# (name, number, designation, unit, optional photo and a QR code) is made from a document template of entity hrm.id_cards and stored as a kernel file. The QR code holds only the
+# card's opaque reference (verify_code, random, derived from no personal value), which the anonymous, rate-limited verify endpoint answers with valid, revoked or not found and
+# shows no personal data. A card is never edited once issued: its status moves forward only (issued to replaced, lost or revoked, with who and why) and it is never deleted. At
+# most one card of an employment is in force. No column is classed: the free text of an end reason is HR's note, read under the card permissions and cleared in a test copy.
+- table: hrm.id_cards
+  purpose: "An ID card issued for an employment: its number, the opaque reference its QR code holds, its dates, status and PDF file (FR-HRM-EMP-14)"
+  traits: [std, co]
+  added_in: S1.73a
+  never_deleted: true
+  status: [issued, replaced, lost, revoked]
+  columns:
+    - [employment_id, uuid, req, "fk hrm.employments"]
+    - [card_no, text, req, "from the numbering service (gap-allowed)"]
+    - [verify_code, text, req, "the opaque reference the QR code holds: random, derived from no person value; the anonymous verify endpoint finds the card by it"]
+    - [issued_on, date, req]
+    - [valid_to, date, opt, "the card's last valid day; empty means no end date"]
+    - [language, "enum(en,ur)", req, "the language of the printed card"]
+    - [file_id, uuid, opt, "the stored PDF (kernel file, owner type hrm.id_cards)"]
+    - [replaces_card_id, uuid, opt, "fk hrm.id_cards; the card this one replaced"]
+    - [ended_at, ts, opt, "when the card stopped being in force (replaced, lost or revoked)"]
+    - [ended_by, uuid, opt, "the user who ended it"]
+    - [end_reason, text, opt, "why it ended (HR's note)"]
+  unique: [[verify_code], [company_id, card_no], [employment_id, "where status = 'issued'"]]
+  checks: ["valid_to is null or valid_to >= issued_on", "(status = 'issued') = (ended_at is null)"]
+  indexes: [[employment_id], [replaces_card_id]]
+  scope: {company: company_id, employment: employment_id}
+  numbering: {column: card_no, type: hrm.id_card_no, assign: create, default: "IDC-{seq:6}", reset: never}
+  api_actions: [read]
+  reqs: [EMP-14]
+
+# S1.73a instalment 2 (CR-149; FR-HRM-EMP-12, R-955; data design D-35): bulk update of one assignment or job field across a selected set of employees, with preview, approval and
+# rollback. It changes only the assignment and job fields the employment event catalogue allows (organization unit, branch, location, position, grade, job title, line manager,
+# work schedule, full-time equivalent; never pay, statutory or personal fields), always through employment events written by the employment service, so every rule of a single
+# change holds for each person. The batch is previewed when it is made (one item per person with the old and the new value), held for a second person under document type
+# hrm.bulk_update, applied in chunks by a person who may write employment events, and rolled back by corrective events from the old values (a person changed again since is
+# left alone and listed). A batch never exceeds 5,000 people. The items of a batch are never deleted and their values never change after the batch leaves draft.
+- table: hrm.bulk_updates
+  purpose: "A bulk update of one assignment or job field across a selected set of employees: what, from when, for whom, its status and counts (FR-HRM-EMP-12)"
+  traits: [std, co]
+  added_in: S1.73a
+  never_deleted: true
+  status: [draft, pending_approval, approved, applying, applied, rolling_back, rolled_back, rejected, cancelled]
+  columns:
+    - [field_code, "enum(org_unit_id,branch_id,location_id,position_id,grade_id,title,manager_employment_id,work_schedule,fte)", req, "the one field changed (the assignment and job fields the employment event catalogue allows; never pay, statutory or personal fields)"]
+    - [new_value, text, req, "the new value as text: an id, a title, a schedule or a decimal; the empty text when the field is cleared"]
+    - [clear_value, bool, req, "the field is emptied instead of set (optional fields only)"]
+    - [kind, "enum(promotion,demotion,transfer,grade_change)", req, "the employment event kind each change is recorded as"]
+    - [reason_code, code, req, "the event reason code of that kind"]
+    - [effective_date, date, req, "the day the change starts for everyone in the batch"]
+    - [reason, text, opt, "why (shown to the approver)"]
+    - [selection, json, req, "who: {mode: list|filter, ids: [...], filter: {...}}, as asked; the persons found are the items"]
+    - [planned_count, int, req, "items that will change"]
+    - [unchanged_count, int, req, "items that already have the value"]
+    - [blocked_count, int, req, "items that cannot change (not current, joined later)"]
+    - [applied_count, int, req]
+    - [failed_count, int, req]
+    - [rolled_back_count, int, req]
+    - [changed_since_count, int, req, "applied items left out of a rollback because the field was changed again"]
+    - [workflow_instance_id, uuid, opt, fk wf.workflow_instances]
+    - [applied_at, ts, opt]
+    - [rolled_back_at, ts, opt]
+    - [rollback_reason_code, code, opt, "the reason code of the corrective events"]
+    - [rollback_effective_date, date, opt]
+  checks: ["planned_count >= 0 and unchanged_count >= 0 and blocked_count >= 0 and applied_count >= 0 and failed_count >= 0 and rolled_back_count >= 0 and changed_since_count >= 0", "(clear_value and new_value = '') or (not clear_value and new_value <> '')", "jsonb_typeof(selection) = 'object'"]
+  scope: {company: company_id}
+  api_actions: [read]
+  reqs: [EMP-12]
+
+- table: hrm.bulk_update_items
+  purpose: "One person of a bulk update: the old and the new value, what happened and the employment events written (FR-HRM-EMP-12)"
+  traits: [std, co]
+  added_in: S1.73a
+  never_deleted: true
+  status: [planned, unchanged, blocked, applied, failed, rolled_back, changed_since, rollback_failed]
+  columns:
+    - [bulk_update_id, uuid, req, fk hrm.bulk_updates]
+    - [employment_id, uuid, req, fk hrm.employments]
+    - [old_value, text, opt, "the value on the effective date, as text"]
+    - [new_value, text, opt, "the value after, as text; empty when cleared"]
+    - [message, text, opt, "the localization key of why an item is blocked or failed"]
+    - [event_id, uuid, opt, "the employment event written for the change"]
+    - [rollback_event_id, uuid, opt, "the corrective employment event"]
+  unique: [[bulk_update_id, employment_id]]
+  indexes: [[employment_id]]
+  scope: {company: company_id, employment: employment_id}
+  api_actions: [read]
+  reqs: [EMP-12]
+
+# S1.73a instalment 2 (CR-149; FR-HRM-POS-05, R-959; data design D-35): the restructure tool. A restructure is a draft of steps over positions and the people in them (move a position to
+# another unit or reporting line, merge a position into another, split a position into parts, reassign people to a position) with an impact view (strength before and after, reporting
+# lines that would break, people whose position would end) and one atomic publish on an effective date that is today or later. A second person approves it first (document type
+# hrm.restructure). Publishing runs the steps through the same writers the single changes use (the position service and the employment service) in one transaction: if any step is
+# refused, nothing is written. Kernel organization units are never written here: the organization-unit contract (IOrgStructure) is read only, so a unit move stays with the kernel
+# organization screens. The steps are plan data (they may be replaced while the restructure is a draft); after draft the restructure and its steps are fixed and never deleted.
+- table: hrm.restructures
+  purpose: "A staged restructure of positions and the people in them, to be published atomically on an effective date (FR-HRM-POS-05)"
+  traits: [std, co]
+  added_in: S1.73a
+  never_deleted: true
+  status: [draft, pending_approval, approved, published, rejected, cancelled]
+  columns:
+    - [name, text, req, "what the restructure is called"]
+    - [effective_date, date, req, "the day it takes effect (today or later when made and when published)"]
+    - [reason_code, code, req, "the transfer reason code used for the people it moves (employment catalogue)"]
+    - [reason, text, opt, "why (shown to the approver)"]
+    - [workflow_instance_id, uuid, opt, fk wf.workflow_instances]
+    - [published_at, ts, opt]
+  scope: {company: company_id}
+  api_actions: [read]
+  reqs: [POS-05]
+
+- table: hrm.restructure_steps
+  purpose: "One step of a restructure: move, merge, split or reassign, with its plan (FR-HRM-POS-05)"
+  traits: [std, co]
+  added_in: S1.73a
+  columns:
+    - [restructure_id, uuid, req, fk hrm.restructures]
+    - [step_no, int, req, "1, 2, 3: the order the steps run in"]
+    - [kind, "enum(move,merge,split,reassign)", req]
+    - [plan, json, req, "the step's parameters: positions by code, units, people, budgets"]
+  unique: [[restructure_id, step_no]]
+  checks: ["step_no >= 1", "jsonb_typeof(plan) = 'object'"]
+  scope: {company: company_id}
+  api_actions: [read]
+  reqs: [POS-05]
+
+# S1.73a instalment 2 (CR-149; FR-HRM-POS-07, R-960; slice docs/slices/S1.73-remaining-hr.md, data design D-35): the job catalogue. A job is its code
+# (hrm.jobs); what it says (title, description, responsibilities, qualifications, competencies) is a version (hrm.job_versions) that holds from a date. A version
+# in force is never edited (FR-XM-05): a change is a new version from a later date, which ends the earlier one. Competencies are the customer's own free codes
+# (no competency library is built; the review and learning modules keep theirs). The text of a job is the employer's description of work, not a person's data, so no
+# column is classed; a position names a job through the additive column hrm.positions.job_id. Generated writes are closed: the job service writes both tables.
+- table: hrm.jobs
+  purpose: "A job of the job catalogue, known by its code; its descriptions are versions (FR-HRM-POS-07)"
+  traits: [std, co]
+  added_in: S1.73a
+  never_deleted: true
+  status: [active, retired]
+  columns:
+    - [job_code, text, req, "the job's code, unique per company without regard to case"]
+    - [job_code_lower, text, req, generated always as lower(job_code) stored]
+  unique: [[company_id, job_code_lower]]
+  scope: {company: company_id}
+  api_actions: [read]
+  reqs: [POS-07]
+
+- table: hrm.job_versions
+  purpose: "One version of a job's title, description, responsibilities, qualifications and competencies, in force from a date; a version is never edited (FR-HRM-POS-07, FR-XM-05)"
+  traits: [std, co, eff]
+  added_in: S1.73a
+  never_deleted: true
+  eff_key: [job_id]
+  columns:
+    - [job_id, uuid, req, fk hrm.jobs]
+    - [version_no, int, req, "1, then one more per change"]
+    - [title, text, req]
+    - [description, text, opt]
+    - [responsibilities, text, opt]
+    - [qualifications, text, opt]
+    - [competencies, json, req, "customer-entered free codes: [{code, level}] (level optional text), default []"]
+    - [change_reason, text, opt, "why this version was made"]
+  unique: [[job_id, version_no]]
+  checks: ["version_no >= 1", "jsonb_typeof(competencies) = 'array'"]
+  scope: {company: company_id}
+  api_actions: [read]
+  reqs: [POS-07]
 
 - table: hrm.headcount_budgets
   purpose: Headcount-based model (POS-01) — sanctioned strength per unit and grade

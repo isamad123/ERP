@@ -1940,6 +1940,40 @@ tables:
         text: "lower-case unique"
         check: { name: ck_platform_users_email_lower_case, sql: "email = lower(email)" }
 
+  # S1.73a instalment 2 (CR-149, R-957; FR-HRM-EMP-14): the literal checks of the ID cards.
+  hrm.id_cards:
+    checks:
+      - text: "valid_to is null or valid_to >= issued_on"
+        check: { name: ck_id_cards_valid_to, sql: "valid_to is null or valid_to >= issued_on" }
+      - text: "(status = 'issued') = (ended_at is null)"
+        check: { name: ck_id_cards_ended, sql: "(status = 'issued') = (ended_at is null)" }
+
+  # S1.73a instalment 2 (CR-149, R-955; FR-HRM-EMP-12): the literal checks of bulk updates.
+  hrm.bulk_updates:
+    checks:
+      - text: "planned_count >= 0 and unchanged_count >= 0 and blocked_count >= 0 and applied_count >= 0 and failed_count >= 0 and rolled_back_count >= 0 and changed_since_count >= 0"
+        check: { name: ck_bulk_updates_counts, sql: "planned_count >= 0 and unchanged_count >= 0 and blocked_count >= 0 and applied_count >= 0 and failed_count >= 0 and rolled_back_count >= 0 and changed_since_count >= 0" }
+      - text: "(clear_value and new_value = '') or (not clear_value and new_value <> '')"
+        check: { name: ck_bulk_updates_value, sql: "(clear_value and new_value = '') or (not clear_value and new_value <> '')" }
+      - text: "jsonb_typeof(selection) = 'object'"
+        check: { name: ck_bulk_updates_selection, sql: "jsonb_typeof(selection) = 'object'" }
+
+  # S1.73a instalment 2 (CR-149, R-959; FR-HRM-POS-05): the literal checks of restructure steps.
+  hrm.restructure_steps:
+    checks:
+      - text: "step_no >= 1"
+        check: { name: ck_restructure_steps_step_no, sql: "step_no >= 1" }
+      - text: "jsonb_typeof(plan) = 'object'"
+        check: { name: ck_restructure_steps_plan, sql: "jsonb_typeof(plan) = 'object'" }
+
+  # S1.73a instalment 2 (CR-149, R-960; FR-HRM-POS-07): the literal checks of the job catalogue.
+  hrm.job_versions:
+    checks:
+      - text: "version_no >= 1"
+        check: { name: ck_job_versions_version_no, sql: "version_no >= 1" }
+      - text: "jsonb_typeof(competencies) = 'array'"
+        check: { name: ck_job_versions_competencies, sql: "jsonb_typeof(competencies) = 'array'" }
+
 # Database functions written by a slice (S1.07). Reviewed SQL, emitted as V…03(30+n)__kernel__functions_<slice>.sql after
 # the slice's design file. Never edit a merged entry: a later change is a new entry with a new name or slice.
 functions:
@@ -6997,3 +7031,147 @@ functions:
       drop trigger if exists tg_case_types_rules on hrm.case_types;
       create trigger tg_case_types_rules before update or delete on hrm.case_types
           for each row execute function hrm.tg_case_types_rules();
+
+  # S1.73a instalment 2 (CR-149, R-960; FR-HRM-POS-07, FR-XM-05): the job catalogue. A job's code never changes and neither job nor version is deleted. A version says what a job
+  # was in a period: only its end date may be set, once (a later version ends it), nothing else is edited; a correction is a new version from a later date.
+  - slice: S1.73a
+    name: hrm.tg_jobs_fixed
+    purpose: "A job keeps its code and is never deleted; a job version keeps its content, is never deleted and changes only by an end date set once; refused with constraint ck_jobs_fixed."
+    triggers:
+      - [hrm.jobs, tg_jobs_fixed]
+      - [hrm.job_versions, tg_job_versions_fixed]
+    sql: |
+      create or replace function hrm.tg_jobs_fixed() returns trigger
+      language plpgsql as $fn$
+      begin
+          if tg_op = 'DELETE' then
+              raise exception '%.% %: a job and its versions are never deleted; retire the job or make a new version (FR-XM-05)', tg_table_schema, tg_table_name, old.id
+                  using errcode = '23514', constraint = 'ck_jobs_fixed';
+          end if;
+          if tg_table_name = 'jobs' then
+              if new.job_code is distinct from old.job_code then
+                  raise exception 'job % keeps its code', old.id using errcode = '23514', constraint = 'ck_jobs_fixed';
+              end if;
+          else
+              if (new.company_id, new.job_id, new.version_no, new.title, new.description, new.responsibilities, new.qualifications, new.competencies, new.change_reason, new.valid_from, new.created_at, new.created_by)
+                      is distinct from
+                      (old.company_id, old.job_id, old.version_no, old.title, old.description, old.responsibilities, old.qualifications, old.competencies, old.change_reason, old.valid_from, old.created_at, old.created_by)
+                      or (old.valid_to is not null and new.valid_to is distinct from old.valid_to) then
+                  raise exception 'job version % is fixed; make a new version from a later date (FR-XM-05)', old.id using errcode = '23514', constraint = 'ck_jobs_fixed';
+              end if;
+          end if;
+          return new;
+      end
+      $fn$;
+      drop trigger if exists tg_jobs_fixed on hrm.jobs;
+      create trigger tg_jobs_fixed before update or delete on hrm.jobs
+          for each row execute function hrm.tg_jobs_fixed();
+      drop trigger if exists tg_job_versions_fixed on hrm.job_versions;
+      create trigger tg_job_versions_fixed before update or delete on hrm.job_versions
+          for each row execute function hrm.tg_jobs_fixed();
+
+  # S1.73a instalment 2 (CR-149, R-957; FR-HRM-EMP-14, FR-XM-05): an ID card is never deleted and never edited once issued. Only its status moves, forward, from issued to
+  # replaced, lost or revoked, together with who ended it, when and why; its number, reference, employment, dates, language and file never change (the file is set once, when the PDF
+  # is made). Refused with constraint ck_id_cards_fixed.
+  - slice: S1.73a
+    name: hrm.tg_id_cards_fixed
+    purpose: "An ID card is never deleted and changes only by its status moving forward with who, when and why, and its file being set once; refused with constraint ck_id_cards_fixed."
+    triggers:
+      - [hrm.id_cards, tg_id_cards_fixed]
+    sql: |
+      create or replace function hrm.tg_id_cards_fixed() returns trigger
+      language plpgsql as $fn$
+      begin
+          if tg_op = 'DELETE' then
+              raise exception 'id card % is never deleted; replace, mark lost or revoke it (FR-XM-05)', old.id
+                  using errcode = '23514', constraint = 'ck_id_cards_fixed';
+          end if;
+          if (new.company_id, new.employment_id, new.card_no, new.verify_code, new.issued_on, new.valid_to, new.language, new.replaces_card_id, new.created_at, new.created_by)
+                  is distinct from
+                  (old.company_id, old.employment_id, old.card_no, old.verify_code, old.issued_on, old.valid_to, old.language, old.replaces_card_id, old.created_at, old.created_by)
+              or (old.file_id is not null and new.file_id is distinct from old.file_id)
+              or (old.status <> 'issued' and (new.status, new.ended_at, new.ended_by, new.end_reason) is distinct from (old.status, old.ended_at, old.ended_by, old.end_reason)) then
+              raise exception 'id card % is fixed once issued; only its status may move on', old.id using errcode = '23514', constraint = 'ck_id_cards_fixed';
+          end if;
+          return new;
+      end
+      $fn$;
+      drop trigger if exists tg_id_cards_fixed on hrm.id_cards;
+      create trigger tg_id_cards_fixed before update or delete on hrm.id_cards
+          for each row execute function hrm.tg_id_cards_fixed();
+
+  # S1.73a instalment 2 (CR-149, R-955; FR-HRM-EMP-12, FR-XM-05): a bulk update and its items are never deleted. After the batch leaves draft, what it asks for (field, value, kind,
+  # reason, date, selection, company) is fixed, and so are the old and new value of each item and the person it names; only the status, counts, workflow and times of the batch
+  # and the outcome, message and event ids of an item move on. Items are added only while the batch is a draft. Refused with constraint ck_bulk_updates_fixed.
+  - slice: S1.73a
+    name: hrm.tg_bulk_updates_fixed
+    purpose: "A bulk update and its items are never deleted; after draft their request is fixed and items are added only to a draft batch; refused with constraint ck_bulk_updates_fixed."
+    triggers:
+      - [hrm.bulk_updates, tg_bulk_updates_fixed]
+      - [hrm.bulk_update_items, tg_bulk_update_items_fixed]
+    sql: |
+      create or replace function hrm.tg_bulk_updates_fixed() returns trigger
+      language plpgsql as $fn$
+      begin
+          if tg_op = 'DELETE' then
+              raise exception '%.% %: a bulk update is never deleted; cancel or roll it back (FR-XM-05)', tg_table_schema, tg_table_name, old.id
+                  using errcode = '23514', constraint = 'ck_bulk_updates_fixed';
+          end if;
+          if tg_table_name = 'bulk_updates' then
+              if old.status <> 'draft' and (new.company_id, new.field_code, new.new_value, new.clear_value, new.kind, new.reason_code, new.effective_date, new.reason, new.selection, new.created_at, new.created_by)
+                      is distinct from
+                      (old.company_id, old.field_code, old.new_value, old.clear_value, old.kind, old.reason_code, old.effective_date, old.reason, old.selection, old.created_at, old.created_by) then
+                  raise exception 'bulk update % is fixed once it has left draft', old.id using errcode = '23514', constraint = 'ck_bulk_updates_fixed';
+              end if;
+          elsif tg_op = 'INSERT' then
+              if (select status from hrm.bulk_updates where id = new.bulk_update_id) <> 'draft' then
+                  raise exception 'items are added to a draft bulk update only' using errcode = '23514', constraint = 'ck_bulk_updates_fixed';
+              end if;
+          elsif (new.company_id, new.bulk_update_id, new.employment_id, new.old_value, new.new_value) is distinct from (old.company_id, old.bulk_update_id, old.employment_id, old.old_value, old.new_value)
+                  and (select status from hrm.bulk_updates where id = old.bulk_update_id) <> 'draft' then
+              raise exception 'the items of a bulk update are fixed once it has left draft' using errcode = '23514', constraint = 'ck_bulk_updates_fixed';
+          end if;
+          return new;
+      end
+      $fn$;
+      drop trigger if exists tg_bulk_updates_fixed on hrm.bulk_updates;
+      create trigger tg_bulk_updates_fixed before update or delete on hrm.bulk_updates
+          for each row execute function hrm.tg_bulk_updates_fixed();
+      drop trigger if exists tg_bulk_update_items_fixed on hrm.bulk_update_items;
+      create trigger tg_bulk_update_items_fixed before insert or update or delete on hrm.bulk_update_items
+          for each row execute function hrm.tg_bulk_updates_fixed();
+
+  # S1.73a instalment 2 (CR-149, R-959; FR-HRM-POS-05, FR-XM-05): a restructure and its steps are never deleted (a draft's steps may be replaced). After draft the restructure's request
+  # (company, name, date, reason code, reason) and its steps are fixed; only its status, workflow and publication time move on. Refused with constraint ck_restructures_fixed.
+  - slice: S1.73a
+    name: hrm.tg_restructures_fixed
+    purpose: "A restructure is never deleted; after draft its request and steps are fixed; refused with constraint ck_restructures_fixed."
+    triggers:
+      - [hrm.restructures, tg_restructures_fixed]
+      - [hrm.restructure_steps, tg_restructure_steps_fixed]
+    sql: |
+      create or replace function hrm.tg_restructures_fixed() returns trigger
+      language plpgsql as $fn$
+      begin
+          if tg_table_name = 'restructures' then
+              if tg_op = 'DELETE' then
+                  raise exception 'restructure % is never deleted; cancel it (FR-XM-05)', old.id using errcode = '23514', constraint = 'ck_restructures_fixed';
+              end if;
+              if old.status <> 'draft' and (new.company_id, new.name, new.effective_date, new.reason_code, new.reason, new.created_at, new.created_by)
+                      is distinct from (old.company_id, old.name, old.effective_date, old.reason_code, old.reason, old.created_at, old.created_by) then
+                  raise exception 'restructure % is fixed once it has left draft', old.id using errcode = '23514', constraint = 'ck_restructures_fixed';
+              end if;
+              return new;
+          end if;
+          if (select status from hrm.restructures where id = case when tg_op = 'DELETE' then old.restructure_id else new.restructure_id end) <> 'draft' then
+              raise exception 'the steps of a restructure are fixed once it has left draft' using errcode = '23514', constraint = 'ck_restructures_fixed';
+          end if;
+          return case when tg_op = 'DELETE' then old else new end;
+      end
+      $fn$;
+      drop trigger if exists tg_restructures_fixed on hrm.restructures;
+      create trigger tg_restructures_fixed before update or delete on hrm.restructures
+          for each row execute function hrm.tg_restructures_fixed();
+      drop trigger if exists tg_restructure_steps_fixed on hrm.restructure_steps;
+      create trigger tg_restructure_steps_fixed before insert or update or delete on hrm.restructure_steps
+          for each row execute function hrm.tg_restructures_fixed();

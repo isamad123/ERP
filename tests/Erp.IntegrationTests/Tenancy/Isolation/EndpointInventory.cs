@@ -396,6 +396,8 @@ public static class EndpointInventory
         "GET /api/public/careers/me",
         "POST /api/public/careers/me/applications/{id:guid}/withdraw",
         "POST /api/public/careers/me/talent-pool",
+        // S1.73a (CR-149, R-957; FR-HRM-EMP-14): the public ID card check, probed by CareersProbe.RunIdCardAsync (one word answer, no personal data, closed until its limits are set).
+        "GET /api/public/id-cards/{reference}",
     };
 
     private static readonly Lazy<IReadOnlyList<ApiEndpoint>> Discovered = new(DiscoverFromHost);

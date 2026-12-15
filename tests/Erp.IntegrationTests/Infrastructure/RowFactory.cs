@@ -231,6 +231,8 @@ public sealed class RowFactory(NpgsqlConnection connection, NpgsqlTransaction tr
         ["hrm.case_notes.seq"] = _ => 1,
         ["hrm.case_notes.prev_hash"] = _ => new byte[32],
         ["hrm.case_notes.file_ids"] = _ => new Json("[]"),
+        // S1.73a instalment 2: the competencies of a job version are a JSON array (ck_job_versions_competencies).
+        ["hrm.job_versions.competencies"] = _ => new Json("[]"),
     };
 
     /// <summary>

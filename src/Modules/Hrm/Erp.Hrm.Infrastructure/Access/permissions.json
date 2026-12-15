@@ -147,6 +147,66 @@
       "sensitive": false
     },
     {
+      "code": "hrm.employments.primary_change",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.employments.primary_change",
+      "sensitive": false
+    },
+    {
+      "code": "hrm.employments.primary_approve",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.employments.primary_approve",
+      "sensitive": true
+    },
+    {
+      "code": "hrm.bulk_updates.create",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.bulk_updates.create",
+      "sensitive": false
+    },
+    {
+      "code": "hrm.bulk_updates.apply",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.bulk_updates.apply",
+      "sensitive": true
+    },
+    {
+      "code": "hrm.id_cards.create",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.id_cards.create",
+      "sensitive": false
+    },
+    {
+      "code": "hrm.id_cards.update",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.id_cards.update",
+      "sensitive": false
+    },
+    {
+      "code": "hrm.restructures.create",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.restructures.create",
+      "sensitive": false
+    },
+    {
+      "code": "hrm.restructures.publish",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.restructures.publish",
+      "sensitive": true
+    },
+    {
+      "code": "hrm.jobs.create",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.jobs.create",
+      "sensitive": false
+    },
+    {
+      "code": "hrm.jobs.update",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.jobs.update",
+      "sensitive": false
+    },
+    {
       "code": "hrm.positions.create",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.positions.create",

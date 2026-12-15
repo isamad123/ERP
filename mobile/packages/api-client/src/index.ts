@@ -58,3 +58,12 @@ export {
   submitDocument, uploadProof, VAULT_OWNER_TYPE,
 } from './documents.ts';
 export type { DocumentInput, DocumentType, FileInfo, FileKind, KeptFile, LetterEntry, LetterStatus, LetterType, LoadedFile, VaultEntry, VaultStatus } from './documents.ts';
+export {
+  acknowledgeRequest, actionsFor, cannotPerformRequest, checkpointRequest, claimClearance, dueCalendar, expectedStatus, fetchBlockers, fetchClearance, fetchMyTasks, fetchTaskDetail, fetchTaskHistory,
+  filterRows, markClearanceDone, progressGaps, progressRequest, queuedTaskItems, queuedView, readClearance, readTaskDetail, readTaskHistory, readTaskPage, readTaskRow, reworkRequest, startRequest,
+  submitGaps, submitRequest, TASK_CHANGED, TASK_COMMANDS, TASK_STATUSES, taskBadges, TaskCache, taskChip, taskIdOf, taskReasonCode,
+} from './tasks.ts';
+export type {
+  Blocker, Checkpoint, ClearanceList, ClearanceTask, EvidenceRules, ProgressInput, QueuedState, QueuedView, SubmitGap, SubmitInput, TaskAction, TaskBadge, TaskCommandCode, TaskDetail, TaskFilter,
+  TaskHistoryEntry, TaskPage, TaskRow, TaskStatus,
+} from './tasks.ts';

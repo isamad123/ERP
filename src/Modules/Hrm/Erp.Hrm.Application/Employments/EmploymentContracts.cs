@@ -93,6 +93,26 @@ public sealed class HireRequest
 
     /// <summary>Custom field values of the employment by key (S1.15b, FR-KRN-MET-02): checked against the active definitions and field security.</summary>
     public System.Text.Json.JsonElement? Custom { get; init; }
+
+    /// <summary>
+    /// A second, concurrent employment of an existing person (S1.73a, FR-HRM-EMP-13, R-956): hired next to the current one, not main, only while the customer allows it
+    /// (<c>hrm.employments.concurrent_allowed</c>) and only in another company or, in the same company, with another employee type.
+    /// </summary>
+    public bool? Concurrent { get; init; }
+}
+
+/// <summary>Make an employment the person's main one (S1.73a, FR-HRM-EMP-13): held for a second person while the setting says so.</summary>
+public sealed class PrimaryChangeRequest
+{
+    public string? Reason { get; init; }
+
+    public long? RowVersion { get; init; }
+}
+
+/// <summary>Choosing the main employment of a person who holds several (slice S1.73a instalment 2, FR-HRM-EMP-13, R-956).</summary>
+public interface IEmploymentPrimaryService
+{
+    Task<PeopleResult> ChangeAsync(Guid employmentId, PrimaryChangeRequest request, CancellationToken cancellationToken);
 }
 
 /// <summary>Employment fields a <c>data_correction</c> event may correct (ruling Q2). Null leaves a field; Clear empties expectedEndDate.</summary>

@@ -14,6 +14,7 @@ public sealed record PositionFilter
     public global::System.Guid? GradeId { get; init; }
     public global::System.Guid? ReportsToPositionId { get; init; }
     public global::System.Guid? LocationId { get; init; }
+    public global::System.Guid? JobId { get; init; }
     public string? Status { get; init; }
     /// <summary>Only the rows valid on this date (valid_from on or before it, valid_to after it or open).</summary>
     public global::System.DateOnly? AsOf { get; init; }
@@ -58,6 +59,7 @@ public static class PositionAccess
         new("location_id", "LocationId", null),
         new("cost_center_ref", "CostCenterRef", null),
         new("budgeted_fte", "BudgetedFte", null),
+        new("job_id", "JobId", null),
         new("status", "Status", null),
         new("valid_from", "ValidFrom", null),
         new("valid_to", "ValidTo", null),

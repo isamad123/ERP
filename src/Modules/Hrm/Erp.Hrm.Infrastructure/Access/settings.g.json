@@ -4514,6 +4514,195 @@
         "en": "Set by the customer, never by the product, and confirmed against the law by a professional. A file under a legal hold set by a person is never destroyed. The task's history and its check results stay.",
         "ur": "یہ قدر صارف طے کرتا ہے، پروڈکٹ نہیں، اور کوئی ماہر قانون کے مطابق اس کی تصدیق کرتا ہے۔ کسی شخص کی لگائی قانونی روک والی فائل کبھی نہیں مٹتی۔ کام کی تاریخ اور جانچ کے نتائج برقرار رہتے ہیں۔"
       }
+    },
+    {
+      "key": "hrm.idcard.verify_rate_per_minute",
+      "module": "hrm",
+      "type": "int",
+      "default": 0,
+      "validation": {
+        "min": 0,
+        "max": 10000
+      },
+      "layers": [
+        "tenant"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "hr.people",
+      "unit": null,
+      "name": {
+        "en": "ID card checks per address per minute",
+        "ur": "فی پتہ فی منٹ شناختی کارڈ کی جانچ"
+      },
+      "description": {
+        "en": "How many times one client address may check an ID card on the public address in a minute; 0 means not set and keeps the public check closed",
+        "ur": "ایک کلائنٹ پتہ عوامی پتے پر ایک منٹ میں کتنی بار شناختی کارڈ جانچ سکتا ہے؛ 0 کا مطلب مقرر نہیں اور عوامی جانچ بند رہتی ہے"
+      },
+      "help": {
+        "en": "A check over the limit is answered 'try again later'. The check shows only valid, expired, revoked or not found, never a name or a photograph.",
+        "ur": "حد سے زائد جانچ کا جواب 'بعد میں کوشش کریں' ہوتا ہے۔ جانچ صرف درست، میعاد ختم، منسوخ یا نہیں ملا دکھاتی ہے، نام یا تصویر کبھی نہیں۔"
+      }
+    },
+    {
+      "key": "hrm.idcard.verify_customer_rate_per_minute",
+      "module": "hrm",
+      "type": "int",
+      "default": 0,
+      "validation": {
+        "min": 0,
+        "max": 100000
+      },
+      "layers": [
+        "tenant"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "hr.people",
+      "unit": null,
+      "name": {
+        "en": "ID card checks for the whole customer per minute",
+        "ur": "پورے صارف کے لیے فی منٹ شناختی کارڈ کی جانچ"
+      },
+      "description": {
+        "en": "How many ID card checks the public address answers in a minute for this customer in all; 0 means not set and keeps the public check closed",
+        "ur": "اس صارف کے لیے عوامی پتہ ایک منٹ میں کل کتنی جانچیں قبول کرتا ہے؛ 0 کا مطلب مقرر نہیں اور عوامی جانچ بند رہتی ہے"
+      },
+      "help": {
+        "en": "Protects the customer's database from a flood of checks from many addresses.",
+        "ur": "بہت سے پتوں سے جانچ کی بھرمار سے صارف کے ڈیٹا بیس کو بچاتا ہے۔"
+      }
+    },
+    {
+      "key": "hrm.idcard.verify_base_url",
+      "module": "hrm",
+      "type": "text",
+      "default": "",
+      "validation": {
+        "max_length": 200
+      },
+      "layers": [
+        "tenant"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "hr.people",
+      "unit": null,
+      "name": {
+        "en": "Public address of this customer",
+        "ur": "اس صارف کا عوامی پتہ"
+      },
+      "description": {
+        "en": "The customer's own public web address (for example https://hr.example.com): the QR code of a card opens the check on it; empty puts only the card's reference in the QR code",
+        "ur": "صارف کا اپنا عوامی ویب پتہ (مثلاً https://hr.example.com)؛ کارڈ کا QR کوڈ اسی پر جانچ کھولتا ہے؛ خالی ہو تو QR میں صرف کارڈ کا حوالہ ہوتا ہے"
+      },
+      "help": {
+        "en": "Only an address starting with http or https is used. The code holds no personal value, only a random reference.",
+        "ur": "صرف http یا https سے شروع ہونے والا پتہ استعمال ہوتا ہے۔ کوڈ میں کوئی ذاتی قدر نہیں، صرف بے ترتیب حوالہ ہوتا ہے۔"
+      }
+    },
+    {
+      "key": "hrm.idcard.validity_months",
+      "module": "hrm",
+      "type": "int",
+      "default": 0,
+      "validation": {
+        "min": 0,
+        "max": 240
+      },
+      "layers": [
+        "pack",
+        "tenant",
+        "company"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "hr.people",
+      "unit": "months",
+      "name": {
+        "en": "ID card validity (months)",
+        "ur": "شناختی کارڈ کی میعاد (مہینے)"
+      },
+      "description": {
+        "en": "How many months an issued ID card is valid; 0 means not set and a new card has no end date unless one is entered",
+        "ur": "جاری شدہ شناختی کارڈ کتنے مہینے درست رہتا ہے؛ 0 کا مطلب مقرر نہیں اور نئے کارڈ کی اختتامی تاریخ نہیں ہوتی جب تک درج نہ کی جائے"
+      },
+      "help": {
+        "en": "Set by the customer, never by the product.",
+        "ur": "صارف مقرر کرتا ہے، پروڈکٹ کبھی نہیں۔"
+      }
+    },
+    {
+      "key": "hrm.employments.concurrent_allowed",
+      "module": "hrm",
+      "type": "bool",
+      "default": false,
+      "validation": {},
+      "layers": [
+        "tenant",
+        "company"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": true,
+      "area": "hr.employment",
+      "unit": null,
+      "name": {
+        "en": "Concurrent employments",
+        "ur": "بیک وقت ملازمتیں"
+      },
+      "description": {
+        "en": "Whether one person may hold a second current employment (in another company, or in the same company with a different employee type) next to the main one",
+        "ur": "کیا ایک شخص مرکزی ملازمت کے ساتھ دوسری موجودہ ملازمت رکھ سکتا ہے (دوسری کمپنی میں، یا اسی کمپنی میں مختلف قسمِ ملازم کے ساتھ)"
+      },
+      "help": {
+        "en": "Off: a person has one current employment, as before. On: a second employment is hired as an addition to the person's current one; exactly one is the main employment, the others are not. No pay, leave or attendance is combined across employments.",
+        "ur": "بند: ایک شخص کی ایک ہی موجودہ ملازمت ہوتی ہے، پہلے کی طرح۔ کھلا: دوسری ملازمت شخص کی موجودہ ملازمت کے اضافے کے طور پر رکھی جاتی ہے؛ ایک ہی ملازمت مرکزی ہوتی ہے، باقی نہیں۔ ملازمتوں کے درمیان تنخواہ، چھٹی یا حاضری کو ملایا نہیں جاتا۔"
+      }
+    },
+    {
+      "key": "hrm.employments.primary_requires_approval",
+      "module": "hrm",
+      "type": "bool",
+      "default": true,
+      "validation": {},
+      "layers": [
+        "tenant",
+        "company"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": true,
+      "area": "hr.employment",
+      "unit": null,
+      "name": {
+        "en": "Approval of a change of the main employment",
+        "ur": "مرکزی ملازمت کی تبدیلی کی منظوری"
+      },
+      "description": {
+        "en": "Choosing another of a person's current employments as the main one needs a second person's approval",
+        "ur": "شخص کی کسی دوسری موجودہ ملازمت کو مرکزی بنانے کے لیے دوسرے شخص کی منظوری درکار ہے"
+      },
+      "help": {
+        "en": "The person who asked can never approve it. Changing the setting waits for a second person too.",
+        "ur": "جس نے درخواست کی وہ کبھی منظوری نہیں دے سکتا۔ ترتیب بدلنے کے لیے بھی دوسرے شخص کا انتظار کرنا پڑتا ہے۔"
+      }
     }
   ],
   "flags": []

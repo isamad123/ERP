@@ -18,8 +18,11 @@ describe('navigation (FR-HRM-MUX-01 to -04, MOB-11 to -14, GHR-16)', () => {
     expect(TABS.map((t) => t.code)).toEqual(['home', 'attendance', 'tasks', 'leave', 'profile']);
     const registry = new ScreenRegistry();
     registry.register('leave');
-    const states = Object.fromEntries(tabs(policy(['platform.base', 'hrm.core']), registry).map((t) => [t.destination.code, t.availability]));
+    const states = Object.fromEntries(tabs(policy(['platform.base', 'hrm.core', 'hrm.tasks']), registry).map((t) => [t.destination.code, t.availability]));
     expect(states).toEqual({ home: 'ready', attendance: 'not_built', tasks: 'not_built', leave: 'ready', profile: 'not_built' });
+    // S1.70a (R-1231): the Tasks tab follows the field tasks licence `hrm.tasks`, not the core one (GHR-16: nothing is offered that the company did not buy).
+    const noTasks = Object.fromEntries(tabs(policy(['platform.base', 'hrm.core']), registry).map((t) => [t.destination.code, t.availability]));
+    expect(noTasks.tasks).toBe('not_licensed');
     const unlicensed = Object.fromEntries(tabs(policy(['platform.base']), registry).map((t) => [t.destination.code, t.availability]));
     expect(unlicensed.leave).toBe('not_licensed');
   });
@@ -49,6 +52,9 @@ describe('navigation (FR-HRM-MUX-01 to -04, MOB-11 to -14, GHR-16)', () => {
   it('MUX-10: deep links from a push or notification are read strictly', () => {
     expect(parseDeepLink('/me/payslips/0a1b2c3d-0000-4000-8000-000000000001')).toEqual({ destination: 'payslips', id: '0a1b2c3d-0000-4000-8000-000000000001' });
     expect(parseDeepLink('/approvals')).toEqual({ destination: 'tasks', id: null });
+    // S1.70a: the task notices' own link (`/tasks/<id>`) and the app's scheme open that task.
+    expect(parseDeepLink('/tasks/0192a000-0000-7000-8000-000000000001')).toEqual({ destination: 'tasks', id: '0192a000-0000-7000-8000-000000000001' });
+    expect(parseDeepLink('erpmobile://tasks/0192a000-0000-7000-8000-000000000001')).toEqual({ destination: 'tasks', id: '0192a000-0000-7000-8000-000000000001' });
     expect(parseDeepLink('erpmobile://leave/abc-123')).toEqual({ destination: 'leave', id: 'abc-123' });
     expect(parseDeepLink('/something/unmapped')).toEqual({ destination: 'home', id: null });
     // S1.68c item 17: the links of the change-request, document and letter notices (no id of a person or a file travels beyond the record's own id)
