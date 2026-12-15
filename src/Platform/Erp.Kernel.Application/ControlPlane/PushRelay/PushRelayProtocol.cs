@@ -291,6 +291,9 @@ public static partial class PushRelayContent
     [GeneratedRegex("^[a-z]{2,3}(-[A-Za-z0-9]{2,4})?$", RegexOptions.CultureInvariant, 1000)]
     private static partial Regex LanguagePattern();
 
+    /// <summary>A language code as the relay accepts it (<c>en</c>, <c>ur</c>, <c>en-US</c>); the customer's adapter checks it before sending (S1.77b).</summary>
+    public static bool IsLanguage(string? language) => language is { Length: <= 8 } && LanguagePattern().IsMatch(language);
+
     /// <summary>At most 120 characters, as the app reads it (<c>readPush</c>).</summary>
     public static bool IsTitleKey(string? key) => key is { Length: <= 120 } && TitleKeyPattern().IsMatch(key);
 }

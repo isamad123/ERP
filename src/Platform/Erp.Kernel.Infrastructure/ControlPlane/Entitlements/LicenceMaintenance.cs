@@ -7,12 +7,13 @@ using Erp.Kernel.Infrastructure.ControlPlane.Platform;
 using Erp.Kernel.Infrastructure.ControlPlane.Provisioning;
 using Erp.Kernel.Infrastructure.ControlPlane.Tenancy;
 using Erp.Kernel.Infrastructure.Entitlements;
+using Erp.Kernel.Infrastructure.Notifications.Push.Relay;
 using Npgsql;
 
 namespace Erp.Kernel.Infrastructure.ControlPlane.Entitlements;
 
-/// <summary>What one licence refresh did for one customer.</summary>
-public sealed record LicenceRefreshOutcome(string Code, string State, string? PreviousState, bool Changed, int? Activated, int Readings, int LimitEventsCopied, string? Error);
+/// <summary>What one licence refresh did for one customer. <c>PushRelay</c> (S1.77b, R-1094) is the state word of presenting the licence to the push relay, or null when the installation does not use it.</summary>
+public sealed record LicenceRefreshOutcome(string Code, string State, string? PreviousState, bool Changed, int? Activated, int Readings, int LimitEventsCopied, string? Error, string? PushRelay = null);
 
 /// <summary>
 /// The licence loop (FR-KRN-ENT-04, FR-KRN-ENT-06; slice S1.09 ruling Q6): run hourly by the worker host and on demand by
@@ -26,9 +27,35 @@ public sealed record LicenceRefreshOutcome(string Code, string State, string? Pr
 /// </list>
 /// Each side compares with its own recorded state, so running again, or after a failure half way, records nothing twice.
 /// Requests never wait for this loop: they work the state out from the dates themselves.
+/// <para>S1.77b (R-1094): an installation that sends push through the vendor's relay <paramref name="relay"/> presents the licence in force to the relay at every
+/// refresh (the relay stops sending for a licence it has not seen for 7 days). It uses the key already registered and never registers or replaces one; a failure
+/// or a refusal is a state word in the outcome, never a failed refresh.</para>
 /// </summary>
-public sealed class LicenceMaintenance(ControlPlaneOptions options, ISecretStore secrets, IClock clock, IActiveEmployeeCounter? employees = null)
+public sealed class LicenceMaintenance(ControlPlaneOptions options, ISecretStore secrets, IClock clock, IActiveEmployeeCounter? employees = null, IPushRelayClient? relay = null)
 {
+    /// <summary>
+    /// The licence file in force for a customer as the vendor issued it (payload, key id, signature), the file the push relay verifies (S1.77b); null when no
+    /// entitlement is in force. Read only.
+    /// </summary>
+    public async Task<string?> LicenceFileAsync(string code, CancellationToken cancellationToken)
+    {
+        var now = clock.UtcNow;
+        await using var cp = new NpgsqlConnection(options.ConnectionString);
+        await cp.OpenAsync(cancellationToken).ConfigureAwait(false);
+        var tenant = await TenantDirectory.FindByCodeAsync(cp, code, cancellationToken).ConfigureAwait(false) ?? throw new InvalidOperationException($"Customer {code} is not registered.");
+        await using var customer = await TenantProvisioner.OpenTenantAsync(secrets, tenant, TenantLogins.Owner, cancellationToken).ConfigureAwait(false);
+        var timeZone = await CustomerLicence.TimeZoneAsync(customer, null, DateOnly.FromDateTime(now.UtcDateTime), cancellationToken).ConfigureAwait(false);
+        var licence = LicenceSnapshots.Compute(tenant.Entitlements, timeZone, now, LicenceSnapshots.TryParse);
+        return licence.Entitlement is { } current ? await FileOfAsync(cp, tenant.Code, current, cancellationToken).ConfigureAwait(false) : null;
+    }
+
+    private static async Task<string> FileOfAsync(NpgsqlConnection cp, string code, EntitlementRecord current, CancellationToken cancellationToken)
+    {
+        var (signature, keyId) = await SignatureAsync(cp, current.Id, cancellationToken).ConfigureAwait(false);
+        var payload = new EntitlementPayload(code, current.Version, current.Edition, current.EffectiveFrom, current.ExpiresAt, JsonNode.Parse(current.ClaimsJson)!.AsObject());
+        return new SignedEntitlement(payload, keyId, signature).ToFileJson();
+    }
+
     public async Task<IReadOnlyList<LicenceRefreshOutcome>> RunAsync(string? onlyTenantCode, CancellationToken cancellationToken)
     {
         var codes = new List<string>();
@@ -160,7 +187,22 @@ public sealed class LicenceMaintenance(ControlPlaneOptions options, ISecretStore
 
         // 4: limit events recorded by the customer database, copied once each (keyed by their security-event id).
         var copied = await CopyLimitEventsAsync(cp, customer, tenant.TenantId, cancellationToken).ConfigureAwait(false);
-        return new LicenceRefreshOutcome(code, licence.State, previous, previous is not null, activated, readings.Count, copied, null);
+
+        // 5 (S1.77b, R-1094): the licence in force is shown to the push relay at every refresh.
+        string? relayState = null;
+        if (relay is not null && licence.Entitlement is { } inForceNow)
+        {
+            try
+            {
+                relayState = (await relay.PresentLicenceAsync(await FileOfAsync(cp, tenant.Code, inForceNow, cancellationToken).ConfigureAwait(false), cancellationToken).ConfigureAwait(false)).Health;
+            }
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                relayState = "error"; // the text of the failure is not kept: it is the relay's business, not the licence refresh's
+            }
+        }
+
+        return new LicenceRefreshOutcome(code, licence.State, previous, previous is not null, activated, readings.Count, copied, null, relayState);
     }
 
     private static JsonObject StateDetails(EntitlementRecord entitlement, LicenceSnapshot licence) => new()

@@ -25,6 +25,7 @@ internal sealed class CandidateConsentConfiguration : IEntityTypeConfiguration<g
         builder.Property(e => e.GivenAt).HasColumnName("given_at").HasColumnType("timestamptz");
         builder.Property(e => e.ExpiresAt).HasColumnName("expires_at").HasColumnType("timestamptz");
         builder.Property(e => e.Channel).HasColumnName("channel").HasColumnType("text").IsRequired();
+        builder.Property(e => e.Note).HasColumnName("note").HasColumnType("text");
         builder.Property(e => e.CreatedAt).HasColumnName("created_at").HasColumnType("timestamptz");
         builder.Property(e => e.CreatedBy).HasColumnName("created_by").HasColumnType("uuid");
     }

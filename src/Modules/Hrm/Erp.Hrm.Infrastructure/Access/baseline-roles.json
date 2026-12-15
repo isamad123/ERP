@@ -111,7 +111,8 @@
         "hrm.provident_fund_ledger.read",
         "hrm.comp.rewards.read",
         "doc.templates.generate_salary",
-        "hrm.tasks.update"
+        "hrm.tasks.update",
+        "hrm.scorecards.submit"
       ],
       "scopes": {
         "*": "own",
@@ -217,14 +218,16 @@
         "hrm.tasks.reports.read",
         "hrm.tasks.analytics_individual",
         "hrm.tasks.map",
-        "hrm.field_duty_assignments.read"
+        "hrm.field_duty_assignments.read",
+        "hrm.scorecards.submit"
       ],
       "scopes": {
         "*": "direct_team",
         "hrm.courses": "all",
         "hrm.course_sessions": "all",
         "hrm.requisitions": "own",
-        "hrm.job_postings": "direct_team"
+        "hrm.job_postings": "direct_team",
+        "hrm.scorecards": "own"
       },
       "fields": [
         {
@@ -644,7 +647,22 @@
         "hrm.task_types.manage",
         "hrm.task_templates.manage",
         "hrm.field_duty_assignments.read",
-        "hrm.field_duty_assignments.manage"
+        "hrm.field_duty_assignments.manage",
+        "hrm.pipelines.read",
+        "hrm.pipeline_stages.read",
+        "hrm.scorecard_templates.read",
+        "hrm.pipelines.manage",
+        "hrm.scorecard_templates.manage",
+        "hrm.interviews.read",
+        "hrm.interviews.manage",
+        "hrm.scorecards.submit",
+        "hrm.scorecards.read_all",
+        "hrm.assessments.read",
+        "hrm.assessments.manage",
+        "hrm.reference_checks.manage",
+        "hrm.reference_checks.read_result",
+        "hrm.candidates.merge",
+        "hrm.candidates.merge_approve"
       ],
       "scopes": {
         "*": "all",
@@ -700,7 +718,19 @@
         "hrm.applications.manage",
         "wf.workflow_instances.read",
         "wf.workflow_tasks.read",
-        "wf.workflow_tasks.update"
+        "wf.workflow_tasks.update",
+        "hrm.pipelines.read",
+        "hrm.pipeline_stages.read",
+        "hrm.scorecard_templates.read",
+        "hrm.interviews.read",
+        "hrm.interviews.manage",
+        "hrm.scorecards.read_all",
+        "hrm.assessments.read",
+        "hrm.assessments.manage",
+        "hrm.reference_checks.manage",
+        "hrm.reference_checks.read_result",
+        "hrm.candidates.merge",
+        "hrm.scorecards.submit"
       ],
       "scopes": {
         "*": "all",

@@ -205,7 +205,7 @@ public sealed class PushSendJob : IJobHandler
                 var root = payload.RootElement;
                 string? Text(string name) => root.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
                 var token = Encoding.UTF8.GetString(encryptor.Decrypt(m.Sealed, PushTokenRows.Purpose(m.Device, m.Provider)));
-                result = await provider.SendAsync(new PushMessage(token, Text("titleKey") ?? "notifications.push.generic", Text("link"), Text("language") ?? "en"), cancellationToken).ConfigureAwait(false);
+                result = await provider.SendAsync(new PushMessage(token, Text("titleKey") ?? "notifications.push.generic", Text("link"), Text("language") ?? "en", m.Id), cancellationToken).ConfigureAwait(false);
             }
             catch (Exception e) when (!cancellationToken.IsCancellationRequested && e is not OutOfMemoryException)
             {

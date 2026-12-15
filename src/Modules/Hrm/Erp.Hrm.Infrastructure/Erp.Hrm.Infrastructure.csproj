@@ -27,6 +27,10 @@
     <EmbeddedResource Include="Access/setup-tasks.json" LogicalName="Erp.Hrm.Infrastructure.Access.setup-tasks.json" />
   </ItemGroup>
   <ItemGroup>
+    <!-- S1.66b (R-935): the local resume reader extracts the text of a PDF (Apache-2.0, no dependencies). -->
+    <PackageReference Include="PdfPig" />
+  </ItemGroup>
+  <ItemGroup>
     <!-- S1.35b review 2 (finding 3): the sweep test calls the calculation's finish (PayCalculator) directly, as a restarted lane would. -->
     <InternalsVisibleTo Include="Erp.IntegrationTests" />
   </ItemGroup>

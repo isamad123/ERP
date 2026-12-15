@@ -1808,6 +1808,85 @@
       "module": "hrm",
       "descriptionKey": "permissions.hrm.field_duty_assignments.manage",
       "sensitive": true
+    },
+    {
+      "code": "hrm.pipelines.manage",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.pipelines.manage",
+      "sensitive": false
+    },
+    {
+      "code": "hrm.scorecard_templates.manage",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.scorecard_templates.manage",
+      "sensitive": false
+    },
+    {
+      "code": "hrm.interviews.read",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.interviews.read",
+      "sensitive": true
+    },
+    {
+      "code": "hrm.interviews.manage",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.interviews.manage",
+      "sensitive": true
+    },
+    {
+      "code": "hrm.scorecards.submit",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.scorecards.submit",
+      "sensitive": true
+    },
+    {
+      "code": "hrm.scorecards.read_all",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.scorecards.read_all",
+      "sensitive": true
+    },
+    {
+      "code": "hrm.assessments.read",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.assessments.read",
+      "sensitive": true
+    },
+    {
+      "code": "hrm.assessments.manage",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.assessments.manage",
+      "sensitive": true
+    },
+    {
+      "code": "hrm.assessments.push",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.assessments.push",
+      "sensitive": true,
+      "apiClient": true
+    },
+    {
+      "code": "hrm.reference_checks.manage",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.reference_checks.manage",
+      "sensitive": true
+    },
+    {
+      "code": "hrm.reference_checks.read_result",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.reference_checks.read_result",
+      "sensitive": true
+    },
+    {
+      "code": "hrm.candidates.merge",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.candidates.merge",
+      "sensitive": true
+    },
+    {
+      "code": "hrm.candidates.merge_approve",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.candidates.merge_approve",
+      "sensitive": true
     }
   ]
 }

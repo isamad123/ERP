@@ -109,7 +109,7 @@ version and lets the person resubmit with a new key.
   `Push:Fcm:Scope` = `https://www.googleapis.com/auth/firebase.messaging`. The service-account key (JSON) goes into the secret store only, through the secure
   credential process (R-772): never in a setting, a file in the repository or a chat. The adapter reads the key again every 5 minutes, so a rotated key is used
   without a restart (add the new key in Google, put it in the secret store, wait 5 minutes, then delete the old key in Google). On-premises installations never
-  hold this key: they send through the vendor's relay (S1.77; the customer side is S1.77b).
+  hold this key: they set `Push:Provider=relay` and send through the vendor's relay (S1.77b, `docs/runbooks/push-relay.md`).
 
 ## 8. Stable error codes the app maps to text
 Texts in `src/Platform/Erp.Kernel.Contracts/Sync/Localization/sync.{en,ur}.json` and `Identity/Localization/identity.{en,ur}.json`:

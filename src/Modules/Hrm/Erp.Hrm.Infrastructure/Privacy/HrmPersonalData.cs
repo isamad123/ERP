@@ -146,7 +146,8 @@ internal sealed partial class HrmPersonalData(
 
         // S1.66a (CR-136, R-691): a candidate is not a person of HR; the candidate's own id is the data subject of these rows, so an employee's privacy request never
         // reaches them. Recruitment's retention (BR-12) and the candidate as a privacy subject are part c (slice S1.66 item 20).
-        new(Recruitment, PersonalDataActions.Keep, ["hrm.candidates", "hrm.candidate_accounts", "hrm.candidate_consents", "hrm.applications", "hrm.application_answers", "hrm.application_files"], Recruitment, "privacy.keep.recruitment"),
+        new(Recruitment, PersonalDataActions.Keep, ["hrm.candidates", "hrm.candidate_accounts", "hrm.candidate_consents", "hrm.applications", "hrm.application_answers", "hrm.application_files",
+                "hrm.application_stage_history", "hrm.interviews", "hrm.interview_panel", "hrm.scorecards", "hrm.scorecard_scores", "hrm.assessments", "hrm.reference_checks"], Recruitment, "privacy.keep.recruitment"),
     ];
 
     // ------------------------------------------------------------------ export

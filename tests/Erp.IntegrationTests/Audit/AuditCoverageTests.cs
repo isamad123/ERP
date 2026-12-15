@@ -39,6 +39,13 @@ public sealed class AuditCoverageTests(MigratedDatabases db)
         // S1.67a: one active assignee row per task and employment, so the original is ended first (as removing an assignee does).
         ["hrm.task_assignees"] = "update hrm.task_assignees set active = false, ended_at = now() where id = $1",
         // S1.66a: one application per candidate and posting, so the copy is the application of a copy of the candidate (its id with the first four digits 'cccc', its own e-mail hash).
+        // S1.66b: one card per interview and interviewer, so the copy is the card of a copy of the interview (its id with the first four digits 'cccc').
+        ["hrm.scorecards"] = """
+            insert into hrm.interviews
+            select r.* from hrm.interviews i join hrm.scorecards s on s.interview_id = i.id,
+                 lateral jsonb_populate_record(null::hrm.interviews, to_jsonb(i) || jsonb_build_object('id', overlay(i.id::text placing 'cccc' from 1 for 4)::uuid)) r
+            where s.id = $1
+            """,
         ["hrm.applications"] = """
             insert into hrm.candidates
             select r.* from hrm.candidates c join hrm.applications a on a.candidate_id = c.id,
@@ -264,6 +271,10 @@ public sealed class AuditCoverageTests(MigratedDatabases db)
             {
                 // S1.66a: the copy of the candidate NeverDeletedRetire made (unique per candidate and posting).
                 property.CurrentValue = Guid.Parse("cccc" + candidate.ToString()[4..]);
+            }
+            else if (table.Table == "hrm.scorecards" && property.Metadata.Name == "InterviewId" && property.CurrentValue is Guid interview)
+            {
+                property.CurrentValue = Guid.Parse("cccc" + interview.ToString()[4..]); // S1.66b: the copy of the interview NeverDeletedRetire made (one card per interview and interviewer)
             }
             else if (table.Table == "hrm.attendance_sites" && property.Metadata.Name == "LocationId")
             {
