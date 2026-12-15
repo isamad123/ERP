@@ -17,6 +17,33 @@
 #   comment:    descriptive text about behaviour (no rule for the database); kept as a table comment only.
 
 tables:
+  # S1.77a (CR-140, R-770 ruling 3, R-771): a raised limit is positive; a licence version counts from one; a blocked licence names when it was blocked;
+  # counters and attempts are never negative.
+  cp.push_relay_licences:
+    checks:
+      - text: "rate_per_minute is null or rate_per_minute > 0"
+        check: { name: ck_push_relay_licences_rate_per_minute, sql: "rate_per_minute is null or rate_per_minute > 0" }
+      - text: "rate_per_day is null or rate_per_day > 0"
+        check: { name: ck_push_relay_licences_rate_per_day, sql: "rate_per_day is null or rate_per_day > 0" }
+      - text: "licence_version > 0"
+        check: { name: ck_push_relay_licences_version, sql: "licence_version > 0" }
+      - text: "(status = 'blocked') = (blocked_at is not null)"
+        check: { name: ck_push_relay_licences_blocked, sql: "(status = 'blocked') = (blocked_at is not null)" }
+  cp.push_relay_windows:
+    checks:
+      - text: "closes_at > opened_at"
+        check: { name: ck_push_relay_windows_closes, sql: "closes_at > opened_at" }
+  cp.push_relay_usage:
+    checks:
+      - text: "sent >= 0"
+        check: { name: ck_push_relay_usage_sent, sql: "sent >= 0" }
+      - text: "refused >= 0"
+        check: { name: ck_push_relay_usage_refused, sql: "refused >= 0" }
+  cp.push_relay_deliveries:
+    checks:
+      - text: "attempts >= 0"
+        check: { name: ck_push_relay_deliveries_attempts, sql: "attempts >= 0" }
+
   # S1.63c (CR-143; FR-KRN-IAM-15): a segregation-of-duties rule pairs two different codes.
   iam.sod_rules:
     checks:
@@ -49,6 +76,76 @@ tables:
         check: { name: ck_location_evidence_position_status, sql: "position is null or location_status = 'ok'" }
       - text: "distance_m is null or distance_m >= 0"
         check: { name: ck_location_evidence_distance, sql: "distance_m is null or distance_m >= 0" }
+      # S1.67a (CR-151; slice S1.67 finding 6, R-996): an evidence row is an attendance punch's (its mode and policy version, no task) or a task event's (its task and
+      # event kind, no attendance mode); added by the slice's design migration.
+      - text: "an attendance row has its mode and policy version and no task; a task row names its task and event kind"
+        check: { name: ck_location_evidence_subject, sql: "(subject_kind = 'attendance_event' and mode is not null and policy_version_id is not null and task_id is null and task_event_kind is null) or (subject_kind = 'task_event' and task_id is not null and task_event_kind is not null and mode is null and policy_version_id is null)" }
+  # S1.67a (CR-151; slice S1.67, data design docs/data-design/hrm-tasks.yaml): the literal checks of the task tables and of field-duty assignments.
+  hrm.task_types:
+    checks:
+      - text: "version_no >= 1"
+        check: { name: ck_task_types_version_no, sql: "version_no >= 1" }
+      - text: "jsonb_typeof(location_policy) = 'object' and jsonb_typeof(evidence_rules) = 'object' and jsonb_typeof(checkpoints) = 'array'"
+        check: { name: ck_task_types_json, sql: "jsonb_typeof(location_policy) = 'object' and jsonb_typeof(evidence_rules) = 'object' and jsonb_typeof(checkpoints) = 'array'" }
+      - text: "evidence_retention_months is null or evidence_retention_months between 1 and 240"
+        check: { name: ck_task_types_retention, sql: "evidence_retention_months is null or evidence_retention_months between 1 and 240" }
+  hrm.task_templates:
+    checks:
+      - text: "version_no >= 1"
+        check: { name: ck_task_templates_version_no, sql: "version_no >= 1" }
+      - text: "expected_minutes is null or expected_minutes > 0"
+        check: { name: ck_task_templates_expected_minutes, sql: "expected_minutes is null or expected_minutes > 0" }
+  hrm.tasks:
+    checks:
+      - text: "(assigned_point is null) = (assigned_radius_m is null)"
+        check: { name: ck_tasks_assigned_point, sql: "(assigned_point is null) = (assigned_radius_m is null)" }
+      - text: "assigned_radius_m is null or assigned_radius_m > 0"
+        check: { name: ck_tasks_assigned_radius, sql: "assigned_radius_m is null or assigned_radius_m > 0" }
+      - text: "jsonb_typeof(depends_on) = 'array' and jsonb_typeof(location_policy) = 'object' and jsonb_typeof(evidence_rules) = 'object'"
+        check: { name: ck_tasks_json, sql: "jsonb_typeof(depends_on) = 'array' and jsonb_typeof(location_policy) = 'object' and jsonb_typeof(evidence_rules) = 'object'" }
+      - text: "rework_count >= 0"
+        check: { name: ck_tasks_rework_count, sql: "rework_count >= 0" }
+      - text: "expected_minutes is null or expected_minutes > 0"
+        check: { name: ck_tasks_expected_minutes, sql: "expected_minutes is null or expected_minutes > 0" }
+      - text: "(status = 'closed') = (closure_reason is not null)"
+        check: { name: ck_tasks_closed_with_reason, sql: "(status = 'closed') = (closure_reason is not null)" }
+      - text: "not is_group or parent_task_id is null"
+        check: { name: ck_tasks_group, sql: "not is_group or parent_task_id is null" }
+  hrm.task_assignees:
+    checks:
+      - text: "active = (ended_at is null)"
+        check: { name: ck_task_assignees_active, sql: "active = (ended_at is null)" }
+  hrm.task_checkpoints:
+    checks:
+      - text: "sort_order >= 1"
+        check: { name: ck_task_checkpoints_sort_order, sql: "sort_order >= 1" }
+      - text: "(completed_at is null) = (completed_by is null)"
+        check: { name: ck_task_checkpoints_completed, sql: "(completed_at is null) = (completed_by is null)" }
+  hrm.task_activity:
+    checks:
+      - text: "work_minutes is null or work_minutes between 0 and 100000"
+        check: { name: ck_task_activity_work_minutes, sql: "work_minutes is null or work_minutes between 0 and 100000" }
+  hrm.task_submissions:
+    checks:
+      - text: "revision_no >= 1"
+        check: { name: ck_task_submissions_revision_no, sql: "revision_no >= 1" }
+      - text: "jsonb_typeof(file_ids) = 'array'"
+        check: { name: ck_task_submissions_file_ids, sql: "jsonb_typeof(file_ids) = 'array'" }
+      - text: "(signature_file_id is null) or (recipient_name is not null and signed_at is not null)"
+        check: { name: ck_task_submissions_signature, sql: "(signature_file_id is null) or (recipient_name is not null and signed_at is not null)" }
+  hrm.field_duty_assignments:
+    checks:
+      - text: "valid_to is null or valid_to > valid_from"
+        check: { name: ck_field_duty_assignments_dates, sql: "valid_to is null or valid_to > valid_from" }
+      - text: "jsonb_typeof(site_ids) = 'array'"
+        check: { name: ck_field_duty_assignments_site_ids, sql: "jsonb_typeof(site_ids) = 'array'" }
+      - text: "(area_point is null) = (area_radius_m is null)"
+        check: { name: ck_field_duty_assignments_area, sql: "(area_point is null) = (area_radius_m is null)" }
+      - text: "area_radius_m is null or area_radius_m > 0"
+        check: { name: ck_field_duty_assignments_radius, sql: "area_radius_m is null or area_radius_m > 0" }
+      - text: "jsonb_array_length(site_ids) > 0 or area_point is not null"
+        check: { name: ck_field_duty_assignments_place, sql: "jsonb_array_length(site_ids) > 0 or area_point is not null" }
+
   hrm.location_notices:
     checks:
       - text: "version_no >= 1"
@@ -6293,6 +6390,7 @@ functions:
       from hrm.location_evidence v
       left join hrm.attendance_sites s on s.id = v.site_id
       left join hrm.attendance_exceptions x on x.event_id = v.event_id and x.event_date = v.event_date
+      where v.subject_kind = 'attendance_event'
       group by v.company_id, v.site_id, s.location_id, v.event_date;
       grant select on hrm.rpt_att_location_sites to app_rw, app_ro, backup;
 
@@ -6309,6 +6407,7 @@ functions:
       from hrm.location_evidence v
       left join hrm.attendance_sites s on s.id = v.site_id
       left join hrm.attendance_exceptions x on x.event_id = v.event_id and x.event_date = v.event_date
+      where v.subject_kind = 'attendance_event'
       group by v.company_id, v.site_id, s.location_id, date_trunc('week', v.event_date)::date;
       grant select on hrm.rpt_att_location_weeks to app_rw, app_ro, backup;
 
@@ -6331,3 +6430,43 @@ functions:
       $fn$;
       revoke all on function aud.append_access_with_purpose(uuid, timestamptz, uuid, text, uuid, text[], text, integer, uuid, uuid, text, text) from public;
       grant execute on function aud.append_access_with_purpose(uuid, timestamptz, uuid, text, uuid, text[], text, integer, uuid, uuid, text, text) to app_rw;
+
+  # S1.67a (CR-151; slice S1.67 Build items 1 to 3, FR-HRM-TFA-17, FR-XM-05): task types, templates, tasks, their assignees, submissions and field-duty assignments are
+  # never deleted (design key never_deleted): a type or template is retired, a task is cancelled or closed, an assignee is ended, a field-duty assignment is ended; the
+  # history and the evidence stay attributable. Refused with constraint ck_tasks_never_deleted.
+  - slice: S1.67a
+    name: hrm.tg_tasks_never_deleted
+    purpose: "Task types, templates, tasks, assignees, submissions and field-duty assignments are never deleted (FR-XM-05); refused with constraint ck_tasks_never_deleted."
+    triggers:
+      - [hrm.task_types, tg_task_types_never_deleted]
+      - [hrm.task_templates, tg_task_templates_never_deleted]
+      - [hrm.tasks, tg_tasks_never_deleted]
+      - [hrm.task_assignees, tg_task_assignees_never_deleted]
+      - [hrm.task_submissions, tg_task_submissions_never_deleted]
+      - [hrm.field_duty_assignments, tg_field_duty_assignments_never_deleted]
+    sql: |
+      create or replace function hrm.tg_tasks_never_deleted() returns trigger
+      language plpgsql as $fn$
+      begin
+          raise exception '%.% %: a task record is never deleted; retire, cancel, close or end it (FR-XM-05)', tg_table_schema, tg_table_name, old.id
+              using errcode = '23514', constraint = 'ck_tasks_never_deleted';
+      end
+      $fn$;
+      drop trigger if exists tg_task_types_never_deleted on hrm.task_types;
+      create trigger tg_task_types_never_deleted before delete on hrm.task_types
+          for each row execute function hrm.tg_tasks_never_deleted();
+      drop trigger if exists tg_task_templates_never_deleted on hrm.task_templates;
+      create trigger tg_task_templates_never_deleted before delete on hrm.task_templates
+          for each row execute function hrm.tg_tasks_never_deleted();
+      drop trigger if exists tg_tasks_never_deleted on hrm.tasks;
+      create trigger tg_tasks_never_deleted before delete on hrm.tasks
+          for each row execute function hrm.tg_tasks_never_deleted();
+      drop trigger if exists tg_task_assignees_never_deleted on hrm.task_assignees;
+      create trigger tg_task_assignees_never_deleted before delete on hrm.task_assignees
+          for each row execute function hrm.tg_tasks_never_deleted();
+      drop trigger if exists tg_task_submissions_never_deleted on hrm.task_submissions;
+      create trigger tg_task_submissions_never_deleted before delete on hrm.task_submissions
+          for each row execute function hrm.tg_tasks_never_deleted();
+      drop trigger if exists tg_field_duty_assignments_never_deleted on hrm.field_duty_assignments;
+      create trigger tg_field_duty_assignments_never_deleted before delete on hrm.field_duty_assignments
+          for each row execute function hrm.tg_tasks_never_deleted();

@@ -219,7 +219,7 @@ internal sealed class AttendanceDashboardService(
         var punches = (await db.Set<AttendanceEvent>().AsNoTracking().Where(v => v.CompanyId == company && v.EventDate == today && !v.IsDuplicate)
             .GroupBy(v => v.EmploymentId).Select(g => new { Id = g.Key, First = g.Min(v => v.EventAt) }).ToListAsync(ct).ConfigureAwait(false)).ToDictionary(x => x.Id, x => x.First);
         // S1.64c (R-984): today's phone punches with a location verdict: the mode they were judged under and whether they were sent later. Counts only, never a position.
-        var located = (await db.Set<LocationEvidence>().AsNoTracking().Where(v => v.CompanyId == company && v.EventDate == today)
+        var located = (await db.Set<LocationEvidence>().AsNoTracking().Where(v => v.CompanyId == company && v.EventDate == today && v.SubjectKind == "attendance_event")
             .GroupBy(v => v.EmploymentId)
             .Select(g => new { Id = g.Key, Remote = g.Any(v => v.Mode == AttendanceLocationPolicy.ModeUnrestricted), Field = g.Any(v => v.Mode == AttendanceLocationPolicy.ModeFieldDuty), Later = g.Any(v => v.NetworkStatus == "offline") })
             .ToListAsync(ct).ConfigureAwait(false)).ToDictionary(x => x.Id, x => new LocationFlags(x.Remote, x.Field, x.Later));

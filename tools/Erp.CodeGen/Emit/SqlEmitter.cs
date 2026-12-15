@@ -147,9 +147,11 @@ public static class SqlEmitter
     /// (S1.31, CR-091 S1.31 detail: its guards cover tables and columns of S1.29b, S1.32b and S1.34b, whose files sort at 12xx and 13xx; S1.52, CR-128: its
     /// report functions return the row types of S1.30b-r1's views (file name 1457), so S1.52's file is placed as a third part (file name 2419, after them); S1.52b, CR-130: it re-creates S1.52's two functions, so its files are placed as a fourth part, after S1.52's; S1.63a, CR-135: its control-plane
     /// file changes cp.platform_requests, made by S1.17b's file (name 1314), so it is placed as a second part (name 1400, after it); S1.63b, CR-139: its
-    /// control-plane file changes cp.tenant_databases after S1.63a's, so it is placed as a third part; S1.63c, CR-143: placed as a fourth part, so its kernel file sorts after S1.63b's of the same minute).
+    /// control-plane file changes cp.tenant_databases after S1.63a's, so it is placed as a third part; S1.63c, CR-143: placed as a fourth part, so its kernel file sorts after S1.63b's of the same minute;
+    /// S1.67a, CR-151: its design file changes hrm.location_evidence, made by S1.64b's file (name 1401), so it is placed as a second part (name 1404, after it); S1.77a, CR-140: its
+    /// control-plane file changes the kind list of cp.platform_requests after S1.63a's file (name 1400) wrote it, so it is placed as a fifth part, after every earlier control-plane file).
     /// </summary>
-    private static readonly Dictionary<string, int> PlacedAsPart = new(StringComparer.Ordinal) { ["S1.31"] = 2, ["S1.52"] = 3, ["S1.52b"] = 4, ["S1.63a"] = 2, ["S1.63b"] = 3, ["S1.63c"] = 4 };
+    private static readonly Dictionary<string, int> PlacedAsPart = new(StringComparer.Ordinal) { ["S1.31"] = 2, ["S1.52"] = 3, ["S1.52b"] = 4, ["S1.63a"] = 2, ["S1.63b"] = 3, ["S1.63c"] = 4, ["S1.67a"] = 2, ["S1.77a"] = 5 };
 
     /// <summary>The part letter of a slice built in parts (S1.09a → 1, S1.09b → 2); 0 for a slice built in one go.</summary>
     private static int SlicePart(string slice) =>
@@ -672,6 +674,9 @@ public static class SqlEmitter
 
         """.Replace("\r", string.Empty, StringComparison.Ordinal);
 
+    /// <summary>The place of a slice's design file in the migration sequence (S1.64c, R-989): columns added by later slices appear in the database in this order.</summary>
+    internal static int FileOrder(string slice) => DesignSequence(slice.Split('-')[0]);
+
     /// <summary>
     /// True when <paramref name="item"/> (a slice id, optionally with a revision such as S1.05-r1) comes no later than
     /// <paramref name="slice"/>, so a design file describes the database exactly as of its own slice.
@@ -680,6 +685,13 @@ public static class SqlEmitter
     {
         static (int Order, int Revision) Key(string id) =>
             (RuleSliceOrder(id.Split('-')[0]) * 10 + SlicePart(id), id.Contains("-r", StringComparison.Ordinal) ? int.Parse(id[^1..], CultureInfo.InvariantCulture) : 0);
+        // S1.64c (merge with S1.67a, R-989): a slice whose design file runs later (a later part placed after another slice's file) is never "up to" that file, even
+        // when its number is lower: S1.64c's file (part c, 24xx) runs after S1.67a's (placed as a second part, 14xx), so S1.67a's file never names S1.64c's columns.
+        if (DesignSequence(item.Split('-')[0]) > DesignSequence(slice.Split('-')[0]) && RuleSliceOrder(item.Split('-')[0]) < RuleSliceOrder(slice.Split('-')[0]))
+        {
+            return false;
+        }
+
         return Key(item).CompareTo(Key(slice)) <= 0;
     }
 

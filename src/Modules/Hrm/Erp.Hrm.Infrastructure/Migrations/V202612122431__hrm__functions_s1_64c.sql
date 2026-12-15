@@ -83,6 +83,7 @@ select v.company_id, v.site_id, s.location_id, v.event_date,
 from hrm.location_evidence v
 left join hrm.attendance_sites s on s.id = v.site_id
 left join hrm.attendance_exceptions x on x.event_id = v.event_id and x.event_date = v.event_date
+where v.subject_kind = 'attendance_event'
 group by v.company_id, v.site_id, s.location_id, v.event_date;
 grant select on hrm.rpt_att_location_sites to app_rw, app_ro, backup;
 
@@ -96,5 +97,6 @@ select v.company_id, v.site_id, s.location_id, date_trunc('week', v.event_date):
 from hrm.location_evidence v
 left join hrm.attendance_sites s on s.id = v.site_id
 left join hrm.attendance_exceptions x on x.event_id = v.event_id and x.event_date = v.event_date
+where v.subject_kind = 'attendance_event'
 group by v.company_id, v.site_id, s.location_id, date_trunc('week', v.event_date)::date;
 grant select on hrm.rpt_att_location_weeks to app_rw, app_ro, backup;

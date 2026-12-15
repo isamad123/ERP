@@ -136,10 +136,12 @@ public static class WorkerHost
         services.AddHrmSeparationsWorker(); // S1.25b separations completed on the last working day
         Erp.Hrm.Infrastructure.Recruitment.RecruitmentServices.AddHrmRecruitmentWorker(services); // S1.66a the requisition approval's end and the application file owner
         Erp.Hrm.Infrastructure.Attendance.Sites.SiteServices.AddHrmSitesWorker(services); // S1.64a the temporary-site approval's end, the expiry job, site imports and export
+        Erp.Hrm.Infrastructure.Tasks.TaskServices.AddHrmTasksWorker(services); // S1.67a the task review's end, the auto-close job, the separation consumer, mode D field duty
         services.AddScoped<Erp.Kernel.Contracts.Identity.IRoleDirectory, Erp.Kernel.Infrastructure.Identity.RoleDirectory>(); // S1.25a owners by role
         services.AddScoped<Erp.Kernel.Contracts.Identity.IUserDisabling, Erp.Kernel.Infrastructure.Identity.UserDisabling>(); // S1.25b the user is disabled at separation
         Erp.Kernel.Infrastructure.Identity.DeviceRegistration.AddKernelDevices(services); // S1.61a: phones revoked at separation, the wipe reminder job, the module gate
         Erp.Kernel.Infrastructure.Sync.SyncRegistration.AddKernelSync(services); // S1.61b: push sender, receipt purge, upload expiry
+        Erp.Kernel.Infrastructure.Sync.SyncRegistration.AddPushProviders(services, config, secretStore); // S1.77a: the FCM adapter when Push:Provider is fcm (R-777)
         Erp.Kernel.Infrastructure.Sync.SyncRegistration.AddMobileManifest(services, "hrm", Erp.Hrm.Infrastructure.Attendance.Location.LocationServices.MobileManifest); // S1.64b: the phone punch command
         services.AddHrmPerformanceWorker(); // S1.49a review phase reminders
         services.AddSingleton<Erp.Kernel.Contracts.Workflow.IWorkflowDocumentTypeSource>(new WorkflowManifestSource(EmploymentServices.WorkflowManifest));

@@ -158,6 +158,7 @@ public static partial class ApiHost
         services.AddHrmSeparations(); // S1.25b separations, probation outcome, clearance contract
         Erp.Hrm.Infrastructure.Recruitment.RecruitmentServices.AddHrmRecruitment(services); // S1.66a requisitions, postings, candidates, the public careers page
         Erp.Hrm.Infrastructure.Attendance.Sites.SiteServices.AddHrmSites(services); // S1.64a attendance sites, geo-fences, applicability, the temporary-site approval
+        Erp.Hrm.Infrastructure.Tasks.TaskServices.AddHrmTasks(services); // S1.67a field tasks, their review, files and field-duty assignments (mode D)
         services.AddScoped<Erp.Kernel.Contracts.Identity.IRoleDirectory, Erp.Kernel.Infrastructure.Identity.RoleDirectory>(); // S1.25a owners by role
         services.AddScoped<Erp.Kernel.Contracts.Identity.IUserDisabling, Erp.Kernel.Infrastructure.Identity.UserDisabling>(); // S1.25b the user is disabled at separation
         services.AddSingleton<Erp.Kernel.Contracts.Workflow.IWorkflowDocumentTypeSource>(new WorkflowManifestSource(EmploymentServices.WorkflowManifest));
@@ -199,6 +200,7 @@ public static partial class ApiHost
         services.AddScoped<IUserAdministrationService, UserAdministrationService>();
         services.AddKernelDevices(); // S1.61a: device registry, device-bound sessions, step-up, mobile policy and the module gate
         Erp.Kernel.Infrastructure.Sync.SyncRegistration.AddKernelSync(services); // S1.61b: receipts, delta sync, chunked uploads, push tokens, sync health, phone rate limits
+        Erp.Kernel.Infrastructure.Sync.SyncRegistration.AddPushProviders(services, config, secretStore); // S1.77a: the FCM adapter when Push:Provider is fcm (R-777)
         Erp.Kernel.Infrastructure.Sync.SyncRegistration.AddMobileManifest(services, "hrm", Erp.Hrm.Infrastructure.Attendance.Location.LocationServices.MobileManifest); // S1.64b: the phone punch command
 
         // Numbering (S1.08): one kernel service gives every document number; modules declare their document types.
@@ -298,6 +300,7 @@ public static partial class ApiHost
         services.AddScoped<Erp.Kernel.Application.ControlPlane.PlatformConsole.IPlatformSignIn>(sp => new Erp.Kernel.Infrastructure.ControlPlane.PlatformConsole.PlatformSignIn(
             options, sp.GetRequiredService<IClock>(), sp.GetRequiredService<IPasswordHasher>(), platformIssuer, platformEncryptor));
         AddPlatformOperations(services, config, options, secretStore, platformHosts);
+        AddPushRelay(services, config, options, secretStore); // S1.77a: the vendor's push relay (platform hosts only) and its console page
 
         // Slice S1.65b (Build item 6, R-850): the phone's setup turns a company code into the customer's host name on the control-plane host names only.
         services.AddSingleton<Erp.Kernel.Application.ControlPlane.Tenancy.ITenantEndpointLookup>(new Erp.Kernel.Infrastructure.ControlPlane.Tenancy.TenantEndpointLookup(options));
@@ -402,6 +405,7 @@ public static partial class ApiHost
         Erp.Hrm.Api.Recruitment.CareersEndpoints.MapHrmCareersEndpoints(app); // S1.66a: the public careers page (anonymous, host-name tenant only, reviewed list)
         Erp.Kernel.Api.Platform.PlatformEndpoints.MapPlatformEndpoints(app); // S1.17a: the vendor platform console (platform hosts and tokens only)
         Erp.Kernel.Api.Platform.TenantEndpointEndpoints.MapTenantEndpointLookup(app); // S1.65b: the phone's company-code lookup (control-plane hosts only, anonymous, limited)
+        Erp.Kernel.Api.Platform.PushRelayEndpoints.MapPushRelayEndpoints(app); // S1.77a: the vendor's push relay (platform hosts only, signed by the installation's key)
         var api = app.MapGroup(string.Empty).RequireAuthorization();
         api.MapIdentityAccountEndpoints();
         api.MapAccessEndpoints();
@@ -472,6 +476,7 @@ public static partial class ApiHost
         Erp.Hrm.Api.Recruitment.RecruitmentEndpoints.MapHrmRecruitmentEndpoints(api); // S1.66a requisitions, postings, candidates and applications
         Erp.Hrm.Api.Attendance.SiteEndpoints.MapHrmSiteEndpoints(api); // S1.64a attendance sites, geo-fences and applicability
         Erp.Hrm.Api.Attendance.LocationEndpoints.MapHrmLocationEndpoints(api); // S1.64b phone punches with location, notices, exceptions, simulator
+        Erp.Hrm.Api.Tasks.TaskEndpoints.MapHrmTaskEndpoints(api); // S1.67a field tasks, task types and templates, field-duty assignments
         Erp.Hrm.Api.Compensation.FundEndpoints.MapHrmFundEndpoints(api); // S1.44b provident fund, liabilities, total rewards
         Erp.Hrm.Api.Learning.TrainingEndpoints.MapHrmTrainingEndpoints(api); // S1.50b mandatory training, certifications, learning reports
         Erp.Hrm.Api.Learning.BondEndpoints.MapHrmBondEndpoints(api); // S1.50b training bonds
@@ -604,8 +609,36 @@ public static partial class ApiHost
             return new Erp.Kernel.Infrastructure.ControlPlane.PlatformConsole.PlatformRequests(options, clock, sp.GetRequiredService<Erp.Kernel.Application.ControlPlane.PlatformConsole.IPlatformUsers>(),
                 new Erp.Kernel.Infrastructure.ControlPlane.Platform.TenantLifecycle(customers, clock),
                 new Erp.Kernel.Infrastructure.ControlPlane.Entitlements.EntitlementApplier(customers, secretStore, clock, migrations),
-                sp.GetRequiredService<Erp.Kernel.Infrastructure.ControlPlane.Fleet.FleetService>());
+                sp.GetRequiredService<Erp.Kernel.Infrastructure.ControlPlane.Fleet.FleetService>(),
+                sp.GetRequiredService<Erp.Kernel.Infrastructure.ControlPlane.PushRelay.PushRelayConsole>());
         });
+    }
+
+    /// <summary>
+    /// The vendor's push relay (slice S1.77a; R-770, R-771): served only where <c>PushRelay:Enabled</c> is on, on the relay's own control-plane login
+    /// (<c>ConnectionStrings:ControlPlaneRelay</c>, role <c>cp_relay</c>), sending through the FCM adapter of this deployment (the <c>Push:Fcm:*</c> settings:
+    /// the key only in the secret store). The endpoints exist on every host but answer only on the platform host names and refuse
+    /// with <c>errors.push_relay.not_configured</c> where the relay is off. The console page uses the console's own login and is registered everywhere.
+    /// </summary>
+    private static void AddPushRelay(IServiceCollection services, ConfigurationManager config, ControlPlaneOptions options, ISecretStore secretStore)
+    {
+        var relay = Erp.Kernel.Infrastructure.ControlPlane.PushRelay.PushRelayOptions.From(config);
+        var fcm = Erp.Kernel.Infrastructure.Notifications.Push.FcmOptions.From(config);
+        services.AddSingleton(relay);
+        services.AddSingleton(sp => new Erp.Kernel.Infrastructure.ControlPlane.PushRelay.PushRelayUpstream(relay.Enabled && fcm is not null
+            ? new Erp.Kernel.Infrastructure.Notifications.Push.FcmPushProvider(fcm, secretStore, sp.GetRequiredService<IClock>())
+            : null));
+        services.AddSingleton(sp => new Erp.Kernel.Infrastructure.ControlPlane.PushRelay.PushRelayService(relay,
+            sp.GetRequiredService<Erp.Kernel.Infrastructure.ControlPlane.PushRelay.PushRelayUpstream>(), sp.GetRequiredService<IClock>()));
+        services.AddSingleton<Erp.Kernel.Application.ControlPlane.PushRelay.IPushRelaySender>(sp => sp.GetRequiredService<Erp.Kernel.Infrastructure.ControlPlane.PushRelay.PushRelayService>());
+        services.AddSingleton<Erp.Kernel.Application.ControlPlane.PushRelay.IPushRelayRegistration>(sp => sp.GetRequiredService<Erp.Kernel.Infrastructure.ControlPlane.PushRelay.PushRelayService>());
+        services.AddScoped(sp => new Erp.Kernel.Infrastructure.ControlPlane.PushRelay.PushRelayConsole(options, relay,
+            sp.GetRequiredService<Erp.Kernel.Infrastructure.ControlPlane.PushRelay.PushRelayUpstream>(), sp.GetRequiredService<IClock>()));
+        services.AddScoped<Erp.Kernel.Application.ControlPlane.PushRelay.IPlatformPushRelay>(sp => sp.GetRequiredService<Erp.Kernel.Infrastructure.ControlPlane.PushRelay.PushRelayConsole>());
+        if (relay.Enabled && relay.ConnectionString is not null)
+        {
+            services.AddHostedService(sp => new PushRelayPurgeService(relay, sp.GetRequiredService<IClock>(), sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<PushRelayPurgeService>>()));
+        }
     }
 
     [Microsoft.Extensions.Logging.LoggerMessage(EventId = 6301, Level = Microsoft.Extensions.Logging.LogLevel.Error, Message = "Fleet work stopped with {ErrorType}; resume the run from the fleet dashboard.")]

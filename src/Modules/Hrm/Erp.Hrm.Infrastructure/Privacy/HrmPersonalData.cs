@@ -114,7 +114,10 @@ internal sealed partial class HrmPersonalData(
         new(Time, PersonalDataActions.Keep,
             ["hrm.device_user_maps", "hrm.roster_lines", "hrm.optional_holiday_choices", "hrm.attendance_events", "hrm.attendance_days", "hrm.attendance_month_totals", "hrm.attendance_exceptions",
              "hrm.regularization_requests", "hrm.duty_requests", "hrm.overtime_entries", "hrm.attendance_penalties", "hrm.attendance_adjustments", "hrm.leave_ledger",
-             "hrm.leave_requests", "hrm.leave_request_days", "hrm.site_applicability"],
+             "hrm.leave_requests", "hrm.leave_request_days", "hrm.site_applicability",
+             // S1.67a (CR-151, R-998): who a task is for, what they submitted and their field-duty allowances follow the time records until part b gives tasks a category,
+             // retention and erase path of their own (slice S1.67 item 15); the task history and the task are located through these rows.
+             "hrm.task_assignees", "hrm.task_submissions", "hrm.field_duty_assignments"],
             Time, "privacy.keep.time", AttributesIdentity: true),
 
         // S1.64c (R-980; slice item 15, FR-HRM-ATT-77, PRV-02, GHR-05): the evidence of a phone punch. Erasing it clears the kept position and grid cell (the verdict, distance

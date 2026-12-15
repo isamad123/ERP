@@ -19,12 +19,12 @@ public static class PlatformRoles
     private static readonly Dictionary<string, string[]> Grants = new(StringComparer.Ordinal)
     {
         [PlatformAdmin] = [PlatformPermissions.UsersManage, PlatformPermissions.AuditRead, PlatformPermissions.TenantsRead, PlatformPermissions.Approve, PlatformPermissions.TenantAdminRecovery, PlatformPermissions.TenantsLegalHold,
-            PlatformPermissions.FleetRead, PlatformPermissions.EnvironmentsRead, PlatformPermissions.SupportRead],
+            PlatformPermissions.FleetRead, PlatformPermissions.EnvironmentsRead, PlatformPermissions.SupportRead, PlatformPermissions.PushRelayRead, PlatformPermissions.PushRelayManage],
         [Provisioning] = [PlatformPermissions.TenantsRead, PlatformPermissions.TenantsProvision, PlatformPermissions.TenantsLifecycle, PlatformPermissions.TenantsMail, PlatformPermissions.PacksPublish,
             PlatformPermissions.FleetRead, PlatformPermissions.FleetRun, PlatformPermissions.FleetRetry, PlatformPermissions.EnvironmentsRead, PlatformPermissions.EnvironmentsManage],
-        [Licensing] = [PlatformPermissions.TenantsRead, PlatformPermissions.EntitlementsManage, PlatformPermissions.Approve],
+        [Licensing] = [PlatformPermissions.TenantsRead, PlatformPermissions.EntitlementsManage, PlatformPermissions.Approve, PlatformPermissions.PushRelayRead, PlatformPermissions.PushRelayManage],
         [Support] = [PlatformPermissions.TenantsRead, PlatformPermissions.AuditRead, PlatformPermissions.Backups, PlatformPermissions.FleetRead, PlatformPermissions.EnvironmentsRead,
-            PlatformPermissions.SupportRead, PlatformPermissions.SupportRequest],
+            PlatformPermissions.SupportRead, PlatformPermissions.SupportRequest, PlatformPermissions.PushRelayRead],
         [ReadOnly] = [PlatformPermissions.TenantsRead, PlatformPermissions.AuditRead],
     };
 
@@ -76,6 +76,12 @@ public static class PlatformPermissions
 
     /// <summary>Asking a customer for a support grant, opening and withdrawing one's own (S1.63b, R-760; support staff only).</summary>
     public const string SupportRequest = "platform.support.request";
+
+    /// <summary>The push relay page: licences using the relay, their keys, usage and refusals (S1.77a, R-778).</summary>
+    public const string PushRelayRead = "platform.push_relay.read";
+
+    /// <summary>Blocking a relay licence at once, asking for its unblock, revoking an installation key, raising a licence's limits (S1.77a, R-778).</summary>
+    public const string PushRelayManage = "platform.push_relay.manage";
 
     /// <summary>Approving another platform user's request (part S1.17b; never one's own, FR-XM-32 by analogy).</summary>
     public const string Approve = "platform.requests.approve";

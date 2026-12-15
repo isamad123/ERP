@@ -54,6 +54,7 @@ public sealed class TenantIsolationSuiteTests(IsolationFixture fx)
             if (endpoint.Anonymous && !(EndpointInventory.AnonymousSignIn.Contains(endpoint.Key) && endpoint.Kind == EndpointKind.IdentityAnonymous)
                 && !(EndpointInventory.PlatformAnonymous.Contains(endpoint.Key) && endpoint.Kind == EndpointKind.PlatformAnonymous)
                 && !(EndpointInventory.PlatformPublic.Contains(endpoint.Key) && endpoint.Kind == EndpointKind.PlatformPublic)
+                && !(EndpointInventory.PlatformRelay.Contains(endpoint.Key) && endpoint.Kind == EndpointKind.PlatformRelay)
                 && !(EndpointInventory.CareersPublic.Contains(endpoint.Key) && endpoint.Kind == EndpointKind.CareersPublic))
             {
                 problems.Add($"{endpoint}: answers without a login. Every customer endpoint needs authorization (or a reviewed entry in TenantFree or AnonymousSignIn).");
@@ -76,6 +77,10 @@ public sealed class TenantIsolationSuiteTests(IsolationFixture fx)
         Assert.Equal(EndpointInventory.PlatformAnonymous.Count, EndpointInventory.All.Count(e => e.Kind == EndpointKind.PlatformAnonymous));
         Assert.Equal(EndpointInventory.PlatformPublic.Count, EndpointInventory.All.Count(e => e.Kind == EndpointKind.PlatformPublic && e.Anonymous && EndpointInventory.PlatformPublic.Contains(e.Key)));
         Assert.Equal(EndpointInventory.PlatformPublic.Count, EndpointInventory.All.Count(e => e.Kind == EndpointKind.PlatformPublic));
+        Assert.Equal(EndpointInventory.PlatformRelay.Count, EndpointInventory.All.Count(e => e.Kind == EndpointKind.PlatformRelay && e.Anonymous && EndpointInventory.PlatformRelay.Contains(e.Key))); // S1.77a
+        Assert.Equal(EndpointInventory.PlatformRelay.Count, EndpointInventory.All.Count(e => e.Kind == EndpointKind.PlatformRelay));
+        Assert.All(EndpointInventory.All.Where(e => e.Pattern.StartsWith("/api/push-relay", StringComparison.Ordinal)),
+            e => Assert.True(e.Kind == EndpointKind.PlatformRelay && EndpointInventory.PlatformRelay.Contains(e.Key), $"{e}: an unreviewed push relay endpoint"));
         Assert.Equal(EndpointInventory.CareersPublic.Count, EndpointInventory.All.Count(e => e.Kind == EndpointKind.CareersPublic && e.Anonymous && EndpointInventory.CareersPublic.Contains(e.Key)));
         Assert.Equal(EndpointInventory.CareersPublic.Count, EndpointInventory.All.Count(e => e.Kind == EndpointKind.CareersPublic));
         // S1.65b: under /api/public only the reviewed careers endpoints (a customer's host) and the reviewed control-plane lookup (console hosts) exist.

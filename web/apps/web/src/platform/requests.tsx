@@ -56,7 +56,8 @@ export default function RequestsPage() {
                   <th scope="row">{t(`pcc.kind.${r.kind}` as MessageKey)}</th>
                   <td>{r.tenantCode ? <RouterLink to={`/customers/${r.tenantCode}`}><bdi className="erp-code">{r.tenantCode}</bdi></RouterLink>
                     : r.kind === 'fleet_run' ? <RouterLink to="/fleet">{t('pcc.requests.fleetRun', { no: String(r.payload.run_no ?? '') })}</RouterLink>
-                      : <bdi>{(r.payload.email as string | undefined) ?? r.targetEmail ?? ''}</bdi>}</td>
+                      : r.kind === 'push_relay_unblock' ? <RelayLicence row={r} />
+                        : <bdi>{(r.payload.email as string | undefined) ?? r.targetEmail ?? ''}</bdi>}</td>
                   <td><bdi>{r.reason}</bdi></td>
                   <td><bdi>{r.requestedByEmail}</bdi><br /><span className="erp-muted">{formatDateTime(r.requestedAt, lang, 'UTC', numbers)}</span></td>
                   <td><StatusChip status={CHIP[r.status] ?? 'info'} label={t(`pcc.requests.status.${r.status}` as MessageKey)} /></td>
@@ -107,7 +108,8 @@ function DecisionDialog({ action, onClose, onDone }: { action: NonNullable<Actio
       </>)}>
       <div className="erp-stack">
         {run.isError && <Banner tone="danger">{problem(run.error)}</Banner>}
-        <p><strong>{t(`pcc.kind.${row.kind}` as MessageKey)}</strong>{row.tenantCode ? <> · <bdi className="erp-code">{row.tenantCode}</bdi></> : null}</p>
+        <p><strong>{t(`pcc.kind.${row.kind}` as MessageKey)}</strong>{row.tenantCode ? <> · <bdi className="erp-code">{row.tenantCode}</bdi></> : null}
+          {row.kind === 'push_relay_unblock' ? <> · <RelayLicence row={row} /></> : null}</p>
         <p><bdi>{row.reason}</bdi></p>
         {row.kind === 'fleet_rollback' && <Banner tone="warning">{t('pcc.requests.rollbackLoss', { backup: when(lost?.backup_taken_at), since: when(lost?.maintenance_since) })}</Banner>}
         {row.kind === 'entitlement_change' && <ScrollRegion label={t('pcc.requests.payload')}><pre className="erp-code erp-console-json">{payload}</pre></ScrollRegion>}
@@ -124,4 +126,14 @@ function DecisionDialog({ action, onClose, onDone }: { action: NonNullable<Actio
       </div>
     </Dialog>
   );
+}
+
+/** The licence of a push relay unblock (S1.77a): its code, linked to its page on the push relay when the person may read it. */
+function RelayLicence({ row }: { row: RequestRow }) {
+  const { t } = useText();
+  const { can } = useConsoleSession();
+  const code = typeof row.payload.licence === 'string' ? row.payload.licence : '';
+  const id = typeof row.payload.licence_id === 'string' ? row.payload.licence_id : '';
+  const label = t('pcc.requests.licence', { code });
+  return id && can('platform.push_relay.read') ? <RouterLink to={`/push-relay/${id}`}>{label}</RouterLink> : <span>{label}</span>;
 }

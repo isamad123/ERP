@@ -35,11 +35,15 @@ public sealed class RecordFiles(ITenantConnectionProvider tenant, IClock clock, 
     public async Task<IReadOnlyList<RecordFileInfo>> CurrentDetailsAsync(string ownerType, Guid ownerId, DbTransaction? transaction, CancellationToken cancellationToken)
     {
         const string Sql = $"""
-            select f.id, f.file_name, f.content_type, f.size_bytes, f.is_sensitive, f.status, f.created_at from doc.files f
+            select f.id, f.file_name, f.content_type, f.size_bytes, f.is_sensitive, f.status, f.created_at, f.document_type, f.created_by from doc.files f
             where f.owner_type = $1 and f.owner_id = $2 and f.status in ('clean', 'uploading', 'quarantined', 'infected') and f.archived_at is null and {FileRows.IsHead}
             order by f.created_at desc, f.id
             """;
-        static RecordFileInfo Row(NpgsqlDataReader r) => new(r.GetGuid(0), r.GetString(1), r.GetString(2), r.GetInt64(3), r.GetBoolean(4), r.GetString(5), r.GetFieldValue<DateTimeOffset>(6));
+        static RecordFileInfo Row(NpgsqlDataReader r) => new(r.GetGuid(0), r.GetString(1), r.GetString(2), r.GetInt64(3), r.GetBoolean(4), r.GetString(5), r.GetFieldValue<DateTimeOffset>(6))
+        {
+            DocumentType = r.IsDBNull(7) ? null : r.GetString(7),
+            UploadedBy = r.GetGuid(8),
+        };
         if (transaction is NpgsqlTransaction tx)
         {
             return await Notifications.NotificationConsumer.ReadAsync(tx.Connection!, tx, Sql, Row, cancellationToken, ownerType, ownerId).ConfigureAwait(false);

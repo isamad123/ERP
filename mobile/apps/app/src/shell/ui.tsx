@@ -71,15 +71,15 @@ export function Body({ children, muted }: { children: ReactNode; muted?: boolean
   return <Text style={[styles.body, { color: muted ? c.colorTextMuted : c.colorText }]}>{children}</Text>;
 }
 
-export function Button({ label, onPress, secondary, busy, danger }: { label: string; onPress: () => void; secondary?: boolean; busy?: boolean; danger?: boolean }) {
+export function Button({ label, onPress, secondary, busy, danger, role, selected }: { label: string; onPress: () => void; secondary?: boolean; busy?: boolean; danger?: boolean; role?: 'button' | 'tab'; selected?: boolean }) {
   const { themeName, primary } = useLook();
   const c = colours(themeName);
   const fill = danger ? c.colorDanger : (primary ?? c.colorPrimary);
   return (
     <Pressable
-      accessibilityRole="button"
+      accessibilityRole={role ?? 'button'}
       accessibilityLabel={label}
-      accessibilityState={{ busy: busy === true, disabled: busy === true }}
+      accessibilityState={{ busy: busy === true, disabled: busy === true, ...(role === 'tab' ? { selected: selected === true } : {}) }}
       disabled={busy}
       onPress={onPress}
       style={[styles.button, secondary ? { borderColor: fill, borderWidth: theme.scale.borderWidth } : { backgroundColor: fill }]}

@@ -1,0 +1,309 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Erp.Hrm.Application.People;
+using Erp.Hrm.Application.Tasks;
+using Erp.Hrm.Contracts.Tasks;
+using Erp.Hrm.Domain.Generated;
+using Microsoft.EntityFrameworkCore;
+
+namespace Erp.Hrm.Infrastructure.Tasks;
+
+/// <summary>
+/// Reads (slice S1.67a; FR-HRM-TFA-22, -25, -33, -35, -45, -46, -49, -53, -67, R-992): the list of the tasks the caller may see, the caller's own, one task, its history and its
+/// submissions. Overdue is worked out in the query and the answer, never stored. No answer carries a person's position: a task event shows its result and distance
+/// only (the map and the evidence permission are part b and S1.64c).
+/// </summary>
+internal sealed partial class TaskService
+{
+    private const int MaxPage = 200;
+
+    public async Task<PeopleResult> ListAsync(TaskQuery query, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        if (!await permissions.HasPermissionAsync(TaskPermissions.Read, cancellationToken).ConfigureAwait(false))
+        {
+            return PeopleResult.Forbidden();
+        }
+
+        var scoped = await scope.ApplyAsync(db.Set<TaskAssignee>().AsNoTracking().Where(a => a.Active), TaskScope.Assignees, "read", Source, cancellationToken).ConfigureAwait(false);
+        var me = actor.UserId;
+        var tasks = db.Set<WorkTask>().AsNoTracking().Where(t => !t.IsGroup
+            && (scoped.Any(a => a.TaskId == t.Id) || t.CreatedBy == me || t.AssignerUserId == me));
+        return await PageAsync(tasks, query, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<PeopleResult> MineAsync(TaskQuery query, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        var mine = await MyEmploymentsAsync(cancellationToken).ConfigureAwait(false);
+        var tasks = db.Set<WorkTask>().AsNoTracking().Where(t => !t.IsGroup && t.Status != TaskStatuses.Draft
+            && db.Set<TaskAssignee>().Any(a => a.TaskId == t.Id && a.Active && mine.Contains(a.EmploymentId)));
+        return await PageAsync(tasks, query with { EmploymentId = null }, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<PeopleResult> GetAsync(Guid id, CancellationToken cancellationToken)
+    {
+        var task = await db.Set<WorkTask>().AsNoTracking().FirstOrDefaultAsync(t => t.Id == id, cancellationToken).ConfigureAwait(false);
+        if (task is null || !await CanReadAsync(task, cancellationToken).ConfigureAwait(false))
+        {
+            return PeopleResult.NotFound;
+        }
+
+        var body = await BodyAsync(task, cancellationToken).ConfigureAwait(false);
+        var checkpoints = await db.Set<TaskCheckpoint>().AsNoTracking().Where(c => c.TaskId == task.Id).OrderBy(c => c.SortOrder)
+            .Select(c => new { id = c.Id, c.SortOrder, c.Title, c.Required, evidenceKinds = c.EvidenceKinds, c.CompletedAt, c.CompletedBy, c.Note, rowVersion = c.RowVersion })
+            .ToListAsync(cancellationToken).ConfigureAwait(false);
+        body["checkpoints"] = JsonSerializer.SerializeToNode(checkpoints.Select(c => new
+        {
+            c.id, c.SortOrder, c.Title, c.Required, evidenceKinds = c.evidenceKinds.RootElement, c.CompletedAt, c.CompletedBy, c.Note, c.rowVersion,
+        }), JsonSerializerOptions.Web);
+        if (task.IsGroup)
+        {
+            var instances = await db.Set<WorkTask>().AsNoTracking().Where(c => c.ParentTaskId == task.Id).OrderBy(c => c.TaskNo)
+                .Select(c => new { id = c.Id, taskNo = c.TaskNo, status = c.Status, dueAt = c.DueAt }).ToListAsync(cancellationToken).ConfigureAwait(false);
+            body["instances"] = JsonSerializer.SerializeToNode(instances, JsonSerializerOptions.Web);
+        }
+
+        // TFA-35, -68 (part): the events that take the position, so the person knows before it happens.
+        body["locationEvents"] = JsonSerializer.SerializeToNode(TaskLocationPolicy.Parse(task.LocationPolicy.RootElement).Policy.Events, JsonSerializerOptions.Web);
+        return new PeopleResult(PeopleOutcome.Done, Body: body);
+    }
+
+    public async Task<PeopleResult> HistoryAsync(Guid id, CancellationToken cancellationToken)
+    {
+        var task = await db.Set<WorkTask>().AsNoTracking().FirstOrDefaultAsync(t => t.Id == id, cancellationToken).ConfigureAwait(false);
+        if (task is null || !await CanReadAsync(task, cancellationToken).ConfigureAwait(false))
+        {
+            return PeopleResult.NotFound;
+        }
+
+        var mine = await MyEmploymentsAsync(cancellationToken).ConfigureAwait(false);
+        var assignee = await db.Set<TaskAssignee>().AsNoTracking().AnyAsync(a => a.TaskId == task.Id && mine.Contains(a.EmploymentId), cancellationToken).ConfigureAwait(false);
+        var rows = await db.Set<TaskActivity>().AsNoTracking().Where(a => a.TaskId == task.Id && (!assignee || a.Visibility == "all"))
+            .OrderBy(a => a.CapturedAt).ThenBy(a => a.Id).Take(2000).ToListAsync(cancellationToken).ConfigureAwait(false);
+        return new PeopleResult(PeopleOutcome.Done, Body: new
+        {
+            taskId = task.Id,
+            items = rows.Select(a => new
+            {
+                id = a.Id,
+                kind = a.Kind,
+                actorUserId = a.ActorUserId,
+                capturedAt = a.CapturedAt,
+                receivedAt = a.ReceivedAt,
+                fromStatus = a.FromStatus,
+                toStatus = a.ToStatus,
+                reason = a.Reason,
+                comment = a.Comment,
+                visibility = a.Visibility,
+                workMinutes = a.WorkMinutes,
+                details = a.Details?.RootElement,
+                fromPhone = a.DeviceId is not null,
+            }),
+        });
+    }
+
+    public async Task<PeopleResult> SubmissionsAsync(Guid id, CancellationToken cancellationToken)
+    {
+        var task = await db.Set<WorkTask>().AsNoTracking().FirstOrDefaultAsync(t => t.Id == id, cancellationToken).ConfigureAwait(false);
+        if (task is null || !await CanReadAsync(task, cancellationToken).ConfigureAwait(false))
+        {
+            return PeopleResult.NotFound;
+        }
+
+        if (!await MaySeeEvidenceAsync(task, cancellationToken).ConfigureAwait(false))
+        {
+            return PeopleResult.Forbidden();
+        }
+
+        var rows = await db.Set<TaskSubmission>().AsNoTracking().Where(s => s.TaskId == task.Id).OrderBy(s => s.RevisionNo).ToListAsync(cancellationToken).ConfigureAwait(false);
+        var fileInfo = (await files.CurrentDetailsAsync(TaskNames.OwnerType, task.Id, null, cancellationToken).ConfigureAwait(false)).ToDictionary(f => f.Id);
+        return new PeopleResult(PeopleOutcome.Done, Body: new
+        {
+            taskId = task.Id,
+            items = rows.Select(s => new
+            {
+                id = s.Id,
+                revisionNo = s.RevisionNo,
+                status = s.Status,
+                submittedAt = s.SubmittedAt,
+                submittedBy = s.SubmittedBy,
+                employmentId = s.EmploymentId,
+                summary = s.Summary,
+                workMinutes = s.WorkMinutes,
+                answers = s.Answers?.RootElement,
+                files = (s.FileIds.Deserialize<List<Guid>>() ?? []).Select(f => fileInfo.TryGetValue(f, out var info)
+                    ? new { id = f, fileName = (string?)info.FileName, kind = info.DocumentType, contentType = (string?)info.ContentType, scan = (string?)info.Status }
+                    : new { id = f, fileName = (string?)null, kind = (string?)null, contentType = (string?)null, scan = (string?)"removed" }),
+                recipientName = s.RecipientName,
+                signatureFileId = s.SignatureFileId,
+                signedAt = s.SignedAt,
+                decidedAt = s.DecidedAt,
+                decidedBy = s.DecidedBy,
+                decisionComment = s.DecisionComment,
+            }),
+        });
+    }
+
+    /// <summary>
+    /// Evidence (files, signatures, answers; FR-HRM-TFA-46, -62) is seen by the task's active assignees (review S1.67a M2), the person who has its review to decide, its named reviewer, and holders of
+    /// <c>hrm.tasks.view_evidence</c> whose scope covers an assignee. Each download is the kernel's access-logged file route (sensitive files).
+    /// </summary>
+    internal async Task<bool> MaySeeEvidenceAsync(WorkTask task, CancellationToken ct)
+    {
+        var mine = await MyEmploymentsAsync(ct).ConfigureAwait(false);
+        if (await db.Set<TaskAssignee>().AsNoTracking().AnyAsync(a => a.TaskId == task.Id && a.Active && mine.Contains(a.EmploymentId), ct).ConfigureAwait(false)
+            || (task.ReviewerEmploymentId is { } r && mine.Contains(r)) || await IsReviewingAsync(task, ct).ConfigureAwait(false))
+        {
+            return true;
+        }
+
+        if (!await permissions.HasPermissionAsync(TaskPermissions.ViewEvidence, ct).ConfigureAwait(false))
+        {
+            return false;
+        }
+
+        var people = db.Set<TaskAssignee>().AsNoTracking().Where(a => a.TaskId == task.Id && a.Active);
+        return await (await scope.ApplyAsync(people, TaskScope.Assignees, "view_evidence", Source, ct).ConfigureAwait(false)).AnyAsync(ct).ConfigureAwait(false);
+    }
+
+    private async Task<PeopleResult> PageAsync(IQueryable<WorkTask> tasks, TaskQuery query, CancellationToken ct)
+    {
+        var now = clock.UtcNow;
+        var open = Machine.Open.ToList();
+        if (query.CompanyId is { } company)
+        {
+            tasks = tasks.Where(t => t.CompanyId == company);
+        }
+
+        if (query.Status is { } status)
+        {
+            tasks = tasks.Where(t => t.Status == status);
+        }
+
+        if (query.Overdue == true)
+        {
+            tasks = tasks.Where(t => t.DueAt != null && t.DueAt < now && open.Contains(t.Status)); // TFA-22: worked out, never stored
+        }
+
+        if (query.EmploymentId is { } employment)
+        {
+            tasks = tasks.Where(t => db.Set<TaskAssignee>().Any(a => a.TaskId == t.Id && a.Active && a.EmploymentId == employment));
+        }
+
+        if (query.TypeCode is { } typeCode)
+        {
+            tasks = tasks.Where(t => db.Set<TaskType>().Any(x => x.Id == t.TypeId && x.Code == typeCode));
+        }
+
+        if (query.Search is { Length: > 0 } search)
+        {
+            var pattern = "%" + search.Trim().Replace("\\", "\\\\", StringComparison.Ordinal).Replace("%", "\\%", StringComparison.Ordinal).Replace("_", "\\_", StringComparison.Ordinal) + "%";
+            tasks = tasks.Where(t => EF.Functions.ILike(t.Title, pattern) || EF.Functions.ILike(t.TaskNo, pattern));
+        }
+
+        var limit = Math.Clamp(query.Limit ?? 50, 1, MaxPage);
+        var offset = Math.Max(0, query.Offset ?? 0);
+        var total = await tasks.CountAsync(ct).ConfigureAwait(false);
+        var page = await tasks.OrderBy(t => t.DueAt == null).ThenBy(t => t.DueAt).ThenBy(t => t.TaskNo).Skip(offset).Take(limit).ToListAsync(ct).ConfigureAwait(false);
+        var ids = page.Select(t => t.Id).ToList();
+        var people = await db.Set<TaskAssignee>().AsNoTracking().Where(a => ids.Contains(a.TaskId) && a.Active)
+            .Join(db.Set<Employment>().AsNoTracking(), a => a.EmploymentId, e => e.Id, (a, e) => new { a.TaskId, a.EmploymentId, e.EmployeeNo })
+            .ToListAsync(ct).ConfigureAwait(false);
+        var types = await db.Set<TaskType>().AsNoTracking().Where(x => page.Select(t => t.TypeId).Contains(x.Id)).ToDictionaryAsync(x => x.Id, x => x.Code, ct).ConfigureAwait(false);
+        return new PeopleResult(PeopleOutcome.Done, Body: new
+        {
+            total,
+            limit,
+            offset,
+            items = page.Select(t => new
+            {
+                id = t.Id,
+                taskNo = t.TaskNo,
+                companyId = t.CompanyId,
+                typeCode = types.GetValueOrDefault(t.TypeId),
+                title = t.Title,
+                priority = t.Priority,
+                status = t.Status,
+                overdue = Machine.IsOverdue(t.Status, t.DueAt, now),
+                startDate = t.StartDate,
+                dueAt = t.DueAt,
+                parentTaskId = t.ParentTaskId,
+                blockedReason = t.BlockedReason,
+                reassignFlagged = t.ReassignFlaggedAt is not null,
+                assignees = people.Where(p => p.TaskId == t.Id).Select(p => new { p.EmploymentId, p.EmployeeNo }),
+                rowVersion = t.RowVersion,
+            }),
+        });
+    }
+
+    /// <summary>One task as answered: its header, overdue worked out now, its active assignees, the assigned location (a site, or the workplace point and radius).</summary>
+    private async Task<JsonObject> BodyAsync(WorkTask t, CancellationToken ct)
+    {
+        var now = clock.UtcNow;
+        var people = await db.Set<TaskAssignee>().AsNoTracking().Where(a => a.TaskId == t.Id)
+            .Join(db.Set<Employment>().AsNoTracking(), a => a.EmploymentId, e => e.Id, (a, e) => new { a.EmploymentId, e.EmployeeNo, a.AssignedVia, a.Active, a.EndedAt })
+            .ToListAsync(ct).ConfigureAwait(false);
+        var type = await db.Set<TaskType>().AsNoTracking().Where(x => x.Id == t.TypeId).Select(x => new { x.Code, x.VersionNo, x.NameI18n }).FirstAsync(ct).ConfigureAwait(false);
+        object? place = null;
+        if (t.AssignedSiteId is { } site)
+        {
+            place = new { siteId = site };
+        }
+        else if (t.AssignedPoint is { } sealedPoint)
+        {
+            var point = TaskPlaceCodec.Open(sealedPoint, await keys.GetAsync(ct).ConfigureAwait(false), TaskNames.AssignedPointPurpose);
+            place = new { latitude = point.Latitude, longitude = point.Longitude, radiusM = t.AssignedRadiusM };
+        }
+
+        var body = JsonSerializer.SerializeToNode(new
+        {
+            id = t.Id,
+            taskNo = t.TaskNo,
+            companyId = t.CompanyId,
+            type = new { code = type.Code, versionNo = type.VersionNo, name = type.NameI18n.RootElement },
+            templateId = t.TemplateId,
+            title = t.Title,
+            description = t.Description,
+            instructions = t.Instructions,
+            deliverables = t.Deliverables,
+            priority = t.Priority,
+            status = t.Status,
+            closureReason = t.ClosureReason,
+            overdue = Machine.IsOverdue(t.Status, t.DueAt, now),
+            startDate = t.StartDate,
+            dueAt = t.DueAt,
+            expectedMinutes = t.ExpectedMinutes,
+            orgUnitId = t.OrgUnitId,
+            locationId = t.LocationId,
+            projectRef = t.ProjectRef,
+            assignerUserId = t.AssignerUserId,
+            createdBy = t.CreatedBy,
+            reviewerRule = t.ReviewerRule,
+            reviewerEmploymentId = t.ReviewerEmploymentId,
+            completionMode = t.CompletionMode,
+            isGroup = t.IsGroup,
+            parentTaskId = t.ParentTaskId,
+            locationPolicy = t.LocationPolicy.RootElement,
+            evidenceRules = t.EvidenceRules.RootElement,
+            checkpointsOrdered = t.CheckpointsOrdered,
+            assignedLocation = place,
+            dependsOn = t.DependsOn.RootElement,
+            blockStart = t.BlockStart,
+            reworkCount = t.ReworkCount,
+            reviewInstanceId = t.WorkflowInstanceId,
+            acknowledgedAt = t.AcknowledgedAt,
+            startedAt = t.StartedAt,
+            submittedAt = t.SubmittedAt,
+            completedAt = t.CompletedAt,
+            closedAt = t.ClosedAt,
+            blockedReason = t.BlockedReason,
+            reassignFlaggedAt = t.ReassignFlaggedAt,
+            custom = t.Custom.RootElement,
+            assignees = people.Where(p => p.Active).Select(p => new { p.EmploymentId, p.EmployeeNo, via = p.AssignedVia }),
+            formerAssignees = people.Where(p => !p.Active).Select(p => new { p.EmploymentId, p.EmployeeNo, p.EndedAt }),
+            rowVersion = t.RowVersion,
+        }, JsonSerializerOptions.Web)!.AsObject();
+        return body;
+    }
+}

@@ -16,7 +16,7 @@ export { biometricOffer, InactivityLock, unlockMethod } from './lock.ts';
 export type { UnlockMethod } from './lock.ts';
 export { confirmPendingWipe, wipeDevice } from './wipe.ts';
 export type { WipeCause, WipeOutcome, WipePorts } from './wipe.ts';
-export { backoffMs, defaultOutboxOptions, Outbox, skewSeconds } from './outbox.ts';
+export { backoffMs, defaultOutboxOptions, detailOf, Outbox, skewSeconds } from './outbox.ts';
 export type { EnqueueRequest, FlushResult, OutboxItem, OutboxOptions, OutboxState, OutboxStore } from './outbox.ts';
 export { OfflineStore, outboxStoreOf, tableOf } from './store.ts';
 export type { SqlPort, SyncEntityInfo } from './store.ts';
@@ -28,3 +28,11 @@ export { SyncCoordinator } from './coordinator.ts';
 export type { SyncOutcome } from './coordinator.ts';
 export { PUSH_PROVIDER, readPush, registerPush, unregisterPush } from './push.ts';
 export type { PushPayload, PushRegistration } from './push.ts';
+export {
+  acknowledgeNotice, dayChip, DIRECTIONS, fetchDay, fetchMonth, fetchNotice, fetchOwnPositions, MonthCache, needsNotice, PUNCH_COMMAND, PUNCH_PATH, punchItems, punchRequest, punchView,
+  readDay, readMonth, readNotice, reasonCode, REGULARIZATION_COMMAND, REGULARIZATION_PATH, regularizationGaps, regularizationItems, regularizationRequest, shiftMonth,
+} from './attendance.ts';
+export type {
+  DayEvent, DayView, ExceptionRow, Fix, LocationStatus, MonthDay, MonthView, NoFix, NoticeView, PunchDirection, PunchInput, PunchState, PunchView, RegularizationInput, RequestRow,
+  ShiftInfo, Tone,
+} from './attendance.ts';

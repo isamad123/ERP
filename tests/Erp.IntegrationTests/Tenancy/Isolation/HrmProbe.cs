@@ -27,7 +27,7 @@ namespace Erp.IntegrationTests.Tenancy.Isolation;
 /// <item>A's database is unchanged; then a positive control on A's own host shows the endpoint works for A.</item>
 /// </list>
 /// </summary>
-public sealed class HrmProbe(IsolationFixture fx, WebApplication app)
+public sealed partial class HrmProbe(IsolationFixture fx, WebApplication app)
 {
     private static readonly string PushSecret = "probe-" + Guid.NewGuid().ToString("N");
     private readonly Dictionary<Guid, string> pushSecrets = [];
@@ -147,6 +147,14 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
                 tokenA = await PhoneTokenAsync(fx.CodeA, ct);
                 tokenB = await PhoneTokenAsync(fx.CodeB, ct);
             }
+        }
+        else if (TaskRoute(endpoint.Pattern))
+        {
+            // S1.67a: A's task type, template and task in the status the action needs (assigned to the token user's own employment), A's field-duty assignment.
+            var made = await TaskSetupAsync(a, endpoint, tokenA, ct);
+            markers.AddRange(made.Markers);
+            path = made.Path;
+            body = made.Body;
         }
         else if (endpoint.Pattern.StartsWith("/api/hrm/recruitment/", StringComparison.Ordinal))
         {
@@ -2650,6 +2658,10 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             "GET /api/hrm/me/employments" => ("/api/hrm/me/employments", null),
             "GET /api/hrm/me/profile" => ("/api/hrm/me/profile", null),
             "GET /api/hrm/me/home" => ("/api/hrm/me/home", null),
+            // S1.68a: the person's own attendance month and day (the token user's own; none of A's ids in the path).
+            // The suite calls the same path as B's own control call, so no id of A is named (review S1.68 L6: naming A's employment would refuse B's own call by design).
+            "GET /api/hrm/me/attendance/month" => ("/api/hrm/me/attendance/month", null),
+            "GET /api/hrm/me/attendance/days/{date}" => ($"/api/hrm/me/attendance/days/{Iso(DateOnly.FromDateTime(DateTime.UtcNow).AddDays(-1))}", null),
             "GET /api/hrm/me/change-rules" => ("/api/hrm/me/change-rules", null),
             "GET /api/hrm/me/change-requests" => ("/api/hrm/me/change-requests", null),
             "POST /api/hrm/me/change-requests" => ("/api/hrm/me/change-requests", Json(new { kind = "contact", proposed = new { kind = "mobile", value = "0300" + Guid.NewGuid().ToString("N")[..7] } })),
@@ -2773,6 +2785,8 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             var key when LocationRoute(endpoint.Pattern) => (endpoint.Pattern, null),
             // S1.66a: recruitment; RecruitmentSetupAsync makes the real target.
             var key when key.Contains("/api/hrm/recruitment/", StringComparison.Ordinal) => (endpoint.Pattern, null),
+            // S1.67a: placeholder; TaskSetupAsync makes A's own material and replaces it.
+            var key when TaskRoute(endpoint.Pattern) => (endpoint.Pattern, null),
             var key => throw new InvalidOperationException($"No probe target for HR endpoint {key}; extend HrmProbe."),
         };
     }

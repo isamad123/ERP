@@ -1,6 +1,6 @@
 // The app's root (slice S1.65b, S1.65c): builds the session controller and the offline keeper with the phone's ports, shows the session screens (setup, sign-in, lock, wipe) and,
 // once the session is ready, the shell with its navigation, home cards, sync status and settings. The controller stays the one way in and out of a session.
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, Linking, useColorScheme } from 'react-native';
 import Constants from 'expo-constants';
 import * as Crypto from 'expo-crypto';
@@ -24,6 +24,8 @@ import { systemClock } from './clock';
 import { readBranding } from './shell/branding';
 import { readHelpUrl } from './shell/links';
 import { ShellRuntime } from './shell/runtime';
+import { attendanceOfflineFeatures, registerAttendance } from './attendance/register';
+import { phoneLocation } from './attendance/location';
 import { Shell } from './shell/Shell';
 import { LookProvider } from './shell/ui';
 
@@ -42,6 +44,10 @@ function deviceLanguage(): Language {
 
 export function App() {
   const [language, setLanguageState] = useState<Language>(deviceLanguage);
+  const languageRef = useRef<Language>(language);
+  useEffect(() => {
+    languageRef.current = language;
+  }, [language]);
   const [appearance, setAppearanceState] = useState<Appearance>('system');
   const [spike, setSpike] = useState(false);
   const [link, setLink] = useState<string | null>(null);
@@ -72,6 +78,8 @@ export function App() {
       schedule,
     });
     const shell = new ShellRuntime({ controller: session, keeper, clock: systemClock, newKey: () => Crypto.randomUUID(), requestPushToken: requestToken, syncEveryMs: 5 * 60_000, schedule });
+    // S1.68a: the attendance function registers its screen with the shell; the notice is asked in the person's chosen language.
+    registerAttendance(shell, { location: phoneLocation, clock: systemClock, language: () => languageRef.current });
     return { controller: session, runtime: shell, vault };
   }, [version, extra.endpointLookupHost]);
 
@@ -153,7 +161,7 @@ export function App() {
         <Shell
           runtime={runtime}
           policy={screen.policy}
-          features={[]}
+          features={attendanceOfflineFeatures}
           link={link}
           onLinkOpened={() => setLink(null)}
           now={() => systemClock.now()}

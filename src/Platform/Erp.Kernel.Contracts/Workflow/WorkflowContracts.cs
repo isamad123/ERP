@@ -44,6 +44,18 @@ public interface IWorkflowService
     Task<WorkflowStarted> ResubmitAsync(string documentType, Guid documentId, IReadOnlyDictionary<string, JsonElement> values, DbTransaction transaction, CancellationToken cancellationToken);
 }
 
+/// <summary>
+/// Opens a new request on a document whose request was returned, closing the returned one (slice S1.67a, review M1; additive). For a module whose document
+/// changes hands between a return and the correction: the engine lets only the requester resubmit and keeps the first round's subjects (ruling Q7), so when
+/// another person corrects the document, or the people it concerns changed, the module ends the returned request (status cancelled, with the reason in its
+/// history; the module's outcome handler is not called, since the module itself asks) and starts a new one with the caller as requester and today's subjects,
+/// in the module's own transaction. Refused with <c>errors.workflow.not_returned</c> when the document has no returned request.
+/// </summary>
+public interface IWorkflowRestart
+{
+    Task<WorkflowStarted> RestartReturnedAsync(WorkflowStartRequest request, string reason, DbTransaction transaction, CancellationToken cancellationToken);
+}
+
 /// <summary>How a request ended, as the module's outcome handler receives it.</summary>
 public static class WorkflowOutcomes
 {

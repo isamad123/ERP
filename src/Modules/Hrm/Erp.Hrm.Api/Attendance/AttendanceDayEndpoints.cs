@@ -34,6 +34,11 @@ public static class AttendanceDayEndpoints
             PersonEndpoints.Answer(await s.ExplainAsync(id, date, ct).ConfigureAwait(false))), "record_action", Employments, AttendanceEnginePermissions.DaysRead);
         Tag(app.MapGet("/api/hrm/attendance/exceptions", async ([FromQuery] Guid? companyId, [FromQuery] string? status, [FromQuery] string? kind, [FromQuery] DateOnly? from, [FromQuery] DateOnly? to, [FromQuery] int? limit, [FromQuery] Guid? unitId, [FromQuery] int? minAgeDays, [FromQuery] Guid? siteId, [FromQuery] bool? location, IAttendanceDayService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.ExceptionsAsync(companyId, status, kind, from, to, limit, ct, unitId, minAgeDays, siteId, location == true).ConfigureAwait(false))), "catalog", Exceptions, AttendanceEnginePermissions.ExceptionsRead);
+        // S1.68a (R-1011): the person's own month and day in one answer each, for the phone (MUX-09); also usable by the web.
+        Tag(app.MapGet("/api/hrm/me/attendance/month", async ([FromQuery] Guid? employmentId, [FromQuery] string? month, IMyAttendanceService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.MonthAsync(employmentId, month, ct).ConfigureAwait(false))), "catalog", "hrm.attendance_days", AttendanceEnginePermissions.DaysRead);
+        Tag(app.MapGet("/api/hrm/me/attendance/days/{date}", async (DateOnly date, [FromQuery] Guid? employmentId, IMyAttendanceService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.DayAsync(employmentId, date, ct).ConfigureAwait(false))), "catalog", "hrm.attendance_days", AttendanceEnginePermissions.DaysRead);
         return app;
     }
 

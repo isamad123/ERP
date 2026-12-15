@@ -29,7 +29,7 @@ internal sealed class LocationEvidenceConfiguration : IEntityTypeConfiguration<g
         builder.Property(e => e.GridCell).HasColumnName("grid_cell").HasColumnType("text");
         builder.Property(e => e.LocationStatus).HasColumnName("location_status").HasColumnType("text").IsRequired();
         builder.Property(e => e.Result).HasColumnName("result").HasColumnType("text").IsRequired();
-        builder.Property(e => e.Mode).HasColumnName("mode").HasColumnType("text").IsRequired();
+        builder.Property(e => e.Mode).HasColumnName("mode").HasColumnType("text");
         builder.Property(e => e.PolicyVersionId).HasColumnName("policy_version_id").HasColumnType("uuid");
         builder.Property(e => e.SiteId).HasColumnName("site_id").HasColumnType("uuid");
         builder.Property(e => e.FenceId).HasColumnName("fence_id").HasColumnType("uuid");
@@ -41,6 +41,9 @@ internal sealed class LocationEvidenceConfiguration : IEntityTypeConfiguration<g
         builder.Property(e => e.RiskFlags).HasColumnName("risk_flags").HasColumnType("jsonb").IsRequired();
         builder.Property(e => e.Reason).HasColumnName("reason").HasColumnType("text");
         builder.Property(e => e.RetentionUntil).HasColumnName("retention_until").HasColumnType("date");
+        builder.Property(e => e.SubjectKind).HasColumnName("subject_kind").HasColumnType("text").IsRequired();
+        builder.Property(e => e.TaskId).HasColumnName("task_id").HasColumnType("uuid");
+        builder.Property(e => e.TaskEventKind).HasColumnName("task_event_kind").HasColumnType("text");
         builder.Property(e => e.PurgedAt).HasColumnName("purged_at").HasColumnType("timestamptz");
         builder.Property(e => e.PurgeReason).HasColumnName("purge_reason").HasColumnType("text");
         builder.Property(e => e.CreatedAt).HasColumnName("created_at").HasColumnType("timestamptz");

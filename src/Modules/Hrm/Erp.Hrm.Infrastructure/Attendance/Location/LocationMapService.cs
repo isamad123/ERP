@@ -60,6 +60,9 @@ internal sealed class LocationMapService(
     /// <summary>The evidence reader's data scope (resource <c>hrm.location_evidence</c>, action <c>read</c>), on the employment.</summary>
     private static readonly ScopeTarget<Employment> EvidenceScope = EmploymentTarget("hrm.location_evidence");
 
+    /// <summary>The evidence rows of phone punches; S1.67a keeps task events' positions in the same table (subject <c>task_event</c>), never shown here.</summary>
+    internal const string AttendanceSubject = "attendance_event";
+
     private DbContextScopeSource Source => new(db);
 
     public Task<PeopleResult> MapAsync(LocationMapQuery query, CancellationToken cancellationToken) => MapCoreAsync(query, "view", cancellationToken);
@@ -235,7 +238,7 @@ internal sealed class LocationMapService(
         }
 
         var date = day ?? await applier.TodayAsync(company, clock.UtcNow, ct).ConfigureAwait(false);
-        var counts = await db.Set<LocationEvidence>().AsNoTracking().Where(v => v.CompanyId == company && v.EventDate == date)
+        var counts = await db.Set<LocationEvidence>().AsNoTracking().Where(v => v.CompanyId == company && v.EventDate == date && v.SubjectKind == AttendanceSubject)
             .GroupBy(v => v.SiteId)
             .Select(g => new
             {
@@ -269,7 +272,8 @@ internal sealed class LocationMapService(
             return PeopleResult.Forbidden();
         }
 
-        var v = await db.Set<LocationEvidence>().AsNoTracking().FirstOrDefaultAsync(x => x.EventId == eventId, ct).ConfigureAwait(false);
+        // A task event's evidence (S1.67a, subject task_event) has its own permission (hrm.tasks.view_evidence): this reader shows phone punches only.
+        var v = await db.Set<LocationEvidence>().AsNoTracking().FirstOrDefaultAsync(x => x.EventId == eventId && x.SubjectKind == AttendanceSubject, ct).ConfigureAwait(false);
         var person = v is null ? null : await db.Set<Employment>().AsNoTracking().FirstOrDefaultAsync(e => e.Id == v.EmploymentId, ct).ConfigureAwait(false);
         if (v is null || person is null || !await caller.CoversCompanyAsync(LocationPermissions.EvidenceRead, v.CompanyId, ct).ConfigureAwait(false)
             || !await scope.AllowsAsync(person, EvidenceScope, "read", Source, ct).ConfigureAwait(false))

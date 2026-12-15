@@ -136,6 +136,7 @@
   "pc.nav.fleet": "Fleet",
   "pc.nav.environments": "Environments",
   "pc.nav.support": "Support access",
+  "pc.nav.pushRelay": "Push relay",
   "pc.env.region": "Installation",
   "pc.env.production": "Vendor console: production",
   "pc.env.uat": "Vendor console: test installation, not production",
