@@ -28,10 +28,11 @@ namespace Erp.IntegrationTests.Tenancy.Isolation;
 /// <item>A's database is unchanged; then a positive control on A's own host shows the endpoint works for A.</item>
 /// </list>
 /// </summary>
-public sealed class HrmProbe(IsolationFixture fx, WebApplication app)
+public sealed partial class HrmProbe(IsolationFixture fx, WebApplication app)
 {
     private static readonly string PushSecret = "probe-" + Guid.NewGuid().ToString("N");
     private readonly Dictionary<Guid, string> pushSecrets = [];
+    private static string packId = string.Empty; // the pack probe's published pack (the same for every run of the fixture)
 
     private sealed record Material(
         Guid Person, long PersonVersion, Guid Into, Guid Identifier, long IdentifierVersion, Guid Contact, long ContactVersion, Guid Address, long AddressVersion,
@@ -78,6 +79,7 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
         var failures = new List<string>();
         var tokenA = fx.Tenancy.Token(fx.CodeA);
         var tokenB = fx.Tenancy.Token(fx.CodeB);
+        packId = await PackProbe.PublishedPackAsync(fx.Tenancy);
         var a = await MaterialAsync(fx.HostA, tokenA, ct);
         await MaterialAsync(fx.HostB, tokenB, ct); // B's own records, so B's calls have real rows of their own to hit
         var markers = new[] { a.Person, a.Into, a.Identifier, a.Contact, a.Address, a.Relation, a.Qualification, a.Case, a.Employment, a.Unlinked, a.Former, a.Contract, a.To.Company, a.BankAccount, a.Registration, a.Position, a.Policy, a.DraftPolicy, a.Draft, a.PayGroup, a.Period, a.Punching, a.Location, a.Shift, a.Roster, a.PushDevice, a.PullDevice, a.Map, a.RemovalMap, a.Unmapped, a.LeaveType, a.LeaveEntry, a.LeaveDraft, a.LeaveApproved, a.YearEndRun, a.ToLeaveType, a.Mover, a.Component, a.Structure, a.Overtime, a.Penalty, a.LockedPeriod, a.LockRun, a.Adjustment, a.LockedEmployment, a.OneTime, a.PayRun, a.PayInput, a.LoanType, a.LoanEmployment, a.LoanApproved, a.LoanActive, a.Category, a.Claim, a.WaitingClaim, a.WaitingLine, a.Course, a.Session, a.Enrolment, a.LearningRecord, a.PlannedSession, a.HeldSession, a.HeldEnrolment, a.PubRead, a.PubWithdraw, a.PubNewVersion, a.PubAck, a.PubUpdate, a.PubPublish, a.CkTemplate, a.CkChecklist, a.CkEmployment, a.Cycle, a.DraftCycle, a.Participant, a.Goal, a.AgreedGoal, a.PerfEmployment, a.ExcludedParticipant, a.LateEmployment, a.SvcHandle, a.SvcCancel, a.CplObligation, a.CplRetire, a.CplFile, a.CplNa, a.CplAssign, a.CplTemplate, a.CplTemplateRetire, a.TrainingRule, a.TrainingRequirement, a.TrainingWaive, a.TrainingRuleOff, a.CompGrade, a.BondRead, a.BondWaive }.Select(g => g.ToString()).ToList(); // person numbers repeat across customers, so ids only
@@ -146,6 +148,14 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
                 tokenA = await PhoneTokenAsync(fx.CodeA, ct);
                 tokenB = await PhoneTokenAsync(fx.CodeB, ct);
             }
+        }
+        else if (TaskRoute(endpoint.Pattern))
+        {
+            // S1.67a: A's task type, template and task in the status the action needs (assigned to the token user's own employment), A's field-duty assignment.
+            var made = await TaskSetupAsync(a, endpoint, tokenA, ct);
+            markers.AddRange(made.Markers);
+            path = made.Path;
+            body = made.Body;
         }
         else if (endpoint.Pattern.StartsWith("/api/hrm/recruitment/", StringComparison.Ordinal))
         {
@@ -1129,7 +1139,10 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
     private static bool LocationRoute(string pattern) =>
         pattern is "/api/hrm/attendance/mobile-punches" or "/api/hrm/attendance/my-locations" or "/api/hrm/attendance/my-location-exceptions" or "/api/hrm/attendance/location-indicators"
             or "/api/hrm/attendance/location-policy/simulate"
-        || pattern.StartsWith("/api/hrm/attendance/location-notice", StringComparison.Ordinal) || pattern.StartsWith("/api/hrm/attendance/location-exceptions/", StringComparison.Ordinal);
+        || pattern.StartsWith("/api/hrm/attendance/location-notice", StringComparison.Ordinal) || pattern.StartsWith("/api/hrm/attendance/location-exceptions/", StringComparison.Ordinal)
+        // S1.64c: the map, the executive summary, the evidence of one punch, the acceptable use and the purpose register.
+        || pattern.StartsWith("/api/hrm/attendance/location-map", StringComparison.Ordinal) || pattern.StartsWith("/api/hrm/attendance/location-evidence/", StringComparison.Ordinal)
+        || pattern.StartsWith("/api/hrm/attendance/location-use", StringComparison.Ordinal) || pattern.StartsWith("/api/hrm/attendance/location-purposes", StringComparison.Ordinal);
 
     /// <summary>A registered phone and a device-bound session of the customer's token user (S1.61a), so a mobile command can be sent as that user.</summary>
     private async Task<string> PhoneTokenAsync(string code, CancellationToken ct)
@@ -1236,6 +1249,63 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
                 markers.Add(exception.ToString());
                 return ($"{root}/location-exceptions/{exception}/decide", Json(new { decision = "accept" }), markers);
             }
+
+            // S1.64c: the map of A's company (site precision: no acceptable-use gate), the executive summary with A's switch on, one evidence row of A's punch (written by
+            // SQL as the capture writes it, without a position, and the token user's acceptable-use acknowledgement), the acceptable use, and A's purpose register.
+            case "GET /api/hrm/attendance/location-map":
+                return ($"{root}/location-map?companyId={company}&precision=site", null, markers);
+            case "GET /api/hrm/attendance/location-map/summary":
+            {
+                // The switch on for the whole customer in both, so B's own call exercises the path too (with A's company id it finds nothing of A's).
+                foreach (var (host, code) in new[] { (fx.HostA, fx.CodeA), (fx.HostB, fx.CodeB) })
+                {
+                    var on = await SendAsync(host, fx.Tenancy.Token(code), HttpMethod.Put, "/api/cfg/settings/hrm.att.map_executive_enabled",
+                        Json(new { layer = "tenant", value = true, reason = "probe" }), hints: false, ct);
+                    Assert.True(on.Status == HttpStatusCode.OK, on.Body);
+                }
+
+                return ($"{root}/location-map/summary?companyId={company}", null, markers);
+            }
+
+            case "GET /api/hrm/attendance/location-evidence/{eventId:guid}":
+            {
+                var eventId = Guid.CreateVersion7();
+                await using var c = await fx.OpenAdminAsync(fx.CodeA, ct);
+                var employmentCompany = await Recruitment.CareersSupport.ScalarAsync<Guid>(c, "select company_id from hrm.employments where id = $1", ct, a.Punching);
+                var version = await Recruitment.CareersSupport.ScalarAsync<Guid>(c, "select id from hrm.policy_versions where policy_id = $1 order by valid_from limit 1", ct, a.Policy);
+                await Recruitment.CareersSupport.ExecAsync(c, """
+                    insert into hrm.location_evidence (id, company_id, event_id, event_date, employment_id, captured_at, received_at, location_status, result, mode, policy_version_id,
+                        distance_m, network_status, risk_flags, reason, created_at, created_by)
+                    values ($1, $2, $3, current_date, $4, now(), now(), 'unavailable', 'location_unavailable', 'B', $5, null, 'online', '{}'::jsonb, 'probe reason', now(), $6)
+                    """, ct, Guid.CreateVersion7(), employmentCompany, eventId, a.Punching, version, BaselineSeed.SystemUserId);
+                await Recruitment.CareersSupport.ExecAsync(c, """
+                    insert into hrm.location_use_acknowledgements (id, user_id, text_version, language, acknowledged_at, created_at, created_by)
+                    values ($1, $2, 1, 'en', now(), now(), $2) on conflict (user_id, text_version) do nothing
+                    """, ct, Guid.CreateVersion7(), BaselineSeed.SystemUserId);
+                markers.Add(eventId.ToString());
+                return ($"{root}/location-evidence/{eventId}", null, markers);
+            }
+
+            case "GET /api/hrm/attendance/location-use":
+                return (root + "/location-use", null, markers);
+            case "POST /api/hrm/attendance/location-use/acknowledge":
+                return (root + "/location-use/acknowledge", Json(new { version = 1, language = "en" }), markers);
+            case "GET /api/hrm/attendance/location-purposes/register":
+                return (root + "/location-purposes/register", null, markers);
+            case "POST /api/hrm/attendance/location-purposes/suggested":
+                return (root + "/location-purposes/suggested", null, markers);
+            case "PUT /api/hrm/attendance/location-purposes/{id:guid}":
+            {
+                var added = await SendAsync(fx.HostA, tokenA, HttpMethod.Post, root + "/location-purposes/suggested", null, hints: false, ct);
+                Assert.True((int)added.Status is >= 200 and < 300, added.Body);
+                await using var c = await fx.OpenAdminAsync(fx.CodeA, ct);
+                var purpose = await Recruitment.CareersSupport.ScalarAsync<Guid>(c, "select id from hrm.location_purposes where code = 'punch_position'", ct);
+                markers.Add(purpose.ToString());
+                return ($"{root}/location-purposes/{purpose}", Json(new { purpose = "To check attendance at authorised workplaces (probe)", status = "to_review" }), markers);
+            }
+
+            case "GET /api/hrm/attendance/location-purposes/dpia":
+                return ($"{root}/location-purposes/dpia?companyId={company}&language=en", null, markers);
 
             default:
                 // GET my-locations, my-location-exceptions: the token user's own (none of A's ids in the path).
@@ -2527,6 +2597,11 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             "GET /api/hrm/policy-assignment-sets" => ($"/api/hrm/policy-assignment-sets?companyId={m.Org.Company}&policyType=probation", null),
             "POST /api/hrm/policy-assignment-sets/check" => ("/api/hrm/policy-assignment-sets/check", Json(SetBody(m))),
             "POST /api/hrm/policy-assignment-sets/activate" => ("/api/hrm/policy-assignment-sets/activate", Json(SetBody(m))),
+            // S1.73a: simulation of a policy change (A's company and draft; read only).
+            "POST /api/hrm/policies/simulate" => ("/api/hrm/policies/simulate", Json(new { companyId = m.Org.Company, policyType = "probation", assignments = Array.Empty<object>() })),
+            // S1.73a: the employee's own request for a copy of their data (the token user is A's own employee user of the probe: it names no person).
+            "POST /api/hrm/me/data-export" => ("/api/hrm/me/data-export", Json(new { reason = "probe", language = "en" })),
+            "POST /api/hrm/policies/pack-impact" => ("/api/hrm/policies/pack-impact", Json(new { packId })),
             "GET /api/hrm/policy-resolution" => ($"/api/hrm/policy-resolution?employmentId={m.Employment}&policyType=probation", null),
             // S1.27a: punches of the token user's own employment, a kiosk punch for a mapped badge, a QR scan of A's location, A's QR code, the events batch of A's employment.
             "POST /api/hrm/attendance/events" => ("/api/hrm/attendance/events", Json(new
@@ -2683,6 +2758,7 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             "GET /api/hrm/attendance/exceptions" => ($"/api/hrm/attendance/exceptions?companyId={m.Org.Company}", null),
             "GET /api/hrm/attendance/dashboard" => ($"/api/hrm/attendance/dashboard?companyId={m.Org.Company}", null),
             "GET /api/hrm/attendance/dashboard/people" => ($"/api/hrm/attendance/dashboard/people?companyId={m.Org.Company}&status=present", null),
+            "GET /api/hrm/attendance/dashboard/location-people" => ($"/api/hrm/attendance/dashboard/location-people?companyId={m.Org.Company}&flag=remote", null), // S1.64c
             "GET /api/hrm/attendance/reports" => ("/api/hrm/attendance/reports", null),
             "GET /api/hrm/attendance/reports/{code}" => ($"/api/hrm/attendance/reports/muster_daily?companyId={m.Org.Company}&from=2024-06-01&to=2024-06-30", null),
             "GET /api/hrm/report-catalogue" => ("/api/hrm/report-catalogue", null),
@@ -2886,6 +2962,13 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             "GET /api/hrm/me/employments" => ("/api/hrm/me/employments", null),
             "GET /api/hrm/me/profile" => ("/api/hrm/me/profile", null),
             "GET /api/hrm/me/home" => ("/api/hrm/me/home", null),
+            // S1.68a: the person's own attendance month and day (the token user's own; none of A's ids in the path).
+            // The suite calls the same path as B's own control call, so no id of A is named (review S1.68 L6: naming A's employment would refuse B's own call by design).
+            "GET /api/hrm/me/attendance/month" => ("/api/hrm/me/attendance/month", null),
+            "GET /api/hrm/me/attendance/days/{date}" => ($"/api/hrm/me/attendance/days/{Iso(DateOnly.FromDateTime(DateTime.UtcNow).AddDays(-1))}", null),
+            // S1.68b: the person's own leave summary and history (the token user's own; none of A's ids in the path).
+            "GET /api/hrm/me/leave/summary" => ("/api/hrm/me/leave/summary", null),
+            "GET /api/hrm/me/leave/requests" => ("/api/hrm/me/leave/requests", null),
             "GET /api/hrm/me/change-rules" => ("/api/hrm/me/change-rules", null),
             "GET /api/hrm/me/change-requests" => ("/api/hrm/me/change-requests", null),
             "POST /api/hrm/me/change-requests" => ("/api/hrm/me/change-requests", Json(new { kind = "contact", proposed = new { kind = "mobile", value = "0300" + Guid.NewGuid().ToString("N")[..7] } })),
@@ -3009,6 +3092,8 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             var key when LocationRoute(endpoint.Pattern) => (endpoint.Pattern, null),
             // S1.66a: recruitment; RecruitmentSetupAsync makes the real target.
             var key when key.Contains("/api/hrm/recruitment/", StringComparison.Ordinal) => (endpoint.Pattern, null),
+            // S1.67a: placeholder; TaskSetupAsync makes A's own material and replaces it.
+            var key when TaskRoute(endpoint.Pattern) => (endpoint.Pattern, null),
             var key => throw new InvalidOperationException($"No probe target for HR endpoint {key}; extend HrmProbe."),
         };
     }

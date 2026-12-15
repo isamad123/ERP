@@ -50,11 +50,21 @@ public sealed partial class DataDesignTests(MigratedDatabases db)
         // S1.64a (CR-141): attendance sites, their geo-fence versions and who each site applies to.
         // S1.63c (CR-143, R-830): the segregation-of-duties rules and their append-only findings.
         // S1.64b (CR-145): location evidence of phone punches, the location notices and their acknowledgements.
+        // S1.64c (CR-150): the purpose register of location data and the viewers' acceptable-use acknowledgements.
+        // S1.67a (CR-151): field tasks part a, eight tables (types, templates, tasks, assignees, checkpoints, activity, submissions, field duty assignments).
+        // S1.77a (CR-140, R-784): the push relay's six control-plane tables (licences, installations, nonces, usage, deliveries, registration windows).
+        // S1.67b (CR-154): the reminders already raised for a task and an assignee (hrm.task_reminders).
         // S1.66b (CR-148): recruitment part b, ten tables (pipelines, stages, stage history, interviews, panels, scorecard templates, scorecards, ratings, assessments, reference checks).
-        Assert.Equal(286, design.Count);
+        Assert.Equal(303, design.Count);
+        Assert.Contains(design, t => t.Schema == "cp" && t.Name == "push_relay_licences");
+        Assert.Contains(design, t => t.Schema == "cp" && t.Name == "push_relay_windows");
+        Assert.Contains(design, t => t.Schema == "hrm" && t.Name == "location_purposes");
+        Assert.Contains(design, t => t.Schema == "hrm" && t.Name == "location_use_acknowledgements");
         Assert.Contains(design, t => t.Schema == "iam" && t.Name == "sod_rules");
         Assert.Contains(design, t => t.Schema == "iam" && t.Name == "sod_findings");
         Assert.Contains(design, t => t.Schema == "hrm" && t.Name == "location_evidence");
+        Assert.Contains(design, t => t.Schema == "hrm" && t.Name == "tasks");
+        Assert.Contains(design, t => t.Schema == "hrm" && t.Name == "field_duty_assignments");
         Assert.Contains(design, t => t.Schema == "hrm" && t.Name == "geo_fences");
         Assert.Contains(design, t => t.Schema == "itg" && t.Name == "client_actions");
         Assert.Contains(design, t => t.Schema == "ntf" && t.Name == "push_tokens");
@@ -89,7 +99,7 @@ public sealed partial class DataDesignTests(MigratedDatabases db)
         Assert.Contains(design, t => t.Schema == "iam" && t.Name == "one_time_tokens");
         Assert.Contains(design, t => t.Schema == "iam" && t.Name == "mfa_recovery_codes");
         Assert.Contains(design, t => t.Schema == "iam" && t.Name == "user_group_roles");
-        Assert.Equal(25, design.Count(t => t.Database == "control_plane")); // 15 before S1.17a, which added the four platform sign-in tables, S1.17b two more, S1.63a the two fleet tables and S1.63b the masking profiles and support grants
+        Assert.Equal(31, design.Count(t => t.Database == "control_plane")); // 15 before S1.17a, which added the four platform sign-in tables, S1.17b two more, S1.63a the two fleet tables, S1.63b the masking profiles and support grants, and S1.77a the six push relay tables
         Assert.Equal(24, MigratedDatabases.Catalog.Tables.Count(t => t.Name is "outbox_messages" or "inbox_messages"));
     }
 

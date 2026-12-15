@@ -48,6 +48,21 @@ api_excluded:
   - hrm.scorecard_scores
   - hrm.assessments
   - hrm.reference_checks
+  # S1.64c (CR-150, R-975): a viewer's acceptable-use acknowledgements are read and written only through /api/hrm/attendance/location-use (the caller's own).
+  - hrm.location_use_acknowledgements
+  # S1.67a (CR-151, R-992): task types, templates, tasks and their parts are read only through the task services (/api/hrm/task-types, /task-templates, /tasks,
+  # /my/tasks, /field-duty-assignments): a task is seen through its assignees' employments, the creator, the assigner and the reviewer, which a generated list
+  # cannot apply, and the sealed assigned point is never listed.
+  - hrm.task_types
+  - hrm.task_templates
+  - hrm.tasks
+  - hrm.task_assignees
+  - hrm.task_checkpoints
+  - hrm.task_activity
+  - hrm.task_submissions
+  - hrm.field_duty_assignments
+  # S1.67b (CR-154): the reminders already raised are read by no screen.
+  - hrm.task_reminders
   # S1.62a (R-650): the parallel-run tool serves its own reads under /api/hrm/parallel-runs and /api/hrm/parallel-mappings (the generated list of the same address would be ambiguous), with the salary class and the audit of what is shown.
   - hrm.parallel_runs
   - hrm.parallel_run_lines

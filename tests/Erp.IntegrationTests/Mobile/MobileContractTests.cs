@@ -1,6 +1,4 @@
-using System.Diagnostics;
 using System.Net;
-using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Erp.IntegrationTests.Identity;
@@ -108,7 +106,7 @@ public sealed class MobileContractTests(TenancyFixture fx) : IAsyncLifetime
         foreach (var scenario in new[]
         {
             "endpoint_lookup_gives_the_customer_host", "step_up_then_sign_out_ends_the_session", "device_approval_is_reported_until_trusted",
-            "revoked_phone_wipes_everything_then_confirms",
+            "revoked_phone_wipes_everything_then_confirms", "outbox_and_offline_store_sync_against_a_real_host",
         })
         {
             data.Add(scenario, "current");
@@ -148,49 +146,16 @@ public sealed class MobileContractTests(TenancyFixture fx) : IAsyncLifetime
 
     private async Task RunAsync(string root, string scenario, string clientRoot, string login, Guid record, Guid user)
     {
-        var port = new Uri(_real.Urls.Single()).Port;
-        var start = new ProcessStartInfo("node")
+        var environment = new Dictionary<string, string>
         {
-            WorkingDirectory = root,
-            RedirectStandardOutput = true,
-            RedirectStandardInput = true,
-            RedirectStandardError = true,
+            ["CONTRACT_HOST"] = TenancyFixture.HostOf(C),
+            ["CONTRACT_CODE"] = C,
+            ["CONTRACT_CONSOLE"] = TenancyFixture.ConsoleHost, // the control-plane host of the company-code lookup (S1.65b)
+            ["CONTRACT_LOGIN"] = login,
+            ["CONTRACT_PASSWORD"] = IdentityHarness.Password,
+            ["CONTRACT_RECORD"] = record.ToString(),
         };
-        foreach (var arg in new[] { "--experimental-transform-types", "--no-warnings", Path.Combine("mobile", "tests", "contract", "run.ts"), scenario })
-        {
-            start.ArgumentList.Add(arg);
-        }
-
-        start.Environment["CLIENT_ROOT"] = clientRoot;
-        start.Environment["CONTRACT_PORT"] = port.ToString(System.Globalization.CultureInfo.InvariantCulture);
-        start.Environment["CONTRACT_HOST"] = TenancyFixture.HostOf(C);
-        start.Environment["CONTRACT_CODE"] = C;
-        start.Environment["CONTRACT_CONSOLE"] = TenancyFixture.ConsoleHost; // the control-plane host of the company-code lookup (S1.65b)
-        start.Environment["CONTRACT_LOGIN"] = login;
-        start.Environment["CONTRACT_PASSWORD"] = IdentityHarness.Password;
-        start.Environment["CONTRACT_RECORD"] = record.ToString();
-
-        using var node = Process.Start(start) ?? throw new InvalidOperationException("Node.js 22 or later is required for the mobile contract tests (it must be on the PATH).");
-        var stderr = node.StandardError.ReadToEndAsync(Ct);
-        string? verdict = null;
-        var output = new StringBuilder();
-        while (await node.StandardOutput.ReadLineAsync(Ct) is { } line)
-        {
-            output.AppendLine(line);
-            if (line.StartsWith("@@ASK ", StringComparison.Ordinal))
-            {
-                var answer = await AnswerAsync(JsonNode.Parse(line[6..])!.AsObject(), user);
-                await node.StandardInput.WriteLineAsync(answer.ToJsonString().AsMemory(), Ct);
-                await node.StandardInput.FlushAsync(Ct);
-            }
-            else if (line.StartsWith("@@OK", StringComparison.Ordinal) || line.StartsWith("@@FAIL", StringComparison.Ordinal))
-            {
-                verdict = line;
-            }
-        }
-
-        await node.WaitForExitAsync(Ct);
-        Assert.True(verdict == "@@OK" && node.ExitCode == 0, $"scenario {scenario} ({Path.GetFileName(Path.GetDirectoryName(clientRoot))}): {verdict}\n{output}\n{await stderr}");
+        await ContractNode.RunAsync(root, scenario, clientRoot, new Uri(_real.Urls.Single()).Port, environment, ask => AnswerAsync(ask, user), Ct);
     }
 
     private async Task<JsonObject> AnswerAsync(JsonObject ask, Guid user)
@@ -243,14 +208,6 @@ public sealed class MobileContractTests(TenancyFixture fx) : IAsyncLifetime
         return (await command.ExecuteScalarAsync(Ct))!;
     }
 
-    private static string RepositoryRoot()
-    {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "Erp.sln")))
-        {
-            dir = dir.Parent;
-        }
+    private static string RepositoryRoot() => ContractNode.RepositoryRoot();
 
-        return dir?.FullName ?? throw new InvalidOperationException("repository root not found");
-    }
 }

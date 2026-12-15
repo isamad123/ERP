@@ -2,14 +2,14 @@
      migrations ran (slice S1.02). Do not edit by hand. </auto-generated> -->
 # Data dictionary (generated from the live database)
 
-Release 1.0. Customer database: 285 tables. Control-plane database: 25 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
+Release 1.0. Customer database: 296 tables. Control-plane database: 31 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
 
 | Database | Schema | Tables |
 | --- | --- | --- |
 | customer | aud | 7 |
 | customer | cfg | 21 |
 | customer | doc | 7 |
-| customer | hrm | 164 |
+| customer | hrm | 175 |
 | customer | iam | 30 |
 | customer | itg | 14 |
 | customer | job | 5 |
@@ -18,7 +18,7 @@ Release 1.0. Customer database: 285 tables. Control-plane database: 25 tables. E
 | customer | org | 11 |
 | customer | ref | 7 |
 | customer | wf | 7 |
-| control plane | cp | 25 |
+| control plane | cp | 31 |
 
 ## Customer database
 
@@ -41,6 +41,8 @@ Partitioned by range; 37 partitions.
 | created_at | timestamp with time zone | no |  |  |
 | created_by | uuid | no |  |  |
 | correlation_id | uuid | yes |  | the request that showed the fields (spec 03 section 6.2; CR-028 P4) |
+| purpose | text | yes |  | why the viewer looked, when the module asks for one (S1.64c: location evidence, setting hrm.att.evidence_purpose_required) |
+| view_scope | text | yes |  | what the view covered, as the module describes it (S1.64c: company, site, unit, person and days of a map or evidence view) |
 
 Constraints:
 
@@ -3267,6 +3269,58 @@ Triggers:
 - `tg_expiry_reminders_append_only` CREATE TRIGGER tg_expiry_reminders_append_only BEFORE DELETE OR UPDATE ON hrm.expiry_reminders FOR EACH ROW EXECUTE FUNCTION hrm.tg_refuse_change()
 - `tg_expiry_reminders_no_truncate` CREATE TRIGGER tg_expiry_reminders_no_truncate BEFORE TRUNCATE ON hrm.expiry_reminders FOR EACH STATEMENT EXECUTE FUNCTION hrm.tg_refuse_change()
 
+### hrm.field_duty_assignments
+
+A dated field-duty assignment of an employee for attendance mode D: the attendance sites where punches are accepted, optionally an area (FR-HRM-ATT-39). Requirements: ATT-39. Source: hrm-tasks.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| employment_id | uuid | no |  | fk hrm.employments |
+| valid_from | date | no |  |  |
+| valid_to | date | yes |  | the day after its last day; empty means open-ended |
+| site_ids | jsonb | no |  | the attendance sites (hrm.attendance_sites ids) where a punch is inside the assignment, default [] |
+| area_point | bytea | yes |  | an allowed area's centre, sealed with the customer's data key (purpose hrm.field_duty_assignments.area_point): JSON {lat, lon} |
+| area_radius_m | numeric(9,2) | yes |  |  |
+| task_id | uuid | yes |  | fk hrm.tasks; the task the duty is for |
+| note | text | yes |  |  |
+| approved_by | uuid | no |  | the person who made it (never the employee, FR-XM-32) |
+| approved_at | timestamp with time zone | no |  |  |
+| cancelled_at | timestamp with time zone | yes |  |  |
+| cancelled_by | uuid | yes |  |  |
+| cancel_reason | text | yes |  |  |
+| status | text | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_field_duty_assignments_area` CHECK (((area_point IS NULL) = (area_radius_m IS NULL)))
+- `ck_field_duty_assignments_dates` CHECK (((valid_to IS NULL) OR (valid_to > valid_from)))
+- `ck_field_duty_assignments_place` CHECK (((jsonb_array_length(site_ids) > 0) OR (area_point IS NOT NULL)))
+- `ck_field_duty_assignments_radius` CHECK (((area_radius_m IS NULL) OR (area_radius_m > (0)::numeric)))
+- `ck_field_duty_assignments_site_ids` CHECK ((jsonb_typeof(site_ids) = 'array'::text))
+- `ck_field_duty_assignments_status` CHECK ((status = ANY (ARRAY['active'::text, 'cancelled'::text])))
+- `fk_field_duty_assignments_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `fk_field_duty_assignments_employment_id` FOREIGN KEY (company_id, employment_id) REFERENCES hrm.employments(company_id, id)
+- `fk_field_duty_assignments_task_id` FOREIGN KEY (company_id, task_id) REFERENCES hrm.tasks(company_id, id)
+- `pk_field_duty_assignments` PRIMARY KEY (id)
+
+Indexes:
+
+- `ix_field_duty_assignments_company_id_employment_id_valid_from` CREATE INDEX ix_field_duty_assignments_company_id_employment_id_valid_from ON hrm.field_duty_assignments USING btree (company_id, employment_id, valid_from)
+- `ix_field_duty_assignments_company_id_task_id` CREATE INDEX ix_field_duty_assignments_company_id_task_id ON hrm.field_duty_assignments USING btree (company_id, task_id)
+- `ix_field_duty_assignments_employment_id` CREATE INDEX ix_field_duty_assignments_employment_id ON hrm.field_duty_assignments USING btree (employment_id)
+- `ix_field_duty_assignments_task_id` CREATE INDEX ix_field_duty_assignments_task_id ON hrm.field_duty_assignments USING btree (task_id)
+
+Triggers:
+
+- `tg_field_duty_assignments_never_deleted` CREATE TRIGGER tg_field_duty_assignments_never_deleted BEFORE DELETE ON hrm.field_duty_assignments FOR EACH ROW EXECUTE FUNCTION hrm.tg_tasks_never_deleted()
+
 ### hrm.final_settlement_items
 
 The open items of a leaver seen by the final settlement and their recorded resolution (S1.43, FR-XM-29). Requirements: FR-XM-29, PAY-26, LON-05. Source: hrm-pay.yaml.
@@ -4548,7 +4602,7 @@ Triggers:
 
 ### hrm.location_evidence
 
-Raw location and device facts of one phone punch, apart from the attendance result (FR-HRM-ATT-46, -49, -53, DAT-03, GHR-13). Requirements: ATT-46, ATT-47, ATT-48, ATT-49, ATT-53, ATT-54, DAT-01, DAT-03, DAT-06. Source: hrm-time.yaml.
+Raw location and device facts of one phone punch, apart from the attendance result (FR-HRM-ATT-46, -49, -53, DAT-03, GHR-13). Requirements: ATT-46, ATT-47, ATT-48, ATT-49, ATT-53, ATT-54, DAT-01, DAT-03, DAT-06. From S1.64c the evidence purge job and an approved erasure clear position and grid_cell once and record purged_at and purge_reason (rule hrm.tg_location_evidence_purge). Source: hrm-time.yaml.
 
 Partitioned by range; 37 partitions.
 
@@ -4567,8 +4621,8 @@ Partitioned by range; 37 partitions.
 | grid_cell | text | yes |  | rounded cell for aggregates (hrm.att.map_grid_decimals); empty when not set or no position kept |
 | location_status | text | no |  | what the phone reported about its position |
 | result | text | no |  | the server's verdict (ATT-49) |
-| mode | text | no |  | mode of the attendance_location policy in force at capture (A, B, C or D) |
-| policy_version_id | uuid | no |  | fk hrm.policy_versions |
+| mode | text | yes |  | mode of the attendance_location policy in force at capture (A, B, C or D) |
+| policy_version_id | uuid | yes |  | fk hrm.policy_versions |
 | site_id | uuid | yes |  | fk hrm.attendance_sites; the site judged (nearest or the one containing the position) |
 | fence_id | uuid | yes |  | the hrm.geo_fences version judged (plain uuid: versions are never deleted, so no key is needed and the S1.64a table stays as merged) |
 | distance_m | numeric(12,2) | yes |  | metres outside the nearest boundary of the person's sites (0 inside) |
@@ -4581,6 +4635,11 @@ Partitioned by range; 37 partitions.
 | retention_until | date | yes |  | the last day the position is kept (part c purges it); empty when no position is kept |
 | created_at | timestamp with time zone | no |  |  |
 | created_by | uuid | no |  |  |
+| subject_kind | text | no | 'attendance_event'::text | default attendance_event; what the row is the evidence of (S1.67a) |
+| task_id | uuid | yes |  | the hrm.tasks row of a task event (plain uuid: tasks are never deleted, and a key cannot be added to the merged table; S1.67a) |
+| task_event_kind | text | yes |  | the task event that captured the position (S1.67a, TFA-37) |
+| purged_at | timestamp with time zone | yes |  | when the position and grid cell were cleared (S1.64c: the purge job after retention_until, or an approved erasure); the verdict stays |
+| purge_reason | text | yes |  | why the position was cleared (S1.64c) |
 
 Constraints:
 
@@ -4589,9 +4648,13 @@ Constraints:
 - `ck_location_evidence_mode` CHECK ((mode = ANY (ARRAY['A'::text, 'B'::text, 'C'::text, 'D'::text])))
 - `ck_location_evidence_network_status` CHECK ((network_status = ANY (ARRAY['online'::text, 'offline'::text])))
 - `ck_location_evidence_position_status` CHECK ((("position" IS NULL) OR (location_status = 'ok'::text)))
-- `ck_location_evidence_result` CHECK ((result = ANY (ARRAY['inside'::text, 'outside'::text, 'accuracy_insufficient'::text, 'location_unavailable'::text, 'services_disabled'::text, 'mock_suspected'::text, 'unrecognized_location'::text])))
+- `ck_location_evidence_purge_reason` CHECK ((purge_reason = ANY (ARRAY['retention'::text, 'erasure'::text])))
+- `ck_location_evidence_result` CHECK ((result = ANY (ARRAY['inside'::text, 'outside'::text, 'accuracy_insufficient'::text, 'location_unavailable'::text, 'services_disabled'::text, 'mock_suspected'::text, 'unrecognized_location'::text, 'not_validated'::text])))
 - `ck_location_evidence_retention` CHECK ((("position" IS NULL) OR (retention_until IS NOT NULL)))
 - `ck_location_evidence_risk_flags` CHECK ((jsonb_typeof(risk_flags) = 'object'::text))
+- `ck_location_evidence_subject` CHECK ((((subject_kind = 'attendance_event'::text) AND (mode IS NOT NULL) AND (policy_version_id IS NOT NULL) AND (task_id IS NULL) AND (task_event_kind IS NULL)) OR ((subject_kind = 'task_event'::text) AND (task_id IS NOT NULL) AND (task_event_kind IS NOT NULL) AND (mode IS NULL) AND (policy_version_id IS NULL))))
+- `ck_location_evidence_subject_kind` CHECK ((subject_kind = ANY (ARRAY['attendance_event'::text, 'task_event'::text])))
+- `ck_location_evidence_task_event_kind` CHECK ((task_event_kind = ANY (ARRAY['start'::text, 'progress'::text, 'checkpoint'::text, 'submission'::text, 'other'::text])))
 - `fk_location_evidence_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
 - `fk_location_evidence_employment_id` FOREIGN KEY (company_id, employment_id) REFERENCES hrm.employments(company_id, id)
 - `fk_location_evidence_policy_version_id` FOREIGN KEY (policy_version_id) REFERENCES hrm.policy_versions(id)
@@ -4609,8 +4672,9 @@ Indexes:
 
 Triggers:
 
-- `tg_location_evidence_append_only` CREATE TRIGGER tg_location_evidence_append_only BEFORE DELETE OR UPDATE ON hrm.location_evidence FOR EACH ROW EXECUTE FUNCTION hrm.tg_refuse_change()
+- `tg_location_evidence_append_only` CREATE TRIGGER tg_location_evidence_append_only BEFORE DELETE OR UPDATE ON hrm.location_evidence FOR EACH ROW EXECUTE FUNCTION hrm.tg_refuse_change('position', 'grid_cell', 'purged_at', 'purge_reason')
 - `tg_location_evidence_no_truncate` CREATE TRIGGER tg_location_evidence_no_truncate BEFORE TRUNCATE ON hrm.location_evidence FOR EACH STATEMENT EXECUTE FUNCTION hrm.tg_refuse_change()
+- `tg_location_evidence_purge` CREATE TRIGGER tg_location_evidence_purge BEFORE UPDATE ON hrm.location_evidence FOR EACH ROW EXECUTE FUNCTION hrm.tg_location_evidence_purge()
 
 ### hrm.location_notices
 
@@ -4652,6 +4716,71 @@ Indexes:
 Triggers:
 
 - `tg_location_notices_rules` CREATE TRIGGER tg_location_notices_rules BEFORE INSERT OR DELETE OR UPDATE ON hrm.location_notices FOR EACH ROW EXECUTE FUNCTION hrm.tg_location_notices_rules()
+
+### hrm.location_purposes
+
+Purpose register of location data: category, purpose, legal or policy basis, retention, who may see it and when it is next reviewed (FR-HRM-PRV-08, GHR-11). Requirements: PRV-08, PRV-09, GHR-11. Source: hrm-time.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| code | text | no |  | the data category's stable code (seeded rows: the categories of spec 06a section 34.2) |
+| data_category | text | no |  | what is kept, in plain words |
+| purpose | text | no |  | why it is kept |
+| legal_basis | text | yes |  | the legal or policy basis; empty until counsel fills it in (never shipped filled) |
+| retention_months | integer | yes |  | how long it is kept; empty means not decided (no default, AS-4) |
+| access_roles | jsonb | no |  | role codes that may see it, default [] |
+| review_date | date | yes |  | when the row is next reviewed |
+| note | text | yes |  |  |
+| reviewed_by | uuid | yes |  | fk iam.users; who last marked it reviewed |
+| reviewed_at | timestamp with time zone | yes |  |  |
+| status | text | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_location_purposes_access_roles` CHECK ((jsonb_typeof(access_roles) = 'array'::text))
+- `ck_location_purposes_code_code` CHECK ((((length(code) >= 1) AND (length(code) <= 40)) AND (code = btrim(code))))
+- `ck_location_purposes_retention` CHECK (((retention_months IS NULL) OR ((retention_months >= 0) AND (retention_months <= 1200))))
+- `ck_location_purposes_reviewed_basis` CHECK (((status <> 'reviewed'::text) OR (legal_basis IS NOT NULL)))
+- `ck_location_purposes_status` CHECK ((status = ANY (ARRAY['to_review'::text, 'reviewed'::text, 'retired'::text])))
+- `fk_location_purposes_reviewed_by` FOREIGN KEY (reviewed_by) REFERENCES iam.users(id)
+- `pk_location_purposes` PRIMARY KEY (id)
+- `uq_location_purposes_code` UNIQUE (code)
+
+Indexes:
+
+- `ix_location_purposes_reviewed_by` CREATE INDEX ix_location_purposes_reviewed_by ON hrm.location_purposes USING btree (reviewed_by)
+
+### hrm.location_use_acknowledgements
+
+A viewer's acknowledgement of the acceptable use of location evidence before the first view (FR-HRM-ATT-72, PRV-11). Requirements: ATT-72, PRV-11. Source: hrm-time.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| user_id | uuid | no |  | the viewer (iam.users id, plain uuid: D-10) |
+| text_version | integer | no |  | the version of the acceptable-use text acknowledged |
+| language | text | no |  | language the text was shown in |
+| acknowledged_at | timestamp with time zone | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+
+Constraints:
+
+- `ck_location_use_acknowledgements_language` CHECK ((language ~ '^[a-z]{2,3}$'::text))
+- `ck_location_use_acknowledgements_version` CHECK ((text_version >= 1))
+- `pk_location_use_acknowledgements` PRIMARY KEY (id)
+- `uq_location_use_acknowledgements_user_id_text_version` UNIQUE (user_id, text_version)
+
+Triggers:
+
+- `tg_location_use_acknowledgements_append_only` CREATE TRIGGER tg_location_use_acknowledgements_append_only BEFORE DELETE OR UPDATE ON hrm.location_use_acknowledgements FOR EACH ROW EXECUTE FUNCTION hrm.tg_refuse_change()
+- `tg_location_use_acknowledgements_no_truncate` CREATE TRIGGER tg_location_use_acknowledgements_no_truncate BEFORE TRUNCATE ON hrm.location_use_acknowledgements FOR EACH STATEMENT EXECUTE FUNCTION hrm.tg_refuse_change()
 
 ### hrm.mandatory_training_rules
 
@@ -7779,6 +7908,437 @@ Indexes:
 - `ix_strength_exceptions_company_id_workflow_instance_id` CREATE INDEX ix_strength_exceptions_company_id_workflow_instance_id ON hrm.strength_exceptions USING btree (company_id, workflow_instance_id)
 - `ix_strength_exceptions_employment_id_status` CREATE INDEX ix_strength_exceptions_employment_id_status ON hrm.strength_exceptions USING btree (employment_id, status)
 
+### hrm.task_activity
+
+The immutable history of a task: every status change with actor, time and reason, progress, checkpoints, comments, evidence and location marks (TFA-17, -27, -28, -53, -62). Requirements: TFA-17, TFA-27, TFA-28, TFA-32, TFA-33, TFA-36, TFA-53, TFA-62, DAT-01. Source: hrm-tasks.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| task_id | uuid | no |  | fk hrm.tasks |
+| kind | text | no |  |  |
+| actor_user_id | uuid | yes |  | who acted; empty for the system |
+| captured_at | timestamp with time zone | no |  | when it happened (the phone's capture time corrected by the server, else the server's time) |
+| received_at | timestamp with time zone | no |  | server receipt time (GHR-13) |
+| from_status | text | yes |  |  |
+| to_status | text | yes |  |  |
+| reason | text | yes |  | required for on hold, returned, rejected and cancelled (TFA-17) |
+| comment | text | yes |  |  |
+| visibility | text | no |  | default all: who may read a comment (TFA-53) |
+| work_minutes | integer | yes |  | time spent the assignee recorded (TFA-28) |
+| details | jsonb | yes |  | ids and codes only: checkpoint, files, location result and distance, blocker code |
+| device_id | uuid | yes |  | the registered phone (plain uuid, D-10) |
+| client_key | text | yes |  | the phone's idempotency key, when sent from the phone |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+
+Constraints:
+
+- `ck_task_activity_kind` CHECK ((kind = ANY (ARRAY['created'::text, 'status'::text, 'assignment'::text, 'progress'::text, 'checkpoint'::text, 'comment'::text, 'evidence'::text, 'cannot_perform'::text, 'flag'::text])))
+- `ck_task_activity_visibility` CHECK ((visibility = ANY (ARRAY['all'::text, 'reviewers'::text])))
+- `ck_task_activity_work_minutes` CHECK (((work_minutes IS NULL) OR ((work_minutes >= 0) AND (work_minutes <= 100000))))
+- `fk_task_activity_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `fk_task_activity_task_id` FOREIGN KEY (company_id, task_id) REFERENCES hrm.tasks(company_id, id)
+- `pk_task_activity` PRIMARY KEY (id)
+
+Indexes:
+
+- `ix_task_activity_company_id_captured_at` CREATE INDEX ix_task_activity_company_id_captured_at ON hrm.task_activity USING btree (company_id, captured_at)
+- `ix_task_activity_company_id_task_id` CREATE INDEX ix_task_activity_company_id_task_id ON hrm.task_activity USING btree (company_id, task_id)
+- `ix_task_activity_task_id_captured_at` CREATE INDEX ix_task_activity_task_id_captured_at ON hrm.task_activity USING btree (task_id, captured_at)
+
+Triggers:
+
+- `tg_task_activity_append_only` CREATE TRIGGER tg_task_activity_append_only BEFORE DELETE OR UPDATE ON hrm.task_activity FOR EACH ROW EXECUTE FUNCTION hrm.tg_refuse_change()
+- `tg_task_activity_no_truncate` CREATE TRIGGER tg_task_activity_no_truncate BEFORE TRUNCATE ON hrm.task_activity FOR EACH STATEMENT EXECUTE FUNCTION hrm.tg_refuse_change()
+
+### hrm.task_assignees
+
+Who a task is for: one row per employee, how they were chosen and when they acknowledged; an ended row is kept after a reassignment (TFA-02, -14). Requirements: TFA-02, TFA-09, TFA-11, TFA-14, TFA-23, TFA-69. Source: hrm-tasks.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| task_id | uuid | no |  | fk hrm.tasks |
+| employment_id | uuid | no |  | fk hrm.employments |
+| assigned_via | text | no |  | a team or department is expanded to its members when assigned (frozen) |
+| source_id | uuid | yes |  | the team's manager employment or the department's unit it came from |
+| active | boolean | no | true | default true; false once reassigned or removed |
+| ended_at | timestamp with time zone | yes |  |  |
+| ended_reason | text | yes |  |  |
+| replaced_by_id | uuid | yes |  | fk hrm.task_assignees; the assignee who took over |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_task_assignees_active` CHECK ((active = (ended_at IS NULL)))
+- `ck_task_assignees_assigned_via` CHECK ((assigned_via = ANY (ARRAY['employee'::text, 'team'::text, 'department'::text, 'reassignment'::text])))
+- `fk_task_assignees_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `fk_task_assignees_employment_id` FOREIGN KEY (company_id, employment_id) REFERENCES hrm.employments(company_id, id)
+- `fk_task_assignees_replaced_by_id` FOREIGN KEY (company_id, replaced_by_id) REFERENCES hrm.task_assignees(company_id, id)
+- `fk_task_assignees_task_id` FOREIGN KEY (company_id, task_id) REFERENCES hrm.tasks(company_id, id)
+- `pk_task_assignees` PRIMARY KEY (id)
+- `uq_task_assignees_company_id_id` UNIQUE (company_id, id)
+
+Indexes:
+
+- `ix_task_assignees_company_id_employment_id` CREATE INDEX ix_task_assignees_company_id_employment_id ON hrm.task_assignees USING btree (company_id, employment_id)
+- `ix_task_assignees_company_id_replaced_by_id` CREATE INDEX ix_task_assignees_company_id_replaced_by_id ON hrm.task_assignees USING btree (company_id, replaced_by_id)
+- `ix_task_assignees_company_id_task_id` CREATE INDEX ix_task_assignees_company_id_task_id ON hrm.task_assignees USING btree (company_id, task_id)
+- `ix_task_assignees_employment_id` CREATE INDEX ix_task_assignees_employment_id ON hrm.task_assignees USING btree (employment_id)
+- `ix_task_assignees_replaced_by_id` CREATE INDEX ix_task_assignees_replaced_by_id ON hrm.task_assignees USING btree (replaced_by_id)
+- `uq_task_assignees_task_id_employment_id` CREATE UNIQUE INDEX uq_task_assignees_task_id_employment_id ON hrm.task_assignees USING btree (task_id, employment_id) WHERE active
+
+Triggers:
+
+- `tg_task_assignees_never_deleted` CREATE TRIGGER tg_task_assignees_never_deleted BEFORE DELETE ON hrm.task_assignees FOR EACH ROW EXECUTE FUNCTION hrm.tg_tasks_never_deleted()
+
+### hrm.task_checkpoints
+
+The checkpoints of a task, completed by its assignee in order or freely, each with optional evidence and location (TFA-04, -30). Requirements: TFA-04, TFA-19, TFA-30. Source: hrm-tasks.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| task_id | uuid | no |  | fk hrm.tasks |
+| sort_order | integer | no |  |  |
+| title | text | no |  |  |
+| required | boolean | no | false |  |
+| evidence_kinds | jsonb | no |  | kinds of evidence asked at the checkpoint (photo, document, signature), default [] |
+| completed_at | timestamp with time zone | yes |  | capture time of the completion |
+| completed_by | uuid | yes |  |  |
+| note | text | yes |  |  |
+| activity_id | uuid | yes |  | the hrm.task_activity row that completed it (plain uuid) |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_task_checkpoints_completed` CHECK (((completed_at IS NULL) = (completed_by IS NULL)))
+- `ck_task_checkpoints_sort_order` CHECK ((sort_order >= 1))
+- `fk_task_checkpoints_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `fk_task_checkpoints_task_id` FOREIGN KEY (company_id, task_id) REFERENCES hrm.tasks(company_id, id)
+- `pk_task_checkpoints` PRIMARY KEY (id)
+- `uq_task_checkpoints_task_id_sort_order` UNIQUE (task_id, sort_order)
+
+Indexes:
+
+- `ix_task_checkpoints_company_id` CREATE INDEX ix_task_checkpoints_company_id ON hrm.task_checkpoints USING btree (company_id)
+- `ix_task_checkpoints_company_id_task_id` CREATE INDEX ix_task_checkpoints_company_id_task_id ON hrm.task_checkpoints USING btree (company_id, task_id)
+
+### hrm.task_reminders
+
+A reminder or escalation already raised for a task and one of its assignees, so the job raises each once (TFA-18, -50, -61). Requirements: TFA-18, TFA-50, TFA-61. Source: hrm-tasks.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| task_id | uuid | no |  | fk hrm.tasks |
+| employment_id | uuid | no |  | fk hrm.employments; the assignee the reminder is about |
+| kind | text | no |  |  |
+| raised_at | timestamp with time zone | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+
+Constraints:
+
+- `ck_task_reminders_kind` CHECK ((kind = ANY (ARRAY['ack_reminder'::text, 'ack_escalation'::text, 'deadline_reminder'::text, 'overdue'::text, 'overdue_escalation'::text])))
+- `fk_task_reminders_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `fk_task_reminders_employment_id` FOREIGN KEY (company_id, employment_id) REFERENCES hrm.employments(company_id, id)
+- `fk_task_reminders_task_id` FOREIGN KEY (company_id, task_id) REFERENCES hrm.tasks(company_id, id)
+- `pk_task_reminders` PRIMARY KEY (id)
+- `uq_task_reminders_task_id_employment_id_kind` UNIQUE (task_id, employment_id, kind)
+
+Indexes:
+
+- `ix_task_reminders_company_id` CREATE INDEX ix_task_reminders_company_id ON hrm.task_reminders USING btree (company_id)
+- `ix_task_reminders_company_id_employment_id` CREATE INDEX ix_task_reminders_company_id_employment_id ON hrm.task_reminders USING btree (company_id, employment_id)
+- `ix_task_reminders_company_id_task_id` CREATE INDEX ix_task_reminders_company_id_task_id ON hrm.task_reminders USING btree (company_id, task_id)
+- `ix_task_reminders_employment_id` CREATE INDEX ix_task_reminders_employment_id ON hrm.task_reminders USING btree (employment_id)
+
+Triggers:
+
+- `tg_task_reminders_append_only` CREATE TRIGGER tg_task_reminders_append_only BEFORE DELETE OR UPDATE ON hrm.task_reminders FOR EACH ROW EXECUTE FUNCTION hrm.tg_refuse_change()
+- `tg_task_reminders_no_truncate` CREATE TRIGGER tg_task_reminders_no_truncate BEFORE TRUNCATE ON hrm.task_reminders FOR EACH STATEMENT EXECUTE FUNCTION hrm.tg_refuse_change()
+
+### hrm.task_submissions
+
+A submission of a task for review: summary, work recorded, answers, the files it carried and the recipient's signature, one per revision (TFA-19, -29, -31). Requirements: TFA-19, TFA-28, TFA-29, TFA-31, TFA-46, TFA-48. Source: hrm-tasks.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| task_id | uuid | no |  | fk hrm.tasks |
+| revision_no | integer | no |  | 1, then one more per resubmission |
+| submitted_at | timestamp with time zone | no |  |  |
+| submitted_by | uuid | no |  |  |
+| employment_id | uuid | no |  | fk hrm.employments; the assignee who submitted (the data subject of the submission's text) |
+| summary | text | yes |  |  |
+| work_minutes | integer | yes |  |  |
+| answers | jsonb | yes |  | checklist answers by question code |
+| file_ids | jsonb | no |  | the evidence files the submission carried (kernel attachments of the task), default [] |
+| recipient_name | text | yes |  | the typed name of the person who signed |
+| signature_file_id | uuid | yes |  | the signature image (a kernel attachment of the task) |
+| signed_at | timestamp with time zone | yes |  |  |
+| decided_at | timestamp with time zone | yes |  |  |
+| decided_by | uuid | yes |  |  |
+| decision_comment | text | yes |  |  |
+| status | text | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_task_submissions_file_ids` CHECK ((jsonb_typeof(file_ids) = 'array'::text))
+- `ck_task_submissions_revision_no` CHECK ((revision_no >= 1))
+- `ck_task_submissions_signature` CHECK (((signature_file_id IS NULL) OR ((recipient_name IS NOT NULL) AND (signed_at IS NOT NULL))))
+- `ck_task_submissions_status` CHECK ((status = ANY (ARRAY['submitted'::text, 'approved'::text, 'returned'::text, 'rejected'::text])))
+- `fk_task_submissions_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `fk_task_submissions_employment_id` FOREIGN KEY (company_id, employment_id) REFERENCES hrm.employments(company_id, id)
+- `fk_task_submissions_task_id` FOREIGN KEY (company_id, task_id) REFERENCES hrm.tasks(company_id, id)
+- `pk_task_submissions` PRIMARY KEY (id)
+- `uq_task_submissions_task_id_revision_no` UNIQUE (task_id, revision_no)
+
+Indexes:
+
+- `ix_task_submissions_company_id` CREATE INDEX ix_task_submissions_company_id ON hrm.task_submissions USING btree (company_id)
+- `ix_task_submissions_company_id_employment_id` CREATE INDEX ix_task_submissions_company_id_employment_id ON hrm.task_submissions USING btree (company_id, employment_id)
+- `ix_task_submissions_company_id_task_id` CREATE INDEX ix_task_submissions_company_id_task_id ON hrm.task_submissions USING btree (company_id, task_id)
+- `ix_task_submissions_employment_id` CREATE INDEX ix_task_submissions_employment_id ON hrm.task_submissions USING btree (employment_id)
+
+Triggers:
+
+- `tg_task_submissions_never_deleted` CREATE TRIGGER tg_task_submissions_never_deleted BEFORE DELETE ON hrm.task_submissions FOR EACH ROW EXECUTE FUNCTION hrm.tg_tasks_never_deleted()
+
+### hrm.task_templates
+
+A reusable task: its type, instructions, checkpoints, evidence and review rules (TFA-08); a change is a new version. Requirements: TFA-08, TFA-66. Source: hrm-tasks.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| code | text | no |  |  |
+| version_no | integer | no |  |  |
+| name_i18n | jsonb | no |  |  |
+| type_code | text | no |  | the task type by code; a task made from the template takes the type's active version |
+| title | text | no |  |  |
+| instructions | text | yes |  |  |
+| deliverables | text | yes |  |  |
+| priority | text | no |  |  |
+| expected_minutes | integer | yes |  |  |
+| checkpoints | jsonb | yes |  | replaces the type's checkpoints when set: [{title, required, evidenceKinds}] |
+| evidence_rules | jsonb | yes |  | replaces the type's evidence rules when set |
+| reviewer_rule | text | yes |  | replaces the type's reviewer rule when set |
+| previous_template_id | uuid | yes |  | fk hrm.task_templates; the version this one replaced |
+| status | text | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_task_templates_code_code` CHECK ((((length(code) >= 1) AND (length(code) <= 40)) AND (code = btrim(code))))
+- `ck_task_templates_expected_minutes` CHECK (((expected_minutes IS NULL) OR (expected_minutes > 0)))
+- `ck_task_templates_name_i18n_object` CHECK ((jsonb_typeof(name_i18n) = 'object'::text))
+- `ck_task_templates_priority` CHECK ((priority = ANY (ARRAY['low'::text, 'normal'::text, 'high'::text, 'urgent'::text])))
+- `ck_task_templates_reviewer_rule` CHECK ((reviewer_rule = ANY (ARRAY['named'::text, 'line_manager'::text, 'assigner'::text])))
+- `ck_task_templates_status` CHECK ((status = ANY (ARRAY['active'::text, 'superseded'::text, 'retired'::text])))
+- `ck_task_templates_type_code_code` CHECK ((((length(type_code) >= 1) AND (length(type_code) <= 40)) AND (type_code = btrim(type_code))))
+- `ck_task_templates_version_no` CHECK ((version_no >= 1))
+- `fk_task_templates_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `fk_task_templates_previous_template_id` FOREIGN KEY (company_id, previous_template_id) REFERENCES hrm.task_templates(company_id, id)
+- `pk_task_templates` PRIMARY KEY (id)
+- `uq_task_templates_company_id_code_version_no` UNIQUE (company_id, code, version_no)
+- `uq_task_templates_company_id_id` UNIQUE (company_id, id)
+
+Indexes:
+
+- `ix_task_templates_company_id_previous_template_id` CREATE INDEX ix_task_templates_company_id_previous_template_id ON hrm.task_templates USING btree (company_id, previous_template_id)
+- `ix_task_templates_previous_template_id` CREATE INDEX ix_task_templates_previous_template_id ON hrm.task_templates USING btree (previous_template_id)
+- `uq_task_templates_company_id_code` CREATE UNIQUE INDEX uq_task_templates_company_id_code ON hrm.task_templates USING btree (company_id, code) WHERE (status = 'active'::text)
+
+Triggers:
+
+- `tg_task_templates_never_deleted` CREATE TRIGGER tg_task_templates_never_deleted BEFORE DELETE ON hrm.task_templates FOR EACH ROW EXECUTE FUNCTION hrm.tg_tasks_never_deleted()
+
+### hrm.task_types
+
+A configurable kind of task with its defaults for location capture, evidence, checkpoints, completion mode and reviewer (TFA-07, -37, -41, -63); a change is a new version. Requirements: TFA-07, TFA-37, TFA-41, TFA-63, TFA-65, TFA-66. Source: hrm-tasks.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| code | text | no |  | the type's code, the same for all its versions |
+| version_no | integer | no |  | 1, then one more per change |
+| name_i18n | jsonb | no |  |  |
+| description | text | yes |  |  |
+| location_policy | jsonb | no |  | when location is captured: {events: [start, progress, checkpoint, submission, other], outOfArea: block\|flag\|accept, requiresAssignedLocation, accuracyThresholdM, toleranceM}; {} means no location capture (TFA-37, -38) |
+| evidence_rules | jsonb | no |  | what a submission needs: {photos, documents, signature, summaryRequired, workMinutesRequired}; {} means nothing |
+| checkpoints | jsonb | no |  | the default checkpoints: [{title, required, evidenceKinds}], default [] |
+| checkpoints_ordered | boolean | no | false | checkpoints are completed in their order (TFA-30) |
+| completion_mode | text | no |  | the default for several assignees (TFA-11) |
+| reviewer_rule | text | no |  | who reviews when the task names nobody: a named person, the assignee's line manager or the assigner |
+| field_duty | boolean | no | false | a task of this type is a field-duty assignment for attendance mode D (FR-HRM-ATT-39) |
+| evidence_retention_months | integer | yes |  | how long evidence files are kept after the task closes (TFA-63); empty means not set |
+| previous_type_id | uuid | yes |  | fk hrm.task_types; the version this one replaced |
+| status | text | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_task_types_code_code` CHECK ((((length(code) >= 1) AND (length(code) <= 40)) AND (code = btrim(code))))
+- `ck_task_types_completion_mode` CHECK ((completion_mode = ANY (ARRAY['each'::text, 'shared'::text])))
+- `ck_task_types_json` CHECK (((jsonb_typeof(location_policy) = 'object'::text) AND (jsonb_typeof(evidence_rules) = 'object'::text) AND (jsonb_typeof(checkpoints) = 'array'::text)))
+- `ck_task_types_name_i18n_object` CHECK ((jsonb_typeof(name_i18n) = 'object'::text))
+- `ck_task_types_retention` CHECK (((evidence_retention_months IS NULL) OR ((evidence_retention_months >= 1) AND (evidence_retention_months <= 240))))
+- `ck_task_types_reviewer_rule` CHECK ((reviewer_rule = ANY (ARRAY['named'::text, 'line_manager'::text, 'assigner'::text])))
+- `ck_task_types_status` CHECK ((status = ANY (ARRAY['active'::text, 'superseded'::text, 'retired'::text])))
+- `ck_task_types_version_no` CHECK ((version_no >= 1))
+- `fk_task_types_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `fk_task_types_previous_type_id` FOREIGN KEY (company_id, previous_type_id) REFERENCES hrm.task_types(company_id, id)
+- `pk_task_types` PRIMARY KEY (id)
+- `uq_task_types_company_id_code_version_no` UNIQUE (company_id, code, version_no)
+- `uq_task_types_company_id_id` UNIQUE (company_id, id)
+
+Indexes:
+
+- `ix_task_types_company_id_previous_type_id` CREATE INDEX ix_task_types_company_id_previous_type_id ON hrm.task_types USING btree (company_id, previous_type_id)
+- `ix_task_types_previous_type_id` CREATE INDEX ix_task_types_previous_type_id ON hrm.task_types USING btree (previous_type_id)
+- `uq_task_types_company_id_code` CREATE UNIQUE INDEX uq_task_types_company_id_code ON hrm.task_types USING btree (company_id, code) WHERE (status = 'active'::text)
+
+Triggers:
+
+- `tg_task_types_never_deleted` CREATE TRIGGER tg_task_types_never_deleted BEFORE DELETE ON hrm.task_types FOR EACH ROW EXECUTE FUNCTION hrm.tg_tasks_never_deleted()
+
+### hrm.tasks
+
+A unit of work assigned to employees: instructions, dates, reviewer, location and evidence rules and its status (TFA-01 to -04, -06, -11, -15 to -23). Requirements: TFA-01, TFA-02, TFA-03, TFA-04, TFA-06, TFA-11, TFA-15, TFA-16, TFA-19, TFA-20, TFA-21, TFA-22, TFA-23, TFA-36, TFA-40, TFA-65. Source: hrm-tasks.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| task_no | text | no |  | numbered when made (gap-allowed scheme hrm.task_no) |
+| type_id | uuid | no |  | fk hrm.task_types; the type version the task was made with |
+| template_id | uuid | yes |  | fk hrm.task_templates |
+| title | text | no |  |  |
+| description | text | yes |  |  |
+| instructions | text | yes |  |  |
+| deliverables | text | yes |  |  |
+| priority | text | no |  |  |
+| start_date | date | yes |  |  |
+| due_at | timestamp with time zone | yes |  | required to assign; overdue is worked out from it, never stored (TFA-22) |
+| expected_minutes | integer | yes |  |  |
+| org_unit_id | uuid | yes |  | fk org.org_units; the department the task is for (TFA-03) |
+| location_id | uuid | yes |  | fk org.locations; the location the task is about (TFA-03) |
+| project_ref | uuid | yes |  | a Finance project dimension value once Finance is licensed (plain uuid, D-10) |
+| assigner_user_id | uuid | yes |  | the person who assigned it (iam.users; plain uuid) |
+| reviewer_rule | text | no |  |  |
+| reviewer_employment_id | uuid | yes |  | fk hrm.employments; the named reviewer |
+| completion_mode | text | no |  |  |
+| is_group | boolean | no | false | a group of each-mode instances: worked only through its instances |
+| parent_task_id | uuid | yes |  | fk hrm.tasks; the group an instance belongs to |
+| location_policy | jsonb | no |  | the type's location policy as it was when the task was made, or the task's own (TFA-37); {} means no capture |
+| evidence_rules | jsonb | no |  | the evidence the submission needs, fixed when the task is made |
+| checkpoints_ordered | boolean | no | false |  |
+| assigned_site_id | uuid | yes |  | fk hrm.attendance_sites; the assigned location as an attendance site (TFA-40) |
+| assigned_point | bytea | yes |  | the assigned location as a point, sealed with the customer's data key (purpose hrm.tasks.assigned_point): JSON {lat, lon}; a workplace, not a person's data (R-791) |
+| assigned_radius_m | numeric(9,2) | yes |  | the radius around the assigned point in metres |
+| depends_on | jsonb | no |  | ids of tasks of the same company that must be completed first (TFA-06), default [] |
+| block_start | boolean | no | false | the task cannot be started until every task it depends on is completed |
+| rework_count | integer | no | 0 | default 0; reviews returned for rework (TFA-20) |
+| workflow_instance_id | uuid | yes |  | fk wf.workflow_instances; the review of the current submission |
+| acknowledged_at | timestamp with time zone | yes |  |  |
+| started_at | timestamp with time zone | yes |  |  |
+| submitted_at | timestamp with time zone | yes |  |  |
+| completed_at | timestamp with time zone | yes |  |  |
+| closed_at | timestamp with time zone | yes |  |  |
+| closure_reason | text | yes |  |  |
+| blocked_reason | text | yes |  | the assignee reported that the task cannot be performed: an item of the option list hrm.task_blockers (TFA-36) |
+| reassign_flagged_at | timestamp with time zone | yes |  | an assignee left or became inactive: the task waits for reassignment (TFA-23) |
+| status | text | no |  |  |
+| custom | jsonb | no | '{}'::jsonb |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_tasks_assigned_point` CHECK (((assigned_point IS NULL) = (assigned_radius_m IS NULL)))
+- `ck_tasks_assigned_radius` CHECK (((assigned_radius_m IS NULL) OR (assigned_radius_m > (0)::numeric)))
+- `ck_tasks_blocked_reason_code` CHECK ((((length(blocked_reason) >= 1) AND (length(blocked_reason) <= 40)) AND (blocked_reason = btrim(blocked_reason))))
+- `ck_tasks_closed_with_reason` CHECK (((status = 'closed'::text) = (closure_reason IS NOT NULL)))
+- `ck_tasks_closure_reason` CHECK ((closure_reason = ANY (ARRAY['cancelled'::text, 'completed_archived'::text, 'rejected_closed'::text])))
+- `ck_tasks_completion_mode` CHECK ((completion_mode = ANY (ARRAY['each'::text, 'shared'::text])))
+- `ck_tasks_expected_minutes` CHECK (((expected_minutes IS NULL) OR (expected_minutes > 0)))
+- `ck_tasks_group` CHECK (((NOT is_group) OR (parent_task_id IS NULL)))
+- `ck_tasks_json` CHECK (((jsonb_typeof(depends_on) = 'array'::text) AND (jsonb_typeof(location_policy) = 'object'::text) AND (jsonb_typeof(evidence_rules) = 'object'::text)))
+- `ck_tasks_priority` CHECK ((priority = ANY (ARRAY['low'::text, 'normal'::text, 'high'::text, 'urgent'::text])))
+- `ck_tasks_reviewer_rule` CHECK ((reviewer_rule = ANY (ARRAY['named'::text, 'line_manager'::text, 'assigner'::text])))
+- `ck_tasks_rework_count` CHECK ((rework_count >= 0))
+- `ck_tasks_status` CHECK ((status = ANY (ARRAY['draft'::text, 'assigned'::text, 'acknowledged'::text, 'in_progress'::text, 'on_hold'::text, 'submitted'::text, 'returned'::text, 'completed'::text, 'rejected'::text, 'closed'::text])))
+- `fk_tasks_assigned_site_id` FOREIGN KEY (company_id, assigned_site_id) REFERENCES hrm.attendance_sites(company_id, id)
+- `fk_tasks_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `fk_tasks_location_id` FOREIGN KEY (company_id, location_id) REFERENCES org.locations(company_id, id)
+- `fk_tasks_org_unit_id` FOREIGN KEY (company_id, org_unit_id) REFERENCES org.org_units(company_id, id)
+- `fk_tasks_parent_task_id` FOREIGN KEY (company_id, parent_task_id) REFERENCES hrm.tasks(company_id, id)
+- `fk_tasks_reviewer_employment_id` FOREIGN KEY (company_id, reviewer_employment_id) REFERENCES hrm.employments(company_id, id)
+- `fk_tasks_template_id` FOREIGN KEY (company_id, template_id) REFERENCES hrm.task_templates(company_id, id)
+- `fk_tasks_type_id` FOREIGN KEY (company_id, type_id) REFERENCES hrm.task_types(company_id, id)
+- `fk_tasks_workflow_instance_id` FOREIGN KEY (company_id, workflow_instance_id) REFERENCES wf.workflow_instances(company_id, id)
+- `pk_tasks` PRIMARY KEY (id)
+- `uq_tasks_company_id_id` UNIQUE (company_id, id)
+
+Indexes:
+
+- `ix_tasks_assigned_site_id` CREATE INDEX ix_tasks_assigned_site_id ON hrm.tasks USING btree (assigned_site_id)
+- `ix_tasks_assigner_user_id` CREATE INDEX ix_tasks_assigner_user_id ON hrm.tasks USING btree (assigner_user_id)
+- `ix_tasks_company_id_assigned_site_id` CREATE INDEX ix_tasks_company_id_assigned_site_id ON hrm.tasks USING btree (company_id, assigned_site_id)
+- `ix_tasks_company_id_location_id` CREATE INDEX ix_tasks_company_id_location_id ON hrm.tasks USING btree (company_id, location_id)
+- `ix_tasks_company_id_org_unit_id` CREATE INDEX ix_tasks_company_id_org_unit_id ON hrm.tasks USING btree (company_id, org_unit_id)
+- `ix_tasks_company_id_parent_task_id` CREATE INDEX ix_tasks_company_id_parent_task_id ON hrm.tasks USING btree (company_id, parent_task_id)
+- `ix_tasks_company_id_reviewer_employment_id` CREATE INDEX ix_tasks_company_id_reviewer_employment_id ON hrm.tasks USING btree (company_id, reviewer_employment_id)
+- `ix_tasks_company_id_status_due_at` CREATE INDEX ix_tasks_company_id_status_due_at ON hrm.tasks USING btree (company_id, status, due_at)
+- `ix_tasks_company_id_template_id` CREATE INDEX ix_tasks_company_id_template_id ON hrm.tasks USING btree (company_id, template_id)
+- `ix_tasks_company_id_type_id` CREATE INDEX ix_tasks_company_id_type_id ON hrm.tasks USING btree (company_id, type_id)
+- `ix_tasks_company_id_workflow_instance_id` CREATE INDEX ix_tasks_company_id_workflow_instance_id ON hrm.tasks USING btree (company_id, workflow_instance_id)
+- `ix_tasks_location_id` CREATE INDEX ix_tasks_location_id ON hrm.tasks USING btree (location_id)
+- `ix_tasks_org_unit_id` CREATE INDEX ix_tasks_org_unit_id ON hrm.tasks USING btree (org_unit_id)
+- `ix_tasks_parent_task_id` CREATE INDEX ix_tasks_parent_task_id ON hrm.tasks USING btree (parent_task_id)
+- `ix_tasks_reviewer_employment_id` CREATE INDEX ix_tasks_reviewer_employment_id ON hrm.tasks USING btree (reviewer_employment_id)
+- `ix_tasks_template_id` CREATE INDEX ix_tasks_template_id ON hrm.tasks USING btree (template_id)
+- `ix_tasks_type_id` CREATE INDEX ix_tasks_type_id ON hrm.tasks USING btree (type_id)
+- `ix_tasks_workflow_instance_id` CREATE INDEX ix_tasks_workflow_instance_id ON hrm.tasks USING btree (workflow_instance_id)
+
+Triggers:
+
+- `tg_tasks_never_deleted` CREATE TRIGGER tg_tasks_never_deleted BEFORE DELETE ON hrm.tasks FOR EACH ROW EXECUTE FUNCTION hrm.tg_tasks_never_deleted()
+
 ### hrm.tax_declaration_lines
 
 Requirements: PAY-19. Source: hrm-pay.yaml.
@@ -10750,6 +11310,7 @@ Constraints:
 ### Functions
 
 - `aud.append_access` 
+- `aud.append_access_with_purpose` 
 - `aud.append_changes` 
 - `aud.append_name_list_access` 
 - `aud.append_security_event` 
@@ -10767,6 +11328,7 @@ Constraints:
 - `doc.tg_refuse_change` 
 - `hrm.attendance_explanation` 
 - `hrm.drop_expired_attendance_partitions` 
+- `hrm.drop_expired_location_evidence_partitions` 
 - `hrm.locked_attendance_period` 
 - `hrm.pay_allocation_key` 
 - `hrm.rebuild_attendance_month_totals` 
@@ -10821,6 +11383,7 @@ Constraints:
 - `hrm.tg_loan_installments_freeze` 
 - `hrm.tg_loan_transactions_recovery_within_balance` 
 - `hrm.tg_loans_rules` 
+- `hrm.tg_location_evidence_purge` 
 - `hrm.tg_location_notices_rules` 
 - `hrm.tg_overtime_entries_rules` 
 - `hrm.tg_parallel_run_differences_rules` 
@@ -10864,6 +11427,7 @@ Constraints:
 - `hrm.tg_separations_rules` 
 - `hrm.tg_site_applicability_rules` 
 - `hrm.tg_statutory_table_rows_lock` 
+- `hrm.tg_tasks_never_deleted` 
 - `hrm.tg_tax_declaration_lines_decided` 
 - `hrm.tg_tax_election_years_frozen` 
 - `hrm.tg_tax_elections_rules` 
@@ -11298,7 +11862,7 @@ A change one platform user asks for and another approves before it happens (make
 Constraints:
 
 - `ck_platform_requests_applied_after_decision` CHECK (((applied_by IS NULL) OR (decided_by IS NOT NULL)))
-- `ck_platform_requests_kind` CHECK ((kind = ANY (ARRAY['platform_user_create'::text, 'platform_user_reset'::text, 'platform_user_role'::text, 'entitlement_change'::text, 'tenant_suspend'::text, 'tenant_resume'::text, 'fleet_run'::text, 'tenant_maintenance'::text, 'fleet_rollback'::text])))
+- `ck_platform_requests_kind` CHECK ((kind = ANY (ARRAY['platform_user_create'::text, 'platform_user_reset'::text, 'platform_user_role'::text, 'entitlement_change'::text, 'tenant_suspend'::text, 'tenant_resume'::text, 'fleet_run'::text, 'tenant_maintenance'::text, 'fleet_rollback'::text, 'push_relay_unblock'::text])))
 - `ck_platform_requests_not_own` CHECK (((decided_by IS NULL) OR (decided_by <> requested_by)))
 - `ck_platform_requests_status` CHECK ((status = ANY (ARRAY['pending'::text, 'approved'::text, 'rejected'::text, 'withdrawn'::text, 'expired'::text, 'applied'::text, 'failed'::text])))
 - `fk_platform_requests_applied_by` FOREIGN KEY (applied_by) REFERENCES cp.platform_users(id)
@@ -11433,6 +11997,216 @@ Constraints:
 Indexes:
 
 - `uq_platform_users_email` CREATE UNIQUE INDEX uq_platform_users_email ON cp.platform_users USING btree (email) WHERE (NOT is_deleted)
+
+### cp.push_relay_deliveries
+
+A delivery record without content (slice S1.77a, R-770 ruling 2): licence, the customer's notification id, time and outcome; never a token, title key, link or language. Requirements: KRN-NTF-09. Source: control-plane.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| push_relay_licence_id | uuid | no |  | fk cp.push_relay_licences |
+| notification_id | uuid | no |  | the customer's message id: one record per licence and id, so a repeated request is never sent twice |
+| sent_at | timestamp with time zone | no |  |  |
+| outcome_code | text | no |  |  |
+| attempts | integer | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_push_relay_deliveries_attempts` CHECK ((attempts >= 0))
+- `ck_push_relay_deliveries_outcome_code` CHECK ((outcome_code = ANY (ARRAY['pending'::text, 'delivered'::text, 'invalid_token'::text, 'unregistered'::text, 'retry'::text])))
+- `fk_push_relay_deliveries_push_relay_licence_id` FOREIGN KEY (push_relay_licence_id) REFERENCES cp.push_relay_licences(id)
+- `pk_push_relay_deliveries` PRIMARY KEY (id)
+- `uq_push_relay_deliveries_push_relay_licence_id_notification_id` UNIQUE (push_relay_licence_id, notification_id)
+
+Indexes:
+
+- `ix_push_relay_deliveries_sent_at` CREATE INDEX ix_push_relay_deliveries_sent_at ON cp.push_relay_deliveries USING btree (sent_at)
+
+### cp.push_relay_installations
+
+A signing key of an on-premises installation that sends through the push relay (slice S1.77a, R-770 ruling 1); the private key never leaves the customer's secret store. Requirements: KRN-NTF-09. Source: control-plane.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| push_relay_licence_id | uuid | no |  | fk cp.push_relay_licences |
+| key_id | text | no |  | chosen by the installation (lower-case letters, digits and hyphens); unique across the relay |
+| public_key | bytea | no |  | ECDSA P-256 public key, SubjectPublicKeyInfo (DER) |
+| registered_at | timestamp with time zone | no |  |  |
+| replaces_key_id | text | yes |  | the key this one replaced: a rotation is signed by that key |
+| retires_at | timestamp with time zone | yes |  | set when a newer key replaced this one: the end of the overlap window |
+| revoked_at | timestamp with time zone | yes |  | empty = active; set by the platform console |
+| revoked_by | uuid | yes |  | fk cp.platform_users |
+| revoke_reason | text | yes |  |  |
+| last_used_at | timestamp with time zone | yes |  |  |
+| push_relay_window_id | uuid | yes |  | fk cp.push_relay_windows; the registration window a key registered with the licence alone came through (empty: a rotation) |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_push_relay_installations_key_id_code` CHECK ((((length(key_id) >= 1) AND (length(key_id) <= 40)) AND (key_id = btrim(key_id))))
+- `ck_push_relay_installations_replaces_key_id_code` CHECK ((((length(replaces_key_id) >= 1) AND (length(replaces_key_id) <= 40)) AND (replaces_key_id = btrim(replaces_key_id))))
+- `fk_push_relay_installations_push_relay_licence_id` FOREIGN KEY (push_relay_licence_id) REFERENCES cp.push_relay_licences(id)
+- `fk_push_relay_installations_push_relay_window_id` FOREIGN KEY (push_relay_window_id) REFERENCES cp.push_relay_windows(id)
+- `fk_push_relay_installations_revoked_by` FOREIGN KEY (revoked_by) REFERENCES cp.platform_users(id)
+- `pk_push_relay_installations` PRIMARY KEY (id)
+- `uq_push_relay_installations_key_id` UNIQUE (key_id)
+
+Indexes:
+
+- `ix_push_relay_installations_push_relay_licence_id` CREATE INDEX ix_push_relay_installations_push_relay_licence_id ON cp.push_relay_installations USING btree (push_relay_licence_id)
+- `ix_push_relay_installations_push_relay_window_id` CREATE INDEX ix_push_relay_installations_push_relay_window_id ON cp.push_relay_installations USING btree (push_relay_window_id)
+- `ix_push_relay_installations_revoked_by` CREATE INDEX ix_push_relay_installations_revoked_by ON cp.push_relay_installations USING btree (revoked_by)
+
+### cp.push_relay_licences
+
+A licence that sends through the push relay: the newest verified licence facts, limits raised on request and the platform's block (FR-KRN-NTF-09; slice S1.77a, CR-140). Requirements: KRN-NTF-09. Source: control-plane.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| licence_code | text | no |  | the customer code of the signed licence (payload tenant); taken only from a licence whose signature the relay verified |
+| licence_version | integer | no |  | the highest licence version presented; a lower version is refused |
+| mobile_apps | boolean | no | false | the newest licence holds the add-on mobile.apps |
+| licence_ends_on | date | yes |  | the newest licence's end date; empty = no end date |
+| licence_checked_at | timestamp with time zone | no |  | when a licence was last verified at a registration; sending stops when it is older than the relay's maximum age (review S1.77 M1) |
+| licence_key_id | text | no |  | the vendor signing key of the newest licence; sending stops when that key is revoked or no longer valid (review S1.77 M1) |
+| rate_per_minute | integer | yes |  | a limit raised on request for this licence (R-771); empty = the relay's setting PushRelay:RatePerMinute |
+| rate_per_day | integer | yes |  | a limit raised on request for this licence (R-771); empty = the relay's setting PushRelay:RatePerDay |
+| blocked_at | timestamp with time zone | yes |  |  |
+| blocked_by | uuid | yes |  | fk cp.platform_users |
+| block_reason | text | yes |  |  |
+| last_refusal_code | text | yes |  | the newest refusal of this licence's requests (a key, never request content) |
+| last_refusal_at | timestamp with time zone | yes |  |  |
+| status | text | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_push_relay_licences_blocked` CHECK (((status = 'blocked'::text) = (blocked_at IS NOT NULL)))
+- `ck_push_relay_licences_last_refusal_code_code` CHECK ((((length(last_refusal_code) >= 1) AND (length(last_refusal_code) <= 40)) AND (last_refusal_code = btrim(last_refusal_code))))
+- `ck_push_relay_licences_licence_code_code` CHECK ((((length(licence_code) >= 1) AND (length(licence_code) <= 40)) AND (licence_code = btrim(licence_code))))
+- `ck_push_relay_licences_licence_key_id_code` CHECK ((((length(licence_key_id) >= 1) AND (length(licence_key_id) <= 40)) AND (licence_key_id = btrim(licence_key_id))))
+- `ck_push_relay_licences_rate_per_day` CHECK (((rate_per_day IS NULL) OR (rate_per_day > 0)))
+- `ck_push_relay_licences_rate_per_minute` CHECK (((rate_per_minute IS NULL) OR (rate_per_minute > 0)))
+- `ck_push_relay_licences_status` CHECK ((status = ANY (ARRAY['active'::text, 'blocked'::text])))
+- `ck_push_relay_licences_version` CHECK ((licence_version > 0))
+- `fk_push_relay_licences_blocked_by` FOREIGN KEY (blocked_by) REFERENCES cp.platform_users(id)
+- `pk_push_relay_licences` PRIMARY KEY (id)
+- `uq_push_relay_licences_licence_code` UNIQUE (licence_code)
+
+Indexes:
+
+- `ix_push_relay_licences_blocked_by` CREATE INDEX ix_push_relay_licences_blocked_by ON cp.push_relay_licences USING btree (blocked_by)
+
+### cp.push_relay_nonces
+
+Replay guard of the push relay: the one-use nonce of each signed request per key, purged after the timestamp window (slice S1.77a, R-770 ruling 1). Requirements: KRN-NTF-09. Source: control-plane.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| push_relay_installation_id | uuid | no |  | fk cp.push_relay_installations |
+| nonce | text | no |  |  |
+| seen_at | timestamp with time zone | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_push_relay_nonces_nonce_code` CHECK ((((length(nonce) >= 1) AND (length(nonce) <= 40)) AND (nonce = btrim(nonce))))
+- `fk_push_relay_nonces_push_relay_installation_id` FOREIGN KEY (push_relay_installation_id) REFERENCES cp.push_relay_installations(id)
+- `pk_push_relay_nonces` PRIMARY KEY (id)
+- `uq_push_relay_nonces_push_relay_installation_id_nonce` UNIQUE (push_relay_installation_id, nonce)
+
+Indexes:
+
+- `ix_push_relay_nonces_seen_at` CREATE INDEX ix_push_relay_nonces_seen_at ON cp.push_relay_nonces USING btree (seen_at)
+
+### cp.push_relay_usage
+
+Messages sent and refused per relay licence per minute and per day (slice S1.77a, R-770 ruling 3): the limits are counted here. Requirements: KRN-NTF-09. Source: control-plane.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| push_relay_licence_id | uuid | no |  | fk cp.push_relay_licences |
+| window_kind | text | no |  |  |
+| window_start | timestamp with time zone | no |  |  |
+| sent | integer | no |  |  |
+| refused | integer | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_push_relay_usage_refused` CHECK ((refused >= 0))
+- `ck_push_relay_usage_sent` CHECK ((sent >= 0))
+- `ck_push_relay_usage_window_kind` CHECK ((window_kind = ANY (ARRAY['minute'::text, 'day'::text])))
+- `fk_push_relay_usage_push_relay_licence_id` FOREIGN KEY (push_relay_licence_id) REFERENCES cp.push_relay_licences(id)
+- `pk_push_relay_usage` PRIMARY KEY (id)
+- `uq_push_relay_usage_push_relay_licence_id_window_kind_d690a9aa` UNIQUE (push_relay_licence_id, window_kind, window_start)
+
+Indexes:
+
+- `ix_push_relay_usage_window_kind_window_start` CREATE INDEX ix_push_relay_usage_window_kind_window_start ON cp.push_relay_usage USING btree (window_kind, window_start)
+
+### cp.push_relay_windows
+
+A registration window opened on the console (review S1.77 H1, R-779): while it is open, one installation key may register with the licence alone; it closes when used or at its end. Requirements: KRN-NTF-09. Source: control-plane.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| licence_code | text | no |  | the customer code of the licence the window is for |
+| opened_by | uuid | no |  | fk cp.platform_users |
+| opened_at | timestamp with time zone | no |  |  |
+| closes_at | timestamp with time zone | no |  |  |
+| reason | text | no |  |  |
+| used_at | timestamp with time zone | yes |  |  |
+| used_key_id | text | yes |  | the key that registered through the window |
+| closed_at | timestamp with time zone | yes |  | closed on the console before it was used |
+| closed_by | uuid | yes |  | fk cp.platform_users |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_push_relay_windows_closes` CHECK ((closes_at > opened_at))
+- `ck_push_relay_windows_licence_code_code` CHECK ((((length(licence_code) >= 1) AND (length(licence_code) <= 40)) AND (licence_code = btrim(licence_code))))
+- `ck_push_relay_windows_used_key_id_code` CHECK ((((length(used_key_id) >= 1) AND (length(used_key_id) <= 40)) AND (used_key_id = btrim(used_key_id))))
+- `fk_push_relay_windows_closed_by` FOREIGN KEY (closed_by) REFERENCES cp.platform_users(id)
+- `fk_push_relay_windows_opened_by` FOREIGN KEY (opened_by) REFERENCES cp.platform_users(id)
+- `pk_push_relay_windows` PRIMARY KEY (id)
+
+Indexes:
+
+- `ix_push_relay_windows_closed_by` CREATE INDEX ix_push_relay_windows_closed_by ON cp.push_relay_windows USING btree (closed_by)
+- `ix_push_relay_windows_licence_code_closes_at` CREATE INDEX ix_push_relay_windows_licence_code_closes_at ON cp.push_relay_windows USING btree (licence_code, closes_at)
+- `ix_push_relay_windows_opened_by` CREATE INDEX ix_push_relay_windows_opened_by ON cp.push_relay_windows USING btree (opened_by)
 
 ### cp.schema_history
 

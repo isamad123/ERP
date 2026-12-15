@@ -404,6 +404,7 @@
   "hrm.policy.param.attendance_location.mock_location.flag": "Accept it and flag it for review",
   "hrm.policy.param.attendance_location.mock_location.block": "Refuse it (mode A only)",
   "hrm.policy.param.attendance_location.remote_work": "This rule is for people approved to work remotely (modes B or C only; no home position is ever stored)",
+  "hrm.policy.param.attendance_location.position_decimals": "Keep the position only to this many decimal places (optional; 2 is about 1 km, 3 about 110 m, 4 about 11 m, 5 about 1 m). The punch is still judged on the exact position; only the kept copy is coarser",
   "hrm.policy.param.attendance_location.exception_routes": "Where exceptions go, by distance outside the site",
   "hrm.policy.param.attendance_location.route.from_distance_m": "From this distance outside (metres)",
   "hrm.policy.param.attendance_location.route.severity": "Severity",

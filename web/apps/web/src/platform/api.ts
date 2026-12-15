@@ -321,3 +321,64 @@ export const supportApi = {
 export function supportSessionUrl(opened: Pick<SupportOpened, 'host' | 'token' | 'expiresAt'>): string {
   return `https://${opened.host}/#${new URLSearchParams({ support: opened.token, until: opened.expiresAt }).toString()}`;
 }
+
+// ---------------------------------------------------------------------------------------------------------------- push relay (slice S1.77a)
+
+/** A licence that registered with this host's push relay: facts, limits, block and today's counts; never a token, title or message text. */
+export interface PushRelayLicence {
+  id: string; licenceCode: string; status: 'active' | 'blocked'; licenceVersion: number; mobileApps: boolean; licenceEndsOn: string | null; licenceCheckedAt: string;
+  /** This licence's raised limits; null = the relay's setting. */
+  ratePerMinute: number | null; ratePerDay: number | null;
+  /** The limits in force; null = not set (the relay then refuses). */
+  limitPerMinute: number | null; limitPerDay: number | null;
+  blockedAt: string | null; blockedBy: string | null; blockReason: string | null; activeKeys: number; sentToday: number; refusedToday: number;
+  lastRefusalCode: string | null; lastRefusalAt: string | null; lastUsedAt: string | null;
+}
+
+/** The relay page: this host's relay settings (null = not set, the relay refuses) and the licences. */
+export interface PushRelayOverview {
+  enabled: boolean; providerConfigured: boolean; ratePerMinute: number | null; ratePerDay: number | null; nonceWindowSeconds: number | null; deliveryRetentionDays: number | null;
+  licences: PushRelayLicence[];
+  /** Registration windows open now, over every licence (S1.77a review H1). */
+  openWindows: PushRelayWindow[];
+}
+
+/**
+ * A registration window (S1.77a review H1): while it is open, one installation of the licence may register its key with the licence file alone; the window
+ * then turns `used`. It ends `closed` by a platform person or `expired` at its end.
+ */
+export interface PushRelayWindow {
+  id: string; licenceCode: string; state: 'open' | 'used' | 'closed' | 'expired'; openedAt: string; closesAt: string; openedBy: string | null; reason: string;
+  usedAt: string | null; usedKeyId: string | null; closedAt: string | null; closedBy: string | null;
+}
+
+/** A window asked for: the licence code is typed (a brand-new customer has no licence row yet), 1 to 72 whole hours. */
+export interface PushRelayWindowInput { licenceCode: string; hours: number; reason: string }
+
+export interface PushRelayKey {
+  id: string; keyId: string; state: 'active' | 'retiring' | 'retired' | 'revoked'; fingerprint: string; registeredAt: string; replacesKeyId: string | null; retiresAt: string | null;
+  revokedAt: string | null; revokedBy: string | null; revokeReason: string | null; lastUsedAt: string | null;
+}
+
+export interface PushRelayDetail {
+  licence: PushRelayLicence; installations: PushRelayKey[]; days: { day: string; sent: number; refused: number }[];
+  outcomes: { outcome: string; count: number }[]; openUnblockRequestId: string | null;
+  /** This licence's registration windows, newest first (at most 50). */
+  windows: PushRelayWindow[];
+}
+
+export interface PushRelayAnswer { detail: PushRelayDetail | null; requestId: string | null; window: PushRelayWindow | null }
+
+/** Raised limits as sent: a whole number, or null to go back to the relay's setting. */
+export interface PushRelayLimits { ratePerMinute: number | null; ratePerDay: number | null }
+
+export const pushRelayApi = {
+  overview: (signal?: AbortSignal) => call<PushRelayOverview>('/api/platform/push-relay', { signal }),
+  licence: (id: string, signal?: AbortSignal) => call<PushRelayDetail>(`/api/platform/push-relay/licences/${encodeURIComponent(id)}`, { signal }),
+  block: (id: string, reason: string) => post<PushRelayAnswer>(`/api/platform/push-relay/licences/${encodeURIComponent(id)}/block`, { reason }),
+  askUnblock: (id: string, reason: string) => post<PushRelayAnswer>(`/api/platform/push-relay/licences/${encodeURIComponent(id)}/unblock-request`, { reason }),
+  limits: (id: string, limits: PushRelayLimits, reason: string) => post<PushRelayAnswer>(`/api/platform/push-relay/licences/${encodeURIComponent(id)}/limits`, { ...limits, reason }),
+  revokeKey: (installationId: string, reason: string) => post<PushRelayAnswer>(`/api/platform/push-relay/keys/${encodeURIComponent(installationId)}/revoke`, { reason }),
+  openWindow: (input: PushRelayWindowInput) => post<PushRelayAnswer>('/api/platform/push-relay/windows', input),
+  closeWindow: (id: string, reason: string) => post<{ window: PushRelayWindow }>(`/api/platform/push-relay/windows/${encodeURIComponent(id)}/close`, { reason }),
+};

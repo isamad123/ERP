@@ -35,6 +35,21 @@ public sealed class SensitiveAccessLog(ITenantConnectionProvider tenant, IClock 
         await AuditDb.AppendAccessAsync(connection, actor, resource, entityId, fields, action, rowCount, audit.CorrelationId, clock.UtcNow, cancellationToken).ConfigureAwait(false);
     }
 
+    /// <summary>The row with the viewer's purpose and the scope of the view (slice S1.64c, R-976): written every time, never folded into a name list.</summary>
+    public async Task RecordAsync(string resource, Guid? entityId, IReadOnlyList<string> fields, string action, int rowCount, string? purpose, string? viewScope, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(fields);
+        if (fields.Count == 0)
+        {
+            return;
+        }
+
+        var actor = audit.ActorUserId ?? BaselineSeed.SystemUserId;
+        await using var connection = (NpgsqlConnection)await tenant.DataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        await AuditDb.AppendAccessWithPurposeAsync(connection, actor, resource, entityId, fields, action, rowCount, audit.CorrelationId, clock.UtcNow, purpose, viewScope, cancellationToken)
+            .ConfigureAwait(false);
+    }
+
     /// <summary>True for a list viewed on screen whose shown classed fields all name the person (R-600).</summary>
     public static bool IsNameList(ResourceCatalog? resources, string resource, Guid? entityId, IReadOnlyList<string> fields, string action)
     {

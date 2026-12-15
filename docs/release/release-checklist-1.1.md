@@ -1,0 +1,19 @@
+# Release 1.1 checklist: mobile app items (started by slice S1.65c; other 1.1 slices add theirs)
+
+Runbook: `docs/runbooks/mobile-release.md`. Every box is ticked by a named person with the date.
+
+## Android app (S1.65)
+- [ ] Version and `versionCode` raised in `mobile/apps/app/app.json`; release notes written for the owner.
+- [ ] Required checks green on the release pull request: `build-and-test`, `web`, `tenant-isolation`, `mobile-checks`, `mobile-build`.
+- [ ] Previous-version contract test green (`MobileContractTests`, ROA-02); the pinned client in `tests/Mobile/previous` replaced by this release's client layer afterwards.
+- [ ] `docs/performance/S1.65-mobile.md` has the release package size, start time, memory and idle battery on the reference low-end phone, within the budgets of `mobile/budget.json`.
+- [ ] Emulator workflow (`mobile-device-test.yml`) green on the lowest supported and the newest Android version: sign-in, lock, wipe, offline capture and sync, wrong-key database refusal.
+- [ ] No open severity-1 or severity-2 defect and no open privacy or security review finding (ROA-04); the penetration test and mobile security review of S1.76 are done or ruled on.
+- [ ] Prototype test MUX-13 run with real users, or the owner's written decision to proceed without it (`docs/runbooks/mobile-prototype-test.md`).
+- [ ] Urdu review of the app's texts (`docs/glossary/ur.md` terms marked "to review" agreed by the native reviewer).
+- [ ] Signing done outside the repository; no keystore or Firebase file committed (gitleaks and `pnpm gates` green).
+- [ ] Firebase project file supplied for the real build only; push provider configured on the server (R-716) and relay for on-premises customers (R-728).
+- [ ] Supported Android versions reviewed (`docs/runbooks/mobile-support.md`); device survey received or the placeholder floor (API 26) accepted in the release notes.
+- [ ] Store listing and privacy answers entered by the owner; private package hosted with its SHA-256 published to customers' IT.
+- [ ] Minimum-version rollout plan agreed (section 6 of the runbook).
+- [ ] The server's mobile policy carries branding, widget order and the help link if the owner wants them (R-912).

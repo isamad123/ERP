@@ -1,12 +1,13 @@
 using Erp.Hrm.Application.Attendance;
 using Erp.Kernel.Contracts.Documents;
+using Erp.Kernel.Contracts.Itg;
 using Erp.Kernel.Contracts.Workflow;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Erp.Hrm.Infrastructure.Attendance.Location;
 
-/// <summary>Registration of location capture, evidence, notices, exceptions and the simulator (slice S1.64b).</summary>
+/// <summary>Registration of location capture, evidence, notices, exceptions and the simulator (slice S1.64b), and the map, evidence views, purpose register and export (S1.64c).</summary>
 public static class LocationServices
 {
     /// <summary>HR's mobile command manifest (<c>Access/mobile-commands.json</c>): the hosts hand it to the kernel's sync machinery (<c>AddMobileManifest("hrm", …)</c>).</summary>
@@ -27,6 +28,14 @@ public static class LocationServices
         services.TryAddScoped<IFieldDutyAssignments, NoFieldDutyAssignments>();
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IWorkflowOutcomeHandler, LocationExceptionHandler>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IAttachmentOwner, LocationExceptionAttachmentOwner>());
+
+        // S1.64c: the map, the evidence of one punch and the acceptable use; the purpose register and its DPIA document; the export of the map's points.
+        services.TryAddScoped<LocationMapService>();
+        services.TryAddScoped<ILocationMapService>(sp => sp.GetRequiredService<LocationMapService>());
+        services.TryAddScoped<LocationDpiaData>();
+        services.AddScoped<ITemplateDataProvider>(sp => sp.GetRequiredService<LocationDpiaData>());
+        services.TryAddScoped<ILocationPurposeService, LocationPurposeService>();
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IExportRowReader, LocationPointsExportReader>());
         return services;
     }
 

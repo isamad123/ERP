@@ -54,6 +54,10 @@ public static class PolicyEndpoints
             PersonEndpoints.Answer(await s.ActivateAssignmentsAsync(body, ct).ConfigureAwait(false))), "record_action", Assignments, PolicyPermissions.Manage);
         Tag(app.MapGet("/api/hrm/policy-resolution", async ([FromQuery] Guid? employmentId, [FromQuery] string? policyType, [FromQuery] DateOnly? date, IPolicyService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.ExplainAsync(employmentId, policyType, date, ct).ConfigureAwait(false))), "record_action", Policies, PolicyPermissions.Read);
+        Tag(app.MapPost("/api/hrm/policies/simulate", async (PolicySimulationRequest body, IPolicyService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.SimulateAsync(body, ct).ConfigureAwait(false))), "record_action", Policies, PolicyPermissions.Manage);
+        Tag(app.MapPost("/api/hrm/policies/pack-impact", async (PolicyPackImpactRequest body, IPolicyService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.PackImpactAsync(body, ct).ConfigureAwait(false))), "catalog", Policies, PolicyPermissions.Manage);
         return app;
     }
 

@@ -15,7 +15,9 @@ namespace Erp.Kernel.Infrastructure.ControlPlane.PlatformConsole;
 /// entitlements use the services' own login (the second control-plane login, R-099).
 /// </summary>
 /// <remarks>Slice S1.63a: the fleet kinds (<c>fleet_run</c>, <c>tenant_maintenance</c>, <c>fleet_rollback</c>) are carried out by <paramref name="fleet"/> as the approver.</remarks>
-public sealed class PlatformRequests(ControlPlaneOptions apiOptions, IClock clock, IPlatformUsers users, TenantLifecycle lifecycle, EntitlementApplier entitlements, Fleet.FleetService? fleet = null) : IPlatformRequests
+/// <remarks>Slice S1.77a (R-778): an approved <c>push_relay_unblock</c> is carried out by <paramref name="pushRelay"/> as the approver.</remarks>
+public sealed class PlatformRequests(ControlPlaneOptions apiOptions, IClock clock, IPlatformUsers users, TenantLifecycle lifecycle, EntitlementApplier entitlements, Fleet.FleetService? fleet = null,
+    PushRelay.PushRelayConsole? pushRelay = null) : IPlatformRequests
 {
     public async Task<IReadOnlyList<PlatformRequestRow>> ListAsync(PlatformCaller caller, string? view, string? tenantCode, PlatformRequestInfo request, CancellationToken cancellationToken)
     {
@@ -203,6 +205,9 @@ public sealed class PlatformRequests(ControlPlaneOptions apiOptions, IClock cloc
                     break;
                 case PlatformRequestKinds.FleetRun or PlatformRequestKinds.TenantMaintenance or PlatformRequestKinds.FleetRollback when fleet is not null:
                     (error, result) = await fleet.ApplyApprovedAsync(new PlatformActor(applier.UserId, applier.Email, applier.Role), row, cancellationToken).ConfigureAwait(false);
+                    break;
+                case PlatformRequestKinds.PushRelayUnblock when pushRelay is not null:
+                    (error, result) = await pushRelay.ApplyUnblockAsync(applier.UserId, row.Id, row.Payload, cancellationToken).ConfigureAwait(false);
                     break;
                 default:
                     error = PlatformErrors.InvalidRequest;

@@ -14,10 +14,10 @@ public static class HrmSupportReadable
         "hrm.attendance_adjustments.read", "hrm.attendance_dashboard.read", "hrm.attendance_days.read", "hrm.attendance_devices.read", "hrm.attendance_events.read",
         "hrm.attendance_exceptions.read", "hrm.attendance_penalties.read", "hrm.attendance_periods.read", "hrm.attendance_reports.read", "hrm.attendance_sites.read", "hrm.benefit_plans.read",
         "hrm.certification_reminders.read", "hrm.checklist_items.read", "hrm.checklist_templates.read", "hrm.checklists.read", "hrm.compliance_obligations.read",
-        "hrm.compliance_tasks.read", "hrm.contracts.read", "hrm.course_sessions.read", "hrm.duty_requests.read", "hrm.employment_assignments.read", "hrm.employments.read",
+        "hrm.compliance_tasks.read", "hrm.contracts.read", "hrm.course_sessions.read", "hrm.duty_requests.read", "hrm.employment_assignments.read", "hrm.field_duty_assignments.read", "hrm.employments.read",
         "hrm.exchange_rates.read", "hrm.expense_categories.read", "hrm.form_definitions.read", "hrm.form_versions.read", "hrm.goal_updates.read", "hrm.goals.read",
         "hrm.grades.read", "hrm.headcount_budgets.read", "hrm.holidays.read", "hrm.job_postings.read", "hrm.learning_records.read", "hrm.leave_ledger.read",
-        "hrm.leave_reports.read", "hrm.leave_request_days.read", "hrm.location_notices.read", "hrm.leave_requests.read", "hrm.leave_types.read", "hrm.leave_year_end_runs.read", "hrm.loan_types.read",
+        "hrm.leave_reports.read", "hrm.leave_request_days.read", "hrm.location_notices.read", "hrm.location_purposes.read", "hrm.leave_requests.read", "hrm.leave_types.read", "hrm.leave_year_end_runs.read", "hrm.loan_types.read",
         "hrm.mandatory_training_rules.read", "hrm.nominations.read", "hrm.optional_holiday_choices.read", "hrm.overtime_entries.read", "hrm.pay_component_versions.read",
         "hrm.pay_components.read", "hrm.pay_periods.read", "hrm.pay_readiness.read", "hrm.pipeline_stages.read", "hrm.pipelines.read", "hrm.person_addresses.read", "hrm.person_contacts.read",
         "hrm.person_duplicate_cases.read", "hrm.person_qualifications.read", "hrm.persons.read", "hrm.policies.read", "hrm.policy_assignments.read",
@@ -43,5 +43,9 @@ public static class HrmSupportReadable
         ["hrm.interviews.read"] = "interviews name candidates and interviewers (S1.66b)",
         ["hrm.assessments.read"] = "a candidate's assessment results (S1.66b)",
         ["hrm.location_indicators.read"] = "counts of one person's location exceptions (advice about individuals, S1.64b)",
+        ["hrm.tasks.reports.read"] = "task reports name people and their work (S1.67b)",
+        ["hrm.location_map.read"] = "where named people punched, by site and day (S1.64c, R-985): people-level location data, never for support",
+        ["hrm.location_evidence.read"] = "exact punch positions and the evidence of a punch (S1.64c, R-985): restricted location data, never for support",
+        ["hrm.tasks.read"] = "task comments, progress notes, reasons and submissions are free text people wrote about their own work (S1.67a)",
     });
 }

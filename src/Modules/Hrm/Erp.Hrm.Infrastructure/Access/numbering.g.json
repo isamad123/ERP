@@ -144,6 +144,19 @@
       "defaultPattern": "SR-{yyyy}-{seq:5}",
       "defaultReset": "yearly",
       "hasBranch": true
+    },
+    {
+      "code": "hrm.task_no",
+      "module": "hrm",
+      "table": "hrm.tasks",
+      "column": "task_no",
+      "assign": "post",
+      "gapFreeAllowed": false,
+      "overrideAllowed": false,
+      "tenantWide": false,
+      "defaultPattern": "TSK-{yyyy}-{seq:6}",
+      "defaultReset": "yearly",
+      "hasBranch": false
     }
   ]
 }

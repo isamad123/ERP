@@ -182,6 +182,9 @@ public static class HrmSettingKeys
     /// <summary>How long the exact position of a phone punch is kept as evidence; 0 means not set, and then no position is kept at all, only the result (inside, outside and so on).</summary>
     public const string HrmAttEvidenceRetentionMonths = "hrm.att.evidence_retention_months";
 
+    /// <summary>How many recent months of a person's own attendance the phone app keeps in its encrypted store for viewing without a connection; 0 keeps none.</summary>
+    public const string HrmMobileAttendanceCacheMonths = "hrm.mobile.attendance_cache_months";
+
     /// <summary>Reports that count punches by area use the position rounded to this many decimals of a degree (2 is about one kilometre, 3 about one hundred metres); 0 means not set, and then no rounded copy is kept.</summary>
     public const string HrmAttMapGridDecimals = "hrm.att.map_grid_decimals";
 
@@ -196,6 +199,15 @@ public static class HrmSettingKeys
 
     /// <summary>The number of days counted back from today for repeated location exceptions; 0 means not set, and nothing is pointed out.</summary>
     public const string HrmAttRepeatExceptionDays = "hrm.att.repeat_exception_days";
+
+    /// <summary>On: holders of the executive map permission see punches counted per site across the company. Off: nobody sees the company-wide summary.</summary>
+    public const string HrmAttMapExecutiveEnabled = "hrm.att.map_executive_enabled";
+
+    /// <summary>On: every view or export of exact punch positions needs a written purpose, kept in the access log with who looked and what they looked at.</summary>
+    public const string HrmAttEvidencePurposeRequired = "hrm.att.evidence_purpose_required";
+
+    /// <summary>Outside services that handle location data for you (for example a map tile or address service), one per line: name, what they do, country.</summary>
+    public const string HrmAttSubProcessors = "hrm.att.sub_processors";
 
     /// <summary>Most megabytes one file of an employee's document may have.</summary>
     public const string HrmDocumentsMaxMb = "hrm.documents.max_mb";
@@ -305,6 +317,9 @@ public static class HrmSettingKeys
     /// <summary>Months after the end of the last employment before this data may be erased: Attendance and leave (kept; the identity waits for this period); 0 means not set.</summary>
     public const string HrmPrivacyRetentionTime = "hrm.privacy.retention.time";
 
+    /// <summary>Months after the end of the last employment before this data may be erased: Field tasks, their submissions and reminders (kept; the identity waits for this period); 0 means not set.</summary>
+    public const string HrmPrivacyRetentionTasks = "hrm.privacy.retention.tasks";
+
     /// <summary>Months after the end of the last employment before this data may be erased: Pay, tax, loans and settlement (kept; the identity waits for this period); 0 means not set.</summary>
     public const string HrmPrivacyRetentionPayroll = "hrm.privacy.retention.payroll";
 
@@ -361,6 +376,33 @@ public static class HrmSettingKeys
 
     /// <summary>Lines of the form kind=pattern (a kind of the identifier kinds list and a regular expression) the resume reader looks for; empty means it suggests no identifier.</summary>
     public const string HrmRecParseIdPatterns = "hrm.rec.parse_id_patterns";
+
+    /// <summary>After this many returns for rework, the next review of the task goes to the reviewer's own manager; 0 means not set (no limit).</summary>
+    public const string HrmTfaReworkLimit = "hrm.tfa.rework_limit";
+
+    /// <summary>An approved task is closed by the system this many days after its approval; 0 means not set (approved tasks stay open until a manager closes them).</summary>
+    public const string HrmTfaAutoCloseDays = "hrm.tfa.auto_close_days";
+
+    /// <summary>Assigning a task to someone who already has this many open tasks shows a warning (never a refusal); 0 means not set (no warning).</summary>
+    public const string HrmTfaWorkloadLimit = "hrm.tfa.workload_limit";
+
+    /// <summary>On: people with the cross-company assignment permission may assign tasks to this company's employees from another company. Off: such assignments are refused.</summary>
+    public const string HrmTfaCrossEntityAllowed = "hrm.tfa.cross_entity_allowed";
+
+    /// <summary>A task its assignee has not acknowledged this many hours after it was given sends them one reminder; 0 means not set (no reminder).</summary>
+    public const string HrmTfaAckReminderHours = "hrm.tfa.ack_reminder_hours";
+
+    /// <summary>A task still not acknowledged this many hours after it was given is reported once to the person who assigned it and to the assignee's line manager; 0 means not set.</summary>
+    public const string HrmTfaAckEscalationHours = "hrm.tfa.ack_escalation_hours";
+
+    /// <summary>An open task sends its assignee one reminder this many hours before it is due; 0 means not set (no deadline reminder). An overdue task is always reported once.</summary>
+    public const string HrmTfaDeadlineReminderHours = "hrm.tfa.deadline_reminder_hours";
+
+    /// <summary>On: holders of the senior-management map permission see where task events happened, aggregated by area. Off (the default): they see nothing, whatever their role.</summary>
+    public const string HrmTfaExecutiveMapEnabled = "hrm.tfa.executive_map_enabled";
+
+    /// <summary>How many months after a task is closed its evidence files (photographs, documents, signatures) are kept before the nightly job destroys them; a task type may name its own period; 0 means not set, and then no evidence file is destroyed.</summary>
+    public const string HrmTfaEvidenceRetentionMonths = "hrm.tfa.evidence_retention_months";
 }
 
 /// <summary>Keys of the feature flags declared in the hrm settings manifest (FR-KRN-SET-05).</summary>

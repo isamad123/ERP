@@ -3,16 +3,22 @@
 //  1. no signing material (keystores, key files, store passwords) under mobile/ or tests/Mobile, tracked or not ignored;
 //  2. the native dependency list names every library with a permissive licence (D-09);
 //  3. no hard-coded host of a customer or the vendor in app source (the host is set at setup, R-622);
-//  4. no build output (a `build/` or `.gradle/` folder) in the repository (S1.65b review M4).
+//  4. no build output (a `build/` or `.gradle/` folder) in the repository (S1.65b review M4);
+//  5. background location is never asked for (S1.68a, R-1015; scripts/permissions.mjs).
 // `--self-test` proves each gate fails on a planted problem. The secret scan itself is gitleaks (CI).
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { BACKGROUND, mergedManifestProblems, permissionSourceProblems } from './permissions.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const repo = join(root, '..');
 const PERMISSIVE = new Set(['MIT', 'Apache-2.0', 'BSD-2-Clause', 'BSD-3-Clause', 'ISC', 'Zlib', 'PostgreSQL', 'Public-Domain']);
+// R-772 (product owner, 2026-12-14): a NAMED exception to D-09 for Firebase Cloud Messaging and the Google Play services it needs, for push messaging only.
+// The exception is these groups and nothing else: no Analytics, Crashlytics, ML Kit or any other Google service (scripts/native-check.mjs also refuses those artefacts).
+export const PUSH_EXCEPTION = 'Named-exception-R-772';
+export const PUSH_GROUPS = new Set(['com.google.firebase', 'com.google.android.gms', 'com.google.android.datatransport']);
 
 export function signingProblems(files) {
   return files.filter((f) => /\.(jks|keystore|p12|pfx|pem|key)$/i.test(f) || /(^|\/)(keystore|signing)\.properties$/i.test(f)).map((f) => `signing material in the repository: ${f}`)
@@ -24,9 +30,11 @@ export function signingProblems(files) {
 
 export function nativeProblems(list) {
   const problems = [];
-  for (const d of [...list.dependencies, ...(list.gradleGroups ?? []).map((g) => ({ name: g.group, licence: g.licence, evidence: g.evidence }))]) {
+  for (const d of [...list.dependencies, ...(list.gradleGroups ?? []).map((g) => ({ name: g.group, licence: g.licence, evidence: g.evidence, group: g.group, exception: g.exception }))]) {
     if (!d.name || !d.licence || !d.evidence) problems.push(`native dependency needs name, licence and evidence: ${JSON.stringify(d)}`);
-    else if (!PERMISSIVE.has(d.licence)) problems.push(`${d.name}: licence ${d.licence} is not on the D-09 list`);
+    else if (d.licence === PUSH_EXCEPTION) {
+      if (d.exception !== 'R-772' || !PUSH_GROUPS.has(d.group)) problems.push(`${d.name}: the R-772 exception covers only ${[...PUSH_GROUPS].join(', ')}`);
+    } else if (!PERMISSIVE.has(d.licence)) problems.push(`${d.name}: licence ${d.licence} is not on the D-09 list`);
   }
   return problems;
 }
@@ -52,13 +60,23 @@ if (process.argv[2] === '--self-test') {
   if (signingProblems(['mobile/apps/app/release.jks']).length !== 1) failures.push('a keystore file was not caught');
   if (nativeProblems({ dependencies: [{ name: 'x', licence: 'GPL-3.0-only', evidence: 'e' }] }).length !== 1) failures.push('a GPL library was not caught');
   if (nativeProblems({ dependencies: [{ name: 'x', licence: 'MIT' }] }).length !== 1) failures.push('a library without evidence was not caught');
+  if (nativeProblems({ dependencies: [], gradleGroups: [{ group: 'com.google.mlkit', licence: PUSH_EXCEPTION, exception: 'R-772', evidence: 'e' }] }).length !== 1) failures.push('the push exception covered ML Kit');
+  if (nativeProblems({ dependencies: [], gradleGroups: [{ group: 'com.google.firebase', licence: PUSH_EXCEPTION, evidence: 'e' }] }).length !== 1) failures.push('the push exception was accepted without its ruling');
+  if (nativeProblems({ dependencies: [], gradleGroups: [{ group: 'com.google.firebase', licence: PUSH_EXCEPTION, exception: 'R-772', evidence: 'e' }] }).length !== 0) failures.push('the push exception was refused for Firebase');
   if (buildOutputProblems(['mobile/apps/app/modules/erp-security/android/build/outputs/aar/x.aar', 'mobile/scripts/build-android.mjs']).length !== 1) failures.push('a build output folder was not caught');
+  if (permissionSourceProblems({ android: { blockedPermissions: [] } }, {}).length !== 1) failures.push('an app.json that does not block background location was not caught');
+  if (permissionSourceProblems({ android: { blockedPermissions: [BACKGROUND] } }, { 'x/AndroidManifest.xml': `<uses-permission android:name="${BACKGROUND}" />` }).length !== 1) failures.push('a manifest asking for background location was not caught');
+  if (mergedManifestProblems(`<uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" /><uses-permission android:name="${BACKGROUND}" />`).length !== 1) failures.push('a merged manifest with background location was not caught');
+  if (mergedManifestProblems(`<uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" /><uses-permission android:name="${BACKGROUND}" tools:node="remove" />`).length !== 0) failures.push('a removed background permission was refused');
   if (failures.length) { console.error('gates self-test FAILED:\n  ' + failures.join('\n  ')); process.exit(1); }
   console.log('gates self-test passed');
 } else {
   const files = tracked();
   const list = JSON.parse(readFileSync(join(root, 'native-dependencies.json'), 'utf8'));
-  const problems = [...signingProblems(files.filter((f) => !f.startsWith('mobile/apps/app/android/'))), ...nativeProblems(list), ...hostProblems(files), ...buildOutputProblems(files)];
+  const manifests = Object.fromEntries(files.filter((f) => f.endsWith('AndroidManifest.xml') && !f.startsWith('mobile/apps/app/android/')).map((f) => [f, readFileSync(join(repo, f), 'utf8')]));
+  const expo = JSON.parse(readFileSync(join(root, 'apps', 'app', 'app.json'), 'utf8')).expo;
+  const problems = [...signingProblems(files.filter((f) => !f.startsWith('mobile/apps/app/android/'))), ...nativeProblems(list), ...hostProblems(files), ...buildOutputProblems(files),
+    ...permissionSourceProblems(expo, manifests)];
   if (problems.length) { console.error('mobile gates FAILED:\n  ' + problems.join('\n  ')); process.exit(1); }
   console.log(`mobile gates passed (${files.length} files, ${list.dependencies.length + list.gradleGroups.length} native dependencies, ${relative(repo, root)})`);
 }

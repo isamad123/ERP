@@ -44,6 +44,8 @@ public static class AccessLogAccess
         new("action", "Action", null),
         new("row_count", "RowCount", null),
         new("correlation_id", "CorrelationId", null),
+        new("purpose", "Purpose", null),
+        new("view_scope", "ViewScope", null),
         new("created_at", "CreatedAt", null),
         new("created_by", "CreatedBy", null),
     ]);

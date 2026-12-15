@@ -52,10 +52,10 @@ public sealed partial class LocationEvidence : global::Erp.BuildingBlocks.Domain
     public string Result { get; set; } = null!;
 
     /// <summary>mode: mode of the attendance_location policy in force at capture (A, B, C or D)</summary>
-    public string Mode { get; set; } = null!;
+    public string? Mode { get; set; }
 
     /// <summary>policy_version_id: fk hrm.policy_versions</summary>
-    public global::System.Guid PolicyVersionId { get; set; }
+    public global::System.Guid? PolicyVersionId { get; set; }
 
     /// <summary>site_id: fk hrm.attendance_sites; the site judged (nearest or the one containing the position)</summary>
     public global::System.Guid? SiteId { get; set; }
@@ -86,6 +86,21 @@ public sealed partial class LocationEvidence : global::Erp.BuildingBlocks.Domain
 
     /// <summary>retention_until: the last day the position is kept (part c purges it); empty when no position is kept</summary>
     public global::System.DateOnly? RetentionUntil { get; set; }
+
+    /// <summary>subject_kind: default attendance_event; what the row is the evidence of (S1.67a)</summary>
+    public string SubjectKind { get; set; } = "attendance_event";
+
+    /// <summary>task_id: the hrm.tasks row of a task event (plain uuid: tasks are never deleted, and a key cannot be added to the merged table; S1.67a)</summary>
+    public global::System.Guid? TaskId { get; set; }
+
+    /// <summary>task_event_kind: the task event that captured the position (S1.67a, TFA-37)</summary>
+    public string? TaskEventKind { get; set; }
+
+    /// <summary>purged_at: when the position and grid cell were cleared (S1.64c: the purge job after retention_until, or an approved erasure); the verdict stays</summary>
+    public global::System.DateTimeOffset? PurgedAt { get; set; }
+
+    /// <summary>purge_reason: why the position was cleared (S1.64c)</summary>
+    public string? PurgeReason { get; set; }
 
     /// <summary>created_at</summary>
     public global::System.DateTimeOffset CreatedAt { get; set; }

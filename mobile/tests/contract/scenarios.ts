@@ -4,6 +4,8 @@
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { key } from './harness.ts';
+import { attendanceScenarios } from './attendance.ts';
+import { leaveScenarios } from './leave.ts';
 import type { World } from './harness.ts';
 
 const Created = [201, 202];
@@ -224,7 +226,51 @@ export const scenarios: Record<string, (w: World) => Promise<void>> = {
     // The same installation cannot sign in again: a revoked registration is final (S1.61a).
     await assert.rejects(() => w.newApi().signIn(w.login, w.password), (e: any) => e instanceof w.client.ApiError && e.status >= 400 && e.status < 500);
   },
+  // FR-HRM-OFF-03, OFF-05, OFF-10, OFF-16, FR-KRN-SYN-05 (S1.65c): actions captured with no connection wait in the outbox, survive a restart of the app, and one synchronisation makes the
+  // offline tables from the server's manifest, pulls the data, sends the queue and records the receipts; nothing is shown as accepted before the server's receipt.
+  async outbox_and_offline_store_sync_against_a_real_host(w) {
+    const api = await signedIn(w);
+    const { DatabaseSync } = await import('node:sqlite');
+    const db = new DatabaseSync(':memory:');
+    const port: any = {
+      async run(sql: string, params: unknown[] = []) { db.prepare(sql).run(...(params as never[])); },
+      async all(sql: string, params: unknown[] = []) { return db.prepare(sql).all(...(params as never[])) as never[]; },
+      async transaction<T>(steps: (tx: unknown) => Promise<T>) { db.exec('begin'); try { const r = await steps(port); db.exec('commit'); return r; } catch (e) { db.exec('rollback'); throw e; } },
+    };
+    const store = new w.client.OfflineStore!(port);
+    await store.open();
+    const outboxOver = () => new w.client.Outbox!(api, w.client.outboxStoreOf!(store), w.clock, key);
+    const before = outboxOver();
+    w.network.cut();
+    const titles = ['offline one ' + key(), 'offline two ' + key()];
+    for (const title of titles) await before.enqueue({ command: 'test.note', path: '/api/test/sync/notes', body: { title } });
+    const down = await before.flush(true);
+    assert.equal(down.offline, true);
+    assert.equal(await before.unsynced(), 2, 'both actions wait on the phone');
+    assert.ok((await before.list()).every((i: { state: string }) => i.state === 'captured'), 'nothing is shown as accepted before the server answers');
+    w.network.restore();
+    // The app was killed and started again: a new outbox over the same database sends the same keys.
+    const coordinator = new w.client.SyncCoordinator!(api, store, outboxOver(), w.clock);
+    const outcome = await coordinator.sync(true);
+    assert.equal(outcome.result, 'done');
+    const items = await outboxOver().list();
+    assert.deepEqual(items.map((i: { state: string }) => i.state), ['accepted', 'accepted']);
+    assert.ok(items.every((i: { resultRef: unknown }) => i.resultRef), 'the receipt names what was made');
+    assert.ok((await store.entityList()).includes('test.notes'), 'the table was made from the manifest');
+    const held = (await store.read('test.notes', 500)).map((r: { data: unknown }) => (r.data as { title?: string }).title);
+    for (const title of titles) assert.ok(held.includes(title), 'the pulled data holds what was sent');
+    const status = await coordinator.status();
+    assert.equal(status.waiting, 0);
+    assert.ok(status.lastSyncedAt);
+    // Another run sends nothing again (the accepted items are not queued any more).
+    assert.equal((await coordinator.sync(true)).sent, 0);
+  },
 };
 
 /** Scenarios that need the client layer of S1.65b or later. */
-export const currentOnly = new Set(['endpoint_lookup_gives_the_customer_host', 'step_up_then_sign_out_ends_the_session', 'device_approval_is_reported_until_trusted', 'revoked_phone_wipes_everything_then_confirms']);
+// S1.68a: the attendance scenarios (run by AttendanceContractTests against a customer set up for phone punches).
+Object.assign(scenarios, attendanceScenarios);
+// S1.68b: the leave scenarios (run by LeaveContractTests against a customer with an employee, a line manager and a leave type).
+Object.assign(scenarios, leaveScenarios);
+
+export const currentOnly = new Set([...Object.keys(attendanceScenarios), ...Object.keys(leaveScenarios), 'endpoint_lookup_gives_the_customer_host', 'step_up_then_sign_out_ends_the_session', 'device_approval_is_reported_until_trusted', 'revoked_phone_wipes_everything_then_confirms', 'outbox_and_offline_store_sync_against_a_real_host']);

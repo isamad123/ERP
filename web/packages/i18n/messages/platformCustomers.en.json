@@ -336,5 +336,13 @@
   "errors.platform.fleet_failure_limit": "More customers failed than the release's limit allows. Retry them first, or abandon the release.",
   "errors.platform.fleet_busy": "Another process is working on this release now.",
   "errors.platform.fleet_no_backup": "There is no backup from before the migration for this customer.",
-  "errors.platform.fleet_open_run": "Another release is still open. Finish or abandon it first."
+  "errors.platform.fleet_open_run": "Another release is still open. Finish or abandon it first.",
+  "pcc.kind.push_relay_unblock": "Unblock a push relay licence",
+  "pcc.requests.licence": "Licence {code}",
+  "errors.platform.push_relay.not_blocked": "This licence is not blocked.",
+  "errors.platform.push_relay.already_blocked": "This licence is already blocked.",
+  "errors.platform.push_relay.key_already_revoked": "This key is already revoked.",
+  "errors.platform.push_relay.limit_invalid": "Limits are whole numbers above zero, at most 10,000,000, and the limit per minute may not be above the limit per day. Leave a limit empty to use the relay's setting.",
+  "errors.platform.push_relay.window_invalid": "Give the licence code (at most 40 characters) and a whole number of hours from 1 to 72.",
+  "errors.platform.push_relay.window_not_open": "This registration window is no longer open."
 }

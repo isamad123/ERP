@@ -10,7 +10,7 @@ import { fetchTransport } from '@erp/mobile-api-client';
 import { managedConfig, riskSignals, setSecureWindow } from '../../modules/erp-security/src';
 import type { NetworkPorts, PhonePlatform, SecureKeyStore } from './ports';
 
-/** The encrypted local database of the app (its tables arrive with S1.65c); erased by a wipe. */
+/** The encrypted local database of the app (S1.65c: tables made from the sync manifest, the outbox and the key-value store); erased by a wipe and at sign-out. */
 export const DATABASE_NAME = 'erp.db';
 
 export const secureKeyStore: SecureKeyStore = {
@@ -27,7 +27,13 @@ async function emptyDirectory(dir: { list(): unknown[] }): Promise<void> {
   }
 }
 
-export function phonePlatform(appVersion: string): PhonePlatform {
+/** What part c's offline store gives the phone: the count of unsent actions (OFF-12) and the erase of its database and key. */
+export interface OfflineHooks {
+  unsynced(): Promise<number>;
+  erase(): Promise<void>;
+}
+
+export function phonePlatform(appVersion: string, offline: OfflineHooks): PhonePlatform {
   return {
     appVersion,
     osVersion: String(constants.Release ?? Platform.Version),
@@ -41,15 +47,20 @@ export function phonePlatform(appVersion: string): PhonePlatform {
       await Linking.openURL(url);
     },
     eraseDatabase: async () => {
+      let failure: unknown = null;
+      await offline.erase().catch((e: unknown) => {
+        failure = e;
+      });
       for (const name of [DATABASE_NAME, 'spike.db']) {
         await SQLite.deleteDatabaseAsync(name).catch(() => undefined); // absent is fine
       }
+      if (failure) throw failure;
     },
     eraseFiles: async () => {
       await emptyDirectory(Paths.document);
       await emptyDirectory(Paths.cache);
     },
-    unsynced: async () => 0, // the outbox arrives with S1.65c, which counts its waiting actions here
+    unsynced: () => offline.unsynced(),
   };
 }
 

@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Erp.Hrm.Application.Privacy;
+using Erp.Hrm.Contracts.Generated;
 using Erp.Hrm.Domain.Generated;
 using Erp.Hrm.Infrastructure.Generated;
 using Erp.Kernel.Contracts.Privacy;
@@ -28,7 +29,7 @@ internal sealed class PrivacyPlanner(HrmDbContext db, IEnumerable<IPersonalDataS
     public static readonly string[] RetentionKeys =
     [
         PrivacyRules.Identity, HrmPersonalData.Contact, HrmPersonalData.Family, HrmPersonalData.Qualifications, HrmPersonalData.Documents, HrmPersonalData.Requests,
-        HrmPersonalData.EmploymentRecords, HrmPersonalData.Time, HrmPersonalData.Payroll,
+        HrmPersonalData.EmploymentRecords, HrmPersonalData.Time, HrmPersonalData.Tasks, HrmPersonalData.Payroll,
     ];
 
     public const string SettingPrefix = "hrm.privacy.retention.";
@@ -94,6 +95,12 @@ internal sealed class PrivacyPlanner(HrmDbContext db, IEnumerable<IPersonalDataS
             var months = effective.Value.ValueKind == JsonValueKind.Number && effective.Value.TryGetInt32(out var m) && m > 0 ? m : 0;
             periods[key] = new PrivacyRules.Period(months, effective.Layer);
         }
+
+        // S1.64c (R-980): kept punch positions follow the evidence retention, counted here from the end of the last employment (the purge job clears each one earlier,
+        // from its own retention day). Not set: no position is kept at all (R-871), so there is nothing to erase.
+        var evidence = await settings.GetAsync(HrmSettingKeys.HrmAttEvidenceRetentionMonths, new SettingContext(companyId, null), ct).ConfigureAwait(false);
+        periods[HrmPersonalData.Location] = new PrivacyRules.Period(
+            evidence.Value.ValueKind == JsonValueKind.Number && evidence.Value.TryGetInt32(out var e) && e > 0 ? e : 0, evidence.Layer);
 
         return periods;
     }

@@ -179,6 +179,42 @@ public sealed class PrivacyTests(TenancyFixture fx) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task FR_HRM_EMP_19_FR_XM_32_an_employee_asks_for_a_portable_copy_of_their_own_data_hr_approves_it_and_only_the_employee_reads_it()
+    {
+        var r = await SettlementRig.CreateAsync(_h, fx);
+        var (employment, user) = await r.HireAsync(r.LastMonth.AddYears(-1), 50_000m);
+        var (_, otherUser) = await r.HireAsync(r.LastMonth.AddYears(-1), 60_000m);
+        var person = await PersonOfAsync(employment);
+        const string Own = "/api/hrm/me/data-export";
+
+        // A reason is required; a person with no sign-in link to an employment, and a holder without the permission, get nothing.
+        Assert.Equal(HttpStatusCode.BadRequest, (await _h.PostAsync(user, Own, new { language = "en" }, Ct)).Status);
+        var stranger = await _h.UserAsync(Ct, null, "line_manager");
+        Assert.Equal(HttpStatusCode.Forbidden, (await _h.PostAsync(stranger, Own, new { reason = "TEST mine" }, Ct)).Status);
+
+        var asked = await _h.PostAsync(user, Own, new { reason = "TEST portability of my data", language = "en" }, Ct);
+        Assert.True(asked.Status == HttpStatusCode.Created, asked.Body);
+        var request = asked.Json.GetProperty("id").GetGuid();
+        Assert.Equal(person, await _h.ScalarAsync<Guid>("select person_id from hrm.privacy_requests where id = $1", Ct, request)); // the person is the caller's, never an input
+        Assert.Equal("access", await _h.ScalarAsync<string>("select kind from hrm.privacy_requests where id = $1", Ct, request));
+        Assert.Equal(HttpStatusCode.Conflict, (await _h.PostAsync(user, Own, new { reason = "TEST again" }, Ct)).Status); // one waiting request per person
+
+        // Nobody approves their own request; HR decides and prepares the copy.
+        Assert.NotEqual(HttpStatusCode.OK, (await r.DecideAsync("hrm.privacy_request", request, user)).Status);
+        var decided = await r.DecideAsync("hrm.privacy_request", request, r.O.Approver);
+        Assert.True(decided.Status == HttpStatusCode.OK, decided.Body);
+        var done = await _h.PostAsync(r.Hr, $"{Requests}/{request}/complete", new { }, Ct);
+        Assert.True(done.Status == HttpStatusCode.OK, done.Body);
+        var json = done.Json.GetProperty("files").EnumerateArray().Select(f => f.GetGuid()).Last();
+
+        // The portable copy is the employee's own: they read it, a colleague does not.
+        var mine = await _h.GetAsync(user, $"/api/doc/attachments/{json}/content", Ct);
+        Assert.True(mine.Status == HttpStatusCode.OK, mine.Body);
+        Assert.Equal("erp.privacy_export.v1", JsonDocument.Parse(mine.Body).RootElement.GetProperty("format").GetString());
+        Assert.NotEqual(HttpStatusCode.OK, (await _h.GetAsync(otherUser, $"/api/doc/attachments/{json}/content", Ct)).Status);
+    }
+
+    [Fact]
     public async Task GHR_05_FR_XM_05_an_erasure_of_a_person_with_payroll_history_anonymises_what_is_allowed_refuses_what_retention_keeps_with_the_reason_and_never_erases_pay()
     {
         var r = await SettlementRig.CreateAsync(_h, fx);

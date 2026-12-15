@@ -97,11 +97,19 @@ version and lets the person resubmit with a new key.
 ## 7. Push tokens (FR-KRN-NTF-08, FR-HRM-NTF-15; Build item 11)
 - `PUT /api/ntf/push-tokens` `{provider, token}` registers or replaces the phone's token; `GET` lists them (never the token); `DELETE /api/ntf/push-tokens/{provider}`.
 - The provider is an adapter (`IPushProvider`) registered by the host; **none ships** (R-716): until one is configured the answer is 400
-  `errors.ntf.push.provider_unknown`. Ruled (R-716): the provider is Firebase Cloud Messaging under the company's account (adapter with S1.65); on-premises servers push through the vendor's relay (R-728, release 1.1), otherwise not at all.
+  `errors.ntf.push.provider_unknown`. Ruled (R-716): the provider is Firebase Cloud Messaging under the company's account (server adapter built with S1.77a, R-777); on-premises servers push through the vendor's relay (R-728, release 1.1), otherwise not at all.
 - Revoking or blocking the phone, and signing out on it, end its tokens; a provider's "invalid" or "unregistered" answer ends a token. Each registration and
   ending is a security event on the phone's history (`ntf.push_token.registered`, `ntf.push_token.ended` with the reason; never the token).
 - A push carries only `titleKey` (`notifications.push.<event code>`), `link` and `language`: never text, amounts or personal data. A catalogue event with
   `"push": true` pushes to the people it names; a customer's rule may add the channel `push`.
+- **Provider settings (S1.77a, R-777).** A host sends push only when `Push:Provider` is `fcm` (API and worker hosts alike; any other value stops the start).
+  The FCM adapter needs every one of these host settings, none has a default (NFR-21: no outside address is in product code):
+  `Push:Fcm:ProjectId` (the Firebase project, test or real), `Push:Fcm:CredentialRef` (the secret-store reference of the service-account key, e.g.
+  `push/fcm-service-account`), `Push:Fcm:TokenEndpoint` = `https://oauth2.googleapis.com/token`, `Push:Fcm:ApiBaseAddress` = `https://fcm.googleapis.com`,
+  `Push:Fcm:Scope` = `https://www.googleapis.com/auth/firebase.messaging`. The service-account key (JSON) goes into the secret store only, through the secure
+  credential process (R-772): never in a setting, a file in the repository or a chat. The adapter reads the key again every 5 minutes, so a rotated key is used
+  without a restart (add the new key in Google, put it in the secret store, wait 5 minutes, then delete the old key in Google). On-premises installations never
+  hold this key: they send through the vendor's relay (S1.77; the customer side is S1.77b).
 
 ## 8. Stable error codes the app maps to text
 Texts in `src/Platform/Erp.Kernel.Contracts/Sync/Localization/sync.{en,ur}.json` and `Identity/Localization/identity.{en,ur}.json`:
@@ -131,6 +139,10 @@ grant's data scope; otherwise `deviceDetails` is false and the list is empty (R-
   corrected capture time, makes it offline for the policy. A punch sent later is judged by the notice in force when it was captured (M2, R-872): a version published
   while the phone was offline does not refuse it. A notice refusal (409) is the final answer of its key: once the person has acknowledged, send the punch again under
   a **new** key (the same key answers the same 409).
+- The switch is judged as at capture for a punch sent later (S1.64c, review S1.64b L5, R-981): a punch the phone held while it was told `locationEnabled` false, sent
+  with no position after location was switched on, is accepted as time and device only (`punch.locationChecked` false) when the switch was off at its capture (judged by
+  its value then, review S1.64c M1, R-989). A punch with a position, or one held while the switch was on, is judged by today's policy as usual.
+- The receipt keeps a keyed hash of the request (S1.64c, R-970); nothing changes for the app: the same key with the same body answers the same receipt.
 - The person may not withdraw the review of their own flagged punch (`POST /api/wf/instances/{id}/withdraw` answers 400 `errors.hrm.location.review_not_withdrawable`).
 - The person's own view: `GET /api/hrm/attendance/my-locations?from&to` (own position while it is kept), `GET /my-location-exceptions`, and the answer to a returned
   review `POST /location-exceptions/{id}/resubmit` {reason, rowVersion} (proof files are attached to the exception first through `/api/doc/attachments`, owner type `hrm.attendance_exceptions`).
@@ -138,3 +150,60 @@ grant's data scope; otherwise `deviceDetails` is false and the list is empty (R-
   `.event_type_not_allowed`, `.offline_not_allowed`, `.sequence`, `.reason_required`, `.reason_too_long`, `.position_invalid`, `.accuracy_invalid`, `.status_invalid`,
   `.key_required`, `.exception_not_returned`, `.notice_missing`, `.notice_not_acknowledged`, `.phone_only`, `.review_not_withdrawable`; texts in
   `src/Modules/Hrm/Erp.Hrm.Contracts/Attendance/Localization/location.{en,ur}.json`.
+
+## 11. Field tasks (S1.67a, CR-151; FR-HRM-TFA-26 to -44, SYN-06, OFF-01, OFF-07)
+- The person's tasks: `GET /api/hrm/my/tasks` (filters `status`, `overdue`, `typeCode`, `search`, `limit`, `offset`), one task `GET /api/hrm/tasks/{id}` (with its
+  checkpoints, the location events its type asks for, `overdue` and `rowVersion`) and its history `GET /api/hrm/tasks/{id}/history` (the reviewers' notes are not shown
+  to the assignee).
+- The assignee's actions are commands with `Idempotency-Key`, `X-Captured-At` and `X-Device-Time` as in section 2 and no `If-Match` (a task
+  command meets a conflict by the task's status and assignment, not its version, so a chain of queued actions on one task replays in order):
+  `POST /api/hrm/tasks/{id}/acknowledge`, `/start` {location}, `/progress` {comment, workMinutes, answers, location}, `/checkpoints/{checkpointId}/complete`
+  {note, location}, `/submit` {summary, workMinutes, answers, fileIds, signatureFileId, recipientName, location}, `/cannot-perform` {blocker, comment}, `/rework`
+  {comment} may be queued offline; `/hold` {reason} and `/resume` need the server. Review decisions, assignment, reassignment, cancel and reopen are never phone commands.
+- `location` is {status ok|unavailable|services_disabled, latitude, longitude, accuracyM, mockLocation, reason}. Send it only for the events the task's `locationEvents`
+  lists and only while `locationEnabled` (section 10) is true; the person acknowledges the location notice of section 10 first. Outside the assigned place a type
+  may refuse (400 `errors.hrm.task.location.outside` with `distanceM`, never a position), ask a reason (`errors.hrm.task.location.reason_required`) or accept it unchecked.
+- Evidence: photographs, documents and the recipient's signature are attachments of the task (owner type `hrm.tasks`, document types `task_photo`, `task_document`,
+  `task_signature`), uploaded first through `/api/doc/attachments` or the chunked uploads of section 6, then named in `submit`. The server removes the photographs'
+  metadata (the position lives only in the task's location event) and keeps every file sensitive. A photograph is a JPEG or PNG; the stored size and checksum are
+  those of the cleaned picture, not what the phone declared; a picture the server cannot read for certain is refused `errors.doc.invalid`. Once a submission names a
+  file it is on legal hold and can no longer be deleted or replaced. Submit is refused 400 `errors.hrm.task.submission_incomplete` with the missing checkpoints and
+  evidence, the same on a queued replay.
+- A queued command sends no `rowVersion` (a stale one answers `errors.data.concurrency`, which keeps no text); the task's status and assignment decide a conflict.
+- A queued action that meets a task cancelled, reassigned or otherwise moved while the phone was offline answers 409 `errors.hrm.task.changed` with `status`,
+  `closureReason`, `rowVersion`, `keptAsComment` and the receipt (outcome `conflict`): the server's version wins, and a queued progress text is kept as a comment.
+  A person taken off the task gets this answer for their queued actions but can no longer read the task (404).
+- Codes: `errors.hrm.task.*` (among them `.not_an_assignee`, `.transition_not_allowed`, `.reason_required`, `.comment_required`, `.dependency_open`,
+  `.checkpoint_out_of_order`, `.checkpoint_done`, `.evidence_file_invalid`, `.recipient_name_required`, `.blocker_invalid`, `.location.required`, `.location.outside`,
+  `.location.reason_required`, `.location.phone_only`, `.location.not_captured_for_event`, `.changed`); texts in `src/Modules/Hrm/Erp.Hrm.Contracts/Tasks/Localization/tasks.{en,ur}.json`.
+## 12. The person's own attendance and corrections (S1.68a, CR-152; FR-HRM-MOB-41, -42, ATT-56, -63, -79)
+- `GET /api/hrm/me/attendance/month?month=yyyy-MM` (absent: the company's current month): one answer per screen. Every day of the month up to the company's today with the
+  stored result (`null` = not worked out yet, never "absent"), first in, last out, worked, late, early and overtime minutes, shift (`code`, `name` per language, `start`,
+  `end`) and `flags` (`exception_open`, `request_pending`, `locked`); the month's `exceptions` and correction `requests` (each `null` without its own read permission);
+  `cacheMonths` (setting `hrm.mobile.attendance_cache_months`, default 3): how many months the app may keep in its encrypted store for viewing offline.
+  Refusals: `errors.hrm.attendance.my.month_invalid`, `.month_future`; another person's employment is 404.
+- `GET /api/hrm/me/attendance/days/{date}`: the day's result and explanation, its punches (time, receipt time, direction, source, location result, duplicate, correction;
+  never the network address or a position), exceptions and requests, and `locked`. The person's own positions stay the access-logged `GET /api/hrm/attendance/my-locations`.
+- A correction (`POST /api/hrm/attendance/regularization-requests`: `workDate` or `exceptionId`, `requestedInTime`/`requestedOutTime` `HH:mm`, `requestedOutDayOffset` 1 for the
+  next morning, `reason`) is the mobile command `hrm.attendance.regularization`: it may be queued offline and sent with `Idempotency-Key`; the answer is the receipt (202,
+  outcome `accepted`, `resultRef` = request id) plus `request`; a replay of the key answers the stored receipt only (no `request`): rely on `resultRef`. Refused with
+  its receipt: `errors.hrm.attendance.request.period_locked` (FR-XM-26), `.already_pending`, `.employment_closed`, and a field refusal titled with its first field key
+  (`.times_required`, `.times_order`, `.time_off_day`, `.future`, `.exception_mismatch`, `.reason_too_long`, `errors.data.required`; review S1.68 M1; the web's call keeps
+  `errors.data.invalid_request` with the field errors). It never changes the day by itself: the approval route decides. Every correction needs a time in or a time out.
+- The `location-notice` answer also names `accuracyThresholdM` (the accuracy the person's location policy of today asks for, null without one; review S1.68 M5): the app
+  listens for a fix until it reaches the smaller of it and 20 m (5 m when unknown), at most 20 seconds, and keeps no coordinate after the server answered.
+- A punch on a locked day is kept (a late event for HR, S1.31) and does not change the locked result.
+## 13. The person's own leave (S1.68b, CR-155; FR-HRM-MOB-50 to -52, LVE-04 to -06, LVE-17)
+- `GET /api/hrm/me/leave/summary`: one answer per screen. Each leave type of the company that is active or was used: `unit` (`day`, `half_day`, `hour`: the step; the balance is in days, or in hours for `hour`),
+  `balance` of the leave year in force today (the ledger's sum, as the web's balances), `pending` (requests waiting for a decision that start in the year; `null` without `hrm.leave_requests.read`),
+  `expiring` (open lots with a last day this leave year), `policy` (`code`, `version`, `model`) or `noPolicy` (`reason`: `type_not_in_policy`, `policy_invalid`, `no_policy`: the server then refuses a request),
+  `requiresDocument`; and `holidays` (the employment's calendar for the year; `null` when not readable). Balances are the company's number now: the app never keeps them (R-1078).
+- `GET /api/hrm/me/leave/requests`: the person's own requests, newest first, filters `status`, `leaveTypeId`, `from`, `to`, page `limit` (20, at most 100) and `offset`; each row has `chip` (`pending` for a waiting request,
+  `cancel_pending` for approved leave whose cancellation waits) and `actions`, what the web offers on that row now. `errors.hrm.leave.my.status_invalid` and `.range_invalid` are 400 with the field.
+- Everything else is the S1.32b, S1.33a and workflow endpoints unchanged and **online only** (no Idempotency-Key, no queue): `POST /api/hrm/leave-requests/preview` (balance before and after, each day's counting
+  reason `hrm.leave.day.*`, `allowed` false with `error` or `errors` when refused), `POST /api/hrm/leave-requests` with `submit` true or false, `PUT .../{id}/draft`, `POST .../{id}/submit|cancel|change`,
+  `GET .../{id}/details`, `GET .../{id}/coverage`, `POST /api/wf/instances/{id}/withdraw`, and for an approver `GET /api/wf/tasks/{id}` and `POST /api/wf/tasks/{id}/approve|reject|return`. The approvers' comments on
+  the person's own request are `tasks[].comment` of `GET /api/wf/instances/{id}` (R-1073). A person's own request is refused to them as approver (FR-XM-32); the server's reason is shown in plain words.
+- Refusal codes the app maps to text (`lv.reason.*`): `errors.hrm.leave.request.*` (overlap, notice, longest, probation, tenure, gender, combined, half_not_allowed, hours_*, document_required, not_draft, not_cancellable,
+  change_open, withdraw, …), `errors.hrm.leave.below_allowed`, `.no_policy`, `.period_locked`, `errors.workflow.sod_conflict` (own request); unknown codes show the generic text, never the code.
+- Deep links: the workflow's own link `/time/leave/requests/<id>` opens that request in the leave tab; `erpmobile://leave.decision/<taskId>` opens the approver's page.

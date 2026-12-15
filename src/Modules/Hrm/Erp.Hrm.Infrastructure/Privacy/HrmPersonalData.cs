@@ -45,9 +45,13 @@ internal sealed partial class HrmPersonalData(
     public const string Requests = "requests";
     public const string EmploymentRecords = "employment";
     public const string Time = "time";
+    public const string Tasks = "tasks";
     public const string Payroll = "payroll";
     public const string Talent = "talent";
     public const string Recruitment = "recruitment";
+
+    /// <summary>The kept positions of phone punches (slice S1.64c, R-972, R-980): cleared by the purge job after their retention day, or by an approved erasure.</summary>
+    public const string Location = "location";
 
     public const string ErasedName = "Erased";
     public const string UnreadableValue = "privacy.withheld.unreadable";
@@ -80,6 +84,12 @@ internal sealed partial class HrmPersonalData(
         "created_by", "updated_by", "deleted_by", "hrm.person_duplicate_cases.other_person_id", "hrm.person_duplicate_cases.decision_note", "hrm.review_assignments.decline_reason",
     };
 
+    /// <summary>
+    /// Restricted columns that are the person's own and go into their copy decrypted (review S1.64b L3, R-980): the position of their own phone punches (ATT-79 shows it to them
+    /// already). Every other restricted column stays withheld.
+    /// </summary>
+    private static readonly HashSet<string> OwnRestricted = new(StringComparer.Ordinal) { "hrm.location_evidence.position" };
+
     /// <summary>Tables whose classed values describe another person (the relatives).</summary>
     private static readonly HashSet<string> OtherPersonTables = new(StringComparer.Ordinal) { "hrm.person_relations" };
 
@@ -100,16 +110,23 @@ internal sealed partial class HrmPersonalData(
         new(EmploymentRecords, PersonalDataActions.Keep,
             ["hrm.employments", "hrm.employment_assignments", "hrm.employment_events", "hrm.contracts", "hrm.probation_records", "hrm.employee_letters", "hrm.strength_exceptions",
              "hrm.policy_audience", "hrm.policy_acknowledgements", "hrm.checklists", "hrm.checklist_items", "hrm.compliance_tasks", "hrm.separations", "hrm.person_duplicate_cases",
-             "hrm.privacy_requests", "hrm.requisitions", "hrm.location_acknowledgements"],
+             "hrm.privacy_requests", "hrm.requisitions", "hrm.location_acknowledgements", "hrm.location_use_acknowledgements"],
             EmploymentRecords, "privacy.keep.employment", AttributesIdentity: true),
         new(Time, PersonalDataActions.Keep,
             ["hrm.device_user_maps", "hrm.roster_lines", "hrm.optional_holiday_choices", "hrm.attendance_events", "hrm.attendance_days", "hrm.attendance_month_totals", "hrm.attendance_exceptions",
              "hrm.regularization_requests", "hrm.duty_requests", "hrm.overtime_entries", "hrm.attendance_penalties", "hrm.attendance_adjustments", "hrm.leave_ledger",
-             "hrm.leave_requests", "hrm.leave_request_days", "hrm.site_applicability",
-             // S1.64b (R-880): the evidence of a phone punch follows its punch until part c gives it its own retention, purge and erase path (slice item 15); the position
-             // is kept only while hrm.att.evidence_retention_months is set, and the copy for the person decrypts their own positions.
-             "hrm.location_evidence"],
+             "hrm.leave_requests", "hrm.leave_request_days", "hrm.site_applicability"],
             Time, "privacy.keep.time", AttributesIdentity: true),
+        // S1.67b (CR-154, R-1056; slice S1.67 item 15): field tasks have a category of their own. Who a task is for, what they submitted, the reminders raised for them and their
+        // field-duty allowances are kept for the period set in hrm.privacy.retention.tasks (no default) and become anonymous with the identity; the task itself and its history are
+        // exported with them (ExportTasksAsync). The evidence files of a task follow their own retention (hrm.tfa.evidence_retention_months, job hrm.task_evidence_purge), and the
+        // positions of task events follow hrm.att.evidence_retention_months with the rest of the location evidence (the Location category of S1.64c).
+        new(Tasks, PersonalDataActions.Keep, ["hrm.task_assignees", "hrm.task_submissions", "hrm.task_reminders", "hrm.field_duty_assignments"], Tasks, "privacy.keep.tasks", AttributesIdentity: true),
+
+        // S1.64c (R-980; slice item 15, FR-HRM-ATT-77, PRV-02, GHR-05): the evidence of a phone punch. Erasing it clears the kept position and grid cell (the verdict, distance
+        // and times stay with the punch, as time records, FR-XM-05); its period is hrm.att.evidence_retention_months, counted from the end of the last employment. The daily
+        // purge job clears positions earlier, from each punch's own retention day. The copy for the person decrypts their own positions (review S1.64b L3).
+        new(Location, PersonalDataActions.Erase, ["hrm.location_evidence"], Location),
         new(Payroll, PersonalDataActions.Keep,
             ["hrm.compensation_assignments", "hrm.pay_run_employees", "hrm.pay_inputs", "hrm.pay_results", "hrm.pay_result_lines", "hrm.retro_adjustments", "hrm.salary_holds",
              "hrm.tax_declarations", "hrm.previous_employer_income", "hrm.payslips", "hrm.payslip_deliveries", "hrm.final_settlements", "hrm.loans", "hrm.expense_claims",
@@ -167,7 +184,46 @@ internal sealed partial class HrmPersonalData(
             }
         }
 
+        tables.AddRange(await ExportTasksAsync(subject, ct).ConfigureAwait(false));
         return new PersonalDataSection(ModuleCode, tables);
+    }
+
+    /// <summary>
+    /// The tasks the person is or was an assignee of (their number, title, status, dates and rework count; the instructions are the assigner's words, not the person's) and
+    /// the history rows the person wrote themself (a status they set, a progress note, a comment): both belong to the <c>tasks</c> category (S1.67b, R-1056, FR-HRM-TFA-62). What
+    /// others wrote is not exported.
+    /// </summary>
+    private async Task<List<PersonalDataTable>> ExportTasksAsync(PersonalDataSubject subject, CancellationToken ct)
+    {
+        var tables = new List<PersonalDataTable>();
+        var tasks = await ReadAsync("""
+            select jsonb_build_object('task_no', t.task_no, 'title', t.title, 'status', t.status, 'priority', t.priority, 'due_at', t.due_at, 'created_at', t.created_at,
+                   'completed_at', t.completed_at, 'closed_at', t.closed_at, 'closure_reason', t.closure_reason, 'rework_count', t.rework_count)::text
+            from hrm.tasks t
+            where exists (select 1 from hrm.task_assignees a where a.task_id = t.id and a.employment_id = any($1))
+            order by t.created_at, t.id
+            """, r => (JsonObject)JsonNode.Parse(r.GetString(0))!, ct, subject.EmploymentIds.ToArray()).ConfigureAwait(false);
+        if (tasks.Count > 0)
+        {
+            tables.Add(new PersonalDataTable("hrm.tasks", Tasks, [.. tasks.Take(RowLimit)], new Dictionary<string, string>(StringComparer.Ordinal), tasks.Count > RowLimit));
+        }
+
+        if (subject.UserIds.Count > 0)
+        {
+            var activity = await ReadAsync("""
+                select jsonb_build_object('task_no', t.task_no, 'kind', a.kind, 'captured_at', a.captured_at, 'from_status', a.from_status, 'to_status', a.to_status,
+                       'reason', a.reason, 'comment', a.comment, 'work_minutes', a.work_minutes)::text
+                from hrm.task_activity a join hrm.tasks t on t.id = a.task_id
+                where a.actor_user_id = any($1) and a.visibility = 'all'
+                order by a.captured_at, a.id
+                """, r => (JsonObject)JsonNode.Parse(r.GetString(0))!, ct, subject.UserIds.ToArray()).ConfigureAwait(false);
+            if (activity.Count > 0)
+            {
+                tables.Add(new PersonalDataTable("hrm.task_activity", Tasks, [.. activity.Take(RowLimit)], new Dictionary<string, string>(StringComparer.Ordinal), activity.Count > RowLimit));
+            }
+        }
+
+        return tables;
     }
 
     /// <summary>Withholds or decrypts the columns of one exported row (the rules in the class summary).</summary>
@@ -182,7 +238,7 @@ internal sealed partial class HrmPersonalData(
             {
                 reason = PersonalDataWithheld.OtherPerson;
             }
-            else if (fieldClass == "restricted")
+            else if (fieldClass == "restricted" && !OwnRestricted.Contains(key))
             {
                 reason = PersonalDataWithheld.Restricted;
             }
@@ -234,6 +290,7 @@ internal sealed partial class HrmPersonalData(
             {
                 Application.Privacy.PrivacyRules.Identity => await CountAsync("select count(*) from hrm.persons where id = any($1) and anonymised_at is null", ct, subject.PersonIds.ToArray()).ConfigureAwait(false),
                 Family => await CountAsync($"select count(*) from hrm.person_relations where person_id = any($1) and full_name <> '{ErasedName}'", ct, subject.PersonIds.ToArray()).ConfigureAwait(false),
+                Location => await CountAsync("select count(*) from hrm.location_evidence where employment_id = any($1) and position is not null", ct, subject.EmploymentIds.ToArray()).ConfigureAwait(false),
                 Documents => await CountAsync("select count(*) from hrm.employee_documents where employment_id = any($1) and status <> 'removed'", ct, subject.EmploymentIds.ToArray()).ConfigureAwait(false),
                 Requests => await CountAsync("""
                     select (select count(*) from hrm.change_requests where employment_id = any($1) and not (proposed ? 'erased'))
@@ -290,7 +347,7 @@ internal sealed partial class HrmPersonalData(
         var employments = subject.EmploymentIds.ToArray();
 
         // Files first (each committed on its own by the kernel, held ones left), then the rows: a second run finishes what a failed one left.
-        foreach (var code in new[] { Contact, Family, Qualifications, Documents, Requests, Application.Privacy.PrivacyRules.Identity }.Where(categories.Contains))
+        foreach (var code in new[] { Contact, Family, Qualifications, Documents, Requests, Location, Application.Privacy.PrivacyRules.Identity }.Where(categories.Contains))
         {
             var fileIds = code switch
             {
@@ -393,6 +450,14 @@ internal sealed partial class HrmPersonalData(
                         anonymised++;
                     }
 
+                    break;
+                case Location:
+                    // R-980: the kept positions are cleared (database rule hrm.tg_location_evidence_purge: once, nothing else changes); the punch's verdict stays.
+                    var ids = employments.ToArray();
+                    anonymised = await db.Database.ExecuteSqlInterpolatedAsync($"""
+                        update hrm.location_evidence set position = null, grid_cell = null, purged_at = {now}, purge_reason = 'erasure'
+                        where employment_id = any({ids}) and position is not null and purged_at is null
+                        """, ct).ConfigureAwait(false);
                     break;
                 case Application.Privacy.PrivacyRules.Identity:
                     anonymised = await AnonymiseIdentityAsync(subject, encryptor, now, ct).ConfigureAwait(false);

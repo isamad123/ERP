@@ -71,8 +71,14 @@ public static partial class Naming
         return string.Join('_', parts);
     }
 
-    /// <summary>C# class name for a table: singular PascalCase (hrm.leave_requests → LeaveRequest).</summary>
-    public static string EntityName(Table table) => Pascal(Singular(table.Name));
+    /// <summary>
+    /// Class names that would hide a .NET type every module uses (S1.67a, CR-151: hrm.tasks would make <c>Task</c>, which hides
+    /// <c>System.Threading.Tasks.Task</c> in every file of the module that uses the generated entities).
+    /// </summary>
+    private static readonly Dictionary<string, string> ReservedNames = new(StringComparer.Ordinal) { ["Task"] = "WorkTask" };
+
+    /// <summary>C# class name for a table: singular PascalCase (hrm.leave_requests → LeaveRequest); a reserved name is replaced (hrm.tasks → WorkTask).</summary>
+    public static string EntityName(Table table) => Pascal(Singular(table.Name)) is var name && ReservedNames.TryGetValue(name, out var replaced) ? replaced : name;
 
     /// <summary>C# property name for a column; never equal to the class name (CS0542).</summary>
     public static string PropertyName(Table table, Column column)

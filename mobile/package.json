@@ -5,7 +5,7 @@
   "description": "Mobile application of the ERP product, Release 1.1 (slice S1.65a): Android app (React Native with Expo), the API client layer the contract tests run, and the tooling and gates.",
   "packageManager": "pnpm@10.34.9",
   "engines": {
-    "node": ">=22.12"
+    "node": ">=22.13"
   },
   "scripts": {
     "prepare-sources": "node packages/theme/scripts/theme.mjs && node scripts/catalogues.mjs",

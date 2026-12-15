@@ -35,6 +35,11 @@
       "module": "hrm"
     },
     {
+      "key": "hrm.tasks",
+      "parent": "hrm.core",
+      "module": "hrm"
+    },
+    {
       "key": "hrm.relations",
       "parent": "hrm.core",
       "module": "hrm"

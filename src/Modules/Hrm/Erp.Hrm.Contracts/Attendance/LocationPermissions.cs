@@ -18,8 +18,23 @@ public static class LocationPermissions
     /// </summary>
     public const string ExceptionsDecide = "hrm.attendance_exceptions.decide";
 
+    /// <summary>The map of punches by site, with the verdict and the exception state; no position (slice S1.64c, FR-HRM-ATT-67 to -72, WSP-30; R-973).</summary>
+    public const string MapRead = "hrm.location_map.read";
+
+    /// <summary>
+    /// Punch positions (gridded or exact) and the evidence of one punch (slice S1.64c, FR-HRM-ATT-72, ROL-03; R-973): only HR Admin in the baseline; first the acceptable-use
+    /// acknowledgement; every use access-logged with its scope and purpose.
+    /// </summary>
+    public const string EvidenceRead = "hrm.location_evidence.read";
+
+    /// <summary>The company-wide count per site while <c>hrm.att.map_executive_enabled</c> is on (MD-17); no baseline role.</summary>
+    public const string MapExecutive = "hrm.location_map.executive";
+
+    public const string PurposesRead = "hrm.location_purposes.read";
+    public const string PurposesManage = "hrm.location_purposes.manage";
+
     /// <summary>The hand-written codes of the HR permission manifest.</summary>
-    public static IReadOnlyList<string> HandWritten { get; } = [NoticesManage, IndicatorsRead, ExceptionsDecide];
+    public static IReadOnlyList<string> HandWritten { get; } = [NoticesManage, IndicatorsRead, ExceptionsDecide, MapRead, EvidenceRead, MapExecutive, PurposesManage];
 }
 
 /// <summary>Codes location capture shares with the kernel, the workflow, the notifications and the web (slice S1.64b).</summary>

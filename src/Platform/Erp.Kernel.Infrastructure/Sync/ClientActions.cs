@@ -175,7 +175,7 @@ public sealed partial class ClientActionGate(
             var existing = await ClientActionRows.FindAsync(c, null, deviceId, request.Key, cancellationToken).ConfigureAwait(false);
             if (existing is not null)
             {
-                return Stored(existing, request.RequestHash);
+                return Stored(existing, request.RequestHash, request.LegacyRequestHash);
             }
 
             if (skew is { } s)
@@ -280,8 +280,12 @@ public sealed partial class ClientActionGate(
         return Stored(existing, current.RequestHash!);
     }
 
-    private static ClientActionAdmission Stored(ClientActionRows.Row existing, string requestHash) =>
+    /// <summary>
+    /// The stored answer when the receipt was made by the same request: its keyed hash (R-970), or for a receipt written before the keyed hash, the unkeyed one; 422 otherwise.
+    /// </summary>
+    private static ClientActionAdmission Stored(ClientActionRows.Row existing, string requestHash, string? legacyHash = null) =>
         string.Equals(existing.RequestHash, requestHash, StringComparison.Ordinal)
+        || (legacyHash is not null && !existing.RequestHash.StartsWith(RequestHashes.KeyedPrefix, StringComparison.Ordinal) && string.Equals(existing.RequestHash, legacyHash, StringComparison.Ordinal))
             ? new ClientActionAdmission(ClientActionAdmissionKind.Answer, existing.Status, existing.Receipt.ErrorCode, existing.Receipt)
             : Refuse(422, SyncErrors.KeyReused);
 

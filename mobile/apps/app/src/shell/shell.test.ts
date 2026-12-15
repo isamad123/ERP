@@ -1,0 +1,164 @@
+import { readPolicy } from '@erp/mobile-api-client';
+import type { KeyValueStore } from '@erp/mobile-api-client';
+import { contrastRatio, theme } from '@erp/mobile-theme';
+import { defaultBranding, primaryAllowed, readBranding } from './branding';
+import { PendingLink, ScreenRegistry, TABS, availability, openLink, parseDeepLink, servicesMenu, tabs, workspaces } from './navigation';
+import { offlineMatrix, shellOfflineFeatures } from './offlineMatrix';
+import { WidgetRegistry, builtInWidgets, freshnessMinutes, readCached, refreshWidgets, visibleWidgets, widgetOrderOf } from './widgets';
+import type { WidgetContext } from './widgets';
+
+const policy = (features: string[], extra: Record<string, unknown> = {}) => readPolicy({ features, ...extra });
+const kv = (): KeyValueStore & { map: Map<string, string> } => {
+  const map = new Map<string, string>();
+  return { map, get: async (k) => map.get(k) ?? null, set: async (k, v) => { map.set(k, v); }, remove: async (k) => { map.delete(k); } };
+};
+
+describe('navigation (FR-HRM-MUX-01 to -04, MOB-11 to -14, GHR-16)', () => {
+  it('has the five tabs in order, and a tab with no screen or no licence says so instead of being blank', () => {
+    expect(TABS.map((t) => t.code)).toEqual(['home', 'attendance', 'tasks', 'leave', 'profile']);
+    const registry = new ScreenRegistry();
+    registry.register('leave');
+    const states = Object.fromEntries(tabs(policy(['platform.base', 'hrm.core']), registry).map((t) => [t.destination.code, t.availability]));
+    expect(states).toEqual({ home: 'ready', attendance: 'not_built', tasks: 'not_built', leave: 'ready', profile: 'not_built' });
+    const unlicensed = Object.fromEntries(tabs(policy(['platform.base']), registry).map((t) => [t.destination.code, t.availability]));
+    expect(unlicensed.leave).toBe('not_licensed');
+  });
+
+  it('the Services menu lists only licensed entries (GHR-16) and a function that needs a trusted phone says so', () => {
+    const registry = new ScreenRegistry();
+    registry.register('payslips');
+    const trusted = servicesMenu(policy(['platform.base', 'hrm.core', 'hrm.payroll'], { trustRequired: true, trustedFunctions: ['payslip'], deviceTrust: 'trusted' }), registry);
+    expect(trusted.map((e) => e.destination.code)).toEqual(['payslips', 'documents', 'requests']);
+    expect(trusted[0]?.availability).toBe('ready');
+    const untrusted = servicesMenu(policy(['platform.base', 'hrm.core', 'hrm.payroll'], { trustRequired: true, trustedFunctions: ['payslip'], deviceTrust: 'pending' }), registry);
+    expect(untrusted[0]?.availability).toBe('needs_trust');
+    expect(servicesMenu(policy(['platform.base']), registry)).toEqual([]);
+  });
+
+  it('MOB-34, E2E-F1: the workspace switch shows only with a role AND a built AND licensed workspace', () => {
+    const registry = new ScreenRegistry();
+    const p = policy(['platform.base', 'hrm.core']);
+    expect(workspaces(p, registry, ['manager'])).toEqual([]);
+    registry.register('workspace.manager');
+    expect(workspaces(p, registry, ['manager'])).toEqual(['manager']);
+    expect(workspaces(p, registry, [])).toEqual([]);
+    registry.register('workspace.payroll');
+    expect(workspaces(p, registry, ['payroll'])).toEqual([]); // payroll workspace needs hrm.payroll
+  });
+
+  it('MUX-10: deep links from a push or notification are read strictly', () => {
+    expect(parseDeepLink('/me/payslips/0a1b2c3d-0000-4000-8000-000000000001')).toEqual({ destination: 'payslips', id: '0a1b2c3d-0000-4000-8000-000000000001' });
+    expect(parseDeepLink('/approvals')).toEqual({ destination: 'tasks', id: null });
+    expect(parseDeepLink('erpmobile://leave/abc-123')).toEqual({ destination: 'leave', id: 'abc-123' });
+    expect(parseDeepLink('/something/unmapped')).toEqual({ destination: 'home', id: null });
+    for (const bad of ['https://evil.example/x', '//evil.example', 'javascript:alert(1)', '/me/../admin', 'erpmobile://x/../y', '', null, undefined, '/a\nb', 'file:///etc/passwd']) {
+      expect(parseDeepLink(bad as string)).toBeNull();
+    }
+  });
+
+  it('a link waits until the person is signed in and is opened once; an unavailable destination opens its "not available" state', () => {
+    const held = new PendingLink();
+    held.hold(parseDeepLink('/me/payslips'));
+    const registry = new ScreenRegistry();
+    const link = held.take();
+    expect(held.take()).toBeNull();
+    expect(openLink(policy(['platform.base', 'hrm.core', 'hrm.payroll']), registry, link!)).toEqual({ destination: 'payslips', availability: 'not_built' });
+    expect(openLink(policy(['platform.base']), registry, link!)).toEqual({ destination: 'payslips', availability: 'not_licensed' });
+    expect(openLink(policy(['platform.base']), registry, { destination: 'nonsense', id: null })).toEqual({ destination: 'home', availability: 'ready' });
+    expect(availability(policy(['platform.base']), TABS[0]!, registry)).toBe('ready');
+  });
+
+  it('S1.68b, MUX-10: the workflow\'s link of a leave request opens that request in the leave tab, not attendance; a sub-screen opens by its dotted code once its slice registered it', () => {
+    const id = '0a1b2c3d-0000-4000-8000-000000000001';
+    expect(parseDeepLink(`/time/leave/requests/${id}`)).toEqual({ destination: 'leave', id });
+    expect(parseDeepLink('/time/punches')).toEqual({ destination: 'attendance', id: null }); // the general time path is still attendance
+    expect(parseDeepLink(`erpmobile://leave.decision/${id}`)).toEqual({ destination: 'leave.decision', id });
+    const registry = new ScreenRegistry();
+    const link = parseDeepLink(`erpmobile://leave.decision/${id}`)!;
+    expect(openLink(policy(['platform.base', 'hrm.core']), registry, link)).toEqual({ destination: 'home', availability: 'ready' }); // not registered: Home, never a dead page
+    registry.register('leave.decision', (given) => given);
+    expect(openLink(policy(['platform.base', 'hrm.core']), registry, link)).toEqual({ destination: 'leave.decision', availability: 'ready' });
+    expect(openLink(policy(['platform.base']), registry, link)).toEqual({ destination: 'home', availability: 'ready' }); // the parent function is not licensed
+    expect(registry.render('leave.decision', id)).toBe(id); // the link's id reaches the screen
+  });
+});
+
+describe('home widgets (FR-HRM-MOB-30 to -33, SSP-06)', () => {
+  const registry = builtInWidgets(new WidgetRegistry());
+  const all = policy(['platform.base', 'hrm.core', 'hrm.payroll'], { trustRequired: false });
+
+  it('shows only licensed and permitted widgets, in the tenant\'s order (MOB-32), the rest in registration order', () => {
+    const permissions = new Set(['ntf.in_app_items.read']);
+    expect(visibleWidgets(registry, all, permissions).map((w) => w.code)).toEqual(['notifications', 'payslip_notice', 'pending_sync', 'last_synced']);
+    expect(visibleWidgets(registry, all, new Set()).map((w) => w.code)).toEqual(['payslip_notice', 'pending_sync', 'last_synced']);
+    expect(visibleWidgets(registry, policy(['platform.base']), permissions).map((w) => w.code)).toEqual(['notifications', 'pending_sync', 'last_synced']);
+    expect(visibleWidgets(registry, all, permissions, ['last_synced', 'notifications']).map((w) => w.code)).toEqual(['last_synced', 'notifications', 'payslip_notice', 'pending_sync']);
+    expect(widgetOrderOf({ widgetOrder: ['a', 7, 'b'] })).toEqual(['a', 'b']);
+    expect(widgetOrderOf(null)).toEqual([]);
+  });
+
+  it('MOB-33: the home reads the cache first, then refreshes; a failing widget keeps its cached copy and says why', async () => {
+    const cache = kv();
+    const now = new Date('2026-12-14T08:00:00Z');
+    let fail = false;
+    const widget = { code: 'w', title: 'widget.notifications.title' as const, permission: null, feature: 'platform.base', offline: 'cache' as const, load: async () => { if (fail) throw Object.assign(new Error('x'), { code: 'errors.api.rate_limited' }); return { n: 1 }; } };
+    const context = { api: null, clock: { now: () => now }, syncStatus: async () => { throw new Error('unused'); } } as unknown as WidgetContext;
+    expect((await readCached(cache, [widget]))[0]).toMatchObject({ data: null, fetchedAt: null });
+    const fresh = await refreshWidgets(cache, [widget], context, [], true);
+    expect(fresh[0]).toMatchObject({ data: { n: 1 }, error: null, fetchedAt: now.toISOString() });
+    const cached = await readCached(cache, [widget]);
+    expect(cached[0]).toMatchObject({ data: { n: 1 } });
+    fail = true;
+    const failed = await refreshWidgets(cache, [widget], context, cached, true);
+    expect(failed[0]).toMatchObject({ data: { n: 1 }, error: 'errors.api.rate_limited' });
+    // offline: the cached copy stays, with no error; with nothing cached the widget says it needs a connection
+    expect((await refreshWidgets(cache, [widget], context, cached, false))[0]).toMatchObject({ data: { n: 1 }, error: null });
+    expect((await refreshWidgets(cache, [widget], context, [], false))[0]).toMatchObject({ data: null, error: 'errors.client.offline' });
+    expect(freshnessMinutes({ fetchedAt: now.toISOString() }, new Date(now.getTime() + 5 * 60_000))).toBe(5);
+    expect(freshnessMinutes({ fetchedAt: null }, now)).toBeNull();
+    expect(freshnessMinutes({ fetchedAt: now.toISOString() }, new Date(now.getTime() - 60_000))).toBe(0);
+  });
+
+  it('a damaged cache entry counts as none', async () => {
+    const cache = kv();
+    cache.map.set('widget.pending_sync', '{not json');
+    expect((await readCached(cache, [registry.all().find((w) => w.code === 'pending_sync')!]))[0]).toMatchObject({ data: null });
+  });
+
+  it('the payslip widget reads only whether one is ready and its period label, never an amount', async () => {
+    const calls: string[] = [];
+    const api = { json: async (_m: string, path: string) => { calls.push(path); return { body: [{ periodLabel: 'November 2026', net: '123456.00', gross: '1' }] }; } };
+    const widget = registry.all().find((w) => w.code === 'payslip_notice')!;
+    const data = await widget.load({ api, clock: { now: () => new Date() }, syncStatus: async () => { throw new Error('x'); } } as unknown as WidgetContext);
+    expect(data).toEqual({ available: true, count: 1, latest: 'November 2026' });
+    expect(JSON.stringify(data)).not.toContain('123456');
+    expect(calls).toEqual(['/api/hrm/my/payslips']);
+  });
+});
+
+describe('branding (FR-HRM-MOB-10)', () => {
+  it('uses a tenant colour only when its contrast passes; otherwise the default', () => {
+    const onPrimary = theme.colours.light.colorOnPrimary;
+    expect(contrastRatio('#000000', '#ffffff')).toBeCloseTo(21, 0);
+    const good = '#1f4e79';
+    expect(primaryAllowed(good, 'light')).toBe(contrastRatio(good, onPrimary) >= 4.5 && contrastRatio(good, theme.colours.light.colorBg) >= 3);
+    expect(readBranding({ branding: { name: ' Acme Ltd ', primaryColour: '#ffff00', logoPath: '/branding/logo.png' } }, 'light').primary).toBeNull();
+    const dark = readBranding({ branding: { name: 'Acme Ltd', primaryColour: '#0b3d91', logoPath: '/branding/logo.png' } }, 'light');
+    expect(dark).toEqual({ name: 'Acme Ltd', primary: '#0b3d91', logoPath: '/branding/logo.png' });
+  });
+
+  it('drops an unsafe name or logo alone: a logo only as a path on the company host, never another host or a traversal', () => {
+    const b = readBranding({ branding: { name: '<script>', primaryColour: 'red', logoPath: 'https://evil.example/x.png' } }, 'light');
+    expect(b).toEqual(defaultBranding);
+    expect(readBranding({ branding: { logoPath: '/a/../b.png' } }, 'light').logoPath).toBeNull();
+    expect(readBranding(null, 'light')).toEqual(defaultBranding);
+  });
+});
+
+describe('what works offline (FR-HRM-OFF-01)', () => {
+  it('is generated from the policy: nothing is kept offline until the company sets a limit; unlicensed features are left out', () => {
+    expect(offlineMatrix(policy(['platform.base']), shellOfflineFeatures).every((r) => r.mode === 'online_only')).toBe(true);
+    const rows = offlineMatrix(policy(['platform.base'], { maxOfflineHours: 24 }), [...shellOfflineFeatures, { code: 'leave', label: 'nav.leave', feature: 'hrm.core', mode: 'queue' }]);
+    expect(rows.map((r) => [r.code, r.mode])).toEqual([['home', 'read_only'], ['sync_status', 'full'], ['settings', 'full'], ['notifications', 'read_only']]);
+  });
+});

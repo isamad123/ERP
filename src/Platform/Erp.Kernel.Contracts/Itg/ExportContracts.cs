@@ -42,6 +42,15 @@ public sealed record ExportColumn(string Key, string JsonName, string? FieldClas
 public sealed record ExportPage(IReadOnlyList<JsonObject> Rows, string? Next, IReadOnlyList<string> SensitiveShown);
 
 /// <summary>
+/// A module reader's refusal of an export (slice S1.64c, review L2, R-989): thrown by <see cref="IExportRowReader.ReadPageAsync"/> when the person who asked may not have the
+/// rows (for example a gate they have not passed); the export ends <c>failed</c> with <see cref="ErrorKey"/>, a localization key, never as an empty file. Additive.
+/// </summary>
+public sealed class ExportReaderRefusalException(string errorKey) : Exception(errorKey)
+{
+    public string ErrorKey { get; } = errorKey;
+}
+
+/// <summary>
 /// Reads one list for an export (slice S1.16b). The generator emits one per generated table, nested in its endpoints class so it
 /// uses the list endpoint's own filter, sort, search, data scope and field security; a module adds hand-written readers for lists
 /// it builds itself. The caller is whoever the host's access services say (the export job runs as the person who asked).

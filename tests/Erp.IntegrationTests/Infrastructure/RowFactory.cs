@@ -98,6 +98,9 @@ public sealed class RowFactory(NpgsqlConnection connection, NpgsqlTransaction tr
     {
         ["hrm.geo_fences.radius_m"] = 100m,
         ["hrm.site_applicability.rule"] = new Json("{\"conditions\": []}"),
+        // S1.67a: a task event's evidence names its task (a plain uuid, no key) and the event (ck_location_evidence_subject).
+        ["hrm.location_evidence.task_id"] = Guid.Parse("01930000-0000-7000-8000-000000000067"),
+        ["hrm.location_evidence.task_event_kind"] = "start",
     };
 
     private static readonly Dictionary<string, Func<int, object>> KnownFormats = new(StringComparer.Ordinal)
@@ -160,11 +163,19 @@ public sealed class RowFactory(NpgsqlConnection connection, NpgsqlTransaction tr
         ["hrm.geo_fences.source"] = _ => "typed",
         ["hrm.geo_fences.valid_from"] = n => new DateOnly(2090, 1, 1).AddDays(n * 3),
         ["hrm.site_applicability.precedence"] = _ => 10,
+        // S1.64c: a purpose names its roles as a list and a retention of 0 to 1200 months (ck_location_purposes_access_roles, _retention).
+        ["hrm.location_purposes.access_roles"] = _ => new Json("[]"),
+        ["hrm.location_purposes.retention_months"] = _ => 12,
+        // S1.64c: an acceptable-use acknowledgement names a text version from 1 and a language code (ck_location_use_acknowledgements_*).
+        ["hrm.location_use_acknowledgements.text_version"] = n => n,
+        ["hrm.location_use_acknowledgements.language"] = _ => "en",
         // S1.62a: a mapping of a component code names net pay or a component (ck_parallel_run_mappings_target); a difference is written for the comparison number its run has (tg_parallel_run_differences_rules).
         ["hrm.parallel_run_mappings.is_net"] = _ => true,
         ["hrm.parallel_run_differences.compare_no"] = _ => 0,
         // S1.61b: an idempotency key has 8 to 100 characters and the first answer a real HTTP status (ck_client_actions_*); an upload names its chunks as an array
         // and never counts more bytes than declared (ck_upload_sessions_*).
+        // S1.77a (review H1): a registration window closes after it opened (ck_push_relay_windows_closes); generated timestamps are 2026-01-15 09:00.
+        ["cp.push_relay_windows.closes_at"] = _ => new DateTimeOffset(2026, 1, 16, 9, 0, 0, TimeSpan.Zero),
         ["itg.client_actions.idempotency_key"] = n => "probe-key-" + n.ToString(CultureInfo.InvariantCulture),
         ["itg.client_actions.response_status"] = _ => 201,
         ["itg.upload_sessions.chunk_hashes"] = _ => new Json("[null]"),
@@ -194,6 +205,19 @@ public sealed class RowFactory(NpgsqlConnection connection, NpgsqlTransaction tr
         ["hrm.scorecard_templates.scale_max"] = _ => 5,
         ["hrm.scorecard_scores.competency_code"] = _ => "probe",
         ["hrm.scorecard_scores.rating"] = _ => 3m,
+        // S1.67a: mode and policy version are optional since tasks share the table; the generated row is a task event, which names its task and the event and leaves the
+        // mode and policy empty (ck_location_evidence_subject).
+        ["hrm.location_evidence.subject_kind"] = _ => "task_event",
+        // S1.67a: lists are JSON arrays and policies JSON objects (ck_task_types_json, ck_tasks_json, ck_task_submissions_file_ids, ck_field_duty_assignments_site_ids); a
+        // task starts as a draft, so it has no closure reason (ck_tasks_closed_with_reason); an assignee row is active until it is ended (ck_task_assignees_active); a
+        // field-duty assignment names at least one site or an area (ck_field_duty_assignments_place).
+        ["hrm.task_types.checkpoints"] = _ => new Json("[]"),
+        ["hrm.tasks.depends_on"] = _ => new Json("[]"),
+        ["hrm.tasks.status"] = _ => "draft",
+        ["hrm.task_assignees.active"] = _ => true,
+        ["hrm.task_checkpoints.evidence_kinds"] = _ => new Json("[]"),
+        ["hrm.task_submissions.file_ids"] = _ => new Json("[]"),
+        ["hrm.field_duty_assignments.site_ids"] = _ => new Json("[\"" + Guid.CreateVersion7() + "\"]"),
     };
 
     /// <summary>

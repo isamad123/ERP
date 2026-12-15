@@ -119,6 +119,27 @@ public interface IAttachmentOwner
 }
 
 /// <summary>
+/// An attachment owner whose photographs must not keep the metadata a camera writes into them (slice S1.67a, CR-151; FR-HRM-TFA-64): before a JPEG or PNG of such an
+/// owner is stored, the attachment service removes its EXIF, XMP and text metadata (a phone's camera writes the position there), so the place of a task event
+/// lives only in the evidence the module keeps apart (DAT-03). The picture itself is unchanged.
+/// </summary>
+public interface IImageMetadataStrippingOwner
+{
+    /// <summary>True for an owner whose images lose their metadata at upload.</summary>
+    bool StripsImageMetadata { get; }
+}
+
+/// <summary>
+/// An attachment owner every file of which is sensitive whatever the uploader said (slice S1.67a, CR-151; FR-HRM-TFA-29, -46): the attachment service stores the file
+/// with <c>is_sensitive</c> set, so every read of its content is written to the access log and needs the owner's sensitive read. Additive.
+/// </summary>
+public interface ISensitiveFilesOwner
+{
+    /// <summary>True for an owner whose files are always stored as sensitive.</summary>
+    bool FilesAreSensitive { get; }
+}
+
+/// <summary>
 /// An attachment owner whose files are a function a phone may need to be trusted for, or that asks for a step-up (review S1.61a M1: a payslip PDF downloaded
 /// through the general file routes is a payslip view). The attachment service asks the kernel's device gate for <see cref="DeviceFunction"/> before it asks the
 /// owner; a refusal is 403 with the gate's key. A browser session passes untouched.
@@ -158,10 +179,25 @@ public interface IRecordFiles
     /// a hold set by hand, with the acting user. Releasing stays the legal-hold permission's (<c>/api/doc/attachments/{id}/legal-hold</c>). No access check: the caller has its own.
     /// </summary>
     Task HoldAsync(IReadOnlyCollection<Guid> fileIds, string reason, System.Data.Common.DbTransaction transaction, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Releases the hold a module set itself (S1.67b, CR-154, R-1056; additive): only versions of the named files whose hold reason starts with <paramref name="reasonPrefix"/> (the
+    /// reason the module gave to <see cref="HoldAsync"/>), so a hold a person set by hand, with another reason, is never touched. For a module whose retention period for a
+    /// decided record has ended: it releases its own protection, then destroys the files through the privacy file contract, which still honours every remaining legal hold.
+    /// Each change is in the change log and the security events like a release by hand, with the acting user. No access check: the caller has its own.
+    /// </summary>
+    Task ReleaseHoldAsync(IReadOnlyCollection<Guid> fileIds, string reasonPrefix, System.Data.Common.DbTransaction transaction, CancellationToken cancellationToken);
 }
 
 /// <summary>One current file of a record as <see cref="IRecordFiles.CurrentDetailsAsync"/> answers (status as in <see cref="FileStatuses"/>).</summary>
-public sealed record RecordFileInfo(Guid Id, string FileName, string ContentType, long SizeBytes, bool IsSensitive, string Status, DateTimeOffset UploadedAt);
+public sealed record RecordFileInfo(Guid Id, string FileName, string ContentType, long SizeBytes, bool IsSensitive, string Status, DateTimeOffset UploadedAt)
+{
+    /// <summary>The kind the uploader gave the file (<c>documentType</c>), when any (S1.67a, CR-151: a task tells reference documents from evidence by it).</summary>
+    public string? DocumentType { get; init; }
+
+    /// <summary>The user who uploaded the file (S1.67a, CR-151: only an assignee's evidence counts for a submission).</summary>
+    public Guid UploadedBy { get; init; }
+}
 
 /// <summary>
 /// What a module may ask of the file mechanism to store a file it already holds (slice S1.24c, CR-080 detail; used by the HR policy publications, whose file is part of the

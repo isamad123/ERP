@@ -131,13 +131,13 @@ public sealed class DocumentRig : IAsyncDisposable
 
     public IFileStore Store => new LocalFolderFileStore(Root);
 
-    public static async Task<DocumentRig> StartAsync(TenancyFixture fx, CancellationToken ct, Action<IServiceCollection>? configure = null)
+    public static async Task<DocumentRig> StartAsync(TenancyFixture fx, CancellationToken ct, Action<IServiceCollection>? configure = null, string prefix = "dc")
     {
         var clock = new TestClock();
         var scanner = new FakeScanner();
         var book = new TestRecordBook();
         var root = Path.Combine(Path.GetTempPath(), "erp-doc-" + Guid.NewGuid().ToString("N"));
-        var code = "dc" + fx.Suffix;
+        var code = prefix + fx.Suffix;
         await fx.ProvisionAsync(code, ct);
         var app = await fx.StartAppAsync(null, ct, services =>
         {

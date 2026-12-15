@@ -66,6 +66,7 @@ public sealed partial class HrmDbContext(DbContextOptions<HrmDbContext> options)
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.ExpenseClaimLineConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.ExpenseClaimConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.ExpiryReminderConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.FieldDutyAssignmentConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.FinalSettlementItemConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.FinalSettlementLineConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.FinalSettlementConfiguration());
@@ -97,6 +98,8 @@ public sealed partial class HrmDbContext(DbContextOptions<HrmDbContext> options)
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.LocationAcknowledgementConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.LocationEvidenceConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.LocationNoticeConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.LocationPurposeConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.LocationUseAcknowledgementConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.MandatoryTrainingRuleConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.NominationConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.OptionalHolidayChoiceConfiguration());
@@ -171,6 +174,14 @@ public sealed partial class HrmDbContext(DbContextOptions<HrmDbContext> options)
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.StatutoryTableRowConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.StatutoryTableConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.StrengthExceptionConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.TaskActivityConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.TaskAssigneeConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.TaskCheckpointConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.TaskReminderConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.TaskSubmissionConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.TaskTemplateConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.TaskTypeConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.WorkTaskConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.TaxDeclarationLineConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.TaxDeclarationConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.TaxElectionYearConfiguration());
@@ -238,6 +249,7 @@ public static class HrmGeneratedServices
         services.AddScoped<global::Erp.Hrm.Application.Generated.IExpenseClaimLineRepository, global::Erp.Hrm.Infrastructure.Generated.ExpenseClaimLineRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IExpenseClaimRepository, global::Erp.Hrm.Infrastructure.Generated.ExpenseClaimRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IExpiryReminderRepository, global::Erp.Hrm.Infrastructure.Generated.ExpiryReminderRepository>();
+        services.AddScoped<global::Erp.Hrm.Application.Generated.IFieldDutyAssignmentRepository, global::Erp.Hrm.Infrastructure.Generated.FieldDutyAssignmentRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IFinalSettlementItemRepository, global::Erp.Hrm.Infrastructure.Generated.FinalSettlementItemRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IFinalSettlementLineRepository, global::Erp.Hrm.Infrastructure.Generated.FinalSettlementLineRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IFinalSettlementRepository, global::Erp.Hrm.Infrastructure.Generated.FinalSettlementRepository>();
@@ -268,6 +280,8 @@ public static class HrmGeneratedServices
         services.AddScoped<global::Erp.Hrm.Application.Generated.ILocationAcknowledgementRepository, global::Erp.Hrm.Infrastructure.Generated.LocationAcknowledgementRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.ILocationEvidenceRepository, global::Erp.Hrm.Infrastructure.Generated.LocationEvidenceRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.ILocationNoticeRepository, global::Erp.Hrm.Infrastructure.Generated.LocationNoticeRepository>();
+        services.AddScoped<global::Erp.Hrm.Application.Generated.ILocationPurposeRepository, global::Erp.Hrm.Infrastructure.Generated.LocationPurposeRepository>();
+        services.AddScoped<global::Erp.Hrm.Application.Generated.ILocationUseAcknowledgementRepository, global::Erp.Hrm.Infrastructure.Generated.LocationUseAcknowledgementRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IMandatoryTrainingRuleRepository, global::Erp.Hrm.Infrastructure.Generated.MandatoryTrainingRuleRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.INominationRepository, global::Erp.Hrm.Infrastructure.Generated.NominationRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IOptionalHolidayChoiceRepository, global::Erp.Hrm.Infrastructure.Generated.OptionalHolidayChoiceRepository>();
@@ -340,6 +354,14 @@ public static class HrmGeneratedServices
         services.AddScoped<global::Erp.Hrm.Application.Generated.IStatutoryTableRowRepository, global::Erp.Hrm.Infrastructure.Generated.StatutoryTableRowRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IStatutoryTableRepository, global::Erp.Hrm.Infrastructure.Generated.StatutoryTableRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.IStrengthExceptionRepository, global::Erp.Hrm.Infrastructure.Generated.StrengthExceptionRepository>();
+        services.AddScoped<global::Erp.Hrm.Application.Generated.ITaskActivityRepository, global::Erp.Hrm.Infrastructure.Generated.TaskActivityRepository>();
+        services.AddScoped<global::Erp.Hrm.Application.Generated.ITaskAssigneeRepository, global::Erp.Hrm.Infrastructure.Generated.TaskAssigneeRepository>();
+        services.AddScoped<global::Erp.Hrm.Application.Generated.ITaskCheckpointRepository, global::Erp.Hrm.Infrastructure.Generated.TaskCheckpointRepository>();
+        services.AddScoped<global::Erp.Hrm.Application.Generated.ITaskReminderRepository, global::Erp.Hrm.Infrastructure.Generated.TaskReminderRepository>();
+        services.AddScoped<global::Erp.Hrm.Application.Generated.ITaskSubmissionRepository, global::Erp.Hrm.Infrastructure.Generated.TaskSubmissionRepository>();
+        services.AddScoped<global::Erp.Hrm.Application.Generated.ITaskTemplateRepository, global::Erp.Hrm.Infrastructure.Generated.TaskTemplateRepository>();
+        services.AddScoped<global::Erp.Hrm.Application.Generated.ITaskTypeRepository, global::Erp.Hrm.Infrastructure.Generated.TaskTypeRepository>();
+        services.AddScoped<global::Erp.Hrm.Application.Generated.IWorkTaskRepository, global::Erp.Hrm.Infrastructure.Generated.WorkTaskRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.ITaxDeclarationLineRepository, global::Erp.Hrm.Infrastructure.Generated.TaxDeclarationLineRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.ITaxDeclarationRepository, global::Erp.Hrm.Infrastructure.Generated.TaxDeclarationRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.ITaxElectionYearRepository, global::Erp.Hrm.Infrastructure.Generated.TaxElectionYearRepository>();

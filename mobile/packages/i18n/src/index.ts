@@ -3,13 +3,83 @@ import { messages } from './generated/messages.g.ts';
 export type Language = 'en' | 'ur';
 export type MessageKey = keyof (typeof messages)['en'];
 
+/** The plural category of a whole number in the two shipped languages (both have `one` and `other`; `=n` forms are matched first by the formatter). */
+function pluralCategory(n: number): 'one' | 'other' {
+  return n === 1 ? 'one' : 'other';
+}
+
+/** Index of the brace that closes the one opened at `start` (-1 when it never closes). */
+function closing(text: string, start: number): number {
+  let depth = 0;
+  for (let i = start; i < text.length; i++) {
+    if (text[i] === '{') depth += 1;
+    else if (text[i] === '}') {
+      depth -= 1;
+      if (depth === 0) return i;
+    }
+  }
+  return -1;
+}
+
 /**
- * Looks a text up. A key missing in the chosen language falls back to English, never to the key. `{name}` placeholders are replaced; plural and
- * select forms arrive with the shared ICU formatter in part c (the completeness gate already compares them).
+ * The ICU subset the catalogues use (the completeness gate compares the same forms): `{name}`, `{n, plural, =0 {…} one {…} other {…}}` with `#` for the number, and
+ * `{x, select, a {…} other {…}}`. Anything it cannot read is left as written, never dropped.
+ */
+export function format(text: string, values: Record<string, string | number> = {}): string {
+  let out = '';
+  let i = 0;
+  while (i < text.length) {
+    const ch = text[i] as string;
+    if (ch !== '{') {
+      out += ch;
+      i += 1;
+      continue;
+    }
+    const end = closing(text, i);
+    if (end < 0) return out + text.slice(i);
+    const inner = text.slice(i + 1, end);
+    const head = /^(\w+)\s*(?:,\s*(plural|select)\s*,\s*([\s\S]*))?$/.exec(inner);
+    if (!head) {
+      out += text.slice(i, end + 1);
+    } else if (head[2] === undefined) {
+      const name = head[1] as string;
+      out += name in values ? String(values[name]) : text.slice(i, end + 1);
+    } else {
+      const name = head[1] as string;
+      const raw = values[name];
+      const forms = new Map<string, string>();
+      const body = head[3] as string;
+      let j = 0;
+      while (j < body.length) {
+        const m = /^\s*(=?\w+)\s*\{/.exec(body.slice(j));
+        if (!m) break;
+        const open = j + m[0].length - 1;
+        const close = closing(body, open);
+        if (close < 0) break;
+        forms.set(m[1] as string, body.slice(open + 1, close));
+        j = close + 1;
+      }
+      let chosen: string | undefined;
+      if (head[2] === 'plural') {
+        const n = typeof raw === 'number' ? raw : Number(raw);
+        chosen = forms.get(`=${n}`) ?? forms.get(pluralCategory(n)) ?? forms.get('other');
+        out += chosen === undefined ? text.slice(i, end + 1) : format(chosen.replace(/#/g, String(n)), values);
+      } else {
+        chosen = forms.get(String(raw)) ?? forms.get('other');
+        out += chosen === undefined ? text.slice(i, end + 1) : format(chosen, values);
+      }
+    }
+    i = end + 1;
+  }
+  return out;
+}
+
+/**
+ * Looks a text up. A key missing in the chosen language falls back to English, never to the key. Placeholders, plural and select forms are filled by `format`.
  */
 export function translate(language: Language, key: MessageKey, values: Record<string, string | number> = {}): string {
   const text = (messages[language] as Record<string, string>)[key] ?? (messages.en as Record<string, string>)[key] ?? '';
-  return text.replace(/\{(\w+)\}/g, (whole, name: string) => (name in values ? String(values[name]) : whole));
+  return format(text, values);
 }
 
 /** Right-to-left languages mirror the layout. */
@@ -18,4 +88,35 @@ export const isRtl = (language: Language): boolean => language === 'ur';
 /** Whether a text exists for this key (server error codes are shown only when the app has a text for them). */
 export function hasMessage(key: string): key is MessageKey {
   return Object.prototype.hasOwnProperty.call(messages.en, key);
+}
+
+const LOCALE: Record<Language, string> = { en: 'en-PK', ur: 'ur-PK' };
+
+/** Numbers, dates and times through one place (MUX-07): the phone's `Intl`, in the person's language. Money is never formatted here (amounts are not shown in this slice). */
+export function formatNumber(language: Language, value: number): string {
+  return new Intl.NumberFormat(LOCALE[language]).format(value);
+}
+
+export function formatDateTime(language: Language, value: Date, timeZone: string): string {
+  return new Intl.DateTimeFormat(LOCALE[language], { dateStyle: 'medium', timeStyle: 'short', timeZone }).format(value);
+}
+
+/** A time of day (S1.68a: punches, first in, last out) in the company's time zone. */
+export function formatTime(language: Language, value: Date, timeZone: string): string {
+  return new Intl.DateTimeFormat(LOCALE[language], { timeStyle: 'short', timeZone }).format(value);
+}
+
+/** A business date (`yyyy-MM-dd`, no time zone of its own) as the person reads it; `weekday` adds the day's name. Unreadable text is returned as written. */
+export function formatDay(language: Language, isoDate: string, weekday = false): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoDate);
+  if (!m) return isoDate;
+  const value = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+  return new Intl.DateTimeFormat(LOCALE[language], weekday ? { dateStyle: 'full', timeZone: 'UTC' } : { dateStyle: 'medium', timeZone: 'UTC' }).format(value);
+}
+
+/** A month (`yyyy-MM`) as a title. */
+export function formatMonth(language: Language, month: string): string {
+  const m = /^(\d{4})-(\d{2})$/.exec(month);
+  if (!m) return month;
+  return new Intl.DateTimeFormat(LOCALE[language], { year: 'numeric', month: 'long', timeZone: 'UTC' }).format(new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, 1)));
 }

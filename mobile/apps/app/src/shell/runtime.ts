@@ -1,0 +1,263 @@
+// The runtime of the signed-in shell (S1.65c items 13, 16, 17, 18): it owns the encrypted store, the outbox, the sync coordinator, the home widgets and the push registration
+// while the session is open, and closes the database whenever the session locks or ends. It holds no business rule: it asks the server and shows what the server says.
+import { Outbox, SyncCoordinator, outboxStoreOf, registerPush, unregisterPush, readPolicy, offlineLocked } from '@erp/mobile-api-client';
+import type { ApiClient, Clock, KeyValueStore, OfflineStore, PolicyView, PushRegistration, SyncOutcome, SyncStatus, UploadProgress } from '@erp/mobile-api-client';
+import { UploadTracker } from '@erp/mobile-api-client';
+import type { DatabaseKeeper } from '../offline/keeper';
+import type { SessionController } from '../auth/controller';
+import { readBranding } from './branding';
+import type { Branding } from './branding';
+import { ScreenRegistry } from './navigation';
+import { WidgetRegistry, builtInWidgets, readCached, refreshWidgets, visibleWidgets, widgetOrderOf } from './widgets';
+import type { MobileWidget, WidgetState } from './widgets';
+
+export interface RuntimeState {
+  active: boolean;
+  syncing: boolean;
+  sync: SyncStatus | null;
+  widgets: { widget: MobileWidget; state: WidgetState }[];
+  uploads: UploadProgress[];
+  branding: Branding;
+  push: PushRegistration | 'unknown';
+  permissions: ReadonlySet<string>;
+  /** The company's time zone and the languages it enabled (`GET /api/kernel/me`); defaults until the first answer. */
+  timeZone: string;
+  languages: string[];
+  /** Link of a tapped alert waiting for its checks. */
+  outcome: SyncOutcome['result'] | null;
+}
+
+export interface RuntimeDeps {
+  controller: SessionController;
+  keeper: DatabaseKeeper;
+  clock: Clock;
+  newKey(): string;
+  /** The phone's way to ask for a push address; null when the build has no push at all. */
+  requestPushToken(ask: boolean): Promise<{ kind: 'token'; token: string } | { kind: 'denied' } | { kind: 'unavailable' }>;
+  /** How often the shell syncs while it is on screen. */
+  syncEveryMs: number;
+  schedule(ms: number, run: () => void): () => void;
+}
+
+const DAY = 24 * 3_600_000;
+
+export class ShellRuntime {
+  readonly screens = new ScreenRegistry();
+  readonly widgetRegistry = builtInWidgets(new WidgetRegistry());
+  readonly uploads = new UploadTracker();
+  private listeners = new Set<() => void>();
+  private store: OfflineStore | null = null;
+  private outbox: Outbox | null = null;
+  private coordinator: SyncCoordinator | null = null;
+  private api: ApiClient | null = null;
+  private policy: PolicyView = readPolicy(null);
+  private cancelTimer: (() => void) | null = null;
+  private rawPolicy: unknown = null;
+  private current: RuntimeState = { active: false, syncing: false, sync: null, widgets: [], uploads: [], branding: { name: null, primary: null, logoPath: null }, push: 'unknown', permissions: new Set(), timeZone: 'UTC', languages: ['en', 'ur'], outcome: null };
+
+  constructor(private readonly d: RuntimeDeps) {}
+
+  get state(): RuntimeState {
+    return this.current;
+  }
+
+  get outboxOrNull(): Outbox | null {
+    return this.outbox;
+  }
+
+  get policyView(): PolicyView {
+    return this.policy;
+  }
+
+  /** The signed-in session's client for a function screen (S1.68 and later): null while the shell is not running. */
+  get client(): ApiClient | null {
+    return this.api;
+  }
+
+  /** The encrypted store's small values for a function screen's own cache (S1.68a: the attendance months); null while the offline limit locks the data. */
+  get keyValues(): KeyValueStore | null {
+    return this.store;
+  }
+
+  /** The last synchronisation found no connection (a hint for a screen; the server still decides, S1.64b M3). */
+  get seemsOffline(): boolean {
+    return this.current.outcome === 'offline';
+  }
+
+  /** A function screen queued or sent an action: the status bar and the Sync status screen show it at once. */
+  async actionsChanged(): Promise<void> {
+    await this.refreshStatus();
+  }
+
+  get rawPolicyAnswer(): unknown {
+    return this.rawPolicy;
+  }
+
+  subscribe(listener: () => void): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+
+  private set(patch: Partial<RuntimeState>): void {
+    this.current = { ...this.current, ...patch };
+    for (const l of this.listeners) l();
+  }
+
+  /** The session is open and the screen is the shell: open the store (unless the offline limit locks it), show the cached home, then sync in the background. */
+  async start(policy: PolicyView): Promise<void> {
+    const api = this.d.controller.shellApi;
+    if (!api) return;
+    this.api = api;
+    this.policy = policy;
+    this.rawPolicy = await this.d.controller.rawPolicy();
+    const contact = await this.d.controller.lastContactAt();
+    const locked = offlineLocked(policy, contact, this.d.clock.now());
+    const store = await this.d.keeper.open(locked);
+    this.store = store;
+    if (!store) {
+      this.coordinator = null;
+      this.outbox = null;
+      this.set({ active: true, sync: null, widgets: [], branding: readBranding(this.rawPolicy, 'light') });
+      return;
+    }
+    this.outbox = new Outbox(api, outboxStoreOf(store), this.d.clock, this.d.newKey);
+    this.coordinator = new SyncCoordinator(api, store, this.outbox, this.d.clock);
+    this.coordinator.subscribe(() => void this.refreshStatus());
+    await this.loadMe(api);
+    await this.showCachedHome();
+    this.set({ active: true, branding: readBranding(this.rawPolicy, 'light') });
+    void this.syncNow(false);
+    this.cancelTimer = this.d.schedule(this.d.syncEveryMs, () => void this.tick());
+  }
+
+  /** The session locked or ended: close the database and stop the timer. The key stays in the secure store for the next unlock. */
+  async stop(): Promise<void> {
+    this.cancelTimer?.();
+    this.cancelTimer = null;
+    this.coordinator = null;
+    this.outbox = null;
+    this.store = null;
+    await this.d.keeper.close();
+    this.set({ active: false, syncing: false });
+  }
+
+  private async tick(): Promise<void> {
+    await this.syncNow(false);
+    if (this.current.active) this.cancelTimer = this.d.schedule(this.d.syncEveryMs, () => void this.tick());
+  }
+
+  private async loadMe(api: ApiClient): Promise<void> {
+    try {
+      const me = (await api.json<{ permissions?: { code?: string }[]; timeZone?: string; languages?: { enabled?: string[] } }>('GET', '/api/kernel/me')).body;
+      const codes = new Set((me?.permissions ?? []).map((p) => p.code).filter((c): c is string => typeof c === 'string'));
+      const enabled = (me?.languages?.enabled ?? []).filter((l) => l === 'en' || l === 'ur');
+      this.set({ permissions: codes, timeZone: typeof me?.timeZone === 'string' ? me.timeZone : 'UTC', languages: enabled.length ? enabled : ['en'] });
+    } catch {
+      // offline: the permissions of the last visit are not kept on the phone, so permitted widgets wait for the next connection
+    }
+  }
+
+  private visible(): MobileWidget[] {
+    return visibleWidgets(this.widgetRegistry, this.policy, this.current.permissions, widgetOrderOf(this.rawPolicy));
+  }
+
+  private async showCachedHome(): Promise<void> {
+    if (!this.store) return;
+    const widgets = this.visible();
+    const cached = await readCached(this.store, widgets);
+    this.set({ widgets: widgets.map((widget, i) => ({ widget, state: cached[i] as WidgetState })), sync: await this.coordinator?.status() ?? null });
+  }
+
+  /** Sync now (the person pressed it, or the timer ran): pull, send, refresh the home cards, record the contact. */
+  async syncNow(force: boolean): Promise<SyncOutcome['result'] | null> {
+    const coordinator = this.coordinator;
+    const store = this.store;
+    const api = this.api;
+    if (!coordinator || !store || !api || this.current.syncing) return null;
+    this.set({ syncing: true });
+    try {
+      const outcome = await coordinator.sync(force);
+      if (outcome.result === 'done') await this.d.controller.recordContact();
+      const online = outcome.result === 'done';
+      const widgets = this.visible();
+      const refreshed = await refreshWidgets(store, widgets, { api, clock: this.d.clock, syncStatus: () => coordinator.status() }, this.current.widgets.map((w) => w.state), online);
+      this.set({ widgets: widgets.map((widget, i) => ({ widget, state: refreshed[i] as WidgetState })), outcome: outcome.result, sync: await coordinator.status(), uploads: this.uploads.list() });
+      return outcome.result;
+    } finally {
+      this.set({ syncing: false });
+    }
+  }
+
+  private async refreshStatus(): Promise<void> {
+    if (this.coordinator) this.set({ sync: await this.coordinator.status(), uploads: this.uploads.list() });
+  }
+
+  /** The Sync status screen's actions on one item (OFF-07). */
+  async resubmit(key: string, explanation?: string): Promise<void> {
+    const item = (await this.outbox?.list())?.find((i) => i.key === key);
+    if (!this.outbox || !item) return;
+    const body = explanation && typeof item.body === 'object' && item.body !== null ? { ...(item.body as Record<string, unknown>), explanation } : item.body;
+    await this.outbox.resubmit(key, { body });
+    await this.refreshStatus();
+    void this.syncNow(true);
+  }
+
+  async discard(key: string): Promise<void> {
+    await this.outbox?.discard(key);
+    await this.refreshStatus();
+  }
+
+  async items() {
+    return (await this.outbox?.list()) ?? [];
+  }
+
+  /** Push: registers the phone's address with the company. `ask` shows the system permission prompt (the person turned push on); without it nothing is asked. */
+  async registerPush(ask: boolean): Promise<PushRegistration> {
+    if (!this.api) return 'unavailable';
+    const result = await this.d.requestPushToken(ask);
+    const status: PushRegistration = result.kind === 'token' ? await registerPush(this.api, result.token) : 'unavailable';
+    this.set({ push: status });
+    return status;
+  }
+
+  /** The alert types (event groups) the person receives by push, from their own notification preferences (`/api/ntf/centre/preferences`, channel `push`). */
+  async pushTypes(): Promise<{ group: string; enabled: boolean; mandatory: boolean }[]> {
+    if (!this.api) return [];
+    try {
+      const body = (await this.api.json<{ preferences?: { eventGroup?: string; channel?: string; enabled?: boolean; mandatory?: boolean }[] }>('GET', '/api/ntf/centre/preferences')).body;
+      return (body?.preferences ?? []).filter((p) => p.channel === 'push' && typeof p.eventGroup === 'string').map((p) => ({ group: p.eventGroup as string, enabled: p.enabled === true, mandatory: p.mandatory === true }));
+    } catch {
+      return [];
+    }
+  }
+
+  async setPushType(group: string, enabled: boolean): Promise<void> {
+    await this.api?.json('PUT', '/api/ntf/centre/preferences', { preferences: [{ eventGroup: group, channel: 'push', enabled }] });
+  }
+
+  async turnPushOff(): Promise<void> {
+    if (this.api) await unregisterPush(this.api);
+    this.set({ push: 'unavailable' });
+  }
+
+  /** The client for the settings screen's own calls (my phones). */
+  apiForSettings(): ApiClient | null {
+    return this.api;
+  }
+
+  /** Sign-out with unsent actions: the count to warn with (OFF-12). */
+  unsent(): Promise<number> {
+    return this.d.keeper.unsynced();
+  }
+
+  /** The person confirmed sign-out: push ends, the database, key and files are erased, then the session ends. */
+  async signOut(): Promise<void> {
+    await this.turnPushOff().catch(() => undefined);
+    await this.stop();
+    await this.d.keeper.erase();
+    await this.d.controller.signOut();
+  }
+
+  /** Window-length constant for the home cards' cache age: a card older than a day shows its age. */
+  static readonly staleAfterMs = DAY;
+}

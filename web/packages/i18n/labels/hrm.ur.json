@@ -238,5 +238,7 @@
   "options.hrm.pay_runs.status.paid": "ادا شدہ",
   "options.hrm.pay_runs.status.posted": "اندراج شدہ",
   "options.hrm.pay_runs.status.closed": "بند",
-  "options.hrm.pay_runs.status.cancelled": "منسوخ"
+  "options.hrm.pay_runs.status.cancelled": "منسوخ",
+  "entities.hrm.tasks": "کام",
+  "entities.hrm.tasks.one": "کام"
 }

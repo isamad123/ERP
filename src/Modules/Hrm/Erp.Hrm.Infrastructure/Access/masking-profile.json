@@ -1,7 +1,7 @@
 {
   "module": "hrm",
   "version": 2,
-  "about": "Masking profile of the HR tables (slice S1.63b, FR-KRN-TEN-05). Strategies: ruling R-759 (docs/registers/risks-and-changes.md); guide docs/runbooks/environments.md. A new personal, restricted or binary column, custom column, event table, or free-text note, reason, comment, description, details or feedback column of a table about a person needs a rule here (integration test FR_KRN_TEN_05_S163b_the_shipped_masking_profiles_cover_every_classed_and_binary_column). S1.66b (CR-148): the stage history, interview, scorecard, assessment and reference check tables and the consent note.",
+  "about": "Masking profile of the HR tables (slice S1.63b, FR-KRN-TEN-05). Strategies: ruling R-759 (docs/registers/risks-and-changes.md); guide docs/runbooks/environments.md. A new personal, restricted or binary column, custom column, event table, or free-text note, reason, comment, description, details or feedback column of a table about a person needs a rule here (integration test FR_KRN_TEN_05_S163b_the_shipped_masking_profiles_cover_every_classed_and_binary_column). S1.67a (CR-151): the task tables' free text is replaced, a submission's answers and a history row's details are masked as JSON, the recipient's typed name is a masked name, and the sealed task point and field-duty area are re-sealed under the copy's key. S1.66b (CR-148): the stage history, interview, scorecard, assessment and reference check tables and the consent note.",
   "tables": {
     "hrm.persons": {
       "columns": {
@@ -757,6 +757,97 @@
         },
         "end_reason": {
           "strategy": "text"
+        }
+      }
+    }
+,
+    "hrm.tasks": {
+      "columns": {
+        "description": {
+          "strategy": "text"
+        },
+        "instructions": {
+          "strategy": "text"
+        },
+        "deliverables": {
+          "strategy": "text"
+        },
+        "title": {
+          "strategy": "text"
+        },
+        "assigned_point": {
+          "strategy": "rekey",
+          "encrypted": true,
+          "purpose": "hrm.tasks.assigned_point"
+        },
+        "closure_reason": {
+          "strategy": "keep",
+          "reason": "a closed list of three codes the status model reads (cancelled, completed_archived, rejected_closed); no free text"
+        },
+        "blocked_reason": {
+          "strategy": "keep",
+          "reason": "an item code of the option list hrm.task_blockers; no free text"
+        },
+        "custom": {
+          "strategy": "json_text"
+        }
+      }
+    },
+    "hrm.task_assignees": {
+      "columns": {
+        "ended_reason": {
+          "strategy": "text"
+        }
+      }
+    },
+    "hrm.task_checkpoints": {
+      "columns": {
+        "note": {
+          "strategy": "text"
+        }
+      }
+    },
+    "hrm.task_activity": {
+      "columns": {
+        "reason": {
+          "strategy": "text"
+        },
+        "comment": {
+          "strategy": "text"
+        },
+        "details": {
+          "strategy": "json"
+        }
+      }
+    },
+    "hrm.task_submissions": {
+      "columns": {
+        "summary": {
+          "strategy": "text"
+        },
+        "answers": {
+          "strategy": "json"
+        },
+        "recipient_name": {
+          "strategy": "name"
+        },
+        "decision_comment": {
+          "strategy": "text"
+        }
+      }
+    },
+    "hrm.field_duty_assignments": {
+      "columns": {
+        "note": {
+          "strategy": "text"
+        },
+        "cancel_reason": {
+          "strategy": "text"
+        },
+        "area_point": {
+          "strategy": "rekey",
+          "encrypted": true,
+          "purpose": "hrm.field_duty_assignments.area_point"
         }
       }
     },

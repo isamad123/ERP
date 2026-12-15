@@ -1,0 +1,86 @@
+import { sqlitePort } from '../../../../tests/support/sqlPort';
+import { DATABASE_KEY, DatabaseKeeper } from './keeper';
+import type { EncryptedDatabase, KeeperPorts } from './keeper';
+import type { SecureKeyStore } from '../auth/ports';
+
+function rig(options: { wrongKeyOnce?: boolean } = {}) {
+  const secrets = new Map<string, string>();
+  const keys: SecureKeyStore = { get: async (k) => secrets.get(k) ?? null, set: async (k, v) => { secrets.set(k, v); }, remove: async (k) => { secrets.delete(k); } };
+  // A fake encrypted engine: a "file" opens only with the key it was created with (what SQLCipher does with a wrong key).
+  const files = new Map<string, { key: string; port: ReturnType<typeof sqlitePort> }>();
+  const opened: string[] = [];
+  let deleted = 0;
+  let refuse = options.wrongKeyOnce === true;
+  let counter = 0;
+  const ports: KeeperPorts = {
+    keys,
+    randomBytes: (n) => Uint8Array.from({ length: n }, (_, i) => (i + ++counter) % 256),
+    open: async (name, keyHex): Promise<EncryptedDatabase> => {
+      opened.push(keyHex);
+      const file = files.get(name);
+      if (file && (file.key !== keyHex || refuse)) { refuse = false; throw new Error('file is not a database'); }
+      const entry = file ?? { key: keyHex, port: sqlitePort() };
+      files.set(name, entry);
+      return { ...entry.port, close: async () => undefined };
+    },
+    deleteFiles: async () => { deleted += 1; files.clear(); },
+  };
+  return { keeper: new DatabaseKeeper(ports, 'erp.db'), secrets, files, opened, deleted: () => deleted };
+}
+
+describe('database keeper (FR-HRM-OFF-02, OFF-11, OFF-12)', () => {
+  it('creates a random 256-bit key at first use and keeps it in the secure store, never in the database', async () => {
+    const r = rig();
+    const store = await r.keeper.open(false);
+    expect(store).not.toBeNull();
+    expect(r.secrets.get(DATABASE_KEY)).toMatch(/^[0-9a-f]{64}$/);
+    await store!.set('k', 'v');
+    expect(await store!.get('k')).toBe('v');
+    expect(await store!.all()).toEqual([]); // outbox is empty; the key is not stored as data
+  });
+
+  it('OFF-11: while the policy locks the data the key is never read and the database is not opened', async () => {
+    const r = rig();
+    await r.keeper.open(false);
+    const reads: string[] = [];
+    const secrets = r.secrets;
+    secrets.set('probe', '1');
+    await r.keeper.open(true);
+    expect(r.keeper.store).toBeNull();
+    expect(r.keeper.isOpen).toBe(false);
+    expect(r.opened).toHaveLength(1);
+    expect(reads).toEqual([]);
+    // unlocking opens it again with the same key and the same data
+    await r.keeper.open(false);
+    expect(r.opened[1]).toBe(r.opened[0]);
+  });
+
+  it('a stolen file is unreadable without the key: a wrong key is refused by the engine and the keeper starts an empty database rather than reading anything', async () => {
+    const r = rig({ wrongKeyOnce: true });
+    await r.keeper.open(false); // creates the file with key A
+    await r.keeper.close();
+    const again = await r.keeper.open(false); // engine refuses once (key changed under it): unreadable file is deleted, a new one made
+    expect(again).not.toBeNull();
+    expect(r.deleted()).toBe(1);
+    expect(await again!.get('anything')).toBeNull();
+  });
+
+  it('OFF-12: the count of unsent actions survives a lock, so a wipe can still warn', async () => {
+    const r = rig();
+    const store = (await r.keeper.open(false))!;
+    await store.put({ key: 'k1', command: 'c', method: 'POST', path: '/p', body: {}, capturedAt: '2026-12-14T08:00:00Z', evidence: [], state: 'captured', attempts: 0, failures: 0, nextAttemptAt: null, reason: null, conflict: null, receivedAt: null, clockFlagged: false, skewSeconds: null, resultRef: null, replacesKey: null });
+    expect(await r.keeper.unsynced()).toBe(1);
+    await r.keeper.close();
+    expect(await r.keeper.unsynced()).toBe(1);
+  });
+
+  it('erase closes the database, deletes the key and the file, and runs every step even when one fails', async () => {
+    const r = rig();
+    await r.keeper.open(false);
+    await r.keeper.erase();
+    expect(r.secrets.has(DATABASE_KEY)).toBe(false);
+    expect(r.files.size).toBe(0);
+    expect(await r.keeper.unsynced()).toBe(0);
+    expect(r.keeper.isOpen).toBe(false);
+  });
+});

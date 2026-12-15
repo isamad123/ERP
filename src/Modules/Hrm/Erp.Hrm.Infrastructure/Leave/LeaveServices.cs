@@ -50,6 +50,7 @@ public static class LeaveServices
         services.AddScoped<LeaveRequestPlanner>(); // S1.32b requests, year-end, transfers, pack leave types
         services.AddScoped<ILeaveRequestService, LeaveRequestService>();
         services.AddScoped<ILeaveCalendarService, LeaveCalendarService>(); // S1.33a
+        services.AddScoped<IMyLeaveService, MyLeaveService>(); // S1.68b
         services.AddScoped<ILeaveYearEndService, LeaveYearEndService>();
         services.AddScoped<ILeaveTransferService, LeaveTransferService>();
         services.AddScoped<Kernel.Contracts.Access.IHeldChangeHandler, YearEndConfirmHandler>();
